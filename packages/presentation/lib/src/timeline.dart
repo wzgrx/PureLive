@@ -13,12 +13,14 @@ class _TimelineControls extends StatefulWidget {
     required this.onDrag,
     required this.returnToPicture,
     required this.resumed,
-    this.episodes,
+    this.episodes,this.adjacent,
     this.frames,
     required this.onAction,
   });
   final Timeline decoder;
   final VoidCallback? episodes;
+  final ValueChanged<int>? adjacent;
+  String get speedKey=>adjacent==null?'replayRate':'recordingRate';
   final Future<FrameIndex?> Function()? frames;
   final VoidCallback returnToPicture,resumed;
   final RoomId id;
@@ -90,12 +92,14 @@ class _TimelineControlsState extends State<_TimelineControls> {
   double speed = 1;
   int? planned;
   String get saved => 'resume.' + widget.id.key;
+  double _storedSpeed() {
+    final value=widget.library.preference(widget.speedKey);
+    return value is num && value.isFinite?value.clamp(.25,4).toDouble():1.0;
+  }
   @override
   void initState() {
     super.initState();
-    speed = (widget.library.preference('replayRate') as num? ?? 1)
-        .toDouble()
-        .clamp(.25, 4);
+    speed=_storedSpeed();
     timer = Timer.periodic(const Duration(milliseconds: 480), (_) => read());
     read();
   }
@@ -103,6 +107,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
   @override
   void didUpdateWidget(_TimelineControls old) {
     super.didUpdateWidget(old);
+    if(old.speedKey!=widget.speedKey) speed=_storedSpeed();
     if (old.decoder != widget.decoder || old.id != widget.id) {
       if (duration > 0 && !_ended && restored) {
         old.library.setPreference('resume.' + old.id.key,duration-now < 8000 ? 0 : now);
@@ -336,7 +341,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
     if (!mounted || ticket!=_rateRequest) return;
     setState(()=>speed=result);
     try {
-      widget.library.setPreference('replayRate',result);
+      widget.library.setPreference(widget.speedKey,result);
     } catch (_) {
       notice(context,'倍速已生效，但未能保存');
     }
@@ -417,17 +422,22 @@ class _TimelineControlsState extends State<_TimelineControls> {
                   final width = 2 * 48 + (widget.episodes != null ? 48 : 0) + 70 * scale;
                   final hd = replay && widget.showPickers;
                   final split = hd && widget.splitPickers && box.maxWidth>=width+96;
-                  final skip = box.maxWidth >= width + (split?96:hd?48:0) + 96;
+                  final adjacent=widget.adjacent!=null && box.maxWidth>=width+96;
+                  final skip=box.maxWidth>=width+(adjacent?96:0)+(split?96:hd?48:0)+96;
                   return Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
+                    if(adjacent) IconButton(tooltip:'上一段录制',
+                      onPressed:()=>widget.adjacent!(-1),icon:const Icon(Icons.skip_previous)),
                     IconButton(focusNode:_primary,tooltip:widget.paused ? '播放' : '暂停',
                       onPressed:() => widget.onAction(RoomAction.playPause),
                       icon:Icon(widget.paused ? Icons.play_arrow : Icons.pause)),
+                    if(adjacent) IconButton(tooltip:'下一段录制',
+                      onPressed:()=>widget.adjacent!(1),icon:const Icon(Icons.skip_next)),
                     if (skip) ...[
                       IconButton(tooltip:'后退 10 秒',onPressed:() => jump(-10),icon:const Icon(Icons.replay_10)),
                       IconButton(tooltip:'快进 10 秒',onPressed:() => jump(10),icon:const Icon(Icons.forward_10)),
                     ],
                     if (widget.episodes != null)
-                      IconButton(focusNode:_parts,tooltip:'选择分集',onPressed:widget.episodes,
+                      IconButton(focusNode:_parts,tooltip:widget.adjacent==null?'选择分集':'选择录制文件',onPressed:widget.episodes,
                         icon:const Icon(Icons.playlist_play)),
                     Flexible(child:TextButton(onPressed:rates,child:FittedBox(fit:BoxFit.scaleDown,
                       child:Text(speed.toString() + '×',style:const TextStyle(color:Colors.white))))),

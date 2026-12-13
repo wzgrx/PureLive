@@ -17,6 +17,9 @@ class RecordTask {
   bool get cancellable=>running || queued || nextCheck!=null && retries>0;
   RecordPhase phase = RecordPhase.idle;
   String? note;
+  Problem? lastFailure;
+  DateTime? failedAt;
+  String? failureDetail;
   DateTime? started;
   String? lastFile;
   CaptureHandle? _handle;
@@ -60,6 +63,24 @@ final class Recorder {
   Iterable<RecordTask> get tasks => _tasks.values;
   RecordTask? operator [](RoomId id) => _tasks[id];
   List<CapturedFile> files = [];
+  /// A remux and its original share a take. Keep the selected encoding,
+  /// prefer completed MP4 for neighbours and never mix unidentified rooms.
+  List<CapturedFile> related(String id) {
+    final active=files.where((item)=>item.id==id).firstOrNull;
+    if(active==null) return const [];
+    if(active.roomKey.isEmpty) return [active];
+    final byTake=<String,CapturedFile>{};
+    for(final item in files) {
+      if(item.roomKey!=active.roomKey || item.incomplete && item.id!=id) continue;
+      final take=item.id.split('.').first;
+      final before=byTake[take];
+      if(before==null || item.id==id || before.id!=id && item.id.endsWith('.mp4')) {
+        byTake[take]=item;
+      }
+    }
+    return byTake.values.toList()..sort((a,b)=>a.created.compareTo(b.created));
+  }
+
   final converting=<String>{};
   final _pendingMp4=<String>{};
   bool needsExport(CapturedFile file)=>_pendingMp4.contains(file.id);
@@ -205,6 +226,8 @@ final class Recorder {
           'file': t.lastFile,
           'open': t.running || t.queued || t.retries>0 || _endedJobs.contains(t.room.id),
           'paused':t.suspended,
+          if(t.lastFailure!=null) 'lastFailure':t.lastFailure!.name,
+          if(t.failedAt!=null) 'failedAt':t.failedAt!.millisecondsSinceEpoch,
           if(t.quality!=null) 'quality':t.quality,
           if(t.recordMessages!=null) 'recordChat':t.recordMessages,
         },
@@ -244,6 +267,7 @@ final class Recorder {
   void restore() {
     if (!owner) return;
     _scheduleRetention();
+    final interrupted=<RecordTask>{};
     final unfinished=library.preference('recordPendingMP4');
     if(unfinished is List) _pendingMp4.addAll(unfinished.whereType<String>());
     final all = library.preference('recordJobs');
@@ -255,14 +279,23 @@ final class Recorder {
           task.lastFile = item['file'] as String?;
           task.automatic=item['auto']==true;
           task.suspended=item['paused']==true;
+          task.lastFailure=Problem.values.asNameMap()[item['lastFailure']];
+          final stamp=item['failedAt'];
+          if(stamp is int && stamp>0 && stamp<=8640000000000000) {
+            task.failedAt=DateTime.fromMillisecondsSinceEpoch(stamp);
+          }
           if(RecordingPolicy.qualities.contains(item['quality'])) task.quality=item['quality'] as String;
           if(item['recordChat'] is bool) task.recordMessages=item['recordChat'] as bool;
           _tasks[room.id] = task;
           if (item['open'] == true) {
+            interrupted.add(task);
             task.phase = RecordPhase.failed;
             task.note = '上次录制中断，已保留磁盘上的原片';
           } else if (task.automatic && !task.suspended) {
             task.phase = RecordPhase.waiting;
+          } else if(task.lastFailure!=null && !task.suspended) {
+            task.phase=RecordPhase.failed;
+            task.note='上次录制未完成，可查看原因';
           } else if (task.lastFile != null) {
             task.phase = RecordPhase.saved;
           }
@@ -274,7 +307,7 @@ final class Recorder {
     unawaited(_recoverExports());
     for(final t in tasks) {
       if(t.suspended) continue;
-      if(policy.resume && t.phase==RecordPhase.failed) {
+      if(policy.resume && interrupted.contains(t)) {
         _request(t,_Intent.resume);
       } else if(t.automatic) {
         if(policy.resume && policy.polling) {
@@ -554,18 +587,31 @@ final class Recorder {
     return (line:policy.select(media,task.quality),room:media.room);
   }
 
+  int _failures=0;
+  int get terminalFailures=>_failures;
+
+  void _reportFailure(RecordTask task,Problem? problem) {
+    if(problem==Problem.cancelled) return;
+    _failures++;
+    task.lastFailure=problem??Problem.unavailable;
+    task.failedAt=DateTime.now();
+    task.failureDetail=task.note;
+  }
+
   void _failed(RecordTask t,Object reason,{bool ended=false}) {
     t.phase=RecordPhase.failed;
     final problem=reason is Failure?reason.kind:reason is TimeoutException?Problem.transport:null;
     t.note=reason is Failure?reason.description:
         problem==Problem.transport?'取流超时，请检查网络':'录制失败，请检查空间和网络';
     if(_draining || _disposed || t.suspended) return;
+    if(problem==Problem.cancelled) { t.phase=RecordPhase.idle; t.retries=0; return; }
     if(problem==Problem.offline) {
       t.retries=0;
       _waitForLive(t);
       return;
     }
     if(problem!=Problem.transport && problem!=Problem.unavailable && problem!=Problem.throttled) {
+      _reportFailure(t,problem);
       t.retries=0;
       return;
     }
@@ -580,6 +626,7 @@ final class Recorder {
       t.retries++;
       _request(t,_Intent.reconnect,delay:delay);
     } else {
+      _reportFailure(t,problem);
       t.retries=0;
       _waitForLive(t);
     }
@@ -609,6 +656,9 @@ final class Recorder {
         limit:(max is int?max:0).clamp(0,65536)*1024*1024,
         messages:stream,gifts:policy.enabled('recordDanmakuGifts'));
       t._handle=handle;
+      t.lastFailure=null;
+      t.failedAt=null;
+      t.failureDetail=null;
       t._misses=0;
       t._checkingLive=false;
       t.actualQuality=line.quality;

@@ -418,6 +418,39 @@ class _RecordsState extends State<_Records> {
       ),
     ),
   );
+  Future<void> _forgetTask(RecordTask task) async {
+    final choice=await _systemChoice(context,widget.s.televisionLayout,'移除这条录制任务？',
+        ['取消','移除任务'],info:task.room.name+' · 同时取消排队、重试和开播自动录制。已保存的视频与弹幕将保留。');
+    if(!mounted || choice!=1 || !identical(jobs[task.room.id],task)) return;
+    if(task.running) { notice(context,'任务已开始录制，请先停止录制'); return; }
+    jobs.forget(task);
+  }
+
+  Future<void> _failureReason(RecordTask task) async {
+    final reason=task.note?.trim();
+    final category=switch(task.lastFailure) {
+      Problem.transport=>'网络连接中断或超时',Problem.login=>'平台登录状态不可用',
+      Problem.throttled=>'平台暂时限制请求频率',Problem.unsupported=>'录制格式暂不支持',
+      Problem.malformed=>'来源返回的数据不完整',Problem.decoder=>'媒体处理未完成',
+      Problem.offline=>'主播未开播',Problem.cancelled=>'任务取消',
+      Problem.unavailable=>'取流或文件保存未完成',null=>null,
+    };
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      scrollable:true,title:const Text('录制详情'),
+      content:SelectableText([
+        task.room.name+' · '+_states[task.phase]!,
+        if(reason!=null && reason.isNotEmpty) reason,
+        if(category!=null) '上次失败 · '+category,
+        if(task.failedAt!=null) task.failedAt!.toLocal().toString().split('.').first,
+        if(task.failureDetail!=null && task.failureDetail!=reason) task.failureDetail!,
+        if(task.nextCheck!=null) '下次检查 '+task.nextCheck!.toLocal().toString().split('.').first,
+        if(task.lastFile!=null) '上次保存 '+task.lastFile!,
+      ].join('
+
+')),
+      actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const Text('关闭'))]));
+  }
+
   Widget task(RecordTask t) {
     final waiting=t.automatic && !t.cancellable;
     final label=t.queued?'取消排队':t.running?'停止录制':t.cancellable?'取消重试':
@@ -461,9 +494,12 @@ class _RecordsState extends State<_Records> {
                 if(v=='pause') jobs.stop(t);
                 if(v=='record') unawaited(jobs.start(t.room));
                 if(v=='settings') unawaited(_taskOptions(context,widget.s,t.room));
-                if(v=='remove') jobs.forget(t);
+                if(v=='reason') unawaited(_failureReason(t));
+                if(v=='remove') unawaited(_forgetTask(t));
               },
               itemBuilder: (_) => [
+                if(t.note!=null || t.lastFailure!=null || t.phase==RecordPhase.failed)
+                  const PopupMenuItem(value:'reason',child:Text('查看完整原因')),
                 const PopupMenuItem(value:'settings',child:Text('本房间录制参数')),
                 if(waiting && !t.suspended)
                   const PopupMenuItem(value:'pause',child:Text('暂停等待开播')),
@@ -504,9 +540,12 @@ class _RecordsState extends State<_Records> {
                         : Theme.of(context).colorScheme.primary,
                   ),
                 ),
+                if(t.lastFailure!=null || t.phase==RecordPhase.failed || t.note!=null && t.retries>0)
+                  TextButton.icon(onPressed:()=>_failureReason(t),icon:const Icon(Icons.info_outline),
+                      label:const Text('查看原因')),
                 const Divider(),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
                   children: [
                     TextButton(
                       onPressed: () => setState(() => saved = true),

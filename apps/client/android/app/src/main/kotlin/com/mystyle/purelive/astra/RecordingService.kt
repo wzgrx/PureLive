@@ -31,6 +31,44 @@ class RecordingService : Service() {
         private var starting = false
         private var desired: State? = null
 
+        private const val ALERTS = "astra-archive-errors-v1"
+
+        private fun openCenter(context: Context): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java)
+                .setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            return PendingIntent.getActivity(context, ID, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
+        /** Only the terminal state is shared with Android. Details stay in the app. */
+        private fun reportFailure(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context,
+                    android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(NotificationChannel(
+                    ALERTS, "录制中断提醒", NotificationManager.IMPORTANCE_DEFAULT))
+                if (manager.getNotificationChannel(ALERTS)?.importance == NotificationManager.IMPORTANCE_NONE) {
+                    return false
+                }
+            }
+            val open = openCenter(context)
+            val alert = NotificationCompat.Builder(context, ALERTS)
+                .setSmallIcon(R.drawable.astra_recording)
+                .setContentTitle("有录制任务未完成")
+                .setContentText("轻触进入录制中心，查看原因或重试")
+                .setContentIntent(open)
+                .setCategory(NotificationCompat.CATEGORY_ERROR)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .addAction(0, "录制中心", open)
+                .build()
+            manager.notify(ID + 2, alert)
+            return true
+        }
+
         private fun takeOpen(intent: Intent?): Boolean {
             if (intent == null || intent.action != OPEN) return false
             intent.action = null
@@ -56,6 +94,7 @@ class RecordingService : Service() {
                         attached = true
                         result.success(takeOpen(initial()))
                     }
+                    "failure" -> result.success(runCatching { reportFailure(app) }.getOrDefault(false))
                     "notifications" -> {
                         val channel = Build.VERSION.SDK_INT < 26 ||
                             app.getSystemService(NotificationManager::class.java)
@@ -109,8 +148,7 @@ class RecordingService : Service() {
             manager.createNotificationChannel(NotificationChannel(GROUP, "录制状态", NotificationManager.IMPORTANCE_LOW))
         }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java)
-            .setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), flags)
+        val open = openCenter(this)
         val stop = PendingIntent.getService(this, ID + 1, Intent(this, RecordingService::class.java).setAction(STOP), flags)
         val builder = NotificationCompat.Builder(this, GROUP)
             .setSmallIcon(R.drawable.astra_recording)

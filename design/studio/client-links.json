@@ -5291,5 +5291,82 @@
         "bool _protect(String id)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.record.delete",
+      "ui.record.reason"
+    ],
+    "note": "队列任务删除不清理文件；只保存上次最终失败类型及时间，详细信息仅在当前会话展示。退出与启动恢复待验。",
+    "links": [
+      [
+        "移除任务确认",
+        "packages/presentation/lib/src/record.dart",
+        "Future<void> _forgetTask("
+      ],
+      [
+        "查看录制详情",
+        "packages/presentation/lib/src/record.dart",
+        "Future<void> _failureReason("
+      ],
+      [
+        "最终失败分类",
+        "packages/application/lib/src/recorder.dart",
+        "void _reportFailure("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.record.running",
+      "ui.record.stop-alert"
+    ],
+    "note": "RecordingService.kt 分开显示持续录制状态与最终中断提示，通知不传房间、路径和失败详情。通知权限和 Android 生命周期待验。",
+    "links": [
+      [
+        "前台通知与计时",
+        "apps/client/lib/android_recording.dart",
+        "void _sync()"
+      ],
+      [
+        "异常中断提醒",
+        "apps/client/lib/android_recording.dart",
+        "Future<void> _failureNotice("
+      ],
+      [
+        "通知操作",
+        "apps/client/lib/android_recording.dart",
+        "Future<void> _control("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "ui.record.player",
+      "ui.record.speed"
+    ],
+    "note": "同次原片与转封装文件在选集时合为一项，当前文件优先。保留倍速、进度、遥控和全屏控制。文件变动与实际解码待验。",
+    "links": [
+      [
+        "同直播间录制列表",
+        "packages/application/lib/src/recorder.dart",
+        "List<CapturedFile> related("
+      ],
+      [
+        "文件导航",
+        "packages/presentation/lib/src/record_playback.dart",
+        "Future<void> _recordNavigation("
+      ],
+      [
+        "独立录制倍速",
+        "packages/presentation/lib/src/timeline.dart",
+        "String get speedKey"
+      ],
+      [
+        "速度选择",
+        "packages/presentation/lib/src/timeline.dart",
+        "Future<void> rates()"
+      ]
+    ]
   }
 ]

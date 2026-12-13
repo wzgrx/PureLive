@@ -16,7 +16,12 @@ class _AndroidRecording with WidgetsBindingObserver {
   late final StreamSubscription<void> _subscription;
   (int,int,bool)? _last;
   bool _closed=false,_blocked=false,_available=false;
-  int _version=0;
+  int _version=0,_reportedFailures=0;
+
+  Future<void> _failureNotice() async {
+    try { await _port.invokeMethod<bool>('failure'); }
+    catch (_) { /* The task status is always available in the recording center. */ }
+  }
 
   Future<bool> notifications() async {
     try {return await _port.invokeMethod<bool>('notifications')==true;}
@@ -82,6 +87,10 @@ class _AndroidRecording with WidgetsBindingObserver {
 
   void _sync() {
     if(_closed || !_available) return;
+    if(_reportedFailures!=jobs.terminalFailures) {
+      _reportedFailures=jobs.terminalFailures;
+      unawaited(_failureNotice());
+    }
     final active=jobs.tasks.where((t)=>t.phase==RecordPhase.recording ||
         t.phase==RecordPhase.stopping).toList();
     final clock=active.map((t)=>t.started?.millisecondsSinceEpoch??0).where((n)=>n>0).toList()..sort();

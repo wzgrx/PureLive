@@ -226,7 +226,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Future<List<Room>>? _parts;
   List<Room> _loadedParts = const [];
   bool _finished = false;
-  bool get _offersParts => room.id.source == 'replay' &&
+  bool get _offersParts => _clipId!=null || room.id.source == 'replay' &&
       (_loadedParts.length > 1 || session.info?.episodes != null);
 
   void _unbindEpisodes() {
@@ -274,7 +274,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     if (_finished || leaving || session.stage != Stage.playing) return;
     _finished = true;
     timeline.currentState?.completed();
-    if (timeline.currentState == null && room.id.source == 'replay') {
+    if (timeline.currentState == null && (room.id.source=='replay' || _clipId!=null)) {
       widget.s.library.setPreference('resume.' + room.id.key,0);
     }
     final id = room.id;
@@ -296,6 +296,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   Future<void> _selectEpisode() async {
     if (!_offersParts) return;
+    if(_clipId!=null) { await _recordNavigation(); return; }
     final info = session.info;
     _hide?.cancel();
     final list = await _getEpisodes();
@@ -1436,7 +1437,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       ListTile(leading:const Icon(Icons.hd_outlined),title:const Text('回放画质'),
                         onTap:() { Navigator.pop(ctx); menu(RoomAction.quality); }),
                     if (_offersParts)
-                      ListTile(leading:const Icon(Icons.playlist_play),title:const Text('回放分集'),
+                      ListTile(leading:const Icon(Icons.playlist_play),title:Text(_clipId==null?'回放分集':'同一直播间的录制'),
                         onTap:() { Navigator.pop(ctx); unawaited(_selectEpisode()); }),
                     if (canReplay || liveParent != null)
                       ListTile(
@@ -1846,6 +1847,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                   library: widget.s.library,
                   paused: _finished || session.stage == Stage.paused,
                   episodes:_offersParts ? _selectEpisode : null,
+                  adjacent:_clipId==null?null:(step)=>unawaited(_recordNavigation(step)),
                   frames:session.info?.previewFrames,
                   returnToPicture:_cinemaFocus.requestFocus,
                   resumed:() { if (mounted && _finished) setState(() => _finished = false); },

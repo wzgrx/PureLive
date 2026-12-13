@@ -41,6 +41,7 @@ part 'src/wall_chat.dart';
 part 'src/wall_editor.dart';
 part 'src/wall_switch.dart';
 part 'src/record.dart';
+part 'src/record_playback.dart';
 part 'src/timeline.dart';
 part 'src/archives.dart';
 part 'src/popular_videos.dart';
