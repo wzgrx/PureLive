@@ -16,6 +16,7 @@ final class TransferPlan {
     this.television,
     this.previous,
     this.automation = const RoomAutomation(),
+    this.recording=RecordingImport.none,
   ]);
   final String signature;
   final List<Room> favorites, history;
@@ -30,6 +31,7 @@ final class TransferPlan {
   final TvTransfer? television;
   final PreviousStore? previous;
   final RoomAutomation automation;
+  final RecordingImport recording;
 }
 
 extension Transfer on RoomStore {
@@ -479,6 +481,7 @@ extension Transfer on RoomStore {
         handled.add('watch_journal');
       }
       final previous = PreviousStore.read(old,tables,handled);
+      final recordings=RecordingImport.read(old,tables);
       final television = TvTransfer.read(old,tables,handled);
       final plan = _preview(
         jsonEncode({
@@ -496,7 +499,7 @@ extension Transfer on RoomStore {
                 r['key'] as String: jsonDecode(r['value'] as String),
           },
         }),
-        hasLocalEvents:observationRows.isNotEmpty || television?.empty == false ||
+        hasLocalEvents:!recordings.empty || observationRows.isNotEmpty || television?.empty == false ||
             previous.endpoints.isNotEmpty || previous.unknown + previous.protectedCount > 0,
       );
       return TransferPlan._(
@@ -514,6 +517,7 @@ extension Transfer on RoomStore {
         television,
         previous,
         plan.automation,
+        recordings,
       );
     } finally {
       old.close();
@@ -531,10 +535,13 @@ extension Transfer on RoomStore {
     return index;
   }
 
-  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,bool withInteractions = false,bool withTv = false,bool withServers = false}) {
+  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,bool withInteractions = false,bool withTv = false,bool withServers = false,Set<String> recordSources=const {}}) {
     bool applied = false;
     _write(() {
       if (withTv) applied = plan.television?._apply(this) ?? false;
+      if(recordSources.isNotEmpty && !plan.recording.empty) {
+        applied=plan.recording.merge(this,recordSources)||applied;
+      }
       if (plan.previous != null) {
         applied = plan.previous!._apply(this,plan.signature,withServers) || applied;
       }

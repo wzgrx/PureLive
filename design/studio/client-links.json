@@ -2665,5 +2665,30 @@
         "void stopAll()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Backup",
+      "route.Recorder",
+      "ui.record.task"
+    ],
+    "note": "从旧库导入录制任务前展示可合并数目。保留本机已有数据，导入任务默认暂停，不带入工作路径和旧播放链接。待旧库副本验收。",
+    "links": [
+      [
+        "旧录制任务预览",
+        "packages/adapters/lib/record_import.dart",
+        "final class RecordingImport {"
+      ],
+      [
+        "选择合并",
+        "apps/client/lib/main.dart",
+        "final importCount=plan.recording.rows.where"
+      ],
+      [
+        "恢复暂停任务",
+        "packages/application/lib/src/recorder.dart",
+        "void attachImported()"
+      ]
+    ]
   }
 ]

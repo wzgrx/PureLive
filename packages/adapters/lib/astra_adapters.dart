@@ -13,6 +13,7 @@ import 'package:http/io_client.dart';
 import 'routes.dart';
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
+part 'record_import.dart';
 part 'diagnostics.dart';
 part 'public_streams.dart';
 part 'room_automation.dart';

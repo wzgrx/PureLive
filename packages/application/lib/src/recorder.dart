@@ -134,8 +134,9 @@ final class Recorder {
     _endedJobs.addAll(tasks.where((t)=>t.running && t.phase!=RecordPhase.stopping)
         .map((t)=>t.room.id));
     for (final task in tasks.toList()) {
-      if (task.running) stop(task);
+      if (task.running) stop(task,notify:false);
     }
+    _save();
     await Future.wait(_finishing.toList());
     await _encoder;
     _save();
@@ -143,6 +144,7 @@ final class Recorder {
   void cancelExit() {
     _draining=false;
     _endedJobs.clear();
+    _save();
     _scheduleRetention();
     unawaited(_recoverExports());
     for(final t in tasks) {
@@ -182,6 +184,30 @@ final class Recorder {
       storageWarning=null;
     } catch (_) {
       storageWarning='任务状态保存失败，请检查剩余磁盘空间';
+    }
+    _changed();
+  }
+
+  Set<String> get recordSources=>{for(final site in catalog.all)
+    if(site.capabilities.contains(Capability.playback)) site.id};
+
+  void attachImported() {
+    if(_disposed) return;
+    final all=library.preference('recordJobs');
+    if(all is! List) return;
+    for(final item in all.whereType<Json>()) {
+      if(item['paused']!=true || item['open']==true || item['room'] is! Json) continue;
+      try {
+        final room=Room.read(item['room'] as Json);
+        if(_tasks.containsKey(room.id)) continue;
+        final task=RecordTask(room)
+          ..suspended=true
+          ..automatic=item['auto']==true
+          ..note='从旧版导入，等待手动开始';
+        if(item['quality'] is String) task.quality=item['quality'] as String;
+        if(item['recordChat'] is bool) task.recordMessages=item['recordChat'] as bool;
+        _tasks[room.id]=task;
+      } on FormatException {continue;}
     }
     _changed();
   }

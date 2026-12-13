@@ -148,6 +148,7 @@ Future<void> main(List<String> args) async {
     final recorder = Recorder(catalog, store, archive, chats);
     recorder.observed=(r)=>alerts?.observed(r,quiet:false);
     final notification=Platform.isAndroid?_AndroidRecording(recorder):null;
+    host.recorder=recorder;
     recorder.restore();
     final shares = StreamController<String>();
     if (Platform.isAndroid) {
@@ -329,6 +330,7 @@ class Host {
   final RoomStore store;
   final WebTransport net;
   late final WatchAgenda agenda;
+  late final Recorder recorder;
   final remoteControls = MediaControls();
   final remoteChanges = ValueNotifier<int>(0);
   late final mediaRemote = MediaRemote(remoteControls,() => remoteChanges.value++);
@@ -715,7 +717,12 @@ class Host {
       var withLocalEvents = false, withInteractions = false, withTv = false;
       final tv = plan.television;
       final previous = plan.previous;
-      var withServers = false;
+      var withServers=false,withRecordings=false;
+      final sources=recorder.recordSources;
+      final importCount=plan.recording.rows.where((item) {
+        final room=Room.read(item['room'] as Json);
+        return sources.contains(room.id.source) && recorder[room.id]==null;
+      }).length;
       final replace = await showDialog<bool>(
         context: ctx,
         builder: (c) => AlertDialog(
@@ -730,7 +737,7 @@ class Host {
               const Text('标签插播仅导入备份中关联的房间快照，后续标签变动不会自动同步。'),
             if (previous != null && previous.protectedCount + previous.unknown > 0)
               Text('原库保留 ' + previous.protectedCount.toString() + ' 条密文和 ' + previous.unknown.toString() +
-                  ' 个未识别配置。新应用需重新登录。'),
+                  ' 个历史配置项。新应用需重新登录。'),
             if (previous != null && previous.endpoints.isNotEmpty)
               StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
                 contentPadding:EdgeInsets.zero,title:Text('导入 ' + previous.endpoints.length.toString() + ' 个 WebDAV 服务器地址'),
@@ -746,6 +753,14 @@ class Host {
                     (tv.skipped == 0 ? '' : '已跳过 ' + tv.skipped.toString() + ' 条不完整记录。')),
                 value:withTv,onChanged:(v) => refresh(() => withTv = v == true),
               )),
+            if(importCount>0)
+              StatefulBuilder(builder:(_,refresh)=>CheckboxListTile(
+                contentPadding:EdgeInsets.zero,
+                title:Text('合并 '+importCount.toString()+' 个录制任务'),
+                subtitle:const Text('保留画质与弹幕偏好，导入后暂停。旧文件留在原位置。'),
+                value:withRecordings,onChanged:(v)=>refresh(()=>withRecordings=v==true))),
+            if(plan.recording.skipped>0)
+              Text('已跳过 '+plan.recording.skipped.toString()+' 条无效或仅本机可用的录制记录'),
             if (plan.interactions.isNotEmpty)
               StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
                 contentPadding:EdgeInsets.zero,
@@ -781,7 +796,7 @@ class Host {
         ),
       );
       if (replace == null || !ctx.mounted || valid?.call() == false) return false;
-      if (plan.automation.empty && !withServers && !withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
+      if (plan.automation.empty && !withRecordings && !withServers && !withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
           plan.notes.isEmpty && plan.groups.isEmpty && plan.visits.isEmpty && plan.tags.isEmpty && plan.settings.isEmpty) {
         notice(ctx,'未选择要导入的记录');
         return false;
@@ -797,7 +812,9 @@ class Host {
         return false;
       if (!ctx.mounted || valid?.call() == false) return false;
       final added = store.merge(plan, replaceFollows:replace,withLocalEvents:withLocalEvents,
-        withInteractions:withInteractions,withTv:withTv,withServers:withServers);
+        withInteractions:withInteractions,withTv:withTv,withServers:withServers,
+        recordSources:withRecordings?sources:const <String>{});
+      if(withRecordings && added) recorder.attachImported();
       if (added && plan.automation.plans.isNotEmpty) agenda.reload();
       notice(ctx,added ? '导入完成' : '这份内容已经导入过');
       return true;
