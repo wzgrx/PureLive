@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'routes.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -10,18 +11,19 @@ import 'package:crypto/crypto.dart';
 /// Expose only provider-approved resources on a private loopback port.
 /// Player and recorder see opaque handles rather than upstream credentials.
 final class LocalHls implements PlaylistRelay {
-  const LocalHls();
+  const LocalHls({this.settings});
+  final Library? settings;
   @override
   Future<LocalPlaylist> open(Uri entry, {required bool Function(Uri) accepts,
       required Map<String,String> Function(Uri) headers}) async {
     if (!accepts(entry)) throw const Failure(Problem.malformed,'播放清单不在允许范围内');
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    return _LocalHls(server,entry,accepts,headers);
+    return _LocalHls(server,entry,accepts,headers,settings);
   }
 }
 
 final class _LocalHls implements LocalPlaylist {
-  _LocalHls(this._server, this._master, this._accepts, this._headers) {
+  _LocalHls(this._server, this._master, this._accepts, this._headers,this.settings) {
     _server.idleTimeout = const Duration(seconds:30);
     _server.listen(_serve, onError:(Object _) => unawaited(close()));
   }
@@ -29,7 +31,8 @@ final class _LocalHls implements LocalPlaylist {
   final Uri _master;
   final bool Function(Uri) _accepts;
   final Map<String,String> Function(Uri) _headers;
-  final _client = HttpClient()
+  final Library? settings;
+  late final _client = routed(settings,scope:RouteScope.video)
     ..connectionTimeout = const Duration(seconds:10)
     ..maxConnectionsPerHost = 12
     ..autoUncompress = false;

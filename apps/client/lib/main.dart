@@ -3,6 +3,8 @@ import 'dart:ffi' as ffi;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:astra_adapters/releases.dart';
+import 'package:astra_adapters/routes.dart';
+import 'package:astra_adapters/report_share.dart';
 import 'dart:typed_data';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
@@ -57,10 +59,11 @@ Future<void> main(List<String> args) async {
     );
     await root.create(recursive: true);
     final store = RoomStore.open(root.path + '/rooms.db');
-    final transport = WebTransport();
+    store.recordEvent(SystemEvent.start);
+    final transport = WebTransport(settings:store);
     final host = Host(root,store,transport);
     final sources = SourceRegistry(
-      transport, WebSockets(), const LocalHls(), HttpDate.parse,
+      transport, WebSockets(settings:store), LocalHls(settings:store), HttpDate.parse,
       visitors: PublicRedPages(),
       forSite:host.accounts.forSite,
       unzip: (data) => WebTransport.unpack(data, limit: 4194304),
@@ -91,7 +94,7 @@ Future<void> main(List<String> args) async {
     }
     final chats = sources.chat;
     final archive = DiskArchive(
-      Directory(root.path + '/recordings'),
+      Directory(root.path + '/recordings'),settings:store,
       packager: Platform.isAndroid
           ? (input, output) => const MethodChannel('astra/host')
                 .invokeMethod<void>('convert', {
@@ -133,7 +136,22 @@ Future<void> main(List<String> args) async {
           }
         }
       }).events,
-      covers: CoverPool(),
+      covers: CoverPool(settings:store),
+      checkEndpoint:checkEndpoint,
+      reportQr:(text) async {
+        final report=await LocalReport.open(text);
+        try {
+          return (image:CustomPaint(painter:_PairImage(report.link)),stop:report.close);
+        } catch (_) {
+          report.close();
+          rethrow;
+        }
+      },
+      saveDiagnostic:(text) async {
+        final result=await FilePicker.saveFile(fileName:'PureLive-diagnostics.txt',
+            bytes:Uint8List.fromList(utf8.encode(text)));
+        return result!=null;
+      },
       saveInteractions:(String data) async {
         final file = await FilePicker.saveFile(fileName:'PureLive-local-events.json',
           bytes:Uint8List.fromList(utf8.encode(data)));
@@ -154,11 +172,11 @@ Future<void> main(List<String> args) async {
       guide: host.guide,
       television: tv,
       player: () => Platform.isAndroid
-          ? AndroidDecoder(hardware: store.preference('hardware') != false)
-          : MpvDecoder(hardware: store.preference('hardware') != false),
+          ? AndroidDecoder(settings:store,hardware: store.preference('hardware') != false)
+          : MpvDecoder(settings:store,hardware: store.preference('hardware') != false),
       software: () => Platform.isAndroid
-          ? AndroidDecoder(hardware: false)
-          : MpvDecoder(hardware: false),
+          ? AndroidDecoder(settings:store,hardware: false)
+          : MpvDecoder(settings:store,hardware: false),
       display: (decoder, fit) => decoder is AndroidDecoder
           ? decoder.display(fit: fit)
           : (decoder as MpvDecoder).display(fit: fit),

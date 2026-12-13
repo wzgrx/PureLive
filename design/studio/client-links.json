@@ -1401,5 +1401,79 @@
         "void _intoPage("
       ]
     ]
+  },
+  {
+    "screens": [
+      "setting.app_proxy",
+      "setting.player_proxy",
+      "ui.settings.proxy",
+      "detail.tvProxy"
+    ],
+    "note": "独立应用与播放代理，关闭时不挂载编辑项，启用需明确保存确认。局域网字面地址与回环直连，登录浏览器除外。待集中验收。",
+    "links": [
+      [
+        "代理菜单",
+        "packages/presentation/lib/src/diagnostics.dart",
+        "class _ProxyOptionsState"
+      ],
+      [
+        "地址处理",
+        "packages/contracts/lib/src/network_options.dart",
+        "class ProxyEndpoint"
+      ],
+      [
+        "连接",
+        "packages/adapters/lib/routes.dart",
+        "HttpClient routed("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Logs",
+      "tv.shell.Logs",
+      "subpage.diagnostics",
+      "setting.diagnostics_entry",
+      "setting.diagnostics_logs",
+      "ui.data.logs-clear",
+      "ui.data.log-level"
+    ],
+    "note": "本机自愿开启，导出字段仅限时间、预置事件与 HTTP 状态码。电视对完整记录和筛选分别提供手机扫码，不依赖系统分享器。",
+    "links": [
+      [
+        "日志管理",
+        "packages/presentation/lib/src/diagnostics.dart",
+        "class _ReportsState"
+      ],
+      [
+        "电视扫码",
+        "packages/presentation/lib/src/diagnostics.dart",
+        "class _LogTicketState"
+      ],
+      [
+        "隔离临时服务",
+        "packages/adapters/lib/report_share.dart",
+        "class LocalReport"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "setting.diagnostics_config_preview",
+      "ui.settings.config"
+    ],
+    "note": "按已声明、可迁移配置筛选，只显示数值、布尔、白名单枚举及集合数量，隐藏自由文本和内部设置。",
+    "links": [
+      [
+        "本机预览",
+        "packages/adapters/lib/diagnostics.dart",
+        "Json preview()"
+      ],
+      [
+        "电视/触屏列表",
+        "packages/presentation/lib/src/diagnostics.dart",
+        "class _ReportsState"
+      ]
+    ]
   }
 ]

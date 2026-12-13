@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:http/io_client.dart';
+import 'routes.dart';
 import 'dart:collection';
 import 'dart:typed_data';
 
@@ -8,10 +10,11 @@ import 'package:http/http.dart' as http;
 /// Delays short-lived cards for one scroll frame. A request belongs to
 /// the set of mounted cards asking for it, not to the entire application.
 final class CoverPool implements Covers {
-  CoverPool({this.parallel = 6, this.maxBytes = 12582912})
+  CoverPool({this.settings,this.parallel = 6, this.maxBytes = 12582912})
       : assert(parallel > 0), assert(maxBytes > 0);
   final int parallel, maxBytes;
-  final _client = http.Client();
+  final Library? settings;
+  late final _client = IOClient(routed(settings));
   final _jobs = <Uri,_Load>{};
   final _queue = ListQueue<_Load>();
   final _cache = <Uri,(DateTime,Uint8List)>{};

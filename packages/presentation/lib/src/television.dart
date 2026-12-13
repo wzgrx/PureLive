@@ -434,6 +434,9 @@ class _TvSettingsState extends State<_TvSettings> {
         return [
           _TvRow('在线更新',()=>_versions(context,s),focus:first,icon:Icons.system_update_alt),
           _TvRow('版本历史',()=>_versions(context,s,history:true),icon:Icons.history),
+          _TvRow('网络与代理',()=>_networkSettings(context,s),icon:Icons.dns_outlined),
+          _TvRow('日志管理',()=>_diagnostics(context,s),icon:Icons.receipt_long_outlined),
+          _TvRow('本地配置预览',()=>_diagnostics(context,s,config:true),icon:Icons.data_object),
           _TvRow(
             '关于 PureLive',
             () => showAboutDialog(

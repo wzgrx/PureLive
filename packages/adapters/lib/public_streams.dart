@@ -3,9 +3,10 @@ part of 'astra_adapters.dart';
 /// Consume a long-lived response incrementally, including when the server
 /// splits a length prefix across packets. Cursor URLs must never redirect.
 mixin _PublicStreams implements PublicStreams {
+  Library? get settings;
   @override
   Stream<List<int>> chunks(Uri url,{required Map<String,String> headers,required Duration silence}) {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds:10);
+    final client = routed(settings)..connectionTimeout = const Duration(seconds:10);
     late StreamController<List<int>> out;
     StreamSubscription<List<int>>? body;
     bool done = false;
@@ -42,6 +43,7 @@ mixin _PublicStreams implements PublicStreams {
 }
 
 mixin _GuestMessaging implements CompressedSockets {
+  Library? get settings;
   @override
   Uint8List rawFrame(List<int> input,int limit) {
     if (input.length > 4194304 || limit <= 0 || limit > 4194304) throw const FormatException();
@@ -63,7 +65,7 @@ mixin _GuestMessaging implements CompressedSockets {
 
   @override
   Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers}) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds:8);
+    final client = routed(settings)..connectionTimeout = const Duration(seconds:8);
     try {
       final sourceSite = source.host.split('.').skip(1).join('.');
       if (source.scheme != 'https' || source.userInfo.isNotEmpty || source.hasPort ||

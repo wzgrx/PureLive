@@ -11,6 +11,7 @@ import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 part 'src/flight.dart';
 part 'src/versions.dart';
+part 'src/diagnostics.dart';
 part 'src/pip_appearance.dart';
 part 'src/chat_pictures.dart';
 part 'src/receivers.dart';
@@ -64,12 +65,18 @@ class Services {
     required this.manageTv,
     required this.manageAccounts,
     required this.releases,
+    required this.checkEndpoint,
+    required this.saveDiagnostic,
+    required this.reportQr,
     required this.wallpaper,
     required this.pickWallpaper,
     this.television = false,
   });
   final Catalog catalog;
   final ReleaseChannel releases;
+  final Future<void> Function(ProxyEndpoint) checkEndpoint;
+  final Future<bool> Function(String) saveDiagnostic;
+  final Future<({Widget image,VoidCallback stop})> Function(String) reportQr;
   final WatchAgenda agenda;
   final ForegroundBackup backups;
   final Stream<CastTarget> Function() receivers;
@@ -761,6 +768,13 @@ class _ClientState extends State<PureClient> {
           subtitle:const Text('用另一台设备或浏览器控制播放'),
           onTap:() => s.showRemote(ctx),
         ),
+        ListTile(leading:const Icon(Icons.dns_outlined),title:const Text('网络与代理'),
+          subtitle:const Text('分别配置应用和视频播放的 HTTP 代理'),
+          onTap:()=>_networkSettings(ctx,s)),
+        ListTile(leading:const Icon(Icons.receipt_long_outlined),title:const Text('日志管理'),
+          onTap:()=>_diagnostics(ctx,s)),
+        ListTile(leading:const Icon(Icons.data_object),title:const Text('本地配置预览'),
+          onTap:()=>_diagnostics(ctx,s,config:true)),
         ListTile(
           leading: const Icon(Icons.system_update_alt),
           title:const Text('检查与安装更新'),

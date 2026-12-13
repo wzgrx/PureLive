@@ -191,6 +191,17 @@ final class WatchSession {
   Failure? problem;
   bool _disposed = false;
   void _set(Stage next) {
+    if (!_disposed && next!=_stage) {
+      final event=switch (next) {
+        Stage.playing=>SystemEvent.playing,
+        Stage.paused=>SystemEvent.paused,
+        Stage.resolving=>SystemEvent.resolving,
+        Stage.buffering=>SystemEvent.buffering,
+        Stage.failed=>SystemEvent.stopped,
+        _=>null,
+      };
+      if (event!=null) store.recordEvent(event);
+    }
     _stage = next;
     if (!_disposed) changed();
   }
@@ -220,6 +231,7 @@ final class WatchSession {
     if (!_owns(token)) return;
     final lines = info?.lines;
     final kind = error is Failure ? error.kind : Problem.transport;
+    store.recordEvent(kind==Problem.decoder?SystemEvent.decoder:SystemEvent.connection);
     if (lines != null &&
         store.preference('autoRecover') != false &&
         (_stage == Stage.playing || _stage == Stage.buffering) &&

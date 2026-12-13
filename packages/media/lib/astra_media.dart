@@ -31,7 +31,8 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry {
   Future<void> rate(double value) => player.setRate(value.clamp(.25, 4));
   static void initialize() => MediaKit.ensureInitialized();
 
-  MpvDecoder({bool hardware = true}) {
+  final Library? settings;
+  MpvDecoder({bool hardware = true,this.settings}) {
     controller = VideoController(
       player,
       configuration: VideoControllerConfiguration(
@@ -67,6 +68,13 @@ class MpvDecoder implements Decoder, Timeline, MediaCompletion, VideoGeometry {
       final api = player.platform as NativePlayer;
       await api.setProperty('gpu-sw', 'yes');
     }
+    final proxy=settings?.route(RouteScope.video,line.uri);
+    if (proxy!=null) {
+      final core=player.platform;
+      if (core is! NativePlayer) throw const Failure(Problem.unsupported,'当前播放器不支持代理');
+      await core.setProperty('http-proxy','http://'+proxy.authority);
+    }
+    if (_closed) return;
     _audio = line.audioOnly;
     await player.open(Media(line.uri.toString(), httpHeaders: line.headers));
   }

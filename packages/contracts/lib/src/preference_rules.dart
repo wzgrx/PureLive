@@ -5,7 +5,7 @@ part of '../astra_contracts.dart';
 const preferenceRules = <String,PreferenceRule>{
   "allowAudioMixing": PreferenceRule("volume", PreferenceKind.flag, false),
   "appProxyHost": PreferenceRule("proxy", PreferenceKind.text, "", portable: false),
-  "appProxyPort": PreferenceRule("proxy", PreferenceKind.integer, 7897, low: 1, high: 65535, resetOutside: true),
+  "appProxyPort": PreferenceRule("proxy", PreferenceKind.integer, 7897, low: 1, high: 65535, resetOutside: true, portable:false),
   "asmrSleepMinutes": PreferenceRule("app", PreferenceKind.integer, 60, low: 1, high: 525600),
   "audioOutputDriver": PreferenceRule("player", PreferenceKind.text, "auto"),
   "autoPipOnLeave": PreferenceRule("player", PreferenceKind.flag, false, client: "autoPip"),
@@ -260,7 +260,7 @@ const preferenceRules = <String,PreferenceRule>{
   "preferResolutionCellular": PreferenceRule("player", PreferenceKind.text, "原画", choices: ["原画","蓝光8M","蓝光4M","超清","流畅"]),
   "preferredVideoCodec": PreferenceRule("player", PreferenceKind.codec, "h264", legacy: "preferH264", choices: ["auto","h264","h265","av1","vp9","vp8"]),
   "proxyHost": PreferenceRule("proxy", PreferenceKind.text, "", portable: false),
-  "proxyPort": PreferenceRule("proxy", PreferenceKind.integer, 7897, low: 1, high: 65535, resetOutside: true),
+  "proxyPort": PreferenceRule("proxy", PreferenceKind.integer, 7897, low: 1, high: 65535, resetOutside: true, portable:false),
   "pureBlackTheme": PreferenceRule("theme", PreferenceKind.flag, false),
   "realOnlinePlatforms": PreferenceRule("app", PreferenceKind.strings, ["douyin","kuaishou","cc","twitch","soop","acfun","picarto","twitcasting"]),
   "recordDanmakuGifts": PreferenceRule("recorder", PreferenceKind.flag, false, client: "recordGifts"),

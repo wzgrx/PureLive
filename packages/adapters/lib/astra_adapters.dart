@@ -9,8 +9,11 @@ import 'dart:typed_data';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
+import 'routes.dart';
 import 'package:sqlite3/sqlite3.dart';
 part 'legacy.dart';
+part 'diagnostics.dart';
 part 'public_streams.dart';
 part 'room_automation.dart';
 part 'dav_remote.dart';
@@ -22,6 +25,9 @@ part 'history_store.dart';
 part 'interactions.dart';
 
 class WebTransport with _PublicStreams implements Transport, JsonPoster {
+  WebTransport({this.settings});
+  @override
+  final Library? settings;
   @override
   Future<String> postJson(
     Uri uri,
@@ -48,7 +54,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
         source.hasPort ||
         source.path.length < 2)
       return null;
-    final web = http.Client();
+    final web = IOClient(routed(settings));
     try {
       var current = source.replace(scheme: 'https');
       for (int hop = 0; hop < 3; hop++) {
@@ -82,7 +88,8 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
     Map<String, String>? form,
     int maxBytes = 4194304,
   }) async {
-    final client = http.Client();
+    final client = IOClient(routed(settings));
+    int? status;
     try {
       if (!{'https', 'http'}.contains(url.scheme) ||
           url.host.isEmpty ||
@@ -101,6 +108,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
       final response = await client
           .send(request)
           .timeout(const Duration(seconds: 10));
+      status=response.statusCode;
       if (response.statusCode == 429)
         throw const Failure(Problem.throttled, '请求频繁，请稍后再试');
       if (response.statusCode != 200)
@@ -114,7 +122,11 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
       )) {
         sink.add(part);
       }
+      settings?.recordEvent(SystemEvent.request,status:status);
       return sink.buffer.takeBytes();
+    } catch (_) {
+      settings?.recordEvent(SystemEvent.network,status:status);
+      rethrow;
     } finally {
       client.close();
     }
@@ -146,7 +158,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore implements Library, FollowNotes {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, FollowNotes {
   @override
   RoomNotes loadFollowNotes() {
     final notes = <String,String>{};
@@ -182,6 +194,7 @@ final class RoomStore with _HistoryStore, _InteractionStore implements Library, 
         db.execute('''
 CREATE TABLE IF NOT EXISTS library (kind TEXT NOT NULL, identity TEXT NOT NULL, data TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER, PRIMARY KEY(kind,identity));
 CREATE INDEX IF NOT EXISTS library_order ON library(kind,seq);
+CREATE TABLE IF NOT EXISTS runtime_log(at INTEGER NOT NULL, event TEXT NOT NULL,status INTEGER);
 CREATE TABLE IF NOT EXISTS preferences (name TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS room_notes(identity TEXT PRIMARY KEY,room TEXT NOT NULL,note TEXT NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS room_groups(identity TEXT PRIMARY KEY,grp TEXT NOT NULL,room TEXT NOT NULL);
@@ -209,6 +222,8 @@ CREATE TABLE IF NOT EXISTS guide_map (room TEXT PRIMARY KEY, name TEXT NOT NULL)
 CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, data TEXT NOT NULL);
 ''');
         db.select('SELECT kind,identity,data,seq,at FROM library LIMIT 0');
+        db.execute('DELETE FROM runtime_log WHERE at<?',
+            [DateTime.now().subtract(const Duration(days:7)).millisecondsSinceEpoch]);
         db.userVersion = 1;
       });
       return store;
@@ -682,6 +697,9 @@ extension ProgrammeStore on RoomStore {
 }
 
 final class WebSockets with _GuestMessaging implements Sockets, ProtocolSockets {
+  WebSockets({this.settings});
+  @override
+  final Library? settings;
   @override
   Future<Duplex> dial(Uri url, {Map<String, String> headers = const {}}) =>
       negotiated(url, protocols: const [],headers:headers);
@@ -689,13 +707,23 @@ final class WebSockets with _GuestMessaging implements Sockets, ProtocolSockets 
   Future<Duplex> negotiated(Uri url, {required List<String> protocols, Map<String,String> headers = const {}}) async {
     if (url.scheme != 'wss' || url.userInfo.isNotEmpty || url.host.isEmpty)
       throw const Failure(Problem.malformed, '弹幕服务地址不合法');
-    final socket = await WebSocket.connect(
-      url.toString(),
-      protocols:protocols.isEmpty ? null : protocols,
-      headers: headers,
-    ).timeout(const Duration(seconds: 10));
-    socket.pingInterval = const Duration(seconds: 35);
-    return _Connection(socket);
+    final client=routed(settings);
+    try {
+      final socket = await WebSocket.connect(
+        url.toString(),customClient:client,
+        protocols:protocols.isEmpty ? null : protocols,
+        headers:headers,
+      ).timeout(const Duration(seconds:10));
+      socket.pingInterval=const Duration(seconds:35);
+      settings?.recordEvent(SystemEvent.chat);
+      return _Connection(socket);
+    } catch (_) {
+      settings?.recordEvent(SystemEvent.chatError);
+      rethrow;
+    } finally {
+      // A successful WebSocket handshake detaches the underlying socket.
+      client.close(force:true);
+    }
   }
 
   @override

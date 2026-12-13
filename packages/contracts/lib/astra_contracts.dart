@@ -2,6 +2,8 @@ library;
 import 'dart:typed_data';
 import 'dart:convert';
 part 'src/preferences.dart';
+part 'src/network_options.dart';
+part 'src/diagnostics.dart';
 part 'src/releases.dart';
 part 'src/interactions.dart';
 part 'src/station.dart';

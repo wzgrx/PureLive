@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'routes.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -9,7 +10,8 @@ import 'package:crypto/crypto.dart';
 /// Only public release data is sent over this transport. Never attach a
 /// broadcaster's cookies, referer or credentials to update requests.
 final class GithubReleases implements ReleaseChannel {
-  GithubReleases(this.directory,{required this.identify,required this.platform,
+  final Library? settings;
+  GithubReleases(this.directory,{this.settings,required this.identify,required this.platform,
     required this.abi,required this.handle,required this.visit});
   final Directory directory;
   final Future<ReleaseNumber> Function() identify;
@@ -31,7 +33,7 @@ final class GithubReleases implements ReleaseChannel {
   @override
   Future<ReleaseNumber> installed() async => _local ??= await identify();
 
-  HttpClient _client() => HttpClient()
+  HttpClient _client() => routed(settings)
     ..userAgent='PureLive-Astra-Updater'
     ..connectionTimeout=const Duration(seconds:9)
     ..autoUncompress=false;
@@ -159,6 +161,15 @@ final class GithubReleases implements ReleaseChannel {
   Future<ReleaseSnapshot> check() => _reading ??= _latest().whenComplete(() { _reading=null; });
 
   Future<ReleaseSnapshot> _latest() async {
+    settings?.recordEvent(SystemEvent.update);
+    try {
+      return await _query();
+    } catch (_) {
+      settings?.recordEvent(SystemEvent.updateError);
+      rethrow;
+    }
+  }
+  Future<ReleaseSnapshot> _query() async {
     final local = await installed();
     final data=await _read('version');
     if (data is! Map || data['prerelease']==true) throw _bad;
@@ -228,12 +239,14 @@ final class GithubReleases implements ReleaseChannel {
       }
       if (_paused) throw _cancelled;
       if (!await _valid(part,asset)) {
+        settings?.recordEvent(SystemEvent.invalid);
         if (await part.exists()) await part.delete();
         throw _corrupt;
       }
       _allow(asset);
       if (await target.exists()) await target.delete();
       await part.rename(target.path);
+      settings?.recordEvent(SystemEvent.verified);
     } on FileSystemException {
       throw const Failure(Problem.unavailable,'写入更新目录失败，请检查本机剩余空间');
     } on Failure {

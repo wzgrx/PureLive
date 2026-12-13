@@ -18,7 +18,7 @@ String _architecture() {
 
 ReleaseChannel _releases(Host host,Recorder recorder) {
   return GithubReleases(Directory(host.root.path+'/updates'),
-      platform:Platform.operatingSystem,abi:_architecture(),
+      settings:host.store,platform:Platform.operatingSystem,abi:_architecture(),
       identify:() async {
         final meta=await PackageInfo.fromPlatform();
         final local=ReleaseNumber.read(meta.version,meta.buildNumber,local:true);

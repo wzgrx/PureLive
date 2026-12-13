@@ -78,7 +78,8 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
       });
   }
 
-  AndroidDecoder({required this.hardware});
+  AndroidDecoder({required this.hardware,this.settings});
+  final Library? settings;
   final bool hardware;
   static const _port = MethodChannel('astra/media');
   static final _sessions = <int, AndroidDecoder>{};
@@ -117,7 +118,9 @@ final class AndroidDecoder implements Decoder, Timeline, MediaCompletion, VideoG
   @override
   Future<void> open(Line line) async {
     final direct = _preferSurface && hardware && !line.audioOnly;
-    final id = await _port.invokeMethod<int>('create', {'hardware': hardware,'direct':direct});
+    final proxy=settings?.route(RouteScope.video,line.uri);
+    final id = await _port.invokeMethod<int>('create', {'hardware':hardware,'direct':direct,
+        if (proxy!=null) ...{'proxyHost':proxy.host,'proxyPort':proxy.port}});
     if (id == null) throw const Failure(Problem.decoder, '输出表面创建失败');
     if (_closed) {
       await _port.invokeMethod<void>('close', {'id': id});

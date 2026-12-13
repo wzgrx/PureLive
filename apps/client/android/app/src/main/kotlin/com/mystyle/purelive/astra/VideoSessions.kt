@@ -36,6 +36,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         .connectTimeout(9500, TimeUnit.MILLISECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .followSslRedirects(false)
+        .proxy(java.net.Proxy.NO_PROXY)
         .build()
 
     private val television = context.packageManager.hasSystemFeature(
@@ -56,7 +57,15 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 try {
                     val hardware = call.argument<Boolean>("hardware") != false
                     val direct = hardware && television && call.argument<Boolean>("direct") == true
-                    val output = Output(producer, hardware, direct)
+                    val host = call.argument<String>("proxyHost")
+                    val client = if (host == null) mediaHttp else {
+                        val port = call.argument<Number>("proxyPort")?.toInt() ?: 0
+                        require(port in 1..65535 && host.length in 1..253)
+                        val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP,
+                            java.net.InetSocketAddress.createUnresolved(host,port))
+                        mediaHttp.newBuilder().proxy(proxy).build()
+                    }
+                    val output = Output(producer, hardware, direct, client)
                     sessions[producer.id()] = output
                     result.success(producer.id())
                 } catch (err: Exception) {
@@ -99,9 +108,10 @@ internal class VideoSessions(private val context: Context, private val engine: F
     private inner class Output(
         private val texture: TextureRegistry.SurfaceProducer,
         hardware: Boolean,
-        private var direct: Boolean
+        private var direct: Boolean,
+        client: OkHttpClient
     ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback {
-        private val http = OkHttpDataSource.Factory(mediaHttp)
+        private val http = OkHttpDataSource.Factory(client)
         val player: ExoPlayer = run {
             val renderer = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
             if (!hardware) renderer.setMediaCodecSelector { mime, secure, tunnel ->

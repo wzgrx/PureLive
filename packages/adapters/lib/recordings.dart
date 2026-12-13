@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'routes.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -8,7 +9,8 @@ import 'package:astra_contracts/astra_contracts.dart';
 typedef PackageVideo = Future<void> Function(File source, File temporary);
 
 final class DiskArchive implements ArchivePort {
-  DiskArchive(this.folder, {this.packager});
+  DiskArchive(this.folder, {this.packager,this.settings});
+  final Library? settings;
   final Directory folder;
   final PackageVideo? packager;
   final _active = <String>{};
@@ -206,7 +208,7 @@ final class _Capture implements CaptureHandle {
   final Room room;
   final Line input;
   final int limit;
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  late final client = routed(archive.settings)..connectionTimeout = const Duration(seconds: 12);
   final _stopped = Completer<void>();
   bool get stopped => _stopped.isCompleted;
   @override
