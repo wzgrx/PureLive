@@ -45,6 +45,30 @@ final class RoomId {
   int get hashCode => key.hashCode;
 }
 
+/// Only explicit public room routes are eligible for external handoff.
+/// Never pass a user-entered media URL, request headers or session state.
+extension GuestRoomPage on RoomId {
+  Uri? get publicPage {
+    if (source == 'tiktok' && RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9._]{0,23}$').hasMatch(value) &&
+        !value.endsWith('.')) return Uri.https('www.tiktok.com','/@'+value+'/live');
+    if (source == 'youtube') {
+      if (RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(value)) {
+        return Uri.https('www.youtube.com','/watch',{'v':value});
+      }
+      if (RegExp(r'^@[a-zA-Z0-9_.-]{1,60}$').hasMatch(value)) {
+        return Uri.https('www.youtube.com','/'+value+'/live');
+      }
+      if (RegExp(r'^UC[a-zA-Z0-9_-]{22}$').hasMatch(value)) {
+        return Uri.https('www.youtube.com','/channel/'+value+'/live');
+      }
+    }
+    if (source == 'twitch' && RegExp(r'^[A-Za-z0-9_]{1,25}$').hasMatch(value)) {
+      return Uri.https('www.twitch.tv','/'+value);
+    }
+    return null;
+  }
+}
+
 enum Broadcast { unknown, live, replay, offline }
 
 final class Room {
@@ -608,6 +632,10 @@ final class ChatEvent {
 /// Only public user-facing data crosses the guest-page boundary.
 abstract interface class LiveTextPages implements PublicLivePages {
   Stream<Json> comments(RoomId id);
+}
+
+abstract interface class TikTokDirectory {
+  Future<Json> publicLive(String category);
 }
 
 abstract interface class PublicLivePages {

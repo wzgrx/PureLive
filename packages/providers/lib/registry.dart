@@ -19,7 +19,7 @@ final class SourceRegistry {
     final ks = Kuaishou(forSite?.call('kuaishou') ?? web);
     final dy = Douyin(forSite?.call('douyin') ?? web);
     final cc = NeteaseCC(web);
-    final jd = JdLive(web),tiktok = TikTokLive(web);
+    final jd = JdLive(web),tiktok = TikTokLive(web,visitor:visitors is TikTokDirectory ? visitors as TikTokDirectory : null);
     final bigo = Bigo(web);
     final ac = AcFun(web);
     final yy = YyLive(forSite?.call('yy') ?? web);

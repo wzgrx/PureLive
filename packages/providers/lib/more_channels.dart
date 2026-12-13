@@ -6,7 +6,7 @@ class YouTubeLive extends _DirectorySite implements AreaSource {
   String _browseVersion = '';
   DateTime _loaded = DateTime.fromMillisecondsSinceEpoch(0);
   Future<List<Room>>? _loading;
-  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
+  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat,Capability.categories};
   YouTubeLive(Transport http):super(http,'youtube','YouTube Live','www.youtube.com');
   static final _video=RegExp(r'^[0-9A-Za-z_-]{11}$');
   @override bool valid(String v)=>_video.hasMatch(v)||RegExp(r'^@[A-Za-z0-9_.-]{1,60}$').hasMatch(v)||

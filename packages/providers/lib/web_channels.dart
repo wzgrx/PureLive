@@ -170,9 +170,12 @@ class SeventeenLive extends _DirectorySite {
   }
 }
 
-class TikTokLive extends _DirectorySite {
-  TikTokLive(Transport web):super(web,'tiktok','TikTok LIVE','www.tiktok.com');
-  @override Set<Capability> get capabilities=>const {Capability.search,Capability.playback,Capability.chat};
+class TikTokLive extends _DirectorySite implements AreaSource {
+  TikTokLive(Transport web,{this.visitor}):super(web,'tiktok','TikTok LIVE','www.tiktok.com');
+  final TikTokDirectory? visitor;
+  final _views = <String,_TikSnapshot>{};
+  final _opening = <String,Future<_TikSnapshot>>{};
+  @override Set<Capability> get capabilities=>{...super.capabilities,Capability.categories,Capability.chat};
   @override String? pathId(Uri uri){
     if(![home,'tiktok.com','m.tiktok.com'].contains(uri.host))return null;
     final p=uri.pathSegments;
@@ -180,7 +183,13 @@ class TikTokLive extends _DirectorySite {
     return p.first.substring(1);
   }
   @override bool valid(String v)=>RegExp(r'^[A-Za-z0-9_][A-Za-z0-9._]{0,23}$').hasMatch(v)&&!v.endsWith('.');
-  @override Future<List<Room>> directory(int page)async=>throw const Failure(Problem.login,'请搜索 TikTok 用户名或打开直播间分享链接');
+  @override Future<List<Room>> directory(int page)=>_feed('',page);
+  @override Future<List<Room>> area(String area,int page)=>_feed(area,page);
+  @override Future<Map<String,String>> categories() async {
+    final data = await _view('',refresh:true);
+    if (data.tabs.isEmpty) throw const Failure(Problem.unavailable,'TikTok 暂未展示分类，请查看热门或使用直播链接');
+    return data.tabs;
+  }
   @override Future<List<Room>> search(String text,int page) async{
     if(page!=1)return [];
     final name=text.replaceFirst(RegExp(r'^@'),'').toLowerCase();
@@ -192,6 +201,13 @@ class TikTokLive extends _DirectorySite {
     final result=await data(home,'/api-live/user/room/',{'aid':'1988','sourceType':'54','staleTime':'600000','uniqueId':slug});
     final payload=_map(result['data']);
     final user=_map(payload['user']),live=_map(payload['liveRoom']);
+    if (result['regionRestricted']==true || payload['regionRestricted']==true ||
+        live['regionRestricted']==true || user['regionRestricted']==true) {
+      throw const Failure(Problem.unavailable,'TikTok 在当前地区未开放此直播');
+    }
+    if (live['ageRestricted']==true || live['isAgeRestricted']==true) {
+      throw const Failure(Problem.login,'TikTok 要求在官网确认观看资格');
+    }
     if(_str(user['uniqueId']).toLowerCase()!=slug)throw const Failure(Problem.unavailable,'未能确认 TikTok 账号');
     if(user['secret']==true||_number(live['liveSubOnly'])==1||_number(_map(live['paidEvent'])['paid_type'])>0)
       throw const Failure(Problem.login,'该直播不是公开访客场次');
@@ -218,7 +234,8 @@ class TikTokLive extends _DirectorySite {
       }
     }
     final target=Room(room.id,userId:_str(user['id']),name:_str(user['nickname']??slug),title:_str(live['title']),
-      avatar:_webUrl(user['avatarLarger']??user['avatarThumb']),cover:_webUrl(live['cover']),started:_time(live['startTime']),status:Broadcast.live);
+      avatar:_webUrl(user['avatarLarger']??user['avatarThumb']),cover:_webUrl(live['cover']),started:_time(live['startTime']),
+      areaId:room.areaId,group:room.group,status:Broadcast.live);
     return StreamInfo(target,lines);
   }
 }

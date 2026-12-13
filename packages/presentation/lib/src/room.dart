@@ -989,6 +989,28 @@ class _Playing extends State<_RoomScreen> {
     }
   }
 
+  Future<void> _visitRoom() async {
+    final id = room.id, page = room.id.publicPage;
+    if (page == null) return;
+    try {
+      if (await widget.s.visitRoom?.call(id) == true) return;
+    } catch (_) { /* A TV may have no registered browser. */ }
+    if (!mounted || room.id != id) return;
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      scrollable:true,title:const Text('直播间网页'),content:SelectableText(page.toString()),
+      actions:[
+        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const Text('返回')),
+        FilledButton(onPressed:() async {
+          try {
+            await Clipboard.setData(ClipboardData(text:page.toString()));
+            if (ctx.mounted) Navigator.pop(ctx);
+          } catch (_) {
+            if (ctx.mounted) notice(ctx,'请手动复制直播间链接');
+          }
+        },child:const Text('复制链接')),
+      ]));
+  }
+
   Future<void> _showMetrics() async {
     if(!mounted || leaving || floating || widget.s.televisionLayout) return;
     _hide?.cancel();
@@ -1635,6 +1657,8 @@ class _Playing extends State<_RoomScreen> {
                           onPressed: _retry,
                           child: const Text('重试'),
                         ),
+                        if (room.id.publicPage != null)
+                          TextButton(onPressed:_visitRoom,child:const Text('在网页打开')),
                         if (session.info != null)
                           TextButton(
                             onPressed: () => menu(RoomAction.lines),

@@ -2842,5 +2842,30 @@
         "final showAll = all?.call()"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Areas",
+      "route.AreaRooms",
+      "route.LivePlay"
+    ],
+    "note": "TikTok 访客目录识别在播链接与分类。TikTok、Twitch 与 YouTube 播放失败可交给官网，电视无浏览器时显示普通分享地址。海外网络及原生环境待验。",
+    "links": [
+      [
+        "目录读取",
+        "packages/providers/lib/tiktok_catalog.dart",
+        "Future<Json> _publicLinks("
+      ],
+      [
+        "独立页面",
+        "apps/client/lib/public_red_pages.dart",
+        "Future<Json> publicLive("
+      ],
+      [
+        "失败操作",
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> _visitRoom()"
+      ]
+    ]
   }
 ]

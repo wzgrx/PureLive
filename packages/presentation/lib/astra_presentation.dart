@@ -69,6 +69,7 @@ class Services {
     required this.readFollowFile,
     this.desktop,
     this.operatingSystem='',
+    this.visitRoom,
     this.wallLimit=4,
     this.alerts,
     this.screen,
@@ -117,6 +118,7 @@ class Services {
   final ReleaseChannel releases;
   final DesktopHost? desktop;
   final String operatingSystem;
+  final Future<bool> Function(RoomId)? visitRoom;
   final int wallLimit;
   final LiveAlerts? alerts;
   final ScreenControls? screen;

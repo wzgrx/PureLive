@@ -29,9 +29,14 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
     private val views = mutableMapOf<String, Pair<String, WebView>>()
     private val slots = (1..6).map { "astra-public-xhs-" + it }
     private val busy = mutableSetOf<String>()
+    private val mainErrors = mutableMapOf<String,Int>()
     private val opening = mutableMapOf<String, String>()
     private var disposed = false
     private val origin = "https://www.xiaohongshu.com"
+    private val liveDirectory by lazy {
+        val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/tiktok_live.js")
+        activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
     private val publicText by lazy {
         val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/room_text.js")
         activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -60,14 +65,17 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
         val category = call.argument<String>("category")
         val cursor = call.argument<String>("cursor").orEmpty()
         val site = call.argument<String>("site") ?: "xiaohongshu"
+        val catalog = site == "tiktok" && room == null
         val valid = when (site) {
             "xiaohongshu" -> room == null || room.matches(Regex("[1-9][0-9]{0,19}"))
-            "tiktok" -> room != null && room.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9._]{0,23}")) && !room.endsWith(".")
+            "tiktok" -> if (room == null) category != null && (category.isEmpty() ||
+                category.matches(Regex("(gaming|lifestyle)([.][a-zA-Z0-9_-]{1,70})?")))
+                else category == null && room.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9._]{0,23}")) && !room.endsWith(".")
             "jdlive" -> room != null && room.matches(Regex("[1-9][0-9]{4,17}"))
             else -> false
         }
         if (!valid ||
-            (category != null && !category.matches(Regex("[0-9]{1,8}"))) ||
+            (!catalog && category != null && !category.matches(Regex("[0-9]{1,8}"))) ||
             cursor.length > 128 || views.containsKey(id) || opening.containsKey(id)) {
             reply.error("invalid","Invalid public page",null)
             return
@@ -82,11 +90,15 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
             }
             val data = JSONObject().put("room",room).put("category",category).put("cursor",cursor)
             val page = when (site) {
-                "tiktok" -> "https://www.tiktok.com/@$room/live"
+                "tiktok" -> when {
+                    room != null -> "https://www.tiktok.com/@$room/live"
+                    category.isNullOrEmpty() -> "https://www.tiktok.com/live"
+                    else -> "https://www.tiktok.com/live/category/" + category.replace('.', '/')
+                }
                 "jdlive" -> "https://lives.jd.com/#/$room"
                 else -> if (room == null) "$origin/livelist" else "$origin/livestream/$room"
             }
-            val source = if (site == "xiaohongshu") script else publicText
+            val source = if (catalog) liveDirectory else if (site == "xiaohongshu") script else publicText
             val observer = source.replace("__VISITOR_TASK__", data.put("site",site).toString())
             busy.add(slot)
             opening[id] = slot
@@ -150,6 +162,13 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
                 return null
             }
 
+            override fun onReceivedHttpError(browser: WebView, request: WebResourceRequest,
+                                             errorResponse: WebResourceResponse) {
+                if (request.isForMainFrame && views[id]?.second === browser && permitted(request.url,page)) {
+                    mainErrors[id] = errorResponse.statusCode
+                }
+            }
+
             override fun onRenderProcessGone(browser: WebView, detail: RenderProcessGoneDetail): Boolean {
                 release(id)
                 return true
@@ -169,6 +188,10 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
             uri.userInfo == null && uri.path == Uri.parse(page).path
 
     private fun read(id: String, reply: MethodChannel.Result) {
+        mainErrors[id]?.let {
+            reply.error("pageStatus", "Guest page unavailable", it)
+            return
+        }
         val view = views[id]?.second
         if (view == null) { reply.error("closed","Page ended",null); return }
         try {
@@ -185,6 +208,7 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
 
     private fun release(id: String) {
         opening.remove(id)
+        mainErrors.remove(id)
         val (slot, view) = views.remove(id) ?: return
         runCatching { (view.parent as? ViewGroup)?.removeView(view) }
         runCatching { view.stopLoading() }

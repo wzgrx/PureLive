@@ -47,7 +47,7 @@ class Twitch extends _DirectorySite implements AreaSource {
   }
 
   @override
-  Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
+  Set<Capability> get capabilities => {...super.capabilities,Capability.chat,Capability.categories};
 
   @override
   bool valid(String value) => RegExp(r'^[\w]{1,25}$').hasMatch(value) &&

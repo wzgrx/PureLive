@@ -110,6 +110,8 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
           .send(request)
           .timeout(const Duration(seconds: 10));
       status=response.statusCode;
+      if (response.statusCode == 451)
+        throw const Failure(Problem.unavailable, '平台未在当前地区提供此内容');
       if (response.statusCode == 429)
         throw const Failure(Problem.throttled, '请求频繁，请稍后再试');
       if (response.statusCode != 200)
