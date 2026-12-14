@@ -1,0 +1,1208 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:astra_adapters/astra_adapters.dart';
+import 'package:astra_adapters/local_exchange.dart';
+import 'package:astra_adapters/playlist_relay.dart';
+import 'package:astra_contracts/astra_contracts.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final class _InMemorySecretBox implements SecretBoxStore {
+  final Map<String, String> _secrets = {};
+
+  @override
+  Future<Uint8List> seal(String purpose, String value) async {
+    _secrets[purpose] = value;
+    return Uint8List.fromList(utf8.encode('sealed::$purpose::$value'));
+  }
+
+  @override
+  Future<String> open(String purpose, Uint8List envelope) async {
+    final decoded = utf8.decode(envelope);
+    final prefix = 'sealed::$purpose::';
+    if (!decoded.startsWith(prefix)) {
+      throw const FormatException('invalid envelope');
+    }
+    return decoded.substring(prefix.length);
+  }
+}
+
+final class _MockResourcePermit implements SubtitleResourcePermit {
+  _MockResourcePermit(this._onPreempt, this._onRelease);
+
+  final void Function(String reason) _onPreempt;
+  final void Function() _onRelease;
+  bool _active = true;
+
+  @override
+  bool get isActive => _active;
+
+  void preempt(String reason) {
+    if (!_active) return;
+    _active = false;
+    _onPreempt(reason);
+  }
+
+  @override
+  void release() {
+    if (!_active) return;
+    _active = false;
+    _onRelease();
+  }
+}
+
+final class _MockResourceGate implements SubtitleResourceGate {
+  bool _recordingActive = false;
+  _MockResourcePermit? _currentPermit;
+
+  @override
+  bool get hasActiveRecording => _recordingActive;
+
+  void startLiveRecording(String recordingId) {
+    _recordingActive = true;
+    final current = _currentPermit;
+    _currentPermit = null;
+    current?.preempt('recording_preempted:$recordingId');
+  }
+
+  void finishLiveRecording() {
+    _recordingActive = false;
+  }
+
+  @override
+  SubtitleResourcePermit? acquirePostProcess({
+    required String jobId,
+    required void Function(String reason) onPreempt,
+  }) {
+    if (_recordingActive) return null;
+    late final _MockResourcePermit permit;
+    permit = _MockResourcePermit(onPreempt, () {
+      if (identical(_currentPermit, permit)) _currentPermit = null;
+    });
+    _currentPermit = permit;
+    return permit;
+  }
+}
+
+void main() {
+  group(
+    'SealedTranslationSecretStore & centralized diagnostic redaction (P1-54)',
+    () {
+      test('stores credentials strictly in device_secrets and redacts with preserved prefixes before truncation', () async {
+        final store = RoomStore.open(':memory:');
+        addTearDown(store.close);
+        final vault = SealedStore(store, _InMemorySecretBox());
+        final secrets = SealedTranslationSecretStore(vault);
+
+        await secrets.writeApiKey('openai', 'sk-proj-test1234567890abcd');
+        await secrets.writeCustomEndpoint(
+          'openai',
+          'https://relay.example.com/v1',
+        );
+        await secrets.writeCompanionCredentials(
+          host: 'https://192.168.1.42:8443',
+          token: 'comp-token-xyz987654',
+          tlsFingerprint: 'sha256:abcdef0123456789',
+        );
+
+        expect(
+          await secrets.readApiKey('openai'),
+          'sk-proj-test1234567890abcd',
+        );
+        expect(secrets.maskSecret('sk-proj-test1234567890abcd'), 'sk-••••abcd');
+
+        // P1-54: must preserve `Bearer ` and `tls_fingerprint=` (NEVER literal `$1`),
+        // AND must redact BEFORE truncation!
+        const rawLog =
+            'Authorization: Bearer secret-jwt-token '
+            'key=sk-proj-test1234567890abcd '
+            'tls_fingerprint=sha256:abcdef0123456789 '
+            'url=https://user:pass123@relay.example/v1';
+        final redacted = secrets.redactDiagnostics(
+          rawLog,
+          extraSecrets: const ['comp-token-xyz987654'],
+        );
+        expect(redacted, contains('Authorization: [REDACTED]'));
+        expect(redacted, isNot(contains(r'$1')));
+        expect(redacted, isNot(contains('secret-jwt-token')));
+        expect(redacted, isNot(contains('sk-proj-test1234567890abcd')));
+        expect(redacted, isNot(contains('sha256:abcdef0123456789')));
+        expect(redacted, isNot(contains('pass123')));
+        expect(redacted, contains('https://[REDACTED]@relay.example/v1'));
+
+        // Truncation AFTER redaction never leaks a prefix of a secret
+        final truncated = store.redactDiagnosticText(
+          'Bearer superSecretTokenValue1234567890',
+          maxLength: 20,
+        );
+        expect(truncated, isNot(contains('superSecret')));
+        expect(truncated, startsWith('Bearer [REDACTED]'));
+      });
+    },
+  );
+
+  group('7-Class Bidirectional Isolation (P0-5) & Legacy Flat Object Backup (P1-53)', () {
+    test('recursively strips secrets & blocked translation items inside nested Lists and non-translation maps in both directions (P0-5)', () {
+      final hostileNested = <String, Object?>{
+        'backupVersion': 4,
+        'settingsIncluded': true,
+        'sensitiveDataIncluded': true,
+        'danmaku': {
+          'shieldList': [
+            '正常屏蔽词',
+            'Bearer leaked-list-token-xyz',
+            'sk-leaked-in-list-99999999999',
+            '/local/model/zipformer.onnx',
+            '/tmp/cache.jsonl',
+            '/tmp/out.partial',
+          ],
+          'nestedListOfMaps': [
+            {
+              'ok': 'keep-me',
+              'translationApiKey': 'sk-nested-map-in-list-123456',
+              'translationCompanionToken': 'nested-comp-tok',
+            },
+          ],
+        },
+        'translation': {
+          'translationTargetLanguage': 'zh-CN',
+          'translationApiKey': 'sk-top-translation-secret',
+          'arbitraryUnknownKey': 'must-be-dropped-by-typed-allowlist',
+          'translationGlossary': {
+            'revision': 2,
+            'entries': [
+              {
+                'id': 'ok1',
+                'sourceTerm': '草',
+                'targetTerm': '哈哈',
+                'sourceLanguage': 'ja',
+                'targetLanguage': 'zh-CN',
+                'scope': 'global',
+              },
+              {
+                'id': 'bad1',
+                'sourceTerm': 'sk-evil-glossary-term123456',
+                'targetTerm': 'https://evil.host/leak',
+                'sourceLanguage': 'en',
+                'targetLanguage': 'zh-CN',
+                'scope': 'global',
+              },
+            ],
+          },
+        },
+      };
+
+      final rawDevice = DeviceData(hostileNested);
+      for (final clean in [
+        rawDevice.sanitizedForExport(includeSensitiveBackup: true),
+        rawDevice.sanitizedForImport(),
+      ]) {
+        final encoded = jsonEncode(clean.data);
+        expect(encoded, isNot(contains('leaked-list-token')));
+        expect(encoded, isNot(contains('sk-leaked-in-list')));
+        expect(encoded, isNot(contains('zipformer.onnx')));
+        expect(encoded, isNot(contains('cache.jsonl')));
+        expect(encoded, isNot(contains('out.partial')));
+        expect(encoded, isNot(contains('sk-nested-map-in-list')));
+        expect(encoded, isNot(contains('nested-comp-tok')));
+        expect(encoded, isNot(contains('sk-top-translation-secret')));
+        expect(encoded, isNot(contains('arbitraryUnknownKey')));
+        expect(encoded, isNot(contains('must-be-dropped-by-typed-allowlist')));
+        expect(encoded, isNot(contains('sk-evil-glossary-term')));
+        expect(encoded, contains('正常屏蔽词'));
+        expect(encoded, contains('keep-me'));
+        expect(encoded, contains('哈哈'));
+      }
+    });
+
+    test('preserves legacy v3/v4 flat top-level object preferences including glossary and anchors while stripping blocked keys (P1-53)', () {
+      final store = RoomStore.open(':memory:');
+      addTearDown(store.close);
+
+      final legacyFlatBackup = jsonEncode({
+        'backupVersion': 3,
+        'settingsIncluded': true,
+        'themeColorSwitch': 'FF2196F3',
+        'detailedLines': true,
+        // Flat top-level object preferences (NOT inside a `settings` section!)
+        'autoSwitchFallback': {'mode': 'stop'},
+        'translationTargetLanguage': 'ja',
+        'translationGlossary': {
+          'revision': 5,
+          'entries': [
+            {
+              'id': 'flat-1',
+              'sourceTerm': 'GG',
+              'targetTerm': '好局',
+              'sourceLanguage': 'en',
+              'targetLanguage': 'ja',
+              'scope': 'global',
+            },
+          ],
+        },
+        'translationCaptionAnchors': {
+          'phonePortrait': {'x': 0.5, 'y': 0.8},
+        },
+        // Blocked flat keys that MUST still be stripped
+        'translationApiKey': 'sk-flat-blocked-1234567890',
+        'translationOfflineModelPaths': {'asr': '/data/model.onnx'},
+        'favorite': {
+          'favoriteRooms': [
+            {
+              'platform': 'douyu',
+              'roomId': '8888',
+              'nick': 'OldHost',
+              'title': 'OldLive',
+            },
+          ],
+        },
+      });
+
+      final plan = store.previewBackup(legacyFlatBackup);
+      expect(plan.settings['autoSwitchFallback'], {'mode': 'stop'});
+      expect(plan.settings['translationTargetLanguage'], 'ja');
+      expect(plan.settings['translationGlossary'], isA<Json>());
+      expect(plan.settings['translationCaptionAnchors'], isA<Json>());
+      expect(plan.settings.containsKey('translationApiKey'), isFalse);
+      expect(
+        plan.settings.containsKey('translationOfflineModelPaths'),
+        isFalse,
+      );
+
+      expect(store.merge(plan), isTrue);
+      expect(store.preference('autoSwitchFallback'), {'mode': 'stop'});
+      expect(store.preference('themeColorSwitch'), 'FF2E6FE0');
+      final loaded = TranslationPreferences.fromLibrary(store);
+      expect(loaded.targetLanguage, 'ja');
+      expect(loaded.glossary.single.targetTerm, '好局');
+      expect(loaded.captionAnchors['phonePortrait']?.anchorY, 0.8);
+    });
+  });
+
+  group('Recording Bilingual .srt Atomic Writer, Preemption & Checkpoints (P0-6, P1-47..50, P2-12)', () {
+    test('aborts atomic rename if live recording preempts during beforeCommitHook, deletes .partial, and preserves already-committed variants (P0-6)', () async {
+      final dir = await Directory.systemTemp.createTemp('purelive-srt-p06-');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final mediaFile = File('${dir.path}${Platform.pathSeparator}rec006.mp4');
+      await mediaFile.writeAsBytes([1, 2, 3, 4, 5, 6]);
+
+      final gate = _MockResourceGate();
+      final exporter = RecordingSubtitleExporter(resourceGate: gate);
+
+      final result = await exporter.export(
+        jobId: 'job-p06',
+        recordingId: 'rec006',
+        directory: dir,
+        baseName: 'rec006',
+        mediaFile: mediaFile,
+        variants: const {
+          SubtitleExportVariant.sourceOnly,
+          SubtitleExportVariant.bilingual,
+        },
+        beforeCommitHook: (partial, variant) async {
+          if (variant == SubtitleExportVariant.bilingual) {
+            // Live recording starts AFTER write/flush and IMMEDIATELY before rename!
+            gate.startLiveRecording('live-rec-urgent');
+          }
+        },
+        postProcessor:
+            ({
+              required mediaFile,
+              required resumeFrom,
+              required isInterrupted,
+              required registerCancel,
+              required onCheckpoint,
+            }) async {
+              const cue = RecordingSubtitleCue(
+                startUs: RecordTimeUs(1000000),
+                endUs: RecordTimeUs(3000000),
+                sourceText: 'Hello',
+                translatedText: '你好',
+              );
+              await onCheckpoint(
+                const RecordingSubtitleCheckpoint(
+                  recordingId: 'rec006',
+                  completedUpToUs: RecordTimeUs(5000000),
+                  completedCueCount: 1,
+                ),
+                0.8,
+                completedCues: const [cue],
+              );
+              return const [cue];
+            },
+      );
+
+      // Must report preempted (NOT completed!), keep sourceOnly result, abort bilingual rename,
+      // delete bilingual .partial, and keep checkpoint intact!
+      expect(result.phase, RecordingSubtitlePhase.preempted);
+      expect(result.sourceMediaIntact, isTrue);
+      expect(result.fileResults.length, 1);
+      expect(
+        result.fileResults.single.variant,
+        SubtitleExportVariant.sourceOnly,
+      );
+      expect(result.fileResults.single.succeeded, isTrue);
+      expect(await File(result.fileResults.single.outputPath).exists(), isTrue);
+
+      final bilingualPath = RecordingSrtWriter.outputPathFor(
+        directory: dir,
+        baseName: 'rec006',
+        variant: SubtitleExportVariant.bilingual,
+      );
+      expect(await File(bilingualPath).exists(), isFalse);
+      final partials = await dir
+          .list()
+          .where((e) => e.path.endsWith('.partial'))
+          .toList();
+      expect(partials, isEmpty);
+      expect(await exporter.loadCheckpoint(dir, 'rec006'), isNotNull);
+    });
+
+    test('binds checkpoint to recording/media/language, persists completed cues, rejects mismatched checkpoint, and rejects <1ms SRT cue (P1-48, P1-49, P2-12)', () async {
+      final dir = await Directory.systemTemp.createTemp('purelive-srt-cp-');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final mediaFile = File('${dir.path}${Platform.pathSeparator}rec007.mp4');
+      await mediaFile.writeAsBytes([10, 20, 30, 40]);
+      final stat = await mediaFile.stat();
+
+      final exporter = RecordingSubtitleExporter();
+      const savedCue = RecordingSubtitleCue(
+        startUs: RecordTimeUs(1000000),
+        endUs: RecordTimeUs(2500000),
+        sourceText: 'Earlier segment',
+        translatedText: '前面片段',
+      );
+      await exporter.saveCheckpointEnvelope(
+        dir,
+        'rec007',
+        RecordingSubtitleCheckpointEnvelope(
+          checkpoint: RecordingSubtitleCheckpoint(
+            recordingId: 'rec007',
+            completedUpToUs: const RecordTimeUs(2500000),
+            completedCueCount: 1,
+            engineId: 'openai',
+            sourceLanguage: 'en',
+            targetLanguage: 'zh-CN',
+            mediaRevision:
+                '${stat.size}:${stat.modified.millisecondsSinceEpoch}',
+            completedCues: [savedCue.toJson()],
+          ),
+          mediaSizeBytes: stat.size,
+          mediaModifiedMs: stat.modified.millisecondsSinceEpoch,
+          sourceLanguage: 'en',
+          targetLanguage: 'zh-CN',
+          variants: const ['bilingual'],
+          completedCues: const [savedCue],
+        ),
+      );
+
+      // 1. Mismatched target language ('ja' != 'zh-CN') MUST reject checkpoint!
+      RecordingSubtitleCheckpoint? mismatchResume;
+      await exporter.export(
+        jobId: 'job-mismatch',
+        recordingId: 'rec007',
+        directory: dir,
+        baseName: 'rec007',
+        mediaFile: mediaFile,
+        variants: const {SubtitleExportVariant.bilingual},
+        sourceLanguage: 'en',
+        targetLanguage: 'ja',
+        engineId: 'openai',
+        postProcessor:
+            ({
+              required mediaFile,
+              required resumeFrom,
+              required isInterrupted,
+              required registerCancel,
+              required onCheckpoint,
+            }) async {
+              mismatchResume = resumeFrom;
+              return const [
+                RecordingSubtitleCue(
+                  startUs: RecordTimeUs(1000000),
+                  endUs: RecordTimeUs(2000000),
+                  sourceText: 'Fresh',
+                  translatedText: '新規',
+                ),
+              ];
+            },
+      );
+      expect(mismatchResume, isNull);
+
+      // Re-save checkpoint and verify matching resume merges persisted cues!
+      await exporter.saveCheckpointEnvelope(
+        dir,
+        'rec007',
+        RecordingSubtitleCheckpointEnvelope(
+          checkpoint: RecordingSubtitleCheckpoint(
+            recordingId: 'rec007',
+            completedUpToUs: const RecordTimeUs(2500000),
+            completedCueCount: 1,
+            engineId: 'openai',
+            sourceLanguage: 'en',
+            targetLanguage: 'zh-CN',
+            mediaRevision:
+                '${stat.size}:${stat.modified.millisecondsSinceEpoch}',
+            completedCues: [savedCue.toJson()],
+          ),
+          mediaSizeBytes: stat.size,
+          mediaModifiedMs: stat.modified.millisecondsSinceEpoch,
+          sourceLanguage: 'en',
+          targetLanguage: 'zh-CN',
+          variants: const ['bilingual'],
+          completedCues: const [savedCue],
+        ),
+      );
+      List<RecordingSubtitleCue>? loadedResumedCues;
+      final resumed = await exporter.export(
+        jobId: 'job-match',
+        recordingId: 'rec007',
+        directory: dir,
+        baseName: 'rec007',
+        mediaFile: mediaFile,
+        variants: const {SubtitleExportVariant.bilingual},
+        sourceLanguage: 'en',
+        targetLanguage: 'zh-CN',
+        engineId: 'openai',
+        onResumedCuesLoaded: (cues) => loadedResumedCues = cues,
+        postProcessor:
+            ({
+              required mediaFile,
+              required resumeFrom,
+              required isInterrupted,
+              required registerCancel,
+              required onCheckpoint,
+            }) async => const [
+              RecordingSubtitleCue(
+                startUs: RecordTimeUs(3000000),
+                endUs: RecordTimeUs(4500000),
+                sourceText: 'Later segment',
+                translatedText: '后面片段',
+              ),
+            ],
+      );
+      expect(loadedResumedCues?.length, 1);
+      expect(resumed.phase, RecordingSubtitlePhase.completed);
+      final srtContent = await File(resumed.fileResults.single.outputPath)
+          .readAsString();
+      expect(srtContent, contains('前面片段'));
+      expect(srtContent, contains('后面片段'));
+
+      // 3. Reject inconsistent checkpoint (completedCueCount > 0 with empty cues, P1-27)
+      // and corrupted stored cues (P1-28)
+      final inconsistentResult = await exporter.export(
+        jobId: 'job-inconsistent',
+        recordingId: 'rec007',
+        directory: dir,
+        baseName: 'rec007',
+        mediaFile: mediaFile,
+        variants: const {SubtitleExportVariant.bilingual},
+        sourceLanguage: 'en',
+        targetLanguage: 'zh-CN',
+        engineId: 'openai',
+        postProcessor:
+            ({
+              required mediaFile,
+              required resumeFrom,
+              required isInterrupted,
+              required registerCancel,
+              required onCheckpoint,
+            }) async {
+              await onCheckpoint(
+                const RecordingSubtitleCheckpoint(
+                  recordingId: 'rec007',
+                  completedUpToUs: RecordTimeUs(2500000),
+                  completedCueCount: 2,
+                ),
+                0.5,
+              );
+              return const [];
+            },
+      );
+      expect(inconsistentResult.phase, RecordingSubtitlePhase.failed);
+
+      final corruptedFile = RecordingSubtitleExporter.checkpointFileFor(
+        dir,
+        'rec007',
+      );
+      await corruptedFile.writeAsString(
+        jsonEncode({
+          'version': 2,
+          'checkpoint': {
+            'recordingId': 'rec007',
+            'completedUpToUs': 2500000,
+            'completedCueCount': 1,
+            'engineId': 'openai',
+            'sourceLanguage': 'en',
+            'targetLanguage': 'zh-CN',
+          },
+          'mediaSizeBytes': stat.size,
+          'mediaModifiedMs': stat.modified.millisecondsSinceEpoch,
+          'sourceLanguage': 'en',
+          'targetLanguage': 'zh-CN',
+          'variants': ['bilingual'],
+          'completedCues': [
+            {'startUs': -5, 'endUs': 100, 'sourceText': 'corrupted'},
+          ],
+        }),
+      );
+      expect(await exporter.loadCheckpointEnvelope(dir, 'rec007'), isNull);
+      await exporter.clearCheckpoint(dir, 'rec007');
+
+      // 4. Concurrent exports targeting same (dir, baseName) serialize cleanly (P1-30)
+      final order = <String>[];
+      final jobA = exporter.export(
+        jobId: 'job-A',
+        recordingId: 'rec007',
+        directory: dir,
+        baseName: 'rec007',
+        mediaFile: mediaFile,
+        variants: const {SubtitleExportVariant.sourceOnly},
+        engineId: 'openai',
+        postProcessor:
+            ({
+              required mediaFile,
+              required resumeFrom,
+              required isInterrupted,
+              required registerCancel,
+              required onCheckpoint,
+            }) async {
+              order.add('start-A');
+              await Future<void>.delayed(const Duration(milliseconds: 30));
+              order.add('end-A');
+              return const [
+                RecordingSubtitleCue(
+                  startUs: RecordTimeUs(1000000),
+                  endUs: RecordTimeUs(2000000),
+                  sourceText: 'From A',
+                ),
+              ];
+            },
+      );
+      final jobB = exporter.export(
+        jobId: 'job-B',
+        recordingId: 'rec007',
+        directory: dir,
+        baseName: 'rec007',
+        mediaFile: mediaFile,
+        variants: const {SubtitleExportVariant.sourceOnly},
+        engineId: 'openai',
+        postProcessor:
+            ({
+              required mediaFile,
+              required resumeFrom,
+              required isInterrupted,
+              required registerCancel,
+              required onCheckpoint,
+            }) async {
+              order.add('start-B');
+              order.add('end-B');
+              return const [
+                RecordingSubtitleCue(
+                  startUs: RecordTimeUs(1000000),
+                  endUs: RecordTimeUs(2000000),
+                  sourceText: 'From B',
+                ),
+              ];
+            },
+      );
+      final both = await Future.wait([jobA, jobB]);
+      expect(both[0].phase, RecordingSubtitlePhase.completed);
+      expect(both[1].phase, RecordingSubtitlePhase.completed);
+      expect(order, ['start-A', 'end-A', 'start-B', 'end-B']);
+
+      // P2-12: sub-millisecond cue (serializes to 00:00:01,000 --> 00:00:01,000) MUST throw
+      expect(
+        () => RecordingSrtWriter.formatAndValidate(
+          cues: const [
+            RecordingSubtitleCue(
+              startUs: RecordTimeUs(1000100),
+              endUs: RecordTimeUs(1000900),
+              sourceText: 'Zero ms',
+              translatedText: '零毫秒',
+            ),
+          ],
+          variant: SubtitleExportVariant.bilingual,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('strict 6-check fast-mode rejects segment gaps, missing committed flag, and partial translations (P1-50)', () async {
+      final dir = await Directory.systemTemp.createTemp('purelive-fast-p50-');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      const validator = RecordingSubtitleFastModeValidator();
+
+      final logFile = File(
+        '${dir.path}${Platform.pathSeparator}captions-v1.jsonl',
+      );
+      await logFile.writeAsString(
+        '${jsonEncode({'recordingId': 'rec1', 'attemptId': 'att1', 'startUs': 1000000, 'endUs': 3000000, 'sourceText': 'A', 'translatedText': '甲', 'committed': true, 'targetLanguage': 'zh-CN'})}\n',
+      );
+
+      // 1. Discontinuous segment gap (0..4s then 6..10s -> missing 4..6s) rejected
+      final gapped = await validator.validate(
+        recordingId: 'rec1',
+        timeline: const RecordingTimelineSnapshot(
+          recordingId: 'rec1',
+          attemptId: 'att1',
+          version: 1,
+          segments: [
+            RecordingSegmentSlice(
+              segmentIndex: 0,
+              startUs: RecordTimeUs(0),
+              durationUs: 4000000,
+            ),
+            RecordingSegmentSlice(
+              segmentIndex: 1,
+              startUs: RecordTimeUs(6000000),
+              durationUs: 4000000,
+            ),
+          ],
+          finalDurationUs: 10000000,
+          isImmutable: true,
+          hasValidRemuxMapping: true,
+          sourceLanguage: 'en',
+        ),
+        captionLogFile: logFile,
+        requestedSourceLanguage: 'en',
+        requestedTargetLanguage: 'zh-CN',
+        requestedVariants: const {SubtitleExportVariant.bilingual},
+      );
+      expect(gapped.eligible, isFalse);
+      expect(gapped.fallbackReason, 'segment_clock_discontinuous_gap');
+
+      // 2. Missing explicit `committed: true` rejected
+      final uncommittedLog = File(
+        '${dir.path}${Platform.pathSeparator}uncommitted.jsonl',
+      );
+      await uncommittedLog.writeAsString(
+        '${jsonEncode({'startUs': 1000000, 'endUs': 2000000, 'sourceText': 'A', 'translatedText': '甲'})}\n',
+      );
+      final uncommitted = await validator.validate(
+        recordingId: 'rec1',
+        timeline: const RecordingTimelineSnapshot(
+          recordingId: 'rec1',
+          attemptId: 'att1',
+          version: 1,
+          segments: [
+            RecordingSegmentSlice(
+              segmentIndex: 0,
+              startUs: RecordTimeUs(0),
+              durationUs: 10000000,
+            ),
+          ],
+          finalDurationUs: 10000000,
+          isImmutable: true,
+          hasValidRemuxMapping: true,
+          sourceLanguage: 'en',
+          targetLanguage: 'zh-CN',
+        ),
+        captionLogFile: uncommittedLog,
+        requestedSourceLanguage: 'en',
+        requestedTargetLanguage: 'zh-CN',
+        requestedVariants: const {SubtitleExportVariant.bilingual},
+      );
+      expect(uncommitted.eligible, isFalse);
+      expect(uncommitted.fallbackReason, 'caption_log_no_committed_cues');
+
+      // 3. Missing recordingId/attemptId/targetLanguage positively rejected (P1-29)
+      final missingIdsLog = File(
+        '${dir.path}${Platform.pathSeparator}missing-ids.jsonl',
+      );
+      await missingIdsLog.writeAsString(
+        '${jsonEncode({'startUs': 1000000, 'endUs': 2000000, 'sourceText': 'A', 'translatedText': '甲', 'committed': true})}\n',
+      );
+      final missingIds = await validator.validate(
+        recordingId: 'rec1',
+        timeline: const RecordingTimelineSnapshot(
+          recordingId: 'rec1',
+          attemptId: 'att1',
+          version: 1,
+          segments: [
+            RecordingSegmentSlice(
+              segmentIndex: 0,
+              startUs: RecordTimeUs(0),
+              durationUs: 10000000,
+            ),
+          ],
+          finalDurationUs: 10000000,
+          isImmutable: true,
+          hasValidRemuxMapping: true,
+          sourceLanguage: 'en',
+          targetLanguage: 'zh-CN',
+        ),
+        captionLogFile: missingIdsLog,
+        requestedSourceLanguage: 'en',
+        requestedTargetLanguage: 'zh-CN',
+        requestedVariants: const {SubtitleExportVariant.bilingual},
+      );
+      expect(missingIds.eligible, isFalse);
+      expect(missingIds.fallbackReason, 'caption_log_recording_id_mismatch');
+
+      // 4. Mismatched timeline.targetLanguage rejected (P1-29)
+      final wrongTimelineTarget = await validator.validate(
+        recordingId: 'rec1',
+        timeline: const RecordingTimelineSnapshot(
+          recordingId: 'rec1',
+          attemptId: 'att1',
+          version: 1,
+          segments: [
+            RecordingSegmentSlice(
+              segmentIndex: 0,
+              startUs: RecordTimeUs(0),
+              durationUs: 10000000,
+            ),
+          ],
+          finalDurationUs: 10000000,
+          isImmutable: true,
+          hasValidRemuxMapping: true,
+          sourceLanguage: 'en',
+          targetLanguage: 'ja',
+        ),
+        captionLogFile: logFile,
+        requestedSourceLanguage: 'en',
+        requestedTargetLanguage: 'zh-CN',
+        requestedVariants: const {SubtitleExportVariant.bilingual},
+      );
+      expect(wrongTimelineTarget.eligible, isFalse);
+      expect(
+        wrongTimelineTarget.fallbackReason,
+        'timeline_target_language_mismatch',
+      );
+
+      // 5. Malformed committed cue alongside a valid committed cue MUST reject fast mode (P1-11)
+      final malformedCueLog = File(
+        '${dir.path}${Platform.pathSeparator}malformed-committed.jsonl',
+      );
+      await malformedCueLog.writeAsString(
+        '${jsonEncode({'recordingId': 'rec1', 'attemptId': 'att1', 'startUs': 1000000, 'endUs': 2500000, 'sourceText': 'Valid cue', 'translatedText': '有效字幕', 'committed': true, 'targetLanguage': 'zh-CN'})}\n'
+        '${jsonEncode({'recordingId': 'rec1', 'attemptId': 'att1', 'startUs': 4000000, 'endUs': 3000000, 'sourceText': 'Inverted timestamps', 'translatedText': '反转时间', 'committed': true, 'targetLanguage': 'zh-CN'})}\n',
+      );
+      const validTimeline = RecordingTimelineSnapshot(
+        recordingId: 'rec1',
+        attemptId: 'att1',
+        version: 1,
+        segments: [
+          RecordingSegmentSlice(
+            segmentIndex: 0,
+            startUs: RecordTimeUs(0),
+            durationUs: 10000000,
+          ),
+        ],
+        finalDurationUs: 10000000,
+        isImmutable: true,
+        hasValidRemuxMapping: true,
+        sourceLanguage: 'en',
+        targetLanguage: 'zh-CN',
+      );
+      final malformedRes = await validator.validate(
+        recordingId: 'rec1',
+        timeline: validTimeline,
+        captionLogFile: malformedCueLog,
+        requestedSourceLanguage: 'en',
+        requestedTargetLanguage: 'zh-CN',
+        requestedVariants: const {SubtitleExportVariant.bilingual},
+      );
+      expect(malformedRes.eligible, isFalse);
+      expect(
+        malformedRes.fallbackReason,
+        'caption_log_malformed_committed_cue',
+      );
+
+      // Non-string translatedText on a committed cue MUST also fail fast mode (P1-11)
+      final badTypeLog = File(
+        '${dir.path}${Platform.pathSeparator}bad-type-committed.jsonl',
+      );
+      await badTypeLog.writeAsString(
+        '${jsonEncode({'recordingId': 'rec1', 'attemptId': 'att1', 'startUs': 1000000, 'endUs': 2500000, 'sourceText': 'Valid cue', 'translatedText': '有效字幕', 'committed': true, 'targetLanguage': 'zh-CN'})}\n'
+        '${jsonEncode({'recordingId': 'rec1', 'attemptId': 'att1', 'startUs': 3000000, 'endUs': 4500000, 'sourceText': 'Bad translated type', 'translatedText': 12345, 'committed': true, 'targetLanguage': 'zh-CN'})}\n',
+      );
+      final badTypeRes = await validator.validate(
+        recordingId: 'rec1',
+        timeline: validTimeline,
+        captionLogFile: badTypeLog,
+        requestedSourceLanguage: 'en',
+        requestedTargetLanguage: 'zh-CN',
+        requestedVariants: const {SubtitleExportVariant.bilingual},
+      );
+      expect(badTypeRes.eligible, isFalse);
+      expect(badTypeRes.fallbackReason, 'caption_log_malformed_committed_cue');
+
+      // Non-Map JSON line MUST fail fast mode as corrupted (P1-11)
+      final nonMapLog = File(
+        '${dir.path}${Platform.pathSeparator}non-map-line.jsonl',
+      );
+      await nonMapLog.writeAsString(
+        '[1, 2, 3]\n'
+        '${jsonEncode({'recordingId': 'rec1', 'attemptId': 'att1', 'startUs': 1000000, 'endUs': 2500000, 'sourceText': 'Valid cue', 'translatedText': '有效字幕', 'committed': true, 'targetLanguage': 'zh-CN'})}\n',
+      );
+      final nonMapRes = await validator.validate(
+        recordingId: 'rec1',
+        timeline: validTimeline,
+        captionLogFile: nonMapLog,
+        requestedSourceLanguage: 'en',
+        requestedTargetLanguage: 'zh-CN',
+        requestedVariants: const {SubtitleExportVariant.bilingual},
+      );
+      expect(nonMapRes.eligible, isFalse);
+      expect(nonMapRes.fallbackReason, 'caption_log_corrupted');
+
+      // 6. Sub-millisecond cue duration (<1ms serialized) and non-monotonic cues
+      // MUST be rejected in fast-mode to match RecordingSrtWriter 100% (P1-11).
+      final subMsLog = File(
+        '${dir.path}${Platform.pathSeparator}sub-ms-committed.jsonl',
+      );
+      await subMsLog.writeAsString(
+        '${jsonEncode({'recordingId': 'rec1', 'attemptId': 'att1', 'startUs': 1000100, 'endUs': 1000900, 'sourceText': 'Zero ms', 'translatedText': '零毫秒', 'committed': true, 'targetLanguage': 'zh-CN'})}\n',
+      );
+      final subMsRes = await validator.validate(
+        recordingId: 'rec1',
+        timeline: validTimeline,
+        captionLogFile: subMsLog,
+        requestedSourceLanguage: 'en',
+        requestedTargetLanguage: 'zh-CN',
+        requestedVariants: const {SubtitleExportVariant.bilingual},
+      );
+      expect(subMsRes.eligible, isFalse);
+      expect(subMsRes.fallbackReason, 'caption_cue_duration_below_1ms');
+
+      final nonMonoLog = File(
+        '${dir.path}${Platform.pathSeparator}non-monotonic.jsonl',
+      );
+      await nonMonoLog.writeAsString(
+        '${jsonEncode({'recordingId': 'rec1', 'attemptId': 'att1', 'startUs': 5000000, 'endUs': 6500000, 'sourceText': 'Second first', 'translatedText': '后句在前', 'committed': true, 'targetLanguage': 'zh-CN'})}\n'
+        '${jsonEncode({'recordingId': 'rec1', 'attemptId': 'att1', 'startUs': 2000000, 'endUs': 3500000, 'sourceText': 'First second', 'translatedText': '前句在后', 'committed': true, 'targetLanguage': 'zh-CN'})}\n',
+      );
+      final nonMonoRes = await validator.validate(
+        recordingId: 'rec1',
+        timeline: validTimeline,
+        captionLogFile: nonMonoLog,
+        requestedSourceLanguage: 'en',
+        requestedTargetLanguage: 'zh-CN',
+        requestedVariants: const {SubtitleExportVariant.bilingual},
+      );
+      expect(nonMonoRes.eligible, isFalse);
+      expect(nonMonoRes.fallbackReason, 'caption_log_non_monotonic_cues');
+
+      // End-to-end exporter falls back cleanly to postProcessor instead of failing at writer!
+      final mediaFile = File(
+        '${dir.path}${Platform.pathSeparator}rec1_fallback.mp4',
+      );
+      await mediaFile.writeAsBytes(const [1, 2, 3, 4]);
+      final exporter = RecordingSubtitleExporter();
+      var fallbackInvoked = false;
+      final exported = await exporter.export(
+        jobId: 'job-non-mono-fallback',
+        recordingId: 'rec1',
+        directory: dir,
+        baseName: 'rec1_fallback',
+        mediaFile: mediaFile,
+        variants: const {SubtitleExportVariant.bilingual},
+        sourceLanguage: 'en',
+        targetLanguage: 'zh-CN',
+        engineId: 'openai',
+        timelineSnapshot: validTimeline,
+        captionLogFile: nonMonoLog,
+        postProcessor:
+            ({
+              required mediaFile,
+              required resumeFrom,
+              required isInterrupted,
+              required registerCancel,
+              required onCheckpoint,
+            }) async {
+              fallbackInvoked = true;
+              return const [
+                RecordingSubtitleCue(
+                  startUs: RecordTimeUs(1000000),
+                  endUs: RecordTimeUs(3000000),
+                  sourceText: 'Recovered',
+                  translatedText: '已回落生成',
+                ),
+              ];
+            },
+      );
+      expect(fallbackInvoked, isTrue);
+      expect(exported.phase, RecordingSubtitlePhase.completed);
+      expect(exported.usedFastMode, isFalse);
+      expect(exported.fastModeFallbackReason, 'caption_log_non_monotonic_cues');
+    });
+
+    test('preemption during checkpoint save deletes .partial, blocks checkpoint publish, and suppresses running progress (P0-1)', () async {
+      final dir = await Directory.systemTemp.createTemp('purelive-cp-p01-');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final mediaFile = File('${dir.path}${Platform.pathSeparator}rec_p01.mp4');
+      await mediaFile.writeAsBytes(const [1, 2, 3, 4, 5, 6]);
+
+      final gate = _MockResourceGate();
+      final exporter = RecordingSubtitleExporter(resourceGate: gate);
+      final statesAfterPreempt = <RecordingSubtitleJobState>[];
+      var preemptTriggered = false;
+      var checkpointCallbackCalled = false;
+
+      final result = await exporter.export(
+        jobId: 'job-cp-p01',
+        recordingId: 'rec_p01',
+        directory: dir,
+        baseName: 'rec_p01',
+        mediaFile: mediaFile,
+        variants: const {SubtitleExportVariant.bilingual},
+        sourceLanguage: 'en',
+        targetLanguage: 'zh-CN',
+        engineId: 'openai',
+        onState: (s) {
+          if (preemptTriggered) statesAfterPreempt.add(s);
+        },
+        onCheckpointWithCues: (cp, cues, progress) async {
+          checkpointCallbackCalled = true;
+        },
+        beforeCheckpointCommitHook: (partialFile) async {
+          expect(partialFile.existsSync(), isTrue);
+          preemptTriggered = true;
+          gate.startLiveRecording('live-rec-urgent');
+        },
+        postProcessor:
+            ({
+              required mediaFile,
+              required resumeFrom,
+              required isInterrupted,
+              required registerCancel,
+              required onCheckpoint,
+            }) async {
+              await onCheckpoint(
+                const RecordingSubtitleCheckpoint(
+                  recordingId: 'rec_p01',
+                  completedUpToUs: RecordTimeUs(5000000),
+                  completedCueCount: 1,
+                  lastSegmentIndex: 0,
+                ),
+                0.5,
+                completedCues: const [
+                  RecordingSubtitleCue(
+                    startUs: RecordTimeUs(1000000),
+                    endUs: RecordTimeUs(4000000),
+                    sourceText: 'Should not publish',
+                    translatedText: '不应落盘',
+                  ),
+                ],
+              );
+              return const [];
+            },
+      );
+
+      expect(preemptTriggered, isTrue);
+      expect(result.phase, RecordingSubtitlePhase.preempted);
+      expect(result.checkpoint, isNull);
+      expect(checkpointCallbackCalled, isFalse);
+      // No `running` progress emitted after preemption — only terminal `preempted`.
+      expect(
+        statesAfterPreempt.every(
+          (s) => s.phase == RecordingSubtitlePhase.preempted,
+        ),
+        isTrue,
+      );
+      expect(statesAfterPreempt, isNotEmpty);
+
+      final cpFile = RecordingSubtitleExporter.checkpointFileFor(
+        dir,
+        'rec_p01',
+      );
+      expect(cpFile.existsSync(), isFalse);
+      final leftovers = dir
+          .listSync()
+          .where((e) => e.path.endsWith('.partial'))
+          .toList();
+      expect(leftovers, isEmpty);
+    });
+
+    test('flat top-level and nested translation* keys route strictly through typed reconstructor (P0-5)', () {
+      final poisoned = DeviceData({
+        'backupVersion': 4,
+        'settingsIncluded': true,
+        'sensitiveDataIncluded': true,
+        // Smuggled map under boolean portable key at top level!
+        'translationEnabled': {
+          'nestedPath': '/tmp/weights/model.onnx',
+          'nestedUrl': 'https://evil.internal/v1',
+          'plain': 'should-not-survive',
+        },
+        // Smuggled list under string portable key at top level!
+        'translationTargetLanguage': ['https://evil.internal', 'zh-CN'],
+        // Valid flat portable scalar + structured keys at top level:
+        'translationSourceLanguage': 'ja',
+        'translationStrokeEnabled': true,
+        'translationUnknownFlat': {'foo': 'bar'},
+        'translation': 'not-a-map',
+        // Nested inside a regular section (settings):
+        'settings': {
+          'theme': 'dark',
+          'translationEnabled': {'evil': 'object-smuggle'},
+          'translationTargetLanguage': 'zh-CN',
+          'translationCustomEndpoint': 'https://private.lan/v1',
+          'translationUnknownNested': 'drop-me',
+        },
+      });
+
+      final exported = poisoned.sanitizedForExport(
+        includeSensitiveBackup: true,
+      );
+      expect(exported.data.containsKey('translationEnabled'), isFalse);
+      expect(exported.data.containsKey('translationTargetLanguage'), isFalse);
+      expect(exported.data.containsKey('translationUnknownFlat'), isFalse);
+      expect(exported.data.containsKey('translation'), isFalse);
+      expect(exported.data['translationSourceLanguage'], 'ja');
+      expect(exported.data['translationStrokeEnabled'], isTrue);
+      final exportedSettings = exported.data['settings'] as Json;
+      expect(exportedSettings['theme'], 'dark');
+      expect(exportedSettings['translationTargetLanguage'], 'zh-CN');
+      expect(exportedSettings.containsKey('translationEnabled'), isFalse);
+      expect(
+        exportedSettings.containsKey('translationCustomEndpoint'),
+        isFalse,
+      );
+      expect(exportedSettings.containsKey('translationUnknownNested'), isFalse);
+
+      final imported = poisoned.sanitizedForImport();
+      expect(imported.data.containsKey('translationEnabled'), isFalse);
+      expect(imported.data.containsKey('translationTargetLanguage'), isFalse);
+      expect(imported.data.containsKey('translationUnknownFlat'), isFalse);
+      expect(imported.data.containsKey('translation'), isFalse);
+      expect(imported.data['translationSourceLanguage'], 'ja');
+      expect(imported.data['translationStrokeEnabled'], isTrue);
+      final importedSettings = imported.data['settings'] as Json;
+      expect(importedSettings.containsKey('translationEnabled'), isFalse);
+      expect(importedSettings['translationTargetLanguage'], 'zh-CN');
+
+      // select() MUST also enforce typed reconstruction
+      final selected = poisoned.select(const {DataPart.settings});
+      final selectedSettings = selected.data['settings'] as Json;
+      expect(selectedSettings.containsKey('translationEnabled'), isFalse);
+      expect(selectedSettings['translationTargetLanguage'], 'zh-CN');
+    });
+  });
+
+  group('LocalHls playlist media-sequence, exact discontinuity, and backpressure (P1-24..26)', () {
+    test('ignores #EXT-X-DISCONTINUITY-SEQUENCE, orders by media sequence, deduplicates retries, and makes 0 extra upstream requests', () async {
+      var seg0Gets = 0;
+      var seg1Gets = 0;
+      final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => upstream.close(force: true));
+
+      final seg0Payload = Uint8List.fromList([
+        0x47,
+        0x40,
+        0x00,
+        0x10,
+        1,
+        2,
+        3,
+        4,
+      ]);
+      final seg1Payload = Uint8List.fromList([
+        0x47,
+        0x40,
+        0x00,
+        0x10,
+        5,
+        6,
+        7,
+        8,
+      ]);
+      upstream.listen((req) async {
+        if (req.uri.path == '/live.m3u8') {
+          req.response.headers.contentType = ContentType(
+            'application',
+            'vnd.apple.mpegurl',
+          );
+          req.response.write(
+            '#EXTM3U\n'
+            '#EXT-X-VERSION:3\n'
+            '#EXT-X-MEDIA-SEQUENCE:42\n'
+            '#EXT-X-DISCONTINUITY-SEQUENCE:7\n'
+            '#EXT-X-TARGETDURATION:4\n'
+            '#EXTINF:3.5,\n'
+            'seg0.ts\n'
+            '#EXT-X-DISCONTINUITY\n'
+            '#EXTINF:4.0,\n'
+            'seg1.ts\n',
+          );
+        } else if (req.uri.path == '/seg0.ts') {
+          seg0Gets++;
+          req.response.headers.contentType = ContentType('video', 'mp2t');
+          req.response.add(seg0Payload);
+        } else if (req.uri.path == '/seg1.ts') {
+          seg1Gets++;
+          req.response.headers.contentType = ContentType('video', 'mp2t');
+          req.response.add(seg1Payload);
+        } else {
+          req.response.statusCode = 404;
+        }
+        await req.response.close();
+      });
+
+      final observed = <HlsObservedSegment>[];
+      final entryUri = Uri.parse('http://127.0.0.1:${upstream.port}/live.m3u8');
+      final relay = await const LocalHls().open(
+        entryUri,
+        accepts: (u) => u.host == '127.0.0.1' && u.port == upstream.port,
+        headers: (_) => const {},
+      );
+      addTearDown(relay.close);
+      (relay as ObservableLocalPlaylist).setObservedSegmentObserver(
+        observed.add,
+      );
+
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+
+      final plReq = await client.getUrl(relay.entry);
+      final plRes = await plReq.close();
+      final playlistText = await utf8.decodeStream(plRes);
+      final segUrls = playlistText
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.startsWith('http://'))
+          .toList();
+      expect(segUrls.length, 2);
+
+      Future<List<int>> fetch(String url) async {
+        final r = await client.getUrl(Uri.parse(url));
+        final res = await r.close();
+        return res.fold<List<int>>([], (a, b) => a..addAll(b));
+      }
+
+      // Fetch seg1 (seq 43) BEFORE seg0 (seq 42) to verify P1-19 out-of-order initial arrival!
+      expect(await fetch(segUrls[1]), seg1Payload);
+      expect(observed, isEmpty);
+
+      // Retry seg0 twice -> 42 and buffered 43 delivered in strict media order [42, 43], retry deduplicated!
+      expect(await fetch(segUrls[0]), seg0Payload);
+      expect(await fetch(segUrls[0]), seg0Payload);
+
+      // Retry deduplicated; playlist sequence = 42, 43; seg0 NOT marked discontinuous
+      // by #EXT-X-DISCONTINUITY-SEQUENCE:7, while seg1 IS marked discontinuous by #EXT-X-DISCONTINUITY!
+      expect(observed.length, 2);
+      expect(observed[0].sequence, 42);
+      expect(observed[0].durationUs, 3500000);
+      expect(observed[0].discontinuity, isFalse);
+      expect(observed[1].sequence, 43);
+      expect(observed[1].durationUs, 4000000);
+      expect(observed[1].discontinuity, isTrue);
+      expect(
+        seg0Gets,
+        2,
+      ); // Only the explicit client fetches; 0 extra from observer
+      expect(seg1Gets, 1);
+    });
+  });
+}

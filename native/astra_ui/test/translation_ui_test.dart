@@ -1,0 +1,601 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:purelive_astra_ui/purelive_astra_ui.dart';
+
+void main() {
+  group('LiveCaptionOverlay & Geometry', () {
+    testWidgets('default OFF renders zero caption UI', (t) async {
+      await t.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                LiveCaptionOverlay(
+                  enabled: false,
+                  geometry: CaptionLayoutGeometry(
+                    viewport: Rect.fromLTWH(0, 0, 393, 852),
+                    videoContent: Rect.fromLTWH(0, 0, 393, 852),
+                  ),
+                  appearance: CaptionAppearanceConfig(),
+                  caption: CaptionLineModel(
+                    utteranceId: 'u1',
+                    phase: StudioCaptionPhase.committed,
+                    sourceText: 'Hello world',
+                    targetText: '你好世界',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.text('你好世界'), findsNothing);
+      expect(find.text('Hello world'), findsNothing);
+    });
+
+    testWidgets(
+      'Douyin vertical enforces bottomInset >= max(152, measured + 8) even when locked',
+      (t) async {
+        const geom = CaptionLayoutGeometry(
+          viewport: Rect.fromLTWH(0, 0, 393, 852),
+          videoContent: Rect.fromLTWH(0, 0, 393, 852),
+          topControls: Rect.fromLTWH(0, 0, 393, 54),
+          streamerBar: Rect.fromLTWH(0, 708, 393, 68),
+          bottomControls: Rect.fromLTWH(0, 796, 393, 56),
+          lockButton: Rect.fromLTWH(321, 400, 72, 48),
+        );
+        final safe = geom.computeSafeRect(
+          isDouyinVertical: true,
+          controlsVisible: false,
+        );
+        expect(852.0 - safe.bottom, greaterThanOrEqualTo(152.0));
+        expect(safe.bottom, lessThanOrEqualTo(700.0));
+        expect(safe.right, lessThanOrEqualTo(321.0));
+
+        t.view.physicalSize = const Size(393, 852);
+        t.view.devicePixelRatio = 1.0;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+
+        Rect? occupied;
+        await t.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  LiveCaptionOverlay(
+                    enabled: true,
+                    isDouyinVertical: true,
+                    locked: true,
+                    controlsVisible: false,
+                    geometry: geom,
+                    appearance: const CaptionAppearanceConfig(),
+                    caption: const CaptionLineModel(
+                      utteranceId: 'k1',
+                      phase: StudioCaptionPhase.committed,
+                      sourceText: '오늘 방송에 와 주셔서 감사합니다!',
+                      targetText: '感谢大家来看今天的直播！',
+                    ),
+                    onOccupiedRectChanged: (r) => occupied = r,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(find.text('感谢大家来看今天的直播！'), findsOneWidget);
+        expect(occupied, isNotNull);
+        expect(occupied!.bottom, lessThanOrEqualTo(700.0));
+      },
+    );
+
+    testWidgets('draft phase never borrows or displays target translation', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                LiveCaptionOverlay(
+                  enabled: true,
+                  geometry: CaptionLayoutGeometry(
+                    viewport: Rect.fromLTWH(0, 0, 780, 360),
+                    videoContent: Rect.fromLTWH(0, 0, 780, 360),
+                  ),
+                  appearance: CaptionAppearanceConfig(),
+                  caption: CaptionLineModel(
+                    utteranceId: 'u2',
+                    phase: StudioCaptionPhase.draft,
+                    sourceText: '오늘 방송에 와 주셔서…',
+                    targetText: '不应显示的上一句译文',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.text('오늘 방송에 와 주셔서…'), findsOneWidget);
+      expect(find.text('不应显示的上一句译文'), findsNothing);
+    });
+
+    testWidgets('large TextScaler (2.0x) degrades cleanly without overflow', (
+      t,
+    ) async {
+      t.view.physicalSize = const Size(393, 221);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await t.pumpWidget(
+        MaterialApp(
+          builder: (ctx, child) => MediaQuery(
+            data: MediaQuery.of(ctx)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: const Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                LiveCaptionOverlay(
+                  enabled: true,
+                  geometry: CaptionLayoutGeometry(
+                    viewport: Rect.fromLTWH(0, 0, 393, 221),
+                    videoContent: Rect.fromLTWH(0, 0, 393, 221),
+                    topControls: Rect.fromLTWH(0, 0, 393, 46),
+                    bottomControls: Rect.fromLTWH(0, 165, 393, 56),
+                  ),
+                  appearance: CaptionAppearanceConfig(),
+                  caption: CaptionLineModel(
+                    utteranceId: 'scale2',
+                    phase: StudioCaptionPhase.committed,
+                    sourceText: 'We just cut frame time down to 4 milliseconds',
+                    targetText: '我们把单帧渲染耗时压到了 4 毫秒',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    });
+  });
+
+  group('Minimal Player Bar & MultiView Single Lease', () {
+    testWidgets(
+      'Phone portrait bottom bar has 0 new CC buttons; wide bar mounts single CC',
+      (t) async {
+        // Portrait 393px: even if showTranslateButton=true, width budget hides CC
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 393,
+                height: 56,
+                child: LiveControlBar(
+                  quality: '原画 1080P60',
+                  line: '线路 1',
+                  paused: false,
+                  full: false,
+                  showTranslateButton: true,
+                  onAction: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.byKey(const ValueKey('live-translate-cc')), findsNothing);
+
+        // Landscape/Desktop 780px: mounts single CC button
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 780,
+                height: 56,
+                child: LiveControlBar(
+                  quality: '原画 1080P60',
+                  line: '线路 1',
+                  paused: false,
+                  full: true,
+                  showTranslateButton: true,
+                  translationActive: true,
+                  onAction: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.byKey(const ValueKey('live-translate-cc')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'MultiView decouples focus cell (slot 1) from active CC lease badge (slot 0)',
+      (t) async {
+        t.view.physicalSize = const Size(1100, 820);
+        t.view.devicePixelRatio = 1.0;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+
+        final sel = ViewingSelection(
+          slots: ['r1', 'r2', 'r3', 'r4'],
+          active: 1, // focus on cell 2
+          sound: 0, // audio on cell 1
+          layout: MatrixLayout.grid,
+        );
+        await t.pumpWidget(
+          MaterialApp(
+            home: MultiRoomPanel(
+              value: sel,
+              onChange: (_) {},
+              video: (id, audible) =>
+                  ColoredBox(color: Colors.black, key: ValueKey('v-$id')),
+              sources: const {
+                '关注': ['r1', 'r2', 'r3', 'r4'],
+              },
+              catalogue: const [
+                Channel('r1', '星空ミオ', '夜歌回'),
+                Channel('r2', 'DevAlex', '60fps Engine'),
+                Channel('r3', '소울키친', '요리'),
+                Channel('r4', '山野阿澈', '徒步'),
+              ],
+              onBack: () {},
+              onSettings: () {},
+              translationSlot: 0, // single CC lease on cell 1
+              translationBadgeLabel: '日→中',
+              onTranslation: () {},
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('multiview-cc-lease-0')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('multiview-cc-lease-1')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('multiview-cc-lease-2')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('multiview-cc-lease-3')),
+          findsNothing,
+        );
+      },
+    );
+  });
+
+  group('Studio Translation Settings, TV D-Pad & Recording SRT', () {
+    testWidgets(
+      'Standard hides localOffline segment; PureLive AI shows 5 models & committed/reserved storage bar',
+      (t) async {
+        t.view.physicalSize = const Size(1100, 820);
+        t.view.devicePixelRatio = 1.0;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+
+        Widget buildSettings({
+          required bool ai,
+          required TranslationEngineMode mode,
+        }) => MaterialApp(
+          home: TranslationSettingsPanel(
+            onBack: () {},
+            isAiEdition: ai,
+            mode: mode,
+            targetLanguageLabel: '简体中文',
+            preferExistingSubtitles: true,
+            appearance: const CaptionAppearanceConfig(),
+            silenceGate: StudioSilenceGateLevel.standard,
+            cloudProviderSummary: 'OpenAI · gpt-4o-mini',
+            maskedApiKey: 'sk-••••3f9a',
+            connectionSummary: '鉴权通过 · 182 ms',
+            testingConnection: false,
+            usageSummary: '本地估算 ¥1.42',
+            budgetLimitLabel: '¥10.00 / 天',
+            glossaryRoomCount: 3,
+            glossaryEntryCount: 48,
+            offlineModels: const [
+              OfflineModelItem(
+                id: 'vad',
+                title: 'Silero VAD',
+                subtitle: 'vad',
+                diskSizeMb: 15,
+                ramEstimateMb: 15,
+                metadataNote: 'MIT',
+                phase: OfflineModelPhase.ready,
+              ),
+              OfflineModelItem(
+                id: 'asr',
+                title: 'Streaming Zipformer INT8',
+                subtitle: 'asr',
+                diskSizeMb: 118,
+                ramEstimateMb: 110,
+                metadataNote: 'Apache-2.0',
+                phase: OfflineModelPhase.ready,
+              ),
+              OfflineModelItem(
+                id: 'ja-zh',
+                title: 'MarianMT INT8（日 → 中）',
+                subtitle: 'mt',
+                diskSizeMb: 88,
+                ramEstimateMb: 110,
+                metadataNote: 'MPL-2.0',
+                phase: OfflineModelPhase.downloading,
+                progress: 0.64,
+                downloadedMb: 56.3,
+              ),
+              OfflineModelItem(
+                id: 'en-zh',
+                title: 'MarianMT INT8（英 → 中）',
+                subtitle: 'mt',
+                diskSizeMb: 84,
+                ramEstimateMb: 105,
+                metadataNote: 'MPL-2.0',
+                phase: OfflineModelPhase.notInstalled,
+              ),
+              OfflineModelItem(
+                id: 'ko-zh',
+                title: 'MarianMT INT8（韩 → 中）',
+                subtitle: 'mt',
+                diskSizeMb: 86,
+                ramEstimateMb: 108,
+                metadataNote: 'MPL-2.0',
+                phase: OfflineModelPhase.notInstalled,
+              ),
+            ],
+            deviceRamGb: 8,
+            hardwareAdmitted: true,
+            estimatedRuntimeRamMb: 235,
+            diskCommittedMb: 133,
+            diskReservedTotalMb: 221,
+            companionHosts: const [],
+            onModeChanged: (_) {},
+            onPickTargetLanguage: () {},
+            onTogglePreferExistingSubtitles: (_) {},
+            onConfigureCloudProvider: () {},
+            onConfigureApiKeyAndEndpoint: () {},
+            onTestConnection: () {},
+            onConfigureBudget: () {},
+            onAppearanceChanged: (_) {},
+            onPickSilenceGate: () {},
+            onOpenGlossary: () {},
+            onOpenCompanionPairing: () {},
+          ),
+        );
+
+        // Standard: no localOffline segment
+        await t.pumpWidget(
+          buildSettings(ai: false, mode: TranslationEngineMode.cloudByok),
+        );
+        await t.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('engine-mode-localOffline')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('translate-preview-canvas')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('preview-chip-committed')),
+          findsOneWidget,
+        );
+
+        // PureLive AI: localOffline segment + 5 items + P2 committed/reserved bar
+        await t.pumpWidget(
+          buildSettings(ai: true, mode: TranslationEngineMode.localOffline),
+        );
+        await t.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('engine-mode-localOffline')),
+          findsOneWidget,
+        );
+        expect(find.text('5 项 · 已安装 2 项'), findsOneWidget);
+        expect(find.text('已落盘 133 MB / 预留总计 221 MB'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'TV translation dialog maintains unique white focus inside modal and splits input/engine',
+      (t) async {
+        t.view.physicalSize = const Size(1280, 720);
+        t.view.devicePixelRatio = 1.0;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+
+        await t.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: TvTranslationMenuDialog(
+                enabled: true,
+                inputOrigin: TranslationInputOrigin.speechOnly,
+                engineMode: TranslationEngineMode.companion,
+                engineLabel: '局域网翻译主机',
+                targetLanguageLabel: '简体中文',
+                displayFormat: CaptionDisplayFormat.bilingual,
+                capabilities: const CaptionCapabilityFlags(),
+                offsetMs: 0,
+                onToggleEnabled: (_) {},
+                onChangeInputOrigin: (_) {},
+                onChangeEngineMode: (_) {},
+                onCycleTargetLanguage: (_) {},
+                onChangeDisplayFormat: (_) {},
+                onAdjustOffsetMs: (_) {},
+                onOpenCompanionPairing: () {},
+                onClose: () {},
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('输入来源'), findsOneWidget);
+        expect(find.text('推理方式'), findsOneWidget);
+        // Count widgets with active white 2px focus border inside dialog: strictly 1!
+        final boxes = t.widgetList<DecoratedBox>(find.byType(DecoratedBox));
+        final whiteFocusCount = boxes.where((b) {
+          final dec = b.decoration;
+          if (dec is! BoxDecoration) return false;
+          final border = dec.border;
+          return border is Border &&
+              border.top.color == Colors.white &&
+              border.top.width == 2.0;
+        }).length;
+        expect(whiteFocusCount, 1);
+      },
+    );
+
+    testWidgets(
+      'Short MultiView viewport (48px) skips layout without negative clamp crash, and edit cancel discards draft',
+      (t) async {
+        // P1-21: 48px viewport with 36px bottom bar returns empty safeRect without throwing.
+        final shortGeom = const CaptionLayoutGeometry(
+          viewport: Rect.fromLTWH(0, 0, 200, 48),
+          videoContent: Rect.fromLTWH(0, 0, 200, 48),
+          bottomControls: Rect.fromLTWH(0, 12, 200, 36),
+        );
+        expect(shortGeom.computeSafeRect().isEmpty, isTrue);
+
+        // P1-13: Douyin 208px viewport with 48px top bar NEVER relaxes top above 56px!
+        final tightDouyinGeom = const CaptionLayoutGeometry(
+          viewport: Rect.fromLTWH(0, 0, 360, 208),
+          videoContent: Rect.fromLTWH(0, 0, 360, 208),
+          topControls: Rect.fromLTWH(0, 0, 360, 48),
+        );
+        expect(
+          tightDouyinGeom.computeSafeRect(isDouyinVertical: true).isEmpty,
+          isTrue,
+        );
+
+        // P1-13: Editing mode on empty safeRect still exposes Cancel/Done controls!
+        var exitedEmptyEdit = false;
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 200,
+                height: 48,
+                child: LiveCaptionOverlay(
+                  enabled: true,
+                  editing: true,
+                  geometry: shortGeom,
+                  appearance: const CaptionAppearanceConfig(),
+                  onEditCancel: () => exitedEmptyEdit = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.text('取消'), findsOneWidget);
+        await t.tap(find.text('取消'));
+        await t.pump();
+        expect(exitedEmptyEdit, isTrue);
+
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 200,
+                height: 48,
+                child: LiveCaptionOverlay(
+                  enabled: true,
+                  geometry: shortGeom,
+                  appearance: const CaptionAppearanceConfig(),
+                  caption: const CaptionLineModel(
+                    utteranceId: 'u-short',
+                    phase: StudioCaptionPhase.committed,
+                    sourceText: 'Hello',
+                    targetText: '你好',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(t.takeException(), isNull);
+        expect(find.text('你好'), findsNothing);
+
+        // P1-23: Canceling position edit never calls onAnchorChanged.
+        Offset? committedAnchor;
+        var cancelled = false;
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 300,
+                child: LiveCaptionOverlay(
+                  enabled: true,
+                  editing: true,
+                  geometry: const CaptionLayoutGeometry(
+                    viewport: Rect.fromLTWH(0, 0, 400, 300),
+                    videoContent: Rect.fromLTWH(0, 0, 400, 300),
+                  ),
+                  appearance: const CaptionAppearanceConfig(),
+                  anchor: const Offset(0.5, 1.0),
+                  onAnchorChanged: (v) => committedAnchor = v,
+                  onEditCancel: () => cancelled = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.drag(find.text('感谢大家来看今天的直播！'), const Offset(0, -40));
+        await t.pump();
+        expect(committedAnchor, isNull);
+        await t.tap(find.text('取消'));
+        await t.pump();
+        expect(cancelled, isTrue);
+        expect(committedAnchor, isNull);
+      },
+    );
+
+    testWidgets(
+      'RecordingSubtitleCardSection renders yielded-for-recording & failed intact video states',
+      (t) async {
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  RecordingSubtitleCardSection(
+                    job: const RecordingSubtitleView(
+                      recordingId: 'r1',
+                      phase: StudioRecordingSubtitlePhase.yieldedForRecording,
+                      checkpointLabel: '24:10',
+                    ),
+                    onCancel: () {},
+                  ),
+                  RecordingSubtitleCardSection(
+                    job: const RecordingSubtitleView(
+                      recordingId: 'r2',
+                      phase: StudioRecordingSubtitlePhase.failed,
+                      errorReason: '云端接口超时',
+                    ),
+                    onRetry: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        expect(find.text('已让渡 · 等待录制结束'), findsOneWidget);
+        expect(find.textContaining('24:10'), findsOneWidget);
+        expect(find.textContaining('原录播视频完好无损'), findsOneWidget);
+      },
+    );
+  });
+}
