@@ -1,3 +1,6 @@
+import 'media_icons.dart';
+import 'record_selection.dart';
+import 'live_room.dart' show canSubmitLocalMessage;
 import 'words.dart';
 import 'dart:convert';
 
@@ -20,9 +23,9 @@ const _destinations = [
 const _symbols = {
   'flashlight': Icons.flashlight_on_outlined,
   'camera_switch': Icons.cameraswitch_outlined,
-  'refresh': Icons.refresh,
+  'refresh': AstraIcons.refresh,
   'folder_video': Icons.video_library_outlined,
-  'settings_3': Icons.settings_outlined,
+  'settings_3': AstraIcons.prefs,
   'restart': Icons.restart_alt,
   'add': Icons.add,
   'file_copy': Icons.copy_outlined,
@@ -34,18 +37,18 @@ const _symbols = {
   'folder': Icons.folder_outlined,
   'file_list_3': Icons.article_outlined,
   'global': Icons.language,
-  'history': Icons.history,
+  'history': AstraIcons.recent,
   'download_2': Icons.download_outlined,
-  'film': Icons.hd_outlined,
+  'film': AstraIcons.quality,
   'chat_3': Icons.chat_bubble_outline,
   'gift': Icons.card_giftcard,
-  'fire': Icons.local_fire_department_outlined,
+  'fire': AstraIcons.hot,
   'user': Icons.person_outline,
   'account_box': Icons.badge_outlined,
-  'heart_3': Icons.favorite_border,
-  'record_circle': Icons.album_outlined,
+  'heart_3': AstraIcons.heart,
+  'record_circle': AstraIcons.record,
   'palette': Icons.palette_outlined,
-  'apps_2': Icons.grid_view_outlined,
+  'apps_2': AstraIcons.area,
   'information': Icons.info_outline,
 };
 IconData _glyph(String key) => _symbols[key] ?? Icons.chevron_right;
@@ -98,6 +101,19 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
   final messages = <String>[];
   final tasks = <int, int>{};
   final removed = <int>{};
+  // The saved-file board models one recoverable TS take, without running
+  // a converter or writing files in the Studio preview.
+  int _exportEpoch=0;
+  int _exportStep=0;
+  Future<void> _retryExport() async {
+    if (_exportStep!=0) return;
+    final ticket=++_exportEpoch;
+    for (final state in [1,2,3]) {
+      if (!mounted || ticket!=_exportEpoch) return;
+      setState(() => _exportStep=state);
+      if (state!=3) await Future<void>.delayed(const Duration(milliseconds:750));
+    }
+  }
   final tags = <String>[];
   final tagCount = <String, int>{};
   String? pin;
@@ -138,6 +154,8 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
     cleared = more = front = torch = paused = false;
     tasks.clear();
     removed.clear();
+    _exportEpoch++;
+    _exportStep=0;
     messages.clear();
     draft.clear();
     tags
@@ -250,14 +268,40 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
   }
 
   _Data? blocked(_Data row) {
+    if (kind=='RecordSettings' && row['id']=='backoff' &&
+        fields['poll']!=true && fields['reconnect']!=true) {
+      return items.firstWhere((r)=>r['id']=='reconnect');
+    }
     final need = row['needs'];
     if (need == '') return null;
     final parent = items.firstWhere((r) => r['id'] == need);
     return blocked(parent) ?? (fields[need] == true ? null : parent);
   }
 
+  String _recordValue(String key,String raw) {
+    if (kind!='RecordSettings') return raw;
+    final amount=int.tryParse(raw.split(' ').first);
+    if (amount==null) return ClientWords.of(context,raw);
+    return switch (key) {
+      'tasks'=>ClientWords.of(context,'{count} 路',args:{'count':amount}),
+      'segment'||'max'=>ClientWords.of(context,'{minutes} 分钟',args:{'minutes':amount}),
+      'timeout'||'delay'||'interval'=>ClientWords.of(context,'{seconds} 秒',args:{'seconds':amount}),
+      _=>raw,
+    };
+  }
+
   Future<void> invoke(String id) async {
+    if(kind=='VersionPage') {
+      const pages={'source':'ui.system.download-source','package':'ui.system.download-source',
+        'history':'route.VersionHistory','release':'ui.system.release','updateFolder':'ui.system.download-dir'};
+      final target=pages[id];
+      if(target!=null){open(target);return;}
+      if(id=='copy'||id=='external'){inform('本地演示不更改剪贴板，不打开浏览器。');return;}
+    }
     switch (id) {
+      case 'oldClips':
+        await previewOlderRecordings(context);
+        return;
       case 'torch':
         setState(() => torch = !torch);
         widget.onChanged?.call(id, torch);
@@ -305,7 +349,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
         return;
       case 'check':
         setState(() => more = true);
-        open('route.VersionPage.check');
+        if(kind!='VersionPage')open('route.VersionPage.check');
         return;
       case 'add':
         await editTag();
@@ -349,14 +393,19 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
       case 'toggle':
         put(id, fields[id] != true);
       case 'pick':
+        final options=(x['options'] as List).cast<String>().toList();
+        if (kind=='RecordSettings' && id!='recQuality') {
+          int number(String value)=>int.tryParse(value.split(' ').first)??0;
+          options.sort((a,b)=>number(a).compareTo(number(b)));
+        }
         final next = await showDialog<String>(
           context: context,
           builder: (c) => SimpleDialog(
-            title: Text(title),
+            title: Text(ClientWords.of(context,title)),
             children: [
-              for (final String value in x['options'])
+              for (final value in options)
                 ListTile(
-                  title: Text(value),
+                  title: Text(_recordValue(id,value)),
                   selected: fields[id] == value,
                   trailing: fields[id] == value
                       ? const Icon(Icons.check)
@@ -406,11 +455,11 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
     ),
   );
   Widget row(_Data x) {
-    final String id = x['id'], title = x['title'], type = x['kind'];
+    final String id = x['id'], title = ClientWords.of(context,x['title']), type = x['kind'];
     final lock = blocked(x);
     final bool active = lock == null;
     final String sub = active
-        ? (type == 'edit' ? fields[id] ?? x['detail'] : x['detail'])
+        ? (type == 'edit' ? fields[id] ?? x['detail'] : ClientWords.of(context,x['detail']))
         : '先开启「' + lock['title'] + '」';
     final icon = Icon(
       _glyph(x['icon']),
@@ -441,7 +490,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
               if (type == 'pick')
                 Flexible(
                   child: Text(
-                    shown,
+                    _recordValue(id,shown),
                     textAlign: TextAlign.end,
                     style: TextStyle(
                       color: active ? palette.primary : palette.outline,
@@ -457,7 +506,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
               ),
             ],
           );
-    return InkWell(
+    final control=InkWell(
       key: ValueKey('u-$id'),
       autofocus: tv && items.first == x,
       onTap: () => invoke(id),
@@ -503,6 +552,16 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
         ),
       ),
     );
+    if (tv || kind!='RecordSettings' || id!='tasks') return control;
+    final n=int.tryParse(shown.split(' ').first)??3;
+    Widget adjust(int step) {
+      final next=n+step;
+      return IconButton(icon:Icon(step<0?Icons.remove:Icons.add),tooltip:title+(step<0?' −1':' +1'),
+          onPressed:next<1 || next>10?null:()=>put(id,next.toString()+' 路'));
+    }
+    final stepper=Row(mainAxisSize:MainAxisSize.min,children:[adjust(-1),Text(n.toString()),adjust(1)]);
+    return LayoutBuilder(builder:(ctx,box)=>box.maxWidth<300+MediaQuery.textScalerOf(ctx).scale(48)
+        ?Column(children:[control,stepper]):Row(children:[Expanded(child:control),stepper]));
   }
 
   List<Widget> sections() => [
@@ -755,27 +814,31 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
       );
       return;
     }
-    if (s != 0 && !await confirm(_field('ops', s), host(i))) return;
+    if (s != 0 && s != 6 && !await confirm(_field('ops', s), host(i))) return;
     if (!mounted) return;
     setState(() {
       if (s == 2) {
-        removed.add(i);
+        tasks[i]=6;
+        filter=0;
       } else {
-        tasks[i] = s == 0 ? 1 : 3;
+        tasks[i] = s == 1 ? 3 : 1;
       }
     });
-    widget.onChanged?.call('task:$i', s == 2 ? 'cancel' : status(i));
+    widget.onChanged?.call('task:$i', s == 2 ? 'disable-auto' : status(i));
   }
 
   Widget tile(int i) {
     final j = status(i), files = tab == 1, bad = j == 0 || j == 4;
-    final description = _field('notes', j);
+    final example=files && i==3;
+    final kept=j==6;
+    final description=kept?ClientWords.of(context,'开播自动录制已关闭，任务保留'):_field('notes',j);
+    final stateLabel=kept?ClientWords.of(context,'已停止'):_field('states',j);
     void details() => showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(host(i)),
         content: Text(
-          title(i) + '\n' + _field('states', j) + ' · ' + description,
+          title(i) + '\n' + stateLabel + ' · ' + description,
         ),
         actions: [
           TextButton(
@@ -799,7 +862,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        host(i) + (files ? '.mp4' : ''),
+                        host(i) + (example ? '.ts' : files ? '.mp4' : ''),
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -842,7 +905,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
                 child: Row(
                   children: [
                     Text(
-                      _field('states', j),
+                      stateLabel,
                       style: TextStyle(
                         color: bad ? palette.error : palette.primary,
                         fontWeight: FontWeight.bold,
@@ -858,6 +921,29 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
                   ],
                 ),
               ),
+            if (!files && j==1)
+              const Padding(padding:EdgeInsets.only(bottom:6),child:Text('已保存弹幕及互动 63 条')),
+            if (example)
+              Semantics(liveRegion:true,child:Row(children:[
+                Expanded(child:AstraText(const [
+                  'MP4 转封装未完成，已保留原片','等待转封装','正在转封装','已另存 MP4，原片保留',
+                ][_exportStep],style:TextStyle(
+                  color:_exportStep==0 ? palette.error : palette.onSurfaceVariant))),
+                if (_exportStep==0) IconButton(onPressed:_retryExport,
+                  tooltip:ClientWords.of(context,'重试转封装'),icon:const Icon(AstraIcons.refresh)),
+              ])),
+            if (files && i==9)
+              const Padding(padding:EdgeInsets.only(bottom:6),
+                child:AstraText('来自中断录制，尾部可能不完整')),
+            if (files && (i==3 || i==5))
+              Row(children:[
+                Icon(AstraIcons.dan,size:19,color:palette.primary),
+                const SizedBox(width:9),
+                Expanded(child:Text(i==3?'弹幕 128 · 礼物 4 组 · 醒目留言 1':'旧版弹幕 · JSONL',
+                    maxLines:3,overflow:TextOverflow.ellipsis,style:TextStyle(color:palette.onSurfaceVariant))),
+                IconButton(tooltip:i==3?'导出弹幕 XML':'导出弹幕 JSONL',icon:const Icon(Icons.download_outlined),
+                  onPressed:()=>inform('本地示例，未访问录制目录。')),
+              ]),
             const Divider(),
             Row(
               children: [
@@ -868,7 +954,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
                 const Spacer(),
                 FilledButton.tonal(
                   onPressed: () => job(i),
-                  child: Text(files ? '播放' : _field('ops', j)),
+                  child: Text(files ? '播放' : kept?ClientWords.of(context,'开始录制'):_field('ops',j)),
                 ),
               ],
             ),
@@ -929,6 +1015,10 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
           ),
         ),
       scrollBody([
+        if (tab==1)
+          Align(alignment:Alignment.centerLeft,child:TextButton.icon(
+            onPressed:()=>previewOlderRecordings(context),icon:const Icon(Icons.drive_file_move_outlined),
+            label:const Text('导入旧版录制'))),
         if (visible.isEmpty)
           blank(
             Icons.video_library_outlined,
@@ -1152,7 +1242,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
               children: [
                 IconButton(
                   tooltip: paused ? '播放' : '暂停',
-                  icon: Icon(paused ? Icons.play_arrow : Icons.pause),
+                  icon: Icon(paused ? AstraIcons.play : AstraIcons.playActive),
                   onPressed: () => setState(() => paused = !paused),
                 ),
                 IconButton(
@@ -1166,7 +1256,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
                 ),
                 IconButton(
                   tooltip: '弹幕设置',
-                  icon: const Icon(Icons.settings_outlined),
+                  icon: const Icon(AstraIcons.prefs),
                   onPressed: () => open('ui.chat.look'),
                 ),
                 Expanded(
@@ -1190,7 +1280,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
                 ),
                 IconButton(
                   tooltip: '全屏',
-                  icon: const Icon(Icons.fullscreen),
+                  icon: const Icon(AstraIcons.full),
                   onPressed: () => open('route.LivePlay'),
                 ),
               ],
@@ -1294,8 +1384,8 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
   }
 
   void send() {
+    if (!canSubmitLocalMessage(draft.value)) return;
     final text = draft.text.trim();
-    if (text.isEmpty) return;
     setState(() {
       messages.add('我　' + text);
       tab = 0;
@@ -1320,7 +1410,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
             decoration: InputDecoration(
               hintText: '本地弹幕，仅自己可见',
               counterText: '',
-              prefixIcon: const Icon(Icons.edit_outlined, size: 18),
+              prefixIcon: const Icon(AstraIcons.localTools, size: 18),
               filled: true,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(28),
@@ -1330,12 +1420,15 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
           ),
         ),
         const SizedBox(width: 12),
-        IconButton.filled(
-          tooltip: '发送本地弹幕',
-          onPressed: send,
-          icon: const Icon(Icons.send_rounded),
-          style: IconButton.styleFrom(minimumSize: const Size.square(48)),
-        ),
+        ValueListenableBuilder<TextEditingValue>(valueListenable:draft,builder:(context,value,_) {
+          final ready=canSubmitLocalMessage(value);
+          return IconButton.filled(
+            tooltip: ClientWords.of(context,'发送本地弹幕'),
+            onPressed: ready ? send : null,
+            icon: Icon(ready ? AstraIcons.sendActive : AstraIcons.send),
+            style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+          );
+        }),
       ],
     ),
   );
@@ -1365,40 +1458,23 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
       if (kind == 'VersionPage') ...[
         card(
           error ? Icons.error_outline : Icons.info_outline,
-          error ? '检查更新失败' : 'PureLive · Astra 6.3',
-          error ? '上次获取失败，检查网络后重试' : '本地设计预览 · 尚未检查更新',
+          error && !more ? '检查更新失败' : 'PureLive · Astra 6.3',
+          error && !more ? '上次获取失败，检查网络后重试' : more?'本地归档演示':'本地设计预览 · 尚未检查更新',
         ),
         FilledButton.icon(
           onPressed: () => invoke('check'),
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AstraIcons.refresh),
           label: Text(error ? '重新检查' : '检查更新'),
         ),
-        if (more) const Text('请在客户端查看更新结果。'),
+        if (more) Text(ClientWords.of(context,'上次检查结果  {version}',args:{'version':'5.8.0 · 5152'})),
       ],
       if (kind == 'Iptv')
         block([
-          Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                for (final (i, k) in ['播放列表', '频道', '节目单'].indexed)
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Text(
-                          (fields[i == 2 ? 'guide' : 'playlist'] == true
-                                  ? (i == 1 ? 18 : 1)
-                                  : 0)
-                              .toString(),
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        Text(k),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          ListTile(leading:const Icon(Icons.folder_outlined),
+            title:const Text('家庭电视'),
+            subtitle:Text(ClientWords.of(context,'网络订阅')+' · '+ClientWords.of(context,'频道')+' 12'),
+            trailing:const Icon(Icons.more_horiz),
+            onTap:()=>open('ui.iptv.source-action')),
         ]),
       if (kind == 'WebSearch') ...[
         card(Icons.language, '即将前往平台网页', '请核对浏览器将要打开的站点'),
@@ -1409,7 +1485,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
         const Text('从浏览器复制直播间链接，回到搜索栏粘贴即可打开。'),
       ],
       if (kind == 'RecordSettings')
-        card(Icons.album_outlined, '新任务的录制参数', '更改后从下一次录制开始生效'),
+        card(AstraIcons.record, '新任务的录制参数', '更改后从下一次录制开始生效'),
       if (kind == 'SettingsTags') ...[
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 12),
@@ -1421,12 +1497,12 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
       if (kind == 'nav') ...[
         strip(dest, filter, (i) => setState(() => filter = i)),
         strip(lanes, tab, (i) => setState(() => tab = i)),
-        card(Icons.favorite_outline, dest[filter], lanes[tab]),
+        card(AstraIcons.heart, dest[filter], lanes[tab]),
       ],
       if (kind == 'notice') ...[
         strip(['空列表', '加载失败'], tab, (i) => setState(() => tab = i)),
         blank(
-          tab == 1 ? Icons.error_outline : Icons.history,
+          tab == 1 ? Icons.error_outline : AstraIcons.recent,
           tab == 1 ? '暂时没有获取到记录' : '还没有观看记录',
           tab == 1 ? '请稍后再试' : '观看直播后，最近浏览的房间会出现在这里。',
           tab == 1 ? '重试' : '去看直播',
@@ -1530,6 +1606,13 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
             ),
           ),
           if (!camera) const Divider(height: 1),
+          if (kind == 'Iptv')
+            Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Row(children:[
+              for (final (key, count) in [('播放列表',1), ('频道',12), ('节目',48)])
+                Expanded(child:FittedBox(fit:BoxFit.scaleDown,child:Text(
+                  ClientWords.of(context,key)+' · '+count.toString(),
+                  style:Theme.of(context).textTheme.titleMedium))),
+            ])),
           if (camera)
             scanner()
           else if (recording)

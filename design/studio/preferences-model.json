@@ -798,9 +798,22 @@
       "initial": "简体中文",
       "help": "切换菜单和提示语言",
       "options": [
+        "跟随系统",
         "简体中文",
         "繁體中文",
-        "English"
+        "English",
+        "日本語",
+        "한국어",
+        "Español",
+        "Français",
+        "Deutsch",
+        "Português",
+        "Русский",
+        "Italiano",
+        "Tiếng Việt",
+        "ไทย",
+        "Bahasa Indonesia",
+        "Türkçe"
       ]
     },
     "setting.ui_mode": {
@@ -1062,13 +1075,13 @@
     "setting.audience_online": {
       "kind": "radio",
       "initial": false,
-      "help": "有真实人数时使用人数，缺失时回退",
+      "help": "按平台选择，缺少人数时显示已有的热度",
       "field": "audience"
     },
     "setting.audience_platforms": {
       "kind": "action",
       "initial": "配置平台",
-      "help": "可按平台启用真实在线人数"
+      "help": "同时有热度与在线人数时，开启的平台优先显示人数"
     },
     "setting.audience_heat_only": {
       "kind": "status",
@@ -1332,7 +1345,9 @@
     "setting.auto_pip": {
       "kind": "toggle",
       "initial": false,
-      "help": "切到其他应用时进入画中画"
+      "help": "切到其他应用时进入画中画",
+      "appleTitle": "离开应用时自动进入系统画中画",
+      "appleHelp": "开启后优先使用系统画中画，下次进房或换线生效"
     },
     "setting.overlay_permission": {
       "kind": "action",
@@ -1342,7 +1357,10 @@
     "setting.system_pip": {
       "kind": "toggle",
       "initial": false,
-      "help": "使用系统画中画接管跨应用小窗"
+      "help": "使用系统画中画接管跨应用小窗",
+      "astraAvailability": "Android 或 iOS",
+      "appleTitle": "优先使用系统画中画",
+      "appleHelp": "仅显示视频。应用内小窗保留弹幕。下次进房或换线生效"
     },
     "setting.pip_on_top": {
       "kind": "toggle",
@@ -1382,12 +1400,12 @@
     "setting.live_play_rewind": {
       "kind": "toggle",
       "initial": false,
-      "help": "播放时在本机保留最近一段直播"
+      "help": "下次进房生效。仅单房间直播。部分线路暂停期间仍会接收直播数据"
     },
     "setting.live_play_rewind_storage": {
       "kind": "choice",
       "initial": "1 GiB",
-      "help": "空间用满后滚动替换较早的缓存",
+      "help": "按场次限制本地缓存，达到上限后清理旧片段或停止写盘。可用时长取决于码率和线路",
       "options": [
         "1 GiB",
         "256 MiB",
@@ -1403,7 +1421,7 @@
     "setting.bilibili_raw": {
       "kind": "toggle",
       "initial": false,
-      "help": "在哔哩哔哩尝试获取原始视频流"
+      "help": "只对平台返回的原画线路排序，保留其他线路。实际码率和转码情况以平台为准。"
     },
     "setting.video_mirror": {
       "kind": "toggle",
@@ -1584,7 +1602,10 @@
     "setting.pause_on_pip_close": {
       "kind": "toggle",
       "initial": false,
-      "help": "关闭系统画中画后同时暂停播放"
+      "help": "关闭系统画中画后同时暂停播放",
+      "astraAvailability": "Android 或 iOS",
+      "appleTitle": "关闭小窗后暂停播放",
+      "appleHelp": "关闭时暂停，返回播放页时继续"
     },
     "setting.pip_danmaku": {
       "kind": "toggle",
@@ -1950,12 +1971,12 @@
     "setting.auto_exit": {
       "kind": "toggle",
       "initial": false,
-      "help": "计时结束后退出应用"
+      "help": "到点后有 3 秒可以重新计时"
     },
     "setting.auto_exit_minutes": {
       "kind": "choice",
       "initial": "120 分钟",
-      "help": "从启动退出计时开始计算",
+      "help": "预览倒计时",
       "options": [
         "120 分钟",
         "15 分钟",
@@ -2410,7 +2431,7 @@
     "setting.record_danmaku_gifts": {
       "kind": "toggle",
       "initial": false,
-      "help": "录制弹幕时一并保存礼物事件",
+      "help": "同名 XML 中保留礼物连击和醒目留言，跳过进房时已有的留言",
       "needs": {
         "search.rec_danmaku": true
       }
@@ -2588,7 +2609,7 @@
     "search.douyu_renew": {
       "kind": "toggle",
       "initial": false,
-      "help": "登录成功后主动刷新凭据"
+      "help": "斗鱼直播约每 5 分钟断流时可开启。仅影响播放地址，不刷新登录信息。"
     },
     "search.account_huya": {
       "kind": "link",
@@ -2727,6 +2748,185 @@
       "initial": "",
       "help": "应用信息与开源许可",
       "to": "route.About"
+    }
+  },
+  "languageCodes": {
+    "简体中文": "zh",
+    "繁體中文": "zh_Hant",
+    "English": "en",
+    "日本語": "ja",
+    "한국어": "ko",
+    "Español": "es",
+    "Français": "fr",
+    "Deutsch": "de",
+    "Português": "pt",
+    "Русский": "ru",
+    "Italiano": "it",
+    "Tiếng Việt": "vi",
+    "ไทย": "th",
+    "Bahasa Indonesia": "id",
+    "Türkçe": "tr"
+  },
+  "audienceData": {
+    "bilibili": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 人气 · 累计看过 · 仅采用独立在线字段",
+      "selected": false
+    },
+    "douyu": {
+      "group": "none",
+      "description": "热度 · 贵宾单列",
+      "selected": false
+    },
+    "huya": {
+      "group": "none",
+      "description": "热度",
+      "selected": false
+    },
+    "douyin": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 累计看过",
+      "selected": true
+    },
+    "kuaishou": {
+      "group": "directory",
+      "description": "列表可见在线人数",
+      "selected": true
+    },
+    "cc": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 热度 · 搜索卡片可能缺少人数",
+      "selected": true
+    },
+    "twitch": {
+      "group": "directory",
+      "description": "列表可见在线人数",
+      "selected": true
+    },
+    "soop": {
+      "group": "directory",
+      "description": "列表可见在线人数",
+      "selected": true
+    },
+    "yy": {
+      "group": "none",
+      "description": "热度",
+      "selected": false
+    },
+    "acfun": {
+      "group": "directory",
+      "description": "列表可见在线人数",
+      "selected": true
+    },
+    "picarto": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 累计看过",
+      "selected": true
+    },
+    "twitcasting": {
+      "group": "directory",
+      "description": "列表可见在线人数",
+      "selected": true
+    },
+    "missevan": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 热度 · 在线听众",
+      "selected": false
+    },
+    "inke": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 热度",
+      "selected": false
+    },
+    "kilakila": {
+      "group": "room",
+      "description": "进入房间后可见在线人数 · 累计看过",
+      "selected": false
+    },
+    "xiaohongshu": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 累计看过",
+      "selected": false
+    },
+    "showroom": {
+      "group": "none",
+      "description": "累计看过",
+      "selected": false
+    },
+    "chzzk": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 遵循主播公开设置",
+      "selected": false
+    },
+    "kick": {
+      "group": "directory",
+      "description": "列表可见在线人数",
+      "selected": false
+    },
+    "liveme": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 热度 · 累计看过",
+      "selected": false
+    },
+    "tiktok": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 累计看过 · 以公开页面标注为准",
+      "selected": false
+    },
+    "youtube": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 仅采用直播中标注的人数",
+      "selected": false
+    },
+    "bigo": {
+      "group": "directory",
+      "description": "列表可见在线人数",
+      "selected": false
+    },
+    "pandalive": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 累计看过",
+      "selected": false
+    },
+    "fc2live": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 累计看过",
+      "selected": false
+    },
+    "steambroadcast": {
+      "group": "room",
+      "description": "进入房间后可见在线人数",
+      "selected": false
+    },
+    "jdlive": {
+      "group": "room",
+      "description": "进入房间后可见在线人数 · 累计看过 · 以公开页面标注为准",
+      "selected": false
+    },
+    "kugoulive": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 热度 · 累计看过",
+      "selected": false
+    },
+    "baidulive": {
+      "group": "directory",
+      "description": "列表可见在线人数",
+      "selected": false
+    },
+    "sixroom": {
+      "group": "none",
+      "description": "热度",
+      "selected": false
+    },
+    "looklive": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 热度",
+      "selected": false
+    },
+    "17live": {
+      "group": "directory",
+      "description": "列表可见在线人数 · 累计看过",
+      "selected": false
     }
   }
 }

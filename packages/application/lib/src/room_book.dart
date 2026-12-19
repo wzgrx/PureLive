@@ -11,16 +11,18 @@ final class RoomBook {
   final Library store;
   final List<Room> origin;
   late RoomNotes _metadata;
+  late String special;
   final shelves=<RoomShelf,List<Room>>{};
   final visits=<RoomId,DateTime>{};
   final queueIndex=<RoomId,int>{};
-  List<String> get tags=>_metadata.labels.values.expand((list)=>list).toSet().toList()..sort();
+  List<String> get tags=>DisplayOrder.labels(_metadata.labels.values.expand((list)=>list).toSet());
   String note(Room room)=>_metadata.notes[room.id.key]??'';
   List<String> labels(Room room)=>_metadata.labels[room.id.key]??const [];
 
   void reload() {
     final library=store;
     final entries=library.favorites;
+    special=RoomOrdering.read(library).special;
     _metadata=library is FollowNotes ? (library as FollowNotes).loadFollowNotes() : (
       labels:{for(final r in entries) r.id.key:library.tagsFor(r.id)},
       notes:{for(final r in entries) r.id.key:library.note(r.id)},
@@ -63,7 +65,7 @@ final class RoomBook {
       if(tag!=null && !badges.contains(tag)) continue;
       if(query.isNotEmpty && ![item.name,item.title,item.id.source,item.id.value,item.group,note(item),...badges]
           .any((text)=>text.toLowerCase().contains(query))) continue;
-      if(importantFirst && !badges.contains('特别关注')) {
+      if(importantFirst && !badges.contains(special)) {
         others.add(item);
       } else {
         result.add(item);

@@ -27,7 +27,58 @@ List<Widget> _playbackMemory(BuildContext context,Library store,bool tv,VoidCall
   ];
 }
 
-typedef _VideoItem=({String name,String details,bool current});
+// A platform may append its declared short edge or a gear number. Resolve
+// just the known label and retain the original technical suffix verbatim.
+String _qualityText(BuildContext context,String value) {
+  final numbered=RegExp(r'^(FLV|HLS) · (\d+) 档(.*)$').firstMatch(value);
+  if (numbered!=null) {
+    final tier=ClientWords.of(context,'{index} 档',args:{'index':numbered[2]!});
+    return numbered[1]!+' · '+tier+numbered[3]!;
+  }
+  final text=ClientWords.of(context,value);
+  if (text!=value) return text;
+  final at=value.indexOf(' · ');
+  if (at<=0) return value;
+  final base=value.substring(0,at);
+  final label=ClientWords.of(context,base);
+  return label==base?value:label+value.substring(at);
+}
+
+String _lineContainer(Line line) {
+  if (line.vodSequence!=null) return line.fragmentsOnly?'HLS · TS':'HLS · TS / MP4';
+  final value=line.label.trim().toLowerCase();
+  if (value=='fmp4') return 'HLS · fMP4';
+  if (value=='llhls') return 'LL-HLS';
+  if (value=='ts' && line.formatId=='hls') return 'HLS · TS';
+  if (const {'mp4','hls','flv','ts','webm','rtmp','rtsp'}.contains(value)) {
+    return value.toUpperCase();
+  }
+  return line.label;
+}
+
+/// Keep the advertised codec distinct from the decoder actually in use.
+/// Menus and diagnostic copies never expose a media address or request query.
+String _lineDetails(BuildContext context,Line line,{required bool includeQuality,required String site}) {
+  final codec=videoCodecs[normalizedCodec(line.codec)]??line.codec;
+  final container=_lineContainer(line);
+  final slot=line.carousel;
+  return <String>{
+    if (includeQuality && line.quality.isNotEmpty) _qualityText(context,line.quality),
+    if (slot!=null && slot.part>1) '第 '+slot.part.toString()+' 段',
+    if (codec.isNotEmpty) codec,
+    if (codec.isEmpty && line.requestedCodec.isNotEmpty)
+      '请求 '+(videoCodecs[line.requestedCodec]??line.requestedCodec),
+    if (container.isNotEmpty) container,
+    if (line.declaredSize case final size?)
+      size.width.toString()+'×'+size.height.toString(),
+    if (line.declaredBitrate case final rate? when rate>0)
+      (rate/1000000).toStringAsFixed(2)+' Mbps',
+    if (includeQuality && site=='soop' && line.routeId!=null) line.routeId!,
+    if (line.origin case final hint?) ClientWords.of(context,hint.label),
+  }.join(' · ');
+}
+
+typedef _VideoItem=({String name,String details,bool current,bool enabled});
 
 /// Freeze the menu at open time. Auto recovery may change the number and
 /// order of lines while a dialog is visible.
@@ -45,15 +96,18 @@ class _VideoPicker extends StatelessWidget {
     Widget entry(int i) {
       final item=options[i];
       final first=i==(index<0?0:index);
-      void accept()=>Navigator.pop(context,i);
+      void accept() {
+        if (item.enabled) Navigator.pop(context,i);
+      }
+      final icon=!item.enabled?AstraIcons.lock:item.current?Icons.check:null;
       if(tv) return _TvRow(item.name,accept,value:item.details.isEmpty?null:item.details,
-        autofocus:first,selected:item.current,icon:item.current?Icons.check:null);
+        autofocus:first,selected:item.current,enabled:item.enabled,icon:icon);
       return ListTile(
-        autofocus:first,selected:item.current,onTap:accept,
+        autofocus:first,selected:item.current,enabled:item.enabled,onTap:item.enabled?accept:null,
         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
         selectedTileColor:colors.secondaryContainer,selectedColor:colors.onSecondaryContainer,
         title:Text(item.name),subtitle:item.details.isEmpty?null:Text(item.details),
-        trailing:item.current?const Icon(Icons.check):null,
+        trailing:icon==null?null:Icon(icon),
       );
     }
     return ColoredBox(color:tv?_tvPanel:colors.surface,
@@ -77,6 +131,10 @@ class _VideoPicker extends StatelessWidget {
 extension _RoomPicker on _Playing {
   Future<void> _pickMedia(bool quality) async {
     if(!mounted || leaving || _choosing || session.info==null) return;
+    final restore=widget.s.televisionLayout?timeline.currentState?.activePicker:null;
+    final original=room.id;
+    final operation=_toolEpoch;
+    final visit=remoteGeneration;
     _choosing=true;
     _hide?.cancel();
     try {
@@ -84,9 +142,28 @@ extension _RoomPicker on _Playing {
           current:()=>mounted && !leaving,retry:_retry,videoEnd:_videoBottom());
     } finally {
       _choosing=false;
+      _rotation?.observe();
       if(mounted && !leaving && ModalRoute.of(context)?.isCurrent==true) {
-        _cinemaFocus.requestFocus();
         _reveal();
+        if (restore!=null && visit==remoteGeneration && room.id==original && !floating && !locked) {
+          final command=++_focusCommand;
+          final decoder=session.active;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || leaving || !_front || !controls || floating || locked || _inApp ||
+                operation!=_toolEpoch || command!=_focusCommand || visit!=remoteGeneration ||
+                _onReplayShelf || !identical(decoder,session.active) || room.id!=original ||
+                ModalRoute.isCurrentOf(context)!=true) return;
+            final current=timeline.currentState;
+            if (current!=null && current.visible) {
+              current.restorePicker(restore);
+            } else if (!_cinemaFocus.hasFocus && _cinemaFocus.canRequestFocus) {
+              _cinemaFocus.requestFocus();
+            }
+          });
+          WidgetsBinding.instance.ensureVisualUpdate();
+        } else if (visit==remoteGeneration && !_onReplayShelf) {
+          _cinemaFocus.requestFocus();
+        }
         _advance.observe(session);
       }
     }
@@ -107,14 +184,33 @@ Future<void> _choosePlayback(BuildContext context,Services s,WatchSession sessio
   final active=quality?info.currentLevel:info.currentRoute;
   final detailed=s.library.preference('detailedLines')==true;
   final local=<String,int>{};
+  final missingTrack=<String>{};
+  final pins=session.choices;
+  final choice=pins.read(info.room);
   if(variants.isEmpty) {
-    final codec=session.preferredCodec;
-    for(final (i,line) in info.lines.indexed) {
-      if(!quality) {local[i.toString()]=i;continue;}
-      final prior=local[line.quality];
-      if(prior==null || i==selected || prior!=selected &&
-          normalizedCodec(line.codec)==codec && normalizedCodec(info.lines[prior].codec)!=codec) {
-        local[line.quality]=i;
+    if(quality) {
+      // Preview the actual destination. The selected transport, a pinned
+      // route or an audio language can override the default codec in a tier.
+      final groups=QualityOrder.groups(info.lines,session.preferredCodec,selected:selected);
+      final active=info.lines[selected],track=active.audioIdentity;
+      for (final entry in groups.entries) {
+        final first=entry.value;
+        if(first==selected) {
+          local[entry.key]=selected;
+          continue;
+        }
+        final aligned=track==null?null:
+            info.audioIndex(track,route:active.routeId,tier:info.lines[first].tierKey);
+        if (track!=null && aligned==null && info.lines[first].hlsPair!=null) {
+          missingTrack.add(entry.key);
+        }
+        local[entry.key]=aligned??choice.select(info,QualityOrder.switchTier(info.lines,selected,first));
+      }
+    } else {
+      // A CDN choice must never silently change quality. Preserve the real
+      // decoder index while numbering visible lines within the current tier.
+      for(final (i,line) in info.lines.indexed) {
+        if(line.sameTier(info.lines[selected])) local[i.toString()]=i;
       }
     }
   }
@@ -122,34 +218,37 @@ Future<void> _choosePlayback(BuildContext context,Services s,WatchSession sessio
   final items=<_VideoItem>[];
   for(final (i,key) in keys.indexed) {
     final item=info.lines[local[key]??selected];
-    final codec=videoCodecs[normalizedCodec(item.codec)]??item.codec;
-    final label=variants[key];
-    final details=variants.isEmpty?[
-      if(!quality && item.quality.isNotEmpty) item.quality,
-      if(item.label.isNotEmpty) item.label,
-      if(codec.isNotEmpty) codec,
-      if(codec.isEmpty && item.requestedCodec.isNotEmpty)
-        '请求 '+(videoCodecs[item.requestedCodec]??item.requestedCodec),
-    ].join(' · '):quality?'':label??'';
-    items.add((name:quality?label??key:'线路 '+(i+1).toString(),
-        details:detailed?details:'',
-        current:variants.isNotEmpty?key==active:local[key]==selected));
+    final label=variants[key]??(quality?QualityOrder.caption(info.lines,local[key]!):null);
+    final details=variants.isEmpty
+        ?_lineDetails(context,item,includeQuality:!quality,site:info.room.id.source)
+        :quality?'':label??'';
+    final chosen=variants.isNotEmpty?key==active:local[key]==selected;
+    final automatic=chosen && session.automaticAudio;
+    final audio=item.hlsPair;
+    final track=quality || audio==null?'':' · '+audio.name;
+    items.add((name:quality?_qualityText(context,label??key):
+            ClientWords.of(context,'线路 {index}',args:{'index':i+1})+track,
+        details:automatic?ClientWords.of(context,'音轨暂不可用，已切换自动音轨'):
+            quality && info.internalLevels.contains(key)
+            ?ClientWords.of(context,'此画质仅支持应用内播放')
+            :quality && info.levelNotes.containsKey(key)?ClientWords.of(context,info.levelNotes[key]!):detailed?details:'',
+        enabled:!quality || !info.unavailableLevels.contains(key),
+        current:chosen));
   }
   try {
-    final pins=session.choices;
     final field=quality?ChoiceField.quality:ChoiceField.line;
-    final choice= pins.read(info.room);
     final reset=quality?choice.quality!=null:choice.line!=null;
     final picked=await _roomSheet<int>(context,
-        _VideoPicker(items,quality:quality,tv:s.televisionLayout,prefix:prefix,reset:reset),
+        _PlaybackChoices(ClientWords.of(context,quality?'画质':'播放线路'),
+            _VideoPicker(items,quality:quality,tv:s.televisionLayout,prefix:prefix,reset:reset)),
         videoEnd:videoEnd,label:quality?'关闭画质选择':'关闭线路选择');
     if(!context.mounted || !current() || picked==null) return;
-    if(!identical(session.info,info) || session.selected<0 || session.selected>=info.lines.length) {
+    if(!identical(session.info,info) || session.selected!=selected) {
       notice(context,'播放来源已更新，请重新选择');
       return;
     }
     if(picked==-1) {
-      pins.reset(info.room,field);
+      session.resetChoice(field);
       if(session.stage!=Stage.paused) {
         await retry();
       } else {
@@ -158,17 +257,20 @@ Future<void> _choosePlayback(BuildContext context,Services s,WatchSession sessio
       return;
     }
     final key=keys[picked];
-    final same=variants.isNotEmpty?key==active && items[picked].current:
-        quality?key==info.lines[session.selected].quality:local[key]==session.selected;
+    final same=variants.isNotEmpty?key==active:local[key]==selected;
     String? warning;
     if(same && (session.stage==Stage.playing || session.stage==Stage.paused)) {
       warning=await session.selectLine(session.selected,quality:quality);
     } else if(variants.isEmpty) {
-      warning=await session.selectLine(local[key]!,quality:quality);
+      if (missingTrack.contains(key)) {
+        warning='该画质没有当前音轨，已保留原画质';
+      } else {
+        warning=await session.selectLine(local[key]!,quality:quality);
+      }
     } else {
       warning=await session.changeVariant(level:quality?key:null,route:quality?null:key);
     }
-    if(context.mounted && current() && warning!=null) notice(context,warning);
+    if(context.mounted && current() && warning!=null) notice(context,ClientWords.of(context,warning));
   } catch (_) {
     if(context.mounted && current()) notice(context,'播放选择暂未保存，请重试');
   }

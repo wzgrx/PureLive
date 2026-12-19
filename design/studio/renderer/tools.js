@@ -76,7 +76,7 @@ function remote(){
  const dpad=has('PlaybackRemote','dpad','web-remote','phone-read'),mirror=has('screen','ScreenMirror','web-mirror'),manual=has('manual','address','phone-form','pair-code','web-pair'),rejected=has('remoteRefuse','tvPair')||is('error','lost');
  let content=label('附近的设备')+list(item('tv','客厅电视',rejected?'连接已断开':is('connected')||dpad?'已连接':'同一局域网',tag(rejected?'重连':'连接'))+item('computer','书房电脑','等候连接'))+label('配对方式')+list(item('qr_scan','扫码配对')+item('key_2','输入配对码')+item('link','手动输入地址'));
  if(dpad)content=mediaRow(0,'客厅电视 · 正在播放',act('pause_fill','暂停'))+box(many(9,i=>[1,3,4,5,7].includes(i)?i===4?btn('确定','','primary'):act(({1:'arrow_up_s',3:'arrow_left_s',5:'arrow_right_s',7:'arrow_down_s'})[i]):'<s></s>'),'dpad')+row(act('arrow_go_back','返回')+act('home_4','主页')+act('menu','菜单'),'remoteKeys')+slider('电视音量',55,'55%');
- else if(mirror)content=box(media('fly_2.jpg','film'),'poster')+list(item('cast','客厅电视','屏幕镜像 · 1080P',btn('停止','','plain')))+note('共享期间，设备上的通知也可能出现在电视上。');
+ else if(mirror)content=box(media('fly_2.jpg','film'),'poster')+list(item('shareScreenActive','客厅电视','屏幕镜像 · 1080P',btn('停止','','plain')))+note('共享期间，设备上的通知也可能出现在电视上。');
  else if(manual)content=(has('pair-code','web-pair')?codeGraphic('也可以使用手机扫码'):field('设备地址','192.168.1.12','computer'))+field('配对码','3  8  1  4  0  2','key_2')+actions('连接');
  else if(has('allow','sender','receiver','push'))content=label('等待授权')+list(item('smartphone','客厅手机','请求连接到当前设备'))+choices(entry.rows)+actions('允许','拒绝');
  else if(rejected||has('phone-result'))content=empty('link_unlink',rejected?'连接请求未通过':'已配对',rejected?'请在电视端确认，或重新发起连接。':'现在可以使用手机遥控电视。',rejected?'重试':'开始遥控');

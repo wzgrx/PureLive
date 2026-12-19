@@ -22,25 +22,26 @@ function archiveRows(rows,active,split){
   return '<div class="row item versionChoice'+(split&&r===active?' on':'')+'" data-release="'+index+'">'+box(row(title,'releaseVersion')+subtitle,'col')+(split?'':ic('arrow_right_s',18))+'</div>'
  }).join('')
 }
-function archiveNote(r){
+function archiveNote(r,showFiles=false){
  const title=row(txt('v'+r.version,'appName')+spacer+act('link','查看发布来源','releaseOrigin'),'detailTitle');
  const detail=r.notes.split('\n').filter(x=>x.trim()&&!x.trim().startsWith('# Pure Live')).map(x=>box(txt(x.replace(/^#+\s*/,''),'words'),'releasePoint')).join('');
  const files=r.files.map((f,i)=>'<div class="row item packageName" data-package="'+i+'">'+ic('file_zip',18)+col(f.name||'附件 '+(i+1),f.size)+ic('arrow_right_s',17)+'</div>').join('');
- return title+txt('发布于 '+r.date+(r.build?' · 构建 '+r.build:''),'meta')+
-   label('更新说明')+box(detail||txt('暂无更新说明','muted'),'noteParagraphs')+
-   (files?label('发布文件',r.files.length+' 个')+list(files):'')
+ const tabs=files?row(btn(uiText63('更新说明'),'','archiveNotes '+(showFiles?'plain':'pale'))+
+  btn(uiText63('下载文件'),'','archiveFiles '+(showFiles?'pale':'plain')),'releaseTabs'):'';
+ return title+txt('发布于 '+r.date+(r.build?' · 构建 '+r.build:''),'meta')+tabs+
+   (showFiles&&files?list(files):box(detail||txt('暂无更新说明','muted'),'noteParagraphs'))
 }
-function archiveScreen(q='',active=0){
- const split=W>=840&&!land,rows=archiveMatches(q);
+function archiveScreen(q='',active=0,showFiles=false){
+ const split=W>=840&&H>=400,rows=archiveMatches(q);
  const record=rows.includes(archiveData[active])?archiveData[active]:rows[0];
  const bar=row(ic('search',18)+txt(q||(split?'版本、构建或内容':'查版本号、构建号或更新内容'),'archiveQuery cut'+(q?'':' muted'))+spacer+act('close_circle','清除搜索','cutArchive'+(q?'':' disabled'),18),'searchbox archiveBox');
  const info=row(txt('历史归档','muted')+spacer+txt(rows.length+' 条','releaseCount'),'archiveHint');
  const nav=box(bar+info+box(archiveRows(rows,record,split),'archiveRows feed'),'archiveList');
- const detail=split?box(record?archiveNote(record):txt('选择版本查看说明','muted'),'pageInner archiveNote'):'';
+ const detail=split?box(record?archiveNote(record,showFiles):txt('选择版本查看说明','muted'),'pageInner archiveNote'):'';
  return shell(head('版本历史',act('refresh','刷新历史','reloadHistory'))+box(nav+detail,'archiveBody'+(split?' splitArchive':'')),-1,'archive63')
 }
 function archiveMatches(query){
  const q=query.trim().replace(/^v(?=\d)/i,'').toLowerCase();
  if(!q)return archiveData;
- return archiveData.filter(r=>(/^[\d.]+$/.test(q)?r.version.includes(q)||String(r.build||'').includes(q):r.notes.toLowerCase().includes(q)||r.date.includes(q)))
+ return archiveData.filter(r=>r.version.includes(q)||String(r.build||'').includes(q)||r.notes.toLowerCase().includes(q)||r.date.includes(q)||r.files.some(f=>f.name.toLowerCase().includes(q)))
 }

@@ -1,5 +1,21 @@
 part of '../astra_presentation.dart';
 
+Future<int?> _tvSleepDuration(BuildContext context,Services s,int initial,DateTime? running) async {
+  const choices=[15,30,45,60,90,120,240,480];
+  final end=running==null?'':'当前将在 '+_clockText(running.hour*60+running.minute)+' 暂停。';
+  final choice=await _systemChoice(context,true,ClientWords.of(context,'定时关闭'),[
+    running==null?'未开启':'取消本次定时',
+    for (final minutes in choices) '$minutes 分钟',
+    '自定义时长',
+  ],info:end+'到点暂停播放，提前 30 秒提醒，保留独立录制。',
+      selected:running==null?0:choices.contains(initial)?choices.indexOf(initial)+1:choices.length+1);
+  if (!context.mounted || choice==null) return null;
+  if (choice==0) return running==null?null:0;
+  if (choice<=choices.length) return choices[choice-1];
+  return _tvNumberEntry(context,s,'定时关闭',initial:initial,min:1,max:525600,
+      hint:'输入 1 至 525600 分钟');
+}
+
 Future<int?> _durationPicker(BuildContext context,{required String title,required int initial,
     DateTime? running,bool sleep = false}) async {
   return showModalBottomSheet<int>(
@@ -34,8 +50,9 @@ class _MinutePanelState extends State<_MinutePanel> {
       final title = widget.title, running = widget.running, sleep = widget.sleep;
       final minutes = int.tryParse(text.text);
       final valid = minutes != null && minutes >= 1 && minutes <= 525600;
-      return SafeArea(child:SingleChildScrollView(padding:EdgeInsets.fromLTRB(20,12,20,
-        MediaQuery.viewInsetsOf(ctx).bottom + 12),child:Column(
+      return SafeArea(child:Padding(padding:EdgeInsets.only(bottom:MediaQuery.viewInsetsOf(ctx).bottom),
+        child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Flexible(child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(20,12,20,0),child:Column(
         mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,
         children:[
           Row(children:[
@@ -61,22 +78,24 @@ class _MinutePanelState extends State<_MinutePanel> {
                       enabled = true;
                       edited = true;
                       text.text = m.toString();
-                    }),child:Text(m.toString()))),
+                    }),child:Text(m.toString()+' 分钟',textAlign:TextAlign.center))),
             ]);
           }),
           const SizedBox(height:14),
           TextField(controller:text,keyboardType:TextInputType.number,
             inputFormatters:[FilteringTextInputFormatter.digitsOnly,LengthLimitingTextInputFormatter(6)],
             onChanged:(_) => setState(() { enabled = true; edited = true; }),
-            decoration:InputDecoration(labelText:'自定义分钟数',helperText:'1 至 525600 分钟',
-              errorText:enabled && !valid ? '请检查分钟数' : null)),
+            decoration:InputDecoration(labelText:'自定义时长',suffixText:'分钟',helperText:'1 至 525600 分钟',
+              errorText:enabled && !valid ? '请输入 1 至 525600 的整数' : null)),
           const SizedBox(height:12),
-          OverflowBar(spacing:12,alignment:MainAxisAlignment.end,children:[
+        ]))),
+        const Divider(height:1),
+        Padding(padding:const EdgeInsets.fromLTRB(20,10,20,12),child:OverflowBar(spacing:12,alignment:MainAxisAlignment.end,children:[
             TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
             FilledButton(onPressed:enabled && !valid ? null : () =>
               Navigator.pop(ctx,!enabled ? 0 : running != null && !edited ? null : minutes),
               child:Text(enabled ? '确认' : '关闭定时')),
-          ]),
+          ])),
         ],
       )));
   }

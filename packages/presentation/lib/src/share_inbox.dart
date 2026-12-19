@@ -7,12 +7,23 @@ class _ShareInbox {
   final _ClientState client;
   static final _attached=Expando<_ShareInbox>();
   static void wake(Services services)=>_attached[services]?.ready();
+  static void copiedMedia(Services services,String url) {
+    _attached[services]?.client.lastClipboard=url.hashCode;
+  }
   static const _channel=MethodChannel('astra/intake');
-  final _queue=<({String text,String? receipt,DateTime at})>[];
+  final _queue=<({String text,SharedDocument? file,String? receipt,DateTime at})>[];
   Timer? _later;
   bool _wakeRequested=false;
-  bool _busy=false,_readIOS=false,_clipboard=false,_listening=false,_disposed=false;
+  bool _busy=false,_readHost=false,_clipboard=false,_listening=false,_disposed=false;
   String? _pendingAck;
+  StreamSubscription<void>? _shortcuts;
+  bool _pollLauncher=false;
+  ({String key,Room? room})? _launch;
+  void _wakeLauncher() {
+    if (_disposed || client.s.launcher==null) return;
+    _pollLauncher=true;
+    ready();
+  }
 
   bool get _foreground=>!_disposed && client.mounted &&
       WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed;
@@ -23,8 +34,10 @@ class _ShareInbox {
       _attached[client.s]=this;
       FocusManager.instance.addListener(ready);
       _listening=true;
+      _shortcuts=client.s.launcherSignals.listen((_)=>_wakeLauncher());
     }
-    if(client.s.operatingSystem=='ios') _readIOS=true;
+    _wakeLauncher();
+    if (const {'android','ios','macos'}.contains(client.s.operatingSystem)) _readHost=true;
     ready();
   }
 
@@ -42,28 +55,30 @@ class _ShareInbox {
     }
     suspend();
     _queue.clear();
+    _launch=null;
+    unawaited(_shortcuts?.cancel());
   }
 
   void accept(String? text) {
     if(_disposed) return;
     if(text==null) {
-      if(_busy || _queue.isNotEmpty || _readIOS) return;
+      if (_busy || _queue.isNotEmpty) return;
       _clipboard=true;
     } else {
       final value=text.trim();
       if(value.isEmpty || value.length>16384 || _queue.any((item)=>item.text==value)) return;
       _clipboard=false;
-      if(_queue.length>=12) {
-        client._backupNotice('待处理的分享已满，请稍后重新分享');
+      if(_queue.length>=SharedDocument.capacity) {
+        _documentNotice('待处理的分享已满，请稍后重新分享');
         return;
       }
-      _queue.add((text:value,receipt:null,at:DateTime.now()));
+      _queue.add((text:value,file:null,receipt:null,at:DateTime.now()));
     }
     ready();
   }
 
   void ready() {
-    if(!_foreground || _later!=null || (!_readIOS && !_clipboard && _queue.isEmpty)) return;
+    if(!_foreground || _later!=null || (!_pollLauncher && _launch==null && !_readHost && !_clipboard && _queue.isEmpty)) return;
     if(_busy) { _wakeRequested=true; return; }
     _later=Timer(const Duration(milliseconds:220),() {
       _later=null;
@@ -71,25 +86,68 @@ class _ShareInbox {
     });
   }
 
+  void wakeNative() {
+    if (_disposed) return;
+    _readHost=true;
+    ready();
+  }
+
+  void _documentNotice(String message) {
+    final ctx=client.navigator.currentState?.overlay?.context;
+    if (client.mounted && ctx!=null && ctx.mounted) client._backupNotice(ClientWords.of(ctx,message));
+  }
+
+  void acceptDocument(SharedDocument file) {
+    if (_disposed) return;
+    _clipboard=false;
+    if (_queue.length>=SharedDocument.capacity) {
+      _documentNotice('待处理的分享已满，请稍后重新分享');
+      return;
+    }
+    _queue.add((text:'',file:file,receipt:null,at:DateTime.now()));
+    ready();
+  }
+
   Future<void> _read() async {
-    _readIOS=false;
+    _readHost=false;
     try {
-      if(_pendingAck case final id?) {
-        await _channel.invokeMethod<bool>('acknowledge',id);
+      if (_pendingAck case final id?) {
+        final accepted=await _channel.invokeMethod<bool>('acknowledge',id)
+            .timeout(const Duration(seconds:8));
+        if (accepted!=true) {
+          // The previous item's TTL may have elapsed before a retry.
+          // Never apply that receipt to the next item in its place.
+          final head=await _channel.invokeMapMethod<String,String>('peek')
+              .timeout(const Duration(seconds:8));
+          if (head?['id']==id) throw const FormatException();
+        }
         _pendingAck=null;
       }
-      final raw=await _channel.invokeMapMethod<String,String>('peek');
-      if(_disposed || raw==null) return;
+      if (_disposed || !_foreground) return;
+      final raw=await _channel.invokeMapMethod<String,String>('peek')
+          .timeout(const Duration(seconds:8));
+      if (_disposed || raw==null) return;
       final id=raw['id'],text=raw['text'];
-      if(id==null || text==null || text.isEmpty || text.length>16384) return;
-      final created=int.tryParse(raw['created']??'');
-      _queue.add((text:text,receipt:id,at:created==null?DateTime.now():
-          DateTime.fromMillisecondsSinceEpoch(created)));
+      if (id==null || id.isEmpty || id.length>128) throw const FormatException();
+      if (_queue.length>=SharedDocument.capacity) {
+        _readHost=true;
+        return;
+      }
+      final now=DateTime.now(),created=int.tryParse(raw['created']??'');
+      final at=created==null?now:DateTime.fromMillisecondsSinceEpoch(created);
+      final file=raw.containsKey('name') || raw.containsKey('error');
+      if (!file && (text==null || text.isEmpty || text.length>SharedText.maxLength)) {
+        _pendingAck=id;
+        _readHost=true;
+        return;
+      }
+      _queue.add((text:file?'':text!,file:file?_hostDocument(_channel,id,raw):null,receipt:id,at:at));
       _clipboard=false;
     } on MissingPluginException {
-      // Older host binaries do not have a share extension.
-    } on PlatformException {
-      if(_foreground) client._backupNotice('未能读取分享，下次回到应用会重试');
+      // Older hosts without a document inbox continue to accept text.
+    } catch (_) {
+      // Keep a failed receipt for the next resume or native notification.
+      if (_foreground) _documentNotice('未能读取分享，下次回到应用会重试');
     }
   }
 
@@ -98,7 +156,24 @@ class _ShareInbox {
     _busy=true;
     var deferred=false;
     try {
-      if(_readIOS && _queue.isEmpty) await _read();
+      if (_pollLauncher) {
+        _pollLauncher=false;
+        try { _launch=await client.s.launcher?.call(true)??_launch; } catch (_) {}
+      }
+      if (!_foreground) return;
+      if (_launch case final action?) {
+        if (!client._available() || !client._canOfferShare(clipboard:false)) {deferred=true;return;}
+        _launch=null;
+        _clipboard=false;
+        if (action.key=='search') { await client._appleOpen(true); }
+        else if (action.key=='records') { await client._recordingCenter(); }
+        else if (action.room case final room?) {client._interrupt(room);}
+        else {client._backupNotice('这条最近观看已失效，请从观看历史重新选择');}
+        return;
+      }
+      // Do not let a later clipboard suggestion overtake a receipt.
+      // Peek is serialized with acknowledgement and never destructive.
+      if(_readHost && _queue.isEmpty) await _read();
       if(!_foreground) return;
       if(_queue.isEmpty) {
         if(_clipboard && client._canOfferShare(clipboard:true)) {
@@ -109,15 +184,19 @@ class _ShareInbox {
         return;
       }
       final item=_queue.first;
-      if(DateTime.now().difference(item.at)<const Duration(minutes:10)) {
-        if(!client._canOfferShare(clipboard:false)) { deferred=true; return; }
-        if(!await client._offerInput(item.text)) { deferred=true; return; }
+      if (DateTime.now().difference(item.at)<SharedDocument.lifetime) {
+        if (!client._canOfferShare(clipboard:false)) { deferred=true; return; }
+        final handled=item.file==null?await client._offerInput(item.text):
+            await client._offerDocument(item.file!,item.at);
+        if (!handled) { deferred=true; return; }
+      } else if (item.file!=null) {
+        _documentNotice('分享文件已过期，请重新分享');
       }
       if(_disposed) return;
       _queue.removeAt(0);
       if(item.receipt!=null) {
         _pendingAck=item.receipt;
-        _readIOS=true;
+        _readHost=true;
       }
     } finally {
       _busy=false;
@@ -147,9 +226,9 @@ extension _SharePresenter on _ClientState {
     final direct=room?.id.source=='direct';
     final title=clipboard?'发现剪贴板中的链接':'在 PureLive 中打开？';
     return await showDialog<bool>(context:ctx,builder:(c)=>AlertDialog(
-      scrollable:true,title:Text(title),
+      scrollable:true,title:AstraText(title),
       content:room==null || direct?
-        Text(room==null?'解析直播短链接并查看房间？':'打开分享的媒体直链？'):
+        AstraText(room==null?'解析直播短链接并查看房间？':'打开分享的媒体直链？'):
         Row(children:[
           _ProfileMark(s,room),const SizedBox(width:12),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
@@ -159,7 +238,7 @@ extension _SharePresenter on _ClientState {
           ])),
         ]),
       actions:[
-        TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('忽略')),
+        TextButton(onPressed:()=>Navigator.pop(c,false),child:const AstraText('忽略')),
         FilledButton(onPressed:()=>Navigator.pop(c,true),child:const AstraText('打开')),
       ]))==true;
   }
@@ -167,35 +246,77 @@ extension _SharePresenter on _ClientState {
   Future<bool> _offerInput(String? incoming) async {
     final clipboard=incoming==null;
     if(!_canOfferShare(clipboard:clipboard)) return false;
+    final intent=_roomIntent;
+    final target=playback.currentState;
+    final original=target?.room.id;
+    // A later manual selection wins even if a redirect finishes while the
+    // same Navigator and the same player widget are still mounted.
+    bool superseded()=>intent!=_roomIntent || !identical(target,playback.currentState) ||
+        original!=playback.currentState?.room.id;
     occupied=true;
+    var confirmed=false;
     try {
       final text=incoming??(await Clipboard.getData(Clipboard.kTextPlain))?.text;
       if(!mounted || text==null || text.trim().isEmpty || text.length>16384) return true;
+      if(superseded()) return true;
       if(clipboard && (_writtenShares.contains(text.trim()) || lastClipboard==text.hashCode)) return true;
       final ctx=navigator.currentState?.overlay?.context;
       if(ctx==null || !ctx.mounted || WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return false;
       if(clipboard && navigator.currentState?.canPop()!=false) return true;
       lastClipboard=text.hashCode;
-      final choices=_roomInputs(s,text);
+      final choices=_roomInputs(s,text,resources:true);
       if(choices.isEmpty) {
-        if(!clipboard) notice(ctx,'分享内容中未找到支持的直播间');
+        if(!clipboard) notice(ctx,ClientWords.of(ctx,'分享内容中未找到支持的直播间'));
         return true;
       }
       final selected=choices.length==1?choices.first:await _selectInput(ctx,s,choices);
-      if(selected==null) return true;
-      if(!mounted || !ctx.mounted) return false;
+      if (superseded()) return true;
+      if(!mounted || !ctx.mounted || WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return false;
+      if (selected==null) return true;
       final identified=s.catalog.identify(selected);
-      if(identified==null || identified.id.source=='direct' || choices.length==1 &&
-          (clipboard || s.operatingSystem=='ios' || RoomShare.decode(selected)!=null ||
-           playback.currentState!=null)) {
-        if(!await _confirmIncoming(ctx,identified,clipboard:clipboard)) return true;
+      final resource=_resourceKind(selected,identified);
+      // The resource sheet already requires an explicit action before
+      // reading the address, importing anything or starting playback.
+      if(resource==null && (identified==null || identified.id.source=='direct' ||
+          RoomShare.decode(selected)!=null || SharedText.envelope(text.trim()) ||
+          choices.length==1 && (clipboard || s.operatingSystem=='ios' || playback.currentState!=null))) {
+        final accepted=await _confirmIncoming(ctx,identified,clipboard:clipboard);
+        if (superseded()) return true;
+        if (!mounted || !ctx.mounted || WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return false;
+        if (!accepted) return true;
       }
       if(!mounted || !ctx.mounted || WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return false;
-      final room=identified??await s.catalog.locate(selected).timeout(const Duration(seconds:12));
-      if(!mounted || !ctx.mounted) return false;
-      if(room==null) { notice(ctx,'短链接没有指向可识别的直播间');return true; }
-      if(WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed || _dock._top is PopupRoute ||
-          _dock._moving || _TvEditor.of(s).active) return false;
+      if (superseded()) return true;
+      confirmed=true;
+      bool available()=>mounted && ctx.mounted &&
+          WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed &&
+          _dock._top is! PopupRoute && !_dock._moving && !_TvEditor.of(s).active;
+      bool owned()=>!superseded() && available();
+      final Room? room;
+      if (resource!=null) {
+        final route=_dock._top;
+        bool active()=>owned() && identical(route,_dock._top);
+        var delivered=false;
+        room=await _openResource(ctx,s,selected,resource,active,delivered:()=>delivered=true);
+        // A completed browser handoff can move us into the background.
+        // It must not prompt for the same incoming item on return.
+        if (delivered || superseded()) return true;
+        if (!active()) return false;
+        if (room==null) return true;
+      } else {
+        final lookup=await _locateChosenShare(ctx,s,selected,owned);
+        if (superseded()) return true;
+        if (lookup.offered && lookup.room==null) return available();
+        room=lookup.room;
+      }
+      if (superseded()) return true;
+      // A background transition or another active editor is temporary.
+      // Do not dequeue and acknowledge an incoming share as a cancellation.
+      if (!available()) return false;
+      if(room==null || room.id.source=='file' || room.link?.scheme=='file') {
+        notice(ctx,ClientWords.of(ctx,'未识别直播间链接，请检查原始地址或分享内容'));
+        return true;
+      }
       final playing=playback.currentState;
       if(_dock.ready) {
         unawaited(open(room));
@@ -208,10 +329,16 @@ extension _SharePresenter on _ClientState {
         unawaited(open(room));
       }
       return true;
-    } catch (_) {
+    } catch (error) {
+      if (!clipboard && !superseded() && (!mounted ||
+          WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed ||
+          _dock._top is PopupRoute || _dock._moving || _TvEditor.of(s).active)) return false;
       final ctx=navigator.currentState?.overlay?.context;
-      if(!clipboard && ctx!=null && ctx.mounted) notice(ctx,'打开分享失败，请尝试直接粘贴完整链接');
+      if ((!clipboard || confirmed) && !superseded() && ctx!=null && ctx.mounted &&
+          WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed) {
+        notice(ctx,ClientWords.of(ctx,error is Failure?error.description:'链接解析失败，请稍后重试'));
+      }
       return true;
-    } finally { occupied=false; }
+    } finally { occupied=false; if(mounted) _AppleKeysState.refresh(s); }
   }
 }

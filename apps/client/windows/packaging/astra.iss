@@ -1,4 +1,4 @@
-; Build against the completed x64 Flutter bundle. The Astra application ID,
+﻿; Build against the completed x64 Flutter bundle. The Astra application ID,
 ; installation folder and settings are independent of the production client.
 #ifndef Bundle
   #define Bundle "..\..\build\windows\x64\runner\Release"
@@ -16,6 +16,7 @@ DefaultDirName={localappdata}\Programs\PureLive Astra
 DefaultGroupName=PureLive Astra
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+ChangesAssociations=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename=PureLive-Astra-{#ClientVersion}-windows-x64
@@ -27,9 +28,20 @@ RestartApplications=no
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+ShowLanguageDialog=yes
+DisableDirPage=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimp"; MessagesFile: "compiler:Default.isl,astra.zh-CN.isl"
+
+[CustomMessages]
+english.WrongFolder=This folder contains a different installation. Choose an empty folder or the existing PureLive Astra directory.
+chinesesimp.WrongFolder=这个目录中的程序与当前安装标识不符。请选择空目录或原有的 PureLive Astra 安装目录。
+english.AppBusy=PureLive Astra is still open. Finish any recordings or conversions and close all playback windows and the tray app. Retry the update. No application files have been replaced.
+chinesesimp.AppBusy=PureLive Astra 仍在运行。请先完成录制或转码，关闭所有播放窗口并从托盘退出应用，再重试更新。此次尚未替换应用文件。
+english.UninstallBusy=Finish recordings and close the tray app and additional playback windows, then retry the uninstall.
+chinesesimp.UninstallBusy=请先完成录制和转码，关闭所有播放窗口并从托盘退出，再重新卸载。
 
 [Tasks]
 Name: "desktop"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -37,6 +49,18 @@ Name: "desktop"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:A
 [Files]
 Source: "identity.txt"; DestDir: "{app}"; DestName: ".purelive-astra-install"; Flags: ignoreversion
 Source: "{#Bundle}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.exp,*.lib"
+
+[Registry]
+; Offer Astra alongside existing handlers. Do not set a default for any extension.
+Root: HKCU; Subkey: "Software\Classes\PureLiveAstra.Iptv"; ValueType: string; ValueData: "PureLive Astra IPTV"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\PureLiveAstra.Iptv\DefaultIcon"; ValueType: string; ValueData: """{app}\astra.exe"",0"
+Root: HKCU; Subkey: "Software\Classes\PureLiveAstra.Iptv\shell\open\command"; ValueType: string; ValueData: """{app}\astra.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.m3u\OpenWithProgids"; ValueType: string; ValueName: "PureLiveAstra.Iptv"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.m3u8\OpenWithProgids"; ValueType: string; ValueName: "PureLiveAstra.Iptv"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.txt\OpenWithProgids"; ValueType: string; ValueName: "PureLiveAstra.Iptv"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.xml\OpenWithProgids"; ValueType: string; ValueName: "PureLiveAstra.Iptv"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.gz\OpenWithProgids"; ValueType: string; ValueName: "PureLiveAstra.Iptv"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.json\OpenWithProgids"; ValueType: string; ValueName: "PureLiveAstra.Iptv"; ValueData: ""; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{group}\PureLive Astra"; Filename: "{app}\astra.exe"; WorkingDir: "{app}"
@@ -66,6 +90,15 @@ begin
   end;
 end;
 
+function IsAstraFolder: Boolean;
+var
+  Identity: AnsiString;
+begin
+  Result := LoadStringFromFile(ExpandConstant('{app}\.purelive-astra-install'), Identity);
+  if Result then
+    Result := Trim(String(Identity)) = 'PureLive Astra / E9969C4A-0737-4130-B583-29A9F4CF04A5';
+end;
+
 function ReadyForMaintenance: Boolean;
 var
   Client: String;
@@ -74,7 +107,7 @@ begin
   Client := ExpandConstant('{app}\astra.exe');
   Result := not FileExists(Client);
   if Result then exit;
-  if not FileExists(ExpandConstant('{app}\.purelive-astra-install')) then begin
+  if not IsAstraFolder then begin
     Log('The chosen folder contains a different application.');
     exit;
   end;
@@ -87,14 +120,16 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if not ReadyForMaintenance then
-    Result := 'Close PureLive Astra or choose an empty installation folder.';
+  if FileExists(ExpandConstant('{app}\astra.exe')) and not IsAstraFolder then
+    Result := CustomMessage('WrongFolder')
+  else if not ReadyForMaintenance then
+    Result := CustomMessage('AppBusy');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then begin
     if not ReadyForMaintenance then
-      RaiseException('PureLive Astra is still running. Close it before uninstalling.');
+      RaiseException(CustomMessage('UninstallBusy'));
   end;
 end;

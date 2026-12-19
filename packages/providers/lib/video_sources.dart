@@ -3,65 +3,16 @@ part of 'astra_providers.dart';
 typedef _VideoSections = Map<String,({String label,List<VideoListing> items})>;
 
 extension _VideoSources on ReplayArchive {
-  VideoBatch _slice(_VideoSections sections,String section,int page) {
-    final group = sections[section];
-    if (group == null) throw const Failure(Problem.unavailable,'当前分类已变化，请刷新');
-    const perPage = 24;
-    return VideoBatch(group.items.skip((page-1)*perPage).take(perPage).toList(),
-        next:page*perPage<group.items.length ? (page+1).toString() : null,
-        sections: {for(final e in sections.entries) e.key:e.value.label});
-  }
-
-  Future<VideoBatch> _youtubeVideos(String section,int page) async {
-    final ticket = _videoRequests['youtube'];
-    final previous = _snapshots['youtube'];
-    if (previous != null && (section.isNotEmpty || page>1)) return _slice(previous,section,page);
-    final response = await http.read(publicVideoPage('youtube','')!,headers:_videoHeaders('youtube'),maxBytes:8388608);
-    final hit = RegExp(r'(?:\bytInitialData|window\["ytInitialData"\])\s*=\s*\{').firstMatch(response);
-    if (hit == null) throw const Failure(Problem.unavailable,'YouTube 暂未展示公开游戏视频');
-    final data = _jsonAt(response,hit.end-1);
-    final site = YouTubeLive(http);
-    final main = <String,VideoListing>{}, shorts = <String,VideoListing>{};
-    final sections = <String,({String label,List<VideoListing> items})>{};
-    for (final node in site._nodes(data)) {
-      final standard = _map(node['videoRenderer'] ?? node['gridVideoRenderer']);
-      final reel = _map(node['reelItemRenderer'] ?? node['shortsLockupViewModel']);
-      if (standard.isEmpty && reel.isEmpty) continue;
-      final short = reel.isNotEmpty;
-      final item = short ? reel : standard;
-      final command = _map(_map(_map(item['onTap'])['innertubeCommand'])['reelWatchEndpoint']);
-      final id = _str(item['videoId']??command['videoId']);
-      if (!YouTubeLive._video.hasMatch(id) || item['upcomingEventData'] != null ||
-          _rows(item['badges']).any((v)=>_map(v['metadataBadgeRenderer'])['style']=='BADGE_STYLE_TYPE_LIVE_NOW') ||
-          _rows(item['thumbnailOverlays']).any((v)=>_map(v['thumbnailOverlayTimeStatusRenderer'])['style']=='LIVE')) continue;
-      final overlay = _map(item['overlayMetadata']);
-      final title = _firstLabel([site._text(item['title'] ?? item['headline']),_map(overlay['primaryText'])['content']]);
-      if (title.isEmpty) continue;
-      final thumbnail = _rows(_map(item['thumbnail'])['sources']).lastOrNull;
-      final row = VideoListing('youtube',id,title:_cleanTitle(title),
-          author:_cleanTitle(site._text(item['ownerText']??item['shortBylineText'])),
-          cover:site._thumb(item['thumbnail'])??_webUrl(thumbnail?['url']),
-          length:_duration(site._text(item['lengthText'])));
-      if (short && shorts.length < 240) shorts[id] = row;
-      if (main.length < 480) main[id] = row;
-    }
-    if (main.isEmpty) throw const Failure(Problem.unavailable,'YouTube 暂未展示可识别的普通视频');
-    sections[''] = (label:'游戏视频',items:main.values.toList());
-    if (shorts.isNotEmpty) sections['shorts'] = (label:'Shorts',items:shorts.values.toList());
-    for (final node in site._nodes(data)) {
-      final shelf = _map(node['richShelfRenderer']??node['shelfRenderer']);
-      if (shelf.isEmpty || sections.length >= 30) continue;
-      final label = _cleanTitle(site._text(shelf['title']));
-      if (label.isEmpty || label.toLowerCase().contains('shorts') || label.length > 50) continue;
-      final cards = <String,VideoListing>{};
-      for (final child in site._nodes(shelf)) {
-        final key = _str(_map(child['videoRenderer']??child['gridVideoRenderer'])['videoId']);
-        if (main[key] case final row?) cards[key] = row;
-      }
-      if (cards.isNotEmpty) sections[_identity(label)] = (label:label,items:cards.values.toList());
-    }
-    if (ticket == _videoRequests['youtube']) _snapshots['youtube'] = sections;
-    return _slice(sections,section,page);
+  Future<_VideoSections> _douyuPopular() async {
+    final page=await douyuVideos(const DouyuListing(),1);
+    const prefix='douyu:';
+    final cards=<VideoListing>[
+      for (final room in page.items)
+        if (room.id.source=='replay' && room.id.value.startsWith(prefix))
+          VideoListing('douyu',room.id.value.substring(prefix.length),
+              title:room.title,author:room.name,cover:room.cover,published:room.started),
+    ];
+    return {'':(label:'推荐',items:cards)};
   }
 
   Future<Json> _kwai(String path, Json body) async {
@@ -108,7 +59,7 @@ extension _VideoSources on ReplayArchive {
     return {'User-Agent':headers('bilibili')['User-Agent']!,'Referer':url.origin+'/','Origin':url.origin};
   }
 
-  Future<StreamInfo> _watchVideo(Room room,String site,String id) async {
+  Future<StreamInfo> _watchVideo(Room room,String site,String id,{String? requested}) async {
     if (id.isEmpty) throw const Failure(Problem.malformed,'无效的视频编号');
     final lines = <Uri,Line>{};
     void add(Object? value, Iterable<String> domains,{String? quality}) {
@@ -130,19 +81,7 @@ extension _VideoSources on ReplayArchive {
         }
       }
     } else if (site == 'youtube' && YouTubeLive._video.hasMatch(id)) {
-      final body = await http.read(publicVideoPage(site,id)!,headers:_videoHeaders(site),maxBytes:8388608);
-      final hit = RegExp(r'\bytInitialPlayerResponse\s*=\s*\{').firstMatch(body);
-      final info = hit == null ? null : _map(_jsonAt(body,hit.end-1));
-      final details = _map(info?['videoDetails']);
-      if (_map(info?['playabilityStatus'])['status'] != 'OK' || details['videoId'] != id || details['isLive']==true) {
-        throw const Failure(Problem.unavailable,'当前视频需在 YouTube 网页查看');
-      }
-      final tracks = _map(info?['streamingData']);
-      for (final format in _rows(tracks['formats'])) {
-        if (format['audioQuality'] == null || !_str(format['mimeType']).startsWith('video/mp4')) continue;
-        add(format['url'],const ['googlevideo.com'],quality:_str(format['qualityLabel']));
-      }
-      add(tracks['hlsManifestUrl'],const ['googlevideo.com','youtube.com']);
+      return _watchYouTubeVideo(room,id,requested);
     } else {
       final hosts = _publicHosts[site];
       if (hosts != null && publicVideoPage(site,id)!=null) {

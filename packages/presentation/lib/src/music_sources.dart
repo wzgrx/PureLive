@@ -176,8 +176,8 @@ class _ReviewSongsState extends State<_ReviewSongs> {
               if (plan.valid) SizedBox(width:174,child:_TvRow(plan.running?'暂停':count==0?'重试':
                 plan.cursor==count?'保存选择':plan.cursor>0?'继续匹配':'开始匹配',primary,autofocus:true)),
               if (plan.valid && count>0 && plan.cursor<count && !plan.running)
-                SizedBox(width:174,child:_TvRow('保存选择',_save)),
-              SizedBox(width:130,child:_TvRow('退出',()=>Navigator.pop(context))),
+                SizedBox(width:174,child:_TvRow('保存选择',_save,translate:true)),
+              SizedBox(width:130,child:_TvRow('退出',()=>Navigator.pop(context),translate:true)),
             ])),
             Expanded(child:ListView.builder(itemCount:count,itemBuilder:(_,i){
               final row=plan.rows[i];

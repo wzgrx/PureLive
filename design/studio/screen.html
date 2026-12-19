@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data: blob:; img-src 'self' data: blob:; frame-src 'self' about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>PureLive Studio · Neon 6.0 与 Astra 6.3 对比</title><!--styles--></head>
 <body><header>
-<div class="identity"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="10" fill="#53e2c3"/><path fill="#092827" d="M10 8Q10 6 12 7L25 15Q27 16 25 17L12 25Q10 26 10 24Z"/></svg><strong>PureLive <span>Studio</span></strong></div>
+<div class="identity"><!--brand--><strong>PureLive <span>Studio</span></strong></div>
 <div class="projectTitle"><span id="name">Astra 6.3 · 新绘</span><span id="saveState">载入中</span></div>
 <div class="spacer"></div>
 <button data-tip="撤销 Ctrl Z" id="undo" aria-label="撤销">↶</button><button data-tip="重做 Ctrl Y" id="redo" aria-label="重做">↷</button>
@@ -28,4 +28,26 @@
 <input id="newRef" type="file" accept="image/png,image/jpeg,image/webp" hidden><input id="upload" type="file" accept=".json,application/json" hidden><input id="replace" type="file" accept="image/png,image/jpeg,image/webp" hidden><div id="toast" role="status" hidden></div>
 <div id="loading">PureLive Studio　·　正在载入 Neon 和 Astra 对比画布</div>
 <script id="seed" type="application/json">null</script>
+<dialog id="iconLibrary" aria-label="图标库">
+  <div class="markTools">
+    <strong>主图标 B · 功能图标 A</strong>
+    <select name="collection" aria-label="图标分组">
+      <option value="media">功能与空状态</option>
+      <option value="brand">应用与托盘</option>
+      <option value="android">Android 与电视</option>
+      <option value="apple">iOS 与 macOS</option>
+      <option value="winTray">Windows 托盘</option>
+      <option value="sites">平台徽标</option>
+    </select>
+    <select name="tone" aria-label="背景"><option value="light">浅色</option><option value="dark">深色</option><option value="oled">OLED</option></select>
+    <select name="size" aria-label="尺寸"><option value="16">16px</option><option value="24" selected>24px</option><option value="48">48px</option><option value="128">128px</option></select>
+    <label><input name="active" type="checkbox"> 激活态</label>
+    <label hidden><input name="master" type="checkbox"> 导出可编辑母版</label>
+    <button type="button">关闭</button>
+  </div>
+  <small class="markHint" aria-live="polite"></small>
+  <div class="markFiles" hidden></div>
+  <div class="markGrid"></div>
+</dialog>
+<!--icon-data-->
 <!--payload--><!--logic--></body></html>

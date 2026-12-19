@@ -10,7 +10,7 @@ function focusLookupTarget(){
  lookupTarget=null;
  const d=iframeDoc;
  let target=x.site?d.querySelector('img[data-media="mark_'+x.site+'.webp"]')?.closest('.item'):null;
- if(!target)target=[...d.querySelectorAll('.item,.choice,.opt')].find(row=>(row.querySelector('.name')||row).textContent.trim()===x.title);
+ if(!target)target=[...d.querySelectorAll('.item,.choice,.opt')].find(row=>(row.querySelector('.name')||row).textContent.trim()===frame.uiText63(x.title,x.id));
  if(target){target.tabIndex=0;demoFocus(target)}
 }
 function liveLookup(q,root){

@@ -1,5 +1,19 @@
 part of 'main.dart';
 
+Future<Directory?> _androidRecordingFolder() async {
+  try {
+    final path=await const MethodChannel('astra/host').invokeMethod<String>('recordingFolder');
+    if (path==null) return null;
+    if (!path.startsWith('/') || path.length>4096) {
+      throw const Failure(Problem.malformed,'目录选择器未返回有效的本地路径');
+    }
+    return Directory(path);
+  } on PlatformException catch (error) {
+    throw Failure(Problem.unavailable,error.message??'选择录制目录失败，已保留原位置');
+  }
+}
+
+
 /// Bridge only the aggregate activity of the archive. No room identities,
 /// addresses, authorization or destination paths are sent to the notification.
 class _AndroidRecording with WidgetsBindingObserver {
@@ -14,9 +28,10 @@ class _AndroidRecording with WidgetsBindingObserver {
   final _visits=StreamController<void>();
   Stream<void> get visits=>_visits.stream;
   late final StreamSubscription<void> _subscription;
-  (int,int,bool)? _last;
+  (int,int,String)? _last;
   bool _closed=false,_blocked=false,_available=false;
-  int _version=0,_reportedFailures=0;
+  int _version=DateTime.now().microsecondsSinceEpoch,_reportedFailures=0;
+  Set<Object> _owners={};
 
   Future<void> _failureNotice() async {
     try { await _port.invokeMethod<bool>('failure'); }
@@ -49,6 +64,7 @@ class _AndroidRecording with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if(_closed || state!=AppLifecycleState.resumed) return;
+    jobs.resumeAfterSystemInterruption();
     if(!_available) {
       unawaited(_ready());
     } else if(_blocked) {
@@ -66,20 +82,36 @@ class _AndroidRecording with WidgetsBindingObserver {
       case 'open':
         _visits.add(null);
       case 'stop':
-        jobs.stopAll();
+        // Read the membership again before honouring an action queued by
+        // Android. The visible count can stay the same across a room swap.
+        _sync();
+        if (call.arguments!=_version || (_last?.$1??0)==0 || _blocked) return;
+        jobs.stopNotificationCaptures(_owners);
       case 'removed':
       case 'timeout':
+        // A service retired by Android can report its end after the next
+        // recording has already acquired another revision of the service.
+        if (call.arguments!=_version || (_last?.$1??0)==0) return;
         _blocked=true;
         _version++;
-        jobs.stopAll();
+        jobs.interruptForSystem();
+        // A queued system event can arrive after the return to the app.
+        if (WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed) {
+          _blocked=false;
+          _last=null;
+          jobs.resumeAfterSystemInterruption();
+          _sync();
+        }
         jobs.reportBackground(call.method=='timeout'?
             '系统后台录制时限已到，正在保存已有内容。返回应用后可以重新开始。':
             '应用已从最近任务移除，正在结束录制');
       case 'unavailable':
+        if (call.arguments!=_version || (_last?.$1??0)==0) return;
         _blocked=true;
         _version++;
         jobs.reportBackground('系统未启动录制服务，请保持应用在前台');
       case 'running':
+        if (call.arguments!=_version || (_last?.$1??0)==0) return;
         _blocked=false;
         unawaited(_checkNotifications());
     }
@@ -91,26 +123,38 @@ class _AndroidRecording with WidgetsBindingObserver {
       _reportedFailures=jobs.terminalFailures;
       unawaited(_failureNotice());
     }
-    final active=jobs.tasks.where((t)=>t.phase==RecordPhase.recording ||
-        t.phase==RecordPhase.stopping).toList();
+    // Keep one continuous service across a short reconnect and the
+    // transition from writer flush to MP4 packaging. No idle polling.
+    final tasks=jobs.tasks.toList();
+    final active=tasks.where((t)=>t.phase==RecordPhase.recording).toList();
+    final waiting=tasks.where((t)=>t.reconnecting).length;
+    final opening=tasks.where((t)=>t.startingCapture).length;
+    final saving=tasks.where((t)=>t.phase==RecordPhase.stopping && !t.exporting).length;
+    final packing=jobs.converting.length;
+    final phase=active.isNotEmpty?'writing':waiting>0?'retry':opening>0?'starting':
+        saving>0?'saving':packing>0?'packing':'idle';
+    final count=active.isNotEmpty?active.length:waiting+opening+saving+packing;
     final clock=active.map((t)=>t.started?.millisecondsSinceEpoch??0).where((n)=>n>0).toList()..sort();
-    final state=(active.length,clock.firstOrNull??0,active.isNotEmpty &&
-        active.every((t)=>t.phase==RecordPhase.stopping));
-    if(_last==state) return;
+    final since=count==0?0:clock.firstOrNull??((_last?.$2??0)>0?_last!.$2:DateTime.now().millisecondsSinceEpoch);
+    final state=(count,since,phase);
+    final owners=jobs.notificationCaptures;
+    if (_last==state && _owners.length==owners.length && _owners.containsAll(owners)) return;
+    _owners=owners;
     _last=state;
-    if(_blocked && active.isNotEmpty) return;
-    if(active.isEmpty && WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed) {
+    if(_blocked && count>0) return;
+    if(count==0 && WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed) {
       _blocked=false;
     }
     final version=++_version;
     unawaited(_send(version,state));
   }
 
-  Future<void> _send(int version,(int,int,bool) state) async {
+  Future<void> _send(int version,(int,int,String) state) async {
     var accepted=false;
     try {
       accepted=await _port.invokeMethod<bool>('state',
-          {'count':state.$1,'since':state.$2,'saving':state.$3})==true;
+          {'count':state.$1,'since':state.$2,'phase':state.$3,'revision':version,
+            'saving':state.$3=='saving' || state.$3=='packing'})==true;
     } catch (_) {}
     if(_closed || version!=_version || state.$1==0) return;
     if(!accepted) {
@@ -122,6 +166,7 @@ class _AndroidRecording with WidgetsBindingObserver {
   void _close() {
     if(_closed) return;
     _closed=true;
+    _owners.clear();
     WidgetsBinding.instance.removeObserver(this);
     _port.setMethodCallHandler(null);
     unawaited(_subscription.cancel());

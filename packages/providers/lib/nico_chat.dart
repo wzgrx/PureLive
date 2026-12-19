@@ -3,6 +3,8 @@ part of 'astra_providers.dart';
 /// The player owns the viewing seat. The chat reader never opens a second
 /// seat and does not keep playback or a recording alive on its own.
 final class _NicoSeat {
+  _NicoSeat(this.program,this.owner);
+  final String program,owner;
   final address = Completer<Uri?>();
   final listeners = <void Function()>{};
   bool ended = false;
@@ -54,12 +56,16 @@ class _Delimited {
   }
 }
 
-class NicoMessages implements LiveChat {
+class NicoMessages extends _ProgrammeChat {
   NicoMessages(this.site);
   final Niconico site;
   @override
-  Stream<ChatEvent> listen(RoomId id) {
-    final active = site._seats[id]?.lastOrNull;
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
+    // A recording and a player can overlap in one channel across a restart.
+    // A comment window must belong to the programme actually on screen.
+    final active=site._seats[id]?.where((seat)=>!seat.ended &&
+        (expected==null || expected.occurrence.isEmpty || seat.program==expected.occurrence) &&
+        (expected==null || expected.anchor.isEmpty || seat.owner==expected.anchor)).lastOrNull;
     final web = site.http;
     if (active == null || web is! PublicStreams) {
       throw const Failure(Problem.transport,'尚未取得节目评论席位');
@@ -191,7 +197,7 @@ class _NicoReader {
       if (points < 0 || name.isEmpty) return;
       final caption = gift.text(5).trim();
       _out.add(ChatEvent(ChatKind.gift,'送出 $name' + (caption.isEmpty ? '' : ' · ' + caption),
-        id:id,author:gift.text(3),senderId:gift.id(2),gift:GiftDetail(count:1,unitPrice:points,currency:'点')));
+        id:id,author:gift.text(3),senderId:gift.id(2),gift:GiftDetail(name:name,count:1,unitPrice:points,currency:'点')));
       return;
     }
     final line = body.field(body.bytes(20) != null ? 20 : 1);

@@ -1,4 +1,9 @@
+import 'media_icons.dart';
+import 'activity.dart';
+import 'visual_elements.dart';
 import 'words.dart';
+import 'remote_pad.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -101,6 +106,7 @@ class _View {
   _View(this.s);
   final SceneState s;
   String get l => s.layout;
+  String local(String source)=>ClientWords.of(s.context,source);
   int get i => s.seq;
   String get t => s.heading;
   String get u => s.note;
@@ -163,6 +169,22 @@ class _View {
   }
 
   void use(String word) {
+    if (i==55 && v.contains(word)) {navigate(58);return;}
+    if (i==60 && v.contains(word)) {
+      if (word==v.first) {navigate(55);} else {result('离线预览保留原剪贴板，不调用浏览器。');}
+      return;
+    }
+    if (i==118) {
+      if (s.selected==0) s.refresh(()=>s.flags.remove('本次包含网络电视'));
+      return;
+    }
+    if (i==133 && word=='上传资料备份') {
+      s.refresh((){
+        s.flags['uploadReview']=true;
+        s.flags.remove('本次包含网络电视');
+      });
+      return;
+    }
     if (l == 'choice') {
       apply(word);
       return;
@@ -179,10 +201,6 @@ class _View {
       s.refresh(() => s.expanded = !s.expanded);
       return;
     }
-    if (word == '使用默认目录' && i == 203) {
-      set('上级目录', 'Downloads');
-      return;
-    }
     if (word == '恢复默认' && l == 'type') {
       s.refresh(() {
         s.fields.clear();
@@ -190,12 +208,24 @@ class _View {
       });
       return;
     }
-    if (l == 'float' && word == '缩放') {
-      flip('缩放');
+    if (l == 'float' && word == '返回') {
+      s.open('route.LivePlay');
       return;
     }
-    if (l == 'float' && ['收起', '展开'].contains(word) ||
-        ['停止共享', '停止查看', '恢复查看'].contains(word)) {
+    if (l == 'float' && ['收起', '展开'].contains(word)) {
+      s.refresh(() {
+        if (!s.hide) {
+          s.fields['浮窗X'] = s.level.toString();
+          s.level = s.level < .5 ? 0 : 1;
+        } else {
+          s.level = double.tryParse(value('浮窗X')) ?? .94;
+        }
+        s.hide = !s.hide;
+      });
+      report(word);
+      return;
+    }
+    if (['停止共享', '停止查看', '恢复查看'].contains(word)) {
       s.refresh(() => s.hide = !s.hide);
       report(word);
       return;
@@ -453,7 +483,7 @@ class _View {
                           ),
                         ),
                         search
-                            ? s.icon('搜索设置', Icons.search, () => navigate(4))
+                            ? s.icon('搜索设置', AstraIcons.search, () => navigate(4))
                             : const SizedBox.square(dimension: 44),
                       ],
                     ),
@@ -975,16 +1005,6 @@ class _View {
       ]);
     }
     if (l == 'loaders') {
-      const icons = [
-        Icons.autorenew,
-        Icons.more_horiz,
-        Icons.graphic_eq,
-        Icons.track_changes,
-        Icons.water_drop_outlined,
-        Icons.grid_view,
-        Icons.blur_circular,
-        Icons.show_chart,
-      ];
       controls.addAll([
         s.grid(
           [
@@ -996,7 +1016,7 @@ class _View {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icons[j], size: 25, color: s.brand),
+                      AstraActivity(style:AstraActivityStyle.labels.keys.elementAt(j),size:30,color:s.brand),
                       const SizedBox(height: 6),
                       s.text(x, size: 13),
                     ],
@@ -1018,7 +1038,57 @@ class _View {
     return page([...pre, card(group(controls))], dir: true);
   }
 
+  Widget recordingDirectory() {
+    final profile=s.widget.profile;
+    final ios=profile.startsWith('ios') || profile=='ipad';
+    final desktop=const {'windows','miniwin','mac','linux'}.contains(profile);
+    final android=!ios && !desktop;
+    final volumes=android && flag('volumes');
+    final root=switch(profile) {
+      'windows'||'miniwin'=>r'C:\Users\Demo\Videos\PureLive',
+      'mac'=>'/Users/demo/Movies/PureLive',
+      'linux'=>'/home/demo/Videos/PureLive',
+      _=>ios?'Application Support/recordings':'Movies/PureLive',
+    };
+    void change(String path) {
+      s.refresh((){
+        s.fields['folder']=path;
+        s.flags['volumes']=false;
+      });
+      result(local('新录制将保存在所选目录。原文件保留，自动清理已关闭。'));
+    }
+    Widget choice(String title,VoidCallback run,{String? detail})=>s.touch(
+      detail==null?title:title+' · '+detail,run,
+      Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:14),child:group([
+        s.text(title,lines:null,bold:true),
+        if(detail!=null)s.text(detail,lines:null,color:s.dim,size:13),
+      ])));
+    return s.sheet(backdrop(),[
+      if (volumes) ...[
+        for(final (n,device) in ['设备存储','可移动存储'].indexed)
+          choice(ClientWords.of(s.context,'{device} · 应用专属目录 {index}',
+            args:{'device':local(device),'index':n+1}),
+            ()=>change((n==0?'/storage/emulated/0':'/storage/DEMO')+'/Android/data/PureLive/files/Movies'),
+            detail:local('卸载应用时会删除')),
+        choice(local('选择共享存储中的文件夹…'),()=>navigate(81)),
+        btn(local('取消'),tap:()=>flip('volumes')),
+      ] else ...[
+        s.text(value('folder',root),lines:null,bold:true),
+        s.text(local(u)+' '+local(android?'应用专属目录会随卸载删除，请提前导出。共享目录只使用所选位置下的录制库。':'可从已保存文件中导出。'),color:s.dim,lines:null),
+        if(!ios) ...[
+          choice(local(android?v[0]:'选择上级文件夹'),(){
+            if(android) {flip('volumes');} else {change(root+'/Demo');}
+          }),
+          choice(local(v[1]),()=>change(root)),
+        ],
+        choice(local(v[2]),()=>result(local('已复制录制目录'))),
+        btn(local('取消'),tap:s.back),
+      ]
+    ],sheetTitle:local(volumes?'选择录制位置':t),closeLabel:local('关闭'),save:null);
+  }
+
   Widget forms() {
+    if (i==203) return recordingDirectory();
     final key = '数量选项', sizes = value(key).split(' ');
     if (l == 'presets') {
       void add() {
@@ -1030,7 +1100,22 @@ class _View {
         set(key, [...sizes, '$n'].join(' '));
       }
 
+      const scopes = ['关注','热门','分区','观看历史'];
+      const modes = ['自动','关闭分页','跟随通用数量','固定页数','固定每页数量'];
+      final on = value('列表分页','开') == '开';
+      final target = value('列表范围','关注');
+      final selected = value(target+'方式','自动');
       return pop([
+        wrap([btn('启用列表分页',active:on,tap:()=>set('列表分页',on?'关':'开'))]),
+        if (on) ...[
+          wrap([for (final scope in scopes)
+            btn(scope,active:target==scope,tap:()=>set('列表范围',scope))]),
+          wrap([for (final option in modes)
+            btn(option,active:selected==option,tap:()=>set(target+'方式',option))]),
+          if (selected == '固定页数' || selected == '固定每页数量')
+            s.input(target+selected,selected=='固定页数'?'3':'20'),
+          s.hint('固定页数按筛选结果均分。热门和分区按已加载内容分页，可继续加载。'),
+        ],
         s.hint(u),
         wrap([
           for (final a in sizes)
@@ -1080,9 +1165,9 @@ class _View {
     if (l == 'window') {
       final w = value('宽度', '1280'),
           h = value('高度', '720'),
-          ok = [w, h].every((q) {
-            final x = int.tryParse(q) ?? 0;
-            return x >= 400 && x <= 16384;
+          ok = [w, h].indexed.every((item) {
+            final x = int.tryParse(item.$2) ?? 0;
+            return x >= (item.$1==0?440:320) && x <= 16384;
           });
       return pop(
         [
@@ -1098,7 +1183,7 @@ class _View {
               ),
           ]),
           s.grid([s.input('宽度', '1280'), s.input('高度', '720')], 2),
-          text('宽高范围均为 400 – 16384 px。' + u, color: ok ? s.dim : s.bad),
+          text('宽度 440 – 16384，高度 320 – 16384。' + u, color: ok ? s.dim : s.bad),
         ],
         ok: '应用',
         enabled: ok,
@@ -1198,13 +1283,13 @@ class _View {
       bg: s.bg,
     );
     if (l == 'package')
-      return pop([tile(file), s.hint(u)], ok: v.last, cancel: v.first);
+      return pop([tile(file),s.hint(local(u))],ok:local(v.last),cancel:local(v.first),commit:()=>navigate(58));
     if (l == 'releases')
       return pop([
         s.hint(u),
         s.tabs(v),
         if (s.tab == 0) strip('改善热门直播封面加载和跨平台切换。'),
-        for (final x in files) tile(x, links: true),
+        if(s.tab==1) for (final x in files) tile(x, links: true),
       ]);
     if (l == 'upgrade')
       return pop(
@@ -1217,8 +1302,7 @@ class _View {
         ok: v.last,
         cancel: v[2],
         commit: () {
-          report('下载');
-          navigate(58);
+          navigate(60);
         },
       );
     if (l == 'source')
@@ -1227,7 +1311,7 @@ class _View {
         s.hint('github.com/wzgrx/PureLive/releases'),
         ...list(v),
       ]);
-    final done = i == 103, retry = i == 102;
+    final done = i == 103 || flag('packageComplete'), retry = i == 102;
     final size = double.parse(file['size'].toString().replaceAll('mb', ''));
     return pop(
       [
@@ -1243,16 +1327,16 @@ class _View {
           padding: const EdgeInsets.symmetric(vertical: 14),
           child: LinearProgressIndicator(value: done ? 1 : .59),
         ),
-        strip(u, error: retry),
-        if (retry) btn(v[0]),
-        if (i == 58)
-          Align(
-            alignment: Alignment.centerRight,
-            child: btn(v[0], tap: () => apply(v[0])),
-          ),
+        strip(done?local('校验通过'):flag('packagePaused')?'下载已暂停，可继续下载':u,error:retry),
+        if (retry) btn(v[0],tap:()=>result('预览不会打开浏览器。')),
+        if (i == 58 && !done) wrap([
+          btn(local(flag('packagePaused')?'继续下载':'暂停下载'),tap:()=>flip('packagePaused')),
+          if(!flag('packagePaused'))btn('模拟完成',tap:()=>flip('packageComplete')),
+        ]),
       ],
-      ok: i == 58 ? null : v.last,
-      cancel: '关闭',
+      ok: done?'打开文件':retry?local(v.last):null,
+      commit:()=>retry?navigate(58):result('本地预览不调用系统安装器。'),
+      cancel: local('关闭'),
     );
   }
 
@@ -1260,6 +1344,17 @@ class _View {
     final a = x.split(RegExp('[=:]')),
         name = a.first,
         enabled = i != 110 || k == v.length - 1;
+    if (i==111) {
+      final caption=k<2?name:local(name);
+      final detail=a.length>1?local(a.last):'';
+      return s.touch(detail.isEmpty?caption:caption+' · '+detail,(){
+        if(k<2) s.send(name);
+        s.open(k<2?'route.LivePlay':k==2?'route.Search':'ui.record.filters');
+      },Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:10),child:group([
+        s.text(caption,lines:null,bold:true),
+        if(detail.isNotEmpty)s.text(detail,lines:null,color:s.dim,size:13),
+      ])));
+    }
     return s.touch(
       name,
       enabled ? () => use(name) : null,
@@ -1270,7 +1365,7 @@ class _View {
           child: Row(
             children: [
               Expanded(
-                child: text(name, color: name == '退出应用' ? s.bad : s.ink),
+                child: text(name, color: name == '退出应用' || name == '退出 PureLive' ? s.bad : s.ink),
               ),
               if (a.length > 1) text(a.last, size: 13, color: s.dim),
             ],
@@ -1343,7 +1438,7 @@ class _View {
         child: Row(
           children: [
             Expanded(child: s.tabs(['关注', '热门', '分区'])),
-            s.icon('搜索', Icons.search, () => s.open('route.Search')),
+            s.icon('搜索', AstraIcons.search, () => s.open('route.Search')),
           ],
         ),
       ),
@@ -1400,11 +1495,14 @@ class _View {
   }
 
   Widget floating() {
+    final profile = s.widget.profile;
+    final apple = profile.startsWith('ios') || profile == 'ipad' || profile == 'mac';
+    final controls = s.hide ? ['展开'] : v.where((x) => !(i == 83 && apple && x == '静音'));
     final w = s.hide
-        ? 80.0
+        ? 52.0
         : math.min(
             s.w * .94,
-            (s.w * .36).clamp(244.0, 420.0) * (flag('缩放') ? 1.23 : 1.0),
+            (s.w * .36).clamp(244.0, 420.0).toDouble(),
           );
     final h = s.hide ? 46.0 : w * 9 / 16 + 46;
     final y = double.tryParse(value('浮窗Y')) ?? 0.86;
@@ -1454,7 +1552,7 @@ class _View {
                   ),
                 Row(
                   children: [
-                    for (final name in s.hide ? ['展开'] : v)
+                    for (final name in controls)
                       Expanded(child: playerButton(name)),
                   ],
                 ),
@@ -1464,6 +1562,30 @@ class _View {
         ),
       ],
     );
+  }
+
+  Widget recordingStatus() {
+    final steps=[t,'正在准备录制','正在重新连接','正在保存录制','正在转封装'];
+    final phase=i==209?(int.tryParse(value('recordPhase'))??0).clamp(0,steps.length-1):0;
+    final saving=phase>=3;
+    final heading=ClientWords.of(s.context,steps[phase],args:const {'count':2});
+    void preview(int index)=>s.refresh(()=>s.fields['recordPhase']=index.toString());
+    final summary=Semantics(liveRegion:true,child:s.text(heading,bold:true,size:16,lines:null));
+    return group([
+      Row(children:[
+        Expanded(child:cap('PureLive')),
+        if(i==209 && phase==0) text('00:04:16',color:s.dim),
+      ]),
+      if(i==209) Tooltip(message:local('切换预览状态'),child:InkWell(
+        onTap:()=>preview((phase+1)%steps.length),child:summary))
+      else summary,
+      s.text(local(u),lines:null,color:s.dim),
+      wrap([
+        if(i==172)btn(local(v.first),danger:true,tap:()=>use(v.first))
+        else btn(local(v.first),tap:()=>s.open(saving?'detail.recFinish':'ui.record.filters')),
+        if(i==209 && !saving)btn(local(v.last),danger:true,tap:()=>preview(3)),
+      ]),
+    ]);
   }
 
   Widget notice() => Stack(
@@ -1476,18 +1598,15 @@ class _View {
         top: 10,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
+            constraints: BoxConstraints(maxWidth:460,maxHeight:math.max(1.0,s.h-20)),
             child: Material(
               elevation: 10,
               color: s.paper,
               borderRadius: BorderRadius.circular(18),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                child: group([
-                  cap('纯粹直播 · 系统通知示意'),
-                  demo(t, u),
-                  wrap([for (final name in v) btn(name)]),
-                ]),
+                child: SingleChildScrollView(primary:false,
+                  child:recordingStatus()),
               ),
             ),
           ),
@@ -1586,6 +1705,8 @@ class _View {
                 ),
                 child: Icon(icon, size: 46, color: s.brand),
               )
+            else if (l=='failure')
+              AstraStateMark(AstraIcons.loadError,size:56,color:s.brand)
             else
               Icon(icon, size: 38, color: s.brand),
             const SizedBox(height: 18),
@@ -1639,18 +1760,69 @@ class _View {
     ]);
   }
 
+  List<Widget> tvAttachment({bool remote=false})=>[
+    option('本次包含网络电视-',710),
+    s.hint('频道、收藏、节目源和匹配关系可能含私人地址。'+
+        (remote?'请确认 HTTPS 云盘可信。':'文件未加密，请妥善保管。')),
+  ];
+
   Widget restore() {
     final merge = l == 'restore', num = s.picked.length;
+    if (i==134 && flag('onlyTv')) {
+      if (flag('replaceTv')) return pop([
+        cap('替换全部自建列表？'),
+        strip('将本机 3 个自建列表替换为备份的 2 个列表。列表专属节目单将移除，保留内置列表、收藏和历史。',error:true),
+        btn('返回',tap:()=>flip('replaceTv')),
+      ],ok:'确认替换');
+      return pop([
+        cap('仅恢复网络电视'),
+        s.hint('2 个列表，36 个频道，收藏 5 个，匹配 12 条。1 个节目源需手动刷新。'),
+        strip('默认合并，保留本机列表。完整备份可另行替换自建列表。'),
+        btn('替换自建列表',danger:true,tap:()=>flip('replaceTv')),
+        btn('返回恢复范围',tap:()=>flip('onlyTv')),
+      ],ok:'合并并保留本机资料');
+    }
     return pop(
       [
-        s.hint(u),
+        if (i!=134 || s.picked.contains(0))
+          s.hint(i==134 && s.tab==1?'平台关注将从 24 间变为 32 间，其中 3 间本机独有的关注将移除。':u),
         if (merge) ...[
-          s.tabs(['合并（默认）', '覆盖本机']),
+          s.tabs(['合并（默认）', '替换所选']),
           strip(
-            s.tab == 1 ? '替换所选类别，本机独有数据会被移除。' : '合并现有数据，保留本机独有记录。',
+            s.tab == 1 ? '本机独有的选中记录将被移除，下一步再次确认。' : '保留本机资料，重复项目可单独对照。',
             error: s.tab == 1,
           ),
+          if (i==134 && s.tab==1 && s.picked.contains(4))
+            s.hint('仍在本机使用的 2 个标签会保留名称和说明。'),
+          if (i==134 && s.tab==0) ...[
+            btn('模拟再次导入',active:flag('repeatImport'),tap:()=>flip('repeatImport')),
+            if (flag('repeatImport')) s.hint('这份备份曾导入过。再次合并会补齐缺项，保留本机已有修改。'),
+          ],
           s.hint('数量按 本机 → 备份 显示'),
+          if (i==134) ...[
+            option('恢复 8 条搜索记录-',713),
+            option('恢复手机、平板与电脑布局-',714),
+            s.hint('旧布局有 3 个房间，打开多画面时再确认播放。'),
+            option('恢复电视多画面布局-',718),
+            s.hint('只补齐尚未设置的布局。跳过缺失标签，恢复后手动启动轮播。'),
+            option('导入网络电视-',712),
+            s.hint('2 个列表，36 个频道，收藏 5 个，匹配 12 条。1 个节目源需手动刷新。'),
+            s.hint('仅合并新增内容，保留本机已有列表。订阅默认暂停。'),
+            if (s.tab==0) btn('仅恢复网络电视',tap:()=>s.refresh((){
+              s.flags['onlyTv']=true;
+              s.flags['导入网络电视']=true;
+            })),
+          ],
+          if (i==134 && s.tab==0 && s.picked.contains(5)) ...[
+            strip('山野阿澈 · 备注不同\n本机 · 周六户外直播\n备份 · 周末雪山直播'),
+            btn(flag('noteChoice')?'已选备份备注':'使用备份备注',
+                active:flag('noteChoice'),tap:()=>flip('noteChoice')),
+          ],
+          if (i==134 && s.tab==0 && s.picked.contains(6)) ...[
+            strip('关联组交叉 · 合并后 4 间\n保留本机 3 间的顺序，追加小北的厨房。'),
+            btn(flag('linkChoice')?'已选合并关联组':'合并这些关联组',
+                active:flag('linkChoice'),tap:()=>flip('linkChoice')),
+          ],
         ],
         Row(
           children: [
@@ -1667,9 +1839,10 @@ class _View {
         ),
         ...list(v, type: 'check'),
       ],
-      ok: _kit['save']['$i'],
+      ok: merge && s.tab==1 ? '继续替换' : _kit['save']['$i'],
       cancel: i == 155 ? '拒绝' : '取消',
-      enabled: num > 0,
+      enabled: num>0 || i==134 && s.tab==0 &&
+          (flag('导入网络电视') || flag('恢复 8 条搜索记录') || flag('恢复手机、平板与电脑布局') || flag('恢复电视多画面布局')),
     );
   }
 
@@ -1696,11 +1869,14 @@ class _View {
             ],
           ),
         ),
-      strip(u, error: i == 149),
+      strip(i==144?local(u):u, error: i == 149),
       card(
         group([
           for (final (j, x) in v.indexed)
-            if (x.contains('=') ||
+            if(i==144 && j==3)
+              SwitchListTile(title:Text(local('定时刷新播放地址')),value:flag('dyRefresh'),
+                  onChanged:(_)=>flip('dyRefresh'))
+            else if (x.contains('=') ||
                 x.endsWith('+') ||
                 x.endsWith('-') ||
                 x.contains('>'))
@@ -1781,54 +1957,211 @@ class _View {
     ], compact: true);
   }
 
-  Widget remote() {
-    final dir = s.grid(
-      [
-        for (final x in ['', '上', '', '左', '确定', '右', '', '下', ''])
-          x == ''
-              ? const SizedBox()
-              : btn(x, active: x == value('按键'), primary: x == '确定'),
-      ],
-      3,
-      height: 64,
-    );
-    final media = group([
-      s.grid([for (final x in v) btn(x, active: x == value('按键'))], 3),
-      range('音量', '50'),
-    ]);
+  // Preview only. Real browser media never enters the Studio session.
+  Widget mirrorPreview() {
+    const live = 'mirror.live', first = 'mirror.copy1', second = 'mirror.copy2';
+    final recording = flag(live);
+    void remember(String kind) {
+      s.fields.remove(second);
+      if (s.fields[first] != null) s.fields[second] = s.fields[first]!;
+      s.fields[first] = kind;
+      if (kind == '录像') s.flags[live] = false;
+    }
+    void stop() => s.refresh(() {
+      if (recording) remember('录像');
+      s.hide = true;
+      s.expanded = false;
+    });
     return page([
-      card(demo(u, t, after: btn('断开连接'))),
-      LayoutBuilder(
-        builder: (_, c) {
-          final pad = SizedBox(width: 224, child: dir);
-          return Center(
-            child: c.maxWidth > 610
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      pad,
-                      const SizedBox(width: 16),
-                      SizedBox(
-                        width: math.min(460.0, c.maxWidth - 241),
-                        child: media,
-                      ),
-                    ],
-                  )
-                : Column(children: [pad, media]),
-          );
-        },
-      ),
-      if (i == 170)
-        card(
-          group([
-            s.input('链接', ''),
-            btn('推送并播放', enabled: canSend('推送并播放')),
-            s.input('文字', ''),
-            btn('输入到接收端', enabled: canSend('输入到接收端')),
+      strip(s.hide ? '已停止接收' : u),
+      if (s.hide)
+        btn('查看共享画面', tap: () => s.refresh(() => s.hide = false))
+      else ...[
+        SizedBox(height: s.h * (s.expanded ? .74 : .36), child: photo(0)),
+        wrap([
+          btn(s.expanded ? '退出全屏' : v[4],
+              tap: () => s.refresh(() => s.expanded = !s.expanded)),
+          btn(v.first, tap: stop, danger: true),
+        ]),
+        card(group([
+          lead('保存到此设备'),
+          if (recording)
+            _PreviewElapsed(onLimit: () {
+              if (s.mounted && flag(live)) s.refresh(() => remember('录像'));
+            }),
+          wrap([
+            btn(v[1], tap: () => s.refresh(() => remember('截图'))),
+            btn(recording ? v[3] : v[2], danger: recording, tap: () => s.refresh(() {
+              if (recording) {
+                remember('录像');
+              } else {
+                s.flags[live] = true;
+              }
+            })),
           ]),
-        )
-      else
-        btn('推送链接'),
+          s.hint('仅保存共享画面，不含声音。录像满 10 分钟或约 128 MiB 时自动结束。'),
+        ])),
+      ],
+      if (s.fields.containsKey(first)) card(group([
+        lead('本机镜像文件'),
+        wrap([
+          for (final key in [first, second])
+            if (s.fields.containsKey(key))
+              btn('下载' + s.fields[key]!, tap: () => result('仅为预览，不创建文件')),
+          btn(v[5], tap: () => s.refresh(() {
+            s.fields.remove(first);
+            s.fields.remove(second);
+          })),
+        ]),
+        s.hint('只保留最近两份下载链接。'),
+      ])),
+    ]);
+  }
+
+  Widget castPreview() {
+    List<String> choices(int k) {
+      final items=v[k].split('>').last.split('|');
+      return [items.first,items.length>1?items[1]:k==0?'高清':'线路 2'];
+    }
+    final level=flag('castLevel')?1:0,route=flag('castRoute')?1:0;
+    final chosen=local(choices(0)[level])+' · '+local(choices(1)[route]);
+    final device=value('castDevice'),pending=value('castPending');
+    if (pending.isNotEmpty) {
+      final replace=device==pending;
+      return pop([
+        text(pending),s.hint(chosen),
+        s.hint(local(replace?'停止设备当前播放并替换？':'设备将直接读取可能含临时参数的媒体链接。请仅投屏到可信设备。')),
+        wrap([
+          btn(local('取消'),tap:()=>set('castPending','')),
+          btn(local(replace?'替换':'投屏'),primary:true,tap:()=>s.refresh((){
+            s.fields['castDevice']=pending;
+            s.fields['castPending']='';
+            s.fields['castLabel']=chosen;
+            s.fields['castNotice']='请求已发送，请查看接收设备';
+            s.flags['castPaused']=false;
+          })),
+        ],end:true),
+      ]);
+    }
+    void control(int j)=>s.refresh((){
+      if (j==3) {
+        s.fields.remove('castDevice');
+        s.fields['castNotice']='已停止';
+      } else {
+        if (j<2) s.flags['castPaused']=j==1;
+        s.fields['castNotice']=j==2?(flag('castPaused')?'已暂停':'正在播放'):'请求已发送，请查看接收设备';
+      }
+    });
+    return pop([
+      s.hint(local(u)),
+      pills(choices(0).map(local).toList(),selected:level,choose:(n)=>s.refresh(()=>s.flags['castLevel']=n==1)),
+      pills(choices(1).map(local).toList(),selected:route,choose:(n)=>s.refresh(()=>s.flags['castRoute']=n==1)),
+      if (device.isNotEmpty) card(group([
+        text(device),s.hint(value('castLabel')),
+        wrap([for (final (j,key) in const ['播放','暂停','查询状态','停止投屏'].indexed)
+          btn(local(key),tap:()=>control(j))]),
+      ])),
+      if (value('castNotice').isNotEmpty) strip(local(value('castNotice'))),
+      for (final name in v.skip(2).take(2)) btn(name,tap:()=>set('castPending',name)),
+      btn(local(v[4]),tap:()=>result('仅刷新示例设备，不搜索局域网。')),
+    ]);
+  }
+
+  Widget remote() {
+    final replay=flag('回放示例');
+    final picker=value('接收端面板');
+    final part=(int.tryParse(value('当前集'))??1).clamp(0,3).toInt();
+    final seconds=(int.tryParse(value('回放秒数'))??1112).clamp(0,2700).toInt();
+    final selected=int.tryParse(value('面板选项'))??0;
+    const speeds=['0.5','1','1.5','2','3','4'];
+    void press(String key) {
+      s.refresh((){
+        if (key=='sampleLive' || key=='sampleReplay') {
+          s.flags['回放示例']=key=='sampleReplay';
+          s.flags['暂停']=false;
+          s.fields.remove('接收端面板');
+          return;
+        }
+        if (picker.isNotEmpty) {
+          if (key=='back' || key=='ok') {
+            if (key=='ok' && picker=='episodes' && part!=selected) {
+              s.fields['当前集']=selected.toString();
+              s.fields['回放秒数']='0';
+              s.flags['暂停']=false;
+            }
+            if (key=='ok' && picker=='speed') s.fields['倍速']=speeds[selected];
+            if (key=='ok' && picker=='stations') s.fields['示例频道']=selected.toString();
+            s.fields.remove('接收端面板');
+          } else {
+            final step=const {'left':-5,'right':5,'up':-1,'down':1}[key]??0;
+            final max=picker=='episodes'?3:picker=='speed'?speeds.length-1:10;
+            s.fields['面板选项']=(selected+step).clamp(0,max).toString();
+          }
+          return;
+        }
+        final action=switch(key) {
+          'left'=>replay?'seekBack':'stations',
+          'right'=>replay?'seekForward':'next',
+          'up' when replay=>'episodes',
+          _=>key,
+        };
+        if (const {'episodes','stations','speed'}.contains(action)) {
+          s.fields['接收端面板']=action;
+          final start=action=='episodes'?part:action=='speed'?speeds.indexOf(value('倍速','1')):
+              int.tryParse(value('示例频道'))??0;
+          s.fields['面板选项']=math.max(0,start).toString();
+        } else if (action=='seekBack' || action=='seekForward') {
+          s.fields['回放秒数']=(seconds+(action=='seekBack'?-10:10)).clamp(0,2700).toString();
+        } else if (action=='next' || action=='previous') {
+          final delta=action=='next'?1:-1;
+          if(replay) {
+            s.fields['当前集']=(part+delta).clamp(0,3).toString();
+            s.fields['回放秒数']='0';
+            s.flags['暂停']=false;
+          } else {
+            s.fields['示例频道']=(((int.tryParse(value('示例频道'))??0)+delta)%11).toString();
+          }
+        } else if (action=='pause' || action=='play') {
+          s.flags['暂停']=action=='pause';
+        } else if (action=='mute') {
+          if(value('音量','50')!='0') s.fields['原音量']=value('音量','50');
+          s.fields['音量']=value('音量')=='0'?value('原音量','50'):'0';
+        }
+      });
+      report(key);
+    }
+    final title=switch(picker) {
+      'episodes'=>'分集 · 第 '+(selected+1).toString()+' 集',
+      'speed'=>'播放速度 · '+speeds[selected]+'×',
+      'stations'=>'房间列表 · '+(selected+1).toString(),
+      _=>replay?'第 '+(part+1).toString()+' 集 · '+value('倍速','1')+'×':u,
+    };
+    return page([
+      card(demo(title,t,after:btn('断开连接'))),
+      wrap([btn('直播',active:!replay,tap:()=>press('sampleLive')),
+            btn('回放',active:replay,tap:()=>press('sampleReplay'))]),
+      AstraRemotePad(kind:picker.isNotEmpty?'panel':replay?'replay':'live',
+        paused:flag('暂停'),lengthMs:2700000,positionMs:seconds*1000,send:press,
+        playbackKey:part.toString(),seek:(v)=>set('回放秒数',(v*2700).round().toString()),commands:{
+          'up','down','left','right','ok','back',
+          if(picker.isEmpty)...{
+            'play','pause','refresh','home','fullscreen','mute','danmaku',
+            if (!replay || part>0) 'previous',
+            if (!replay || part<3) 'next',
+            if (replay) ...{'seekBack','speed','seekForward','episodes','seekTo'} else 'stations',
+          },
+        }),
+      if(picker.isEmpty)...[
+        range('音量','50'),
+        if(i==170)
+          card(group([
+            s.input('链接',''),
+            btn('推送并播放',enabled:canSend('推送并播放')),
+            s.input('文字',''),
+            btn('输入到接收端',enabled:canSend('输入到接收端')),
+          ]))
+        else btn('推送链接'),
+      ],
     ]);
   }
 
@@ -1884,8 +2217,13 @@ class _View {
         : x == '静音' && flag('静音')
         ? '有声'
         : x;
+    final icon = l != 'float' ? null : switch (word) {
+      '返回'=>AstraIcons.full, '暂停'=>Icons.pause_rounded, '播放'=>AstraIcons.play,
+      '收起'=>Icons.chevron_right, '展开'=>Icons.chevron_left, '关闭'=>Icons.close,
+      '静音'=>Icons.volume_up_rounded, '有声'=>Icons.volume_off_rounded, _=>null,
+    };
     return s.touch(
-      word,
+      word == '有声' ? '取消静音' : word,
       () => use(word),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -1895,7 +2233,8 @@ class _View {
             constraints: const BoxConstraints(minHeight: 44, minWidth: 36),
             child: Center(
               widthFactor: 1,
-              child: s.text(word, size: 14, color: Colors.white, bold: true),
+              child: icon == null ? s.text(word, size: 14, color: Colors.white, bold: true)
+                  : Icon(icon, size: 21, color: Colors.white),
             ),
           ),
         ),
@@ -2044,8 +2383,15 @@ class _View {
               bg: s.soft,
             ),
           if (i == 190) ...[
-            strip('未匹配节目单，频道仍可正常播放。'),
-            btn('匹配节目单'),
+            strip(flag('pausedGuide')?'节目源已恢复，同步已暂停。点击更新节目单获取节目。':'暂未匹配此频道，可手动选择对应电视台。'),
+            wrap([
+              btn('手动匹配',tap:()=>flip('manualGuide')),
+              btn('更新节目单',primary:true,tap:()=>navigate(187)),
+            ]),
+            if (flag('manualGuide'))
+              for (final name in ['自动匹配','旅行频道 · 线路一','旅行频道 · 线路二'])
+                btn(name,tap:()=>navigate(187)),
+            btn(flag('pausedGuide')?'查看未匹配状态':'查看已恢复状态',tap:()=>flip('pausedGuide')),
           ] else
             for (final (j, x) in _items('epg').indexed) program(j, x),
         ]),
@@ -2118,7 +2464,7 @@ class _View {
           : j == 5
           ? '正在写入最后一段'
           : j == 0
-          ? '00:04:16 · 1080P'
+          ? '00:04:16 · 1080P · '+ClientWords.of(s.context,'录制音轨 · {track}',args:const {'track':'English'})
           : j == 1
           ? '开播后开始录制'
           : _items('programs')[j];
@@ -2210,8 +2556,40 @@ class _View {
     ),
     card(group(list(v.skip(2).toList()))),
   ]);
+  Widget sourceActions() {
+    void choose(int index) {
+      switch (index) {
+        case 0:
+        case 2:
+          navigate(175);
+        case 1:
+          navigate(184);
+        case 3:
+          s.refresh(() => s.flags['feedSynced'] = true);
+          result('仅更新示例状态，未访问网络。');
+        case 4:
+          flip('feedAuto');
+        case 5:
+          result('预览保留原剪贴板内容。');
+        case 6:
+          navigate(183);
+      }
+    }
+    return s.sheet(backdrop(),[
+      s.text([local(u), local('频道')+' 12', if(flag('feedSynced'))local('已同步')].join(' · '),
+          lines:null, color:s.dim),
+      for(final (j, name) in v.indexed)
+        if(j == 4)
+          SwitchListTile(title:Text(local(name)),value:flag('feedAuto'),onChanged:(_) => choose(j))
+        else
+          ListTile(title:Text(local(name),style:j==6?TextStyle(
+            color:Theme.of(s.context).colorScheme.error):null),onTap:() => choose(j)),
+    ],sheetTitle:t,closeLabel:local('关闭'),save:null);
+  }
+
   Widget build() {
     init();
+    if(i==176) return sourceActions();
     switch (l) {
       case 'settings':
         if (i == 2 || i == 3)
@@ -2227,6 +2605,10 @@ class _View {
         );
       case 'confirm':
       case 'permit':
+        if(i==81) return s.sheet(backdrop(),[
+          for(final p in u.split('\n\n'))s.text(local(p),size:15,color:s.dim,lines:null),
+        ],sheetTitle:local(t),closeLabel:local('关闭'),save:local(v.last),
+          cancel:local(v.first),commit:()=>navigate(90));
         return pop(
           [
             text(u, size: 15, color: s.dim),
@@ -2239,7 +2621,8 @@ class _View {
         return pop([
           if (u != '') s.hint(u),
           ...list(v, type: 'choice'),
-        ], behind: i == 201 ? player() : null);
+          if (i==118 && s.selected==1) ...tvAttachment(),
+        ], ok:i==118?'保存备份':null,behind: i == 201 ? player() : null);
       case 'notice':
         return pop([
           text(u, size: 15),
@@ -2249,6 +2632,18 @@ class _View {
           ),
         ]);
       case 'menu':
+        if (i==133 && flag('uploadReview')) {
+          return pop([
+            s.hint('个人云盘 · HTTPS'),
+            SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('包含可迁移设置'),
+                value:flag('包含可迁移设置',true),onChanged:(value)=>s.refresh((){
+                  s.flags['包含可迁移设置']=value;
+                  if (!value) s.flags.remove('本次包含网络电视');
+                })),
+            if (flag('包含可迁移设置',true)) ...tvAttachment(remote:true),
+            s.hint('自动备份始终排除网络电视地址。'),
+          ],ok:'上传压缩备份');
+        }
         return pop([if (u != '') s.hint(u), ...list(v)]);
       case 'colors':
         return colors();
@@ -2332,7 +2727,7 @@ class _View {
           card(group([for (final (j, x) in v.indexed) command(x, j)])),
         ], compact: true);
       case 'details':
-        return pop([SelectableText(u)], ok: '复制', cancel: '关闭');
+        return pop([SelectableText(u)], ok: v.last, cancel: v.first);
       case 'share':
         return pop([
           demo(u, 'https://live.bilibili.com/35627'),
@@ -2464,15 +2859,7 @@ class _View {
       case 'remote':
         return remote();
       case 'mirror':
-        return page([
-          strip(s.hide ? '已停止查看' : u),
-          if (s.hide)
-            btn('恢复查看')
-          else ...[
-            SizedBox(height: s.h * .49, child: photo(0)),
-            wrap([for (final x in v) btn(x)]),
-          ],
-        ]);
+        return mirrorPreview();
       case 'pick':
         return pop(
           [s.hint(u), ...list(v, type: i == 192 ? 'check' : 'choice')],
@@ -2480,7 +2867,7 @@ class _View {
           enabled: i != 192 || s.picked.isNotEmpty,
         );
       case 'cast':
-        return pop([s.hint(u), ...list(v)]);
+        return castPreview();
       case 'notification':
         return notice();
       case 'channels':
@@ -2524,6 +2911,41 @@ class _View {
       default:
         throw StateError(l);
     }
+  }
+}
+
+class _PreviewElapsed extends StatefulWidget {
+  const _PreviewElapsed({required this.onLimit});
+  final VoidCallback onLimit;
+  @override
+  State<_PreviewElapsed> createState() => _PreviewElapsedState();
+}
+
+class _PreviewElapsedState extends State<_PreviewElapsed> {
+  late final Timer timer;
+  final watch = Stopwatch()..start();
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (watch.elapsed.inMinutes >= 10) {
+        timer.cancel();
+        widget.onLimit();
+      } else {
+        setState(() {});
+      }
+    });
+  }
+  @override
+  void dispose() {
+    timer.cancel();
+    watch.stop();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    final n = watch.elapsed.inSeconds;
+    return Text((n ~/ 60).toString().padLeft(2,'0') + ':' + (n % 60).toString().padLeft(2,'0'));
   }
 }
 

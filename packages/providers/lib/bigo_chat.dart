@@ -1,29 +1,34 @@
 part of 'astra_providers.dart';
 
-class BigoMessages implements LiveChat {
+class BigoMessages extends _ProgrammeChat {
   BigoMessages(this.site,this.socket);
   final Bigo site;
   final Sockets socket;
 
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late String room,owner;
     Json? visitor;
     int state = 0;
     Timer? login;
-    final senders = <String,(String,int?)>{};
+    final gifts = _BigoGifts();
     String now() => DateTime.now().millisecondsSinceEpoch.toString();
     String packet(int code,Json fields) => code.toString() + jsonEncode(fields);
     Json zeroes(String keys) => {for (final key in keys.split(' ')) key:'0'};
     return _textEvents(
-      connect:() async {
+      connect:(ensureSubscribed) async {
+        if (id.source!=site.id || !site.valid(id.value)) {
+          throw const Failure(Problem.malformed,'BIGO 弹幕来源无效');
+        }
         final (host,show) = await site.publicShow(site.stub(id.value));
         owner = host.userId;
-        room = _str(show['roomId']);
-        if (_str(show['roomType']) == '1' || !RegExp(r'^[1-9]\d{0,19}$').hasMatch(room)) {
+        room = host.liveOccurrence;
+        _matchShow(expected,room,owner:owner);
+        if (_str(show['roomType']) == '1' || room.isEmpty) {
           throw const Failure(Problem.offline,'当前场次没有聊天室');
         }
         final device = ['web',_visitorUuid().replaceAll('-',''),_visitorUuid().substring(0,6),now()].join('_');
+        ensureSubscribed();
         final body = await site.http.read(Uri.https(Bigo._api,'/official_website/studio/getWebSocketLink'),
             headers:site._siteHeaders,form:{'deviceId':device},maxBytes:262144);
         final raw = _map(_looseJson(body)), user = _map(raw['data']);
@@ -38,13 +43,15 @@ class BigoMessages implements LiveChat {
           ...zeroes('secret userFlag status password sdkVersion displayType pbVersion loginLevel clientVersionCode clientOsVer'),
           'netConf':{...zeroes('clientIp proxySwitch proxyTimestamp mcc mnc'),'countryCode':'CN'},
         };
+        ensureSubscribed();
         return socket.dial(Uri.parse('wss://wss.bigolive.tv/live/official/web'),
           headers:{'Origin':'https://' + site.home,'User-Agent':site.headers['User-Agent']!});
       },
+      bindEmitter:gifts.bind,
       start:(_) {},ended:() {
         login?.cancel();
         visitor = null;
-        senders.clear();
+        gifts.close();
       },
       interval:const Duration(seconds:10),silent:const Duration(seconds:65),
       tick:(s) {
@@ -100,29 +107,27 @@ class BigoMessages implements LiveChat {
           final item = _map(row['payload']);
           final gift = _str(row['oriUri']) == '760969';
           if (_firstLabel([if (gift) item['room_id'],row['room_id']]) != room) return;
-          final uid = _firstLabel([item[gift ? 'from_uid' : 'uid'],row['from_uid']]);
-          final seq = _str(row['seqId']);
+          final uid = _BigoGifts.identity(item[gift ? 'from_uid' : 'uid'],row['from_uid']);
+          final seq = _BigoGifts.identity(row['seqId']);
           final key = uid.isEmpty || seq.isEmpty ? '' : uid + '/' + seq;
           if (gift) {
             final label = _str(item['vgift_name']);
-            if (label.isEmpty) return;
+            if (label.isEmpty || label.length>512) return;
             final n = _number(item['vgift_count']).clamp(1,1000000);
             final streak = _number(item['send_times']);
-            final sender = senders[uid];
-            yield ChatEvent(ChatKind.gift,'送出 $label ×$n' + (streak > 1 ? ' · $streak 连击' : ''),
-              author:sender?.$1 ?? '',userLevel:sender?.$2,senderId:uid,id:key,gift:GiftDetail(count:n));
+            gifts.add(uid,key,'送出 $label ×$n' + (streak > 1 ? ' · $streak 连击' : ''),n);
             return;
           }
           final tag = _number(item['tag']);
           if (!const {1,2,6}.contains(tag)) return;
+          final encoded = item['content'];
+          if (encoded is! String || encoded.length > 65536) return;
           Json content;
-          try { content = _map(jsonDecode(utf8.decode(base64Decode(_str(item['content']))))); }
+          try { content = _map(jsonDecode(utf8.decode(base64Decode(encoded.trim())))); }
           on FormatException { return; }
           final name = _str(content['n']),level = int.tryParse(_str(item['grade']));
-          if (uid.isNotEmpty && name.isNotEmpty) {
-            if (senders.length >= 256) senders.remove(senders.keys.first);
-            senders[uid] = (name,level);
-          }
+          if (name.length>256) return;
+          gifts.named(uid,name,level,giftLine:tag==6);
           final message = _str(content['m']);
           if (tag != 6 && message.isNotEmpty && message.length <= 8192) {
             yield ChatEvent(ChatKind.text,message,id:key,author:name,senderId:uid,userLevel:level);
@@ -130,5 +135,69 @@ class BigoMessages implements LiveChat {
         }
       },
     );
+  }
+}
+
+/// A gift animation has the product and count. A separate tag-6 row names
+/// its sender. Match FIFO per sender, never by proximity between two users.
+final class _BigoGifts {
+  static final _digits=RegExp(r'^[0-9]{1,24}$');
+  static String identity(Object? value,[Object? other]) {
+    for (final candidate in [value,other]) {
+      final text=_str(candidate);
+      if (_digits.hasMatch(text) && text!='0') return text;
+    }
+    return '';
+  }
+
+  final _names=<String,(String,int?)>{};
+  final _seen=<String>{};
+  final _pending=<({String uid, String key, String text, int count, Timer timer})>[];
+  late void Function(ChatEvent) _emit;
+  void bind(void Function(ChatEvent) emit) => _emit=emit;
+
+  void _deliver(int index) {
+    final item=_pending.removeAt(index);
+    item.timer.cancel();
+    final who=_names[item.uid];
+    _emit(ChatEvent(ChatKind.gift,item.text,id:item.key,senderId:item.uid,
+      author:who?.$1 ?? '',userLevel:who?.$2,gift:GiftDetail(count:item.count)));
+  }
+
+  void add(String uid,String key,String text,int count) {
+    if (key.isNotEmpty && !_seen.add(key)) return;
+    if (_seen.length>512) _seen.remove(_seen.first);
+    if (uid.isEmpty) {
+      _emit(ChatEvent(ChatKind.gift,text,gift:GiftDetail(count:count)));
+      return;
+    }
+    if (_pending.length>=128) _deliver(0);
+    late final Timer timer;
+    timer=Timer(const Duration(seconds:1),() {
+      final i=_pending.indexWhere((e)=>identical(e.timer,timer));
+      if (i>=0) _deliver(i);
+    });
+    _pending.add((uid:uid,key:key,text:text,count:count,timer:timer));
+  }
+
+  void named(String uid,String name,int? level,{required bool giftLine}) {
+    if (uid.isEmpty) return;
+    if (name.isNotEmpty) {
+      final previous=_names.remove(uid);
+      _names[uid]=(name,level ?? previous?.$2);
+      if (_names.length>256) _names.remove(_names.keys.first);
+    }
+    if (!giftLine || !_names.containsKey(uid)) return;
+    final index=_pending.indexWhere((entry)=>entry.uid==uid);
+    if (index>=0) _deliver(index);
+  }
+
+  void close() {
+    // Server disconnects flush remaining gifts. The emitter ignores a cancelled listener.
+    while (_pending.isNotEmpty) {
+      _deliver(0);
+    }
+    _seen.clear();
+    _names.clear();
   }
 }

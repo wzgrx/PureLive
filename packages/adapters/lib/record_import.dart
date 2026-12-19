@@ -29,13 +29,19 @@ final class RecordingImport {
         if(item!=null) yield item['value'];
       }
     }
+    return _readTasks(inputs());
+  }
+
+  // The 3.x settings box and its parked SQLite value contain the same job
+  // list. Only carry public room fields and the next recording preferences.
+  static RecordingImport _readTasks(Iterable<Object?> inputs) {
     final tasks=<RoomId,Json>{};
     var skipped=0;
     String label(Object? raw) {
       if(raw is! String || raw.contains('://')) return '';
       return String.fromCharCodes(raw.replaceAll(RegExp(r'[\x00-\x1f]'),' ').trim().runes.take(160));
     }
-    for(var payload in inputs()) {
+    for(var payload in inputs) {
       if(tasks.length>=10000) break;
       try {
         for(var n=0;n<2 && payload is String;n++) {

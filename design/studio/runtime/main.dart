@@ -1,4 +1,5 @@
 // Snapshot host. Only bundled fixture data is used. No access to OS accounts or live services.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -88,6 +89,60 @@ const chat = [
   '星光：下一站去哪里？',
   '泡泡：声音很清楚',
 ];
+
+class _StudioMirrorScreen extends StatefulWidget {
+  const _StudioMirrorScreen({super.key,required this.frame,required this.android});
+  final Widget frame;
+  final bool android;
+  @override
+  State<_StudioMirrorScreen> createState() => _StudioMirrorState();
+}
+
+class _StudioMirrorState extends State<_StudioMirrorScreen> {
+  Timer? ticker;
+  bool ended=false;
+  String message='';
+  void record() {
+    if (ticker != null) {
+      ticker!.cancel();
+      setState(() {ticker=null;message='镜像录像已保存至录制中心 · 预览';});
+      return;
+    }
+    setState(() {
+      message='';
+      ticker=Timer.periodic(const Duration(seconds:1),(tick) {
+        if (tick.tick >= 600) {record();return;}
+        setState(() {});
+      });
+    });
+  }
+  @override
+  void dispose() {
+    ticker?.cancel();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    if (ended) return Center(child: TextButton(
+      onPressed: () => setState(() {ended=false;message='';}),
+      child: const Text('已停止接收 · 重新预览'),
+    ));
+    final seconds=ticker?.tick ?? 0;
+    final time=(seconds~/60).toString().padLeft(2,'0')+':'+(seconds%60).toString().padLeft(2,'0');
+    return IncomingMirror(
+      source:'客厅电视',frame:widget.frame,localTools:true,note:message,
+      snapshotLabel:widget.android?'截图存相册':'镜像截图',
+      onSnapshot:() => setState(() => message='镜像截图已保存 · 预览'),
+      movieLabel:ticker==null?null:ClientWords.of(context,'无声录像 · {time}',args:{'time':time}),
+      elapsedLabel:ticker==null?null:time,
+      onMovie:record,
+      onStop:() async {
+        ticker?.cancel();
+        setState(() {ticker=null;ended=true;});
+      },
+    );
+  }
+}
 
 class CanvasSample extends StatelessWidget {
   const CanvasSample(this.info, {super.key});
@@ -1329,9 +1384,10 @@ class CanvasSample extends StatelessWidget {
         break;
       case 'mirror':
         screen = page(
-          IncomingMirror(
-            source: '客厅电视',
-            onStop: () async {},
+          _StudioMirrorScreen(
+            key: ValueKey(profile),
+            android: !profile.startsWith('ios') &&
+                !['ipad','windows','mac','linux','miniwin'].contains(profile),
             frame: Image(image: cover(0), fit: BoxFit.contain),
           ),
         );

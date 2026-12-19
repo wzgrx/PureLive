@@ -135,8 +135,8 @@ final class RoomOrdering {
     store.setPreference(key,{...encode(),(fallback?'secondary':'primary'):rules.encode()});
   }
 
-  List<Room> sorted(Library store,String list,List<Room> input) {
-    final mode=order(list);
+  List<Room> sorted(Library store,String list,List<Room> input,{RoomOrder? overrideOrder}) {
+    final mode=overrideOrder??order(list);
     if (mode==RoomOrder.legacy || input.length<2 || (mode==RoomOrder.manual && list=='favorites')) return input;
     if (mode==RoomOrder.reverse) return input.reversed.toList();
     final db = store is OrderMetadata ? store as OrderMetadata : null;
@@ -153,13 +153,13 @@ final class RoomOrdering {
       final id = room.id.key;
       return switch(mode) {
         RoomOrder.nameAscending || RoomOrder.nameDescending =>
-            room.name.trim().isEmpty?null:room.name.trim().toLowerCase(),
-        RoomOrder.onlineHigh || RoomOrder.onlineLow => room.status==Broadcast.live?room.online:null,
+            DisplayOrder.key(room.name),
+        RoomOrder.onlineHigh || RoomOrder.onlineLow => room.hasCurrentAudience?room.online:null,
         RoomOrder.heatHigh || RoomOrder.heatLow => room.status==Broadcast.live?room.popularity:null,
         RoomOrder.elapsed => room.status==Broadcast.live?room.started?.millisecondsSinceEpoch:null,
         RoomOrder.platform => room.id.source,
         RoomOrder.special => tags?[id]?.contains(special)==true ? 0 : 1,
-        RoomOrder.tags => tags?[id]?.firstOrNull?.toLowerCase(),
+        RoomOrder.tags => DisplayOrder.key(tags?[id]?.firstOrNull),
         _ => counts?[id],
       };
     }
@@ -176,6 +176,60 @@ final class RoomOrdering {
   }
 }
 
+/// Distinguish live snapshots from room-only observations and counters which
+/// can never take part in a concurrent-viewer ranking.
+enum ViewerSource { directory,room,none }
+
+final class AudienceMetrics {
+  const AudienceMetrics(this.source,{this.heat=false,this.total=false,this.note=''});
+  final ViewerSource source;
+  final bool heat,total;
+  final String note;
+
+  String description(String key)=>[
+    if (source==ViewerSource.directory) '列表可见在线人数',
+    if (source==ViewerSource.room) '进入房间后可见在线人数',
+    if (heat) key=='bilibili'?'人气':'热度',
+    if (total) '累计看过',
+    if (note.isNotEmpty) note,
+  ].join(' · ');
+}
+
+const audienceMetrics=<String,AudienceMetrics>{
+  'bilibili':AudienceMetrics(ViewerSource.directory,heat:true,total:true,note:'仅采用独立在线字段'),
+  'douyu':AudienceMetrics(ViewerSource.none,heat:true,note:'贵宾单列'),
+  'huya':AudienceMetrics(ViewerSource.none,heat:true),
+  'douyin':AudienceMetrics(ViewerSource.directory,total:true),
+  'kuaishou':AudienceMetrics(ViewerSource.directory),
+  'cc':AudienceMetrics(ViewerSource.directory,heat:true,note:'搜索卡片可能缺少人数'),
+  'twitch':AudienceMetrics(ViewerSource.directory),
+  'soop':AudienceMetrics(ViewerSource.directory),
+  'yy':AudienceMetrics(ViewerSource.none,heat:true),
+  'acfun':AudienceMetrics(ViewerSource.directory),
+  'picarto':AudienceMetrics(ViewerSource.directory,total:true),
+  'twitcasting':AudienceMetrics(ViewerSource.directory),
+  'missevan':AudienceMetrics(ViewerSource.directory,heat:true,note:'在线听众'),
+  'inke':AudienceMetrics(ViewerSource.directory,heat:true),
+  'kilakila':AudienceMetrics(ViewerSource.room,total:true),
+  'xiaohongshu':AudienceMetrics(ViewerSource.directory,total:true),
+  'showroom':AudienceMetrics(ViewerSource.none,total:true),
+  'chzzk':AudienceMetrics(ViewerSource.directory,note:'遵循主播公开设置'),
+  'kick':AudienceMetrics(ViewerSource.directory),
+  'liveme':AudienceMetrics(ViewerSource.directory,heat:true,total:true),
+  'tiktok':AudienceMetrics(ViewerSource.directory,total:true,note:'以公开页面标注为准'),
+  'youtube':AudienceMetrics(ViewerSource.directory,note:'仅采用直播中标注的人数'),
+  'bigo':AudienceMetrics(ViewerSource.directory),
+  'pandalive':AudienceMetrics(ViewerSource.directory,total:true),
+  'fc2live':AudienceMetrics(ViewerSource.directory,total:true),
+  'steambroadcast':AudienceMetrics(ViewerSource.room),
+  'jdlive':AudienceMetrics(ViewerSource.room,total:true,note:'以公开页面标注为准'),
+  'kugoulive':AudienceMetrics(ViewerSource.directory,heat:true,total:true),
+  'baidulive':AudienceMetrics(ViewerSource.directory),
+  'sixroom':AudienceMetrics(ViewerSource.none,heat:true),
+  'looklive':AudienceMetrics(ViewerSource.directory,heat:true),
+  '17live':AudienceMetrics(ViewerSource.directory,total:true),
+};
+
 final class AudienceDisplay {
   AudienceDisplay(Library store):
       preferOnline=store.preference('preferRealOnlineCounts')==true,
@@ -185,16 +239,17 @@ final class AudienceDisplay {
   final Set<String> selected;
 
   String? caption(Room room,{RoomOrder? order}) {
-    if (room.status!=Broadcast.live) return null;
+    if (!room.hasCurrentAudience) return null;
     final count = room.online;
+    final label = room.id.source=='bilibili'?'人气 ':'热度 ';
     final heat = room.popularity;
     final people = order==RoomOrder.onlineLow || order==RoomOrder.onlineHigh;
     final popularity = order==RoomOrder.heatLow || order==RoomOrder.heatHigh;
     if (people) return count==null?null:'在线 '+count.toString();
-    if (popularity) return heat==null?null:'热度 '+heat.toString();
+    if (popularity) return heat==null?null:label+heat.toString();
     if (count!=null && (heat==null || preferOnline && selected.contains(room.id.source))) {
       return '在线 '+count.toString();
     }
-    return heat==null?null:'热度 '+heat.toString();
+    return heat==null?null:label+heat.toString();
   }
 }

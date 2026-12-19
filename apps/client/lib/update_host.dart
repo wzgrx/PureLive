@@ -31,7 +31,7 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
       },
       visit:(uri)=>launchUrl(uri,mode:LaunchMode.externalApplication),
       handle:(file,asset) async {
-        bool busy() => recorder.converting.isNotEmpty || recorder.tasks.any((task)=>task.running);
+        bool busy() => recorder.converting.isNotEmpty || recorder.activeRecordingCount>0;
         if ((asset.action==PackageAction.android || asset.action==PackageAction.setup) && busy()) {
           throw const Failure(Problem.unavailable,'录制或转码进行中，请完成后再安装');
         }
@@ -45,6 +45,7 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
               _=>'未找到系统安装器，请在发布页选择适配的安装包',
             };
           case PackageAction.export:
+            if (asset.historical && Platform.isAndroid) return folders.save(file,asset);
             final shown = await const MethodChannel('astra/files').invokeMethod<bool>('export',file.path);
             if (shown!=true) throw const Failure(Problem.unavailable,'打开系统导出面板失败');
             return null;
@@ -54,14 +55,13 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
             if (!await launchUrl(file.uri,mode:LaunchMode.externalApplication)) {
               throw const Failure(Problem.unavailable,'安装器未启动，已保留本次会话');
             }
-            if (!busy()) {
-              if (desktop!=null) {
-                await desktop.installerLaunched();
-              } else {
-                await ServicesBinding.instance.exitApplication(ui.AppExitType.required);
-              }
-            }
-            return '安装器已启动';
+            // A scheduled recording may have started during the OS prompt.
+            // Never treat a failed shutdown as a completed installation.
+            if (busy()) return '安装器已启动，录制或转码结束后请退出应用';
+            final accepted = desktop!=null
+                ? await desktop.installerLaunched()
+                : await ServicesBinding.instance.exitApplication(ui.AppExitType.required)!=ui.AppExitResponse.cancel;
+            return accepted ? '安装器已启动' : '安装器已启动，应用尚未退出，请完成当前操作后退出';
           case PackageAction.reveal:
             if (Platform.isMacOS) {
               final shown = await const MethodChannel('astra/files').invokeMethod<bool>('reveal',file.path);

@@ -103,7 +103,7 @@ class _ScreenMovie extends ChangeNotifier {
   Widget panel()=>ListenableBuilder(listenable:this,builder:(context,_)=>Column(children:[
     const Divider(),
     ListTile(
-      leading:Icon(canStop?Icons.stop_circle:Icons.screen_share_outlined,
+      leading:Icon(canStop?AstraIcons.recActive:AstraIcons.shareScreen,
         color:canStop?Theme.of(context).colorScheme.error:null),
       title:Text(canStop?'停止并保存本机录屏':'本机屏幕录像'),
       subtitle:Text(message.isEmpty?'仅画面，文件保存在本机。每次需在本机授权。':message),
@@ -128,7 +128,7 @@ class _ScreenMovie extends ChangeNotifier {
                 child:Semantics(liveRegion:true,child:Text(message,maxLines:3,
                   overflow:TextOverflow.ellipsis,style:TextStyle(color:palette.onSurface))))),
               if (canStop) IconButton(tooltip:'停止并保存录屏',onPressed:stop,
-                color:palette.error,icon:const Icon(Icons.stop_circle)),
+                color:palette.error,icon:const Icon(AstraIcons.recActive)),
             ]))))));
     }),
   ]);

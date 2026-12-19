@@ -11,26 +11,58 @@ int _chatTint(Object? value) {
   return RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(hex) ? int.parse(hex,radix:16) : 0xffffff;
 }
 
-class KickChat implements LiveChat {
+/// These sources expose a stable public address and a distinct, rotating
+/// programme number. Quality switches can reuse the socket; cross-programme
+/// retries must not move chat or a recording into a later stream.
+abstract class _ProgrammeChat implements BroadcastChat {
+  @override
+  ChatBroadcast address(Room playback) {
+    final room=playback.chatRoom;
+    final show=playback.liveOccurrence;
+    return (room:room,channel:room.value,anchor:playback.userId,occurrence:show,
+        started:show.isEmpty?playback.started:null,replay:playback.status==Broadcast.replay);
+  }
+
+  @override
+  Stream<ChatEvent> listen(RoomId id)=>_listenBound(id,null);
+
+  @override
+  Stream<ChatEvent> listenFor(ChatBroadcast broadcast)=>_listenBound(broadcast.room,broadcast);
+
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected);
+
+  void _matchShow(ChatBroadcast? expected,String actual,{String? owner}) {
+    if (expected==null) return;
+    if (expected.occurrence.isNotEmpty && expected.occurrence!=actual ||
+        owner!=null && expected.anchor.isNotEmpty && owner!=expected.anchor) {
+      throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
+    }
+  }
+}
+
+class KickChat extends _ProgrammeChat {
   KickChat(this.site,this.socket);
   final Kick site;
   final Sockets socket;
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late String chat,stream,gifts;
     bool subscribed = false;
     const empty = <String,Object?>{};
     void push(TextDuplex wire,String action,[Json data = empty]) =>
         wire.sendText(jsonEncode({'event':'pusher:' + action,'data':data}));
     return _textEvents(
-      connect:() async {
-        final info = await site.data(site.home,'/api/v2/channels/' + id.value.toLowerCase());
-        final chatId = _number(_map(info['chatroom'])['id']),channel = _number(info['id']);
-        if (info['is_banned'] == true || _str(info['slug']).toLowerCase() != id.value.toLowerCase() ||
-            channel < 1 || chatId < 1) throw const Failure(Problem.unavailable,'频道未开放聊天');
+      connect:(ensureSubscribed) async {
+        if (id.source!=site.id) throw const Failure(Problem.malformed,'Kick 频道名无效');
+        final (host,info)=await site._channel(site.stub(id.value));
+        if (host.status!=Broadcast.live) throw const Failure(Problem.offline,'主播已下播');
+        _matchShow(expected,host.liveOccurrence,owner:host.userId);
+        final chatId=_number(_map(info['chatroom'])['id']),channel=_number(info['id']);
+        if (channel<1 || chatId<1) throw const Failure(Problem.unavailable,'频道未开放聊天');
         chat = 'chatrooms.' + chatId.toString() + '.v2';
         stream = 'channel.' + channel.toString();
         gifts = 'channel_' + channel.toString();
+        ensureSubscribed();
         return socket.dial(Uri.parse('wss://ws-us2.pusher.com/app/34bf7a0ff419a2a775b9?protocol=7&client=js&version=8.4.0&flash=false'),
             headers:{'Origin':'https://kick.com','User-Agent':site.headers['User-Agent']!});
       },
@@ -65,16 +97,48 @@ class KickChat implements LiveChat {
         if (channel == stream && event == 'StopStreamBroadcast') throw const Failure(Problem.offline,'主播已下播');
         if (channel != chat && channel != gifts) return;
         final inner = _map(row['message']);
-        final author = _map(row['sender'] ?? row['user']);
+        final author = _map(row['sender'] ?? row['user'] ?? inner['sender']);
         final username = _str(author['username']);
         final uid = _str(author['id']);
+        if (channel==chat && row['chatroom_id']!=null &&
+            'chatrooms.'+_str(row['chatroom_id'])+'.v2'!=chat) return;
+        if (channel==chat && event=='ChatroomClearEvent') {
+          yield const ChatEvent(ChatKind.deletion,'',clearRoom:true);
+          return;
+        }
+        if (channel==chat && event=='UserBannedEvent') {
+          final banned=_str(_map(row['user'])['id']);
+          if (banned.isNotEmpty) yield ChatEvent(ChatKind.deletion,'',senderId:banned);
+          return;
+        }
+        if (channel==chat && (event=='SubscriptionEvent' || event=='GiftedSubscriptionsEvent')) {
+          final gift=event=='GiftedSubscriptionsEvent';
+          final donor=_firstLabel([row[gift?'gifter_username':'username'],username]);
+          final who=donor.isEmpty?'匿名用户':donor;
+          final String body;
+          if (gift) {
+            final receivers=row['gifted_usernames'];
+            if (receivers is! List || receivers.isEmpty) return;
+            body=receivers.length==1 && _str(receivers.first).isNotEmpty?
+                who+' 向 '+_str(receivers.first)+' 赠送订阅':
+                who+' 赠送 '+receivers.length.toString()+' 个订阅';
+          } else {
+            if (donor.isEmpty) return;
+            final months=_number(row['months']);
+            body=who+(months>1?' 订阅了 '+months.toString()+' 个月':' 订阅了频道');
+          }
+          final key=_firstLabel([row['id'],row['subscription_id']]);
+          yield ChatEvent(ChatKind.system,body,author:donor,membership:true,
+            id:key.isEmpty?'':'kick-member:'+key,estimatedStart:_time(row['created_at']));
+          return;
+        }
         if (event == 'MessageDeletedEvent' && channel == chat) {
           final key = _str(inner['id'] ?? row['message_id']);
           if (key.isNotEmpty) yield ChatEvent(ChatKind.deletion,'',id:key);
           return;
         }
         if (username.isEmpty) return;
-        if (channel == gifts && event == 'KicksGifted') {
+        if (event == 'KicksGifted') {
           final gift = _map(row['gift']);
           final amount = _number(gift['amount']);
           if (gift.isEmpty) return;
@@ -83,8 +147,8 @@ class KickChat implements LiveChat {
           yield ChatEvent(message.isNotEmpty ? ChatKind.highlight : ChatKind.gift,'送出 ' + (label.isEmpty ? 'Kicks' : label) +
               (message.isEmpty ? '' : ' · ' + message),author:username,senderId:uid,
               id:_str(row['gift_transaction_id']),
-              gift:GiftDetail(count:1,unitPrice:amount > 0 ? amount : null,currency:'Kicks'));
-        } else if (event == 'ChatMessageEvent' && channel == chat) {
+              gift:GiftDetail(name:label.isEmpty?'Kicks':label,count:1,unitPrice:amount > 0 ? amount : null,currency:'Kicks'));
+        } else if ((event=='ChatMessageEvent' || event=='ChatMessageSentEvent') && channel==chat) {
           final line = inner.isEmpty ? row : inner;
           if (!{'','message','reply'}.contains(_str(line['type']))) return;
           if (line['chatroom_id'] != null && 'chatrooms.' + _str(line['chatroom_id']) + '.v2' != chat) return;
@@ -101,22 +165,29 @@ class KickChat implements LiveChat {
   }
 }
 
-class ShowroomChat implements LiveChat {
+class ShowroomChat extends _ProgrammeChat {
   ShowroomChat(this.site,this.socket);
   final Showroom site;
   final Sockets socket;
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late String key;
+    var generation=0;
+    var gifts=const <String,_ShowroomGift>{};
     return _textEvents(
-      connect:() async {
-        var number = id.value;
-        if (_number(number) <= 0) {
-          final room = await site.data(site.home,'/api/room/status',{'room_url_key':number});
-          number = _str(room['room_id']);
-        }
-        if (_number(number) <= 0) throw const Failure(Problem.unavailable,'未找到直播间');
-        final live = await site.data(site.home,'/api/live/live_info',{'room_id':number});
+      connect:(ensureSubscribed) async {
+        final ticket=++generation;
+        final number=await site._numberFor(id.value);
+        ensureSubscribed();
+        final live=await site._liveState(number);
+        ensureSubscribed();
+        if (_str(live['live_status'])!='2') throw const Failure(Problem.offline,'主播尚未开播');
+        if (Showroom._limit(live)!=null) throw const Failure(Problem.login,'当前直播间限制访问');
+        _matchShow(expected,_occurrenceNumber(live['live_id']),owner:number);
+        gifts=const {};
+        unawaited(site._gifts(number).then((catalog) {
+          if (ticket==generation) gifts=catalog;
+        }));
         final host = _str(live['bcsvr_host']).toLowerCase();
         key = _str(live['bcsvr_key']);
         if (!RegExp(r'^[a-z0-9.-]+\.showroom-live\.com$').hasMatch(host) ||
@@ -139,27 +210,33 @@ class ShowroomChat implements LiveChat {
             userLevel:int.tryParse(_str(info['cl'])));
         }
         final item = _str(info['g']);
-        if (kind == 2 && RegExp(r'^\d{1,16}$').hasMatch(item)) {
-          final n = _number(info['n']).clamp(1,100000);
-          yield ChatEvent(ChatKind.gift,'送出礼物 ×' + n.toString(),author:name,senderId:uid,
-            gift:GiftDetail(count:n,icon:Uri.https('static.showroom-live.com','/image/gift/' + item + '_s.png')));
+        if (kind == 2 && Showroom._digits.hasMatch(item)) {
+          final n=_number(info['n']).clamp(1,100000);
+          final meta=gifts[item];
+          final giftName=meta?.name??'';
+          final label=giftName.isEmpty?'礼物':giftName;
+          final points=_str(info['gt'])=='2'?null:meta?.points;
+          yield ChatEvent(ChatKind.gift,'送出 '+label+' ×'+n.toString(),author:name,senderId:uid,
+            userLevel:int.tryParse(_str(info['cl'])),
+            gift:GiftDetail(count:n,name:giftName,unitPrice:points,currency:points==null?'':'点',
+              icon:meta?.image??Uri.https('static.showroom-live.com','/image/gift/'+item+'_s.png')));
         }
       },
     );
   }
 }
 
-class TwitChat implements LiveChat {
+class TwitChat extends _ProgrammeChat {
   TwitChat(this.site,this.socket);
   final TwitCasting site;
   final Sockets socket;
   @override
-  Stream<ChatEvent> listen(RoomId id) => _textEvents(
-    connect:() async {
-      final info = await site.data(site.home,'/streamserver.php',{'target':id.value,'mode':'client','player':'pc_web'});
-      final live = _map(info['movie']);
-      final code = _str(live['id']);
-      if (live['live'] == false || _number(code) < 1) throw const Failure(Problem.offline,'主播已下播');
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) => _textEvents(
+    connect:(ensureSubscribed) async {
+      final (current,_)=await site._liveMovie(id);
+      final code=current.liveOccurrence;
+      ensureSubscribed();
+      _matchShow(expected,code,owner:current.userId);
       final raw = await site.http.read(Uri.https(site.home,'/eventpubsuburl.php'),
         headers:site.headers,form:{'movie_id':code},maxBytes:65536);
       final link = Uri.tryParse(_str(_map(_looseJson(raw))['url']));
@@ -168,6 +245,7 @@ class TwitChat implements LiveChat {
           !link.path.contains('/streams/' + code + '/')) {
         throw const Failure(Problem.unavailable,'公开聊天地址已失效');
       }
+      ensureSubscribed();
       return socket.dial(link.replace(query:link.query.isEmpty ? 'gift=1' : link.query + '&gift=1'),
           headers:{'Origin':'https://' + site.home,'User-Agent':'Mozilla/5.0'});
     },
@@ -185,7 +263,7 @@ class TwitChat implements LiveChat {
           if (item['showsSenderInfo'] == false || _str(item['name']).isEmpty) continue;
           final icon = _webUrl(item['image']);
           yield ChatEvent(ChatKind.gift,'送出 ' + _str(item['name']),author:name,senderId:uid,id:key,
-            gift:GiftDetail(count:1,icon:icon?.scheme == 'https' ? icon : null));
+            gift:GiftDetail(name:_str(item['name']),count:1,icon:icon?.scheme == 'https' ? icon : null));
         }
         final body = row[gift ? 'plainMessage' : 'message'];
         if (body is String && body.trim().isNotEmpty) {
@@ -202,7 +280,7 @@ class PicartoChat implements LiveChat {
   final Sockets socket;
   @override
   Stream<ChatEvent> listen(RoomId id) => _textEvents(
-    connect:() async {
+    connect:(ensureSubscribed) async {
       final poster = site.http;
       if (poster is! JsonPoster || !site.valid(id.value)) throw const Failure(Problem.unsupported,'缺少聊天连接参数');
       final body = await (poster as JsonPoster).postJson(Uri.https('ptvintern.picarto.tv','/ptvapi'),{
@@ -213,6 +291,7 @@ class PicartoChat implements LiveChat {
       if (grant.length > 4096 || !RegExp(r'^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$').hasMatch(grant)) {
         throw const Failure(Problem.unavailable,'未获得访客聊天权限');
       }
+      ensureSubscribed();
       return socket.dial(Uri(scheme:'wss',host:'chat.picarto.tv',path:'/chat/token=' + grant),
           headers:{'Origin':'https://picarto.tv','User-Agent':site.headers['User-Agent']!});
     },
@@ -251,25 +330,35 @@ class PicartoChat implements LiveChat {
   );
 }
 
-class ChzzkChat implements LiveChat {
+class ChzzkChat extends _ProgrammeChat {
   ChzzkChat(this.site,this.socket);
   final Chzzk site;
   final Sockets socket;
   int _round = 0;
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late String chat,grant;
     var joined = false;
     return _textEvents(
-      connect:() async {
-        if (!site.valid(id.value)) throw const Failure(Problem.malformed,'直播间标识有误');
-        final status = await site.data(Chzzk.api,'/polling/v3.1/channels/' + id.value + '/live-status');
-        final content = _map(status['content']);
-        if (content['status'] == 'CLOSE') throw const Failure(Problem.offline,'主播已下播');
+      connect:(ensureSubscribed) async {
+        if (id.source!=site.id || !site.valid(id.value)) throw const Failure(Problem.malformed,'直播间标识有误');
+        final key=id.value.toLowerCase();
+        // A live-status response need not include liveId. When a decoder
+        // owns a specific programme, use the same detail as playback.
+        final bound=expected!=null && expected.occurrence.isNotEmpty;
+        final content=bound?await site._liveDetail(key):
+            await site._required('/polling/v3.1/channels/'+key+'/live-status');
+        if (content==null || const {'CLOSE','CLOSED'}.contains(content['status'])) {
+          throw const Failure(Problem.offline,'主播已下播');
+        }
+        if (bound && content['status']!='OPEN') throw const Failure(Problem.malformed,'平台暂未确认开播状态');
+        _matchShow(expected,_occurrenceNumber(content['liveId']),owner:key);
+        if (Chzzk._restriction(content)!=null) throw const Failure(Problem.login,'当前场次限制访问');
         chat = _str(content['chatChannelId']);
         if (!RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(chat)) {
           throw const Failure(Problem.unavailable,'暂无公开聊天频道');
         }
+        ensureSubscribed();
         final replies = await Future.wait([
           site.data('routing.chat.naver.com','/routing/getRouting',{'serviceId':'game'}),
           site.data('comm-api.game.naver.com','/nng_main/v1/chats/access-token',
@@ -283,6 +372,7 @@ class ChzzkChat implements LiveChat {
         if (hosts.isEmpty || grant.isEmpty || grant.length > 8192) {
           throw const Failure(Problem.unavailable,'聊天服务暂未开放');
         }
+        ensureSubscribed();
         return socket.dial(Uri(scheme:'wss',host:hosts[_round++ % hosts.length],path:'/chat'),
           headers:{'Origin':'https://' + site.home,'User-Agent':site.headers['User-Agent']!});
       },
@@ -328,20 +418,37 @@ class ChzzkChat implements LiveChat {
           final sender = _str(item[backlog ? 'userId' : 'uid']);
           final text = _str(item[backlog ? 'content' : 'msg']);
           final profile = _map(_looseJson(item['profile'])),extras = _map(_looseJson(item['extras']));
-          final anonymous = sender == 'anonymous' || extras['isAnonymous'] == true;
+          final channelGift=extras['giftType']=='SUBSCRIPTION_GIFT';
+          final anonymous = sender == 'anonymous' || extras['isAnonymous'] == true ||
+              type==12 && (channelGift?extras.containsKey('anonymousToken'):profile.isEmpty);
           final author = anonymous ? '匿名' : _firstLabel([profile['nickname'],extras['nickname']]);
           final uid = anonymous ? '' : sender;
           final key = when <= 0 ? '' : (anonymous ? 'anonymous' : sender) + ':' + when.toString();
+          if (type==11 || type==12) {
+            final tier=_str(extras[type==11?'tierName':'giftTierName']);
+            final String message;
+            if (type==11) {
+              final months=_number(extras['month']);
+              message='订阅了'+(tier.isEmpty?'频道':'「'+tier+'」')+
+                  (months>0?' · 已订阅 '+months.toString()+' 个月':'');
+            } else {
+              final receiver=channelGift?'频道':_str(extras['receiverNickname']);
+              final quantity=channelGift?_number(extras['quantity']):0;
+              message=(receiver.isEmpty?'':'向 '+receiver+' ')+'赠送了'+
+                  (quantity>0?quantity.toString()+' 张':'')+(tier.isEmpty?'':'「'+tier+'」')+'订阅券';
+            }
+            yield ChatEvent(ChatKind.system,message,author:author,senderId:uid,
+                id:key.isEmpty?'':'subscription:'+key,membership:true,estimatedStart:_time(when));
+          }
           if (type == 10) {
             final price = _number(extras['payAmount']);
             if (price < 1 && text.isEmpty) continue;
             yield ChatEvent(ChatKind.highlight,text.isEmpty ? '赞助' : text,id:key,author:author,senderId:uid,
+              estimatedStart:_time(when),
               gift:GiftDetail(count:1,unitPrice:price > 0 ? price : null,currency:'奶酪'));
           } else if ((type == 1 || type == 11) && text.isNotEmpty) {
             yield ChatEvent(ChatKind.text,text,author:author,senderId:uid,id:key,
               emotes:_chzzkPictures(text,extras['emojis']));
-          } else if (type == 11 || type == 12) {
-            yield ChatEvent(ChatKind.system,type == 11 ? '已订阅频道' : '赠送订阅',author:author,senderId:uid,id:key);
           }
         }
       },

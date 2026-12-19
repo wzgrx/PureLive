@@ -23,6 +23,16 @@ def load(n):
 def js(v):return json.dumps(v,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
 def asset(p):return 'data:'+({'ttf':'font/ttf','otf':'font/otf','webp':'image/webp'}.get(p.suffix[1:]) or mimetypes.guess_type(p.name)[0])+';base64,'+base64.b64encode(p.read_bytes()).decode()
 data={k:load(k) for k in ['catalog','inventory','providers','extension']}
+# Reuse the offline client dictionaries for interactive settings and search.
+# Design comparison and layer editing always retain the original labels.
+language_codes=load('preferences-model')['languageCodes']
+data['languageCodes']=language_codes
+data['languageText']={}
+languages=d.parent/'native/astra_ui/assets/languages'
+for code in language_codes.values():
+ if not re.fullmatch('[a-z]{2}(?:_Hant)?',code):raise ValueError('Invalid language tag')
+ file=languages/(code+'.json')
+ if code!='zh' and file.is_file():data['languageText'][code]=json.loads(read(file))
 inv=data['inventory']
 inv['scrolls']={}
 for key,plan in load('blueprints').items():
@@ -41,7 +51,7 @@ if local:
   if Path(name).name!=name or not name.startswith('mark_'):raise ValueError(name)
   photos[name]=asset(local/'assets'/name)
 else:
- # The source checkout has no client assets. Use text avatars only for local design work.
+ # Use a text fallback when a standalone checkout lacks platform artwork.
  from html import escape
  def badge(label):
   body='<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect rx="12" width="48" height="48" fill="#234f96"/><text fill="white" x="24" y="32" font-size="23" font-family="sans-serif" text-anchor="middle">'+escape(label)+'</text></svg>'
@@ -50,6 +60,66 @@ else:
  for item in json.loads(read(d/'assets/reference-marks.json'))['marks']:
   photos[item['asset']]=badge(names.get(item['asset'][5:-5],'P'))
  for i in range(4):photos['emoji_'+str(i)+'.png']=badge(['笑','赞','好','哇'][i])
+# Reference screenshots remain in the archive. Use current client marks in editable boards.
+client_icons = d.parent/'apps/client/assets'
+data['badgeKeys']=[]
+for file in sorted((client_icons/'platforms').glob('*.webp')):
+ photos['mark_'+file.name]=asset(file)
+ data['badgeKeys'].append(file.stem)
+# Read only published artwork. Missing client assets remain absent in a
+# standalone Studio checkout rather than masquerading as current exports.
+client=client_icons.parent
+icons=data['clientArtwork']={}
+for path in [
+ *['assets/icons/windows/'+file.name for file in sorted((client_icons/'icons/windows').glob('tray_*.png'))],
+ 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+ 'android/app/src/main/res/drawable-xhdpi/banner.png',
+ 'android/app/src/main/res/drawable-v26/ic_launcher_foreground.xml',
+ 'android/app/src/main/res/drawable-v33/ic_launcher_monochrome.xml',
+ 'android/app/src/main/res/values/launcher_colors.xml',
+ 'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png',
+ 'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png',
+ 'windows/runner/resources/app_icon.ico','linux/runner/purelive.png',
+ *['assets/icons/tray_'+kind+tone+'.png' for kind in ['template','recording'] for tone in ['','_dark']]
+]:
+ file=client/path
+ if file.is_file():
+  icons[file.name]={'path':'apps/client/'+path,'src':asset(file)}
+# Keep density variants under their relative path. Android uses identical
+# basenames in multiple folders, so a name alone would lose several sizes.
+library=data['iconExports']=[]
+for group,pattern in [
+ ('android','android/app/src/main/res/mipmap-*/ic_launcher.png'),
+ ('android','android/app/src/main/res/drawable-*/launch_image.png'),
+ ('android','android/app/src/main/res/drawable-xhdpi/banner.png'),
+ ('android','android/app/src/main/res/mipmap-anydpi-v*/ic_launcher.xml'),
+ ('android','android/app/src/main/res/drawable-v*/ic_launcher_*.xml'),
+ ('android','android/app/src/main/res/values/launcher_colors.xml'),
+ ('android','android/app/src/main/res/drawable/shortcut_*.xml'),
+ ('android','android/app/src/main/res/drawable/ic_live_notice.xml'),
+ ('android','android/app/src/main/res/drawable/astra_recording.xml'),
+ ('apple','ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png'),
+ ('apple','ios/Runner/Assets.xcassets/LaunchImage.imageset/*.png'),
+ ('apple','macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png'),
+]:
+ for file in sorted(client.glob(pattern)):
+  relative=file.relative_to(client).as_posix()
+  full='apps/client/'+relative
+  entry=dict(group=group,name=file.name,path=full,folder=file.parent.name)
+  if file.suffix=='.png':
+   raw=file.read_bytes()
+   entry['width']=int.from_bytes(raw[16:20],'big')
+   entry['height']=int.from_bytes(raw[20:24],'big')
+  if icons.get(file.name,{}).get('path')==full:
+   entry['native']=file.name
+  else:
+   entry['src']=asset(file)
+  library.append(entry)
+for path in ['native/astra_ui/assets/PureLiveMedia.ttf','native/astra_ui/assets/brand.png']:
+ file=d.parent/path
+ if file.is_file():icons[file.name]={'path':path,'src':asset(file)}
+photos['mark_app.webp']='data:image/svg+xml;base64,'+base64.b64encode((here/'brand.svg').read_bytes()).decode()
+photos['astra-brand.svg']=photos['mark_app.webp']
 for i,p in enumerate(x for x in trace['images'] if x.endswith('.png') and 'emo/images/bilibili/' in x):
  if i>=4:break
  photos['emoji_'+str(i)+'.png']='data:image/png;base64,'+trace['images'][p]
@@ -79,7 +149,7 @@ data['audit']=dict(pictures=load('reference-library'),sources=load('sources'),ca
 assert all(r['image'] in data['audit']['pictures'] for r in e.values())
 trace['summary'].update(extra=4206,allBoards=len(e),addedScenes=103,allEntries=len({r["id"] for r in inv["plans"].values()}),adaptations=3661,referenceCount=len(data['audit']['pictures']))
 traced={};trace['renderer']={}
-css=[];code=[read(d/'assets/icons.js')]
+css=[];code=[read(d/'assets/icons.js'),read(here/'media-icons.js')]
 for path in sorted((here/'renderer').iterdir(),key=lambda p:('0' if p.stem in ('base','core') else '2' if p.stem=='render' else '1',p.name)):
  body=read(path);fn=path.relative_to(d).as_posix();trace['renderer'][fn]=body
  if path.suffix=='.css':css.append(body);continue
@@ -115,10 +185,14 @@ attach(d.parent.resolve(),trace,inv['plans'])
 data['runtime']=trace.pop('runtime',{})
 if args.probe:
  args.probe.write_text(js(dict(styles=data['styles'],code=data['source'],assets=photos,inventory=inv,profiles=data['catalog']['profiles'])),encoding='utf8')
-tpl=read(here/'screen.html')
-tpl=tpl.replace('<!--styles-->','<style>'+read(here/'studio.css')+'\n'+read(here/'review.css')+'\n'+read(here/'trace.css')+'\n'+read(here/'runtime/proof.css')+'</style>')
+tpl=read(here/'screen.html').replace('<!--brand-->',read(here/'brand.svg').replace('width="1024" height="1024"','width="32" height="32"'))
+marks={fn.stem:read(fn) for fn in sorted((here/'icons').glob('*.svg'))}
+data['iconCutouts']={name:read(here/'cutouts'/f'{name}.svg') for name,src in marks.items() if '#fff' in src}
+marks.update(brand=read(here/'brand.svg'),template=read(here/'brand-template.svg'),trayWindows=read(here/'brand-tray.svg'))
+tpl=tpl.replace('<!--icon-data-->','<script id="iconData" type="application/json">'+js(marks)+'</script>')
+tpl=tpl.replace('<!--styles-->','<style>'+read(here/'icon-library.css')+'\n'+read(here/'studio.css')+'\n'+read(here/'review.css')+'\n'+read(here/'trace.css')+'\n'+read(here/'runtime/proof.css')+'</style>')
 tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script>')
-logic='\n;\n'.join(read(here/p) for p in ['state.js','stage.js','inspector.js','io.js','review.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','preview.js','trace.js','main.js'])
+logic='\n;\n'.join(read(here/p) for p in ['state.js','icon-library.js','stage.js','inspector.js','io.js','review.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','preview.js','trace.js','main.js'])
 assert '</script' not in logic.lower()
 tpl=tpl.replace('<!--logic-->','<script>'+logic+'</script>')
 dst=args.output or d/'PureLive-Studio.html'

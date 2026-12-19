@@ -71,6 +71,11 @@ final class ChatFilter {
       }
     }
     _keywords.build();
+    resetDuplicates();
+  }
+
+  // A seek can play the same cue again without changing any filter settings.
+  void resetDuplicates() {
     _near.clear();
     _exact.clear();
   }
@@ -78,15 +83,30 @@ final class ChatFilter {
   bool flag(String key) => _options[key] == true;
   int limit(String key) => _options[key] as int;
 
-  BlockReason? _content(ChatEvent e) {
-    if (e.kind != ChatKind.text && e.kind != ChatKind.gift) return null;
+  BlockReason? _blocked(ChatEvent e) {
     if (_authors.isNotEmpty && _authors.contains(e.author.trim().toLowerCase())) return BlockReason.author;
     if (_keywords.matches(e.text.toLowerCase())) return BlockReason.keyword;
     if (_patterns.isNotEmpty) {
       final sample = e.text.length > 256 ? e.text.substring(0,256) : e.text;
       if (_patterns.any((pattern) => pattern.hasMatch(sample))) return BlockReason.keyword;
     }
-    if (e.kind == ChatKind.gift) return null;
+    return null;
+  }
+
+  /// Overlay-only choices (colour, badge levels and line length) never
+  /// remove a viewer's message from an otherwise complete transcript.
+  bool recordable(ChatEvent event) {
+    if (_blocked(event)!=null) return false;
+    if (event.kind!=ChatKind.text) return true;
+    if (event.automated && flag('filterDouyuSuspectedAutomatedMessages')) return false;
+    return _duplicate(event.text)==null;
+  }
+
+  BlockReason? _content(ChatEvent e) {
+    if (e.attributedNotice) return _blocked(e);
+    if (e.kind != ChatKind.text && e.kind != ChatKind.gift) return null;
+    final rejected=_blocked(e);
+    if (rejected!=null || e.kind==ChatKind.gift) return rejected;
     if (flag('danmakuColoredOnly') && (e.color & 0xffffff) == 0xffffff) return BlockReason.color;
     bool below(int? n,String key) => n != null && n >= 0 && n < limit(key);
     if (below(e.userLevel,'danmakuMinUserLevel') || below(e.fansLevel,'danmakuMinFansLevel')) {

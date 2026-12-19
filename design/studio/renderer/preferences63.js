@@ -1,4 +1,13 @@
 // Controls and dependencies come from the same model as the Flutter widget.
+function uiText63(label,role=''){
+ const dict=window.clientWords;
+ if(!dict||typeof label!=='string')return label;
+ if(role&&Object.hasOwn(dict,role+'/'+label))return dict[role+'/'+label];
+ return Object.hasOwn(dict,label)?dict[label]:label
+}
+function uiPath63(value){
+ return value.split(' › ').map(label=>uiText63(label)).join(' › ')
+}
 function preferenceState63(target=id,values={}){
  const {pages,controls}=preferenceSpec63;
  const focus=controls[target];
@@ -8,7 +17,7 @@ function preferenceState63(target=id,values={}){
  const groups=panel.sections.map((s,i)=>({...s,i,items:s.items.map(k=>controls[k]).filter(optionAllowed)})).filter(s=>s.items.length);
  const visible=focus?groups.filter(g=>g.items.includes(focus)):groups;
  const parent='category.'+panel.category;
- return {groups,visible,panel,owner,parent,focus,pages,controls,read}
+ return {groups,visible,panel,owner,parent,focus,pages,controls,read,audience:values.audienceSelection}
 }
 function prefsInfo63(s){
  const {owner,panel,read,focus}=s;
@@ -34,10 +43,31 @@ function prefsInfo63(s){
  }[owner];
  return copy?row((owner==='category.about'?logo('app'):ic(panel.icon,25))+col(...copy),'pfInfo'):''
 }
+// Read the same metric descriptions in the settings sheet and the
+// platform reference. A disabled switch keeps its user's selection.
+function audienceRows63(scope,state=null){
+ const definitions=preferenceSpec63.audienceData;
+ const enabled=state?.read('setting.audience_online');
+ const groups=scope==='eligible'?['directory','room']:scope==='info'?['directory','room','none']:['none'];
+ return groups.map(key=>{
+  const sites=data.platforms.filter(site=>definitions[site.source_id]?.group===key);
+  if(!sites.length)return '';
+  const heading={directory:'直播列表',room:'进入房间后',none:'仅热度或累计观看'}[key];
+  return label(uiText63(heading))+list(sites.map(({source_id:code,name})=>{
+   const meta=definitions[code],selected=state?.audience?.[code]??meta.selected;
+   const title=logo(code)+col(name,uiText63(meta.description));
+   if(!state||key==='none')return row(title,'item pfLine');
+   return '<button type="button" class="row pfLine pfSite" role="switch" aria-checked="'+selected+
+    '" data-audience-site="'+safe(code)+'"'+(enabled?'':' disabled')+'>'+title+toggle(selected)+'</button>'
+  }).join(''))
+ }).join('')
+}
 function prefsLine63(x,s,g){
  const {controls,read,focus}=s,k=x.id,v=read(k),chosen=k===focus?.id||!focus&&mode==='scroll1'&&g.i===s.panel.second&&g.items[0]===x;
  const blocked=Object.entries(x.needs||{}).find(([u,on])=>optionAllowed(controls[u])&&read(u)!==on);
- const hint=blocked?'先'+(blocked[1]?'开启':'关闭')+'「'+controls[blocked[0]].title+'」':x.help;
+ const mobileApple=apple&&!desktop;
+ const title=uiText63(mobileApple&&x.appleTitle||x.title,k);
+ const hint=blocked?'先'+(blocked[1]?'开启':'关闭')+'「'+controls[blocked[0]].title+'」':uiText63(mobileApple&&x.appleHelp||x.help);
  let side='',below='',site=x.site;
  const prop=' data-pf="'+safe(k)+'"';
  if(k==='setting.prefer_platform')site=['bilibili','douyu','huya','douyin','kuaishou','xiaohongshu','twitch'][x.options.indexOf(v)];
@@ -53,21 +83,25 @@ function prefsLine63(x,s,g){
    '<button aria-label="上移'+z+'" data-pf-step="-1" '+(i?'':'disabled')+'>'+ic('arrow_up_s',20)+'</button><button aria-label="下移'+z+'" data-pf-step="1" '+(i+1<v.length?'':'disabled')+'>'+ic('arrow_down_s',20)+'</button></div>').join(''),'pfSort')
  }else {
   if(x.colors)side+='<b class="pfSwatch" style="background:'+x.colors[x.options.indexOf(v)]+'"></b>';
-  if(v)side+=txt(v,'pfValue');
+  if(v)side+=txt(k==='setting.language'&&v!=='跟随系统'?v:uiText63(v),'pfValue');
   if(x.kind!=='status')side+=ic(x.kind==='choice'?'arrow_down_s':'arrow_right_s',18)
  }
- const main=(site?logo(site):ic(g.icon,tv?24:19))+col(x.title,hint)+(side?row(side,'pfTail'):'');
+ const picture=k==='setting.system_pip'||k==='setting.auto_pip';
+ const mark=picture?mediaGlyph(v?'pipActive':'pip',tv?24:19):ic(g.icon,tv?24:19);
+ const main=(site?logo(site):mark)+col(title,hint)+(side?row(side,'pfTail'):'');
  const css='pfRow'+(chosen?' prefFocus'+(tv?' tvfocus':''):'')+(blocked?' pfOff':'')+(x.kind==='confirm'?' pfDanger':'');
- return '<div class="'+css+'"'+prop+(blocked?' data-pf-lock="'+blocked[0]+'"':'')+'>'+row(main,'pfLine')+below+'</div>'
+ const audience=k==='setting.audience_platforms'?audienceRows63('eligible',s):
+  k==='setting.audience_heat_only'?audienceRows63('none',s):'';
+ return '<div class="'+css+'"'+prop+(blocked?' data-pf-lock="'+blocked[0]+'"':'')+'>'+row(main,'pfLine')+below+'</div>'+audience
 }
 function preferences63(values={}){
  const s=preferenceState63(id,values),{pages,panel,visible,parent,owner,focus}=s;
  const split=W>=760&&H>480;
- const side=split?box(row('<h1>设置</h1>','titlebar')+box(Object.keys(pages).filter(k=>k.startsWith('category.')).map(k=>'<div class="row pfNav'+(k===parent?' selected':'')+'" data-pf-page="'+k+'">'+ic(pages[k].icon,20)+txt(pages[k].name,'name')+'</div>').join(''),'sidePref'),'pfSide'):'';
- const top=head(panel.name,act('search','搜索设置','pfFind'));
+ const side=split?box(row('<h1>'+safe(uiText63('设置'))+'</h1>','titlebar')+box(Object.keys(pages).filter(k=>k.startsWith('category.')).map(k=>'<div class="row pfNav'+(k===parent?' selected':'')+'" data-pf-page="'+k+'">'+ic(pages[k].icon,20)+txt(uiText63(pages[k].name),'name')+'</div>').join(''),'sidePref'),'pfSide'):'';
+ const top=head(uiText63(panel.name),act('search',uiText63('搜索设置'),'pfFind'));
  const info=prefsInfo63(s);
- const items=visible.map(g=>'<section class="pfGroup" data-pf-idx="'+g.i+'">'+label(g.heading)+box(g.items.map(x=>prefsLine63(x,s,g)).join(''),'pfCard')+'</section>').join('');
- const more=focus?'<div data-pf-page="'+owner+'" class="row pfMore">'+txt('查看全部'+panel.name,'name')+ic('arrow_right_s',18)+'</div>':'';
+ const items=visible.map(g=>'<section class="pfGroup" data-pf-idx="'+g.i+'">'+label(uiText63(g.heading))+box(g.items.map(x=>prefsLine63(x,s,g)).join(''),'pfCard')+'</section>').join('');
+ const more=focus?'<div data-pf-page="'+owner+'" class="row pfMore">'+txt(uiText63('查看全部')+(window.clientWords?.['查看全部']?' · ':'')+uiText63(panel.name),'name')+ic('arrow_right_s',18)+'</div>':'';
  const fallback=empty('information','仅适用于 Android','此设备可在播放与解码中调整其他选项。','返回播放与解码');
  return shell(row(side+box(top+box(visible.length?info+items+more:fallback,'pfContent'),'pfBody'),'pfLayout'),-1,'preferences63')
 }

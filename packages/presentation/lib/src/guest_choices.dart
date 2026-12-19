@@ -1,9 +1,12 @@
 part of '../astra_presentation.dart';
 
-String _languageCaption(Library store) {
+String _languageCaption(Library store,{BuildContext? context}) {
   final selected = selectedBroadcastLanguages(store);
-  if (selected.isEmpty) return '全部语言';
-  if (selected.length > 3) return '已选 '+selected.length.toString()+' 种语言';
+  if (selected.isEmpty) return context==null?'全部语言':ClientWords.of(context,'全部语言');
+  if (selected.length > 3) {
+    if (context!=null) return ClientWords.of(context,'已选 {count} 种语言',args:{'count':selected.length});
+    return '已选 '+selected.length.toString()+' 种语言';
+  }
   return selected.map((key)=>broadcastLanguages[key]!).join('、');
 }
 

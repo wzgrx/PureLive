@@ -102,7 +102,8 @@ function fitBoard(){
 function render({inspector=true,full=false}={}){
  const token=++latestRender, sz=vSize(),spec=specFor(entry,current);$('surface').width=String(sz.w);$('surface').height=String(sz.h);
  void $('surface').offsetWidth;
- $('info').textContent=compare?'正在对照原稿':entry.custom?'自建画布':entry.group==='providers'?entry.provider.chat_factory+' · 示例数据':entry.parts.slice(0,4).join(' · ')||entry.id;
+ $('info').textContent=compare?'正在对照原稿':entry.custom?'自建画布':entry.group==='providers'?(lib.trace.sourceProgress?.[entry.provider.source_id]?.status||entry.provider.chat_factory)+' · 示例数据':entry.parts.slice(0,4).join(' · ')||entry.id;
+ usePreviewLanguage();
  const missing=frame.studioPaint(spec);
  if(missing.length)$('info').textContent='待匹配图标 '+missing.join(', ');
  applyContent();

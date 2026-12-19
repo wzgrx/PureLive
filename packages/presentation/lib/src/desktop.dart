@@ -9,51 +9,124 @@ Future<void> _openDesktop(BuildContext context,Services s,{Room? room}) async {
 }
 
 extension _DesktopControls on _ClientState {
+  Json _closeSettings()=>{for (final key in const ['dontAskExit','exitChoose']) key:store.preference(key)};
+
   Future<CloseChoice> _closeDesktop(bool explicit) async {
+    if (!mounted) return CloseChoice.cancel;
     final desktop=s.desktop;
-    if (desktop==null || !mounted) return CloseChoice.cancel;
+    if (desktop==null) return CloseChoice.cancel;
+    final feedback=desktop is DesktopCloseFeedback?desktop as DesktopCloseFeedback:null;
+    feedback?.closeApplied=null;
     if (desktop.secondary) return CloseChoice.exit;
-    final recording=s.recorder.tasks.where((t)=>t.running).length;
-    final converting=s.recorder.converting.isNotEmpty;
-    final remembered=store.preference('dontAskExit')==true;
-    final hide=store.preference('exitChoose')=='minimize';
+    final recorder=s.recorder,library=store;
+    final recording=recorder.activeRecordingCount;
+    final converting=recorder.converting.isNotEmpty;
+    final before=_closeSettings();
+    final remembered=before['dontAskExit']==true;
+    final hide=before['exitChoose']=='minimize';
     if (remembered && hide && !explicit) return CloseChoice.minimize;
     if (recording==0 && !converting && (remembered || explicit)) return CloseChoice.exit;
     desktop.show();
     final current=navigator.currentState?.overlay?.context;
     if (current==null || !current.mounted) return CloseChoice.cancel;
-    bool remember=false;
-    final value=await showDialog<CloseChoice>(context:current,builder:(ctx)=>StatefulBuilder(
-      builder:(c,change)=>AlertDialog(
-        scrollable:true,title:Text(converting?'正在转换录制文件':recording>0?'正在录制 $recording 路直播':'关闭 PureLive'),
-        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(converting?'请等待转码结束后再退出，最小化可继续处理。':recording>0?
-              '退出将停止录制并保存已接收的内容。最小化时录制会继续。':'选择关闭窗口时的操作。'),
-          if (!explicit && recording==0 && !converting)
-            CheckboxListTile(contentPadding:EdgeInsets.zero,title:const Text('记住选择'),
-              value:remember,onChanged:(v)=>change(()=>remember=v==true)),
-        ]),
-        actions:[
-          TextButton(autofocus:recording>0 || converting,onPressed:()=>Navigator.pop(ctx,CloseChoice.cancel),
-              child:const AstraText('取消')),
-          TextButton(onPressed:()=>Navigator.pop(ctx,CloseChoice.minimize),
-              child:Text(desktop.traySupported?'最小化到托盘':'最小化')),
-          if (!converting) FilledButton(onPressed:()=>Navigator.pop(ctx,CloseChoice.exit),
-              child:Text(recording>0?'停止录制并退出':'退出')),
-        ],
-      )));
-    if (remember && value!=null && value!=CloseChoice.cancel && mounted) {
-      store.setPreference('exitChoose',value==CloseChoice.minimize?'minimize':'exit');
-      store.setPreference('dontAskExit',true);
+    var canRemember=!explicit && recording==0 && !converting;
+    var remember=false,answered=false;
+    // A conversion can finish while this dialog is open. Ignore progress
+    // ticks, and never carry a checked box into a recording confirmation.
+    final changes=recorder.changes.map((_)=>
+        (recorder.activeRecordingCount,recorder.converting.isNotEmpty)).distinct();
+    final value=await showDialog<CloseChoice>(context:current,builder:(ctx)=>
+      StreamBuilder<(int,bool)>(stream:changes,builder:(c,_) {
+        final count=recorder.activeRecordingCount,busy=recorder.converting.isNotEmpty;
+        if (count>0 || busy) canRemember=false;
+        void choose(CloseChoice action) {
+          if (answered || !ctx.mounted || ModalRoute.of(ctx)?.isCurrent!=true) return;
+          if (action==CloseChoice.exit && recorder.converting.isNotEmpty) return;
+          answered=true;
+          Navigator.pop(ctx,action);
+        }
+        return AlertDialog(
+          scrollable:true,title:Text(busy?'正在转换录制文件':count>0?'正在录制 $count 路直播':'关闭 PureLive'),
+          content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(busy?'请等待转码结束后再退出，最小化可继续处理。':count>0?
+                '退出将停止录制并保存已接收的内容。最小化时录制会继续。':library.preference('desktopPauseWhenMinimized')==true?
+                '最小化会暂停播放，恢复窗口时继续。退出会关闭应用。':'最小化后继续播放，退出会停止播放并关闭应用。'),
+            if (canRemember) StatefulBuilder(builder:(_,change)=>CheckboxListTile(
+              contentPadding:EdgeInsets.zero,title:const Text('记住选择'),
+              value:remember,onChanged:(v)=>change(()=>remember=v==true))),
+          ]),
+          actions:[
+            TextButton(autofocus:count>0 || busy,onPressed:()=>choose(CloseChoice.cancel),
+                child:const AstraText('取消')),
+            TextButton(onPressed:()=>choose(CloseChoice.minimize),
+                child:Text(desktop.traySupported?'最小化到托盘':'最小化')),
+            if (!busy) FilledButton(onPressed:()=>choose(CloseChoice.exit),
+                child:Text(count>0?'停止录制并退出':'退出')),
+          ],
+        );
+      }));
+    if (!mounted || !identical(s.desktop,desktop)) return CloseChoice.cancel;
+    if (canRemember && remember && value!=null && value!=CloseChoice.cancel &&
+        recorder.activeRecordingCount==0 && recorder.converting.isEmpty) {
+      final Json desired={'exitChoose':value==CloseChoice.minimize?'minimize':'exit','dontAskExit':true};
+      var attempted=false,committed=false;
+      void applied(CloseChoice action) {
+        // A rejected native exit may follow a successful pre-exit flush.
+        // Roll back only our own write, preserving newer settings elsewhere.
+        if (action==CloseChoice.cancel) {
+          attempted=true;
+          if (!committed || value!=CloseChoice.exit) return;
+          committed=false;
+          try { replacePreferenceGroup(library,desired,before); }
+          catch (_) { if (mounted && current.mounted) notice(current,'关闭偏好未保存'); }
+          if (mounted) setState((){});
+          return;
+        }
+        if (attempted || action!=value) return;
+        attempted=true;
+        try { committed=replacePreferenceGroup(library,before,desired); }
+        catch (_) { committed=false; }
+        if (!committed && mounted && current.mounted) notice(current,'关闭偏好未保存，本次选择仍然生效');
+        if (committed && action==CloseChoice.minimize && mounted) setState((){});
+      }
+      if (feedback==null) {
+        applied(value);
+      } else {
+        feedback.closeApplied=applied;
+      }
     }
     return value??CloseChoice.cancel;
+  }
+
+  Future<void> _windowSize(BuildContext ctx,DesktopHost desktop) async {
+    final expected=<String,Object?>{for (final k in const ['window_width','window_height','rememberWindowGeometry'])
+        k:store.preference(k)};
+    final picked=await showDialog<DesktopSize>(context:ctx,
+        builder:(_)=>_WindowSizeEditor(DesktopSizing.initial(store)));
+    if (!mounted || !ctx.mounted || picked==null) return;
+    try {
+      if (!replacePreferenceGroup(store,expected,{
+        'window_width':picked.width.toDouble(),'window_height':picked.height.toDouble(),
+        'rememberWindowGeometry':false,
+      })) {
+        notice(ctx,'窗口设置已变更，请重新选择');
+        return;
+      }
+    } catch (_) {notice(ctx,'窗口大小未保存');return;}
+    setState((){});
+    DesktopSize? applied;
+    try { applied=await desktop.resizeWindow(picked); } catch (_) { /* Fixed size is saved for next launch. */ }
+    if (!mounted || !ctx.mounted) return;
+    notice(ctx,applied==null?'已保存启动尺寸，当前窗口暂未调整':
+      applied==picked?'已应用 '+_sizeLabel(picked):'已保存 '+_sizeLabel(picked)+'，当前工作区实际为 '+_sizeLabel(applied));
   }
 
   List<Widget> _desktopPreferences(BuildContext ctx) {
     final desktop=s.desktop!;
     final tray=desktop.traySupported?'最小化到托盘':'最小化';
     final choices=['每次询问',tray,'退出应用'];
-    final index=store.preference('dontAskExit')!=true?0:store.preference('exitChoose')=='minimize'?1:2;
+    final expected=_closeSettings();
+    final index=expected['dontAskExit']!=true?0:expected['exitChoose']=='minimize'?1:2;
     Widget change(String key,String text,bool fallback,IconData icon) => SwitchListTile(
       secondary:Icon(icon),title:Text(text),value:store.preference(key) as bool? ?? fallback,
       onChanged:(value) {
@@ -62,12 +135,19 @@ extension _DesktopControls on _ClientState {
       });
     return [
       if (!desktop.secondary && s.recorder.owner) _LoginLaunchRow(desktop),
-      ListTile(leading:const Icon(Icons.close),title:const AstraText('关闭窗口时'),
+      if (!desktop.secondary) ListTile(leading:const Icon(Icons.close),title:const AstraText('关闭窗口时'),
         subtitle:Text(choices[index]),trailing:const Icon(Icons.chevron_right),onTap:() async {
-          final selected=await _systemChoice(ctx,false,'关闭窗口时',choices);
-          if (selected==null || !mounted) return;
-          store.setPreference('dontAskExit',selected!=0);
-          if (selected!=0) store.setPreference('exitChoose',selected==1?'minimize':'exit');
+          final selected=await _systemChoice(ctx,false,ClientWords.of(ctx,'关闭窗口时'),choices,selected:index,
+            info:'最小化时应用保持运行，录制仍会继续。退出时会检查正在录制和转换的任务。');
+          if (selected==null || !mounted || !ctx.mounted) return;
+          try {
+            if (!replacePreferenceGroup(store,expected,{'dontAskExit':selected!=0,
+              if (selected!=0) 'exitChoose':selected==1?'minimize':'exit'})) {
+              notice(ctx,'窗口设置已变更，请重新选择');
+              setState((){});
+              return;
+            }
+          } catch (_) { if (ctx.mounted) notice(ctx,'关闭偏好未保存');return; }
           setState((){});
         }),
       if (desktop.supportsMenuIcon)
@@ -79,40 +159,120 @@ extension _DesktopControls on _ClientState {
       change('enableNewWindowPlay','允许新建独立播放窗口',true,Icons.open_in_new),
       change('desktopPauseWhenMinimized','最小化时暂停播放',false,Icons.pause_circle_outline),
       change('rememberWindowGeometry','记住窗口位置和大小',true,Icons.desktop_windows_outlined),
-      if (store.preference('rememberWindowGeometry')==false)
-        ListTile(leading:const Icon(Icons.aspect_ratio),title:const Text('启动窗口尺寸'),
-          subtitle:Text((store.preference('window_width') as num? ?? 1280).round().toString()+' × '+
-            (store.preference('window_height') as num? ?? 720).round().toString()),
-          onTap:() async {
-            const options=[(960,540),(1280,720),(1440,900),(1600,900),(1920,1080)];
-            final choice=await _systemChoice(ctx,false,'启动窗口尺寸',
-              [for(final p in options) p.$1.toString()+' × '+p.$2.toString()],
-              info:'下次启动生效，超出显示器工作区会自动缩小。');
-            if (choice==null || !mounted) return;
-            store.setPreference('window_width',options[choice].$1);
-            store.setPreference('window_height',options[choice].$2);
-            setState((){});
-          }),
-      ListTile(leading:const Icon(Icons.picture_in_picture),title:const Text('小窗默认大小'),
-        subtitle:Text(const {'small':'小','medium':'中','large':'大'}[store.preference('floatWindowSize')]??'中'),
+      if (!desktop.secondary)
+        ListTile(leading:const Icon(AstraIcons.fit),title:const Text('启动窗口尺寸'),
+          subtitle:Text((store.preference('rememberWindowGeometry')==false?'固定为 ':'当前记忆上次窗口 · 预设 ')+
+              _sizeLabel(DesktopSizing.initial(store))),
+          onTap:()=>_windowSize(ctx,desktop)),
+      ListTile(leading:const Icon(AstraIcons.pip),title:const Text('小窗默认大小'),
+        subtitle:Text(const {'small':'小','medium':'中 · 推荐','large':'大'}[store.preference('floatWindowSize')]??'中 · 推荐'),
         onTap:() async {
-          final choice=await _systemChoice(ctx,false,'小窗默认大小',['小','中','大'],
-            info:'仅在没有已记住的位置时使用。');
+          const sizes=['small','medium','large'];
+          final saved=sizes.indexOf(store.preference('floatWindowSize')?.toString()??'');
+          final choice=await _systemChoice(ctx,false,ClientWords.of(ctx,'小窗大小'),['小 · 320 × 180','中 · 432 × 243（推荐）','大 · 576 × 324'],
+            selected:saved<0?1:saved,info:'更换大小保留已记住的位置。超出工作区的部分会自动收回。');
           if (choice==null || !mounted) return;
-          store.setPreference('floatWindowSize',const ['small','medium','large'][choice]);
-          setState((){});
+          try { desktop.resizeMiniature(sizes[choice]); }
+          catch (_) { if (ctx.mounted) notice(ctx,'小窗大小未能应用，请重试'); }
+          if (mounted) setState((){});
         }),
-      change('rememberPipPosition','记住上次的小窗位置',true,Icons.picture_in_picture_outlined),
+      change('rememberPipPosition','记住上次的小窗位置',true,AstraIcons.pip),
       ListTile(leading:const Icon(Icons.settings_backup_restore),title:const Text('重置小窗位置与大小'),
-        onTap:() {
-          for(final k in ['windows_pip_x','windows_pip_y','windows_pip_width','windows_pip_height',
-              'windows_pip_display_id']) {store.setPreference(k,null);}
-          notice(ctx,'下次打开小窗时使用默认位置和大小');
+        onTap:() async {
+          final answer=await _systemChoice(ctx,false,'重置小窗位置与大小？',['取消','重置小窗'],
+            selected:0,info:'只清除已记住的小窗位置和尺寸。下次开启时使用所选默认大小，主窗口和置顶偏好保留。');
+          if (answer!=1 || !mounted || !ctx.mounted) return;
+          try { desktop.resetMiniature();notice(ctx,'下次打开小窗时使用默认位置和大小'); }
+          catch (_) {notice(ctx,'重置小窗未完成');}
         }),
       change('windowsPipAlwaysOnTop','小窗始终置顶',false,Icons.push_pin_outlined),
-      const ListTile(leading:Icon(Icons.keyboard_alt_outlined),title:Text('播放器快捷键'),
-        subtitle:Text('中键或 F11 切换系统全屏，右键或 F 切换窗口内全屏。Esc 返回，M 静音。')),
+      ListTile(leading:const Icon(Icons.keyboard_alt_outlined),title:const Text('播放器快捷键'),
+        subtitle:const Text('查看单间与多画面的按键及鼠标操作'),
+        onTap:()=>_desktopCommands(ctx)),
     ];
+  }
+}
+
+Future<void> _desktopCommands(BuildContext context)=>showDialog<void>(
+  context:context,builder:(ctx) {
+    Widget row(String title,String key)=>Padding(padding:const EdgeInsets.symmetric(vertical:6),
+      child:Row(children:[Expanded(child:Text(title)),const SizedBox(width:12),
+        Flexible(child:Align(alignment:Alignment.centerRight,child:Text(key,textAlign:TextAlign.end,
+          style:const TextStyle(fontWeight:FontWeight.w600))))]));
+    return AlertDialog(title:const Text('播放器快捷键'),scrollable:true,
+      content:SizedBox(width:410,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('单间 · 焦点在画面上时'),
+        row('播放或暂停','Space'),row('刷新','R'),row('音量','↑ / ↓'),
+        row('播放器全屏','F / 鼠标右键'),row('系统全屏','F11 / 鼠标中键'),
+        row('静音','M'),row('回放快退或快进','← / →'),
+        const Divider(),const AstraText('多画面'),
+        row('全屏','F / F11'),row('沉浸模式','I'),row('静音','M'),
+        const Divider(),row('返回上一级','Esc'),
+        const Text('输入时优先处理文字，弹窗内使用当前菜单的按键。'),
+      ])),
+      actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('关闭'))]);
+  });
+
+String _sizeLabel(DesktopSize v)=>v.width.toString()+' × '+v.height.toString();
+
+class _WindowSizeEditor extends StatefulWidget {
+  const _WindowSizeEditor(this.initial);
+  final DesktopSize initial;
+  @override
+  State<_WindowSizeEditor> createState()=>_WindowSizeEditorState();
+}
+
+class _WindowSizeEditorState extends State<_WindowSizeEditor> {
+  late final width=TextEditingController(text:widget.initial.width.toString());
+  late final height=TextEditingController(text:widget.initial.height.toString());
+
+  @override
+  void dispose() {
+    width.dispose();
+    height.dispose();
+    super.dispose();
+  }
+
+  void _preset(DesktopSize next) => setState((){
+    width.text=next.width.toString();
+    height.text=next.height.toString();
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final current=(width:int.tryParse(width.text)??0,height:int.tryParse(height.text)??0);
+    final valid=DesktopSizing.accepts(current);
+    void accept() { if(valid) Navigator.pop(context,current); }
+    Widget field(TextEditingController c,String label,int low)=>TextField(
+      controller:c,keyboardType:TextInputType.number,
+      inputFormatters:[FilteringTextInputFormatter.digitsOnly,LengthLimitingTextInputFormatter(5)],
+      textInputAction:c==width?TextInputAction.next:TextInputAction.done,
+      onChanged:(_)=>setState((){}),
+      onSubmitted:c==height?(_)=>accept():null,
+      decoration:InputDecoration(labelText:label,border:const OutlineInputBorder(),
+        helperText:low.toString()+' – '+DesktopSizing.maximum.toString()),
+    );
+    return AlertDialog(scrollable:true,title:const Text('启动窗口尺寸'),
+      content:SizedBox(width:480,
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+          Wrap(spacing:8,runSpacing:5,children:[for (final p in DesktopSizing.presets)
+            ChoiceChip(label:Text(_sizeLabel(p)+(p.width==1280?' · 默认':'')),selected:current==p,
+              onSelected:(_)=>_preset(p))]),
+          const SizedBox(height:18),
+          LayoutBuilder(builder:(ctx,box) {
+            final w=field(width,'宽度',DesktopSizing.minWidth), h=field(height,'高度',DesktopSizing.minHeight);
+            if (box.maxWidth<320 || MediaQuery.textScalerOf(ctx).scale(14)>21) {
+              return Column(children:[w,const SizedBox(height:14),h]);
+            }
+            return Row(children:[Expanded(child:w),const SizedBox(width:12),Expanded(child:h)]);
+          }),
+          const SizedBox(height:12),
+          Text(valid?'应用后使用固定尺寸，并停止记忆上次窗口。窗口会按当前显示器工作区缩放。':
+            '请填写范围内的宽度和高度。',style:TextStyle(
+              color:valid?null:Theme.of(context).colorScheme.error)),
+        ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const AstraText('取消')),
+        FilledButton(onPressed:valid?accept:null,child:const AstraText('应用'))]);
   }
 }
 
@@ -135,14 +295,14 @@ extension _DesktopVideo on _Playing {
       child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(
       mainAxisSize:MainAxisSize.min,children:[
         IconButton(tooltip:session.stage==Stage.playing?'暂停':'播放',onPressed:_toggleMedia,
-          color:Colors.white,icon:Icon(session.stage==Stage.playing?Icons.pause:Icons.play_arrow)),
+          color:Colors.white,icon:Icon(session.stage==Stage.playing?AstraIcons.playActive:AstraIcons.play)),
         IconButton(tooltip:muted?'取消静音':'静音',color:Colors.white,onPressed:_toggleSilence,
-          icon:Icon(muted?Icons.volume_off:Icons.volume_up)),
+          icon:Icon(muted?AstraIcons.sound:AstraIcons.soundActive)),
         IconButton(tooltip:top?'取消置顶':'置顶',color:Colors.white,
           onPressed:(){host.pin(!top);if(mounted) setState((){});},
           icon:Icon(top?Icons.push_pin:Icons.push_pin_outlined)),
         IconButton(tooltip:'还原窗口',color:Colors.white,onPressed:host.restoreVideo,
-          icon:const Icon(Icons.open_in_full)),
+          icon:const Icon(AstraIcons.full)),
       ])));
   }
 }
@@ -217,6 +377,8 @@ Future<void> _externalPlayer(BuildContext context,Services services,WatchSession
   final info=session.info, index=session.selected;
   if (desktop==null || info==null || index<0 || index>=info.lines.length) return;
   final line=info.lines[index];
+  bool current()=>context.mounted && session.info==info && session.selected==index;
+  while (current()) {
   try {
     final choices=await desktop.mediaPrograms();
     if (!context.mounted) return;
@@ -248,8 +410,23 @@ Future<void> _externalPlayer(BuildContext context,Services services,WatchSession
       await session.toggle();
     }
     if(context.mounted) notice(context,'已提交给外部播放器，可在本页继续播放');
+    return;
   } catch(e) {
-    if(context.mounted) notice(context,e is Failure?e.description:'外部播放器启动失败');
+    if (!current()) return;
+    final retry=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      scrollable:true,title:const Text('未能打开外部播放器'),
+      content:Text((e is Failure?e.description:'请检查所选播放器是否可用。')+'\n当前直播间已保留。'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('关闭')),
+        TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('重选应用')),
+        FilledButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('继续播放')),
+      ]));
+    if (!current() || retry==null) return;
+    if (!retry) {
+      if (session.stage==Stage.paused) await session.toggle();
+      return;
+    }
+  }
   }
 }
 

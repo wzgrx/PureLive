@@ -90,7 +90,7 @@ class _ActivityArt extends CustomPainter {
     final ink=Paint()..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round..color=color;
     double crest(double phase)=>(math.sin(tau*(t-phase))+1)*.5;
     void line(double width,double opacity){
-      ink..style=PaintingStyle.stroke..strokeWidth=width..color=color.withValues(alpha:opacity);
+      ink..style=PaintingStyle.stroke..strokeWidth=width..color=color.withValues(alpha:opacity*color.a);
     }
     switch (style) {
       case 'threeBounce':
@@ -109,7 +109,7 @@ class _ActivityArt extends CustomPainter {
         canvas.drawCircle(Offset.zero,11,ink);
         ink.style=PaintingStyle.fill;
         for (var i=0;i<3;i++) {
-          ink.color=color.withValues(alpha:1-i*.23);
+          ink.color=color.withValues(alpha:color.a*(1-i*.23));
           canvas.drawCircle(Offset.fromDirection(tau*(t-i/3),11),4-i*.75,ink);
         }
       case 'ripple':
@@ -120,7 +120,7 @@ class _ActivityArt extends CustomPainter {
       case 'fadingGrid':
         for (var i=-1;i<=1;i++) {
           for (var j=-1;j<=1;j++) {
-            ink.color=color.withValues(alpha:.24+.76*crest(.12*(i+j)));
+            ink.color=color.withValues(alpha:color.a*(.24+.76*crest(.12*(i+j))));
             final box=Rect.fromCenter(center:Offset(i*9.0,j*9.0),width:7,height:7);
             canvas.drawRRect(RRect.fromRectAndRadius(box,const Radius.circular(1.8)),ink);
           }

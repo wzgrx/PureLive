@@ -1,4 +1,7 @@
+import 'visual_elements.dart';
+import 'media_icons.dart';
 import 'words.dart';
+import 'activity.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'live_room.dart'
@@ -92,6 +95,8 @@ class ArchiveShelf extends StatefulWidget {
     this.orderLabel,
     this.errorText,
     this.onClear,
+    this.hasCatalogFilter=true,
+    this.loadedCount,
     this.phase = ArchivePhase.main,
     this.today,
   });
@@ -108,6 +113,8 @@ class ArchiveShelf extends StatefulWidget {
   final Widget Function(ArchiveItem)? artwork;
   final String? orderLabel,errorText;
   final VoidCallback? onClear;
+  final bool hasCatalogFilter;
+  final int? loadedCount;
   final DateTime? today;
   @override
   State<ArchiveShelf> createState() => _ArchiveShelfState();
@@ -132,7 +139,9 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
     '近 7 天',
     '近 30 天',
     '近 90 天',
-    '近一年',
+    '近 365 天',
+    '今年',
+    '去年全年',
     '自定义',
   ];
   static const categories = ['热门', '旅行', '生活'];
@@ -177,7 +186,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
   }
 
   Future<void> setPeriod(int value) async {
-    if (value == 8) {
+    if (value == periods.length-1) {
       final now = widget.today ?? DateTime.now();
       final v = await showDateRangePicker(
         context: context,
@@ -199,6 +208,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
     reverse = dates = lookup = false;
     custom = null;
     query.clear();
+    creator.clear();
   }
 
   List<ArchiveItem> get filtered {
@@ -206,14 +216,18 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
     final q = query.text.trim().toLowerCase(),
         now = widget.today ?? DateTime.now();
     final today = DateTime.utc(now.year, now.month, now.day);
+    final words=q.split(RegExp(r'\s+')).where((s)=>s.isNotEmpty).toList();
     final items = widget.items.where((item) {
-      if (!('${item.title} ${item.author}'.toLowerCase().contains(q)))
+      final haystack=(item.title+' '+item.author).toLowerCase();
+      if (!words.every(haystack.contains))
         return false;
       if (catalog)
         return category == 0 || item.category == categories[category];
       if (period == 0) return true;
       final d = item.date, day = DateTime.utc(d.year, d.month, d.day);
-      if (period == 8) {
+      if (period==8) return d.year==now.year && !day.isAfter(today);
+      if (period==9) return d.year==now.year-1;
+      if (period == periods.length-1) {
         final date = DateTime(d.year, d.month, d.day);
         return !date.isBefore(custom!.start) && !date.isAfter(custom!.end);
       }
@@ -252,7 +266,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (logo != null) ...[
-            Image(image: logo, height: 18, width: 18),
+            AstraSiteMark(logo, size: 18),
             const SizedBox(width: 5),
           ],
           _text(text, size: 13),
@@ -263,6 +277,8 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
   Widget controls(BuildContext c, double width) {
     final narrow = width < 720, slots = width < 355 ? 2 : 3;
     final choose = catalog || widget.collection == ArchiveCollection.replays;
+    final huya=widget.collection==ArchiveCollection.huya ||
+        !catalog && source<widget.sources.length && widget.sources[source].id=='huya';
     final ids = List.generate(widget.sources.length, (i) => i);
     final limited = narrow && !all && ids.length > slots;
     final visible = limited
@@ -297,7 +313,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
         isDense: true,
         hintText: catalog ? '筛选标题或作者' : '筛选回放标题或主播',
         hintStyle: const TextStyle(fontSize: 14),
-        prefixIcon: const Icon(Icons.search, size: 19),
+        prefixIcon: const Icon(AstraIcons.search, size: 19),
         suffixIcon: _action(
           '清空关键词',
           Icons.cancel_outlined,
@@ -312,7 +328,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
         dates = false;
       }),
       label: const Text('更换主播'),
-      icon: const Icon(Icons.search, size: 16),
+      icon: const Icon(AstraIcons.search, size: 16),
     );
     final actions = Wrap(
       spacing: 4,
@@ -321,7 +337,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
         if (catalog) ...[
           for (final (i, t) in categories.indexed)
             chip(t, category == i, () => setState(() => category = i)),
-          _action('换一批', Icons.refresh, () => setState(() => batch++)),
+          _action('换一批', AstraIcons.refresh, () => setState(() => batch++)),
         ] else ...[
           chip(
             periods[period],
@@ -392,7 +408,8 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
               if (s.trim().isNotEmpty) widget.onCreator(s.trim());
             },
             decoration: InputDecoration(
-              hintText: '房间号或主播主页',
+              hintText:huya?'房间号、主页链接或 UID 123':'房间号或主播主页',
+              hintMaxLines:2,
               suffixIcon: TextButton(
                 onPressed: () {
                   if (creator.text.trim().isNotEmpty)
@@ -512,7 +529,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
           children: [
             _action('返回', Icons.arrow_back, widget.onBack),
             Expanded(child: _text(title, size: 17, bold: true)),
-            _action('刷新列表', Icons.refresh, widget.onRefresh),
+            _action('刷新列表', AstraIcons.refresh, widget.onRefresh),
           ],
         ),
         Expanded(
@@ -547,7 +564,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                               color: color.primary,
                               size: 30,
                             ),
-                          Text(
+                          AstraText(
                             bad
                                 ? (catalog ? '视频列表加载失败' : '回放加载失败')
                                 : catalog
@@ -557,9 +574,9 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                           ),
                           Text(
                             bad
-                                ? widget.errorText ?? '检查网络后重试，保留当前筛选。'
+                                ? widget.errorText ?? ClientWords.of(c,'检查网络后重试，保留当前筛选。')
                                 : catalog
-                                ? '换个分类或清空关键词。'
+                                ? ClientWords.of(c,'换个分类或清空关键词。')
                                 : '试试全部日期或更短的关键词。',
                             style: const TextStyle(fontSize: 13),
                           ),
@@ -573,13 +590,13 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                               if (bad || widget.phase == ArchivePhase.empty)
                                 widget.onRefresh();
                             },
-                            child: Text(bad ? '重试' : '清空筛选'),
+                            child: AstraText(bad ? '重试' : catalog && !widget.hasCatalogFilter ? '刷新当前分类' : '清空筛选'),
                           ),
                           if (!bad && widget.cursor!=null && widget.onNext!=null)
                             TextButton(onPressed:busy?null:() {
                               failed=false;
                               loadMore();
-                            },child:Text(failed?'重试加载更多':'在下一批中继续筛选')),
+                            },child:AstraText(failed?'重试加载更多':'在下一批中继续筛选')),
                         ],
                       ),
                     ),
@@ -588,27 +605,22 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 6, 12, 9),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _text(
-                              loading
-                                  ? (catalog ? '正在加载视频' : '正在加载回放')
-                                  : catalog
-                                  ? '共 ${items.length} 个视频'
-                                  : '已加载 ${widget.items.length} 条 · 符合 ${items.length} 条',
-                              size: 12,
-                            ),
-                          ),
-                          if (!loading)
-                            Flexible(child:_text(
-                              catalog
-                                  ? widget.orderLabel ?? (reverse ? '倒序' : '默认排序')
-                                  : (reverse ? '最早在前' : '最近在前'),
-                              size: 12,
-                            )),
-                        ],
-                      ),
+                      child: catalog ? Wrap(
+                        alignment:WrapAlignment.spaceBetween,spacing:12,runSpacing:4,children:[
+                          if (loading) const AstraText('正在加载视频',style:TextStyle(fontSize:12))
+                          else ...[
+                            AstraText('已加载 {count} 个视频 · 符合 {matched} 个',
+                                args:{'count':widget.loadedCount??widget.items.length,'matched':items.length},
+                                style:const TextStyle(fontSize:12)),
+                            Text(widget.orderLabel??ClientWords.of(c,reverse?'最早在前':'默认顺序'),
+                                style:const TextStyle(fontSize:12)),
+                          ],
+                        ]) : Row(children:[
+                          Expanded(child:_text(loading?'正在加载回放':
+                              '已加载 '+widget.items.length.toString()+' 条 · 符合 '+items.length.toString()+' 条',size:12)),
+                          if (!loading) Flexible(child:AstraText(reverse?'最早在前':'最近在前',
+                              style:const TextStyle(fontSize:12))),
+                        ]),
                     ),
                   ),
                   SliverPadding(
@@ -666,7 +678,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                                   failed = false;
                                   loadMore();
                                 },
-                                child: Text(widget.errorText == null ? '重试加载更多' : widget.errorText!+' · 重试'),
+                                child: Text(widget.errorText == null ? ClientWords.of(c,'重试加载更多') : widget.errorText!+' · '+ClientWords.of(c,'重试')),
                               )
                             : widget.onNext != null &&
                                   widget.cursor != null &&
@@ -701,6 +713,10 @@ class ArchivePlayback extends StatefulWidget {
     required this.onAction,
     required this.onEpisode,
     required this.onSeek,
+    this.onVideoText,
+    this.commentsOnly=false,
+    this.commentsEnabled=true,
+    this.caption='',
     required this.onRate,
     required this.onQuality,
     required this.onLocal,
@@ -713,6 +729,9 @@ class ArchivePlayback extends StatefulWidget {
     this.speed = 1,
     this.quality = '1080P',
     this.qualities = const ['原画 1080P60', '1080P', '720P', '自动'],
+    this.internalQualities=const {},
+    this.unavailableQualities=const {},
+    this.cancelEpisodeLoad,
   }) : assert(index >= 0);
   final List<ArchiveItem> items;
   final Widget video;
@@ -724,10 +743,16 @@ class ArchivePlayback extends StatefulWidget {
   final bool following;
   final String quality;
   final List<String> qualities;
+  final Set<String> internalQualities;
+  final Set<String> unavailableQualities;
+  final VoidCallback? cancelEpisodeLoad;
   final double speed;
   final ValueChanged<RoomAction> onAction;
   final ValueChanged<ArchiveItem> onEpisode;
   final ValueChanged<Duration> onSeek;
+  final VoidCallback? onVideoText;
+  final bool commentsOnly,commentsEnabled;
+  final String caption;
   final ValueChanged<double> onRate;
   final ValueChanged<String> onQuality, onLocal;
   static const rates = <double>[
@@ -752,6 +777,15 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
   final videoKey = GlobalKey();
   bool hidden = false, comments = false;
   double? pending;
+  double? _pressX;
+  double _when=0;
+  String _seekLabel(Duration duration) {
+    final seconds=pending?.round()??widget.position.inSeconds;
+    final diff=seconds-_when.round();
+    if (pending==null) return '定位至 '+_clock(widget.position)+' / '+_clock(duration);
+    return '定位至 '+_clock(Duration(seconds:seconds))+
+        (diff==0?'':' · '+(diff>0?'+':'−')+_clock(Duration(seconds:diff.abs())));
+  }
   String get status => switch (widget.phase) {
     ArchivePhase.error => '播放失败',
     ArchivePhase.loading => '缓冲中',
@@ -769,6 +803,7 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
     super.didUpdateWidget(old);
     if (widget.index != old.index || old.phase != widget.phase) {
       pending = null;
+      _pressX=null;
       hidden = widget.phase == ArchivePhase.clean;
     }
   }
@@ -809,7 +844,7 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
                     ],
                   ),
                 ),
-                if (active) const Icon(Icons.play_arrow, size: 17),
+                if (active) const Icon(AstraIcons.play, size: 17),
               ],
             ),
           ),
@@ -852,7 +887,7 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
             ),
           _action(
             '弹幕设置',
-            Icons.settings_outlined,
+            AstraIcons.prefs,
             () => widget.onAction(RoomAction.chatSettings),
           ),
         ],
@@ -906,9 +941,16 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
                 : [
                     for (final q in widget.qualities)
                       ChoiceChip(
-                        label: Text(q),
+                        label:widget.internalQualities.contains(q) || widget.unavailableQualities.contains(q)
+                            ?Column(mainAxisSize:MainAxisSize.min,children:[
+                              Text(q),
+                              Text(ClientWords.of(c,widget.unavailableQualities.contains(q)?
+                                  '平台未开放此画质':'此画质仅支持应用内播放'),
+                                  textAlign:TextAlign.center,style:Theme.of(c).textTheme.labelSmall),
+                            ])
+                            :Text(q),
                         selected: q == widget.quality,
-                        onSelected: (_) {
+                        onSelected: widget.unavailableQualities.contains(q)?null:(_) {
                           Navigator.pop(c);
                           widget.onQuality(q);
                         },
@@ -971,6 +1013,7 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
                     child: Slider(
                       value: current,
                       max: duration > 0 ? duration.toDouble() : 1.0,
+                      onChangeStart:(_)=>_when=widget.position.inSeconds.toDouble(),
                       onChanged: duration > 0
                           ? (v) => setState(() => pending = v)
                           : null,
@@ -992,13 +1035,13 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
               children: [
                 _action(
                   paused ? '继续播放' : '暂停',
-                  paused ? Icons.play_arrow : Icons.pause,
+                  paused ? AstraIcons.play : AstraIcons.playActive,
                   () => act(RoomAction.playPause),
                   light: true,
                 ),
-                if (b.maxWidth >= 294) ...[
-                  quick('−10', () => jump(-10), 44),
-                  quick('+10', () => jump(10), 44),
+                if (b.maxWidth >= (widget.onVideoText==null?306:350)) ...[
+                  _action('后退 10 秒',AstraIcons.rewind,()=>jump(-10),light:true),
+                  _action('快进 10 秒',AstraIcons.seekAhead,()=>jump(10),light:true),
                 ],
                 const Spacer(),
                 quick(
@@ -1012,9 +1055,14 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
                     () => menu(false),
                     b.maxWidth >= 390 ? 92 : 56,
                   ),
+                if (widget.onVideoText case final show?)
+                  _action(widget.commentsOnly?'视频弹幕':'字幕与视频弹幕',
+                    widget.commentsOnly?(widget.commentsEnabled?AstraIcons.danActive:AstraIcons.dan)
+                      :(widget.caption.isEmpty?AstraIcons.captions:AstraIcons.captionsActive),
+                    show,light:true),
                 _action(
                   full ? '退出全屏' : '全屏',
-                  full ? Icons.fullscreen_exit : Icons.fullscreen,
+                  full ? AstraIcons.fullActive : AstraIcons.full,
                   () => act(RoomAction.full),
                   light: true,
                 ),
@@ -1040,6 +1088,27 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
             onTap: () {
               if (!bad && !load) setState(() => hidden = !hidden);
             },
+            onHorizontalDragStart:bad||load||item.duration.inSeconds<=0?null:(event){
+              _pressX=event.localPosition.dx;
+              _when=widget.position.inSeconds.toDouble();
+              setState(()=>hidden=false);
+            },
+            onHorizontalDragUpdate:bad||load||item.duration.inSeconds<=0?null:(event){
+              final width=videoKey.currentContext?.size?.width??0;
+              if (width<=0 || _pressX==null) return;
+              final duration=item.duration.inSeconds;
+              final offset=((event.localPosition.dx-_pressX!)/width).clamp(-1.0,1.0);
+              setState(()=>pending=(_when+duration.clamp(0,120)*offset).clamp(0.0,duration.toDouble()).toDouble());
+            },
+            onHorizontalDragCancel:(){
+              if (_pressX!=null) setState((){ _pressX=null;pending=null; });
+            },
+            onHorizontalDragEnd:(_){
+              if (_pressX==null) return;
+              final target=pending?.round();
+              setState((){ _pressX=null;pending=null; });
+              if (target!=null && target!=_when.round()) widget.onSeek(Duration(seconds:target));
+            },
             behavior: HitTestBehavior.opaque,
             child: Center(
               child: AspectRatio(
@@ -1048,6 +1117,14 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
               ),
             ),
           ),
+          if (!bad && !load && !overlay && !widget.commentsOnly && widget.caption.isNotEmpty)
+            IgnorePointer(child:Align(alignment:Alignment.bottomCenter,
+              child:Padding(padding:EdgeInsets.fromLTRB(14,0,14,hidden?14:90),
+                child:DecoratedBox(decoration:BoxDecoration(
+                  color:const Color(0xba05070b),borderRadius:BorderRadius.circular(6)),
+                  child:Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:4),
+                    child:Text(widget.caption,maxLines:2,overflow:TextOverflow.ellipsis,
+                      textAlign:TextAlign.center,style:const TextStyle(color:Colors.white))))))),
           if (bad || load) ...[
             ColoredBox(
               color: Colors.black54,
@@ -1100,11 +1177,15 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
                     ),
                     _action(
                       '小窗',
-                      Icons.picture_in_picture_alt,
+                      AstraIcons.pip,
                       () => act(RoomAction.minimize),
                       light: true,
                     ),
-                    _action('选集', Icons.grid_view, scenes, light: true),
+                    if (widget.cancelEpisodeLoad case final cancel?)
+                      SizedBox.square(dimension:44,child:IconButton(onPressed:cancel,
+                          tooltip:ClientWords.of(context,'正在读取分集，点击取消'),
+                          icon:const AstraActivity(size:20,color:Colors.white)))
+                    else _action('选集', AstraIcons.episodes, scenes, light: true),
                   ],
                 ),
               ),
@@ -1118,13 +1199,7 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
                     child: Padding(
                       padding: const EdgeInsets.all(10),
                       child: _text(
-                        _clock(
-                              pending == null
-                                  ? widget.position
-                                  : Duration(seconds: pending!.round()),
-                            ) +
-                            ' / ' +
-                            _clock(item.duration),
+                        _seekLabel(item.duration),
                         color: Colors.white,
                       ),
                     ),
@@ -1137,7 +1212,7 @@ class _ArchivePlaybackState extends State<ArchivePlayback> {
                   backgroundColor: Colors.black54,
                   child: _action(
                     '播放',
-                    Icons.play_arrow,
+                    AstraIcons.play,
                     () => act(RoomAction.playPause),
                     light: true,
                   ),

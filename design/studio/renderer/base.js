@@ -9,8 +9,44 @@ const spacer='<div class="flex"></div>';
 const row=(content,cls='')=>'<div class="row '+cls+'">'+content+'</div>';
 const box=(content,cls='')=>'<div class="'+cls+'">'+content+'</div>';
 const col=(a,b='',c='')=>box(txt(a,'name')+(b?txt(b,'meta'):'')+c,'col');
+// Custom shadows and hit zones stay on the enclosing controls.
+const playerMarks = {
+  switchRoom:'switchRoom',switchRoomActive:'switchRoomActive',liveEdge:'liveEdge',liveEdgeActive:'liveEdgeActive',
+  frameScan:'frameScan',frameScanActive:'frameScanActive',orientation:'orientation',orientationActive:'orientationActive',
+  displays:'displays',displaysActive:'displaysActive',
+  subtitles:'danActive', subtitles_off:'dan', chat_settings:'tune',
+  dan:'dan',danActive:'danActive',tune:'tune',tuneActive:'tuneActive',
+  cast:'cast',cast_connected:'castActive',rewind:'rewind',rewindActive:'rewindActive',
+  previous:'previous',next:'next',seekAhead:'seekAhead',episodes:'episodes',episodesActive:'episodesActive',
+  captions:'captions',captionsActive:'captionsActive',discussion:'discussion',discussionActive:'discussionActive',
+  skip_back:'previous',skip_forward:'next',
+  roomMenu:'roomMenu', roomMenuActive:'roomMenuActive', localTools:'localTools',
+  localToolsActive:'localToolsActive', snapshot:'snapshot', snapshotActive:'snapshotActive',
+  headphone:'listen',headphone_fill:'listenActive',videoMode:'videoMode',videoModeActive:'videoModeActive',
+  equalizer:'adjust',equalizer_fill:'adjustActive',list_unordered:'rows',rowsActive:'rowsActive',
+  shareScreen:'shareScreen',shareScreenActive:'shareScreenActive',apps_2:'area',apps_2_fill:'areaActive',
+  picture_in_picture_2:'pip', picture_in_picture:'pip', layout_grid:'grid',
+  hd:'quality', route:'line', record_circle:'record', record_circle_fill:'recordActive',
+  record:'rec', stop_circle:'recActive', lock:'lockActive', lock_unlock:'lock',
+  aspect_ratio:'fit', fullscreen:'full', fullscreen_exit:'fullActive',
+  send_plane_2:'send', send_plane_2_fill:'sendActive', play:'play', play_fill:'play',
+  pause:'playActive', pause_fill:'playActive', refresh:'refresh',
+  volume_mute:'sound', volume_up:'soundActive', heart_3:'heart', heart:'heart',
+  heart_3_fill:'heartActive', heart_fill:'heartActive', fire:'hot', fire_fill:'hotActive',
+  shapes:'area', shapes_fill:'areaActive', search:'search', history:'recent',
+  settings_5:'prefs',settings_5_fill:'prefsActive',settings_3:'prefs',settings_3_fill:'prefsActive',
+  emptyFollowing:'emptyFollowing',emptySearch:'emptySearch',offline:'offline',loadError:'loadError'
+};
+function mediaGlyph(name,size){
+ const svg=window.astraMedia[name].replace('width="24" height="24"','width="'+size+'" height="'+size+'"')
+   .replaceAll('#d6e8ff','var(--soft)');
+ return '<i aria-hidden="true" data-media-icon="'+name+'" class="ic astraMedia" style="font-size:'+size+'px">'+svg+'</i>';
+}
 function ic(n,size=21){
+ const raw=n;
  n=data.symbols[n]||n;
+ const semantic=playerMarks[n.replace(/_line$/,'')]||playerMarks[raw.replace(/_line$/,'')];
+ if(semantic && Object.hasOwn(window.astraMedia,semantic))return mediaGlyph(semantic,size);
  let k=ICON[n]?n:ICON[n+'_line']?n+'_line':n.replaceAll('-','_')+'_line';
  if(!ICON[k]){missing.add(n);k='circle_line'}
  return '<i class="ic" style="font-size:'+size+'px">'+String.fromCodePoint(parseInt(ICON[k],16))+'</i>'
@@ -32,7 +68,7 @@ const choice=(t,on=false,n='',sub='')=>row((n?ic(n,20):'')+col(t,sub)+(on?ic('ch
 const choices=(ls,a=0)=>box(arr(ls).map((t,i)=>choice(t,i===a)).join(''),'choices');
 const search=(t='搜索直播间、主播或粘贴链接',value='',end='')=>row(ic('search',19)+txt(value||t,'cut '+(value?'':'muted'))+spacer+(end|| (value?ic('close_circle',16):'')),'searchbox '+(value?'active':''));
 const field=(t,value,icon='',multi=false)=>box(label(t)+row((icon?ic(icon,18):'')+txt(value,'words')+spacer,'input '+(multi?'multiInput':'')),'field');
-const empty=(n,t,h,b='')=>box(box(ic(n,32),'halo')+txt(t,'strong')+txt(h,'words muted')+(b?btn(b,'','pale'):''),'empty');
+const empty=(n,t,h,b='')=>box(box(ic(n,playerMarks[n]?44:32),'halo')+txt(t,'strong')+txt(h,'words muted')+(b?btn(b,'','pale'):''),'empty');
 const note=(t,n='information')=>row(ic(n,17)+txt(t,'words'),'hint');
 const toast=(t,n='checkbox_circle',a='')=>row(ic(n,19)+txt(t)+(a?txt(a,'link'):'') ,'toast');
 const slider=(t,v,s)=>box(row(txt(t)+tag(s),'between')+track(v),'slideLine');

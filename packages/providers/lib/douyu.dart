@@ -1,6 +1,7 @@
 part of 'astra_providers.dart';
 
-class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlayback, HostSearch {
+class Douyu implements SharedRoomSource, BatchStatusSource, AreaSource, VariantSource,
+    RecoverySource, PreferredPlayback, HostSearch {
   @override
   Future<List<HostMatch>> findHosts(String query,{required int page}) async {
     final response=await _get('/japi/search/api/searchUser',{
@@ -12,7 +13,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     final result=<HostMatch>[];
     for(final row in _rows(_map(response['data'])['relateUser'])) {
       final info=_map(row['anchorInfo']),code=_str(info['rid']);
-      if(!RegExp(r'^[1-9]\d{0,19}$').hasMatch(code)) continue;
+      if (!DouyuAddress.number(code)) continue;
       result.add(HostMatch(Room(RoomId(id,code),name:_hostName(info['nickName'],code),
           title:_str(info['roomName']),avatar:_picture(info['avatar'],avatar:true),
           status:_number(info['roomType'])==0?_hostState(info['isLive']):Broadcast.offline),
@@ -21,7 +22,8 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     return result;
   }
 
-  Douyu(this.http) : _guest = _newIdentity();
+  Douyu(this.http,{this.refreshLines}) : _guest = _newIdentity();
+  final bool Function()? refreshLines;
   final Transport http;
   final String _guest;
   static String _newIdentity() {
@@ -51,26 +53,177 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     'User-Agent': 'Mozilla/5.0',
     'Accept': 'application/json, text/plain, */*',
   };
+  final _numbers=<RoomId,({String channel,Duration at})>{};
+  final _inflight=<(RoomId,int),Future<Json>>{};
+  final _gifts=<String,({Duration at,Json values})>{};
+  final _clock=Stopwatch()..start();
+  int get _profile=>http is AccountContext?(http as AccountContext).generation:0;
+
+  /// The live-room response already includes public gift metadata. Keep
+  /// only the five display fields used by chat, never the full response.
+  void _rememberGifts(String number,Object? payload) {
+    final rows=_map(_map(payload)['gift']);
+    final data=<String,Object?>{};
+    for (final e in rows.entries.take(512)) {
+      final record=_map(e.value);
+      if (record.isEmpty || e.key.length>32) continue;
+      final gift=<String,Object?>{};
+      for (final key in const ['id','name','unit','price','pc_icon']) {
+        final field=record[key];
+        if (field is int || field is String && field.length<=(key=='pc_icon'?2048:160)) gift[key]=field;
+      }
+      if (gift.containsKey('id') && gift.containsKey('name')) data[e.key]=Map<String,Object?>.unmodifiable(gift);
+    }
+    _gifts.remove(number);
+    if (data.isEmpty) return;
+    if (_gifts.length>=16) _gifts.remove(_gifts.keys.first);
+    _gifts[number]=(at:_clock.elapsed,values:Map<String,Object?>.unmodifiable({
+      'gift':Map<String,Object?>.unmodifiable(data),
+    }));
+  }
+
+  Json roomGifts(String number) {
+    final entry=_gifts.remove(number);
+    if (entry==null || _clock.elapsed-entry.at>=const Duration(minutes:30)) return const {};
+    _gifts[number]=entry;
+    return entry.values;
+  }
+
+  String? _known(RoomId room) {
+    final saved=_numbers.remove(room);
+    // A vanity link can be reassigned while the client stays open.
+    // Reads must not extend the lifetime of the original declaration.
+    if (saved==null || _clock.elapsed-saved.at>=const Duration(minutes:5)) return null;
+    _numbers[room]=saved;
+    return saved.channel;
+  }
+
+  void _saveNumber(RoomId room,String resolved) {
+    _numbers.remove(room);
+    if (resolved==room.value) return;
+    if (_numbers.length>=512) _numbers.remove(_numbers.keys.first);
+    _numbers[room]=(channel:resolved,at:_clock.elapsed);
+  }
+
+  Future<String?> _pageNumber(String address,{bool redirectOnly=false}) async {
+    final client=http is AccountContext?(http as AccountContext).anonymous:http;
+    if (client is! DouyuRoomPages) return null;
+    final number=await (client as DouyuRoomPages).douyuRoomNumber(address,redirectOnly:redirectOnly);
+    return number!=null && DouyuAddress.number(number)?number:null;
+  }
+
   @override
   Room? recognize(String input) {
-    final content = RegExp(r'^(www\.|m\.)?douyu\.com/').hasMatch(input)
-        ? 'https://' + input
-        : input;
-    for (final url in shareLinks(content)) {
-      if (!const {
-        'www.douyu.com',
-        'm.douyu.com',
-        'douyu.com',
-      }.contains(url.host))
-        continue;
-      final code =
-          RegExp(r'^/(?:room/share/)?([0-9]{1,16})/?$')
-              .firstMatch(url.path)?[1] ??
-          url.queryParameters['rid'];
-      if (code != null && RegExp(r'^[0-9]{1,16}$').hasMatch(code))
-        return Room(RoomId(id, code), name: '房间 $code', title: title);
+    for (final uri in shareLinks(input)) {
+      final address=DouyuAddress.parse(uri);
+      if (address==null) continue;
+      final key=RoomId(id,address);
+      return Room(key,name:'房间 '+address,title:title,link:key.publicPage,
+          lookupHint:DouyuAddress.alias(address));
     }
     return null;
+  }
+
+  @override
+  Future<Room> resolveSharedRoom(Room candidate) async {
+    final key=candidate.id;
+    if (key.source!=id || !DouyuAddress.valid(key.value)) {
+      throw const Failure(Problem.malformed,'房间号无效');
+    }
+    // Existing saved rooms retain the original address. Only a freshly
+    // pasted public alias resolves to the redirect's numeric destination.
+    if (!candidate.lookupHint || DouyuAddress.number(key.value)) return candidate;
+    final number=await _pageNumber(key.value,redirectOnly:true);
+    if (number==null) throw const Failure(Problem.unavailable,'未找到斗鱼房间');
+    _saveNumber(key,number);
+    final target=RoomId(id,number);
+    return Room(target,name:'房间 '+number,title:title,link:target.publicPage);
+  }
+
+  // Share an unfinished detail read across status, playback and archive
+  // requests. The returned public metadata belongs only to this room.
+  Future<Json> _roomDetails(RoomId requested) async {
+    if (requested.source!=id || !DouyuAddress.valid(requested.value)) {
+      throw const Failure(Problem.malformed,'房间号无效');
+    }
+    final key=(requested,_profile);
+    final task=_inflight.putIfAbsent(key,()=>_readDetails(requested,key.$2));
+    try { return await task; }
+    finally {
+      if (identical(_inflight[key],task)) _inflight.remove(key);
+    }
+  }
+
+  Future<Json> _readDetails(RoomId requested,int revision) async {
+    final name=requested.value;
+    final cached=_known(requested);
+    final budget=RequestDeadline(const Duration(seconds:9));
+    String? rid=cached??(DouyuAddress.number(name)?name:await _pageNumber(name));
+    if (rid==null) throw const Failure(Problem.unavailable,'未找到斗鱼房间');
+    void check() {
+      if (revision!=_profile) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+      if (budget.expired) throw const Failure(Problem.transport,'访客页面连接已中断');
+    }
+    Future<Json?> read(String number) async {
+      check();
+      final uri=Uri.https(_host,'/betard/'+number);
+      final client=http;
+      final String text;
+      try {
+        final task=client is DeadlineTransport?
+            client.read(uri,headers:_headers(number),maxBytes:4194304,deadline:budget):
+            client.read(uri,headers:_headers(number),maxBytes:4194304);
+        text=await task.timeout(budget.remaining);
+      } on Failure catch (error) {
+        if (error.httpStatus==404 || error.httpStatus==410) return null;
+        rethrow;
+      } on TimeoutException {
+        throw const Failure(Problem.transport,'访客页面连接已中断');
+      }
+      check();
+      if (text.trimLeft().startsWith('<')) return null;
+      try {
+        Object? root=jsonDecode(text);
+        if (root is String) root=jsonDecode(root);
+        if (root is Json && root['room'] is Json) return root;
+      } on FormatException {
+        throw const Failure(Problem.malformed,'斗鱼数据格式变更');
+      }
+      throw const Failure(Problem.malformed,'斗鱼数据格式变更');
+    }
+    var response=await read(rid);
+    if (response==null) {
+      check();
+      // An unknown numeric address may be a vanity number. An alias
+      // recovered from a stale mapping must be resolved by name again.
+      if (cached==null && rid!=name) throw const Failure(Problem.unavailable,'未找到斗鱼房间');
+      final next=await _pageNumber(name).timeout(budget.remaining,onTimeout:()=>null);
+      check();
+      if (next==null || next==rid) throw const Failure(Problem.unavailable,'未找到斗鱼房间');
+      rid=next;
+      response=await read(next);
+    }
+    if (response==null) throw const Failure(Problem.unavailable,'未找到斗鱼房间');
+    final details=_map(response['room']);
+    final canonical=_str(details['room_id']);
+    if (!DouyuAddress.number(canonical) || canonical!=rid) {
+      throw const Failure(Problem.malformed,'斗鱼房间编号异常');
+    }
+    check();
+    if (cached!=canonical) _saveNumber(requested,canonical);
+    _rememberGifts(canonical,response['room_gift']);
+    return details;
+  }
+
+  static Broadcast _broadcast(Json row) {
+    final state=_str(row['show_status']);
+    if (state!='1' && state!='2') throw const Failure(Problem.unavailable,'房间状态未知');
+    final loop=_str(row['videoLoop']??row['video_loop']);
+    if (!const {'','0','1'}.contains(loop)) {
+      throw const Failure(Problem.unavailable,'尚未确认直播或轮播状态');
+    }
+    if (loop=='1' || _str(row['room_name']).startsWith('【回放】')) return Broadcast.replay;
+    return state=='1'?Broadcast.live:Broadcast.offline;
   }
 
   Future<Json> _get(String path, [Map<String, String>? args]) async {
@@ -104,8 +257,14 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
   @override
   Future<List<Room>> browse({String keyword = '', int page = 1}) async {
     final search = keyword.isNotEmpty;
-    if (search && RegExp(r'^\d+$').hasMatch(keyword))
-      return [Room(RoomId(id, keyword), name: '房间 $keyword', title: title)];
+    if (search) {
+      final direct=recognize(keyword);
+      if (direct!=null) return page==1?[await resolveSharedRoom(direct)]:const [];
+      if (DouyuAddress.number(keyword)) {
+        return page==1?[Room(RoomId(id,keyword),name:'房间 '+keyword,title:title)]:const [];
+      }
+      if (_shareAddress.hasMatch(keyword) || keyword.contains('://')) return const [];
+    }
     final root = search
         ? await _get('/japi/search/api/searchShow', {
             'kw': keyword,
@@ -122,13 +281,15 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     final body = _map(_map(jsonDecode(response))['data']);
     final groups = {for (final top in _rows(body['cate1Info'])) _str(top['cate1Id']):_str(top['cate1Name'])};
     final result = <String,String>{};
+    final pictures=<String,Uri>{};
     for (final row in _rows(body['cate2Info'])) {
       final key = _str(row['cate2Id']), title = _str(row['cate2Name']);
       if (!RegExp(r'^\d{1,12}$').hasMatch(key) || title.isEmpty) continue;
       final top = groups[_str(row['cate1Id'])] ?? '其他';
       result[key] = '$top · $title'.replaceAll('&amp;','&');
+      for (final field in const ['icon','smallIcon','pic']) { _areaPicture(pictures,key,row[field]); }
     }
-    return result;
+    return AreaLabels(result,pictures);
   }
 
   @override
@@ -145,7 +306,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     if (items is List)
       for (final row in items.whereType<Json>()) {
         final rid = row['rid'].toString();
-        if (!RegExp(r'^[1-9]\d*$').hasMatch(rid)) continue;
+        if (!DouyuAddress.number(rid)) continue;
         final key = RoomId(id, rid);
         result[key] = Room(
           key,
@@ -235,29 +396,28 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
 
   @override
   Future<StreamInfo> resolveWith(Room room,String codec) async {
-    final rid = room.id.value;
-    if (!RegExp(r'^\d{1,16}$').hasMatch(rid))
-      throw const Failure(Problem.malformed, '请输入斗鱼数字房间号');
-    final details = (await _get('/betard/$rid'))['room'];
-    if (details is! Json) throw const Failure(Problem.unavailable, '未找到斗鱼房间');
-    if (details['show_status'].toString() == '2')
-      throw const Failure(Problem.offline, '主播已下播');
-    final canonical = details['room_id']?.toString() ?? rid;
-    if (!RegExp(r'^[1-9]\d{0,15}$').hasMatch(canonical)) {
-      throw const Failure(Problem.malformed,'斗鱼房间编号异常');
-    }
-    final target = Room(
-      RoomId(id, canonical),
-      name: details['nickname']?.toString() ?? room.name,
-      popularity:Room.count(details['hot'])??room.popularity,
-      title: details['room_name']?.toString() ?? room.title,
-      cover: _picture(details['room_pic']) ?? room.cover,
-      avatar: _picture(details['owner_avatar'],avatar:true) ?? room.avatar,
-      group: _firstLabel([details['cate2_name'],room.group]),
-      areaId:_str(details['cate2_id'] ?? room.areaId),
-      status: Broadcast.live,
-    );
+    final details=await _roomDetails(room.id);
+    final state=_broadcast(details);
+    final target=_statusCard(room,state,details,batch:false);
+    if (state==Broadcast.offline) throw Failure(Problem.offline,'主播已下播',roomDetails:target);
     return variant(target, level: '-1', route: '', codec: codec);
+  }
+
+  @override
+  Future<StreamInfo> recover(Room room,{required String level,required String route,
+      required String codec}) async {
+    final fresh=await status(room);
+    if (fresh.status==Broadcast.offline) {
+      throw Failure(Problem.offline,'主播已下播',roomDetails:fresh);
+    }
+    // A link can be reassigned. A retry or a recording must not move to
+    // another presenter, a new show or a rerun under the same spelling.
+    if (fresh.chatRoom!=room.chatRoom || fresh.status!=room.status ||
+        room.userId.isNotEmpty && room.userId!=fresh.userId ||
+        room.started!=null && fresh.started!=room.started) {
+      throw Failure(Problem.unavailable,'直播场次已变化，请刷新房间',roomDetails:fresh);
+    }
+    return variant(fresh,level:level,route:route,codec:codec);
   }
 
   @override
@@ -267,7 +427,10 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     required String route,
     required String codec,
   }) async {
-    final canonical = room.id.value;
+    final canonical=room.chatRoom.value;
+    if (room.id.source!=id || !DouyuAddress.number(canonical)) {
+      throw const Failure(Problem.malformed,'斗鱼房间编号异常');
+    }
     final tier=level.isEmpty?'-1':level;
     Json stream;
     try {
@@ -311,7 +474,7 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
         final generation=source.generation;
         final public=source.anonymous;
         if (public is! AccountContext && await source.hasLogin() && generation==source.generation) {
-          final result=await Douyu(public).variant(room,level:tier,route:route,codec:codec);
+          final result=await Douyu(public,refreshLines:refreshLines).variant(room,level:tier,route:route,codec:codec);
           if(generation!=source.generation) throw const Failure(Problem.cancelled,'账号已切换，请重新打开直播间');
           return result;
         }
@@ -337,11 +500,12 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     final selected = stream['rate']?.toString() ?? '';
     final current = (stream['rtmp_cdn'] ?? '').toString();
     final addresses=<Uri>{if(primary!=null)primary,if(other!=null)other};
+    final timed = refreshLines?.call() == true;
     Line line(Uri uri) {
       final path=uri.path.toLowerCase();
       final encoding=uri==other || RegExp(r'_\d+h\.(flv|m3u8)$').hasMatch(path)?'hevc':
         RegExp(r'_\d+\.(flv|m3u8)$').hasMatch(path)?'avc':'';
-      return Line(uri,quality:levels[selected]??(selected=='0'?'原画':'自动'),codec:encoding,
+      return Line(uri,validity:_MediaDeadlines.of('douyu',uri,periodic:timed),quality:levels[selected]??(selected=='0'?'原画':'自动'),codec:encoding,
           label:routes[current]??current,qualityId:selected,routeId:current,
           formatId:path.endsWith('.flv')?'flv':path.endsWith('.m3u8')?'hls':null,
           headers:{..._headers(canonical),'Accept':'*/*'});
@@ -357,91 +521,108 @@ class Douyu implements StatusSource, AreaSource, VariantSource, PreferredPlaybac
     );
   }
 
+  // A batch is a partial status snapshot, not a replacement for profile data.
+  // Refreshing the saved row also feeds recording and live alerts.
+  static String _field(Object? value, String previous) {
+    if (value is! String && value is! int) return previous;
+    final next = value.toString().trim();
+    return next.isEmpty || next == 'null' ? previous : next;
+  }
+
+  static DateTime? _started(Json row) {
+    final seconds = int.tryParse(_str(row['show_time']));
+    if (seconds != null && seconds > 0 && seconds < 10000000000) {
+      return DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+    }
+    final value = _str(row['start_time']);
+    if (value.startsWith('0000-')) return null;
+    return DateTime.tryParse(value);
+  }
+
+  static Room _statusCard(Room room, Broadcast state, Json row, {required bool batch}) {
+    final live = state == Broadcast.live;
+    final canonical=batch?room.id.value:_str(row['room_id']);
+    final owner=batch?room.userId:_field(row['owner_uid'],room.userId);
+    final start=_started(row);
+    final continued=live && room.status==Broadcast.live &&
+        (room.facts==null || room.chatRoom.value==canonical) &&
+        (room.userId.isEmpty || room.userId==owner) &&
+        (start==null || room.started==null || start.isAtSameMomentAs(room.started!));
+    final hot = Room.count(_map(row['room_biz_all'])['hot']) ?? Room.count(row['hot']);
+    final newName = batch ? room.name :
+        _field(row['owner_name'], _field(row['nickname'], room.name));
+    final newTitle = batch ? room.title : _field(row['room_name'],room.title);
+    final group = batch ? room.group :
+        _field(row['second_lvl_name'], _field(row['cate2_name'],room.group));
+    final area = batch ? room.areaId :
+        _field(row['cate2_id'], _field(row['cate_id'],room.areaId));
+    return Room(
+      room.id,
+      name: newName,
+      title: newTitle,
+      group: group,
+      areaId: area,
+      userId:owner,link:room.id.publicPage,
+      facts:LiveRoomFacts(channel:canonical,anchorId:owner),
+      avatar: batch ? room.avatar : _picture(row['owner_avatar'],avatar:true) ?? room.avatar,
+      cover: _picture(row[batch ? 'roomCover' : 'room_pic']) ?? room.cover,
+      listingNotice: room.listingNotice == ListingNotice.carousel && state != Broadcast.replay
+          ? null : room.listingNotice,
+      popularity: live ? (hot ?? (continued ? room.popularity : null)) : null,
+      online: continued ? room.online : null,
+      started:live?start??(continued?room.started:null):null,
+      status: state,
+    );
+  }
+
   @override
   Future<Map<RoomId, Room>> statusBatch(List<Room> cards) async {
     final selected = {
       for (final r in cards)
-        if (r.id.source == id &&
-            RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(r.id.value))
-          r.id.value: r,
+        if (r.id.source==id && DouyuAddress.number(r.id.value) &&
+            r.id==r.chatRoom && !_numbers.containsKey(r.id)) r.id.value:r,
     };
     if (selected.length < 2 || selected.length > 20) return {};
-    final response = await _get('/wgapi/live/webbackends/hoverRoomInfo', {
-      'rids': selected.keys.join(','),
-    });
+    final transport = http;
+    final public = transport is AccountContext ? transport.anonymous : transport;
+    final response = jsonDecode(await public.read(
+      Uri.https(_host,'/wgapi/live/webbackends/hoverRoomInfo',{'rids':selected.keys.join(',')}),
+      headers: _headers(), maxBytes: 1024*1024,
+    ));
+    if (response is! Json || _str(response['code']) != '0') return {};
     final rows = response['data'];
-    if (response['code'] != 0 || rows is! List || rows.length > 20) return {};
+    if (rows is! List || rows.length > 20) return {};
     final seen = <RoomId>{};
     final updates = <RoomId, Room>{};
     for (final row in rows.whereType<Json>()) {
-      final current = selected[row['roomId']?.toString()];
+      final current = selected[_str(row['roomId'])];
       if (current == null) continue;
       if (!seen.add(current.id)) {
         updates.remove(current.id);
         continue;
       }
-      if ([
-        row['is_out_live'],
-        row['out_live_type'],
-      ].any((n) => n != null && n.toString() != '0'))
+      if ([row['is_out_live'],row['out_live_type']].any((n) => n != null && _str(n) != '0')) {
         continue;
-      final state = row['showStatus'].toString();
-      final replay = row['videoLoop']?.toString();
+      }
+      final state = _str(row['showStatus']);
+      final loop = _str(row['videoLoop']);
       Broadcast status;
-      if (state == '1' && ['0', '1'].contains(replay)) {
-        status = replay == '1' ? Broadcast.replay : Broadcast.live;
-      } else if (state == '2' &&
-          replay != '1' &&
-          current.status != Broadcast.replay) {
+      if (state == '1' && (loop == '1' || loop == '0')) {
+        status = loop == '1' ? Broadcast.replay : Broadcast.live;
+      } else if (state == '2' && (row['videoLoop'] == null || loop == '0') &&
+          current.status != Broadcast.replay && current.listingNotice != ListingNotice.carousel) {
         status = Broadcast.offline;
       } else {
         continue;
       }
-      updates[current.id] = Room(
-        current.id,
-        name: current.name,
-        title: current.title,
-        popularity:status==Broadcast.live?Room.count(row['hot']):null,
-        userId: current.userId,
-        avatar: current.avatar,
-        cover: _picture(row['roomCover']) ?? current.cover,
-        group: current.group,
-        areaId: current.areaId,
-        started: status == Broadcast.live ? current.started : null,
-        status: status,
-      );
+      updates[current.id] = _statusCard(current,status,row,batch:true);
     }
     return updates;
   }
 
   @override
   Future<Room> status(Room room) async {
-    if (!RegExp(r'^[0-9]{1,18}$').hasMatch(room.id.value))
-      throw const Failure(Problem.malformed, '房间号错误');
-    final d = (await _get('/betard/' + room.id.value))['room'];
-    if (d is! Json || !['1', '2'].contains(d['show_status']?.toString()))
-      throw const Failure(Problem.unavailable, '房间状态未知');
-    final loop = d['videoLoop'] ?? d['video_loop'];
-    final state =
-        loop?.toString() == '1' ||
-            (d['room_name']?.toString().startsWith('【回放】') ?? false)
-        ? Broadcast.replay
-        : d['show_status'].toString() == '1'
-        ? Broadcast.live
-        : Broadcast.offline;
-    return Room(
-      room.id,
-      name: d['nickname']?.toString() ?? room.name,
-      popularity:state==Broadcast.live?Room.count(d['hot']):null,
-      title: d['room_name']?.toString() ?? room.title,
-      avatar: _picture(d['owner_avatar'],avatar:true) ?? room.avatar,
-      cover: _picture(d['room_pic']) ?? room.cover,
-      started: state == Broadcast.live
-          ? DateTime.tryParse(d['start_time'].toString()) ?? room.started
-          : null,
-      group: _firstLabel([d['cate2_name'],room.group]),
-      areaId:_str(d['cate2_id'] ?? room.areaId),
-      status: state,
-    );
+    final d=await _roomDetails(room.id);
+    return _statusCard(room,_broadcast(d),d,batch:false);
   }
 }

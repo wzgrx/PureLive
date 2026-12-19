@@ -18,7 +18,7 @@ class FollowRoomCard extends StatelessWidget {
   const FollowRoomCard({
     super.key,required this.room,required this.onTap,this.bulk=false,
     this.showPlatform=true,this.selected=false,this.showElapsed=false,this.scrollHost=false,
-    this.style=const AstraCardStyle(),this.group='',this.onGroup,this.followed=false,this.notice,
+    this.style=const AstraCardStyle(),this.fallbackFollowers,this.group='',this.onGroup,this.followed=false,this.notice,
   });
   final FollowRoom room;
   final VoidCallback onTap;
@@ -26,6 +26,7 @@ class FollowRoomCard extends StatelessWidget {
   final bool showPlatform,bulk,selected,showElapsed,scrollHost,followed;
   final AstraCardStyle style;
   final String group;
+  final int? fallbackFollowers;
   final String? notice;
   static String elapsed(Duration value) {
     final d=value.isNegative?Duration.zero:value;
@@ -36,14 +37,25 @@ class FollowRoomCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c=Theme.of(context).colorScheme;
-    final offline=room.lane==FollowLane.offline;
-    final flag=switch(room.lane) {
-      FollowLane.live=>style.audience?room.audience:null,
-      FollowLane.recorded=>style.replay?room.lane.title:null,
-      FollowLane.offline=>room.lane.title,
+    final offline=room.statusKnown && room.lane==FollowLane.offline;
+    final focused=AstraRoomFocus.of(context);
+    final followers=fallbackFollowers;
+    final audience=!style.audience?null:room.audience?.isNotEmpty==true?room.audience:
+        followers==null?null:ClientWords.of(context,'粉丝 {count}',args:{'count':followers});
+    final flag=room.statusLabel!=null?ClientWords.of(context,room.statusLabel!):
+        !room.statusKnown?ClientWords.of(context,'状态未知'):switch(room.lane) {
+      FollowLane.live=>audience,
+      FollowLane.recorded=>[
+        if (style.replay) ClientWords.of(context,room.channelRerun?'重播':'回放'),
+        if (audience!=null) audience,
+      ].join(' · '),
+      FollowLane.offline=>[
+        ClientWords.of(context,room.lane.title),
+        if (followers!=null && audience!=null) audience,
+      ].join(' · '),
     };
     final radius=BorderRadius.circular(style.radius);
-    final time=(style.duration || showElapsed) && room.lane==FollowLane.live && room.elapsed!=null;
+    final time=room.statusKnown && (style.duration || showElapsed) && room.lane==FollowLane.live && room.elapsed!=null;
     final host=style.anchor && room.host.isNotEmpty;
     final primary=host?room.host:room.title.isEmpty?room.host:room.title;
     Widget badge(String label)=>DecoratedBox(decoration:BoxDecoration(
@@ -54,17 +66,37 @@ class FollowRoomCard extends StatelessWidget {
     Widget check()=>Icon(selected?Icons.check_circle:Icons.radio_button_unchecked,
         color:selected?c.primary:style.compact?c.onSurface:Colors.white,
         size:22,shadows:style.compact?null:const [Shadow(blurRadius:6)]);
+    Widget bell()=>Icon(Icons.notifications_active_outlined,size:16,
+        semanticLabel:ClientWords.of(context,'单独开播提醒'),
+        color:style.compact?c.primary:Colors.white);
     Widget fallback()=>ColoredBox(color:c.surfaceContainerHighest,
       child:Center(child:Icon(Icons.live_tv,color:c.onSurfaceVariant)));
+    // Keep the follow mark out of the ellipsized metadata. Alerts and
+    // bulk selection have separate semantics and do not replace it.
+    Widget heart({bool compact=false}) {
+      final icon=Icon(AstraIcons.heartActive,
+          semanticLabel:ClientWords.of(context,'已关注'),size:compact?14:15,
+          color:compact && c.brightness==Brightness.light
+              ?const Color(0xffc2254e):const Color(0xffff728d));
+      if (compact) return icon;
+      return DecoratedBox(decoration:BoxDecoration(
+          color:Colors.black.withValues(alpha:.73),borderRadius:BorderRadius.circular(7)),
+          child:Padding(padding:const EdgeInsets.all(4),child:icon));
+    }
     Widget cover(bool platform)=>AspectRatio(aspectRatio:16/9,child:Stack(fit:StackFit.expand,children:[
       room.visibleCover??(room.cover==null?fallback():Image(image:room.cover!,fit:BoxFit.cover,
           errorBuilder:(_,_,_)=>fallback())),
-      if (offline) const ColoredBox(color:Colors.black26),
+      if (offline) const IgnorePointer(child:ColoredBox(color:Colors.black26)),
       Positioned(left:5,top:5,right:5,child:Row(children:[
-        Expanded(child:Align(alignment:Alignment.centerLeft,
-            child:notice!=null || platform?badge(notice??room.platform):const SizedBox.shrink())),
-        if (bulk) check() else if (followed) const Icon(Icons.favorite,
-            semanticLabel:'已关注',color:Colors.white,size:18,shadows:[Shadow(blurRadius:6)]),
+        Expanded(child:Row(children:[
+          if (notice!=null || platform) Flexible(child:badge(notice??room.platform)),
+          if (followed) Padding(padding:EdgeInsetsDirectional.only(
+              start:notice!=null || platform?4:0),child:heart()),
+        ])),
+        if (bulk) check()
+        else if (room.liveAlert) DecoratedBox(
+          decoration:BoxDecoration(color:Colors.black.withValues(alpha:.73),shape:BoxShape.circle),
+          child:Padding(padding:const EdgeInsets.all(4),child:bell())),
       ])),
       if (flag!=null && flag.isNotEmpty) Positioned(left:5,right:5,bottom:5,
           child:Align(alignment:Alignment.centerRight,child:badge(flag))),
@@ -77,23 +109,30 @@ class FollowRoomCard extends StatelessWidget {
           const SizedBox(width:7),
         ],
         Expanded(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-          _HostName(text:primary,primary:true,scroll:host && (style.scroll=='anchorName' || scrollHost)),
+          _HostName(key:ValueKey((primary,focused)),text:primary,primary:true,
+            scroll:focused==null?host && (style.scroll=='anchorName' || scrollHost):focused && !host),
           if (style.anchor) Row(children:[
-            Expanded(child:_HostName(text:room.title==primary?'':room.title,scroll:false)),
+            Expanded(child:_HostName(key:ValueKey((room.title,focused)),
+              text:room.title==primary?'':room.title,scroll:focused==true)),
             if (group.isNotEmpty && (width>=210 || onGroup!=null)) Flexible(child:InkWell(
               onTap:onGroup,child:Padding(padding:const EdgeInsets.only(left:5),
                 child:Text(group,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(
                   fontSize:12,height:1.5,color:onGroup==null?c.onSurfaceVariant:c.primary))))),
           ]),
           if (time) _ElapsedLabel(start:room.startedAt,elapsed:room.elapsed!,scroll:style.scroll=='duration'),
-          if (style.compact) _HostName(text:[
-            if (notice!=null) notice!,
-            if (platform) room.platform,
-            if (flag!=null && flag.isNotEmpty) flag,
-            if (followed) '已关注',
-          ].join(' · '),scroll:false),
+          if (style.compact) Row(children:[
+            if (followed) Padding(padding:const EdgeInsetsDirectional.only(end:4),
+                child:heart(compact:true)),
+            Expanded(child:_HostName(text:[
+              if (notice!=null) notice!,
+              if (platform) room.platform,
+              if (flag!=null && flag.isNotEmpty) flag,
+            ].join(' · '),scroll:false)),
+          ]),
         ])),
-        if (bulk && style.compact) check(),
+        if (bulk && style.compact) check()
+        else if (style.compact && room.liveAlert && width>=100)
+          Padding(padding:const EdgeInsetsDirectional.only(start:4),child:bell()),
       ]));
     return Semantics(selected:selected,button:true,child:Material(
       color:selected?c.primaryContainer:c.surfaceContainerLow,
@@ -135,8 +174,26 @@ class _ElapsedLabel extends StatelessWidget {
   }
 }
 
+/// Carries the spatial focus of the tile, including a TV's virtual cursor.
+class AstraRoomFocus extends InheritedWidget {
+  const AstraRoomFocus(this.active,{super.key,required super.child});
+  final bool active;
+  static bool? of(BuildContext context)=>context.dependOnInheritedWidgetOfExactType<AstraRoomFocus>()?.active;
+  @override bool updateShouldNotify(AstraRoomFocus old)=>active!=old.active;
+}
+
+class AstraFocusedTitle extends StatelessWidget {
+  const AstraFocusedTitle(this.text,{super.key,required this.focused,required this.style});
+  final String text;
+  final bool focused;
+  final TextStyle style;
+  @override Widget build(BuildContext context)=>_HostName(
+    key:ValueKey((text,focused)),text:text,scroll:focused,style:style);
+}
+
 class _HostName extends StatefulWidget {
-  const _HostName({required this.text, required this.scroll,this.primary=false,this.numeric=false});
+  const _HostName({super.key,required this.text, required this.scroll,this.primary=false,this.numeric=false,this.style});
+  final TextStyle? style;
   final bool primary,numeric;
   final String text;
   final bool scroll;
@@ -159,7 +216,7 @@ class _HostNameState extends State<_HostName>
 
   @override
   Widget build(BuildContext context) {
-    final style = DefaultTextStyle.of(context).style.copyWith(
+    final style = widget.style?.copyWith(height:1.4)??DefaultTextStyle.of(context).style.copyWith(
       color: widget.primary?Theme.of(context).colorScheme.onSurface:Theme.of(context).colorScheme.onSurfaceVariant,
       fontSize: widget.primary?14:12,
       fontWeight:widget.primary?FontWeight.w600:FontWeight.normal,

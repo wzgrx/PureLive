@@ -63,11 +63,17 @@
 .narrow .following .followCard .feedtitle{font-size:13px}
 .narrow .following .followTabs .tab{padding-inline:2px}
 .splashNew{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;background:linear-gradient(155deg,var(--bg) 28%,color-mix(in srgb,var(--blue) 12%,var(--bg)));padding-bottom:min(8vh,48px)}
-.launchLogo{position:relative;margin-top:18px;width:clamp(76px,19vmin,103px);aspect-ratio:1.23;display:grid;place-items:center;color:var(--bg);background:linear-gradient(140deg,#41cafd,#2864d8);border-radius:24%;box-shadow:0 12px 29px #386de429}
-.launchLogo s,.launchLogo b{position:absolute;top:-19%;left:38%;width:8%;height:32%;transform:rotate(-44deg);border-radius:9px;background:#41c4f7}
-.launchLogo b{left:55%;transform:rotate(44deg);background:#369ff4}.launchLogo i{transform:translateX(2px)}
+
+
+
 .splashNew .strong{font-size:20px;font-weight:670;letter-spacing:.06em}
 .launchProgress{width:min(180px,45vw);height:4px;border-radius:3px;overflow:hidden;background:var(--line)}
 .launchProgress>span{display:block;margin-left:25%;width:50%;height:100%;background:var(--blue);border-radius:inherit}
 @media(prefers-reduced-motion:no-preference){.prototype .launchProgress>span{animation:bootLine 1300ms ease-in-out infinite alternate}}
 @keyframes bootLine{from{transform:translateX(-50%)}to{transform:translateX(50%)}}
+
+.astraLaunch{width:clamp(76px,19vmin,103px);aspect-ratio:1;object-fit:contain}
+.followPass63{display:flex;align-items:center;gap:12px;padding:4px var(--pad);font-size:13px;line-height:1.5;color:var(--sub);font-variant-numeric:tabular-nums;flex:none}
+.followPass63 progress{flex:1;height:5px;min-width:32px;accent-color:var(--brand);border:none;border-radius:4px;overflow:hidden}
+.followPass63 progress::-webkit-progress-bar{background:var(--line)}
+.followPass63 progress::-webkit-progress-value{background:var(--brand)}

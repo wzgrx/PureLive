@@ -1,6 +1,6 @@
 part of '../astra_presentation.dart';
 
-enum _SurfaceDrag { undecided,zoom,pan,seek,switchRoom,panel,light,sound,ignore }
+enum _SurfaceDrag { undecided,zoom,pan,seek,switchRoom,restoreChat,panel,light,sound,ignore }
 
 class _VideoInput {
   _VideoInput(this.owner);
@@ -13,7 +13,9 @@ class _VideoInput {
   double scale=1;
   Offset delta=Offset.zero,begin=Offset.zero;
   int gesture=0;
-  bool capturing=false,disposed=false;
+  final takingFrame=ValueNotifier<bool>(false);
+  bool get capturing=>takingFrame.value;
+  bool disposed=false;
   _SurfaceDrag drag=_SurfaceDrag.undecided;
   double? startLevel;
   double movement=0;
@@ -21,13 +23,41 @@ class _VideoInput {
   bool sending=false;
   int? _writeFrame;
   (int,Offset)? _down;
+  bool _seekOrigin=true;
+
+  // The route's system-gesture bands are in screen coordinates. Keep the
+  // checks local to seeking: vertical volume, zoom and room tools still work.
+  bool _insideSeekArea(PointerDownEvent event) {
+    if (event.kind!=ui.PointerDeviceKind.touch) return true;
+    final media=MediaQuery.of(owner.context);
+    final safe=media.padding,edge=media.systemGestureInsets;
+    final p=event.position;
+    return p.dx>=math.max(24.0,math.max(safe.left,edge.left)) &&
+        p.dx<=media.size.width-math.max(24.0,math.max(safe.right,edge.right)) &&
+        p.dy>=math.max(safe.top,edge.top) &&
+        p.dy<=media.size.height-math.max(safe.bottom,edge.bottom);
+  }
+
+  void _abortSeek() {
+    _seekOrigin=false;
+    if (drag!=_SurfaceDrag.seek) return;
+    drag=_SurfaceDrag.ignore;
+    owner.timeline.currentState?.cancelPicture();
+  }
+  VideoSystemEdge _edge=VideoSystemEdge.none;
+  bool _updated=false,_acknowledged=false;
+  bool _traceGesture=false;
+  void _trace(SystemEvent phase) {
+    if (!_traceGesture || disposed || !owner.mounted) return;
+    owner.widget.s.library.recordEvent(phase);
+  }
+
   void releasePointer(PointerEvent event) {
     if (_down?.$1==event.pointer) _down=null;
     if (event is PointerCancelEvent) {
-      gesture++;
-      latest=null;
-      if (drag==_SurfaceDrag.seek) owner.timeline.currentState?.cancel();
-      drag=_SurfaceDrag.ignore;
+      _abortSeek();
+      cancelDrag();
+      if (!disposed && owner.mounted && !owner.leaving) owner._armHide();
     }
   }
   Offset? _edgeOrigin;
@@ -38,7 +68,21 @@ class _VideoInput {
   }
   void edgeDown(PointerDownEvent event,int contacts) {
     cancelEdge();
+    // ScaleGestureRecognizer may end its one-finger gesture before the
+    // first two-finger update. Retire its preview at raw pointer-down.
+    if (contacts!=1) _abortSeek();
+    _seekOrigin=contacts==1 && !disposed && owner.mounted && _insideSeekArea(event);
     _down=contacts==1 ? (event.pointer,event.localPosition) : null;
+    _edge=VideoSystemEdge.none;
+    _traceGesture=false;
+    if (contacts==1 && !disposed && owner.mounted && !owner.floating && !owner.locked && !owner.leaving) {
+      _edge=VideoSystemEdge.at(owner.context,event.position.dy,event.kind);
+      final host=owner.widget.s;
+      _traceGesture=host.operatingSystem=='ios' &&
+          host.library.preference('enableLocalLog')==true &&
+          ReportLevel.read(host.library.preference('logLevel'))==ReportLevel.debug;
+      _trace(SystemEvent.gestureDown);
+    }
     if(contacts!=1 || disposed || size.isEmpty || lens.value.$1>1.01 || !owner._edgePick) return;
     final media=MediaQuery.of(owner.context);
     final right=size.width-math.max(media.systemGestureInsets.right,media.padding.right);
@@ -51,9 +95,16 @@ class _VideoInput {
     delta=Offset.zero;
     lens.value=(1,Offset.zero);
   }
-  void reset({bool brightness=false}) {
+  void cancelDrag() {
+    if (_updated && !_acknowledged) _trace(SystemEvent.gestureCancel);
+    _updated=false;
+    _acknowledged=false;
+    startLevel=null;
+    movement=0;
     cancelEdge();
     _down=null;
+    _edge=VideoSystemEdge.none;
+    _traceGesture=false;
     final write=_writeFrame;
     if (write!=null) WidgetsBinding.instance.cancelFrameCallbackWithId(write);
     _writeFrame=null;
@@ -61,16 +112,18 @@ class _VideoInput {
     latest=null;
     drag=_SurfaceDrag.ignore;
     clear?.cancel();
-    if (!disposed) {
-      resetLens();
-      feedback.value='';
-    }
+    if (!disposed) feedback.value='';
+  }
+  void reset({bool brightness=false}) {
+    cancelDrag();
+    if (!disposed) resetLens();
     if (brightness) unawaited(screen?.reset());
   }
   void dispose(){
     reset(brightness:true);
     disposed=true;
     lens.dispose();
+    takingFrame.dispose();
     feedback.dispose();
   }
   void _tell(String value){
@@ -84,6 +137,9 @@ class _VideoInput {
   void start(ScaleStartDetails info) {
     if (disposed || owner.locked || owner.floating) return;
     gesture++;
+    _updated=false;
+    _acknowledged=false;
+    _trace(SystemEvent.gestureStart);
     startLevel=null;
     latest=null;
     movement=0;
@@ -100,7 +156,7 @@ class _VideoInput {
     final position=info.localFocalPoint;
     final shift=position-begin;
     if (info.pointerCount>1 && drag!=_SurfaceDrag.zoom) {
-      if (drag==_SurfaceDrag.seek) owner.timeline.currentState?.cancel();
+      _abortSeek();
       gesture++;
       latest=null;
       cancelEdge();
@@ -114,26 +170,40 @@ class _VideoInput {
       }));
     }
     if (drag==_SurfaceDrag.undecided) {
-      if (shift.distance<6) return;
-      final dx=shift.dx.abs(),dy=shift.dy.abs();
+      final axis=VideoSwipeAxis.decide(shift);
+      if (axis==VideoSwipeAxis.pending && (scale<=1.01 || shift.distanceSquared<36)) return;
+      final center=begin.dx>size.width/3 && begin.dx<size.width*2/3;
       if (scale>1.01) {
         drag=_SurfaceDrag.pan;
-      } else if (dx>dy*1.35) {
+      } else if (axis==VideoSwipeAxis.horizontal) {
+        _trace(SystemEvent.gestureHorizontal);
         if(_edgeOrigin!=null && shift.dx<0) {
           drag=_SurfaceDrag.panel;
         } else {
-          if (!owner.seekable) {drag=_SurfaceDrag.ignore;return;}
+          if (!owner.seekable || !_seekOrigin ||
+              owner.timeline.currentState?.start(ReplayInput.picture)!=true) {
+            drag=_SurfaceDrag.ignore;
+            return;
+          }
           drag=_SurfaceDrag.seek;
           owner._reveal();
-          owner.timeline.currentState?.start();
         }
-      } else if (dy>dx*1.35 && owner._swipeRooms &&
-          begin.dx>size.width/3 && begin.dx<size.width*2/3) {
+      } else if (axis!=VideoSwipeAxis.vertical) {
+        drag=_SurfaceDrag.ignore;
+      } else if (center && shift.dy<0 && owner._mayRestoreChat &&
+          !owner._swipeRooms && _edge!=VideoSystemEdge.top) {
+        _trace(SystemEvent.gesturePanel);
+        drag=_SurfaceDrag.restoreChat;
+      } else if (_edge!=VideoSystemEdge.none) {
+        _trace(SystemEvent.gestureEdge);
+        drag=_SurfaceDrag.ignore;
+      } else if (center && owner._swipeRooms) {
         drag=_SurfaceDrag.switchRoom;
-      } else if (dy>dx*1.35 && screen!=null) {
+      } else if (screen!=null) {
         drag=begin.dx<size.width/2?_SurfaceDrag.light:_SurfaceDrag.sound;
+        _trace(drag==_SurfaceDrag.light?SystemEvent.gestureBrightness:SystemEvent.gestureVolume);
         unawaited(_initial(gesture,drag));
-      } else if (shift.distance>=30) {
+      } else {
         drag=_SurfaceDrag.ignore;
       }
     }
@@ -151,13 +221,28 @@ class _VideoInput {
         if(origin==null) return;
         final offset=position-origin;
         _edgeReady=offset.dx<=-56 && offset.dy.abs()<=-offset.dx*.65;
+      case _SurfaceDrag.restoreChat:
+        movement=-shift.dy;
+        if (movement>64) _tell('松开恢复弹幕栏');
       case _SurfaceDrag.switchRoom:
         movement=-shift.dy/size.height;
         if (movement.abs()>.15) _tell(movement>0?'松开切换下一间':'松开切换上一间');
       case _SurfaceDrag.seek:
-        owner.timeline.currentState?.slide(info.focalPointDelta.dx);
+        final timeline=owner.timeline.currentState;
+        if (timeline==null || !timeline.pictureActive) {
+          drag=_SurfaceDrag.ignore;
+        } else if (shift.dy <= -(size.height*.16).clamp(36.0,76.0)) {
+          _abortSeek();
+          _tell(ClientWords.of(owner.context,'已取消定位'));
+        } else {
+          timeline.slide(shift.dx,size.width);
+        }
       case _SurfaceDrag.light:
       case _SurfaceDrag.sound:
+        if (!_updated) {
+          _updated=true;
+          _trace(SystemEvent.gestureUpdate);
+        }
         movement=-shift.dy/math.max(100.0,size.height*.83);
         _submit();
       case _SurfaceDrag.undecided:
@@ -168,16 +253,33 @@ class _VideoInput {
   void finish(ScaleEndDetails info) {
     final open=drag==_SurfaceDrag.panel && _edgeReady && !disposed && owner._edgePick;
     cancelEdge();
-    if (drag==_SurfaceDrag.seek) owner.timeline.currentState?.finish();
+    if (drag==_SurfaceDrag.seek) {
+      if (disposed || !owner.mounted || info.pointerCount>0 ||
+          !_seekOrigin || !owner._front || owner.locked ||
+          owner.floating || owner.leaving || ModalRoute.isCurrentOf(owner.context)!=true) {
+        _abortSeek();
+      } else {
+        owner.timeline.currentState?.finish(ReplayInput.picture);
+      }
+      drag=_SurfaceDrag.ignore;
+    }
     if(open) unawaited(owner._switchPanel());
+    if (drag==_SurfaceDrag.restoreChat && movement>64 && !disposed) owner._restoreChat();
     if (drag==_SurfaceDrag.switchRoom && movement.abs()>.15) owner._moveRoom(movement>0);
     if (lens.value.$1<1.02) resetLens();
     owner._armHide();
   }
   Future<void> _initial(int id,_SurfaceDrag type) async {
     final v=type==_SurfaceDrag.light?await screen?.brightness():await screen?.volume();
-    if (id!=gesture || disposed || !owner._front || owner.floating) return;
-    if (v==null) {drag=_SurfaceDrag.ignore;_tell('当前系统不支持调整');return;}
+    if (id!=gesture || disposed || !owner._front || owner.floating ||
+        owner.locked || owner.leaving || type!=drag) return;
+    if (v==null || !v.isFinite) {
+      _trace(SystemEvent.gestureReadFailed);
+      drag=_SurfaceDrag.ignore;
+      _tell('当前系统不支持调整');
+      return;
+    }
+    _trace(SystemEvent.gestureBaseline);
     startLevel=v;
     _submit();
   }
@@ -191,7 +293,7 @@ class _VideoInput {
     if (sending || _writeFrame!=null || disposed || latest==null || !owner._front) return;
     _writeFrame=WidgetsBinding.instance.scheduleFrameCallback((_) {
       _writeFrame=null;
-      if (!disposed && owner._front && !owner.floating && !owner.locked && latest!=null) {
+      if (!disposed && owner._front && !owner.floating && !owner.locked && !owner.leaving && latest!=null) {
         unawaited(_send());
       }
     });
@@ -205,8 +307,19 @@ class _VideoInput {
       latest=null;
       final light=drag==_SurfaceDrag.light;
       final actual=light?await screen?.brightness(v):await screen?.volume(v);
-      if (id!=gesture || disposed || !owner._front || owner.floating) return;
-      if (actual==null) { _tell('当前系统不支持调整');latest=null;return;}
+      if (id!=gesture || disposed || !owner._front || owner.floating ||
+          owner.locked || owner.leaving) return;
+      if (actual==null || !actual.isFinite) {
+        _trace(SystemEvent.gestureWriteFailed);
+        drag=_SurfaceDrag.ignore;
+        _tell('当前系统不支持调整');
+        latest=null;
+        return;
+      }
+      if (!_acknowledged) {
+        _acknowledged=true;
+        _trace(SystemEvent.gestureApplied);
+      }
       _tell((light?'亮度  ':'音量  ')+(actual*100).round().toString()+'%');
     } finally {
       sending=false;
@@ -242,7 +355,7 @@ class _VideoInput {
     final decoder=owner.session.active;
     if (decoder is! VideoFrameReader) { _tell('当前播放器暂无可截图画面');return; }
     final source=owner.room.id;
-    capturing=true;
+    takingFrame.value=true;
     try {
       final data=await decoder.frame().timeout(const Duration(seconds:8));
       if (disposed || !owner.mounted || owner.room.id!=source || owner.session.active!=decoder ||
@@ -251,11 +364,30 @@ class _VideoInput {
         _tell('当前帧未就绪，请稍后再试');
         return;
       }
-      if (await owner.widget.s.saveFrame(data) && !disposed) _tell('视频帧已保存');
+      if (authorized==null) {
+        final dimensions=ByteData.sublistView(data);
+        final w=dimensions.getUint32(16),h=dimensions.getUint32(20);
+        if(w==0 || h==0 || w*h>33554432 || w>16384 || h>16384) {
+          _tell('当前帧尺寸异常，请切换画质后重试');return;
+        }
+        bool current()=>!disposed && owner.mounted && owner.room.id==source &&
+            owner.session.active==decoder && !owner.floating && !owner.leaving;
+        final overlay=await _pictureOverlay(owner._pictureComments,w,h);
+        if (!current()) {overlay?.dispose();return;}
+        try {
+          await showDialog<void>(context:owner.context,builder:(_)=>_FramePreview(
+            data,w,h,overlay,owner.widget.s,current));
+        } finally {overlay?.dispose();}
+        return;
+      }
+      final saved=await owner.widget.s.saveFrame(data);
+      if (!disposed && owner.mounted && owner.room.id==source && owner.session.active==decoder) {
+        _tell(saved?'视频帧已保存':'已取消保存视频帧');
+      }
     } catch (_) {
       if (!disposed && owner.session.active==decoder) _tell('截图未保存，请检查输出和存储空间');
     } finally {
-      capturing=false;
+      if (!disposed) takingFrame.value=false;
     }
   }
 }
@@ -272,4 +404,128 @@ extension _RoomHardware on _Playing {
         locked || floating || ModalRoute.of(context)?.isCurrent!=true) return;
     _changeGain((muted?0.0:volume)+(event.scrollDelta.dy<0?5:-5));
   }
+}
+
+/// Only the comment layer is rasterized. The media itself can use a native
+/// surface and is always read from the player's frame-export API.
+Future<ui.Image?> _pictureOverlay(GlobalKey key,int width,int height) async {
+  if (key.currentContext==null) return null;
+  try {
+    await WidgetsBinding.instance.endOfFrame;
+    final boundary=key.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary || !boundary.attached || !boundary.hasSize ||
+        boundary.size.isEmpty) return null;
+    final scale=math.min(width/boundary.size.width,height/boundary.size.height).clamp(.1,3.0).toDouble();
+    return await boundary.toImage(pixelRatio:scale);
+  } catch (_) {return null;}
+}
+
+Future<Uint8List> _withComments(Uint8List bytes,ui.Image overlay,int width,int height) async {
+  final codec=await ui.instantiateImageCodec(bytes);
+  try {
+    final image=(await codec.getNextFrame()).image;
+    try {
+      final recorder=ui.PictureRecorder();
+      final canvas=ui.Canvas(recorder);
+      canvas.drawImage(image,Offset.zero,ui.Paint());
+      final source=Size(overlay.width.toDouble(),overlay.height.toDouble());
+      final target=Size(width.toDouble(),height.toDouble());
+      final fitted=applyBoxFit(BoxFit.contain,source,target);
+      canvas.drawImageRect(overlay,Offset.zero&source,
+        Alignment.center.inscribe(fitted.destination,Offset.zero&target),ui.Paint()..filterQuality=FilterQuality.medium);
+      final picture=recorder.endRecording();
+      try {
+        final composite=await picture.toImage(width,height);
+        try {
+          final output=await composite.toByteData(format:ui.ImageByteFormat.png);
+          if (output==null) throw const FormatException();
+          return output.buffer.asUint8List(output.offsetInBytes,output.lengthInBytes);
+        } finally {composite.dispose();}
+      } finally {picture.dispose();}
+    } finally {image.dispose();}
+  } finally {codec.dispose();}
+}
+
+class _FramePreview extends StatefulWidget {
+  const _FramePreview(this.original,this.width,this.height,this.comments,this.s,this.current);
+  final Uint8List original;
+  final int width,height;
+  final ui.Image? comments;
+  final Services s;
+  final bool Function() current;
+  @override State<_FramePreview> createState()=>_FramePreviewState();
+}
+
+class _FramePreviewState extends State<_FramePreview> {
+  Uint8List? combined;
+  bool include=false,busy=false;
+  String? message;
+  bool get share=>!widget.s.televisionLayout && const {'android','ios'}.contains(widget.s.operatingSystem);
+  Uint8List get image=>include?combined!:widget.original;
+
+  Future<void> _switch(bool next) async {
+    if (busy || next==include) return;
+    if (!next || combined!=null) {setState((){include=next;message=null;});return;}
+    final overlay=widget.comments;
+    if (overlay==null) return;
+    final handle=overlay.clone();
+    setState(()=>busy=true);
+    try {
+      final result=await _withComments(widget.original,handle,widget.width,widget.height);
+      if (!mounted) return;
+      setState((){combined=result;include=true;message=null;});
+    } catch (_) {
+      if (mounted) setState(()=>message='弹幕合成失败，已保留原始画面');
+    } finally {
+      handle.dispose();
+      if(mounted) setState(()=>busy=false);
+    }
+  }
+
+  Future<void> _export(bool sharing) async {
+    if (busy || !widget.current()) {
+      if (!busy) setState(()=>message='房间或线路已变化，请关闭后重新截取');
+      return;
+    }
+    setState((){busy=true;message=null;});
+    try {
+      final data=image;
+      final ok=sharing?await const MethodChannel('astra/host').invokeMethod<bool>('shareFrame',data)==true:
+          await widget.s.saveFrame(data);
+      if (!mounted) return;
+      setState(()=>message=sharing?(ok?'已打开系统分享':'当前设备未打开系统分享'):
+        ok?'已保存 PNG 截图':'已取消保存');
+    } catch (_) {if(mounted) setState(()=>message=sharing?'系统分享未启动，请先保存图片':'未保存，请检查存储位置');}
+    finally {if(mounted) setState(()=>busy=false);}
+  }
+
+  @override Widget build(BuildContext context)=>Dialog(child:ConstrainedBox(
+    constraints:const BoxConstraints(maxWidth:740),child:SingleChildScrollView(
+      padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Row(children:[
+            Expanded(child:Text('截图预览',style:Theme.of(context).textTheme.titleLarge)),
+            IconButton(tooltip:'关闭',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
+          ]),
+          Wrap(spacing:8,children:[
+            ChoiceChip(label:const Text('原始画面'),selected:!include,onSelected:busy?null:(_)=>_switch(false)),
+            ChoiceChip(label:const Text('包含弹幕'),selected:include,
+              onSelected:busy || widget.comments==null?null:(_)=>_switch(true)),
+          ]),
+          const SizedBox(height:8),
+          ConstrainedBox(constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(context).height*.48),
+            child:ColoredBox(color:Colors.black,child:Image.memory(image,cacheWidth:1280,
+              fit:BoxFit.contain,gaplessPlayback:true,errorBuilder:(_,_,_)=>const Text('图片预览失败')))),
+          const SizedBox(height:8),
+          Text(widget.width.toString()+' × '+widget.height.toString()+' · PNG'+
+              (include?' · 含当前画面弹幕':widget.comments==null?' · 当前无弹幕层':' · 仅视频原帧')),
+          if(busy) const LinearProgressIndicator(),
+          if(message!=null) Semantics(liveRegion:true,child:Text(message!)),
+          OverflowBar(spacing:10,children:[
+            if(share) OutlinedButton.icon(onPressed:busy?null:()=>_export(true),
+              icon:const Icon(Icons.share_outlined),label:const AstraText('分享')),
+            FilledButton.icon(autofocus:widget.s.televisionLayout,onPressed:busy?null:()=>_export(false),
+              icon:const Icon(Icons.save_alt),label:const Text('保存图片')),
+          ]),
+        ]))));
 }

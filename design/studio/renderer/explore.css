@@ -1,6 +1,9 @@
 /* Keep the platform, current view and content aligned. The wide navigation remains scrollable. */
 .browsePage .browseHead,.browsePage .browseSort{min-height:52px;flex:none;padding:2px var(--pad);gap:4px}
 .browsePage .browseHead{border-bottom:1px solid var(--line)}
+.directoryNote63{min-width:0;max-width:100%;box-sizing:border-box;color:var(--sub);line-height:1.45;font-size:.9em;padding-bottom:7px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none}
+.directoryNote63.directoryEmpty63{white-space:pre-line;overflow-wrap:anywhere}
+@media(max-height:419px),(max-width:329px){.browsePage .directoryNote63:not(.directoryEmpty63){display:none}}
 .browsePage .browseHead .btn,.browsePage .browseSort .btn{padding:0 11px;min-height:44px;min-width:44px;flex:none}
 .browsePage .browseSites{padding:0 4px;gap:17px;flex:1;font-size:14px}
 .browsePage .browseSites .platform{min-height:44px}
@@ -18,6 +21,14 @@
 .browsePage .browseFeed.waiting{display:flex;flex-direction:column}
 .browsePage .waiting .empty{align-self:center;min-height:0;max-width:470px;padding:15px 18px}
 .browsePage .waiting .cards{flex:none}
+.browsePage .waiting .guestDirectory63{flex:none;margin:auto;max-width:min(100%,500px)}
+.browsePage .guestProgress63{display:block;width:24px;height:24px;border:2.5px solid currentColor;opacity:.85;border-inline-end-color:transparent;border-radius:50%;animation:guestTurn63 .95s linear infinite}
+@keyframes guestTurn63{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.browsePage .guestProgress63{animation:none}}
+.browsePage .guestActions63{flex-wrap:wrap;justify-content:center;gap:6px;max-width:100%}
+.browsePage .guestActions63 .btn{min-height:44px;height:auto;white-space:normal;text-align:center}
+.land .browsePage .waiting .guestDirectory63{display:flex;flex-direction:column;gap:9px;max-width:min(100%,620px)}
+.land .browsePage .guestDirectory63 .halo{height:36px;width:36px}
 .browsePage .waiting .followBone .identity{gap:8px;min-height:56px}
 .browsePage .avatarBone,.browsePage .textBone s,.browsePage .zoneBone .zoneName{background:var(--bar);display:block}
 .browsePage .avatarBone{width:29px;height:29px;border-radius:50%}
@@ -26,8 +37,8 @@
 .browsePage .zoneGrid{display:grid;grid-template-columns:repeat(var(--zone-cols),minmax(0,1fr));gap:var(--gap);flex:none}
 .browsePage .zoneTile{display:flex;flex-direction:column;padding:0;gap:0;border-radius:12px;overflow:hidden;background:var(--canvas)}
 .browsePage .zoneArt{position:relative;isolation:isolate;display:grid;place-items:center;width:100%;aspect-ratio:1.63;background:var(--bar);container-type:inline-size}
-.browsePage .zoneArt:has(span){background:linear-gradient(125deg,var(--a),var(--b))}
-.browsePage .zoneArt:has(span):before{content:"";position:absolute;inset:-45% 8% -32% auto;width:27%;background:#ffffff12;transform:skewX(-24deg);box-shadow:-6cqw 0 #ffffff0b;z-index:-1}
+.browsePage .zoneArt:not(.zonePicture63):has(span){background:linear-gradient(125deg,var(--a),var(--b))}
+.browsePage .zoneArt:not(.zonePicture63):has(span):before{content:"";position:absolute;inset:-45% 8% -32% auto;width:27%;background:#ffffff12;transform:skewX(-24deg);box-shadow:-6cqw 0 #ffffff0b;z-index:-1}
 .browsePage .zoneArt{overflow:hidden}.browsePage .monoMark{font:italic 800 clamp(20px,20cqw,36px)/1.2 Arial,sans-serif;letter-spacing:-.045em;color:white;text-shadow:0 2px 3px #10192f4d}
 .browsePage .monoMark.longer{font-size:clamp(16px,16cqw,29px)}
 .browsePage .zoneName{display:block;margin:8px 9px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;line-height:18px;font-weight:570}
@@ -56,4 +67,11 @@
 .land .browsePage .empty .halo{height:52px;width:52px;margin:0;grid-row:1/3}
 .land .browsePage .empty .btn{grid-column:3;grid-row:1/3}
 .land .browsePage .empty .muted{grid-column:2}
-
+.browsePage .zoneCompact63 .zoneArt{height:min(72px,26vw);aspect-ratio:auto}
+.browsePage .zonePhoto63{position:absolute;inset:0;margin:auto;height:100%;max-width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}
+.browsePage .zoneOfficial63{position:absolute;top:5px;right:6px;background:#0009;color:white;width:24px;height:24px;display:grid;place-items:center;border-radius:6px}
+.browsePage .networkCard63{min-width:0;background:var(--canvas);border-radius:12px;overflow:hidden;color:inherit;text-align:left;border:0;padding:0;cursor:pointer}
+.browsePage .networkCard63 img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.browsePage .zoneGrid .zoneMore63,.browsePage .zoneEmpty63{grid-column:1/-1;justify-self:center;min-height:44px}
+.browsePage .browseSort .zoneClear63{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browsePage .zoneClear63 .ic{flex:none}

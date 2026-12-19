@@ -1,0 +1,1424 @@
+{
+  "repository": "liuchuancong/fonts",
+  "revision": "e1d021e47b4fc2f98dee5b2f4020d92b88d20c81",
+  "families": [
+    {
+      "key": "pingfang",
+      "label": "苹方",
+      "rights": "Apple字体许可协议",
+      "official": "https://developer.apple.com/fonts/",
+      "license": "https://www.apple.com/legal/sla/",
+      "files": [
+        {
+          "path": "ping-fang/PingFangSC.ttf",
+          "size": 13609012,
+          "blob": "c06388bb20794e486fb415834f2bfa05f061b048"
+        }
+      ]
+    },
+    {
+      "key": "judousansui",
+      "label": "句读黑体 UI Hans",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/JudouEco/JudouSans",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "judousansui/JudouSansUiHans-ExtraLight.ttf",
+          "size": 24498160,
+          "blob": "818ecf8999a786354d36b14efe71feb2f536bdb1"
+        },
+        {
+          "path": "judousansui/JudouSansUiHans-Light.ttf",
+          "size": 24632992,
+          "blob": "0026ef998ea36efe77af88f2a702ffd619f9855a"
+        },
+        {
+          "path": "judousansui/JudouSansUiHans-Regular.ttf",
+          "size": 24519264,
+          "blob": "df5aad8fbc578d265d89283e4e9319fe008a44dc"
+        },
+        {
+          "path": "judousansui/JudouSansUiHans-Medium.ttf",
+          "size": 24463820,
+          "blob": "ce2413e1d9441463376eb1a222ae57727c4d6b61"
+        },
+        {
+          "path": "judousansui/JudouSansUiHans-Bold.ttf",
+          "size": 24377068,
+          "blob": "c1fd3633687f082292c14bc19d3e48bfa0d7edf9"
+        },
+        {
+          "path": "judousansui/JudouSansUiHans-Heavy.ttf",
+          "size": 24111680,
+          "blob": "271b80efcec81ca9b2b4e244d4bb3c1c3d705613"
+        }
+      ]
+    },
+    {
+      "key": "judousansuihant",
+      "label": "句读黑体 UI Hant",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/JudouEco/JudouSans",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "judousansuihant/JudouSansUiHant-ExtraLight.ttf",
+          "size": 24384492,
+          "blob": "c664d4e0cb6103a46fd25586d7f73f954677c3cb"
+        },
+        {
+          "path": "judousansuihant/JudouSansUiHant-Light.ttf",
+          "size": 24564352,
+          "blob": "2fa0e1782decd4b4e5eb162377bc5cceeb0b5428"
+        },
+        {
+          "path": "judousansuihant/JudouSansUiHant-Regular.ttf",
+          "size": 24462564,
+          "blob": "8df059fa4fcacf42c1800442aa38b9ca02f2371b"
+        },
+        {
+          "path": "judousansuihant/JudouSansUiHant-Medium.ttf",
+          "size": 24425364,
+          "blob": "249742d70806284db4c3326ea1a818bd1528f6dc"
+        },
+        {
+          "path": "judousansuihant/JudouSansUiHant-Bold.ttf",
+          "size": 24332608,
+          "blob": "22e37f4e6e7e89996e377c4837a2f61a78def86b"
+        },
+        {
+          "path": "judousansuihant/JudouSansUiHant-Heavy.ttf",
+          "size": 24089076,
+          "blob": "2fb9d42e21c4cd0119cf469a2d327886fc776507"
+        }
+      ]
+    },
+    {
+      "key": "frex-sans",
+      "label": "械黑",
+      "rights": "SIL OFL 1.1",
+      "official": "https://www.maoken.com/freefonts/26125.html",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "frex-sans/FrexSansGB-Thin.ttf",
+          "size": 3672760,
+          "blob": "1adec1a51135748b57c07d97fed9eb93b3c64c97"
+        },
+        {
+          "path": "frex-sans/FrexSansGB-ExtraLight.ttf",
+          "size": 3657516,
+          "blob": "173b9ced655d5f90fbdabe3befd841ad83142a56"
+        },
+        {
+          "path": "frex-sans/FrexSansGB-Light.ttf",
+          "size": 3638276,
+          "blob": "185e13668fa946286b95515c830ffa767cc16233"
+        },
+        {
+          "path": "frex-sans/FrexSansGB-Text.ttf",
+          "size": 3624852,
+          "blob": "599e137a84de5c48e40eb14979580e4c6d47668b"
+        },
+        {
+          "path": "frex-sans/FrexSansGB-Medium.ttf",
+          "size": 3617116,
+          "blob": "830111cad5a815f728ba7a42007859dcdef71e57"
+        },
+        {
+          "path": "frex-sans/FrexSansGB-SemiBold.ttf",
+          "size": 3611960,
+          "blob": "150c81a5c07a1fe35ba0561a86014ded79a134f7"
+        },
+        {
+          "path": "frex-sans/FrexSansGB-Bold.ttf",
+          "size": 3615812,
+          "blob": "521471616344bcdb3e23f839d3da1e544c87fde3"
+        }
+      ]
+    },
+    {
+      "key": "chilldin",
+      "label": "寒蝉德黑体",
+      "rights": "SIL OFL 1.1",
+      "official": "github.com/Warren2060/ChillDIN-ChillDINGothic",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "chilldin/ChillDINGothic_Regular.otf",
+          "size": 7345008,
+          "blob": "373a9c07e9cc75b2a2b7dfbcba5572c3e8dcd091"
+        },
+        {
+          "path": "chilldin/ChillDINGothic_Medium.otf",
+          "size": 7394468,
+          "blob": "2ca43b3b8576bee0f15e12600a56a5cb57fbf463"
+        },
+        {
+          "path": "chilldin/ChillDINGothic_Bold.otf",
+          "size": 7255372,
+          "blob": "64bc951f4bbde902c8ce2c053b4da12601cc7b40"
+        }
+      ]
+    },
+    {
+      "key": "zhiyimaru",
+      "label": "致一圆体",
+      "rights": "IPA Font License 1.0",
+      "official": "https://github.com/RiyipuSipino/ZhiyiSans",
+      "license": "https://moji.or.jp/ipafont/license/",
+      "files": [
+        {
+          "path": "zhiyimaru/ZhiyiMaru-Regular.ttf",
+          "size": 26823560,
+          "blob": "7380e1e5d0b1b7ac47c083876631eb5f556a0288"
+        },
+        {
+          "path": "zhiyimaru/ZhiyiMaru-Bold.ttf",
+          "size": 27157500,
+          "blob": "71c2a3c5c25a69301441e585f7c0897fcf67fe94"
+        }
+      ]
+    },
+    {
+      "key": "chiron-go-round",
+      "label": "昭源环方",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/chiron-fonts/chiron-go-round-tc",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "chiron-go-round/ChironGoRoundTC-300L.ttf",
+          "size": 22909740,
+          "blob": "cac220fcd5c19a2e6e237031b04e088d5472b027"
+        },
+        {
+          "path": "chiron-go-round/ChironGoRoundTC-400R.ttf",
+          "size": 24242652,
+          "blob": "ad256d4800a7ab318eeb867c02ac20bb4b0ee6ca"
+        },
+        {
+          "path": "chiron-go-round/ChironGoRoundTC-500M.ttf",
+          "size": 24470404,
+          "blob": "7ca84a96bae9da2e5277edb291b41296e7c94194"
+        },
+        {
+          "path": "chiron-go-round/ChironGoRoundTC-700B.ttf",
+          "size": 24303544,
+          "blob": "315285fcd1b171a22ad8242027c04757d0a659d8"
+        }
+      ]
+    },
+    {
+      "key": "copperzhengkai",
+      "label": "汇迹正楷",
+      "rights": "SIL OFL 1.1",
+      "official": "https://www.maoken.com/freefonts/24749.html",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "copperzhengkai/CooperZhengKai.ttf",
+          "size": 13992420,
+          "blob": "738ce6cf608c9ca91a7eb33539f8a9c08172a1db"
+        }
+      ]
+    },
+    {
+      "key": "fusion-pixel",
+      "label": "缝合像素字体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/TakWolf/fusion-pixel-font",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "fusion-pixel/fusion-pixel-12px-proportional-zh_hans.ttf",
+          "size": 6535452,
+          "blob": "85515cb25d1172f679de2413c89f0d613bbea625"
+        }
+      ]
+    },
+    {
+      "key": "chillroundm",
+      "label": "寒蝉半圆体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/Warren2060/ChillRound",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "chillroundm/ChillRoundM.otf",
+          "size": 4799012,
+          "blob": "9c40f7db000b2319b198d5da31212a4759091555"
+        }
+      ]
+    },
+    {
+      "key": "huiwen-hkhei",
+      "label": "汇文港黑",
+      "rights": "其他协议",
+      "official": "https://zhuanlan.zhihu.com/p/12669052378",
+      "license": "https://zhuanlan.zhihu.com/p/12669052378",
+      "files": [
+        {
+          "path": "huiwen-hkhei/HuiwenHKHei-Regular.ttf",
+          "size": 13353424,
+          "blob": "edc72850d3ec7236089d3ce93ec34f8c2bbe46bd"
+        }
+      ]
+    },
+    {
+      "key": "huiwen-mincho",
+      "label": "汇文明朝体 GBK",
+      "rights": "其他协议",
+      "official": "https://zhuanlan.zhihu.com/p/12669052378",
+      "license": "https://zhuanlan.zhihu.com/p/12669052378",
+      "files": [
+        {
+          "path": "huiwen-mincho/HuiwenMinchoGBK-Regular.ttf",
+          "size": 44391336,
+          "blob": "43b3568897ac02b2d95ed7d33c549ff747212dba"
+        }
+      ]
+    },
+    {
+      "key": "huiwen-zhengkai",
+      "label": "汇文正楷",
+      "rights": "其他协议",
+      "official": "https://zhuanlan.zhihu.com/p/12669052378",
+      "license": "https://zhuanlan.zhihu.com/p/12669052378",
+      "files": [
+        {
+          "path": "huiwen-zhengkai/HuiwenZhengKai-Regular.ttf",
+          "size": 14388016,
+          "blob": "f72276eec7ef151d1f9f2c84f3dc27396f7024c2"
+        }
+      ]
+    },
+    {
+      "key": "huiwen-fangsong",
+      "label": "汇文仿宋",
+      "rights": "其他协议",
+      "official": "https://zhuanlan.zhihu.com/p/12669052378",
+      "license": "https://zhuanlan.zhihu.com/p/12669052378",
+      "files": [
+        {
+          "path": "huiwen-fangsong/HuiwenFangSong-Regular.ttf",
+          "size": 15875428,
+          "blob": "af8eb36952c7b621d91a0be834d08c1dee262e49"
+        }
+      ]
+    },
+    {
+      "key": "blix",
+      "label": "卜力士",
+      "rights": "SIL OFL 1.1",
+      "official": "https://drive.google.com/drive/folders/14naJSasVxrPstbWkHtK696LLGAb5H-vm?usp=sharing",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "blix/Blix-Thin.otf",
+          "size": 7776128,
+          "blob": "83968c899ec768339d9fac89113d90abc61dd195"
+        },
+        {
+          "path": "blix/Blix-ExtraLight.otf",
+          "size": 7738164,
+          "blob": "406e6633bedf6cc4c8b2243c829429a492f49201"
+        },
+        {
+          "path": "blix/Blix-Light.otf",
+          "size": 7675240,
+          "blob": "f08bc85603db80eb9a84443cfb4f6818daee3554"
+        },
+        {
+          "path": "blix/Blix-Text.otf",
+          "size": 7628304,
+          "blob": "4c83d0c6471786cb4bfeda5eab38cf511eb008d3"
+        },
+        {
+          "path": "blix/Blix-Medium.otf",
+          "size": 7576648,
+          "blob": "134a3ea41358c9884798507f0110f38942c7a9cc"
+        },
+        {
+          "path": "blix/Blix-SemiBold.otf",
+          "size": 7568276,
+          "blob": "b97b2f0fc44cdcd92cfe55e9bb2cabb87d814a8a"
+        },
+        {
+          "path": "blix/Blix-Bold.otf",
+          "size": 7632980,
+          "blob": "1fd8f660c49b15ff36df8f4ebe04df030001dbf0"
+        }
+      ]
+    },
+    {
+      "key": "plix",
+      "label": "普力士",
+      "rights": "SIL OFL 1.1",
+      "official": "https://drive.google.com/drive/folders/14naJSasVxrPstbWkHtK696LLGAb5H-vm?usp=sharing",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "plix/Plix-Thin.otf",
+          "size": 8023228,
+          "blob": "0018e90e17359b92b437bf9b2310546bb030f5c5"
+        },
+        {
+          "path": "plix/Plix-ExtraLight.otf",
+          "size": 7985680,
+          "blob": "37f5a34b73c59f04948ee7c3f8dfe62082482f2c"
+        },
+        {
+          "path": "plix/Plix-Light.otf",
+          "size": 7919480,
+          "blob": "f19fc74b324d89e674e8fa650eafb6e487a6c274"
+        },
+        {
+          "path": "plix/Plix-Text.otf",
+          "size": 7839636,
+          "blob": "1cfaea1cdb934b7a73bed4a0719b540c627344a3"
+        },
+        {
+          "path": "plix/Plix-Medium.otf",
+          "size": 7818200,
+          "blob": "58e0aa16a8f8729d4df0d48b1fd7b90ed83f978d"
+        },
+        {
+          "path": "plix/Plix-SemiBold.otf",
+          "size": 7810632,
+          "blob": "65e50ea79a661022de3d90e39686568ee43c5281"
+        },
+        {
+          "path": "plix/Plix-Bold.otf",
+          "size": 7866692,
+          "blob": "c6081824b83f62840a5f784219464f0e2a1a4b01"
+        }
+      ]
+    },
+    {
+      "key": "ibm-plex-sans-sc",
+      "label": "IBM Plex Sans SC",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/IBM/plex/tree/feat-plex-sans-sc/packages/plex-sans-sc",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "ibm-plex-sans-sc/IBMPlexSansSC-Thin.otf",
+          "size": 6593188,
+          "blob": "743ba185a8c01712e84225e4856e67cb25f131c9"
+        },
+        {
+          "path": "ibm-plex-sans-sc/IBMPlexSansSC-ExtraLight.otf",
+          "size": 7028524,
+          "blob": "2a283b966a52f50cfd224f4ce78680779a9ca2c1"
+        },
+        {
+          "path": "ibm-plex-sans-sc/IBMPlexSansSC-Light.otf",
+          "size": 7084864,
+          "blob": "7d01a5fd26631639c55c1e531991b8f8d388d625"
+        },
+        {
+          "path": "ibm-plex-sans-sc/IBMPlexSansSC-Text.otf",
+          "size": 7129384,
+          "blob": "2203328f012bb6159a7b854eb9cf1d94d7c64a9b"
+        },
+        {
+          "path": "ibm-plex-sans-sc/IBMPlexSansSC-Medium.otf",
+          "size": 7098744,
+          "blob": "37d91cd9bc916d554b793f6461ad9a5e80e118b2"
+        },
+        {
+          "path": "ibm-plex-sans-sc/IBMPlexSansSC-SemiBold.otf",
+          "size": 7077708,
+          "blob": "7a808849a3291075f096b66a8d2bc706c13cc98b"
+        },
+        {
+          "path": "ibm-plex-sans-sc/IBMPlexSansSC-Bold.otf",
+          "size": 6812584,
+          "blob": "24bc263b8b19b4113b031c8cb121f7a2029c860d"
+        }
+      ]
+    },
+    {
+      "key": "yozai",
+      "label": "悠哉字体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/lxgw/yozai-font",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "yozai/Yozai-Light.ttf",
+          "size": 15190950,
+          "blob": "b05ac41c3d9b7a9617734df98b0b38c1eca8f1f9"
+        },
+        {
+          "path": "yozai/Yozai-Regular.ttf",
+          "size": 15566746,
+          "blob": "229c83d2363b2666f5ad580e3acbe18111fb25f6"
+        },
+        {
+          "path": "yozai/Yozai-Medium.ttf",
+          "size": 15200318,
+          "blob": "3e5fda4f9a8715d4d030a4cb95807031bb0db1de"
+        }
+      ]
+    },
+    {
+      "key": "childfunsans",
+      "label": "游趣体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/Des-Magmeta/ChildFunSans",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "childfunsans/ChildFunSans.ttf",
+          "size": 3004936,
+          "blob": "abf83d82d0817f55858ee542b64a173b527e9010"
+        }
+      ]
+    },
+    {
+      "key": "tsuipita",
+      "label": "晓声通秋茄体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://toneoz.com/blog/tsuipita/",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "tsuipita/ToneOZ-Tsuipita-TC.ttf",
+          "size": 29524772,
+          "blob": "2046f91ec279c6a81f4bb6e500267e44d0eed9c6"
+        }
+      ]
+    },
+    {
+      "key": "kaisei",
+      "label": "江城解星体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://toneoz.com/blog/tsuipita/",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "kaisei/kaisei.ttf",
+          "size": 5675616,
+          "blob": "5b96b0bd4ba540ea96a58021188cc8c184a10ebc"
+        }
+      ]
+    },
+    {
+      "key": "xuandongkaishu",
+      "label": "玄冬楷书",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/Skr-ZERO/Xuandong-Kaishu",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "xuandongkaishu/XuandongKaishu.ttf",
+          "size": 7454924,
+          "blob": "3ac308bd846bf42265bf268d4ba94b73ab1026ed"
+        }
+      ]
+    },
+    {
+      "key": "misans",
+      "label": "MiSans",
+      "rights": "其他协议",
+      "official": "https://hyperos.mi.com/font",
+      "license": "https://hyperos.mi.com/font/faq",
+      "files": [
+        {
+          "path": "misans/MiSans-Bold.ttf",
+          "size": 8009316,
+          "blob": "931aaad718d1a80627e300ed031a6387c10b38cc"
+        },
+        {
+          "path": "misans/MiSans-Heavy.ttf",
+          "size": 7980296,
+          "blob": "9128eac3480fd4cbdbcb944d0b59f56ce4c2bd5d"
+        },
+        {
+          "path": "misans/MiSans-Light.ttf",
+          "size": 8235972,
+          "blob": "f7bf59a24696b4b6603e98e4fc3116d3f883b753"
+        },
+        {
+          "path": "misans/MiSans-Medium.ttf",
+          "size": 8103840,
+          "blob": "84b5b1195ccb6cf2ee465fe71ed64c24267c3081"
+        },
+        {
+          "path": "misans/MiSans-Regular.ttf",
+          "size": 8122324,
+          "blob": "afe58544df546f81b7eacc2350bf2a201248e743"
+        },
+        {
+          "path": "misans/MiSans-Thin.ttf",
+          "size": 8316712,
+          "blob": "3e99f3e4a00e441e3628dfa5b6f2d4a2f4836032"
+        }
+      ]
+    },
+    {
+      "key": "alibabapuhuiti3",
+      "label": "阿里巴巴普惠体 3.0",
+      "rights": "其他协议",
+      "official": "https://www.alibabafonts.com/",
+      "license": "https://www.yuque.com/yiguang-wkqc2/puhuiti/nus9wiinq4aeiegy",
+      "files": [
+        {
+          "path": "alibabapuhuiti3/AlibabaPuHuiTi-3-45-Light.ttf",
+          "size": 8559848,
+          "blob": "f6e45c7796e90c3a3e80528beacf99a316a7db97"
+        },
+        {
+          "path": "alibabapuhuiti3/AlibabaPuHuiTi-3-55-Regular.ttf",
+          "size": 8532824,
+          "blob": "a6eaf3613ee1160caf604ab3f11b303fdb5f8668"
+        },
+        {
+          "path": "alibabapuhuiti3/AlibabaPuHuiTi-3-75-SemiBold.ttf",
+          "size": 8375164,
+          "blob": "92532c4aa06dda0c3c1b2b6691cd9be6adc5cf87"
+        },
+        {
+          "path": "alibabapuhuiti3/AlibabaPuHuiTi-3-95-ExtraBold.ttf",
+          "size": 8203580,
+          "blob": "79f26640f72fa5b81f9ebf915cd29319eba487d7"
+        }
+      ]
+    },
+    {
+      "key": "lxgwneoxihei",
+      "label": "霞鹜新晰黑 屏幕阅读版",
+      "rights": "IPA Font License 1.0",
+      "official": "https://github.com/lxgw/LxgwNeoXiZhi-Screen",
+      "license": "https://moji.or.jp/ipafont/license/",
+      "files": [
+        {
+          "path": "lxgwneoxihei/LXGWNeoXiHeiScreen.ttf",
+          "size": 7543514,
+          "blob": "c5090f1526e68233888e2ea5d4e88bbe6b5176f3"
+        }
+      ]
+    },
+    {
+      "key": "lxgwneozhisong",
+      "label": "霞鹜新致宋 屏幕阅读版",
+      "rights": "IPA Font License 1.0",
+      "official": "https://github.com/lxgw/LxgwNeoXiZhi-Screen",
+      "license": "https://moji.or.jp/ipafont/license/",
+      "files": [
+        {
+          "path": "lxgwneozhisong/LXGWNeoZhiSongScreen.ttf",
+          "size": 11838060,
+          "blob": "41ab6cddeaf767a5cfd35413ab0b60a9d9f994c6"
+        }
+      ]
+    },
+    {
+      "key": "chillroundf",
+      "label": "寒蝉全圆体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/Warren2060/ChillRound",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "chillroundf/ChillRoundF.ttf",
+          "size": 6204488,
+          "blob": "6ad96c53c981093b12875d66df32ce505f285521"
+        }
+      ]
+    },
+    {
+      "key": "hmsans",
+      "label": "HarmonyOS Sans",
+      "rights": "其他协议",
+      "official": "https://developer.huawei.com/consumer/cn/design/resource",
+      "license": "hmsans/LICENSE.txt",
+      "files": [
+        {
+          "path": "hmsans/HarmonyOS_Sans_SC_Black.ttf",
+          "size": 8293520,
+          "blob": "5dd63b0ed329737cecf83ee091b5c9ad9f57a7cc"
+        },
+        {
+          "path": "hmsans/HarmonyOS_Sans_SC_Bold.ttf",
+          "size": 8327680,
+          "blob": "0d9106ca330a5b435ec3214d51fa50355bcbde68"
+        },
+        {
+          "path": "hmsans/HarmonyOS_Sans_SC_Light.ttf",
+          "size": 8506840,
+          "blob": "cc54275c4721a5b350d7d86b14188f54c3129c0c"
+        },
+        {
+          "path": "hmsans/HarmonyOS_Sans_SC_Medium.ttf",
+          "size": 8397084,
+          "blob": "165491f5c3f912f497dbed83090f3548eff80bd4"
+        },
+        {
+          "path": "hmsans/HarmonyOS_Sans_SC_Regular.ttf",
+          "size": 8430912,
+          "blob": "6df4cf0882b80b6a5fe3ee90fe1dd50dd81eebe0"
+        },
+        {
+          "path": "hmsans/HarmonyOS_Sans_SC_Thin.ttf",
+          "size": 8579168,
+          "blob": "52353bc64054d8deade794276211643cc10a5e7c"
+        }
+      ]
+    },
+    {
+      "key": "xwwk",
+      "label": "霞鹜文楷 Lite",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/lxgw/LxgwWenKai-Lite",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "xwwk/LXGWWenKaiLite-Light.ttf",
+          "size": 15663332,
+          "blob": "1709d22e69864667b4f51dd3901797933eac4bb1"
+        },
+        {
+          "path": "xwwk/LXGWWenKaiLite-Regular.ttf",
+          "size": 13927572,
+          "blob": "9b7221cec385b9715cbd23fe565e2d226e0ddfab"
+        },
+        {
+          "path": "xwwk/LXGWWenKaiLite-Medium.ttf",
+          "size": 13741556,
+          "blob": "520a1f0ac9e70c418c3c6a96e57f5572fed32c66"
+        }
+      ]
+    },
+    {
+      "key": "xwwkgb",
+      "label": "霞鹜文楷 GB Lite",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/lxgw/LxgwWenkaiGB-Lite",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "xwwkgb/LXGWWenKaiGBLite-Light.ttf",
+          "size": 14647976,
+          "blob": "1858d3245ec795499717b47a57b4b53c3a14c2e5"
+        },
+        {
+          "path": "xwwkgb/LXGWWenKaiGBLite-Regular.ttf",
+          "size": 14163100,
+          "blob": "9e9ec93e5dc421c9bff00f0ecd61c72cf221f41b"
+        },
+        {
+          "path": "xwwkgb/LXGWWenKaiGBLite-Medium.ttf",
+          "size": 14106152,
+          "blob": "535d70ec2c75365af6aa67c287704010c999a559"
+        }
+      ]
+    },
+    {
+      "key": "lhzt",
+      "label": "小赖字体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/lxgw/kose-font",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "lhzt/XiaolaiSC-Regular.ttf",
+          "size": 22183944,
+          "blob": "54336e9a2ab2e17fac229aa7fc49a7ae03a19f8b"
+        }
+      ]
+    },
+    {
+      "key": "knmaiyuan",
+      "label": "荆南麦圆体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/maoken-fonts/KNMaiyuan",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "knmaiyuan/KNMaiyuan-Regular.ttf",
+          "size": 8240492,
+          "blob": "e445220f1a6d9ae964b850070a90b86c5eafdc99"
+        }
+      ]
+    },
+    {
+      "key": "mizukigothic",
+      "label": "水木黑体",
+      "rights": "IPA Font License 1.0",
+      "official": "https://github.com/enderseven1/Mizuki-Gothic",
+      "license": "https://moji.or.jp/ipafont/license/",
+      "files": [
+        {
+          "path": "mizukigothic/MizukiGothic-Regular.ttf",
+          "size": 4423504,
+          "blob": "c45933e91926e4b2876be89aeebbcbe12cb164ea"
+        }
+      ]
+    },
+    {
+      "key": "mizukiming",
+      "label": "水木明体",
+      "rights": "IPA Font License 1.0",
+      "official": "https://github.com/enderseven1/Mizuki-Ming/",
+      "license": "https://moji.or.jp/ipafont/license/",
+      "files": [
+        {
+          "path": "mizukiming/MizukiMing-Regular.ttf",
+          "size": 6966784,
+          "blob": "45f487551e2ccd07eb7d917f71b3c8adb0037a87"
+        }
+      ]
+    },
+    {
+      "key": "yrdzst",
+      "label": "杨任东竹石体",
+      "rights": "其他协议",
+      "official": "ttps://mp.weixin.qq.com/s/7kv3i_YEs7x9_9IrCDYvBA",
+      "license": "https://mp.weixin.qq.com/s/7kv3i_YEs7x9_9IrCDYvBA",
+      "files": [
+        {
+          "path": "yrdzst/yrdzst-Bold.ttf",
+          "size": 3953912,
+          "blob": "ef644d8c67584e35163e08aad3125215cc6599bb"
+        },
+        {
+          "path": "yrdzst/yrdzst-Extralight.ttf",
+          "size": 4566448,
+          "blob": "1194a2bc4936490f2daf678172a15a113900d515"
+        },
+        {
+          "path": "yrdzst/yrdzst-Heavy.ttf",
+          "size": 4045200,
+          "blob": "fec2a60f90657c2c8bde6feaa48bc80369e85081"
+        },
+        {
+          "path": "yrdzst/yrdzst-Light.ttf",
+          "size": 4555344,
+          "blob": "ed589cfbc6cda041c10360c5b9f51b048137b293"
+        },
+        {
+          "path": "yrdzst/yrdzst-Medium.ttf",
+          "size": 4168588,
+          "blob": "a7ad39c188643de7f69955a36e6d2533b1a378b4"
+        },
+        {
+          "path": "yrdzst/yrdzst-Regular.ttf",
+          "size": 4301308,
+          "blob": "0ddd38ef78347dd1eef93ed3fec15a1769a3a656"
+        },
+        {
+          "path": "yrdzst/yrdzst-Semibold.ttf",
+          "size": 4020864,
+          "blob": "a9584a062ab4978b4b328dbf7c5d8a7883e7c778"
+        }
+      ]
+    },
+    {
+      "key": "opposans",
+      "label": "OPlusSans",
+      "rights": "其他协议",
+      "official": "https://www.coloros.com/index/newsDetail?id=72",
+      "license": "https://www.coloros.com/index/newsDetail?id=72",
+      "files": [
+        {
+          "path": "opposans/OPlusSans3-ExtraLight.ttf",
+          "size": 9327388,
+          "blob": "8006749f5b8f995527b4dd5a9afb9f7f8ccf8a3b"
+        },
+        {
+          "path": "opposans/OPlusSans3-Light.ttf",
+          "size": 9217492,
+          "blob": "6049b48b58a0063c7fc229199035bb93e323046b"
+        },
+        {
+          "path": "opposans/OPlusSans3-Regular.ttf",
+          "size": 9120176,
+          "blob": "d2c2155e4c3f4239c4c664743b5e72ab14993f2f"
+        },
+        {
+          "path": "opposans/OPlusSans3-Medium.ttf",
+          "size": 9039948,
+          "blob": "d2d53ddb068b20d854a55900c438a0849abb7f5c"
+        },
+        {
+          "path": "opposans/OPlusSans3-Bold.ttf",
+          "size": 8823568,
+          "blob": "5448008fe28bfccf4545cc3944ddcd8dc14f322d"
+        }
+      ]
+    },
+    {
+      "key": "sarasa-gothic",
+      "label": "更纱黑体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/be5invis/Sarasa-Gothic",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "sarasa-gothic/SarasaGothicSC-Light.ttf",
+          "size": 13217120,
+          "blob": "de7fb533eda2cd5dccd4fd6bf80d3fe29d8f746a"
+        },
+        {
+          "path": "sarasa-gothic/SarasaGothicSC-Regular.ttf",
+          "size": 13094168,
+          "blob": "7eb0f5e7ba76cea4ee61f65dc79cf9c381109021"
+        },
+        {
+          "path": "sarasa-gothic/SarasaGothicSC-SemiBold.ttf",
+          "size": 13000720,
+          "blob": "55fad3b45558c0eee44eb7500473a4a92eb0d396"
+        },
+        {
+          "path": "sarasa-gothic/SarasaGothicSC-Bold.ttf",
+          "size": 12890364,
+          "blob": "81bfa114914af063dd34695a3a41663532b19c0c"
+        }
+      ]
+    },
+    {
+      "key": "sarasa-ui",
+      "label": "更纱黑体 UI",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/be5invis/Sarasa-Gothic",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "sarasa-ui/SarasaUiSC-Light.ttf",
+          "size": 13216784,
+          "blob": "7bb1881b9c90407489ae16467b5b7e14788a9d1a"
+        },
+        {
+          "path": "sarasa-ui/SarasaUiSC-Regular.ttf",
+          "size": 13093832,
+          "blob": "9ff2443b9583e864703278489297c16389d329a9"
+        },
+        {
+          "path": "sarasa-ui/SarasaUiSC-SemiBold.ttf",
+          "size": 13000360,
+          "blob": "1e77b25a10c1b3e8f18048ac5e17f6180f2f4758"
+        },
+        {
+          "path": "sarasa-ui/SarasaUiSC-Bold.ttf",
+          "size": 12890024,
+          "blob": "99196b64cac5470a14a750714ffe96117912ee62"
+        }
+      ]
+    },
+    {
+      "key": "sarasa-mono",
+      "label": "等距更纱黑体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/be5invis/Sarasa-Gothic",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "sarasa-mono/SarasaMonoSC-Light.ttf",
+          "size": 14121500,
+          "blob": "02f1d521227f699869302901e00f1b60badf6dec"
+        },
+        {
+          "path": "sarasa-mono/SarasaMonoSC-Regular.ttf",
+          "size": 14005772,
+          "blob": "3a6dfab02f31c9d6fcb24cac984ec76ed19a1927"
+        },
+        {
+          "path": "sarasa-mono/SarasaMonoSC-SemiBold.ttf",
+          "size": 13888192,
+          "blob": "cce0cda20acf47dea6dd39f0c1d3374ebc4b6ed2"
+        },
+        {
+          "path": "sarasa-mono/SarasaMonoSC-Bold.ttf",
+          "size": 13778772,
+          "blob": "cc6503d881ff590fc9b307353a8819175700dcd0"
+        }
+      ]
+    },
+    {
+      "key": "sarasa-slab",
+      "label": "等距更纱黑体 Slab",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/be5invis/Sarasa-Gothic",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "sarasa-slab/SarasaMonoSlabSC-Light.ttf",
+          "size": 14158468,
+          "blob": "4506a87a80adf624375c702abd720195aed102a3"
+        },
+        {
+          "path": "sarasa-slab/SarasaMonoSlabSC-Regular.ttf",
+          "size": 14041832,
+          "blob": "9981f7e1980d75f54c944daa34715e4595cca15d"
+        },
+        {
+          "path": "sarasa-slab/SarasaMonoSlabSC-SemiBold.ttf",
+          "size": 13926804,
+          "blob": "0729df5d5da489263711d52516fab3806a3eb86d"
+        },
+        {
+          "path": "sarasa-slab/SarasaMonoSlabSC-Bold.ttf",
+          "size": 13816280,
+          "blob": "8052f0423573ef71eef3d281ef25433297600fb8"
+        }
+      ]
+    },
+    {
+      "key": "sarasa-gothic-cl",
+      "label": "更纱黑体 CL 旧字形",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/be5invis/Sarasa-Gothic",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "sarasa-gothic-cl/SarasaGothicCL-Light.ttf",
+          "size": 13161208,
+          "blob": "59e705784a5c464f0823a76be1b99c0dc585a3d4"
+        },
+        {
+          "path": "sarasa-gothic-cl/SarasaGothicCL-Regular.ttf",
+          "size": 13048144,
+          "blob": "9df1c0d162f42cddd61283f0bf6a39481e26e093"
+        },
+        {
+          "path": "sarasa-gothic-cl/SarasaGothicCL-SemiBold.ttf",
+          "size": 12968824,
+          "blob": "4c5c6e03524af9656a7a7e62ca79b6d0ec0fbfd3"
+        },
+        {
+          "path": "sarasa-gothic-cl/SarasaGothicCL-Bold.ttf",
+          "size": 12874936,
+          "blob": "d1d19dfb8ed853f32fb0b0f0d94de7adcfca3cc4"
+        }
+      ]
+    },
+    {
+      "key": "sarasa-ui-cl",
+      "label": "更纱黑体 UI CL 旧字形",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/be5invis/Sarasa-Gothic",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "sarasa-ui-cl/SarasaUiCL-Light.ttf",
+          "size": 13161440,
+          "blob": "c42a97fe1e5e255d5584b920f8ff97e5db286117"
+        },
+        {
+          "path": "sarasa-ui-cl/SarasaUiCL-Regular.ttf",
+          "size": 13048356,
+          "blob": "ef11e335503661c289dab7f419aa5f2a0c6c375b"
+        },
+        {
+          "path": "sarasa-ui-cl/SarasaUiCL-SemiBold.ttf",
+          "size": 12969016,
+          "blob": "10178f9673f52e3d1fea4e5aa5c9d3a639a2d6bb"
+        },
+        {
+          "path": "sarasa-ui-cl/SarasaUiCL-Bold.ttf",
+          "size": 12875160,
+          "blob": "1b7cd5c16499635c518bb6e81a3d63d8fe246787"
+        }
+      ]
+    },
+    {
+      "key": "sarasa-mono-cl",
+      "label": "等距更纱黑体 CL 旧字形",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/be5invis/Sarasa-Gothic",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "sarasa-mono-cl/SarasaMonoCL-Light.ttf",
+          "size": 14065744,
+          "blob": "be2e83568c8d369d9d8df9800c8eab77fc622787"
+        },
+        {
+          "path": "sarasa-mono-cl/SarasaMonoCL-Regular.ttf",
+          "size": 13959840,
+          "blob": "084fb8c48ac166af57f76ac7cc4a5b3bf6c71052"
+        },
+        {
+          "path": "sarasa-mono-cl/SarasaMonoCL-SemiBold.ttf",
+          "size": 13856404,
+          "blob": "d6c23dcfcc3a942e4e840ed39f036f0aa15648e2"
+        },
+        {
+          "path": "sarasa-mono-cl/SarasaMonoCL-Bold.ttf",
+          "size": 13763460,
+          "blob": "db3165d6f9b27ca01f399daec14f7a1faa2f5473"
+        }
+      ]
+    },
+    {
+      "key": "sarasa-slab-cl",
+      "label": "等距更纱黑体 Slab CL 旧字形",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/be5invis/Sarasa-Gothic",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "sarasa-slab-cl/SarasaMonoSlabCL-Light.ttf",
+          "size": 14102712,
+          "blob": "77b0c292d8f48516b4db8dddc5ba71c890ebb1cd"
+        },
+        {
+          "path": "sarasa-slab-cl/SarasaMonoSlabCL-Regular.ttf",
+          "size": 13995900,
+          "blob": "9ae59c1969686ac7bb149037627aa0cc0e7c3a09"
+        },
+        {
+          "path": "sarasa-slab-cl/SarasaMonoSlabCL-SemiBold.ttf",
+          "size": 13895016,
+          "blob": "a8b0841c2609cbe969e62507c23e9aa2ed514e38"
+        },
+        {
+          "path": "sarasa-slab-cl/SarasaMonoSlabCL-Bold.ttf",
+          "size": 13800968,
+          "blob": "24f4f89f03f09e8ba8a877b90b53cf2b7d90c98b"
+        }
+      ]
+    },
+    {
+      "key": "ysxxk",
+      "label": "演示夏行楷",
+      "rights": "其他协议",
+      "official": "https://mp.weixin.qq.com/s/CRnRsYu8ymlG9_oK6wmBag",
+      "license": "https://mp.weixin.qq.com/s/CRnRsYu8ymlG9_oK6wmBag",
+      "files": [
+        {
+          "path": "ysxxk/ysxxk.ttf",
+          "size": 10073644,
+          "blob": "33e6bbcf273993ac69db8b819b2b614887a90593"
+        }
+      ]
+    },
+    {
+      "key": "ysfxt",
+      "label": "演示佛系体",
+      "rights": "其他协议",
+      "official": "https://mp.weixin.qq.com/s/iWn8SWH5ymBKmsGiHe8Yfw",
+      "license": "https://mp.weixin.qq.com/s/iWn8SWH5ymBKmsGiHe8Yfw",
+      "files": [
+        {
+          "path": "ysfxt/ysfxt.ttf",
+          "size": 15172184,
+          "blob": "68ff6e326a7ca822abc18c5cd88230cbf60370ee"
+        }
+      ]
+    },
+    {
+      "key": "ysqhk",
+      "label": "演示秋鸿楷",
+      "rights": "其他协议",
+      "official": "https://mp.weixin.qq.com/s/CRnRsYu8ymlG9_oK6wmBag",
+      "license": "https://mp.weixin.qq.com/s/CRnRsYu8ymlG9_oK6wmBag",
+      "files": [
+        {
+          "path": "ysqhk/ysqhk.ttf",
+          "size": 14923712,
+          "blob": "808ff5024696271d45b565833a0e7c5e4d2503fe"
+        }
+      ]
+    },
+    {
+      "key": "yscfk",
+      "label": "演示春风楷",
+      "rights": "其他协议",
+      "official": "https://mp.weixin.qq.com/s/CRnRsYu8ymlG9_oK6wmBag",
+      "license": "https://mp.weixin.qq.com/s/CRnRsYu8ymlG9_oK6wmBag",
+      "files": [
+        {
+          "path": "yscfk/yscfk.ttf",
+          "size": 9673860,
+          "blob": "fd3a7a81f96fb21ecc2ece538682798617fcd378"
+        }
+      ]
+    },
+    {
+      "key": "ysyrxk",
+      "label": "演示悠然小楷",
+      "rights": "其他协议",
+      "official": "https://mp.weixin.qq.com/s/Q1lAIre4yJ-Zlf2CD82EPA",
+      "license": "https://mp.weixin.qq.com/s/Q1lAIre4yJ-Zlf2CD82EPA",
+      "files": [
+        {
+          "path": "ysyrxk/ysyrxk.ttf",
+          "size": 12639808,
+          "blob": "9ab5a7b745586e0da832eca312b6099999ee09ba"
+        }
+      ]
+    },
+    {
+      "key": "cyroithb",
+      "label": "Cyroit HB",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/omonomo/Cyroit",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "cyroithb/CyroitHB-Regular.ttf",
+          "size": 6588900,
+          "blob": "fac97530bd7703526c147795cd577db99f68356b"
+        },
+        {
+          "path": "cyroithb/CyroitHB-Bold.ttf",
+          "size": 6782572,
+          "blob": "e8263b8b920098f63894c810c8082110e233ed21"
+        }
+      ]
+    },
+    {
+      "key": "advocateancientrounded",
+      "label": "尙古圆体",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/GuiWonder/Shanggu",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "advocateancientrounded/ShangguRoundST-Light.ttf",
+          "size": 22031756,
+          "blob": "a4af99b794c12f4cac676df6881fb601640dd222"
+        },
+        {
+          "path": "advocateancientrounded/ShangguRoundST-Regular.ttf",
+          "size": 21261072,
+          "blob": "d0feca1bdd67242a25018fb0db564b9f57f3fe37"
+        },
+        {
+          "path": "advocateancientrounded/ShangguRoundST-Medium.ttf",
+          "size": 20814896,
+          "blob": "35abbbb07af5de63a6c540a5f1ae5413177a3c91"
+        },
+        {
+          "path": "advocateancientrounded/ShangguRoundST-Bold.ttf",
+          "size": 20035756,
+          "blob": "bf74e0660b97e6c4d83410fea51df458d6b14ade"
+        }
+      ]
+    },
+    {
+      "key": "fanthinkgrotesk",
+      "label": "繁 Think 黑",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/pkj-l/FanThinkGrotesk",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "fanthinkgrotesk/FanThinkGrotesk-Thin.otf",
+          "size": 4350148,
+          "blob": "cd87a1e92a0437434849fc898aa0aa827a44be68"
+        },
+        {
+          "path": "fanthinkgrotesk/FanThinkGrotesk-ExtraLight.otf",
+          "size": 4494132,
+          "blob": "b7d29863a28c45e330f7b0e358f448fe17773ff7"
+        },
+        {
+          "path": "fanthinkgrotesk/FanThinkGrotesk-Light.otf",
+          "size": 4465648,
+          "blob": "d1da36f6a7758093d38d48a2e1809eb88ef2e7ee"
+        },
+        {
+          "path": "fanthinkgrotesk/FanThinkGrotesk-Text.otf",
+          "size": 4477284,
+          "blob": "dd75676af4051708a0250b42a3a1a92156a18db3"
+        },
+        {
+          "path": "fanthinkgrotesk/FanThinkGrotesk-Medium.otf",
+          "size": 4441296,
+          "blob": "ae5ce1d3fee33e14e40d9fc8825e0e9f892fd901"
+        },
+        {
+          "path": "fanthinkgrotesk/FanThinkGrotesk-SemiBold.otf",
+          "size": 4446388,
+          "blob": "0352ee611a55f02344b405d108209fdc5b39c867"
+        },
+        {
+          "path": "fanthinkgrotesk/FanThinkGrotesk-Bold.otf",
+          "size": 4394284,
+          "blob": "4d2b32607612c18c8603d5493d9591bfdad9618f"
+        }
+      ]
+    },
+    {
+      "key": "ipagothic",
+      "label": "IPAGothic",
+      "rights": "IPA Font License 1.0",
+      "official": "https://moji.or.jp/ipafont/ipa00303/",
+      "license": "https://moji.or.jp/ipafont/license/",
+      "files": [
+        {
+          "path": "ipagothic/ipag.ttf",
+          "size": 6235344,
+          "blob": "1eff0cfa1f0f3d77e9a0b5c4a108c8796d309c84"
+        }
+      ]
+    },
+    {
+      "key": "ipamincho",
+      "label": "IPAMincho",
+      "rights": "IPA Font License 1.0",
+      "official": "https://moji.or.jp/ipafont/ipa00303/",
+      "license": "https://moji.or.jp/ipafont/license/",
+      "files": [
+        {
+          "path": "ipamincho/ipam.ttf",
+          "size": 8046712,
+          "blob": "df7b361fc7e67658e9b86f3085c5273a51338adf"
+        }
+      ]
+    },
+    {
+      "key": "atkinson",
+      "label": "Atkinson Hyperlegible Next",
+      "rights": "SIL OFL 1.1",
+      "official": "https://www.brailleinstitute.org/freefont/",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "atkinson/AtkinsonHyperlegibleNext-ExtraLight.ttf",
+          "size": 63504,
+          "blob": "511b889e7f83b5905ddae2f20e8777755d8c1f73"
+        },
+        {
+          "path": "atkinson/AtkinsonHyperlegibleNext-Light.ttf",
+          "size": 63644,
+          "blob": "b4b03f502a3c04a36c2215cda36082c809529f56"
+        },
+        {
+          "path": "atkinson/AtkinsonHyperlegibleNext-Regular.ttf",
+          "size": 65068,
+          "blob": "d0982cdce554149011bec58b21ac4a1bf8ee9ff5"
+        },
+        {
+          "path": "atkinson/AtkinsonHyperlegibleNext-Medium.ttf",
+          "size": 67080,
+          "blob": "2136809d5d1b43eae0fd82976f4c060134b0b910"
+        },
+        {
+          "path": "atkinson/AtkinsonHyperlegibleNext-SemiBold.ttf",
+          "size": 66680,
+          "blob": "44dcac96670c984b947b8a14c7733e7ba06a820d"
+        },
+        {
+          "path": "atkinson/AtkinsonHyperlegibleNext-Bold.ttf",
+          "size": 66792,
+          "blob": "668a2d166581035f7f836a700a6cc3f26881ec68"
+        },
+        {
+          "path": "atkinson/AtkinsonHyperlegibleNext-ExtraBold.ttf",
+          "size": 68860,
+          "blob": "b6005d11f605f49a1a8f9e968c3941f340088b52"
+        }
+      ]
+    },
+    {
+      "key": "lexend",
+      "label": "Lexend Deca",
+      "rights": "SIL OFL 1.1",
+      "official": "https://www.lexend.com/",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "lexend/LexendDeca-Thin.ttf",
+          "size": 97468,
+          "blob": "61b2b3aab049854c256216ab7c7736288a251113"
+        },
+        {
+          "path": "lexend/LexendDeca-ExtraLight.ttf",
+          "size": 100660,
+          "blob": "7f6eaa6b20f7c86d3f890c355c1ff939c4b1c31b"
+        },
+        {
+          "path": "lexend/LexendDeca-Light.ttf",
+          "size": 100700,
+          "blob": "d25094ab5c0bea3e9529b924a488c1a067f9ec04"
+        },
+        {
+          "path": "lexend/LexendDeca-Regular.ttf",
+          "size": 100300,
+          "blob": "9aac9c5c852520757a17aa127353d2f03ed3740c"
+        },
+        {
+          "path": "lexend/LexendDeca-Medium.ttf",
+          "size": 101952,
+          "blob": "8310d0a6ae06ba716f2008f1b8483ae3dfef526d"
+        },
+        {
+          "path": "lexend/LexendDeca-SemiBold.ttf",
+          "size": 102312,
+          "blob": "e16da3cc3580f0d4572e7899f8dc8d43be242037"
+        },
+        {
+          "path": "lexend/LexendDeca-Bold.ttf",
+          "size": 105600,
+          "blob": "3197e453a20df4f8ba9cfda8424359115767a6b6"
+        },
+        {
+          "path": "lexend/LexendDeca-ExtraBold.ttf",
+          "size": 105560,
+          "blob": "1246e33c8d6088cc368462b2e63d1d562667f505"
+        },
+        {
+          "path": "lexend/LexendDeca-Black.ttf",
+          "size": 105528,
+          "blob": "2808470b5a381a8f60e8e6605da512182bc28934"
+        }
+      ]
+    },
+    {
+      "key": "playpen",
+      "label": "Playpen Sans",
+      "rights": "SIL OFL 1.1",
+      "official": "https://github.com/TypeTogether/Playpen-Sans",
+      "license": "https://openfontlicense.org/open-font-license-official-text/",
+      "files": [
+        {
+          "path": "playpen/PlaypenSans-Thin.ttf",
+          "size": 874108,
+          "blob": "5c446068780725ed43fff87b5b3e7841fc340034"
+        },
+        {
+          "path": "playpen/PlaypenSans-ExtraLight.ttf",
+          "size": 880656,
+          "blob": "461e75dad8c30bf26e0495af5aa76af15d192941"
+        },
+        {
+          "path": "playpen/PlaypenSans-Light.ttf",
+          "size": 882028,
+          "blob": "0f65db027e71341755fbe8dfb7ad29cda73b6365"
+        },
+        {
+          "path": "playpen/PlaypenSans-Regular.ttf",
+          "size": 884952,
+          "blob": "053b063e2576f01af2fc92a8d2e4d001359841ef"
+        },
+        {
+          "path": "playpen/PlaypenSans-Medium.ttf",
+          "size": 883200,
+          "blob": "b7096fc65f34af32261f43c7ef7f192ec4a22f4d"
+        },
+        {
+          "path": "playpen/PlaypenSans-SemiBold.ttf",
+          "size": 886380,
+          "blob": "d761a3e747aade1a97271715e63750b2e1ae76a7"
+        },
+        {
+          "path": "playpen/PlaypenSans-Bold.ttf",
+          "size": 879264,
+          "blob": "d33f4d4cec3f57c10ba8ca2d30e51155fd691bc9"
+        },
+        {
+          "path": "playpen/PlaypenSans-ExtraBold.ttf",
+          "size": 880396,
+          "blob": "bf84efc55f9fb43ef5b1f8e4c7116890aaaa30ce"
+        }
+      ]
+    }
+  ]
+}

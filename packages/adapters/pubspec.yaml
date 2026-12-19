@@ -6,6 +6,7 @@ environment:
 dependencies:
   astra_contracts: {path: ../contracts}
   sqlite3: 3.9.3
+  cryptography: ^2.9.0
   crypto: ^3.0.8
   xml: ^7.2.0
   http: ^1.7.0

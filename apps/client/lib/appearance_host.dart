@@ -5,6 +5,12 @@ class _FontShelf implements LocalFonts {
   _FontShelf(this.host);
   final Host host;
   final _registered=<String,String>{};
+  final _source=_FontRepository();
+  final _localNames=<String>{};
+  @override
+  Iterable<FontListing> get catalogue=>_source.entries.values.map((item)=>item.listing);
+  static String _nameKey(bool overlay)=>overlay?'danmakuFontFamilyName':'fontFamilyName';
+  static String _slot(String key,String? file)=>key+'/'+(file??'');
   final _labels=<String,String>{};
   static final _valid=RegExp(r'^face-[0-9a-f]{64}\.(ttf|otf)$');
   Directory get folder=>Directory(host.root.path+'/fonts');
@@ -14,18 +20,35 @@ class _FontShelf implements LocalFonts {
 
   @override
   String? selected(bool overlay) {
+    final type=host.store.preference(_nameKey(overlay));
+    if (type=='Default') return null;
+    if (type is String && _source.entries.containsKey(type)) return _labels.containsKey(type)?type:null;
     final value=host.store.preference(_fileKey(overlay));
-    return value is String && _labels.containsKey(value)?value:null;
+    return value is String && _localNames.contains(value)?value:null;
+  }
+
+  @override
+  String? pinned(String key,bool overlay) {
+    if (selected(overlay)!=key) return null;
+    final value=host.store.preference(_fileKey(overlay));
+    return _source.entries[key]?.files.any((a)=>a.name==value)==true?value as String:null;
   }
 
   String? active(bool overlay) {
-    final type=host.store.preference(overlay?'danmakuFontFamilyName':'fontFamilyName');
-    if (type=='Default') return null;
-    // Existing local fonts are selected by content key, never by an imported path.
-    return _registered[selected(overlay)];
+    final key=selected(overlay);
+    if (key==null) return null;
+    return _registered[_slot(key,pinned(key,overlay))];
   }
 
   Future<void> restore() async {
+    try {
+      await _source.readIndex();
+      for (final item in catalogue) {
+        if (await _source.available(folder,item.key)) _labels[item.key]=item.label;
+      }
+    } catch (_) {
+      // Local imports continue to work when the optional catalog is absent.
+    }
     try {
       if (!await folder.exists()) return;
       await for(final file in folder.list(followLinks:false)) {
@@ -34,13 +57,14 @@ class _FontShelf implements LocalFonts {
         if (!_valid.hasMatch(key)) continue;
         final title=host.store.preference('font.label.'+key);
         _labels[key]=title is String && title.length<=128?title:key.substring(0,16);
-        if (_labels.length==64) break;
+        _localNames.add(key);
+        if (_localNames.length==64) break;
       }
       for(final overlay in [false,true]) {
         final key=selected(overlay);
         if (key==null) continue;
         try {
-          await _register(key);
+          await preview(key,file:pinned(key,overlay));
         } catch (_) {
           await apply(null,overlay);
         }
@@ -74,15 +98,100 @@ class _FontShelf implements LocalFonts {
     return (bytes:bytes,key:'face-'+digest+(magic==0x4F54544F?'.otf':'.ttf'));
   });
 
-  Future<void> _register(String key) async {
-    if (_registered.containsKey(key)) return;
-    if (!_valid.hasMatch(key) || !_labels.containsKey(key)) throw const FormatException();
-    final data=await _load(folder.path+'/'+key);
-    if (data.key!=key) throw const FormatException();
-    final name='PureLive-'+key.split('.').first;
-    final font=FontLoader(name)..addFont(Future.value(ByteData.sublistView(data.bytes)));
-    await font.load();
-    _registered[key]=name;
+  @override
+  Future<void> install(String key,void Function(int) progress) async {
+    if (_labels.containsKey(key)) return;
+    await _source.fetch(folder,key,host.store,progress);
+    _labels[key]=_source.entries[key]!.listing.label;
+  }
+
+  @override
+  void cancelInstall()=>_source.cancel();
+
+  @override
+  Future<bool> revealFont(String key) async {
+    if (!_labels.containsKey(key) || !(Platform.isMacOS || Platform.isLinux || Platform.isWindows)) return false;
+    final directory=_localNames.contains(key)?folder:_source.directory(folder,key);
+    if (await FileSystemEntity.type(directory.path,followLinks:false)!=FileSystemEntityType.directory) return false;
+    return launchUrl(directory.uri,mode:LaunchMode.externalApplication);
+  }
+
+  @override
+  Future<bool> openFontLink(String key,{required bool license}) async {
+    final listing=_source.entries[key]?.listing;
+    final uri=license?listing?.license:listing?.official;
+    return uri!=null && await launchUrl(uri,mode:LaunchMode.externalApplication);
+  }
+
+  // Read the actual OS/2 usWeightClass from each font's table directory.
+  // No inferred or synthetic weights are offered for a missing face.
+  static Future<int> _weight(File font) async {
+    final handle=await font.open();
+    try {
+      final header=await handle.read(12);
+      if (header.length!=12) return 0;
+      final n=ByteData.sublistView(header).getUint16(4);
+      if (n>4096) return 0;
+      final table=await handle.read(16*n);
+      if (table.length!=16*n) return 0;
+      final reader=ByteData.sublistView(table);
+      for (var i=0;i<n;i++) {
+        final p=i*16;
+        if (reader.getUint32(p)!=0x4f532f32 || reader.getUint32(p+12)<6) continue;
+        await handle.setPosition(reader.getUint32(p+8)+4);
+        final pair=await handle.read(2);
+        if (pair.length==2) {
+          final weight=ByteData.sublistView(pair).getUint16(0);
+          if (weight>=1 && weight<=1000) return weight;
+        }
+      }
+      return 0;
+    } finally { await handle.close(); }
+  }
+
+  @override
+  Future<List<FontFaceChoice>> faces(String key) async {
+    if (!_labels.containsKey(key)) throw const FormatException();
+    final entry=_source.entries[key];
+    if (entry==null) {
+      if (!_localNames.contains(key)) throw const FormatException();
+      return [(file:key,weight:await _weight(File(folder.path+'/'+key)))];
+    }
+    final dir=_source.directory(folder,key);
+    final list=<FontFaceChoice>[];
+    for (final asset in entry.files) {
+      final file=File(dir.path+'/'+asset.name);
+      list.add((file:asset.name,weight:await _weight(file)));
+    }
+    return list..sort((a,b)=>a.weight.compareTo(b.weight));
+  }
+
+  @override
+  Future<String> preview(String key,{String? file}) async {
+    if (!_labels.containsKey(key)) throw const FormatException();
+    final slot=_slot(key,file);
+    final registered=_registered[slot];
+    if (registered!=null) return registered;
+    final name='PureLive-'+sha256.convert(utf8.encode(slot)).toString();
+    final entry=_source.entries[key];
+    if (entry==null) {
+      if (!_localNames.contains(key) || !_valid.hasMatch(key) || file!=null) throw const FormatException();
+      final data=await _load(folder.path+'/'+key);
+      if (data.key!=key) throw const FormatException();
+      await ui.loadFontFromList(data.bytes,fontFamily:name);
+    } else {
+      final dir=_source.directory(folder,key);
+      final files=entry.files.where((asset)=>file==null || asset.name==file);
+      if (files.isEmpty) throw const FormatException();
+      for (final asset in files) {
+        final path=dir.path+'/'+asset.name;
+        if (await FileSystemEntity.type(path,followLinks:false)!=FileSystemEntityType.file) throw const FormatException();
+        await _FontRepository.verify(path,asset);
+        final data=await _readSelection(File(path),64*1024*1024);
+        await ui.loadFontFromList(data,fontFamily:name);
+      }
+    }
+    return _registered[slot]=name;
   }
 
   @override
@@ -96,7 +205,7 @@ class _FontShelf implements LocalFonts {
     if (file==null) return null;
     final key=file.key;
     if (_labels.containsKey(key)) return (key:key,existing:true);
-    if (_labels.length>=64) throw const Failure(Problem.unavailable,'最多保存 64 种字体，请先移除不需要的字体');
+    if (_localNames.length>=64) throw const Failure(Problem.unavailable,'最多保存 64 种字体，请先移除不需要的字体');
     await folder.create(recursive:true);
     final dest=File(folder.path+'/'+key);
     await dest.create(exclusive:true);
@@ -106,6 +215,7 @@ class _FontShelf implements LocalFonts {
       final title=raw.length>128?raw.substring(0,128):raw;
       host.store.setPreference('font.label.'+key,title);
       _labels[key]=title;
+      _localNames.add(key);
     } catch (_) {
       if (await dest.exists()) await dest.delete();
       rethrow;
@@ -115,22 +225,52 @@ class _FontShelf implements LocalFonts {
 
   @override
   Future<void> apply(String? key,bool overlay) async {
-    if (key!=null) await _register(key);
-    host.store.setPreference(_fileKey(overlay),key);
-    host.store.setPreference(overlay?'danmakuFontFamilyName':'fontFamilyName',key==null?'Default':'Local');
+    if (key!=null) return chooseFace(key,overlay,null);
+    host.store.setPreferences({_fileKey(overlay):null,_nameKey(overlay):'Default'});
+  }
+
+  @override
+  Future<void> chooseFace(String key,bool overlay,String? file) async {
+    await preview(key,file:file);
+    if (!_labels.containsKey(key)) throw const FormatException();
+    final local=_localNames.contains(key);
+    host.store.setPreferences({
+      _fileKey(overlay):local?key:file??'',
+      _nameKey(overlay):local?'Local':key,
+    });
   }
 
   @override
   Future<void> remove(String key) async {
-    if (!_labels.containsKey(key) || !_valid.hasMatch(key)) throw const FormatException();
-    for (final target in [false,true]) {
-      if (selected(target)==key) await apply(null,target);
+    if (!_labels.containsKey(key)) throw const FormatException();
+    final local=_localNames.contains(key);
+    final resets=<String,Object?>{
+      if (local) 'font.label.'+key:null,
+    };
+    for (final overlay in [false,true]) {
+      if (selected(overlay)==key) {
+        resets[_fileKey(overlay)]=null;
+        resets[_nameKey(overlay)]='Default';
+      }
     }
-    final file=File(folder.path+'/'+key);
-    if (await file.exists()) await file.delete();
-    host.store.setPreference('font.label.'+key,null);
+    final FileSystemEntity copy=local?File(folder.path+'/'+key):_source.directory(folder,key);
+    final original=copy.path;
+    if (await FileSystemEntity.isLink(original)) throw const FormatException();
+    final trash=await copy.rename(original+'.remove-'+DateTime.now().microsecondsSinceEpoch.toString());
+    try {
+      host.store.setPreferences(resets);
+    } catch (_) {
+      await trash.rename(original);
+      rethrow;
+    }
     _labels.remove(key);
-    _registered.remove(key);
+    _localNames.remove(key);
+    _registered.removeWhere((slot,_)=>slot.startsWith(key+'/'));
+    try {
+      await trash.delete(recursive:!local);
+    } on FileSystemException {
+      throw const Failure(Problem.unavailable,'已停用字体，本机仍有文件未能清理');
+    }
   }
 }
 

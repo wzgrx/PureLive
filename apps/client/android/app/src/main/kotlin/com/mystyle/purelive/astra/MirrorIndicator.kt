@@ -30,6 +30,14 @@ class MirrorIndicator : Service() {
         private var ticket=0
         private var serial=0
 
+        fun refreshLabels(context: Context) {
+            SystemLabels.rename(context,CHANNEL,"屏幕共享")
+            val service=live ?: return
+            if (ticket==0 || pending!=null) return
+            val stop=service.stopAction ?: return
+            service.getSystemService(NotificationManager::class.java)?.notify(NUMBER,service.statusNotice(stop))
+        }
+
         private fun clear(notify: Boolean) {
             val stamp=ticket
             ticket=0
@@ -84,6 +92,17 @@ class MirrorIndicator : Service() {
         }
     }
 
+    // Retain the exact stop action and chronometer origin of this projection.
+    private var stopAction: PendingIntent?=null
+    private var noticeStart=0L
+    private fun statusNotice(stop: PendingIntent) = NotificationCompat.Builder(this,CHANNEL)
+        .setContentTitle(SystemLabels["PureLive 正在共享屏幕"])
+        .setContentText(SystemLabels["仅发送画面，轻触停止共享"])
+        .setSmallIcon(R.drawable.astra_recording)
+        .setContentIntent(stop).addAction(0,SystemLabels["停止共享"],stop)
+        .setOngoing(true).setUsesChronometer(true)
+        .setWhen(noticeStart).setOnlyAlertOnce(true).build()
+
     override fun onBind(intent: Intent?): IBinder?=null
     override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int {
         if (intent==null || intent.getIntExtra("serial",-1)!=serial || ticket==0) {
@@ -100,18 +119,15 @@ class MirrorIndicator : Service() {
             check(NotificationManagerCompat.from(this).areNotificationsEnabled())
             if (Build.VERSION.SDK_INT>=26) {
                 val manager=getSystemService(NotificationManager::class.java)
-                manager.createNotificationChannel(NotificationChannel(CHANNEL,"屏幕共享",NotificationManager.IMPORTANCE_LOW))
+                manager.createNotificationChannel(NotificationChannel(CHANNEL,SystemLabels["屏幕共享"],NotificationManager.IMPORTANCE_LOW))
                 check(manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE)
             }
             val stop=PendingIntent.getService(this,serial,
                 Intent(this,MirrorIndicator::class.java).setAction(STOP).putExtra("serial",serial),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val notice=NotificationCompat.Builder(this,CHANNEL)
-                .setContentTitle("PureLive 正在共享屏幕")
-                .setContentText("仅发送画面，轻触停止共享")
-                .setSmallIcon(R.drawable.astra_recording)
-                .setContentIntent(stop).addAction(0,"停止共享",stop)
-                .setOngoing(true).setUsesChronometer(true).build()
+            stopAction=stop
+            noticeStart=System.currentTimeMillis()
+            val notice=statusNotice(stop)
             if (Build.VERSION.SDK_INT>=29) startForeground(NUMBER,notice,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             else startForeground(NUMBER,notice)

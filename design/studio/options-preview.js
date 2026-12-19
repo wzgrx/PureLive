@@ -77,6 +77,9 @@ function optionClick(n){
   const toggle=row.querySelector('.toggle');
   if(toggle){
    toggle.classList.toggle('checked');state.flags.set(row.dataset.setting,toggle.classList.contains('checked'))
+  }else if((current.profile.startsWith('ios')||current.profile==='ipad')&&
+      ['setting.system_pip','setting.pause_on_pip_close'].includes(row.dataset.setting)){
+   previewTo(row.dataset.setting==='setting.system_pip'?'setting.auto_pip':'subpage.backgroundPlay')
   }else previewTo(row.dataset.setting);
   return true
  }

@@ -54,7 +54,7 @@ class _SyncPageState extends State<_SyncPage> {
   }
 
   Future<void> _busy(Future<void> Function(int stamp) operation) async {
-    if (!ready) return;
+    if (!ready || !await _allowLocalDevices(context,'局域网设备同步') || !ready) return;
     final stamp = revision;
     setState(() { working = true; hint = ''; });
     try {
@@ -108,8 +108,9 @@ class _SyncPageState extends State<_SyncPage> {
     try {
       final kept = await _pick(peer,data,true);
       if (!current(stamp) || kept == null || !_exchange.accepting) return false;
-      return await host.preview(context,host.store.previewBackup(jsonEncode(kept.data)),
-          valid:() => current(stamp) && _exchange.accepting);
+      final plan=await host.store.readTransfer(kept.data);
+      if (!current(stamp) || !_exchange.accepting) return false;
+      return await host.preview(context,plan,valid:() => current(stamp) && _exchange.accepting);
     } finally {
       _receiving = false;
     }
@@ -136,8 +137,29 @@ class _SyncPageState extends State<_SyncPage> {
     }
   }
 
+  Future<bool?> _direction(String address) {
+    final discovered=_exchange.peers.where((p)=>p.origin.authority==address).firstOrNull;
+    return _dialog<bool>((ctx)=>AlertDialog(scrollable:true,title:const Text('选择同步方向'),
+      content:SizedBox(width:470,child:Column(mainAxisSize:MainAxisSize.min,
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(discovered?.name??'局域网设备',style:Theme.of(ctx).textTheme.titleMedium),
+          Text(address),
+          const SizedBox(height:10),
+          const Text('请先核对设备名称和地址。双方确认后才会导入所选资料。'),
+          const Divider(),
+          ListTile(leading:const Icon(Icons.file_download_outlined),title:const Text('从对方接收'),
+            subtitle:const Text('对方同意后，在本机预览并选择要导入的内容'),
+            onTap:()=>Navigator.pop(ctx,true)),
+          ListTile(leading:const Icon(Icons.file_upload_outlined),title:const Text('发送给对方'),
+            subtitle:const Text('下一步选择本机资料，接收方可拒绝'),
+            onTap:()=>Navigator.pop(ctx,false)),
+        ])),
+      actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消'))]));
+  }
+
   Future<void> _connect({String address = '',String pin = '',bool legacy = false}) async {
-    final result = await _dialog<({String address,String pin,bool fetch})>((ctx) => AlertDialog(
+    final stampBefore=revision;
+    final result = await _dialog<({String address,String pin})>((ctx) => AlertDialog(
       scrollable:true,title:Text(legacy ? '发送到旧版电视' : '连接局域网设备'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
         TextFormField(autofocus:address.isEmpty,initialValue:address,
@@ -150,28 +172,37 @@ class _SyncPageState extends State<_SyncPage> {
       ]),
       actions:[
         TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
-        if (!legacy) TextButton(onPressed:() => Navigator.pop(ctx,(address:address,pin:pin,fetch:true)),
-          child:const Text('从对方接收')),
-        FilledButton(onPressed:() => Navigator.pop(ctx,(address:address,pin:pin,fetch:false)),
-          child:Text(legacy ? '下一步' : '选择发送内容')),
+        FilledButton(onPressed:() => Navigator.pop(ctx,(address:address,pin:pin)),
+          child:Text(legacy?'下一步':'核对设备')),
       ],
     ));
-    if (!mounted || result == null) return;
+    if (!current(stampBefore) || result==null || !ready) return;
+    late Uri remote;
+    late String code;
+    try {
+      final pair=LocalExchange.parse(result.address);
+      remote=pair.origin;
+      code=result.pin.isEmpty?pair.code:result.pin;
+      if (!legacy && !RegExp(r'^\d{6}$').hasMatch(code)) throw const FormatException();
+    } catch (_) {
+      setState(()=>hint=legacy?'请检查电视设备地址':'请检查设备地址和六位配对码');
+      return;
+    }
+    final label=remote.authority;
+    final fetch=legacy?false:await _direction(label);
+    if (!current(stampBefore) || fetch==null || !ready) return;
     await _busy((stamp) async {
-      final pair = LocalExchange.parse(result.address);
-      final remote = pair.origin;
-      final label = remote.authority;
-      final code = result.pin.isEmpty ? pair.code : result.pin;
       if (legacy) {
         final confirmed = await host.confirm(context,'发送至旧电视？','确认目标为 ' + label + '，且电视已打开同步页面。');
         if (!confirmed || !current(stamp)) return;
         await _exchange.sendLegacyTv(remote,_mine());
-      } else if (result.fetch) {
+      } else if (fetch) {
         final snapshot = await _exchange.get(remote,code);
         if (!current(stamp)) return;
         final kept = await _pick(label,snapshot,true);
         if (!current(stamp) || kept == null) return;
-        await host.preview(context,host.store.previewBackup(jsonEncode(kept.data)),valid:() => current(stamp));
+        final plan=await host.store.readTransfer(kept.data);
+        if (current(stamp)) await host.preview(context,plan,valid:() => current(stamp));
         return;
       } else {
         final packet = await _pick(label,_mine(),false);
@@ -183,11 +214,11 @@ class _SyncPageState extends State<_SyncPage> {
   }
 
   Future<void> _scan() async {
-    final raw = await Navigator.push<String>(context,MaterialPageRoute(builder:(_) => const _PairScan()));
+    final raw = await Navigator.push<String>(context,_scannerPage());
     if (!mounted || raw == null) return;
     try {
       final result = LocalExchange.parse(raw);
-      _connect(address:result.origin.authority,pin:result.code);
+      await _connect(address:result.origin.authority,pin:result.code);
     } catch (_) {
       setState(() => hint = '此二维码没有可用的设备地址');
     }
@@ -196,15 +227,56 @@ class _SyncPageState extends State<_SyncPage> {
   @override
   Widget build(BuildContext context) {
     final peers = _exchange.peers;
+    void receive(bool value) {
+      if (value) { unawaited(_busy(_listen)); } else { _close(); }
+    }
+    void discover() => unawaited(_busy((ticket) async {
+      await _exchange.discover();
+      if (current(ticket)) setState(() => hint = '正在查找，未列出时可手动输入对方地址');
+    }));
+    if (TelevisionSettings.active(context)) {
+      return TelevisionSettings.page('局域网设备同步',ListView(
+        padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),
+        children:[
+          TelevisionSettings.row('允许本机接收连接',()=>receive(!_exchange.accepting),
+              checked:_exchange.accepting,first:true,busy:working,translate:true),
+          const Padding(padding:EdgeInsets.all(12),
+            child:Text('仅限可信局域网。每次请求都需确认，十分钟后自动关闭。')),
+          if (_exchange.accepting) ...[
+            Padding(padding:const EdgeInsets.all(12),child:Text(_exchange.name)),
+            TelevisionSettings.row(reveal?'隐藏配对码':'显示配对码',
+                ()=>setState(()=>reveal=!reveal),value:_exchange.address,icon:Icons.devices),
+            if (reveal) ...[
+              Center(child:Text(_exchange.code,style:Theme.of(context).textTheme.titleLarge)),
+              Center(child:Semantics(label:'设备同步二维码',child:CustomPaint(
+                size:const Size.square(180),painter:_PairImage(_exchange.qr)))),
+              TelevisionSettings.row('更换配对码',_exchange.rotate,icon:AstraIcons.refresh,translate:true),
+            ],
+          ],
+          TelevisionSettings.row('查找附近的设备',discover,icon:Icons.wifi_find,busy:working,translate:true),
+          for(final peer in peers)
+            TelevisionSettings.row(peer.name,()=>_connect(address:peer.origin.authority),
+                value:peer.origin.authority,busy:working,icon:Icons.devices_other),
+          if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)
+            TelevisionSettings.row('扫码连接',_scan,icon:Icons.qr_code_scanner,busy:working,translate:true),
+          TelevisionSettings.row('手动输入地址',()=>_connect(),icon:Icons.keyboard_outlined,busy:working,translate:true),
+          TelevisionSettings.row('发送到旧版电视',()=>_connect(legacy:true),busy:working,
+              icon:Icons.tv,value:'旧版整包设置',translate:true),
+          if (working) ...[
+            const LinearProgressIndicator(),
+            TelevisionSettings.row('取消本次连接',_close,translate:true),
+          ],
+          if (hint.isNotEmpty) Padding(padding:const EdgeInsets.all(14),child:Text(hint)),
+        ],
+      ));
+    }
     return Scaffold(
-      appBar:AppBar(title:const Text('局域网设备同步')),
+      appBar:AppBar(title:const AstraText('局域网设备同步')),
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:690),
         child:ListView(padding:const EdgeInsets.fromLTRB(16,8,16,28),children:[
           SwitchListTile(autofocus:true,title:const Text('允许本机接收连接'),
             subtitle:const Text('仅限可信局域网。每次请求都需确认，十分钟后自动关闭'),
-            value:_exchange.accepting,onChanged:working ? null : (v) {
-              if (v) { unawaited(_busy(_listen)); } else { _close(); }
-            }),
+            value:_exchange.accepting,onChanged:working ? null : receive),
           if (_exchange.accepting) ...[
             ListTile(title:Text(_exchange.name),subtitle:const Text('附近设备中显示的本机名称，每天更新')),
             ListTile(title:SelectableText(_exchange.address),subtitle:Text(reveal ? _exchange.code : '• • • • • •'),
@@ -213,15 +285,12 @@ class _SyncPageState extends State<_SyncPage> {
             if (reveal) ...[
               Center(child:Semantics(label:'设备同步二维码',child:CustomPaint(
                 size:const Size.square(180),painter:_PairImage(_exchange.qr)))),
-              Center(child:TextButton.icon(onPressed:_exchange.rotate,icon:const Icon(Icons.refresh),label:const Text('更换配对码'))),
+              Center(child:TextButton.icon(onPressed:_exchange.rotate,icon:const Icon(AstraIcons.refresh),label:const Text('更换配对码'))),
             ],
           ],
           const Divider(),
           ListTile(title:const Text('查找附近的设备'),leading:const Icon(Icons.wifi_find),
-            onTap:working ? null : () => _busy((ticket) async {
-              await _exchange.discover();
-              if (current(ticket)) setState(() => hint = '正在查找，未列出时可手动输入对方地址');
-            })),
+            onTap:working ? null : discover),
           for (final peer in peers)
             ListTile(leading:const Icon(Icons.devices_other),title:Text(peer.name),subtitle:Text(peer.origin.authority),
               trailing:const Icon(Icons.chevron_right),
@@ -267,6 +336,10 @@ class _PairImage extends CustomPainter {
   bool shouldRepaint(_PairImage old) => old.data != data;
 }
 
+MaterialPageRoute<String> _scannerPage({bool room=false})=>MaterialPageRoute<String>(
+    settings:const RouteSettings(name:'/qr_scan'),fullscreenDialog:true,
+    builder:(_)=>_PairScan(room:room));
+
 class _PairScan extends StatefulWidget {
   const _PairScan({this.room=false});
   final bool room;
@@ -277,9 +350,10 @@ class _PairScan extends StatefulWidget {
 class _PairScanState extends State<_PairScan> {
   bool done = false;
   Future<void> _manual() async {
-    if(done) return;
+    if (done || ModalRoute.isCurrentOf(context)!=true) return;
     final value=await ask(context,'手动输入','直播间网址或 PureLive 分享码');
-    if(!mounted || done || value==null || value.trim().isEmpty) return;
+    if (!mounted || done || value==null || value.trim().isEmpty ||
+        ModalRoute.isCurrentOf(context)!=true) return;
     if(value.length>16384) { notice(context,'请只填写直播间地址或分享码'); return; }
     done=true;
     Navigator.pop(context,value.trim());
@@ -301,14 +375,15 @@ class _PairScanState extends State<_PairScan> {
           const SizedBox(height:18),
           const Text('将直播间二维码放入框内',textAlign:TextAlign.center),
           const SizedBox(height:12),
-          OutlinedButton.icon(onPressed:_manual,icon:const Icon(Icons.edit_outlined),label:const Text('手动输入')),
+          OutlinedButton.icon(onPressed:_manual,icon:const Icon(Icons.edit_outlined),label:const AstraText('手动输入')),
         ])));
     })),
   );
 
   Widget _camera()=>MobileScanner(
-      errorBuilder:(ctx,_) => Center(child:TextButton(onPressed:() => Navigator.pop(ctx),
-        child:const Text('相机不可用，返回手动输入地址'))),
+      errorBuilder:(ctx,_) => Center(child:TextButton(
+        onPressed:widget.room?_manual:()=>Navigator.pop(ctx),
+        child:widget.room?const AstraText('手动输入'):const Text('相机不可用，返回手动输入地址'))),
       onDetect:(capture) {
         if (done || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
         for (final b in capture.barcodes) {

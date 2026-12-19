@@ -1,14 +1,15 @@
 'use strict';
 // Read-only prototype. Input remains local to this preview.
 let trail=[],demoRoom={},previewBase='';
-const previewTargets='[data-sc],[data-tel],[data-utility],[data-pf],[data-pf-page],.pfRange,.pfSegment,[data-pf-step],.liveQuickSend,.resumeLive,.showControls,.sessionInfo,.tvNav,.send,.genre,.cell,.rate,.act,.btn,.platform,.platformPick,.category,.tvCat,.nav,.card,.quality,.chips>span,.tabs>span,.bottom>span,.choice,.item,.searchbox,.input,.openDetails,.mediaRow,.toggle';
+const previewTargets='.guestExamples63,.wallSort63,.wallNext63,.wallBrowse63,.stYouTubeSample,.stDouyuSample,.stTwitchSample,.stRedSample,.stCcReceipt,.stPublicSample,.stProgrammeChoice,.archiveFiles,.archiveNotes,.logEvent,[data-sc],[data-tel],[data-utility],[data-pf],[data-pf-page],.pfRange,.pfSegment,[data-pf-step],.liveQuickSend,.resumeLive,.showControls,.sessionInfo,.tvNav,.send,.genre,.cell,.rate,.act,.btn,.platform,.platformPick,.category,.tvCat,.nav,.card,.quality,.chips>span,.tabs>span,.bottom>span,.choice,.item,.searchbox,.input,.openDetails,.mediaRow,.toggle';
 function previewTo(id,stage='main',profile=current.profile){
  let next=getRecord(id);if(!next){say('这个操作只展示外观。');return}
  let b=selectSpec(next,profile,stage);
  if(b.profile!==profile){const alt=variants(next).filter(r=>r.stage===stage).map(r=>({r,c:Math.abs(profiles[r.profile].w-prof.w)+Math.abs(profiles[r.profile].h-prof.h)+(!!profiles[r.profile].dark===!!prof.dark?0:20)})).sort((x,y)=>x.c-y.c);if(alt.length)b=alt[0].r}
  if(b.key===current.key)return;
  const selection=current.id==='ui.data.preview'?qa('.panel .choices .choice,.panel .chips>span',iframeDoc).map(el=>el.classList.contains('on')):null;
- trail.push({key:current.key,to:b.key,selection,option:current.id==='route.Settings'?iframeDoc.activeElement?.closest('[data-setting]')?.dataset.setting:null,focus:iframeDoc.activeElement?.dataset.layer,scroll:qa('.panelScroll,.feed,.sidePref,.pfContent,.uScroll,.pageInner,.chats,.details',iframeDoc).map(n=>n.scrollTop)});
+ const replay=id==='route.ArchivePlayer'?arReturnPoint63():null;
+ trail.push({key:current.key,to:b.key,replay,selection,option:current.id==='route.Settings'?iframeDoc.activeElement?.closest('[data-setting]')?.dataset.setting:null,focus:iframeDoc.activeElement?.dataset.layer,scroll:qa('.panelScroll,.feed,.sidePref,.pfContent,.uScroll,.pageInner,.chats,.details',iframeDoc).map(n=>n.scrollTop)});
  go(b)
 }
 function collapseSoftKeys(){
@@ -23,11 +24,13 @@ function backPreview(){
  if(collapseSoftKeys())return;
  const old=trail.pop();if(!old){$('viewOnly').click();return}
  Promise.resolve(go(lookup(old.key))).then(()=>{
+  if(!present||current?.key!==old.key)return;
   qa('.panelScroll,.feed,.sidePref,.pfContent,.uScroll,.pageInner,.chats,.details',iframeDoc).forEach((n,i)=>n.scrollTop=old.scroll[i]||0);
   if(old.selection){
    const inputs=qa('.panel .choices .choice,.panel .chips>span',iframeDoc);
    inputs.forEach((el,i)=>{if(old.selection[i]!==el.classList.contains('on')&&(el.matches('.choice')||old.selection[i]))el.click()});
   }
+  if(old.replay&&arRestorePoint63(old.replay))return;
   const prev=old.option?qa('[data-setting]',iframeDoc).find(el=>el.dataset.setting===old.option):layerMap.get(old.focus)?.el;if(prev&&present)demoFocus(prev)
  })
 }
@@ -45,14 +48,49 @@ function afterPreview(){
  if(!previewBase){previewBase=key;demoRoom.theme=tokenMode()}
  $('info').textContent='交互预览 · 方向键移动，Enter 选择，Esc 返回。消息仅在此处显示。';
  for(const n of demoTargets()){n.tabIndex=0;n.style.cursor='pointer';if(!n.getAttribute('role'))n.setAttribute('role','button')}
+ if(current.id==='route.LivePlay'){
+  frame.livePlacement63(iframeDoc,prefDraft());
+  bindLiveRuler63(iframeDoc,demoRoom)
+ }
  const quality=iframeDoc.querySelector('.quality');
+ if(current.id==='route.LivePlay'){
+  for(const [selector,value,prefix] of [['.plQuality',demoRoom.quality,'画质 · '],['.plLine',demoRoom.line,'']]){
+   const slot=iframeDoc.querySelector(selector);
+   if(!slot||!value)continue;
+   const label=slot.querySelector('.cut');
+   if(label)label.textContent=value;
+   slot.title=prefix+value;slot.setAttribute('aria-label',slot.title)
+  }
+ }
  if(demoRoom.name&&current.id==='route.LivePlay'){const head=iframeDoc.querySelector('.rhead .feedtitle');if(head)head.textContent=demoRoom.name}
  if(quality&&!quality.closest(".station63")&&demoRoom.quality&&!iframeDoc.querySelector('.shade')){
   const txt=quality.querySelector('.contentText');if(txt)txt.textContent=prof.w<=335?'画质':prof.w<376?demoRoom.quality.replace('原画','').replace('高清',''):demoRoom.quality;
   quality.title=demoRoom.quality+(demoRoom.line?' · '+demoRoom.line:'')
  }
  const input=iframeDoc.querySelector('.composer .input .single');
- if(input){input.contentEditable='plaintext-only';input.setAttribute('role','textbox');input.style.cssText='flex:1;user-select:text;outline:none;min-width:0;overflow:hidden;white-space:nowrap;cursor:text';input.setAttribute('aria-label','本地弹幕');input.dataset.hint=input.innerText;input.onfocus=()=>{if(input.innerText===input.dataset.hint)input.textContent=''};input.onblur=()=>{if(!input.innerText.trim())input.textContent=input.dataset.hint}}
+ if(input){
+  input.contentEditable='plaintext-only';
+  input.setAttribute('role','textbox');
+  input.setAttribute('aria-label','本地弹幕');
+  input.style.cssText='flex:1;user-select:text;outline:none;min-width:0;overflow:hidden;white-space:nowrap;cursor:text';
+  const send=input.closest('.composer').querySelector('.send');
+  if(input.classList.contains('muted'))input.textContent='';
+  if(current.id==='route.LivePlay'&&demoRoom.draft!=null)input.textContent=demoRoom.draft;
+  input.dataset.hint='发送本地弹幕，只有你看得到';
+  const refresh=()=>{
+   if(!input.composing&&current.id==='route.LivePlay')demoRoom.draft=input.textContent;
+   const ready=Boolean(input.textContent.trim())&&!input.composing;
+   send.innerHTML=frame.mediaGlyph(ready?'sendActive':'send',22);
+   send.setAttribute('aria-disabled',String(!ready));
+   input.classList.toggle('muted',!input.textContent);
+  };
+  input.oncompositionstart=()=>{input.composing=true;refresh()};
+  input.oncompositionend=()=>{input.composing=false;refresh()};
+  input.oninput=refresh;
+  input.onfocus=()=>{const m=input.parentNode.querySelector('.ic');if(m)m.outerHTML=frame.mediaGlyph('localToolsActive',18)};
+  input.onblur=()=>{const m=input.parentNode.querySelector('.ic');if(m)m.outerHTML=frame.mediaGlyph('localTools',18)};
+  refresh()
+ }
  if(current.id==='ui.room.stream'){
   const rows=qa('.choice',iframeDoc);
   for(const n of rows){if(n.textContent.includes(demoRoom.quality||'--'))n.classList.add('on')}
@@ -62,16 +100,17 @@ function afterPreview(){
 function sendPreview(){
  const d=iframeDoc,n=d.querySelector('.composer .input .single'),chat=d.querySelector('.chats');
  if(!chat||!n)return;
- const s=n.innerText.trim();if(!s||s===n.dataset.hint){n.focus();say('输入内容，仅在当前预览中可见。');return}
- const row=d.createElement('div');row.className='line';row.textContent='我 · 本地　'+s.slice(0,120);row.style.overflowWrap='anywhere';chat.append(row);chat.scrollTop=chat.scrollHeight;
- n.textContent=n.dataset.hint;n.blur()
+ if(n.composing)return;
+ const s=n.textContent.trim();if(!s){n.focus();say('输入内容，仅在当前预览中可见。');return}
+ const row=d.createElement('div');row.className='line';row.textContent='我 · 本地　'+localText63(s);row.style.overflowWrap='anywhere';chat.append(row);chat.scrollTop=chat.scrollHeight;
+ n.textContent='';n.oninput?.();n.blur()
 }
 function demoClick(e){
  if(!present)return;
  const doc=iframeDoc,n=e.target.closest(previewTargets),at=current.id;
  if(!n){if(e.target.matches('.shade'))backPreview();return}
  if(n.matches('.disabled,.disabled *'))return;
- if(sceneAction63(n)||tvAction63(n)||utilityAction(n)||preferencesAction(n)||lookupAction(n)||stationAction(n)||archiveAction(n)||plClick(n)||dmClick(n)||accountAction(n)||pastAction(n)||infoClick(n)||peerClick(n)||vaultClick(n)||optionClick(n)||searchClick(n)||multiClick(n)||playerClick(n)||followingClick(n)||browseClick(n))return;
+ if(collectionStatsPreview(n)||sceneAction63(n)||tvAction63(n)||utilityAction(n)||preferencesAction(n)||lookupAction(n)||stationAction(n)||archiveAction(n)||plClick(n)||dmClick(n)||accountAction(n)||pastAction(n)||infoClick(n)||peerClick(n)||vaultClick(n)||optionClick(n)||searchClick(n)||multiClick(n)||playerClick(n)||followingClick(n)||browseClick(n))return;
  const text=n=>n?.textContent.replace(/[\ue000-\uf8ff]/g,'').trim()||'';
  const s=text(n.querySelector('.name,.contentText')||n),tv=doc.body.classList.contains('tv');
  const jump=(id,stage='main')=>previewTo(id,stage);
@@ -81,6 +120,9 @@ function demoClick(e){
  if(n.matches('.dismiss')||s==='取消'||s==='稍后'||s==='关闭'||n.matches('.actions .btn'))return backPreview();
  if(n.matches('.chatTune'))return jump('ui.chat.look');
  if(n.matches('.chatSwitch')){const v=doc.querySelector('.onAir');if(v)v.hidden=!v.hidden;n.style.opacity=v?.hidden?'.5':'1';return}
+ if(n.matches('.plQuality'))return jump('ui.room.quality-menu');
+ if(n.matches('.plLine'))return jump('ui.room.line-menu');
+ if(n.matches('.plSend'))return quickMessage63(demoRoom,value=>say('本地弹幕 · '+value));
  if(n.matches('.quality'))return jump('ui.room.merged-menu');
  if(n.matches('.run'))return current.stage==='paused'?backPreview():jump(at,'paused');
  if(n.matches('.screen'))return current.stage==='full'?backPreview():jump(at,'full');
@@ -99,7 +141,7 @@ function demoClick(e){
  if(n.matches('.card,.mediaRow,.cell')){
   if(current.stage==='batch'){n.classList.toggle('picked');const badge=n.querySelector('.selectDot');if(badge)badge.style.opacity=n.classList.contains('picked')?'.2':'1';return}
   if(n.matches('.cell'))return jump('ui.multi.picker');
-  demoRoom.name=text(n.querySelector('.feedtitle,.name'));
+  demoRoom.draft='';demoRoom.rewindState=null;demoRoom.name=text(n.querySelector('.feedtitle,.name'));
   if(at==='ui.room.switch'&&trail.length){while(trail.length>1&&/^ui\.room\.menu/.test(trail.at(-1).key))trail.pop();return backPreview()}
   return jump(n.matches('.replay')||at.includes('Replay')?'route.ArchivePlayer':'route.LivePlay')
  }
@@ -130,13 +172,17 @@ function demoClick(e){
 
 function previewKeys(e){
  if(!present||e.defaultPrevented)return;
+ if(e.target.matches?.('.plSeek,.plLive,.plOffset,.arRateValue,.arRateBar')&&
+    !['Escape','GoBack','BrowserBack'].includes(e.key))return;
  if(e.target?.matches?.("[data-sfield]")&&e.key!=="Escape")return;
+ if(archiveKey63(e)){e.preventDefault();return}
  if(tvKey63(e)){e.preventDefault();return}
+ if(e.key==='Escape'&&pastBack63()){e.preventDefault();return}
  if(e.key==='Escape'&&stationBack()){e.preventDefault();return}
  if(e.key==='Escape'&&archiveEsc()){e.preventDefault();return}
  if(e.key==='Escape'&&exitMultiFull()){e.preventDefault();return}
  if(e.key==='Escape'&&iframeDoc.querySelector('.temporaryLive')){e.preventDefault();localPlayback();return}
- if(e.key==='Escape'&&exploreStates.get(current.key)?.bulk){e.preventDefault();browseClick(iframeDoc.querySelector('.dropChoice'));return}
+ if(e.key==='Escape'&&browseBack63()){e.preventDefault();return}
  if(e.key==='Escape'&&followSession?.bulk&&current.key===followAt){e.preventDefault();followSession.bulk=false;followSession.picked.clear();paintFollowing();return}
  const t=e.target;
  if(e.key==='Escape'){e.preventDefault();backPreview();return}
@@ -156,6 +202,15 @@ function previewKeys(e){
  if(best)demoFocus(best)
 }
 function bindPreview(){
+ iframeDoc.addEventListener('keyup',tvReleaseCard63);
+ window.addEventListener('keyup',tvReleaseCard63);
+ window.addEventListener('blur',()=>{if(!document.hasFocus())tvCancelCard63()});
+ iframeDoc.addEventListener('keyup',tvReleaseSeek63);
+ window.addEventListener('keyup',tvReleaseSeek63);
+ window.addEventListener('blur',()=>{if(tvScrub63&&!document.hasFocus())tvFinishSeek63(false)});
+ iframeDoc.addEventListener('keyup',arRelease63);
+ window.addEventListener('keyup',arRelease63);
+ window.addEventListener('blur',()=>{if(arScrub63&&!document.hasFocus())arFinish63(false)});
  iframeDoc.addEventListener('click',demoClick);iframeDoc.addEventListener('keydown',previewKeys);
  window.addEventListener('keydown',e=>{if(!present||!e.key.startsWith('Arrow')||/SELECT|INPUT|TEXTAREA/.test(e.target.tagName))return;frame.focus();previewKeys(e)})
 }

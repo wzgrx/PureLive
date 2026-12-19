@@ -5,6 +5,121 @@ typedef _SettingHit=({int score,_SettingsArea area,Widget row});
 
 String _searchKey(String value)=>value.toLowerCase().replaceAll(RegExp(r'[\s_·/—-]+'),'');
 
+// Search the titles used by previous releases as well as the labels now
+// shown on screen. Map to rows that actually exist on this host. Opening
+// a match preserves its normal interaction (no synthetic toggle callbacks).
+const _previousLabels=<String,String>{
+  '语言':'language',
+  '主题色':'theme_color',
+  '主题强调色':'theme_color',
+  '深色模式使用纯黑背景':'pure_black',
+  '系统强调色':'dynamic_color',
+  '显示启动画面':'splash',
+  '加载样式':'loading_style search.loading_color',
+  '背景设置':'custom_background',
+  '房间卡片':'room_card search.card_presets search.card_show_avatar search.card_show_anchor '
+      'search.card_show_duration search.card_text_scroll search.card_show_platform '
+      'search.card_show_audience search.card_show_replay search.card_size search.card_layout search.card_radius',
+  '应用字体':'app_font search.font_import_local',
+  '弹幕字体':'search.video_danmaku_font',
+  '文字缩放':'text_scale',
+  '底栏磨砂效果':'liquid_glass',
+  '磨砂强度':'liquid_glass_frost',
+  '卡片横向间距':'cross_spacing',
+  '卡片纵向间距':'main_spacing',
+  '分页设置':'page_settings page_size_selector page_goto page_size_options page_default_size',
+  '关注分页与刷新':'favorite_paging_mode favorite_page_size auto_refresh refresh_interval refresh_on_resume '
+      'refresh_concurrency refresh_on_start refresh_on_reselect refresh_on_page_change refresh_on_category_change',
+  'enableMultiView':'multiview',
+  'mirror':'video_mirror',
+  'livePlayDesktopSplitPickers':'live_play_desktop_split_pickers',
+  'showCellularWarning':'show_cellular_warning',
+  'keepOn':'screen_keep_on',
+  'B 站优先原画源':'bilibili_raw',
+  '首选画质':'prefer_resolution',
+  '移动网络首选画质':'prefer_resolution_cellular',
+  '优先视频编码':'preferred_codec',
+  'livePlayPickersInVideo':'live_play_pickers_in_video',
+  'detailedLines':'playback_line_details',
+  'livePlayRewind':'live_play_rewind',
+  '单场磁盘缓存预算':'live_play_rewind_storage',
+  '播放信息显示':'playback_hud search.hud_mode search.hud_clock search.hud_speed search.hud_separate '
+      'search.hud_position search.hud_font search.hud_size search.hud_color',
+  '竖屏直播和全屏方向':'portrait portrait_detect portrait_height portrait_layout portrait_fullscreen '
+      'portrait_display portrait_swipe portrait_pip portrait_chat_layout portrait_danmaku portrait_remember '
+      'portrait_diagnostics portrait_reset',
+  'allowAudioMixing':'audio_mixing',
+  'enableAsmrSleepMode':'asmr_sleep',
+  '自动助眠播放时长':'asmr_minutes',
+  'enableBackgroundPlay':'background_play',
+  'backgroundAudioOnly':'background_audio_only',
+  'backgroundPauseDanmaku':'background_pause_danmaku',
+  'floatPlay':'float_play',
+  'autoPip':'auto_pip',
+  'pipPause':'pause_on_pip_close',
+  '小窗大小与位置':'float_window_size',
+  '小窗弹幕样式和密度':'pip_danmaku pip_opacity pip_speed pip_size pip_weight pip_auto_scale '
+      'pip_no_emoji pip_original_color pip_color pip_area pip_max_visible pip_interval pip_auto_fps pip_fps pip_reset',
+  '优先硬件解码':'hardware_decoding',
+  '退出直播间时彻底释放播放器':'hard_stop',
+  '兼容模式':'compat_mode',
+  'RTX 视频超分辨率':'rtx_vsr',
+  '独立 mpv 窗口':'standalone_mpv_window',
+  '自定义输出与硬件加速':'custom_output',
+  '显示弹幕':'danmaku_show',
+  '在画面上显示飞行弹幕':'danmaku_on_video',
+  '在聊天列表显示昵称':'danmaku_show_names',
+  '在聊天列表显示礼物':'danmaku_show_gifts',
+  '用人民币估算礼物价值':'danmaku_gift_yuan',
+  '飞行弹幕显示礼物':'danmaku_fly_gifts',
+  '显示区域':'danmaku_area',
+  '弹幕字号':'danmaku_font_size',
+  '弹幕速度':'danmaku_speed',
+  '弹幕透明度':'danmaku_opacity',
+  '弹幕描边':'danmaku_stroke',
+  'YouTube 显示全部聊天':'youtube_all_chat',
+  '本地互动':'search.local_interaction_entry search.local_enable search.local_profile search.local_growth '
+      'search.local_overlay search.local_badge search.local_level search.local_replay search.local_gift_fx '
+      'search.local_style search.local_phrases search.local_packs',
+  '开播提醒':'live_alert live_alert_tags live_alert_background',
+  '平台账号':'search.accounts',
+  '本地观看记录':'local_watch_journal',
+  '平台显示与排序':'platform_list',
+  '首选直播平台':'prefer_platform',
+  '观看数据与排行口径':'audience audience_heat audience_online audience_platforms audience_heat_only audience_info',
+  'showUnplayableInDiscover':'show_unplayable',
+  '自动换台与轮播':'auto_switch_live_follows auto_switch_probe_all auto_switch_candidate_limit auto_switch_fallback',
+  'IPTV 播放列表':'search.iptv_sources_link search.iptv_epg_guide',
+  '同步全部网络来源':'search.iptv_sync_sources',
+  'WebDAV 云端备份':'search.connect_webdav search.connect_webdav_auto',
+  '本机备份管理':'search.local_backup_entry search.backup_dir_search',
+  '局域网设备同步':'search.connect_lan_sync search.connect_tv_sync',
+  '观看历史上限':'history_limit',
+  '网络与代理':'app_proxy player_proxy',
+  'detectClipboardRooms':'clipboard_rooms',
+  '下载目录':'download_directory',
+  '恢复默认下载目录':'download_reset',
+  '检查与安装更新':'search.auto_update search.online_update_entry',
+};
+
+final _settingsById={for(final address in lookupDirectory) address.id:address};
+final _legacyIds=<String,List<String>>{
+  for (final entry in _previousLabels.entries)
+    entry.key:[for (final id in entry.value.split(' ')) id.contains('.')?id:'setting.'+id],
+};
+
+String _alsoKnownAs(BuildContext context,String key) {
+  final ids=_legacyIds[key];
+  if (ids==null) return '';
+  final words=<String>[];
+  for (final id in ids) {
+    final x=_settingsById[id];
+    if (x==null) continue;
+    words.addAll([x.title,x.displayTitle(context),x.group,ClientWords.of(context,x.group),...x.terms]);
+  }
+  return words.join(' ');
+}
+
 /// Search targets use stable control keys, including aliases from prior
 /// versions. Resolving a result never changes the setting.
 const _recordTargets=<String,String>{
@@ -81,10 +196,11 @@ extension _DeepSettings on _ClientState {
     if(full.isEmpty) return hits;
     final words=query.split(RegExp(r'\s+')).map(_searchKey).where((v)=>v.isNotEmpty).toSet();
     void add(_SettingsArea area,String path,IconData icon,_SettingItem item,VoidCallback open) {
-      final label=ClientWords.of(ctx,item.label);
+      final label=ClientWords.of(ctx,item.label,role:item.id);
+      final caption=ClientWords.path(ctx,path);
       final titles={_searchKey(item.label),_searchKey(label)};
       final aliases={...item.tags.split(' ').map(_searchKey),_searchKey(item.id)};
-      final group=_searchKey(path+' '+area.title+' '+ClientWords.of(ctx,path));
+      final group=_searchKey(path+' '+area.title+' '+caption+' '+ClientWords.of(ctx,area.title));
       final corpus={...titles,...aliases,group,_searchKey(item.tags)};
       final score=titles.contains(full)?0:aliases.contains(full) && full.length>=3?1:
           titles.any((s)=>s.contains(full))?2:
@@ -93,7 +209,7 @@ extension _DeepSettings on _ClientState {
       if(score<0) return;
       hits.add((score:score,area:area,row:ListTile(
         key:ValueKey('setting.'+item.id),leading:Icon(icon),title:Text(label),
-        subtitle:Text(ClientWords.of(ctx,path)),trailing:const Icon(Icons.chevron_right),
+        subtitle:Text(caption),trailing:const Icon(Icons.chevron_right),
         selected:score<=1,selectedTileColor:Theme.of(ctx).colorScheme.primaryContainer,
         selectedColor:Theme.of(ctx).colorScheme.onPrimaryContainer,
         onTap:() { FocusScope.of(ctx).unfocus(); open(); },
@@ -101,7 +217,7 @@ extension _DeepSettings on _ClientState {
     }
     if(s.recorder.owner) {
       for(final extra in _recordExtras) {
-        add(_SettingsArea.capture,'录制设置',Icons.fiber_manual_record_outlined,extra,
+        add(_SettingsArea.capture,'录制设置',AstraIcons.rec,extra,
             ()=>_openRecordOptions(ctx,s,target:extra.id));
       }
       for(final address in lookupDirectory) {
@@ -109,7 +225,7 @@ extension _DeepSettings on _ClientState {
         if(control==null) continue;
         if(s.recorder.storage==null && const {'recordSavePath','recorder_folder_naming_strategy',
             'maxCacheMB','enableCacheLimit','used','clear'}.contains(control)) continue;
-        add(_SettingsArea.capture,address.path,Icons.fiber_manual_record_outlined,
+        add(_SettingsArea.capture,address.path,AstraIcons.rec,
             (id:address.id,label:address.title,tags:[...address.terms,control,address.group,?_recordAliases[control]].join(' ')),
             ()=>_openRecordOptions(ctx,s,target:control));
       }

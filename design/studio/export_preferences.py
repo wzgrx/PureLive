@@ -8,7 +8,7 @@ model=read('preferences-model.json')
 rows={x['id']:x for x in data['surfaces']+data['searchOnly']}
 for key,x in model['controls'].items():
  source=rows[key]
- x.update(id=key,title=source['title'],availability=source['availability'])
+ x.update(id=key,title=source['title'],availability=x.get('astraAvailability',source['availability']))
  if x['kind']=='slider':assert x['low']<=x['initial']<=x['high'] and x['step']>0
  if x['kind']=='link':assert x['to']in rows, key
  for need in x.get('needs',{}):assert model['controls'][need]['kind']=='toggle'

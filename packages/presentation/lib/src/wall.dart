@@ -1,5 +1,7 @@
 part of '../astra_presentation.dart';
 
+enum _WallPanel { rotation, failure }
+
 enum _CommentScope {
   none('未开启'),active('仅选中画面'),audible('跟随出声画面'),all('全部画面'),custom('逐格设置');
   const _CommentScope(this.label);
@@ -16,33 +18,53 @@ class _Wall extends StatefulWidget {
 class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   @override
   void resumePlaybackChecks() {
+    _rotationEpoch++;
     if(!_inMenu) _observe();
   }
 
   Services get s => widget.services;
   Library get store => s.library;
   final _advances = <String,AutoAdvance>{};
+  Timer? _wallChecks;
+  bool _checkingWall = false;
   final _chat = <String,_RoomComments>{};
-  final _enabled = <String>{};
+  // Scope and cell switches are independent. Following audio or selection
+  // must not open a cell that was explicitly disabled, even after a swap.
+  final _mutedChatSlots=<int>{};
   late _WallInk? _ink=_WallInk.read(store.preference(_inkKey));
-  _CommentScope _scope=_CommentScope.none;
-  bool _commentsFor(String key)=>switch (_scope) {
-    _CommentScope.none=>false,
-    _CommentScope.active=>key==selected,
-    _CommentScope.audible=>selection.sound>=0 && mixer.level(key)>0 &&
-        (mix || selection.slots[selection.sound]==key),
-    _CommentScope.all=>true,
-    _CommentScope.custom=>_enabled.contains(key),
-  };
+  bool _wallChatEnabled=false;
+  _CommentScope _chatRange=_CommentScope.active;
+  _CommentScope get _scope=>_wallChatEnabled?_chatRange:_CommentScope.none;
+  set _scope(_CommentScope value) {
+    _wallChatEnabled=value!=_CommentScope.none;
+    if (_wallChatEnabled) _chatRange=value;
+  }
+
+  bool _cellChatEnabled(String key) {
+    final slot=selection.slots.indexOf(key);
+    return _wallChatEnabled && slot>=0 && !_mutedChatSlots.contains(slot);
+  }
+
+  bool _commentsFor(String key) {
+    if (!_cellChatEnabled(key)) return false;
+    return switch (_chatRange) {
+      _CommentScope.none=>false,
+      _CommentScope.active=>key==selected,
+      _CommentScope.audible=>selection.sound>=0 && mixer.level(key)>0 &&
+          (mix || selection.slots[selection.sound]==key),
+      _CommentScope.all || _CommentScope.custom=>true,
+    };
+  }
 
   void _setSlotChat(String id,bool active) {
-    if (_scope!=_CommentScope.custom) {
-      final current=visible.where(_commentsFor).toList();
-      _enabled..clear()..addAll(current);
-      _scope=_CommentScope.custom;
+    final target=selection.slots.indexOf(id);
+    if (target<0 || target>=selection.count) return;
+    if (active) {
+      _mutedChatSlots.remove(target);
+      _wallChatEnabled=true;
+    } else {
+      _mutedChatSlots.add(target);
     }
-    if (active) { _enabled.add(id); } else { _enabled.remove(id); }
-    if (_enabled.isEmpty) _scope=_CommentScope.none;
   }
   final _fits=<int,BoxFit>{};
   Timer? _memoryWrite;
@@ -70,27 +92,38 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       ? store.preference('multiviewControlsCorner') as String : 'topLeft';
 
   void _updateComments(Set<String> keys) {
-    if (!_onPicture(store)) {
+    if (_pauseChat || _stoppingWall || !_onPicture(store)) {
       for (final c in _chat.values) { c.dispose(); }
       _chat.clear();
       return;
     }
     for (final key in _chat.keys.toList()) {
-      if (!keys.contains(key) || !_commentsFor(key) || mixer[key]?.stage == Stage.failed) {
+      final session=mixer[key];
+      // A stopped or replaced decoder does not own a live chat. Keep a
+      // paused decoder's feed only when comments may still be displayed.
+      if (!keys.contains(key) || !_commentsFor(key) || session==null ||
+          session.stage==Stage.failed || session.stage==Stage.paused && session.active==null ||
+          session.room?.chatRoom!=_chat[key]?.id) {
         _chat.remove(key)?.dispose();
       }
     }
     for (final key in keys) {
       if (!_commentsFor(key) || mixer[key]?.stage != Stage.playing) continue;
-      final id = (mixer[key]?.room ?? rooms[key]!).chatRoom;
-      if (_chat[key]?.id!=id) _chat.remove(key)?.dispose();
-      final source = s.chat[id.source];
-      if (source != null) _chat.putIfAbsent(key,() => _RoomComments(id,source,store));
+      final current=mixer[key]?.room ?? rooms[key]!;
+      final id=current.chatRoom;
+      final source=current.roomRecording?null:s.chat[id.source];
+      final target=source?.addressFor(current);
+      final prior=_chat[key];
+      if (prior!=null && (source==null || prior.id!=id || prior.target!=target)) {
+        _chat.remove(key)?.dispose();
+      }
+      if (source!=null) _chat.putIfAbsent(key,()=>_RoomComments(id,source,store,target,s.catalog.profileChanges));
     }
   }
 
   DisplayLink? _link;
   bool _projecting=false, _changingOutput=false;
+  String? _outputNotice;
   int _connection=0;
 
   void _sendSelection() {
@@ -100,7 +133,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     final lines = session?.info?.lines;
     final index = session?.selected ?? -1;
     final playable = session?.stage == Stage.playing || session?.stage == Stage.paused;
-    final line = playable && lines != null && index >= 0 && index < lines.length ? lines[index] : null;
+    final line = playable && session?.sourceAudioOnly!=true && lines != null &&
+        index >= 0 && index < lines.length ? lines[index] : null;
     _link?.select(line,paused:session?.stage == Stage.paused,fit:_fitFor(selection.active).name);
   }
 
@@ -134,7 +168,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                 title:Text(screen.label),
                 subtitle:Text(screen.current?'当前窗口所在屏幕':
                     screen.id==remembered?'上次使用的屏幕':'播放选中画面，声音保留在本窗口'),
-                leading:Icon(screen.current?Icons.desktop_windows:Icons.connected_tv),
+                leading:Icon(screen.current?AstraIcons.displaysActive:AstraIcons.displays),
                 onTap:screen.current?null:() => Navigator.pop(ctx,screen.id),
               ),
             if (previous==null && remembered!=null && remembered!='unset')
@@ -153,12 +187,16 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       await link.connect(key,(reason) {
         if (!mounted || ticket != _connection) return;
         _connection++;
-        setState(() => _projecting = false);
-        if (reason != null) notice(context,reason);
+        setState((){
+          _projecting=false;
+          _outputNotice=reason??'扩展屏幕已断开';
+          hidden=false;
+        });
+        wake();
       });
       if (!mounted || ticket != _connection) return;
       store.setPreference('multiviewProjectionDisplay',key);
-      setState(() => _projecting = true);
+      setState(() { _projecting=true; _outputNotice=null; });
       _sendSelection();
     } catch (e) {
       if (!mounted) return;
@@ -171,6 +209,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
 
   Future<void> _displayMode() async {
     if(!mounted || ModalRoute.of(context)?.isCurrent!=true) return;
+    _rotationEpoch++;
     var mode=_immersive?1:selection.full?2:0;
     const labels=['常规','沉浸','全屏'];
     hide?.cancel();
@@ -189,8 +228,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
           Text(['同时显示选台区和画面','操作结束 3 秒后收起控件，轻触画面唤醒',
             _autoHide?'全屏播放，5 秒后收起工具栏':'全屏播放，保留工具栏'][mode]),
           OverflowBar(spacing:8,children:[
-            TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('取消')),
-            FilledButton(onPressed:()=>Navigator.pop(ctx,mode),child:const Text('应用')),
+            TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,mode),child:const AstraText('应用')),
           ]),
         ]))),width:396,label:'取消显示模式');
     if(!mounted) return;
@@ -208,28 +247,40 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
 
+  StreamSubscription<WindowMode>? _desktopEvents;
+  bool _pausedForWindow=false;
+  void _desktopMode(WindowMode mode) {
+    if (_closingWall || !mounted || (mode!=WindowMode.minimized && mode!=WindowMode.restored)) return;
+    final pause=mode==WindowMode.minimized && store.preference('desktopPauseWhenMinimized')==true;
+    if (pause==_pausedForWindow) return;
+    if (pause) {
+      hide?.cancel();
+      _captionTimer?.cancel();
+      _pressed.clear();
+      _hoverBar=false;
+    }
+    _pausedForWindow=pause;
+    _rotationEpoch++;
+    _observe();
+    if (!pause) wake();
+  }
+
   AutoAdvance _makeAdvance(String identity) {
     var key = identity;
     late final AutoAdvance advance;
     advance = AutoAdvance(s.catalog,store,
-      canMove:() => mounted && !_inMenu && ModalRoute.of(context)?.isCurrent == true &&
-          visible.contains(key) && !(rotating && _rotationRules.containsKey(selection.slots.indexOf(key))),
-      occupied:(room) => selection.slots.contains(room.id.key) || _findSlot(room)>=0,
+      allowed:()=>mounted && !_closingWall && _mayReplace(selection.slots.indexOf(key)),
+      canMove:()=>_wallReady && visible.contains(key) && !_typing(),
+      occupied:(room)=>_occupiedKey(room)!=null,
       replace:(room) {
-        if (!mounted || selection.slots.contains(room.id.key)) return;
-        final index = selection.slots.indexOf(key);
-        if (index < 0 || index >= selection.count) return;
-        if (_advances[key] != advance) return;
-        _advances.remove(key);
-        final previous = key;
-        key = room.id.key;
-        rooms[key] = room;
-        mixer.setLevel(key,mixer.level(previous));
-        _advances[key] = advance;
-        final slots = [...selection.slots]..[index] = key;
-        // Do not move focus or transfer the current audio owner.
-        setState(() => selection = selection.copy(slots:slots));
-        sync();
+        if (!_wallReady || _advances[key]!=advance || _occupiedKey(room)!=null) return;
+        final index=selection.slots.indexOf(key);
+        if (!_mayReplace(index)) return;
+        _applyTurn({index:room},transfer:(){
+          _advances.remove(key);
+          key=room.id.key;
+          _advances[key]=advance;
+        });
       },
       exhausted:() { if (mounted) notice(context,'本格没有可接替的在播房间'); },
     );
@@ -238,6 +289,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
 
   void _observe() {
     final keys = visible.toSet();
+    _applyVisibility(keys);
     _updateComments(keys);
     _sendSelection();
     for (final key in _advances.keys.where((k) => !keys.contains(k)).toList()) {
@@ -246,12 +298,16 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     for (final key in keys) {
       final session = mixer[key];
       if (session == null) continue;
-      _advances.putIfAbsent(key,() => _makeAdvance(key)).observe(session);
+      if (_mayReplace(selection.slots.indexOf(key))) {
+        _advances.putIfAbsent(key,()=>_makeAdvance(key)).observe(session);
+      } else {
+        _advances.remove(key)?.dispose();
+      }
     }
   }
 
   late final Mixer mixer = Mixer(s.catalog, store, s.player, () {
-    if (mounted) {
+    if (mounted && !_closingWall) {
       setState(() {});
       updateScreen();
       _observe();
@@ -259,15 +315,21 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }, software: s.software,maximum:_limit,retireDecoder:_handoff(s).retire);
   void updateScreen() => s.window.active(
     this,
-    on: visible.any((id) => mixer[id]?.stage == Stage.playing),
+    on: !_outside && !_silence && visible.any((id) => mixer[id]?.stage == Stage.playing),
     auto: false,
     awake: store.preference('keepOn') != false,
   );
   final rooms = <String, Room>{};
   final groups = <String, List<String>>{};
+  late final _ordering=_WallOrdering(store);
+  final _pool=<String,List<Room>>{};
   late ViewingSelection selection;
   final focus = FocusNode(debugLabel: '多画面');
-  Timer? hide, rotation, gainTimer;
+  Timer? hide, rotation, gainTimer,_captionTimer;
+  bool _captionHidden=false;
+  bool _publishedWall=false,_outside=false,_serviceUnavailable=false,_stoppingWall=false;
+  ({String key,WatchSession session,Room room})? _wallAudioOwner;
+  final _pictures=<ListeningOutput,_WallPicture>{};
   bool hidden = false;
   String? _mutedRoom;
   int fetch = 0;
@@ -282,30 +344,69 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     3600,
   );
   bool rotating = false;
-  final _rotationRules=<int,_SlotRule>{};
+  final _rotationRules=<int,WallRule>{};
+  final _fixedSlots=<int>{};
+  bool? _wallAutoOverride;
+  int _rotationEpoch=0;
+  AppLifecycleListener? _wallLifecycle;
+  bool _checkingTurn=false,_turnWarned=false;
   double brightness = 1;
   String? get selected => selection.slots[selection.active];
+  // A recording panel belongs to the cell that opened it. Changing focus
+  // or audio is harmless, but replacing A with B and back retires the panel.
+  final _recordRevisions=<int,int>{};
+  bool Function() _recordBinding(int slot,String key,WatchSession session) {
+    final revision=_recordRevisions[slot];
+    return ()=>mounted && !_closingWall && slot>=0 && slot<selection.count &&
+        _recordRevisions[slot]==revision && selection.slots[slot]==key &&
+        identical(mixer[key],session);
+  }
+
+  Widget? _selectedRecorder() {
+    final slot=selection.active;
+    final key=selected;
+    if (key==null) return null;
+    final session=mixer[key];
+    if (session==null || !s.recorder.owner || session.room==null || session.room?.link?.scheme=='file') return null;
+    return _RecordAction(s,session,toolbar:true,current:_recordBinding(slot,key,session));
+  }
+
   Iterable<String> get visible =>
       selection.slots.take(selection.count).whereType<String>();
   void group(String name, List<Room> list) {
-    groups[name] = [for (final r in list) r.id.key];
+    _pool[name]=list;
+    groups[name]=[for (final r in _ordering.sorted(name,list)) r.id.key];
     for (final room in list) {
-      rooms[room.id.key] = room;
+      // A history row or directory refresh cannot replace an active cell.
+      rooms.putIfAbsent(room.id.key,()=>room);
     }
   }
 
   @override
   void initState() {
     super.initState();
+    s.desktop?.caption(this,'多画面');
+    if (s.desktop!=null) _desktopEvents=s.window.modes.listen(_desktopMode);
     _link = s.desktop?.createDisplayLink();
     group('关注', store.favorites);
     group('轮播列表', RoomQueue(store).read());
     group('历史记录', store.history);
     group('热门', []);
     group('网络电视', s.guide.channels);
+    _restoreRotation();
+    _wallChecks=Timer.periodic(const Duration(minutes:1),(_)=>unawaited(_checkPlayingCells()));
+    final lifecycle=WidgetsBinding.instance.lifecycleState;
+    _outside=_handheld && (lifecycle==AppLifecycleState.hidden || lifecycle==AppLifecycleState.paused);
+    _wallLifecycle=AppLifecycleListener(onStateChange:_visibility);
     final previous=_loadMemory();
-    if(store.preference(_planKey)==null && previous!=null) {
-      _plan.fillAvailable=previous['fillAvailable']==true;
+    final savedPlan=store.preference(_planKey);
+    if(previous!=null) {
+      if(savedPlan is! Map || !savedPlan.containsKey('fillAvailable')) {
+        _plan.fillAvailable=previous['fillAvailable']==true;
+      }
+      if(savedPlan is! Map || !savedPlan.containsKey('smallCellsLowQuality')) {
+        _plan.smallCellsLowQuality=previous['smallCellsLowQuality']==true;
+      }
     }
     final saved = _tv?store.preference('tvMultiviewLayout'):previous?['layout']??store.preference('wallLayout');
     final layout = switch (saved) {
@@ -314,20 +415,39 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       _ => MatrixLayout.values.where((v) => v.name == saved).firstOrNull ??
           (_tv ? MatrixLayout.duo : MatrixLayout.grid),
     };
+    // Old builds kept orientation separate from grid capacity. Restore
+    // it into the actual layout so the selected tab, keys and rectangles
+    // agree, and tapping the ordinary grid can always exit portrait mode.
+    final effective=!_tv && vertical ? switch(layout) {
+      MatrixLayout.grid=>MatrixLayout.vertical,
+      MatrixLayout.duo=>MatrixLayout.stacked,
+      _=>layout,
+    } : layout;
     if (_tv) vertical = false;
     selection = ViewingSelection(slots:List<String?>.filled(_limit,null),sound:-1,
         layout:MatrixLayout.duo,auxiliary:_plan.count,rail:_plan.railCount)
-        .changeLayout(_tv && store.preference('tvWallOverlay')==true?MatrixLayout.overlay:layout);
+        .changeLayout(_tv && store.preference('tvWallOverlay')==true?MatrixLayout.overlay:effective);
     if(previous!=null) _offerLastWall(previous);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_closingWall && !_pendingWall) wake();
+    });
   }
 
   @override
   void dispose() {
     _closingWall=true;
+    _wallChecks?.cancel();
+    _wallLifecycle?.dispose();
+    _forgetWallMedia();
+    _pictures.clear();
+    _captionTimer?.cancel();
+    unawaited(_desktopEvents?.cancel());
+    s.desktop?.caption(this,null);
     if(_memoryWrite!=null) _saveWall();
     hide?.cancel();
     rotation?.cancel();
     gainTimer?.cancel();
+    _commitLevels();
     _tools.dispose();
     focus.dispose();
     _connection++;
@@ -341,8 +461,45 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     super.dispose();
   }
 
+  Timer? _saveLevels;
+  final _pendingLevels=<RoomId,double>{};
+  void _adjustLevel(String key,double value) {
+    final room=rooms[key];
+    if (room==null || !value.isFinite) return;
+    mixer.setLevel(key,value);
+    // Persist manual changes only. Rotation can inherit this level without
+    // changing the next host's own saved volume.
+    _pendingLevels[room.id]=mixer.level(key);
+    _saveLevels?.cancel();
+    _saveLevels=Timer(const Duration(milliseconds:250),_commitLevels);
+  }
+
+  void _commitLevels() {
+    _saveLevels?.cancel();
+    _saveLevels=null;
+    final changes=Map.of(_pendingLevels);
+    _pendingLevels.clear();
+    final audio=RoomAudio(store);
+    var failed=false;
+    for (final entry in changes.entries) {
+      try {audio.save(entry.key,entry.value);}
+      catch (_) {failed=true;}
+    }
+    if (failed && mounted && !_closingWall) notice(context,ClientWords.of(context,'音量未保存'));
+  }
+
+  void _loadLevel(String key,{bool manual=false}) {
+    final room=rooms[key];
+    if (room==null || !manual && mixer.hasLevel(key)) return;
+    final level=_pendingLevels[room.id]??RoomAudio(store).level(room.id,
+        desktop:s.desktop!=null,television:_tv);
+    mixer.setLevel(key,level);
+  }
+
   void sync() {
+    for (final key in visible) { _loadLevel(key); }
     _rememberWall();
+    mixer.setHidden(_silence);
     _observe();
     updateScreen();
     final audio = selection.sound;
@@ -352,12 +509,32 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
           id: audio < 0 || (!mix && id != selection.slots[audio])
               ? 0
               : mixer.level(id),
-      }),
+      }, lowQuality:_plan.smallCellsLowQuality && selection.layout==MatrixLayout.focus
+          ?selection.slots.take(selection.count).skip(1).whereType<String>().toSet()
+          :const <String>{}),
     );
   }
 
   void change(ViewingSelection next) {
-    if (!mounted) return;
+    if (!mounted || _closingWall) return;
+    for (var i=0;i<selection.count;i++) {
+      if (i>=next.count || selection.slots[i]!=next.slots[i]) {
+        _recordRevisions[i]=(_recordRevisions[i]??0)+1;
+      }
+    }
+    if (selection.layout!=next.layout || selection.count!=next.count ||
+        !listEquals(selection.slots,next.slots)) _rotationEpoch++;
+    for (final key in next.slots.take(next.count).whereType<String>()) {
+      if (!selection.slots.contains(key)) _loadLevel(key,manual:true);
+    }
+    // A manually relocated room cannot complete its old cell's pending
+    // fallback request in the new position, even when both allow it.
+    for (final entry in _advances.entries) {
+      final old=selection.slots.indexOf(entry.key);
+      if (old>=0 && (old>=next.count || next.slots[old]!=entry.key)) {
+        entry.value.reset();
+      }
+    }
     if (!next.full) {
       _immersive = false;
       _hoverBar = false;
@@ -400,37 +577,92 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
   void wake() {
-    if (hidden) setState(() => hidden = false);
+    if (!mounted || _closingWall || _outside || _pausedForWindow) return;
+    if (hidden || _captionHidden) setState(() {hidden=false;_captionHidden=false;});
+    _captionTimer?.cancel();
+    final style=_plan.captionFor(selection.full);
+    if (style.autoHide && !_inMenu && _pressed.isEmpty && !_hoverBar) {
+      _captionTimer=Timer(const Duration(seconds:3),() {
+        if (!mounted || _closingWall || _outside || _inMenu || _pressed.isNotEmpty ||
+            !identical(style,_plan.captionFor(selection.full))) return;
+        if (ModalRoute.isCurrentOf(context)!=true) return;
+        setState(()=>_captionHidden=true);
+      });
+    }
     hide?.cancel();
-    if (_inMenu || !selection.full || !(_tv || _autoHide || _immersive) || _hoverBar || _pressed.isNotEmpty) return;
+    if (_inMenu || !selection.full || _typing() || !(_tv || _autoHide || _immersive) || _hoverBar || _pressed.isNotEmpty) return;
     hide = Timer(Duration(seconds:_immersive ? 3 : 5), () {
-      if (!mounted || _hoverBar || _pressed.isNotEmpty) return;
+      if (!mounted || _closingWall || _outside || _hoverBar || _pressed.isNotEmpty ||
+          _inMenu || !selection.full || _typing()) return;
       if (ModalRoute.of(context)?.isCurrent != true) { wake(); return; }
       setState(() => hidden = true);
       focus.requestFocus();
     });
   }
 
+  bool _slotAudible(int index) {
+    if(index<0 || index>=selection.count || selection.sound<0) return false;
+    final key=selection.slots[index];
+    return key!=null && (mix || selection.sound==index) && mixer.level(key)>0;
+  }
+  bool get _hasSound {
+    for(var i=0;i<selection.count;i++) { if(_slotAudible(i)) return true; }
+    return false;
+  }
+
+  void _chooseAudio(int index,{bool mixed=false}) {
+    if (index<0) { change(selection.copy(sound:-1));return; }
+    if (index>=selection.count) return;
+    final id=selection.slots[index];
+    if (id==null) return;
+    if (mixer.level(id)<=0) _adjustLevel(id,35);
+    if (mix!=mixed) {mix=mixed;store.setPreference('mixAudio',mix);}
+    change(selection.copy(sound:index));
+  }
+
+  void _toggleMix() {
+    if (_closingWall || !mounted) return;
+    // Muting, picking a room and mixing are three independent decisions.
+    // Toggling mix while muted must not turn sound back on.
+    setState(()=>mix=!mix);
+    try { store.setPreference('mixAudio',mix); }
+    catch (_) { notice(context,ClientWords.of(context,'保存失败')); }
+    sync();
+    wake();
+  }
+
   void mute() {
-    if (selection.sound >= 0) {
+    if (_hasSound) {
       change(selection.copy(sound: -1));
       return;
     }
     final visible=selection.slots.take(selection.count).toList();
     final previous=_mutedRoom==null?-1:visible.indexOf(_mutedRoom);
     final candidate=previous>=0?previous:visible.indexWhere((v)=>v!=null);
-    if (candidate >= 0) change(selection.copy(sound: candidate));
+    if (candidate>=0) _chooseAudio(candidate,mixed:mix);
+  }
+
+  Future<void> _sortSource(String name) async {
+    if (_WallOrdering.scope(name)==null) return;
+    if (!await _ordering.choose(context,_tv,name) || !mounted || _closingWall) return;
+    if (_pool[name] case final items?) setState(()=>group(name,items));
   }
 
   Future<void> browse(String name, {String? source}) async {
     _searchVersion++;
     currentGroup = name;
+    _resolvingInput=null;
     final token = ++fetch;
     try {
       final list=await _sourceRooms(name,source:source);
       if(!mounted || token!=fetch) return;
       if(name=='热门') filter=source??filter??'bilibili';
-      setState(()=>group(name,list));
+      setState(() {
+        group(name,list);
+        for (final item in list) {
+          if (!selection.slots.contains(item.id.key)) rooms[item.id.key]=item;
+        }
+      });
     } catch (_) {
       if (mounted && token == fetch) notice(context, '频道读取失败，点来源可重试');
     }
@@ -438,24 +670,26 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
 
 
   int _searchVersion=0;
+  int? _resolvingInput;
   Future<void> fromInput(String input) async {
+    final options=_switchTargets(s,input);
+    if (options==null || _closingWall || ModalRoute.isCurrentOf(context)!=true) return;
     final version=++_searchVersion;
+    _rotationEpoch++;
     final before=selection;
-    final text=input.trim();
-    if(text.isEmpty || text.length>16384) return;
-    bool current()=>mounted && _searchVersion==version && identical(selection,before) &&
-        ModalRoute.of(context)?.isCurrent==true;
+    _resolvingInput=version;
+    bool current()=>mounted && !_closingWall && _searchVersion==version &&
+        identical(selection,before) && ModalRoute.isCurrentOf(context)==true;
     try {
-      final room=text.contains('://')?await s.catalog.locate(text).timeout(const Duration(seconds:12)):
-          s.catalog.identify(text);
-      if(!current()) return;
-      if(room==null || room.id.source=='file') {
-        if(text.contains('://')) notice(context,'未识别该直播间链接');
-        return;
+      final room=await _resolveRoomInput(context,s,options,current);
+      if(current() && room!=null) _tuneSlot(before.active,room);
+    } catch (e) {
+      if(current()) notice(context,ClientWords.of(context,e is Failure?e.description:'链接解析失败，请稍后重试'));
+    } finally {
+      if (_resolvingInput==version) {
+        _resolvingInput=null;
+        if (mounted && !_closingWall) _observe();
       }
-      _tuneSlot(before.active,room);
-    } catch (_) {
-      if(current()) notice(context,'链接解析失败，请稍后重试');
     }
   }
 
@@ -495,53 +729,94 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     return KeyEventResult.handled;
   }
 
-  int _findSlot(Room candidate)=>selection.slots.take(selection.count).toList().indexWhere((key)=>
-      key==candidate.id.key || key!=null && rooms[key]?.chatRoom==candidate.chatRoom);
+  // A short URL or restored card may only acquire its canonical channel
+  // after playback starts. Preserve the slot key that owns the decoder.
+  String? _occupiedKey(Room candidate) {
+    if (selection.slots.contains(candidate.id.key)) return candidate.id.key;
+    for (final key in selection.slots.whereType<String>()) {
+      final actual=mixer[key]?.room??rooms[key];
+      if (actual?.id==candidate.id || actual?.chatRoom==candidate.chatRoom) return key;
+    }
+    return null;
+  }
+
+  int _findSlot(Room candidate) {
+    final key=_occupiedKey(candidate);
+    final index=key==null?-1:selection.slots.indexOf(key);
+    return index<selection.count?index:-1;
+  }
+
+  bool _rebind(Room candidate) {
+    final key=candidate.id.key;
+    if (!selection.slots.contains(key) ||
+        !Mixer.changedProgramme(mixer[key]?.room??rooms[key],candidate)) return false;
+    _rotationEpoch++;
+    final index=selection.slots.indexOf(key);
+    _recordRevisions[index]=(_recordRevisions[index]??0)+1;
+    _advances.remove(key)?.dispose();
+    _chat.remove(key)?.dispose();
+    mixer.replaceProgramme(key);
+    rooms[key]=candidate;
+    return true;
+  }
+
+  void _pickFromPanel(String name,String key) {
+    final candidate=_pool[name]?.where((item)=>item.id.key==key).firstOrNull;
+    if (candidate==null || _closingWall) return;
+    _rebind(candidate);
+    if (!selection.slots.contains(key)) rooms[key]=candidate;
+    // Preserve the inline panel's swap behavior for an occupied slot.
+    change(selection.replace(_occupiedKey(candidate)??key));
+  }
 
   void _tuneSlot(int slot,Room candidate) {
     if (!mounted || slot<0 || slot>=selection.count) return;
+    _rebind(candidate);
     final here=_findSlot(candidate);
     if(here>=0) {
       change(selection.copy(active:here));
       return;
     }
     rooms[candidate.id.key]=candidate;
-    change(selection.copy(active:slot).replace(candidate.id.key));
+    change(selection.copy(active:slot).replace(_occupiedKey(candidate)??candidate.id.key));
   }
 
-  Future<_SlotChoice?> _chooseSlot(int slot) {
-    final key=selected;
+  Future<_SlotChoice?> _chooseSlot(int slot,{String? initialSource}) {
+    final key=selection.slots[slot];
     hide?.cancel();
     return _roomSheet<_SlotChoice>(context,_WallChooser(
-      s:s,slot:slot,open:selection.slots.take(selection.count).toList(),current:rooms[key],
+      s:s,slot:slot,slotOf:_findSlot,current:key==null?null:mixer[key]?.room??rooms[key],
+      ordering:_ordering,initialSource:initialSource,
       level:key==null ? 0.0 : mixer.level(key),volume:(value) {
         if(!mounted || key==null || selection.slots[slot]!=key) return;
-        mixer.setLevel(key,value);
+        _adjustLevel(key,value);
         gainTimer??=Timer(const Duration(milliseconds:50),() {
           gainTimer=null;
-          if(mounted) sync();
+          if(mounted) {setState((){});sync();}
         });
       }),width:448,label:'关闭选台');
   }
 
   Future<void> _commentScope(BuildContext ctx) async {
     if(!_onPicture(store)) { notice(ctx,'请先在弹幕设置中开启画面弹幕'); return; }
-    final options=[_CommentScope.none,_CommentScope.active,_CommentScope.audible,_CommentScope.all,
-      if (_scope==_CommentScope.custom) _CommentScope.custom];
+    const options=_CommentScope.values;
     final n=await _systemChoice(ctx,_tv,ClientWords.of(ctx,'弹幕范围'),
       [for (final entry in options) ClientWords.of(ctx,entry.label)],
       selected:options.indexOf(_scope));
-    if (n==null || !ctx.mounted || !mounted || options[n]==_scope) return;
-    setState(() {
-      _scope=options[n];
-      _enabled.clear();
-    });
+    if (n==null || !ctx.mounted || !mounted || _closingWall) return;
+    if (options[n]==_CommentScope.custom) {
+      await _editWallChat(from:ctx,chooseCells:true);
+      return;
+    }
+    if (options[n]==_scope) return;
+    setState(()=>_scope=options[n]);
     _updateComments(visible.toSet());
     _rememberWall();
   }
 
-  Future<void> settings([int? index]) async {
-    if(_tv && (_inMenu || ModalRoute.of(context)?.isCurrent!=true)) return;
+  Future<void> settings([int? index,String? initialSource]) async {
+    if (!mounted || _closingWall || _inMenu || ModalRoute.isCurrentOf(context)!=true) return;
+    _rotationEpoch++;
     if (index != null && index >= 0 && index < selection.count) {
       change(selection.copy(active:index));
     }
@@ -549,9 +824,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     if (index!=null) {
       final slot=selection.active;
       final before=selection;
-      final choice=await _chooseSlot(slot);
-      if (!mounted) return;
+      final request=_searchVersion;
+      final choice=await _chooseSlot(slot,initialSource:initialSource);
+      if (!mounted || _closingWall || request!=_searchVersion) return;
       wake();
+      if (_pool[currentGroup] case final items?) setState(()=>group(currentGroup,items));
       if(!identical(selection,before)) return;
       if (choice==null) return;
       if (choice.room case final candidate?) { _tuneSlot(slot,candidate); return; }
@@ -561,9 +838,9 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
   Future<void> _slotPlayback(int slot,String key,WatchSession session,bool quality) async {
-    bool current()=>mounted && slot<selection.count && selection.slots[slot]==key &&
-        identical(mixer[key],session);
-    if(!current()) return;
+    final current=_recordBinding(slot,key,session);
+    if (!current()) return;
+    _rotationEpoch++;
     hide?.cancel();
     try {
       await _choosePlayback(context,s,session,quality:quality,current:current,
@@ -577,10 +854,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
   Future<void> _slotSettings() async {
+    final originalSlot=selection.active;
     final id = selected;
     final session = id == null ? null : mixer[id];
+    final recordRoom=session?.room;
+    final recordCurrent=id!=null && session!=null?_recordBinding(originalSlot,id,session):null;
     hide?.cancel();
-    await showModalBottomSheet<void>(
+    final panel=await showModalBottomSheet<_WallPanel>(
       context: context,
       useSafeArea: true,
       showDragHandle: true,
@@ -614,7 +894,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
               shrinkWrap: true,
               children: [
                 ListTile(
-                  leading:const Icon(Icons.subtitles_outlined),
+                  leading:const Icon(AstraIcons.danActive),
                   title:const AstraText('多画面弹幕样式'),
                   subtitle:Text(_ink==null?'跟随直播间设置':'多画面独立样式'),
                   onTap:() { Navigator.pop(ctx); unawaited(_editWallChat()); }),
@@ -629,7 +909,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                     if(ctx.mounted) draw((){});
                   }),
                 ListTile(
-                  leading: const Icon(Icons.live_tv),
+                  leading: const Icon(AstraIcons.switchRoom),
                   title: Text(
                     '第 ' + (selection.active + 1).toString() + ' 格换台',
                   ),
@@ -642,27 +922,32 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                 ListTile(
                   leading:const Icon(Icons.add_link),title:const Text('通过链接或手机输入换台'),
                   onTap:() async {
-                    final slot=selection.active;
+                    final before=selection;
+                    final request=_searchVersion;
                     Navigator.pop(ctx);
-                    final room=await _enterLink(context,s,slot:slot);
-                    if (!mounted || room==null || slot>=selection.count) return;
-                    _tuneSlot(slot,room);
+                    final room=await _enterLink(context,s,slot:before.active);
+                    if (!mounted || _closingWall || request!=_searchVersion || room==null ||
+                        !identical(before,selection) ||
+                        ModalRoute.isCurrentOf(context)!=true) return;
+                    _tuneSlot(before.active,room);
                   }),
                 if (session != null) ...[
                   if (session.stage == Stage.playing || session.stage == Stage.paused)
                     ListTile(
                       title:Text(session.stage == Stage.paused ? '继续播放本格' : '暂停本格'),
-                      leading:Icon(session.stage == Stage.paused ? Icons.play_arrow : Icons.pause),
+                      leading:Icon(session.stage == Stage.paused ? AstraIcons.play : AstraIcons.playActive),
                       onTap:() { Navigator.pop(ctx); unawaited(session.toggle()); },
                     ),
                   if (id != null) ...[
-                    if (s.chat.containsKey(rooms[id]!.id.source))
+                    if (!(session?.room??rooms[id]!).roomRecording &&
+                        s.chat.containsKey((session?.room??rooms[id]!).chatRoom.source))
                       SwitchListTile(
-                        title:const Text('本格弹幕'),
-                        subtitle:Text(_onPicture(store)?'跟随房间移动，关闭后断开弹幕连接':'请先在弹幕设置中开启画面弹幕'),
-                        value:_onPicture(store) && _commentsFor(id),
+                        title:const AstraText('本格弹幕'),
+                        subtitle:AstraText(_onPicture(store)?'开关保留在此格，显示时机由弹幕范围决定。':'请先在弹幕设置中开启画面弹幕'),
+                        value:_onPicture(store) && _cellChatEnabled(id),
                         onChanged:!_onPicture(store)?null:(v) {
-                          if (!visible.contains(id)) return;
+                          if (!mounted || !ctx.mounted || selection.active!=originalSlot ||
+                              selected!=id || !identical(mixer[id],session)) return;
                           setState(()=>_setSlotChat(id,v));
                           _updateComments(visible.toSet());
                           _rememberWall();
@@ -670,7 +955,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                         },
                       ),
                     ListTile(
-                      leading:const Icon(Icons.aspect_ratio),
+                      leading:const Icon(AstraIcons.fit),
                       title:const Text('本格画面比例'),
                       subtitle:Text(_fitModes[_fits[selection.active]]??'跟随全局'),
                       onTap:() async {
@@ -678,12 +963,10 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                         if(ctx.mounted) draw((){});
                       }),
                     ListTile(
-                      title:const Text('仅收听本格'),leading:const Icon(Icons.volume_up),
+                      title:const Text('仅收听本格'),leading:const Icon(AstraIcons.soundActive),
                       onTap:() {
                         Navigator.pop(ctx);
-                        mix = false;
-                        store.setPreference('mixAudio',false);
-                        change(selection.copy(sound:selection.active));
+                        _chooseAudio(selection.active);
                       }),
                   ],
                   if(id!=null && rooms[id]!=null)
@@ -695,9 +978,10 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                         await _roomTrim(ctx,store,target,session);
                         if(mounted && ctx.mounted) draw((){});
                       }),
-                  _RecordAction(s, session, row: true),
+                  if (recordRoom!=null && recordCurrent!=null)
+                    _RecordAction(s,session,row:true,bound:recordRoom,current:recordCurrent),
                   ListTile(
-                    leading: const Icon(Icons.refresh),
+                    leading: const Icon(AstraIcons.refresh),
                     title: const AstraText('重新连接'),
                     onTap: () {
                       Navigator.pop(ctx);
@@ -709,7 +993,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                     for(final quality in [true,false])
                       ListTile(
                         title:Text(quality?'画质':'播放线路'),
-                        leading:Icon(quality?Icons.hd_outlined:Icons.alt_route),
+                        leading:Icon(quality?AstraIcons.quality:AstraIcons.line),
                         trailing:const Icon(Icons.chevron_right),
                         onTap:() {
                           Navigator.pop(ctx);
@@ -723,12 +1007,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                     subtitle: Slider(
                       value: mixer.level(id),
                       max: 100,
-                      onChanged: (v) => edit(() => mixer.setLevel(id, v)),
+                      onChanged: (v) => edit(() => _adjustLevel(id,v)),
+                      onChangeEnd:(_)=>_commitLevels(),
                     ),
                   ),
                 ],
                 if (_link != null)
-                  ListTile(leading:const Icon(Icons.connected_tv),title:const Text('选择联动显示器'),
+                  ListTile(leading:Icon(_projecting?AstraIcons.displaysActive:AstraIcons.displays),title:const Text('选择联动显示器'),
                     subtitle:const Text('工具栏单击开关，右键或长按重新选择'),
                     onTap:() { Navigator.pop(ctx); unawaited(_project(choose:true)); }),
                 option('mixAudio', '同时播放各格声音', mix, (v) => mix = v),
@@ -784,20 +1069,15 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                 ),
                 ListTile(
                   title:const Text('播放失败自动换台'),
-                  subtitle:const Text('仅替换故障格子，保留声音与焦点'),
-                  onTap:() async {
-                    Navigator.pop(ctx);
-                    await _failureOptions();
-                  },
+                  subtitle:Text(_failureSummary),
+                  onTap:()=>Navigator.pop(ctx,_WallPanel.failure),
                 ),
                 ListTile(
+                  leading:Icon(rotating?AstraIcons.switchRoomActive:AstraIcons.switchRoom),
                   title:const Text('定时轮播'),
                   subtitle:Text(rotating?'每 $period 秒切换 · 逐格设置来源和顺序':'尚未开启 · 逐格设置来源和顺序'),
                   trailing:const Icon(Icons.chevron_right),
-                  onTap:() {
-                    Navigator.pop(ctx);
-                    unawaited(_editRotation());
-                  },
+                  onTap:()=>Navigator.pop(ctx,_WallPanel.rotation),
                 ),
               ],
             ),
@@ -805,7 +1085,15 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
         },
       ),
     );
-    if (mounted) { wake(); _observe(); }
+    if (!mounted || _closingWall) return;
+    if (panel!=null && ModalRoute.of(context)?.isCurrent==true) {
+      if (panel==_WallPanel.rotation) {
+        await _editRotation();
+      } else {
+        await _failureOptions();
+      }
+    }
+    if (mounted && !_closingWall) { wake(); _observe(); }
   }
 
   void _slide(int slot,bool left,double delta) {
@@ -814,11 +1102,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     if (left) {
       setState(() => brightness = (brightness + delta).clamp(.25,1.0).toDouble());
     } else if (key != null) {
-      mixer.setLevel(key,mixer.level(key) + delta * 100);
+      _adjustLevel(key,mixer.level(key) + delta * 100);
       if (selection.sound >= 0 && (mix || selection.sound == slot)) {
         gainTimer ??= Timer(const Duration(milliseconds:50),() {
           gainTimer = null;
-          if (mounted) sync();
+          if (mounted) {setState((){});sync();}
         });
       } else {
         change(selection.copy(sound:slot));
@@ -826,6 +1114,28 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     }
     wake();
   }
+
+  Widget _voiceCell(Room room,bool audible) => RepaintBoundary(
+      child:LayoutBuilder(builder:(context,box) {
+    final side=math.min(box.maxWidth,box.maxHeight);
+    final photo=room.avatar??room.cover;
+    final title=room.name.isEmpty?ClientWords.of(context,'音频直播'):room.name;
+    final diameter=(side*.37).clamp(22.0,78.0).toDouble();
+    return Semantics(label:title+', '+ClientWords.of(context,'音频直播'),child:ExcludeSemantics(
+      child:DecoratedBox(decoration:const BoxDecoration(gradient:LinearGradient(
+        begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xff23344c),Color(0xff101722)])),
+        child:Center(child:FittedBox(fit:BoxFit.scaleDown,child:Column(mainAxisSize:MainAxisSize.min,children:[
+          Container(width:diameter,height:diameter,padding:const EdgeInsets.all(2),
+            decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(
+                width:1.5,color:audible?const Color(0xffb7caff):Colors.white24)),
+            child:ClipOval(child:_VisibleCover(s.covers,photo,144,
+                fallback:const ColoredBox(color:Colors.white10,child:Icon(AstraIcons.listenActive,color:Colors.white))))),
+          if (side>=96) Padding(padding:const EdgeInsets.only(top:6),
+              child:SizedBox(width:math.max(1.0,box.maxWidth-24),child:Text(title,
+                textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,
+                style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w600)))),
+        ]))))));
+  }));
 
   Widget video(String id, bool audible) {
     final session = mixer[id];
@@ -838,11 +1148,15 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (device != null)
-            s.display(device,_fitFor(index)),
+          if (session?.sourceAudioOnly==true && session?.room!=null)
+            _voiceCell(session!.room!,audible)
+          else if (device != null)
+            (s.wallDisplay??s.display)(device,_fitFor(index)),
           if (_chat[id] case final comments?)
             ClipRect(child:_FlightCanvas(
               key:ValueKey(comments),input:comments.input.stream,covers:s.covers,family:s.activeFont(true),
+              streamer:session?.room?.name??rooms[id]?.name,showNames:store.preference('showChatNames')!=false,
+              showGifts:store.preference('danmakuShowGifts')==true,
               preferences:store,running:session?.stage == Stage.playing ||
                   session?.stage==Stage.paused && store.preference('danmakuPausedBehavior')=='continue',floating:false,
               size:compact?math.min(12.0,ink.size):ink.size,
@@ -861,6 +1175,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                 ),
               ),
             )
+          else if (session?.stage==Stage.paused && session?.active==null)
+            const Center(child:Icon(Icons.pause_circle_outline,color:Colors.white,semanticLabel:'已暂停'))
           else if (session?.stage != Stage.playing &&
               session?.stage != Stage.paused)
             const Center(
@@ -893,15 +1209,26 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
         onPointerHover: (_) => wake(),
         child: MouseRegion(
           cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer,
-          child: Scaffold(body:MultiRoomPanel(
+          child:Scaffold(body:Column(children:[
+            if(_outputNotice case final warning?) SafeArea(bottom:false,child:Material(
+              color:Theme.of(context).colorScheme.surfaceContainerHigh,
+              child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:4),child:Row(children:[
+                Expanded(child:Semantics(liveRegion:true,child:Text(warning+' · 本机仍保留原画面和声音',
+                  maxLines:2,overflow:TextOverflow.ellipsis))),
+                TextButton(onPressed:()=>setState(()=>_outputNotice=null),child:const Text('留在主屏')),
+                TextButton(onPressed:()=>_project(choose:true),child:const Text('重新选择')),
+              ])))),
+            Expanded(key:const ValueKey('matrix'),child:MultiRoomPanel(
+            audible:_slotAudible,chooseAudio:(slot)=>_chooseAudio(slot),
+            onMute:mute,onMix:_toggleMix,
             television:_tv,plan:_plan,onPlan:_editPlan,
             televisionFrame:_tv?_tvFrame:null,focusRevision:_focusRevision,
             onComments:_editWallChat,onMode:_displayMode,
             chatActive:_onPicture(store) && _scope!=_CommentScope.none,
             onTools:_tools.requestFocus,
-            record:selected!=null && mixer[selected!]!=null?
-                _RecordAction(s,mixer[selected!]!,toolbar:true):null,
+            record:_selectedRecorder(),
             onFocused:(i) => _focusedSlot = i,
+            onNavigate:wake,captionHidden:_captionHidden,
             corner:_corners[_corner]!.$1,
             autoHide:_autoHide || _immersive,
             onHoverBar:(on) { _hoverBar = on; if (mounted) wake(); },
@@ -928,12 +1255,15 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
             onSettings: settings,
             onSlotMenu: settings,
             onSource: browse,
+            onSortSource:_sortSource,onPick:_pickFromPanel,
+            onExplore:(name)=>settings(selection.active,name),
             onEditSearch:()=>_searchVersion++,onLink:fromInput,
             immersive: hidden,
             mixed: mix,
-            vertical: vertical,
+            vertical: false,
             obscureLabels: !labels,
           )),
+          ])),
         ),
       ),
     ),
@@ -943,12 +1273,16 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
 /// Subscriptions follow the identity of the channel, never its position.
 final class _RoomComments {
   final RoomId id;
-  _RoomComments(this.id,LiveChat source,Library store) {
-    void feed(ChatEvent e) { if (!input.isClosed) input.add((e,null)); }
-    session = ChatSession(() {},(_) {},capacity:60,showEvent:feed,retract:feed,
+  final ChatBroadcast? target;
+  _RoomComments(this.id,LiveChat source,Library store,this.target,Stream<String>? profileChanges) {
+    void feed(ChatEvent e,[Duration age=Duration.zero]) {
+      if (!input.isClosed) input.add(_ChatPaint(e,null,queuedFor:age));
+    }
+    session = ChatSession(() {},(_) {},capacity:60,showQueued:feed,retract:feed,
+        listGift:(_)=>false,
         flyGifts:()=>store.preference('danmakuShowGifts')==true,
-        preferences:store,filter:ChatFilter(store));
-    session.attach(id,source);
+        preferences:store,filter:ChatFilter(store),profileChanges:profileChanges);
+    session.attach(id,source,target:target,started:target?.started,carousel:target?.replay==true);
   }
   final input = StreamController<_ChatPaint>.broadcast();
   late final ChatSession session;

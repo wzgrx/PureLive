@@ -1,3 +1,4 @@
+import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -124,7 +125,7 @@ class _BackupPanelState extends State<BackupPanel> {
             ),
           const PopupMenuItem(
             value: BackupAction.importFollowing,
-            child: Text('仅恢复关注'),
+            child: AstraText('仅恢复关注'),
           ),
           const PopupMenuItem(value: BackupAction.delete, child: Text('删除备份')),
         ],
@@ -260,7 +261,7 @@ class _BackupPanelState extends State<BackupPanel> {
           '云端备份、恢复与自动备份',
           BackupAction.webDav,
         ),
-        row(Icons.cast, '设备同步', '在同一局域网内收发数据', BackupAction.nearby),
+        row(AstraIcons.cast, '设备同步', '在同一局域网内收发数据', BackupAction.nearby),
         row(
           Icons.tv,
           '同步到电视',
@@ -276,9 +277,9 @@ class _BackupPanelState extends State<BackupPanel> {
           '选择关注、观看记录和设置等内容',
           BackupAction.create,
         ),
-        row(Icons.history, '恢复备份', '先预览文件，再选择恢复范围', BackupAction.restore),
+        row(AstraIcons.recent, '恢复备份', '先预览文件，再选择恢复范围', BackupAction.restore),
         row(
-          Icons.favorite_border,
+          AstraIcons.heart,
           '仅导出关注',
           '保存关注的房间和分组',
           BackupAction.exportFollowing,
@@ -323,7 +324,7 @@ class _BackupPanelState extends State<BackupPanel> {
         ),
         if (widget.readFailed)
           group([
-            row(Icons.refresh, '读取失败，重试', '请检查目录是否可用', BackupAction.refresh),
+            row(AstraIcons.refresh, '读取失败，重试', '请检查目录是否可用', BackupAction.refresh),
           ])
         else if (list == null)
           const LinearProgressIndicator()
@@ -334,7 +335,7 @@ class _BackupPanelState extends State<BackupPanel> {
             for (final item in list)
               row(
                 item.followingOnly
-                    ? Icons.favorite_border
+                    ? AstraIcons.heart
                     : Icons.folder_zip_outlined,
                 item.name,
                 (item.followingOnly ? '仅关注' : '完整') + ' · ' + item.details,
@@ -374,7 +375,7 @@ class _BackupPanelState extends State<BackupPanel> {
                 IconButton(
                   tooltip: '刷新本地列表',
                   onPressed: locked ? null : () => issue(BackupAction.refresh),
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(AstraIcons.refresh),
                 ),
               ],
             ),

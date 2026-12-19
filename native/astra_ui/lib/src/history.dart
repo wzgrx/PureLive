@@ -1,7 +1,9 @@
+import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'following.dart';
+import 'collection_stats.dart';
 
 /// Date labels and local timestamps come from the host, not the device clock.
 /// The same room can have multiple events without duplicating the history card.
@@ -28,6 +30,24 @@ enum HistoryRequest {
   discover,
 }
 
+enum HistoryPeriod {
+  today('今天'), recent('近 7 天'),week('本周'),month('本月'),quarter('本季'),all('全部时间');
+  const HistoryPeriod(this.label);
+  final String label;
+
+  bool includes(int? ago,DateTime date) {
+    if (this==HistoryPeriod.all) return true;
+    if (ago==null || ago<0) return false;
+    final limit=switch(this) {
+      HistoryPeriod.today=>1,HistoryPeriod.recent=>7,HistoryPeriod.week=>date.weekday,HistoryPeriod.month=>date.day,
+      HistoryPeriod.quarter=>DateTime.utc(date.year,date.month,date.day)
+          .difference(DateTime.utc(date.year,1+3*((date.month-1)~/3))).inDays+1,
+      HistoryPeriod.all=>0,
+    };
+    return ago<limit;
+  }
+}
+
 class HistorySurface extends StatefulWidget {
   const HistorySurface({
     super.key,
@@ -43,10 +63,17 @@ class HistorySurface extends StatefulWidget {
     this.limit = 50,
     this.today=const <String>{},
     this.journal = false,
+    this.journalRoom,
+    this.backFromHost=false,
+    this.referenceDate,this.visitAge=const {},
+    this.revision=0,this.onInspectEvent,this.onInspectRoomEvent,this.onJournalDates,
+    this.onDeleteEvents,this.onDeleteVisits,this.onExportEvents,
     this.onRemove,
     this.onSort,
     this.orderLabel,
     this.groupByDay = true,
+    this.division = const RoomDivision(),
+    this.jump = true,
   });
 
   /// Newest first. A null limit means unbounded.
@@ -56,6 +83,19 @@ class HistorySurface extends StatefulWidget {
   final int? limit;
   final Set<String> today;
   final bool journal;
+  /// When set, [events] already contains only this room's events.
+  final String? journalRoom;
+  // Only the home shell owns back dispatch on its shared route.
+  final bool backFromHost;
+  final DateTime? referenceDate;
+  final Map<String,int> visitAge;
+  final int revision;
+  final ValueChanged<int>? onInspectEvent;
+  final void Function(int index,VoidCallback filterRoom)? onInspectRoomEvent;
+  final Future<DateTimeRange?> Function(DateTimeRange? selected)? onJournalDates;
+  final Future<bool> Function(List<int> indices)? onDeleteEvents;
+  final Future<bool> Function(Set<String> ids)? onDeleteVisits;
+  final Future<void> Function(List<int> indices)? onExportEvents;
   final JournalPreferences preferences;
   final ValueChanged<JournalPreferences> onPreferences;
   final ValueChanged<HistoryRequest> onRequest;
@@ -63,30 +103,69 @@ class HistorySurface extends StatefulWidget {
   final ValueChanged<FollowRoom>? onRemove;
   final ValueChanged<Set<String>>? onSort;
   final String? orderLabel;
-  final bool groupByDay;
+  final bool groupByDay, jump;
+  final RoomDivision division;
   final ValueChanged<Set<String>> onFollow;
   final VoidCallback onBack;
   @override
-  State<HistorySurface> createState() => _HistorySurfaceState();
+  State<HistorySurface> createState() => HistorySurfaceState();
 }
 
-class _HistorySurfaceState extends State<HistorySurface> {
+class HistorySurfaceState extends State<HistorySurface> {
   late bool journal = widget.journal;
   bool oldest = false, filter = false;
   int _field = 0;
   int _category=0;
+  int _page=0;
+  Object? _pageScope;
   final query = TextEditingController();
   Set<String>? picked;
-  int period = 1, kind = 0;
+  late int period=widget.journalRoom==null?1:0;
+  int kind=0;
+  DateTimeRange? _customDays;
+  ({String id,String label})? _roomFilter;
+  final _eventScroll=ScrollController();
+
+  void _onlyRoom(LocalWatchEvent event) {
+    if (!mounted || !journal) return;
+    setState((){
+      _roomFilter=(id:event.room.id,label:event.room.host);
+      eventSelection=null;
+    });
+    if (_eventScroll.hasClients) _eventScroll.jumpTo(0);
+  }
+
+  Future<void> _chooseDays() async {
+    final pick=widget.onJournalDates;
+    if (pick==null) return;
+    final chosen=await pick(_customDays);
+    if (!mounted || !journal || chosen==null) return;
+    setState((){
+      _customDays=chosen;
+      eventSelection?.clear();
+    });
+  }
+
+  final eventQuery=TextEditingController();
+  Set<int>? eventSelection;
+  bool oldestEvents=false;
+  bool editing=false;
   @override
   void dispose() {
     query.dispose();
+    _eventScroll.dispose();
+    eventQuery.dispose();
     super.dispose();
   }
 
   @override
   void didUpdateWidget(HistorySurface old) {
     super.didUpdateWidget(old);
+    if (old.revision!=widget.revision) {
+      eventSelection=null;
+      final room=_roomFilter;
+      if (room!=null && !widget.events.any((e)=>e.room.id==room.id)) _roomFilter=null;
+    }
     if (widget.journal != old.journal) journal = widget.journal;
     if (widget.phase != FollowPhase.ready || widget.visits.isEmpty) {
       picked = null;
@@ -102,7 +181,33 @@ class _HistorySurfaceState extends State<HistorySurface> {
     _category=0;
     query.clear();
   });
+  bool get canStepBack=>journal
+      ? eventSelection!=null || eventQuery.text.isNotEmpty || _roomFilter!=null || _customDays!=null
+      : picked!=null || filter;
+
+  bool stepBack() {
+    if (!mounted || !canStepBack) return false;
+    back();
+    return true;
+  }
+
   void back() {
+    if (journal && eventSelection!=null) {
+      setState(()=>eventSelection=null);
+      return;
+    }
+    if (journal && eventQuery.text.isNotEmpty) {
+      setState(eventQuery.clear);
+      return;
+    }
+    if (journal && _roomFilter!=null) {
+      setState(()=>_roomFilter=null);
+      return;
+    }
+    if (journal && _customDays!=null) {
+      setState(()=>_customDays=null);
+      return;
+    }
     if (!journal && picked != null) {
       setState(() => picked = null);
       return;
@@ -115,6 +220,13 @@ class _HistorySurfaceState extends State<HistorySurface> {
   }
 
   Future<void> command(HistoryRequest action) async {
+    if (widget.journalRoom!=null && action==HistoryRequest.clearEvents) {
+      final remove=widget.onDeleteEvents;
+      if (remove!=null && widget.events.isNotEmpty) {
+        await remove(List<int>.generate(widget.events.length,(i)=>i,growable:false));
+      }
+      return;
+    }
     if (action == HistoryRequest.clearEvents ||
         action == HistoryRequest.clearHistory) {
       final log = action == HistoryRequest.clearEvents;
@@ -122,13 +234,15 @@ class _HistorySurfaceState extends State<HistorySurface> {
         context: context,
         builder: (c) => AlertDialog(
           title: Text(log ? '清空本地观看记录？' : '清空历史记录？'),
-          content: Text(log ? '最近看过的房间会保留。' : '本地观看事件会保留。'),
+          content: Text(log ? '将删除本机所有房间的观看事件。最近观看列表、关注和录制文件都会保留。' : '本地观看事件会保留。'),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(c, false),
+              autofocus:true,onPressed: () => Navigator.pop(c, false),
               child: const AstraText('取消'),
             ),
-            TextButton(
+            FilledButton(
+              style:FilledButton.styleFrom(backgroundColor:Theme.of(c).colorScheme.error,
+                  foregroundColor:Theme.of(c).colorScheme.onError),
               onPressed: () => Navigator.pop(c, true),
               child: const Text('确定清空'),
             ),
@@ -152,8 +266,10 @@ class _HistorySurfaceState extends State<HistorySurface> {
         : '$count / ${widget.limit} 条';
     final options = journal
         ? {
-            HistoryRequest.exportEvents: '导出本地记录',
-            if (widget.events.isNotEmpty) HistoryRequest.clearEvents: '清空本地记录',
+            if (widget.journalRoom==null || widget.onExportEvents!=null)
+              HistoryRequest.exportEvents: widget.journalRoom==null?'导出全部本地记录':ClientWords.of(context,'导出全部记录'),
+            if (widget.events.isNotEmpty && (widget.journalRoom==null || widget.onDeleteEvents!=null))
+              HistoryRequest.clearEvents:ClientWords.of(context,'清空本地记录'),
           }
         : {
             HistoryRequest.refresh: '刷新',
@@ -177,6 +293,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
             onPressed: () => setState(() {
               journal = index;
               picked = null;
+              eventSelection=null;
             }),
             child: Text(
               title,
@@ -189,7 +306,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
       );
     }
 
-    return LayoutBuilder(
+    final page=LayoutBuilder(
       builder: (context, rect) {
         final wide = rect.maxWidth >= 620 * scale,
             compact = rect.maxHeight < 480 && scale < 1.35;
@@ -212,7 +329,9 @@ class _HistorySurfaceState extends State<HistorySurface> {
         for (final v in oldest ? widget.visits.reversed : widget.visits) {
           if(_category==1 && !widget.today.contains(v.room.id) ||
               _category==2 && v.room.lane!=FollowLane.live ||
-              _category==3 && v.room.lane!=FollowLane.recorded) continue;
+              _category==3 && v.room.lane!=FollowLane.recorded ||
+              _category>=4 && !HistoryPeriod.values[_category-3].includes(
+                  widget.visitAge[v.room.id],widget.referenceDate??DateTime.now())) continue;
           final fields = switch (_field) {
             1=>[v.room.title],2=>[v.room.host],_=>[v.room.host,v.room.title,v.room.platform,v.room.id],
           };
@@ -221,6 +340,43 @@ class _HistorySurfaceState extends State<HistorySurface> {
             (groups[key] ??= []).add(v);
           }
         }
+        final scope = (needle,_category,_field,oldest,widget.orderLabel,
+            widget.division.size,widget.division.count);
+        if (_pageScope != scope) {
+          _pageScope = scope;
+          _page = 0;
+        }
+        final total = groups.values.fold<int>(0,(n,items)=>n+items.length);
+        final pages = widget.division.pages(total);
+        _page = _page.clamp(0,pages-1);
+        final first = widget.division.start(total,_page);
+        final last = widget.division.start(total,_page+1);
+        final shown = <String,List<HistoryVisit>>{};
+        int offset = 0;
+        for (final group in groups.entries) {
+          final length = group.value.length;
+          final start = (first-offset).clamp(0,length);
+          final end = (last-offset).clamp(0,length);
+          if (end > start) shown[group.key] = group.value.sublist(start,end);
+          offset += length;
+          if (offset >= last) break;
+        }
+        void statistics() {
+          AstraCountScope section(String title,Iterable<HistoryVisit> items)=>
+              AstraCountScope(title,items.map((item)=>(platform:item.room.platform,
+                group:item.room.lane==FollowLane.recorded?'回放':
+                    item.room.lane==FollowLane.live?'直播':'其他')),unit:'条');
+          showAstraCounts(context,'观看历史统计',[
+            if (pages>1) section('当前页',shown.values.expand((v)=>v)),
+            if (needle.isNotEmpty || _category!=0 || pages>1)
+              section('筛选结果',groups.values.expand((v)=>v)),
+            section('全部历史',widget.visits),
+          ]);
+        }
+        final removable=<String>{
+          if (picked!=null) for (final group in groups.values) for (final v in group)
+            if (picked!.contains(v.room.id)) v.room.id,
+        };
         final actions = <Widget>[
           if (picked == null) ...[
             if (widget.onSort!=null)
@@ -233,7 +389,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
               ),
             TextButton(
               onPressed: () => setState(() => picked = <String>{}),
-              child: const Text('批量管理关注'),
+              child:widget.onDeleteVisits==null?const AstraText('批量管理关注'):const Text('批量管理'),
             ),
           ] else ...[
             Text('已选 ${picked!.length} 个'),
@@ -257,6 +413,18 @@ class _HistorySurfaceState extends State<HistorySurface> {
               onPressed: () => setState(() => picked = null),
               child: const AstraText('取消'),
             ),
+            if (widget.onDeleteVisits!=null)
+              IconButton(tooltip:'移除当前筛选中已选的 '+removable.length.toString()+' 条历史',
+                icon:const Icon(Icons.delete_outline),
+                onPressed:removable.isEmpty || editing?null:() async {
+                  setState(()=>editing=true);
+                  try {
+                    final ok=await widget.onDeleteVisits!(Set.unmodifiable(removable));
+                    if (ok && mounted) setState(()=>picked=null);
+                  } finally {
+                    if (mounted) setState(()=>editing=false);
+                  }
+                }),
             TextButton(
               onPressed: picked!.isEmpty
                   ? null
@@ -264,7 +432,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
                       widget.onFollow(Set.unmodifiable(picked!));
                       setState(() => picked = null);
                     },
-              child: const Text('管理已选'),
+              child: const Text('管理关注'),
             ),
           ],
         ];
@@ -276,7 +444,13 @@ class _HistorySurfaceState extends State<HistorySurface> {
               tooltip: '返回',
             ),
             Expanded(
-              child: Wrap(
+              child:widget.journalRoom!=null?Column(mainAxisSize:MainAxisSize.min,
+                  crossAxisAlignment:CrossAxisAlignment.start,children:[
+                const AstraText('本房间观看日志',maxLines:1,overflow:TextOverflow.ellipsis,
+                    style:TextStyle(fontWeight:FontWeight.w600,fontSize:17)),
+                Text(widget.journalRoom!,maxLines:1,overflow:TextOverflow.ellipsis,
+                    style:TextStyle(fontSize:12,color:pal.onSurfaceVariant)),
+              ]):Wrap(
                 direction: compact ? Axis.horizontal : Axis.vertical,
                 crossAxisAlignment: compact
                     ? WrapCrossAlignment.center
@@ -287,10 +461,16 @@ class _HistorySurfaceState extends State<HistorySurface> {
                     '观看记录',
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
                   ),
-                  Text(
-                    journal ? '仅保存在本机' : cap,
-                    style: TextStyle(fontSize: 12, color: pal.onSurfaceVariant),
-                  ),
+                  if (journal || !full)
+                    Text(journal?'仅保存在本机':cap,
+                      style:TextStyle(fontSize:12,color:pal.onSurfaceVariant))
+                  else
+                    Tooltip(message:'观看历史统计',child:TextButton.icon(
+                      style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:3),
+                          minimumSize:const Size(40,30),tapTargetSize:MaterialTapTargetSize.shrinkWrap),
+                      onPressed:statistics,icon:const Icon(Icons.bar_chart_rounded,size:17),
+                      label:Text(cap,maxLines:1,overflow:TextOverflow.ellipsis))),
+
                 ],
               ),
             ),
@@ -299,10 +479,10 @@ class _HistorySurfaceState extends State<HistorySurface> {
                 onPressed: filter
                     ? resetFilter
                     : () => setState(() => filter = true),
-                icon: Icon(filter ? Icons.close : Icons.search),
+                icon: Icon(filter ? Icons.close : AstraIcons.search),
                 tooltip: filter ? '关闭筛选' : '筛选记录',
               ),
-            PopupMenuButton<HistoryRequest>(
+            if (options.isNotEmpty) PopupMenuButton<HistoryRequest>(
               tooltip: '记录选项',
               onSelected: command,
               itemBuilder: (_) => [
@@ -327,7 +507,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.history, size: 36, color: pal.primary),
+                Icon(AstraIcons.recent, size: 36, color: pal.primary),
                 const SizedBox(height: 8),
                 Text(
                   title,
@@ -386,7 +566,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
           return Padding(
             padding: EdgeInsets.symmetric(horizontal: margin),
             child: CustomScrollView(
-              key: const PageStorageKey('visits'),
+              key: PageStorageKey(('visits',scope,_page)),
               slivers: [
                 if (!ready) ...[
                   const SliverToBoxAdapter(
@@ -416,7 +596,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
                     ),
                   ),
                 ] else
-                  for (final section in groups.entries) ...[
+                  for (final section in shown.entries) ...[
                     SliverToBoxAdapter(
                       child: Row(
                         children: [
@@ -433,7 +613,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
                               ),
                             ),
                           ),
-                          if (inlineTools && section.key == groups.keys.first)
+                          if (inlineTools && section.key == shown.keys.first)
                             ...actions,
                         ],
                       ),
@@ -454,7 +634,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
           mainAxisSize: MainAxisSize.min,
           children: [
             heading,
-            Row(
+            if (widget.journalRoom==null) Row(
               children: [
                 Expanded(child: navigation),
                 if (wide && !journal && full)
@@ -488,7 +668,8 @@ class _HistorySurfaceState extends State<HistorySurface> {
             if(!journal && filter)
               SingleChildScrollView(scrollDirection:Axis.horizontal,padding:EdgeInsets.symmetric(horizontal:margin),
                 child:Row(children:[
-                  for(final (index,label) in const ['全部','今天','直播','回放'].indexed)
+                  for(final (index,label) in ['全部','今天','直播','回放',
+                    if (widget.visitAge.isNotEmpty) ...['近 7 天','本周','本月','本季']].indexed)
                     Padding(padding:const EdgeInsets.only(right:8),
                       child:ChoiceChip(label:Text(label),selected:index==_category,
                           onSelected:(_)=>setState(()=>_category=index))),
@@ -513,6 +694,9 @@ class _HistorySurfaceState extends State<HistorySurface> {
               constraints: BoxConstraints(maxHeight: rect.maxHeight * .72),
               child: SingleChildScrollView(child: top),
             ),
+            if (!journal && ready && pages > 1)
+              RoomPager(page:_page,pages:pages,jump:widget.jump,
+                label:'共 $total 条',onMove:(page)=>setState(()=>_page=page)),
             Expanded(
               child: journal
                   ? events(rect.maxWidth >= 730 * scale, pal)
@@ -522,12 +706,19 @@ class _HistorySurfaceState extends State<HistorySurface> {
         );
       },
     );
+    return PopScope<Object?>(
+      canPop:!canStepBack || !TickerMode.of(context),
+      onPopInvokedWithResult:widget.backFromHost?null:(popped,_) {
+        if (!popped) stepBack();
+      },
+      child:page,
+    );
   }
 
   Widget visitCard(HistoryVisit v, ColorScheme pal) {
     final room = v.room;
     final chosen = picked?.contains(room.id) ?? false;
-    final span = v.until == null ? (widget.groupByDay?v.from:v.day+' '+v.from) : '${v.from} – ${v.until}';
+    final span=(widget.groupByDay?'':v.day+' ')+v.from+(v.until==null?'':' – '+v.until!);
     return Semantics(
       selected: chosen,
       child: Material(
@@ -581,7 +772,8 @@ class _HistorySurfaceState extends State<HistorySurface> {
                                   vertical: 2,
                                 ),
                                 child: Text(
-                                  room.platform,
+                                  room.statusKnown?room.platform:
+                                    room.platform+' · '+ClientWords.of(context,'状态未知'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -654,7 +846,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
                       const Divider(height: 1),
                       Row(
                         children: [
-                          const Icon(Icons.history, size: 14),
+                          const Icon(AstraIcons.recent, size: 14),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
@@ -682,13 +874,51 @@ class _HistorySurfaceState extends State<HistorySurface> {
 
   Widget events(bool wide, ColorScheme pal) {
     final prefs = widget.preferences;
-    final logs = widget.events
-        .where(
-          (e) =>
-              (period == 2 || e.daysAgo < (period == 0 ? 1 : 7)) &&
-              (kind == 0 || e.stopped == (kind == 2)),
-        )
-        .toList();
+    final date=widget.referenceDate??DateTime.now();
+    final range=HistoryPeriod.values[period];
+    final term=eventQuery.text.trim().toLowerCase();
+    final window=_customDays,room=_roomFilter;
+    final filtered=window!=null || room!=null || period!=5 || kind!=0 || term.isNotEmpty;
+    // Compare local calendar days, not elapsed 24-hour periods across DST.
+    final today=DateTime.utc(date.year,date.month,date.day);
+    int age(DateTime day)=>today.difference(DateTime.utc(day.year,day.month,day.day)).inDays;
+    final youngest=window==null?null:age(window.end);
+    final oldest=window==null?null:age(window.start);
+    String rangeLabel(DateTimeRange days) {
+      final words=MaterialLocalizations.of(context);
+      final first=words.formatShortDate(days.start);
+      return days.start==days.end?first:first+' – '+words.formatShortDate(days.end);
+    }
+    final selected=eventSelection;
+    final indices=<int>[];
+    for (final (i,e) in widget.events.indexed) {
+      if (room!=null && e.room.id!=room.id || kind!=0 && e.stopped!=(kind==2)) continue;
+      if (youngest!=null && oldest!=null) {
+        if (e.daysAgo<youngest || e.daysAgo>oldest) continue;
+      } else if (!range.includes(e.daysAgo,date)) {
+        continue;
+      }
+      if (term.isNotEmpty &&
+          ![e.room.host,e.room.title,e.room.platform,e.time].any((v)=>v.toLowerCase().contains(term))) continue;
+      indices.add(i);
+    }
+    final visible=oldestEvents?indices.reversed.toList():indices;
+    final target=selected==null?visible:visible.where(selected.contains).toList();
+    void toggle(int index)=>setState((){
+      if (selected!=null && !selected.add(index)) selected.remove(index);
+    });
+    void breakdown() {
+      AstraCountScope section(String title,List<LocalWatchEvent> list) {
+        final rooms=list.map((e)=>(e.room.platform,e.room.id)).toSet().length;
+        return AstraCountScope(title,list.map((e)=>(platform:e.room.platform,group:e.stopped?'停止':'开始')),
+            unit:'条',hint:'涉及 '+rooms.toString()+' 个房间。同一房间可产生多条开始和停止记录。');
+      }
+      showAstraCounts(context,'本地观看统计',[
+        if (selected!=null && target.isNotEmpty) section('已选择',[for (final i in target) widget.events[i]]),
+        if (filtered) section('筛选结果',[for (final i in visible) widget.events[i]]),
+        section('全部事件',widget.events),
+      ]);
+    }
     Widget control(String t, bool v, ValueChanged<bool> change) =>
         SwitchListTile(
           title: Text(t, style: const TextStyle(fontSize: 14)),
@@ -757,45 +987,94 @@ class _HistorySurfaceState extends State<HistorySurface> {
           ],
         );
     final pane = ListView.builder(
-      key: const PageStorageKey('journal'),
-      itemCount: 1 + logs.length,
+      key: const PageStorageKey('journal'),controller:_eventScroll,
+      itemCount:1+visible.length,
       itemBuilder: (_, i) {
         if (i == 0)
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!wide) prefsBox,
+              if (!wide && widget.journalRoom==null) prefsBox,
+              TextField(controller:eventQuery,decoration:InputDecoration(
+                labelText:'查找本地事件',hintText:'主播、标题、平台、房间号或时间',
+                prefixIcon:const Icon(AstraIcons.search),
+                suffixIcon:term.isEmpty?null:IconButton(icon:const Icon(Icons.close),tooltip:'清除搜索',
+                    onPressed:()=>setState((){eventQuery.clear();eventSelection?.clear();}))),
+                onChanged:(_)=>setState(()=>eventSelection?.clear())),
+              const SizedBox(height:8),
               choices(
-                ['今天', '近 7 天', '全部时间'],
-                period,
-                (v) => setState(() => period = v),
+                [for (final option in HistoryPeriod.values) ClientWords.of(context,option.label),
+                 if (widget.onJournalDates!=null)
+                   window==null?ClientWords.of(context,'自定义日期范围'):rangeLabel(window)],
+                window==null?period:HistoryPeriod.values.length,
+                (v) {
+                  if (v==HistoryPeriod.values.length) { _chooseDays();return; }
+                  setState(() {period=v;_customDays=null;eventSelection?.clear();});
+                },
               ),
+              if (room!=null) InputChip(
+                avatar:const Icon(Icons.filter_alt_outlined,size:18),
+                label:Text(room.label,maxLines:1,overflow:TextOverflow.ellipsis),
+                onDeleted:()=>setState((){_roomFilter=null;eventSelection?.clear();})),
               choices(
-                ['全部事件', '开始', '停止'],
+                [for (final key in const ['全部事件','开始','停止']) ClientWords.of(context,key)],
                 kind,
-                (v) => setState(() => kind = v),
+                (v) => setState(() {kind=v;eventSelection?.clear();}),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  '观看事件 · ${logs.length} 条',
-                  style: TextStyle(
-                    color: pal.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              if (logs.isEmpty) const Text('暂无匹配的观看事件'),
+              Wrap(spacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
+                TextButton.icon(onPressed:breakdown,
+                icon:const Icon(Icons.bar_chart_rounded,size:19),
+                  label:Text('观看事件 · '+visible.length.toString()+' 条 · 按平台统计')),
+                TextButton(onPressed:()=>setState(()=>oldestEvents=!oldestEvents),
+                    child:Text(oldestEvents?'最早在前':'最近在前')),
+                if (selected==null && widget.onDeleteEvents!=null && visible.isNotEmpty)
+                  TextButton(onPressed:()=>setState(()=>eventSelection=<int>{}),child:const Text('批量选择')),
+                if (selected!=null) ...[
+                  TextButton(onPressed:()=>setState((){
+                    if (selected.length==visible.length) {selected.clear();} else {selected.addAll(visible);}
+                  }),child:Text(selected.length==visible.length?'取消全选':'全选筛选结果')),
+                  TextButton(onPressed:()=>setState((){
+                    for (final i in visible) {if (!selected.add(i)) selected.remove(i);}
+                  }),child:const Text('反选')),
+                  TextButton(onPressed:target.isEmpty || editing?null:() async {
+                    setState(()=>editing=true);
+                    try {
+                      final ok=await widget.onDeleteEvents!(target);
+                      if (ok && mounted) setState(()=>eventSelection=null);
+                    } finally {
+                      if (mounted) setState(()=>editing=false);
+                    }
+                  },child:Text('删除已选 '+target.length.toString()+' 条')),
+                  TextButton(onPressed:()=>setState(()=>eventSelection=null),child:const Text('取消选择')),
+                ],
+                if (widget.onExportEvents!=null)
+                  TextButton(onPressed:target.isEmpty?null:()=>widget.onExportEvents!(target),
+                      child:AstraText(selected==null?'导出当前结果':'导出已选')),
+              ]),
+              if (visible.isEmpty) Padding(padding:const EdgeInsets.symmetric(vertical:12),
+                child:Wrap(spacing:10,crossAxisAlignment:WrapCrossAlignment.center,children:[
+                  Text(widget.events.isEmpty?'本机还没有观看事件':'当前时间和事件类型下没有记录'),
+                  if (filtered)
+                    TextButton(onPressed:()=>setState(() { period=5;kind=0;_roomFilter=null;_customDays=null;eventQuery.clear();eventSelection=null; }),child:const Text('查看全部事件')),
+                ])),
             ],
           );
-        final event = logs[i - 1];
+        final index=visible[i-1];
+        final event=widget.events[index];
         return Material(
-          color: pal.surfaceContainerLow,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
+          color:selected?.contains(index)==true?pal.secondaryContainer:pal.surfaceContainerLow,
+          child:InkWell(
+            onTap:selected!=null?()=>toggle(index):widget.onInspectRoomEvent!=null
+                ?()=>widget.onInspectRoomEvent!(index,()=>_onlyRoom(event))
+                :widget.onInspectEvent==null?null:()=>widget.onInspectEvent!(index),
+            onLongPress:widget.onDeleteEvents==null || selected!=null?null:
+                ()=>setState(()=>eventSelection={index}),
+            child:Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:12),
             child: Row(
               children: [
-                Icon(
+                if (selected!=null)
+                  Icon(selected.contains(index)?Icons.check_box:Icons.check_box_outline_blank)
+                else Icon(
                   event.stopped
                       ? Icons.stop_circle_outlined
                       : Icons.play_circle_outline,
@@ -832,7 +1111,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
                 ),
               ],
             ),
-          ),
+          )),
         );
       },
     );
@@ -841,7 +1120,7 @@ class _HistorySurfaceState extends State<HistorySurface> {
         constraints: const BoxConstraints(maxWidth: 1080),
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: wide
+          child: wide && widget.journalRoom==null
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

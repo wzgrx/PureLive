@@ -11,7 +11,7 @@ Future<void> main() async {
       () async {
         try {
           final cards = (await site.browse()).take(4).toList();
-          final provider = site as StatusSource;
+          final provider = site as BatchStatusSource;
           if (site.id == 'bilibili') {
             for (int i = 0; i < cards.length; i++) {
               if (cards[i].userId.isEmpty)

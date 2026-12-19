@@ -47,14 +47,169 @@ final class _OnDemand {
       name:who.isEmpty?'哔哩哔哩':who,userId:_id.hasMatch(owner)?owner:'',
       cover:_webUrl(row['pic']??row['cover']),group:caption,
       started:_time(row['pubdate']??row['pub_time']??row['created']),status:Broadcast.replay);
-    return ShelfEntry(room,caption:caption,artistId:room.userId);
+    return ShelfEntry(room,caption:caption,artistId:room.userId,
+      categoryId:_number(row['tid']??row['typeid']??row['t_id']),
+      durationSeconds:source._duration(row['duration']??row['length']).inSeconds);
   }
 
-  ShelfEntry? _group(MediaSection page, Object? raw, Object? title, Object? cover,{String detail=''}) {
+  ShelfEntry? _group(MediaSection page, Object? raw, Object? title, Object? cover,{String detail='',int? count}) {
     final key=_str(raw),name=label(title);
     if (!_id.hasMatch(key) || name.isEmpty) return null;
     return ShelfEntry(Room(RoomId('shelf',page.name+':'+key),title:name,
-      name:detail.isEmpty?page.label:label(detail),cover:_webUrl(cover)),target:page,argument:key,caption:page.label);
+      name:detail.isEmpty?page.label:label(detail),cover:_webUrl(cover)),target:page,argument:key,caption:page.label,reportedCount:count);
+  }
+
+  static bool? _followFlag(Object? state)=>switch(state) {
+    true || 1 || '1'=>true,
+    false || 0 || '0'=>false,
+    _=>null,
+  };
+
+  String _summary(Object? raw) {
+    final text=_str(raw).replaceAll(RegExp(r'[\x00-\x09\x0b-\x1f]'),'').trim();
+    return String.fromCharCodes(text.runes.take(4000));
+  }
+
+  Future<MediaProfile> creatorProfile(String mid) async {
+    if (!_id.hasMatch(mid)) throw const Failure(Problem.malformed,'作者编号无效');
+    final data=_map(await response('/x/web-interface/card',{'mid':mid}));
+    final card=_map(data['card']);
+    final name=label(card['name']);
+    if (_str(card['mid'])!=mid || name.isEmpty) {
+      throw const Failure(Problem.unavailable,'作者资料暂不可用');
+    }
+    final followers=int.tryParse(_str(data['follower']??card['fans']));
+    return MediaProfile(id:mid,name:name,picture:_webUrl(card['face']),
+        summary:_summary(card['sign']),followed:_followFlag(data['following']),
+        followers:followers!=null && followers>=0?followers:null);
+  }
+
+  MediaProfile _seasonProfile(Json data,String id) {
+    final rating=double.tryParse(_str(_map(data['rating'])['score']));
+    final tags=<String>{};
+    final styles=data['styles'];
+    if (styles is List) {
+      for (final raw in styles.take(12)) {
+        final tag=label(raw is String?raw:_map(raw)['name']);
+        if (tag.isNotEmpty) tags.add(tag);
+      }
+    }
+    final date=label(_map(data['publish'])['pub_time']);
+    if (date.isNotEmpty) tags.add(date);
+    final related=<String,String>{};
+    for (final row in _rows(data['seasons']).take(100)) {
+      final key=_str(row['season_id']);
+      final name=label(_firstLabel([row['season_title'],row['title'],row['season_title_short']]));
+      if (key!=id && _id.hasMatch(key) && name.isNotEmpty) related[key]=name;
+    }
+    return MediaProfile(id:id,name:label(_firstLabel([data['season_title'],data['title']])),
+        summary:_summary(data['evaluate']),picture:_webUrl(data['cover']),
+        followed:_followFlag(_map(data['user_status'])['follow']),
+        score:rating!=null && rating>0 && rating<=10?rating:null,
+        tags:List.unmodifiable(tags),related:Map.unmodifiable(related));
+  }
+
+  CloudProgressTarget? progressTarget(int viewer,String aid,String cid,{String episode='',String season=''}) {
+    final sink=_client;
+    if (viewer!=generation || sink is! CloudProgressCommands || !_id.hasMatch(aid) ||
+        !_id.hasMatch(cid) || episode.isNotEmpty && (!_id.hasMatch(episode) || !_id.hasMatch(season))) return null;
+    return CloudProgressTarget(sink as CloudProgressCommands,viewer,aid,cid,episode,season);
+  }
+
+  ShelfEntry? _historyEntry(Json row,{required bool music}) {
+    final data=_map(row['history']);
+    final type=_str(data['business']);
+    final season=type=='pgc';
+    if (season?music:type!='archive') return null;
+    final kid=_str(row['kid']);
+    final subject=season
+        ? _firstLabel([data['season_id'],row['season_id'],kid.startsWith('pgc_')?kid.substring(4):kid])
+        : _str(data['oid']);
+    if (!_id.hasMatch(subject)) return null;
+    if (season && _id.hasMatch(kid) && kid!=subject) return null;
+    if (kid.startsWith('pgc_') && (!season || kid!='pgc_'+subject) ||
+        kid.startsWith('archive_') && (season || kid!='archive_'+subject)) return null;
+    final bv=_str(data['bvid']);
+    if (!season && !source._valid('bilibili',bv)) return null;
+    final rawPage=_number(data['page']);
+    if (!season && (rawPage<0 || rawPage>10000)) return null;
+    final page=rawPage>0 && rawPage<=10000?rawPage:1;
+    final title=label(_firstLabel([row['show_title'],row['title'],data['title']]));
+    if (title.isEmpty) return null;
+    final cid=_str(data['cid']),episode=_str(data['epid']??data['ep_id']);
+    final time=_number(row['view_at']);
+    final seconds=int.tryParse(_str(row['progress']))??0;
+    final duration=_number(row['duration']);
+    final watch=CloudWatch(subject:subject,series:season?'ss'+subject:bv,page:page,
+        cid:_id.hasMatch(cid)?cid:'',episode:season && _id.hasMatch(episode)?episode:'',
+        positionSeconds:seconds<0?0:seconds,durationSeconds:duration,
+        viewedSeconds:time>0 && time<=32503680000?time:0,
+        finished:seconds<0 || duration>0 && seconds>=duration);
+    final covers=row['covers'];
+    final image=_webUrl(row['cover'])??(covers is List?_webUrl(covers.firstOrNull):null);
+    final part=label(data['part']);
+    if (season) {
+      return ShelfEntry(Room(RoomId('shelf','season:'+subject),title:title,
+          name:part.isEmpty?'剧集':part,cover:image),target:MediaSection.season,
+          argument:subject,cloud:watch,contentId:watch.cid);
+    }
+    final id=RoomId('replay','bilibili:'+bv+(page>1?'~p'+page.toString():''));
+    final mid=_str(row['author_mid']);
+    final owner=_id.hasMatch(mid)?mid:'';
+    final who=label(row['author_name']);
+    return ShelfEntry(Room(id,title:title,cover:image,avatar:_webUrl(row['author_face']),
+        name:who.isEmpty?'哔哩哔哩':who,userId:owner,group:part,status:Broadcast.replay),
+        artistId:owner,durationSeconds:duration,contentId:watch.cid,cloud:watch);
+  }
+
+  Future<MediaSlice> _history(String kind,String? cursor) async {
+    if (kind.isNotEmpty && kind!='archive') throw const Failure(Problem.malformed,'历史范围无效');
+    final marker=(cursor??'0:0:').split(':');
+    final number=RegExp(r'^\d{1,20}$'),category=RegExp(r'^[a-zA-Z0-9_]{0,40}$');
+    if (marker.length!=3 || !number.hasMatch(marker[0]) || !number.hasMatch(marker[1]) ||
+        !category.hasMatch(marker[2])) throw const Failure(Problem.malformed,'历史分页失效');
+    final music=kind=='archive';
+    final data=_map(await response('/x/web-interface/history/cursor',{
+      'type':music?'archive':'all','max':marker.first,'view_at':marker[1],
+      'business':marker.last,'ps':'20',
+    },personal:true));
+    final list=data['list'];
+    if (list is! List) throw const Failure(Problem.malformed,'云历史格式有变化');
+    final entries=<String,ShelfEntry>{};
+    for (final row in _rows(list).take(100)) {
+      final entry=_historyEntry(row,music:music);
+      if (entry!=null) entries.putIfAbsent(entry.cloud!.key,()=>entry);
+    }
+    final tail=_map(data['cursor']);
+    final max=_str(tail['max']),time=_str(tail['view_at']),business=_str(tail['business']);
+    final token=[max,time,business].join(':');
+    final more=list.isNotEmpty && _id.hasMatch(max) && _id.hasMatch(time) &&
+        category.hasMatch(business) && token!=cursor;
+    return MediaSlice(List.unmodifiable(entries.values),next:more?token:null);
+  }
+
+  Future<MediaSlice> _trending(String kind) async {
+    if (kind!='music' && kind!='video') throw const Failure(Problem.malformed,'搜索范围无效');
+    final limit=kind=='music'?10:20;
+    // Public trends only. The text editor never transmits an unfinished query.
+    final raw=await source.http.read(Uri.https('api.bilibili.com','/x/web-interface/search/square',
+        {'limit':limit.toString(),'platform':'web'}),
+        headers:{...source.headers('bilibili'),'Referer':'https://search.bilibili.com/'},
+        maxBytes:524288).timeout(const Duration(seconds:8));
+    final body=_map(jsonDecode(raw));
+    final entries=_map(_map(body['data'])['trending'])['list'];
+    if (_str(body['code'])!='0' || entries is! List) {
+      throw const Failure(Problem.unavailable,'热搜暂不可用');
+    }
+    final words=<String,String>{};
+    for (final item in _rows(entries).take(100)) {
+      final word=item['keyword'];
+      if (word is! String || word.length>128 || word.trim().isEmpty ||
+          word.contains('://') || word.contains(RegExp(r'[\x00-\x1f\x7f<>]'))) continue;
+      words.putIfAbsent(word.trim().toLowerCase(),()=>word.trim());
+      if (words.length==limit) break;
+    }
+    return MediaSlice(const [],words:List.unmodifiable(words.values));
   }
 
   Future<String> _member() async {
@@ -64,7 +219,7 @@ final class _OnDemand {
     return id;
   }
 
-  Future<MediaSlice> browse(MediaSection mode,String argument,String? cursor) async {
+  Future<MediaSlice> browse(MediaSection mode,String argument,String? cursor,UploadSort sort) async {
     if (argument.length>200 || (cursor?.length??0)>160) {
       throw const Failure(Problem.malformed,'查询内容过长');
     }
@@ -75,10 +230,15 @@ final class _OnDemand {
     const size=20;
     final pages={'ps':'20','pn':page.toString()};
     final results=<RoomId,ShelfEntry>{};
+    Room? album;
+    MediaProfile? profile;
+    final limit=const {MediaSection.partsMusic,MediaSection.parts,MediaSection.season}.contains(mode)?3000:500;
     void add(ShelfEntry? item) {
-      if (item!=null && results.length<500) results.putIfAbsent(item.room.id,()=>item);
+      if (item!=null && results.length<limit) results.putIfAbsent(item.room.id,()=>item);
     }
     String? next;
+    var folderOwner='';
+    int? rawCount;
     Map<String,String> sections=const {};
     void further(bool more) {
       if (more && page<500) next=(page+1).toString();
@@ -88,17 +248,19 @@ final class _OnDemand {
       for (final item in list.take(500)) { add(_clip(item)); }
       if (paged) further(list.length>=size);
     }
-    void seasons(Object? raw) {
+    void seasons(Object? raw,{bool paged=true}) {
       final list=_rows(raw);
       for (final item in list.take(100)) {
         add(_group(MediaSection.season,item['season_id'],item['title']??item['season_title'],
           item['cover'],detail:_firstLabel([item['index_show'],item['season_type_name'],
               _map(item['new_ep'])['index_show']])));
       }
-      further(list.length>=size);
+      if (paged) further(list.length>=size);
     }
 
     switch(mode) {
+      case MediaSection.trending:
+        return _trending(argument);
       case MediaSection.popular || MediaSection.charts:
         final series=await source.videos('bilibili',mode==MediaSection.charts?argument:'',cursor:cursor);
         sections=series.sections;
@@ -132,6 +294,9 @@ final class _OnDemand {
         final data=_map(await response('/x/web-interface/search/type',{
           'search_type':kind,'keyword':argument.trim(),'page':page.toString(),'page_size':'20',
         }));
+        if (data['result'] is! List && _str(data['numResults'])!='0') {
+          throw const Failure(Problem.malformed,'搜索结果格式有变化');
+        }
         final list=_rows(data['result']);
         if (mode==MediaSection.users) {
           for (final user in list.take(100)) {
@@ -139,11 +304,15 @@ final class _OnDemand {
               detail:_str(user['usign'])));
           }
         } else if (mode==MediaSection.videos) {
-          clips(list);
+          clips(list,paged:false);
         } else {
-          seasons(list);
+          seasons(list,paged:false);
         }
-        further(_number(data['numPages'])>page);
+        // A full last page is still the last page. Keep the size heuristic
+        // only for older responses that omit both pagination fields.
+        final pagesTotal=int.tryParse(_str(data['numPages']));
+        final hits=int.tryParse(_str(data['numResults']));
+        further(pagesTotal!=null?page<pagesTotal:hits!=null?page*size<hits:list.length>=size);
       case MediaSection.cinema:
         if (!const {'1','2','3','4','5','7'}.contains(argument)) {
           throw const Failure(Problem.malformed,'影视分类无效');
@@ -154,12 +323,13 @@ final class _OnDemand {
           for (final key in ['area','is_finish','copyright','season_status','season_month','year','style_id'])
             key:'-1',
         }));
-        seasons(data['list']);
+        final more=_followFlag(data['has_next']);
+        seasons(data['list'],paged:more==null);
+        if (more!=null) further(more);
       case MediaSection.season:
         final data=await season(argument);
-        for (final episode in _episodes(data)) {
-          add(ShelfEntry(episode,caption:episode.group));
-        }
+        profile=_seasonProfile(data,argument);
+        for (final episode in _episodeEntries(data)) { add(episode); }
       case MediaSection.following:
         final data=_map(await response('/x/relation/followings',{
           ...pages,'vmid':await _member(),
@@ -168,71 +338,151 @@ final class _OnDemand {
         for (final user in users.take(100)) {
           add(_group(MediaSection.author,user['mid'],user['uname'],user['face'],detail:_str(user['sign'])));
         }
-        further(users.length>=size);
+        final total=int.tryParse(_str(data['total']));
+        further(total!=null?page*size<total:users.length>=size);
       case MediaSection.author:
         if (!_id.hasMatch(argument)) throw const Failure(Problem.malformed,'作者编号无效');
         final data=_map(await response('/x/space/arc/search',{
-          ...pages,'mid':argument,'order':'pubdate',
+          ...pages,'mid':argument,'order':sort.key,
         }));
-        clips(_map(data['list'])['vlist']);
+        final uploads=_map(data['list'])['vlist'];
+        if (uploads is! List) throw const Failure(Problem.malformed,'投稿列表格式有变化');
+        for (final row in _rows(uploads).take(100)) {
+          final item=_clip(row,mid:argument);
+          if (item?.artistId==argument) add(item);
+        }
+        final count=int.tryParse(_str(_map(data['page'])['count']));
+        further(count!=null?page*size<count:uploads.length>=size);
+      case MediaSection.creatorLists:
+        final directory=await source._creatorDirectory(argument,page);
+        for (final entry in directory.entries) {
+          final choice=entry.pick;
+          final key=argument+':'+choice.key;
+          add(ShelfEntry(Room(RoomId('shelf','collection:'+key),name:choice.season?'合集':'系列',
+              title:choice.name,cover:entry.cover),target:MediaSection.creatorList,argument:key));
+        }
+        further(directory.more);
+      case MediaSection.creatorList:
+        final keys=argument.split(':');
+        if (keys.length!=3 || !const {'season','series'}.contains(keys[1])) {
+          throw const Failure(Problem.malformed,'合集编号无效');
+        }
+        final choice=ReplayCollection(keys.last,'',season:keys[1]=='season');
+        final pack=await source._creatorVideos(keys.first,choice,page);
+        final archives=_rows(pack['archives']);
+        for (final row in archives) {
+          final item=_clip(row,mid:keys.first);
+          if (item?.artistId==keys.first) add(item);
+        }
+        final count=int.tryParse(_str(_map(pack['page'])['total']));
+        further(count!=null?page*size<count:archives.length>=size);
       case MediaSection.related:
         if (!source._valid('bilibili',argument)) throw const Failure(Problem.malformed,'视频编号无效');
-        clips(await response('/x/web-interface/archive/related',{'bvid':argument}),paged:false);
+        final related=await response('/x/web-interface/archive/related',{'bvid':argument});
+        final videos=related is List?related:_map(related)['list'];
+        if (videos is! List) throw const Failure(Problem.malformed,'相关推荐格式异常');
+        clips(videos,paged:false);
       case MediaSection.later:
         final data=_map(await response('/x/v2/history/toview',const {},personal:true));
         clips(data['list'],paged:false);
       case MediaSection.folders:
+        folderOwner=await _member();
+        if (generation!=revision) throw const Failure(Problem.cancelled,'账号已切换，请刷新');
         final data=_map(await response('/x/v3/fav/folder/created/list-all',{
-          'up_mid':await _member(),'type':'2',
+          'up_mid':folderOwner,'type':'2',
         },personal:true));
-        for (final row in _rows(data['list']).take(500)) {
+        final folders=data['list'];
+        if (folders is! List && !(folders==null && _str(data['count'])=='0')) {
+          throw const Failure(Problem.malformed,'收藏夹列表格式异常');
+        }
+        rawCount=folders is List?folders.length:0;
+        final reported=int.tryParse(_str(data['count']));
+        if (reported!=null && reported>rawCount) rawCount=reported;
+        for (final row in _rows(folders).take(500)) {
           add(_group(MediaSection.folder,row['id'],row['title'],row['cover'],
-              detail:_number(row['media_count']).toString()+' 个视频'));
+              detail:_number(row['media_count']).toString()+' 个视频',count:int.tryParse(_str(row['media_count']))));
         }
       case MediaSection.folder:
         if (!_id.hasMatch(argument)) throw const Failure(Problem.malformed,'收藏夹编号无效');
         final data=_map(await response('/x/v3/fav/resource/list',{
           ...pages,'media_id':argument,'order':'mtime','platform':'web','type':'0',
         }));
-        clips(data['medias']);
-        if (data['has_more']==false) next=null;
-      case MediaSection.onlineHistory:
-        final marker=(cursor??'0:0:').split(':');
-        if (marker.length!=3) throw const Failure(Problem.malformed,'历史分页失效');
-        final data=_map(await response('/x/web-interface/history/cursor',{
-          'type':'archive','max':marker.first,'view_at':marker[1],'business':marker.last,'ps':'20',
-        },personal:true));
-        clips(data['list'],paged:false);
-        final tail=_map(data['cursor']);
-        if (_number(tail['view_at'])>0) {
-          next=[_str(tail['max']),_str(tail['view_at']),_str(tail['business'])].join(':');
+        final identity=_map(data['info']);
+        final folderId=_str(identity['id']);
+        if (folderId.isNotEmpty && folderId!=argument) {
+          throw const Failure(Problem.malformed,'收藏夹编号不匹配');
         }
+        folderOwner=_str(_map(identity['upper'])['mid']??identity['mid']);
+        final media=data['medias'];
+        final more=data['has_more'];
+        if (media is! List && !(media==null && more==false &&
+            (page>1 || _str(identity['media_count'])=='0'))) {
+          throw const Failure(Problem.malformed,'收藏夹内容格式异常');
+        }
+        rawCount=media is List?media.length:0;
+        if (rawCount>500 || more==true && rawCount==0) {
+          throw const Failure(Problem.malformed,'收藏夹分页异常');
+        }
+        if (media is List && media.any((e)=>e is! Json) ||
+            more!=null && more is! bool) {
+          throw const Failure(Problem.malformed,'收藏夹分页异常，原副本已保留');
+        }
+        for (final row in _rows(media)) {
+          if (_str(row['type']).isNotEmpty && _str(row['type'])!='2') continue;
+          if (_str(row['title'])=='已失效视频' || _number(row['attr']).isOdd) continue;
+          final track=_clip(row);
+          if (track==null) {
+            throw const Failure(Problem.malformed,'收藏夹条目无法识别，原副本已保留');
+          }
+          add(track);
+        }
+        further(more==true || more==null && rawCount>=size);
+      case MediaSection.onlineHistory:
+        return _history(argument,cursor);
       case MediaSection.animeList || MediaSection.dramaList:
         final data=_map(await response('/x/space/bangumi/follow/list',{
           ...pages,'vmid':await _member(),'type':mode==MediaSection.animeList?'1':'2',
         },personal:true));
-        seasons(data['list']);
+        final total=int.tryParse(_str(data['total']));
+        final shown=_number(data['ps']);
+        seasons(data['list'],paged:total==null);
+        if (total!=null) further(page*(shown>0?shown:size)<total);
       case MediaSection.parts || MediaSection.partsMusic:
         final info=await detail(argument);
         final author=_map(info['owner']);
-        final pages=_rows(info['pages']);
+        // Keep public video selection and playback on the same validated
+        // page list, including single-part responses without a pages array.
+        final videoParts=mode==MediaSection.parts?_ReplayCollections._biliParts(info):null;
+        final pages=videoParts==null?_rows(info['pages']):[
+          for (final number in (videoParts.keys.toList()..sort()))
+            <String,Object?>{...videoParts[number]!.data,'page':number,'cid':videoParts[number]!.cid},
+        ];
+        if (mode==MediaSection.partsMusic) {
+          final original=_clip(info)?.room;
+          if (original!=null) album=TrackId.convert(original,audio:true);
+          rawCount=pages.length;
+        }
         for (final row in pages.take(10000)) {
           final n=_number(row['page']);
           if (n<1 || n>10000) continue;
           final caption=_timeLabel(row['duration']);
+          final cid=_occurrenceNumber(row['cid']);
+          if (mode==MediaSection.parts && (cid.isEmpty || cid.length>20)) continue;
           final key=(mode==MediaSection.partsMusic?'music:':'bilibili:')+argument+(n==1?'':'~p'+n.toString());
           final part=label(row['part']);
           add(ShelfEntry(Room(RoomId('replay',key),name:label(author['name']),
             title:pages.length>1 && part.isNotEmpty?part:label(info['title']),
             group:caption,cover:_webUrl(info['pic']),userId:_str(author['mid']),
-            status:Broadcast.replay),caption:caption,artistId:_str(author['mid'])));
+            episodeCid:mode==MediaSection.parts?cid:'',
+            status:Broadcast.replay),caption:caption,artistId:_str(author['mid']),
+            contentId:cid));
         }
       default:
         throw const Failure(Problem.unsupported,'请从本机资料库查看这个列表');
     }
     if (generation!=revision) throw const Failure(Problem.cancelled,'账号已更换，请刷新');
     final token=next;
-    return MediaSlice(List.unmodifiable(results.values),categories:sections,
+    return MediaSlice(List.unmodifiable(results.values),categories:sections,owner:folderOwner,rawCount:rawCount,album:album,profile:profile,
         next:token==cursor || (token?.length??0)>160?null:token);
   }
 
@@ -246,7 +496,7 @@ final class _OnDemand {
   Future<Json> season(String id,{bool byEpisode=false}) async {
     if (!_id.hasMatch(id)) throw const Failure(Problem.malformed,'剧集编号无效');
     final data=_map(await response('/pgc/view/web/season',{(byEpisode?'ep_id':'season_id'):id}));
-    if (!byEpisode && _str(data['season_id'])!=id) {
+    if (!_id.hasMatch(_str(data['season_id'])) || !byEpisode && _str(data['season_id'])!=id) {
       throw const Failure(Problem.unavailable,'剧集信息已变更');
     }
     return data;
@@ -259,35 +509,83 @@ final class _OnDemand {
     }
   }
 
-  Iterable<Room> _episodes(Json data) sync* {
+  Iterable<ShelfEntry> _episodeEntries(Json data) sync* {
     final seen=<String>{};
     for (final ep in _rowsOfSeason(data).take(2000)) {
       final id=_str(ep['id']??ep['ep_id']);
       if (!_id.hasMatch(id) || !seen.add(id)) continue;
-      final name=[label(ep['title']),label(ep['long_title'])].where((v)=>v.isNotEmpty).join(' · ');
-      yield Room(RoomId('replay','episode:'+id),name:label(data['title']),
-          title:name.isEmpty?label(data['title']):name,
-          cover:_webUrl(ep['cover']??data['cover']),status:Broadcast.replay,
-          group:_firstLabel([ep['badge'],_timeLabel(_number(ep['duration'])~/1000)]));
+      final shown=label(ep['show_title']);
+      final short=label(ep['title']);
+      final prefix=int.tryParse(short)==null?short:'第 '+short+' 集';
+      final name=shown.isNotEmpty?shown:
+          [prefix,label(ep['long_title'])].where((v)=>v.isNotEmpty).join(' · ');
+      final seconds=_number(ep['duration'])~/1000;
+      final badge=label(_firstLabel([ep['badge'],_map(ep['badge_info'])['text']]));
+      final caption=[badge,_timeLabel(seconds)].where((s)=>s.isNotEmpty).join(' · ');
+      final title=label(_firstLabel([data['season_title'],data['title']]));
+      yield ShelfEntry(Room(RoomId('replay','episode:'+id),name:title,
+          title:name.isEmpty?title:name,cover:_webUrl(ep['cover'])??_webUrl(data['cover']),
+          status:Broadcast.replay,group:caption),contentId:_str(ep['cid']),
+          caption:caption,durationSeconds:seconds);
     }
   }
 
-  Future<StreamInfo> episode(Room room,String id) async {
+  // Include only qualities actually advertised by this response. Entitlement
+  // labels describe the platform rule, never infer the user's membership.
+  ({String current,Map<String,String> names,Map<String,String> notes}) formats(Json data,String? requested) {
+    final current=_str(data['quality']);
+    if (requested!=null && requested!=current) {
+      throw const Failure(Problem.unavailable,'平台未提供所选画质，请检查账号权限。已保留原画质');
+    }
+    final names=<String,String>{},notes=<String,String>{};
+    final numeric=RegExp(r'^[1-9]\d{0,3}$');
+    if (numeric.hasMatch(current)) {
+      final labels=data['accept_description'],ids=data['accept_quality'];
+      if (ids is List && labels is List) {
+        for (final (i,value) in ids.take(40).indexed) {
+          if (i>=labels.length) break;
+          final key=_str(value),title=label(labels[i]);
+          if (numeric.hasMatch(key) && title.isNotEmpty) names[key]=title;
+        }
+      }
+      bool flag(Object? raw)=>raw==true || raw==1 || raw=='1';
+      for (final row in _rows(data['support_formats']).take(40)) {
+        final id=_str(row['quality']);
+        if (!numeric.hasMatch(id)) continue;
+        final title=label(_firstLabel([row['new_description'],row['display_desc'],row['description']]));
+        if (title.isNotEmpty) names[id]=title;
+        if (flag(row['need_vip'])) {
+          notes[id]='需大会员';
+        } else if (flag(row['need_login'])) {
+          notes[id]='需登录';
+        }
+      }
+      names.putIfAbsent(current,()=>'当前画质');
+    }
+    return (current:current,names:names,notes:notes);
+  }
+
+  Future<StreamInfo> episode(Room room,String id,{String? requested}) async {
     final revision=generation;
     final key=id.split('~s');
     if (key.length>2) throw const Failure(Problem.malformed,'剧集编号不完整');
     id=key.first;
-    final segment=key.length>1?int.tryParse(key.last)??0:1;
+    var segment=key.length>1?int.tryParse(key.last)??0:1;
     final show=await season(id,byEpisode:true);
     final record=_rowsOfSeason(show).where((e)=>_str(e['id']??e['ep_id'])==id).firstOrNull;
     final cid=_str(record?['cid']);
     if (record==null || !_id.hasMatch(cid)) throw const Failure(Problem.unavailable,'当前剧集已下架');
+    final resume=room.videoResume;
+    final seasonId=_str(show['season_id']);
+    if (resume!=null && (resume.episode!=id || resume.cid!=cid || resume.series!='ss'+seasonId)) {
+      throw const Failure(Problem.unavailable,'上次观看的剧集已变化，请重新选择');
+    }
     final rights=_map(record['rights']);
     if (_number(rights['area_limit'])==1 || _number(rights['allow_play'])==0 && rights.containsKey('allow_play')) {
       throw const Failure(Problem.unavailable,'该剧集未开放播放，请在哔哩哔哩确认');
     }
     final data=_map(await response('/pgc/player/web/playurl',{
-      'ep_id':id,'cid':cid,'qn':'80','fnval':'0','fnver':'0',
+      'ep_id':id,'cid':cid,'qn':requested??'80','fnval':'0','fnver':'0',
     }));
     if (generation!=revision) throw const Failure(Problem.cancelled,'账号已更换，请重新选择');
     if (data['is_preview']==1 || data['is_preview']==true) {
@@ -295,28 +593,55 @@ final class _OnDemand {
     }
     final files=_rows(data['durl']);
     if (files.isEmpty) throw const Failure(Problem.unavailable,'平台未提供可直接播放的剧集线路');
+    if (resume!=null) segment=_resumeFile(resume,files);
     if (segment<1 || segment>files.length || files.length>1000) {
       throw const Failure(Problem.unavailable,'当前剧集分段已变化');
     }
-    final available=<Room>[];
-    for (final entry in _episodes(show)) {
-      available.add(entry);
-      if (entry.id.value=='episode:'+id) {
-        for (var i=2;i<=files.length;i++) {
-          available.add(Room(RoomId('replay','episode:'+id+'~s'+i.toString()),name:entry.name,
-            title:entry.title+' · 第 '+i.toString()+' 段',status:Broadcast.replay,cover:entry.cover));
-        }
-      }
+    final entries=_episodeEntries(show).toList();
+    final pos=entries.indexWhere((e)=>e.room.id.value=='episode:'+id && e.contentId==cid);
+    if (pos<0) throw const Failure(Problem.unavailable,'原剧集分段已变化，请重新选择');
+    return _partStream(item:entries[pos].room,viewer:revision,metadata:record,player:data,cid:cid,
+        files:files,file:segment,page:pos+1,season:seasonId,episode:id,requested:requested,
+        episodes:entries.map((e)=>e.room).toList(),
+        contents:{for (final e in entries) if (_id.hasMatch(e.contentId)) e.room.id:e.contentId});
+  }
+
+  /// One catalogue entry per actual part, even if the platform delivered
+  /// multiple files. A handoff uses the original response, with its own
+  /// backup URLs, offset and viewer check, without requesting the next title.
+  StreamInfo _partStream({
+    required Room item,required int viewer,required Json metadata,
+    required Json player,required String cid,required List<Json> files,
+    required int file,required int page,required List<Room> episodes,
+    required Map<RoomId,String> contents,required String? requested,
+    String? video,String season='',String episode='',
+  }) {
+    final options=formats(player,requested);
+    final quality=options.current;
+    final text=options.names[quality]??'自动';
+    final points=VideoFiles.offsets(files.map((row)=>_number(row['length'])));
+    final parts=List<Room>.unmodifiable(episodes);
+    final ids=Map<RoomId,String>.unmodifiable(contents);
+    StreamInfo select(int index) {
+      if (viewer!=generation) throw const Failure(Problem.cancelled,'账号已更换，请重新打开');
+      if (index<0 || index>=files.length) throw const Failure(Problem.unavailable,'当前剧集分段已变化');
+      final choices=[
+        for (final uri in _candidates(files[index]))
+          Line(uri,quality:text.isEmpty?'自动':text,qualityId:quality,headers:source.headers('bilibili'),
+              label:uri.path.endsWith('.m3u8')?'hls':''),
+      ];
+      final annotations=_videoText(this,viewer,metadata,cid,files,index+1,
+          bv:video,page:page,season:season,episode:episode);
+      final plan=files.length>1?VideoFiles(cid:cid,index:index,count:files.length,
+          boundaries:points,open:select):null;
+      return StreamInfo(item,choices,levels:options.names,currentLevel:quality,levelNotes:options.notes,
+        videoFiles:plan,episodeContentIds:ids,annotations:annotations,previewFrames:annotations?.previewFrames,
+        cloudProgress:item.fromArchive || annotations?.chapter==null?null:
+            progressTarget(viewer,_str(metadata['aid']),cid,episode:episode,season:season),
+        lyrics:video!=null && index==0?()=>lyrics(video,cid,viewer):null,
+        episodes:parts.length>1?()async=>parts:null);
     }
-    final item=available.where((r)=>r.id==room.id).firstOrNull??room;
-    final lines=<Line>[];
-    final quality=_str(data['quality']);
-    final names=_rows(data['support_formats']);
-    final text=label(names.where((r)=>_str(r['quality'])==quality).firstOrNull?['new_description']);
-    for (final uri in _candidates(files[segment-1])) {
-      lines.add(Line(uri,quality:text.isEmpty?'自动':text,qualityId:quality,headers:source.headers('bilibili')));
-    }
-    return StreamInfo(item,lines,episodes:available.length>1?()async=>available:null);
+    return select(file-1);
   }
 
   Iterable<Uri> _candidates(Json row) sync* {
@@ -393,7 +718,8 @@ final class _OnDemand {
         Line(cached,quality:selected.quality,codec:selected.codec,audioOnly:true,
             qualityId:selected.qualityId,routeId:'local'),
       ...lines.values,
-    ],lyrics:()=>lyrics(bv,cid,revision),cacheAudio:!canStore || cache==null?null:(line,current) {
+    ],lyrics:()=>lyrics(bv,cid,revision),
+    cloudProgress:progressTarget(revision,_str(info['aid']),cid),cacheAudio:!canStore || cache==null?null:(line,current) {
       if (line.uri.scheme!='https' || line.qualityId!=selected.qualityId ||
           line.codec!=selected.codec || line.quality!=selected.quality) return;
       cache.keep(key,line,()=>current() && revision==generation);

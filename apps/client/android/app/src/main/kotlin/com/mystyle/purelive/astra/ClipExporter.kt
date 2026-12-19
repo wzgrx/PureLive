@@ -23,21 +23,36 @@ internal class ClipExporter(private val context: Context) {
     private val tasks = mutableMapOf<String, Pending>()
     private val main = Handler(Looper.getMainLooper())
 
-    private fun finish(path: String, task: Transformer, error: Int? = null) {
+    // All callbacks run on the application looper. Disown the job before
+    // cancel(), which may itself deliver a completion or error callback.
+    private fun finish(path: String, task: Transformer, error: Int? = null, cancel: Boolean = false) {
         val pending = tasks[path] ?: return
         if (pending.job !== task) return
         tasks.remove(path)
         main.removeCallbacks(pending.deadline)
-        if (error == null) pending.result.success(null)
-        else pending.result.error("mux", "Export failed", error)
+        if (cancel) runCatching { task.cancel() }
+        // The engine can be detached while the output is finalized. Never
+        // reply twice or let a stale messenger interrupt other cleanup.
+        runCatching {
+            if (error == null) pending.result.success(null)
+            else pending.result.error("mux", "Export failed", error)
+        }
     }
 
     fun convert(call: MethodCall, result: MethodChannel.Result) {
         try {
-            val from = File(requireNotNull(call.argument<String>("input"))).canonicalFile
+            val from = recordingInput(context, requireNotNull(call.argument<String>("input")),
+                call.argument<String>("library"), allowText = false)
             val to = File(requireNotNull(call.argument<String>("output"))).canonicalFile
-            val root = File(context.filesDir, "astra-v1/recordings").canonicalFile
-            require(from.path.startsWith(root.path + File.separator) && to.parentFile == from.parentFile)
+            val stage = requireNotNull(to.parentFile)
+            require(stage.parentFile == from.parentFile && stage.isDirectory &&
+                stage.name.matches(Regex("[.]mux-[a-zA-Z0-9_-]+")) &&
+                to.name.startsWith(from.name.substringBefore('.') + ".repack-") &&
+                to.name.substringAfter(".repack-").matches(Regex("[0-9]+[.]mp4")))
+            if (from.name.contains(".recover-")) {
+                val stamp = to.name.substringAfter(".repack-").substringBefore('.')
+                require(from.name == from.name.substringBefore('.') + ".recover-" + stamp + "." + from.extension)
+            }
             require(from.isFile && !to.exists() && to.extension == "mp4")
             require(!tasks.containsKey(from.path))
             lateinit var task: Transformer
@@ -53,18 +68,18 @@ internal class ClipExporter(private val context: Context) {
             val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(from))).build()
             val pending = Pending(task, result)
             pending.deadline = Runnable {
-                if (tasks[from.path] === pending) {
-                    runCatching { task.cancel() }
-                    finish(from.path, task, -1)
-                }
+                finish(from.path, task, -1, cancel = true)
             }
             tasks[from.path] = pending
-            main.postDelayed(pending.deadline, 15 * 60 * 1000L)
+            if (!main.postDelayed(pending.deadline, 15 * 60 * 1000L)) {
+                finish(from.path, task, -1)
+                return
+            }
             try { task.start(item, to.path) } catch (_: Exception) {
-                finish(from.path, task, -2)
+                finish(from.path, task, -2, cancel = true)
             }
         } catch (e: Exception) {
-            result.error("mux", e.javaClass.simpleName, null)
+            runCatching { result.error("mux", e.javaClass.simpleName, null) }
         }
     }
 
@@ -74,7 +89,7 @@ internal class ClipExporter(private val context: Context) {
         for (item in active) {
             main.removeCallbacks(item.deadline)
             runCatching { item.job.cancel() }
-            item.result.error("mux", "Export interrupted", null)
+            runCatching { item.result.error("mux", "Export interrupted", null) }
         }
     }
 }

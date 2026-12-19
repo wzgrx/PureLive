@@ -154,7 +154,7 @@ Future<bool> _editCards(BuildContext ctx,Services s) async {
       draft.config[key]=value;
     }
     Future<void> reset() async {
-      final confirm=await _systemChoice(context,tv,'重置当前布局？',['取消','重置当前布局'],
+      final confirm=await _systemChoice(context,tv,ClientWords.of(context,'重置当前布局？'),['取消','重置当前布局'],
           info:'只重置这套卡片的尺寸与样式，保存后生效。');
       if (confirm==1 && context.mounted) paint(draft.reset);
     }
@@ -190,7 +190,7 @@ Future<bool> _editCards(BuildContext ctx,Services s) async {
           choice('圆角',{for(final n in corners)
             n.toString():n.toString()+' px'},style.radius.round().toString(),(v)=>configure('cornerRadius',int.parse(v))),
         ],
-        if (tv) _TvRow('重置当前布局',reset,icon:Icons.restart_alt)
+        if (tv) _TvRow('重置当前布局',reset,translate:true,icon:Icons.restart_alt)
         else ListTile(title:const AstraText('重置当前布局'),leading:const Icon(Icons.restart_alt),onTap:reset),
       ])),
       const Divider(height:1),

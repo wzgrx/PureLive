@@ -38,10 +38,37 @@ final class PreviousStore {
   final int? guideSchema;
   final List<DavEndpoint> endpoints;
 
+  // Old full backups stored a list of server objects. Project only their
+  // public labels and base addresses. Never select a server on import.
+  static List<DavEndpoint> readServerAddresses(Object? rows) {
+    if (rows is! List) return const [];
+    final found=<String,DavEndpoint>{};
+    for (final row in rows.whereType<Json>()) {
+      final endpoint=_publicAddress(row['name'],row['address']);
+      if (endpoint!=null) found.putIfAbsent(endpoint.id,()=>endpoint);
+    }
+    return List.unmodifiable(found.values);
+  }
+
+  static DavEndpoint? _publicAddress(Object? name,Object? address) {
+    if (name is! String || address is! String || name.length>256 || address.length>4096 ||
+        name.contains('://') || RegExp(r'[\x00-\x1f\x7f]').hasMatch(name) ||
+        address.contains('?') || address.contains('#')) return null;
+    final uri=Uri.tryParse(address.trim());
+    if (uri==null || uri.userInfo.isNotEmpty || uri.authority.contains('@') ||
+        uri.authority.toLowerCase().contains('%40') || uri.hasQuery || uri.hasFragment) return null;
+    try {
+      return DavEndpoint.create(name,address);
+    } on FormatException {
+      return null;
+    }
+  }
+
   static PreviousStore read(Database db,Set<String> tables,Set<String> handled) {
     int unknown = 0, protectedCount = 0;
     int? guideVersion;
     final endpoints = <DavEndpoint>[];
+    final seenAddresses=<String>{};
     if (tables.contains('meta')) {
       final value = db.select("SELECT value FROM meta WHERE key='iptv.schemaVersion'").firstOrNull?['value'];
       guideVersion = int.tryParse(value.toString());
@@ -54,17 +81,14 @@ final class PreviousStore {
       protectedCount = db.select('SELECT COUNT(*) AS n FROM secrets WHERE length(sealed)>0').first['n'] as int;
     }
     if (tables.contains('webdav_profiles')) {
-      for (final row in db.select('SELECT name,address FROM webdav_profiles ORDER BY position LIMIT 100')) {
-        final name = row['name'],address = row['address'];
-        if (name is! String || address is! String) continue;
-        try {
-          final endpoint = DavEndpoint.create(name,address);
-          endpoints.add(endpoint);
-        } on FormatException { continue; }
+      for (final row in db.select('SELECT name,address FROM webdav_profiles '
+          'WHERE length(name)<=256 AND length(address)<=4096 ORDER BY position')) {
+        final endpoint=_publicAddress(row['name'],row['address']);
+        if (endpoint!=null && seenAddresses.add(endpoint.id)) endpoints.add(endpoint);
       }
       handled.add('webdav_profiles');
     }
-    return PreviousStore._(db.userVersion,guideVersion,unknown,protectedCount,endpoints);
+    return PreviousStore._(db.userVersion,guideVersion,unknown,protectedCount,List.unmodifiable(endpoints));
   }
 
   bool _apply(RoomStore store,String signature,bool includeAddresses) {
@@ -72,6 +96,12 @@ final class PreviousStore {
     db.execute('INSERT OR IGNORE INTO previous_versions(signature,schema_version,guide_version,unclaimed,protected_count) '
         'VALUES(?,?,?,?,?)',[signature,schema,guideSchema,unknown,protectedCount]);
     if (!includeAddresses) return false;
+    return mergeAddresses(store,endpoints);
+  }
+
+  static bool mergeAddresses(RoomStore store,List<DavEndpoint> endpoints) {
+    if (endpoints.isEmpty) return false;
+    final db=store._db;
     final existing = db.select('SELECT id FROM dav_endpoints').map((r) => r['id'] as String).toSet();
     var added = false;
     for (final server in endpoints) {
@@ -142,10 +172,26 @@ class DavProfiles {
   ];
   DavEndpoint? get selected => entries.where((v) => v.id == store.preference('dav.active')).firstOrNull;
 
+  int get policyVersion {
+    final current=store.preference('dav.policyRevision');
+    return current is int && current>=0 ? current : 0;
+  }
+
+  void _advance() => store.setPreference('dav.policyRevision',policyVersion+1);
+
+  void _disableAuto() {
+    _advance();
+    store.setPreference('webdavAutoBackupEnabled',false);
+    store.setPreference('webdavAutoBackupIncludeAccounts',false);
+    store.setPreference('dav.protection',null);
+    store._db.execute('DELETE FROM device_secrets WHERE purpose=?',[_autoPurpose]);
+  }
+  static const _autoPurpose='dav-backup/v1/schedule';
+
   void select(DavEndpoint? server) {
     store._write(() {
       if (store.preference('dav.active') != server?.id) {
-        store.setPreference('webdavAutoBackupEnabled',false);
+        _disableAuto();
         store.setPreference('dav.active',server?.id);
       }
     });
@@ -157,7 +203,7 @@ class DavProfiles {
       store._db.execute('INSERT OR IGNORE INTO dav_endpoints(id,label,base) VALUES(?,?,?)',
         [server.id,server.label,server.base.toString()]);
       store.setPreference('dav.active',server.id);
-      store.setPreference('webdavAutoBackupEnabled',false);
+      _disableAuto();
     });
   }
 
@@ -174,7 +220,7 @@ class DavProfiles {
       store._db.execute('DELETE FROM dav_endpoints WHERE id=?',[server.id]);
       if (store.preference('dav.active') == server.id) {
         store.setPreference('dav.active',null);
-        store.setPreference('webdavAutoBackupEnabled',false);
+        _disableAuto();
       }
     });
   }

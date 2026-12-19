@@ -29,6 +29,31 @@ enum SystemEvent {
   verified('安装包校验通过',ReportLevel.info),
   invalid('安装包校验失败',ReportLevel.error),
   proxy('保存代理选项',ReportLevel.info),
+  // Fixed phases only. No pointer locations, levels, player or device names.
+  gestureDown('gesture-input · 按下',ReportLevel.debug),
+  gestureStart('gesture-input · 开始滑动',ReportLevel.debug),
+  gestureHorizontal('gesture-input · 横向滑动',ReportLevel.debug),
+  gestureEdge('gesture-input · 系统边缘',ReportLevel.debug),
+  gesturePanel('gesture-input · 恢复弹幕栏',ReportLevel.debug),
+  gestureBrightness('gesture-input · 读取亮度',ReportLevel.debug),
+  gestureVolume('gesture-input · 读取音量',ReportLevel.debug),
+  gestureBaseline('gesture-input · 收到初值',ReportLevel.debug),
+  gestureUpdate('gesture-input · 首次更新',ReportLevel.debug),
+  gestureApplied('gesture-input · 首次写入返回',ReportLevel.debug),
+  gestureReadFailed('gesture-input · 读取失败',ReportLevel.debug),
+  gestureWriteFailed('gesture-input · 写入失败',ReportLevel.debug),
+  gestureCancel('gesture-input · 已取消',ReportLevel.debug),
+  // Legacy TV input is recorded only at debug level, without event data.
+  tvBackDown('tv-back · 遥控器按下',ReportLevel.debug),
+  tvBackDelegated('tv-back · 交给系统控件',ReportLevel.debug),
+  tvBackIgnored('tv-back · 忽略抬起',ReportLevel.debug),
+  tvBackUp('tv-back · 抬起触发返回',ReportLevel.debug),
+  tvBackPaired('tv-back · 按下期间收到系统返回',ReportLevel.debug),
+  tvBackSystem('tv-back · 独立系统返回',ReportLevel.debug),
+  tvBackKeyboard('tv-back · 键盘或手柄返回',ReportLevel.debug),
+  tvBackHome('tv-back · 主页返回一层',ReportLevel.debug),
+  tvBackPrompt('tv-back · 显示退出确认',ReportLevel.debug),
+  tvBackDismissed('tv-back · 关闭退出确认',ReportLevel.debug),
   enabled('启用本地日志',ReportLevel.info);
   const SystemEvent(this.title,this.level);
   final String title;

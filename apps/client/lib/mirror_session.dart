@@ -18,8 +18,12 @@ class _MirrorCall {
   rtc.RTCPeerConnection? peer;
   rtc.RTCDataChannel? presence;
   rtc.MediaStream? local,incoming;
+  rtc.MediaStreamTrack? track;
+  bool takingPicture=false;
+  _MirrorMovie? movie;
+  String note='';
   rtc.RTCVideoRenderer? renderer;
-  Future<void> Function()? resume;
+  Future<ResumeAfterMirror?>? suspension;
   StreamSubscription<String>? revoked;
   Timer? timer;
 }
@@ -30,7 +34,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
     if (Platform.isAndroid) _native.setMethodCallHandler((call) async {
       if (call.method=='stop' && current?.serial==call.arguments) await stop();
     });
-    _life=AppLifecycleListener(onHide:() {
+    _life=AppLifecycleListener(onResume:_refresh,onHide:() {
       final call=current;
       if (call!=null && !choosing) unawaited(stop());
     });
@@ -72,14 +76,20 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
     }
     final name=device?.title??client!.endpoint.authority;
     final answer=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:Text(sending?'共享本机画面？':'接收屏幕镜像？'),scrollable:true,
-      content:Text('配对设备  '+name+'\n\n'+(sending?
-        '只共享视频，不发送音频。请先关闭私人消息和其他敏感内容。只在可信局域网中共享。':
-        '只接收这一台设备的画面。当前直播会暂停，结束后尝试恢复。')+
-        (device==null?'':'\n本次允许仅有效一次，请在一分钟内从对端连接。')),
+      title:AstraText(sending?'共享本机画面？':'接收屏幕镜像？'),scrollable:true,
+      content:Text([
+        ClientWords.of(ctx,'配对设备  {name}',args:{'name':name}),
+        ClientWords.of(ctx,sending?
+          '仅共享画面，不传声音。对方可以保存截图或录像。请先关闭私人消息和其他敏感内容，只在可信局域网中共享。':
+          '只接收这一台设备的画面。当前直播会暂停，结束后尝试恢复。'),
+        if (!sending && Platform.isAndroid)
+          ClientWords.of(ctx,'手动截图优先保存到系统相册的 PureLive 文件夹。'),
+        if (device!=null)
+          ClientWords.of(ctx,'本次允许仅有效一次，请在一分钟内从对端连接。'),
+      ].join('\n\n')),
       actions:[
         TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(sending?'选择共享画面':'允许接收')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:AstraText(sending?'选择共享画面':'允许接收')),
       ]));
     if (answer!=true || !context.mounted || occupied || _disposed ||
         ModalRoute.of(context)?.isCurrent!=true ||
@@ -171,15 +181,29 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
       final choices=await rtc.desktopCapturer.getSources(types:[rtc.SourceType.Window,rtc.SourceType.Screen]);
       _guard(call);
       if (choices.isEmpty || !context.mounted) throw const Failure(Problem.unavailable,'没有可共享的窗口或屏幕');
-      source=await showDialog<String>(context:context,builder:(ctx)=>SimpleDialog(
-        title:const Text('选择共享窗口或屏幕'),children:[
-          for (final item in choices)
-            SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,item.id),child:Row(children:[
-              Icon(item.type==rtc.SourceType.Window?Icons.web_asset:Icons.desktop_windows_outlined),
-              const SizedBox(width:10),Expanded(child:Text(item.name,maxLines:2,overflow:TextOverflow.ellipsis)),
-            ])),
-          SimpleDialogOption(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
-        ]));
+      String? chosen;
+      source=await showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,draw){
+        final selected=choices.where((item)=>item.id==chosen).firstOrNull;
+        return AlertDialog(title:const Text('选择共享内容'),scrollable:true,
+          content:SizedBox(width:580,child:Column(mainAxisSize:MainAxisSize.min,
+              crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('仅将所选画面发送给「'+call.name+'」，不会共享声音。'),
+            for (final type in [rtc.SourceType.Window,rtc.SourceType.Screen])
+              if (choices.any((item)=>item.type==type)) ...[
+                Padding(padding:const EdgeInsets.fromLTRB(12,12,12,4),child:Text(
+                    type==rtc.SourceType.Window?'单个窗口':'整个屏幕',style:Theme.of(ctx).textTheme.titleSmall)),
+                for (final item in choices.where((item)=>item.type==type))
+                  ListTile(leading:Icon(type==rtc.SourceType.Window?Icons.web_asset:Icons.desktop_windows_outlined),
+                    title:Text(item.name,maxLines:2,overflow:TextOverflow.ellipsis),
+                    selected:item.id==chosen,trailing:item.id==chosen?const Icon(Icons.check):null,
+                    onTap:()=>draw(()=>chosen=item.id)),
+              ],
+          ])),
+          actions:[
+            TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+            FilledButton(onPressed:selected==null?null:()=>Navigator.pop(ctx,selected.id),child:const Text('开始共享')),
+          ]);
+      }));
       if (source==null) throw const Failure(Problem.cancelled,'已取消共享');
     }
     _guard(call);
@@ -225,9 +249,9 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
   Future<rtc.RTCPeerConnection> _connect(_MirrorCall call) async {
     _guard(call);
     if (!call.sending) {
-      final resume=await host.remoteControls.suspendForMirror?.call();
-      if (!_owns(call)) {await resume?.call();_guard(call);}
-      call.resume=resume;
+      call.suspension=host.remoteControls.suspendForMirror?.call();
+      await call.suspension;
+      _guard(call);
       final renderer=rtc.RTCVideoRenderer();
       try {
         await renderer.initialize();
@@ -264,10 +288,14 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
       peer.onDataChannel=(channel)=>_observe(call,channel);
       peer.onTrack=(event) {
         if (!_owns(call)) return;
-        if (event.track.kind!='video' || event.streams.isEmpty || call.incoming!=null) {
+        if (event.track.kind!='video' || event.streams.length!=1 || call.incoming!=null ||
+            event.streams.single.getAudioTracks().isNotEmpty ||
+            event.streams.single.getVideoTracks().length!=1 ||
+            event.streams.single.getVideoTracks().single.id!=event.track.id) {
           unawaited(stop(reason:'接收端只支持单路视频'));return;
         }
-        call.incoming=event.streams.first;
+        call.track=event.track;
+        call.incoming=event.streams.single;
         event.track.onEnded=() {if (_owns(call)) unawaited(stop());};
         call.renderer!.setSrcObject(stream:call.incoming).catchError((Object _) {
           if (_owns(call)) unawaited(stop(reason:'镜像画面加载失败'));
@@ -374,6 +402,9 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
     closing=true;
     current=null;
     call.timer?.cancel();
+    // Signal the encoder before removing the view. It may still be draining
+    // its final frame when the peer sends a concurrent stop event.
+    final saving=call.movie?.stop();
     final route=call.route;
     if (!_disposed && route!=null && route.isActive && call.navigator.mounted) {
       call.navigator.removeRoute(route);
@@ -386,6 +417,11 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
     try {
       if (call.client!=null && call.id!=null) {
         call.client!.mirror('stop',{'id':call.id}).ignore();
+      }
+      if (saving!=null) {
+        try {await saving.timeout(const Duration(seconds:20));}
+        on TimeoutException {status='镜像已断开，录像仍在收尾，请稍后查看录制中心';}
+        catch (_) {status='镜像已结束，录制文件未保存';}
       }
       if (call.revoked!=null) await attempt(call.revoked!.cancel);
       if (call.local!=null) {
@@ -403,7 +439,13 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
       if (call.renderer!=null) await attempt(call.renderer!.dispose);
       if (call.incoming!=null) await attempt(()=>_release(call.incoming!));
       if (call.detached && call.client!=null) await attempt(call.client!.close);
-      if (!_disposed && call.resume!=null) await attempt(call.resume!);
+      if (!_disposed && call.suspension!=null) {
+        // Closing during pause must not detach its eventual return callback.
+        await attempt(() async {
+          final resume=await call.suspension;
+          if (!_disposed && current==null) await resume?.call();
+        });
+      }
     } finally {
       closing=false;
       _refresh();

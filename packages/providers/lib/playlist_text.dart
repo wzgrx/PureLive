@@ -23,11 +23,14 @@ String decodePlaylistText(Uint8List bytes,ByteData mappings) {
     return String.fromCharCodes(units);
   }
   final marked=bytes.length>=3 && bytes[0]==0xef && bytes[1]==0xbb && bytes[2]==0xbf;
-  final header=latin1.decode(bytes.length<=256?bytes:Uint8List.sublistView(bytes,0,256));
+  final header=latin1.decode(bytes.length<=512?bytes:Uint8List.sublistView(bytes,0,512));
   final codec=RegExp(r'''^\s*<\?xml\s+[^>]*?\bencoding\s*=\s*['"]([^'"]+)['"]''',
       caseSensitive:false).firstMatch(header)?[1]?.trim().toLowerCase();
   if (bytes.contains(0)) throw const FormatException('文件包含非文本数据');
   if (marked || codec=='utf-8' || codec=='utf8') return utf8.decode(bytes);
+  // A declared XML encoding takes precedence over a coincidentally valid
+  // sequence of UTF-8 bytes. Never infer Latin-1 from a damaged playlist.
+  if (codec=='iso-8859-1' || codec=='latin1') return latin1.decode(bytes);
   if (!const {'gbk','gb2312','cp936','windows-936'}.contains(codec)) {
     try { return utf8.decode(bytes); } on FormatException {
       if (codec!=null) throw const FormatException('未识别的节目单编码');

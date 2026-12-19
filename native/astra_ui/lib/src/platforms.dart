@@ -1,3 +1,5 @@
+import 'visual_elements.dart';
+import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -91,17 +93,10 @@ Widget _split(bool wide, Widget a, Widget b, {int weight = 50}) => wide
       )
     : _stack([a, _gap, b]);
 Widget _logo(LoginProvider p, ImageProvider? image, [double size = 30]) =>
-    ExcludeSemantics(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: image != null
-            ? Image(image: image, width: size, height: size)
-            : SizedBox.square(
-                dimension: size,
-                child: Center(child: Text(p.label[0])),
-              ),
-      ),
-    );
+    image != null
+        ? AstraSiteMark(image, size: size, fallback: (_) => Center(child: Text(p.label[0])))
+        : ExcludeSemantics(child: SizedBox.square(
+            dimension: size, child: Center(child: Text(p.label[0]))));
 Widget _segments(
   BuildContext c,
   List<String> names,
@@ -378,7 +373,7 @@ class _LoginForm extends StatefulWidget {
 
 class _LoginFormState extends State<_LoginForm> {
   late bool invalid = widget.invalid, expanded = widget.showRenewal;
-  bool guide = false, sample = false;
+  bool guide = false, sample = false, refreshLines = false;
   String note = '';
   @override
   Widget build(BuildContext c) {
@@ -515,12 +510,12 @@ class _LoginFormState extends State<_LoginForm> {
                     onTap: () => setState(() => expanded = !expanded),
                     child: Row(
                       children: [
-                        const Icon(Icons.refresh, size: 20),
+                        const Icon(AstraIcons.refresh, size: 20),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _stack([
-                            const Text('自动续期', style: _bold),
-                            _hint(c, '登录后可检查有效期'),
+                            Text(ClientWords.of(c,'定时刷新播放地址'), style: _bold),
+                            _hint(c, ClientWords.of(c,refreshLines?'开':'关')),
                           ]),
                         ),
                         Icon(expanded ? Icons.expand_less : Icons.expand_more),
@@ -529,8 +524,10 @@ class _LoginFormState extends State<_LoginForm> {
                   ),
                   if (expanded) ...[
                     _gap,
-                    _hint(c, '登录后可以手动刷新，或按需开启后台续期。'),
-                    const TextButton(onPressed: null, child: Text('立即刷新')),
+                    SwitchListTile(
+                      title:Text(ClientWords.of(c,'定时刷新播放地址')),
+                      subtitle:Text(ClientWords.of(c,'斗鱼直播约每 5 分钟断流时可开启。仅影响播放地址，不刷新登录信息。')),
+                      value:refreshLines,onChanged:(v)=>setState(()=>refreshLines=v)),
                   ],
                 ]),
               ),
@@ -927,7 +924,7 @@ class _RoomLinkToolsState extends State<RoomLinkTools> {
         ]);
         const tools = [
           (Icons.movie_outlined, '热门视频', '查看平台视频'),
-          (Icons.history, '直播回放', '按主播和日期查找'),
+          (AstraIcons.recent, '直播回放', '按主播和日期查找'),
           (Icons.language, '斗鱼鱼吧与视频', '查看主播发布的内容'),
           (Icons.schedule, '常用预设', '管理直播间自动操作'),
         ];

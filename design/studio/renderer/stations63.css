@@ -9,6 +9,11 @@
 .station63 .stPanel .chatHead{position:static;flex:none}
 .station63 .stChat{display:flex;flex:1;min-height:0;flex-direction:column;padding:10px 14px;overflow:auto}
 .station63 .stLines{margin-top:auto}
+.station63 .stReading63{position:relative;display:flex;flex-direction:column;flex:1;min-height:0}
+.station63 .stReading63 .stLines{flex:none}
+.station63 .stReading63 .stLatest63{display:none;position:absolute;bottom:6px;left:50%;transform:translateX(-50%);min-height:36px;max-width:calc(100% - 24px);padding:6px 14px;border-radius:22px;white-space:nowrap;background:var(--canvas);color:var(--brand);border:1px solid var(--line);box-shadow:0 2px 7px #0002;cursor:pointer}
+.station63 .stHeld63 .stLatest63{display:inline-flex}
+.station63 .stLatest63:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .station63 .stMsg{line-height:1.55;overflow-wrap:anywhere;padding:6px 0}
 .station63 .stNick{color:var(--brand);font-weight:600;margin-right:5px}
 .station63 .n1{color:#187461}.station63 .n2{color:#954591}
@@ -25,7 +30,14 @@
 .dark .station63 .stSend{color:#111f3c;background:#b8cbff}
 .station63 .stEpgHead{padding:6px 12px;gap:10px;border-bottom:1px solid var(--line)}
 .station63 .stProgram{padding:14px;gap:14px}
-.station63 .stGuideList{overflow-y:auto}
+.station63 .stGuideList{overflow-y:auto;min-height:0;flex:1}
+.station63 .stProgrammeText{min-width:0;display:grid;gap:4px}
+.station63 .stProgrammeState,.station63 .stProgrammeText .muted{font-size:12px}
+.station63 .stProgrammeState{flex-shrink:0;color:var(--sub)}
+.station63 .stProgrammeActive{background:color-mix(in srgb,var(--brand) 13%,transparent)}
+.station63 .stProgrammeActive .stProgrammeState{color:var(--brand);font-weight:600}
+.station63 .stGuideNav{padding:0 12px;gap:8px;font-size:13px;flex-wrap:wrap}
+.station63 .stProgrammeChoice:focus-visible{outline:3px solid var(--brand);outline-offset:-3px}
 .station63 .stPlayer{isolation:isolate;position:relative;overflow:hidden;background:#06090f;color:#fff;min-width:0;min-height:0}
 .station63.stCinema .stPlayer{flex:1;width:100%;height:100%}
 .station63 .stCanvas,.station63 .stRadio,.station63 .stTap{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;display:grid;place-items:center}
@@ -97,4 +109,44 @@
  .station63 .stContent .stDraft:empty:before{content:'本地弹幕，仅自己可见'}
  .ios.land .station63 .stPlayer.full .vtop,.ios.land .station63 .stPlayer.full .transport{padding-inline:43px}
 }
+.station63 .stPreview{text-align:center;padding:8px 12px;box-sizing:border-box;overflow:auto}
+.station63 .stPreview .stRecover{justify-content:center;flex-wrap:wrap;gap:4px 10px}
+.station63 .stPreviewDetails{color:#fff}
+.station63 .stPreviewBack{position:absolute;left:12px;top:12px;z-index:6;color:#fff}
+@media(max-height:280px),(max-width:344px){.station63 .stPreview>svg{display:none}.station63 .stPlayer .stPreview{gap:4px}}
+.station63 .stDouyuSample,.station63 .stTwitchSample{border-radius:6px}
+.station63 .stDouyuSample:focus-visible,.station63 .stTwitchSample:focus-visible{outline:2px solid var(--brand);outline-offset:-1px}
+.station63 .stDouyuSample svg,.station63 .stTwitchSample svg{vertical-align:-.16em;margin-right:5px}
+.station63 .stInlineFace{display:inline-flex;align-items:center;justify-content:center;vertical-align:-.24em;min-width:21px;height:21px;color:var(--brand)}
+.station63 .stInlineFace svg{margin:0}
+.station63 .stNotice63{color:var(--sub)}
+.station63 .stMember63,.station63 .stGift63{color:var(--brand)}
+.station63 .stQuestion63 .ava{width:20px;height:20px;display:inline-block;vertical-align:middle;border-radius:50%;margin-right:6px}
+.station63 .stQuestionCost{font-weight:600;color:var(--brand);white-space:nowrap;margin-right:5px}
+.station63 .stYouTubeSample{border-radius:8px}
+.station63 .stYouTubeSample:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.station63 .stYouTubeSample svg{vertical-align:-.15em;margin-right:5px}
+.station63 .stChat .stYouTubePaid{padding:10px 12px;margin:3px 0 7px;border-inline-start:3px solid var(--brand);background:color-mix(in srgb,var(--brand) 10%,transparent);line-height:1.45;flex-shrink:0}
+.station63 .stYouTubeByline{gap:4px;flex-wrap:wrap;margin-bottom:4px}
+.station63 .stYouTubePrice{font-weight:650;font-variant-numeric:tabular-nums;color:var(--brand)}
+.station63 .stYouTubeRemaining{display:block;margin-top:5px;color:var(--sub);font-size:.88em}
 
+.station63 .stCcReceipt,.station63 .stPublicSample{border-radius:6px;cursor:pointer}
+.station63 .stPublicSample:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.station63 .stPublicNote{font-size:.92em;line-height:1.5;text-align:center}
+.station63 .stPublicNote .words{white-space:normal;overflow-wrap:anywhere}
+.station63 .stCcReceipt:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.station63 .stCcReceipt .ic{vertical-align:-.15em;margin-inline-end:5px;color:var(--brand)}
+.station63 .stFlightStack{position:absolute;inset:0;pointer-events:none;container:stFlights / size}
+.station63 .stPlayer .stLocalLine{top:55%;right:10%;color:#fff;max-width:80%}
+.station63 .stPlayer .stFly.stNextLine{top:46%;right:8%}
+@container stFlights (height >= 260px){
+ .station63 .stFlightStack:has(.stNextLine) .stLocalLine{top:61%}
+}
+@container stFlights (height < 260px){
+ .station63 .stFlightStack .stFly.stNextLine{display:none}
+}
+@container stFlights (height < 155px){
+ .station63 .stFlightStack:has(.stLocalLine) .stFly.stRemoteLine{visibility:hidden}
+ .station63 .stPlayer .stFly.stLocalLine{top:44%}
+}

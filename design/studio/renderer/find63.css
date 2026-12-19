@@ -57,3 +57,9 @@
 .search63 .queryText{line-height:1.8;min-height:25px}
 .search63 .found .personFollow{flex:none}
 .search63 .queryState .empty .strong{max-height:3em;overflow:hidden}
+
+.search63 .findNext{justify-content:center;min-height:56px;margin-block:4px}
+.search63 .findMore{min-height:42px;padding:0 17px;border-radius:24px}
+.search63 .findMore:focus-visible,.search63 .found:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.search63 .findSparse{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;min-height:80%;text-align:center}
+.search63 .findSparse .words{max-width:100%;line-height:1.5;white-space:normal}

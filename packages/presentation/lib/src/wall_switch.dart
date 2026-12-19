@@ -3,11 +3,13 @@ part of '../astra_presentation.dart';
 typedef _SlotChoice = ({Room? room,bool options});
 
 class _WallChooser extends StatefulWidget {
-  const _WallChooser({required this.s,required this.slot,required this.open,
-    required this.current,required this.volume,required this.level});
+  const _WallChooser({required this.s,required this.slot,required this.slotOf,
+    required this.current,required this.volume,required this.level,required this.ordering,this.initialSource});
+  final _WallOrdering ordering;
+  final String? initialSource;
   final Services s;
   final int slot;
-  final List<String?> open;
+  final int Function(Room) slotOf;
   final Room? current;
   final ValueChanged<double> volume;
   final double level;
@@ -26,9 +28,104 @@ class _WallChooserState extends State<_WallChooser> {
   };
   late String category=follows.isEmpty?'历史记录':'关注';
   late double volume=widget.level;
-  bool waiting=false;
+  bool waiting=false,_needsFreshPage=false;
   String? error;
   int generation=0;
+  int? _pendingLink;
+  String? _failedLink;
+
+  void _editInput() {
+    // Only cancel an in-flight link. Editing a local filter during a
+    // directory request must not strand that page in its loading state.
+    if (_pendingLink==generation) {
+      generation++;
+      waiting=false;
+    }
+    _pendingLink=null;
+    _failedLink=null;
+    error=null;
+  }
+  static const _remote={'热门','分区','关注的分区'};
+  _WallDirectory? directory;
+  late List<Room> _visible=widget.ordering.sorted(category,entries[category]!);
+
+  @override
+  void initState() {
+    super.initState();
+    final pick=widget.initialSource;
+    if (pick!=null && _remote.contains(pick)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && generation==0 && ModalRoute.isCurrentOf(context)==true) unawaited(_pickSource(pick));
+      });
+    }
+  }
+
+  Future<void> _sort() async {
+    final current=category;
+    if (waiting || !await widget.ordering.choose(context,tv,current) || !mounted || current!=category) return;
+    setState(()=>_visible=widget.ordering.sorted(current,entries[current]!));
+  }
+
+  Widget _sourceStrip() {
+    final selected=directory;
+    return Row(children:[
+      Expanded(child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(
+        children:[
+          for (final name in [...entries.keys.where((key)=>!_remote.contains(key)),..._remote])
+            Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(
+              key:ValueKey(name),label:AstraText(name),autofocus:tv && category==name,
+              selected:category==name,onSelected:(_)=>_remote.contains(name)?_pickSource(name):_group(name))),
+        ],
+      ))),
+      if (_WallOrdering.scope(category)!=null)
+        IconButton(tooltip:ClientWords.of(context,'排序'),onPressed:waiting?null:_sort,
+          color:tv?_tvInk:null,icon:const Icon(Icons.sort)),
+      if (selected!=null) IconButton(tooltip:ClientWords.of(context,'刷新'),color:tv?_tvInk:null,
+          onPressed:waiting?null:()=>_nextPage(refresh:true),icon:const Icon(AstraIcons.refresh)),
+    ]);
+  }
+
+  Widget _matches(List<Room> list,String search) {
+    final source=directory;
+    final retry=error!=null;
+    final more=source!=null && source.more;
+    final again=retry || more;
+    final label=waiting?'正在加载':retry?'重试':'加载更多';
+    void advance() {
+      if (waiting) return;
+      if (retry && _failedLink==query.text.trim()) { unawaited(_submit(query.text));return; }
+      if (source==null) { unawaited(_group(category));return; }
+      unawaited(_nextPage());
+    }
+    final message=error??(waiting?'正在加载':'没有符合条件的来源');
+    if (waiting && entries[category]?.isEmpty==true && source!=null &&
+        source.site.id=='tiktok' && search.isEmpty) {
+      return _TikDirectoryPending(widget.s,const Center(child:AstraActivity()),category:source.area?.route??'');
+    }
+    if (list.isEmpty && retry && !waiting && source!=null && source.site.id=='tiktok' &&
+        _failedLink!=query.text.trim()) {
+      return _TikDirectoryRecovery(widget.s,message,advance,category:source.area?.route??'');
+    }
+    if (list.isEmpty && !again) {
+      return Center(child:SingleChildScrollView(child:AstraText(message,
+          style:TextStyle(color:tv?_tvSoft:null))));
+    }
+    return ListView.builder(
+      key:ValueKey((category,search,source)),
+      itemCount:list.length+(again?1:0),
+      itemBuilder:(_,index) {
+        if (index<list.length) return _entry(list[index]);
+        return Column(children:[
+          if (!waiting && (error!=null || list.isEmpty))
+            Padding(padding:const EdgeInsets.all(8),child:AstraText(message,
+              style:TextStyle(color:tv?_tvSoft:null))),
+          if (tv && !waiting)
+            _TvRow(ClientWords.of(context,label),advance,icon:retry?AstraIcons.refresh:Icons.expand_more)
+          else TextButton(onPressed:waiting?null:advance,child:AstraText(label)),
+        ]);
+      });
+  }
+
 
   @override
   void dispose() {
@@ -39,12 +136,41 @@ class _WallChooserState extends State<_WallChooser> {
 
   Future<void> _group(String next) async {
     final ticket=++generation;
-    setState(() { category=next; query.clear(); error=null; waiting=false; });
-    if(next!='网络电视' || entries[next]!.isNotEmpty) return;
+    // A queue edit, subscription refresh or follow change in another
+    // window can finish while this picker is showing a different source.
+    List<Room> fresh;
+    String? failure;
+    try {
+      fresh=switch(next) {
+        '关注'=>widget.s.library.favorites,
+        '历史记录'=>widget.s.library.history,
+        '轮播列表'=>RoomQueue(widget.s.library).read(),
+        '网络电视'=>widget.s.guide.channels,
+        _=>entries[next]!,
+      };
+    } catch (e) {
+      fresh=const [];
+      failure=e is Failure?e.description:'读取轮播来源失败，请重试';
+    }
+    setState(() {
+      category=next;
+      _pendingLink=null;
+      _failedLink=null;
+      directory=null;
+      query.clear();
+      error=failure;
+      waiting=false;
+      entries[next]=fresh;
+      _visible=widget.ordering.sorted(next,fresh);
+    });
+    if(failure!=null || next!='网络电视' || fresh.isNotEmpty) return;
     setState(()=>waiting=true);
     try {
-      await widget.s.guide.ensureChannels();
-      if(mounted && generation==ticket) entries[next]=widget.s.guide.channels;
+      await widget.s.guide.ensureChannels().timeout(const Duration(seconds:20));
+      if(mounted && generation==ticket) {
+        entries[next]=widget.s.guide.channels;
+        _visible=widget.ordering.sorted(next,entries[next]!);
+      }
     } catch (_) {
       if(mounted && generation==ticket) error='频道读取失败，选择网络电视重试';
     } finally {
@@ -52,27 +178,38 @@ class _WallChooserState extends State<_WallChooser> {
     }
   }
 
-  void _return(Room room) => Navigator.pop<_SlotChoice>(context,(room:room,options:false));
+  void _return(Room room,{bool fromDirectory=true}) {
+    if (fromDirectory && directory?.current==false) {
+      setState(()=>error='账号已更改，请刷新列表');
+      return;
+    }
+    if (ModalRoute.isCurrentOf(context)==true) Navigator.pop<_SlotChoice>(context,(room:room,options:false));
+  }
 
   Future<void> _link() async {
     final result=await _enterLink(context,widget.s,slot:widget.slot);
-    if (mounted && result!=null) _return(result);
+    if (mounted && result!=null) _return(result,fromDirectory:false);
   }
 
   Future<void> _submit(String input) async {
     final value=input.trim();
-    if(value.isEmpty || waiting || !value.contains('://')) return;
+    if(value.isEmpty || waiting || ModalRoute.isCurrentOf(context)!=true) return;
+    final options=_switchTargets(widget.s,value);
+    if (options==null) return;
     final ticket=++generation;
-    setState(() {waiting=true;error=null;});
+    bool active()=>mounted && generation==ticket && query.text.trim()==value &&
+        ModalRoute.isCurrentOf(context)==true;
+    setState(() {waiting=true;error=null;_pendingLink=ticket;_failedLink=null;});
     try {
-      final result=await widget.s.catalog.locate(value);
-      if(!mounted || generation!=ticket || query.text.trim()!=value) return;
-      if(result==null) {error='未识别直播间链接';return;}
-      _return(result);
-    } catch (_) {
-      if(mounted && generation==ticket) error='未取得该直播间，请重试';
+      final result=await _resolveRoomInput(context,widget.s,options,active);
+      if(active() && result!=null) _return(result,fromDirectory:false);
+    } catch (e) {
+      if(active()) {
+        _failedLink=value;
+        error=e is Failure?e.description:'链接解析失败，请稍后重试';
+      }
     } finally {
-      if(mounted && generation==ticket)setState(()=>waiting=false);
+      if(mounted && generation==ticket) setState(() {waiting=false;_pendingLink=null;});
     }
   }
 
@@ -80,7 +217,7 @@ class _WallChooserState extends State<_WallChooser> {
     final text=volume.round().toString()+'%';
     return Padding(padding:const EdgeInsets.symmetric(horizontal:12),
       child:Row(children:[
-        const Icon(Icons.volume_up_outlined,size:20),
+        const Icon(AstraIcons.soundActive,size:20),
         Expanded(child:Slider(max:100,value:volume,semanticFormatterCallback:(v)=>v.round().toString()+'%',
           onChanged:(v) {setState(()=>volume=v);widget.volume(v);})),
         // Reserve exactly the width of the largest percentage in this font.
@@ -91,9 +228,9 @@ class _WallChooserState extends State<_WallChooser> {
   }
 
   Widget _entry(Room room) {
-    final slot=widget.open.indexOf(room.id.key);
+    final slot=widget.slotOf(room);
     final selected=slot==widget.slot;
-    if(tv) return _TvRow(room.name,()=>_return(room),
+    if(tv) return _TvRow(room.name,()=>_return(room),wrapTitle:true,
         selected:selected,icon:selected?Icons.check:slot>=0?Icons.center_focus_strong:Icons.add_circle_outline,
         value:(slot<0?'':'画面 '+(slot+1).toString()+' · ')+room.title);
     final cover=room.cover;
@@ -114,7 +251,7 @@ class _WallChooserState extends State<_WallChooser> {
   @override
   Widget build(BuildContext context) {
     final search=query.text.trim().toLowerCase();
-    final list=entries[category]!.where((room)=>search.isEmpty ||
+    final list=_visible.where((room)=>search.isEmpty ||
         [room.name,room.title,room.id.value,room.id.source].any((s)=>s.toLowerCase().contains(search))).toList();
     // The enclosing room sheet already reserves the keyboard insets.
     return Material(color:tv?_tvPanel:Theme.of(context).colorScheme.surface,
@@ -125,34 +262,27 @@ class _WallChooserState extends State<_WallChooser> {
             const SizedBox(width:12),
             Expanded(child:Text('第 '+(widget.slot+1).toString()+' 格 · '+(widget.current?.name??'选择直播间'),
               style:Theme.of(context).textTheme.titleMedium?.copyWith(color:tv?_tvInk:null),maxLines:1,overflow:TextOverflow.ellipsis)),
-            if(!tv) IconButton(tooltip:'本格设置',icon:const Icon(Icons.tune),
+            if(!tv) IconButton(tooltip:'本格设置',icon:const Icon(AstraIcons.adjust),
               onPressed:()=>Navigator.pop<_SlotChoice>(context,(room:null,options:true))),
             IconButton(tooltip:'关闭选台',color:tv?_tvInk:null,icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(context)),
           ])),
           if(!tv && widget.current!=null) Offstage(offstage:short,child:_gain()),
-          Offstage(offstage:box.maxHeight<195,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(
-            children:[for(final name in entries.keys) Padding(
-              padding:const EdgeInsets.symmetric(horizontal:4),
-              child:ChoiceChip(label:Text(name),autofocus:tv && category==name,selected:category==name,
-                onSelected:(_)=>_group(name))),
-            ]))),
+          Offstage(offstage:box.maxHeight<195,child:_sourceStrip()),
           Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),child:TextField(
             controller:query,maxLines:1,style:tv?const TextStyle(color:_tvInk):null,
             textInputAction:TextInputAction.search,
-            onSubmitted:_submit,onChanged:(_)=>setState(()=>error=null),
-            decoration:InputDecoration(hintText:'主播、标题或直播间链接',isDense:true,
+            onSubmitted:_submit,onChanged:(_)=>setState(_editInput),
+            decoration:InputDecoration(hintText:ClientWords.of(context,'主播、标题或直播间链接'),isDense:true,
+              label:directory==null?null:Text(directory!.title,maxLines:1,overflow:TextOverflow.ellipsis),
               hintStyle:tv?const TextStyle(color:_tvSoft):null,
               prefixIconColor:tv?_tvSoft:null,suffixIconColor:tv?_tvInk:null,
-              prefixIcon:const Icon(Icons.search),
+              prefixIcon:const Icon(AstraIcons.search),
               suffixIcon:search.isEmpty?IconButton(tooltip:'链接与手机输入',onPressed:_link,icon:const Icon(Icons.add_link))
-                  :IconButton(tooltip:'清除搜索',onPressed:()=>setState(() { query.clear(); error=null; }),
+                  :IconButton(tooltip:'清除搜索',onPressed:()=>setState(() { query.clear(); _editInput(); }),
                       icon:const Icon(Icons.close)),
               border:const OutlineInputBorder()))),
           if(waiting)const LinearProgressIndicator(),
-          Expanded(child:error!=null || list.isEmpty ?
-              Center(child:Text(error??(waiting?'正在加载':'没有匹配的直播间'),style:TextStyle(color:tv?_tvSoft:null))) :
-              ListView.builder(key:ValueKey((category,search)),itemCount:list.length,
-                  itemBuilder:(_,i)=>_entry(list[i]))),
+          Expanded(child:_matches(list,search)),
         ]);
       }));
   }

@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'routes.dart';
+import 'hls_ranges.dart';
+import 'live_sequence.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'recordings.dart' show LiveFragment,splitLiveFlv,liveFragmentMaxSeconds;
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -9,31 +13,67 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart';
 
 part 'live_prefetch.dart';
+part 'packet_stream.dart';
+part 'live_reader.dart';
+part 'live_window.dart';
+part 'live_ahead.dart';
+part 'live_refresh.dart';
+part 'archive_window.dart';
+part 'rewind_segments.dart';
+part 'rewind_fragment.dart';
+part 'rewind_flv.dart';
 
 /// Expose only provider-approved resources on a private loopback port.
 /// Player and recorder see opaque handles rather than upstream credentials.
 final class LocalHls implements PlaylistRelay {
-  const LocalHls({this.settings});
+  const LocalHls({this.settings,this.cacheRoot});
+  final Future<Directory> Function()? cacheRoot;
   final Library? settings;
 
   /// Preserve the original line for casting, recording and manual delivery.
-  /// Use only known HLS origins with public playback headers.
-  Future<LocalPlaylist?> live(String site,Line line) async {
-    if (line.lease != null || line.audioOnly || line.label != 'hls') return null;
+  /// Use only known live origins with public playback headers.
+  Future<ArchivePlaylist?> archive(Line line) {
+    final timeline=line.vodSequence;
+    return timeline==null?_openHuyaWindow(this,line):_openVodWindow(this,line,timeline);
+  }
+  Future<LocalPlaylist?> live(String site,Line line) => _start(site,line);
+  Future<LocalPlaylist?> buffered(String site,Line line,int mib) => _start(site,line,mib:mib);
+
+  Future<LocalPlaylist?> _start(String site,Line line,{int? mib}) async {
+    final pair=line.hlsPair;
+    if (line.lease!=null || line.audioOnly) return null;
+    final flv=line.isFlvStream;
+    if(flv ? mib==null || cacheRoot==null : !line.isLivePlaylist) return null;
     final zones = switch (site) {
+      'bilibili' when mib!=null => const ['bilivideo.com','bilivideo.cn','bilibili.com'],
+      'douyu' when mib!=null => const ['douyucdn.cn','douyucdn2.cn','douyu.com'],
+      'huya' when mib!=null => const ['huya.com','huyalive.com','msstatic.com'],
+      'chzzk' when pair!=null => const ['akamaized.net'],
+      'chzzk' when mib!=null => const ['pstatic.net','naver.com','naver.net','akamaized.net'],
+      'picarto' when mib!=null || pair!=null => const ['picarto.tv'],
       'soop' => const ['sooplive.com','sooplive.co.kr','afreecatv.com','afreecatv.co.kr'],
-      'twitch' => const ['ttvnw.net','live-video.net','twitch.tv'],
-      'youtube' => const ['googlevideo.com','youtube.com'],
+      'twitch' => const ['ttvnw.net','live-video.net','twitch.tv','twitchcdn.net'],
+      'youtube' => const ['googlevideo.com','youtube.com','youtube-nocookie.com'],
       _ => const <String>[],
     };
-    bool accepts(Uri uri) => uri.scheme == 'https' && uri.userInfo.isEmpty &&
+    bool accepts(Uri uri) => pair!=null?HlsPair.permits(site,uri):uri.scheme == 'https' && uri.userInfo.isEmpty &&
         uri.port == 443 && !uri.hasFragment && uri.toString().length <= 16384 &&
         zones.any((zone) => uri.host == zone || uri.host.endsWith('.' + zone));
     const allowed = {'user-agent','referer','origin','accept','accept-language'};
     if (!accepts(line.uri) || line.headers.keys.any((k)=>!allowed.contains(k.toLowerCase()))) return null;
     try {
+      final root=cacheRoot;
+      if (pair!=null && (flv || !accepts(pair.video) || !accepts(pair.audio) ||
+          pair.video==pair.audio || pair.video==line.uri || pair.audio==line.uri ||
+          pair.bandwidth<=0 || pair.version<0 || pair.version>99)) return null;
+      // The single-stream spool and refresh cursor cannot combine independent
+      // sequence spaces. Let the native decoder retain its own live buffer.
+      final spool=mib!=null && root!=null && pair==null ? _SegmentStore(root,mib) : null;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4,0);
-      return _LocalHls(server,line.uri,accepts,(_)=>line.headers,settings,ahead:true);
+      final parallel=!flv && const {'soop','twitch','youtube'}.contains(site);
+      return _LocalHls(server,line.uri,accepts,(_)=>line.headers,settings,
+          parallel:parallel,ahead:!parallel && !flv && pair==null,store:spool,flv:flv,pair:pair,
+          refresh:line.validity==null || pair!=null?null:_RelayRefresh(line));
     } on SocketException {
       return null;
     }
@@ -41,20 +81,136 @@ final class LocalHls implements PlaylistRelay {
 
   @override
   Future<LocalPlaylist> open(Uri entry, {required bool Function(Uri) accepts,
-      required Map<String,String> Function(Uri) headers}) async {
+      required Map<String,String> Function(Uri) headers,HlsPacketReader? packets}) async {
     if (!accepts(entry)) throw const Failure(Problem.malformed,'播放清单不在允许范围内');
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    return _LocalHls(server,entry,accepts,headers,settings);
+    return _LocalHls(server,entry,accepts,headers,settings,packets:packets);
   }
 }
 
-final class _LocalHls implements LocalPlaylist {
-  _LocalHls(this._server, this._master, this._accepts, this._headers,this.settings,{bool ahead=false}) {
-    if (ahead) _ahead = _LookAhead((uri) => this._fetch(uri));
+typedef _Rendition=({String id,int width,int height,int bandwidth,String codec,
+    String header,String child,Map<String,String> fields});
+
+/// Reduce a multivariant playlist to one rendition. Its declared audio and
+/// subtitle groups must survive selection. Re-read on every request because
+/// live providers can rotate the individual references and their order.
+final class _RenditionMenu {
+  const _RenditionMenu(this.variants,this.preamble,this.groups);
+  final List<_Rendition> variants;
+  final List<String> preamble;
+  final Map<(String,String),List<String>> groups;
+
+  static _RenditionMenu? read(String body,Uri parent,bool Function(Uri) accepts) {
+    final rows=const LineSplitter().convert(body.trimLeft());
+    if (rows.isEmpty || rows.first.trim()!='#EXTM3U' || rows.length>4096) return null;
+    final preamble=<String>['#EXTM3U'];
+    final groups=<(String,String),List<String>>{};
+    final entries=<_Rendition>[];
+    final ids=<String>{};
+    String? pending;
+    bool valid(String value) {
+      if (value.isEmpty || value.length>8192 || value.contains(r'{$')) return false;
+      final link=parent.resolve(value);
+      return link!=parent && accepts(link);
+    }
+    for (final raw in rows.skip(1)) {
+      final line=raw.trim();
+      if (line.isEmpty) continue;
+      if (line.length>16384) return null;
+      if (line.startsWith('#EXT-X-STREAM-INF:')) {
+        if (pending!=null) return null;
+        pending=line;
+      } else if (line.startsWith('#EXT-X-MEDIA:')) {
+        final attrs=HlsReferences.attributes(line.substring(13));
+        final type=attrs['TYPE'],id=attrs['GROUP-ID'],uri=attrs['URI'];
+        if (type==null || id==null || id.isEmpty || uri!=null && !valid(uri)) return null;
+        groups.putIfAbsent((type,id),()=>[]).add(line);
+      } else if (line.startsWith('#')) {
+        if (line.startsWith('#EXT-X-I-FRAME-STREAM-INF:')) continue;
+        if (line.startsWith('#EXT-X-VERSION:') || line=='#EXT-X-INDEPENDENT-SEGMENTS') {
+          preamble.add(line);
+        } else if (line.startsWith('#EXT')) {
+          // Never strip an unknown dependency from a user-selected master.
+          return null;
+        }
+      } else {
+        final header=pending;
+        if (header==null || !valid(line)) return null;
+        pending=null;
+        final fields=HlsReferences.attributes(header.substring(18));
+        final size=RegExp(r'^([1-9]\d{1,4})x([1-9]\d{1,4})$').firstMatch(fields['RESOLUTION']??'');
+        final bits=int.tryParse(fields['BANDWIDTH']??'');
+        if (size==null) continue;
+        if (bits==null || bits<1 || bits>1000000000) return null;
+        final w=int.parse(size[1]!),h=int.parse(size[2]!);
+        final id=w.toString()+'x$h@$bits';
+        if (w>16384 || h>16384 || !ids.add(id) || ids.length>32) return null;
+        final codecs=(fields['CODECS']??'').toLowerCase().split(',').map((v)=>v.trim().split('.').first);
+        final codec=codecs.any((s)=>s=='avc1' || s=='avc3')?'avc':
+            codecs.any((s)=>s=='hvc1' || s=='hev1')?'hevc':codecs.contains('av01')?'av1':'';
+        entries.add((id:id,width:w,height:h,bandwidth:bits,codec:codec,header:header,child:line,fields:fields));
+      }
+    }
+    if (pending!=null || entries.isEmpty) return null;
+    for (final option in entries) {
+      for (final type in const ['AUDIO','VIDEO','SUBTITLES','CLOSED-CAPTIONS']) {
+        final ref=option.fields[type];
+        if (ref==null || type=='CLOSED-CAPTIONS' && ref=='NONE') continue;
+        if (!groups.containsKey((type,ref))) return null;
+      }
+    }
+    entries.sort((a,b) {
+      if (a.height!=b.height) return b.height.compareTo(a.height);
+      if (a.width!=b.width) return b.width.compareTo(a.width);
+      return b.bandwidth.compareTo(a.bandwidth);
+    });
+    return _RenditionMenu(entries,preamble,groups);
+  }
+
+  String? select(String id) {
+    final target=variants.where((v)=>v.id==id).singleOrNull;
+    if (target==null) return null;
+    final rows=[
+      ...preamble,
+      for (final item in groups.entries)
+        if (target.fields[item.key.$1]==item.key.$2) ...item.value,
+      target.header,target.child,
+    ];
+    return rows.join('\n')+'\n';
+  }
+}
+
+final class _LocalHls implements RollingPlaylist, RefreshablePlaylist, LiveReadControl, SelectablePlaylist {
+  _LocalHls(this._server, this._master, this._accepts, this._headers,this.settings,{bool parallel=false,bool ahead=false,this.store,bool flv=false,this.refresh,this.pair,this.packets}) {
+    if(flv) _flv=_FlvWindow(this,store!);
+    if (parallel) _live = _LiveAhead(this);
+    if (ahead) _ahead = _LookAhead(this);
     _server.idleTimeout = const Duration(seconds:30);
     _server.listen(_serve, onError:(Object _) => unawaited(close()));
   }
+  final HlsPair? pair;
+  final HlsPacketReader? packets;
+  final _SegmentStore? store;
+  final _RelayRefresh? refresh;
+  @override
+  void offer(Line line, bool Function() current) {
+    if (!_closed && _accepts(line.uri)) refresh?.offer(line,current);
+  }
+  _FlvWindow? _flv;
+  _ArchiveWindow? archive;
+  @override
+  Future<bool>? get producerLost=>_flv?._lost.future;
+  @override
+  RewindUsage? get usage=>store?.usage;
   _LookAhead? _ahead;
+  _LiveAhead? _live;
+  bool _suspended=false;
+  @override
+  void suspendReads(bool suspended) {
+    _suspended=suspended;
+    _live?.pause(suspended);
+    if (suspended) _ahead?.close();
+  }
   final HttpServer _server;
   final Uri _master;
   final bool Function(Uri) _accepts;
@@ -64,7 +220,7 @@ final class _LocalHls implements LocalPlaylist {
     ..connectionTimeout = const Duration(seconds:10)
     ..maxConnectionsPerHost = 12
     ..autoUncompress = false;
-  final _items = <String, Uri>{};
+  final _items = <String,({Uri remote,HlsPacketLayout? layout})>{};
   static final _random = Random.secure();
   final _prefix = base64UrlEncode(List.generate(24, (_) => _random.nextInt(256)));
   bool _closed = false;
@@ -74,37 +230,102 @@ final class _LocalHls implements LocalPlaylist {
   @override
   late final Uri entry = Uri.parse('$_origin/$_prefix/master.m3u8');
 
-  String _alias(Uri uri,{bool playlist=false}) {
+  // Only opt-in local playlists need a menu. A choice is bound to a
+  // resolution and bandwidth, not the position of a variant in a response.
+  final _renditions=<String,String>{};
+  @override
+  Future<List<LocalRendition>> renditions() async {
+    if (_closed || pair!=null || store!=null || refresh!=null || packets!=null || archive!=null) return const [];
+    final response=await _request(_master);
+    if (response.statusCode!=200) {
+      await response.listen(null,onError:(Object _) {}).cancel();
+      return const [];
+    }
+    final buffer=BytesBuilder(copy:false);
+    await for (final chunk in response.timeout(const Duration(seconds:3))) {
+      if (_closed || buffer.length+chunk.length>2097152) return const [];
+      buffer.add(chunk);
+    }
+    final menu=_RenditionMenu.read(utf8.decode(buffer.takeBytes()),_master,_accepts);
+    if (_closed || menu==null) return const [];
+    final values=<LocalRendition>[];
+    for (final tier in menu.variants) {
+      final path='/$_prefix/fixed/'+sha256.convert(utf8.encode(tier.id)).toString()+'.m3u8';
+      _renditions[path]=tier.id;
+      values.add((id:tier.id,entry:entry.replace(path:path),width:tier.width,
+          height:tier.height,bandwidth:tier.bandwidth,codec:tier.codec));
+    }
+    return List.unmodifiable(values);
+  }
+
+  String _alias(Uri uri,{bool playlist=false,Uri? seed,HlsPacketLayout? layout}) {
     if (!_accepts(uri) || uri.toString().length > 16384) {
       throw const FormatException('清单资源超出平台范围');
     }
-    final digest = sha256.convert(utf8.encode(uri.toString())).toString();
-    final suffix = playlist ? '.m3u8' : RegExp(r'\.[a-zA-Z0-9]{1,8}$').firstMatch(uri.path)?[0] ?? '.bin';
+    final name=(seed??uri).toString();
+    final keyInput=layout==null?name:layout.identity+'\n'+name;
+    final digest = sha256.convert(utf8.encode(keyInput)).toString();
+    final suffix = playlist ? '.m3u8' : layout!=null?'.ts':RegExp(r'\.[a-zA-Z0-9]{1,8}$').firstMatch(uri.path)?[0] ?? '.bin';
     final key = '/$_prefix/$digest$suffix';
     _items.remove(key);
     if (_items.length >= 4096) _items.remove(_items.keys.first);
-    _items[key] = uri;
+    _items[key] = (remote:uri,layout:layout);
     return _origin + key;
   }
 
-  String _rewrite(Uri base, String raw) {
+  // Packet layouts are local to one response. A manifest refresh may
+  // change the format before all requests for the previous list complete.
+  HlsPacketLayout? _layoutOf(List<String> lines,HlsPacketReader reader) {
+    HlsPacketLayout? layout;
+    var otherContainer=false;
+    for (final line in lines) {
+      final text=line.trim();
+      if (!text.startsWith('#')) continue;
+      final colon=text.indexOf(':');
+      final name=(colon<0?text:text.substring(0,colon)).toUpperCase();
+      if (name==reader.tag) {
+        if (layout!=null || colon<0 || text.length>4096) {
+          throw const FormatException('媒体分片格式声明冲突');
+        }
+        layout=reader.read(text.substring(colon+1));
+      } else if (const {'#EXT-X-STREAM-INF','#EXT-X-MAP','#EXT-X-BYTERANGE',
+          '#EXT-X-KEY','#EXT-X-PART','#EXT-X-PRELOAD-HINT','#EXT-X-I-FRAMES-ONLY',
+          '#EXT-X-I-FRAME-STREAM-INF'}.contains(name)) {
+        otherContainer=true;
+      }
+    }
+    if (layout!=null && (otherContainer || layout.prefixLength<=0 || layout.prefixLength>65536)) {
+      throw const FormatException('不支持的媒体分片组合');
+    }
+    return layout;
+  }
+
+  String _rewrite(Uri base, String raw,{Uri? identity,LiveSequence? sequence,bool playback=true}) {
     if (!raw.trimLeft().startsWith('#EXTM3U')) throw const FormatException('无效清单');
     final attribute = RegExp(r'\bURI="([^"]+)"');
     final eligible = _ahead != null && raw.contains('#EXTINF:') &&
         !RegExp(r'#EXT-X-(?:STREAM-INF|ENDLIST|KEY|I-FRAMES-ONLY|BYTERANGE|PART|SKIP|GAP|DEFINE|PLAYLIST-TYPE|PRELOAD-HINT)').hasMatch(raw);
     final pieces = <Uri>[];
     final output = StringBuffer();
+    final lines=const LineSplitter().convert(raw);
+    final reader=packets;
+    final layout=reader==null?null:_layoutOf(lines,reader);
     var variant = false, segment = false;
     var references = 0;
-    String rewrite(String reference,{bool list=false}) {
+    String rewrite(String reference,{bool list=false,bool media=false}) {
       if (++references > 4096) throw const FormatException('清单条目过多');
-      return _alias(base.resolve(reference),playlist:list);
+      final link = base.resolve(reference);
+      return _alias(link,playlist:list,seed:list?null:sequence?.seeds[link],layout:media?layout:null);
     }
-    for (final line in const LineSplitter().convert(raw)) {
+    for (final line in lines) {
       final text = line.trim();
       if (text.isEmpty) continue;
+      if (layout!=null && text.toUpperCase().startsWith(reader!.tag+':')) continue;
       if (!text.startsWith('#')) {
-        output.writeln(rewrite(text,list:variant));
+        if (layout!=null && (!segment || variant)) {
+          throw const FormatException('分片缺少媒体声明');
+        }
+        output.writeln(rewrite(text,list:variant,media:segment && !variant));
         final uri = base.resolve(text);
         if (output.length > 4194304) throw const FormatException('播放清单过大');
         if (eligible && segment && !variant && !uri.path.toLowerCase().endsWith('.m3u8')) {
@@ -123,17 +344,61 @@ final class _LocalHls implements LocalPlaylist {
           (match) => 'URI="' + rewrite(match[1]!,list:playlist) + '"'));
       if (output.length > 4194304) throw const FormatException('播放清单过大');
     }
-    if (pieces.length > 1) _ahead?.index(pieces);
-    return output.toString();
+    var result=output.toString();
+    if (playback && _live!=null) {
+      result=_live!.serve(identity??base,base,raw,result);
+    }
+    if (!playback) return result;
+    final disk=store;
+    final before=disk?.generation;
+    if (disk!=null) result=disk.extend(identity??base,result,'$_origin/$_prefix/rewind');
+    // Do not deliver a speculative read from a retired media timeline,
+    // even if the upstream reuses an identical segment URL.
+    if (disk?.generation!=before) _ahead?.close();
+    if (!_suspended && pieces.length>1) _ahead?.index(pieces);
+    return result;
+  }
+
+  // The chosen pair is a snapshot of one validated master, independent
+  // of CDN order. Both child paths stay valid even when segment aliases
+  // roll out of the bounded map during long sessions.
+  String _boundRoot(HlsPair pair) {
+    final root='$_origin/$_prefix';
+    final lang=RegExp(r'^[A-Za-z0-9-]{1,35}$').hasMatch(pair.language)
+        ?',LANGUAGE="'+pair.language+'"':'';
+    final attrs=<String>[
+      'BANDWIDTH='+pair.bandwidth.toString(),
+      if(pair.width>0 && pair.height>0)
+        'RESOLUTION='+pair.width.toString()+'x'+pair.height.toString(),
+      if(pair.frameRate.isFinite && pair.frameRate>0 && pair.frameRate<=480)
+        'FRAME-RATE='+pair.frameRate.toStringAsFixed(3),
+      if(RegExp(r'^[A-Za-z0-9._, -]{1,160}$').hasMatch(pair.codecs))
+        'CODECS="'+pair.codecs+'"',
+      'AUDIO="selected"',
+    ];
+    return [
+      '#EXTM3U',
+      '#EXT-X-VERSION:'+max(4,pair.version).toString(),
+      if(pair.independent) '#EXT-X-INDEPENDENT-SEGMENTS',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="selected",NAME="Audio",DEFAULT=YES,AUTOSELECT=YES'+
+          lang+',URI="'+root+'/audio.m3u8"',
+      '#EXT-X-STREAM-INF:'+attrs.join(','),
+      root+'/video.m3u8',
+      '',
+    ].join('\n');
   }
 
   Future<void> _serve(HttpRequest request) async {
     final sink = request.response;
+    _PlaybackDemand? demand;
+    var delivered=false;
     _pending++;
     try {
       final path = request.uri.path;
-      final remote = path == entry.path ? _master : _items[path];
-      if (_closed || remote == null || request.headers.host != '127.0.0.1' ||
+      final window=archive;
+      final selection=_renditions[path];
+      final root=window==null && (path==entry.path || selection!=null);
+      if (_closed || request.headers.host != '127.0.0.1' ||
           request.headers.port != _server.port ||
           !['GET','HEAD'].contains(request.method) || request.uri.hasQuery) {
         sink.statusCode = HttpStatus.notFound;
@@ -143,11 +408,70 @@ final class _LocalHls implements LocalPlaylist {
         sink.statusCode = HttpStatus.serviceUnavailable;
         return;
       }
-      final playlist = remote == _master || path.toLowerCase().endsWith('.m3u8');
       final range = request.headers.value('range');
-      if (_ahead != null && !playlist && request.method == 'GET' &&
+      if (window!=null && window.manifest(request)) return;
+      final producer=_flv;
+      if(producer!=null) {
+        await producer.serve(request,path,range);
+        return;
+      }
+      final binding=pair;
+      if(root && binding!=null) {
+        final content=utf8.encode(_boundRoot(binding));
+        sink.headers.set('Cache-Control','no-store');
+        sink.headers.set('Content-Type','application/vnd.apple.mpegurl');
+        sink.contentLength=content.length;
+        if(request.method=='GET') sink.add(content);
+        return;
+      }
+      final update = root ? refresh : null;
+      if (update != null && request.method == 'GET') {
+        final roll = update.roll(this);
+        if (roll != null) {
+          final bytes = await roll;
+          if (_closed) return;
+          if (bytes != null) {
+            sink.headers.set('Cache-Control','no-store');
+            sink.headers.set('Content-Type','application/vnd.apple.mpegurl');
+            sink.contentLength = bytes.length;
+            sink.add(bytes);
+            return;
+          }
+        }
+      }
+      final item=_items[path];
+      final remote = window!=null ? window.segment(path) :
+          root ? (update?.active ?? _master) :
+          binding!=null && path=='/$_prefix/video.m3u8' ? binding.video :
+          binding!=null && path=='/$_prefix/audio.m3u8' ? binding.audio : item?.remote;
+      final disk=store;
+      final generation=disk?.generation;
+      if (disk!=null && await disk.serve(request,path,range)) {
+        if (!_closed && request.method=='GET' && disk.generation==generation && disk.historical(path) &&
+            (sink.statusCode==200 || sink.statusCode==206)) {
+          // Only a historical read may cause a catch-up fetch. No extra
+          // downloads on playlist refresh, pause or after this line closes.
+          disk.catchUp((local,slice) async {
+            final uri=_items[local]?.remote;
+            return uri==null || _closed ? null : await _fetch(uri,slice:slice);
+          });
+        }
+        return;
+      }
+      if (_closed || remote==null) {
+        sink.statusCode=HttpStatus.notFound;
+        return;
+      }
+      if (item?.layout case final framing?) {
+        await _servePacketStream(request,remote,framing,range);
+        return;
+      }
+      final playlist = root || path.toLowerCase().endsWith('.m3u8');
+      if (!_suspended && (_ahead!=null || _live!=null) && !playlist && request.method == 'GET' &&
           (range == null || range == 'bytes=0-')) {
-        final cached = await _ahead!.read(remote);
+        demand=_live?.request(remote);
+        final track=demand?.track;
+        final cached=track!=null?await track.take(remote):await _ahead?.read(remote);
         if (_closed) return;
         if (cached != null) {
           final length = cached.bytes.length;
@@ -160,6 +484,8 @@ final class _LocalHls implements LocalPlaylist {
           }
           sink.contentLength = length;
           sink.add(cached.bytes);
+          disk?.accept(path,cached.bytes,generation);
+          delivered=true;
           return;
         }
       }
@@ -178,7 +504,25 @@ final class _LocalHls implements LocalPlaylist {
           if (buffer.length + chunk.length > 2097152) throw const FormatException('播放清单过大');
           buffer.add(chunk);
         }
-        final content = utf8.encode(_rewrite(remote, utf8.decode(buffer.takeBytes())));
+        if (update != null && (update.active ?? _master) != remote) {
+          sink.statusCode = HttpStatus.serviceUnavailable;
+          return;
+        }
+        var raw=utf8.decode(buffer.takeBytes());
+        if (selection!=null) {
+          final single=_RenditionMenu.read(raw,remote,_accepts)?.select(selection);
+          if (single==null) {
+            sink.statusCode=HttpStatus.notFound;
+            return;
+          }
+          raw=single;
+        }
+        final next = update==null ? null : LiveSequence.read(raw,remote,_accepts);
+        final prior = update?.last;
+        if (next!=null && prior!=null) next.continues(prior);
+        final content = utf8.encode(_rewrite(remote,raw,identity:root?_master:null,
+            sequence:next,playback:request.method=='GET'));
+        if (update!=null && request.method=='GET') update.last=next;
         sink.headers.set('Content-Type','application/vnd.apple.mpegurl');
         sink.contentLength = content.length;
         if (request.method == 'GET') sink.add(content);
@@ -190,7 +534,19 @@ final class _LocalHls implements LocalPlaylist {
         }
         if (result.contentLength >= 0) sink.contentLength = result.contentLength;
         if (request.method == 'GET') {
-          await sink.addStream(payload);
+          final size=result.contentLength;
+          final fullRange=result.statusCode==206 && size>0 &&
+              result.headers.value('content-range')=='bytes 0-'+(size-1).toString()+'/'+size.toString();
+          final complete=(result.statusCode==200 || fullRange) &&
+              (result.headers.value('content-encoding') ?? 'identity')=='identity';
+          final requested=HlsReferences.requested(range);
+          final matched=requested!=null && HlsReferences.matches(requested,result);
+          if (disk!=null && (complete || matched)) {
+            await sink.addStream(disk.copy(path,payload,size,matched?requested:null,generation));
+          } else {
+            await sink.addStream(payload);
+          }
+          delivered=complete && size!=0;
         } else {
           await payload.drain<void>();
         }
@@ -199,7 +555,8 @@ final class _LocalHls implements LocalPlaylist {
       try { sink.statusCode = HttpStatus.badGateway; } catch (_) {}
     } finally {
       _pending--;
-      try { await sink.close(); } catch (_) {}
+      try { await sink.close(); } catch (_) { delivered=false; }
+      if (demand!=null) _live?.release(demand,delivered:delivered);
     }
   }
 
@@ -207,9 +564,15 @@ final class _LocalHls implements LocalPlaylist {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _renditions.clear();
+    refresh?._pending=null;
+    archive=null;
+    _flv?.stop();
     _ahead?.close();
+    _live?.close();
     _items.clear();
     _client.close(force:true);
-    await _server.close(force:true);
+    try { await _server.close(force:true); }
+    finally { await store?.close(); }
   }
 }

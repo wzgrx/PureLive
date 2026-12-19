@@ -30,7 +30,10 @@
 .past63 .pastQuery:empty:before{content:"主播、房间或平台";color:var(--sub)}
 .past63 .journalFlex{max-width:1040px;margin:auto;padding-block:14px;display:grid;gap:16px}
 .past63 .journalSwitches .item{padding-block:9px;min-height:49px}
-.past63 .journalEvents .chips{padding:0;gap:8px}
+.past63 .journalEvents .chips{padding:0;gap:8px;flex-wrap:wrap;overflow:visible}
+.past63 .journalEvents{min-width:0}
+.past63 .logEveryRoom{margin:6px 0;max-width:100%}
+.past63 .journalDate .opt{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
 .past63 .journalEvents .opt{font-size:13px;padding:0 13px;min-height:40px}
 .past63 .journalEvents .label{margin:4px 0}
 .past63 .journalEvents .pastStatus{min-height:120px}
@@ -57,4 +60,11 @@
  .land .past63 .pastBody{padding-inline:28px}
 }
 @media(max-width:350px){.past63 .journalEvents .opt{padding-inline:10px}.past63 .pastRoom .identity{gap:5px;padding-inline:6px}}
-
+.past63 .journalTools{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;margin:8px 0}
+.past63 .journalTools .btn{max-width:100%;min-height:38px}
+.past63 .journalTools .contentText{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.past63 .pastSelected{flex-wrap:wrap;gap:6px}
+.past63 .pastRemove,.past63 .logDelete{color:var(--danger,#ba3434)}
+.past63 .logPicked{background:var(--soft)}
+.past63 .logEvent:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.past63 .journalFlex.journalSingle{display:block;max-width:760px}

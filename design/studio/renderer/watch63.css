@@ -52,7 +52,9 @@
 .livePage .chats{padding:11px 14px 15px;mask-image:none}
 .livePage .chatHead .tabs{padding:0 8px 0 14px}
 .livePage .send{color:white;background:#235bc6;box-shadow:none;flex:none}
-.livePage .send i{font-size:21px!important}
+.livePage .send i{font-size:21px!important;transform:none}
+.composer .single[contenteditable]:empty:before{content:attr(data-hint);color:var(--sub);pointer-events:none}
+.composer .send[aria-disabled=true],.station63 .stSend[aria-disabled=true]{background:var(--soft);color:var(--brand)}
 .livePage .composer{padding-inline:12px;gap:10px}
 .livePage .composer .input{border-width:1px;padding-inline:13px}
 .livePage .superSummary,.livePage .chatRetry{flex:none;min-height:45px;padding:0 13px;gap:7px;font-size:13px;color:var(--brand);background:var(--soft)}
@@ -84,3 +86,54 @@
 
 .phone:not(.land) .livePage.live-full .picture.full .two{right:76px}
 .phone .livePage .pipDock .name{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+
+/* Match Flutter's 44px hit regions and the actual video width. */
+.transport:has(>.plControls){padding-inline:4px}
+.vbot.plControls{container:controlbar / inline-size;gap:0!important;min-width:0;overflow-x:auto;scrollbar-width:none}
+.vbot.plControls>.act,.vbot.plControls>.plSend.liveQuickSend{box-sizing:border-box;flex:0 0 44px;min-width:44px;height:44px;padding:0;margin:0;justify-content:center;align-items:center;display:flex}
+.vbot.plControls .plSelect{box-sizing:border-box;container:selector / inline-size;margin-inline-start:auto;max-width:264px;flex:1 1 264px;min-width:52px;display:flex;gap:5px;padding-inline-start:4px}
+.vbot.plControls .plSelect>.act{box-sizing:border-box;display:flex;flex:1 1 0;min-width:0;max-width:none;height:44px;min-height:44px;align-items:center;justify-content:center;gap:0;padding:0 5px;margin:0;border-radius:10px;background:#0007;border:1px solid #ffffff59;color:white;font-size:13px;font-weight:600}
+.vbot.plControls .plSelect>.quality:before,.vbot.plControls .plSelect>.plMerged,.vbot.plControls .plSelect>.act>.cut,.vbot.plControls>.plSend .cut,.vbot.plControls>.plSend:before{display:none}
+.vbot.plControls .plSelect>.plMerged:after{content:"";width:6px;height:6px;margin:-3px 0 0 5px;border:solid white;border-width:0 2px 2px 0;transform:rotate(45deg)}
+@container selector (max-width:92.99px){
+ .vbot.plControls .plSelect>.act{display:none}
+ .vbot.plControls .plSelect>.plMerged{display:flex}
+}
+@container selector (min-width:121px){
+ .vbot.plControls .plSelect>.act:not(.plMerged)>:not(.cut){display:none}
+ .vbot.plControls .plSelect>.act>.cut{display:block;font-variant-numeric:tabular-nums}
+}
+@container controlbar (max-width:531.99px){.vbot.plControls>.act.plSound{display:none}}
+@container controlbar (max-width:331.99px){.vbot.plControls>.act.refresh,.vbot.plControls>.act.stRefresh{display:none}}
+@container controlbar (max-width:277.99px){.vbot.plControls>.act.chatSwitch{display:none}}
+@container controlbar (min-width:642px){
+ .vbot.plControls>.act.plSend.liveQuickSend{flex:0 1 156px;padding-inline:10px;gap:6px;background:#0007;border-radius:22px;font-size:14px}
+ .vbot.plControls>.act.plSend .cut{display:block}
+}
+
+.vbot.plControls.plBare>.screen{margin-inline-start:auto}
+.vbot.plControls.plBare>.act:is(.refresh,.stRefresh,.chatSwitch){display:flex}
+.livePage .playerSlot.plWithFooter{display:flex;flex-direction:column}
+.livePage .playerSlot.plWithFooter>.picture{flex:1;height:auto;min-height:0}
+.plExternal{flex:none;height:48px;gap:8px;justify-content:space-between;padding-inline:12px;background:var(--panel);font-size:13px;overflow:hidden}
+.plExternal>.cut{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plExternal .plSelect{display:flex;justify-content:flex-end;min-width:0;max-width:83%;gap:5px}
+.plExternal .plSelect>.act{font-size:14px;color:var(--brand);font-weight:600;display:flex;align-items:center;box-sizing:border-box;width:auto;min-width:44px;max-width:62%;height:44px;padding:0 8px}
+.plExternal .plSelect>.act>i,.plExternal .plSelect>.act.plMerged{display:none}
+.plExternal .plSelect>.act>.cut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.livePage .plSelect.plCombined>.act:not(.plMerged){display:none}
+.livePage .plSelect.plCombined>.act.plMerged{display:flex;flex:1 1 auto;min-width:44px;max-width:100%;gap:5px}
+.livePage .plSelect.plCombined>.plMerged>.contentText{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plExternal .plSelect.plCombined>.quality:before{display:none}
+.plExternal .plSelect.plCombined>.quality:after{content:"⌄";flex:none}
+.livePage .plSelect.plCombined>.act.plMerged>.contentText{display:block}
+.vbot.plControls .plSelect:not(.plCombined)>.plMerged>.contentText{display:none}
+.livePage .plControls .plSelect.plCombined{max-width:min(264px,45%)}
+
+.plWindow{display:flex;align-items:center;height:44px;width:100%;gap:4px;color:white;font-size:13px;background:linear-gradient(transparent,#0007);container:liveRuler / inline-size}
+.plWindow button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:44px;height:44px;color:white;border:none;background:transparent;padding-inline:8px;cursor:pointer;font:inherit;font-variant-numeric:tabular-nums}
+.plWindow .plSeek{flex:1;min-width:0;width:100%;margin:0;height:40px;cursor:pointer;accent-color:#bad1ff}
+.plWindow .plDelayed{color:#c1d9ff}
+.plWindow :focus-visible{outline:2px solid white;outline-offset:-3px;border-radius:8px}
+@container liveRuler (max-width:459px){.plWindow .plLive span{display:none}}
+@container liveRuler (max-width:289px){.plWindow .plOffset{font-size:11px;padding-inline:3px}}

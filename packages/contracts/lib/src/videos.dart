@@ -19,14 +19,29 @@ const videoSites = {
 };
 
 final class VideoBatch {
-  const VideoBatch(this.items,{this.next,this.sections=const {}});
+  const VideoBatch(this.items,{this.next,this.section,this.sections=const {}});
   final List<VideoListing> items;
   final String? next;
+  final String? section;
   final Map<String,String> sections;
 }
 
 abstract interface class VideoDirectory {
   Future<VideoBatch> videos(String site,String section,{String? cursor,bool refresh=false});
+}
+
+/// UI surfaces can page independently even with one provider registry.
+abstract interface class ScopedVideoDirectory implements VideoDirectory {
+  VideoDirectory openVideoDirectory();
+}
+
+/// A bounded container check. Only public media selected for playback is read.
+abstract interface class PublicVideoProbe {
+  Future<bool> publicMp4Header(Uri url,{required Map<String,String> headers});
+}
+
+abstract interface class DouyuVideoPages {
+  Future<Json> publicCategoryVideos({required int navId,required int namespace,required int offset});
 }
 
 abstract interface class GuestVideos {

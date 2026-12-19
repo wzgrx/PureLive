@@ -1,277 +1,514 @@
 part of 'astra_providers.dart';
 
-/// Public listings and playback share the same stable channel code. Access
-/// conditions are mapped to explicit UI states rather than retrying indefinitely.
-class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource {
-  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
-  Soop(Transport web,{this.language}):super(web,'soop','SOOP','play.sooplive.com');
-  static const api='live.sooplive.com';
-  final String Function()? language;
-  String get _locale {
-    final name=(language?.call()??'zh-CN').replaceAll('_','-');
-    return RegExp(r'^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$').hasMatch(name)?name:'zh-CN';
-  }
-  String _title(Json row,String key,String fallback) {
-    final translated=row[key+(key=='TITLE'?'_TRANSLATE':'_translate')];
-    return _firstLabel([if (translated is String) translated,row[key],fallback]);
+class Kick extends _DirectorySite with _PagedDirectory,_PagedSearch
+    implements AreaSource,PagedHostSearch,SharedRoomSource,VariantSource {
+  @override Set<Capability> get capabilities=>{...super.capabilities,Capability.chat,Capability.categories};
+  Kick(Transport http):super(http,'kick','Kick','kick.com');
+  static const _reserved={'about','auth','browse','categories','category','clips','community-guidelines',
+    'dashboard','dmca-policy','following','legal','popout','privacy-policy','search','settings',
+    'subscriptions','terms-of-service','video','videos'};
+  static const _groups={'games':'游戏','irl':'生活','music':'音乐','gambling':'博彩','creative':'创作','alternative':'其他'};
+  @override bool valid(String value)=>RegExp(r'^[a-zA-Z0-9_-]{1,100}$').hasMatch(value) &&
+      !_reserved.contains(value.toLowerCase());
+  @override String? pathId(Uri uri) {
+    if (![home,'www.kick.com','m.kick.com'].contains(uri.host) || uri.userInfo.isNotEmpty || uri.hasPort) return null;
+    return uri.pathSegments.where((s)=>s.isNotEmpty).singleOrNull?.toLowerCase();
   }
 
   @override
-  Future<Map<RoomId,Room>> statusBatch(List<Room> rooms) async {
-    final auth=http;
-    if (auth is! AccountContext || !await auth.hasLogin()) return {};
-    final ids={for(final card in rooms)
-      if(card.id.source==id && valid(card.id.value)) card.id:card};
-    if (ids.length<2) return {};
-    final generation=auth.generation;
-    final lang=_locale;
-    final raw=await auth.read(Uri.https('myapi.sooplive.com','/api/favorite'),
-        headers:{...headers,'Origin':'https://www.sooplive.com','Referer':'https://www.sooplive.com/'},
-        maxBytes:8*1024*1024);
-    if (generation!=auth.generation || lang!=_locale) {
-      throw const Failure(Problem.cancelled,'关注列表已切换，请重新刷新');
+  Future<Map<String,String>> categories() async {
+    final raw=jsonDecode(await http.read(Uri.https(home,'/api/v1/categories'),
+        headers:headers,maxBytes:4194304));
+    if (raw is! List || raw.length>64) throw const Failure(Problem.malformed,'Kick 主分类格式异常');
+    final parents=<String,String>{};
+    for (final item in raw.whereType<Json>()) {
+      final slug=_str(item['slug']).toLowerCase();
+      if (!RegExp(r'^[a-z0-9_-]{1,100}$').hasMatch(slug)) continue;
+      parents[slug]=_firstLabel([_groups[slug],item['name'],slug]);
     }
-    final payload=_map(jsonDecode(raw));
-    final groups=payload['data'];
-    if (groups is! List || (payload['code']!=null &&
-        !const {'0','1'}.contains(_str(payload['code'])))) return {};
-    final result=<RoomId,Room>{};
-    final versions=<RoomId,String>{};
-    final conflict=<RoomId>{};
-    int count=0;
-    for (final group in groups) {
-      for (final item in group is List?group:[group]) {
-        if (++count>20000) return {};
-        final row=_map(item);
-        final code=_str(row['user_id']).trim().toLowerCase();
-        if (!valid(code) || row['is_live'] is! bool) continue;
-        final key=RoomId(id,code);
-        final old=ids[key];
-        if (old==null || conflict.contains(key)) continue;
-        final live=row['is_live']==true;
-        final info=row['broad_info'];
-        final data=_map(info is List ? info.firstOrNull:info);
-        final bno=live?_str(data['broad_no']).trim():'';
-        final owner=_str(data['user_id']).trim().toLowerCase();
-        if (live && !RegExp(r'^[1-9]\d{0,23}$').hasMatch(bno) ||
-            owner.isNotEmpty && owner!=code) continue;
-        if (versions.containsKey(key)) {
-          if (versions[key]!=bno) {conflict.add(key);result.remove(key);}
-          continue;
+    final result=<String,String>{};
+    final pictures=<String,Uri>{};
+    Failure? error;
+    for (final parent in parents.entries) {
+      try {
+        final page=await data(home,'/api/v1/subcategories',{'category':parent.key,'page':'1','limit':'32'});
+        for (final entry in _rows(page['data']).take(100)) {
+          final owner=_str(_map(entry['category'])['slug']).toLowerCase();
+          final key=_str(entry['slug']).toLowerCase();
+          final name=_str(entry['name']);
+          if (owner.isNotEmpty && owner!=parent.key || !DirectoryArea(id,key).valid || name.isEmpty) continue;
+          result.putIfAbsent(key,()=>parent.value+' · '+name);
+          _areaPicture(pictures,key,_map(entry['banner'])['url']);
         }
-        versions[key]=bno;
-        final date=_time(_str(data['broad_start']).replaceFirst(' ','T')+'+09:00');
-        result[key]=Room(old.id,name:_firstLabel([row['user_nick'],old.name,code]),
-          title:live?_title(data,'broad_title',old.title):old.title,
-          cover:live?(_webUrl(data['broad_img'])??old.cover):old.cover,
-          avatar:_webUrl(row['profile_image'])??old.avatar??thumb(code),
-          userId:old.userId,group:old.group,areaId:old.areaId,link:old.link,
-          started:live && date!=null && !date.isAfter(DateTime.now())?date:null,
-          status:live?Broadcast.live:Broadcast.offline);
+      } on Failure catch (e) {
+        if (e.kind==Problem.cancelled || e.kind==Problem.login || e.kind==Problem.throttled) rethrow;
+        error??=e;
+      } on FormatException {
+        error??=const Failure(Problem.malformed,'Kick 分类格式异常');
       }
     }
-    return result;
+    if (result.isEmpty) throw (error??const Failure(Problem.unavailable,'未获取到 Kick 分类列表'));
+    return AreaLabels(result,pictures);
   }
-  @override bool valid(String value)=>RegExp(r'^[a-zA-Z0-9_-]{2,32}$').hasMatch(value);
-  @override String? pathId(Uri uri){
-    if(!{home,'www.sooplive.com','ch.sooplive.com','play.afreecatv.com','bj.afreecatv.com',
-        'www.sooplive.co.kr','ch.sooplive.co.kr','play.sooplive.co.kr'}.contains(uri.host))return null;
-    if(uri.pathSegments.length == 3 && uri.pathSegments.first == 'station' && uri.pathSegments.last == 'vod') {
-      return uri.pathSegments[1];
-    }
-    return uri.pathSegments.firstOrNull;
-  }
-  @override Map<String,String> get headers {
-    final tag=_locale;
-    final primary=tag.split('-').first;
-    return {...super.headers,'Origin':'https://'+home,
-      'Accept-Language':primary==tag?tag:tag+','+primary+';q=0.9'};
-  }
-  void _sameLocale(String requested) {
-    if (requested!=_locale) throw const Failure(Problem.cancelled,'语言已切换，请重新刷新');
-  }
-  Uri thumb(String code)=>Uri.https('stimg.sooplive.co.kr','/LOGO/'+code.substring(0,2)+'/'+code+'/'+code+'.jpg');
-  @override Future<List<Room>> directory(int page)async{
-    final languageAtStart=_locale;
-    final response=await data(api,'/api/main_broad_list_api.php',{
-      'selectType':'action','selectValue':'all','orderType':'view_cnt','pageNo':page.toString(),'lang':'ko_KR'
-    });
-    _sameLocale(languageAtStart);
-    return _listing(response['broad']);
-  }
-  List<Room> _listing(Object? raw){
-    final cards=<Room>[];
-    for(final row in _rows(raw)){
-      final code=_str(row['user_id']??row['bj_id']);
-      if (!valid(code) || _number(row['broad_grade'])>=19) continue;
-      final restricted=row['is_password']=='Y' ? ListingNotice.password :
-          _str(row['subscription_only'])=='1' ? ListingNotice.subscribers : null;
-      cards.add(Room(RoomId(id,code),name:_str(row['user_nick']??row['bj_nick']??code),
-        online:Room.count(row['total_view_cnt']??row['view_cnt']??row['VIEW_CNT']),
-        listingNotice:restricted,
-        title:_title(row,'broad_title',''),cover:_webUrl(row['broad_thumb']),avatar:thumb(code),
-        started:_time(_str(row['broad_start']).replaceFirst(' ','T')+'+09:00'),
-        group:_str(row['category_name']),status:Broadcast.live));
-    }
-    return cards;
-  }
-  @override Future<List<Room>> search(String text,int page)async{
-    final languageAtStart=_locale;
-    final response=await data('sch.sooplive.com','/api.php',{
-      'l':'DF','m':'liveSearch','c':'UTF-8','w':'webk','isMobile':'0','onlyParent':'1','szType':'json',
-      'szOrder':'score','szKeyword':text,'nPageNo':page.toString(),'nListCnt':'30','tab':'live',
-      'location':'total_search','isHashSearch':'0','v':'2.0'
-    });
-    _sameLocale(languageAtStart);
-    final result=_listing(response['REAL_BROAD']);
-    if(result.isEmpty&&page==1&&valid(text))result.add(stub(text));
-    return result;
-  }
-  Future<Json> _session(String code,{String broadcast='',String level='HD'})async{
-    final languageAtStart=_locale;
-    final raw=await http.read(Uri.https(api,'/afreeca/player_live_api.php',{'bjid':code}),
-      headers:{...headers,'Referer':'https://'+home+'/'+code},
-      form:{'bid':code,'bno':broadcast,'type':broadcast.isEmpty?'live':'aid',
-        'pwd':'','player_type':'html5','stream_type':'common','quality':level,
-        'mode':'landing','from_api':'0','is_revive':'false'});
-    _sameLocale(languageAtStart);
-    final info=_map(_map(jsonDecode(raw))['CHANNEL']);
-    final result=_str(info['RESULT']);
-    if(result=='-6')throw const Failure(Problem.login,'该直播需要在 SOOP 登录并完成年龄验证');
-    if(result=='-8'||_str(info['BPWD'])=='1')throw const Failure(Problem.login,'需要先在 SOOP 输入房间密码');
-    if(result=='-14')throw const Failure(Problem.login,'该主播限制为订阅者观看');
-    if(result=='0'&&broadcast.isEmpty)throw const Failure(Problem.offline,'该主播未开播');
-    if(result!='1')throw const Failure(Problem.unavailable,'暂未取得 SOOP 播放权限');
-    return info;
-  }
-  Room _card(Room original,Json state)=>Room(original.id,name:_str(state['BJNICK']??original.name),
-    online:Room.count(state['VIEW_CNT'])??original.online,
-    title:_title(state,'TITLE',original.title),avatar:thumb(original.id.value),
-    group:original.group,cover:original.cover,started:original.started,
-    status:state['VIEWPRESET']==null?Broadcast.offline:Broadcast.live);
-  @override Future<Room> status(Room room)async{
-    if(!valid(room.id.value))throw const Failure(Problem.malformed,'频道标识无效');
-    try{return _card(room,await _session(room.id.value));}on Failure catch(e){
-      if(e.kind!=Problem.offline)rethrow;
-      return Room.read({...room.toJson(),'broadcast':'offline'}..remove('startedAt'));
-    }
-  }
-  @override Future<StreamInfo> detail(Room room)=>variant(room,level:'',route:'',codec:'auto');
-  @override Future<StreamInfo> variant(Room room,{required String level,required String route,required String codec})async{
-    final code=room.id.value;
-    final info=await _session(code);
-    final card=_card(room,info);
-    if(card.status==Broadcast.offline)throw const Failure(Problem.offline,'该主播未开播');
-    final broadcast=_str(info['BNO']);
-    final manager=_webUrl(info['RMD']);
-    if(manager==null||!manager.host.endsWith('.sooplive.com')||manager.hasPort||
-        !RegExp(r'^\d{1,24}$').hasMatch(broadcast))throw const Failure(Problem.unavailable,'没有可用的播放分配服务');
-    final items=_rows(info['VIEWPRESET']);
-    final qualities={for(final item in items)
-      if(RegExp(r'^[a-zA-Z0-9_-]{1,24}$').hasMatch(_str(item['name'])))
-        _str(item['name']):_str(item['label']??item['label_resolution']??item['name'])};
-    if(qualities.isEmpty)throw const Failure(Problem.unavailable,'主播尚未提供播放档位');
-    final tier=qualities.containsKey(level)?level:qualities.containsKey('original')?'original':qualities.keys.last;
-    final access=await _session(code,broadcast:broadcast,level:tier);
-    final authorization=_str(access['AID']);
-    if(authorization.isEmpty)throw const Failure(Problem.unavailable,'没有可用的播放凭据');
-    final preferred=_str(info['CDN']);
-    final providers={
-      if(RegExp(r'^[a-z0-9_]+$').hasMatch(preferred))preferred,
-      'gcp_cdn','gs_cdn_pc_web','lg_cdn_pc_web',
-    }.take(3);
-    final base=manager.replace(scheme:'https',path:manager.path.replaceFirst(RegExp(r'/$'),'')+'/broad_stream_assign.html');
-    Future<Line?> resolveCdn(String cdn)async{
-      try{
-        final raw=await http.read(base.replace(queryParameters:{
-          'return_type':cdn,'broad_key':broadcast+'-common-'+tier+'-hls'
-        }),headers:headers).timeout(const Duration(seconds:4));
-        final result=_map(jsonDecode(raw));
-        if(_str(result['result'])!='1')return null;
-        final url=_webUrl(result['view_url']);
-        if(url==null||url.scheme!='https')return null;
-        final signed=url.replace(queryParameters:{...url.queryParameters,'aid':authorization});
-        return Line(signed,quality:qualities[tier]!,label:'hls',headers:headers);
-      }catch(_){return null;}
-    }
-    final choices=await Future.wait(providers.map(resolveCdn));
-    final distinct={for(final choice in choices.whereType<Line>())choice.uri:choice};
-    if(distinct.isEmpty)throw const Failure(Problem.transport,'SOOP 线路未响应，请稍后重试');
-    return StreamInfo(card,distinct.values,levels:qualities,currentLevel:tier);
-  }
-}
 
-class Kick extends _DirectorySite {
-  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
-  Kick(Transport http):super(http,'kick','Kick','kick.com');
-  @override bool valid(String value)=>RegExp(r'^[a-zA-Z0-9_-]{1,40}$').hasMatch(value)&&
-      !{'categories','browse','search','clips','video','videos','settings'}.contains(value.toLowerCase());
-  @override String? pathId(Uri uri)=>[home,'www.kick.com'].contains(uri.host)?uri.pathSegments.firstOrNull:null;
-  Room? _card(Json row,Json channel){
-    final code=_str(channel['slug']);
-    if(!valid(code)||channel['is_banned']==true||row['is_mature']==true)return null;
+  @override Future<Room> resolveSharedRoom(Room candidate)=>status(candidate);
+  static const _notice='Kick 已将本场直播标记为 18+。';
+
+  // Kick's space-separated dates are UTC, even without a timezone marker.
+  static DateTime? _utc(Object? raw) {
+    final s=_str(raw);
+    final match=RegExp(r'^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)(?:\.\d+)?(?:Z|[+-]00:?00)?$').firstMatch(s);
+    if (match==null) return null;
+    final parts=[for (var i=1;i<=6;i++) int.parse(match[i]!)];
+    final stamp=DateTime.utc(parts[0],parts[1],parts[2],parts[3],parts[4],parts[5]);
+    final actual=[stamp.year,stamp.month,stamp.day,stamp.hour,stamp.minute,stamp.second];
+    return stamp.year>2000 && parts.indexed.every((p)=>actual[p.$1]==p.$2)?stamp:null;
+  }
+
+  Room? _card(Json row,Json channel,{String? filter,Room? match}) {
+    final code=_str(channel['slug']).toLowerCase();
+    final channelId=_occurrenceNumber(channel['id']??row['channel_id']);
+    final reference=_occurrenceNumber(row['channel_id']);
+    if (!valid(code) || channelId.isEmpty || reference.isNotEmpty && channelId!=reference ||
+        channel['is_banned']==true || row['is_live']==false) return null;
     final user=_map(channel['user']);
-    return Room(RoomId(id,code),name:_str(user['username']??code),title:_str(row['session_title']),
-      avatar:_webUrl(user['profile_pic']),cover:_webUrl(_map(row['thumbnail'])['src']??row['thumbnail']),
-      group:_str(_rows(row['categories']).firstOrNull?['name']),
-      started:_time(row['start_time']??row['created_at']),status:Broadcast.live);
+    final groups=_rows(row['categories']);
+    final group=filter==null?groups.firstOrNull:groups.where((e)=>_str(e['slug']).toLowerCase()==filter).firstOrNull;
+    if (filter!=null && group==null) return null;
+    final slug=_str(group?['slug']).toLowerCase();
+    final key=DirectoryArea(id,slug);
+    final thumbnail=_map(row['thumbnail']);
+    final author=_firstLabel([user['username'],match?.name,code]);
+    final bio=_RegionalSite.bio(user['bio']);
+    final hidden=row['show_view_count']==false || _str(row['show_view_count'])=='0';
+    return Room(RoomId(id,code),name:author,
+        title:_firstLabel([row['session_title'],row['title'],author]),userId:channelId,
+        avatar:_webUrl(user['profilepic'])??_webUrl(user['profile_pic'])??_webUrl(user['profilePic'])??match?.avatar,
+        cover:_webUrl(thumbnail['src'])??_webUrl(thumbnail['url'])??_webUrl(row['thumbnail']),
+        group:_str(group?['name']),areaId:key.valid?key.code:'',
+        online:hidden?null:Room.count(row['viewer_count']??row['viewers']),
+        broadcastId:_occurrenceNumber(row['id']),started:_utc(row['start_time']??row['created_at']),
+        facts:LiveRoomFacts(channel:code,anchorId:channelId,
+            followers:Room.count(channel['followers_count']??channel['followersCount'])??match?.facts?.followers,
+            introduction:bio.isEmpty?match?.facts?.introduction??'':bio,notice:row['is_mature']==true?_notice:''),
+        status:Broadcast.live);
   }
-  @override Future<List<Room>> directory(int page)async{
-    final result=await data(home,'/stream/livestreams/en',{'page':page.toString(),'limit':'30','sort':'desc'});
-    return [for(final v in _rows(result['data']))if(v['is_live']!=false) ...[_card(v,_map(v['channel']))].whereType<Room>()];
+
+  @override Future<List<Room>> directory(int page)=>_directoryRooms(null,page);
+  @override Future<List<Room>> area(String area,int page)=>_directoryRooms(area,page);
+  @override
+  RoomQuery openDirectory({String? area}) {
+    final requested=area==null?null:DirectoryArea(id,area);
+    if (requested!=null && !requested.valid) throw const Failure(Problem.malformed,'Kick 分类无效');
+    return _numberedRooms(this,(page)=>_livePage(page,requested?.code),limit:10000);
   }
-  @override Future<StreamInfo> detail(Room room)async{
-    final channel=await data(home,'/api/v2/channels/'+room.id.value.toLowerCase());
-    if(channel['is_banned']==true)throw const Failure(Problem.unavailable,'频道暂停服务');
+
+  Future<RoomSearchPage> _livePage(int page,String? slug) async {
+    final result=await data(home,'/stream/livestreams/en',{
+      'page':page.toString(),'limit':'30','sort':'desc',if (slug!=null) 'subcategory':slug,
+    });
+    final raw=result['data'];
+    if (raw is! List || raw.length>60 || _number(result['current_page'])!=page) {
+      throw const Failure(Problem.malformed,'Kick 目录页与请求不符');
+    }
+    final rooms=<RoomId,Room>{};
+    var usable=0;
+    for (final row in _rows(raw)) {
+      final channel=_map(row['channel']);
+      if (row['is_live']==false || channel['is_banned']==true) continue;
+      if (slug!=null && !_rows(row['categories']).any((e)=>_str(e['slug']).toLowerCase()==slug)) {
+        if (valid(_str(channel['slug']).toLowerCase())) usable++;
+        continue;
+      }
+      final card=_card(row,channel,filter:slug);
+      if (card!=null) {
+        usable++;
+        rooms.putIfAbsent(card.id,()=>card);
+      }
+    }
+    if (raw.isNotEmpty && usable==0) throw const Failure(Problem.malformed,'Kick 目录页与请求不符');
+    if (slug!=null && usable>0 && rooms.isEmpty) {
+      throw const Failure(Problem.unavailable,'分区已变更，请刷新');
+    }
+    final next=result['next_page_url'];
+    return (rooms:rooms.values.toList(),more:raw.isNotEmpty && next is String && next.trim().isNotEmpty);
+  }
+
+  @override RoomQuery openHostSearch(String query)=>openRoomSearch(query);
+  @override RoomQuery openRoomSearch(String keyword)=>_searchWindow(()=>_results(keyword));
+  @override
+  Future<List<HostMatch>> findHosts(String query,{required int page}) async=>[
+    for (final room in await search(query,page))
+      HostMatch(room,followers:room.facts?.followers,description:room.facts?.introduction??''),
+  ];
+
+  Future<List<Room>> _results(String query) async {
+    final value=query.trim();
+    final direct=recognize(value);
+    if (direct!=null) return [await status(direct)];
+    if (!_searchWords(value,limit:200)) return const [];
+    final result=await data(home,'/api/search',{'searched_word':String.fromCharCodes(value.runes.take(50))});
+    if (result['channels'] is! List) throw const Failure(Problem.malformed,'Kick 搜索数据异常');
+    final matches=<RoomId,Room>{};
+    for (final row in _rows(result['channels']).take(100)) {
+      final key=_str(row['slug']).toLowerCase(),uid=_occurrenceNumber(row['id']);
+      if (!valid(key) || uid.isEmpty || row['is_banned']==true) continue;
+      final user=_map(row['user']);
+      final name=_firstLabel([user['username'],key]);
+      final state=row['isLive']??row['is_live'];
+      final room=Room(RoomId(id,key),userId:uid,name:name,title:name,
+          avatar:_webUrl(user['profilePic'])??_webUrl(user['profile_pic']),
+          facts:LiveRoomFacts(channel:key,anchorId:uid,introduction:_RegionalSite.bio(user['bio']),
+              followers:Room.count(row['followersCount']??row['followers_count'])),
+          status:state==true?Broadcast.live:state==false?Broadcast.offline:Broadcast.unknown);
+      matches.putIfAbsent(room.id,()=>room);
+    }
+    for (final row in _rows(_map(result['livestreams'])['tags']).take(100)) {
+      final channel=_map(row['channel']);
+      final key=_str(channel['slug']).toLowerCase();
+      if (!valid(key)) continue;
+      final old=matches[RoomId(id,key)];
+      final room=_card(row,channel,match:old);
+      if (room==null || old!=null && old.userId!=room.userId) continue;
+      matches[room.id]=room;
+    }
+    return matches.values.toList();
+  }
+
+  Future<(Room,Json)> _channel(Room room) async {
+    final code=room.id.value.toLowerCase();
+    if (room.id.source!=id || !valid(code)) throw const Failure(Problem.malformed,'Kick 频道名无效');
+    final channel=await data(home,'/api/v2/channels/'+code);
+    if (channel['is_banned']==true) throw const Failure(Problem.unavailable,'频道暂停服务');
+    if (channel['status']==404 || channel['status']=='404') throw const Failure(Problem.unavailable,'未找到当前直播间');
+    final user=_map(channel['user']);
+    final uid=_occurrenceNumber(channel['id']);
+    if (uid.isEmpty || user.isEmpty || _str(channel['slug']).toLowerCase()!=code ||
+        room.userId.isNotEmpty && room.userId!=uid || !channel.containsKey('livestream')) {
+      throw const Failure(Problem.malformed,'Kick 频道信息不匹配');
+    }
     final live=channel['livestream'];
-    if(live==null&&channel['slug']!=null)throw const Failure(Problem.offline,'主播已下播');
-    final resolved=_card(_map(live),channel);
-    if(resolved==null||resolved.id!=room.id)throw const Failure(Problem.unavailable,'频道不可用');
+    if (live==null || _map(live)['is_live']==false) {
+      final nick=_firstLabel([user['username'],if (!room.lookupHint) room.name,code]);
+      return (Room(room.id,name:nick,title:nick,
+          cover:_webUrl(_map(channel['offline_banner_image'])['src'])??_webUrl(_map(channel['banner_image'])['url']),
+          avatar:_webUrl(user['profile_pic'])??_webUrl(user['profilePic'])??room.avatar,
+          userId:uid,status:Broadcast.offline,facts:LiveRoomFacts(channel:code,anchorId:uid,
+              followers:Room.count(channel['followers_count']),introduction:_RegionalSite.bio(user['bio']))),channel);
+    }
+    if (live is! Json || live['is_live']!=true) throw const Failure(Problem.malformed,'Kick 场次资料异常');
+    final resolved=_card(live,channel);
+    if (resolved==null || resolved.liveOccurrence.isEmpty) {
+      throw const Failure(Problem.malformed,'Kick 场次资料异常');
+    }
+    return (resolved,channel);
+  }
+
+  @override Future<Room> status(Room room) async=>(await _channel(room)).$1;
+  @override Future<StreamInfo> detail(Room room)=>_play(room,'');
+  @override
+  Future<StreamInfo> variant(Room room,{required String level,required String route,
+      required String codec})=>_play(room,level);
+
+  static bool _media(Uri url)=>url.scheme=='https' && url.userInfo.isEmpty && !url.hasFragment &&
+      url.port==443 && url.host.endsWith('.live-video.net') && url.path.toLowerCase().endsWith('.m3u8');
+
+  Future<StreamInfo> _play(Room room,String requested) async {
+    final (current,channel)=await _channel(room);
+    if (current.status==Broadcast.offline) throw const Failure(Problem.offline,'主播已下播');
+    if (requested.isNotEmpty && room.liveOccurrence.isNotEmpty && current.liveOccurrence!=room.liveOccurrence) {
+      throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
+    }
     final url=_webUrl(channel['playback_url']);
-    if(url==null||url.scheme!='https'||!url.path.endsWith('.m3u8'))throw const Failure(Problem.unavailable,'未提供可用的播放列表');
-    return StreamInfo(resolved,[Line(url,label:'hls',headers:headers,quality:'自动')]);
+    if (url==null || !_media(url)) throw const Failure(Problem.unavailable,'未提供可用的播放列表');
+    final master=Line(url,label:'hls',quality:'自动',qualityId:'auto',formatId:'hls',routeId:url.host,
+        headers:{...headers,'Origin':'https://'+home,'Referer':'https://'+home+'/'+current.id.value+'/'},
+        validity:MediaValidity(DateTime.now().toUtc().add(const Duration(minutes:2))));
+    final variants=await _readRenditions(http,master,allowed:_media);
+    final tiers=<String,_HlsChoice>{};
+    for (final v in variants) {
+      if (v.audio || v.height==0 || v.width==0) continue;
+      final label=v.videoName.startsWith(v.height.toString()+'p')?v.videoName:
+          v.height.toString()+'p'+(v.fps>=50?v.fps.toString():'');
+      final other=tiers[label];
+      if (other==null || other.bps<v.bps) tiers[label]=v;
+    }
+    final order=tiers.entries.toList()..sort((a,b) {
+      final first=a.value,second=b.value;
+      return first.height==second.height?second.bps.compareTo(first.bps):second.height.compareTo(first.height);
+    });
+    final options=<String,List<Line>>{
+      for (final entry in order)
+        entry.key:[entry.value.line(master,site:id,name:entry.key,key:entry.key)],
+      'auto':[master],
+    };
+    if (requested.isNotEmpty && !options.containsKey(requested)) {
+      throw const Failure(Problem.unavailable,'所选画质已失效，请重新选择');
+    }
+    return StreamInfo.renditions(current,options,requested.isEmpty?'auto':requested);
   }
 }
 
-class TwitCasting extends _DirectorySite {
-  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
+class TwitCasting extends _DirectorySite with _PagedDirectory,_PagedSearch implements AreaSource {
+  @override Set<Capability> get capabilities=>{...super.capabilities,Capability.chat,Capability.categories};
   TwitCasting(Transport http):super(http,'twitcasting','TwitCasting','twitcasting.tv');
-  @override bool valid(String value)=>RegExp(r'^(?:c:)?[a-zA-Z0-9_]{1,64}$').hasMatch(value);
-  @override String? pathId(Uri uri)=>uri.host==home?uri.pathSegments.firstOrNull:null;
-  List<Room>? _listing;
-  @override Future<List<Room>> directory(int page)async{
-    if(page>2)return [];
-    if(page==1||_listing==null){
-      final raw=await data('frontendapi.twitcasting.tv','/top/category',{'id':'','count':'60'});
-      final cards=<Room>[];
-      for(final movie in _rows(raw['movies'])){
-        final code=_str(movie['user_screen_name']);
-        if(!valid(code)||movie['is_locked']==true||movie['is_deleted']==true||movie['is_live']!=true)continue;
-        final elapsed=_number(movie['elapsed_time']);
-        cards.add(Room(RoomId(id,code),name:_str(movie['user_name']??code),
-          title:_str(movie['title']??movie['telop']),cover:_webUrl(movie['thumbnail_url']),
-          avatar:_webUrl(movie['user_icon_url']),status:Broadcast.live,
-          online:Room.count(movie['current_viewer_count']),
-          started:elapsed>0&&elapsed<2592000?DateTime.now().subtract(Duration(seconds:elapsed)):null));
-      }
-      _listing=cards;
-    }
-    return _listing!.skip((page-1)*30).take(30).toList();
+  static const _reserved={'search','help','login','logout','settings','signup','register',
+    'terms','privacy','about','index','show','categories'};
+  @override bool valid(String value)=>RegExp(r'^(?:(?:c|g|f|ig):)?[a-zA-Z0-9_]{1,64}$').hasMatch(value)
+      && !_reserved.contains(value.toLowerCase());
+  @override String? pathId(Uri uri) {
+    if (![home,'www.twitcasting.tv'].contains(uri.host) || uri.userInfo.isNotEmpty) return null;
+    final path=uri.pathSegments.where((segment)=>segment.isNotEmpty).toList();
+    if (path.length==3 && path[1]=='movie' && _occurrenceNumber(path[2]).isNotEmpty) return path.first.toLowerCase();
+    return path.singleOrNull?.toLowerCase();
   }
-  @override Future<StreamInfo> detail(Room room)async{
-    final root=await data(home,'/streamserver.php',{'target':room.id.value,'mode':'client','player':'pc_web'});
-    final movie=_map(root['movie']);
-    if(movie['live']==false)throw const Failure(Problem.offline,'主播已下播');
-    final movieId=_str(movie['id']);
-    if(_number(movieId)<=0)throw const Failure(Problem.unavailable,'当前未提供公开直播');
-    final variants=_map(_map(root['tc-hls'])['streams']);
-    final lines=<Line>[];
-    for(final key in ['high','medium','low']){
-      final uri=_webUrl(variants[key]);
-      if(uri==null||uri.scheme!='https'||!(uri.host==home||uri.host.endsWith('.'+home))||
-        !uri.path.contains('/streams/'+movieId+'/')||!uri.path.endsWith('.m3u8'))continue;
-      add(lines,uri,label:'hls',name:key);
+
+  final _labels=<String,String>{};
+  @override Map<String,String> get headers=>{...super.headers,'Origin':'https://'+home};
+  static final _anchors=RegExp(r'<a\s+([^>]{1,4096})>([\s\S]{1,2048}?)</a\s*>',caseSensitive:false);
+  static final _attrs=RegExp(r'''(?:^|\s)(class|data-channel|href)\s*=\s*(?:"([^"]*)"|'([^']*)')''',caseSensitive:false);
+
+  @override
+  Future<Map<String,String>> categories() async {
+    final page=await http.read(Uri.https(home,'/'),headers:headers,maxBytes:4194304);
+    final result=<String,String>{};
+    for (final link in _anchors.allMatches(page)) {
+      final attr={for (final field in _attrs.allMatches(link[1]!))
+        field[1]!.toLowerCase():field[2]??field[3]??''};
+      if (!(attr['class']??'').split(RegExp(r'\s+')).contains('tw-top-tab-item')) continue;
+      final code=attr['data-channel']??'';
+      final name=_htmlChatText(link[2]);
+      if (DirectoryArea(id,code).valid && name.isNotEmpty && name.length<=100) result[code]=name;
+      if (result.length>=100) break;
     }
-    return StreamInfo(Room.read({...room.toJson(),'broadcast':'live'}),lines);
+    if (result.isEmpty) throw const Failure(Problem.malformed,'TwitCasting 未返回公开分类');
+    _labels..clear()..addAll(result);
+    return result;
+  }
+
+  static DateTime? _started(String? raw) {
+    if (raw==null) return null;
+    final m=RegExp(r'^[A-Za-z]{3}, (\d{1,2}) ([A-Za-z]{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})$')
+        .firstMatch(raw.trim());
+    if (m==null) return null;
+    const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    final month=months.indexOf(m[2]!)+1;
+    int field(int index)=>int.parse(m[index]!);
+    final stamp=DateTime.utc(field(3),month,field(1),field(4),field(5),field(6));
+    if (month==0 || stamp.month!=month || stamp.day!=field(1) || stamp.hour!=field(4) ||
+        stamp.minute!=field(5) || stamp.second!=field(6) || field(8)>23 || field(9)>59) return null;
+    final zone=Duration(minutes:(field(8)*60+field(9))*(m[7]=='-'?-1:1));
+    final utc=stamp.subtract(zone);
+    return utc.millisecondsSinceEpoch>0?utc:null;
+  }
+
+  (String,String)? _channelOf(String? movie,String? profile) {
+    if (movie==null || profile==null) return null;
+    try {
+      final a=Uri.parse(movie),b=Uri.parse(profile);
+      if ([a,b].any((uri)=>uri.hasAuthority || uri.hasScheme || uri.hasQuery || uri.hasFragment)) return null;
+      final channel=b.pathSegments.singleOrNull?.toLowerCase();
+      final path=a.pathSegments;
+      if (channel==null || !valid(channel) || path.length!=3 || path[1]!='movie' ||
+          path.first.toLowerCase()!=channel || _occurrenceNumber(path.last).isEmpty) return null;
+      return (channel,path.last);
+    } on FormatException { return null; }
+  }
+
+  Future<List<Room>> _liveMatches(String term) async {
+    final url=Uri(scheme:'https',host:'search.twitcasting.tv',
+        pathSegments:['search','text',term],queryParameters:{'hl':'en'});
+    final doc=htmlParser.parse(await http.read(url,headers:headers,maxBytes:4194304));
+    final elements=doc.querySelector('#tw-search-result-live')?.querySelectorAll('.tw-search-result-row');
+    if (elements==null || elements.length>50) {
+      throw const Failure(Problem.malformed,'TwitCasting 搜索页面格式异常');
+    }
+    final matches=<RoomId,Room>{};
+    var broken=0;
+    for (final row in elements) {
+      final badges=row.querySelectorAll('.tw-movie-thumbnail2-badge');
+      final playable=row.querySelector('.tw-movie-thumbnail2-image-wrapper[data-can-play="true"]')!=null;
+      if (playable && !badges.any((e)=>e.attributes['data-status']=='live')) continue;
+      final user=row.querySelector('.tw-search-result-row-user-name');
+      final identity=_channelOf(row.querySelector('a.tw-movie-thumbnail2')?.attributes['href'],
+          user?.querySelector('.usertext a')?.attributes['href']);
+      if (identity==null) { broken++; continue; }
+      final (channel,show)=identity;
+      final key=RoomId(id,channel);
+      matches.putIfAbsent(key,()=>Room(key,userId:channel,broadcastId:show,
+        name:_firstLabel([user?.querySelector('.username')?.text,channel]),
+        title:_str(row.querySelector('.tw-movie-thumbnail-title')?.text),
+        status:Broadcast.live,listingNotice:playable?null:ListingNotice.restricted,
+        cover:playable?_webUrl(row.querySelector('.tw-movie-thumbnail2-image')?.attributes['src']):null,
+        avatar:_webUrl(row.querySelector('.userimage32 img')?.attributes['src']),
+        started:_started(row.querySelector('time.tw-movie-thumbnail-date')?.attributes['datetime'])));
+    }
+    if (broken>0 && broken==elements.length) {
+      throw const Failure(Problem.malformed,'TwitCasting 搜索结果与频道不匹配');
+    }
+    return matches.values.toList();
+  }
+
+  @override
+  RoomQuery openRoomSearch(String keyword) {
+    final direct=recognize(keyword);
+    if (direct!=null) return _searchWindow(() async=>[await status(direct)]);
+    if (keyword=='.' || keyword=='..' || !_searchWords(keyword)) return (_) async=>_noHits;
+    return _searchWindow(()=>_liveMatches(keyword));
+  }
+
+  @override Future<List<Room>> directory(int page)=>_directoryRooms(null,page);
+  @override Future<List<Room>> area(String area,int page)=>_directoryRooms(area,page);
+
+  @override
+  RoomQuery openDirectory({String? area}) {
+    if (area==null) return _searchWindow(()=>_catalogue(''));
+    final tab=DirectoryArea(id,area);
+    if (!tab.valid) throw const Failure(Problem.malformed,'TwitCasting 分类无效');
+    return _searchWindow(()=>_catalogue(tab.code));
+  }
+
+  Future<List<Room>> _catalogue(String key) async {
+    final raw=await data('frontendapi.twitcasting.tv','/top/category',{'id':key,'count':'60'});
+    final rows=raw['movies'];
+    if (rows is! List || rows.length>60) throw const Failure(Problem.malformed,'TwitCasting 目录异常');
+    final cards=<RoomId,Room>{};
+    final now=DateTime.now();
+    var usable=0;
+    for (final movie in _rows(rows)) {
+      if (const ['is_live','is_group','is_deleted','is_locked'].any((k)=>movie[k] is! bool)) continue;
+      if (movie['is_live']!=true || movie['is_group']==true || movie['is_deleted']==true) {
+        usable++;
+        continue;
+      }
+      final code=_str(movie['user_id']).toLowerCase();
+      final movieId=_occurrenceNumber(movie['id']);
+      final path=_str(movie['live_url']);
+      final count=Room.count(movie['current_viewer_count']);
+      if (!valid(code) || movieId.isEmpty || count==null ||
+          path.replaceFirst(RegExp(r'^/'),'').toLowerCase()!='$code/movie/$movieId') continue;
+      usable++;
+      final elapsed=Room.count(movie['elapsed_time']);
+      final address=RoomId(id,code);
+      final locked=movie['is_locked']==true;
+      cards.putIfAbsent(address,()=>Room(address,name:_firstLabel([movie['user_name'],code]),userId:code,
+        title:_firstLabel([movie['telop'],movie['title'],code]),cover:locked?null:_webUrl(movie['thumbnail_url']),
+        avatar:_webUrl(movie['user_icon_url']),status:Broadcast.live,broadcastId:movieId,
+        areaId:key,group:_labels[key]??'',listingNotice:locked?ListingNotice.password:null,
+        online:count,facts:_sessionTotals(code,movie['total_viewer_count']),
+        started:elapsed!=null && elapsed<2592000?now.subtract(Duration(seconds:elapsed)):null));
+    }
+    if (rows.isNotEmpty && usable==0) throw const Failure(Problem.malformed,'TwitCasting 目录异常');
+    return cards.values.toList();
+  }
+
+  void _checkChannel(RoomId ref) {
+    if (ref.source!=id || !valid(ref.value)) throw const Failure(Problem.malformed,'TwitCasting 频道名无效');
+  }
+
+  Future<({Json streams,String show,bool live,bool restricted})> _server(RoomId ref) async {
+    _checkChannel(ref);
+    final root=await data(home,'/streamserver.php',{'target':ref.value.toLowerCase(),'mode':'client','player':'pc_web'});
+    if (root.isEmpty) throw const Failure(Problem.unavailable,'未找到当前直播间');
+    final movie=_map(root['movie']);
+    final live=movie['live'];
+    if (live is! bool) throw const Failure(Problem.malformed,'TwitCasting 节目信息异常');
+    final show=_occurrenceNumber(movie['id']);
+    final restricted=movie['is_locked']==true || movie['locked']==true || movie['is_group']==true;
+    return (show:show,live:live,restricted:restricted,streams:_map(_map(root['tc-hls'])['streams']));
+  }
+
+  @override
+  Future<Room> status(Room room) async {
+    final current=await _server(room.id);
+    final channel=room.id.value.toLowerCase();
+    if (room.lookupHint && current.live && !current.restricted) {
+      try {
+        final page=await _channelPage(room.id);
+        final same=page.broadcastId==current.show && current.show.isNotEmpty;
+        return Room(room.id,name:page.name,title:same?page.title:page.name,avatar:page.avatar,
+            userId:channel,status:Broadcast.live,broadcastId:current.show,cover:same?page.cover:null,
+            group:same?page.group:'',areaId:same?page.areaId:'',started:same?page.started:null);
+      } on Failure catch (error) {
+        if (error.kind!=Problem.login) rethrow;
+        return Room(room.id,name:channel,title:channel,userId:channel,status:Broadcast.live,
+            broadcastId:current.show,listingNotice:ListingNotice.password);
+      }
+    }
+    final same=current.live && current.show.isNotEmpty && current.show==room.liveOccurrence;
+    return Room(room.id,name:room.lookupHint?channel:room.name,userId:channel,
+        title:same?room.title:channel,avatar:room.avatar,cover:same && !current.restricted?room.cover:null,
+        areaId:same?room.areaId:'',group:same?room.group:'',started:same?room.started:null,
+        status:current.live?Broadcast.live:Broadcast.offline,broadcastId:current.live?current.show:'',
+        listingNotice:current.restricted?ListingNotice.restricted:same?room.listingNotice:null);
+  }
+
+  // The channel page has the presenter and genre. Its movie can be older
+  // than the streamserver reply, so never derive a live state from HTML.
+  Future<Room> _channelPage(RoomId ref) async {
+    _checkChannel(ref);
+    final channel=ref.value.toLowerCase();
+    final body=await http.read(Uri.https(home,'/'+channel),headers:headers,maxBytes:4194304);
+    if (body.trim().isEmpty) throw const Failure(Problem.unavailable,'未找到当前直播间');
+    if (body.contains('Enter the secret word to access')) {
+      throw const Failure(Problem.login,'当前场次限制观看');
+    }
+    final doc=htmlParser.parse(body);
+    final creator=doc.querySelectorAll('meta[name="twitter:creator"]').singleOrNull;
+    final header=doc.querySelector('.tw-user-header');
+    if (_str(creator?.attributes['content']).toLowerCase()!=channel ||
+        _str(header?.attributes['data-user-id']).toLowerCase()!=channel) {
+      throw const Failure(Problem.malformed,'TwitCasting 频道资料不匹配');
+    }
+    final category=doc.querySelector('.category-label');
+    String genre='';
+    try {
+      final href=Uri.tryParse(category?.attributes['href']??'');
+      final code=href?.queryParametersAll['genre']?.singleOrNull??'';
+      if (code.isNotEmpty && DirectoryArea(id,code).valid) genre=code;
+    } on FormatException { /* No reliable category on this page. */ }
+    final description=doc.querySelector('.tw-player-page-title-description');
+    final title=description?.nodes.where((node)=>node.nodeType==3).map((node)=>node.text).join(' ').trim();
+    final name=_firstLabel([doc.querySelector('.tw-user-nav2-name')?.text,channel]);
+    final show=_occurrenceNumber(doc.querySelector('[data-movie-id]')?.attributes['data-movie-id']);
+    final timer=doc.querySelector('#updatetimer.tw-player-duration-time');
+    return Room(ref,userId:channel,name:name,broadcastId:show,
+        title:_firstLabel([title,doc.querySelector('meta[name="twitter:title"]')?.attributes['content'],name]),
+        group:genre.isEmpty?'':_str(category?.text),areaId:genre,
+        cover:_webUrl(doc.querySelector('meta[property="og:image"]')?.attributes['content']),
+        avatar:_webUrl(doc.querySelector('.tw-user-nav2-icon img')?.attributes['src']),
+        started:_time(timer?.attributes['data-started-at']));
+  }
+
+  Future<(Room,Json)> _liveMovie(RoomId ref) async {
+    final page=await _channelPage(ref);
+    final movie=await _server(ref);
+    if (!movie.live) throw const Failure(Problem.offline,'主播已下播');
+    if (movie.restricted) throw const Failure(Problem.login,'当前场次限制观看');
+    if (movie.show.isEmpty) throw const Failure(Problem.malformed,'TwitCasting 节目信息异常');
+    final same=page.broadcastId==movie.show;
+    final room=Room(ref,userId:page.userId,name:page.name,avatar:page.avatar,
+        title:same?page.title:page.name,cover:same?page.cover:null,
+        started:same?page.started:null,areaId:same?page.areaId:'',group:same?page.group:'',
+        broadcastId:movie.show,status:Broadcast.live);
+    return (room,movie.streams);
+  }
+
+  static final _playlist=RegExp(r'^/tc\.livehls/v1/streams/([1-9]\d{0,31})/hls/[0-9]+\.[0-9]+/media\.m3u8$');
+  @override
+  Future<StreamInfo> detail(Room room) async {
+    final (current,variants)=await _liveMovie(room.id);
+    final lines=<Line>[];
+    const names={'high':'高清','medium':'标清','low':'流畅'};
+    for (final pair in names.entries) {
+      final uri=_webUrl(variants[pair.key]);
+      if (uri==null || uri.scheme!='https' || uri.port!=443 || uri.hasFragment || uri.userInfo.isNotEmpty ||
+          !(uri.host==home || uri.host.endsWith('.'+home)) ||
+          _playlist.firstMatch(uri.path)?[1]!=current.liveOccurrence) continue;
+      lines.add(Line(uri,label:'hls',formatId:'hls',routeId:'tc-hls',headers:headers,
+          quality:pair.value,qualityId:pair.key,qualityAliases:['HLS '+pair.key]));
+    }
+    if (lines.isEmpty) throw const Failure(Problem.unavailable,'未取得公开线路');
+    return StreamInfo(current,lines);
   }
 }

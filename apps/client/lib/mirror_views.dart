@@ -3,7 +3,8 @@ part of 'main.dart';
 extension _MirrorViews on _ScreenLink {
   void _showVideo(_MirrorCall call) {
     if (!_owns(call) || !call.navigator.mounted) throw const Failure(Problem.cancelled,'共享页面已关闭');
-    final route=MaterialPageRoute<void>(fullscreenDialog:true,builder:(_)=>_IncomingScreen(this,call));
+    final route=MaterialPageRoute<void>(settings:const RouteSettings(name:'/screen_mirror'),
+      fullscreenDialog:true,builder:(_)=>_IncomingScreen(this,call));
     call.route=route;
     unawaited(call.navigator.push(route).whenComplete(() {
       if (_owns(call)) unawaited(stop());
@@ -21,7 +22,7 @@ extension _MirrorViews on _ScreenLink {
       builder:(ctx)=>SingleChildScrollView(padding:const EdgeInsets.fromLTRB(16,0,16,24),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
           Row(children:[
-            Expanded(child:Text('屏幕共享提示',style:Theme.of(ctx).textTheme.titleLarge)),
+            Expanded(child:AstraText('屏幕共享提示',style:Theme.of(ctx).textTheme.titleLarge)),
             IconButton(tooltip:ClientWords.of(ctx,'关闭'),onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close)),
           ]),
           const Padding(padding:EdgeInsets.only(bottom:12),
@@ -71,31 +72,27 @@ class _IncomingScreen extends StatelessWidget {
   const _IncomingScreen(this.link,this.call);
   final _ScreenLink link;
   final _MirrorCall call;
+
   @override
-  Widget build(BuildContext context)=>Scaffold(backgroundColor:Colors.black,body:SafeArea(
-    child:ListenableBuilder(listenable:link,builder:(context,_) {
+  Widget build(BuildContext context)=>Scaffold(
+    backgroundColor:Colors.black,
+    body:SafeArea(child:ListenableBuilder(listenable:link,builder:(context,_) {
       final renderer=call.renderer;
       if (!link._owns(call) || renderer==null) return const SizedBox.expand();
-      return Column(children:[
-        Material(color:const Color(0xff171b23),child:Padding(
-          padding:const EdgeInsets.fromLTRB(16,6,10,6),
-          child:Row(children:[
-            const Icon(Icons.cast_connected,color:Colors.white),
-            const SizedBox(width:12),
-            Expanded(child:Text(call.name,style:const TextStyle(color:Colors.white),
-              maxLines:1,overflow:TextOverflow.ellipsis)),
-            FilledButton(autofocus:true,style:FilledButton.styleFrom(backgroundColor:const Color(0xffb52636)),
-              onPressed:()=>unawaited(link.stop()),child:const Text('停止接收')),
-          ]))),
-        Expanded(child:Stack(fit:StackFit.expand,children:[
-          rtc.RTCVideoView(renderer),
-          if (!call.painted) const Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
-            CircularProgressIndicator(),SizedBox(height:16),
-            Text('正在连接镜像画面…',style:TextStyle(color:Colors.white)),
-          ])),
-        ])),
-      ]);
-    })));
+      final movie=call.movie;
+      final ready=link._canSave(call);
+      return IncomingMirror(
+        source:call.name,frame:rtc.RTCVideoView(renderer),ready:call.painted,
+        localTools:true,onStop:()=>link.stop(),note:call.note,
+        takingSnapshot:call.takingPicture,
+        snapshotLabel:Platform.isAndroid?'截图存相册':'镜像截图',
+        movieLabel:movie?.label(context),saving:movie?.stopping??false,
+        elapsedLabel:movie!=null && movie.elapsed.isRunning?movie.duration:null,
+        onSnapshot:ready && !call.takingPicture?()=>unawaited(link.snapshot(call)):null,
+        onMovie:ready || movie!=null?()=>unawaited(link.toggleMovie(call)):null,
+      );
+    })),
+  );
 }
 
 extension _HandsetMirror on _HandsetPageState {
@@ -108,39 +105,39 @@ extension _HandsetMirror on _HandsetPageState {
           call?.connected==true?'画面已连接，仅传视频':'正在连接镜像画面…';
       return Card(child:Padding(padding:const EdgeInsets.symmetric(vertical:8),
         child:Column(children:[
-          ListTile(leading:const Icon(Icons.cast_connected),
-            title:Text(call?.name??'屏幕共享'),subtitle:Text(description)),
+          ListTile(leading:const Icon(AstraIcons.shareScreenActive),
+            title:Text(call?.name??ClientWords.of(context,'屏幕共享')),subtitle:AstraText(description)),
           FilledButton.icon(autofocus:true,onPressed:call==null?null:()=>unawaited(link.stop()),
-            icon:const Icon(Icons.stop_circle_outlined),label:const Text('结束本次共享')),
+            icon:const Icon(Icons.stop_circle_outlined),label:const AstraText('结束本次共享')),
         ])));
     }
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       if (link.status.isNotEmpty) Semantics(liveRegion:true,child:Padding(
-        padding:const EdgeInsets.all(10),child:Text(link.status))),
+        padding:const EdgeInsets.all(10),child:AstraText(link.status))),
       if (client==null && remote.devices.isNotEmpty) ...[
-        Text('屏幕共享',style:Theme.of(context).textTheme.titleMedium),
+        AstraText('屏幕共享',style:Theme.of(context).textTheme.titleMedium),
         const SizedBox(height:6),
         const Text('请与对端核对设备标识。一次只允许一台设备接收或发送画面。'),
         for (final device in remote.devices)
           Card(child:Column(children:[
             ListTile(leading:const Icon(Icons.devices),title:Text(device.title)),
             Wrap(spacing:8,runSpacing:4,children:[
-              TextButton.icon(icon:const Icon(Icons.screen_share_outlined),label:const Text('共享本机画面'),
+              TextButton.icon(icon:const Icon(AstraIcons.shareScreen),label:const AstraText('共享本机画面'),
                 onPressed:pending?null:()=>link.begin(context,sending:true,device:device)),
-              TextButton.icon(icon:const Icon(Icons.tv),label:const Text('允许接收镜像'),
+              TextButton.icon(icon:const Icon(Icons.tv),label:const AstraText('允许接收镜像'),
                 onPressed:pending?null:()=>link.begin(context,sending:false,device:device)),
             ]),
           ])),
       ],
       if (client!=null && client.deviceLabel.isNotEmpty)
-        ListTile(leading:const Icon(Icons.cast),title:Text('本机标识 · '+client.deviceLabel),
+        ListTile(leading:const Icon(AstraIcons.shareScreen),title:Text('本机标识 · '+client.deviceLabel),
           subtitle:Text(offered=='view'?'对方邀请你查看画面':offered=='push'?'对方已允许接收本机画面':
             '等待对方在播放遥控中选择共享方向')),
       if (client!=null && offered!=null)
-        FilledButton.icon(icon:Icon(offered=='view'?Icons.tv:Icons.screen_share_outlined),
-          label:Text(offered=='view'?'查看对方画面':'选择本机画面并共享'),
+        FilledButton.icon(icon:Icon(offered=='view'?Icons.tv:AstraIcons.shareScreen),
+          label:AstraText(offered=='view'?'查看对方画面':'选择本机画面并共享'),
           onPressed:pending?null:()=>link.begin(context,sending:offered=='push',client:client)),
-      ListTile(leading:const Icon(Icons.notifications_outlined),title:const Text('屏幕共享提示'),
+      ListTile(leading:const Icon(Icons.notifications_outlined),title:const AstraText('屏幕共享提示'),
         subtitle:Text(switch(link._hint()){'compact'=>'常驻停止按钮','hidden'=>'隐藏应用内提示',_=>'完整提示'}),
         trailing:const Icon(Icons.chevron_right),onTap:()=>link.configure(context)),
     ]);

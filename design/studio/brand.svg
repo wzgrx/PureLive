@@ -1,11 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <title>PureLive</title>
-  <defs>
-    <linearGradient id="screen" x1="0" y1="0" x2="0.85" y2="1">
-      <stop stop-color="#28c7ff"/><stop offset=".52" stop-color="#238fef"/><stop offset="1" stop-color="#285ed7"/>
-    </linearGradient>
-  </defs>
-  <path fill="none" stroke="#26aaf8" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" d="M391 185 512 305 633 185"/>
-  <rect x="126" y="257" width="772" height="603" rx="166" fill="url(#screen)"/>
-  <path fill="#fff" d="M415 422Q415 393 441 409L659 542Q685 558 659 574L441 708Q415 724 415 694Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="b1" x1="0" y1="0" x2="0.73" y2="1">
+<stop stop-color="#27c1f6"/>
+<stop offset=".52" stop-color="#1487ee"/>
+<stop offset="1" stop-color="#285cd9"/>
+</linearGradient>
+</defs>
+<g>
+<path d="M33 16.5L44.5 28.5M67 16.5L55.5 28.5" stroke="#27c1f6" fill="none" stroke-linecap="round" stroke-width="6.4"/>
+<rect x="12" y="27" width="76" height="58" rx="16" fill="url(#b1)" stroke="none"/>
+<path stroke="none" fill="#fff" d="M40.8 43.9C40.8 41.3 43.1 40 45.5 41.4L65 53.2C67.4 54.7 67.4 57.3 65 58.8L45.5 70.6C43.1 72 40.8 70.7 40.8 68.1Z"/>
+</g>
 </svg>

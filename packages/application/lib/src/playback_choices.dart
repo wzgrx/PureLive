@@ -15,7 +15,7 @@ final class PlaybackChoices {
   const PlaybackChoices(this.library);
   final Library library;
   static const _values='roomPlaybackPreferences';
-  static const _epochs='roomPlaybackPreferenceEpochs';
+  static const _epochs=RoomPlaybackRevision.key;
   static const _enabled='rememberRoomPlaybackSelection';
   static String _digest(String name)=>sha256.convert(utf8.encode(name)).toString();
   static String _token(Object data)=>_digest(jsonEncode(data));
@@ -27,16 +27,8 @@ final class PlaybackChoices {
     final raw=library.preference(key);
     return raw is Json?raw:<String,Object?>{};
   }
-  void _apply(Json updates) {
-    final db=library;
-    if(db is PreferenceBatch) {
-      (db as PreferenceBatch).setPreferences(updates);
-    } else {
-      updates.forEach(db.setPreference);
-    }
-  }
-
-  static bool eligible(Room room)=>room.timeshift==null &&
+  static bool eligible(Room room)=>room.timeshift==null && !room.roomRecording &&
+      room.listingNotice!=ListingNotice.carousel &&
       !const {'file','direct','replay'}.contains(room.id.source);
   static Object? _generation(Json state,String room,String field) {
     final all=state['rooms'];
@@ -61,58 +53,93 @@ final class PlaybackChoices {
     return StreamChoice(quality:field('quality'),line:field('line'));
   }
 
-  String? save(ChoiceTicket? ticket,StreamInfo media,int index) {
-    if(ticket==null || !enabled || ticket.room!=_digest(media.room.id.key)) return null;
-    final field=ticket.field.name;
-    final state=_map(_epochs);
-    if(state['global']!=ticket.global ||
-        _generation(state,ticket.room,field)!=ticket.local) return null;
-    final line=media.lines[index];
-    final chosen=ticket.field==ChoiceField.quality
-        ?StreamChoice.qualityKey(media,line):StreamChoice.lineKey(media,line);
-    if(chosen==null) return '本线路缺少稳定标识，仅本次使用';
-    if(ticket.field==ChoiceField.line && media.routes.isEmpty &&
-        media.lines.where((l)=>l.quality==line.quality && StreamChoice.lineKey(media,l)==chosen)
-          .skip(1).isNotEmpty) return '本线路与其他线路标识相同，仅本次使用';
-    final values=Map<String,Object?>.of(_map(_values));
-    if(!values.containsKey(ticket.room) && values.length>=10000) return '已达到房间偏好数量上限';
-    final current=values[ticket.room];
-    values[ticket.room]=<String,Object?>{
-      if(current is Json) ...current,
-      field:chosen,
-    };
-    library.setPreference(_values,values);
-    return null;
+  /// Read, compare and write the three preference keys together. There may
+  /// be several player windows, each with its own SQLite connection.
+  void _edit(Json Function(Json current,Json epochs,bool enabled) operation) {
+    for(var attempt=0;attempt<4;attempt++) {
+      final before=<String,Object?>{
+        for(final key in const [_epochs,_values,_enabled]) key:library.preference(key),
+      };
+      final saved=before[_values],state=before[_epochs];
+      final changes=operation(
+        saved is Json?saved:const <String,Object?>{},
+        state is Json?state:const <String,Object?>{},
+        before[_enabled]!=false,
+      );
+      if (changes.isEmpty || replacePreferenceGroup(library,before,changes)) return;
+    }
+    throw const Failure(Problem.unavailable,'房间播放偏好已变化，请重新选择');
   }
 
-  int _next(Object? now)=>now is int && now>=0 && now<0x7fffffff?now+1:1;
-  void reset(Room room,ChoiceField field) {
-    final key=_digest(room.id.key);
-    final epochs=Map<String,Object?>.of(_map(_epochs));
-    final saved=Map<String,Object?>.of(_map(_values));
+  String? save(ChoiceTicket? ticket,StreamInfo media,int index) {
+    if(ticket==null || !eligible(media.room) || ticket.room!=_digest(media.room.id.key) ||
+        index<0 || index>=media.lines.length) return null;
+    final field=ticket.field.name;
+    final line=media.lines[index];
+    final quality=ticket.field==ChoiceField.quality;
+    if (quality && media.unratedFallback) return null;
+    final base=quality?StreamChoice.qualityKey(media,line):StreamChoice.lineKey(media,line);
+    final chosen=quality?base:StreamChoice._distinctLine(media,line,base);
+    final repeated=base!=null && chosen==null;
+    String? notice;
+    _edit((values,state,on) {
+      notice=null;
+      if (!on || state['global']!=ticket.global ||
+          _generation(state,ticket.room,field)!=ticket.local) return {};
+      final current=values[ticket.room];
+      if (chosen==null || repeated) {
+        // An unnamed (or ambiguous) selection must not inherit the old CDN
+        // on the next visit. Keep its independent quality selection intact.
+        notice=repeated?'本线路与其他线路标识相同，仅本次使用':'本线路缺少稳定标识，仅本次使用';
+        return _remove(values,state,ticket.room,ticket.field);
+      }
+      if(!values.containsKey(ticket.room) && values.length>=10000) {
+        notice='已达到房间偏好数量上限';
+        return {};
+      }
+      if(current is Json && current[field]==chosen) return {};
+      return {
+        _values:<String,Object?>{
+          ...values,
+          ticket.room:<String,Object?>{if(current is Json) ...current,field:chosen},
+        },
+      };
+    });
+    return notice;
+  }
+
+  Json _remove(Json saved,Json state,String key,ChoiceField field) {
+    final updates=<String,Object?>{};
     final before=saved[key];
-    if(before is Json) {
+    if(before is Json && before.containsKey(field.name)) {
       final row=Map<String,Object?>.of(before)..remove(field.name);
-      if(row.isEmpty) {saved.remove(key);} else {saved[key]=row;}
+      final values=Map<String,Object?>.of(saved);
+      if(row.isEmpty) {values.remove(key);} else {values[key]=row;}
+      updates[_values]=values;
     }
-    final raw=epochs['rooms'];
+    final raw=state['rooms'];
     final rooms=raw is Json?Map<String,Object?>.of(raw):<String,Object?>{};
-    if(rooms.length>=10000) {
-      epochs['global']=_next(epochs['global']);
-      rooms.clear();
+    if(rooms.length>=10000 && !rooms.containsKey(key)) {
+      updates[_epochs]=RoomPlaybackRevision.advance(state);
+    } else {
+      final previous=rooms[key];
+      final row=previous is Json?Map<String,Object?>.of(previous):<String,Object?>{};
+      row[field.name]=RoomPlaybackRevision.next(row[field.name]);
+      rooms[key]=row;
+      updates[_epochs]=<String,Object?>{...state,'rooms':rooms};
     }
-    final previous=rooms[key];
-    final row=previous is Json?Map<String,Object?>.of(previous):<String,Object?>{};
-    row[field.name]=_next(row[field.name]);
-    rooms[key]=row;
-    epochs['rooms']=rooms;
-    _apply({_epochs:epochs,_values:saved});
+    return updates;
+  }
+
+  void reset(Room room,ChoiceField field) {
+    if (!eligible(room)) return;
+    final key=_digest(room.id.key);
+    _edit((values,state,_)=>_remove(values,state,key,field));
   }
 
   void configure({bool? on,bool clear=false}) {
-    final global=_next(_map(_epochs)['global']);
-    _apply({
-      _epochs:{'global':global},
+    _edit((values,state,_)=>{
+      _epochs:RoomPlaybackRevision.advance(state),
       if(clear) _values:<String,Object?>{},
       if(on!=null) _enabled:on,
     });
@@ -129,7 +156,7 @@ final class StreamChoice {
 
   static String qualityKey(StreamInfo media,Line line) {
     final key=media.currentLevel;
-    return _hash(key.isNotEmpty?key:line.qualityId??line.quality);
+    return _hash(key.isNotEmpty?key:line.tierKey);
   }
 
   static String? lineKey(StreamInfo media,Line line) {
@@ -139,6 +166,30 @@ final class StreamChoice {
     final id=line.routeId;
     if(id==null || id.isEmpty) return null;
     return _hash([id,line.formatId,_codec(line.codec),_codec(line.requestedCodec)]);
+  }
+
+  // Some providers label every alternative of a tier simply FLV or HLS.
+  // An already unique label must survive host rebalancing. Only ambiguous
+  // ones need a host discriminator, never a path, query or transient index.
+  static String? _edge(Line item,String? base) {
+    final uri=item.hlsPair?.video??item.uri;
+    if(base==null || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.scheme!='https' && uri.scheme!='http') return null;
+    return _hash(['edge-v1',base,uri.host.toLowerCase()]);
+  }
+
+  static String? _distinctLine(StreamInfo media,Line item,String? base) {
+    if(base==null || media.routes.isNotEmpty) return base;
+    final similar=media.lines.where((other)=>other.sameTier(item) &&
+        lineKey(media,other)==base).toList(growable:false);
+    final track=item.audioIdentity;
+    if (track!=null && media.lines.where((other)=>other.sameTier(item) &&
+        other.audioIdentity==track).length==1) {
+      return _hash(['hls-audio-v1',track.language,track.name]);
+    }
+    if(similar.length<=1) return base;
+    final edge=_edge(item,base);
+    return edge!=null && similar.where((v)=>_edge(v,base)==edge).length==1?edge:null;
   }
 
   bool _qualityMatches(String key,String label) {
@@ -153,10 +204,32 @@ final class StreamChoice {
       final n=int.tryParse(id);
       if(_hash(id)==quality || n!=null && _hash(n)==quality) return id;
     }
-    for(final e in media.levels.entries) {
-      if(_qualityMatches(e.key,e.value)) return e.key;
+    String? prior;
+    for (final entry in media.levelAliases.entries) {
+      if (!media.levels.containsKey(entry.key) || media.unavailableLevels.contains(entry.key) ||
+          !entry.value.any((alias)=>_hash(alias)==quality)) continue;
+      if (prior!=null && prior!=entry.key) return null;
+      prior=entry.key;
     }
-    return null;
+    if (prior!=null) return prior;
+    // Mobile YY presets predate the desktop gear list. Desktop levels
+    // are ordered by bitrate. Their numeric gear IDs are not a ranking.
+    if (media.room.id.source=='yy' && media.levels.isNotEmpty &&
+        media.levels.keys.every((key)=>int.tryParse(key)!=null)) {
+      if (_hash('mobile-hls:4000')==quality) return media.levels.keys.first;
+      if (_hash('mobile-hls:1200')==quality) return media.levels.keys.last;
+    }
+    // Some earlier backups stored a tagged display label. Treat that as
+    // weaker than a tier or exact ID alias. If two frame rates once shared
+    // the label, neither is a safe choice.
+    final labels=<String>{};
+    for (final entry in media.levels.entries) {
+      if (_qualityMatches(entry.key,entry.value) ||
+          media.levelAliases[entry.key]?.any((alias)=>_hash(['label',alias])==quality)==true) {
+        labels.add(entry.key);
+      }
+    }
+    return labels.singleOrNull;
   }
   String? route(StreamInfo media) {
     if(line==null) return null;
@@ -170,19 +243,120 @@ final class StreamChoice {
     }
     return null;
   }
-  String? label(StreamInfo media) {
+  String? tier(StreamInfo media) {
     if(quality==null || media.levels.isNotEmpty) return null;
-    for(final item in media.lines) {
-      if(_qualityMatches(item.qualityId??item.quality,item.quality)) return item.quality;
+    final labels=<String>{};
+    final aliases=<String>{};
+    for (final item in media.lines) {
+      final id=item.tierKey;
+      final n=int.tryParse(id);
+      if(_hash(id)==quality || n!=null && _hash(n)==quality) return id;
+      if(item.qualityAliases.any((key)=>_hash(key)==quality)) aliases.add(id);
+      if(_qualityMatches(id,item.quality) ||
+          item.qualityAliases.any((alias)=>_hash(['label',alias])==quality)) labels.add(id);
     }
-    return null;
+    // A former label shared by two actual tiers is not a stable selection.
+    if(aliases.isNotEmpty) return aliases.length==1?aliases.single:null;
+    return labels.length==1?labels.single:null;
   }
+  String? label(StreamInfo media) {
+    final id=tier(media);
+    return id==null?null:media.lines.where((v)=>v.tierKey==id).firstOrNull?.quality;
+  }
+  // Older TikTok preferences named a codec and tier together, and the
+  // earliest also named the transport. The menu now groups by tier. Restore
+  // the distinction within the chosen tier without persisting a media URL.
+  int _tikTokChoice(StreamInfo media,int fallback) {
+    if (quality==null || media.room.id.source!='tiktok' ||
+        fallback<0 || fallback>=media.lines.length) return fallback;
+    final current=media.lines[fallback];
+    final id=current.tierKey;
+    if (id.isEmpty || _hash(id)==quality) return fallback;
+    String? codec,format;
+    for (final candidate in const ['h264','h265']) {
+      final key='$candidate:$id';
+      if (_hash(key)==quality) {
+        codec=candidate;
+        break;
+      }
+      for (final protocol in const ['flv','hls']) {
+        if (_hash('$key:$protocol')==quality) {
+          codec=candidate;
+          format=protocol;
+          break;
+        }
+      }
+      if (codec!=null) break;
+    }
+    // A tagged label may be shared by two tiers or frame rates. A new
+    // plain quality label must not implicitly request a different codec.
+    if (codec==null) {
+      final names=media.lines.where((v)=>v.sameTier(current) &&
+          normalizedCodec(v.codec)=='h265').map((v)=>v.quality+' · H.265').toSet();
+      if (!names.any((label)=>_hash(['label',label])==quality || _hash(label)==quality) ||
+          tier(media)!=id) return fallback;
+      codec='h265';
+    }
+    int? first;
+    for (final (index,item) in media.lines.indexed) {
+      if (!item.sameTier(current) || normalizedCodec(item.codec)!=codec) continue;
+      first??=index;
+      if (format!=null && item.formatId==format) return index;
+    }
+    if (normalizedCodec(current.codec)==codec) return fallback;
+    return first??fallback;
+  }
+
   int select(StreamInfo media,int fallback) {
-    if(line==null || media.routes.isNotEmpty) return fallback;
-    final group=media.lines[fallback].quality;
-    final matches=media.lines.indexed.where((e)=>e.$2.quality==group &&
-        lineKey(media,e.$2)==line);
+    if(media.routes.isNotEmpty || fallback<0 || fallback>=media.lines.length) return fallback;
+    if(line==null) return _tikTokChoice(media,fallback);
+    final group=media.lines[fallback];
+    final matches=media.lines.indexed.where((e) {
+      final item=e.$2;
+      if (!item.sameTier(group)) return false;
+      final base=lineKey(media,item);
+      if (base==line || _edge(item,base)==line) return true;
+      final track=item.audioIdentity;
+      if (track!=null) {
+        if (line==_hash(['hls-audio-v1',track.language,track.name])) return true;
+        // Older selections included the video codec. A change of codec
+        // must not change the language. Ambiguous matches still fall back.
+        for (final codec in const ['avc','hevc','vp9','vp8','av1',null]) {
+          final old=_hash([item.routeId,item.formatId,codec,_codec(item.requestedCodec)]);
+          if (line==old || line==_edge(item,old)) return true;
+        }
+      }
+      // Earlier Twitch versions stored the hostname, HLS format and codec.
+      // Reject ambiguous hosts and never choose a different language based
+      // on the host of a video-only rendition.
+      if (media.room.id.source=='twitch' && track==null && item.formatId=='hls' &&
+          item.routeId=='twitch.hls' && item.uri.host.isNotEmpty &&
+          line==_hash([item.uri.host,'hls',_codec(item.codec),null])) return true;
+      // Earlier CC builds stored the CDN as a remote route selector.
+      final code=item.routeId;
+      return media.room.id.source=='cc' && code!=null && code.isNotEmpty &&
+          line==_hash(['route',code]);
+    });
     final candidate=matches.firstOrNull;
-    return candidate==null || matches.skip(1).isNotEmpty?fallback:candidate.$1;
+    if (candidate!=null) return matches.skip(1).isEmpty?candidate.$1:fallback;
+    // An unavailable old line does not erase a separately saved codec.
+    if (media.room.id.source=='tiktok') return _tikTokChoice(media,fallback);
+    // Earlier Bilibili picks only knew host, protocol, format and codec.
+    // Exact current choices always win. Never restore a weak match to
+    // another tier, or guess which candidate an ambiguous key referred to.
+    if (media.room.id.source!='bilibili' || group.qualityId!='10000') return fallback;
+    const suffix='|candidate';
+    int? legacy;
+    for (final (index,item) in media.lines.indexed) {
+      final id=item.routeId;
+      if (!item.sameTier(group) || item.origin!=SourceEncoding.candidate ||
+          id==null || !id.endsWith(suffix)) continue;
+      final previous=id.substring(0,id.length-suffix.length);
+      final old=_hash([previous,item.formatId,_codec(item.codec),_codec(item.requestedCodec)]);
+      if (line!=old && line!=_edge(item,old)) continue;
+      if (legacy!=null) return fallback;
+      legacy=index;
+    }
+    return legacy??fallback;
   }
 }

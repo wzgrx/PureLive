@@ -61,3 +61,27 @@ Windows 可选 `--platform windows`，用 PowerShell 设置 `$env:STUDIO_OUTPUT`
 node design/studio/smoke.cjs
 node design/studio/smoke.cjs design/Compare.html
 ~~~
+
+## 预览观看计划
+
+在“观看预设”中添加每日时段或倒计时，进入已有任务可改时、暂停和取消。电视模式的每日时间接受 24 小时制，倒计时为 1 至 525600 分钟。本次预览的数据只用于操作演示。开播检查、触发间隔、真实播放和系统通知在客户端中验收。可在“画布与代码”中查看对应的调度、状态查询及原生通知实现。
+
+## 预览设置语言
+
+在 Studio 搜索 `setting.language`，选择设备后进入演示模式，打开「切换语言」。选择跟随系统或 15 种语言之一。每个设备单独保留本次演示的选择。设置类别、控件标题和检索路径随选择切换，搜索既可用中文，也可用当前语言。退出演示后继续使用原始设计文案，已编辑的文本和截图仍保持原样。
+
+[客户端词表](../native/astra_ui/assets/languages/)由 `build.py` 从本地打包，单个 HTML 可离线读取。语言菜单和控件选项保存在 [preferences-model.json](studio/preferences-model.json)，内容变更后使用 `python -X utf8 design/studio/export_preferences.py` 同步两个预览端。新词条使用原标签或「设置标识/原标签」，保持各语言的命名参数一致。渲染说明和动态状态仍有部分中文。
+
+## 主图标 B 与功能图标 A
+
+点击左上角 PureLive 标志打开图标库，切换浅色、深色、OLED 和四种尺寸。修改矢量源后重新生成 Flutter 和 Studio 资源，保留已有文件名、图标常量和码点。
+
+- “功能与空状态”可切换 26 组图标的双态，包括房间菜单、本地互动、截图、投屏和直播回退，另含 4 个空状态。点击图形导出单个 SVG。
+- “应用与托盘”可导出客户端的 PNG、ICO 和 Android 自适应图层 XML，切换背景可查看常规与录制中的两套托盘配色。
+- “Windows 托盘”提供单独绘制的 [小尺寸母版](studio/brand-tray.svg) 和 16 到 64 像素的深浅色录制态。选择背景可对照系统模板效果。单独生成任务栏通知区资源可运行 `node design/studio/tray_marks.mjs`。
+- “平台徽标”按客户端留白、描边和圆角预览。点击导出原始 WebP。独立源码包若缺少客户端图片，会显示实际可用数量。
+
+- 主图标与单色模板位于 `design/studio/brand.svg`、`brand-template.svg`。使用 Node 和 `@napi-rs/canvas` 执行 `node design/studio/build_icons.mjs`。TV 横幅需要微软雅黑或 Noto Sans CJK SC。
+- 功能图标来自 `design/studio/icons/`，以 24 单位画布、1.75 线宽和圆端圆角绘制。使用带 fonttools、skia-pathops 的 Python 执行 `python design/studio/media_icons.py`。新增语义应追加到码点表，保持旧码点稳定。
+- `AstraSiteMark` 统一平台容器和深色轮廓。图形沿用 `apps/client/assets/platforms/`，原始对照截图保持归档。
+- 按上文重新导出 Studio。历史渲染只作旧版参考，实际应用效果以新客户端验收为准。

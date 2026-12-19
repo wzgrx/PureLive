@@ -1,17 +1,44 @@
 part of '../astra_presentation.dart';
 
+// Both the local editor and a visible chat message save to the same list.
+// A repeated phrase moves to the front, even when all 20 slots are taken.
+String? _rememberLocalPhrase(LocalInteraction local,String raw) {
+  final value=raw.trim();
+  if (value.isEmpty) return '保存失败';
+  try {
+    final previous=local.phrases.where((entry)=>entry!=value).toList();
+    if (value.characters.length>120 || previous.length>=20) {
+      return '最多 20 条常用语，每条最多 120 个字';
+    }
+    local.configure({'phrases':[value,...previous]});
+    return null;
+  } on Failure catch (error) {
+    return error.description;
+  } catch (_) {
+    return '保存失败';
+  }
+}
+
 Future<void> _localTools(BuildContext context,Services services,{
   LocalInteraction? local,Room? room,ValueChanged<InteractionRecord>? display,
-}) => showModalBottomSheet<void>(
+}) async {
+  if (room==null && services.televisionLayout) {
+    await Navigator.push<void>(context,MaterialPageRoute<void>(
+      builder:(_)=>_LocalTools(services,local??LocalInteraction(services.library),null,null)));
+    return;
+  }
+  await showModalBottomSheet<void>(
   context:context,useSafeArea:true,isScrollControlled:true,
   constraints:const BoxConstraints(maxWidth:680),
   builder:(ctx) => FractionallySizedBox(heightFactor:room != null && MediaQuery.sizeOf(ctx).height >= 640 ? .53 : .86,child:SafeArea(
     child:_LocalTools(services,local ?? LocalInteraction(services.library),room,display),
   )),
-);
+  );
+}
 
 class _LocalTools extends StatefulWidget {
-  const _LocalTools(this.s,this.local,this.room,this.display);
+  const _LocalTools(this.s,this.local,this.room,this.display,{this.detail});
+  final String? detail;
   final Services s;
   final LocalInteraction local;
   final Room? room;
@@ -46,15 +73,33 @@ class _LocalToolsState extends State<_LocalTools> {
   void save(String key,Object value) => run(() => local.configure({key:value}));
 
   Future<void> credit() async {
-    final value = await showDialog<int>(context:context,builder:(ctx) => SimpleDialog(
-      title:const Text('增加本地余额'),children:[
-        const Padding(padding:EdgeInsets.symmetric(horizontal:22,vertical:6),
-          child:Text('仅供本机模拟使用，无需付款。')),
-        for (final amount in [500,2000,10000])
-          SimpleDialogOption(onPressed:() => Navigator.pop(ctx,amount),
-            child:Text('＋ ' + amount.toString() + ' 本地币')),
-      ],
-    ));
+    if (widget.s.televisionLayout) {
+      const options=[500,2000,10000];
+      final choice=await _systemChoice(context,true,'增加本地余额',
+          [for (final n in options) '＋ $n 本地币'],info:'仅供本机模拟使用，无需付款。');
+      if (mounted && choice!=null) run(()=>local.addCredit(options[choice]));
+      return;
+    }
+    var selected=500;
+    final value=await showDialog<int>(context:context,builder:(ctx)=>StatefulBuilder(
+      builder:(ctx,draw)=>AlertDialog(title:const Text('增加本地余额'),scrollable:true,
+        content:SizedBox(width:390,child:Column(mainAxisSize:MainAxisSize.min,
+          crossAxisAlignment:CrossAxisAlignment.start,children:[
+            const Text('仅用于本机模拟礼物，无需支付。'),
+            const SizedBox(height:14),
+            Wrap(spacing:8,runSpacing:6,children:[
+              for(final amount in [500,2000,10000]) ChoiceChip(
+                selected:amount==selected,label:Text('＋'+amount.toString()),
+                onSelected:(_)=>draw(()=>selected=amount)),
+            ]),
+            const SizedBox(height:10),
+            Text('增加后余额 '+(local.coins+selected).toString()+' 本地币',
+              style:Theme.of(ctx).textTheme.bodyMedium),
+          ])),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,selected),child:const Text('增加余额')),
+        ])));
     if (value != null && mounted) run(() => local.addCredit(value));
   }
 
@@ -99,13 +144,13 @@ class _LocalToolsState extends State<_LocalTools> {
   }
 
   Future<void> phrases() async {
-    final raw = await ask(context,'新增常用语','最多 120 个字');
+    final raw=widget.s.televisionLayout?
+        await _TvEditor.of(widget.s).askFor(context,widget.s,'新增常用语','最多 120 个字',limit:120):
+        await _newPhrase(context);
     if (!mounted || raw == null || raw.isEmpty) return;
-    if (raw.characters.length > 120 || local.phrases.length >= 20) {
-      setState(() => error = '最多 20 条常用语，每条最多 120 个字');
-      return;
-    }
-    save('phrases',[raw,...local.phrases.where((p) => p != raw)]);
+    final result=_rememberLocalPhrase(local,raw);
+    if(result!=null) setState(()=>error=ClientWords.of(context,result));
+    else setState(()=>error=null);
   }
 
   void say(String text) {
@@ -138,12 +183,7 @@ class _LocalToolsState extends State<_LocalTools> {
 
   Widget history() {
     final records = _records ??= local.journal.records();
-    final filtered = records.where((r) => switch (category) {
-      '弹幕' => r.type == InteractionType.chat,
-      '礼物' => r.type == InteractionType.gift,
-      '其他' => r.type != InteractionType.chat && r.type != InteractionType.gift,
-      _ => true,
-    }).toList();
+    final filtered = _filteredRecords(records);
     return ListView.builder(padding:const EdgeInsets.only(bottom:16),itemCount:filtered.length + 1,itemBuilder:(_,i) {
       if (i == 0) return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Wrap(spacing:6,children:[for (final value in const ['全部','弹幕','礼物','其他'])
@@ -155,7 +195,7 @@ class _LocalToolsState extends State<_LocalTools> {
         if (filtered.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Text('暂无记录')),
       ]);
       final r = filtered[i-1];
-      final time = r.type == InteractionType.legacy ? '旧版文字记录 · 日期未知' : LocalInteraction.day(r.at) + ' ' + _clockText(r.at.hour * 60 + r.at.minute);
+      final time = _recordTime(r);
       return ListTile(contentPadding:EdgeInsets.zero,title:Text(local.description(r),maxLines:3,overflow:TextOverflow.ellipsis),
         subtitle:Text(time + (r.label.isEmpty ? '' : ' · ' + r.label)),
         trailing:room != null && local.enabled && widget.display != null &&
@@ -168,6 +208,127 @@ class _LocalToolsState extends State<_LocalTools> {
     });
   }
 
+  Future<void> _editNickname() async {
+    final value=await _TvEditor.of(widget.s).askFor(context,widget.s,
+        '本地昵称','最多 24 个字',initial:local.nickname,limit:24);
+    if (!mounted || value==null || value.trim().isEmpty) return;
+    save('userName',value.trim().characters.take(24).toString());
+  }
+
+  Future<void> _choosePreview() async {
+    final sites=widget.s.catalog.all.where((site)=>LocalItem.platforms.contains(site.id)).toList();
+    final selected=sites.indexWhere((site)=>site.id==source)+1;
+    final choice=await _systemChoice(context,true,'选择预览平台',
+        ['通用',for(final site in sites) site.title],selected:selected);
+    if (mounted && choice!=null) save('previewPlatform',choice==0?'generic':sites[choice-1].id);
+  }
+
+  Widget _tvSettings() {
+    Widget flag(String key,String label,{bool first=false}) {
+      final enabled=local.read(key)==true;
+      return _systemLine(true,label,()=>save(key,!enabled),toggle:enabled,first:first);
+    }
+    Widget pick(String key,String title,Map<String,String> items) {
+      final selected=local.read(key);
+      return _systemLine(true,title,() async {
+        final index=await _systemChoice(context,true,title,items.values.toList(),
+          selected:items.keys.toList().indexWhere((v)=>v==selected));
+        if (mounted && index!=null) save(key,items.keys.elementAt(index));
+      },value:items[selected]??items.values.first);
+    }
+    final today=local.today;
+    return _systemPanel(context,true,ClientWords.of(context,'本地互动'),[
+      flag('enabled','启用本地互动',first:true),
+      if (error!=null) Padding(padding:const EdgeInsets.all(12),child:Text(error!)),
+      if (local.enabled) ...[
+        _systemLine(true,'本地昵称',_editNickname,value:local.nickname),
+        pick('title','本地称号',LocalInteraction.titles),
+        _systemLine(true,'礼物预览平台',_choosePreview,
+          value:widget.s.catalog.all.where((v)=>v.id==source).firstOrNull?.title??'通用'),
+        _systemLine(true,'增加本地余额',credit,value:local.coins.toString()+'  ·  仅用于本机模拟'),
+        _systemLine(true,'本地礼物',()=>_tvLocalPage('本地礼物')),
+        _systemLine(true,'常用语',()=>_tvLocalPage('常用语')),
+        _systemLine(true,'本地弹幕样式',()=>_editStyle(context,local),icon:AstraIcons.tune),
+        flag('growthEnabled','观看和本地弹幕增加经验'),
+        Padding(padding:const EdgeInsets.all(12),child:Text(
+          'Lv.${local.level}   ${local.xp%500} / 500   今日观看 ${today['watchExp']} / 300   弹幕 ${today['chatExp']} / 50')),
+        flag('showAsDanmaku','本地消息显示在画面上'),
+        flag('showLevelBadge','显示本地等级'),
+        flag('showPlatformBadge','显示本地徽章'),
+        flag('replayOnEnter','重进房间显示最近一天的本地弹幕'),
+        flag('enableGiftEffects','本地礼物特效'),
+        if (local.read('enableGiftEffects') == true)
+          pick('giftEffectLevel','礼物特效范围',const {'all':'全部','bigOnly':'仅大型','off':'关闭'}),
+      ],
+      _systemLine(true,'互动记录',()=>_tvLocalPage('互动记录'),icon:AstraIcons.recent),
+    ]);
+  }
+
+  Future<void> _tvLocalPage(String title) async {
+    await Navigator.push<void>(context,MaterialPageRoute<void>(
+      builder:(_)=>_LocalTools(widget.s,local,null,null,detail:title)));
+    if (mounted) setState(()=>_records=null);
+  }
+
+  Widget _tvDetail(String detail) {
+    if (detail=='本地礼物') {
+      return _systemPanel(context,true,detail,[
+        _systemLine(true,'预览平台',_choosePreview,first:true,
+            value:widget.s.catalog.all.where((v)=>v.id==source).firstOrNull?.title??'通用'),
+        for(final item in LocalItem.forSource(source))
+          Padding(padding:const EdgeInsets.all(14),child:Text(
+            '${item.picture}　${item.name}　${item.cost} 本地币 / 个')),
+      ]);
+    }
+    if (detail=='常用语') {
+      return _systemPanel(context,true,detail,[
+        _systemLine(true,'新增常用语',phrases,first:true,icon:Icons.add),
+        if(error!=null) Text(error!),
+        for(final phrase in local.phrases)
+          _TvRow(phrase,() async {
+            final action=await _systemChoice(context,true,'移除常用语？',['保留','移除'],info:phrase);
+            if(mounted && action==1) save('phrases',local.phrases..remove(phrase));
+          },key:ValueKey(phrase),value:'移除'),
+      ]);
+    }
+    final records=_records??=local.journal.records();
+    final filtered=_filteredRecords(records);
+    const types=['全部','弹幕','礼物','其他'];
+    return _TvLayout(detail,ListView.builder(
+      padding:const EdgeInsets.symmetric(horizontal:12),itemCount:filtered.length+1,
+      itemBuilder:(ctx,i) {
+        if (i==0) return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          _systemLine(true,'记录类型',() async {
+            final index=await _systemChoice(ctx,true,'记录类型',types,selected:types.indexOf(category));
+            if(mounted && index!=null) setState(()=>category=types[index]);
+          },first:true,value:category),
+          if (records.isNotEmpty) ...[
+            _systemLine(true,'导出全部记录',_exportRecords),
+            _systemLine(true,'清空全部',clear),
+          ],
+          if (error!=null) Text(error!),
+          if (filtered.isEmpty) const Text('暂无记录'),
+        ]);
+        final row=filtered[i-1];
+        final time=_recordTime(row);
+        return _TvRow(local.description(row),()=>_systemChoice(context,true,time,
+          const ['关闭'],info:local.description(row)),value:time);
+      },
+    ));
+  }
+
+  String _recordTime(InteractionRecord r) => r.type==InteractionType.legacy
+      ? '旧版文字记录 · 日期未知'
+      : LocalInteraction.day(r.at)+' '+_clockText(r.at.hour*60+r.at.minute);
+
+  List<InteractionRecord> _filteredRecords(List<InteractionRecord> records) =>
+      records.where((r) => switch (category) {
+        '弹幕' => r.type == InteractionType.chat,
+        '礼物' => r.type == InteractionType.gift,
+        '其他' => r.type != InteractionType.chat && r.type != InteractionType.gift,
+        _ => true,
+      }).toList();
+
   Widget settings() {
     Widget toggle(String key,String title) => SwitchListTile(contentPadding:EdgeInsets.zero,
       title:Text(title),value:local.read(key) == true,onChanged:(v) => save(key,v));
@@ -176,10 +337,7 @@ class _LocalToolsState extends State<_LocalTools> {
       toggle('enabled','启用本地互动'),
       if (local.enabled) ...[
         ListTile(contentPadding:EdgeInsets.zero,title:const AstraText('本地昵称'),subtitle:Text(local.nickname),
-          trailing:const Icon(Icons.edit_outlined),onTap:() async {
-            final v = await ask(context,'本地昵称','最多 24 个字',initial:local.nickname);
-            if (mounted && v != null && v.isNotEmpty) save('userName',v.characters.take(24).toString());
-          }),
+          trailing:const Icon(Icons.edit_outlined),onTap:_editNickname),
         const Text('本地称号'),
         Wrap(spacing:6,children:[for(final pair in LocalInteraction.titles.entries)
           ChoiceChip(label:Text(pair.value),selected:local.read('title') == pair.key,onSelected:(_) => save('title',pair.key))]),
@@ -198,7 +356,7 @@ class _LocalToolsState extends State<_LocalTools> {
             ChoiceChip(label:Text(p.value),selected:local.read('giftEffectLevel') == p.key,
               onSelected:(_) => save('giftEffectLevel',p.key))]),
         ListTile(contentPadding:EdgeInsets.zero,title:const AstraText('本地弹幕样式'),
-          trailing:const Icon(Icons.tune),onTap:() => _editStyle(context,local)),
+          trailing:const Icon(AstraIcons.adjust),onTap:() => _editStyle(context,local)),
       ],
     ]);
   }
@@ -247,7 +405,12 @@ class _LocalToolsState extends State<_LocalTools> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(padding:const EdgeInsets.symmetric(horizontal:18),
+  Widget build(BuildContext context) {
+    if (room==null && widget.s.televisionLayout) {
+      final detail=widget.detail;
+      return detail==null ? _tvSettings() : _tvDetail(detail);
+    }
+    return Padding(padding:const EdgeInsets.symmetric(horizontal:18),
     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
         Expanded(child:AstraText('本地互动',style:Theme.of(context).textTheme.titleLarge)),
@@ -272,7 +435,8 @@ class _LocalToolsState extends State<_LocalTools> {
         _ => settings(),
       }),
     ]),
-  );
+    );
+  }
 }
 
 typedef _GiftNotice = ({InteractionRecord record,LocalItem gift,String name});
@@ -350,4 +514,20 @@ class _GiftEffectsState extends State<_GiftEffects> with SingleTickerProviderSta
       ),
     ));
   }
+}
+
+Future<String?> _newPhrase(BuildContext context) {
+  var text='';
+  return showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,draw) {
+    final trimmed=text.trim();
+    void save(){ if (trimmed.isNotEmpty) Navigator.pop(ctx,trimmed); }
+    return AlertDialog(title:const Text('新增常用语'),scrollable:true,content:TextField(
+      autofocus:true,maxLength:120,maxLines:1,textInputAction:TextInputAction.done,
+      onChanged:(value)=>draw(()=>text=value),onSubmitted:(_)=>save(),
+      decoration:InputDecoration(hintText:'输入一条本地弹幕',counterText:'还可输入 '+(120-text.characters.length).toString()+' 字')),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+        FilledButton(onPressed:trimmed.isEmpty?null:save,child:const AstraText('保存')),
+      ]);
+  }));
 }

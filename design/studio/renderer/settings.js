@@ -53,7 +53,8 @@ function preferenceDetail(){
  if(has('pip','background','wallpaperPane'))return label('画面预览')+box(media('fly_4.jpg','film')+(has('pip')?mini():''),'poster')+label('显示方式')+chips('填充|适应|居中')+list(slider('遮罩透明度',48,'48%')+t.map(v=>item('image',v)).join(''));
  if(has('proxy','mpv','config'))return label(has('proxy')?'网络连接':'播放配置')+list(item('settings_3',t[0]||'自定义','',toggle(true)))+field(has('proxy')?'服务器':'视频输出',has('proxy')?'127.0.0.1':'auto','computer')+field(has('proxy')?'端口':'硬件解码',has('proxy')?'1080':'auto-safe')+note(t.slice(1).join(' · '))+actions('保存');
  if(has('loaders'))return label('正在载入')+row(many(4,i=>box(ic(['loader','loader_4','loader_5','refresh'][i],29),'halo')),'swatches')+label('颜色')+swatches()+block(t);
- if(has('audience-data','SettingsHotAreas'))return label('直播平台')+list(many(12,i=>row(logo(i)+col(data.platforms[i].name,i%3?'热度':'在线人数')+toggle(i%3===0),'item')));
+ if(has('audience-data'))return audienceRows63('info');
+ if(has('SettingsHotAreas'))return label('直播平台')+list(many(12,i=>row(logo(i)+col(data.platforms[i].name),'item')));
  if(has('SettingsDanmuShield','DanmakuSettings','LocalInteraction'))return chips(t)+field('关键词','添加想要屏蔽的内容','add')+label('弹幕管理')+block(t,'chat_3');
  return label(entry.title)+block(t)
 }

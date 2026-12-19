@@ -1,3 +1,4 @@
+import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -163,7 +164,7 @@ class ProductInfoPanel extends StatelessWidget {
                 children: [
                   header('版本与更新'),
                   box([
-                    row(Icons.refresh, '自动检查更新', '启动应用时检查', null),
+                    row(AstraIcons.refresh, '自动检查更新', '启动应用时检查', null),
                     row(
                       Icons.download_outlined,
                       '检查更新',
@@ -171,7 +172,7 @@ class ProductInfoPanel extends StatelessWidget {
                       ProductCommand.check,
                     ),
                     row(
-                      Icons.history,
+                      AstraIcons.recent,
                       '版本历史',
                       '查看说明和发布文件',
                       ProductCommand.history,
@@ -266,10 +267,9 @@ class ReleaseEntry {
   bool matches(String text) {
     final q = text.trim().toLowerCase().replaceFirst(RegExp(r'^v(?=\d)'), '');
     if (q.isEmpty) return true;
-    if (RegExp(r'^[\d.]+$').hasMatch(q))
-      return version.contains(q) ||
-          build != null && build.toString().contains(q);
-    return date.contains(q) || notes.toLowerCase().contains(q);
+    return version.toLowerCase().contains(q) || (build!=null && build.toString().contains(q)) ||
+        date.contains(q) || notes.toLowerCase().contains(q) ||
+        files.any((f)=>f.name.toLowerCase().contains(q));
   }
 }
 
@@ -322,7 +322,9 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
     focus.requestFocus();
   }
 
-  Widget details(ReleaseEntry entry, {bool pop = false}) => Column(
+  Widget details(ReleaseEntry entry, {bool pop = false}) {
+    bool files=false;
+    return StatefulBuilder(key:ValueKey(entry),builder:(ctx,refresh)=>Column(
     children: [
       Row(
         children: [
@@ -345,9 +347,13 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
           ),
         ],
       ),
+      if(entry.files.isNotEmpty) Wrap(spacing:8,runSpacing:4,children:[
+        ChoiceChip(selected:!files,label:const AstraText('更新说明'),onSelected:(_)=>refresh(()=>files=false)),
+        ChoiceChip(selected:files,label:const AstraText('下载文件'),onSelected:(_)=>refresh(()=>files=true)),
+      ]),
       Expanded(
         child: ListView(
-          key: ValueKey(entry),
+          key: ValueKey((entry,files)),
           padding: const EdgeInsets.only(bottom: 24),
           children: [
             Text(
@@ -355,8 +361,8 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
-            const Text('更新说明', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
+            const SizedBox(height:10),
+            if(!files)
             SelectionArea(
               child: Text(
                 entry.notes
@@ -365,7 +371,7 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
                 style: const TextStyle(height: 1.65),
               ),
             ),
-            if (entry.files.isNotEmpty) ...[
+            if (files && entry.files.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
                 '发布文件 · ' + entry.files.length.toString(),
@@ -387,7 +393,8 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
         ),
       ),
     ],
-  );
+  ));
+  }
   Future<void> choose(ReleaseEntry entry, bool split) async {
     setState(() => selected = entry);
     if (!split)
@@ -428,7 +435,7 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
             IconButton(
               tooltip: '刷新历史',
               onPressed: widget.loading ? null : widget.onRefresh,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AstraIcons.refresh),
             ),
           ],
         ),
@@ -517,7 +524,7 @@ class _ReleaseIndexPanelState extends State<ReleaseIndexPanel> {
                         borderRadius: BorderRadius.circular(24),
                       ),
                       hintText: split ? '版本、构建或内容' : '查版本号、构建号或更新内容',
-                      prefixIcon: const Icon(Icons.search, size: 19),
+                      prefixIcon: const Icon(AstraIcons.search, size: 19),
                       suffixIcon: query.isEmpty
                           ? null
                           : IconButton(

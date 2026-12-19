@@ -17,9 +17,26 @@ final class TransferPlan {
     this.previous,
     this.automation = const RoomAutomation(),
     this.recording=RecordingImport.none,
+    this.historyDates=const {},
+    this._incomplete=const {},
+    this.activity=PastActivity.none,
+    this.music=MusicTransfer.none,
+    this.video=VideoTransfer.none,
+    this.classic,
+    this._fileServers=const [],
   ]);
   final String signature;
   final List<Room> favorites, history;
+  // Last seen is a property of the history row. It isn't a new visit or an
+  // observation, and must never be counted as either during a restore.
+  final Map<String,int> historyDates;
+  final ClassicImport? classic;
+  final Set<DataPart> _incomplete;
+  // A truncated old log may contain a valid prefix but no proof that
+  // later removals survived. This restriction also covers derived plans.
+  Set<DataPart> get incomplete=>classic==ClassicImport.partialSettings
+      ?Set<DataPart>.unmodifiable({..._incomplete,...sections.keys}):_incomplete;
+  final PastActivity activity;
   final Json settings;
   final List<String> untouched;
   final List<(Room, String, int)> notes;
@@ -30,16 +47,91 @@ final class TransferPlan {
   final List<InteractionRecord> interactions;
   final TvTransfer? television;
   final PreviousStore? previous;
+  final List<DavEndpoint> _fileServers;
+  List<DavEndpoint> get serverAddresses=>previous?.endpoints??_fileServers;
   final RoomAutomation automation;
   final RecordingImport recording;
+  final MusicTransfer music;
+  final VideoTransfer video;
 
   bool get hasFollows => favorites.isNotEmpty ||
       (settings['savedAreas'] is List && (settings['savedAreas'] as List).isNotEmpty);
 
   bool get hasOtherData => history.isNotEmpty || notes.isNotEmpty || groups.isNotEmpty ||
       tags.isNotEmpty || visits.isNotEmpty || observations.isNotEmpty || interactions.isNotEmpty ||
-      television != null || previous != null || !automation.empty || !recording.empty ||
+      !activity.empty || television != null || previous != null || _fileServers.isNotEmpty ||
+      !automation.empty || !video.empty || !music.empty || !recording.empty ||
       settings.keys.any((key)=>key!='savedAreas' && key!='_followDates');
+
+  static DataPart _settingPart(String key) => switch(key) {
+    '_followDates' => DataPart.follows,
+    'savedAreas' => DataPart.areas,
+    'shieldList' => DataPart.keywords,
+    'blockedDanmakuUsers' => DataPart.users,
+    'markedChatUsers' => DataPart.markedUsers,
+    TagDirectory.key => DataPart.tags,
+    _ => DataPart.settings,
+  };
+
+  static DataPart _planPart(Json row) =>
+      const {'live','tag'}.contains(row['kind']) ? DataPart.roomLiveOpen : DataPart.roomSchedules;
+
+  /// Only nonempty, decoded sections can be selected for replacement. Device
+  /// archives, server addresses and recording jobs use their own opt-in path.
+  Map<DataPart,int> get sections {
+    final result=<DataPart,int>{};
+    void add(DataPart part,int count) {
+      if (count>0) result[part]=(result[part]??0)+count;
+    }
+    add(DataPart.follows,favorites.length);
+    // A journal can outlive the recent-room list. Offer it separately from
+    // settings even when the file contains no recent-room cards.
+    add(DataPart.history,history.isNotEmpty?history.length:visits.length);
+    add(DataPart.roomNotes,notes.length);
+    add(DataPart.roomAssociations,groups.length);
+    add(DataPart.savedQueue,automation.queue.length);
+    for (final plan in automation.plans) {
+      add(_planPart(plan),1);
+    }
+    for (final entry in settings.entries) {
+      if (entry.key=='_followDates') continue;
+      final kind=_settingPart(entry.key), data=entry.value;
+      add(kind,kind==DataPart.settings ? 1 : data is List ? data.length : 0);
+    }
+    if (tags.isNotEmpty && !result.containsKey(DataPart.tags)) {
+      add(DataPart.tags,tags.values.expand((v)=>v).toSet().length);
+    }
+    return result;
+  }
+
+  TransferPlan selecting(Set<DataPart> chosen) {
+    final available=sections.keys.toSet();
+    if (chosen.isEmpty || !available.containsAll(chosen)) {
+      throw const FormatException('请选择可用的备份分组');
+    }
+    if (chosen.containsAll(available)) return this;
+    final active=chosen.contains;
+    final schedule=automation.plans.where((r)=>active(_planPart(r))).toList();
+    final names=chosen.map((part)=>part.name).toList()..sort();
+    return TransferPlan._(
+      sha256.convert(utf8.encode(signature+'/'+names.join('/'))).toString(),
+      active(DataPart.follows)?favorites:const [],
+      active(DataPart.history)?history:const [],
+      {for (final row in settings.entries) if (active(_settingPart(row.key))) row.key:row.value},
+      untouched,active(DataPart.roomNotes)?notes:const [],
+      active(DataPart.roomAssociations)?groups:const [],active(DataPart.tags)?tags:const {},
+      active(DataPart.history)?visits:const [],observations,interactions,television,previous,
+      RoomAutomation(queue:active(DataPart.savedQueue)?automation.queue:const [],plans:schedule,
+          tagRules:schedule.where((r)=>r['kind']=='tag').length),
+      recording,active(DataPart.history)?historyDates:const {},
+      incomplete.intersection(chosen),activity,music,video,classic,_fileServers,
+    );
+  }
+
+  TransferPlan televisionOnly()=>TransferPlan._(
+    sha256.convert(utf8.encode('iptv/'+signature)).toString(),const [],const [],const {},
+    const [],const [],const [],const {},const [],const [],const [],television,
+  );
 
   // A later full import of the very same file must still be possible.
   TransferPlan followsOnly() => TransferPlan._(
@@ -47,6 +139,9 @@ final class TransferPlan {
     {for (final key in const ['savedAreas','_followDates'])
       if (settings.containsKey(key)) key:settings[key]},
     untouched,const [],const [],const {},const [],
+    const [],const [],null,null,const RoomAutomation(),RecordingImport.none,const {},
+    incomplete.intersection(const {DataPart.follows,DataPart.areas}),
+    PastActivity.none,MusicTransfer.none,VideoTransfer.none,classic,
   );
 }
 
@@ -80,12 +175,31 @@ extension Transfer on RoomStore {
     'wallVertical',
     'wallLabels',
     'mixAudio',
+    'allowAutomaticFullRefresh',
+    'livePlayRemoteSwitchRoom',
     'recordChat',
     'recordGifts',
     'remuxMP4',
   };
-  static Json _preferences(Json settings) {
-    final result = PortablePreferences.accept(settings);
+  // Restrict the SQLite projection before materializing any preference
+  // values. Import and export must use the same portable field set.
+  static final _portableKeys={..._publicKeys,...PortablePreferences.supportedKeys}.toList(growable:false);
+  static final _keySlots=List<String>.filled(_portableKeys.length,'?').join(',');
+  static Json _preferences(Json settings,{Set<DataPart>? incomplete}) {
+    final result = PortablePreferences.accept(settings,
+        incomplete:incomplete==null?null:()=>incomplete.add(DataPart.settings));
+    final saved=settings['savedAreas'];
+    final areas=saved is List?_areas(saved):const <Json>[];
+    if (saved is List) result['savedAreas']=areas;
+    final fallback=result['autoSwitchFallback'];
+    if (fallback is Json) {
+      final clean=_fallbackAreas(fallback,areas);
+      if (clean==null) {
+        result.remove('autoSwitchFallback');
+      } else {
+        result['autoSwitchFallback']=clean;
+      }
+    }
     for (final k in _publicKeys.difference({
       'clipLimitMB',
       'savedAreas',
@@ -104,41 +218,101 @@ extension Transfer on RoomStore {
     if (areaSource is String && RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(areaSource)) {
       result['areaSource'] = areaSource;
     }
-    final saved = settings['savedAreas'];
-    if (saved is List) result['savedAreas'] = _areas(saved);
     final size = settings['clipLimitMB'];
     if (size is int && size >= 0 && size <= 65536) result['clipLimitMB'] = size;
     return result;
   }
 
+  // Rebuild YouTube entries from the public destination alone. No page
+  // context or extra fields from an imported response belong in settings.
+  static Json? _fallbackAreas(Json raw,List<Json> areas) {
+    late final references=_youtubeReferences(areas);
+    Json? clean(Json item) {
+      if (item['platform']!='youtube') return item;
+      if (item['mode']=='popular') return {'mode':'popular','platform':'youtube'};
+      final saved=item['area'];
+      if (item['mode']!='category' || saved is! Json || saved['platform']!='youtube') return null;
+      final category=DirectoryArea.stored('youtube',saved);
+      if (!category.valid) return null;
+      final address=category.withYoutubeReference(references[category.code]);
+      final name=saved['areaName'];
+      return {'mode':'category','platform':'youtube','area':{
+        'platform':'youtube','areaId':address.backupCode,
+        if (address.backupType.isNotEmpty) 'areaType':address.backupType,
+        'areaName':name is String && name.length<=150?name:address.code,
+      }};
+    }
+    final sources=raw['sources'];
+    if (sources is! List) return clean(raw);
+    if (raw['platform']!='youtube' && !sources.whereType<Json>().any((e)=>e['platform']=='youtube')) return raw;
+    if (raw['mode']=='stop') return {'mode':'stop'};
+    final entries=sources.take(2048).whereType<Json>().map(clean).nonNulls.toList();
+    if (entries.isEmpty) return null;
+    return {...entries.first,'sources':entries};
+  }
+
+  static Map<String,String> _youtubeReferences(Iterable<Json> areas)=><String,String>{
+    for (final row in areas)
+      if (row['source']=='youtube' && row['youtubeReference'] is String)
+        row['code'] as String:row['youtubeReference'] as String,
+  };
+
   static List<Json> _areas(List records) {
     final areas = <String,Json>{};
-    for (final row in records.whereType<Json>().take(2048)) {
-      final source = row['platform'] ?? row['source'];
+    final games=TwitchAreaIndex(records.whereType<Json>().where((item) {
+      final label=(item['areaName']??item['name']??'').toString().trim();
+      return label.isNotEmpty && label.length<=150;
+    }));
+    for (final raw in records.whereType<Json>()) {
+      final source = raw['platform'] ?? raw['source'];
       final site = source is String ? source.trim().toLowerCase() : '';
-      final code = (row['areaId'] ?? row['code'] ?? '').toString().trim();
+      final row=site=='twitch'?games.enrich(raw):raw;
       final name = (row['areaName'] ?? row['name'] ?? '').toString().trim();
       final parent = (row['typeName'] ?? '').toString().trim();
-      final type = (row['areaType'] ?? '').toString().trim();
-      if (!RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(site) ||
-          !RegExp(r'^[\w,.-]{1,96}$').hasMatch(code) ||
-          name.isEmpty || name.length > 150 ||
-          !RegExp(r'^[\w,.-]{0,96}$').hasMatch(type)) continue;
-      final namespace = ['missevan','tiktok'].contains(site) ? type.toLowerCase() : '';
-      final label = parent.isEmpty || parent.length + name.length > 147 ? name : parent + ' · ' + name;
-      areas.putIfAbsent('$site:$namespace:$code', () => {
-        'source':site,'code':code,'name':label,if(type.isNotEmpty) 'areaType':type,
+      final short = (row['shortName'] ?? '').toString().trim();
+      final address=DirectoryArea.stored(site,row);
+      final game=site=='twitch'?DirectoryArea.twitchNumber(row):'';
+      if (!address.valid || name.isEmpty || name.length>150) continue;
+      final label = parent.isEmpty || name.startsWith(parent+' · ') || parent.length + name.length > 147
+          ? name : parent + ' · ' + name;
+      final entry=areas.putIfAbsent(address.key, () => {
+        'source':site,'code':address.code,'name':label,if(address.type.isNotEmpty) 'areaType':address.type,
+        if (parent.isNotEmpty && parent.length<=120 && !parent.contains('://')) 'typeName':parent,
+        if (game.isNotEmpty) 'legacyGameId':game,
+        if (site=='twitch') 'shortName':game==address.code?'':address.code
+        else if (site!='youtube' && RegExp(r'^[a-zA-Z0-9_.,-]{1,96}$').hasMatch(short)) 'shortName':short,
       });
+      // Preserve the first label and order when an older hash-only copy
+      // precedes the corresponding public destination.
+      if (address.youtubeReference.isNotEmpty) entry['youtubeReference']=address.youtubeReference;
+      if (areas.length>2048) throw const FormatException('关注分区总数超过上限');
     }
     return areas.values.toList();
   }
 
+  static Json _exportArea(Json row) {
+    final parent=row['typeName'] as String? ?? '';
+    final name=row['name'] as String;
+    final label=parent.isNotEmpty && name.startsWith(parent+' · ') ? name.substring(parent.length+3) : name;
+    final site=row['source'] as String;
+    final address=site=='youtube' || site=='cc'?DirectoryArea.stored(site,row):null;
+    final type=address?.backupType??row['areaType']??'';
+    final original=row['source']=='missevan'?switch(type) {
+      'catalog'=>'catalog_id','tag'=>'tag_id','list'=>'type',_=>type,
+    }:type;
+    final game=row['source']=='twitch'?DirectoryArea.twitchNumber(row):'';
+    final code=address?.backupCode??row['code'];
+    return {'platform':site,'areaId':game.isEmpty?code:game,'areaName':label,
+      'areaType':original,'typeName':parent,'shortName':row['shortName'] ?? ''};
+  }
+
   static List<String> _rules(List raw) {
     final ordered = <String,String>{};
-    for (final item in raw.whereType<String>().take(10000)) {
+    for (final item in raw.whereType<String>()) {
       final text = item.trim();
       if (text.isEmpty || text.length > 500 || text.contains('\u0000')) continue;
       ordered.putIfAbsent(text.toLowerCase(),() => text);
+      if (ordered.length>10000) throw const FormatException('屏蔽规则总数超过上限');
     }
     return ordered.values.toList();
   }
@@ -150,12 +324,26 @@ extension Transfer on RoomStore {
     );
   }
 
-  static Room _reference(Json data) {
-    final r = Room.read(data);
+  static Room _reference(Json data,{bool history=false}) {
+    // Neon persisted the LiveStatus index, with isRecord taking precedence.
+    // Unknown and closed rooms are not evidence of a current broadcast.
+    final old=int.tryParse(data['liveStatus']?.toString()??'');
+    final legacyState=data['isRecord']==true?Broadcast.replay:switch(old) {
+      0=>Broadcast.live,1 || 5=>Broadcast.offline,2=>Broadcast.replay,
+      3 || 4=>Broadcast.unknown,
+      _=>data['status']==false?Broadcast.offline:null,
+    };
+    final r=Room.read(data['broadcast']==null && legacyState!=null
+        ?{...data,'broadcast':legacyState.name}:data);
     if (r.id.key.length > 512 ||
         r.id.value.contains('://') ||
         r.id.value.contains('?'))
       throw const FormatException('房间标识格式无效');
+    final youtube=history && r.id.source=='youtube';
+    final upcoming=youtube && r.facts?.upcoming==true;
+    final video=youtube && (r.status==Broadcast.live || upcoming)
+        ?_youtubeVideo(r,data['broadcastId']):'';
+    // Rebuild the public watch page only from a validated video ID.
     // Playback URLs, local paths, headers and image URLs are not imported.
     return Room(
       r.id,
@@ -165,15 +353,48 @@ extension Transfer on RoomStore {
       areaId:r.areaId,
       status: r.status,
       userId: r.userId,
+      publicHandle:r.publicHandle,
+      link:video.isEmpty?null:YouTubeAddress.page(video),
+      facts:upcoming?r.facts:null,
+      fromArchive:history && r.jdRecording && r.fromArchive,
+      // A portable occurrence is only a hint for the provider to recheck.
+      broadcastId:history && r.hasBaiduRecording?r.broadcastId:
+          youtube && !upcoming?video:RedLiveLink.successor(r),
       started: r.started,
     );
   }
 
+  static String _youtubeVideo(Room room,Object? stored) {
+    final selected=YouTubeAddress.selected(room);
+    if (stored is! String || !YouTubeAddress.video.hasMatch(stored)) return selected;
+    return stored;
+  }
+
   static bool _portable(Room room) =>
       !{'direct', 'file', 'iptv'}.contains(room.id.source) &&
+      (room.id.source!='xiaohongshu' || RedLiveLink.valid(room.id.value)) &&
       !room.id.value.contains('://') &&
       !room.id.value.contains('?') &&
       room.id.key.length <= 512;
+  static String? _key(Object? raw) {
+    if (raw is! String || raw.length>512 || raw.contains('\u0000')) return null;
+    final colon=raw.indexOf(':');
+    if (colon<=0 || colon==raw.length-1) return null;
+    final source=raw.substring(0,colon).trim().toLowerCase();
+    final value=raw.substring(colon+1).trim();
+    if (source=='youtube' && YouTubeAddress.valid(value)) return RoomId(source,value).key;
+    if (const {'file','direct','iptv'}.contains(source) ||
+        !RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(source) ||
+        !RegExp(r'^[a-zA-Z0-9_.@~:-]+$').hasMatch(value)) return null;
+    return RoomId(source,value).key;
+  }
+
+  static int? _millis(Object? value) {
+    if (value is! num || !value.isFinite || value<=0 || value>=253402300800000) return null;
+    final at=value.toInt();
+    return at>0 ? at : null;
+  }
+
   static Json _ref(Room r) => {
     'platform': r.id.source,
     'roomId': r.id.value,
@@ -181,16 +402,79 @@ extension Transfer on RoomStore {
     'title': r.title,
     if (r.group.isNotEmpty) 'area':r.group,
     if (r.areaId.isNotEmpty) 'areaId':r.areaId,
-    if (r.userId.isNotEmpty) 'userId': r.userId,
+    if (r.id.source=='douyin' && Room.displayHandle(r.publicHandle).isNotEmpty)
+      'publicHandle':Room.displayHandle(r.publicHandle),
+    if (r.id.source=='xiaohongshu') ...RedLiveLink.reference(r)
+    else if (r.userId.isNotEmpty) 'userId': r.userId,
   };
-  TransferPlan previewBackup(String raw) => _preview(raw);
 
-  TransferPlan _preview(String raw, {bool hasLocalEvents = false}) {
+  static Json _historyProgramme(Room room) {
+    final video=room.id.source=='youtube'?YouTubeAddress.selected(room):'';
+    return {
+      ...room.replayReference,
+      if (const {'baidulive','jdlive','youtube'}.contains(room.id.source) &&
+          room.status!=Broadcast.unknown) 'broadcast':room.status.name,
+      if (video.isNotEmpty && (room.status==Broadcast.live || room.facts?.upcoming==true)) ...{
+        'broadcastId':video,
+        if (room.facts?.upcoming==true) 'upcoming':true,
+        if (room.facts?.scheduledFor case final scheduled?)
+          'scheduledFor':scheduled.toUtc().toIso8601String(),
+      },
+    };
+  }
+  TransferPlan previewBackup(String raw) =>
+      _preview(raw,themeMigrated:preference('themeColorMigration')==1);
+
+  Future<TransferPlan> readBackup(Uint8List data) {
+    if (data.length>33554432) throw const FormatException('备份文件过大');
+    return _decodeFile(data,preference('themeColorMigration')==1);
+  }
+
+  Future<TransferPlan> readOpenedBackup(OpenedBackup backup) =>
+      _decodeFile(backup.profile,preference('themeColorMigration')==1,
+          hasDeviceRecords:backup.sites.isNotEmpty);
+
+  Future<TransferPlan> readTransfer(Json data) =>
+      _decodeTransfer(data,preference('themeColorMigration')==1);
+
+  // Only the transferable input and a scalar migration flag cross isolates.
+  // SQLite handles and host objects never leave their owning isolate.
+  static Future<TransferPlan> _decodeFile(Uint8List data,bool migrated,{bool hasDeviceRecords=false}) {
+    final bytes=TransferableTypedData.fromList([data]);
+    return Isolate.run(() {
+      final raw=WebTransport.unpack(bytes.materialize().asUint8List(),limit:33554432);
+      return _preview(utf8.decode(raw),themeMigrated:migrated,hasDeviceRecords:hasDeviceRecords);
+    });
+  }
+
+  static Future<TransferPlan> _decodeTransfer(Json data,bool migrated) =>
+      Isolate.run(()=>_preview(jsonEncode(data),themeMigrated:migrated,allowAttachments:false));
+
+  static TransferPlan _preview(String raw, {required bool themeMigrated,bool hasLocalEvents = false,
+      bool allowAttachments=true,bool hasDeviceRecords=false,ClassicImport? classic,
+      RecordingImport recording=RecordingImport.none}) {
     final obj = jsonDecode(raw);
     if (obj is! Json) throw const FormatException('备份格式错误');
     final v = obj['backupVersion'];
     if (v != null && (v is! int || v > 4 || v < 1))
       throw const FormatException('备份版本不支持');
+    // Pre-section backups used JSON-encoded lists or individual rows.
+    // Keep the regular v4 reader strict, even for malformed modern input.
+    if (v==null && classic==null && const ['custom_tags_data','favoriteRooms','favoriteAreas',
+        'historyRooms','user_custom_tags_v5','room_to_tags_mapping_v1'].any(obj.containsKey)) {
+      final old=_ClassicProfile(false)..collections(obj);
+      for (final name in const ['favoriteRooms','favoriteAreas','historyRooms','shieldList',
+          'blockedDanmakuUsers','custom_tags_data','user_custom_tags_v5','room_to_tags_mapping_v1']) {
+        obj.remove(name);
+      }
+      obj.addAll(old.data);
+      if (old.partial) classic=ClassicImport.partialSettings;
+    }
+    final incomplete=<DataPart>{};
+    void compare(DataPart part,Object? input,int kept) {
+      if (input is List && input.length>kept) incomplete.add(part);
+    }
+    final historyDates=<String,int>{};
     List<Room> section(String name, String key) {
       final nested = obj[name];
       if (nested != null && nested is! Json)
@@ -202,14 +486,36 @@ extension Transfer on RoomStore {
       final result = <RoomId, Room>{};
       for (final data in items) {
         if (data is! Json) throw const FormatException('房间数据无效');
-        final room = _reference(data);
-        if (!_portable(room)) continue;
+        final source=data['platform'];
+        if (source is String && const {'iptv','direct','file'}.contains(source.trim().toLowerCase())) continue;
+        final room = _reference(data,history:name=='history');
+        if (!_portable(room)) {
+          if (room.id.source=='xiaohongshu') {
+            incomplete.add(name=='history'?DataPart.history:DataPart.follows);
+          }
+          continue;
+        }
+        if (result.containsKey(room.id)) {
+          incomplete.add(name=='history'?DataPart.history:DataPart.follows);
+        }
+        if (name=='history') {
+          final at=_millis(data['lastWatchedAt']);
+          if (data['lastWatchedAt']!=null && at==null) incomplete.add(DataPart.history);
+          if (at!=null && at>(historyDates[room.id.key]??0)) {
+            historyDates[room.id.key]=at;
+            result[room.id]=room;
+          }
+        }
         result.putIfAbsent(room.id, () => room);
       }
       return List.unmodifiable(result.values);
     }
 
     final only = obj['backupScope'] == 'favorites';
+    final dav=obj['webdav'];
+    final servers=only || !allowAttachments ? const <DavEndpoint>[] :
+        PreviousStore.readServerAddresses(dav is Json?dav['webDavConfigs']:v==null?obj['webDavConfigs']:null);
+    final tagIndex=_ImportTagIndex.read(only?null:obj['tags']);
     final archive = only ? null : obj['localEvents'];
     final interactions = <InteractionRecord>[];
     if (archive is Json && archive['events'] is List) {
@@ -227,10 +533,11 @@ extension Transfer on RoomStore {
         ? <String, Object?>{}
         : _preferences({
             ...obj,
-            for (final e in obj.values.whereType<Json>()) ...e,
-          });
+            for (final e in obj.entries)
+              if (e.key!='iptvLibrary' && e.key!='webdav' && e.value is Json) ...(e.value as Json),
+          },incomplete:incomplete);
     final version=int.tryParse(obj['backupVersion']?.toString()??'');
-    if ((version==null || version<4) && preference('themeColorMigration')!=1 &&
+    if ((version==null || version<4) && !themeMigrated &&
         settings['themeColorSwitch'] is String) {
       final color=(settings['themeColorSwitch'] as String).trim().toUpperCase()
           .replaceFirst(RegExp(r'^(?:#|0X)'), '');
@@ -243,32 +550,32 @@ extension Transfer on RoomStore {
     if (lists is Json && lists['version']==1) {
       final dates = lists['followAddedAt'];
       if (dates is Json && dates.length<=100000) {
-        settings['_followDates'] = <String,Object?>{
-          for (final room in favorites)
-            if (dates[room.id.key] case final int at when at>0 && at<253402300800000)
-              room.id.key:at,
-        };
+        final wanted=favorites.map((room)=>room.id.key).toSet();
+        final canonical=<String,int>{};
+        for (final row in dates.entries) {
+          final key=_key(row.key), at=_millis(row.value);
+          if (key==null || at==null || !wanted.contains(key)) continue;
+          if (at<(canonical[key]??253402300800000)) canonical[key]=at;
+        }
+        settings['_followDates']=canonical;
       }
     }
     if (!only && obj['settingsIncluded']!=false && lists is Json && lists['version']==1) {
       final prefs=lists['preferences'];
       if (prefs is Json) {
-        final block = obj['tags'];
-        final raw = block is Json ? block['tags'] : null;
-        final names = <String,String>{
-          if (raw is List)
-            for (final label in raw.whereType<Json>())
-              if (label['id']!=null && label['name'] is String) label['id'].toString():label['name'] as String,
-        };
-        final decoded = RoomOrdering.decode(prefs,names:names);
-        final additions = lists['astraOrders'];
-        if (additions is Json) {
-          for (final name in RoomOrdering.lists) {
-            final ext = RoomOrder.values.where((v)=>v.extra && v.name==additions[name]).firstOrNull;
-            if (ext!=null) decoded.orders[name]=ext;
+        final decoded=tagIndex.ordering(prefs);
+        if (decoded==null) {
+          incomplete.add(DataPart.settings);
+        } else {
+          final additions = lists['astraOrders'];
+          if (additions is Json) {
+            for (final name in RoomOrdering.lists) {
+              final ext = RoomOrder.values.where((v)=>v.extra && v.name==additions[name]).firstOrNull;
+              if (ext!=null) decoded.orders[name]=ext;
+            }
           }
+          settings[RoomOrdering.key]=decoded.encode();
         }
-        settings[RoomOrdering.key]=decoded.encode();
         if (lists['astraVideoOrder'] case final String v when const {'source','recent','oldest',
             'longest','shortest','author','authorReverse'}.contains(v)) {
           settings['video.order']=v;
@@ -282,12 +589,17 @@ extension Transfer on RoomStore {
     final areas = favorite['favoriteAreas'];
     if (areas is List) {
       final cleaned = _areas(areas);
+      compare(DataPart.areas,areas,cleaned.length);
       if (cleaned.isNotEmpty || areas.isEmpty) settings['savedAreas'] = cleaned;
     }
     if (!only) {
       for (final field in ['shieldList','blockedDanmakuUsers']) {
         final raw = favorite[field];
-        if (raw is List) settings[field] = _rules(raw);
+        if (raw is List) {
+          final rules=_rules(raw);
+          compare(field=='shieldList'?DataPart.keywords:DataPart.users,raw,rules.length);
+          settings[field]=rules;
+        }
       }
     }
     final notes = <(Room, String, int)>[];
@@ -310,8 +622,11 @@ extension Transfer on RoomStore {
 
       if (obj['markedChatUsers'] != null) {
         final rows = items('markedChatUsers');
-        settings['markedChatUsers'] = [for (final m in SenderMark.clean(rows)) m.data];
+        final marked=[for (final m in SenderMark.clean(rows,strict:true)) m.data];
+        compare(DataPart.markedUsers,rows,marked.length);
+        settings['markedChatUsers']=marked;
       }
+      final noted=<String>{};
       for (final entry in items('roomNotes')) {
         final payload = entry['room'];
         final text = entry['text'], time = entry['at'];
@@ -321,22 +636,34 @@ extension Transfer on RoomStore {
             time is! int)
           throw const FormatException('房间备注无效');
         final r = _reference(payload);
-        if (_portable(r) && text.trim().isNotEmpty) notes.add((r, text, time));
+        if (!_portable(r) || text.trim().isEmpty) {
+          incomplete.add(DataPart.roomNotes);
+          continue;
+        }
+        if (!noted.add(r.id.key) || _millis(time)==null || notes.length>=10000) {
+          throw const FormatException('备注重复、日期无效或数量超限');
+        }
+        notes.add((r,text.trim(),time));
       }
       final linked = <RoomId>{};
       for (final entry in items('roomAssociations')) {
         final raw = entry['rooms'];
-        if (raw is! List || raw.length > 1500)
+        if (raw is! List || raw.length > RelatedChange.limit)
           throw const FormatException('关联分组无效');
         final pack = <Room>[];
         for (final v in raw) {
           if (v is! Json) throw const FormatException('关联房间格式无效');
           final r = _reference(v);
-          if (!_portable(r)) continue;
+          if (!_portable(r) || !RelatedChange.supports(r.id)) {
+            incomplete.add(DataPart.roomAssociations);
+            continue;
+          }
+          if (linked.length>=10000) throw const FormatException('关联房间数量超限');
           if (!linked.add(r.id)) throw const FormatException('房间重复关联');
           pack.add(r);
         }
-        if (pack.length > 1) groups.add(pack);
+        if (pack.length>1) { groups.add(pack); }
+        else { incomplete.add(DataPart.roomAssociations); }
       }
       final tags = obj['tags'];
       if (tags is Json) {
@@ -344,25 +671,48 @@ extension Transfer on RoomStore {
         final map = tags['roomTagsMap'] ?? <String, Object?>{};
         if (list is! List || map is! Json)
           throw const FormatException('标签结构无效');
-        final catalog=TagDirectory.read(list);
+        final catalog=tagIndex.catalog;
+        if (tagIndex.hasConflicts) incomplete.add(DataPart.tags);
+        compare(DataPart.tags,list,catalog.length);
         if(catalog.isNotEmpty) settings[TagDirectory.key]=TagDirectory.encode(catalog);
-        final names = <String, String>{
-          for (final v in list.whereType<Json>())
-            if (v['name'] is String && v['id'] != null)
-              v['id'].toString(): (v['name'] as String).trim(),
-        };
+        final seenRooms=<String>{};
+        // Some sectioned 3.x archives still use a bare room number. Resolve
+        // it against this file's own follows and history, never local rows.
+        final legacyTags=v==null || v is int && v<4;
+        final byNumber=<String,Set<String>>{};
+        if (legacyTags && map.keys.any((key)=>!key.contains(':'))) {
+          for (final room in favorites.followedBy(history)) {
+            (byNumber[room.id.value]??=<String>{}).add(room.id.key);
+          }
+        }
+        var assignments=0;
         for (final e in map.entries) {
           final values = e.value;
-          if (values is! List || e.key.length > 512 || !e.key.contains(':'))
+          final bare=!e.key.contains(':');
+          if (values is! List || e.key.length > 512 || bare && !legacyTags)
             throw const FormatException('标签映射无效');
           final tags = values
-              .map((v) => names[v.toString()])
+              .map(tagIndex.resolve)
               .whereType<String>()
               .where((v) => v.isNotEmpty && v.length <= 80)
               .toSet();
-          if (tags.isNotEmpty) labels[e.key] = tags.toList();
+          final key=bare?null:_key(e.key);
+          final targets=bare?byNumber[e.key.trim()]??const <String>{}:<String>{if (key!=null) key};
+          if (targets.isEmpty || values.length!=tags.length || !tags.every(catalog.containsKey)) {
+            incomplete.add(DataPart.tags);
+          }
+          tags.removeWhere((name)=>!catalog.containsKey(name));
+          if (bare) {
+            assignments+=targets.length*(tags.isEmpty?1:tags.length);
+            if (assignments>200000) throw const FormatException('标签映射无效');
+          }
+          for (final target in targets) {
+            if (!seenRooms.add(target)) incomplete.add(DataPart.tags);
+            if (tags.isNotEmpty) labels[target]={...?labels[target],...tags}.toList();
+          }
         }
       }
+      final seenVisits=<(String,int)>{};
       for (final v in items('astraVisits')) {
         final key = v['key'], at = v['at'];
         if (key is! String ||
@@ -371,10 +721,36 @@ extension Transfer on RoomStore {
             at <= 0 ||
             at > 8640000000000000)
           throw const FormatException('观看记录时间错误');
-        journal.add((key, at));
+        final normalized=_key(key);
+        if (normalized==null || _millis(at)==null || !seenVisits.add((normalized,at))) {
+          incomplete.add(DataPart.history);
+          continue;
+        }
+        journal.add((normalized,at));
+        // A visit may advance the displayed date, but carries no programme
+        // data. Keep its timestamp separate from a card's lastWatchedAt.
+      }
+      // Visits have no room metadata. They can be merged by (identity,at)
+      // but cannot stand in for a complete replacement of the room list.
+      if (history.isEmpty && journal.isNotEmpty) incomplete.add(DataPart.history);
+    }
+    final automation = only ? const RoomAutomation() : RoomAutomation._parse(obj,tagIndex);
+    // Neon v4 also attached the library to data-only archives.
+    final activity=only || !allowAttachments?PastActivity.none:PastActivity._read(obj);
+    final television=only || !allowAttachments?null:
+        _TvArchive.decode(obj['iptvLibrary'],settings);
+    if (!only) {
+      for (final (key,part,n) in [
+        ('savedRoomQueue',DataPart.savedQueue,automation.queue.length),
+        ('roomSchedules',DataPart.roomSchedules,automation.plans.where((r)=>
+            TransferPlan._planPart(r)==DataPart.roomSchedules).length),
+        ('roomLiveOpen',DataPart.roomLiveOpen,automation.plans.where((r)=>
+            TransferPlan._planPart(r)==DataPart.roomLiveOpen).length),
+      ]) {
+        final section=obj[key];
+        if (section is Json) compare(part,section['items'],n);
       }
     }
-    final automation = only ? const RoomAutomation() : RoomAutomation.parse(obj);
     if (favorites.isEmpty &&
         automation.empty &&
         history.isEmpty &&
@@ -382,10 +758,11 @@ extension Transfer on RoomStore {
         notes.isEmpty &&
         groups.isEmpty &&
         labels.isEmpty &&
-        journal.isEmpty && interactions.isEmpty && !hasLocalEvents)
+        journal.isEmpty && interactions.isEmpty && !hasLocalEvents && !hasDeviceRecords &&
+        television?.empty!=false && activity.empty && servers.isEmpty && recording.empty)
       throw const FormatException('没有可合并的房间或设置');
     return TransferPlan._(
-      sha256.convert(utf8.encode(raw)).toString(),
+      sha256.convert(utf8.encode(recording.empty?raw:jsonEncode([raw,recording.rows]))).toString(),
       favorites,
       history,
       Map.unmodifiable(settings),
@@ -396,9 +773,12 @@ extension Transfer on RoomStore {
       journal,
       const [],
       interactions,
-      null,
+      television,
       null,
       automation,
+      recording,
+      Map.unmodifiable(historyDates),
+      Set.unmodifiable(incomplete),activity,MusicTransfer.none,VideoTransfer.none,classic,servers,
     );
   }
 
@@ -412,12 +792,62 @@ extension Transfer on RoomStore {
     )];
   }
 
-  TransferPlan previewLegacy(File source) {
-    final old = sqlite3.open(source.absolute.path, mode: OpenMode.readOnly);
+  TransferPlan previewLegacy(File source) =>
+      _readLegacy(source.absolute.path,preference('themeColorMigration')==1);
+
+  Future<TransferPlan> readLegacy(File source) =>
+      _decodeDatabase(source.absolute.path,preference('themeColorMigration')==1);
+
+  // Only the directory picker uses this after excluding active journals.
+  // A file from the system picker can still have a live WAL, so keep the
+  // normal SQLite read transaction for that separate path.
+  Future<TransferPlan> readClosedLegacy(File source) =>
+      _decodeDatabase(source.absolute.path,preference('themeColorMigration')==1,closed:true);
+
+  static Future<TransferPlan> _decodeDatabase(String path,bool migrated,{bool closed=false}) =>
+      Isolate.run(()=>_readLegacy(path,migrated,closed:closed));
+
+  // The independent 3.x TV library has no follows/settings tables and
+  // its SQLite user_version is unrelated to the main client's version.
+  static TransferPlan _classicTelevision(TvTransfer television) {
+    if (television.empty) throw const FormatException('没有可合并的房间或设置');
+    // Feed only logical rows to the receipt. File paths, raw pages and
+    // unrelated SQLite data are never used as a portable identity.
+    final signature=TvTransfer._hash([
+      'classic-tv',
+      for (final e in television._lists.entries)
+        [e.key,e.value.label,e.value.updated,
+          for (final room in e.value.entries) TvTransfer._hash([room.toJson()])],
+      for (final e in television._schedules.entries)
+        [e.key,e.value.label,e.value.updated,for (final channel in e.value.data.entries)
+          TvTransfer._hash([channel.key,channel.value])],
+    ]);
+    return TransferPlan._(signature,const [],const [],const {},const [],const [],
+        const [],const {},const [],const [],const [],television,null,const RoomAutomation(),
+        RecordingImport.none,const {},const {},PastActivity.none,MusicTransfer.none,VideoTransfer.none,
+        ClassicImport.television);
+  }
+
+  static TransferPlan _readLegacy(String path,bool migrated,{bool closed=false}) {
+    // Document providers may stage the selection under a generated name.
+    // Identify SQLite by its header, and the settings box by its frames.
+    final source=File(path);
+    final input=source.openSync(mode:FileMode.read);
+    final bool sqlite;
+    try {
+      sqlite=latin1.decode(input.readSync(16))=='SQLite format 3\u0000';
+    } finally {
+      input.closeSync();
+    }
+    if (!sqlite) return _ClassicBox.load(source,migrated);
+    // Open and release the read-only handle in the same worker. Nothing from
+    // the active RoomStore or its connections crosses the isolate boundary.
+    // A read-only connection may otherwise create -shm / -wal files next
+    // to a closed legacy database that was last in WAL mode.
+    final name=closed?source.uri.replace(queryParameters:const {'immutable':'1'}).toString():path;
+    final old = sqlite3.open(name, mode: OpenMode.readOnly,uri:closed);
     try {
       old.execute('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
-      if (old.userVersion < 1 || old.userVersion > 4)
-        throw const FormatException('旧库版本不支持');
       if (old.select('PRAGMA quick_check').first.values.first != 'ok')
         throw const FormatException('旧库校验未通过');
       final tables = old
@@ -427,15 +857,54 @@ extension Transfer on RoomStore {
           .map((r) => r['name'] as String)
           .toSet();
       const consumed = {'follows', 'history', 'settings'};
-      if (!tables.containsAll(consumed))
+      if (!tables.containsAll(consumed)) {
+        if (tables.intersection(consumed).isEmpty) {
+          final television=TvTransfer.readClassic(old,tables);
+          if (television!=null) return _classicTelevision(television);
+        }
         throw const FormatException('缺少历史、关注或设置表');
-      List<Object?> rows(String sql) =>
-          old.select(sql).map((r) => jsonDecode(r['room'] as String)).toList();
+      }
+      if (old.userVersion < 1 || old.userVersion > 4)
+        throw const FormatException('旧库版本不支持');
+      // A damaged optional payload is isolated to the affected section.
+      // The DB remains read-only. Keep all schema and integrity checks above
+      // and prohibit using a partial list to replace existing records.
+      final damaged=<DataPart>{};
+      Object? setting(Object? value) {
+        if (value is String && value.length<=33554432) {
+          try { return jsonDecode(value); } on FormatException { /* mark below */ }
+        }
+        damaged.add(DataPart.settings);
+        // Preserve the presence of an unreadable modern key so that a
+        // retired setting in the same database cannot silently replace it.
+        return null;
+      }
+      Json? payload(Object? raw,DataPart part) {
+        if (raw is String && raw.length<=33554432) {
+          try {
+            final value=jsonDecode(raw);
+            if (value is Json) {
+              final site=value['platform'];
+              if (site is String && (part==DataPart.history || part==DataPart.follows) &&
+                  const {'iptv','direct','file'}.contains(site.trim().toLowerCase())) return null;
+              if (part!=DataPart.areas) _reference(value,history:part==DataPart.history);
+              return value;
+            }
+          } on FormatException { /* keep the rest of the section */ }
+        }
+        damaged.add(part);
+        return null;
+      }
+      List<Json> rooms(String sql,DataPart part) => [
+        for (final row in old.select(sql))
+          if (payload(row['room'],part) case final item?) item,
+      ];
       final handled = {...consumed};
       final extra = <String, Object?>{if (tables.contains('meta')) ...RoomAutomation.sections(old)};
       final localSettings=<String,Object?>{};
+      final importedWall=<String,Object?>{};
       if (tables.contains('meta')) {
-        // Local database migration only. Never include room arrangements in
+        // Device-only fields. Never include room arrangements in
         // shared settings, exported files or device-to-device payloads.
         for(final row in old.select(
             'SELECT key,value FROM meta WHERE key IN (?,?) AND length(value)<=262144 ORDER BY key LIMIT 2',
@@ -443,7 +912,7 @@ extension Transfer on RoomStore {
           final name=row['key'],raw=row['value'];
           if(name is! String || raw is! String) continue;
           try {
-            localSettings.addAll(WallMemory.fromNeon(jsonDecode(raw),tv:name==WallMemory.television));
+            importedWall.addAll(WallMemory.fromNeon(jsonDecode(raw),tv:name==WallMemory.television));
           } on FormatException {
             // A damaged optional wall must not abort favorites migration.
           }
@@ -455,7 +924,12 @@ extension Transfer on RoomStore {
           if(name is! String || raw is! String) continue;
           try {
             final entries=SearchMemory.clean(jsonDecode(raw),scope:name==SearchMemory.scopeKey);
-            if(entries.isNotEmpty) localSettings[name]=entries;
+            if (entries.isEmpty) continue;
+            if (name==SearchMemory.recentKey) {
+              extra['search']={'history':entries};
+            } else {
+              localSettings[name]=entries;
+            }
           } on FormatException {
             // A damaged search history does not invalidate the library.
           }
@@ -480,7 +954,7 @@ extension Transfer on RoomStore {
       if (tables.contains('follow_areas')) {
         extra['favoriteAreas'] = [
           for (final area in old.select('SELECT area FROM follow_areas ORDER BY position,rowid'))
-            jsonDecode(area['area'] as String),
+            if (payload(area['area'],DataPart.areas) case final item?) item,
         ];
         handled.add('follow_areas');
       }
@@ -501,7 +975,7 @@ extension Transfer on RoomStore {
               {'id':r['id'],'name':r['name'],if(description) 'description':r['description']},
           ],
           'roomTagsMap': _index(
-            old.select('SELECT room,tag_id FROM room_tags ORDER BY position'),
+            old.select('SELECT room,CAST(tag_id AS TEXT) AS tag_id FROM room_tags ORDER BY position,rowid'),
             'room',
             'tag_id',
           ),
@@ -525,11 +999,8 @@ extension Transfer on RoomStore {
             for (final r in old.select(
               'SELECT room,note,updated FROM room_notes',
             ))
-              {
-                'room': jsonDecode(r['room'] as String),
-                'text': r['note'],
-                'at': r['updated'],
-              },
+              if (payload(r['room'],DataPart.roomNotes) case final item?)
+                {'room':item,'text':r['note'],'at':r['updated']},
           ],
         };
         handled.add('room_notes');
@@ -537,7 +1008,7 @@ extension Transfer on RoomStore {
       if (tables.contains('room_associations')) {
         final links = _index(
           old.select(
-            'SELECT group_id,room FROM room_associations ORDER BY position',
+            'SELECT group_id,room FROM room_associations ORDER BY group_id,position,rowid',
           ),
           'group_id',
           'room',
@@ -546,7 +1017,10 @@ extension Transfer on RoomStore {
           'version': 1,
           'items': [
             for (final e in links.entries)
-              {'id': e.key, 'rooms': e.value.map(jsonDecode).toList()},
+              {'id':e.key,'rooms':[
+                for (final member in e.value)
+                  if (payload(member,DataPart.roomAssociations) case final item?) item,
+              ]},
           ],
         };
         handled.add('room_associations');
@@ -563,7 +1037,7 @@ extension Transfer on RoomStore {
       } else {
         final prior = old.select("SELECT value FROM settings WHERE key='localInteraction.history'");
         if (prior.isNotEmpty) {
-          final lines = _oldLines(jsonDecode(prior.first['value'] as String));
+          final lines = _oldLines(setting(prior.first['value']));
           extra['localEvents'] = {'events':[for (final line in lines) line.data]};
         }
       }
@@ -588,25 +1062,24 @@ extension Transfer on RoomStore {
       }
       final previous = PreviousStore.read(old,tables,handled);
       final recordings=RecordingImport.read(old,tables);
+      final music=MusicTransfer.read(old,tables);
+      final video=VideoTransfer.read(old,tables);
       final television = TvTransfer.read(old,tables,handled);
       final plan = _preview(
         jsonEncode({
           ...extra,
           'backupVersion':4,
-          'favoriteRooms': rows(
-            'SELECT room FROM follows ORDER BY position ASC',
-          ),
-          'historyRooms': rows('SELECT room FROM history ORDER BY seq DESC'),
+          'favoriteRooms': rooms('SELECT room FROM follows ORDER BY position ASC,rowid',DataPart.follows),
+          'historyRooms': rooms('SELECT room FROM history ORDER BY seq DESC,rowid DESC',DataPart.history),
           'settings': {
             for (final r in old.select(
-              'SELECT key,value FROM settings ORDER BY key',
+              'SELECT key,value FROM settings WHERE key IN ('+_keySlots+') ORDER BY key',_portableKeys,
             ))
-              if (_publicKeys.contains(r['key']) ||
-                  PortablePreferences.supportedKeys.contains(r['key']))
-                r['key'] as String: jsonDecode(r['value'] as String),
+              r['key'] as String: setting(r['value']),
           },
         }),
-        hasLocalEvents:localSettings.isNotEmpty || !recordings.empty || observationRows.isNotEmpty || television?.empty == false ||
+        themeMigrated:migrated,
+        hasLocalEvents:localSettings.isNotEmpty || importedWall.isNotEmpty || !video.empty || !music.empty || !recordings.empty || observationRows.isNotEmpty || television?.empty == false ||
             previous.endpoints.isNotEmpty || previous.unknown + previous.protectedCount > 0,
       );
       return TransferPlan._(
@@ -625,6 +1098,11 @@ extension Transfer on RoomStore {
         previous,
         plan.automation,
         recordings,
+        plan.historyDates,
+        Set<DataPart>.unmodifiable({...plan.incomplete,...damaged}),
+        PastActivity._(plan.activity.words,Map.unmodifiable({...plan.activity.wall,...importedWall})),
+        music,
+        video,
       );
     } finally {
       old.close();
@@ -642,12 +1120,225 @@ extension Transfer on RoomStore {
     return index;
   }
 
-  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,bool withInteractions = false,bool withTv = false,bool withServers = false,Set<String> recordSources=const {}}) {
+  Map<String,String> _mergePlatformRooms(TransferPlan plan,bool replaceFollows) {
+    if (plan.favorites.isEmpty) return const {};
+    final dates=plan.settings['_followDates'];
+    if (replaceFollows) {
+      for (final room in plan.favorites.reversed) {
+        final time=dates is Json ? dates[room.id.key] : null;
+        _save('follow',room,keep:true,at:time is int ? time : null);
+      }
+      return const {};
+    }
+    // Hand-sorted local follows remain at the front. Append only new rooms in
+    // the order of the incoming list without moving duplicate identities.
+    var order=_db.select("SELECT coalesce(min(seq),1) AS n FROM library WHERE kind='follow'")
+        .single['n'] as int;
+    final add=_db.prepare("INSERT INTO library(kind,identity,data,seq,at) VALUES ('follow',?,?,?,?) "
+        "ON CONFLICT(kind,identity) DO UPDATE SET at=excluded.at "
+        "WHERE library.at IS NULL AND excluded.at IS NOT NULL");
+    _followKeys=null;
+    final aliases=<String,String>{};
+    RedFollowIndex? red;
+    try {
+      for (final room in plan.favorites) {
+        final time=dates is Json ? dates[room.id.key] : null;
+        if (room.id.source=='xiaohongshu') {
+          // Only the receiving library can prove an old key already tracks
+          // this broadcast. Never derive aliases from the incoming archive.
+          final known=red??=_readRedFollows();
+          if (known.contains(room)) {
+            final saved=known.match(room);
+            if (saved==null) continue;
+            if (saved.id!=room.id) {
+              aliases[room.id.key]=saved.id.key;
+              if (time is int) {
+                _db.execute("UPDATE library SET at=? WHERE kind='follow' AND identity=? AND at IS NULL",
+                    [time,saved.id.key]);
+              }
+              continue;
+            }
+          }
+        }
+        add.execute([room.id.key,jsonEncode(room.toJson()),--order,time is int ? time : null]);
+      }
+    } finally { add.close(); }
+    return aliases;
+  }
+
+  int get _restoreChanges =>
+      _db.select('SELECT total_changes() AS n').single['n'] as int;
+
+  // The file digest identifies earlier imports, not the current state of a
+  // section. Always re-evaluate missing data under the same write lock.
+  void _mergePortableSettings(TransferPlan plan,TransferReview live) {
+    var revisePlayback=false;
+    for (final entry in plan.settings.entries) {
+      final key=entry.key;
+      final value=entry.value;
+      if (key=='_followDates' || key==TagDirectory.key ||
+          key==SearchMemory.recentKey || key==SearchMemory.scopeKey) continue;
+      if ((key=='selectedSourceId' || key=='selectedSourceName') &&
+          importedGuides.containsKey(preference('selectedSourceId'))) continue;
+
+      if (PortablePreferences.roomMaps.contains(key) && value is Json) {
+        final local=preference(key);
+        if (local!=null && local is! Json) continue;
+        final merged=<String,Object?>{if (local is Json) ...local};
+        var changed=local==null;
+        for (final item in value.entries) {
+          final current=merged[item.key],incoming=item.value;
+          if (key=='roomPlaybackPreferences' && current is Json && incoming is Json) {
+            final additions=<String,Object?>{
+              for (final field in incoming.entries)
+                if (!PortablePreferences.hasPlaybackValue(current[field.key])) field.key:field.value,
+            };
+            if (additions.isEmpty) continue;
+            merged[item.key]={...current,...additions};
+          } else {
+            // Keep explicit zero volume, zero gain and automatic orientation.
+            // A null field is not an override in any of the four readers.
+            if (current!=null) continue;
+            if (!merged.containsKey(item.key) && merged.length>=PortablePreferences.roomLimit(key)) {
+              throw const FormatException('导入后的列表超出上限');
+            }
+            merged[item.key]=incoming;
+          }
+          changed=true;
+        }
+        if (changed) {
+          setPreference(key,merged);
+          if (key=='roomPlaybackPreferences') revisePlayback=true;
+        }
+        continue;
+      }
+      if (value is List && const {
+        'savedAreas','shieldList','blockedDanmakuUsers','markedChatUsers',
+      }.contains(key)) {
+        _mergeListEntries(key,value);
+        continue;
+      }
+
+      // A new history limit must fit every retained row, including local
+      // video. A user-approved growth was already written by _restoreRecent.
+      final next=key=='historyLimit' && live.historyLimit>0 && live.historyLimit<live.historyCount
+          ?live.historyCount:value;
+      _db.execute('INSERT OR IGNORE INTO preferences VALUES (?,?)',[key,jsonEncode(next)]);
+      if (key=='rememberRoomPlaybackSelection' &&
+          _db.select('SELECT changes() AS n').single['n']!=0) revisePlayback=true;
+    }
+    if (revisePlayback) {
+      const key=RoomPlaybackRevision.key;
+      setPreference(key,RoomPlaybackRevision.advance(preference(key)));
+    }
+  }
+
+  void _mergeListEntries(String key,List incoming) {
+    final old=preference(key);
+    if (old!=null && old is! List) return;
+    final local=old is List ? old : const [];
+    List normalize(List items) => switch(key) {
+      'savedAreas'=>_areas(items),
+      'markedChatUsers'=>[for (final mark in SenderMark.clean(items,strict:true)) mark.data],
+      _=>_rules(items),
+    };
+    // Each normalizer keeps the first occurrence in insertion order. Keep
+    // the original local records, including fields newer than this reader.
+    var preserved=local;
+    var enriched=false;
+    if (key=='savedAreas') {
+      final games=TwitchAreaIndex([...local,...incoming].whereType<Json>());
+      preserved=local.map((row) {
+        if (row is! Json || row['source']!='twitch') return row;
+        final next=games.enrich(row);
+        if (!identical(row,next)) enriched=true;
+        return next;
+      }).toList();
+    }
+    final retained=normalize(preserved).length;
+    final merged=normalize([...preserved,...incoming]);
+    if (key=='savedAreas') {
+      final references=_youtubeReferences(merged.whereType<Json>());
+      if (references.isNotEmpty) {
+        preserved=preserved.map((row) {
+          if (row is! Json || row['source']!='youtube') return row;
+          final address=DirectoryArea.stored('youtube',row);
+          final ref=references[address.code];
+          if (!address.valid || ref==null || address.youtubeReference.isNotEmpty) return row;
+          enriched=true;
+          return {...row,'youtubeReference':ref};
+        }).toList();
+      }
+    }
+    if (!enriched && merged.length<=retained) return;
+    final additions=merged.skip(retained);
+    final limit=key=='savedAreas'?2048:10000;
+    if (preserved.length+additions.length>limit) {
+      throw const FormatException('导入后的列表超出上限');
+    }
+    setPreference(key,[...preserved,...additions]);
+  }
+
+  void _mergeLabels(TransferPlan plan,Map<String,String> aliases) {
+    if (plan.tags.isEmpty) return;
+    final attach=_db.prepare('INSERT OR IGNORE INTO room_labels(identity,tag) VALUES (?,?)');
+    try {
+      for (final entry in plan.tags.entries) {
+        for (final label in entry.value) {
+          attach.execute([aliases[entry.key]??entry.key,label]);
+        }
+      }
+    } finally {
+      attach.close();
+    }
+  }
+
+  bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,
+      bool withInteractions = false,bool withTv = false,bool withServers = false,
+      bool withSearch=false,bool withLayout=false,bool withTvLayout=false,
+      Set<String> recordSources=const {}, TransferReview? reviewed, MusicMerge? music,
+      VideoMerge? video,Set<VideoImportPart> videoParts=const {},
+      Set<String> replaceNotes=const {},Set<int> joinGroups=const {},bool growHistory=false,
+      bool replaceSelected=false}) {
     bool applied = false;
     _write(() {
-      if (withTv) applied = plan.television?._apply(this) ?? false;
+      var live=reviewTransfer(plan,replacing:replaceSelected);
+      final parts=replaceSelected?plan.sections.keys.toSet():const <DataPart>{};
+      if (parts.any(plan.incomplete.contains) ||
+          replaceFollows && plan.incomplete.contains(DataPart.follows)) {
+        throw const FormatException('部分记录未完整保留，请合并或排除受影响分组');
+      }
+      final custom=replaceNotes.isNotEmpty || joinGroups.isNotEmpty || growHistory;
+      if (reviewed==null && (custom || replaceSelected) ||
+          replaceSelected && (parts.isEmpty || custom || replaceFollows)) {
+        throw const TransferChanged();
+      }
+      if (reviewed!=null) {
+        live._check(reviewed,replaceNotes,joinGroups,growHistory,replaceFollows);
+      }
+      if (replaceSelected) {
+        final before=_restoreChanges;
+        _replaceSections(plan,parts,retainedTags:live._retainedTags);
+        applied=_restoreChanges!=before;
+        live=reviewTransfer(plan);
+      }
+      applied=_restoreDetails(plan,live,replaceNotes,joinGroups) || applied;
+      applied=_restoreRecent(plan,live,growHistory || parts.contains(DataPart.history)) || applied;
+      if (withSearch || withLayout || withTvLayout) {
+        applied=plan.activity._apply(this,search:withSearch,layout:withLayout,
+            tvLayout:withTvLayout,plan:plan) || applied;
+      }
+      if (withTv) applied = (plan.television?._apply(this) ?? false) || applied;
+      if (music!=null) applied=music._commit(this,plan.music) || applied;
+      if (videoParts.isNotEmpty) {
+        if (video==null) throw const TransferChanged();
+        applied=video._commit(this,plan.video,videoParts) || applied;
+      }
       if(recordSources.isNotEmpty && !plan.recording.empty) {
         applied=plan.recording.merge(this,recordSources)||applied;
+      }
+      if (withServers && plan._fileServers.isNotEmpty) {
+        applied=PreviousStore.mergeAddresses(this,plan._fileServers) || applied;
       }
       if (plan.previous != null) {
         applied = plan.previous!._apply(this,plan.signature,withServers) || applied;
@@ -666,9 +1357,8 @@ extension Transfer on RoomStore {
         applied = applied || before != _db.select('SELECT total_changes() AS n').first['n'];
       }
       // Fill only absent local preferences. A cleared list is intentional.
-      for(final key in [SearchMemory.recentKey,SearchMemory.scopeKey,
-          WallMemory.session,WallMemory.television,'wallPlan','tvWallPlan','tvWallOverlay']) {
-        if(!plan.settings.containsKey(key)) continue;
+      if (plan.settings.containsKey(SearchMemory.scopeKey)) {
+        const key=SearchMemory.scopeKey;
         final missing=_db.select('SELECT 1 FROM preferences WHERE name=?',[key]).isEmpty;
         if(missing) { setPreference(key,plan.settings[key]); applied=true; }
       }
@@ -685,104 +1375,29 @@ extension Transfer on RoomStore {
           applied=true;
         }
       }
-      if (!replaceFollows &&
-          _db.select('SELECT 1 FROM imports WHERE hash=?', [
-            plan.signature,
-          ]).isNotEmpty)
-        return;
+      final beforeMerge=_restoreChanges;
       if (replaceFollows) {
         if (plan.favorites.isEmpty) throw const FormatException('备份中没有可替换的关注');
-        _followKeys = null;
-        _db.execute(
-          "DELETE FROM library WHERE kind='follow' AND identity NOT LIKE 'direct:%' AND identity NOT LIKE 'iptv:%'",
-        );
+        _replaceSections(plan,const {DataPart.follows});
       }
       plan.automation.merge(this);
-      final dates = plan.settings['_followDates'];
-      for (final room in plan.favorites.reversed) {
-        final time = dates is Json ? dates[room.id.key] : null;
-        _save('follow',room,keep:true,at:time is int ? time : null);
-        if (time is int && !replaceFollows) {
-          _db.execute("UPDATE library SET at=? WHERE kind='follow' AND identity=? AND at IS NULL",
-              [time,room.id.key]);
-        }
-      }
-      for (final room in plan.history.reversed) {
-        _save('history', room, keep: true);
-      }
-      for (final entry in plan.settings.entries) {
-        if (entry.key=='_followDates') continue;
-        if ((entry.key=='selectedSourceId' || entry.key=='selectedSourceName') &&
-            importedGuides.containsKey(preference('selectedSourceId'))) continue;
-        if(const {'roomPlaybackPreferences','roomVolumes','roomVolumeGains'}.contains(entry.key) &&
-            entry.value is Json) {
-          final old=preference(entry.key);
-          if(old!=null && old is! Json) continue;
-          final merged=<String,Object?>{if(old is Json) ...old};
-          for(final pair in (entry.value as Json).entries) {
-            final current=merged[pair.key];
-            if(current is Json && pair.value is Json && entry.key=='roomPlaybackPreferences') {
-              merged[pair.key]={...(pair.value as Json),...current};
-            } else if(!merged.containsKey(pair.key) && merged.length<10000) {
-              merged[pair.key]=pair.value;
-            }
-          }
-          setPreference(entry.key,merged);
-          continue;
-        }
-        if (entry.key == 'markedChatUsers' && entry.value is List) {
-          final old = preference(entry.key);
-          final combined = [...(old is List ? old : const []),...(entry.value as List)];
-          setPreference(entry.key,[for (final mark in SenderMark.clean(combined)) mark.data]);
-          continue;
-        }
-        if (['savedAreas','shieldList','blockedDanmakuUsers'].contains(entry.key) && entry.value is List) {
-          final old = preference(entry.key);
-          final merged = [...(old is List ? old : const []),...(entry.value as List)];
-          setPreference(entry.key,entry.key == 'savedAreas' ? _areas(merged) : _rules(merged));
-          continue;
-        }
-        _db.execute('INSERT OR IGNORE INTO preferences VALUES (?,?)', [
-          entry.key,
-          jsonEncode(entry.value),
+      final aliases=_mergePlatformRooms(plan,replaceFollows || parts.contains(DataPart.follows));
+      _mergePortableSettings(plan,live);
+      _mergeLabels(plan,aliases);
+      if (replaceFollows || parts.contains(DataPart.follows)) _trimAlertSelection();
+      if (_restoreChanges!=beforeMerge) applied=true;
+      if (applied) {
+        _db.execute('INSERT OR IGNORE INTO imports VALUES(?,?)', [
+          plan.signature,
+          DateTime.now().millisecondsSinceEpoch,
         ]);
       }
-      for (final (room, text, at) in plan.notes) {
-        _db.execute('INSERT OR IGNORE INTO room_notes VALUES (?,?,?,?)', [
-          room.id.key,
-          jsonEncode(room.toJson()),
-          text,
-          at,
-        ]);
-      }
-      for (final pack in plan.groups) {
-        if (pack.any(
-          (r) => _db.select('SELECT 1 FROM room_groups WHERE identity=?', [
-            r.id.key,
-          ]).isNotEmpty,
-        ))
-          continue;
-        for (final member in pack.skip(1)) _connectRooms(pack.first, member);
-      }
-      for (final e in plan.tags.entries) {
-        for (final tag in e.value)
-          _db.execute('INSERT OR IGNORE INTO room_labels VALUES (?,?)', [
-            e.key,
-            tag,
-          ]);
-      }
-      for (final (id, at) in plan.visits)
-        _db.execute('INSERT OR IGNORE INTO watch_journal VALUES(?,?)', [
-          id,
-          at,
-        ]);
-      _db.execute('INSERT OR IGNORE INTO imports VALUES(?,?)', [
-        plan.signature,
-        DateTime.now().millisecondsSinceEpoch,
-      ]);
-      applied = true;
     });
-    if(applied) selectionChanged?.call();
+    // The transaction has already committed. A presentation listener cannot
+    // turn a successful restore into a displayed rollback.
+    if (applied) {
+      try { _selectionUpdated(); } catch (_) { /* Refreshed on next read. */ }
+    }
     return applied;
   }
 
@@ -792,10 +1407,12 @@ extension Transfer on RoomStore {
       if(dates[room.id.key] case final at?) room.id.key:at};
   }
 
-  String exportProfile({bool includeSettings=true}) {
+  bool get hasWallBackup=>WallLayoutBackup.capture(this)!=null;
+
+  String exportProfile({bool includeSettings=true,bool includeTv=false,bool includeWall=false}) {
     final order = RoomOrdering.read(this);
     final labels = _index(
-      _db.select('SELECT identity,tag FROM room_labels ORDER BY tag'),
+      _db.select('SELECT identity,tag FROM room_labels ORDER BY rowid'),
       'identity',
       'tag',
     );
@@ -819,24 +1436,23 @@ extension Transfer on RoomStore {
       for (final e in groups.entries)
         e.key: e.value.map(read).where(_portable).map(_ref).toList(),
     };
-    bool keyAllowed(String key) =>
-        RegExp(r'^[A-Za-z0-9_-]+:[A-Za-z0-9_.@:-]+$').hasMatch(key) &&
-        !key.startsWith('direct:') &&
-        !key.startsWith('iptv:');
+    bool keyAllowed(String key) => _key(key)==key;
     final rawSettings = <String,Object?>{};
-    for (final row in _db.select('SELECT name AS key,data FROM preferences')) {
-      final key = row['key'] as String;
-      if (_publicKeys.contains(key) || PortablePreferences.supportedKeys.contains(key)) {
-        rawSettings[key] = jsonDecode(row['data'] as String);
-      }
+    for (final row in _db.select('SELECT name AS key,data FROM preferences WHERE name IN ('+_keySlots+')',
+        _portableKeys)) {
+      rawSettings[row['key'] as String]=jsonDecode(row['data'] as String);
     }
     final settings = _preferences(rawSettings);
     final sections = includeSettings ? PortablePreferences.sections(settings) : <String,Json>{};
     final areas = settings.remove('savedAreas');
+    final layouts=includeSettings && includeWall?WallLayoutBackup.capture(this):null;
     return jsonEncode({
       ...sections,
+      if (layouts!=null) WallLayoutBackup.section:layouts,
       ...RoomAutomation.exportSections(this),
+      if (includeSettings && includeTv) 'iptvLibrary':_TvArchive.encode(this),
       'backupVersion': 4,
+      // Neon reserves this flag specifically for account and login material.
       'sensitiveDataIncluded': false,
       'settingsIncluded': includeSettings,
       'roomListPreferences': {
@@ -855,12 +1471,22 @@ extension Transfer on RoomStore {
         'favoriteRooms': favorites.where(_portable).map(_ref).toList(),
         if (areas is List) 'favoriteAreas': [
           for (final row in areas.whereType<Json>())
-            {'platform':row['source'],'areaId':row['code'],'areaName':row['name'],'areaType':row['areaType'] ?? ''},
+            _exportArea(row),
         ],
         for (final name in ['shieldList','blockedDanmakuUsers'])
           if (preference(name) case final List rules) name:_rules(rules),
       },
-      'history': {...?sections['history'],'historyRooms': history.where(_portable).map(_ref).toList()},
+      'history': {
+        ...?sections['history'],
+        'historyRooms':[
+          for (final row in recentVisits())
+            if (_portable(row.room)) {
+              ..._ref(row.room),
+              ..._historyProgramme(row.room),
+              if (row.seen!=null) 'lastWatchedAt':row.seen!.millisecondsSinceEpoch,
+            },
+        ],
+      },
       if (includeSettings) 'settings': settings,
       'tags': {
         'tags': [
@@ -917,9 +1543,116 @@ extension Transfer on RoomStore {
         'favoriteRooms': favorites.where(_portable).map(_ref).toList(),
         if (raw is List) 'favoriteAreas': [
           for (final row in _areas(raw))
-            {'platform':row['source'],'areaId':row['code'],'areaName':row['name'],'areaType':row['areaType'] ?? ''},
+            _exportArea(row),
         ],
       },
     });
+  }
+}
+
+/// Explicit options on a local file preview. These records are not public
+/// settings. They must not be copied by the normal export or LAN payload.
+final class PastActivity {
+  const PastActivity._(this.words,this.wall);
+  static const none=PastActivity._([],{});
+  final List<String> words;
+  final Json wall;
+  bool get empty=>words.isEmpty && wall.isEmpty;
+  int get rooms {
+    final data=wall[WallMemory.session];
+    final slots=data is Json?data['rooms']:null;
+    return slots is List?slots.whereType<Json>().length:0;
+  }
+
+  static PastActivity _read(Json obj) {
+    final search=obj['search'],multiview=obj['multiview'];
+    final words=search is Json?SearchMemory.clean(search['history'],scope:false):const <String>[];
+    final source=multiview is Json?multiview['session']:null;
+    final wall=<String,Object?>{};
+    if (obj['settingsIncluded']!=false) {
+      wall.addAll(WallLayoutBackup.decode(obj[WallLayoutBackup.section]));
+    }
+    // Earlier local JSON files may have included a room arrangement. Accept
+    // those only on import. A new archive never sends its room references.
+    if (source is Json) {
+      final rooms=source['rooms'];
+      // A named layout or per-cell preference can survive the last room
+      // being removed. Import those values even when every slot is empty.
+      if (rooms==null || rooms is List && rooms.length<=9) {
+        final decoded=WallMemory.fromNeon(source,tv:false);
+        for (final entry in decoded.entries) {
+          final old=entry.value,current=wall[entry.key];
+          if (old is Json) {
+            // Modern backups have no bindings. Retain the local visit but
+            // prefer the newer appearance and separately stored layout.
+            wall[entry.key]=<String,Object?>{
+              ...old,
+              if (current is Json) ...current,
+              if (entry.key==WallMemory.session && wall.containsKey('wallLayout'))
+                'layout':wall['wallLayout'],
+            };
+          } else {
+            wall.putIfAbsent(entry.key,()=>entry.value);
+          }
+        }
+      }
+    }
+    return PastActivity._(List.unmodifiable(words),Map.unmodifiable(wall));
+  }
+
+  bool _vacant(RoomStore store,Iterable<String> keys) {
+    for (final key in keys) {
+      if (store._db.select('SELECT 1 FROM preferences WHERE name=? LIMIT 1',[key]).isNotEmpty) return false;
+    }
+    return true;
+  }
+  bool canRestoreSearch(RoomStore store)=>words.isNotEmpty && _vacant(store,[SearchMemory.recentKey]);
+
+  Set<String> _keys(bool tv)=>tv?WallLayoutBackup.televisionKeys:WallLayoutBackup.mobileKeys;
+  bool hasWall({bool tv=false})=>_keys(tv).any(wall.containsKey);
+  int rules({required bool tv})=>WallRule.read(wall[tv?WallRule.tvKey:WallRule.mobileKey]).length;
+  bool canRestoreWall(RoomStore store,{bool tv=false})=>
+      hasWall(tv:tv) && _vacant(store,_keys(tv));
+
+  bool _apply(RoomStore store,{required bool search,required bool layout,required bool tvLayout,
+      required TransferPlan plan}) {
+    // The two layouts are independent. Explicitly cleared local values count
+    // as existing choices. Recheck under the write lock, after the preview.
+    if (search && !canRestoreSearch(store) || layout && !canRestoreWall(store) ||
+        tvLayout && !canRestoreWall(store,tv:true)) throw const TransferChanged();
+    if (search) store.setPreference(SearchMemory.recentKey,words);
+    var changed=search;
+    var importedRules=false;
+    Set<String>? available;
+    for (final tv in [if(layout) false,if(tvLayout) true]) {
+      for (final key in _keys(tv)) {
+        if (!wall.containsKey(key)) continue;
+        if (key==WallRule.mobileKey || key==WallRule.tvKey) {
+          final rules=WallRule.read(wall[key]);
+          if (rules.values.any((rule)=>rule.source.pool==WallPool.tag)) {
+            available??={
+              ...TagDirectory.read(store.preference(TagDirectory.key)).keys,
+              ...TagDirectory.read(plan.settings[TagDirectory.key]).keys,
+              for (final labels in plan.tags.values) ...labels,
+              for (final row in store._db.select('SELECT DISTINCT tag FROM room_labels'))
+                if (row['tag'] is String) row['tag'] as String,
+            };
+            final tags=available;
+            rules.removeWhere((_,rule)=>rule.source.pool==WallPool.tag &&
+                !tags.contains(rule.source.argument));
+          }
+          if (rules.isEmpty) continue;
+          store.setPreference(key,[for (final r in rules.entries) r.value.encode(r.key)]);
+          importedRules=true;
+        } else {
+          store.setPreference(key,wall[key]);
+        }
+        changed=true;
+      }
+    }
+    if (importedRules && wall.containsKey('wallPeriod') && _vacant(store,['wallPeriod'])) {
+      store.setPreference('wallPeriod',wall['wallPeriod']);
+    }
+    return changed;
   }
 }

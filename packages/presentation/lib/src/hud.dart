@@ -72,7 +72,7 @@ class _HudEditorState extends State<_HudEditor> {
     ];
   }
   @override
-  Widget build(BuildContext context)=>_systemPanel(context,tv,'播放信息显示',[
+  Widget build(BuildContext context)=>_systemPanel(context,tv,ClientWords.of(context,'播放信息显示'),[
     _systemLine(tv,'显示条件',() async {
       final which=await _systemChoice(context,tv,'显示条件',_hudModes.values.toList());
       if (which!=null && mounted) save({...data,'mode':_hudModes.keys.elementAt(which)});
@@ -236,7 +236,11 @@ class _HudState extends State<_Hud> with WidgetsBindingObserver {
           Align(alignment:positions[pair.key]!,child:ConstrainedBox(
             constraints:BoxConstraints(maxWidth:(c.maxWidth-24)*(groups.length==1?1:.48),maxHeight:available*.48),
             child:FittedBox(fit:BoxFit.scaleDown,
-              child:Row(mainAxisSize:MainAxisSize.min,children:pair.value)))),
+              child:DecoratedBox(decoration:BoxDecoration(
+                color:MediaQuery.highContrastOf(context)?Colors.black87:Colors.black45,
+                borderRadius:BorderRadius.circular(7)),
+                child:Padding(padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),
+                  child:Row(mainAxisSize:MainAxisSize.min,children:pair.value)))))),
       ]));
     })));
   }

@@ -1,15 +1,42 @@
 part of '../astra_presentation.dart';
 
 class _RoomScreen extends StatefulWidget {
-  const _RoomScreen(this.s,this.initial,{required this.origin,this.related=false,required this.refreshFollows,this.dock,super.key});
+  const _RoomScreen(this.s,this.initial,{required this.origin,this.related=false,this.rotation,required this.refreshFollows,this.dock,super.key});
   final _RoomDock? dock;
   final List<Room> origin;
   final bool related;
+  final RotationPlan? rotation;
   final Future<void> Function() refreshFollows;
   final Services s;
   final Room initial;
   @override
   State<_RoomScreen> createState() => _Playing();
+}
+
+/// The operation sheet may outlive the pressed gesture. A withdrawal
+/// invalidates its callbacks immediately, even if a second dialog is above it.
+final class _MessageInspection {
+  _MessageInspection(this.event,this.portraitSession);
+  final ChatEvent event;
+  // A rotation may replace the portrait state while a sheet is open.
+  // A different room gets its own key and must not inherit this hold.
+  final Object portraitSession;
+  ModalRoute<dynamic>? route;
+  bool valid=true;
+  bool _queued=false;
+
+  void invalidate() {
+    valid=false;
+    final current=route;
+    if (current==null || _queued || !current.isActive) return;
+    _queued=true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (current.isActive && identical(current,route)) {
+        current.navigator?.removeRoute(current);
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 }
 
 class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen> {
@@ -22,7 +49,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Decoder? _observedPlayer;
   void Function()? _detachSize;
   int _videoW = 0, _videoH = 0;
-  double? _chatShare;
+  double? _chatShare,_chatPanelWidth;
   late bool _collapsed=widget.s.library.preference('livePlayChatCollapsed')==true;
   bool _firstLayout=true;
   bool _wasWide=false;
@@ -37,6 +64,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             (_videoW == w && _videoH == h)) return;
         final portrait=_upright,firstMeasurement=_videoW<=1 || _videoH<=1;
         setState(() { _videoW=w; _videoH=h; });
+        if (portrait!=_upright) this._syncVideoText();
         _publishPlayback();
         if (full && !floating && (firstMeasurement || portrait!=_upright)) _applyRotation();
       });
@@ -62,6 +90,18 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   bool _hidden=false, _manualListening=false, _sleepListening=false;
   bool _audioBusy=false, _audioPending=false;
   Decoder? _mediaUnavailable, _mediaStopped;
+  final _systemClock=SystemReplayClock();
+  late final _backgroundWatch=BackgroundWatch(widget.s.catalog,
+      allowed:()=>mounted && !leaving && _outside && _keepAudio && !_finished &&
+          (_deadline==null || _deadline!.isAfter(DateTime.now())),
+      exhausted:(opening) {
+        if(!mounted || leaving) return;
+        if(opening) {
+          unawaited(session.sleep());
+        } else {
+          _publishPlayback();
+        }
+      });
   Timer? _hideTransition;
   ListeningOutput? _soundOwner;
   (ListeningOutput,bool,bool)? _audioFailed;
@@ -74,6 +114,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   void _useRecord(InteractionRecord event) {
     if (!mounted) return;
     final shown = _local.display(event);
+    if (_videoTranscript.isNotEmpty) this._addTranscriptRow(shown);
     conversation.addPrivate(shown,overlay:_local.read('showAsDanmaku') == true);
     if (event.type == InteractionType.gift && _local.read('enableGiftEffects') == true) {
       final tier = _local.read('giftEffectLevel');
@@ -90,16 +131,102 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       display:(e) { if (mounted && room.id == id) _useRecord(e); });
     if (mounted) setState(() {});
   }
+  var _portraits = GlobalKey<_PortraitFlightsState>();
+
+  double get _listBottom=>DanmakuLook.readMetric(widget.s.library,'danmakuBottomArea');
+
+  WidgetSpan _senderStar(BuildContext ctx,double size,Color color) => WidgetSpan(
+    alignment:PlaceholderAlignment.middle,
+    child:Padding(padding:const EdgeInsetsDirectional.only(end:3),
+        child:Icon(Icons.star_rounded,size:size,color:color,
+            semanticLabel:ClientWords.of(ctx,'标记用户'))),
+  );
+
+  Widget _portraitMessages(EdgeInsets safe, bool running, String mode) {
+    if (_opacity <= 0 || _area <= 0) return const SizedBox.shrink();
+    final revealed = controls && !locked;
+    final captionSpace = _videoText?.showCaptions == true
+        ? math.min(94.0, MediaQuery.sizeOf(context).height * .18) : 0.0;
+    final clearance = EdgeInsets.fromLTRB(
+      safe.left + 10,
+      safe.top + (revealed ? 60 : 12),
+      safe.right + 10,
+      safe.bottom + (revealed ? (seekable ? 104 : _showRuler ? 112 : 68) : 14) + captionSpace + _listBottom,
+    );
+    final size = (_listSize > 0 ? _listSize.toDouble() : font.clamp(12.0, 22.0).toDouble()) *
+        (mode == 'reduced' ? .85 : 1.0);
+    final weight = preferenceRules['danmakuFontWeight']!.normalize(
+        widget.s.library.preference('danmakuFontWeight')) as int;
+    final family = widget.s.activeFont(true);
+    final gap = switch (_listSpacing) {'compact' => 2.0, 'loose' => 8.0, _ => 4.0};
+    return _PortraitFlights(
+      key: _portraits,
+      input: input.stream,
+      running: running,
+      sheetOpen: identical(_inspection?.portraitSession,_portraits),
+      areaLimit: mode=='upperQuarter'?math.min(_area,.25):_area,
+      limit: _listRows,
+      spacing: gap,
+      textOnly: _plainChat,
+      clearance: clearance,
+      label: (ctx, event, tint) {
+        final mark = _mark(event);
+        final palette = Theme.of(ctx).colorScheme;
+        final highlight = mark != null ? _markColor(mark.style, palette) :
+            event.senderId.isEmpty ? tint : null;
+        final name = Color.lerp(highlight ?? palette.primary, Colors.white, .62);
+        final color = highlight ?? Color(0xff000000 | (event.color & 0xffffff));
+        final ink = TextStyle(
+          fontFamily: family, fontSize: size, height: 1.32,
+          fontWeight: FontWeight.values[(weight ~/ 100 - 1).clamp(0, 8).toInt()],
+          color: color.computeLuminance() < .22 ? Color.lerp(color, Colors.white, .48) : color,
+          shadows: _stroke ? const [Shadow(blurRadius: 2, color: Colors.black)] : null,
+        );
+        final author = showNames ? event.author.trim() : '';
+        return Opacity(opacity: _opacity, child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: _listCards ? .58 : .36),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: _listCards ? 4 : 2),
+            child: Text.rich(TextSpan(style: ink, children: [
+              if (highlight != null) _senderStar(ctx,size,name??highlight),
+              ?_questionSpan(event,size),
+              if (author.isNotEmpty) TextSpan(text: author + '：', style: TextStyle(color: name)),
+              if (_plainChat) TextSpan(text: event.withoutPictures)
+              else _chatContent(event, widget.s.covers, textOnly: false, size: size * 1.1,
+                  giftText: _chatPresentationText(ctx, event, room, showNames)),
+            ]), maxLines: 2, overflow: TextOverflow.ellipsis),
+          ),
+        ));
+      },
+    );
+  }
+
   var _flight = GlobalKey<_FlightCanvasState>();
+  final _pictureComments=GlobalKey(debugLabel:'仅画面弹幕');
   late bool _pauseFlights = widget.s.library.preference('danmakuPausedBehavior') != 'continue';
   late bool _tapFlights = widget.s.library.preference('enableDanmakuTapInteraction') != false;
   late bool _holdFlights = widget.s.library.preference('holdDanmakuOnPress') != false;
   late final _input=_VideoInput(this);
   final _contacts = <int>{};
+  // The canvas and transport are siblings in the player Stack. Watching the
+  // whole surface lets a touch on either cancel a seek on the other.
+  final _seekContacts=<int>{};
+  void _watchSeekTouches(PointerDownEvent event) {
+    if (!seekable || event.kind!=ui.PointerDeviceKind.touch) return;
+    _seekContacts.add(event.pointer);
+    if (_seekContacts.length<2) return;
+    _input._abortSeek();
+    timeline.currentState?.interruptTouches();
+  }
+  void _forgetSeekTouch(PointerEvent event)=>_seekContacts.remove(event.pointer);
   ChatEvent? _pressedEvent;
   Offset? _pressFrom;
   void _dropPress() {
     _flight.currentState?.release();
+    _portraits.currentState?.release();
     _pressFrom = null;
     _pressedEvent = null;
   }
@@ -109,12 +236,14 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _dropPress();
     if (!chat || locked || _contacts.length != 1) return;
     _pressFrom = event.localPosition;
-    _pressedEvent = _flight.currentState?.touch(event.localPosition,_holdFlights,controls);
+    _pressedEvent = _portraits.currentState?.touch(event.localPosition,_holdFlights) ??
+        _flight.currentState?.touch(event.localPosition,_holdFlights,controls);
   }
   void _touchEnd(PointerEvent event) {
     _contacts.remove(event.pointer);
     _input.releasePointer(event);
     _flight.currentState?.release();
+    _portraits.currentState?.release();
     _pressFrom = null;
     if (event is PointerCancelEvent) {
       _pressedEvent = null;
@@ -135,22 +264,30 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   late bool _plainChat = widget.s.library.preference('noEmojiMode') == true;
   late bool _stroke = widget.s.library.preference('enableDanmakuStroke') != false;
 
+  void _syncRewindChat() {
+    _rewindComments.bind(session.liveBuffer,paused:session.stage!=Stage.playing,
+        viewerPause:session.stage==Stage.paused,continueWhilePaused:!_pauseFlights);
+  }
+
   void _applyFlights(String key,Object value) {
     widget.s.library.setPreference(key,value);
     _flight.currentState?.configure();
+    if (key=='danmakuBottomArea' && mounted && (_listChat || _stacked)) setState(() {});
   }
   late final _marks = SenderMarks(widget.s.library);
   SenderMark? _mark(ChatEvent event) => _marks.find(room.id.source,event.senderId);
   void _refreshMarks() {
     if (!mounted) return;
     _marks.reload();
+    if (_portraits.currentState!=null) setState(() {});
     revision.value++;
   }
 
   late final AutoAdvance _advance = AutoAdvance(widget.s.catalog,widget.s.library,
-    canMove:() => mounted && !leaving && !_choosing && _rotation == null && _interruptedFrom == null && !floating &&
+    canMove:() => mounted && !leaving && !locked && !_needsSilence && !_choosing &&
+        _rotation==null && !_inApp && !floating && !dragging && _front &&
         ModalRoute.of(context)?.isCurrent == true,
-    occupied:(candidate) => candidate.id == room.id,
+    occupied:(candidate) => candidate.id==room.id || candidate.chatRoom==room.chatRoom,
     replace:(candidate) {
       if (!mounted) return;
       notice(context,'自动换台至 ' + candidate.name);
@@ -158,169 +295,290 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     },
     exhausted:() { if (mounted) notice(context,'本轮没有确认到其他在播房间'); },
   );
-  Timer? _rotation;
-  final _shuffle = math.Random();
-  final _round = <RoomId>{};
+  RoomRotation? _rotation;
+  bool _editingRotation=false,_rotationVisible=false;
 
-  void _rotate() {
-    if (!mounted || leaving || locked || floating || _choosing || ModalRoute.of(context)?.isCurrent != true ||
-        session.stage == Stage.paused || session.stage == Stage.resolving ||
-        session.stage == Stage.buffering || room.id.source == 'replay') return;
-    final candidates = RoomQueue(widget.s.library).read();
-    if (candidates.isEmpty) {
-      _rotation?.cancel();
-      setState(() => _rotation = null);
-      notice(context,'轮播列表已清空');
-      return;
-    }
-    final available = candidates.where((r) => r.id != room.id).toList();
-    if (available.isEmpty) return;
-    Room next;
-    if (widget.s.library.preference('roomRotationOrder') == 'shuffled') {
-      _round.add(room.id);
-      if (available.every((r) => _round.contains(r.id))) _round.clear();
-      available.removeWhere((r) => _round.contains(r.id));
-      next = available[_shuffle.nextInt(available.length)];
-    } else {
-      final i = candidates.indexWhere((r) => r.id == room.id);
-      next = candidates[(i + 1) % candidates.length];
-    }
-    _round.add(next.id);
-    unawaited(switchTo(next));
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rotationVisible=ModalRoute.isCurrentOf(context)==true;
+    _rotation?.observe();
   }
 
-  void _toggleRotation({Room? first}) {
-    if (_rotation != null) {
-      _rotation!.cancel();
-      setState(() => _rotation = null);
-      _advance.observe(session);
-      return;
-    }
-    final queue = RoomQueue(widget.s.library).read();
-    if (queue.isEmpty) { notice(context,'请先在自动换台设置中添加轮播房间'); return; }
-    final seconds = preferenceRules['roomRotationSeconds']!
-        .normalize(widget.s.library.preference('roomRotationSeconds')) as int;
-    _advance.reset();
-    _round.clear();
-    setState(() => _rotation = Timer.periodic(Duration(seconds:seconds),(_) => _rotate()));
-    final start=first==null?null:queue.where((v)=>v.id==first.id).firstOrNull;
-    if(start!=null && start.id!=room.id) {
-      unawaited(switchTo(start));
-    } else if(!queue.any((v)=>v.id==room.id)) {
-      unawaited(switchTo(queue.first));
-    }
+  VideoTextClock? _videoText;
+  final _videoRows=Queue<(int,ChatEvent)>();
+  final _videoTranscript=Queue<ChatEvent>();
+  bool _transcriptQueued=false;
+  bool _textPanel=false;
+  int _episodeIntent=0;
+  Object? _episodeMenu;
+  bool _episodeLoading=false;
+  bool _tvWindowed=false;
+  final _tvShelfFocus=FocusNode(debugLabel:'TV replay shelf');
+  final _tvShelfStart=FocusNode(debugLabel:'TV replay shelf actions');
+  GlobalKey<_EpisodeMenuState> _tvEpisodes=GlobalKey<_EpisodeMenuState>();
+  bool get _episodeMenuBusy=>_episodeMenu!=null;
+  bool _cancelEpisodeLoad() {
+    if (!_episodeLoading) return false;
+    _episodeIntent++;
+    _episodeMenu=null;
+    setState(()=>_episodeLoading=false);
+    if (_mobileHost) _publishPlayback();
+    _armHide();
+    return true;
   }
-
-  Future<void> _switchSettings() async {
-    final rotating = _rotation != null;
-    _rotation?.cancel();
-    _rotation = null;
-    _advance.reset();
-    await _autoSettings(context,widget.s);
-    if (!mounted) return;
-    if (rotating) _toggleRotation();
-    _advance.observe(session);
-  }
-
-  StreamSubscription<void>? _completion;
   Decoder? _episodeOwner;
   Future<List<Room>>? _parts;
   List<Room> _loadedParts = const [];
   bool _finished = false;
-  bool get _offersParts => _clipId!=null || room.id.source == 'replay' &&
-      (_loadedParts.length > 1 || session.info?.episodes != null);
+  Room? get _archiveCreator {
+    final current=room;
+    if (current.huyaRecording || current.jdRecording) return current;
+    if (current.id.source!='replay') return null;
+    final site=current.id.value.split(':').first;
+    final original=_replayOwner;
+    if (original!=null && original.id.source==site && (current.userId.isEmpty ||
+        original.userId.isEmpty || current.userId==original.userId)) return original;
+    return _ownerOfRecording(current);
+  }
+  bool get _creatorReplays=>_archiveCreator!=null;
+  bool get _offersParts => _clipId!=null || room.huyaRecording || room.jdRecording || room.id.source == 'replay' &&
+      (_loadedParts.length > 1 || session.info?.episodes != null || _creatorReplays);
 
   void _unbindEpisodes() {
-    unawaited(_completion?.cancel());
-    _completion = null;
-    _episodeOwner = null;
-    _loadedParts = const [];
-    _parts = null;
-    _finished = false;
+    _episodeIntent++;
+    _episodeOwner=null;
+    if (_tvEpisodes.currentState!=null) _tvEpisodes=GlobalKey<_EpisodeMenuState>();
+    _loadedParts=const [];
+    _parts=null;
+    _finished=false;
+    _episodeMenu=null;
+    _episodeLoading=false;
+    _dragOwner=null;
   }
 
   void _attachEpisodes() {
-    final player = session.active;
+    final player=session.active;
     if (identical(player,_episodeOwner)) return;
     _unbindEpisodes();
-    if (player == null || !seekable) return;
-    _episodeOwner = player;
-    if (player is MediaCompletion) {
-      _completion = (player as MediaCompletion).completed.listen((_) {
-        if (mounted && identical(session.active,player)) unawaited(_ended(player));
-      });
-    }
-    if (room.id.source == 'replay' && session.info?.episodes != null) {
+    if (player==null || !seekable) return;
+    _episodeOwner=player;
+    _finished=session.replay?.ended??false;
+    if (room.id.source=='replay' && session.info?.episodes!=null) {
       unawaited(_getEpisodes());
     }
   }
 
   Future<List<Room>> _getEpisodes() {
-    final info = session.info;
-    final loader = info?.episodes;
-    if (loader == null) return Future.value([room]);
-    return _parts ??= loader().then((list) {
-      if (mounted && session.info == info && list.any((r) => r.id == room.id)) {
-        setState(() => _loadedParts = list);
-        return list;
+    final info=session.info;
+    final loader=info?.episodes;
+    if (loader==null) return Future.value([room]);
+    final owner=session.active,id=room.id;
+    bool current()=>mounted && !leaving && session.info==info &&
+        identical(session.active,owner) && room.id==id;
+    return _parts??=Future<List<Room>>.sync(loader).then((list) {
+      if (!current()) return <Room>[];
+      if (!list.any(room.sameEpisode)) {
+        _parts=null;
+        return <Room>[];
       }
-      return <Room>[];
+      final focusShelf=this._onReplayShelf && _tvShelfStart.hasFocus;
+      setState(()=>_loadedParts=list);
+      if (focusShelf && list.length>1) this._restoreInlineAfterLoad(owner,id);
+      if (_mobileHost) _publishPlayback();
+      return list;
     }).catchError((Object _) {
-      if (mounted && session.info == info) _parts = null;
+      if (current()) _parts=null;
       return <Room>[];
     });
   }
 
+  bool _mayAdvance(Decoder player,ReplayProgress clock) =>
+      mounted && !leaving && _front && !locked && !floating && !_inApp &&
+      !_choosing && !_episodeMenuBusy && !this._onReplayShelf && !_textPanel && !dragging && !clock.seeking &&
+      session.canAutoAdvance && identical(session.active,player) &&
+      identical(session.replay,clock) && ModalRoute.of(context)?.isCurrent==true;
+
+  bool get _automaticEpisode {
+    final store=widget.s.library;
+    final choice=session.info?.annotations==null && session.info?.videoFiles==null?
+        null:store.preference('video.autoNext');
+    return (choice??store.preference('replayAutoNext'))!=false;
+  }
+
   Future<void> _ended(Decoder player) async {
-    if (_finished || leaving || session.stage != Stage.playing) return;
-    _finished = true;
-    timeline.currentState?.completed();
-    if (timeline.currentState == null && (room.id.source=='replay' || _clipId!=null)) {
-      widget.s.library.setPreference('resume.' + room.id.key,0);
+    final clock=session.replay;
+    if (!mounted || leaving || clock==null || !clock.ended || !identical(player,session.active)) return;
+    _attachEpisodes();
+    final revision=++_episodeIntent,seekRevision=clock.intent;
+    setState(()=>_finished=true);
+    _updateWindow();
+    _reveal();
+    if (!_mayAdvance(player,clock)) return;
+    if (!_automaticEpisode) {
+      notice(context,ClientWords.of(context,'已播放完毕'));
+      return;
     }
-    final id = room.id;
-    final list = await _getEpisodes();
-    if (!mounted || leaving || room.id != id || !identical(session.active,player) ||
-        session.stage != Stage.playing) return;
-    final index = list.indexWhere((item) => item.id == id);
-    if (index >= 0 && index+1 < list.length && !locked && !floating &&
-        widget.s.library.preference('replayAutoNext') != false &&
-        ModalRoute.of(context)?.isCurrent == true) {
-      notice(context,'开始播放第 ' + (index+2).toString() + ' 集');
-      unawaited(switchTo(list[index+1]));
+    final id=room.id;
+    final list=await _getEpisodes();
+    if (!_mayAdvance(player,clock) || room.id!=id || !_finished ||
+        _episodeIntent!=revision || clock.intent!=seekRevision ||
+        !_automaticEpisode) return;
+    final index=list.indexWhere(room.sameEpisode);
+    if (index>=0 && index+1<list.length) {
+      notice(context,ClientWords.of(context,'开始播放第 {i} 集',args:{'i':(index+2).toString()}));
+      await switchTo(list[index+1]);
     } else {
-      _reveal();
-      setState(() {});
-      notice(context,'已播放完毕');
+      notice(context,ClientWords.of(context,'已播放完毕'));
     }
+  }
+
+  void _seekResumed(Decoder player) {
+    if (!mounted || leaving || !identical(session.active,player)) return;
+    _episodeIntent++;
+    setState(()=>_finished=false);
+    _updateWindow();
+    _armHide();
+  }
+
+  Future<void> _stepEpisode(int step) async {
+    if (!_offersParts || leaving || _choosing || locked || floating || _episodeMenuBusy) return;
+    final ticket=++_episodeIntent;
+    final info=session.info,id=room.id;
+    final list=await _getEpisodes();
+    if (!mounted || leaving || ticket!=_episodeIntent || info!=session.info || room.id!=id ||
+        !_front || locked || floating || _inApp || _choosing || _episodeMenuBusy ||
+        ModalRoute.of(context)?.isCurrent!=true) return;
+    if (list.isEmpty) {
+      notice(context,ClientWords.of(context,'分集读取失败，请重试'));
+      return;
+    }
+    final index=list.indexWhere(room.sameEpisode);
+    if (index<0 || index+step<0 || index+step>=list.length) {
+      notice(context,ClientWords.of(context,index<0?'请重新选择分集':step<0?'已是第一集':'已是最后一集'));
+      return;
+    }
+    await switchTo(list[index+step],keepPaused:session.stage==Stage.paused);
   }
 
   Future<void> _selectEpisode() async {
-    if (!_offersParts) return;
+    if (_cancelEpisodeLoad()) return;
+    if (!_offersParts || leaving || _episodeMenuBusy || locked || floating || !_front || _inApp) return;
+    if (this._showReplayShelf && _tvEpisodes.currentState!=null && this._focusInlineParts()) return;
+    _episodeIntent++;
+    final request=Object();
+    _episodeMenu=request;
+    if (_clipId==null && session.info?.episodes!=null && _loadedParts.isEmpty) {
+      setState(()=>_episodeLoading=true);
+    }
+    if (_mobileHost) _publishPlayback();
+    final toolbar=timeline.currentState;
+    final restoreParts=toolbar?.episodeFocused==true;
+    final owner=session.active;
+    final initial=room.id;
+    try {
+      await _episodePicker();
+    } finally {
+      if (mounted && identical(_episodeMenu,request)) {
+        _episodeMenu=null;
+        if (_episodeLoading) setState(()=>_episodeLoading=false);
+        if (_mobileHost) _publishPlayback();
+        if (!leaving && _front && !locked && !floating && !_inApp &&
+            (identical(session.active,owner) || room.id==initial) && widget.s.televisionLayout &&
+            ModalRoute.of(context)?.isCurrent==true) {
+          if (restoreParts && controls && toolbar!=null && identical(toolbar,timeline.currentState)) {
+            toolbar.restoreEpisodeFocus();
+          } else {
+            _cinemaFocus.requestFocus();
+          }
+        }
+        _armHide();
+      }
+    }
+  }
+
+  Future<void> _episodePicker() async {
     if(_clipId!=null) { await _recordNavigation(); return; }
     final info = session.info;
+    final request=_episodeMenu;
     _hide?.cancel();
     final list = await _getEpisodes();
-    if (!mounted || session.info != info || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted || leaving || request==null || !identical(_episodeMenu,request) ||
+        session.info!=info || !_front || locked || floating || _inApp ||
+        ModalRoute.of(context)?.isCurrent!=true) return;
+    if (_episodeLoading) setState(()=>_episodeLoading=false);
+    // A failed query must stay on the player. Only a confirmed single video
+    // may lead directly to its author's catalogue.
+    if (list.length==1 && _creatorReplays) {
+      await archives();
+      if (mounted) _armHide();
+      return;
+    }
     if (list.length < 2) {
-      notice(context,list.isEmpty ? '分集读取失败，请重试' : '本场只有一段回放');
+      notice(context,ClientWords.of(context,list.isEmpty?'分集读取失败，请重试':'本场只有一段回放'));
       _armHide();
       return;
     }
-    final selected = await showModalBottomSheet<Room>(context:context,useSafeArea:true,
-      isScrollControlled:true,showDragHandle:true,
-      constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(context).height * .81,maxWidth:620),
-      builder:(_) => _EpisodeMenu(widget.s.library,list,room.id));
-    if (!mounted || session.info != info) return;
-    if (selected != null && selected.id != room.id) await switchTo(selected);
+    final menu=_EpisodeMenu(widget.s.library,list,room,
+        video:info?.annotations!=null || info?.videoFiles!=null,creator:_archiveCreator,
+        contentIds:info?.episodeContentIds??const {},series:info?.annotations?.chapter?.series);
+    final size=MediaQuery.sizeOf(context);
+    final side=widget.s.televisionLayout || size.width>=720 || size.width>size.height;
+    final selected=side
+        ? await _roomSheet<Room>(context,menu,width:widget.s.televisionLayout?552:456,
+            label:ClientWords.of(context,'关闭'))
+        : await showModalBottomSheet<Room>(context:context,useSafeArea:true,
+            isScrollControlled:true,showDragHandle:true,
+            constraints:BoxConstraints(maxHeight:size.height*.81,maxWidth:620),builder:(_)=>menu);
+    if (!mounted || leaving || !_front || floating || locked || _inApp ||
+        ModalRoute.of(context)?.isCurrent!=true) return;
+    // A file handoff under an open picker still belongs to the same list.
+    final sameChapter=info?.videoFiles!=null && session.info?.room.id==info?.room.id &&
+        identical(session.info?.episodeContentIds,info?.episodeContentIds);
+    if (session.info!=info && !sameChapter) return;
+    if (selected!=null && selected.id==_archiveCreator?.id) {
+      await archives();
+    } else if (selected != null && !room.sameEpisode(selected)) {
+      await switchTo(selected,keepPaused:session.stage==Stage.paused);
+    }
     if (mounted) _armHide();
   }
 
+  // Only a pause issued by this particular incoming call may be undone.
+  // Closing the call while hidden defers that decision to the next foreground.
+  Object? _mirrorPause;
+  ResumeAfterMirror? _pendingMirrorReturn;
+
+  void _forgetMirrorReturn() {
+    _mirrorPause=null;
+    _pendingMirrorReturn=null;
+  }
+
+  Future<void> _resumeMirrorWhenVisible() async {
+    final resume=_pendingMirrorReturn;
+    if (resume==null || !mounted || leaving || _minimized || !_front || _needsSilence ||
+        WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
+    _pendingMirrorReturn=null;
+    await resume();
+  }
+
   Future<void> _toggleMedia() async {
+    _forgetMirrorReturn();
     _policyOwner=null;
+    _episodeIntent++;
     if (_finished) {
-      setState(() => _finished = false);
-      await _retry();
+      final clock=session.replay;
+      if (clock==null || clock.length<=0) {
+        await _retry();
+        return;
+      }
+      final moved=await clock.seekChapter(0);
+      if (!mounted || leaving || !identical(clock,session.replay)) return;
+      if (!moved) {
+        if (!clock.seeking && clock.ended) await _retry();
+      } else if (session.stage==Stage.paused) {
+        await session.toggle();
+      }
     } else {
       await session.toggle();
     }
@@ -350,13 +608,17 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     },
     () {
       if (mounted) {
+        if (session.replay==null && (_episodeOwner!=null || dragging)) _unbindEpisodes();
+        this._syncVideoText();
+        _syncRewindChat();
         setState(() {});
         _updateWindow();
         if (_minimized || _outside || _policyOwner!=null) scheduleMicrotask(_applyMinimize);
         scheduleMicrotask(_syncListening);
         scheduleMicrotask(bindChat);
         _countTime();
-        _advance.observe(session);
+        _rotation?.observe();
+        if(_rotation==null) _advance.observe(session);
         _armHide();
       }
     },
@@ -364,6 +626,11 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     initialVolume:()=>_effectiveLevel,
     initialTrim:()=>_trim,
     singleRoom:true,retireDecoder:_handoff(widget.s).retire,
+    canReopenPausedReplay:()=>mounted && !leaving && _front && !_hidden &&
+        !_outside && !_minimized && !_inApp && !floating && !_needsSilence &&
+        (_deadline==null || _deadline!.isAfter(DateTime.now())) &&
+        ModalRoute.isCurrentOf(context)==true,
+    replayFinished:(player)=>unawaited(_ended(player)),replayResumed:_seekResumed,
   );
   Room get room => session.room ?? widget.initial;
   Timer? _hide;
@@ -375,8 +642,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   Future<void> _setTimer() async {
     final previous = _deadline;
-    final value = await _durationPicker(context,title:'定时关闭',initial:_lastMinutes,
-        running:previous,sleep:true);
+    final value = widget.s.televisionLayout
+        ? await _tvSleepDuration(context,widget.s,_lastMinutes,previous)
+        : await _durationPicker(context,title:'定时关闭',initial:_lastMinutes,running:previous,sleep:true);
     if (!mounted || value == null) return;
     if (value > 0) _lastMinutes = value;
     _scheduleSleep(value == 0 ? null : DateTime.now().add(Duration(minutes:value)));
@@ -404,6 +672,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     if (left <= Duration.zero) {
       _deadline = null;
       _sleepListening=false;
+      _backgroundWatch.cancel();
+      _forgetMirrorReturn();
       _policyOwner=null;
       final route = _warning;
       _warning = null;
@@ -451,7 +721,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   StreamSubscription<WindowMode>? _windowEvents;
   bool floating = false, systemFull=false;
   void _updateWindow() {
-    final playing = session.stage == Stage.playing;
+    if (!leaving) widget.s.desktop?.caption(this,room.link?.scheme=='file' || room.id.source=='direct'?'':room.name);
+    final playing = !leaving && session.stage == Stage.playing && !_finished;
     _publishPlayback();
     widget.s.window.active(
       this,
@@ -459,32 +730,69 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       awake: !_onlySound && widget.s.library.preference('keepOn') != false,
       auto:
           !_onlySound && widget.s.library.preference('autoPip') == true &&
-          !widget.s.television,
+          !widget.s.television && (widget.s.operatingSystem!='ios' || !_inApp),
     );
   }
 
-  CastTarget? _casting;
+  _CastSelection? _casting;
+  int _receiverEpoch=0;
+  IconData get _castMark=>_casting?.attached==true && _casting?.source==room.id
+      ? AstraIcons.castActive : AstraIcons.cast;
+  // An attached receiver still needs its stop button after a room switch.
+  // Do not start device discovery for a non-transferable playback input.
+  bool get _offerCast=>_casting!=null || !MediaLink.requiresClient(room);
   Future<void> _cast() async {
-    final info = session.info;
-    if (info == null || info.lines.isEmpty) { notice(context,'等待媒体地址加载'); return; }
+    if (!_offerCast) return;
+    final info=session.info;
+    if (info==null && _casting==null) { notice(context,'等待媒体地址加载'); return; }
+    if (_casting==null && info!=null && info.lines[session.selected.clamp(0,info.lines.length-1)].fragmentsOnly) {
+      notice(context,ClientWords.of(context,'此画质仅支持应用内播放'));
+      return;
+    }
     _hide?.cancel();
-    await showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,
-      constraints:BoxConstraints(maxWidth:600,maxHeight:MediaQuery.sizeOf(context).height * .86),
-      builder:(_) => _ReceiverSheet(room,info,session.selected.clamp(0,info.lines.length-1),
-        widget.s.receivers,_casting,(device) { if (mounted) setState(() => _casting = device); }));
-    if (mounted) _armHide();
+    final id=room.id;
+    final account=session.catalog.profileRevision?.call(id.source);
+    final codec=session.preferredCodec;
+    bool current()=>mounted && !leaving && _front && !floating && !_inApp && !locked &&
+        identical(session.info,info) && room.id==id && session.preferredCodec==codec &&
+        session.catalog.profileRevision?.call(id.source)==account;
+    try {
+      if (!await widget.s.localDevices(context,'投屏') || !current() ||
+          ModalRoute.of(context)?.isCurrent!=true) return;
+      final epoch=++_receiverEpoch;
+      final plan=info==null?null:CastPlan(info,session.selected.clamp(0,info.lines.length-1),
+          codec,widget.s.publicSource);
+      await showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,
+        constraints:BoxConstraints(maxWidth:600,maxHeight:MediaQuery.sizeOf(context).height*.86),
+        builder:(_)=>_ReceiverSheet(plan:plan,stream:widget.s.receivers,current:_casting,
+          samePlayback:()=>current() && epoch==_receiverEpoch,
+          detailed:widget.s.library.preference('detailedLines')==true,
+          change:(selection) {
+            if (mounted && !leaving && epoch==_receiverEpoch) setState(()=>_casting=selection);
+          }));
+    } finally { if (mounted && !leaving) _armHide(); }
   }
 
+  bool _openingPicture=false;
   Future<void> _float() async {
-    if (session.stage != Stage.playing) return;
+    if (session.stage != Stage.playing || _openingPicture || floating || leaving) return;
     if (_canDock && (!widget.s.window.canFloat || !_usesSystemPip(widget.s.library))) {
       widget.dock!.minimize(this);
       return;
     }
-    final ok = await widget.s.window.enter();
-    if (!ok && mounted) {
+    final original=session.active;
+    setState(()=>_openingPicture=true);
+    final bool ok;
+    try {
+      ok=await widget.s.window.enter();
+    } finally {
+      if (mounted) setState(()=>_openingPicture=false);
+    }
+    if (!mounted || leaving || _inApp || floating || !identical(session.active,original) ||
+        session.stage!=Stage.playing) return;
+    if (!ok) {
       if (_canDock) {
-        notice(context,'系统画中画未开启，已切换到应用内小窗');
+        notice(context,ClientWords.of(context,'系统画中画未开启，已切换到应用内小窗'));
         widget.dock!.minimize(this);
       } else {
         notice(context,'小窗未开启，请检查系统画中画权限');
@@ -513,11 +821,15 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Decoder? _policyOwner;
   Future<void> _applyMinimize() async {
     if (_changingPause || !mounted || leaving) return;
+    if (widget.s.desktop!=null) {
+      session.setWindowPaused(_needsSilence);
+      return;
+    }
     final current=session.active;
     if (!identical(current,_policyOwner)) _policyOwner=null;
     if (current==null) return;
     final stop=_needsSilence;
-    if (stop && session.stage==Stage.playing && _policyOwner==null) {
+    if (stop && session.stage==Stage.playing && _policyOwner==null && !session.systemPausing) {
       _policyOwner=current;
     } else if (!stop && _policyOwner==current && session.stage==Stage.paused) {
       _policyOwner=null;
@@ -534,28 +846,69 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       }
     }
   }
+  void _lockPlayer() {
+    if (!mounted || leaving || floating || locked) return;
+    _portraitHint(false);
+    _hide?.cancel();
+    _dropPress();
+    _input.cancelDrag();
+    timeline.currentState?.cancel();
+    setState(() { locked=true; controls=false; });
+    _rotation?.observe();
+  }
+
   void _unlockPlayer() {
-    setState(()=>locked=false);
+    if (!mounted || !locked) return;
+    setState(() { locked=false; controls=true; });
+    _rotation?.observe();
     _ShareInbox.wake(widget.s);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || leaving || locked || floating || ModalRoute.of(context)?.isCurrent!=true) return;
+      _cinemaFocus.requestFocus();
+      _advance.observe(session);
+      _armHide();
+    });
   }
 
   void _windowChanged(WindowMode mode) {
-    if (!mounted) return;
+    if (!mounted || leaving) return;
+    if (mode==WindowMode.minimized || mode==WindowMode.floating) {
+      _episodeIntent++;
+      timeline.currentState?.cancel();
+      session.replay?.checkpoint();
+      _dragOwner=null;
+    }
     if (mode==WindowMode.minimized || mode==WindowMode.restored) {
+      final before=_minimized;
       _minimized=mode==WindowMode.minimized;
+      _rotation?.observe();
+      this._syncVideoText();
       unawaited(_applyMinimize());
+      if (before && !_minimized) {
+        scheduleMicrotask(_resumeMirrorWhenVisible);
+        _advance.observe(session);
+        if (!locked && !floating) _reveal();
+      }
       return;
     }
     setState((){
       floating=mode==WindowMode.floating;
       systemFull=mode==WindowMode.fullscreen;
     });
+    this._syncVideoText();
     _countTime();
+    _rotation?.observe();
     if (mode==WindowMode.floating) _input.reset(brightness:true);
     if(!floating) _ShareInbox.wake(widget.s);
     if (mode==WindowMode.dismissed && widget.s.library.preference('pipPause')==true) {
+      _forgetMirrorReturn();
       _policyOwner=null;
-      if (session.stage==Stage.playing) unawaited(session.toggle());
+      _backgroundWatch.cancel();
+      if (session.stage==Stage.playing || session.stage==Stage.paused) {
+        session.pauseFromSystem();
+      } else if(session.stage==Stage.buffering || session.stage==Stage.resolving) {
+        unawaited(session.sleep());
+      }
     } else if (_mobileHost) {
       _policyChanged();
     }
@@ -566,20 +919,34 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     }
   }
 
-  bool dragging = false, _choosing = false;
+  Object? _dragOwner;
+  bool get dragging=>_dragOwner!=null;
+  bool _choosing = false;
   final _cinemaFocus = FocusNode(debugLabel: 'Player canvas');
+  final _livePlay=FocusNode(debugLabel:'电视直播播放暂停');
+  final _replayFocus=FocusNode(debugLabel:'播放控制栏');
+  bool get _backToPicture=>widget.s.televisionLayout && controls &&
+      !locked && !floating && _replayFocus.hasFocus;
+  bool get _focusedControls=>_cinemaFocus.hasFocus && !_cinemaFocus.hasPrimaryFocus &&
+      (widget.s.televisionLayout || FocusManager.instance.highlightMode==FocusHighlightMode.traditional);
   void _armHide() {
     _hide?.cancel();
     if (!mounted ||
         !controls ||
+        _finished || _episodeMenuBusy || _episodeLoading || _textPanel || _composingLocal || _focusedControls ||
         locked ||
-        dragging || _volumeDrag!=null ||
+        dragging || _volumeDrag!=null || _rewindInput!=null || _rewindOpen ||
         session.stage != Stage.playing)
       return;
     _hide = Timer(const Duration(seconds: 4), () {
-      if (!mounted || locked || _volumeDrag!=null || dragging || session.stage != Stage.playing || !controls)
+      if (!mounted || locked || _finished || _episodeMenuBusy || _volumeDrag!=null || dragging || session.stage != Stage.playing || !controls)
         return;
-      if (ModalRoute.of(context)?.isCurrent != true) return;
+      if (ModalRoute.of(context)?.isCurrent != true || _focusedControls || _composingLocal ||
+          _episodeLoading || _rewindInput!=null || _rewindOpen || MediaQuery.accessibleNavigationOf(context)) return;
+      if (timeline.currentState?.hovering==true) {
+        _armHide();
+        return;
+      }
       final refocus = _cinemaFocus.hasFocus;
       setState(() => controls = false);
       if (refocus) _cinemaFocus.requestFocus();
@@ -592,19 +959,108 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _armHide();
   }
 
+  // A network button press and a physical Down/OK enter the same toolbar.
+  // An offstage timeline becomes focusable only after the reveal frame.
+  int _focusCommand=0;
+  bool _enterReplayActions() {
+    final bar=timeline.currentState;
+    if (!mounted || leaving || locked || floating || !seekable || bar==null) return false;
+    final owner=session.active,command=++_focusCommand;
+    _reveal();
+    if (bar.visible && _cinemaFocus.hasPrimaryFocus) {
+      bar.focusActions();
+      return true;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && command==_focusCommand && controls && !locked && !floating && !leaving &&
+          !this._onReplayShelf && identical(session.active,owner) && identical(timeline.currentState,bar) &&
+          ModalRoute.isCurrentOf(context)==true) bar.focusActions();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    return true;
+  }
+
   KeyEventResult _wake(FocusNode node, KeyEvent event) {
     final keyboard=HardwareKeyboard.instance;
     if (locked || keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed ||
         keyboard.isShiftPressed || _typing() || ModalRoute.of(context)?.isCurrent!=true) {
       return KeyEventResult.ignored;
     }
-    if (event is KeyRepeatEvent && seekable && _cinemaFocus.hasPrimaryFocus &&
-        (event.logicalKey == LogicalKeyboardKey.arrowLeft || event.logicalKey == LogicalKeyboardKey.arrowRight)) {
-      timeline.currentState?.jump(event.logicalKey == LogicalKeyboardKey.arrowLeft ? -10 : 10);
-      _reveal();
+    final key=event.logicalKey;
+    final state=timeline.currentState;
+    final transport=key==LogicalKeyboardKey.mediaRewind || key==LogicalKeyboardKey.mediaFastForward;
+    final direction=key==LogicalKeyboardKey.arrowLeft || key==LogicalKeyboardKey.mediaRewind?-1:
+        key==LogicalKeyboardKey.arrowRight || key==LogicalKeyboardKey.mediaFastForward?1:0;
+    if (seekable && !floating && direction!=0 && state!=null &&
+        (transport || _cinemaFocus.hasPrimaryFocus || state.trackFocused || state.remoteActive)) {
+      if (event is KeyUpEvent) {
+        return state.remoteUp(direction,event)?KeyEventResult.handled:KeyEventResult.ignored;
+      }
+      if (event is KeyDownEvent || event is KeyRepeatEvent) {
+        _reveal();
+        // Ignore a repeat continuing across Back, a modal or a decoder swap.
+        if (!event.synthesized) {
+          state.remoteStep(direction,event.physicalKey,repeat:event is KeyRepeatEvent);
+        }
+        return KeyEventResult.handled;
+      }
+    }
+    if (!event.synthesized && _cinemaFocus.hasPrimaryFocus && widget.s.desktop==null &&
+        !widget.s.televisionLayout && !seekable && !floating && !_choosing && !_inApp &&
+        (key==LogicalKeyboardKey.arrowUp || key==LogicalKeyboardKey.arrowDown) &&
+        widget.s.library.preference('livePlayRemoteSwitchRoom')==true && RoomQueue.eligible(room) &&
+        _rotation==null && _deadline==null) {
+      // Keep repeats and key-up on the surface. Only the original physical
+      // press can replace a live decoder. Text inputs and menus keep arrows.
+      if (event is KeyDownEvent && interruptible) {
+        this._adjacentLiveRoom(key==LogicalKeyboardKey.arrowDown);
+      }
       return KeyEventResult.handled;
     }
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent || event.synthesized) return KeyEventResult.ignored;
+    if (state!=null && state.remoteActive) {
+      if (_TvConfirmRelease.keys.contains(key)) {
+        _TvConfirmRelease.capture(event.physicalKey);
+        state.finish(ReplayInput.remote);
+        _reveal();
+        return KeyEventResult.handled;
+      }
+      if (key==LogicalKeyboardKey.arrowUp || key==LogicalKeyboardKey.arrowDown ||
+          key==LogicalKeyboardKey.contextMenu || key==LogicalKeyboardKey.mediaPlayPause ||
+          key==LogicalKeyboardKey.mediaPlay || key==LogicalKeyboardKey.mediaPause ||
+          key==LogicalKeyboardKey.mediaTrackNext || key==LogicalKeyboardKey.mediaTrackPrevious) {
+        state.cancel();
+      }
+    }
+    if (seekable && !floating && state!=null && state.trackFocused) {
+      if (key==LogicalKeyboardKey.arrowUp) {
+        _cinemaFocus.requestFocus();
+        return KeyEventResult.handled;
+      }
+      if (key==LogicalKeyboardKey.arrowDown || _TvConfirmRelease.keys.contains(key)) {
+        if (_TvConfirmRelease.keys.contains(key)) _TvConfirmRelease.capture(event.physicalKey);
+        state.leaveTrack();
+        return KeyEventResult.handled;
+      }
+    }
+    if (seekable && !floating && (key==LogicalKeyboardKey.mediaTrackNext ||
+        key==LogicalKeyboardKey.mediaTrackPrevious) && _offersParts) {
+      final step=key==LogicalKeyboardKey.mediaTrackNext?1:-1;
+      if (_clipId!=null) {
+        unawaited(_recordNavigation(step));
+      } else {
+        unawaited(_stepEpisode(step));
+      }
+      return KeyEventResult.handled;
+    }
+    if (seekable && !floating && (key==LogicalKeyboardKey.mediaPlayPause ||
+        key==LogicalKeyboardKey.mediaPlay || key==LogicalKeyboardKey.mediaPause)) {
+      _reveal();
+      final paused=_finished || session.stage==Stage.paused;
+      if (key==LogicalKeyboardKey.mediaPlayPause || key==LogicalKeyboardKey.mediaPlay && paused ||
+          key==LogicalKeyboardKey.mediaPause && !paused) unawaited(_toggleMedia());
+      return KeyEventResult.handled;
+    }
     if (widget.s.televisionLayout && !seekable && !floating &&
         event.logicalKey == LogicalKeyboardKey.arrowLeft && (_cinemaFocus.hasPrimaryFocus || !controls)) {
       unawaited(_chooseStation());
@@ -615,18 +1071,35 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       if (_offersParts) { unawaited(_selectEpisode()); } else { menu(RoomAction.more); }
       return KeyEventResult.handled;
     }
-    if (seekable && _cinemaFocus.hasPrimaryFocus && event.logicalKey == LogicalKeyboardKey.arrowDown) {
-      _reveal();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && controls && !locked && ModalRoute.of(context)?.isCurrent == true) {
-          timeline.currentState?.focusActions();
-        }
-      });
+    if (!seekable && widget.s.televisionLayout && _cinemaFocus.hasPrimaryFocus &&
+        event.logicalKey==LogicalKeyboardKey.arrowDown) {
+      this._focusLiveBar();
       return KeyEventResult.handled;
     }
+    final enterReplayBar=widget.s.televisionLayout && key!=LogicalKeyboardKey.space &&
+        _TvConfirmRelease.keys.contains(key);
+    if (seekable && !floating && state!=null && _cinemaFocus.hasPrimaryFocus &&
+        (key==LogicalKeyboardKey.arrowDown || enterReplayBar)) {
+      if (enterReplayBar) _TvConfirmRelease.capture(event.physicalKey);
+      _enterReplayActions();
+      return KeyEventResult.handled;
+    }
+    if (this._showReplayShelf && _cinemaFocus.hasPrimaryFocus && key==LogicalKeyboardKey.arrowUp &&
+        this._focusInlineParts()) return KeyEventResult.handled;
     if (seekable && _offersParts && _cinemaFocus.hasPrimaryFocus && event.logicalKey == LogicalKeyboardKey.arrowUp) {
       unawaited(_selectEpisode());
       return KeyEventResult.handled;
+    }
+    if (widget.s.desktop!=null && _cinemaFocus.hasPrimaryFocus) {
+      if (event.logicalKey==LogicalKeyboardKey.keyR && !floating && !_choosing) {
+        unawaited(_retry());
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey==LogicalKeyboardKey.space) {
+        _reveal();
+        unawaited(_toggleMedia());
+        return KeyEventResult.handled;
+      }
     }
     if (event.logicalKey == LogicalKeyboardKey.f11 && widget.s.desktop!=null) {
       unawaited(_systemVideo());
@@ -646,37 +1119,20 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       _toggleSilence();
       return KeyEventResult.handled;
     }
-    if (seekable &&
-        _cinemaFocus.hasPrimaryFocus &&
-        (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
-            event.logicalKey == LogicalKeyboardKey.arrowRight)) {
-      _reveal();
-      timeline.currentState?.jump(
-        event.logicalKey == LogicalKeyboardKey.arrowLeft ? -10 : 10,
-      );
-      return KeyEventResult.handled;
-    }
-    final wake = {
-      LogicalKeyboardKey.enter,
-      LogicalKeyboardKey.select,
+    const wake = [
+      ..._TvConfirmRelease.keys,
       LogicalKeyboardKey.arrowUp,
       LogicalKeyboardKey.arrowDown,
       LogicalKeyboardKey.arrowLeft,
       LogicalKeyboardKey.arrowRight,
-      LogicalKeyboardKey.space,
-    };
+    ];
     if (!wake.contains(event.logicalKey)) return KeyEventResult.ignored;
     if (!controls) {
       _reveal();
       return KeyEventResult.handled;
     }
     _armHide();
-    if (_cinemaFocus.hasPrimaryFocus &&
-        {
-          LogicalKeyboardKey.select,
-          LogicalKeyboardKey.enter,
-          LogicalKeyboardKey.space,
-        }.contains(event.logicalKey)) {
+    if (_cinemaFocus.hasPrimaryFocus && _TvConfirmRelease.keys.contains(key)) {
       unawaited(_toggleMedia());
       return KeyEventResult.handled;
     }
@@ -685,6 +1141,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   bool get seekable => room.finitePlayback;
   final timeline = GlobalKey<_TimelineControlsState>();
+  (bool,bool,bool,bool,RoomId)? _appleState;
   bool full = false, locked = false, controls = true, leaving = false;
   late bool _masterChat=_chatEnabled(widget.s.library);
   late bool chat=_onPicture(widget.s.library);
@@ -707,51 +1164,96 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   late int _listSize = preferenceRules['danmakuListFontSize']!.normalize(
     widget.s.library.preference('danmakuListFontSize')) as int;
 
-  Future<void> _insights([int tab = 0]) async {
+  Future<void> _insights([int tab = 0, bool history = false]) async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _hide?.cancel();
     final source = widget.s.catalog.all.where((item) => item.id == room.id.source).firstOrNull;
     await showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,
+      requestFocus:true,
       constraints:const BoxConstraints(maxWidth:670),showDragHandle:true,
       builder:(_) => FractionallySizedBox(heightFactor:.8,child:
-        _Insights(conversation,widget.s.library,source?.title ?? room.id.source,section:tab)));
-    if (mounted) _armHide();
+        _Insights(conversation,widget.s.library,source?.title ?? room.id.source,section:tab,
+          history:history,tv:widget.s.televisionLayout,showNames:showNames,questionCovers:_questionCovers)));
+    if (!mounted) return;
+    if (widget.s.televisionLayout && ModalRoute.of(context)?.isCurrent == true &&
+        !_cinemaFocus.hasFocus && _cinemaFocus.canRequestFocus) {
+      _cinemaFocus.requestFocus();
+    }
+    _armHide();
   }
 
-  Widget _compactChat({bool stacked = false}) => IgnorePointer(child:RepaintBoundary(
-    child:LayoutBuilder(builder:(context,box) {
-      final textSize = _listSize > 0 ? _listSize.toDouble() : box.maxWidth < 600 ? 13.0 : 16.0;
-      final gap = switch (_listSpacing) {'compact' => 2.0,'loose' => 8.0,_ => 4.0};
-      final rowHeight = MediaQuery.textScalerOf(context).scale(textSize) * 1.45 + gap + (_listCards ? 8 : 2);
-      final top = box.maxHeight >= 260 ? 60.0 : 12.0;
-      final bottom = controls ? (seekable ? 104.0 : 68.0) : 14.0;
-      final count = ((box.maxHeight - top - bottom)/rowHeight).floor().clamp(0,_listRows);
-      if (count == 0) return const SizedBox.shrink();
-      return Padding(padding:EdgeInsets.fromLTRB(8,top,12,bottom),
-        child:Align(alignment:stacked ? Alignment.bottomLeft : Alignment.bottomRight,
-          child:SizedBox(width:math.min(340.0,box.maxWidth*(stacked ? .79 : .55)),
-            child:ValueListenableBuilder<int>(valueListenable:revision,builder:(ctx,_,_) {
-              final rows = conversation.messages.toList().reversed.where(_visibleMessage).take(count).toList().reversed;
-              return Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:stacked ? CrossAxisAlignment.start : CrossAxisAlignment.end,children:[
-                for (final entry in rows) SizedBox(key:ObjectKey(entry),height:rowHeight,child:Align(alignment:stacked ? Alignment.centerLeft : Alignment.centerRight,
+  Widget _compactChat(Widget Function(Rect?) flights,EdgeInsets safe) =>
+      LayoutBuilder(builder:(context,box) {
+    final textSize=_listSize>0?_listSize.toDouble():box.maxWidth<600?13.0:16.0;
+    final gap=switch (_listSpacing) {'compact'=>2.0,'loose'=>8.0,_=>4.0};
+    final rowHeight=MediaQuery.textScalerOf(context).scale(textSize)*1.45+gap+(_listCards?8:2);
+    final top=safe.top+(box.maxHeight>=260?60.0:12.0);
+    if (_opacity<=0 || _area<=0 || !box.hasBoundedHeight) return flights(null);
+    final bottom=safe.bottom+(controls && !locked?(seekable?104.0:_showRuler?112.0:68.0):14.0)+
+        (_videoText?.showCaptions==true?math.min(94.0,box.maxHeight*.18):0.0)+_listBottom;
+    // Use the same height budget for the transcript and the exclusion
+    // rectangle passed to the rolling layer. Never reserve a partial row.
+    final fraction=math.min(_area,_upright && _portraitChat=='upperQuarter' ? .25 : .36);
+    final available=math.min(box.maxHeight-top-bottom,math.min(320.0,box.maxHeight*fraction));
+    final count=box.maxHeight-top-bottom<rowHeight?0:
+        (available/rowHeight).floor().clamp(1,_listRows).toInt();
+    final right=safe.right+12;
+    final width=math.min(340.0,(box.maxWidth-safe.horizontal)*.55);
+    if (count==0 || width<=14) return flights(null);
+
+    // Changes to the transcript should not rebuild the moving layer unless
+    // the area it must avoid has changed. The revision can tick many times
+    // between changes of room, settings, orientation or safe insets.
+    Rect? occupied;
+    Widget? moving;
+    return ValueListenableBuilder<int>(valueListenable:revision,builder:(ctx,_,_) {
+      final rows=<ChatEvent>[];
+      final live=_videoText==null;
+      final length=live?conversation.messages.length:_videoRows.length;
+      for (var i=length-1;i>=0 && rows.length<count;i--) {
+        final entry=live?conversation.messages.elementAt(i):_videoRows.elementAt(i).$2;
+        if (_visibleMessage(entry)) rows.add(entry);
+      }
+      final height=rows.length*rowHeight;
+      final area=rows.isEmpty?null:Rect.fromLTWH(
+          box.maxWidth-right-width,box.maxHeight-bottom-height,width,height).inflate(4);
+      if (moving==null || occupied!=area) {
+        occupied=area;
+        moving=flights(area);
+      }
+      return Stack(fit:StackFit.expand,children:[
+        moving!,
+        if (rows.isNotEmpty) Positioned(right:right,bottom:bottom,width:width,
+          child:IgnorePointer(child:RepaintBoundary(child:Column(
+            mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.end,
+            children:[
+              for (final entry in rows.reversed)
+                SizedBox(key:ObjectKey(entry),height:rowHeight,child:Align(
+                  alignment:Alignment.centerRight,
                   child:DecoratedBox(decoration:BoxDecoration(
-                    color:Colors.black.withValues(alpha:_listCards ? .58 : .36),borderRadius:BorderRadius.circular(7)),
-                    child:Padding(padding:EdgeInsets.symmetric(horizontal:7,vertical:_listCards ? 3 : 0),
+                    color:Colors.black.withValues(alpha:_listCards ? .58 : .36),
+                    borderRadius:BorderRadius.circular(7)),
+                    child:Padding(padding:EdgeInsets.symmetric(horizontal:7,vertical:_listCards?3:0),
                       child:Text.rich(TextSpan(children:[
-                        if (showNames && entry.author.isNotEmpty) TextSpan(text:entry.author + '  '),
-                        _chatContent(entry,widget.s.covers,textOnly:_plainChat,size:textSize*1.15),
-                      ]),
-                        maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:Colors.white,
-                          height:1.25,fontSize:textSize)))))),
-              ]);
-            }))));
-    }),
-  ));
+                        if (_mark(entry) case final mark?)
+                          _senderStar(ctx,textSize,_markColor(mark.style,Theme.of(ctx).colorScheme)),
+                        ?_questionSpan(entry,textSize),
+                        if (showNames && entry.author.isNotEmpty) TextSpan(text:entry.author+'  '),
+                        _chatContent(entry,widget.s.covers,textOnly:_plainChat,size:textSize*1.15,
+                            giftText:_chatPresentationText(context,entry,room,showNames)),
+                      ]),maxLines:1,overflow:TextOverflow.ellipsis,
+                          style:TextStyle(color:Colors.white,height:1.25,fontSize:textSize)))))),
+            ])))),
+      ]);
+    });
+  });
 
   bool _visibleMessage(ChatEvent event)=>_gifts.visible(event);
   double volume = 100;
   bool muted = false;
   int _lookRevision=0;
-  late double font=DanmakuLook.readMetric(widget.s.library,'danmakuFontSize');
-  late double speed=DanmakuLook.readMetric(widget.s.library,'danmakuSpeed');
+  late double font=DanmakuLook.readMetric(widget.s.library,'danmakuFontSize',tv:widget.s.televisionLayout);
+  late double speed=DanmakuLook.readMetric(widget.s.library,'danmakuSpeed',tv:widget.s.televisionLayout);
 
   void _readLook() {
     final db=widget.s.library;
@@ -760,12 +1262,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _opacity=DanmakuLook.readMetric(db,'danmakuOpacity');
     _plainChat=db.preference('noEmojiMode')==true;
     _stroke=db.preference('enableDanmakuStroke')!=false;
-    font=DanmakuLook.readMetric(db,'danmakuFontSize');
-    speed=DanmakuLook.readMetric(db,'danmakuSpeed');
-    if (widget.s.televisionLayout) {
-      font=(double.tryParse(db.preference('tvFont').toString())??20.0).clamp(10,60).toDouble();
-      speed=(double.tryParse(db.preference('tvSpeed').toString())??95.0).clamp(20,400).toDouble();
-    }
+    font=DanmakuLook.readMetric(db,'danmakuFontSize',tv:widget.s.televisionLayout);
+    speed=DanmakuLook.readMetric(db,'danmakuSpeed',tv:widget.s.televisionLayout);
   }
   BoxFit fit = BoxFit.contain;
   bool mirror = false;
@@ -778,14 +1276,41 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     FocusManager.instance.addListener(_armHide);
     _restoreAudio(widget.initial.id);
     _windowEvents = widget.s.window.modes.listen(_windowChanged);
+    final desktop=widget.s.desktop;
+    if (desktop!=null) {
+      // A replacement route can inherit an already full-screen window.
+      // The shell will not necessarily send another transition event.
+      final first=widget.initial;
+      desktop.caption(this,first.link?.scheme=='file' || first.id.source=='direct'?'':first.name);
+      systemFull=desktop.systemFull;
+      floating=desktop.miniature;
+    }
     _initListening();
     final state = WidgetsBinding.instance.lifecycleState;
     _front = state == AppLifecycleState.resumed;
     _hidden = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     _visibility = AppLifecycleListener(onStateChange:(state) {
       _front = state == AppLifecycleState.resumed;
-      if (!_front) _input.reset(brightness:true);
+      _rotation?.observe();
+      if (!_front) {
+        _episodeIntent++;
+        _cancelEpisodeLoad();
+        timeline.currentState?.cancel();
+        session.replay?.checkpoint();
+        // A window can lose focus before the final pointer-up. Release
+        // the gesture without suspending playback in a visible window.
+        _dropPress();
+        _contacts.clear();
+        _seekContacts.clear();
+        _input.reset(brightness:true);
+      }
       _onVisibility(state);
+      this._syncVideoText();
+      if (_front) {
+        if (!_mobileHost && session.stage==Stage.buffering) scheduleMicrotask(bindChat);
+        scheduleMicrotask(_resumeMirrorWhenVisible);
+        if (mounted && !leaving && session.stage==Stage.failed) _advance.observe(session);
+      }
       _countTime();
     });
     _sleepLifecycle = AppLifecycleListener(onResume:() {
@@ -793,6 +1318,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     });
     _playingFile=widget.s.recorder.holdPlayback(widget.initial);
     session.enter(widget.initial);
+    final rotation=widget.rotation;
+    if(rotation!=null) WidgetsBinding.instance.addPostFrameCallback((_) {
+      if(mounted && !leaving && room.id==widget.initial.id && _rotation==null) {
+        this._startRotation(rotation);
+      }
+    });
   }
 
   @override
@@ -802,26 +1333,43 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _rotation?.cancel();
     _watchGeometry(null);
     _unbindEpisodes();
+    this._dropVideoText();
     _sleepLifecycle?.dispose();
     _visibility?.dispose();
+    _backgroundWatch.cancel();
+    _forgetMirrorReturn();
     _hideTransition?.cancel();
     _local.dispose();
     _sleepTimer?.cancel();
+    _entryTimer?.cancel();
     _advance.dispose();
     _windowEvents?.cancel();
+    _systemClock.clear();
+    final desktop=widget.s.desktop;
+    if (desktop is DesktopVideoRelease) {
+      (desktop as DesktopVideoRelease).releaseVideo(this);
+    } else {
+      desktop?.caption(this,null);
+      desktop?.restoreVideo();
+    }
     _input.dispose();
     unawaited(widget.s.screen?.leaveVideo(this));
-    widget.s.desktop?.restoreVideo();
     final controls=widget.s.window;
     _displayRateFor(widget.s).playing(this,null);
     if (controls is PhonePlayback) controls.playback(this,null);
     widget.s.window.active(this, on: false, auto: false, awake: false);
     FocusManager.instance.removeListener(_armHide);
     _hide?.cancel();
+    _livePlay.dispose();
+    _tvShelfFocus.dispose();
+    _tvShelfStart.dispose();
+    _replayFocus.dispose();
     _cinemaFocus.dispose();
     final release=_playingFile;
     _playingFile=null;
     unawaited(session.dispose().whenComplete(() {release?.call();}));
+    _rewindComments.dispose();
+    _readingPosition.clear();
     conversation.close();
     revision.dispose();
     input.close();
@@ -836,6 +1384,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     var applied=false;
     try { applied=await session.adjustAudio(); } catch (_) {}
     if(!mounted || leaving || revision!=_audioIntent || session.active!=target) return;
+    _publishPlayback();
     if(!applied && _reportedTrim!=(_trim,target)) {
       _reportedTrim=(_trim,target);
       notice(context,'当前输出未完整应用音量设置');
@@ -915,17 +1464,25 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Future<void> details() async {
     final original=room.id;
     _RelatedOrigin? group;
-    final next=await _details(context,widget.s,room,chat:conversation,onGroup:(v)=>group=v);
+    Room? creator;
+    final next=await _details(context,widget.s,room,chat:conversation,onGroup:(v)=>group=v,
+      rotating:_rotation?.plan.linked==true,
+      onCreator:(value)=>creator=value);
     if(!mounted || original!=room.id) return;
-    if(group!=null) _relatedOrder=group!.rooms;
+    this._applyRelated(group);
+    this._recheckRotation();
     setState(() {});
     if (next == null) return;
-    if (next.id.source == 'replay' && room.id.source != 'replay') liveParent = room;
+    if ((next.id.source=='replay' || next.jdRecording) && room.id.source!='replay') {
+      if (!room.jdRecording && next.id!=room.id) liveParent=room;
+      _replayOwner=creator??room;
+    }
     await switchTo(next);
   }
 
   int remoteGeneration = 1;
   void exitRemote() {
+    _forgetMirrorReturn();
     leaving = true;
     remoteGeneration++;
   }
@@ -941,67 +1498,115 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _indicateSound();
   }
   Room? _interruptedFrom;
-  bool get interruptible => mounted && !locked && !floating && !leaving &&
+  bool get interruptible => mounted && _front && !locked && !floating && !leaving && !_needsSilence &&
+      !_choosing && !_inApp && !dragging &&
       _rotation == null && _deadline == null && RoomQueue.eligible(room) &&
       (session.stage == Stage.playing || session.stage == Stage.failed) &&
       ModalRoute.of(context)?.isCurrent == true;
 
+  bool _newBroadcast(Room next) {
+    if(next.id!=room.id) return false;
+    if(room.chatRoom!=next.chatRoom && next.liveOccurrence.isNotEmpty) return true;
+    if (next.id.source=='youtube') {
+      final selected=YouTubeAddress.selected(next);
+      if (selected.isNotEmpty && selected!=YouTubeAddress.selected(room)) return true;
+      if (room.status!=Broadcast.live && next.status==Broadcast.live) return true;
+      if (next.facts?.upcoming==true && room.facts?.upcoming!=true &&
+          session.stage==Stage.failed) return true;
+    }
+    final changed=next.channelChangeFrom(room);
+    if (changed!=null) return changed;
+    final prior=room.streamOccurrence,current=next.streamOccurrence;
+    return prior.isNotEmpty && current.isNotEmpty && prior!=current;
+  }
+
   void interrupt(Room next) {
-    if (room.id == next.id) return;
+    if (room.id==next.id) {
+      if (_newBroadcast(next)) {
+        // Rebind the decoder and chat without growing the return stack.
+        _advance.reset();
+        unawaited(switchTo(next,interrupting:true));
+      } else if (session.stage==Stage.failed) {
+        unawaited(_retry());
+      }
+      return;
+    }
     _interruptedFrom ??= room;
     _advance.reset();
     notice(context,'观看计划已打开 ' + next.name + '，返回可继续观看原直播间');
     unawaited(switchTo(next,interrupting:true));
   }
 
-  Future<void> switchTo(Room next,{bool automatic = false,bool interrupting = false}) async {
-    if (!mounted || next.id == room.id && room.chatRoom==next.chatRoom &&
-        next.timeshift?.start == room.timeshift?.start) return;
+  Future<void> switchTo(Room next,{bool automatic=false,bool interrupting=false,bool keepPaused=false,bool rotating=false}) async {
+    if (!mounted || !next.hasVideoPosition && next.sameEpisode(room) &&
+        (room.chatRoom==next.chatRoom || room.episodeCid.isNotEmpty && next.episodeCid.isNotEmpty) &&
+        next.timeshift?.start == room.timeshift?.start && !_newBroadcast(next)) return;
+    _focusCommand++;
+    if (!seekable || !next.finitePlayback) _tvWindowed=false;
+    if(!rotating) this._manualRotationTarget(next);
+    _backgroundWatch.cancel();
     if(_volumeWrite!=null || _volumeDrag!=null) rememberVolume();
     _unbindEpisodes();
+    this._dropVideoText();
     _watchGeometry(null);
     _reportedTrim=null;
     _appliedSound=null;
     _videoW = _videoH = 0;
     _input.reset();
     _chatShare=null;
+    _forgetMirrorReturn();
     remoteGeneration++;
-    if (!interrupting || next.id == _interruptedFrom?.id) _interruptedFrom = null;
+    _localDraft='';
+    final composer=_composerRoute;
+    if (composer!=null && composer.isCurrent) composer.navigator?.pop();
+    // A fallback after an interrupted broadcast ends is still part of
+    // that interruption. Only a manual switch abandons the return path.
+    if ((!interrupting && !automatic) || next.id==_interruptedFrom?.id) _interruptedFrom=null;
     if (!automatic) _advance.reset();
-    if (next.id.source != 'replay') liveParent = null;
+    if (next.id.source!='replay' && !(next.jdRecording && next.fromArchive)) { liveParent=null;_replayOwner=null; }
+    _rewindComments.dispose();
+    _bufferingChat=null;
     conversation.close();
     _restored = null;
     _local.endCombo();
     _effects.currentState?.clear();
     _dropPress();
     _contacts.clear();
+    _seekContacts.clear();
     _flight = GlobalKey<_FlightCanvasState>();
+    _portraits = GlobalKey<_PortraitFlightsState>();
     conversation = _newConversation();
     special = false;
+    _guestHintDismissed=false;
     _restoreAudio(next.id);
     controls = true;
     final previousFile=_playingFile;
     _playingFile=widget.s.recorder.holdPlayback(next);
     try {
-      final opening=session.enter(next);
+      final opening=session.enter(next,keepPaused:keepPaused,interrupting:interrupting);
       if (full && !floating && _roomPicture.choice!=RoomAxis.automatic) _applyRotation();
       await opening;
     } finally { previousFile?.call(); }
   }
 
-  Room? liveParent;
+  Room? liveParent,_replayOwner;
   bool get canReplay =>
       (widget.s.catalog.lookup('replay', Capability.replay) as ReplayDirectory)
           .sites
           .contains(room.id.source);
   Future<void> archives() async {
-    final creator = liveParent ?? room;
+    final original=room;
+    final creator=_archiveCreator??liveParent??original;
+    Room? selectedCreator;
     final selection = await Navigator.push<Room>(
       context,
-      MaterialPageRoute(builder: (_) => _Archives(widget.s, creator: creator)),
+      MaterialPageRoute<Room>(settings:const RouteSettings(name:'/replay_archives'),
+          builder: (_) => _Archives(widget.s,creator:creator,playing:original.id,
+        onCreator:(value)=>selectedCreator=value)),
     );
-    if (!mounted || selection == null) return;
-    liveParent = creator;
+    if (!mounted || leaving || room.id!=original.id || selection==null) return;
+    if (original.id.source!='replay' && !original.jdRecording && selection.id!=original.id) liveParent=original;
+    _replayOwner=selectedCreator??_ownerOfRecording(selection);
     await switchTo(selection);
   }
 
@@ -1015,17 +1620,25 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   Future<void> follow() async {
     final item=room;
-    if(await _setFollowing(context,widget.s,item,!widget.s.library.follows(item.id)) && mounted) {
+    if(await _setFollowing(context,widget.s,item,!FollowIdentity.followed(widget.s.library,item)) && mounted) {
       setState((){});
     }
   }
 
   void back() {
-    if (leaving) return;
+    _focusCommand++;
+    if (leaving || _cancelEpisodeLoad()) return;
+    _episodeIntent++;
+    if (timeline.currentState?.cancel()==true) { _reveal();return; }
+    if (this._onReplayShelf) {this._tvPicture();return;}
+    if (_backToPicture) {
+      _cinemaFocus.requestFocus();
+      setState(()=>controls=false);
+      return;
+    }
     if (_inApp) { widget.dock!.close();return; }
     if (locked) {
       _unlockPlayer();
-      _armHide();
       return;
     }
     if (widget.s.desktop!=null && (systemFull || floating)) {
@@ -1054,33 +1667,119 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     Navigator.pop(context);
   }
 
-  void send(String value) {
-    final v = value.trim();
-    if (v.isEmpty) return;
-    if (!_local.enabled) {
-      notice(context,'请先在本地互动设置中启用');
-      return;
-    }
-    if (v.characters.length > 120) {
-      notice(context, '弹幕最长 120 字');
-      return;
-    }
+  // Drafts live only in this player. Inline and fullscreen fields may be
+  // mounted at the same time during a rotation or a route transition.
+  String _localDraft='';
+  int _draftView=0;
+  bool _composingLocal=false;
+  ModalRoute<void>? _composerRoute;
+
+  String? _commitLocal(String value) {
+    final text=value.trim();
+    if (!_local.enabled) return '请先在本地互动设置中启用';
+    if (text.isEmpty || text.characters.length>120) return '弹幕最长 120 字';
+    final InteractionRecord saved;
     try {
-      _useRecord(_local.chat(room,v));
+      saved=_local.chat(room,text);
     } catch (_) {
-      notice(context,'本机存储出错，弹幕未保存');
+      return '本机存储出错，弹幕未保存';
+    }
+    // The journal is the commit point. A display problem must never
+    // encourage a retry that would record the same message twice.
+    try {
+      _useRecord(saved);
+    } catch (_) {
+      if (mounted) notice(context,ClientWords.of(context,'弹幕已保存，暂时无法显示'));
+    }
+    return null;
+  }
+
+  void send(String value) {
+    if (value.trim().isEmpty) return;
+    final error=_commitLocal(value);
+    if (error!=null && mounted) notice(context,ClientWords.of(context,error));
+  }
+
+  Widget _localField({BuildContext? sheet}) {
+    final owner=remoteGeneration;
+    final target=room.id;
+    bool current()=>mounted && !leaving && owner==remoteGeneration && target==room.id &&
+        (sheet==null || sheet.mounted && ModalRoute.isCurrentOf(sheet)==true);
+    return LocalMessageBar.checked(
+      key:ValueKey((target,owner,_draftView)),
+      autofocus:sheet!=null,
+      initialDraft:_localDraft,
+      onDraftChanged:(text) {
+        if (current()) _localDraft=text;
+      },
+      onTools:() {
+        if (!current()) return;
+        if (sheet!=null) Navigator.pop(sheet);
+        unawaited(_interact());
+      },
+      onSend:(text) {
+        if (!mounted || sheet!=null && !sheet.mounted) return '直播间已切换，请重新输入';
+        if (!current()) return ClientWords.of(sheet??context,'直播间已切换，请重新输入');
+        final failure=_commitLocal(text);
+        if (failure!=null) return ClientWords.of(sheet??context,failure);
+        _localDraft='';
+        if (sheet!=null && sheet.mounted) Navigator.pop(sheet);
+        return null;
+      },
+    );
+  }
+
+  Future<void> _composeLocal() async {
+    if (_composingLocal || !mounted || leaving) return;
+    if (!_local.enabled) {
+      await _interact();
+      return;
+    }
+    final owner=remoteGeneration;
+    _composingLocal=true;
+    _hide?.cancel();
+    try {
+      await showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,
+        builder:(ctx) {
+          _composerRoute=ModalRoute.of<void>(ctx);
+          if (!mounted || leaving || owner!=remoteGeneration) {
+            return const SafeArea(child:Padding(padding:EdgeInsets.all(20),
+              child:AstraText('直播间已切换，请重新输入')));
+          }
+          return Padding(padding:EdgeInsets.only(bottom:MediaQuery.viewInsetsOf(ctx).bottom),
+            child:SafeArea(top:false,child:SingleChildScrollView(primary:false,
+              child:_localField(sheet:ctx))));
+        },
+      );
+    } finally {
+      _composerRoute=null;
+      _composingLocal=false;
+      if (mounted && !leaving) {
+        // Recreate any inline field mounted behind the sheet from the
+        // final draft, including the empty value after a successful send.
+        setState(()=>_draftView++);
+        _armHide();
+      }
     }
   }
 
   Future<void> _visitRoom() async {
-    final id = room.id, page = room.id.publicPage;
+    final id = room.shareId, page = id.sharePage;
     if (page == null) return;
+    if (widget.s.televisionLayout && widget.s.qr!=null) {
+      await _tvPublicAddress(context,widget.s,page);
+      return;
+    }
     try {
       if (await widget.s.visitRoom?.call(id) == true) return;
     } catch (_) { /* A TV may have no registered browser. */ }
-    if (!mounted || room.id != id) return;
+    if (!mounted || room.shareId != id) return;
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
-      scrollable:true,title:const Text('直播间网页'),content:SelectableText(page.toString()),
+      scrollable:true,title:const Text('暂未打开直播间网页'),
+      content:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+        const Text('系统未打开这个链接。可复制到浏览器，或在系统应用设置中检查默认浏览器。返回后继续留在直播间。'),
+        const SizedBox(height:10),SelectableText(page.toString()),
+      ]),
       actions:[
         TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('返回')),
         FilledButton(onPressed:() async {
@@ -1094,15 +1793,122 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       ]));
   }
 
-  Future<void> _showMetrics() async {
-    if(!mounted || leaving || floating || widget.s.televisionLayout) return;
+  bool get _linkAvailable=>!seekable && widget.s.publicSource!=null && MediaLink.supported(room);
+
+  Future<void> _playbackLink() async {
+    if (!mounted || leaving || floating || !_linkAvailable || _choosing) return;
+    final target=room;
+    bool current()=>mounted && !leaving && !floating && !seekable && room.id==target.id;
     _hide?.cancel();
-    await _roomSheet<void>(context,_MediaInfo(session),
-        videoEnd:_videoBottom(),label:'关闭播放信息');
-    if(mounted && !leaving) { _cinemaFocus.requestFocus(); _reveal(); }
+    _choosing=true;
+    try {
+      await _mediaLinkSheet(context,widget.s,target,current:current);
+    } finally {
+      _choosing=false;
+      if (current() && ModalRoute.isCurrentOf(context)==true) {
+        _cinemaFocus.requestFocus();
+        _reveal();
+      }
+    }
   }
 
-  void menu(RoomAction action) async {
+  Future<void> _showMetrics() async {
+    if(!mounted || leaving || floating || _choosing || locked) return;
+    _hide?.cancel();
+    final tv=widget.s.televisionLayout;
+    _choosing=true;
+    try {
+      await _roomSheet<void>(context,_MediaInfo(session,television:tv),width:tv?520:420,
+          videoEnd:tv?0:_videoBottom(),label:ClientWords.of(context,'关闭播放信息'));
+    } finally {
+      _choosing=false;
+      if(mounted && !leaving && !floating && ModalRoute.isCurrentOf(context)==true) {
+        if (_cinemaFocus.canRequestFocus) _cinemaFocus.requestFocus();
+        _reveal();
+      }
+    }
+  }
+
+  RoomAction? _activeTool;
+
+  Object? _rewindInput;
+  bool _rewindOpen=false;
+  bool get _offerRewind=>!seekable && !floating && !_onlySound && !session.sourceAudioOnly && session.canBuffer &&
+      session.active is LiveBuffer && identical(session.active,session.liveBuffer);
+  bool get _showRuler=>_offerRewind && !widget.s.televisionLayout &&
+      session.canSeekBuffer && !locked &&
+      (session.stage==Stage.playing || session.stage==Stage.paused);
+
+  void _holdRewind(Object owner,bool hold) {
+    if (hold) {
+      _rewindInput=owner;
+      _hide?.cancel();
+    } else if (identical(_rewindInput,owner)) {
+      _rewindInput=null;
+      // The slider may have been removed by a source change in this frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !leaving && _rewindInput==null) _armHide();
+      });
+    }
+  }
+
+  Future<void> _openRewind() async {
+    if (!mounted || leaving || !_offerRewind || _rewindOpen || _rewindInput!=null) return;
+    _rewindOpen=true;
+    _hide?.cancel();
+    try {
+      await _rewindSheet(context,session,widget.s,_rewindComments);
+    } finally {
+      _rewindOpen=false;
+      if (mounted && !leaving) _armHide();
+    }
+  }
+
+  Widget _liveTransport(bool cinema) {
+    if (widget.s.televisionLayout) {
+      return Focus(focusNode:_replayFocus,canRequestFocus:false,skipTraversal:true,
+          onFocusChange:(_) { if (mounted && !leaving) setState(() {}); },
+          child:this._televisionBar());
+    }
+    final buttons=SizedBox(height:56,child:bar(cinema));
+    final source=session.liveBuffer;
+    if (!_showRuler || source==null) return buttons;
+    final epoch=_rewindComments.windowEpoch;
+    return LayoutBuilder(builder:(_,bounds) {
+      if (bounds.maxHeight<100 || bounds.maxWidth<230) return buttons;
+      return Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        _LiveSeek(session,source,_rewindComments,key:ValueKey((source,epoch)),
+          onDetails:_openRewind,onHold:_holdRewind),
+        buttons,
+      ]);
+    });
+  }
+
+  IconData get _rewindMark=>_rewindComments.delayed ? AstraIcons.rewindActive : AstraIcons.rewind;
+  int _toolEpoch=0;
+  void menu(RoomAction action,{bool advanced=false}) async {
+    if (!mounted || leaving) return;
+    const highlighted={RoomAction.refresh,RoomAction.retry,RoomAction.quality,
+        RoomAction.lines,RoomAction.chatSettings};
+    if (!highlighted.contains(action)) {
+      await _showRoomAction(action,advanced:advanced);
+      return;
+    }
+    final ticket=++_toolEpoch;
+    setState(()=>_activeTool=action==RoomAction.retry?RoomAction.refresh:action);
+    _rotation?.observe();
+    try {
+      await _showRoomAction(action,advanced:advanced);
+    } finally {
+      // A previous sheet can finish dismissing after a new one has opened.
+      if (mounted && ticket==_toolEpoch) {
+        setState(()=>_activeTool=null);
+        _rotation?.observe();
+      }
+    }
+  }
+
+  Future<void> _showRoomAction(RoomAction action,{required bool advanced}) async {
     _armHide();
     switch (action) {
       case RoomAction.audio:
@@ -1116,6 +1922,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         await _retry();
         return;
       case RoomAction.full:
+        if (widget.s.televisionLayout && seekable && !floating) {
+          this._toggleReplayLayout();
+          return;
+        }
         if (systemFull || floating) {
           widget.s.desktop?.restoreVideo();
           return;
@@ -1130,86 +1940,100 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         await _pickMedia(action==RoomAction.quality);
         return;
       case RoomAction.compose:
-        await showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          builder: (ctx) => SafeArea(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
-              ),
-              child: LocalMessageBar(
-                onTools:() {
-                  Navigator.pop(ctx);
-                  unawaited(_interact());
-                },
-                onSend: (text) {
-                  send(text);
-                  Navigator.pop(ctx);
-                },
-              ),
-            ),
-          ),
-        );
+        await _composeLocal();
         return;
       case RoomAction.chatSettings:
       case RoomAction.more:
         final local = action == RoomAction.chatSettings;
-        await showModalBottomSheet<void>(
-          context: context,
-          useSafeArea: true,
-          showDragHandle: true,
-          builder: (ctx) => StatefulBuilder(
-            builder: (ctx, redraw) {
+        if (widget.s.televisionLayout && !advanced) {
+          await this._tvTools(danmaku:local);
+          return;
+        }
+        var panelTab=0;
+        final useTabs=local && !widget.s.televisionLayout;
+        final body=StatefulBuilder(builder:(ctx,redraw) {
               void update(VoidCallback op) {
                 setState(op);
                 redraw(() {});
               }
 
-              return ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                children: [
-                  Text(
-                    ClientWords.of(ctx,local?'弹幕设置':'播放设置'),
-                    style: Theme.of(ctx).textTheme.titleLarge,
-                  ),
+              Widget section(String label)=>Semantics(header:true,child:Padding(
+                padding:const EdgeInsets.fromLTRB(12,16,12,6),
+                child:Text(label,style:Theme.of(ctx).textTheme.titleSmall?.copyWith(
+                    color:Theme.of(ctx).colorScheme.primary))));
+              Widget sample({bool compact=false})=>_ChatSample(widget.s,sampleSize:font,sampleSpeed:speed,
+                sampleOpacity:_opacity,sampleArea:_area,compact:compact);
+              final list=ListView(primary:false,
+                key:PageStorageKey<String>('play-options-'+panelTab.toString()),
+                shrinkWrap:!useTabs,
+                padding:const EdgeInsets.fromLTRB(14,6,14,26),
+                children:[
+                  if (!useTabs) Text(ClientWords.of(ctx,local?'弹幕设置':'播放设置'),
+                    style:Theme.of(ctx).textTheme.titleLarge),
                   if (local) ...[
-                    for (final entry in const ['本场弹幕统计','醒目留言历史与统计','连接诊断与重连设置'].indexed)
-                      ListTile(title:Text(entry.$2),trailing:const Icon(Icons.chevron_right),onTap:() {
-                        Navigator.pop(ctx);
-                        unawaited(_insights(entry.$1));
-                      }),
-                    SwitchListTile(title:const AstraText('上舰和开会员进醒目留言'),
-                      subtitle:const Text('关闭后移除本场会员卡片，保留其他醒目留言'),
-                      value:conversation.includeMembership,onChanged:(value) {
-                        update(()=>conversation.setMembership(value));
-                      }),
-                    SwitchListTile(title:const Text('全屏显示醒目留言入口'),value:_quickHighlights,onChanged:(v) {
-                      update(() => _quickHighlights = v);
-                      widget.s.library.setPreference('showFullscreenSuperChat',v);
-                    }),
+                    if (!useTabs || panelTab==0) ...[
                     ..._chatControls(ctx,widget.s.library,() {
                       this._syncChatOptions();
                       redraw((){});
                     },inRoom:true),
-                    ListTile(title:const AstraText('竖屏全屏弹幕布局'),
-                      subtitle:const Text('仅影响竖屏全屏播放'),
-                      trailing:PopupMenuButton<bool>(initialValue:_stacked,
-                        onSelected:(v) {
-                          update(() => _stacked = v);
-                          widget.s.library.setPreference('portraitFullscreenDanmakuLayout',v ? 'stacked' : 'rolling');
-                        },
-                        itemBuilder:(_) => const [
-                          PopupMenuItem(value:false,child:AstraText('滚动')),
-                          PopupMenuItem(value:true,child:Text('左下角堆叠')),
-                        ],child:Padding(padding:const EdgeInsets.symmetric(vertical:14,horizontal:4),
-                          child:Text(_stacked ? '左下角堆叠 ▾' : '滚动 ▾')))),
-                    ListTile(title:const Text('竖屏直播弹幕'),
+                    section('字号与画面'),
+                    ListTile(title:const AstraText('弹幕区域'),trailing:Text((_area*100).round().toString() + '%')),
+                    Slider(value:_area,divisions:20,onChanged:(v) => update(() => _area=v),
+                      onChangeEnd:(v) => _applyFlights('danmakuArea',v)),
+                    ListTile(title:const AstraText('不透明度'),trailing:Text((_opacity*100).round().toString() + '%')),
+                    Slider(value:_opacity,divisions:20,onChanged:(v) => update(() => _opacity=v),
+                      onChangeEnd:(v) => _applyFlights('danmakuOpacity',v)),
+                    ListTile(
+                      title: const AstraText('字号'),
+                      trailing: Text(font.round().toString()),
+                    ),
+                    Slider(
+                      value: font,
+                      min: 10,
+                      max: 60,
+                      divisions: 50,
+                      onChanged: (v) => update(() => font = v),
+                      onChangeEnd: (v) =>
+                          widget.s.library.setPreference(widget.s.televisionLayout?'tvFont':'overlaySize',v),
+                    ),
+                    ListTile(
+                      title: const Text('速度'),
+                      trailing: Text(speed.round().toString() + ' 像素/秒'),
+                    ),
+                    Slider(
+                      value: speed,
+                      min: 20,
+                      max: 400,
+                      onChanged: (v) => update(() => speed = v),
+                      onChangeEnd: (v) =>
+                          widget.s.library.setPreference(widget.s.televisionLayout?'tvSpeed':'overlaySpeed',v),
+                    ),
+                    SwitchListTile(title:const Text('文字描边'),
+                      value:_stroke,onChanged:(v) {
+                        update(() => _stroke=v);
+                        _applyFlights('enableDanmakuStroke',v);
+                      }),
+                    ListTile(title:const AstraText('弹幕样式模板'),
+                      subtitle:const Text('精简、舒适、密集或我的模板'),
+                      trailing:const Icon(Icons.chevron_right),
+                      onTap:() async {
+                        if (!await _chooseLook(ctx,widget.s) || !mounted || !ctx.mounted) return;
+                        update(_readLook);
+                        _flight.currentState?.configure();
+                      }),
+                    ],
+                    if(!useTabs || panelTab==2) ...[
+                    section('列表与位置'),
+                    _portraitChatChoice(ctx,widget.s.library,() {
+                      if (!mounted || !ctx.mounted) return;
+                      update(()=>_stacked=widget.s.library.preference('portraitFullscreenDanmakuLayout')=='stacked');
+                    },inRoom:true),
+                    ListTile(title:const AstraText('竖屏直播弹幕'),
                       subtitle:const Text('按实际视频方向生效'),
                       trailing:PopupMenuButton<String>(initialValue:_portraitChat,
                         onSelected:(v) {
                           update(() => _portraitChat = v);
+                          this._syncVideoText();
                           widget.s.library.setPreference('portraitDanmakuMode',v);
                         },itemBuilder:(_) => [
                           for (final opt in _portraitModes.entries)
@@ -1237,6 +2061,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                           }),
                       ]),
                     ],
+                    if(!useTabs)
                     ListTile(
                       title: const AstraText('屏蔽管理'),
                       leading: const Icon(Icons.shield_outlined),
@@ -1252,10 +2077,21 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         }
                       },
                     ),
+                    section('礼物与醒目留言'),
                     ..._giftRows(ctx,widget.s.library,() {
                       _readGifts();
                       redraw((){});
                     }),
+                    SwitchListTile(title:const AstraText('上舰和开会员进醒目留言'),
+                      subtitle:const Text('关闭后移除本场会员卡片，保留其他醒目留言'),
+                      value:conversation.includeMembership,onChanged:(value) {
+                        update(()=>conversation.setMembership(value));
+                      }),
+                    SwitchListTile(title:const AstraText('全屏显示醒目留言入口'),value:_quickHighlights,onChanged:(v) {
+                      update(() => _quickHighlights = v);
+                      widget.s.library.setPreference('showFullscreenSuperChat',v);
+                    }),
+                    section('交互与样式'),
                     SwitchListTile(title:const Text('点击画面弹幕管理'),
                       value:_tapFlights,onChanged:(v) {
                         update(() => _tapFlights=v);
@@ -1275,6 +2111,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       value:_pauseFlights,onChanged:(v) {
                         update(() => _pauseFlights=v);
                         _applyFlights('danmakuPausedBehavior',v ? 'pause' : 'continue');
+                        _syncRewindChat();
+                        if (mounted && !leaving) setState((){});
                       }),
                     SwitchListTile(title:const Text('反向滚动'),
                       value:_reverse,onChanged:(v) {
@@ -1288,7 +2126,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         _applyFlights('noEmojiMode',v);
                       }),
                     if (widget.s.window.canFloat)
-                      ListTile(title:const Text('小窗弹幕样式和密度'),
+                      ListTile(title:const AstraText('小窗弹幕样式和密度'),
                         trailing:const Icon(Icons.chevron_right),
                         onTap:() async {
                           await _openPipAppearance(ctx,widget.s.library);
@@ -1296,85 +2134,97 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                           update(() {});
                           _flight.currentState?.configure();
                         }),
-                    SwitchListTile(title:const Text('文字描边'),
-                      value:_stroke,onChanged:(v) {
-                        update(() => _stroke=v);
-                        _applyFlights('enableDanmakuStroke',v);
+                    section('性能与间距'),
+                    _OverlayMetrics(widget.s.library,(key,value) { _applyFlights(key,value); redraw((){}); },key:ValueKey(_lookRevision)),
+                    ListTile(leading:const Icon(AstraIcons.refresh),title:const Text('恢复默认外观'),
+                      subtitle:const Text('保留屏蔽规则、标记和自定义模板'),onTap:() async {
+                        final reset=await _systemChoice(ctx,widget.s.televisionLayout,'恢复弹幕默认外观？',
+                          ['取消','恢复默认'],info:'将恢复区域、留白、字号、字重、速度、描边、透明度及自动帧率。');
+                        if (!mounted || !ctx.mounted || reset!=1) return;
+                        try {
+                          final tv=widget.s.televisionLayout;
+                          DanmakuLook.capture(widget.s.library,tv:tv).preset('恢复默认',tv:tv).apply(widget.s.library,tv:tv);
+                          update(_readLook);
+                          _flight.currentState?.configure();
+                        } catch (_) { notice(ctx,'恢复失败，请重新打开设置'); }
                       }),
-                    ListTile(title:const Text('弹幕样式模板'),
-                      subtitle:const Text('精简、舒适、密集或我的模板'),
-                      trailing:const Icon(Icons.chevron_right),
-                      onTap:() async {
-                        if (!await _chooseLook(ctx,widget.s) || !mounted || !ctx.mounted) return;
-                        update(_readLook);
-                        _flight.currentState?.configure();
+                    section('统计与连接'),
+                    for (final entry in const ['本场弹幕统计','醒目留言历史与统计','弹幕连接与重连'].indexed)
+                      ListTile(title:AstraText(entry.$2),trailing:const Icon(Icons.chevron_right),onTap:() {
+                        Navigator.pop(ctx);
+                        unawaited(_insights(entry.$1));
                       }),
-                    _OverlayMetrics(widget.s.library,_applyFlights,key:ValueKey(_lookRevision)),
-                    ListTile(title:const Text('弹幕区域'),trailing:Text((_area*100).round().toString() + '%')),
-                    Slider(value:_area,divisions:20,onChanged:(v) => update(() => _area=v),
-                      onChangeEnd:(v) => _applyFlights('danmakuArea',v)),
-                    ListTile(title:const AstraText('不透明度'),trailing:Text((_opacity*100).round().toString() + '%')),
-                    Slider(value:_opacity,divisions:20,onChanged:(v) => update(() => _opacity=v),
-                      onChangeEnd:(v) => _applyFlights('danmakuOpacity',v)),
-                    ListTile(
-                      title: const AstraText('字号'),
-                      trailing: Text(font.round().toString()),
-                    ),
-                    Slider(
-                      value: font,
-                      min: 10,
-                      max: 60,
-                      divisions: 50,
-                      onChanged: (v) => update(() => font = v),
-                      onChangeEnd: (v) =>
-                          widget.s.televisionLayout ? widget.s.library.setPreference('tvFont',v.round().toString()) :
-                              widget.s.library.setPreference('overlaySize',v),
-                    ),
-                    ListTile(
-                      title: const Text('速度'),
-                      trailing: Text(speed.round().toString() + ' 像素/秒'),
-                    ),
-                    Slider(
-                      value: speed,
-                      min: 20,
-                      max: 400,
-                      onChanged: (v) => update(() => speed = v),
-                      onChangeEnd: (v) =>
-                          widget.s.televisionLayout ? widget.s.library.setPreference('tvSpeed',v.round().toString()) :
-                              widget.s.library.setPreference('overlaySpeed',v),
-                    ),
+                    ],
                   ] else ...[
+                    section('播放与画面'),
                     if (_canPick)
-                      ListTile(leading:const Icon(Icons.swap_horiz),title:const AstraText('切换直播间'),
+                      ListTile(leading:const Icon(AstraIcons.switchRoom),title:const AstraText('切换直播间'),
                         onTap:() { Navigator.pop(ctx); unawaited(_switchPanel()); }),
                     if (!widget.s.televisionLayout)
                       ListTile(leading:const Icon(Icons.analytics_outlined),title:const AstraText('播放信息'),
                           subtitle:const Text('分辨率、编码、丢帧与缓冲'),
                           onTap:() { Navigator.pop(ctx); unawaited(_showMetrics()); }),
-                    ListTile(leading:const Icon(Icons.access_time),title:const Text('播放信息显示'),
+                    if (widget.s.televisionLayout && widget.s.library is RoomJournal &&
+                        !const {'direct','file'}.contains(room.id.source))
+                      ListTile(leading:const Icon(AstraIcons.recent),title:const Text('本房间观看日志'),
+                        onTap:()=>_tvRoomJournal(ctx,widget.s.library,room))
+                    else if (_canReadRoomJournal(widget.s.library,room))
+                      ListTile(leading:const Icon(AstraIcons.recent),title:const AstraText('本房间观看日志'),
+                        onTap:()=>_roomJournal(ctx,widget.s,room)),
+                    ListTile(leading:const Icon(Icons.access_time),title:const AstraText('播放信息显示'),
                       onTap:() async {
                         await _hudOptions(ctx,widget.s);
                         if (mounted) setState((){});
                       }),
-                    if (widget.s.screen!=null && !widget.s.televisionLayout)
-                      ListTile(leading:const Icon(Icons.crop_rotate),
+                    if (!_onlySound && widget.s.screen!=null && !widget.s.televisionLayout)
+                      ListTile(leading:Icon(_roomPicture.choice==RoomAxis.automatic
+                          ? AstraIcons.frameScan : AstraIcons.frameScanActive),
                         title:const Text('当前房间画面识别'),subtitle:Text(_roomPicture.choice.title),
                         onTap:() async {
                           await _selectRoomAxis(ctx);
                           if (mounted && ctx.mounted) update((){});
                         }),
-                    if (widget.s.screen!=null)
-                      ListTile(leading:const Icon(Icons.screen_rotation_outlined),title:const Text('画面与方向'),
+                    if (!_onlySound && widget.s.screen!=null)
+                      ListTile(leading:Icon(_upright ? AstraIcons.orientationActive : AstraIcons.orientation),
+                        title:const Text('画面与方向'),
                         onTap:() async {
                           await _portraitChoices(ctx,widget.s,current:_roomPicture);
                           if(!mounted) return;
                           update((){
                             _chatShare=null;
                             _stacked=widget.s.library.preference('portraitFullscreenDanmakuLayout')=='stacked';
+                            _portraitChat=widget.s.library.preference('portraitDanmakuMode') as String? ?? 'followGlobal';
                           });
+                          this._syncVideoText();
                           _publishPlayback();
                           if(full) _applyRotation();
                         }),
+                    if (!_onlySound && session.active is VideoFrameReader)
+                      ListTile(leading:const Icon(AstraIcons.snapshot),title:const AstraText('保存视频帧'),
+                        subtitle:const Text('预览原帧或含弹幕画面，均不包含控制栏'),onTap:(){
+                          Navigator.pop(ctx);
+                          unawaited(_input.frame());
+                        }),
+                    if (!_onlySound && _input.lens.value.$1>1)
+                      ListTile(leading:const Icon(Icons.zoom_out_map),title:const Text('还原视频画面'),
+                        onTap:(){Navigator.pop(ctx);_input.resetLens();}),
+                    if (room.id.source == 'iptv')
+                      ListTile(leading:const Icon(Icons.calendar_month),title:const AstraText('查看节目单'),
+                        onTap:() { Navigator.pop(ctx); unawaited(_guideSheet()); }),
+                    if (full || widget.s.televisionLayout) ...[
+                      ListTile(leading:const Icon(AstraIcons.heart),
+                        title:Text(FollowIdentity.followed(widget.s.library,room) ? '取消关注' : '关注'),
+                        onTap:() { Navigator.pop(ctx); follow(); }),
+                      ListTile(leading:const Icon(AstraIcons.lockActive),title:const Text('锁定画面'),
+                        onTap:() { Navigator.pop(ctx); _lockPlayer(); }),
+                    ],
+                    if (widget.s.alerts!=null && FollowIdentity.followed(widget.s.library,room) && alertEligible(room))
+                      _RoomAlertSwitch(widget.s,room,key:ValueKey(room.id)),
+                    section('输出与分享'),
+                    if (_linkAvailable && !widget.s.televisionLayout)
+                      ListTile(leading:const Icon(AstraIcons.line),title:const AstraText('获取播放直链'),
+                        subtitle:const Text('单独选择公开画质和线路'),
+                        onTap:(){ Navigator.pop(ctx); unawaited(_playbackLink()); }),
                     if (widget.s.desktop!=null && widget.s.library.preference('enableNewWindowPlay')!=false &&
                         !const {'file','direct','iptv'}.contains(room.id.source))
                       ListTile(leading:const Icon(Icons.launch),title:const Text('在独立窗口播放'),
@@ -1388,27 +2238,19 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                           Navigator.pop(ctx);
                           unawaited(_externalPlayer(context,widget.s,session));
                         }),
-                    if (!_onlySound && session.active is VideoFrameReader)
-                      ListTile(leading:const Icon(Icons.photo_camera_outlined),title:const AstraText('保存视频帧'),
-                        subtitle:const Text('PNG，不包含弹幕和控制栏'),onTap:(){
-                          Navigator.pop(ctx);
-                          unawaited(_input.frame());
-                        }),
-                    if (_input.lens.value.$1>1)
-                      ListTile(leading:const Icon(Icons.zoom_out_map),title:const Text('还原视频画面'),
-                        onTap:(){Navigator.pop(ctx);_input.resetLens();}),
-                    if (room.id.source == 'iptv')
-                      ListTile(leading:const Icon(Icons.calendar_month),title:const AstraText('查看节目单'),
-                        onTap:() { Navigator.pop(ctx); unawaited(_guideSheet()); }),
-                    if (full || widget.s.televisionLayout) ...[
-                      ListTile(leading:const Icon(Icons.favorite_border),
-                        title:Text(widget.s.library.follows(room.id) ? '取消关注' : '关注'),
-                        onTap:() { Navigator.pop(ctx); follow(); }),
-                      ListTile(leading:const Icon(Icons.lock_outline),title:const Text('锁定画面'),
-                        onTap:() { Navigator.pop(ctx); setState(() => locked = true); }),
-                    ],
-                    ListTile(
-                      leading:Icon(_casting == null ? Icons.cast : Icons.cast_connected),
+                    if (!_onlySound && (widget.s.window.canFloat || widget.dock!=null) && !widget.s.televisionLayout)
+                      ListTile(
+                        leading: const Icon(AstraIcons.pip),
+                        title: const AstraText('画中画'),
+                        onTap: session.stage != Stage.playing
+                            ? null
+                            : () {
+                                Navigator.pop(ctx);
+                                _float();
+                              },
+                      ),
+                    if (_offerCast) ListTile(
+                      leading:Icon(_castMark),
                       title:const AstraText('DLNA 投屏'),
                       onTap:() {
                         Navigator.pop(ctx);
@@ -1416,9 +2258,14 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       },
                     ),
                     if (_canListen)
-                      ListTile(leading:Icon(_onlySound ? Icons.videocam_outlined : Icons.headphones),
+                      ListTile(leading:Icon(_onlySound ? AstraIcons.videoMode : AstraIcons.listen),
                         title:Text(_onlySound?'恢复视频':'仅音频播放'),
                         onTap:(){Navigator.pop(ctx);menu(RoomAction.audio);}),
+                    section('本机工具与计划'),
+                    if (!widget.s.televisionLayout)
+                      ListTile(leading:const Icon(AstraIcons.send),
+                        title:AstraText(_local.enabled?'发送本地弹幕':'本地互动已停用 · 设置'),
+                        onTap:(){ Navigator.pop(ctx); menu(RoomAction.compose); }),
                     ListTile(
                       leading:const Icon(Icons.bedtime_outlined),
                       title:const AstraText('定时关闭'),
@@ -1429,21 +2276,23 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         unawaited(_setTimer());
                       },
                     ),
-                    if (RoomQueue.eligible(room)) ...[
+                    if (RoomQueue.eligible(room) || widget.s.agenda.supports(room))
                       ListTile(leading:const Icon(Icons.event_available_outlined),
-                        title:const Text('观看计划'),onTap:() {
+                        title:const AstraText('观看计划'),onTap:() {
                           Navigator.pop(ctx);
                           _watchPlans(context,widget.s,room);
                         }),
-                      ListTile(leading:const Icon(Icons.switch_video_outlined),
-                        title:const Text('自动换台与轮播'),onTap:() {
+                    if (_rotation!=null || RoomQueue.eligible(room)) ...[
+                      ListTile(leading:const Icon(AstraIcons.switchRoom),
+                        title:const AstraText('自动换台与轮播'),onTap:() {
                           Navigator.pop(ctx);
-                          _switchSettings();
+                          this._switchSettings();
                         }),
-                      ListTile(leading:Icon(_rotation == null ? Icons.playlist_play : Icons.stop_circle_outlined),
-                        title:Text(_rotation == null ? '开始轮播' : '结束轮播'),onTap:() {
+                      ListTile(leading:Icon(_rotation == null ? AstraIcons.switchRoom : AstraIcons.switchRoomActive),
+                        title:AstraText(_rotation == null ? '开始轮播' : '停止轮播'),
+                        subtitle:_rotation?.plan.linked==true?const AstraText('关联房间'):null,onTap:() {
                           Navigator.pop(ctx);
-                          _toggleRotation();
+                          this._toggleRotation();
                         }),
                     ],
                     ListTile(
@@ -1454,16 +2303,15 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         details();
                       },
                     ),
-                    if (!seekable && session.canBuffer && session.active is LiveBuffer &&
-                        !_onlySound)
-                      ListTile(leading:const Icon(Icons.replay),title:const AstraText('直播回退'),
+                    if (_offerRewind)
+                      ListTile(leading:Icon(_rewindMark),title:const AstraText('直播回退'),
                         subtitle:const Text('查看可回退范围或返回直播'),
-                        onTap:() { Navigator.pop(ctx); unawaited(_rewindSheet(context,session)); }),
+                        onTap:() { Navigator.pop(ctx); unawaited(_openRewind()); }),
                     if (room.id.source == 'replay')
-                      ListTile(leading:const Icon(Icons.hd_outlined),title:const Text('回放画质'),
+                      ListTile(leading:const Icon(AstraIcons.quality),title:const AstraText('回放画质'),
                         onTap:() { Navigator.pop(ctx); menu(RoomAction.quality); }),
                     if (_offersParts)
-                      ListTile(leading:const Icon(Icons.playlist_play),title:Text(_clipId==null?'回放分集':'同一直播间的录制'),
+                      ListTile(leading:const Icon(AstraIcons.episodes),title:Text(_clipId==null?'回放分集':'同一直播间的录制'),
                         onTap:() { Navigator.pop(ctx); unawaited(_selectEpisode()); }),
                     if (canReplay || liveParent != null)
                       ListTile(
@@ -1476,28 +2324,18 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       ),
                     if (liveParent != null)
                       ListTile(
+                        leading:const Icon(AstraIcons.liveEdge),
                         title: const AstraText('返回直播'),
                         onTap: () {
                           Navigator.pop(ctx);
                           toLive();
                         },
                       ),
-                    if ((widget.s.window.canFloat || widget.dock!=null) && !widget.s.televisionLayout)
-                      ListTile(
-                        leading: const Icon(Icons.picture_in_picture_alt),
-                        title: const AstraText('画中画'),
-                        onTap: session.stage != Stage.playing
-                            ? null
-                            : () {
-                                Navigator.pop(ctx);
-                                _float();
-                              },
-                      ),
                     if (!seekable) _RecordAction(widget.s, session, row: true),
                     ListTile(
                       leading: IconButton(
                         tooltip: ClientWords.of(context,muted ? '取消静音' : '静音'),
-                        icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+                        icon: Icon(muted ? AstraIcons.sound : AstraIcons.soundActive),
                         onPressed: () {
                           _toggleSilence();
                           redraw((){});
@@ -1536,7 +2374,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         if(ctx.mounted) redraw((){});
                       },
                     ),
-                    SwitchListTile(
+                    if (!_onlySound) SwitchListTile(
                       title: const AstraText('水平镜像'),
                       value: mirror,
                       onChanged: (v) async {
@@ -1553,15 +2391,54 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         }
                       },
                     ),
-                    _fitControl(ctx,widget.s.library,widget.s.televisionLayout,(next) {
+                    if (!_onlySound) _fitControl(ctx,widget.s.library,widget.s.televisionLayout,(next) {
                       if(mounted && ctx.mounted) update(()=>fit=next);
                     }),
                   ],
                 ],
               );
-            },
-          ),
-        );
+              if (!useTabs) return list;
+              return Column(children:[
+                Padding(padding:const EdgeInsets.only(left:14,right:4),child:Row(children:[
+                  Expanded(child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+                    for (final (index,title) in const ['外观','屏蔽管理','更多'].indexed)
+                      Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(
+                        showCheckmark:false,label:AstraText(title),selected:index==panelTab,
+                        onSelected:(_){
+                          FocusScope.of(ctx).unfocus();
+                          redraw(()=>panelTab=index);
+                        })),
+                  ]))),
+                  IconButton(tooltip:'关闭弹幕设置',onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close)),
+                ])),
+                const Divider(height:1),
+                Expanded(child:IndexedStack(index:panelTab==1?1:0,sizing:StackFit.expand,children:[
+                  ExcludeFocus(excluding:panelTab==1,child:TickerMode(enabled:panelTab!=1,
+                    child:LayoutBuilder(builder:(_,space) {
+                      if (panelTab!=0) return list;
+                      if (space.maxHeight<255) {
+                        return Column(children:[
+                          if (space.maxHeight>=135) SizedBox(
+                            height:math.min(80.0,space.maxHeight*.4),child:sample(compact:true)),
+                          Expanded(child:list),
+                        ]);
+                      }
+                      return Column(children:[
+                        Padding(padding:const EdgeInsets.fromLTRB(14,8,14,0),child:sample()),
+                        Expanded(child:list),
+                      ]);
+                    }))),
+                  ExcludeFocus(excluding:panelTab!=1,
+                    child:_Shield(widget.s,session:conversation,onChange:_refreshMarks,embedded:true)),
+                ])),
+              ]);
+        });
+        if (useTabs) {
+          await _roomSheet<void>(context,body,width:510,videoEnd:full?0:_videoBottom(),label:'关闭弹幕设置');
+        } else {
+          await showModalBottomSheet<void>(context:context,useSafeArea:true,showDragHandle:true,
+            builder:(_)=>body);
+        }
         if (mounted) _advance.observe(session);
         return;
       default:
@@ -1570,16 +2447,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
 
   Widget bar(bool cinema) {
-    final lines = session.info?.lines;
-    final current = lines == null ? null : lines[session.selected];
-    final routeIndex =
-        session.info?.routes.keys.toList().indexOf(
-          session.info!.currentRoute,
-        ) ??
-        -1;
-    final quality=current?.quality??'画质';
-    final line='线路 '+(routeIndex<0?session.selected+1:routeIndex+1).toString();
+    final (:quality,:line,:ready)=_streamLabels;
     final buttons=LiveControlBar(
+      pickersEnabled:ready,activeAction:_activeTool,
       mergedPicker:_splitPickers?null:_mergedStream(quality,line,onVideo:true),
       showPickers:cinema || _pickInVideo,
       quality:quality,line:line,
@@ -1597,21 +2467,149 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     focusNode: _cinemaFocus,
     autofocus: true,
     onKeyEvent: _wake,
+    onFocusChange:(focused) {
+      if (!focused && mounted && !leaving) {
+        final state=timeline.currentState;
+        if (state!=null && state.remoteActive) state.cancel();
+      }
+    },
     child: MouseRegion(
       onHover: (_) => _reveal(),
-      cursor: controls ? MouseCursor.defer : SystemMouseCursors.none,
-      child: _picture(cinema),
+      cursor: controls || locked ? MouseCursor.defer : SystemMouseCursors.none,
+      child: Listener(
+        onPointerDown:_watchSeekTouches,onPointerUp:_forgetSeekTouch,onPointerCancel:_forgetSeekTouch,
+        child:_picture(cinema),
+      ),
     ),
   );
+
+  Future<void> _failureDetails(Failure failure) async {
+    final title=switch (failure.kind) {
+      Problem.offline=>'主播尚未开播',
+      Problem.unsupported=>'当前来源或设备不支持这一播放方式',
+      Problem.login=>'平台需要有效的登录状态',
+      Problem.unavailable=>'当前没有可用的直播源',
+      Problem.throttled=>'平台暂时限制了请求频率',
+      Problem.transport=>'读取媒体时连接中断',
+      Problem.malformed=>'直播源返回的内容格式异常',
+      Problem.decoder=>'播放器未能正常输出画面或声音',
+      Problem.cancelled=>'播放请求已取消',
+    };
+    final http=failure.httpStatus;
+    final platform=widget.s.catalog.all.where((v)=>v.id==room.id.source).firstOrNull?.title;
+    final snapshot=[
+      title,
+      if (platform!=null) '来源　'+platform,
+      '客户端　'+widget.s.operatingSystem,
+      '问题类型　'+failure.kind.name,
+      if (http!=null && http>=100 && http<=599) 'HTTP　'+http.toString(),
+      if (_streamLabels.ready) '当前线路　'+_streamLabels.line,
+    ].join('\n');
+    _hide?.cancel();
+    try {
+      final copy=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        scrollable:true,title:const Text('错误详情'),
+        content:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+          SelectableText(snapshot),
+          const SizedBox(height:12),
+          Text('仅复制以上摘要，不含播放地址和账号信息。',style:Theme.of(ctx).textTheme.bodySmall),
+        ]),
+        actions:[
+          TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('关闭')),
+          FilledButton.icon(onPressed:()=>Navigator.pop(ctx,true),icon:const Icon(Icons.copy,size:18),
+            label:const Text('复制摘要')),
+        ]));
+      if (copy!=true || !mounted) return;
+      await Clipboard.setData(ClipboardData(text:snapshot));
+      if (mounted) notice(context,'已复制错误摘要');
+    } on PlatformException {
+      if (mounted) notice(context,'复制失败，可选中摘要手动复制');
+    } finally {
+      if (mounted && !leaving) {
+        _armHide();
+        _advance.observe(session);
+      }
+    }
+  }
+
+  Widget _failurePanel() {
+    final problem=session.problem;
+    final offline=problem?.kind==Problem.offline;
+    final account=problem?.kind==Problem.login && const {
+      'soop','bilibili','douyu','huya','twitch','kuaishou','douyin','xiaohongshu','yy',
+    }.contains(room.id.source);
+    final preview=offline && room.facts?.upcoming==true;
+    final when=preview?_previewTime(context,room.facts?.scheduledFor):'';
+    final reason=preview
+        ?[ClientWords.of(context,'开播预告'),if (when.isNotEmpty) when].join(' · ')
+        :ClientWords.of(context,problem?.description??'暂时无法播放');
+    final compact=locked || floating;
+    return LayoutBuilder(builder:(ctx,box) {
+      final inset=controls && !compact && box.maxHeight>=120?48.0:0.0;
+      final content=Column(mainAxisSize:MainAxisSize.min,children:[
+        if (box.maxHeight-inset>=175)
+          Padding(padding:const EdgeInsets.only(bottom:8),child:AstraStateMark(
+            offline?AstraIcons.offline:AstraIcons.loadError,size:44,color:Colors.white)),
+        Text(reason,style:const TextStyle(color:Colors.white,fontSize:14,height:1.4),
+          textAlign:TextAlign.center,maxLines:compact?2:null,overflow:compact?TextOverflow.ellipsis:null),
+        if (!compact) Padding(padding:const EdgeInsets.only(top:8),child:Wrap(
+          alignment:WrapAlignment.center,spacing:6,runSpacing:4,children:[
+            FilledButton.tonalIcon(onPressed:_retry,icon:const Icon(AstraIcons.refresh,size:18),
+              label:const AstraText('重试')),
+            if (preview) TextButton.icon(
+              style:TextButton.styleFrom(foregroundColor:Colors.white),
+              onPressed:details,icon:const Icon(Icons.event_note_outlined,size:18),
+              label:const AstraText('直播间详情')),
+            if ((session.info?.routes.length??0)>1 || (session.info?.lines.length??0)>1)
+              TextButton.icon(style:TextButton.styleFrom(foregroundColor:Colors.white),
+              onPressed:()=>menu(RoomAction.lines),icon:const Icon(AstraIcons.line,size:18),
+              label:const AstraText('换线路')),
+            if (account) TextButton(style:TextButton.styleFrom(foregroundColor:Colors.white),
+              onPressed:()=>widget.s.manageAccounts(context),child:const Text('账号与登录')),
+            if (room.shareId.sharePage!=null) TextButton(style:TextButton.styleFrom(foregroundColor:Colors.white),
+              onPressed:_visitRoom,child:const AstraText('在网页打开')),
+            if (problem!=null) TextButton(style:TextButton.styleFrom(foregroundColor:Colors.white),
+              onPressed:()=>_failureDetails(problem),child:const Text('错误详情')),
+          ])),
+      ]);
+      return Padding(padding:EdgeInsets.only(top:inset),
+        child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:540),
+          child:SingleChildScrollView(primary:false,padding:EdgeInsets.symmetric(
+            horizontal:locked?58:12,vertical:8),child:content))));
+    });
+  }
 
   Widget _picture(bool cinema) {
     final player = session.active;
     final portraitFull = cinema && !floating && MediaQuery.orientationOf(context) == Orientation.portrait;
     final portraitMode = _upright && !floating ? _portraitChat : 'followGlobal';
-    final showChat = chat && portraitMode != 'hidden' && (!floating || widget.s.library.preference('pipChat') != false);
+    final showChat = chat && session.stage!=Stage.resolving && session.stage!=Stage.failed && portraitMode != 'hidden' && (!floating || widget.s.library.preference('pipChat') != false);
     final stacked = portraitFull && _stacked;
+    final running=_videoText!=null ? session.stage==Stage.playing && !_finished :
+        session.stage==Stage.playing || (!_pauseFlights && session.stage==Stage.paused);
+    final safe=cinema?MediaQuery.paddingOf(context):EdgeInsets.zero;
+    final giftBars=floating?EdgeInsets.zero:EdgeInsets.only(
+        top:safe.top+56,bottom:safe.bottom+(seekable?88:widget.s.televisionLayout?72:_showRuler?100:56));
     final connecting =
         session.stage == Stage.resolving || session.stage == Stage.buffering;
+    Widget flights(Rect? transcript) => KeyedSubtree(
+      key: ValueKey(room.id),
+      child: _FlightCanvas(
+        key:_flight,giftClearance:giftBars,transcript:transcript,
+        streamer:room.name,showNames:showNames,showGifts:_gifts.fly,
+        localWhenPaused:session.stage==Stage.paused,
+        family:widget.s.activeFont(true),
+        covers:widget.s.covers,
+        preferences:widget.s.library,
+        running:running,
+        floating:floating,
+        systemPip:floating && _mobileHost,
+        input: input.stream,
+        size: portraitMode == 'reduced' ? (font*.85).roundToDouble() : font,
+        areaLimit:switch (portraitMode) {'upperQuarter' => .25,'reduced' => .5,_ => 1.0},
+        speed: speed,
+      ),
+    );
     return ColoredBox(
       color: Colors.black,
       child: Stack(
@@ -1629,24 +2627,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                   child:Text(_axisDescription,maxLines:1,overflow:TextOverflow.ellipsis,
                     style:const TextStyle(color:Colors.white,fontSize:12))))))),
 
-          if (showChat && !stacked)
-            KeyedSubtree(
-              key: ValueKey(room.id),
-              child: _FlightCanvas(
-                key:_flight,
-                family:widget.s.activeFont(true),
-                covers:widget.s.covers,
-                preferences:widget.s.library,
-                running:session.stage == Stage.playing || (!_pauseFlights && session.stage == Stage.paused),
-                floating:floating,
-                input: input.stream,
-                size: portraitMode == 'reduced' ? (font*.85).roundToDouble() : font,
-                areaLimit:switch (portraitMode) {'upperQuarter' => .25,'reduced' => .5,_ => 1.0},
-                speed: speed,
-              ),
-            ),
-          if (showChat && cinema && !floating && (stacked || _listChat))
-            Positioned.fill(child:_compactChat(stacked:stacked)),
+          if (showChat) Positioned.fill(child:RepaintBoundary(key:_pictureComments,
+            child:stacked?_portraitMessages(safe,running,portraitMode)
+                :cinema && !floating && _listChat?_compactChat(flights,safe):flights(null))),
+          if (_videoText case final text? when text.hasCaptions && !_onlySound && !connecting && !dragging)
+            Positioned.fill(child:_TimedSubtitles(text,key:ObjectKey(text),
+              controls:controls && !locked && !floating,small:floating)),
           Listener(onPointerSignal:_wheel,onPointerDown:_touchDown,onPointerUp:_touchEnd,onPointerCancel:_touchEnd,
             onPointerMove:(event) {
               final from = _pressFrom;
@@ -1661,6 +2647,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             onTertiaryTapUp:widget.s.desktop==null || locked ? null : (_)=>_systemVideo(),
             onTap: () {
               if (locked || _handleMessage(_tapFlights)) return;
+              if (timeline.currentState?.cancel()==true) { _reveal();return; }
               if (controls) {
                 setState(() => controls = false);
               } else {
@@ -1676,65 +2663,38 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             onScaleUpdate:locked || floating?null:_input.change,
             onScaleEnd:locked || floating?null:_input.finish,
           )),
-          if (_onlySound && !connecting && session.stage!=Stage.failed) _listenControls(),
+          if (!locked && _onlySound && !connecting && session.stage!=Stage.failed) _listenControls(),
           if (!floating) Positioned.fill(child:IgnorePointer(
             child:_GiftEffects(key:_effects))),
+          if (connecting || session.stage==Stage.failed)
+            Positioned.fill(child:IgnorePointer(child:ColoredBox(
+              color:session.stage==Stage.resolving?Colors.black:
+                  session.stage==Stage.failed?Colors.black87:Colors.black38))),
           if (connecting)
-            Center(
+            Center(child:SingleChildScrollView(
+              padding:const EdgeInsets.symmetric(vertical:12,horizontal:16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const AstraActivity(color: Colors.white),
-                  if (session.recovery != null)
+                  if (!floating)
                     Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        session.recovery!,
-                        style: const TextStyle(color: Colors.white),
-                      ),
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(ClientWords.of(context,session.recovery??
+                          (session.stage==Stage.resolving?'正在连接直播源':'正在缓冲')),
+                        maxLines:2,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
+                        style:const TextStyle(color:Colors.white,fontSize:13)),
                     ),
                 ],
               ),
-            ),
-          if (session.stage == Stage.paused && session.active == null && !locked)
-            Center(child:FilledButton.tonalIcon(onPressed:session.toggle,
-              icon:const Icon(Icons.play_arrow),label:const Text('继续观看'))),
+            )),
+          if (session.stage==Stage.paused && !locked && !floating &&
+              (session.active==null || widget.s.desktop!=null && !session.pausedByWindow && !_minimized))
+            Center(child:FilledButton.tonalIcon(onPressed:_toggleMedia,
+              icon:const Icon(AstraIcons.play),label:AstraText(session.active==null?'继续观看':'已暂停 · 继续播放'))),
           if (session.stage == Stage.failed)
-            Center(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      session.problem!.description,
-                      style: const TextStyle(color: Colors.white),
-                      textAlign: TextAlign.center,
-                    ),
-                    Wrap(
-                      children: [
-                        TextButton(
-                          onPressed: _retry,
-                          child: const AstraText('重试'),
-                        ),
-                        if (session.problem?.kind==Problem.login && const {
-                          'soop','bilibili','douyu','huya','twitch','kuaishou','douyin','xiaohongshu','yy',
-                        }.contains(room.id.source))
-                          TextButton(onPressed:()=>widget.s.manageAccounts(context),
-                              child:const Text('账号与登录')),
-                        if (room.id.publicPage != null)
-                          TextButton(onPressed:_visitRoom,child:const Text('在网页打开')),
-                        if (session.info != null)
-                          TextButton(
-                            onPressed: () => menu(RoomAction.lines),
-                            child: const AstraText('换线路'),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (!floating && player!=null && !connecting)
+            _failurePanel(),
+          if (!floating && !locked && player!=null && !connecting && session.stage!=Stage.failed)
             _Hud(s:widget.s,source:player,controls:controls && !locked,full:cinema,seekable:seekable),
           if (!floating && !locked) _input.indicator(widget.s.desktop!=null),
           if (!floating && !locked) Align(alignment:Alignment.centerRight,
@@ -1747,10 +2707,13 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             })),
           if (controls && floating && widget.s.desktop!=null)
             Align(alignment:Alignment.topRight,child:_miniActions()),
-          if (controls && !locked && !floating) ...[
-            Align(
-              alignment: Alignment.topCenter,
-              child: LayoutBuilder(builder:(context,bar) => Row(
+          if (!locked && !floating) ClipRect(child:CustomMultiChildLayout(
+            delegate:_PlayerBands(),
+            children:[
+            if (controls) LayoutId(id:_PlayerBand.header,
+              child: LayoutBuilder(builder:(context,bar) {
+                if (bar.maxHeight<48 || bar.maxWidth<(cinema?96:48)) return const SizedBox.shrink();
+                return Row(
                 children: [
                   if (cinema)
                     IconButton(
@@ -1760,7 +2723,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       onPressed: back,
                     ),
                   Expanded(
-                    child: cinema && widget.s.televisionLayout
+                    child: room.timeshift!=null ? _programmeHeading(room.timeshift!)
+                        : cinema && widget.s.televisionLayout
                         ? Text(room.name.isEmpty ? room.title : room.name,
                             maxLines:1,overflow:TextOverflow.ellipsis,
                             style:TextStyle(fontSize:bar.maxWidth >= 1100 ? 23 : 19,
@@ -1773,63 +2737,75 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                           )
                         : const SizedBox.shrink(),
                   ),
-                  if (bar.maxWidth>=800 && !seekable && session.canBuffer && session.active is LiveBuffer &&
-                      !_onlySound)
-                    IconButton(tooltip:ClientWords.of(context,'直播回退'),color:Colors.white,onPressed:()=>_rewindSheet(context,session),
-                        icon:const Icon(Icons.replay)),
-                  if (_canListen && (bar.maxWidth>=(cinema?780:348)))
+                  if (bar.maxWidth>=800 && _offerRewind)
+                    IconButton(tooltip:ClientWords.of(context,'直播回退'),color:Colors.white,onPressed:_openRewind,
+                        icon:Icon(_rewindMark)),
+                  if (_canListen && (bar.maxWidth>=(cinema?780:room.timeshift==null?348:460)))
                     IconButton(tooltip:ClientWords.of(context,_onlySound?'恢复视频':'仅音频播放'),color:Colors.white,
                       onPressed:()=>menu(RoomAction.audio),
-                      icon:Icon(_onlySound?Icons.videocam_outlined:Icons.headphones)),
+                      icon:Icon(_onlySound?AstraIcons.videoMode:AstraIcons.listen)),
                   if (!_onlySound && bar.maxWidth>=720 && session.active is VideoFrameReader)
-                    IconButton(tooltip:ClientWords.of(context,'保存视频帧'),color:Colors.white,onPressed:_input.frame,
-                        icon:const Icon(Icons.photo_camera_outlined)),
-                  if (_canPick && bar.maxWidth>=(cinema?435:310))
-                    IconButton(color:Colors.white,tooltip:ClientWords.of(context,'切换直播间'),icon:const Icon(Icons.swap_horiz),
+                    ValueListenableBuilder<bool>(valueListenable:_input.takingFrame,
+                      builder:(ctx,busy,_)=>IconButton(
+                        tooltip:ClientWords.of(ctx,busy?'正在保存':'保存视频帧'),
+                        color:Colors.white,disabledColor:Colors.white70,onPressed:busy?null:_input.frame,
+                        icon:Icon(busy?AstraIcons.snapshotActive:AstraIcons.snapshot))),
+                  if (_canPick && bar.maxWidth>=(cinema?435:room.timeshift==null?310:380))
+                    IconButton(color:Colors.white,tooltip:ClientWords.of(context,'切换直播间'),icon:const Icon(AstraIcons.switchRoom),
                         onPressed:_switchPanel),
                   if (cinema && !seekable && widget.s.televisionLayout && bar.maxWidth >= 510)
-                    IconButton(color:Colors.white,tooltip:ClientWords.of(context,'房间列表'),icon:const Icon(Icons.live_tv),
+                    IconButton(color:Colors.white,tooltip:ClientWords.of(context,'房间列表'),icon:const Icon(AstraIcons.rows),
                       onPressed:_chooseStation),
-                  if (cinema && bar.maxWidth >= 310)
+                  if (cinema && bar.maxWidth >= (room.timeshift==null?310:386))
                     IconButton(
                       color: Colors.white,
                       tooltip: ClientWords.of(context,'关注'),
                       onPressed: follow,
                       icon: Icon(
-                        widget.s.library.follows(room.id)
-                            ? Icons.favorite
-                            : Icons.favorite_border,
+                        FollowIdentity.followed(widget.s.library,room)
+                            ? AstraIcons.heartActive
+                            : AstraIcons.heart,
                       ),
                     ),
-                  if (cinema && bar.maxWidth >= 240)
+                  if (cinema && bar.maxWidth >= (room.timeshift==null?240:300))
                     IconButton(
                       color: Colors.white,
                       tooltip: ClientWords.of(context,'锁定'),
-                      onPressed: () => setState(() => locked = true),
-                      icon: const Icon(Icons.lock_open),
+                      onPressed: _lockPlayer,
+                      icon: const Icon(AstraIcons.lock),
                     ),
                   if ((widget.s.window.canFloat || widget.dock!=null) &&
                       !widget.s.television &&
-                      bar.maxWidth >= (cinema ? 440 : 230))
+                      bar.maxWidth >= (cinema ? 440 : room.timeshift==null ? 230 : 270))
                     IconButton(
                       tooltip: ClientWords.of(context,'画中画'),
-                      icon: const Icon(
-                        Icons.picture_in_picture_alt,
+                      icon: Icon(
+                        _openingPicture?AstraIcons.pipActive:AstraIcons.pip,
                         color: Colors.white,
                       ),
                       onPressed: session.stage == Stage.playing ? _float : null,
                     ),
-                  if (cinema && _quickHighlights && bar.maxWidth >= 600 && widget.s.chat.containsKey(room.id.source))
-                    IconButton(tooltip:'醒目留言历史',onPressed:() => _insights(1),color:Colors.white,
-                      icon:const Icon(Icons.chat_bubble_outline)),
-                  if (bar.maxWidth >= (cinema ? 500 : 280))
+                  if (cinema && !room.roomRecording && _quickHighlights && bar.maxWidth >= 600 && widget.s.chat.containsKey(room.id.source))
+                    ValueListenableBuilder(
+                      valueListenable: revision,
+                      builder: (context, _, child) {
+                        final earlier = conversation.hasEarlierCards;
+                        return IconButton(
+                          tooltip: earlier ? '醒目留言 · 本次观看历史' : '醒目留言',
+                          onPressed: () => _insights(1, earlier),
+                          color: Colors.white,
+                          icon: Icon(earlier ? AstraIcons.recent : Icons.chat_bubble_outline),
+                        );
+                      },
+                    ),
+                  if (_offerCast && bar.maxWidth >= (cinema ? 500 : 280))
                     IconButton(tooltip:ClientWords.of(context,'DLNA 投屏'),onPressed:_cast,color:Colors.white,
-                      icon:Icon(_casting == null ? Icons.cast : Icons.cast_connected)),
+                      icon:Icon(_castMark)),
                   if (room.timeshift != null)
                     IconButton(tooltip:'返回频道直播',onPressed:() => _selectShow(null),
-                      icon:const Icon(Icons.live_tv,color:Colors.white))
+                      icon:const Icon(AstraIcons.liveEdge,color:Colors.white))
                   else if (liveParent != null && bar.maxWidth < 400)
-                    IconButton(tooltip:ClientWords.of(context,'返回直播'),onPressed:toLive,icon:const Icon(Icons.live_tv,color:Colors.white))
+                    IconButton(tooltip:ClientWords.of(context,'返回直播'),onPressed:toLive,icon:const Icon(AstraIcons.liveEdge,color:Colors.white))
                   else if (liveParent != null)
                     TextButton(
                       onPressed: toLive,
@@ -1841,97 +2817,202 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                   else if (!seekable &&
                       bar.maxWidth >= (cinema ? 360 : 220))
                     _RecordAction(widget.s, session),
-                  if (room.id.source == 'iptv' && bar.maxWidth >= (cinema ? 360 : 280))
+                  if (room.id.source == 'iptv' && room.timeshift==null && bar.maxWidth >= (cinema ? 360 : 280))
                     IconButton(color:Colors.white,tooltip:ClientWords.of(context,'查看节目单'),
                       onPressed:_guideSheet,icon:const Icon(Icons.calendar_month)),
                   IconButton(color:Colors.white,tooltip:ClientWords.of(context,'播放设置'),
-                    onPressed:() => menu(RoomAction.more),icon:const Icon(Icons.more_horiz)),
+                    onPressed:() => menu(RoomAction.more),
+                    icon:Icon(_activeTool==RoomAction.more?AstraIcons.roomMenuActive:AstraIcons.roomMenu)),
                 ],
-              )),
+              );
+              }),
             ),
-            if (!seekable && !connecting && session.stage != Stage.failed)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: SizedBox(height: 56, child: bar(cinema)),
+            if (controls && !seekable && !connecting && session.stage != Stage.failed)
+              LayoutId(id:_PlayerBand.transport,
+                child:_liveTransport(cinema),
               ),
-          ],
-          if (!floating &&
-              seekable &&
-              player is Timeline &&
-              !connecting &&
-              session.stage != Stage.failed)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Offstage(
-                offstage: !controls || locked,
+            if (seekable && player is Timeline && session.replay!=null &&
+                !connecting && session.stage != Stage.failed)
+              LayoutId(id:_PlayerBand.transport,
+              child: Focus(focusNode:_replayFocus,canRequestFocus:false,skipTraversal:true,
+                descendantsAreFocusable:controls,
+                onFocusChange:(_) {
+                  // PopScope must see the same owner as the keyboard handler.
+                  if (mounted && !leaving && widget.s.televisionLayout) setState(() {});
+                },
+                child:Offstage(
+                offstage: !controls,
                 child: _TimelineControls(
                   key: timeline,
-                  decoder: player as Timeline,
-                  showPickers:cinema || _pickInVideo,splitPickers:_splitPickers,
-                  id:room.timeshift == null ? room.id : RoomId('iptv',room.id.value + '@' +
-                      room.timeshift!.start.millisecondsSinceEpoch.toString()),
-                  library: widget.s.library,
+                  progress:session.replay!,visible:controls,
+                  annotations:_videoText,textOptions:this._videoOptions,
+                  toggleComments:this._setVideoComments,
+                  showPickers:(cinema || _pickInVideo) && _timelineChoices,splitPickers:_splitPickers,
                   paused: _finished || session.stage == Stage.paused,
                   episodes:_offersParts ? _selectEpisode : null,
-                  adjacent:_clipId==null?null:(step)=>unawaited(_recordNavigation(step)),
+                  loadingEpisodes:_episodeLoading,
+                  comments:widget.s.televisionLayout && !TrackId.music(room) &&
+                      (TrackId.parse(room)!=null || session.info?.annotations?.discussionId.isNotEmpty==true)
+                      ?this._filmComments:null,
+                  adjacent:_clipId!=null?(step)=>unawaited(_recordNavigation(step)):
+                      widget.s.televisionLayout && _loadedParts.length>1?(step)=>unawaited(_stepEpisode(step)):null,
+                  recording:_clipId!=null,clipPosition:_clipPosition,
                   frames:session.info?.previewFrames,
-                  returnToPicture:_cinemaFocus.requestFocus,
-                  resumed:() { if (mounted && _finished) setState(() => _finished = false); },
-                  full: cinema,
-                  onDrag: (v) {
-                    dragging = v;
+                  pictureFocus:_cinemaFocus,television:widget.s.televisionLayout,
+                  full: cinema && !this._showReplayShelf,
+                  onDrag:(owner,held){
+                    if (!mounted || leaving || !held && !identical(owner,_dragOwner)) return;
+                    if (held) _episodeIntent++;
+                    setState(()=>_dragOwner=held?owner:null);
                     _armHide();
                   },
-                  onAction: menu,
+                  onAction: menu,activeAction:_activeTool,
                 ),
-              ),
+              )),
             ),
+          ])),
+          if (_showEntry && _mayRestoreChat && !connecting && session.stage!=Stage.failed)
+            Positioned(left:12,right:12,bottom:controls?(_showRuler?114:70):20,child:IgnorePointer(
+              child:Center(child:Semantics(liveRegion:true,child:DecoratedBox(
+                decoration:BoxDecoration(color:Colors.black87,borderRadius:BorderRadius.circular(16)),
+                child:const Padding(padding:EdgeInsets.symmetric(horizontal:14,vertical:7),
+                  child:Text('已进入竖屏全屏 · 从中间上滑恢复弹幕栏',
+                    style:TextStyle(color:Colors.white,fontSize:13),maxLines:2,
+                    overflow:TextOverflow.ellipsis,textAlign:TextAlign.center))))))),
           if (locked && !floating)
             Align(
               alignment: Alignment.centerRight,
-              child: IconButton(
-                color: Colors.white,
-                tooltip: ClientWords.of(context,'解锁'),
-                icon: const Icon(Icons.lock),
-                onPressed: () {
-                  _unlockPlayer();
-                  _armHide();
-                },
-              ),
+              child: Padding(padding:const EdgeInsets.only(right:10),child:Material(
+                color:Colors.black54,shape:const CircleBorder(),
+                child:IconButton(
+                  autofocus:true,color:Colors.white,
+                  tooltip:ClientWords.of(context,'解锁'),
+                  icon:const Icon(AstraIcons.lockActive),
+                  onPressed:_unlockPlayer,
+                ),
+              )),
             ),
         ],
       ),
     );
   }
 
+  Timer? _entryTimer;
+  bool _showEntry=false;
+  void _portraitHint(bool next) {
+    _entryTimer?.cancel();
+    _showEntry=next;
+    if (!next) return;
+    _entryTimer=Timer(const Duration(milliseconds:2500),() {
+      if (mounted && _showEntry) setState(()=>_showEntry=false);
+    });
+  }
+
+  late final _rewindComments=RewindComments(
+    onChanged:() { if (mounted && !leaving) setState(() {}); },
+    clearScreen:() {
+      if (!mounted || leaving) return;
+      _dropPress();
+      _flight.currentState?._resetFlights();
+      _portraits.currentState?.clear();
+    },
+    present:(event,{required bool replay})=>_presentComment(event,replay:replay),
+  );
+  void _presentComment(ChatEvent event,{bool replay=false,Duration queuedFor=Duration.zero}) {
+    if (!chat || !mounted || leaving || input.isClosed) return;
+    if (replay && (conversation.filter?.existing(event)==false ||
+        event.kind==ChatKind.gift && !_gifts.fly)) return;
+    final mark=_mark(event);
+    final color=mark==null?null:_markColor(mark.style,Theme.of(context).colorScheme);
+    input.add(_ChatPaint(event,color,queuedFor:queuedFor));
+  }
   late ChatSession conversation = _newConversation();
   ChatSession _newConversation() => ChatSession(
     () {
       if (mounted) revision.value++;
     },
     (value) {
-      if (chat) input.add((ChatEvent(ChatKind.local,value),null));
+      if (chat) input.add(_ChatPaint(ChatEvent(ChatKind.local,value),null));
     },
     retract:(removal) {
-      final pressed = _pressedEvent;
-      if (pressed != null && removal.withdraws(pressed)) _dropPress();
-      if (!input.isClosed) input.add((removal,null));
+      _rewindComments.removeWhere(removal.withdraws);
+      _invalidateActions(removal.withdraws);
+      if (!input.isClosed) input.add(_ChatPaint(removal,null));
     },
-    showEvent:(event) {
-      if (!chat || !mounted) return;
-      final mark = _mark(event);
-      final color = mark == null ? null : _markColor(mark.style,Theme.of(context).colorScheme);
-      input.add((event,color));
+    showQueued:(event,age) {
+      if (!chat || !mounted || leaving) return;
+      _rewindComments.add(event,onLive:()=>_presentComment(event,queuedFor:age));
+    },
+    discardHistory:() {
+      _inspection?.invalidate();
+      _rewindComments.clearHistory();
+    },
+    refilterHistory:(remove) {
+      _invalidateActions(remove);
+      _rewindComments.removeWhere(remove);
+      _portraits.currentState?.removeWhere(remove);
+      _flight.currentState?.refilter(remove);
+      _videoTranscript.removeWhere(remove);
+      _videoRows.removeWhere((row)=>remove(row.$2));
     },
     preferences:widget.s.library,
+    profileChanges:widget.s.catalog.profileChanges,
+    listGift:(event)=>mounted && _gifts.visible(event),
     flyGifts: () => mounted && chat && _gifts.fly,
     filter: ChatFilter(widget.s.library),
   );
   final revision = ValueNotifier(0);
   bool special = false;
+  Covers? get _questionCovers=>const {'kilakila','douyu'}.contains(room.id.source) && showNames && !_plainChat
+      ?widget.s.covers:null;
+  WidgetSpan? _questionSpan(ChatEvent event,double size) {
+    final picture=_questionPortrait(_questionCovers,event,size.clamp(12.0,24.0).toDouble());
+    return picture==null?null:WidgetSpan(alignment:ui.PlaceholderAlignment.middle,
+        child:Padding(padding:const EdgeInsets.only(right:5),child:picture));
+  }
+  bool _guestHintDismissed=false;
+  static final _maskedNickname=RegExp(r'[*＊•]{2,}');
+  bool _missingChatName(ChatEvent event)=>event.kind==ChatKind.text && !event.automated &&
+      (event.author.trim().isEmpty || _maskedNickname.hasMatch(event.author));
   Decoder? _appliedSound;
+  ChatSession? _bufferingChat;
+
+  void _attachLiveChat(Room current,LiveChat source) {
+    conversation.attach(current.chatRoom,source,started:current.started,
+        carousel:current.listingNotice==ListingNotice.carousel,target:source.addressFor(current));
+  }
+
+  void _prepareGuestChat() {
+    final media=session.info;
+    final confirmed=media?.room;
+    if (!_front || _outside || _minimized || _quietChat || _needsSilence ||
+        !_masterChat || session.systemPausing || media==null || confirmed==null ||
+        confirmed.id.source!='xiaohongshu' || confirmed.status!=Broadcast.live ||
+        confirmed.lookupHint || confirmed.listingNotice!=null || confirmed.finitePlayback ||
+        !identical(confirmed,session.room) || !RedLiveLink.valid(confirmed.chatRoom.value) ||
+        media.lines.isEmpty) return;
+    final source=widget.s.chat[confirmed.id.source];
+    if (source==null) return;
+    // The visitor page can begin loading alongside the decoder. Reuse
+    // ChatSession's programme binding when the first video frame arrives.
+    if (conversation.state==ChatStatus.idle) _bufferingChat=conversation;
+    _attachLiveChat(confirmed,source);
+  }
+
   void bindChat() {
-    if (!mounted || session.stage != Stage.playing) return;
+    if (!mounted || leaving) return;
+    if (session.stage==Stage.buffering) {
+      _prepareGuestChat();
+      return;
+    }
+    if (session.stage!=Stage.playing) {
+      if (session.stage==Stage.failed || session.stage==Stage.idle || session.stage==Stage.closing) {
+        if (identical(_bufferingChat,conversation)) conversation.suspend();
+        _bufferingChat=null;
+      }
+      return;
+    }
+    _bufferingChat=null;
     _watchGeometry(session.active);
     if(_firstLayout) {
       _firstLayout=false;
@@ -1952,14 +3033,38 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       if (_trim!=0) unawaited(applyVolume());
     }
     final source = widget.s.chat[room.id.source];
-    if (source!=null && _masterChat && !_quietChat) conversation.attach(room.chatRoom,source);
+    if (room.roomRecording) {
+      if (conversation.state!=ChatStatus.idle) conversation.suspend();
+    } else if (source!=null && _masterChat && !_quietChat) {
+      _attachLiveChat(room,source);
+    }
     if (_restored != room.id) {
       _restored = room.id;
       for (final entry in _local.restore(room)) {
         if (conversation.messages.any((v) => v.kind == ChatKind.local && v.id == entry.id)) continue;
+        if (_videoTranscript.isNotEmpty) this._addTranscriptRow(entry);
         conversation.addPrivate(entry,overlay:false);
       }
     }
+  }
+
+  Widget _programmeHeading(Programme show) {
+    final start=show.start.toLocal(), end=show.end.toLocal();
+    final time=_clockText(start.hour*60+start.minute);
+    final range=time+' – '+_clockText(end.hour*60+end.minute);
+    final title=range+' · '+show.name;
+    return LayoutBuilder(builder:(context,box) {
+      final scale=MediaQuery.textScalerOf(context).scale(14)/14;
+      final w=box.maxWidth/scale;
+      final text=w<90?time:w<163?'回看 '+time:w<264?range:title;
+      return Align(alignment:AlignmentDirectional.centerStart,child:Tooltip(
+        message:'查看节目单 · '+title,child:TextButton(
+          style:TextButton.styleFrom(foregroundColor:Colors.white,
+            minimumSize:const Size(44,44),padding:const EdgeInsets.symmetric(horizontal:6)),
+          onPressed:_guideSheet,
+          child:Text(text,maxLines:1,overflow:TextOverflow.ellipsis,
+            style:const TextStyle(fontWeight:FontWeight.w600,shadows:[Shadow(blurRadius:4)])))));
+    });
   }
 
   void _selectShow(Programme? selection) {
@@ -1968,46 +3073,100 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
 
   Future<void> _guideSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => FractionallySizedBox(
-        heightFactor: .82,
-        child:_ProgrammeList(widget.s.guide,room,(value) {
-          Navigator.pop(ctx);
-          _selectShow(value);
-        }),
-      ),
-    );
+    if (leaving || !mounted || room.id.source!='iptv' || floating || locked ||
+        ModalRoute.of(context)?.isCurrent!=true) return;
+    final original=room,visit=remoteGeneration;
+    final tv=widget.s.televisionLayout;
+    // A null route result means dismissal. A live channel is an explicit
+    // selection, even when the guide was opened from a past programme.
+    final selected=await _roomSheet<Room>(context,Builder(builder:(ctx)=>
+        _ProgrammeList(widget.s.guide,original,(value)=>Navigator.pop(ctx,original.atProgramme(value)),
+          directFocus:tv)),width:tv?530:440,label:ClientWords.of(context,'关闭'));
+    if (!mounted || leaving || selected==null || remoteGeneration!=visit || room.id!=original.id ||
+        room.timeshift?.start!=original.timeshift?.start || floating || locked) return;
+    _selectShow(selected.timeshift);
   }
 
   Widget panel() => room.id.source == 'iptv'
       ? _ProgrammeList(widget.s.guide,room,_selectShow,key:ValueKey(room.id))
       : _chatPanel();
 
+  _MessageInspection? _inspection;
+  void _invalidateActions(bool Function(ChatEvent) remove) {
+    final pressed=_pressedEvent;
+    if (pressed!=null && remove(pressed)) _dropPress();
+    final active=_inspection;
+    if (active!=null && remove(active.event)) active.invalidate();
+  }
+
   Future<void> _moderate(ChatEvent event) async {
+    if (!mounted || leaving || _inspection!=null) return;
+    final menu=_inspection=_MessageInspection(event,_portraits);
+    _portraits.currentState?.sheet(true);
+    try {
+      await _messageAction(menu);
+    } finally {
+      if (identical(menu,_inspection)) {
+        _inspection=null;
+        if (mounted && identical(menu.portraitSession,_portraits)) {
+          _portraits.currentState?.sheet(false);
+        }
+      }
+    }
+  }
+
+  Future<void> _messageAction(_MessageInspection menu) async {
+    final original=room.id;
+    final event=menu.event;
+    bool current()=>mounted && !leaving && original==room.id && menu.valid &&
+        identical(menu,_inspection);
+    final localText=_local.enabled && event.kind==ChatKind.text &&
+        event.text.trim().isNotEmpty && event.text.characters.length<=120;
     final author = event.author.trim();
     final validName = author.isNotEmpty && !ChatFilter.masked(author) && author != '快手用户';
     final mark = SenderMark(room.id.source,event.senderId,name:validName ? author : '');
     final action = await showModalBottomSheet<String>(context:context,useSafeArea:true,showDragHandle:true,
-      builder:(ctx) => ListView(shrinkWrap:true,children:[
+      builder:(ctx) {
+        menu.route=ModalRoute.of(ctx);
+        if (!current()) {
+          menu.invalidate();
+          return const SizedBox.shrink();
+        }
+        void choose(String action) {
+          if (current() && menu.route?.isCurrent==true) Navigator.pop(ctx,action);
+        }
+        return ListView(shrinkWrap:true,children:[
         ListTile(title:Text(event.text,maxLines:3,overflow:TextOverflow.ellipsis),
           subtitle:showNames && validName ? Text(author) : null),
+        if (localText)
+          ListTile(leading:const Icon(AstraIcons.send),title:const Text('跟发到本机'),
+            subtitle:const Text('仅自己可见，不会发送给主播或其他观众'),
+            onTap:()=>choose('local')),
+        if (localText)
+          ListTile(leading:const Icon(Icons.bookmark_add_outlined),title:const AstraText('保存为常用语'),
+            onTap:()=>choose('phrase')),
         if (mark.valid)
           ListTile(leading:const Icon(Icons.star_outline),title:Text(_mark(event) == null ? '标记用户' : '管理标记'),
-            onTap:() => Navigator.pop(ctx,'mark')),
-        ListTile(leading:const Icon(Icons.copy),title:const Text('复制内容'),
-          onTap:() => Navigator.pop(ctx,'copy')),
-        ListTile(leading:const Icon(Icons.filter_alt_outlined),title:const Text('屏蔽关键词'),
-          onTap:() => Navigator.pop(ctx,'shieldList')),
+            onTap:() => choose('mark')),
+        ListTile(leading:const Icon(Icons.copy),title:const AstraText('复制内容'),
+          onTap:() => choose('copy')),
+        ListTile(leading:const Icon(Icons.filter_alt_outlined),title:const AstraText('屏蔽关键词'),
+          onTap:() => choose('shieldList')),
         if (validName)
           ListTile(leading:const Icon(Icons.person_off_outlined),title:const Text('屏蔽这个昵称'),
             subtitle:const Text('所有平台中相同昵称的消息都会被过滤'),
-            onTap:() => Navigator.pop(ctx,'blockedDanmakuUsers')),
-      ]));
-    if (action == null || !mounted) return;
+            onTap:() => choose('blockedDanmakuUsers')),
+        ]);
+      });
+    menu.route=null;
+    if (action==null || !current()) return;
+    if (action=='local' || action=='phrase') {
+      if (!localText || !_local.enabled) return;
+      if (action=='local') {send(event.text);return;}
+      final result=_rememberLocalPhrase(_local,event.text);
+      if (mounted) notice(context,ClientWords.of(context,result??'已保存'));
+      return;
+    }
     if (action == 'mark') {
       await _changeMark(context,_marks,mark);
       _refreshMarks();
@@ -2021,7 +3180,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final value = action == 'shieldList'
         ? await _TvEditor.of(widget.s).askFor(context,widget.s,'屏蔽关键词','输入需要屏蔽的片段',
             initial:event.text,limit:math.max(500,event.text.length)) : author;
-    if (value == null || value.isEmpty || !mounted) return;
+    if (value==null || value.isEmpty || !current()) return;
     if (value.length > 500) { notice(context,'关键词过长，请选择一段文字'); return; }
     if (value.startsWith('/') && value.endsWith('/') && ChatFilter.pattern(value) == null) {
       notice(context,'该表达式暂不支持'); return;
@@ -2034,16 +3193,34 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     notice(context,'已添加屏蔽规则');
   }
 
-  Widget _chatPanel() => ValueListenableBuilder(
-    valueListenable: revision,
-    builder: (context, _, child) {
+  // Keep the active IME connection when the adaptive panel moves below
+  // the picture or into a side pane while its editable is focused.
+  final _discussionKey=GlobalKey(debugLabel:'Room discussion');
+  final _readingPosition=_ChatReadingPosition();
+  Widget _chatPanel() => _ChatSurface(
+    key:_discussionKey,revision:revision,
+    builder: (context) {
       final status = conversation.state;
-      final online = widget.s.chat.containsKey(room.id.source);
-      final highlights = conversation.highlights;
+      final online = !room.roomRecording && widget.s.chat.containsKey(room.id.source);
+      final timed = _videoText!=null;
+      final now = DateTime.now();
+      final highlights = conversation.highlights.values
+          .where((event) => conversation.isCurrentCard(event, now)).toList();
+      final earlier = conversation.highlights.length - highlights.length;
+      final reading=special || timed?null:_readingPosition;
+      final held=reading?.forSession(conversation);
       final entries = special
-          ? highlights.values.toList()
-          : conversation.messages.where(_visibleMessage).toList();
+          ? highlights
+          : held!=null ? const <ChatEvent>[] :
+              (timed && _videoTranscript.isNotEmpty?_videoTranscript:conversation.messages)
+                  .where(_visibleMessage).toList();
       final c = Theme.of(context).colorScheme;
+      final guestHint=room.id.source=='bilibili' && !special && showNames && _masterChat &&
+          !_guestHintDismissed && status==ChatStatus.active &&
+          (held?.remaining??entries).any(_missingChatName);
+      final connectionReason=conversation.reason==null?null:ClientWords.of(context,conversation.reason!);
+      final reconnect=online && _masterChat && !_quietChat &&
+          (status==ChatStatus.reconnecting || status==ChatStatus.unavailable);
       final hint = switch (status) {
         ChatStatus.starting => '正在连接',
         ChatStatus.reconnecting => '重连中',
@@ -2051,8 +3228,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         ChatStatus.active => '已连接',
         _ => '本地',
       };
-      return Column(
-        children: [
+      return CustomMultiChildLayout(delegate:_DiscussionBands(),children:[
+        LayoutId(id:_DiscussionBand.heading,child:SingleChildScrollView(primary:false,
+          child:Column(mainAxisSize:MainAxisSize.min,children:[
           SizedBox(
             height: 50,
             child: Row(
@@ -2065,20 +3243,23 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         TextButton(
                           onPressed: () => setState(() => special = false),
                           child: Text(
-                            ClientWords.of(context,online?'弹幕列表':'本地弹幕'),
+                            ClientWords.of(context,online || timed?'弹幕列表':'本地弹幕'),
                             style: TextStyle(
                               color: special ? c.onSurfaceVariant : c.primary,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        if (conversation.hasBulletin(room.chatRoom))
+                        if (conversation.hasBulletin(room.chatRoom) || room.facts?.hasText==true)
                           TextButton.icon(onPressed:details,
                             icon:const Icon(Icons.event_note_outlined,size:17),
-                            label:Text(conversation.bulletin(room.chatRoom,BulletinField.schedule).isEmpty
-                                ? '主播动态' : '开播预告')),
+                            label:Text(ClientWords.of(context,
+                                conversation.bulletin(room.chatRoom,BulletinField.schedule).isNotEmpty ||
+                                room.facts?.scheduledFor!=null ? '开播预告' : '主播动态'))),
                         if (MediaQuery.sizeOf(context).width<780 && _pickInVideo &&
                             (room.started!=null || room.online!=null || room.popularity!=null ||
+                              room.facts?.totalViewers!=null || room.facts?.displayedViews.isNotEmpty==true ||
+                              room.listingNotice==ListingNotice.carousel ||
                               conversation.audienceFor(room.chatRoom).isNotEmpty))
                           _AudienceLine(conversation,room),
                         if (online)
@@ -2091,19 +3272,28 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                               ),
                             ),
                           ),
+                        if (online && special && earlier > 0 && highlights.isNotEmpty)
+                          IconButton(
+                            tooltip: '本次观看历史 · $earlier 条',
+                            onPressed: () => _insights(1, true),
+                            icon: const Icon(AstraIcons.recent, size: 21),
+                          ),
                       ],
                     ),
                   ),
                 ),
                 if (online && _masterChat) IconButton(
-                  tooltip:hint + ' · 连接诊断',onPressed:() => _insights(2),
+                  tooltip:ClientWords.of(context,hint)+' · '+ClientWords.of(context,'弹幕连接与重连'),onPressed:() => _insights(2),
                   icon:Icon(status == ChatStatus.active ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,size:19)),
-                IconButton(tooltip:special ? '醒目留言统计' : '本场弹幕统计',
+                if (timed) IconButton(tooltip:ClientWords.of(context,'视频弹幕'),
+                  onPressed:this._videoOptions,icon:Icon(_videoText?.commentsEnabled==true?
+                      AstraIcons.danActive:AstraIcons.dan))
+                else IconButton(tooltip:ClientWords.of(context,special ? '醒目留言统计' : '本场弹幕统计'),
                   onPressed:() => _insights(special ? 1 : 0),icon:const Icon(Icons.bar_chart,size:21)),
                 IconButton(
                   onPressed: () => menu(RoomAction.chatSettings),
                   tooltip: ClientWords.of(context,'弹幕设置'),
-                  icon: const Icon(Icons.settings_outlined),
+                  icon: Icon(_activeTool==RoomAction.chatSettings?AstraIcons.tuneActive:AstraIcons.tune),
                 ),
               ],
             ),
@@ -2111,45 +3301,63 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
           if (!_masterChat && online)
             Material(color:c.surfaceContainerHighest,child:ListTile(
               dense:true,title:const AstraText('弹幕连接已关闭'),
-              subtitle:const Text('已保留本场历史'),
+              subtitle:const AstraText('已保留本场历史'),
               trailing:TextButton(onPressed:()=>_writeChat(context,widget.s.library,
                   {'localOverlay':true},this._syncChatOptions),child:const AstraText('启用'))))
-          else if (conversation.reason != null)
+          else if (guestHint)
+            _MissingNameHint(key:ValueKey(conversation),
+              hide:(){ if(mounted) setState(()=>_guestHintDismissed=true); })
+          else if (!reconnect && connectionReason!=null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                conversation.reason!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Tooltip(
+                message:connectionReason,
+                excludeFromSemantics:true,
+                child:Text(
+                  connectionReason,
+                  maxLines:1,overflow:TextOverflow.ellipsis,
+                ),
               ),
             ),
-          Expanded(
-            child: entries.isEmpty
+        ]))),
+        LayoutId(id:_DiscussionBand.messages,child:ClipRect(
+            child: entries.isEmpty && held==null
                 ? Center(
-                    child: Text(
-                      special
-                          ? '本场暂无醒目留言'
-                          : online
-                          ? (_masterChat?'等待弹幕':'暂无历史弹幕')
-                          : '发送的消息仅自己可见',
-                      style: TextStyle(color: c.onSurfaceVariant),
-                    ),
+                    child: special && earlier > 0
+                        ? TextButton.icon(
+                            icon: const Icon(AstraIcons.recent),
+                            onPressed: () => _insights(1, true),
+                            label: Text('查看本次观看历史 · $earlier 条'),
+                          )
+                        : Text(
+                            special
+                                ? '本场暂无醒目留言'
+                                : online
+                                ? (_masterChat?'等待弹幕':'暂无历史弹幕')
+                                : timed && _videoText?.commentsEnabled==true
+                                ? '等待弹幕'
+                                : '发送的消息仅自己可见',
+                            style: TextStyle(color: c.onSurfaceVariant),
+                          ),
                   )
-                : ListView.builder(
-                    reverse: true,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 7,
-                      horizontal: 12,
-                    ),
-                    itemCount: entries.length,
-                    itemBuilder: (_, i) {
-                      final e = entries[entries.length - i - 1];
+                : _ChatLines(
+                    key:ValueKey((conversation,conversation.listEpoch,special,timed)),
+                    position:reading,session:conversation,lines:entries,
+                    visible:_visibleMessage,
+                    refresh:(){ if (mounted) revision.value++; },
+                    row:(e) {
                       final feature = e.kind == ChatKind.highlight || (special && e.membership);
                       final image = e.gift?.icon;
                       final mark = _mark(e);
                       final highlight = mark == null ? null : _markColor(mark.style,c);
                       final price = e.gift?.displayValue(asYuan:!feature && _gifts.yuan) ?? '';
+                      final named=showNames && e.author.isNotEmpty;
+                      final hasBadge=showNames && (e.badge.isNotEmpty || (e.userLevel??0)>0);
+                      final split=named && (hasBadge || e.author.characters.length>12 || feature ||
+                          MediaQuery.textScalerOf(context).scale(14)>18);
                       return InkWell(
+                        onTap:widget.s.desktop!=null && (e.kind==ChatKind.text || e.kind==ChatKind.gift)?
+                            ()=>_moderate(e):null,
                         onLongPress:e.kind == ChatKind.text || e.kind == ChatKind.gift ? () => _moderate(e) : null,
                         onSecondaryTap:e.kind == ChatKind.text || e.kind == ChatKind.gift ? () => _moderate(e) : null,
                         child:Container(
@@ -2166,6 +3374,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         child: Text.rich(
                           TextSpan(
                             children: [
+                              ?_questionSpan(e,20),
                               if (e.kind == ChatKind.gift)
                                 WidgetSpan(
                                   alignment: PlaceholderAlignment.middle,
@@ -2177,10 +3386,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                                             fit:BoxFit.contain,fallback:Icon(Icons.card_giftcard_outlined,size:17,color:c.tertiary))),
                                   ),
                                 ),
-                              if (mark != null)
-                                TextSpan(text:mark.note.isEmpty ? '★ ' : '★ ' + mark.note + '  ',
-                                    style:TextStyle(color:highlight,fontWeight:FontWeight.w700)),
-                              if (!showNames && e.kind == ChatKind.local)
+                              if (mark != null) ...[
+                                _senderStar(context,16,highlight!),
+                                if (mark.note.isNotEmpty)
+                                  TextSpan(text:mark.note+'  ',style:TextStyle(color:highlight,fontWeight:FontWeight.w700)),
+                              ],
+                              if (e.kind == ChatKind.local && (!named || !e.author.contains('本机')))
                                 TextSpan(text:'本机  ',style:TextStyle(color:c.primary,fontWeight:FontWeight.w600)),
                               if (showNames && (e.userLevel ?? 0) > 0)
                                 TextSpan(text:'Lv.' + e.userLevel.toString() + ' ',
@@ -2190,16 +3401,13 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                                   alignment:ui.PlaceholderAlignment.middle,
                                   child:_ChatMedal(room.id.source,e),
                                 ),
-                              if (showNames && e.author.isNotEmpty)
-                                TextSpan(
-                                  text: e.author + '  ',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: feature
-                                        ? c.onTertiaryContainer
-                                        : c.primary,
-                                  ),
-                                ),
+                              if (named)
+                                WidgetSpan(alignment:ui.PlaceholderAlignment.middle,child:ConstrainedBox(
+                                  constraints:BoxConstraints(maxWidth:math.min(260.0,MediaQuery.sizeOf(context).width*.52)),
+                                  child:Padding(padding:const EdgeInsets.only(right:6),child:Text(e.author,
+                                    maxLines:1,softWrap:false,overflow:TextOverflow.ellipsis,
+                                    style:TextStyle(fontWeight:FontWeight.w600,
+                                      color:feature?c.onTertiaryContainer:c.primary))))),
                               if (feature && e.cents > 0)
                                 TextSpan(
                                   text: _paidLabel(e.cents) + '  ',
@@ -2208,7 +3416,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
+                              if (split) const TextSpan(text:'\n'),
                               _chatContent(e,widget.s.covers,textOnly:_plainChat,
+                                giftText:_chatPresentationText(context,e,room,showNames),
                                 style: TextStyle(
                                   color: feature
                                       ? c.onTertiaryContainer
@@ -2229,29 +3439,40 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       ));
                     },
                   ),
-          ),
-          if (_local.enabled)
-            LocalMessageBar(key:ValueKey(room.id),onSend:send,onTools:_interact)
-          else
-            TextButton(onPressed:_interact,child:const Text('本地互动已停用 · 设置')),
-        ],
-      );
+        )),
+        if (reconnect) LayoutId(id:_DiscussionBand.retry,
+          child:SingleChildScrollView(primary:false,
+            child:_ChatReconnectLine(conversation,key:ValueKey(conversation.retryAt)))),
+        LayoutId(id:_DiscussionBand.input,child:SingleChildScrollView(primary:false,reverse:true,
+          child:_local.enabled ? _localField() :
+              TextButton(onPressed:_interact,child:const AstraText('本地互动已停用 · 设置')))),
+      ]);
     },
   );
   @override
   Widget build(BuildContext context) {
+    if(const {'macos','ios'}.contains(widget.s.operatingSystem)) {
+      final state=(_inApp,locked,floating,seekable,room.id);
+      if(state!=_appleState) {
+        _appleState=state;
+        _AppleKeysState.refresh(widget.s);
+      }
+    }
     if (_inApp) return _dockedPlayer();
     final size = MediaQuery.sizeOf(context);
     final cinema =
+        locked ||
         floating ||
         systemFull ||
         full ||
         size.height < 440 ||
         widget.s.televisionLayout;
-    final wide = size.width >= 780;
-    final followed = widget.s.library.follows(room.id);
+    final hinge=cinema?null:this._playerHinge(context);
+    final wide = size.width >= 780 || hinge!=null;
+    final followed = FollowIdentity.followed(widget.s.library,room);
     return PopScope(
-      canPop: !_dockOnBack && !locked && !full && !systemFull && !(floating && widget.s.desktop!=null) && _interruptedFrom == null && room.timeshift == null,
+      canPop: !_episodeLoading && !this._onReplayShelf && !_backToPicture && !dragging && !_dockOnBack &&
+          !locked && !full && !systemFull && !(floating && widget.s.desktop!=null) && _interruptedFrom == null && room.timeshift == null,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) back();
       },
@@ -2285,6 +3506,13 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                     ],
                   ),
                   actions: [
+                    if (widget.s.desktop case final desktop?)
+                      IconButton(tooltip:desktop.pinned?'取消窗口置顶':'窗口置顶',
+                        icon:Icon(desktop.pinned?Icons.push_pin:Icons.push_pin_outlined),
+                        onPressed:() {
+                          if (desktop.setPinned(!desktop.pinned)) { setState((){}); }
+                          else {notice(context,'当前窗口暂不支持置顶');}
+                        }),
                     if (canReplay || liveParent != null)
                       IconButton(
                         onPressed: archives,
@@ -2300,14 +3528,15 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       onPressed: follow,
                       tooltip:ClientWords.of(context,followed?'取消关注':'关注'),
                       icon: Icon(
-                        followed ? Icons.favorite : Icons.favorite_border,
+                        followed ? AstraIcons.heartActive : AstraIcons.heart,
                       ),
                     ),
                   ],
                 ),
           backgroundColor: cinema ? Colors.black : Theme.of(context).colorScheme.surface,
           body: SafeArea(
-            child:cinema ? video(true):wide ? _wideLayout():_phoneLayout(),
+            child:widget.s.televisionLayout && seekable?this._televisionReplay():
+                cinema ? video(true):wide ? _wideLayout(hinge):_phoneLayout(),
           ),
         ),
       ),
@@ -2367,5 +3596,65 @@ class _ChatMedal extends StatelessWidget {
         )
       ))
     );
+  }
+}
+
+class _MissingNameHint extends StatefulWidget {
+  const _MissingNameHint({required this.hide,super.key});
+  final VoidCallback hide;
+  @override State<_MissingNameHint> createState()=>_MissingNameHintState();
+}
+
+class _MissingNameHintState extends State<_MissingNameHint> {
+  Timer? timer;
+  @override void initState() {
+    super.initState();
+    timer=Timer(const Duration(seconds:6),dismiss);
+  }
+  void dismiss(){
+    timer?.cancel();
+    if (mounted) widget.hide();
+  }
+  @override void dispose(){timer?.cancel();super.dispose();}
+  @override Widget build(BuildContext context)=>Padding(
+    padding:const EdgeInsets.only(left:14,right:4),child:Row(children:[
+      Expanded(child:Text('部分消息未返回完整昵称',maxLines:2,overflow:TextOverflow.ellipsis,
+        style:Theme.of(context).textTheme.bodySmall)),
+      IconButton(tooltip:'收起提示',onPressed:dismiss,icon:const Icon(Icons.close,size:18)),
+    ]));
+}
+
+class _ChatReconnectLine extends StatefulWidget {
+  const _ChatReconnectLine(this.chat,{super.key});
+  final ChatSession chat;
+  @override State<_ChatReconnectLine> createState()=>_ChatReconnectLineState();
+}
+
+class _ChatReconnectLineState extends State<_ChatReconnectLine> {
+  Timer? timer;
+  @override void initState() {
+    super.initState();
+    if (widget.chat.retryAt!=null) {
+      timer=Timer.periodic(const Duration(seconds:1),(tick){
+        if (!mounted || widget.chat.state!=ChatStatus.reconnecting) {tick.cancel();return;}
+        setState((){});
+      });
+    }
+  }
+  @override void dispose(){timer?.cancel();super.dispose();}
+  @override Widget build(BuildContext context) {
+    final chat=widget.chat,deadline=chat.retryAt;
+    final seconds=deadline==null?null:math.max(0,(deadline.difference(DateTime.now()).inMilliseconds/1000).ceil());
+    final hint=seconds==null?ClientWords.of(context,chat.reason??'弹幕连接已断开'):
+        seconds>0?ClientWords.of(context,'弹幕将在 {seconds} 秒后重连',args:{'seconds':seconds}):
+        ClientWords.of(context,'正在重连弹幕');
+    return Material(color:Theme.of(context).colorScheme.surfaceContainer,child:Padding(
+      padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
+        Expanded(child:Tooltip(message:hint,excludeFromSemantics:true,
+            child:Text(hint,maxLines:2,overflow:TextOverflow.ellipsis))),
+        TextButton(onPressed:() {
+          if (chat.state==ChatStatus.unavailable || chat.state==ChatStatus.reconnecting) chat.connect();
+        },child:const AstraText('立即重连')),
+      ])));
   }
 }

@@ -130,16 +130,16 @@ class _MiniPlayerState extends State<_MiniPlayer> {
 
   Widget _actions(double width) {
     Widget action(String label,IconData icon,VoidCallback tap) =>
-        Expanded(child:IconButton(tooltip:label,onPressed:(){
+        Expanded(child:IconButton(tooltip:ClientWords.of(context,label),onPressed:(){
           tap();
           if (mounted) _delay();
         },padding:EdgeInsets.zero,visualDensity:VisualDensity.compact,
         icon:Icon(icon,color:Colors.white,size:20)));
-    final expand=action('恢复直播间',Icons.open_in_full,widget.restore);
+    final expand=action('恢复直播间',AstraIcons.full,widget.restore);
     final play=action(widget.failed?'重试':widget.playing?'暂停':'播放',
-        widget.failed?Icons.replay:widget.playing?Icons.pause:Icons.play_arrow,widget.play);
+        widget.failed?AstraIcons.refresh:widget.playing?AstraIcons.playActive:AstraIcons.play,widget.play);
     final volume=action(widget.muted?'取消静音':'静音',
-        widget.muted?Icons.volume_off_outlined:Icons.volume_up_outlined,widget.volume);
+        widget.muted?AstraIcons.sound:AstraIcons.soundActive,widget.volume);
     final close=action('关闭小窗',Icons.close,widget.close);
     return Material(color:const Color(0xc011151e),child:width<154?
       Column(mainAxisSize:MainAxisSize.min,children:[
@@ -228,7 +228,7 @@ class _MiniPlayerState extends State<_MiniPlayer> {
             final top=(handleTop+event.delta.dy).clamp(0.0,math.max(0.0,area.height-58)).toDouble();
             setState(()=>_place(Offset(left?0:area.width,top),area));
           },onVerticalDragEnd:(_)=>_write(),
-          child:IconButton(tooltip:'展开小窗',onPressed:(){
+          child:IconButton(tooltip:ClientWords.of(context,'展开小窗'),onPressed:(){
             if (side==null) {widget.restore();return;}
             _toggleEdge(null);
           },icon:Icon(left?Icons.chevron_right:Icons.chevron_left,color:Colors.white))))),
@@ -250,10 +250,13 @@ Widget _miniSettings(BuildContext context,Services s,VoidCallback changed) {
   const sizes={'small':'小','medium':'中','large':'大'};
   final library=s.library;
   final android=s.operatingSystem=='android' && s.window is OverlayOptions;
-  return ListTile(leading:const Icon(Icons.picture_in_picture_outlined),
-    title:const Text('小窗大小与位置'),
-    subtitle:Text((sizes[library.preference('floatWindowSize')]??'中')+
-        (android && _usesSystemPip(library)?' · 系统画中画':' · 应用内小窗')),
+  final apple=s.operatingSystem=='ios' && s.window.canFloat;
+  final supportsSystem=android || apple;
+  return ListTile(leading:Icon(supportsSystem && _usesSystemPip(library)
+        ? AstraIcons.pipActive : AstraIcons.pip),
+    title:const AstraText('小窗大小与位置'),
+    subtitle:Text(ClientWords.of(context,sizes[library.preference('floatWindowSize')]??'中')+' · '+
+        ClientWords.of(context,supportsSystem && _usesSystemPip(library)?'系统画中画':'应用内小窗')),
     onTap:() async {
       await Navigator.of(context).push<void>(MaterialPageRoute(builder:(page)=>StatefulBuilder(
         builder:(page,redraw){
@@ -261,41 +264,46 @@ Widget _miniSettings(BuildContext context,Services s,VoidCallback changed) {
             library.setPreference(key,value);
             redraw((){});
           }
+          String word(String label)=>ClientWords.of(page,label);
           final adapter=s.window;
-          final system=android && _usesSystemPip(library);
-          return _systemPanel(page,false,'小窗播放',[
+          final system=supportsSystem && _usesSystemPip(library);
+          return _systemPanel(page,false,ClientWords.of(page,'小窗播放'),[
             _systemLine(false,'应用内小窗大小',() async {
-              final index=await _systemChoice(page,false,'小窗大小',sizes.values.toList());
+              final index=await _systemChoice(page,false,word('小窗大小'),sizes.values.map(word).toList());
               if (index!=null && page.mounted) {
                 save('floatWindowSize',sizes.keys.elementAt(index));
                 save('floatWindowLandscapeScale',1.0);
                 save('floatWindowPortraitScale',1.0);
               }
-            },value:sizes[library.preference('floatWindowSize')]??'中'),
+            },value:word(sizes[library.preference('floatWindowSize')]??'中')),
             _systemLine(false,'重置小窗位置与缩放',(){
               save('floatWindowPosition','');
               save('floatWindowLandscapeScale',1.0);
               save('floatWindowPortraitScale',1.0);
-              notice(page,'下次进入小窗时使用默认位置和缩放');
-            },value:'拖动移位，双指缩放，长按收至屏幕边缘。'),
-            if (android) ...[
-              _systemLine(false,'优先使用系统画中画',()=>save('useSystemPip',!system),
-                  toggle:system,value:'离开直播间时仍可使用应用内小窗。'),
-              if (adapter is OverlayOptions && !system)
+              notice(page,word('下次进入小窗时使用默认位置和缩放'));
+            },value:word('拖动移位，双指缩放，长按收至屏幕边缘。')),
+            if (supportsSystem) ...[
+              _systemLine(false,'优先使用系统画中画',(){
+                if (apple && system) save('autoPip',false);
+                save('useSystemPip',!system);
+              },toggle:system,value:apple
+                  ?word('下次进房或换线后生效。系统画中画仅显示视频，应用内小窗保留弹幕。')
+                  :word('离开直播间时仍可使用应用内小窗。')),
+              if (android && adapter is OverlayOptions && !system)
                 _systemLine(false,'跨应用悬浮窗',() async {
                   final enabled=await (adapter as OverlayOptions).allowed();
                   if (!page.mounted) return;
-                  final choice=await _systemChoice(page,false,enabled?'已允许悬浮窗':'悬浮窗权限',
-                      ['取消','打开系统设置'],info:library.preference('floatOverlayTipShown')==true
-                              ?'可在系统设置中允许或关闭跨应用悬浮窗。'
-                              :'仅在开启离开应用时进入小窗后，才会在其他应用上方显示视频。未授权时优先尝试系统画中画。');
+                  final choice=await _systemChoice(page,false,word(enabled?'已允许悬浮窗':'悬浮窗权限'),
+                      [word('取消'),word('打开系统设置')],info:library.preference('floatOverlayTipShown')==true
+                              ?word('可在系统设置中允许或关闭跨应用悬浮窗。')
+                              :word('仅在开启离开应用时进入小窗后，才会在其他应用上方显示视频。未授权时优先尝试系统画中画。'));
                   if (choice==1 && page.mounted) {
                     library.setPreference('floatOverlayTipShown',true);
                     if (!await (adapter as OverlayOptions).manage() && page.mounted) {
-                      notice(page,'请在系统应用设置中管理悬浮窗权限');
+                      notice(page,word('请在系统应用设置中管理悬浮窗权限'));
                     }
                   }
-                },value:'仅播放视频，返回应用后收回悬浮窗。'),
+                },value:word('仅播放视频，返回应用后收回悬浮窗。')),
             ],
           ]);
         })));

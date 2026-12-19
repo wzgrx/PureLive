@@ -105,7 +105,7 @@ private class AccountBrowser(
     private fun unavailable() {
         root.removeAllViews()
         root.addView(TextView(root.context).apply {
-            text = "系统 WebView 暂不支持独立登录。请返回使用其他登录方式。"
+            text = SystemLabels["系统 WebView 暂不支持独立登录。请返回使用其他登录方式。"]
             setPadding(40,40,40,40)
         })
     }

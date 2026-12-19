@@ -3,7 +3,7 @@ part of 'astra_providers.dart';
 typedef _AcGuest = ({String uid,String did,String ticket,String security});
 typedef _AcAccess = ({_AcGuest guest, DateTime created,String live,String attach,List<String> tickets});
 
-class AcMessages implements LiveChat {
+class AcMessages extends _ProgrammeChat {
   AcMessages(this.site,this.sockets,this.gunzip);
   final AcFun site;
   final Sockets sockets;
@@ -38,7 +38,7 @@ class AcMessages implements LiveChat {
   }
 
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     Duplex? wire;
     Timer? clock,deadline;
     StreamSubscription<void>? events;
@@ -56,7 +56,11 @@ class AcMessages implements LiveChat {
     }
     Future<void> begin() async {
       try {
+        if (id.source!=site.id || !site.valid(id.value)) {
+          throw const Failure(Problem.malformed,'AcFun 主播编号无效');
+        }
         final access = await site.forChat(id);
+        _matchShow(expected,access.live,owner:id.value);
         if (ended) return;
         final session = _AcLink(access,gunzip);
         unawaited(_icons(access).then<void>((icons) { if (!ended) session.catalog=icons; }));
@@ -257,7 +261,7 @@ class _AcLink {
     final uid = user.id(1);
     final price = int.tryParse(_str(product?['giftPrice']));
     return ChatEvent(ChatKind.gift,'送出 $label ×$total',senderId:uid,author:user.text(2),
-      gift:GiftDetail(count:total,combo:chain.isEmpty ? '' : '$uid/$sku/$chain',
+      gift:GiftDetail(name:label,count:total,combo:chain.isEmpty ? '' : '$uid/$sku/$chain',
         unitPrice:price != null && price >= 0 ? price : null,
         currency:banana ? '香蕉' : 'AC币',icon:product?['icon'] as Uri?));
   }

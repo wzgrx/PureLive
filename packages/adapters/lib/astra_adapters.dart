@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:brotli/brotli.dart' show BrotliDecoder;
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:math' show Random;
 import 'package:xml/xml.dart';
 import 'dart:io';
@@ -8,26 +9,43 @@ import 'dart:typed_data';
 
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart' as crypt;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'routes.dart';
+import 'local_exchange.dart' show DataPart;
 import 'package:sqlite3/sqlite3.dart';
+part 'native_requests.dart';
 part 'legacy.dart';
+part 'classic_settings.dart';
+part 'import_tags.dart';
+part 'restore_review.dart';
+part 'replace_selection.dart';
 part 'music_files.dart';
 part 'record_import.dart';
+part 'music_transfer.dart';
+part 'video_transfer.dart';
 part 'diagnostics.dart';
 part 'public_streams.dart';
+part 'douyu_catalog.dart';
 part 'room_automation.dart';
 part 'dav_remote.dart';
 part 'device_store.dart';
 part 'accounts.dart';
+part 'twitch_access.dart';
 part 'dav_backups.dart';
+part 'protected_backup.dart';
 part 'tv_transfer.dart';
+part 'tv_bindings.dart';
+part 'tv_sources.dart';
+part 'station_refresh.dart';
+part 'tv_archive.dart';
 part 'history_store.dart';
 part 'interactions.dart';
 
-class WebTransport with _PublicStreams implements Transport, JsonPoster {
-  WebTransport({this.settings,this.directoryRetry});
+class WebTransport with _PublicStreams, _DouyuCatalogueTransport implements DeadlineTransport, JsonPoster, PublicBinaryPoster, PublicBytes, PublicRoomRedirects {
+  WebTransport({this.settings,this.directoryRetry,this.siteRequest});
+  final SiteRequest? siteRequest;
   final Future<(int,Uint8List?)?> Function(Uri url,int limit)? directoryRetry;
   @override
   final Library? settings;
@@ -41,33 +59,145 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
     return utf8.decode(unpack(data, limit: 4194304));
   }
 
+  @override
+  Future<Uint8List> readPublicBytes(Uri url,{required Map<String,String> headers,required int maxBytes}) async {
+    if (url.scheme!='https' || url.host.isEmpty || url.hasPort || url.userInfo.isNotEmpty ||
+        url.hasFragment || maxBytes<=0 || maxBytes>8388608) {
+      throw const Failure(Problem.malformed,'节目附加资料请求格式有误');
+    }
+    final raw=await bytes(url,headers:headers,maxBytes:maxBytes,followRedirects:false);
+    return unpack(raw,limit:maxBytes);
+  }
+
+  @override
+  Future<Uint8List> postBinary(Uri uri, Uint8List body, {
+    required Map<String,String> headers,
+    required int maxBytes,
+    required Duration timeout,
+  }) async {
+    if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        maxBytes <= 0 || maxBytes > 2097152) {
+      throw const Failure(Problem.malformed,'公开接口参数异常');
+    }
+    final client = IOClient(routed(settings));
+    Future<Uint8List> exchange() async {
+      final request = http.Request('POST',uri)
+        ..followRedirects = false
+        ..headers.addAll(headers)
+        ..bodyBytes = body;
+      final reply = await client.send(request);
+      if (reply.statusCode != 200 || (reply.contentLength ?? 0) > maxBytes) {
+        throw const Failure(Problem.transport,'公开接口暂时不可用');
+      }
+      final sink = _LimitedBytes(maxBytes);
+      await for (final part in reply.stream) {
+        sink.add(part);
+      }
+      return sink.buffer.takeBytes();
+    }
+    try {
+      return await exchange().timeout(timeout);
+    } finally {
+      client.close();
+    }
+  }
+
   /// Follow only the original link service. Return the destination as data,
   /// never request arbitrary locations or forward credentials to it.
-  Future<Uri?> expandedRoomLink(Uri source) async {
-    if (!isShortRoomLink(source)) return null;
+  @override
+  Future<Uri?> expandedRoomLink(Uri source,{Uri? Function(Uri,String)? canonicalPage}) async {
+    final liveMe=LiveMeLink.parse(source,published:true);
+    final video=liveMe!=null && liveMe.key.startsWith('v-') && canonicalPage!=null?liveMe:null;
+    if (video==null && !isShortRoomLink(source)) return null;
+    final shortWeibo=WeiboLink.short(source);
+    final tik=TikTokLiveLink.short(source);
+    final hosted=KilaLink.parse(source)?.hosted==true;
     final web = IOClient(routed(settings));
+    // All hops share one deadline, including a partial response body.
+    // Fragments do not change the HTTP request or break a redirect cycle.
+    final deadline=Timer(Duration(seconds:video!=null?3:hosted?6:10),web.close);
     try {
-      var current = source.replace(scheme: 'https');
+      var current = video?.page??shortWeibo??source.replace(scheme: 'https');
+      final seen=<Uri>{};
       for (int hop = 0; hop < 3; hop++) {
+        if (!deadline.isActive || !seen.add(current.removeFragment())) return null;
         final request = http.Request('GET', current)..followRedirects = false;
         final result = await web
             .send(request)
             .timeout(const Duration(seconds: 6));
+        if (hosted && const {401,403,429,451}.contains(result.statusCode)) {
+          final status=result.statusCode;
+          if (status==429) throw Failure(Problem.throttled,'请求频繁，请稍后再试',httpStatus:status);
+          if (status==451) throw Failure(Problem.unavailable,'平台未在当前地区提供此内容',httpStatus:status);
+          throw Failure(Problem.unavailable,'当前网页没有可用的公开内容',httpStatus:status);
+        }
+        if ((hosted || video!=null) && result.statusCode==200 && canonicalPage!=null) {
+          if (result.headers['content-type']?.toLowerCase().startsWith('text/html')!=true ||
+              (result.contentLength??0)>1048576) return null;
+          final buffer=_LimitedBytes(1048576);
+          await for (final data in result.stream.timeout(const Duration(seconds:4))) {
+            buffer.add(data);
+          }
+          if (!deadline.isActive) return null;
+          final target=canonicalPage(current,utf8.decode(buffer.buffer.takeBytes(),allowMalformed:true));
+          if (video!=null) {
+            final page=LiveMeLink.parse(target,published:true);
+            return page==null || page.key.startsWith('v-')?null:page.page;
+          }
+          return target!=null && KilaLink.parse(target)?.code!=null?target:null;
+        }
         final target = result.headers['location'];
+        await result.stream.listen(null,onError:(Object _) {}).cancel();
         if (target == null ||
             ![301, 302, 303, 307, 308].contains(result.statusCode))
           return null;
+        if (video!=null) {
+          // Only follow a locale/desktop/mobile redirect for this very
+          // same video. A room or presenter destination is data, not a GET.
+          final next=LiveMeLink.target(current,target);
+          if (next==null) return null;
+          if (!next.key.startsWith('v-')) return next.page;
+          if (next.key!=video.key) return null;
+          current=next.page;
+          continue;
+        }
         current = current.resolve(target);
         if (!['https', 'http'].contains(current.scheme) ||
             current.userInfo.isNotEmpty ||
             current.hasPort)
           return null;
-        if (!shortRoomHosts.contains(current.host)) return current;
+        if (tik) {
+          // A chain of public share services is allowed. Never follow a
+          // destination on another site or turn a recorded video into LIVE.
+          if (TikTokLiveLink.parse(current)!=null) return current;
+          if (!TikTokLiveLink.short(current)) return null;
+          current=current.replace(scheme:'https');
+          continue;
+        }
+        if (shortWeibo!=null) return WeiboLink.parse(current)!=null?current:null;
+        if (hosted) {
+          if (!KilaLink.validRouteSpelling(current,target)) return null;
+          final parsed=KilaLink.parse(current);
+          if (parsed==null) return null;
+          if (!parsed.hosted) return current;
+        } else if (!shortRoomHosts.contains(current.host)) {
+          return current;
+        }
         if (!isShortRoomLink(current)) return null;
         current = current.replace(scheme: 'https');
       }
       return null;
+    } on TimeoutException {
+      if (hosted) return null;
+      rethrow;
+    } on http.ClientException {
+      if (hosted && !deadline.isActive) return null;
+      rethrow;
+    } on SocketException {
+      if (hosted && !deadline.isActive) return null;
+      rethrow;
     } finally {
+      deadline.cancel();
       web.close();
     }
   }
@@ -79,9 +209,17 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
     Map<String, String> headers = const {},
     Map<String, String>? form,
     int maxBytes = 4194304,
+    RequestDeadline? deadline,
   }) async {
+    const timedOut=Failure(Problem.transport,'连接超时，请检查网络后重试');
+    if (deadline?.expired==true) throw timedOut;
     final client = IOClient(routed(settings));
+    // One client per exchange. Close only this request's socket, including
+    // a stalled response body. A timeout on the caller's Future alone would
+    // leave it reading alongside the standard playback request.
+    final deadlineTimer=deadline==null?null:Timer(deadline.remaining,client.close);
     int? status;
+    http.Request? outgoing;
     try {
       if (!{'https', 'http'}.contains(url.scheme) ||
           url.host.isEmpty ||
@@ -94,9 +232,17 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
        ..followRedirects = followRedirects;
       if (form != null) request.bodyFields = form;
       if (payload != null) {
-        request.headers['Content-Type'] = 'application/json; charset=utf-8';
+        // Some browser APIs accept JSON bytes only as a UTF-8 text body.
+        // A provider may explicitly select the wire type for its own POST.
+        request.headers.putIfAbsent('Content-Type',()=>'application/json; charset=utf-8');
         request.bodyBytes = utf8.encode(jsonEncode(payload));
       }
+      if (deadline==null && form==null && payload==null && siteRequest!=null) {
+        final bytes=await _hostExchange(request,maxBytes);
+        if (bytes!=null) return bytes;
+      }
+      if (deadline?.expired==true) throw timedOut;
+      outgoing=request;
       final response = await client
           .send(request)
           .timeout(const Duration(seconds: 10));
@@ -108,7 +254,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
       if (response.statusCode != 200)
         throw Failure(
           Problem.transport,
-          '服务器返回 HTTP ' + response.statusCode.toString(),
+          '服务器返回 HTTP ' + response.statusCode.toString(),httpStatus:response.statusCode,
         );
       final sink = _LimitedBytes(maxBytes);
       await for (final part in response.stream.timeout(
@@ -116,13 +262,19 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
       )) {
         sink.add(part);
       }
+      if (deadline?.expired==true) throw timedOut;
       settings?.recordEvent(SystemEvent.request,status:status);
       return sink.buffer.takeBytes();
     } on TlsException {
       settings?.recordEvent(SystemEvent.tls);
+      final gql=outgoing;
+      if (status==null && payload!=null && gql!=null && url.host=='gql.twitch.tv') {
+        final bytes=await _hostExchange(gql,maxBytes);
+        if (bytes!=null) return bytes;
+      }
       final configured = settings?.preference('enableAppProxy')==true;
       final retry = directoryRetry;
-      if (!configured && status==null && form==null && payload==null && retry!=null) {
+      if (deadline==null && !configured && status==null && form==null && payload==null && retry!=null) {
         final result = await retry(url,maxBytes);
         if (result!=null) {
           final (code,body) = result;
@@ -131,7 +283,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
           if (code==429) throw const Failure(Problem.throttled,'目录请求频繁，请稍后再试');
           if (code==451) throw const Failure(Problem.unavailable,'平台未在当前地区提供此内容');
           if (code>=300 && code<=599) {
-            throw Failure(Problem.transport,'系统网络组件读取目录时返回 HTTP '+code.toString());
+            throw Failure(Problem.transport,'系统网络组件读取目录时返回 HTTP '+code.toString(),httpStatus:code);
           }
           throw const Failure(Problem.transport,'HTTPS 握手失败，系统网络组件也未取得目录。请检查系统日期和网络连接');
         }
@@ -142,10 +294,16 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
     } on TimeoutException {
       settings?.recordEvent(SystemEvent.network,status:status);
       throw const Failure(Problem.transport,'连接超时，请检查网络后重试');
-    } catch (_) {
+    } catch (error) {
       settings?.recordEvent(SystemEvent.network,status:status);
+      if (error is Failure) rethrow;
+      if (deadline?.expired==true) throw timedOut;
+      if (deadline!=null && (error is http.ClientException || error is SocketException)) {
+        throw const Failure(Problem.transport,'网络连接失败，请稍后重试');
+      }
       rethrow;
     } finally {
+      deadlineTimer?.cancel();
       client.close();
     }
   }
@@ -165,9 +323,11 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
     Map<String, String> headers = const {},
     Map<String, String>? form,
     int maxBytes = 4194304,
+    RequestDeadline? deadline,
   }) async {
     final data = await bytes(
       url,
+      deadline: deadline,
       headers: headers,
       form: form,
       maxBytes: maxBytes,
@@ -176,7 +336,7 @@ class WebTransport with _PublicStreams implements Transport, JsonPoster {
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, QueueWriter, FollowNotes, FollowWriter, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowWriter, FollowReader, LibraryIndex, RedFollowSource, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
   @override
   void arrange(List<String> expected,List<String> ordered) {
     final keys = ordered.toSet();
@@ -197,7 +357,7 @@ final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal impl
       }
       RoomOrdering.read(this).setOrder(this,'favorites',RoomOrder.manual);
     });
-    selectionChanged?.call();
+    _selectionUpdated();
   }
 
   void _orderLabels(Iterable<List<String>> groups) {
@@ -268,24 +428,10 @@ final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal impl
     return (notes:notes,labels:labels);
   }
 
-  RoomStore._(this._db);
-  factory RoomStore.open(String path) {
-    final db = path == ':memory:' ? sqlite3.openInMemory() : sqlite3.open(path);
-    try {
-      final store = RoomStore._(db);
-      db.execute('PRAGMA busy_timeout=4000');
-      store._write(() {
-        final v = db.userVersion;
-        if (v > 1) throw const FormatException('该资料库由更新版本创建');
-        if (v == 0 &&
-            db
-                .select(
-                  "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-                )
-                .isNotEmpty) {
-          throw const FormatException('请选择独立的 Astra 资料目录');
-        }
-        db.execute('''
+  // Verify the existing file before any DDL or log pruning. A version
+  // stamp can be lowered independently of the tables, and some writes
+  // (including room_notes) address columns by position.
+  static const _schemaSql='''
 CREATE TABLE IF NOT EXISTS library (kind TEXT NOT NULL, identity TEXT NOT NULL, data TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER, PRIMARY KEY(kind,identity));
 CREATE INDEX IF NOT EXISTS library_order ON library(kind,seq);
 CREATE TABLE IF NOT EXISTS runtime_log(at INTEGER NOT NULL, event TEXT NOT NULL,status INTEGER);
@@ -312,9 +458,80 @@ CREATE TABLE IF NOT EXISTS imports (hash TEXT PRIMARY KEY, imported INTEGER NOT 
 CREATE TABLE IF NOT EXISTS guide (scope TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL,PRIMARY KEY(scope,name));
 CREATE TABLE IF NOT EXISTS guide_names (scope TEXT NOT NULL, alias TEXT NOT NULL, name TEXT NOT NULL,PRIMARY KEY(scope,alias));
 CREATE TABLE IF NOT EXISTS imported_guides (scope TEXT NOT NULL PRIMARY KEY,name TEXT NOT NULL,feed TEXT,updated INTEGER);
+CREATE TABLE IF NOT EXISTS guide_bindings (room TEXT PRIMARY KEY,scope TEXT NOT NULL,channel TEXT NOT NULL,origin TEXT NOT NULL,locked INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS guide_bindings_scope ON guide_bindings(scope);
+CREATE TABLE IF NOT EXISTS guide_channel_ids (scope TEXT NOT NULL,channel TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(scope,channel),UNIQUE(scope,name));
 CREATE TABLE IF NOT EXISTS guide_map (room TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, data TEXT NOT NULL);
-''');
+''';
+
+  static Map<String,String> _describe(Database db,{Set<String>? allowed}) {
+    final tables=<String,String>{};
+    for (final r in db.select(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")) {
+      final name=r['name'] as String;
+      if (allowed!=null && !allowed.contains(name)) continue;
+      final columns=[
+        for (final row in db.select('SELECT * FROM pragma_table_xinfo(?) ORDER BY cid',[name]))
+          [row['name'],(row['type'] as String).toUpperCase(),row['pk'],row['pk']==0?row['notnull']:1,
+           row['dflt_value'],row['hidden']],
+      ];
+      // The journal has a separate UNIQUE constraint. An ordinary index
+      // is insufficient to prevent a repeated observation from being added.
+      final unique=<String>[];
+      for (final index in db.select('SELECT * FROM pragma_index_list(?)',[name])) {
+        if (index['unique']!=1 || index['origin']=='pk') continue;
+        final fields=db.select('SELECT name FROM pragma_index_info(?) ORDER BY seqno',[index['name']]);
+        unique.add(jsonEncode([index['partial'],for (final f in fields) f['name']]));
+      }
+      tables[name]=jsonEncode([columns,unique..sort()]);
+    }
+    return tables;
+  }
+
+  static final _ownedTables=_expectedSchema.keys.toSet();
+  static final _expectedSchema=_referenceSchema();
+  static Map<String,String> _referenceSchema() {
+    final reference=sqlite3.openInMemory();
+    try {
+      reference.execute(_schemaSql);
+      return _describe(reference);
+    } finally {
+      reference.close();
+    }
+  }
+
+  static void _ensureSchema(Database db,int version) {
+    if (version>1) throw const FormatException('该资料库由更新版本创建');
+    final objects=db.select(
+        "SELECT type,name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'");
+    if (objects.isNotEmpty || version!=0) {
+      final names={for (final row in objects) if (row['type']=='table') row['name'] as String};
+      // An old PureLive database uses follows/history/settings. In
+      // particular, a room_notes table alone never identifies this store.
+      if (!names.containsAll(const {'library','preferences'}) ||
+          names.intersection(const {'follows','history','settings'}).isNotEmpty ||
+          version==0 && !_ownedTables.containsAll(names)) {
+        throw const FormatException('请选择独立的 Astra 资料目录');
+      }
+      final actual=_describe(db,allowed:_ownedTables);
+      if (version<0 || objects.any((row)=>row['type']!='table' && _ownedTables.contains(row['name'])) ||
+          actual.entries.any((e)=>_expectedSchema[e.key]!=e.value)) {
+        throw const FormatException('资料库表结构不兼容，原有数据已保留');
+      }
+    }
+    db.execute(_schemaSql);
+  }
+
+  RoomStore._(this._db);
+  factory RoomStore.open(String path) {
+    final db = path == ':memory:' ? sqlite3.openInMemory() : sqlite3.open(path);
+    try {
+      final store = RoomStore._(db);
+      db.execute('PRAGMA busy_timeout=4000');
+      store._write(() {
+        final v = db.userVersion;
+        _ensureSchema(db,v);
         db.select('SELECT kind,identity,data,seq,at FROM library LIMIT 0');
         db.execute('DELETE FROM runtime_log WHERE at<?',
             [DateTime.now().subtract(const Duration(days:7)).millisecondsSinceEpoch]);
@@ -327,39 +544,216 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     }
   }
   final Database _db;
-  void close() => _db.close();
+  final _switchSignals=StreamController<SwitchInput>.broadcast(sync:true);
+  Set<SwitchInput>? _switchBatch;
+  @override Stream<SwitchInput> get switchInputs=>_switchSignals.stream;
+  void _markInput(SwitchInput input) {
+    if (!_switchSignals.hasListener || _switchSignals.isClosed) return;
+    final batch=_switchBatch;
+    if (batch!=null) {
+      batch.add(input);
+    } else {
+      _switchSignals.add(input);
+    }
+  }
+
+  void _selectionUpdated() {
+    _markInput(SwitchInput.follows);
+    selectionChanged?.call();
+  }
+
+  void close() {
+    unawaited(_switchSignals.close());
+    _db.close();
+  }
+
   void _write(void Function() run) {
     _db.execute('BEGIN IMMEDIATE');
+    final changes=<SwitchInput>{};
+    _switchBatch=changes;
     try {
       run();
       _db.execute('COMMIT');
     } catch (_) {
+      _followKeys=null;
       _db.execute('ROLLBACK');
       rethrow;
+    } finally {
+      _switchBatch=null;
     }
+    // Dispatch only committed state. Consumers may read the queue immediately
+    // to distinguish a remove followed by a re-add in the same event loop.
+    for (final input in changes) {_markInput(input);}
   }
 
+  // Only local library rows carry these fields. Room.toJson, portable
+  // exports and Room.read on externally supplied data never transfer it.
+  static String _localRoomData(Room room,{Room? previous,bool history=false}) {
+    final data=room.toJson(history:history)..addAll(room.localObservation);
+    if (room.id.source=='xiaohongshu' && RedLiveLink.valid(room.id.value) &&
+        RedLiveLink.presenter(room.userId).isNotEmpty &&
+        (room.broadcastId.isEmpty || RedLiveLink.successor(room).isNotEmpty) &&
+        (room.redHostVerified || previous!=null && previous.redHostVerified &&
+          previous.id==room.id && previous.userId==RedLiveLink.presenter(room.userId) &&
+          previous.broadcastId==room.broadcastId)) {
+      data['_checkedRedHost']=true;
+    }
+    return jsonEncode(data);
+  }
+
+  static Room _localRoom(String raw,{int? libraryTimeMs}) {
+    final data=jsonDecode(raw) as Json;
+    return Room.read(data,libraryTimeMs:libraryTimeMs,localSnapshot:true,
+        redHostVerified:data['_checkedRedHost']==true);
+  }
+
+  static bool _acceptRedUpdate(Room previous,Room fresh) =>
+      previous.id.source!='xiaohongshu' || !previous.redHostVerified ||
+      previous.userId==RedLiveLink.presenter(fresh.userId) &&
+          (fresh.redHostVerified || fresh.broadcastId==previous.broadcastId);
+
   List<Room> _list(String kind) => _db
-      .select('SELECT data FROM library WHERE kind=? ORDER BY seq DESC', [kind])
-      .map((r) => Room.read(jsonDecode(r['data'] as String) as Json))
+      .select('SELECT data,at FROM library WHERE kind=? ORDER BY seq DESC', [kind])
+      .map((r) => _localRoom(r['data'] as String,
+          libraryTimeMs:r['at'] is int?r['at'] as int:0))
       .toList(growable: false);
   @override
   List<Room> get favorites => _list('follow');
   @override
+  int countFor(StoredShelf shelf) => _db.select(
+      'SELECT count(*) AS total FROM library WHERE kind=?',[shelf.name]).single['total'] as int;
+
+  @override
+  Iterable<String> orderedKeys(StoredShelf shelf) => _db.select(
+      'SELECT identity FROM library WHERE kind=? ORDER BY seq DESC',[shelf.name])
+      .map((row)=>row['identity'] as String);
+
+  @override
+  Room? roomByKey(StoredShelf shelf,String key) {
+    final row=_db.select(
+        'SELECT data,at FROM library WHERE kind=? AND identity=?',[shelf.name,key]).firstOrNull;
+    return row==null?null:_indexedRoom(key,row['data'],row['at']);
+  }
+
+  // Reject malformed or mismatched records without making adjacent valid
+  // stations unusable. These reads never rewrite the original library.
+  static Room? _indexedRoom(String key,Object? raw,Object? at) {
+    if (raw is! String) return null;
+    try {
+      final room=_localRoom(raw,libraryTimeMs:at is int?at:0);
+      return room.id.key==key?room:null;
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
+
+  // The stored broadcast is a hint for narrowing the query, never evidence
+  // to start playback. Room.read remains authoritative for legacy records.
+  bool _canReadBroadcast=true;
+  @override
+  List<Room> liveRows({RoomId? anchor}) {
+    List<Room> select(ResultSet rows)=>rows
+        .map((row)=>_indexedRoom(row['identity'] as String,row['data'],row['at']))
+        .whereType<Room>()
+        .where((room)=>room.id==anchor || room.status==Broadcast.live)
+        .toList(growable:false);
+    if (_canReadBroadcast) {
+      try {
+        final rows=_db.select(r'''
+SELECT identity,data,at FROM library WHERE kind='follow' AND (
+  identity=? OR CASE WHEN json_valid(data) THEN
+    coalesce(json_extract(data,'$.broadcast'),'') NOT IN ('offline','replay','unknown')
+  ELSE 0 END
+) ORDER BY seq DESC
+''',[anchor?.key]);
+        return select(rows);
+      } on SqliteException catch (error) {
+        if (!error.message.toLowerCase().contains('no such function')) rethrow;
+        _canReadBroadcast=false;
+      }
+    }
+    return select(_db.select("SELECT identity,data,at FROM library WHERE kind='follow' ORDER BY seq DESC"));
+  }
+
+  @override
   List<Room> get history => _list('history');
+  // Resolve an old LiveMe /v/ link against local observations only. Do
+  // not load unrelated platforms, reuse imported video hints or select
+  // the first matching creator. The provider checks the complete set.
+  Iterable<Room> liveMeObservations() sync* {
+    final rows=_db.select("SELECT identity,data,at FROM library "
+        "WHERE kind IN ('follow','history') AND identity GLOB 'liveme:*'");
+    for (final row in rows) {
+      final raw=row['data'];
+      if (raw is! String || !raw.contains('"_observedStream"')) continue;
+      final Room room;
+      try {
+        room=_localRoom(raw,libraryTimeMs:row['at'] is int?row['at'] as int:0);
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      }
+      if (room.id.source=='liveme' && room.id.key==row['identity'] &&
+          room.libraryTimeMs!=null && room.liveOccurrence.isNotEmpty) yield room;
+    }
+  }
+
   void _save(String kind, Room room, {bool keep = false, int? at}) {
+    if (kind=='follow' && room.id.source=='xiaohongshu' && !RedLiveLink.valid(room.id.value)) {
+      throw const FormatException('房间标识格式无效');
+    }
     if (kind == 'follow') _followKeys = null;
     _db.execute(
       'INSERT INTO library(kind,identity,data,seq,at) VALUES (?,?,?,(SELECT coalesce(max(seq),0)+1 FROM library WHERE kind=?),?) ON CONFLICT(kind,identity) DO ' +
           (keep
               ? 'NOTHING'
               : 'UPDATE SET data=excluded.data,seq=excluded.seq,at=excluded.at'),
-      [kind, room.id.key, jsonEncode(room.toJson()), kind, at],
+      [kind, room.id.key, _localRoomData(room,history:kind=='history'), kind, at],
     );
   }
 
   void Function()? selectionChanged;
-  Set<String>? _followKeys;
+
+  // Apply the same rule as removing the final alert tag. Removing one
+  // subscription must never silently turn on alerts for all subscriptions.
+  void _trimAlertSelection({Set<String>? removed}) {
+    final raw=preference('liveAlertRoomKeys');
+    if (raw is! List || raw.isEmpty) return;
+    final remaining=removed==null?
+        _db.select("SELECT identity FROM library WHERE kind='follow'")
+          .map((row)=>row['identity'] as String).toSet():null;
+    final next=raw.whereType<String>().where((id)=>remaining!=null?
+        remaining.contains(id):!removed!.contains(id)).toList();
+    if (next.length==raw.length) return;
+    setPreference('liveAlertRoomKeys',next);
+    final tags=preference('liveAlertTagIds');
+    if (next.isEmpty && (tags is! List || tags.isEmpty)) {
+      setPreference('liveAlertEnabled',false);
+    }
+  }
+
+  RedFollowIndex? _redIndex;
+  RedFollowIndex _readRedFollows() {
+    final rows=_db.select("SELECT identity,data FROM library WHERE kind='follow' AND identity GLOB 'xiaohongshu:*'");
+    final result=RedFollowIndex(const []);
+    for (final row in rows) {
+      final room=_localRoom(row['data'] as String);
+      if (room.id.key==row['identity']) result.add(room);
+    }
+    return result;
+  }
+  @override
+  Room? redFollow(Room room)=>(_redIndex??=_readRedFollows()).match(room);
+
+  Set<String>? _cachedFollowKeys;
+  Set<String>? get _followKeys=>_cachedFollowKeys;
+  set _followKeys(Set<String>? value) {
+    _cachedFollowKeys=value;
+    if (value==null) _redIndex=null;
+  }
   @override
   bool follows(RoomId id) => (_followKeys ??= _db
       .select("SELECT identity FROM library WHERE kind='follow'")
@@ -369,13 +763,42 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   void favorite(Room room, bool value) {
     _followKeys = null;
     if (value) {
-      _save('follow', room, keep:true, at:DateTime.now().millisecondsSinceEpoch);
+      void insert()=>_save('follow',room,keep:true,at:DateTime.now().millisecondsSinceEpoch);
+      if (room.id.source=='xiaohongshu') {
+        _write(() {
+          if (!_readRedFollows().contains(room)) insert();
+        });
+      } else {
+        insert();
+      }
     } else {
-      _db.execute("DELETE FROM library WHERE kind='follow' AND identity=?", [
-        room.id.key,
-      ]);
+      _write(() {
+        _db.execute("DELETE FROM library WHERE kind='follow' AND identity=?",[room.id.key]);
+        _trimAlertSelection(removed:{room.id.key});
+      });
     }
-    selectionChanged?.call();
+    _selectionUpdated();
+  }
+
+  // Called under the write lock. Resolve additions in user order before
+  // reversing the list for insertion, including follow-and-tag requests.
+  Iterable<Room> _newFollows(Iterable<Room> rooms,{Map<String,String>? aliases}) sync* {
+    RedFollowIndex? red;
+    for (final room in rooms) {
+      if (room.id.source=='xiaohongshu') {
+        final index=red??=_readRedFollows();
+        if (index.contains(room)) {
+          if (aliases!=null) {
+            final saved=index.match(room);
+            if (saved==null) throw const FormatException('记录已变化，请重新确认');
+            aliases[room.id.key]=saved.id.key;
+          }
+          continue;
+        }
+        index.add(room);
+      }
+      yield room;
+    }
   }
 
   @override
@@ -386,17 +809,21 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
       _write((){
         final existing=_db.select("SELECT identity FROM library WHERE kind='follow'")
           .map((r)=>r['identity'] as String).toSet();
-        for(final pair in wanted.entries.toList().reversed) {
-          if (existing.contains(pair.key)!=remove) continue;
+        // Removal always names an exact key selected by the caller.
+        final selected=wanted.values.where((r)=>existing.contains(r.id.key)==remove);
+        final changes=remove?selected:_newFollows(selected);
+        for(final room in changes.toList().reversed) {
           if(remove) {
-            _db.execute("DELETE FROM library WHERE kind='follow' AND identity=?",[pair.key]);
+            _db.execute("DELETE FROM library WHERE kind='follow' AND identity=?",[room.id.key]);
           } else {
-            _save('follow',pair.value,keep:true,at:DateTime.now().millisecondsSinceEpoch);
+            _save('follow',room,keep:true,at:DateTime.now().millisecondsSinceEpoch);
           }
           count++;
         }
+        if (remove && count>0) _trimAlertSelection(removed:wanted.keys.toSet());
       });
-      if(count>0) selectionChanged?.call();
+      _followKeys=null;
+      if(count>0) _selectionUpdated();
       return count;
     } finally {
       _followKeys=null;
@@ -404,10 +831,56 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   }
 
   @override
-  void refreshRoom(Room room) => _db.execute(
-    "UPDATE library SET data=? WHERE kind='follow' AND identity=?",
-    [jsonEncode(room.toJson()), room.id.key],
-  );
+  Iterable<FollowRead> readForRefresh(Set<RoomId>? only) sync* {
+    final keys=only?.map((id)=>id.key).toSet();
+    if (keys!=null && keys.isEmpty) return;
+    const select="SELECT identity,data,at FROM library WHERE kind='follow'";
+    const order=' ORDER BY seq DESC';
+    // Stay below the smallest supported SQLite bind limit. A large or full
+    // pass keeps the ordered scan, without splitting the read into snapshots.
+    final rows=keys!=null && keys.length<=400
+        ?_db.select(select+' AND identity IN ('+List.filled(keys.length,'?').join(',')+')'+order,keys.toList())
+        :_db.select(select+order);
+    for (final row in rows) {
+      final identity=row['identity'] as String;
+      if (keys!=null && !keys.contains(identity)) continue;
+      final data=row['data'] as String,added=row['at'];
+      // Keep the same trusted local origin as favorites, including for
+      // imports without a date. Selected cards do not carry this marker.
+      final room=_localRoom(data,libraryTimeMs:added is int?added:0);
+      if (room.id.key!=identity) continue;
+      bool apply(Room fresh) {
+        if (fresh.id!=room.id || fresh.lookupHint || fresh.status==Broadcast.unknown) return false;
+        if (!_acceptRedUpdate(room,fresh)) return false;
+        // A now-unfollowed room, new subscription or newer observation wins.
+        // Do not compare seq: dragging a card shouldn't lose its update.
+        _db.execute("UPDATE library SET data=? WHERE kind='follow' AND identity=? AND at IS ? AND data=?",
+            [_localRoomData(fresh,previous:room),identity,added,data]);
+        final applied=_db.select('SELECT changes() AS changed').single['changed']==1;
+        if (applied && room.id.source=='xiaohongshu') _redIndex=null;
+        if (applied && (room.status!=fresh.status || room.liveOccurrence!=fresh.liveOccurrence ||
+            room.listingNotice!=fresh.listingNotice)) _markInput(SwitchInput.follows);
+        return applied;
+      }
+      yield (room:room,apply:apply);
+    }
+  }
+
+  @override
+  void refreshRoom(Room room) {
+    Room? previous;
+    if (room.id.source=='xiaohongshu') {
+      final row=_db.select("SELECT data FROM library WHERE kind='follow' AND identity=?",
+          [room.id.key]).firstOrNull;
+      if (row==null) return;
+      previous=_localRoom(row['data'] as String);
+      if (!_acceptRedUpdate(previous,room)) return;
+      _redIndex=null;
+    }
+    _db.execute("UPDATE library SET data=? WHERE kind='follow' AND identity=?",
+        [_localRoomData(room,previous:previous),room.id.key]);
+    if (_switchSignals.hasListener && follows(room.id)) _markInput(SwitchInput.follows);
+  }
   @override
   void watched(Room room, DateTime at) {
     _write(() {
@@ -421,10 +894,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         jsonEncode(RelatedChange.record(room)),
         room.id.key,
       ]);
-      _db.execute(
-        "UPDATE library SET data=? WHERE kind='follow' AND identity=?",
-        [jsonEncode(room.toJson()), room.id.key],
-      );
+      refreshRoom(room);
     });
   }
 
@@ -440,6 +910,19 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   }
 
   @override
+  bool replacePreferences(Json expected,Json updates) {
+    var committed=false;
+    _write(() {
+      for (final row in expected.entries) {
+        if (jsonEncode(preference(row.key))!=jsonEncode(row.value)) return;
+      }
+      updates.forEach(setPreference);
+      committed=true;
+    });
+    return committed;
+  }
+
+  @override
   void saveQueue(List<Json> rooms,{required Object? expected}) {
     _write(() {
       const key='savedRoomQueue';
@@ -451,10 +934,15 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   }
 
   @override
-  void setPreference(String key, Object? value) => _db.execute(
-    'INSERT OR REPLACE INTO preferences VALUES(?,?)',
-    [key, jsonEncode(value)],
-  );
+  void setPreference(String key, Object? value) {
+    _db.execute('INSERT OR REPLACE INTO preferences VALUES(?,?)',[key,jsonEncode(value)]);
+    if (key=='savedRoomQueue') {
+      _markInput(SwitchInput.queue);
+    } else if (const {'autoSwitchFallback','autoSwitchLiveFollows','autoSwitchCandidateLimit',
+        'autoSwitchProbeAllFollows',RoomOrdering.key,'savedAreas'}.contains(key)) {
+      _markInput(SwitchInput.preferences);
+    }
+  }
   @override
   void setPreferences(Map<String,Object?> values) => _write(() {
     for (final entry in values.entries) {
@@ -471,19 +959,22 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     if(existing.length>10000) throw const FormatException('标签数量超过上限');
     _write(() {
       final timestamp=DateTime.now().millisecondsSinceEpoch;
-      for(final room in follow.toList().reversed) {
-        if(ids.contains(room.id.key)) _save('follow',room,keep:true,at:timestamp);
+      final aliases=<String,String>{};
+      final selected=follow.where((r)=>ids.contains(r.id.key));
+      for(final room in _newFollows(selected,aliases:aliases).toList().reversed) {
+        _save('follow',room,keep:true,at:timestamp);
       }
+      final targets=aliases.isEmpty?ids:{for(final id in ids) aliases[id]??id};
       if(created.isNotEmpty) setPreference(TagDirectory.key,TagDirectory.encode(existing));
       for(final tag in {...add,...remove}) {
         if(tag.trim().isEmpty || tag.length>80 || tag.contains('\u0000')) throw const FormatException('标签名无效');
-        for(final id in ids) {
+        for(final id in targets) {
           _db.execute(remove.contains(tag)?'DELETE FROM room_labels WHERE identity=? AND tag=?':
               'INSERT OR IGNORE INTO room_labels(identity,tag) VALUES(?,?)',[id,tag]);
         }
       }
     });
-    selectionChanged?.call();
+    _selectionUpdated();
   }
 
   @override
@@ -494,6 +985,22 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     }
     _write(() {
       if(previous!=null && previous!=next) {
+        // A schedule may have fired (or a second window may have changed
+        // its targets) while the tag editor prepared the related settings.
+        final revision=preference('follow.refresh.generation');
+        if (settings['follow.refresh.generation']!=(revision is int && revision>=0?revision+1:1)) {
+          throw const Failure(Problem.cancelled,'刷新计划已更新，请重新打开');
+        }
+        final generation=preference('watchAgendaGeneration');
+        final proposed=settings['watchAgendaGeneration'];
+        if(proposed!=null ? proposed!=(generation is int && generation>=0?generation+1:1) :
+            preference('watchAgenda') is List) {
+          throw const Failure(Problem.cancelled,'观看计划已更新，请重新打开标签后保存');
+        }
+        for (final key in const [WallRule.mobileKey,WallRule.tvKey]) {
+          final mapped=WallRule.remapTag(preference(key),previous,next);
+          if (mapped!=null) setPreference(key,mapped);
+        }
         if(next==null) {
           _db.execute('DELETE FROM room_labels WHERE tag=?',[previous]);
         } else {
@@ -511,7 +1018,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
       }
       for(final e in settings.entries) { setPreference(e.key,e.value); }
     });
-    selectionChanged?.call();
+    _selectionUpdated();
   }
 
   @override
@@ -540,7 +1047,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         );
       }
     });
-    selectionChanged?.call();
+    _selectionUpdated();
   }
 
   @override
@@ -586,16 +1093,21 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
         .map((row) {
           final stored=Room.read(jsonDecode(row['room'] as String) as Json);
           final data=RelatedChange.record(stored);
+          var checked=false;
           for(final key in ['recent','followed']) {
             final raw=row[key];
             if(raw is! String) continue;
             try {
-              final fresh=Room.read(jsonDecode(raw) as Json);
+              final fresh=_localRoom(raw);
               if(fresh.id!=stored.id) continue;
+              if (fresh.id.source=='xiaohongshu') {
+                data..remove('userId')..remove('broadcastId');
+                checked=fresh.redHostVerified;
+              }
               data.addAll(fresh.toJson()..remove('link'));
             } on FormatException { continue; }
           }
-          return Room.read(data);
+          return Room.read(data,redHostVerified:checked);
         }).toList();
   }
 
@@ -617,26 +1129,15 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
             ]).firstOrNull?['grp']
             as String?;
     final left = group(source), right = group(other);
-    final target =
-        left ??
-        right ??
-        sha256
-            .convert(
-              utf8.encode(
-                source.id.key +
-                    DateTime.now().microsecondsSinceEpoch.toString(),
-              ),
-            )
-            .toString();
-    if (right != null && right != target)
-      _db.execute('UPDATE room_groups SET grp=? WHERE grp=?', [target, right]);
-    for (final r in [source, other]) {
-      _db.execute('INSERT OR REPLACE INTO room_groups VALUES(?,?,?)', [
-        r.id.key,
-        target,
-        jsonEncode(RelatedChange.record(r)),
-      ]);
+    if (left!=null && left==right) return;
+    List<Room> side(Room selected,String? id) {
+      if (id==null) return [selected];
+      return [
+        for (final row in _db.select('SELECT identity,room FROM room_groups WHERE grp=? ORDER BY rowid',[id]))
+          row['identity']==selected.id.key ? selected : Room.read(jsonDecode(row['room'] as String) as Json),
+      ];
     }
+    _writeAssociation([...side(source,left),...side(other,right)],[?left,?right]);
   }
 
   @override
@@ -660,10 +1161,13 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   @override
   ({int visits, DateTime? last}) visits(RoomId id) {
     final row = _db.select(
-      'SELECT COUNT(*) AS visits, MAX(at) AS last FROM watch_journal WHERE identity=?',
-      [id.key],
+      "SELECT COUNT(*) AS visits,MAX(at) AS last,"
+      "(SELECT at FROM library WHERE kind='history' AND identity=?) AS seen "
+      "FROM watch_journal WHERE identity=?",
+      [id.key,id.key],
     ).first;
-    final at = row['last'] as int?;
+    final saved=row['seen'] as int?, event=row['last'] as int?;
+    final at=saved!=null && (event==null || saved>event) ? saved : event;
     return (
       visits: row['visits'] as int,
       last: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
@@ -698,86 +1202,120 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     });
   }
 
-  // Exact address and station identity first, then an unambiguous guide/name
-  // pair for refreshed signed URLs. Never merge ambiguous names.
   List<Room> _retainStations(String id,List<Room> fresh) {
-    final previous = channels(id,includeHidden:true);
+    final previous=channels(id,includeHidden:true);
     if (previous.isEmpty) return fresh;
-    String key(Room r) => jsonEncode([r.programmeId,r.name,r.group]);
-    final exact = <(String,Uri?),Room?>{};
-    final unique = <String,Room?>{};
-    final counts = <String,int>{};
-    for (final old in previous) {
-      final fingerprint = (key(old),old.link);
-      exact[fingerprint] = exact.containsKey(fingerprint) ? null : old;
-      unique[key(old)] = unique.containsKey(key(old)) ? null : old;
-    }
-    for (final r in fresh) {
-      counts.update(key(r),(n) => n+1,ifAbsent:() => 1);
-    }
-    final known = _db.select("SELECT identity FROM library WHERE identity LIKE 'iptv:%'")
-        .map((r) => r['identity'] as String).toSet();
-    final seen = <RoomId>{};
-    return fresh.map((r) {
-      final old = exact[(key(r),r.link)] ?? (counts[key(r)] == 1 ? unique[key(r)] : null);
-      if (old == null || !seen.add(old.id)) return r;
-      final next = Room.read({...r.toJson(),'roomId':old.id.value,
-        'station':{...r.station.data,'hidden':old.station.hidden}});
-      if (known.contains(old.id.key)) {
-        _db.execute('UPDATE library SET data=? WHERE identity=?',[jsonEncode(next.toJson()),old.id.key]);
+    final matches=_StationRefresh.match(previous,fresh);
+    final reserved=previous.map((r)=>r.id.value).toSet();
+    final known=_db.select("SELECT identity FROM library WHERE identity LIKE 'iptv:%'")
+        .map((r)=>r['identity'] as String).toSet();
+    final retained=<Room>[];
+    final used=<RoomId>{};
+    for (final (index,row) in fresh.indexed) {
+      final old=matches[index];
+      if (old==null) {
+        // The first of two variants may previously have owned an address
+        // key which now belongs to the other group. Never reuse that id.
+        var key=row.id.value;
+        int suffix=0;
+        while (!reserved.add(key)) {
+          key=TvTransfer._hash([id,row.id.value,row.group,++suffix]);
+        }
+        retained.add(key==row.id.value?row:_StationRefresh.assign(row,key));
+        continue;
       }
-      return next;
-    }).toList();
+      used.add(old.id);
+      if (!old.station.autoUpdate) {
+        retained.add(old);
+        continue;
+      }
+      final next=_StationRefresh.assign(row,old.id.value,saved:old.station);
+      retained.add(next);
+      if (known.contains(old.id.key)) {
+        final updated=jsonEncode(next.toJson());
+        _db.execute('UPDATE library SET data=? WHERE identity=? AND data IS NOT ?',
+            [updated,old.id.key,updated]);
+      }
+    }
+    for (final old in previous) {
+      if (!old.station.autoUpdate && !used.contains(old.id)) retained.add(old);
+    }
+    return retained;
   }
 
-  void savePlaylist(
+  bool savePlaylist(
     String id,
     String label,
     List<Room> rooms, {
     bool activate = true,
     Uri? subscription,
+    String? inputFormat,
+    bool? automatic,
+    bool Function()? current,
   }) {
     if (rooms.isEmpty) throw const FormatException('未解析到有效频道');
+    var changed=false;
     _write(() {
+      if (current!=null && !current()) throw const FormatException('同步设置已更改，请重新打开');
+      final wasRemote=preference('feed.'+id) is String;
+      final selected=preference('playlist');
+      final before=preference('feedTime.'+id);
+      final items=_retainStations(id,rooms);
+      if (items.length>50000) throw const FormatException('频道数量过多');
       _db.execute(
-        'INSERT INTO playlists VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,data=excluded.data',
-        [id, label, jsonEncode(_retainStations(id,rooms).map((r) => r.toJson()).toList())],
+        'INSERT INTO playlists VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,data=excluded.data '
+        'WHERE playlists.label IS NOT excluded.label OR playlists.data IS NOT excluded.data',
+        [id,label,jsonEncode(items.map((r)=>r.toJson()).toList())],
       );
+      changed=_db.select('SELECT changes() AS n').single['n']!=0 ||
+          wasRemote!=(subscription!=null);
       setPreference('feed.' + id, subscription?.toString());
-      setPreference('feedTime.' + id, DateTime.now().millisecondsSinceEpoch);
-      if (activate || !playlists.containsKey(preference('playlist')))
-        setPreference('playlist', id);
+      if (inputFormat!=null) setPreference('feedFormat.'+id,inputFormat);
+      final stamp=DateTime.now().millisecondsSinceEpoch;
+      setPreference('feedTime.'+id,before is int && before==stamp?stamp+1:stamp);
+      if (automatic!=null) setPreference('sync.'+id,automatic);
+      if (id=='builtin-cn') setPreference('builtinRemoved',false);
+      if (selected!=id && (activate || !playlists.containsKey(selected))) {
+        setPreference('playlist',id);
+        changed=true;
+      }
     });
+    return changed;
   }
 
-  void deletePlaylist(String id) {
-    _write(() {
-      final drop = _db.prepare('DELETE FROM guide_map WHERE room=?');
-      try {
-        for (final room in channels(id,includeHidden:true)) {
-          drop.execute([room.id.key]);
-        }
-      } finally {
-        drop.close();
+  void deletePlaylist(String id)=>_write(()=>_removePlaylist(id));
+
+  void _removePlaylist(String id) {
+    _dropGuideRefs(id);
+    final unbind = _db.prepare('DELETE FROM guide_bindings WHERE room=?');
+    final drop = _db.prepare('DELETE FROM guide_map WHERE room=?');
+    try {
+      for (final room in channels(id,includeHidden:true)) {
+        drop.execute([room.id.key]);
+        unbind.execute([room.id.key]);
       }
-      for (final key in [
-        'guideCount.',
-        'guideTime.',
-        'feed.',
-        'feedTime.',
-        'sync.',
-        'selectedGuide.',
-      ]) {
-        _db.execute('DELETE FROM preferences WHERE name=?', [key + id]);
-      }
-      if (id == 'builtin-cn') setPreference('builtinRemoved', true);
-      if (preference('iptvPopularPlaylist')==id) setPreference('iptvPopularPlaylist','');
-      _db.execute('DELETE FROM playlists WHERE id=?', [id]);
-      _db.execute('DELETE FROM guide WHERE scope=?', [id]);
-      _db.execute('DELETE FROM guide_names WHERE scope=?', [id]);
-      if (preference('playlist') == id)
-        setPreference('playlist', playlists.keys.firstOrNull);
-    });
+    } finally {
+      drop.close();
+      unbind.close();
+    }
+    for (final key in [
+      'guideCount.',
+      'guideTime.',
+      'feed.',
+      'feedTime.',
+      'feedFormat.',
+      'sync.',
+      'selectedGuide.',
+    ]) {
+      _db.execute('DELETE FROM preferences WHERE name=?', [key + id]);
+    }
+    if (id == 'builtin-cn') setPreference('builtinRemoved', true);
+    if (preference('iptvPopularPlaylist')==id) setPreference('iptvPopularPlaylist','');
+    _db.execute('DELETE FROM playlists WHERE id=?', [id]);
+    _db.execute('DELETE FROM guide WHERE scope=?', [id]);
+    _db.execute('DELETE FROM guide_names WHERE scope=?', [id]);
+    if (preference('playlist') == id)
+      setPreference('playlist', playlists.keys.firstOrNull);
   }
 }
 
@@ -838,6 +1376,7 @@ extension ProgrammeStore on RoomStore {
       _db.execute('DELETE FROM guide_map WHERE name IN (SELECT name FROM guide WHERE scope=?)',[scope]);
       _db.execute('DELETE FROM guide WHERE scope=?',[scope]);
       _db.execute('DELETE FROM guide_names WHERE scope=?',[scope]);
+      _dropGuideRefs(scope);
       _db.execute('DELETE FROM imported_guides WHERE scope=?',[scope]);
       _db.execute('DELETE FROM preferences WHERE name IN (?,?,?)',['guideCount.' + scope,'guideTime.' + scope,'guideSync.' + scope]);
       for (final key in playlists.keys) {
@@ -854,7 +1393,7 @@ extension ProgrammeStore on RoomStore {
   }
 
   void updateExternalGuide(String scope,Map<String,String> schedules,Map<String,String> names,int count,
-      {String? newLabel,Uri? feed}) {
+      {String? newLabel,Uri? feed,bool local=false,bool Function()? current}) {
     final label = newLabel??importedGuides[scope];
     if (label == null || !scope.startsWith('tv-') || scope.length < 11) return;
     final tag = ' · ' + label + ' [' + scope.substring(3,11) + ']';
@@ -872,7 +1411,8 @@ extension ProgrammeStore on RoomStore {
     }
     replaceGuide(scope,{for (final e in schedules.entries) ids[e.key]!:e.value},
         {for(final n in names.entries) if (ids.containsKey(n.value)) n.key:ids[n.value]!,...ids},count,
-        external:(){
+        canonical:ids,external:(){
+          if (current!=null && !current()) throw const Failure(Problem.cancelled,'同步设置已更改，请重新打开');
           for (final entry in ids.entries) {
             final old=existing[entry.key];
             if (old!=null && old!=entry.value) {
@@ -881,8 +1421,9 @@ extension ProgrammeStore on RoomStore {
           }
           _db.execute('INSERT INTO imported_guides(scope,name,feed,updated) VALUES(?,?,?,?) '
               'ON CONFLICT(scope) DO UPDATE SET name=excluded.name,updated=excluded.updated,'
-              'feed=COALESCE(excluded.feed,imported_guides.feed)',
-              [scope,label,feed?.toString(),DateTime.now().millisecondsSinceEpoch]);
+              'feed=CASE WHEN ?=1 THEN NULL ELSE COALESCE(excluded.feed,imported_guides.feed) END',
+              [scope,label,feed?.toString(),DateTime.now().millisecondsSinceEpoch,local?1:0]);
+          if (local) setPreference('guideSync.'+scope,false);
           final all=importedGuides;
           _setSource(_defaultSource(all),all);
         });
@@ -892,11 +1433,12 @@ extension ProgrammeStore on RoomStore {
     String scope,
     Map<String, String> schedules,
     Map<String, String> names,
-    int count,{void Function()? external}
+    int count,{Map<String,String> canonical=const {},void Function()? external}
   ) {
     if (count < 1 || schedules.isEmpty) throw const FormatException('节目单为空');
     _write(() {
       external?.call();
+      _indexGuide(scope,canonical);
       _db.execute('DELETE FROM guide WHERE scope=?', [scope]);
       _db.execute('DELETE FROM guide_names WHERE scope=?', [scope]);
       final insert = _db.prepare('INSERT INTO guide VALUES (?,?,?)');
@@ -908,6 +1450,7 @@ extension ProgrammeStore on RoomStore {
         insert.close();
         alias.close();
       }
+      if(scope=='shared')setPreference('guideRemoved.shared',false);
       setPreference('guideCount.' + scope, count);
       setPreference(
         'guideTime.' + scope,
@@ -920,49 +1463,22 @@ extension ProgrammeStore on RoomStore {
       .select('SELECT name FROM guide WHERE scope=? ORDER BY name', [scope])
       .map((v) => v['name'] as String)
       .toList();
-  void setMapping(RoomId id, String? name) {
-    if (name == null) {
-      _db.execute('DELETE FROM guide_map WHERE room=?', [id.key]);
-    } else {
-      _db.execute('INSERT OR REPLACE INTO guide_map VALUES(?,?)', [
-        id.key,
-        name,
-      ]);
-    }
+  void setMapping(RoomId id, String? name,{String playlist='shared'}) {
+    _write(() {
+      _db.execute('DELETE FROM guide_bindings WHERE room=?',[id.key]);
+      _db.execute('DELETE FROM guide_map WHERE room=?',[id.key]);
+      if (name==null || name.isEmpty) return;
+      final ref=_resolveName(playlist,name);
+      if (ref!=null) {
+        _putGuideRef(id.key,ref);
+      } else {
+        _db.execute('INSERT INTO guide_map VALUES(?,?)',[id.key,name]);
+      }
+    });
   }
 
-  List<Programme> guideRows(String scope, Room channel, List<String> aliases) {
-    final mapped = _db.select('SELECT name FROM guide_map WHERE room=?', [
-      channel.id.key,
-    ]).firstOrNull?['name'];
-    // An explicit choice in either guide wins over an inferred station.
-    final buckets = scopes(scope);
-    final candidates = [
-      if (mapped is String)
-        for (final bucket in buckets) (bucket, mapped),
-      for (final bucket in buckets)
-        for (final name in {channel.programmeId, channel.name, ...aliases})
-          (bucket, name),
-    ];
-    for (final (bucket, name) in candidates) {
-      if (name == '') continue;
-      final data =
-          _db.select('SELECT data FROM guide WHERE scope=? AND name=?', [
-            bucket,
-            name,
-          ]).firstOrNull?['data'] ??
-          _db.select(
-            'SELECT data FROM guide WHERE scope=? AND name=(SELECT name FROM guide_names WHERE scope=? AND alias=?)',
-            [bucket, bucket, name],
-          ).firstOrNull?['data'];
-      if (data is String)
-        return (jsonDecode(data) as List)
-            .cast<List>()
-            .map(Programme.decode)
-            .toList();
-    }
-    return const [];
-  }
+  List<Programme> guideRows(String scope, Room channel, List<String> aliases) =>
+      this._stationProgrammes(scope,channel,aliases);
 }
 
 final class WebSockets with _GuestMessaging implements Sockets, ProtocolSockets {
@@ -985,7 +1501,7 @@ final class WebSockets with _GuestMessaging implements Sockets, ProtocolSockets 
       ).timeout(const Duration(seconds:10));
       socket.pingInterval=const Duration(seconds:35);
       settings?.recordEvent(SystemEvent.chat);
-      return _Connection(socket);
+      return _Connection(socket,url==Uri.parse('wss://irc-ws.chat.twitch.tv/'));
     } catch (_) {
       settings?.recordEvent(SystemEvent.chatError);
       rethrow;
@@ -1016,12 +1532,15 @@ class _LimitedBytes extends ByteConversionSink {
   void close() {}
 }
 
-class _Connection implements TextDuplex {
+class _Connection implements MessageDuplex {
   @override
   void sendText(String text) => _socket.add(text);
 
-  _Connection(this._socket);
+  _Connection(this._socket,this.twitchIrc);
+  final bool twitchIrc;
   final WebSocket _socket;
+  @override
+  Stream<Object> get messages => _socket.cast<Object>();
   @override
   Stream<List<int>> get frames =>
       _socket.map((d) => d is String ? utf8.encode(d) : d as List<int>);

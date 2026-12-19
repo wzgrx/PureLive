@@ -73,7 +73,7 @@ final class _MusicSources {
     artist=_short(artist);
     if (title.isEmpty) return const [];
     void add(Object? raw,{String? name,String? singer}) {
-      if (raw is! String || raw.length>262144 || !RegExp(r'\[\d{1,4}:\d\d').hasMatch(raw)) return;
+      if (raw is! String || raw.length>262144 || !RegExp(r'\[\d{1,4}:\d{1,2}').hasMatch(raw)) return;
       matches.add((title:name==null || name.isEmpty?title:name,
           artist:singer==null || singer.isEmpty?artist:singer,text:raw));
     }

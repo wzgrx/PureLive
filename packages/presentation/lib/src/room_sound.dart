@@ -135,7 +135,7 @@ class _DesktopFaderState extends State<_DesktopFader> {
   }
   @override
   Widget build(BuildContext context)=>SizedBox(width:248,child:Row(children:[
-    IconButton(icon:Icon(owner.muted?Icons.volume_off:Icons.volume_up,color:Colors.white),
+    IconButton(icon:Icon(owner.muted?AstraIcons.sound:AstraIcons.soundActive,color:Colors.white),
       tooltip:owner.muted?'取消静音 (M)':'静音 (M)',onPressed:owner._toggleSilence),
     Expanded(child:Slider(value:owner._effectiveLevel,max:100,activeColor:Colors.white,
       inactiveColor:Colors.white38,semanticFormatterCallback:(v)=>v.round().toString()+'%',
@@ -156,7 +156,7 @@ Widget _audioDefaults(BuildContext context,Services services,VoidCallback refres
   final audio=RoomAudio(store);
   final key=desktop?'defaultDesktopVolume':'defaultMobileVolume';
   final level=!desktop && store.preference(key)==null?100:audio.defaultLevel(desktop).round();
-  return ListTile(key:const ValueKey('profileVolume'),leading:const Icon(Icons.volume_up_outlined),
+  return ListTile(key:const ValueKey('profileVolume'),leading:const Icon(AstraIcons.soundActive),
     title:const Text('默认音量与增益'),
     subtitle:Text((audio.silent?'进房静音 · ':'')+level.toString()+'% · '+_decibels(audio.globalTrim)),
     onTap:() async {
@@ -167,7 +167,7 @@ Widget _audioDefaults(BuildContext context,Services services,VoidCallback refres
         ListView(padding:const EdgeInsets.all(20),children:[
           Text('默认音量与增益',style:Theme.of(ctx).textTheme.titleLarge),
           const SizedBox(height:20),
-          SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('进房静音'),
+          SwitchListTile(contentPadding:EdgeInsets.zero,title:const AstraText('进房静音'),
               subtitle:const Text('单间播放和多画面均生效，可在播放器内取消静音'),
               value:silent,onChanged:(v)=>draw(()=>silent=v)),
           if(!services.televisionLayout)...[

@@ -79,10 +79,13 @@ final class _Packet {
   }
 }
 
-/// The provider supplies a stream of decoded events and owns the handshake.
-/// Downstream cancellation always releases timers, including during connect.
+/// A closed subscription may still be awaiting shared room metadata.
+/// Check before subsequent reads and each fallback endpoint. A dial already
+/// in progress is closed by its owning controller as soon as it returns.
+typedef _ChatConnect=Future<Duplex> Function(void Function() ensureSubscribed);
+
 Stream<ChatEvent> _byteEvents({
-  required Future<Duplex> Function() connect,
+  required _ChatConnect connect,
   required void Function(Duplex) start,
   Iterable<ChatEvent> Function(Duplex,List<int>)? decode,
   _FrameLane Function()? schedule,
@@ -119,7 +122,9 @@ Stream<ChatEvent> _byteEvents({
   }
   Future<void> begin() async {
     try {
-      final socket = await connect();
+      final socket = await connect(() {
+        if (stopped) throw const Failure(Problem.cancelled,'已取消');
+      });
       if (stopped) { await socket.close(); return; }
       wire = socket;
       void heartbeat() {
@@ -157,7 +162,7 @@ Stream<ChatEvent> _byteEvents({
       if (initialNotices!=null && !stopped) {
         try {
           notices=initialNotices().listen((event) {
-            if (!stopped && event.bulletin!=null) out.add(event);
+            if (!stopped && (event.bulletin!=null || event.kind==ChatKind.highlight)) out.add(event);
           },onError:(Object _) {},cancelOnError:true);
         } catch (_) {
           // An optional information response cannot interrupt the socket.
@@ -186,11 +191,11 @@ String _visitorUuid() {
 String _htmlChatText(Object? raw) {
     if (raw is! String || raw.length > 8192) return '';
     return raw.replaceAll(RegExp(r'<[/!?a-zA-Z][^<>]*>'),'').replaceAllMapped(
-      RegExp(r'&(?:amp|lt|gt|quot|apos|nbsp|#\d{1,7}|#x[a-fA-F0-9]{1,6});'),(m) {
+      RegExp(r'&(?:amp|lt|gt|quot|apos|nbsp|#\d{1,7}|#[xX][a-fA-F0-9]{1,6});'),(m) {
         final symbol = m[0]!;
         final letter = const {'&amp;':'&','&gt;':'>','&lt;':'<','&quot;':'"','&apos;':"'",'&nbsp;':' '}[symbol];
         if (letter != null) return letter;
-        final hex = symbol.startsWith('&#x');
+        final hex = symbol.startsWith('&#x') || symbol.startsWith('&#X');
         final c = int.tryParse(symbol.substring(hex ? 3 : 2,symbol.length-1),radix:hex ? 16 : 10);
         if (c == null || c <= 0 || c > 0x10ffff || c >= 0xd800 && c <= 0xdfff) return symbol;
         return String.fromCharCode(c);

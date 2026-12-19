@@ -22,6 +22,99 @@ function dmOrderChange(s,source,index){
 }
 function bindDm(s){
  const d=iframeDoc,q=sel=>d.querySelector(sel);
+ // Live mode only. Offline boards remain still and readable when exported.
+ const animateSample=()=>{
+  const el=q('.dmMoving');
+  if(el){
+   // Interactive Studio only. The source rows, clock and prior backlog
+   // are simulated locally and never enter a real room or transcript.
+   const button=d.createElement('button');
+   button.type='button';button.className='dmRecovery63';
+   button.textContent=s.splitDelay?'恢复普通示例':s.burst?'模拟分段等待':'模拟卡顿 4 秒';
+   button.setAttribute('aria-pressed',String(!!s.burst));
+   button.onkeydown=e=>{if([' ','Enter'].includes(e.key))e.stopPropagation()};
+   button.onclick=e=>{
+    e.stopPropagation();
+    if(s.splitDelay){s.burst=false;s.splitDelay=false}
+    else if(s.burst)s.splitDelay=true;
+    else s.burst=true;
+    q('.dmPreview').outerHTML=frame.dmSample63(s);
+    animateSample();q('.dmRecovery63')?.focus({preventScroll:true})
+   };
+   const sample=q('.dmPreview');
+   sample.append(button);
+   if(s.burst){
+    const info=d.createElement('div');
+    info.className='dmBurstInfo63';info.setAttribute('role','status');
+    const listWait=s.splitDelay?2500:4000;
+    const laneWait=s.splitDelay?1500:0;
+    const age=listWait+laneWait;
+    info.textContent=(s.splitDelay?'列表等了 2.5 秒，排轨又等了 1.5 秒。':'列表等待 4 秒。')+
+      '普通留言超过 3 秒只留在列表，醒目留言最多等待 6 秒。';
+    sample.append(info);
+    const recent=sample.querySelector('.dmRecent span');
+    if(recent)recent.textContent='较早的留言 · 仍在列表中';
+    el.textContent=age<=3000?'较早的留言':age<=6000?'醒目留言':'新消息'
+   }
+  }
+  if(d.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches){
+   if(el&&s.reverse){el.style.justifySelf='end';el.style.left='-10px'}
+   return
+  }
+  // A stationary row expires independently of the scrolling copy. The
+  // sample receives one local demonstration every four seconds.
+  for(const fixed of d.querySelectorAll('.dmPinnedTop,.dmPinnedBottom')){
+   if(!fixed.animate)continue;
+   const cycle=Math.ceil(s.fixed/4)*4;
+   if(cycle>s.fixed)fixed.animate([
+    {visibility:'visible',offset:0},{visibility:'visible',offset:s.fixed/cycle},
+    {visibility:'hidden',offset:s.fixed/cycle},{visibility:'hidden',offset:1}
+   ],{duration:cycle*1000,iterations:Infinity})
+  }
+  if(!el||!el.animate)return;
+  const area=el.parentElement,width=area.clientWidth;
+  if(!width||!el.offsetWidth)return;
+  // All samples use one logical clock and one linear speed. Include the
+  // real width of every label, including the wrap from last to first.
+  const gap=40,items=[el];
+  if(s.burst||width>=el.offsetWidth+gap*2){
+   for(const text of s.burst?['画面恢复了','新消息']:['弹幕预览']){
+    const next=el.cloneNode(true);next.textContent=text;next.setAttribute('aria-hidden','true');
+    area.append(next);items.push(next)
+   }
+  }
+  for(const item of items){
+   item.style.left='0px';item.style.gridArea=(s.top?'2':'1')+' / 1'
+  }
+  const widths=items.map(item=>Math.ceil(item.offsetWidth)+1);
+  const path=Math.max(width+Math.max(...widths),widths.reduce((n,w)=>n+w+gap,0));
+  const duration=1000*path/Math.max(20,s.speed);
+  let start=0;
+  const animations=items.map((item,i)=>{
+   const ink=widths[i],a=s.reverse?-ink:width,b=s.reverse?width:-ink;
+   const from={transform:'translateX('+a+'px)',offset:0};
+   const to={transform:'translateX('+b+'px)',offset:(ink+width)/path};
+   const frames=to.offset===1?[from,to]:[from,to,{...to,offset:1}];
+   const animation=item.animate(frames,{duration,iterations:Infinity,easing:'linear'});
+   animation.currentTime=duration*((width*.4-start+path)%path)/path;
+   start+=ink+gap;
+   return animation
+  });
+  const label='按住弹幕或长按空格暂停同轨预览，松开继续';
+  area.setAttribute('aria-label',label);area.title=label;area.tabIndex=0;
+  const hold=value=>{for(const item of animations)value?item.pause():item.play()};
+  area.onpointerdown=e=>{
+   if(e.button!==0||!e.isPrimary||!e.target.closest('.dmMoving'))return;
+   area.setPointerCapture(e.pointerId);hold(true)
+  };
+  area.onlostpointercapture=area.onpointercancel=area.onblur=()=>hold(false);
+  area.onkeydown=area.onkeyup=e=>{
+   if(e.code!=='Space')return;
+   e.preventDefault();e.stopPropagation();
+   if(!e.repeat)hold(e.type==='keydown')
+  };
+ };
+ animateSample();
  const text=(sel,attr,label,max,apply,enter)=>{
   const el=q(sel);if(!el)return;
   el.textContent=s[attr];el.contentEditable='plaintext-only';el.setAttribute('role','textbox');el.setAttribute('aria-label',label);
@@ -73,7 +166,7 @@ function bindDm(s){
    const percent=(s[key]-min)/(max-min)*100;
    slide.firstElementChild.style.width=percent+'%';line.setAttribute('aria-valuenow',s[key]);
    line.querySelector('.dmValue').textContent=key==='textSize'&&s[key]===11?'跟随系统':(key==='size'?s[key].toFixed(1):s[key])+unit;
-   const sample=q('.dmPreview');if(sample)sample.outerHTML=frame.dmSample63(s);
+   const sample=q('.dmPreview');if(sample){sample.outerHTML=frame.dmSample63(s);animateSample()}
    if(q('.dmPresets')){const active=frame.dmPresetIndex63(s);qa('.dmPresets .opt',d).forEach((v,i)=>v.classList.toggle('on',i===active))}
    if(key==='length')q('[data-dm-switch="long"] .meta').textContent='超过 '+s.length+' 字时屏蔽'
   };
@@ -125,6 +218,24 @@ function dmClick(n){
  if(n.closest('.dmStep')){
   const k=n.closest('.dmStep').dataset.dmStep;s[k]=Math.max(0,Math.min(999,s[k]+(n.matches('.dmLess')?-1:1)));
   n.closest('.dmStep').querySelector('.dmCount').textContent=s[k];return true
+ }
+ if(n.closest('.dmStackChoice')){
+  const key=current.key;
+  const pick=stacked=>{
+   closeModal();
+   if(!present||current.key!==key||dmSessions.get(key)!==s)return;
+   s.stacked=stacked;refreshDm(s,'.dmStackChoice')
+  };
+  modal('竖屏全屏弹幕布局',
+   B('横向滚动',()=>pick(false),s.stacked?'wide':'wide solid'),
+   B('左下向上滚动',()=>pick(true),s.stacked?'wide solid':'wide'),
+   B('预览左下角堆叠',()=>{
+    closeModal();
+    if(current.key!==key)return;
+    demoRoom.portraitArea63=s.area;
+    previewTo('ui.chat.portrait')
+   },'wide'),B('取消',closeModal,'wide'));
+  return true
  }
  if(n.matches('.dmDestination')){previewTo(n.dataset.dmTo);return true}
  if(n.matches('.dmAdvance'))s.advanced=!s.advanced;

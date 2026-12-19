@@ -1,29 +1,29 @@
 part of 'astra_providers.dart';
 
-class PandaRoomChat implements LiveChat {
+class PandaRoomChat extends _ProgrammeChat {
   PandaRoomChat(this.site,this.socket);
   final PandaLive site;
   final Sockets socket;
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late String grant,channel;
     var sequence = 2;
     bool joined = false;
     DateTime? renew;
     return _textEvents(
-      connect:() async {
-        final result = await site.form('live/play',{
-          'action':'watch','userId':id.value,'password':'','shareLinkType':'',
-        });
-        final room = _map(result['media']);
-        if (!site.available(room) || _str(room['userId']).toLowerCase() != id.value.toLowerCase()) {
-          throw const Failure(Problem.login,'聊天仅在公开场次开放');
+      connect:(ensureSubscribed) async {
+        final (room,result)=await site._publicShow(site.stub(id.value));
+        _matchShow(expected,room.liveOccurrence,owner:room.userId);
+        if (expected!=null && (expected.replay!=(room.status==Broadcast.replay) ||
+            expected.started!=null && expected.started!=room.started)) {
+          throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
         }
         channel = _str(result['channel']);
         grant = _str(result['token']);
         if (!RegExp(r'^\d{1,19}$').hasMatch(channel) || grant.isEmpty || grant.length > 4096) {
           throw const Failure(Problem.unavailable,'未取得聊天频道信息');
         }
+        ensureSubscribed();
         return socket.dial(Uri.parse('wss://chat-ws.neolive.kr/connection/websocket'),
           headers:{'Origin':'https://' + site.home,'User-Agent':site.headers['User-Agent']!});
       },
@@ -75,7 +75,7 @@ class PandaRoomChat implements LiveChat {
             if (count < 1) continue;
             final name = _str(detail['nick']),uid = _str(detail['id']);
             yield ChatEvent(ChatKind.gift,'送出爱心 ×' + count.toString(),id:key,
-              author:name,senderId:uid,gift:GiftDetail(count:count,unitPrice:1,currency:'爱心'));
+              author:name,senderId:uid,gift:GiftDetail(name:'爱心',count:count,unitPrice:1,currency:'爱心'));
             final text = _str(_map(detail['heartMessage'])['message']);
             if (text.isNotEmpty) yield ChatEvent(ChatKind.text,text,id:key,author:name,senderId:uid);
           }
@@ -85,34 +85,121 @@ class PandaRoomChat implements LiveChat {
   }
 }
 
-class KilaRoomChat implements LiveChat {
+class KilaRoomChat extends _ProgrammeChat {
   KilaRoomChat(this.site,this.socket);
   final Kilakila site;
   final Sockets socket;
+
+  // Match the presenter's recovery check. An advertised start can rule
+  // out a different programme even if its public room number was reused.
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  ChatBroadcast address(Room playback)=>(
+    room:playback.chatRoom,channel:playback.chatRoom.value,anchor:playback.userId,
+    occurrence:playback.liveOccurrence,started:playback.started,replay:playback.status==Broadcast.replay,
+  );
+
+  static String _identifier(Object? value)=>value is String || value is int?_str(value):'';
+  // The guest feed's display name is literal text. Only the message body
+  // is trimmed. Numbers (including an identifier) are not display names.
+  static String _displayName(Object? value)=>value is String?value:'';
+  static const _lastMillis=8640000000000000;
+  static const _questionDuration=Duration(minutes:5);
+  static DateTime? _sentAt(Object? value)=>value is int && value>0 && value<=_lastMillis
+      ?DateTime.fromMillisecondsSinceEpoch(value):null;
+  static int? _integer(Object? value) {
+    if (value is double && value.isFinite && value==value.truncateToDouble() &&
+        value.abs()<=9007199254740991) return value.toInt();
+    return int.tryParse(_identifier(value));
+  }
+
+  // A field can mix literal Chinese, emoji and runs of escaped UTF-8 bytes.
+  // Decode each run once, leaving plain text (including '+') untouched.
+  static final _invalidEscape=RegExp(r'%(?![0-9a-fA-F]{2})');
+  static final _escapeRun=RegExp(r'(?:%[0-9a-fA-F]{2})+');
+  static String? _decodeField(String value) {
+    if (!value.contains('%')) return value;
+    if (_invalidEscape.hasMatch(value)) return null;
+    try {
+      return value.replaceAllMapped(_escapeRun,(m)=>Uri.decodeComponent(m[0]!));
+    } on FormatException {
+      return null;
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  static ChatEvent? _question(Json board,DateTime? stamp) {
+    if (!const {2,3,6,7,10,11,14,15}.contains(_integer(board['uiType']))) return null;
+    final question=<String,Object?>{};
+    for (final field in _map(board['question']).entries) {
+      final value=field.value;
+      if (value is String) {
+        final decoded=_decodeField(value);
+        if (decoded==null) return null;
+        question[field.key]=decoded;
+      } else {
+        question[field.key]=value;
+      }
+    }
+    final price=_integer(question['goldPrice']),text=Kilakila._label(question['content']);
+    if (price==null || price<=0 || text.isEmpty) return null;
+    final head=Kilakila._label(question['questionHeadUrl']);
+    final avatar=head.isEmpty || head.length>4096?null:Uri.tryParse(head);
+    final face=avatar!=null && avatar.scheme=='https' && avatar.host.isNotEmpty &&
+        avatar.userInfo.isEmpty && !avatar.hasFragment && ProxyEndpoint.external(avatar)?avatar:null;
+    final start=stamp??DateTime.now();
+    final end=DateTime.fromMillisecondsSinceEpoch(
+        min(_lastMillis,start.millisecondsSinceEpoch+_questionDuration.inMilliseconds));
+    final amount=price.toString().replaceAllMapped(RegExp(r'\d(?=(?:\d{3})+$)'),(m)=>m[0]!+',');
+    return ChatEvent(ChatKind.highlight,text,id:_identifier(question['questionId']),
+      author:_displayName(question['questionNickname']),senderId:_identifier(question['questionUid']),
+      gift:GiftDetail(count:1,unitPrice:price,currency:'红豆',icon:face),priceLabel:amount+'红豆',
+      sentAt:stamp,estimatedStart:start,expiresAt:end);
+  }
+
+  @override
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     const path = '/live_chat_room_guest';
+    const refused=Failure(Problem.unavailable,'房间暂未开放弹幕',joinRetryLimit:3);
+    bool packet(String raw,String op)=>raw==op+path || raw.startsWith(op+path+',');
     late String channel,params;
-    bool joined = false;
+    bool joined=false;
+    final counts=<String,int>{};
     return _textEvents(
-      connect:() async {
-        final info = await site.publicRoom(id.value);
-        channel = _str(info['roomIdStr']);
+      connect:(ensureSubscribed) async {
+        if (id.source!=site.id || !site.valid(id.value)) {
+          throw const Failure(Problem.malformed,'克拉克拉主播不匹配');
+        }
+        if (expected!=null && (expected.replay || expected.channel!=id.value ||
+            expected.anchor!=id.value || !Kilakila._numberId.hasMatch(expected.occurrence))) {
+          throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
+        }
+        final (room,_)=await site.publicRoom(site.stub(id.value),ensureSubscribed:ensureSubscribed);
+        ensureSubscribed();
+        channel=room.liveOccurrence;
+        _matchShow(expected,channel,owner:room.userId);
+        final before=expected?.started,now=room.started;
+        if (before!=null && now!=null && !before.isAtSameMomentAs(now)) {
+          throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
+        }
         params = 'roomId=' + channel + '&appId=111&clientType=1';
         return socket.dial(Uri.parse('wss://wim.hongrenshuo.com.cn/socket.io/?' + params + '&EIO=3&transport=websocket'),
           headers:{'Origin':'https://' + site.home,'User-Agent':site.headers['User-Agent']!});
       },
       start:(wire) => wire.sendText('40' + path + '?' + params + ','),
-      interval:const Duration(seconds:25),silent:const Duration(seconds:70),
-      tick:(wire) {
+      after:const Duration(seconds:8),
+      join:(_) {
         if (!joined) throw const Failure(Problem.transport,'聊天订阅超时');
-        wire.sendText('2');
       },
+      interval:const Duration(seconds:25),silent:const Duration(seconds:90),
+      tick:(wire)=>wire.sendText('2'),
       decode:(wire,raw) sync* {
-        if (raw == '1' || raw.startsWith('41' + path) || raw.startsWith('44' + path)) {
+        if (raw.startsWith('1') || packet(raw,'41')) {
           throw const Failure(Problem.transport,'聊天已断开');
         }
-        if (raw.startsWith('40' + path)) {
+        if (packet(raw,'44')) throw refused;
+        if (packet(raw,'40')) {
+          if (joined) return;
           joined = true;
           yield const ChatEvent(ChatKind.connected,'已连接');
           return;
@@ -120,50 +207,86 @@ class KilaRoomChat implements LiveChat {
         const prefix = '42' + path + ',';
         if (!raw.startsWith(prefix)) return;
         final items = _looseJson(raw.substring(prefix.length));
-        if (items is! List || items.length < 2) return;
-        final envelope = _map(_looseJson(items[1]));
+        if (items is! List || items.length < 2 || items[1] is! String) return;
+        final envelope = _looseJson(items[1]);
+        if (envelope is! Json) return;
         if (items[0] == 'connect_error') {
-          if (envelope['code'] != 0) throw const Failure(Problem.unavailable,'房间暂未开放弹幕');
+          if (envelope['code'] != 0) throw refused;
+          if (joined) return;
           joined = true;
           yield const ChatEvent(ChatKind.connected,'已连接');
           return;
         }
         if (items.first != 'text_message') return;
         final row = _map(_map(envelope['body'])['response']);
-        if (row['room_id'] != null && _str(row['room_id']) != channel) return;
+        if (row['room_id'] != null && row['room_id'].toString() != channel) return;
         final body = _map(_looseJson(row['content']));
-        final who = _str(body['n']),uid = _str(body['u']),key = _str(row['mid']);
-        final type = _number(body['t']);
+        final type=body['t'];
+        if (type is! int) return;
+        if (type==637) {
+          // Here watchNumber is the live audience. The same field in
+          // the HTTP room response is the cumulative viewer count.
+          final encoded=body['c'];
+          if (encoded is! String) return;
+          final watching=_map(_looseJson(_decodeField(encoded)))['watchNumber'];
+          if (watching is int && watching>=0) {
+            yield ChatEvent(ChatKind.audience,'在线听众',amount:watching);
+          }
+          return;
+        }
+        final who=_displayName(body['n']),uid=_identifier(body['u']),key=_identifier(row['mid']);
+        final rank=int.tryParse(_identifier(body['l']));
+        final level=rank!=null && rank>0?rank:null;
+        final stamp=_sentAt(row['created_at']);
         if (type == 200 && body['c'] is String && _str(body['c']).isNotEmpty) {
           yield ChatEvent(ChatKind.text,_str(body['c']),author:who,senderId:uid,id:key,
-            userLevel:int.tryParse(_str(body['l'])));
+            userLevel:level,sentAt:stamp);
         } else if (type == 220 || type == 10004) {
           final gift = _map(_looseJson(body['c']));
-          final label = _str(gift['name']);
+          final label = Kilakila._label(gift['name']);
           if (label.isEmpty) return;
-          final count = _number(gift['doubleCount']).clamp(1,100000),price = _number(gift['price']);
-          final combo = _str(gift['no']);
-          yield ChatEvent(ChatKind.gift,'送出 ' + label + ' ×' + count.toString(),author:who,senderId:uid,
-            id:combo.isEmpty ? key : '',gift:GiftDetail(count:count,unitPrice:price > 0 ? price : null,
-              currency:'红豆',combo:combo.isEmpty ? '' : uid + ':' + combo));
-        } else if (const {240,300,301,532,534,706}.contains(type)) {
-          final board = _map(body['uc']);
-          if (!const {2,3,6,7,10,11,14,15}.contains(_number(board['uiType']))) return;
-          final question = _map(_looseJson(board['question']));
-          final price = _number(question['goldPrice']),text = _str(question['content']);
-          if (price > 0 && text.isNotEmpty) {
-            yield ChatEvent(ChatKind.highlight,text,id:_str(question['questionId']),
-              author:_str(question['questionNickname']),senderId:_str(question['questionUid']),
-              gift:GiftDetail(count:1,unitPrice:price,currency:'红豆'),
-              expiresAt:DateTime.now().add(const Duration(minutes:5)));
+          final number=_integer(gift['doubleCount']),cost=_integer(gift['price']);
+          final count=number!=null && number>0?number:1,price=cost!=null && cost>0?cost:0;
+          final summary=type==10004;
+          // A hit carries the running total price, the final line a unit price.
+          final unit=summary?price:price%count==0?price~/count:null;
+          final sequence=_identifier(gift['no']);
+          final product=_identifier(gift['id']),receiver=Kilakila._label(gift['giftReceiverName']);
+          final single=!summary && gift['isDoubleHit']!=true;
+          // A 220 without a hit flag can still have its own order number.
+          // Keep independent orders apart. Without a number, only combine
+          // matching sends whose unit price and recipient are known alike.
+          final scope=single?jsonEncode([channel,uid,if (uid.isEmpty) who,
+              product.isEmpty?label:product,receiver,unit,if (unit==null) key]):'';
+          final combo=sequence.isNotEmpty
+              ?jsonEncode([channel,uid,single?'send':'hit',sequence])
+              :single && unit!=null && (uid.isNotEmpty || who.trim().isNotEmpty)
+                  ?'sender:'+jsonEncode([who,scope]):'';
+          if (!single && combo.isNotEmpty) {
+            // A delayed summary refreshes the combo's recency without
+            // reducing its total or becoming another gift.
+            final highest=counts.remove(combo)??0;
+            counts[combo]=max(highest,count);
+            if (counts.length>256) counts.remove(counts.keys.first);
+            if (count<=highest) return;
           }
+          final icon=_webUrl(gift['pic']);
+          yield ChatEvent(ChatKind.gift,'送出 ' + label + ' ×' + count.toString(),author:who,senderId:uid,
+            id:key,userLevel:level,sentAt:stamp,priceLabel:unit==null?price.toString()+'红豆':'',
+            gift:GiftDetail(name:label,count:count,unitPrice:unit,currency:'红豆',combo:combo,summary:summary,
+              productId:product,receiver:receiver,batch:sequence,hasLabel:true,
+              perDelivery:single,deliveryScope:scope,
+              icon:icon?.scheme=='https'?icon:null));
+        } else if (const {240,300,301,532,534,706}.contains(type)) {
+          final question=_question(_map(body['uc']),stamp);
+          if (question!=null) yield question;
         }
       },
     );
   }
 }
 
-class SoopChat implements LiveChat {
+class SoopChat extends _ProgrammeChat {
   SoopChat(this.site,this.socket);
   final Soop site;
   final Sockets socket;
@@ -180,21 +303,23 @@ class SoopChat implements LiveChat {
   }
 
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late String room;
     _RoomPictures? icons;
     bool joined = false;
     return _textEvents(
-      connect:() async {
+      connect:(ensureSubscribed) async {
         final dialer = socket;
         if (dialer is! ProtocolSockets) throw const Failure(Problem.unsupported,'客户端缺少聊天子协议');
         final channel = await site._session(id.value);
+        _matchShow(expected,_str(channel['BNO']));
         unawaited(_signatureIcons(site,id.value).then<void>((table) { icons = table; }));
         final port = _number(channel['CHPT']);
         room = _str(channel['CHATNO']);
         if (port < 1 || port >= 65535 || !RegExp(r'^[0-9]{1,32}$').hasMatch(room)) {
           throw const Failure(Problem.unavailable,'场次未开通公开聊天');
         }
+        ensureSubscribed();
         return dialer.negotiated(
           Uri(scheme:'wss',host:_endpoint(channel),port:port+1,pathSegments:['Websocket',id.value]),
           protocols:const ['chat'],headers:site.headers,
@@ -242,7 +367,7 @@ class SoopChat implements LiveChat {
             final user = at(start+1);
             if (user.isEmpty) continue;
             yield ChatEvent(ChatKind.system,user + ' 订阅了频道' + (months > 0 ? ' · $months 个月' : ''),
-              author:user,senderId:sender(start),id:at(9).isEmpty ? '' : 'sub:' + at(9));
+              author:user,senderId:sender(start),membership:true,id:at(9).isEmpty ? '' : 'sub:' + at(9));
             continue;
           }
           final (index,value,key,name) = switch (kind) {
@@ -254,7 +379,7 @@ class SoopChat implements LiveChat {
           final count = int.tryParse(at(value)) ?? 0;
           if (count < 1 || at(index+1).isEmpty || at(index).isEmpty) continue;
           yield ChatEvent(ChatKind.gift,'送出 $name ×$count',id:key,author:at(index+1),senderId:sender(index),
-            gift:GiftDetail(count:count,unitPrice:kind == 87 ? null : 1,currency:kind == 87 ? '广告气球' : '星气球'));
+            gift:GiftDetail(name:name,count:count,unitPrice:kind == 87 ? null : 1,currency:kind == 87 ? '广告气球' : '星气球'));
         }
       },
     );

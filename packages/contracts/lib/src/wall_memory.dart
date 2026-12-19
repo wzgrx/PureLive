@@ -44,6 +44,13 @@ abstract final class WallMemory {
     final key=tv?television:session;
     final data=normalize(raw,tv:tv);
     final result=<String,Object?>{if(data!=null) key:data};
+    // Neon represented an expanded focus layout by its number of cells.
+    // Keep empty positions as well. A smaller device clamps the count when
+    // rendering, without changing the imported layout on disk.
+    final rooms=data?['rooms'],cells=data?['cellOptions'];
+    final count=rooms is List && rooms.isNotEmpty?rooms.length:cells is List?cells.length:0;
+    final expanded=!tv && data?['layout']=='focus' && count>4;
+    if (expanded) result['wallPlan']=<String,Object?>{'railCount':count};
     final overlay=raw['overlay'];
     if(overlay is! Json || overlay['v']!=1) return result;
     final all=overlay['slots'],common=overlay['sharedStyle'];
@@ -66,12 +73,17 @@ abstract final class WallMemory {
     if(used.isEmpty) return result;
     result[tv?'tvWallPlan':'wallPlan']=<String,Object?>{
       'count':used.length,'mode':'custom','common':_legacyStyle(common),
+      if (expanded) 'railCount':count,
       'anchors':[...used,...places.where((item)=>!used.contains(item))],
+      'smallCellsLowQuality':raw['smallCellsLowQuality']==true,
       'windows':windows,'fillAvailable':raw['fillAvailable']==true,
     };
     if(overlay['enabled']!=true) return result;
     if(tv) { result['tvWallOverlay']=true; return result; }
-    if(data==null) return result;
+    if(data==null) {
+      result['wallLayout']='overlay';
+      return result;
+    }
     order.addAll(List<int>.generate(9,(i)=>i));
     for(final field in ['rooms','cellOptions']) {
       final values=data[field];
@@ -122,18 +134,78 @@ abstract final class WallMemory {
     };
     final scope=value['danmakuScope'];
     final active=value['active'],sound=value['sound'];
-    if(cells.isEmpty && rooms.whereType<Json>().isEmpty && layout==null) return null;
+    if(cells.isEmpty && rooms.whereType<Json>().isEmpty && layout==null &&
+        value['fillAvailable']!=true && value['danmaku']!=true &&
+        value['smallCellsLowQuality']!=true && !const {'audible','all','custom'}.contains(scope)) return null;
     return {
       'cellOptions':cells,
       'fillAvailable':value['fillAvailable']==true,
+      'smallCellsLowQuality':value['smallCellsLowQuality']==true,
       if(!tv)...{
         if(layout!=null) 'layout':layout,
         'rooms':rooms,
         if(active is int && active>=0 && active<rooms.length) 'active':active,
         if(sound is int && sound>=-1 && sound<rooms.length) 'sound':sound,
-        'danmaku':value['danmaku']==true,
-        'danmakuScope':scope=='all' || scope=='custom' || scope=='audible'?scope:'selected',
       },
+      'danmaku':value['danmaku']==true,
+      'danmakuScope':scope=='all' || scope=='custom' || scope=='audible'?scope:'selected',
     };
+  }
+}
+
+enum WallOrder { ordered, reverse, shuffled }
+enum WallPool { following, queue, history, popular, iptv, tag }
+
+/// A source is pinned to its platform or tag, independently of panel browsing.
+typedef WallList = ({WallPool pool,String argument});
+
+final class WallRule {
+  const WallRule(this.source,this.order,{this.enabled=true});
+  static const mobileKey='wallRotation.v1',tvKey='tvWallRotation.v1';
+
+  /// Called under the same database lock as the tag assignments. Removing
+  /// an assigned tag removes just its slots, never broadens to all follows.
+  static List<Json>? remapTag(Object? raw,String before,String? after) {
+    if (raw is! List) return null;
+    final mapped=<Json>[];
+    var changed=false;
+    for (final row in raw) {
+      if (row is! Json) return null;
+      if (row['pool']!=WallPool.tag.name || row['argument']!=before) {
+        mapped.add(row);
+      } else {
+        changed=true;
+        if (after!=null) mapped.add({...row,'argument':after});
+      }
+    }
+    return changed?mapped:null;
+  }
+
+  final WallList source;
+  final WallOrder order;
+  final bool enabled;
+  WallRule copy({WallList? source,WallOrder? order,bool? enabled}) =>
+      WallRule(source??this.source,order??this.order,enabled:enabled??this.enabled);
+
+  Json encode(int slot)=><String,Object?>{
+    'slot':slot,'pool':source.pool.name,'argument':source.argument,
+    'order':order.name,'enabled':enabled,
+  };
+
+  static Map<int,WallRule> read(Object? raw) {
+    final result=<int,WallRule>{};
+    if (raw is! List) return result;
+    for (final cell in raw.take(9).whereType<Json>()) {
+      final slot=cell['slot'],arg=cell['argument'];
+      if (slot is! int || slot<0 || slot>=9 || arg is! String || arg.length>80 ||
+          arg.contains('\u0000') || cell['enabled'] is! bool) continue;
+      final pool=WallPool.values.where((v)=>v.name==cell['pool']).firstOrNull;
+      final order=WallOrder.values.where((v)=>v.name==cell['order']).firstOrNull;
+      if (pool==null || order==null) continue;
+      final named=pool==WallPool.tag || pool==WallPool.popular;
+      if (named!=arg.trim().isNotEmpty) continue;
+      result[slot]=WallRule((pool:pool,argument:arg.trim()),order,enabled:cell['enabled']==true);
+    }
+    return result;
   }
 }

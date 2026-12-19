@@ -3,4 +3,7 @@ publish_to: none
 version: 0.1.0
 environment:
   sdk: ^3.14.3
+dependencies:
+  crypto: ^3.0.8
+  pinyindart: 0.0.1
 resolution: workspace

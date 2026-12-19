@@ -1,6 +1,6 @@
 const importSessions=new Map();
 function enterAccount(){
- if(!present||current.id!=='route.FollowBatch')return;
+ if(!present||!['route.FollowBatch','detail.batchFile','detail.batchSkip'].includes(current.id))return;
  const s=importSessions.get(current.key);
  if(s)paintBatch(s);
  else{const model=frame.batchFlow63();importSessions.set(current.key,model);attachBatch(model)}
@@ -36,9 +36,101 @@ function attachBatch(s){
  };
  setup()
 }
+// Local migration examples share the desktop, mobile and TV entry.
+// The examples have no native file picker and never read visitor files.
+function directoryImport63(){
+ const samples=[['UserData/pure_live.db',0],['AppData/HIVE_DB/app_settings.hive',1],
+   ['AppData/IPTV_CACHE/pure_live_tv/pure_live_tv.db',3]];
+ const picks=samples.map(([path,index])=>{
+  const button=B(path,()=>{closeModal();classicImport63(index)},'wide');
+  button.style.overflowWrap='anywhere';
+  return button
+ });
+ modal('选择旧版资料目录',E('p','','Studio 目录示例 · 请先关闭旧客户端。一次只预览一份文件，确认后才导入。'),
+  ...picks,B('示例 · 旧版仍在使用',()=>{closeModal();say('旧版资料仍在使用或已变化。请关闭旧客户端后重新选择。')}),
+  B('取消',closeModal))
+}
+function classicImport63(initial){
+ const names=['SQLite · 旧版主库','app_settings.hive · 完整','app_settings.hive · 尾部不完整','pure_live_tv.db · 网络电视','v4 · 完整备份'];
+ function review(index){
+  if(index===0){studioLegacySongs63();return}
+  if(index<1)return;
+  const tv=index===3,partial=index===2;
+  const text=E('p','',tv?'2 个列表 · 38 个频道 · 1 个节目源':
+    '关注 12 间 · 观看历史 8 间 · 3 个标签');
+  const note=E('p','',tv?'已有频道优先保留。合并时，1 个同名列表或节目源会加上序号。订阅同步默认暂停。':
+    partial?'部分旧记录损坏或不兼容，仅合并可读取的内容。':'旧版普通数据可合并，登录资料留在原设备。');
+  const status=E('p','');status.setAttribute('aria-live','polite');
+  const select=E('div','wide');select.style.maxHeight='39vh';select.style.overflowY='auto';
+  const options=tv?[]:['关注与分区','观看历史','标签及房间关联','关键词与用户屏蔽','可迁移设置'];
+  const chosen=new Set(options);
+  const optional=tv?[]:index===4?['恢复 3 条搜索记录','导入 2 个 WebDAV 服务器地址']:
+    ['导入 2 项录制任务，合并后暂停'];
+  const extra=E('p','wide',index===4?'WebDAV 只导入地址和名称，稍后手动填写登录信息。保留本机当前服务器和自动备份安排。':
+     '可选资料默认不导入。较新的观看记录同时更新节目和观看时间。');
+  if(tv)select.append(E('p','','有 2 条网络电视记录缺失、重复或无效，只能合并。'));
+  const apply=B('预览合并',()=>{
+   if(!tv&&!chosen.size)return;
+   closeModal();say((tv?'已预览网络电视合并':'已预览 '+chosen.size+' 个分组的合并')+'，未访问实际文件。')
+  },'solid');
+  const update=()=>{
+   apply.disabled=!tv&&!chosen.size;
+   status.textContent=tv?'Studio 示例 · 不会写入本机':chosen.size?'已选择 '+chosen.size+' 项 · 本机已有内容优先':'请选择要恢复的分组'
+  };
+  for(const name of [...options,...optional]){
+   const line=E('label','wide'),input=E('input','');input.type='checkbox';input.checked=chosen.has(name);
+   line.style.display='block';line.style.padding='8px 0';
+   input.onchange=()=>{if(input.checked)chosen.add(name);else chosen.delete(name);update()};
+   line.append(input,E('span','',' '+name));select.append(line)
+  }
+  if(optional.length)select.append(extra);
+  update();
+  modal(tv?'3.x 网络电视导入预览':'导入预览 · '+names[index],text,note,select,status,B('取消',closeModal),apply)
+ }
+ if(Number.isInteger(initial))review(initial);
+ else menu('选择示例副本',names,name=>review(names.indexOf(name)))
+}
+
+function studioLegacySongs63(){
+ const title=E('p','','旧版数据库副本 · 仅预览示例资料');
+ const choices=[
+  ['导入 2 个 WebDAV 服务器地址','只导入地址和名称，稍后手动填写登录信息。当前服务器不变。'],
+  ['恢复 3 条搜索记录','仅在没有本机记录或清空选择时可选，排除链接。'],
+  ['导入 2 项录制任务','合并后暂停，保留本机已有任务。'],
+  ['合并视频观看进度 · 8 条','保留本机进度，续播时核对分集和时间。'],
+  ['补充视频搜索记录 · 3 条','已有关键词优先，最多保留 20 条。'],
+  ['恢复视频播放器偏好 · 4 项','只填补未设置的画质、字幕、视频弹幕和自动连播选项。'],
+  ['合并直播回放进度 · 12 条','仅补充缺失的回放编号和进度，保留本机记录。'],
+  ['合并音乐资料 · 新增 32 首','3 个歌单、2 位歌手、6 首喜欢、4 条最近播放。同名歌单保留本机顺序，旧队列另存为歌单。']
+ ];
+ const status=E('p','','尚未选择要导入的资料');
+ status.setAttribute('aria-live','polite');
+ const selected=new Set();
+ const submit=B('预览合并',()=>{
+  if(!selected.size)return;
+  closeModal();say('示例已合并 '+selected.size+' 类资料，本机数据保持原样。')
+ },'solid');
+ submit.disabled=true;
+ const entries=choices.map(([name,note],i)=>{
+  const row=E('label','wide'),box=E('input',''),caption=E('strong','',' '+name);
+  box.type='checkbox';box.checked=false;
+  row.style.display='block';row.style.cursor='pointer';row.style.padding='6px 0';
+  row.append(box,caption,E('p','',note));
+  box.onchange=()=>{
+   if(box.checked)selected.add(i);else selected.delete(i);
+   submit.disabled=!selected.size;
+   status.textContent=selected.size?'已选择 '+selected.size+' 类资料':'尚未选择要导入的资料'
+  };
+  return row
+ });
+ const group=E('div','wide');group.style.maxHeight='46vh';group.style.overflowY='auto';group.append(...entries);
+ modal('导入预览',title,group,status,B('取消',closeModal),submit)
+}
 function accountAction(n){
+ if(n.matches('.hubLegacyDirectory')){directoryImport63();return true}
+ if(n.matches('.hubLegacy')){classicImport63();return true}
  if(n.matches('.hubAction')){
-  const target=n.matches('.hubBackup')?'route.Backup':n.matches('.hubPlatform')?'route.SettingsAccount':n.matches('.hubSync')?'route.RemoteSync':'route.WebDavPage';
+  const target=n.matches('.hubMigration')?'route.UserManage':n.matches('.hubBackup')?'route.Backup':n.matches('.hubPlatform')?'route.SettingsAccount':n.matches('.hubSync')?'route.RemoteSync':'route.WebDavPage';
   previewTo(target);return true
  }
  const s=importSessions.get(current.key);
@@ -54,7 +146,7 @@ function accountAction(n){
  if(n.matches('.batchChoice')){
   const i=Number(n.dataset.batchId),r=s.rows.find(e=>e.i===i);
   if(r.state==='待选平台'){
-   modal('选择直播平台',E('p','',r.name+' · '+r.code),...choices.map(site=>action(site,()=>{
+   modal(frame.uiText63('为此房号选择平台'),E('p','',r.name+' · '+r.code),...choices.map(site=>action(site,()=>{
     const used=s.rows.some(x=>x!==r&&x.site===site&&String(x.code)===String(r.code)&&['已关注','可关注'].includes(x.state));
     r.site=site;r.state=used?'重复':'可关注';if(!used)s.selected.add(i);redraw()
    })));return true
@@ -66,16 +158,39 @@ function accountAction(n){
   const input=E('textarea','wide');input.rows=4;input.value=s.text;input.placeholder='每行填写一个示例房间号';input.setAttribute('aria-label','示例房间号');
   const site=E('select','wide');opts(site,['自动识别',...choices].map(v=>[v,v]),s.platform);
   site.setAttribute('aria-label','批量指定平台');
-  const hint=E('p','','离线预览仅使用示例数字。实际文件与链接识别由客户端处理。');
-  modal('修改来源',input,site,hint,action('恢复示例文件',()=>{const original=frame.batchFlow63();importSessions.set(current.key,original);paintBatch(original,true)}),
+  const prefix=E('input','wide');prefix.type='url';prefix.value=s.prefix;
+  prefix.placeholder=frame.uiText63('直播间链接前缀（可选）');prefix.setAttribute('aria-label',prefix.placeholder);
+  const hint=E('p','','此处只演示房号和平台选择。示例文件不读取本机内容。');
+  hint.setAttribute('role','status');
+  const sample=(label,gzip)=>action(label,()=>{
+   const original=frame.batchFlow63();original.file=gzip?'我的关注.json.gz':'我的关注.json';
+   original.text=input.value;original.prefix=prefix.value;original.platform=site.value;
+   importSessions.set(current.key,original);paintBatch(original,true)
+  });
+  modal('修改来源',input,site,prefix,E('p','',frame.uiText63('只用于没有平台的房号，例如 https://www.huya.com/')),
+   hint,E('p','',frame.uiText63('TXT、JSON 或 gzip，解压前后均不超过 4 MiB。')),
+   sample('选择 JSON 示例文件',false),sample('选择 gzip 示例文件',true),
    B('预览房间',()=>{
     const values=input.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
     if(!values.length||values.length>100||values.some(v=>!/^\d{1,12}$/.test(v))){hint.textContent='请输入 1 到 100 行房间号，每行最多 12 位数字。';return}
-    const memo=new Set();s.query='';s.selected.clear();s.text=input.value;s.platform=site.value;s.file='手动输入';
+    const base=prefix.value.trim();
+    const hosts={'live.bilibili.com':'哔哩哔哩','douyu.com':'斗鱼','www.douyu.com':'斗鱼',
+      'huya.com':'虎牙','www.huya.com':'虎牙','live.douyin.com':'抖音'};
+    let resolved=site.value;
+    if(base){
+     let u;try{u=new URL(base)}catch{}
+     const provider=u&&hosts[u.hostname];
+     if(!provider||!['http:','https:'].includes(u.protocol)||u.port||u.username||u.password||
+         u.pathname!=='/'||u.search||u.hash||resolved!=='自动识别'&&resolved!==provider){
+      hint.textContent=frame.uiText63('请检查直播间链接前缀');return
+     }
+     resolved=provider
+    }
+    const memo=new Set();s.query='';s.selected.clear();s.text=input.value;s.platform=site.value;s.prefix=base;s.file='手动输入';
     s.rows=values.map((code,i)=>{
-     const needs=site.value==='自动识别',state=needs?'待选平台':memo.has(code)?'重复':'可关注';
+     const needs=resolved==='自动识别',state=needs?'待选平台':memo.has(code)?'重复':'可关注';
      memo.add(code);if(state==='可关注')s.selected.add(i);
-     return {i,code,name:'房间',state,site:needs?'':site.value}
+     return {i,code,name:'房间',state,site:needs?'':resolved}
     });
     closeModal();paintBatch(s,true)
    }));return true

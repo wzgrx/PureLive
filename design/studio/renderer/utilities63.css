@@ -32,7 +32,14 @@
 .ut63 .uMeta{gap:12px;flex:1}
 .ut63 .uNote,.ut63 .uTime{color:var(--sub);font-size:.94em;font-variant-numeric:tabular-nums}
 .ut63 .uStatus{color:var(--brand);font-weight:600;flex:none}
-.ut63 .uStatus.err,.ut63 .level3{color:var(--red)}
+.ut63 .uStatus.err,.ut63 .level3,.ut63 .uExportHint.err{color:var(--red)}
+.ut63 .uRemux{flex:1;gap:8px;min-height:44px}
+.ut63 .uOldClips{margin:0 0 10px;min-height:44px}
+.ut63 .uTranscript{flex:none;color:var(--brand);font-size:14px}
+.ut63 .uTranscript .astraMedia{flex:none}
+.ut63 .uTranscript .uExportHint{color:var(--sub)}
+.ut63 .uExportHint{min-width:0;white-space:normal;overflow-wrap:anywhere;flex:1;line-height:1.4;color:var(--sub)}
+.ut63 .uRemux .act{width:44px;height:44px;flex:none;border-radius:50%;background:var(--soft);color:var(--brand)}
 .ut63 .uCommands{border-top:1px solid var(--line);padding-top:8px}
 .ut63 .uCommands .btn{min-height:44px;padding:0 12px}
 .ut63 .uTag{min-height:65px;gap:3px;cursor:grab}
@@ -90,3 +97,9 @@
  .ut63.uHandoff .uHero,.ut63.uHandoff .uDomain{min-height:58px;padding:8px 14px;margin:6px 0}
  .ut63.uHandoff .hint{margin:6px 0;padding:6px 10px}
 }
+.ut63 .uTaskLine{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.ut63 .uTaskLine>.uLine{flex:1 1 246px;min-width:0}
+.ut63 .uTaskSteps{gap:6px;margin-inline-start:auto;padding:4px 12px}
+.ut63 .uTaskStep,.ut63 .uMutedStep{display:grid;place-items:center;min-width:44px;min-height:44px;font-size:20px}
+.ut63 .uMutedStep{opacity:.38}
+.ut63 .uTaskCount{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}

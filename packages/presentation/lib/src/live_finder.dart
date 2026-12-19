@@ -1,7 +1,8 @@
 part of '../astra_presentation.dart';
 
 class _LiveFinder extends StatefulWidget {
-  const _LiveFinder(this.s,this.open,{super.key});
+  const _LiveFinder(this.s,this.open,{super.key,this.initialKeyword=''});
+  final String initialKeyword;
   final Services s;
   final _RoomOpen open;
   @override
@@ -15,7 +16,8 @@ class _LiveFinderState extends State<_LiveFinder> {
   Library get store=>s.library;
   bool get tv=>s.televisionLayout;
   late final SearchMemory memory=SearchMemory(store);
-  late final LiveLookup run=LiveLookup(_changed,ensureChannels:s.guide.ensureChannels);
+  late final LiveLookup run=LiveLookup(_changed,ensureChannels:s.guide.ensureChannels,
+      profileRevision:s.catalog.profileRevision);
   late List<String> history=memory.history;
   late Set<String> excluded=memory.excluded;
   late final List<Source> sites=_sites();
@@ -46,7 +48,23 @@ class _LiveFinderState extends State<_LiveFinder> {
   }
 
   @override
-  void initState() { super.initState(); query.addListener(_editing); }
+  void initState() {
+    super.initState();
+    query.addListener(_editing);
+    final initial=widget.initialKeyword.trim();
+    if (initial.isEmpty) return;
+    _fill(initial);
+    final ticket=version;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!current || version!=ticket || draft!=initial || _searching) return;
+      // An initial keyword behaves like a normal search. Leave links,
+      // shared codes and media in the field for explicit confirmation.
+      if (initial.length>200 || link!=null || SharedText.explicit(initial) ||
+          _roomInputs(s,initial,resources:true).isNotEmpty ||
+          s.extractLinks(initial).isNotEmpty || RoomShare.parse(initial).isNotEmpty) return;
+      unawaited(submit());
+    });
+  }
 
   @override
   void dispose() {
@@ -91,13 +109,15 @@ class _LiveFinderState extends State<_LiveFinder> {
     try {
       final raw=await scan(context);
       if(!current || version!=ticket || raw==null) return;
-      final options=_roomInputs(s,raw);
+      final options=_roomInputs(s,raw,resources:true);
       if(options.isEmpty) { notice(context,'没有识别出直播间或分享码');return; }
       final value=options.length>1?await _selectInput(context,s,options):options.single;
       if(value==null || !current || ticket!=version) return;
       if(RoomShare.decode(value)==null) {
         final room=s.catalog.identify(value);
-        final name=room!=null?_profileLabel(s,room):'直播短链接';
+        final resource=_resourceKind(value,room);
+      final name=resource!=null?_resourceTitle(context,resource):
+          room!=null?_profileLabel(s,room):ClientWords.of(context,'直播短链接');
         final n=await _systemChoice(context,tv,'打开扫码结果？',['取消','打开'],info:name);
         if(n!=1 || !current || ticket!=version) return;
       }
@@ -127,30 +147,51 @@ class _LiveFinderState extends State<_LiveFinder> {
     _changed();
   }
 
+  bool get _searching=>locating || run.busy;
+
+  // Discard the current reader, including its private paging cursors.
+  // Any response that was already in flight belongs to the old revision.
+  void _cancelSearch() {
+    if (!_searching) return;
+    version++;
+    run.reset();
+    setState(() {
+      locating=false;
+      warning=null;
+      pinned=const [];
+      cellular=false;
+      _expandedHost=null;
+    });
+    remoteInput.requestFocus();
+  }
+
   Future<void> submit() async {
-    final input=query.text.trim();
+    if (locating) return;
+    final submitted=query.text.trim();
+    var input=submitted;
     if(input.isEmpty) return;
     if(input.length>16384) { notice(context,'输入内容太长，请只粘贴直播链接');return; }
     final ticket=++version;
     run.reset();
-    remoteInput.unfocus();
+    // TV uses a focusable action, not a text editor. Leave its traversal
+    // position intact so cancelling a link picker can return to it.
+    if (!tv) remoteInput.unfocus();
     setState(() { locating=true; warning=null; pinned=const []; restricted=false; });
     try {
-      final choices=_roomInputs(s,input);
-      final value=choices.length>1?await _selectInput(context,s,choices):choices.firstOrNull??input;
-      if(!current || ticket!=version || value==null) return;
-      if(choices.isNotEmpty || link!=null || value.contains('://') || s.extractLinks(input).isNotEmpty) {
-        final room=await s.catalog.locate(value).timeout(const Duration(seconds:12));
-        if(!current || ticket!=version) return;
-        if(room==null || room.link?.scheme=='file') {
-          setState(()=>warning='未识别直播间链接，请检查原始地址或分享内容');
+      final choices=_roomInputs(s,input,resources:true);
+      String? keyword;
+      if(choices.isNotEmpty || link!=null || SharedText.explicit(input) || s.extractLinks(input).isNotEmpty) {
+        bool active()=>current && ticket==version && query.text.trim()==submitted;
+        final room=await _resolveRoomInput(context,s,choices,active,resources:true,
+            search:(selected)=>keyword=selected);
+        if (!active()) return;
+        if (room!=null) {
+          setState(()=>link=room);
+          await _open(room);
           return;
         }
-        setState(()=>link=room);
-        if(RoomShare.decode(value)!=null && !await _confirmCode(context,s,room)) return;
-        if(!current || ticket!=version) return;
-        await _open(room);
-        return;
+        if (keyword==null) return;
+        input=keyword!;
       }
       if(RoomShare.parse(input).isNotEmpty) {
         setState(()=>warning='当前客户端未启用该分享码对应的平台');
@@ -165,10 +206,15 @@ class _LiveFinderState extends State<_LiveFinder> {
         setState(()=>warning='当前离线，请恢复连接后重试');
         return;
       }
-      try { memory.remember(input); history=memory.history; }
-      catch (_) { notice(context,'未保存本次搜索记录'); }
+      if (keyword==null) {
+        try { memory.remember(input); history=memory.history; }
+        catch (_) { notice(context,'未保存本次搜索记录'); }
+      }
       setState(()=>locating=false);
+      _expandedHost=null;
       await run.start(input,chosen,streamers:hosts,localOnly:path==DataPath.offline);
+    } on Failure catch (failure) {
+      if(current && ticket==version) setState(()=>warning=ClientWords.of(context,failure.description));
     } catch (_) {
       if(current && ticket==version) setState(()=>warning='搜索或链接解析失败，请稍后重试');
     } finally {
@@ -217,10 +263,20 @@ class _LiveFinderState extends State<_LiveFinder> {
   }
 
   Future<void> _next({bool retry=false,String? only}) async {
-    if(run.busy || !mounted) return;
-    pinned=_visible().map((room)=>room.id).toList(growable:false);
+    if(run.busy || !current) return;
+    final ticket=version;
+    final before=_visible().map((room)=>room.id).toList(growable:false);
+    pinned=before;
     await run.next(retry:retry,only:only);
+    if (!mounted || ticket!=version || retry || !current || before.isEmpty || !run.hasMore) return;
+    if (_visible().length==before.length) notice(context,ClientWords.of(context,'本页没有新匹配项，可继续加载'));
   }
+
+  String _rankLabel(BuildContext context,LookupOrder option)=>ClientWords.of(context,switch(option) {
+    LookupOrder.name=>'主播名升序',
+    LookupOrder.reverseName=>'主播名降序',
+    _=>option.label,
+  });
 
   Future<void> _options() async {
     var include=offline,ranking=order;
@@ -231,25 +287,26 @@ class _LiveFinderState extends State<_LiveFinder> {
       return ColoredBox(color:tv?_tvPanel:Theme.of(ctx).colorScheme.surface,
         child:SingleChildScrollView(padding:const EdgeInsets.all(14),
           child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Text('搜索选项',style:TextStyle(color:color,fontSize:20,fontWeight:FontWeight.bold)),
+            AstraText('筛选与排序',style:TextStyle(color:color,fontSize:20,fontWeight:FontWeight.bold)),
             _systemLine(tv,'结果排序',() async {
-              final n=await _systemChoice(ctx,tv,'结果排序',[
-                for(final option in LookupOrder.values) option.label,
+              final n=await _systemChoice(ctx,tv,ClientWords.of(ctx,'结果排序'),[
+                for(final option in LookupOrder.values) _rankLabel(ctx,option),
               ],selected:ranking.index);
               if(ctx.mounted && n!=null) draw(()=>ranking=LookupOrder.values[n]);
-            },value:ranking.label,first:true),
+            },value:_rankLabel(ctx,ranking),first:true),
             _systemLine(tv,'包含未开播',()=>draw(()=>include=!include),toggle:include),
             _systemLine(tv,'筛选已加载结果',() async {
-              final pick=await _systemChoice(ctx,tv,'匹配范围',[
-                for(final choice in KeywordScope.values) choice.label,
+              final pick=await _systemChoice(ctx,tv,ClientWords.of(ctx,'匹配范围'),[
+                for(final choice in KeywordScope.values) ClientWords.of(ctx,choice.label),
               ],selected:scope.index);
               if(!ctx.mounted || pick==null) return;
-              final value=await _TvEditor.of(s).askFor(ctx,s,'筛选已加载结果','输入文字，留空取消筛选',initial:text);
+              final value=await _TvEditor.of(s).askFor(ctx,s,ClientWords.of(ctx,'筛选已加载结果'),
+                  ClientWords.of(ctx,'输入文字，留空取消筛选'),initial:text);
               if(ctx.mounted && value!=null) draw(() { text=value; scope=KeywordScope.values[pick]; });
-            },value:text.isEmpty?'未筛选':scope.label+' · '+text),
+            },value:text.isEmpty?ClientWords.of(ctx,'未筛选'):ClientWords.of(ctx,scope.label)+' · '+text),
             OverflowBar(spacing:8,children:[
-              TextButton(onPressed:()=>Navigator.pop(ctx),child:Text('取消',style:TextStyle(color:color))),
-              FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('应用')),
+              TextButton(onPressed:()=>Navigator.pop(ctx),child:AstraText('取消',style:TextStyle(color:color))),
+              FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('应用')),
             ]),
           ])));
     }),label:'关闭搜索选项');
@@ -262,19 +319,21 @@ class _LiveFinderState extends State<_LiveFinder> {
     final active=eligible;
     final enabled=active.map((site)=>site.id).toSet().difference(excluded);
     if(enabled.isEmpty) enabled.addAll(active.map((site)=>site.id));
+    final savedCount=enabled.length;
     final choice=await _roomSheet<String>(context,StatefulBuilder(builder:(ctx,draw) {
       final color=tv?_tvInk:Theme.of(ctx).colorScheme.onSurface;
       final header=<Widget>[
-        Text('搜索范围',style:TextStyle(color:color,fontWeight:FontWeight.bold,fontSize:21)),
-        _systemLine(tv,'全部平台',()=>Navigator.pop(ctx,'*'),
-            first:true,value:'在下方勾选的平台中搜索'),
-        Text('点击名称只搜该站，勾选框决定全部平台的范围。',style:TextStyle(color:color)),
+        AstraText('搜索范围',style:TextStyle(color:color,fontWeight:FontWeight.bold,fontSize:21)),
+        _systemLine(tv,savedCount==active.length?ClientWords.of(ctx,'全部平台'):
+            ClientWords.of(ctx,'共 {count} 个平台',args:{'count':savedCount}),()=>Navigator.pop(ctx,'*'),
+            first:true,value:ClientWords.of(ctx,'使用已保存的多站范围')),
+        Text(ClientWords.of(ctx,'点击名称只搜该站，勾选多个平台后应用范围。'),style:TextStyle(color:color)),
         Wrap(spacing:6,children:[
           TextButton(onPressed:()=>draw(()=>enabled.addAll(active.map((site)=>site.id))),
-            child:Text('全选',style:TextStyle(color:color))),
+            child:AstraText('全选',style:TextStyle(color:color))),
           TextButton(onPressed:()=>draw(() {
             for(final site in active) { if(!enabled.add(site.id)) enabled.remove(site.id); }
-          }),child:Text('反选',style:TextStyle(color:color))),
+          }),child:AstraText('反选',style:TextStyle(color:color))),
         ]),
       ];
       return ColoredBox(color:tv?_tvPanel:Theme.of(ctx).colorScheme.surface,
@@ -294,9 +353,9 @@ class _LiveFinderState extends State<_LiveFinder> {
                   onChanged:(_)=>toggle()));
             })),
           Padding(padding:const EdgeInsets.all(10),child:OverflowBar(spacing:6,children:[
-            TextButton(onPressed:()=>Navigator.pop(ctx),child:Text('取消',style:TextStyle(color:color))),
+            TextButton(onPressed:()=>Navigator.pop(ctx),child:AstraText('取消',style:TextStyle(color:color))),
             FilledButton(onPressed:enabled.isEmpty?null:()=>Navigator.pop(ctx,'save'),
-                child:Text('应用范围 · '+enabled.length.toString()+' 站')),
+                child:Text(ClientWords.of(ctx,'应用范围 · {count} 站',args:{'count':enabled.length}))),
           ])),
         ]));
     }),width:460,label:'取消搜索范围');
@@ -316,7 +375,7 @@ class _LiveFinderState extends State<_LiveFinder> {
     final errors=run.failures;
     final list=errors.keys.toList();
     final n=await _systemChoice(context,tv,'未完成的平台',[
-      for(final id in list) (names[id]??id)+' · '+errors[id]!.description,
+      for(final id in list) (names[id]??id)+' · '+ClientWords.of(context,errors[id]!.description),
       '重试全部失败平台',
     ],info:'选择一项单独重试。需要登录时，请在账号设置中完成登录。');
     if(mounted && n!=null) await _next(retry:true,only:n==list.length?null:list[n]);
@@ -349,7 +408,7 @@ class _LiveFinderState extends State<_LiveFinder> {
   Widget _tvHistory() {
     return ListView(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),children:[
       if(history.isNotEmpty) ...[
-        const Text('最近搜索',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+        const AstraText('最近搜索',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
         _tvStrip([
           for(final word in history)
             _tvAction(word,()=>_reuse(word),held:()=>_forget(word)),
@@ -357,7 +416,7 @@ class _LiveFinderState extends State<_LiveFinder> {
         ]),
         const SizedBox(height:14),
       ],
-      const Text('搜索范围',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+      const AstraText('搜索范围',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
       _tvStrip([
         _tvAction('全部平台',()=>_choose(site:''),active:source.isEmpty),
         for(final site in eligible) _tvAction(site.title,()=>_choose(site:site.id),active:source==site.id),
@@ -374,11 +433,11 @@ class _LiveFinderState extends State<_LiveFinder> {
         textAlign:TextAlign.center));
     return ListView(padding:const EdgeInsets.symmetric(horizontal:14),children:[
       Row(children:[
-        const Expanded(child:Text('最近搜索',style:TextStyle(fontWeight:FontWeight.w600))),
-        TextButton(onPressed:_historyClear,child:const Text('清空')),
+        const Expanded(child:AstraText('最近搜索',style:TextStyle(fontWeight:FontWeight.w600))),
+        TextButton(onPressed:_historyClear,child:const AstraText('清空')),
       ]),
       for(final item in history) Row(children:[
-        Expanded(child:ListTile(leading:const Icon(Icons.history),title:Text(item,maxLines:2,overflow:TextOverflow.ellipsis),
+        Expanded(child:ListTile(leading:const Icon(AstraIcons.recent),title:Text(item,maxLines:2,overflow:TextOverflow.ellipsis),
             onTap:()=>_reuse(item))),
         IconButton(tooltip:'移除此条记录',onPressed:()=>_forget(item),icon:const Icon(Icons.close)),
       ]),
@@ -390,6 +449,7 @@ class _LiveFinderState extends State<_LiveFinder> {
     unawaited(submit());
   }
 
+  RoomId? _expandedHost;
   Widget _anchorList(List<Room> matches) {
     return ListView.builder(key:ValueKey((run.word,source,order,filter)),itemCount:matches.length+(run.hasMore?1:0),
       itemBuilder:(ctx,index) {
@@ -399,15 +459,24 @@ class _LiveFinderState extends State<_LiveFinder> {
         final fans=run.followers(room.id);
         final detail=[
           names[room.id.source]??room.id.source,
-          if(room.status==Broadcast.live) '直播中' else if(room.status==Broadcast.offline) '未开播',
-          if(fans!=null) fans.toString()+' 粉丝',
+          ClientWords.of(ctx,_roomStatusLabel(room)??switch(room.status) {
+            Broadcast.live=>'直播中',Broadcast.replay=>room.channelRerun?'重播':'回放',
+            Broadcast.offline=>'未开播',Broadcast.unknown=>'状态未知',
+          }),
+          if(fans!=null) ClientWords.of(ctx,'粉丝 {count}',args:{'count':fans}),
         ].join(' · ');
-        final followed=store.follows(room.id);
+        final followed=FollowIdentity.followed(store,room);
         Future<void> follow() async {
           await _setFollowing(context,s,room,!followed);
           _changed();
         }
-        return Row(key:ValueKey(room.id),children:[
+        final expanded=_expandedHost==room.id;
+        final introduction=run.description(room.id);
+        final profile=room.id.source=='picarto' || introduction.isNotEmpty;
+        final activeTitle=room.title.isEmpty || room.title==room.name || room.title=='Picarto'
+            ?'':'直播标题 · '+room.title;
+        return Column(key:ValueKey(room.id),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Row(children:[
           Expanded(child:tv?_TvRow(room.name,()=>_open(room,origin:matches),
               value:detail,leading:_portraitImage(s.covers,room.avatar,38)):
             ListTile(leading:_portraitImage(s.covers,room.avatar,42),
@@ -421,8 +490,20 @@ class _LiveFinderState extends State<_LiveFinder> {
                 _changed();
               })),
           Padding(padding:const EdgeInsets.only(right:10),child:followed?
-              OutlinedButton(onPressed:follow,child:const Text('已关注')):
-              FilledButton(onPressed:follow,child:const Text('关注'))),
+              OutlinedButton(onPressed:follow,child:const AstraText('已关注')):
+              FilledButton(onPressed:follow,child:const AstraText('关注'))),
+          ]),
+          if (profile) Padding(padding:const EdgeInsets.fromLTRB(18,0,14,8),child:Column(
+            crossAxisAlignment:CrossAxisAlignment.start,children:[
+              TextButton.icon(icon:Icon(expanded?Icons.expand_less:Icons.expand_more),
+                label:Text(expanded?'收起简介':'展开简介'),
+                onPressed:()=>setState(()=>_expandedHost=expanded?null:room.id)),
+              if (expanded) ...[
+                if(activeTitle.isNotEmpty) Text(activeTitle,style:Theme.of(ctx).textTheme.titleSmall),
+                const SizedBox(height:4),
+                Text(introduction.isEmpty?'平台未返回主播简介':introduction),
+              ],
+            ])),
         ]);
       });
   }
@@ -430,16 +511,26 @@ class _LiveFinderState extends State<_LiveFinder> {
   String get _coverage {
     if(source.isEmpty) return '搜索 '+chosen.length.toString()+' 个平台'+
         (hosts?' · 仅支持主播检索的平台':' · 各平台可搜索范围不同');
+    if (hosts && source=='xiaohongshu') return ClientWords.of(context,'小红书主播搜索仅显示可确认的在播场次');
     if(hosts) return '主播搜索 · '+(names[source]??source);
     return switch(source) {
       'acfun'=>'按 AcFun 用户名搜索，结果可能包含未开播的用户',
       'douyin'=>'抖音访客搜索可能不完整，也可以粘贴直播间链接',
       'xiaohongshu'=>'搜索主播及公开直播广场，支持粘贴直播链接',
       'tiktok'=>'请输入频道账号或链接',
-      'weibo' || 'baidulive'=>'请输入准确房间号或直播间链接',
+      'liveme' || 'chzzk' || 'fc2live' || 'niconico' || 'showroom'=>
+          _directoryExplanation(context,source,category:true)!,
+      'baidulive'=>ClientWords.of(context,s.catalog.all.any((site)=>
+          site.id==source && site.capabilities.contains(Capability.directory))
+          ?'按房间号或当前推荐列表匹配':'请粘贴百度直播链接或输入房间号'),
+      'weibo'=>ClientWords.of(context,'按场次编号、直播链接、短链或推荐主播昵称搜索'),
+      'steambroadcast'=>ClientWords.of(context,'按 Steam 编号、个人主页或热门直播搜索'),
+      'jdlive'=>ClientWords.of(context,'按编号或当前目录搜索，可继续加载下一页'),
+      'kilakila'=>ClientWords.of(context,'按主播名称搜索，开播状态以房间为准'),
+      'pandalive' || 'kugoulive' || 'sixroom'=>ClientWords.of(context,'搜索直播间和主播，结果可能包含未开播的主播'),
       'iptv'=>'仅搜索本机已导入的频道',
-      'bigo' || 'inke' || 'looklive'=>'按房间号或当前推荐列表匹配',
-      'huya' || 'soop' || 'yy' || 'twitcasting' || 'youtube' || '17live'=>'关键词优先返回当前在播的房间',
+      'bigo' || 'inke' || 'looklive'=>ClientWords.of(context,'按房间号或当前推荐列表匹配'),
+      'huya' || 'soop' || 'yy' || 'twitcasting' || 'youtube' || '17live'=>ClientWords.of(context,'关键词优先返回当前在播的房间'),
       _=>'搜索范围 · '+(names[source]??source),
     };
   }
@@ -461,7 +552,9 @@ class _LiveFinderState extends State<_LiveFinder> {
     if(link case final room?) {
       final label=names[room.id.source]??room.id.source;
       return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(12),child:_notice(
-        room.id.source=='direct'?'识别到媒体直链':label+' · '+room.name,
+        room.id.source=='direct'
+            ?(room.link?.path.toLowerCase().endsWith('.m3u8')==true?ClientWords.of(context,'播放列表'):'识别到媒体直链')
+            :label+' · '+room.name,
         action:'打开',onTap:submit)));
     }
     if(run.word.isEmpty) return _recent();
@@ -470,9 +563,11 @@ class _LiveFinderState extends State<_LiveFinder> {
       final hidden=run.size>0;
       return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(16),
         child:Column(mainAxisSize:MainAxisSize.min,children:[
-          const Icon(Icons.search_off_outlined,size:44),
+          AstraStateMark(!hidden && failed > 0 && failed == run.sources
+              ? AstraIcons.loadError : AstraIcons.emptySearch, size: 44),
           const SizedBox(height:12),
           Text(hidden?'当前筛选条件下没有结果':
+            run.hasMore?ClientWords.of(context,'本页没有新匹配项，可继续加载'):
             failed==run.sources?'这次搜索未能完成':failed>0?'已返回的平台没有匹配项':
             hosts?'没有找到匹配的主播':'没有找到匹配的直播间',textAlign:TextAlign.center),
           const SizedBox(height:8),
@@ -485,7 +580,8 @@ class _LiveFinderState extends State<_LiveFinder> {
             if(failed>0) FilledButton(onPressed:()=>_next(retry:true),child:const Text('重试失败平台')),
             if(failed>0) TextButton(onPressed:_problems,child:Text('查看失败平台 · '+failed.toString())),
             if(tv) TextButton(onPressed:_tvType,child:const Text('修改关键词')),
-            if(run.hasMore) TextButton(onPressed:_next,child:const Text('继续加载')),
+            if(run.hasMore) FilledButton(autofocus:tv && !hidden,onPressed:_next,
+                child:const AstraText('继续加载')),
             if(source.isNotEmpty) TextButton(onPressed:()=>_choose(site:''),child:const Text('搜索全部平台')),
             if(source=='iptv') TextButton(onPressed:() async {
               await s.manageTv(context);
@@ -499,7 +595,7 @@ class _LiveFinderState extends State<_LiveFinder> {
         ])));
     }
     if(hosts) return _anchorList(matches);
-    return _DirectoryPages(matches,_open,services:s,busy:run.busy,
+    return _DirectoryPages(matches,_open,services:s,busy:run.busy,searchResults:true,
         key:ValueKey((source,run.word,order,filter,field,offline,restricted)),
         order:order==LookupOrder.smart?RoomOrdering.read(store).order('search'):null,
         next:run.hasMore?_next:null);
@@ -523,8 +619,9 @@ class _LiveFinderState extends State<_LiveFinder> {
 
   Future<void> _tvType() async {
     final ticket=version;
-    final value=await _TvEditor.of(s).askFor(context,s,hosts?'搜索主播':'搜索直播间',
-      '输入关键词、房间号或直播链接',initial:query.text,limit:16384,share:true);
+    final value=await _TvEditor.of(s).askFor(context,s,
+      ClientWords.of(context,hosts?'搜索主播':'搜索直播间'),
+      ClientWords.of(context,'输入关键词、房间号或直播链接'),initial:query.text,limit:16384,share:true);
     if(!current || ticket!=version) return;
     remoteInput.requestFocus();
     if(value==null) return;
@@ -533,28 +630,31 @@ class _LiveFinderState extends State<_LiveFinder> {
   }
 
   Widget _input() {
+    final label=ClientWords.of(context,_searching?'取消搜索':'搜索');
+    final icon=_searching?Icons.stop_circle_outlined:AstraIcons.search;
+    final VoidCallback action=_searching?_cancelSearch:tv && draft.isEmpty?_tvType:submit;
     if(tv) return Row(children:[
-      Expanded(child:_TvRow(draft.isEmpty?(hosts?'搜索主播':'关键词、房间号或直播链接'):draft,
+      Expanded(child:_TvRow(draft.isEmpty?ClientWords.of(context,hosts?'搜索主播':'关键词、房间号或直播链接'):draft,
         _tvType,focus:remoteInput,autofocus:true,icon:Icons.keyboard)),
-      IconButton(tooltip:'粘贴',onPressed:()=>_paste(),icon:const Icon(Icons.content_paste)),
-      if(draft.isNotEmpty) IconButton(tooltip:'清空',onPressed:() {
+      IconButton(tooltip:ClientWords.of(context,'粘贴'),onPressed:()=>_paste(),icon:const Icon(Icons.content_paste)),
+      if(draft.isNotEmpty) IconButton(tooltip:ClientWords.of(context,'清空'),onPressed:() {
         query.clear();
         remoteInput.requestFocus();
       },icon:const Icon(Icons.close)),
       if(MediaQuery.sizeOf(context).width>=750) ...[
         _tvAction('手机输入',()=>_paste(phone:true)),
         const SizedBox(width:8),
-        _tvAction('搜索',draft.isEmpty?_tvType:submit),
+        _tvAction(label,action),
       ] else ...[
-        IconButton(tooltip:'搜索',onPressed:draft.isEmpty?_tvType:submit,icon:const Icon(Icons.search)),
+        IconButton(tooltip:label,onPressed:action,icon:Icon(icon)),
         IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),icon:const Icon(Icons.qr_code)),
       ],
     ]);
     final palette=Theme.of(context).colorScheme;
     return Row(children:[
       const BackButton(),
-      Expanded(child:TextField(controller:query,focusNode:remoteInput,autofocus:!tv,
-        autocorrect:false,textInputAction:TextInputAction.search,onSubmitted:(_)=>submit(),
+      Expanded(child:TextField(controller:query,focusNode:remoteInput,autofocus:!tv && widget.initialKeyword.isEmpty,
+        autocorrect:false,textInputAction:TextInputAction.search,onSubmitted:(_){if (!_searching) unawaited(submit());},
         decoration:InputDecoration(hintText:hosts?'搜索主播':'搜索或粘贴链接',
             hintMaxLines:1,isDense:true,filled:true,fillColor:palette.surfaceContainerHighest,
             border:OutlineInputBorder(borderRadius:BorderRadius.circular(24),borderSide:BorderSide.none),
@@ -565,7 +665,7 @@ class _LiveFinderState extends State<_LiveFinder> {
                   query.clear();
                   remoteInput.requestFocus();
                 },icon:const Icon(Icons.close))))),
-      IconButton(tooltip:'搜索',onPressed:draft.isEmpty?null:submit,icon:const Icon(Icons.search)),
+      IconButton(tooltip:label,onPressed:draft.isEmpty?null:action,icon:Icon(icon)),
     ]);
   }
 
@@ -581,7 +681,9 @@ class _LiveFinderState extends State<_LiveFinder> {
   Widget _controls(List<Room> matches) {
     final failed=run.failures.length;
     final compact=MediaQuery.sizeOf(context).width<410;
-    final scopeName=names[source]??'全部平台';
+    final count=chosen.length;
+    final scopeName=names[source]??(count==eligible.length?ClientWords.of(context,'全部平台'):
+        ClientWords.of(context,'共 {count} 个平台',args:{'count':count}));
     final palette=Theme.of(context).colorScheme;
     Widget tab(String label,bool anchors) {
       final selected=anchors==hosts;
@@ -599,10 +701,10 @@ class _LiveFinderState extends State<_LiveFinder> {
             child:Row(children:[tab('直播间',false),tab('主播',true)]))),
           const SizedBox(width:6),
           Flexible(child:Align(alignment:Alignment.centerRight,
-              child:TextButton.icon(onPressed:_scope,icon:const Icon(Icons.tune,size:18),
+              child:TextButton.icon(onPressed:_scope,icon:const Icon(AstraIcons.adjust,size:18),
                 label:Text(scopeName,maxLines:1,overflow:TextOverflow.ellipsis),
                 style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:7))))),
-          IconButton(tooltip:'搜索选项 · '+order.label,onPressed:_options,
+          IconButton(tooltip:ClientWords.of(context,'筛选与排序')+' · '+_rankLabel(context,order),onPressed:_options,
               icon:Icon(filter.isNotEmpty || !offline || order!=LookupOrder.smart?
                   Icons.filter_alt:Icons.more_horiz)),
           if(!tv && !compact) IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),
@@ -629,23 +731,26 @@ class _LiveFinderState extends State<_LiveFinder> {
         ])),
       if(run.word.isNotEmpty) Padding(padding:const EdgeInsets.symmetric(horizontal:8),
         child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-          Text(matches.length.toString()+(hosts?' 位主播':' 个直播间')),
+          TextButton.icon(onPressed:()=>_roomBreakdown(context,s,'搜索结果统计',matches,
+              label:'当前结果',unit:hosts?'位':'间',hint:'只统计当前搜索已返回的结果。'),
+            icon:const Icon(Icons.bar_chart_rounded,size:18),
+            label:Text(matches.length.toString()+(hosts?' 位主播':' 个直播间'))),
           if(run.busy) Text(' · 剩余 '+run.pending.toString()+' 站'),
           if(failed>0) TextButton(onPressed:run.busy?null:_problems,child:Text(failed.toString()+' 站失败')),
           if(tv && history.isNotEmpty) TextButton(onPressed:() async {
             final items=List.of(history);
-            final n=await _systemChoice(context,true,'最近搜索',[...items,'清空历史']);
+            final n=await _systemChoice(context,true,ClientWords.of(context,'最近搜索'),[...items,'清空历史']);
             if(n==null || !current) return;
             if(n==items.length) { await _historyClear(); } else { _reuse(items[n]); }
-          },child:const Text('最近搜索')),
+          },child:const AstraText('最近搜索')),
           if(matches.isNotEmpty && run.addresses.isNotEmpty) TextButton(onPressed:_addresses,child:const Text('按编号打开')),
-          if(_webAvailable) TextButton(onPressed:_web,child:const Text('网页搜索')),
+          if(_webAvailable) TextButton(onPressed:_web,child:const AstraText('网页搜索')),
           if(filter.isNotEmpty) InputChip(label:Text(filter),onDeleted:()=>setState(() {
             filter=''; pinned=const [];
           })),
           if(!hosts) IconButton(tooltip:'排序与标签',icon:const Icon(Icons.sort),onPressed:() async {
             final ids=matches.map((room)=>room.id.key).toSet();
-            if(await _roomOrder(context,s,'search',ids,filter:filter,
+            if(await _roomOrder(context,s,'search',ids,snapshot:matches,filter:filter,
                 setFilter:(v,scope) { filter=v; field=scope; }) && mounted) {
               setState(() { pinned=const []; order=LookupOrder.smart; });
             }
@@ -675,20 +780,23 @@ class _LiveFinderState extends State<_LiveFinder> {
         Expanded(child:_results(matches)),
       ]);
     });
-    return tv?_TvLayout('搜索直播',body):Scaffold(body:SafeArea(child:body));
+    return tv?_TvLayout('搜索直播',body,translate:true):Scaffold(body:SafeArea(child:body));
   }
 }
 
 /// Only normalized supported targets enter the picker. Ignore tracking links
 /// beside a shared room and never expose signed playback URLs in the labels.
-List<String> _roomInputs(Services s,String text) {
+List<String> _roomInputs(Services s,String raw,{bool resources=false}) {
+  final text=SharedText.unwrap(raw);
+  if (text==null || text.isEmpty) return const [];
   final found=<Object,String>{};
+  final generic=<String>{};
   for(final pair in RoomShare.parse(text)) {
     if(s.catalog.all.any((site)=>site.id==pair.$2.id.source && site.capabilities.contains(Capability.playback))) {
       found[pair.$2.id]=pair.$1;
     }
   }
-  for(final uri in s.extractLinks(text)) {
+  for(final uri in s.extractLinks(text).take(64)) {
     if(found.length>=64) break;
     final value=uri.toString();
     final room=s.catalog.identify(value);
@@ -696,13 +804,110 @@ List<String> _roomInputs(Services s,String text) {
       found.putIfAbsent(room.id,()=>value);
     } else if(isShortRoomLink(uri)) {
       found.putIfAbsent(value,()=>value);
+    } else if (resources) {
+      final type=SharedText.resource(uri);
+      if (type==LinkResource.schedule || type==LinkResource.playlist) {
+        found.putIfAbsent(value,()=>value);
+      } else if (type!=null) {
+        generic.add(value);
+      }
     }
   }
   if(found.isEmpty) {
     final room=s.catalog.identify(text);
     if(room!=null && room.link?.scheme!='file') return [text];
+    // A tracking address next to a room must not become an extra result.
+    if (resources && RoomShare.parse(text).isEmpty) return generic.toList(growable:false);
   }
   return found.values.toList(growable:false);
+}
+
+// Search fields double as local filters. A plain keyword must leave the
+// list alone. A malformed link, in contrast, needs an actionable result.
+List<String>? _switchTargets(Services s,String raw) {
+  final text=raw.trim();
+  if (text.isEmpty) return null;
+  if (text.length>16384) return const [];
+  final options=_roomInputs(s,text);
+  if (options.isNotEmpty || text.contains('://') || s.extractLinks(text).isNotEmpty ||
+      RoomShare.parse(text).isNotEmpty) return options;
+  return null;
+}
+
+// Only manual selection or a confirmed incoming share can reach this
+// branch. Background imports and a clipboard scan never open a browser.
+// Distinguish cancelling a recognized share from an unknown input.
+Future<({Room? room,bool offered})> _locateChosenShare(BuildContext context,Services s,
+    String selected,bool Function() current) async {
+  final page=PublicSharePage.from(Uri.tryParse(selected));
+  bool active()=>context.mounted && current();
+  final deadline=RequestDeadline(const Duration(seconds:12));
+  try {
+    final room=await s.catalog.locate(selected,current:()=>active() && !deadline.expired)
+        .timeout(deadline.remaining);
+    if (room!=null || page?.site!='kilakila') return (room:room,offered:false);
+  } on TimeoutException {
+    // The public site may only finish a share in its own browser. Never
+    // reopen an expired search or redirect a plain keyword after a timeout.
+    if (!active()) return (room:null,offered:true);
+    if (page==null) rethrow;
+  } on Failure catch (error) {
+    if (error.kind==Problem.cancelled && !active()) return (room:null,offered:true);
+    final timedOut=error.kind==Problem.cancelled && deadline.expired && page!=null;
+    if (!timedOut && (!error.unresolvedShare || page?.site!='liveme')) rethrow;
+  }
+  if (!active()) return (room:null,offered:true);
+  if (page==null) return (room:null,offered:false);
+  final site=s.catalog.all.where((v)=>v.id==page.site && v.capabilities.contains(Capability.playback) &&
+      v.capabilities.contains(Capability.search)).firstOrNull;
+  if (site==null) return (room:null,offered:false);
+  final tv=s.televisionLayout;
+  final visit=s.webSearch;
+  final pair=tv && s.qr!=null && page.uri.toString().length<=1024;
+  final chosen=await _systemChoice(context,tv,site.title,[
+    ClientWords.of(context,'取消'),
+    ClientWords.of(context,pair?'在手机上查看网页':'在网页打开'),
+  ],info:ClientWords.of(context,'已识别分享链接，尚未确认主播。可打开原网页继续。'));
+  if (!active() || chosen!=1) return (room:null,offered:true);
+  if (pair || visit==null) {
+    await _publicAddressFallback(context,s,page.uri,qr:pair);
+    return (room:null,offered:true);
+  }
+  final result=await visit(context,page.site,page.uri);
+  if (!active() || result==null) return (room:null,offered:true);
+  if (result.id.source!=page.site || result.id.publicPage==null ||
+      result.id.source=='kilakila' && result.id.value.startsWith('show-') ||
+      result.id.source=='liveme' && !LiveMeLink.shortId.hasMatch(result.id.value)) {
+    throw const Failure(Problem.malformed,'分享链接与主播平台不符');
+  }
+  return (room:result,offered:true);
+}
+
+/// Resolve only the item explicitly chosen by the viewer. Each caller owns
+/// its field revision, route and target slot. A dismissed picker or edited
+/// field must never submit the previous value, even if it becomes valid again.
+Future<Room?> _resolveRoomInput(BuildContext context,Services s,List<String> choices,
+    bool Function() current,{bool confirmCode=true,bool resources=false,ValueChanged<String>? search}) async {
+  if (!context.mounted || !current()) return null;
+  if (choices.isEmpty) throw const Failure(Problem.malformed,'未识别直播间链接，请检查原始地址或分享内容');
+  final selected=choices.length==1?choices.single:await _selectInput(context,s,choices);
+  if (!context.mounted || !current() || selected==null) return null;
+  if (resources) {
+    final resource=_resourceKind(selected,s.catalog.identify(selected));
+    if (resource!=null) return _openResource(context,s,selected,resource,current,search:search);
+  }
+  final shared=confirmCode?RoomShare.decode(selected):null;
+  if (shared!=null) {
+    if (!await _confirmCode(context,s,shared)) return null;
+    if (!context.mounted || !current()) return null;
+  }
+  final lookup=await _locateChosenShare(context,s,selected,current);
+  if (!context.mounted || !current() || lookup.offered && lookup.room==null) return null;
+  final room=lookup.room;
+  if (room==null || room.id.source=='file' || room.link?.scheme=='file') {
+    throw const Failure(Problem.malformed,'未识别直播间链接，请检查原始地址或分享内容');
+  }
+  return room;
 }
 
 Future<String?> _selectInput(BuildContext context,Services s,List<String> choices) async {
@@ -710,11 +915,16 @@ Future<String?> _selectInput(BuildContext context,Services s,List<String> choice
   String title(String value) {
     final room=s.catalog.identify(value);
     final host=Uri.tryParse(value)?.host??'';
-    if(room==null) return '直播短链接 · '+host;
-    if(room.id.source=='direct') return '媒体直链 · '+host;
+    final resource=_resourceKind(value,room);
+    if (resource!=null) return _resourceTitle(context,resource)+' · '+host;
+    if(room==null) {
+      final shared=PublicSharePage.from(Uri.tryParse(value));
+      return (names[shared?.site]??ClientWords.of(context,'直播短链接'))+' · '+host;
+    }
+    if(room.id.source=='direct') return ClientWords.of(context,'媒体直链')+' · '+host;
     return (names[room.id.source]??room.id.source)+' · '+room.name;
   }
-  final n=await _systemChoice(context,s.televisionLayout,'选择要打开的直播间',[
+  final n=await _systemChoice(context,s.televisionLayout,ClientWords.of(context,'选择要打开的直播间'),[
     for(int i=0;i<choices.length;i++) (i+1).toString()+'  '+title(choices[i]),
   ]);
   return n==null?null:choices[n];

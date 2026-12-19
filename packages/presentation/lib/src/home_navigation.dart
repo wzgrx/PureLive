@@ -1,10 +1,10 @@
 part of '../astra_presentation.dart';
 
 const _homePages = <(String,String,IconData)>[
-  ('favorites','关注',Icons.favorite_border),
-  ('popular','热门',Icons.local_fire_department_outlined),
-  ('areas','分区',Icons.grid_view),
-  ('record','录制中心',Icons.album_outlined),
+  ('favorites','关注',AstraIcons.heart),
+  ('popular','热门',AstraIcons.hot),
+  ('areas','分区',AstraIcons.area),
+  ('record','录制中心',AstraIcons.record),
 ];
 
 List<int> _savedPages(Library store) {

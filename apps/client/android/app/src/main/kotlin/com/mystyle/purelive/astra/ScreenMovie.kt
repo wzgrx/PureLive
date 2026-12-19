@@ -107,13 +107,21 @@ class ScreenMovie : Service() {
         internal var phase="idle"
             private set
 
+        fun refreshLabels(context: Context) {
+            SystemLabels.rename(context,GROUP,"本机录屏")
+            val service=active ?: return
+            if (service.stopping.get()) return
+            val stop=service.stopAction ?: return
+            service.getSystemService(NotificationManager::class.java)?.notify(ID,service.statusNotice(stop))
+        }
+
         internal fun canNotify(context: Context): Boolean {
             if (Build.VERSION.SDK_INT>=33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
             if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
             if (Build.VERSION.SDK_INT>=26) {
                 val manager=context.getSystemService(NotificationManager::class.java)
-                manager.createNotificationChannel(NotificationChannel(GROUP,"本机录屏",NotificationManager.IMPORTANCE_LOW))
+                manager.createNotificationChannel(NotificationChannel(GROUP,SystemLabels["本机录屏"],NotificationManager.IMPORTANCE_LOW))
                 return manager.getNotificationChannel(GROUP)?.importance!=NotificationManager.IMPORTANCE_NONE
             }
             return true
@@ -172,6 +180,18 @@ class ScreenMovie : Service() {
         override fun onStop() { main.post { finish() } }
     }
 
+    // Retain the exact stop action and chronometer origin of this projection.
+    private var stopAction: PendingIntent?=null
+    private var noticeStart=0L
+    private fun statusNotice(stop: PendingIntent) = NotificationCompat.Builder(this,GROUP)
+        .setSmallIcon(R.drawable.astra_recording)
+        .setContentTitle(SystemLabels["PureLive 正在录制屏幕"])
+        .setContentText(SystemLabels["仅保存画面到本机，轻触停止录屏"])
+        .setContentIntent(stop).setOngoing(true).setUsesChronometer(true)
+        .setWhen(noticeStart).setOnlyAlertOnce(true)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .addAction(0,SystemLabels["停止并保存"],stop).build()
+
     override fun onBind(intent: Intent?): IBinder?=null
 
     override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int {
@@ -196,13 +216,9 @@ class ScreenMovie : Service() {
             val stop=PendingIntent.getService(this,ticket,
                 Intent(this,ScreenMovie::class.java).setAction(STOP).putExtra("generation",ticket),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val notification=NotificationCompat.Builder(this,GROUP)
-                .setSmallIcon(R.drawable.astra_recording)
-                .setContentTitle("PureLive 正在录制屏幕")
-                .setContentText("仅保存画面到本机，轻触停止录屏")
-                .setContentIntent(stop).setOngoing(true).setUsesChronometer(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .addAction(0,"停止并保存",stop).build()
+            stopAction=stop
+            noticeStart=System.currentTimeMillis()
+            val notification=statusNotice(stop)
             if (Build.VERSION.SDK_INT>=29) {
                 startForeground(ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             } else startForeground(ID,notification)

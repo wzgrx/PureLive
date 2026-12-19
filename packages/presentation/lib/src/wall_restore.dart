@@ -26,18 +26,33 @@ extension _SavedWall on _WallState {
 
   void _readCellOptions(Json data) {
     final cells=data['cellOptions'];
+    _fits.clear();
+    _mutedChatSlots.clear();
+    _wallChatEnabled=data['danmaku']==true;
+    _chatRange=switch(data['danmakuScope']) {
+      'all'=>_CommentScope.all,'audible'=>_CommentScope.audible,
+      'custom'=>_CommentScope.custom,_=>_CommentScope.active,
+    };
     if(cells is! List) return;
-    for(final (slot,raw) in cells.take(_limit).indexed) {
+    if (_chatRange==_CommentScope.custom) {
+      // Earlier positive lists never opted newly introduced cells in.
+      for (int i=cells.length;i<9;i++) { _mutedChatSlots.add(i); }
+    }
+    // Keep options for slots that only a larger device will display.
+    for(final (slot,raw) in cells.take(9).indexed) {
       if(raw is! Json) continue;
+      if(raw['danmaku']==false) _mutedChatSlots.add(slot);
       final index=raw['fit'];
       if(index is int && index>=0 && index<_fitModes.length) _fits[slot]=_fitModes.keys.elementAt(index);
     }
   }
 
   void _offerLastWall(Json data) {
-    if(_tv) { _readCellOptions(data); return; }
+    // Per-cell preferences belong to the wall, even if none of the saved
+    // rooms will be reopened or the restore prompt is dismissed.
+    _readCellOptions(data);
     final saved=data['rooms'];
-    if(saved is! List) return;
+    if(_tv || saved is! List || saved.isEmpty) return;
     final sources={for(final site in s.catalog.all)
       if(site.capabilities.contains(Capability.playback)) site.id};
     final available=<int,Room>{};
@@ -68,12 +83,16 @@ extension _SavedWall on _WallState {
         ]),
         actions:[
           TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('不恢复')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('恢复')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('恢复')),
         ]));
-      if(!mounted || !_pendingWall || answer==null || visible.isNotEmpty) return;
+      if(!mounted || !_pendingWall || visible.isNotEmpty) return;
+      // Back or tapping outside leaves the visit available next time.
+      if(answer==null) return;
       _pendingWall=false;
       if(!answer) {
-        try { store.setPreference(_memoryKey,null); }
+        final cleared=Map<String,Object?>.of(data)
+          ..remove('rooms')..remove('active')..remove('sound');
+        try { store.setPreference(_memoryKey,cleared); }
         catch (_) { notice(context,'上次多画面记录未清除'); }
         return;
       }
@@ -83,7 +102,6 @@ extension _SavedWall on _WallState {
 
   void _resumeLastWall(Json data,Map<int,Room> available) {
     final slots=List<String?>.filled(_limit,null);
-    _readCellOptions(data);
     for(final entry in available.entries) {
       final id=entry.value.id.key;
       rooms[id]=entry.value;
@@ -100,26 +118,13 @@ extension _SavedWall on _WallState {
         ?focusSlot:available.keys.first;
     final sound=RoomAudio(store).silent || audio==-1 ? -1 :
         audio is int && audio<next.count && available.containsKey(audio)?audio:active;
-    if(data['danmaku']==true) {
-      _scope=switch(data['danmakuScope']) {
-        'all'=>_CommentScope.all,'audible'=>_CommentScope.audible,'custom'=>_CommentScope.custom,_=>_CommentScope.active,
-      };
-      final options=data['cellOptions'];
-      if(options is List && (_scope==_CommentScope.all || _scope==_CommentScope.custom)) {
-        for(final entry in available.entries) {
-          final cell=entry.key<options.length?options[entry.key]:null;
-          if(cell is! Json || cell['danmaku']!=false) _enabled.add(entry.value.id.key);
-        }
-        if(_enabled.length<available.length) _scope=_CommentScope.custom;
-      }
-    }
     setState(()=>selection=next.copy(active:active,sound:sound));
     sync();
+    wake();
   }
 
   void _rememberWall() {
-    if(!_tv && visible.isNotEmpty) _pendingWall=false;
-    if(_pendingWall) return;
+    if(!_tv && selection.slots.any((key)=>key!=null)) _pendingWall=false;
     _memoryWrite?.cancel();
     _memoryWrite=Timer(const Duration(milliseconds:350),_saveWall);
   }
@@ -127,22 +132,35 @@ extension _SavedWall on _WallState {
   void _saveWall() {
     _memoryWrite?.cancel();
     _memoryWrite=null;
-    if(_pendingWall) return;
+    // After cancelling the dialog, presentation edits still need saving.
+    // Keep the old bindings until the first actual assignment replaces them.
+    final pending=_pendingWall?_loadMemory():null;
+    if(_pendingWall && pending==null) return;
     final keys=selection.slots;
+    final optionCount=_chatRange==_CommentScope.custom ||
+        _fits.keys.any((i)=>i>=keys.length) || _mutedChatSlots.any((i)=>i>=keys.length)
+        ?9:keys.length;
     final data=<String,Object?>{
       'fillAvailable':_plan.fillAvailable,
+      'smallCellsLowQuality':_plan.smallCellsLowQuality,
       'cellOptions':[
-        for(final (i,key) in keys.indexed) <String,Object?>{
+        for(var i=0;i<optionCount;i++) <String,Object?>{
           if(_fits[i]!=null) 'fit':_fitModes.keys.toList().indexOf(_fits[i]!),
-          if(!_tv && _scope==_CommentScope.custom && (key==null || !_enabled.contains(key)))
+          if(_mutedChatSlots.contains(i))
             'danmaku':false,
         },
       ],
       if(!_tv)...{
-        'rooms':[for(final key in keys) WallMemory.reference(rooms[key])],
-        'active':selection.active,'sound':selection.sound,'layout':selection.layout.name,
-        'danmaku':_scope!=_CommentScope.none,'danmakuScope':_scope.name,
+        'layout':selection.layout.name,
+        if (pending!=null) ...{
+          for(final field in const ['rooms','active','sound'])
+            if(pending.containsKey(field)) field:pending[field],
+        } else if (keys.any((key)=>key!=null)) ...{
+          'rooms':[for(final key in keys) WallMemory.reference(rooms[key])],
+          'active':selection.active,'sound':selection.sound,
+        },
       },
+      'danmaku':_wallChatEnabled,'danmakuScope':_chatRange.name,
     };
     try {
       store.setPreference(_memoryKey,data);

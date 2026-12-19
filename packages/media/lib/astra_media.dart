@@ -4,13 +4,54 @@ import 'dart:io';
 import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 import 'package:media_kit/generated/libmpv/bindings.dart' as libmpv;
+// media_kit 1.2.6 uses this exact selection when constructing NativePlayer.
+import 'package:media_kit/src/player/native/core/native_library.dart' show NativeLibrary;
 
 import 'package:flutter/foundation.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/services.dart' show MethodChannel, StandardMessageCodec;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 part 'cache_reader.dart';
+part 'windows_viewport.dart';
+
+/// Inspect only the FFmpeg linked into media_kit's selected libmpv. This
+/// table describes compiled APIs. It neither opens a GPU nor proves that a
+/// device can decode the current stream. Hidden symbols leave it unknown.
+Set<String>? _linuxDeviceTypes() {
+  try {
+    final library=DynamicLibrary.open(NativeLibrary.path);
+    try {
+      final next=library.lookupFunction<Int32 Function(Int32),int Function(int)>(
+          'av_hwdevice_iterate_types');
+      final name=library.lookupFunction<Pointer<Uint8> Function(Int32),Pointer<Uint8> Function(int)>(
+          'av_hwdevice_get_type_name');
+      final ids=<int>{},families=<String>{};
+      final family=RegExp(r'^[a-z][a-z0-9_]{0,31}$');
+      var id=0;
+      for (var n=0;n<64;n++) {
+        id=next(id);
+        if (id==0) return families;
+        if (id<0 || !ids.add(id)) return null;
+        final raw=name(id);
+        if (raw==nullptr) return null;
+        var length=0;
+        while (length<=32 && raw[length]!=0) { length++; }
+        if (length==0 || length>32) return null;
+        final value=String.fromCharCodes(raw.asTypedList(length));
+        if (!family.hasMatch(value)) return null;
+        families.add(value);
+      }
+    } finally {
+      library.close();
+    }
+  } catch (_) {
+    // Valid libraries may export only the public mpv ABI.
+  }
+  return null;
+}
 
 final class _IdleMpv {
   _IdleMpv(this.player,this.controller,this.config);
@@ -19,7 +60,7 @@ final class _IdleMpv {
   final Object config;
 }
 
-class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput {
+class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ArchiveDecoder, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -33,10 +74,19 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
     return _packets?.read(api,player.state.position);
   }
   @override
+  Future<bool> moveToClock(Duration mediaTime) async {
+    final range=await readWindow();
+    if(_closed || range==null || mediaTime<range.first || mediaTime>=range.edge) return false;
+    _resetEstimate();
+    await player.seek(mediaTime);
+    return !_closed;
+  }
+  @override
   Future<bool> moveBehind(Duration behind) async {
     final range=await readWindow();
     if (_closed || range==null || behind.isNegative || behind>range.span) return false;
     final target=range.edge-(behind==Duration.zero?const Duration(milliseconds:750):behind);
+    _resetEstimate();
     await player.seek(target);
     return !_closed;
   }
@@ -44,10 +94,46 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
   StreamSubscription<String>? _nativeErrors;
   StreamSubscription<bool>? _buffering;
   Timer? _stall;
+  // FLV sometimes reports its timebase (1000) as a video frame rate.
+  // Only use a filter estimate after two distinct, consistent readings.
+  final _rateClock=Stopwatch()..start();
+  int _rateEpoch=0;
+  (int?,int?,String?,String?,String?)? _rateStream;
+  ({int time,double value})? _estimate;
+  double? _stable;
+  void _resetEstimate() {
+    _rateEpoch++;
+    _rateStream=null;
+    _estimate=null;
+    _stable=null;
+  }
+
+  double? _measuredRate(Map<String,String> fields,double? container,double? estimate) {
+    final exact=VideoMetrics.validRate(container);
+    final value=VideoMetrics.validRate(estimate);
+    final stream=(player.state.width,player.state.height,fields['video-codec'],
+      fields['video-format'],fields['hwdec-current']);
+    if (stream!=_rateStream || exact!=null || value==null || _audio ||
+        _userPaused || !player.state.playing || player.state.buffering) {
+      _rateStream=stream;
+      _estimate=null;
+      _stable=null;
+    }
+    if (exact!=null || value==null || _audio || _userPaused ||
+        !player.state.playing || player.state.buffering) return exact;
+    final time=_rateClock.elapsedMilliseconds,prior=_estimate;
+    if (prior!=null && time-prior.time<900) return _stable;
+    _estimate=(time:time,value:value);
+    _stable=prior!=null && time-prior.time<=6000 &&
+        (value-prior.value).abs()<=prior.value*.01?value:null;
+    return _stable;
+  }
+
   bool _userPaused = false;
   bool _started = false;
 
   void _bufferState(bool buffering) {
+    if (buffering) _resetEstimate();
     if (_closed || !_started || _userPaused || !buffering) {
       _stall?.cancel();
       _stall = null;
@@ -72,18 +158,34 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
     final value=double.tryParse(await property('cache-speed'));
     return value!=null && value.isFinite && value>=0?value:null;
   }
+
+  static final _driver=RegExp(r'^[a-z0-9_-]{1,64}$');
+  static String? _drivers(String? value,{bool list=false}) {
+    if (value==null || value.length>512 || RegExp(r'[\x00-\x1f\x7f]').hasMatch(value)) return null;
+    final names=value.toLowerCase().split(',').map((e)=>e.trim()).toList();
+    if (names.length>(list?8:1) || names.any((s)=>!_driver.hasMatch(s))) return null;
+    return names.join(',');
+  }
+
+  static String? _version(String? value) {
+    final text=value?.trim();
+    return text!=null && RegExp(r'^[A-Za-z0-9][A-Za-z0-9 ._+():~-]{0,159}$').hasMatch(text)?text:null;
+  }
+
   @override
   Future<VideoMetrics?> metrics() async {
     if(_closed || player.platform is! NativePlayer) return null;
+    final epoch=_rateEpoch;
     final fields=<String,String>{};
-    for(final key in const [
+    for(final key in [
       'current-vo','hwdec-current','video-codec','video-format','container-fps','estimated-vf-fps',
       'audio-codec-name','audio-params/samplerate','audio-params/channel-count',
       'frame-drop-count','decoder-frame-drop-count','estimated-frame-number','demuxer-cache-duration',
       'cache-speed',
+      if (Platform.isLinux) ...['current-ao','gpu-context','hwdec-interop','hwdec','mpv-version','ffmpeg-version'],
     ]) {
       final value=await property(key);
-      if(_closed) return null;
+      if(_closed || epoch!=_rateEpoch) return null;
       if(value.isNotEmpty && value!='unavailable' && value!='unknown') fields[key]=value;
     }
     int? integer(String key) {
@@ -94,11 +196,21 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
       final v=double.tryParse(fields[key]??'');
       return v!=null && v.isFinite && v>=0?v:null;
     }
-    final fps=decimal('container-fps');
-    return VideoMetrics(engine:standalone?'mpv · 独立窗口':'mpv · media_kit',
-      requested:_output.hwdec,decoder:fields['video-codec'],codec:fields['video-format'],hardware:fields['hwdec-current'],
-      output:fields['current-vo'],width:player.state.width,height:player.state.height,
-      rate:fps!=null && fps>0?fps:decimal('estimated-vf-fps'),
+    final fps=_measuredRate(fields,decimal('container-fps'),decimal('estimated-vf-fps'));
+    final linux=Platform.isLinux;
+    String? actual(String key,{bool list=false}) {
+      final value=_drivers(fields[key],list:list);
+      return value=='auto'?null:value;
+    }
+    return VideoMetrics(engine:standalone?'mpv · 独立窗口':Platform.isAndroid?'Android · mpv':'mpv · media_kit',
+      requested:linux?(_drivers(fields['hwdec'],list:true)??_activeHwdec):_activeHwdec,
+      decoder:fields['video-codec'],codec:fields['video-format'],
+      hardware:linux?actual('hwdec-current'):fields['hwdec-current'],
+      output:linux?actual('current-vo'):fields['current-vo'],
+      audioOutput:actual('current-ao'),gpuContext:actual('gpu-context'),interop:actual('hwdec-interop',list:true),
+      mpvVersion:_version(fields['mpv-version']),ffmpegVersion:_version(fields['ffmpeg-version']),
+      width:player.state.width,height:player.state.height,
+      rate:fps,
       audio:fields['audio-codec-name'],sampleRate:integer('audio-params/samplerate'),
       channels:integer('audio-params/channel-count'),dropped:integer('frame-drop-count')??
         integer('decoder-frame-drop-count'),decoded:integer('estimated-frame-number'),
@@ -108,7 +220,7 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
   bool _snapshotting=false;
   @override
   Future<Uint8List?> frame() async {
-    if (_snapshotting || _closed || _audio) return null;
+    if (_snapshotting || _closed || _audio || _output.videoDisabled) return null;
     _snapshotting=true;
     try {
       final data=await player.screenshot(format:'image/png',includeLibassSubtitles:false);
@@ -118,7 +230,7 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
   }
   @override
   void Function() watchSize(void Function(int width,int height) changed) {
-    if (standalone) return () {};
+    if (standalone || _output.videoDisabled) return () {};
     if (_closed) return () {};
     final value = controller.rect;
     void update() {
@@ -136,10 +248,51 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
   Future<({Duration position, Duration length})> readPosition() async =>
       (position: player.state.position, length: player.state.duration);
   @override
-  Future<void> seek(Duration target) async { if (!_closed) await player.seek(target); }
+  Future<void> enterArchive(ArchiveSlice slice) async {
+    if (_closed) throw const Failure(Problem.cancelled,'回放已结束');
+    final uri=slice.entry;
+    if (uri.scheme!='http' || uri.host!='127.0.0.1' || !uri.hasPort) {
+      throw const Failure(Problem.malformed,'回放入口有误');
+    }
+    _bufferState(false);
+    _resetEstimate();
+    final endedAtEntry=player.state.completed;
+    // Set the initial offset as part of the load. A separate late seek
+    // could position the previous document or transiently play from zero.
+    await player.open(Media(uri.toString(),start:slice.start),play:false);
+    if (_closed) return;
+    if (_speed!=1) await player.setRate(_speed);
+    if (_closed) return;
+    if (!endedAtEntry && !_userPaused) await player.play();
+    if (!_closed && !_userPaused) _bufferState(player.state.buffering);
+  }
   @override
-  Future<void> rate(double value) async { if (!_closed) await player.setRate(value.clamp(.25, 4)); }
-  static void initialize() => MediaKit.ensureInitialized();
+  Future<void> seek(Duration target) async {
+    if (_closed) return;
+    _resetEstimate();
+    await player.seek(target);
+  }
+  double _speed=1;
+  @override
+  Future<void> rate(double value) async {
+    if (_closed) return;
+    final next=value.clamp(.25,4).toDouble();
+    await player.setRate(next);
+    if (!_closed) _speed=next;
+  }
+  static void initialize() {
+    if (!Platform.isLinux) {
+      MediaKit.ensureInitialized();
+      return;
+    }
+    // media_kit normally checks the unversioned development name first.
+    // In an Astra bundle the GL plugin links to the versioned runtime.
+    final bundled=File.fromUri(File(Platform.resolvedExecutable).parent.uri.resolve('lib/libmpv.so.2'));
+    final custom=Platform.environment['LIBMPV_LIBRARY_PATH'];
+    MediaKit.ensureInitialized(libmpv:(custom==null || custom.isEmpty) && bundled.existsSync()
+        ?bundled.path:null);
+    PlaybackOutput.setLinuxDevices(_linuxDeviceTypes());
+  }
 
   final Library? settings;
   final bool standalone,hardware;
@@ -147,7 +300,82 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
       allowHardware:hardware,detached:standalone);
   @override
   bool get requestedHardware => _output.hardware;
-  MpvDecoder({this.hardware=true,this.settings,this.standalone=false});
+  @override
+  bool get videoDisabled=>_output.videoDisabled;
+  MpvDecoder({this.hardware=true,this.settings,this.standalone=false,this.pictureSupported=false,
+      this.memoryMiB});
+  final int? memoryMiB;
+  int _cells=0;
+  PlaybackCapacity get _capacity=>PlaybackCapacity.select(memoryMiB,_cells,rewind:_packets!=null);
+  bool _canResizeCache=false;
+  int _planRevision=0;
+  Future<void> _adjustment=Future<void>.value();
+
+  @override
+  void playbackCells(int cells) {
+    if (_closed || _cells==cells) return;
+    _cells=cells;
+    final backend=_owner?.platform;
+    if (_canResizeCache && backend is NativePlayer) {
+      _configureCapacity(backend).ignore();
+    }
+  }
+
+  Future<void> _configureCapacity(NativePlayer backend) {
+    final revision=++_planRevision;
+    final size=_capacity;
+    final next=_adjustment.then((_) async {
+      for (final setting in <String,int>{
+        'demuxer-max-bytes':size.forwardBytes,
+        'demuxer-max-back-bytes':size.backBytes,
+        'cache-secs':size.cacheSeconds,
+        'demuxer-readahead-secs':size.readSeconds,
+      }.entries) {
+        if (_closed || revision!=_planRevision || !identical(backend,_owner?.platform)) return;
+        try {
+          await backend.setProperty(setting.key,setting.value.toString());
+        } catch (_) {
+          // Some platform builds omit a tuning option. The initial
+          // PlayerConfiguration still limits the native input queue.
+        }
+      }
+    });
+    _adjustment=next;
+    return next;
+  }
+
+
+  final bool pictureSupported;
+  bool _picture=false;
+  @override
+  void enablePicture() {
+    if (pictureSupported && Platform.isIOS && !standalone && !_closed && _owner==null) {
+      _picture=true;
+    }
+  }
+  bool get _canPublishTexture =>
+      _picture && !standalone && !_closed && !_output.videoDisabled && _owner!=null;
+
+  @override
+  int? get pictureTexture {
+    if (!_canPublishTexture || _audio) return null;
+    final texture=_controller.id.value;
+    return texture!=null && texture>=0 ? texture : null;
+  }
+
+  @override
+  void Function()? listenPicture(void Function() changed) {
+    if (!_canPublishTexture) return null;
+    final source=_controller.id;
+    source.addListener(changed);
+    return ()=>source.removeListener(changed);
+  }
+
+  // Keep iOS OpenGL out of the background. VideoToolbox can still decode
+  // into CPU-accessible memory when hardware decoding is enabled.
+  String get _activeHwdec =>
+      _picture ? (_output.hardware ? 'videotoolbox-copy' : 'no') :
+      Platform.isAndroid && _output.hardware ? 'auto-safe' : _output.hwdec;
 
   static _IdleMpv? _idle;
   static Timer? _expiry;
@@ -175,7 +403,7 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
   }
   @override
   void allowReuse() {
-    if (!standalone && _owner==null) _ticket=++_generation;
+    if (!standalone && !_picture && !_output.videoDisabled && _owner==null) _ticket=++_generation;
   }
 
   Player get player=>_owner??_create();
@@ -199,9 +427,13 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
     final owner=Player(
       configuration: PlayerConfiguration(
         title:'PureLive Astra',vo:standalone ? _output.vo : 'null',
+        bufferSize:_capacity.forwardBytes,
         protocolWhitelist: const [
           'udp',
           'rtp',
+          'mms',
+          'mmsh',
+          'mmst',
           'tcp',
           'tls',
           'file',
@@ -209,15 +441,18 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
           'https',
           'crypto',
           'rtsp',
+          'rtsps',
+          'srt',
           'rtmp',
           'rtmps',
         ],
       ),
     );
-    if (!standalone) {
+    if (!standalone && !_output.videoDisabled) {
       try {
         _controller=VideoController(owner,configuration:VideoControllerConfiguration(
-          enableHardwareAcceleration:_output.gpuTexture,hwdec:_output.hwdec));
+          vo:_output.linuxEmbedded?_output.vo:null,
+          enableHardwareAcceleration:!_picture && _output.gpuTexture,hwdec:_activeHwdec));
         _controller.platform.future.ignore();
       } catch (_) {
         Future<void>.sync(owner.dispose).ignore();
@@ -228,12 +463,33 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
   }
   bool _closed = false;
   bool _audio = false;
+  ValueNotifier<int?>? _windowTexture;
+
+  void _watchWindowTexture() {
+    // The native renderer keeps the last good registration while switching
+    // from a failed GPU to software. Only a terminal failure publishes -1.
+    if (_closed || (_windowTexture?.value ?? 0)>=0) return;
+    _clean=false;
+    if (!_audio) _faults.add(const Failure(Problem.decoder,'视频输出初始化失败'));
+  }
   @override
   Future<void> open(Line line) async {
+    _resetEstimate();
+    if (line.fragmentsOnly) throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
     if (_closed) return;
     final api=player.platform;
     if (api is NativePlayer) {
-      if (!standalone) await controller.platform.future;
+      if (!standalone && !_output.videoDisabled) {
+        final output=await controller.platform.future;
+        if (_closed) return;
+        if (Platform.isWindows && !line.audioOnly) {
+          if ((output.id.value??-1)<0) {
+            throw const Failure(Problem.decoder,'视频输出初始化失败');
+          }
+          _windowTexture=output.id;
+          output.id.addListener(_watchWindowTexture);
+        }
+      }
       if (_closed) return;
       final audio = _output.ao;
       if (audio != null) await api.setProperty('ao',audio);
@@ -244,6 +500,12 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
       }
       if (standalone && !_closed) {
         await api.setProperty('hwdec',_output.hwdec);
+        // media_kit 1.2.6 starts with vid=no. Only an attached controller
+        // normally enables video, and a standalone player never gets one.
+        if (_output.canDetach && !line.audioOnly && !_closed) {
+          await api.setProperty('vid','auto');
+        }
+        if (_closed) return;
         await api.setProperty('force-window','yes');
         await api.setProperty('input-default-bindings','yes');
         await api.setProperty('input-vo-keyboard','yes');
@@ -252,9 +514,11 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
     if (api is NativePlayer && !_closed) {
       final cache=_packets;
       if (cache!=null) {
-        await cache.configure(api);
+        await cache.configure(api,_capacity);
       } else {
         await api.setProperty('cache-on-disk','no');
+        _canResizeCache=true;
+        await _configureCapacity(api);
       }
     }
     if (_closed) return;
@@ -269,9 +533,12 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
       await core.setProperty('http-proxy','http://'+proxy.authority);
     }
     if (_closed) return;
-    _audio = line.audioOnly;
+    _audio = line.audioOnly || _output.videoDisabled;
+    _checkVoice=line.mayBeVoice && !_audio;
+    _sourceVoice=false;
     // A late load must stay silent if its session was retired meanwhile.
-    await player.open(Media(line.uri.toString(),httpHeaders:line.headers),play:false);
+    final start=line.carousel?.start;
+    await player.open(Media(line.uri.toString(),httpHeaders:line.headers,start:start),play:false);
     if (_closed) return;
     await player.play();
     if (api is NativePlayer && !_closed) {
@@ -293,7 +560,55 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
     _bufferState(player.state.buffering);
   }
 
+  bool _checkVoice=false;
+  @override
+  bool get audioOnlyInput=>_audio && _checkVoice && _sourceVoice;
+  bool _sourceVoice=false;
+
+  /// Some live rooms carry either speech or video in the same container.
+  /// Never treat a black frame, a slow renderer or a missing video decoder
+  /// as proof of speech. Require a populated audio track and *no* video
+  /// track, then confirm the media clock has advanced across two samples.
+  Future<bool> _confirmVoice() async {
+    Duration? first;
+    while (!_closed) {
+      if ((player.state.width??0)>1 && (player.state.height??0)>1) return false;
+      final count=int.tryParse(await property('track-list/count'));
+      if (_closed) return false;
+      if (count!=null && count>0 && count<=32) {
+        var audio=false,known=true;
+        for (var i=0;i<count;i++) {
+          final type=await property('track-list/$i/type');
+          if (_closed || type=='video') return false;
+          if (type=='audio') audio=true;
+          if (type.isEmpty) known=false;
+        }
+        final position=player.state.position;
+        if (audio && known && player.state.playing && position>Duration.zero &&
+            (await property('audio-codec')).isNotEmpty) {
+          if (first!=null && position-first>=const Duration(milliseconds:300)) {
+            return !_closed && (player.state.width??0)<2 && (player.state.height??0)<2;
+          }
+          if (first==null || position<first) first=position;
+        } else {
+          first=null;
+        }
+      } else {
+        first=null;
+      }
+      await Future<void>.delayed(const Duration(milliseconds:100));
+    }
+    return false;
+  }
+
   Future<void> _waitForOutput() async {
+    if (_checkVoice && await _confirmVoice()) {
+      _sourceVoice=true;
+      _audio=true;
+      _clean=false;
+      return;
+    }
+    if (_closed) throw const Failure(Problem.cancelled,'播放已结束');
     if (_audio) {
       while (!_closed) {
         if (player.state.playing &&
@@ -356,7 +671,9 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
   @override
   Future<bool> listenOnly(bool enabled) async {
     if (_closed) return false;
+    if (_output.videoDisabled) return enabled;
     if (_audio == enabled) return true;
+    if (!enabled && (_windowTexture?.value??0)<0) return false;
     if (enabled && (await property('audio-codec')).isEmpty) return false;
     if (_closed) return false;
     await player.setVideoTrack(enabled ? VideoTrack.no() : VideoTrack.auto());
@@ -371,6 +688,26 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
     final backend = player.platform;
     if (!_closed && backend is NativePlayer) {
       try {
+        if (Platform.isLinux) {
+          await backend.waitForPlayerInitialization;
+          await backend.waitForVideoControllerInitializationIfAttached;
+          if (_closed || backend.disposed || backend.ctx==nullptr) return '';
+          // Linux builds can omit hwdec-interop and other optional fields.
+          // media_kit 1.2.6 frees the key only when the lookup succeeds.
+          // Release both allocations on every poll, even while unloading.
+          final name=key.toNativeUtf8();
+          try {
+            final value=backend.mpv.mpv_get_property_string(backend.ctx,name.cast());
+            if (value==nullptr) return '';
+            try {
+              return value.cast<Utf8>().toDartString();
+            } finally {
+              backend.mpv.mpv_free(value.cast());
+            }
+          } finally {
+            malloc.free(name);
+          }
+        }
         return await backend.getProperty(key);
       } catch (_) {}
     }
@@ -382,6 +719,11 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
     if (!_closed) {
       _nativeErrors ??= player.stream.error.listen((error) {
         if(error.isNotEmpty && !_closed) {
+          if (RegExp(r'protocol (?:not found|is not on whitelist)|unsupported protocol|unknown protocol',
+              caseSensitive:false).hasMatch(error)) {
+            _faults.add(const Failure(Problem.unsupported,'当前播放内核未提供此协议'));
+            return;
+          }
           final network = RegExp(r'^(?:tcp|tls|http|https):|connection (?:timed out|refused|reset)|network is unreachable|http error [45]\d\d',
               caseSensitive:false).hasMatch(error);
           _faults.add(network
@@ -395,6 +737,7 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
   @override
   Future<void> pause(bool paused) async {
     if (_closed) return;
+    if (_userPaused!=paused) _resetEstimate();
     _userPaused = paused;
     _bufferState(false);
     await (paused ? player.pause() : player.play());
@@ -428,13 +771,35 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
     if(!_closed && percent>0) await volume(percent);
     return accepted;
   }
-  Widget display({BoxFit fit = BoxFit.contain}) {
+  _WindowBudget? _viewport;
+  Widget display({BoxFit fit = BoxFit.contain,bool wall=false}) {
     if (_closed) return const SizedBox.expand();
+    if (_output.videoDisabled) {
+      return const Center(child:Icon(Icons.volume_up_outlined,color:Color(0xffccd6ec),size:48));
+    }
     if (standalone) return const Center(child:Text('画面正在独立 mpv 窗口播放',textAlign:TextAlign.center,
           style:TextStyle(color:Color(0xffccd6ec),fontSize:16)));
-    final view=Video(key:ObjectKey(this),controller:controller,
+    Widget view=Video(key:ObjectKey(this),controller:controller,
       controls:NoVideoControls,fit:fit,pauseUponEnteringBackgroundMode:false,
       resumeUponEnteringForegroundMode:false);
+    if (wall && Platform.isWindows) {
+      view=_WindowTile(key:ObjectKey(this),target:_viewport??=_WindowBudget(this),fit:fit,child:view);
+    }
+    if (_picture) {
+      // Keep the normal video and gestures on top. The AVKit source layer
+      // follows this surface through orientation and full-screen changes.
+      return ValueListenableBuilder<int?>(valueListenable:controller.id,child:view,
+        builder:(_,texture,child)=>Stack(fit:StackFit.expand,children:[
+          if (texture!=null && texture>=0)
+            IgnorePointer(child:ExcludeSemantics(child:UiKitView(
+              key:ValueKey<int>(texture),viewType:'astra/picture',
+              creationParams:<String,int>{'texture':texture},
+              creationParamsCodec:const StandardMessageCodec(),
+              layoutDirection:TextDirection.ltr,
+            ))),
+          child!,
+        ]));
+    }
     if (!_reused) return view;
     // A controller's first-frame future belongs to its first file. Keep the
     // texture covered until the new file has produced picture and progress.
@@ -451,6 +816,9 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
   Future<void> _retire(bool keep) async {
     if (_closed) return;
     _closed = true;
+    _windowTexture?.removeListener(_watchWindowTexture);
+    _windowTexture=null;
+    _viewport?.close(reusable:keep);
     _stall?.cancel();
     _buffering?.cancel().ignore();
     _packets?.dispose();
@@ -459,7 +827,7 @@ class MpvDecoder implements Decoder, StandbyOutput, ConfiguredDecoder, Timeline,
     _presented.dispose();
     final owner=_owner;
     if (owner==null) return;
-    if (keep && _ticket==_generation && _started && _clean && !_snapshotting &&
+    if (keep && !_picture && _ticket==_generation && _started && _clean && !_snapshotting &&
         !standalone && !_audio && _packets==null && !_output.enhance && _trim==0) {
       try {
         await owner.stop();

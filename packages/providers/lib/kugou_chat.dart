@@ -41,7 +41,7 @@ Uint8List _snappyBlock(Uint8List data) {
   return result;
 }
 
-class KugouChat implements LiveChat {
+class KugouChat extends _ProgrammeChat {
   KugouChat(this.site,this.socket,this.gunzip);
   final KugouLive site;
   final Sockets socket;
@@ -58,19 +58,21 @@ class KugouChat implements LiveChat {
   }
 
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late String guest;
     final number = int.parse(id.value);
     bool joined = false;
     return _byteEvents(
-      connect:() async {
+      connect:(ensureSubscribed) async {
         final room = await site.status(site.stub(id.value));
         if (room.status != Broadcast.live) throw const Failure(Problem.offline,'当前直播未开始');
+        _matchShow(expected,room.liveOccurrence,owner:room.userId);
         final params = {'_p':'0','_v':'7.0.0','pv':'20240801','rid':id.value,
             'clienttime':DateTime.now().millisecondsSinceEpoch.toString(),'cid':'100','at':'102'};
         final keys = params.keys.toList()..sort();
         final query = keys.map((k) => k + '=' + params[k]!).join('&') + r'$_fan_xing_$';
         params['sign'] = md5.convert(utf8.encode(query)).toString().substring(8,24);
+        ensureSubscribed();
         final response = await site.http.read(
           Uri.https(KugouLive._api,'/socket_scheduler/pc/binary/v2/address.jsonp',params),
           headers:{...site.headers,'Origin':'https://' + site.home,'Referer':'https://' + site.home + '/' + id.value});
@@ -78,6 +80,7 @@ class KugouChat implements LiveChat {
         guest = _str(info['soctoken']);
         if (!RegExp(r'^[!-~]{1,1024}$').hasMatch(guest)) throw const Failure(Problem.unavailable,'酷狗聊天未开放');
         for (final addr in _rows(info['addrs']).take(4)) {
+          ensureSubscribed();
           final endpoint = Uri.tryParse('wss://' + _str(addr['host']));
           if (endpoint == null || !endpoint.host.endsWith('.kugou.com') || endpoint.userInfo.isNotEmpty ||
               endpoint.hasFragment || endpoint.hasQuery || endpoint.port != 443) continue;
@@ -150,8 +153,11 @@ class KugouChat implements LiveChat {
           final price = int.tryParse(_str(info['price']));
           final image = _str(info['image']);
           final title = _firstLabel([plain(info['giftname']),'礼物']);
+          final recipient=plain(info['receivername']);
+          final receiver=_str(info['receiverid']);
+          final chain=group==null?'':jsonEncode([uid,info['giftid'],receiver,recipient,group]);
           yield ChatEvent(ChatKind.gift,'送出 $title ×$count',senderId:uid,author:author,userLevel:level,
-            id:key,gift:GiftDetail(count:count,combo:group == null ? '' : uid + '/' + group,
+            id:key,gift:GiftDetail(name:title,count:count,receiver:recipient,combo:chain,
               currency:'星币',unitPrice:price == null || price < 0 ? null : price,
               icon:_chatImage(image.startsWith('/') && !image.startsWith('//') ? 'https://s4fx.kgimg.com'+image : image,
                 const ['kgimg.com','kugou.com'])));
@@ -186,6 +192,7 @@ class KugouChat implements LiveChat {
         'giftid':content.integer(2),'giftname':content.text(3),'num':content.integer(4),
         'price':content.integer(5),'image':content.text(8),'roomid':content.integer(12),
         'senderid':content.integer(13),'sendername':content.text(15),'senderrichlevel':content.integer(17),
+        'receiverid':content.integer(18),'receivername':content.text(19),
         'comboId':content.text(26),'comboIdV2':content.text(28),'comboGiftSum':content.integer(75),
         'mysticStatus':content.integer(38),'senderrichlevelV2':content.integer(78),
       };

@@ -19,22 +19,35 @@ class _PicturePool {
     if (_bundles.length >= 2) _bundles.remove(_bundles.keys.first);
     final pending = rootBundle.load(file);
     _bundles[file] = pending;
+    unawaited(pending.then<void>((_) {},onError:(Object _) {
+      if (identical(_bundles[file],pending)) _bundles.remove(file);
+    }));
     return pending;
   }
   final _queue = <_Clip>[];
   int _workers = 0, _frames = 0, _bytes = 0;
 
-  _Clip? acquire(ChatEmote e) {
-    final key = (e.url,e.asset,e.range);
+  _Clip? acquire(ChatEmote e) => e.symbolOnly?null:_acquire((e.url,e.asset,e.range));
+  _Clip? giftIcon(Uri? url) {
+    if (url==null || url.scheme!='https' || url.host.isEmpty || url.userInfo.isNotEmpty) return null;
+    return _acquire((url,null,null));
+  }
+  _Clip? _acquire(_ClipKey key) {
     final old = _live[key];
     if (old != null) {
       old.users++;
       return old;
     }
-    if (_live.length >= 72 || _queue.length >= 32) return null;
+    final local=key.$1.scheme=='asset' && key.$2!=null;
+    if (_live.length >= 72 || _queue.length >= (local?48:32)) return null;
     final clip = _Clip(this,key);
     _live[key] = clip;
-    _queue.add(clip);
+    if (local) {
+      final remote=_queue.indexWhere((item)=>item.key.$1.scheme!='asset');
+      _queue.insert(remote<0?_queue.length:remote,clip);
+    } else {
+      _queue.add(clip);
+    }
     _schedule();
     return clip;
   }
@@ -52,8 +65,9 @@ class _PicturePool {
 
   void drop(_Clip item) {
     _live.remove(item.key);
-    _queue.remove(item);
+    if (_queue.remove(item)) item.ready.complete();
     item.job?.release();
+    item.job=null;
     for (final f in item.frames) {
       _bytes -= f.$1.width * f.$1.height * 4;
       _frames--;
@@ -79,6 +93,20 @@ class _Clip {
   Future<void> load() async {
     try {
       final asset = key.$2;
+      if (alive && key.$1.scheme=='https') {
+        try {
+          final request=owner.covers.watch(key.$1);
+          job=request;
+          final bytes=await request.image.timeout(Duration(milliseconds:asset==null?3500:1250));
+          if (alive && bytes!=null && bytes.isNotEmpty && bytes.length<=4194304) await _decode(bytes);
+        } catch (_) {
+          // A missing room image can still use its exact local equivalent.
+        } finally {
+          job?.release();
+          job=null;
+        }
+      }
+      if (!alive || frames.isNotEmpty) return;
       if (asset != null && asset.startsWith('assets/') && !asset.contains('..')) {
         try {
           final bin = await owner.open(asset);
@@ -86,13 +114,8 @@ class _Clip {
           if (alive && start >= 0 && size > 0 && size <= 4194304 && start+size <= bin.lengthInBytes) {
             await _decode(Uint8List.sublistView(bin,start,start+size));
           }
-        } catch (_) { /* Try the provider picture when the bundled one is missing. */ }
+        } catch (_) { /* Fall back to the code if this pack is unavailable. */ }
       }
-      if (!alive || frames.isNotEmpty || key.$1.scheme != 'https') return;
-      final request = owner.covers.watch(key.$1);
-      job = request;
-      final bytes = await request.image;
-      if (alive && bytes != null && bytes.isNotEmpty && bytes.length <= 4194304) await _decode(bytes);
     } catch (_) {
       // The sender's original text stays legible even when a codec fails.
     } finally {
@@ -117,8 +140,12 @@ class _Clip {
       expected = codec.frameCount;
       final count = expected > 120 ? 1 : expected;
       const limit = 24*1024*1024;
+      // Reserve one maximum-sized poster per live slot. A burst of animated
+      // gifts must not prevent subsequent static reactions from appearing.
+      const posters=72;
       for (var i = 0; i < count && alive; i++) {
-        if (owner._frames >= 320 || owner._bytes + width*height*4 > limit) break;
+        final byteLimit=i==0?limit:limit-posters*256*96*4;
+        if (owner._frames >= (i==0?320:320-posters) || owner._bytes + width*height*4 > byteLimit) break;
         // Account for both decoders even while getNextFrame is suspended.
         owner._frames++;
         owner._bytes += width*height*4;
@@ -131,7 +158,7 @@ class _Clip {
         }
         final image = next.image;
         final size = image.width*image.height*4;
-        if (!alive || image.width > 256 || image.height > 96 || owner._bytes + size > limit) {
+        if (!alive || image.width > 256 || image.height > 96 || owner._bytes + size > byteLimit) {
           image.dispose();
           break;
         }
@@ -181,6 +208,14 @@ class _ChatPicture extends StatefulWidget {
   @override
   State<_ChatPicture> createState() => _ChatPictureState();
 }
+
+// Render only an already recognised emote. Never rewrite literal chat,
+// its original UTF-16 offsets, saved comments or accessibility labels.
+String _pictureFallback(String code)=>switch (code) {
+  '[赞]' || '[点赞]' || '[强]' || '[赞R]' || '[点赞R]'=>'👍',
+  '[鼓掌]' || '[鼓掌R]'=>'👏','[爱心]'=>'❤️','[比心]'=>'🫶','[微笑]'=>'🙂',
+  _=>code,
+};
 
 class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderStateMixin {
   _Clip? _clip;
@@ -234,7 +269,7 @@ class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderSta
   @override
   Widget build(BuildContext context) {
     final clip = _clip;
-    if (clip == null || clip.frames.isEmpty) return Text(widget.code,style:widget.style,maxLines:1,overflow:TextOverflow.ellipsis);
+    if (clip == null || clip.frames.isEmpty) return Text(_pictureFallback(widget.code),semanticsLabel:widget.code,style:widget.style,maxLines:1,overflow:TextOverflow.ellipsis);
     final size = MediaQuery.textScalerOf(context).scale(widget.size);
     final still = _reduceMotion || clip.frames.length == 1;
     Widget picture(int ms) => RawImage(image:clip.at(ms),width:size,height:size,fit:BoxFit.contain);
@@ -249,9 +284,27 @@ class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderSta
   }
 }
 
+/// Keep the event intact for filtering, moderation, replay and XML. This is
+/// presentation-only. Never move offsets inside an emote-addressed payload.
+String _giftSentence(BuildContext context,ChatEvent event,String text,String? streamer,bool names) {
+  if (event.emotes.isNotEmpty || !text.startsWith('送出 ')) return text;
+  final receiver=event.gift?.receiver.trim()??'';
+  final addressed=names && receiver.isNotEmpty && receiver!=streamer?.trim() &&
+      receiver.length<=512 && !RegExp(r'[\x00-\x1f\x7f]').hasMatch(receiver);
+  final verb=addressed?ClientWords.of(context,'送给 {name}',args:{'name':receiver}):
+      ClientWords.of(context,'送出');
+  return verb+' '+text.substring('送出 '.length).trimLeft();
+}
+
+String? _chatPresentationText(BuildContext context,ChatEvent event,Room room,bool names) {
+  if (event.interfaceNotice && event.kind==ChatKind.system) return ClientWords.of(context,event.text);
+  if (event.kind==ChatKind.gift) return _giftSentence(context,event,event.text,room.name,names);
+  return null;
+}
+
 TextSpan _chatContent(ChatEvent event,Covers covers,{required bool textOnly,
-    TextStyle? style,double size = 18}) {
-  if (textOnly || event.emotes.isEmpty) return TextSpan(text:event.text,style:style);
+    TextStyle? style,double size = 18,String? giftText}) {
+  if (textOnly || event.emotes.isEmpty) return TextSpan(text:giftText??event.text,style:style);
   final parts = <InlineSpan>[];
   var from = 0;
   for (final p in event.pictures) {
@@ -268,25 +321,57 @@ TextSpan _chatContent(ChatEvent event,Covers covers,{required bool textOnly,
 /// Only the picture inside the slot changes. Its text fallback stays available.
 class _FlightText {
   _FlightText(String prefix,String text,TextStyle style,ChatEvent event,
-      _PicturePool pool,bool textOnly,this.opacity,this.motion) {
+      _PicturePool pool,_FlightPrints prints,bool textOnly,this.opacity,this.motion) {
+    // TextPainter reports the paragraph box, excluding stroke and shadow.
+    // Reserve their extent before lane placement, including local style overrides.
+    final slant=style.fontStyle==FontStyle.italic ? (style.fontSize??18)*.18 : 0.0;
+    var reach=0.0;
+    for (final shadow in style.shadows??const <Shadow>[]) {
+      final extent=math.max(shadow.offset.dx.abs(),shadow.offset.dy.abs());
+      reach=math.max(reach,extent+shadow.blurRadius*1.5);
+    }
+    // Shadow extends beyond an italic glyph, not instead of its overhang.
+    inkPad=(reach+slant).ceilToDouble();
+    final gift=event.kind==ChatKind.gift?event.gift:null;
+    final icon=textOnly || gift==null?null:pool.giftIcon(gift.icon);
+    if (gift!=null) prefix=(icon==null?'◆ ':' ')+prefix;
+    // A quantity suffix leaves all original emote offsets intact. Never
+    // index a translated or shortened label with old spans.
+    final inline=!textOnly && event.emotes.isNotEmpty && text.startsWith(event.text);
+    if (!inline && icon==null) {
+      final ink=prints.acquire(prefix+single(text),style,inkPad,
+          reuse:event.kind!=ChatKind.local);
+      _ink=ink;
+      size=ink.size;
+      return;
+    }
     final slots = <PlaceholderDimensions>[];
     final spans = <InlineSpan>[];
-    String single(String input) => input.replaceAll(RegExp(r'[\r\n]+'),' ');
+    void picture(_Clip clip,String code) {
+      // The same emote can fill all 24 slots of one message. Measure its
+      // fallback once, while retaining a separate clip lease for each slot.
+      final fallback = _fallbacks.putIfAbsent(code,()=>TextPainter(
+          text:TextSpan(text:code,style:style),textDirection:TextDirection.ltr,maxLines:1)..layout());
+      final height = (style.fontSize ?? 18)*1.25;
+      slots.add(PlaceholderDimensions(size:Size(fallback.width.clamp(height,height*2.5).toDouble(),height),
+        alignment:PlaceholderAlignment.middle));
+      spans.add(const WidgetSpan(alignment:PlaceholderAlignment.middle,child:SizedBox.shrink()));
+      _held.add((clip,fallback));
+    }
+    // Reserve the gift's slot even if the poster arrives after admission.
+    if (icon!=null) picture(icon,'◆');
     if (prefix.isNotEmpty) spans.add(TextSpan(text:prefix));
     int from = 0;
-    if (!textOnly) {
-      for (final e in event.pictures.take(12)) {
+    if (inline) {
+      for (final e in event.pictures) {
         final clip = pool.acquire(e);
-        if (clip == null) continue;
         if (from < e.start) spans.add(TextSpan(text:single(text.substring(from,e.start))));
-        final code = single(text.substring(e.start,e.end));
-        final fallback = TextPainter(text:TextSpan(text:code,style:style),
-          textDirection:TextDirection.ltr,maxLines:1)..layout();
-        final height = (style.fontSize ?? 18)*1.25;
-        slots.add(PlaceholderDimensions(size:Size(fallback.width.clamp(height,height*2.5),height),
-          alignment:PlaceholderAlignment.middle));
-        spans.add(const WidgetSpan(alignment:PlaceholderAlignment.middle,child:SizedBox.shrink()));
-        _held.add((clip,fallback));
+        final code=_pictureFallback(single(text.substring(e.start,e.end)));
+        if (clip==null) {
+          spans.add(TextSpan(text:code));
+        } else {
+          picture(clip,code);
+        }
         from = e.end;
       }
     }
@@ -295,24 +380,59 @@ class _FlightText {
         textDirection:TextDirection.ltr,maxLines:1);
     if (slots.isNotEmpty) _line.setPlaceholderDimensions(slots);
     _line.layout();
+    size=Size(_line.width+inkPad*2,_line.height+inkPad*2);
+    _boxes=_line.inlinePlaceholderBoxes;
   }
+  static final _breaks=RegExp(r'[\r\n\v\f\u0085\u2028\u2029]+');
+  static String single(String text)=>text.replaceAll(_breaks,' ');
   final double opacity;
   final bool motion;
+  late final _fallbacks=<String,TextPainter>{};
   final _held = <(_Clip,TextPainter)>[];
   late final TextPainter _line;
-  double get width => _line.width;
-  double get height => _line.height;
-  Size get size => _line.size;
+  late final double inkPad;
+  _FlightInk? _ink;
+  List<ui.TextBox>? _boxes;
+  late final Size size;
+  double get width => size.width;
+  double get height => size.height;
 
-  void paint(Canvas canvas,Offset offset,Duration now) {
+  // A pinned message can stay in the same location for several seconds.
+  // Track the actual image identity to notice a late poster and frame changes.
+  // Pending, failed and still images can use the fixed-label wake timer.
+  // Only a completely decoded animation changes between those wakeups.
+  bool get animated=>motion && _held.any((slot)=>slot.$1.ready.isCompleted && slot.$1.frames.length>1);
+  final _painted=<ui.Image?>[];
+  bool needsFrame(Duration now) {
+    if (_held.isEmpty || _boxes==null) return false;
+    final count=math.min(_held.length,_boxes!.length);
+    for (var i=0;i<count;i++) {
+      if (i>=_painted.length ||
+          !identical(_painted[i],_held[i].$1.at(motion?now.inMilliseconds:0))) return true;
+    }
+    return false;
+  }
+
+  void paint(Canvas canvas,Offset origin,Duration now) {
+    final ink=_ink;
+    if (ink!=null) {
+      ink.draw(canvas,origin);
+      return;
+    }
+    final offset=origin+Offset(inkPad,inkPad);
     _line.paint(canvas,offset);
     if (_held.isEmpty) return;
-    final boxes = _line.inlinePlaceholderBoxes;
+    final boxes = _boxes;
     if (boxes == null) return;
     for (var i=0; i < boxes.length && i < _held.length; i++) {
       final (clip,code) = _held[i];
       final rect = boxes[i].toRect().shift(offset);
       final image = clip.at(motion ? now.inMilliseconds : 0);
+      if (i==_painted.length) {
+        _painted.add(image);
+      } else {
+        _painted[i]=image;
+      }
       if (image != null) {
         paintImage(canvas:canvas,rect:rect,image:image,fit:BoxFit.contain,opacity:opacity);
       } else if (code.width > 0) {
@@ -326,10 +446,17 @@ class _FlightText {
     }
   }
   void dispose() {
+    final ink=_ink;
+    if (ink!=null) {
+      ink.release();
+      return;
+    }
+    _painted.clear();
     _line.dispose();
-    for (final (clip,fallback) in _held) {
-      clip.release();
-      fallback.dispose();
+    for (final slot in _held) { slot.$1.release(); }
+    if (_held.isNotEmpty) {
+      for (final fallback in _fallbacks.values) { fallback.dispose(); }
+      _fallbacks.clear();
     }
     _held.clear();
   }

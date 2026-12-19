@@ -20,17 +20,19 @@ extension _TvWallTools on _WallState {
       if(event is KeyDownEvent) _returnToGrid();
       return KeyEventResult.handled;
     },child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      _TvRow('画面布局',_tvLayout,value:layout,focus:_tools,icon:Icons.grid_view),
-      _TvRow('主辅叠加',()=>_editPlan(overlay:true),icon:Icons.layers_outlined),
-      _TvRow('弹幕范围',()=>_commentScope(context),
-          value:_onPicture(store)?_scope.label:'已关闭',icon:Icons.chat_bubble_outline),
-      _TvRow('弹幕样式',_editWallChat,icon:Icons.format_size),
-      _TvRow('全屏',()=>change(selection.copy(full:true)),icon:Icons.fullscreen),
-      _TvRow('帮助',_tvHelp,icon:Icons.help_outline),
-      _TvRow('定时轮播',_editRotation,value:rotating?'$period 秒':'未开启',icon:Icons.loop),
-      _TvRow('播放失败自动换台',_failureOptions,icon:Icons.skip_next),
-      _TvRow('声音',_tvSound,value:selection.sound<0?'已静音':mix?'多路声音':
-          '画面 '+(selection.sound+1).toString(),icon:Icons.volume_up),
+      _TvRow('画面布局',_tvLayout,translate:true,value:ClientWords.of(context,layout),focus:_tools,icon:AstraIcons.grid),
+      _TvRow('主辅叠加',()=>_editPlan(overlay:true),translate:true,icon:Icons.layers_outlined),
+      _TvRow('弹幕范围',()=>_commentScope(context),translate:true,
+          value:ClientWords.of(context,_onPicture(store)?_scope.label:'已关闭'),icon:_onPicture(store)?AstraIcons.danActive:AstraIcons.dan),
+      _TvRow('弹幕样式',_editWallChat,translate:true,icon:Icons.format_size),
+      _TvRow('全屏',()=>change(selection.copy(full:true)),translate:true,icon:AstraIcons.full),
+      _TvRow('帮助',_tvHelp,translate:true,icon:Icons.help_outline),
+      _TvRow('定时轮播',_editRotation,value:rotating?ClientWords.of(context,'{seconds} 秒',args:{'seconds':period}):
+          ClientWords.of(context,'未开启'),icon:rotating?AstraIcons.switchRoomActive:AstraIcons.switchRoom,translate:true),
+      _TvRow('播放失败自动换台',_failureOptions,value:_failureSummary,icon:AstraIcons.next,translate:true),
+      _TvRow('声音',_tvSound,value:!_hasSound || mix?ClientWords.of(context,_hasSound?'多路声音':'已静音'):
+          ClientWords.of(context,'声音 · {index} 号',args:{'index':selection.sound+1}),
+          icon:_hasSound?AstraIcons.soundActive:AstraIcons.sound,translate:true),
     ])));
     return _TvLayout('多画面',LayoutBuilder(builder:(ctx,box) {
       if(box.maxWidth<480 && box.maxHeight>=320) {
@@ -40,7 +42,7 @@ extension _TvWallTools on _WallState {
       final width=(box.maxWidth*.30).clamp(190.0,340.0).toDouble();
       return Row(children:[Expanded(child:grid),const SizedBox(width:12),
         SizedBox(width:math.min(box.maxWidth*.48,width),child:rail)]);
-    }));
+    }),translate:true);
   }
 
   Future<void> _tvHelp() async {
@@ -52,33 +54,44 @@ extension _TvWallTools on _WallState {
 
   Future<void> _tvLayout() async {
     final modes=_WallEditorState.modes.keys.where(selection.supports).toList();
-    final index=await _systemChoice(context,true,'画面布局',[
-      for(final mode in modes) _WallEditorState.modes[mode]!,
+    final index=await _systemChoice(context,true,ClientWords.of(context,'画面布局'),[
+      for(final mode in modes) ClientWords.of(context,_WallEditorState.modes[mode]!),
     ],selected:modes.indexOf(selection.layout),
       info:'当前设备最多同时播放 '+_limit.toString()+' 个画面。隐藏的房间将暂停播放并保留位置。');
     if(!mounted || index==null) return;
     final next=modes[index];
-    if(next==MatrixLayout.overlay) {
-      await _editPlan(overlay:true);
+    if(next==MatrixLayout.overlay || next==MatrixLayout.focus) {
+      await _editPlan(overlay:next==MatrixLayout.overlay,focus:next==MatrixLayout.focus);
     } else {
       change(selection.changeLayout(next));
     }
   }
 
   Future<void> _tvSound() async {
-    final slots=[for(int i=0;i<selection.count;i++) if(selection.slots[i]!=null) i];
-    if(slots.isEmpty) { notice(context,'请先添加直播间'); return; }
-    final index=await _systemChoice(context,true,'声音来源',[
-      '全部静音','同时播放各格声音',
-      for(final i in slots) '画面 '+(i+1).toString()+' · '+rooms[selection.slots[i]]!.name,
-    ],selected:selection.sound<0?0:mix?1:slots.indexOf(selection.sound)+2);
-    if(!mounted || index==null) return;
+    final before=selection;
+    final slots=[for(int i=0;i<before.count;i++) if(before.slots[i]!=null) i];
+    if(slots.isEmpty) { notice(context,ClientWords.of(context,'请先添加直播间')); return; }
+    final index=await _systemChoice(context,true,ClientWords.of(context,'声音来源'),[
+      ClientWords.of(context,'全部静音'),ClientWords.of(context,'同时播放各格声音'),
+      for(final i in slots) ClientWords.of(context,'第 {index} 格',args:{'index':i+1})+' · '+
+          (mixer[before.slots[i]!]?.room?.name??rooms[before.slots[i]]?.name??ClientWords.of(context,'直播间')),
+    ],selected:!_hasSound?0:mix?1:slots.indexOf(selection.sound)+2);
+    if(!mounted || _closingWall || index==null || ModalRoute.isCurrentOf(context)!=true) return;
     if(index==0) { change(selection.copy(sound:-1)); return; }
-    final slot=index==1?slots.first:slots[index-2];
-    if(slot>=selection.count || selection.slots[slot]==null) return;
-    mix=index==1;
-    store.setPreference('mixAudio',mix);
-    change(selection.copy(sound:slot));
+    // Turning mixing on must not unmute a deliberately silenced first
+    // cell when another one is already audible.
+    final slot=index==1?(slots.contains(before.sound)?before.sound:slots.first):slots[index-2];
+    if(slot>=selection.count || selection.slots[slot]!=before.slots[slot]) return;
+    if(index==1) {
+      if (before.count!=selection.count ||
+          !listEquals(before.slots.take(before.count).toList(),selection.slots.take(selection.count).toList())) return;
+      final audible=slots.where((i)=>mixer.level(before.slots[i]!)>0).firstOrNull;
+      if (audible!=null && mixer.level(before.slots[slot]!)<=0) {
+        _chooseAudio(audible,mixed:true);
+        return;
+      }
+    }
+    _chooseAudio(slot,mixed:index==1);
   }
 
   Future<_WallCommand?> _tvMenu(int slot,Room? room,WatchSession? session) {
@@ -88,60 +101,65 @@ extension _TvWallTools on _WallState {
       _=>room==null?'添加直播间':'正在连接',
     };
     final items=<_WallAction>[
-      (_WallCommand.tune,room==null?'选择房间':'更换房间',Icons.live_tv),
+      (_WallCommand.tune,room==null?'选择房间':'更换房间',AstraIcons.switchRoom),
       (_WallCommand.link,'链接与手机输入',Icons.add_link),
       if(session!=null)...[
         if(stage==Stage.playing || stage==Stage.paused)
           (_WallCommand.play,stage==Stage.paused?'继续播放':'暂停',
-              stage==Stage.paused?Icons.play_arrow:Icons.pause),
-        (_WallCommand.retry,'刷新',Icons.refresh),
+              stage==Stage.paused?AstraIcons.play:AstraIcons.playActive),
+        (_WallCommand.retry,'刷新',AstraIcons.refresh),
         if(session.info!=null)...[
-          (_WallCommand.quality,'画质',Icons.hd_outlined),
-          (_WallCommand.line,'线路',Icons.alt_route),
+          (_WallCommand.quality,'画质',AstraIcons.quality),
+          (_WallCommand.line,'线路',AstraIcons.line),
         ],
       ],
       if(room!=null)...[
-        (_WallCommand.options,'画面设置',Icons.tune),
+        (_WallCommand.options,'画面设置',AstraIcons.adjust),
         if(session!=null && s.recorder.owner && room.link?.scheme!='file')
-          (_WallCommand.record,'录制',Icons.fiber_manual_record),
-        (_WallCommand.listen,'仅收听本格',Icons.volume_up),
+          (_WallCommand.record,'录制',AstraIcons.rec),
+        (_WallCommand.listen,'仅收听本格',AstraIcons.soundActive),
         if(slot!=0) (_WallCommand.promote,'与主画面互换',Icons.swap_horiz),
       ],
-      (_WallCommand.full,selection.full?'退出全屏':'全屏',Icons.fullscreen),
-      (_WallCommand.layout,'画面布局',Icons.grid_view),
+      (_WallCommand.full,selection.full?'退出全屏':'全屏',AstraIcons.full),
+      (_WallCommand.layout,'画面布局',AstraIcons.grid),
       if(room!=null) (_WallCommand.clear,'移除本格',Icons.close),
       (_WallCommand.help,'帮助',Icons.help_outline),
     ];
     return _roomSheet<_WallCommand>(context,Builder(builder:(ctx)=>ColoredBox(color:_tvPanel,
       child:SingleChildScrollView(padding:const EdgeInsets.all(16),child:Column(
         crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text('画面 '+(slot+1).toString()+' · '+status,
+          Text(ClientWords.of(ctx,'第 {index} 格',args:{'index':slot+1})+' · '+ClientWords.of(ctx,status),
             style:const TextStyle(color:_tvInk,fontSize:22,fontWeight:FontWeight.bold)),
           if(room!=null) Text(room.name,maxLines:1,overflow:TextOverflow.ellipsis,
               style:const TextStyle(color:_tvSoft,fontSize:17)),
           const SizedBox(height:12),
           for(final entry in items)
             _TvRow(entry.$2,()=>Navigator.pop(ctx,entry.$1),
-                icon:entry.$3,autofocus:entry.$1==_WallCommand.tune),
-        ])))),width:430,label:'关闭画面操作');
+                icon:entry.$3,autofocus:entry.$1==_WallCommand.tune,translate:true),
+        ])))),width:430,label:ClientWords.of(context,'关闭画面操作'));
   }
 
   Future<void> _tvActions() async {
     if(_inMenu || !mounted) return;
+    _rotationEpoch++;
     _inMenu=true;
     hide?.cancel();
     final slot=selection.active;
+    final request=_searchVersion;
     final key=selected;
-    final room=rooms[key];
     final session=key==null?null:mixer[key];
-    bool current()=>mounted && selection.active==slot && selected==key &&
+    final room=session?.room??rooms[key];
+    final recordCurrent=key!=null && session!=null?_recordBinding(slot,key,session):null;
+    bool current()=>mounted && !_closingWall && request==_searchVersion &&
+        selection.active==slot && selected==key &&
         (key==null || session==null || identical(mixer[key],session));
     try {
       final action=await _tvMenu(slot,room,session);
-      if(action==null || !current()) return;
+      if(action==null || (action==_WallCommand.record?recordCurrent?.call()!=true:!current())) return;
       switch(action) {
         case _WallCommand.tune:
         case _WallCommand.link:
+          final before=selection;
           final Room? candidate;
           if(action==_WallCommand.link) {
             candidate=await _enterLink(context,s,slot:slot);
@@ -149,9 +167,14 @@ extension _TvWallTools on _WallState {
             final result=await _chooseSlot(slot);
             candidate=result?.room;
           }
-          if(!current() || candidate==null || candidate.id.key==key) return;
+          if(!current() || !identical(selection,before) || candidate==null) return;
           final existing=_findSlot(candidate);
           if(existing>=0) {
+            if (_rebind(candidate)) {
+              change(selection.copy(active:existing));
+              return;
+            }
+            if (candidate.id.key==key) return;
             change(selection.copy(active:existing));
             notice(context,'该直播间已在画面 '+(existing+1).toString());
             return;
@@ -159,7 +182,7 @@ extension _TvWallTools on _WallState {
           final answer=await _systemChoice(context,true,
               '将'+candidate.name+'加入画面 '+(slot+1).toString()+'？',
               ['取消','确认加入'],info:room==null?candidate.title:'将替换当前的 '+room.name);
-          if(answer==1 && current()) _tuneSlot(slot,candidate);
+          if(answer==1 && current() && identical(selection,before)) _tuneSlot(slot,candidate);
         case _WallCommand.play:
           if(session!=null && (session.stage==Stage.playing || session.stage==Stage.paused)) {
             await session.toggle();
@@ -173,12 +196,12 @@ extension _TvWallTools on _WallState {
             await _slotPlayback(slot,key,session,action==_WallCommand.quality);
           }
         case _WallCommand.record:
-          if(room!=null && session!=null) await _tvRecord(slot,room,session,current);
+          if(room!=null && session!=null && recordCurrent!=null) {
+            await _tvRecord(slot,room,session,recordCurrent);
+          }
         case _WallCommand.listen:
           if(key==null) return;
-          store.setPreference('mixAudio',false);
-          mix=false;
-          change(selection.copy(sound:slot));
+          _chooseAudio(slot);
         case _WallCommand.options:
           if(key!=null && room!=null) await _tvOptions(slot,key,room,current);
         case _WallCommand.promote:
@@ -203,22 +226,42 @@ extension _TvWallTools on _WallState {
   }
 
   Future<void> _tvRecord(int slot,Room room,WatchSession session,bool Function() current) async {
-    final task=s.recorder[room.id];
+    bool sameShow()=>current() && session.stage!=Stage.closing && Recorder.matchesPlayerRoom(room,session.room);
+    void changed()=>notice(context,ClientWords.of(context,'录制状态已变化，请重新确认'));
+    // Rebinding can keep the slot, channel key and session instance.
+    // Bind both the menu selection and its confirmation to the displayed show.
+    if (!sameShow()) { changed(); return; }
+    final task=_roomTask(s.recorder,room);
+    final stamp=task?.controlStamp;
     final busy=task?.cancellable==true;
     final stopping=task?.phase==RecordPhase.stopping;
     final label=task?.queued==true?'取消排队':busy && task?.running!=true?'取消重试':
         busy?'停止录制':'开始录制';
-    final state=task==null?'尚未开始':task.queued?'排队中':_states[task.phase]!;
-    final choices=[if(!stopping) label,'录制设置','关闭'];
-    final answer=await _systemChoice(context,true,'录制画面 '+(slot+1).toString()+' · '+state,
-      choices,info:room.name+' · 只录制当前房间，换台后仍可在录制管理中查看。');
+    final state=task==null?'尚未开始':stopping?_savingLabel(s.recorder,task):task.queued?'排队中':_states[task.phase]!;
+    const capacity='最大同时录制任务数';
+    final choices=[if(!stopping) label,
+      if (task?.queued==true && s.recorder.atCapacity) capacity,'录制设置','关闭'];
+    final heading=ClientWords.of(context,'录制画面 {index}',args:{'index':slot+1});
+    final answer=await _systemChoice(context,true,heading+' · '+ClientWords.of(context,state),
+      [for(final key in choices)ClientWords.of(context,key)],
+      info:room.name+' · '+ClientWords.of(context,'只录制当前房间，换台后仍可在录制管理中查看。'));
     if(!current() || answer==null) return;
-    if(choices[answer]=='录制设置') { await _taskOptions(context,s,room); return; }
+    if(choices[answer]=='关闭') return;
+    if(!s.recorder.owner || !sameShow()) { changed(); return; }
+    if(choices[answer]==capacity) {
+      await _openRecordOptions(context,s,target:'maxTaskCount');
+      return;
+    }
+    if(choices[answer]=='录制设置') {
+      bool valid()=>sameShow() && identical(_roomTask(s.recorder,room),task);
+      if (!valid()) {changed();return;}
+      await _taskOptions(context,s,task?.room??room,current:valid);
+      return;
+    }
     if(choices[answer]!=label) return;
-    final latest=s.recorder[room.id];
-    if(!identical(task,latest) || busy!=(latest?.cancellable==true) ||
-        latest?.phase==RecordPhase.stopping) {
-      notice(context,'录制状态已变化，请重新确认');
+    final latest=_roomTask(s.recorder,room);
+    if(!identical(latest,task) || latest?.controlStamp!=stamp || latest?.phase==RecordPhase.stopping) {
+      changed();
       return;
     }
     if(busy && latest!=null) {
@@ -230,23 +273,23 @@ extension _TvWallTools on _WallState {
 
   Future<void> _tvOptions(int slot,String key,Room room,bool Function() current) async {
     final supported=s.chat.containsKey(room.chatRoom.source);
-    final title='画面 '+(slot+1).toString()+' · 设置';
+    final title=ClientWords.of(context,'第 {index} 格',args:{'index':slot+1})+' · '+ClientWords.of(context,'设置');
     final fit=_fitModes[_fits[slot]]??'跟随全局';
-    final chat=_onPicture(store) && _commentsFor(key);
+    final chat=_onPicture(store) && _cellChatEnabled(key);
     final action=await _roomSheet<String>(context,Builder(builder:(ctx) {
       void pick(String value)=>Navigator.pop(ctx,value);
       return ColoredBox(color:_tvPanel,child:SingleChildScrollView(padding:const EdgeInsets.all(16),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(title,style:const TextStyle(fontSize:22,color:_tvInk,fontWeight:FontWeight.bold)),
           const SizedBox(height:12),
-          _TvRow('显示格号和主播名',()=>pick('labels'),autofocus:true,toggled:labels),
-          _TvRow('本格画面比例',()=>pick('fit'),value:fit),
-          if(supported) _TvRow('本格弹幕',()=>pick('chat'),toggled:chat),
-          _TvRow('本格音量',()=>pick('volume'),value:mixer.level(key).round().toString()+'%'),
-          _TvRow('主辅叠加',()=>pick('overlay')),
-          _TvRow('声音来源',()=>pick('audio')),
+          _TvRow('显示格号和主播名',()=>pick('labels'),autofocus:true,toggled:labels,translate:true),
+          _TvRow('本格画面比例',()=>pick('fit'),value:ClientWords.of(ctx,fit),translate:true),
+          if(supported) _TvRow('本格弹幕',()=>pick('chat'),translate:true,toggled:chat),
+          _TvRow('本格音量',()=>pick('volume'),value:mixer.level(key).round().toString()+'%',translate:true),
+          _TvRow('主辅叠加',()=>pick('overlay'),translate:true),
+          _TvRow('声音来源',()=>pick('audio'),translate:true),
         ])));
-    }),label:'关闭画面设置');
+    }),label:ClientWords.of(context,'关闭画面设置'));
     if(!current() || action==null) return;
     switch(action) {
       case 'labels':
@@ -255,15 +298,17 @@ extension _TvWallTools on _WallState {
       case 'fit':
         await _chooseFit(context,slot);
       case 'chat':
-        if(!_onPicture(store)) { notice(context,'请先在弹幕设置中开启画面弹幕'); return; }
+        if(!_onPicture(store)) { notice(context,ClientWords.of(context,'请先在弹幕设置中开启画面弹幕')); return; }
         setState(()=>_setSlotChat(key,!chat));
         _updateComments(visible.toSet());
+        _rememberWall();
       case 'volume':
         final levels={for(int i=0;i<=100;i+=5) i,mixer.level(key).round()}.toList()..sort();
-        final index=await _systemChoice(context,true,'本格音量',[for(final n in levels) '$n%'],
+        final index=await _systemChoice(context,true,ClientWords.of(context,'本格音量'),[for(final n in levels) '$n%'],
             selected:levels.indexOf(mixer.level(key).round()));
         if(index==null || !current()) return;
-        mixer.setLevel(key,levels[index].toDouble());
+        setState(()=>_adjustLevel(key,levels[index].toDouble()));
+        _commitLevels();
         sync();
       case 'overlay':
         await _editPlan(overlay:true);

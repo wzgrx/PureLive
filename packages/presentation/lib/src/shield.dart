@@ -1,7 +1,8 @@
 part of '../astra_presentation.dart';
 
 class _Shield extends StatefulWidget {
-  const _Shield(this.s, {this.session, this.onChange});
+  const _Shield(this.s, {this.session, this.onChange,this.embedded=false});
+  final bool embedded;
   final Services s;
   Library get library=>s.library;
   final ChatSession? session;
@@ -70,22 +71,22 @@ class _ShieldState extends State<_Shield> {
     }
     final pane=ColoredBox(color:_tvPanel,child:ListView(
         padding:const EdgeInsets.fromLTRB(14,16,14,24),children:[
-      const Text('弹幕屏蔽',style:TextStyle(color:_tvInk,fontSize:22,fontWeight:FontWeight.bold)),
+      const AstraText('弹幕屏蔽',style:TextStyle(color:_tvInk,fontSize:22,fontWeight:FontWeight.bold)),
       if(widget.session!=null) Text('本场已屏蔽 '+filter.blocked.toString()+' 条',
         style:const TextStyle(color:_tvSoft)),
       const SizedBox(height:12),
-      _TvRow('添加关键词',_tvAddRule,autofocus:true,icon:Icons.add),
-      _TvRow('关键词列表',()=>_list('shieldList'),value:words.toString()),
-      _TvRow('屏蔽用户',()=>_list('blockedDanmakuUsers'),value:users.toString()),
+      _TvRow('添加关键词',_tvAddRule,autofocus:true,icon:Icons.add,translate:true),
+      _TvRow('关键词列表',()=>_list('shieldList'),value:words.toString(),translate:true),
+      _TvRow('屏蔽用户',()=>_list('blockedDanmakuUsers'),translate:true,value:users.toString()),
       _TvRow('标记用户',() async {
         await _markedList(context,marks);
         if(!mounted) return;
         setState((){});
         widget.onChange?.call();
-      },value:marks.all.length.toString()),
-      _TvRow('新规则使用正则匹配',()=>setState(()=>regex=!regex),toggled:regex),
+      },translate:true,value:marks.all.length.toString()),
+      _TvRow('新规则使用正则匹配',()=>setState(()=>regex=!regex),toggled:regex,translate:true),
       if(filter.ignoredPatterns.isNotEmpty) _TvRow('有规则未启用',()=>_list('shieldList'),
-        value:filter.ignoredPatterns.length.toString()),
+        value:filter.ignoredPatterns.length.toString(),translate:true),
       flag('屏蔽纯表情弹幕','blockEmoteOnlyDanmaku'),
       flag('屏蔽超长弹幕','blockLongDanmaku'),
       if(filter.flag('blockLongDanmaku')) amount('最大长度','blockLongDanmakuLength',' 字'),
@@ -101,7 +102,7 @@ class _ShieldState extends State<_Shield> {
         amount('比较时间','danmakuSimilarityCacheDuration',' 秒'),
         amount('比较条数','danmakuSimilarityMaxCacheSize'),
       ],
-      _TvRow('关闭',()=>Navigator.pop(context),icon:Icons.close),
+      _TvRow('关闭',()=>Navigator.pop(context),translate:true,icon:Icons.close),
     ]));
     if(widget.session!=null) return pane;
     return Scaffold(backgroundColor:_tvPanel,body:SafeArea(child:Center(
@@ -162,7 +163,8 @@ class _ShieldState extends State<_Shield> {
     final users = ChatFilter.list(widget.library,'blockedDanmakuUsers');
     if(widget.s.televisionLayout) return _tvPanelControls(words.length,users.length);
     return Scaffold(
-      appBar:AppBar(title:const AstraText('弹幕屏蔽')),
+      resizeToAvoidBottomInset:!widget.embedded,
+      appBar:widget.embedded?null:AppBar(title:const AstraText('弹幕屏蔽')),
       body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:740),
         child:ListView(padding:const EdgeInsets.fromLTRB(10,0,10,36),children:[
           if (widget.session != null)
@@ -232,6 +234,36 @@ class _BlockedList extends StatefulWidget {
 
 class _BlockedListState extends State<_BlockedList> {
   late String _key = widget.initial;
+  ({String field,String word,int position})? removed;
+  Timer? deadline;
+  void _removeRule(String word) {
+    final field=_key;
+    final items=List<String>.of(ChatFilter.list(widget.library,field));
+    final position=items.indexOf(word);
+    if (position<0) {setState((){});return;}
+    items.removeAt(position);
+    try {widget.save(field,items);}
+    catch (_) {notice(context,'未能移除，请重试');return;}
+    deadline?.cancel();
+    setState(()=>removed=(field:field,word:word,position:position));
+    final slow=MediaQuery.accessibleNavigationOf(context);
+    deadline=Timer(Duration(seconds:slow?18:6),(){
+      if (mounted) setState(()=>removed=null);
+    });
+  }
+
+  void _undoRule() {
+    final undo=removed;
+    if (undo==null) return;
+    final items=List<String>.of(ChatFilter.list(widget.library,undo.field));
+    if (!items.any((v)=>v.toLowerCase()==undo.word.toLowerCase())) {
+      items.insert(undo.position.clamp(0,items.length),undo.word);
+      try {widget.save(undo.field,items);}
+      catch (_) {notice(context,'未能恢复，请重试');return;}
+    }
+    deadline?.cancel();
+    setState(()=>removed=null);
+  }
 
   Widget _tvRules(bool users,List<String> values,List<String> found) {
     final s=widget.s;
@@ -267,10 +299,10 @@ class _BlockedListState extends State<_BlockedList> {
       _TvRow(title,() {
         setState(() { _key=users?'shieldList':'blockedDanmakuUsers'; query.clear(); });
       },value:users?'切换到关键词':'切换到用户',autofocus:true,icon:Icons.swap_horiz),
-      _TvRow('查找',enter,value:query.text.isEmpty?'全部 '+values.length.toString()+' 项':query.text,
-          icon:Icons.search),
-      if(query.text.isNotEmpty) _TvRow('清除筛选',()=>setState(query.clear),icon:Icons.clear),
-      if(users) _TvRow('添加用户',()=>enter(add:true),icon:Icons.person_add_outlined),
+      _TvRow('查找',enter,translate:true,value:query.text.isEmpty?'全部 '+values.length.toString()+' 项':query.text,
+          icon:AstraIcons.search),
+      if(query.text.isNotEmpty) _TvRow('清除筛选',()=>setState(query.clear),translate:true,icon:Icons.clear),
+      if(users) _TvRow('添加用户',()=>enter(add:true),icon:Icons.person_add_outlined,translate:true),
       Padding(padding:const EdgeInsets.all(12),child:Text(found.isEmpty?'暂无匹配内容':
           '共 '+found.length.toString()+' 项，按确认键选择移除',style:const TextStyle(color:_tvSoft))),
     ];
@@ -285,6 +317,7 @@ class _BlockedListState extends State<_BlockedList> {
 
   @override
   void dispose() {
+    deadline?.cancel();
     query.dispose();
     super.dispose();
   }
@@ -313,7 +346,7 @@ class _BlockedListState extends State<_BlockedList> {
               ]),
               Row(children:[
                 Expanded(child:TextField(controller:query,onChanged:(_) => setState(() {}),
-                  decoration:InputDecoration(hintText:users ? '搜索或输入昵称' : '搜索关键词',prefixIcon:const Icon(Icons.search)))),
+                  decoration:InputDecoration(hintText:users ? '搜索或输入昵称' : '搜索关键词',prefixIcon:const Icon(AstraIcons.search)))),
                 if (users) TextButton(onPressed:() {
                   final value = query.text.trim();
                   if (value.isEmpty || value.length > 120 || ChatFilter.masked(value)) {
@@ -331,12 +364,21 @@ class _BlockedListState extends State<_BlockedList> {
           ))),
           SliverList.builder(itemCount:found.length,itemBuilder:(_,index) => ListTile(
             title:Text(found[index],maxLines:3,overflow:TextOverflow.ellipsis),
-            trailing:IconButton(tooltip:'移除',icon:const Icon(Icons.delete_outline),onPressed:() {
-              widget.save(_key,values.where((v) => v != found[index]).toList());
-              setState(() {});
-            }),
+            trailing:IconButton(tooltip:'移除',icon:const Icon(Icons.delete_outline),
+                onPressed:()=>_removeRule(found[index])),
           )),
         ])),
+        if(removed case final last?) SafeArea(top:false,child:Material(
+          color:Theme.of(context).colorScheme.surfaceContainerHigh,
+          child:Padding(padding:const EdgeInsets.only(left:16,right:6),child:Row(children:[
+            Expanded(child:Semantics(liveRegion:true,child:Text(
+              (last.field=='shieldList'?'已移除关键词「':'已移除用户「')+last.word+'」',
+              maxLines:1,overflow:TextOverflow.ellipsis))),
+            TextButton(onPressed:_undoRule,child:const AstraText('撤销')),
+            IconButton(tooltip:'关闭提示',onPressed:(){
+              deadline?.cancel();setState(()=>removed=null);
+            },icon:const Icon(Icons.close,size:18)),
+          ])))),
       ])),
     );
   }

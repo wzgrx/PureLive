@@ -1,3 +1,5 @@
+import 'visual_elements.dart';
+import 'media_icons.dart';
 import 'words.dart';
 import 'dart:ui' show ImageFilter;
 
@@ -123,10 +125,7 @@ class _PlatformStationState extends State<PlatformStation> {
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.only(right: 6),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(width / 4),
-            child: Image(image: widget.logo!, width: width, height: width),
-          ),
+          child: AstraSiteMark(widget.logo!, size: width),
         );
   Widget _header(bool wide) => Row(
     children: [
@@ -166,12 +165,12 @@ class _PlatformStationState extends State<PlatformStation> {
           padding: const EdgeInsets.symmetric(horizontal: 10),
         ),
         icon: Icon(
-          widget.following ? Icons.favorite : Icons.favorite_border,
+          widget.following ? AstraIcons.heartActive : AstraIcons.heart,
           size: 17,
         ),
         label: Text(widget.following ? '已关注' : '关注'),
       ),
-      _icon(Icons.grid_view, '房间菜单', () => run(RoomAction.more), light: false),
+      _icon(AstraIcons.roomMenu, '房间菜单', () => run(RoomAction.more), light: false),
     ],
   );
   Widget _empty(
@@ -211,7 +210,7 @@ class _PlatformStationState extends State<PlatformStation> {
           const SizedBox(width: 8),
           const Expanded(child: AstraText('节目单')),
           _icon(
-            Icons.refresh,
+            AstraIcons.refresh,
             '更新节目单',
             () => command(StationCommand.reloadGuide),
             light: false,
@@ -250,7 +249,7 @@ class _PlatformStationState extends State<PlatformStation> {
         '可继续观看或发送本地弹幕。',
         action: TextButton.icon(
           onPressed: () => command(StationCommand.connectChat),
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AstraIcons.refresh),
           label: const Text('重连弹幕'),
         ),
       );
@@ -286,7 +285,7 @@ class _PlatformStationState extends State<PlatformStation> {
               ),
             ),
             _icon(
-              Icons.settings_outlined,
+              AstraIcons.prefs,
               '弹幕设置',
               () => run(RoomAction.chatSettings),
               light: false,
@@ -341,7 +340,7 @@ class _PlatformStationState extends State<PlatformStation> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(
-                          Icons.headphones,
+                          AstraIcons.listenActive,
                           color: Colors.white70,
                           size: 16,
                         ),
@@ -416,15 +415,15 @@ class _PlatformStationState extends State<PlatformStation> {
           ] else
             const Spacer(),
           if (!voice)
-            _icon(Icons.headphones, '仅音频', () => run(RoomAction.audio)),
-          _icon(Icons.cast, '投屏', () => run(RoomAction.cast)),
+            _icon(AstraIcons.listen, '仅音频', () => run(RoomAction.audio)),
+          _icon(AstraIcons.cast, '投屏', () => run(RoomAction.cast)),
           if (!voice)
             _icon(
-              Icons.picture_in_picture_alt,
+              AstraIcons.pip,
               '小窗',
               () => run(RoomAction.minimize),
             ),
-          if (full) _icon(Icons.grid_view, '房间菜单', () => run(RoomAction.more)),
+          if (full) _icon(AstraIcons.roomMenu, '房间菜单', () => run(RoomAction.more)),
         ],
       ),
     );
@@ -445,11 +444,11 @@ class _PlatformStationState extends State<PlatformStation> {
       child: Row(
         children: [
           _icon(
-            paused ? Icons.play_arrow : Icons.pause,
+            paused ? AstraIcons.play : AstraIcons.playActive,
             paused ? '播放' : '暂停',
             () => run(RoomAction.playPause),
           ),
-          _icon(Icons.refresh, '刷新', () => run(RoomAction.refresh)),
+          _icon(AstraIcons.refresh, '刷新', () => run(RoomAction.refresh)),
           _icon(Icons.schedule, '节目单', () => command(StationCommand.showGuide)),
           const Spacer(),
           TextButton(
@@ -457,7 +456,7 @@ class _PlatformStationState extends State<PlatformStation> {
             child: _line('频道源', color: Colors.white),
           ),
           _icon(
-            full ? Icons.fullscreen_exit : Icons.fullscreen,
+            full ? AstraIcons.fullActive : AstraIcons.full,
             '全屏',
             () => run(RoomAction.full),
           ),
@@ -512,12 +511,12 @@ class _PlatformStationState extends State<PlatformStation> {
                       children: [
                         FilledButton.icon(
                           onPressed: () => run(RoomAction.retry),
-                          icon: const Icon(Icons.refresh),
+                          icon: const Icon(AstraIcons.refresh),
                           label: const AstraText('重试'),
                         ),
                         FilledButton.tonalIcon(
                           onPressed: () => run(RoomAction.lines),
-                          icon: const Icon(Icons.route),
+                          icon: const Icon(AstraIcons.line),
                           label: Text(guide ? '更换频道源' : '换线路'),
                         ),
                       ],
@@ -641,19 +640,19 @@ class _PlatformStationState extends State<PlatformStation> {
                     else if (failed) ...[
                       button(
                         '重试',
-                        Icons.refresh,
+                        AstraIcons.refresh,
                         () => run(RoomAction.retry),
                         first: true,
                       ),
                       button(
                         guide ? '更换频道源' : '换线路',
-                        Icons.route,
+                        AstraIcons.line,
                         () => run(RoomAction.lines),
                       ),
                     ] else ...[
                       button(
                         paused ? '播放' : '暂停',
-                        paused ? Icons.play_arrow : Icons.pause,
+                        paused ? AstraIcons.play : AstraIcons.playActive,
                         () => run(RoomAction.playPause),
                         first: true,
                       ),
@@ -672,7 +671,7 @@ class _PlatformStationState extends State<PlatformStation> {
                       else if (voice)
                         button(
                           '声音',
-                          Icons.volume_up,
+                          AstraIcons.soundActive,
                           () => run(RoomAction.volume),
                         )
                       else
@@ -683,7 +682,7 @@ class _PlatformStationState extends State<PlatformStation> {
                         ),
                       button(
                         '播放设置',
-                        Icons.settings_outlined,
+                        AstraIcons.prefs,
                         () => command(StationCommand.playbackSettings),
                       ),
                     ],
@@ -743,7 +742,7 @@ class _PlatformStationState extends State<PlatformStation> {
               if (paused)
                 Center(
                   child: _icon(
-                    Icons.play_arrow,
+                    AstraIcons.play,
                     '继续播放',
                     () => run(RoomAction.playPause),
                   ),
@@ -760,7 +759,7 @@ class _PlatformStationState extends State<PlatformStation> {
                     color: Colors.black54,
                     shape: const CircleBorder(),
                     child: _icon(
-                      locked ? Icons.lock : Icons.lock_open,
+                      locked ? AstraIcons.lockActive : AstraIcons.lock,
                       locked ? '解锁' : '锁定控制栏',
                       () {
                         setState(() => locked = !locked);

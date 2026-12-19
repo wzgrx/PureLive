@@ -1,0 +1,99 @@
+import 'package:astra_contracts/astra_contracts.dart';
+
+/// Only a catalogue item may follow the most recent part. Opening a specific
+/// episode or pasting a page link always respects the explicit destination.
+final class ArchiveStart {
+  const ArchiveStart(this.part,this.ms,{this.page});
+  final String part;
+  final int ms;
+  final int? page;
+
+  static bool playing(RoomId row,RoomId? active) {
+    if (row==active) return true;
+    if (active==null) return false;
+    final origin=ReplayParts.of(row);
+    return origin!=null && origin.root==row.value && origin.root==ReplayParts.of(active)?.root;
+  }
+
+  static ArchiveStart? read(Library store,Room item) {
+    if (item.hasVideoPosition || item.episodeCid.isNotEmpty || item.archivePart.isNotEmpty) return null;
+    try {
+      final source=ReplayParts.of(item.id);
+      if (source!=null && item.id.value==source.root) {
+        if (!source.soop) {
+          final book=store.preference(VideoBookmark.key);
+          if (book is Json && book.containsKey(source.recording)) {
+            final mark=VideoBookmark.parse(source.recording,book[source.recording]);
+            if (mark==null || !mark.resumable) return null;
+            return ArchiveStart(mark.cid,mark.positionMs,page:mark.page);
+          }
+        }
+        final latest=source.recentPosition(store);
+        if (latest!=null) return ArchiveStart(latest.part,latest.ms,
+            page:source.soop?int.tryParse(latest.part):null);
+      }
+      final ms=ReplayParts.milliseconds(store.preference('resume.'+item.id.key));
+      if (ms!=null && ms>0) return ArchiveStart('',ms);
+    } catch (_) {
+      // A damaged bookmark should not hide a recording or prevent opening it.
+    }
+    return null;
+  }
+
+  Room apply(Room item) {
+    final source=ReplayParts.of(item.id);
+    if (item.hasVideoPosition || item.episodeCid.isNotEmpty || item.archivePart.isNotEmpty ||
+        source==null || source.root!=item.id.value || !source.valid(part)) return item;
+    return Room(item.id,name:item.name,title:item.title,group:item.group,areaId:item.areaId,
+        userId:item.userId,cover:item.cover,avatar:item.avatar,started:item.started,
+        link:item.link,status:item.status,fromArchive:item.fromArchive,archivePart:part);
+  }
+}
+
+/// Compare the local value read at open with each subsequent write. Older
+/// windows cannot resurrect cleared progress or change a newer part choice.
+final class ReplayMarkWriter {
+  ReplayMarkWriter(this.store,this.id,this.key) {
+    try {
+      _expected=store.preference(key);
+      final address=ReplayParts.of(id);
+      if (address!=null && address.soop && address.number.isNotEmpty) {
+        _part=address;
+        _recent=store.preference(address.recentKey);
+      }
+      if (id.source=='replay' && id.value.startsWith('douyu:')) {
+        _epochKey=ReplayParts.douyuEpoch;
+        _epoch=store.preference(_epochKey!);
+      }
+    } catch (_) {
+      _retired=true;
+    }
+  }
+
+  final Library store;
+  final RoomId id;
+  final String key;
+  Object? _expected,_recent,_epoch;
+  String? _epochKey;
+  ReplayParts? _part;
+  bool _retired=false;
+
+  int? get initial=>ReplayParts.milliseconds(_expected);
+
+  void write(int position) {
+    if (_retired || ReplayParts.milliseconds(position)==null) return;
+    final part=_part,epoch=_epochKey;
+    if (position==_expected && (part==null || part.number==_recent)) return;
+    final ok=replacePreferenceGroup(store,{
+      key:_expected,
+      if (epoch!=null) epoch:_epoch,
+      if (part!=null) part.recentKey:_recent,
+    },{
+      key:position,
+      if (part!=null) part.recentKey:part.number,
+    });
+    if (!ok) { _retired=true;return; }
+    _expected=position;
+    _recent=part?.number;
+  }
+}

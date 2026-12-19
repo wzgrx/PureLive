@@ -103,21 +103,39 @@ final class _ControlLease implements MediaLease {
   }
 }
 
-class Fc2Live extends _DirectorySite {
+class Fc2Live extends _DirectorySite with _FixedSections,_PagedDirectory,_PagedSearch implements SharedRoomSource {
   @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Fc2Live(Transport web, this.sockets) : super(web,'fc2live','FC2 Live','live.fc2.com');
   final Sockets sockets;
-  List<Room> _feed = [];
-  DateTime? _fetched;
+  static const _locales={'en','es','de','fr','id','ja','ko','pt','ru','th','tw','vi','zh'};
+  static const _english={'1':'Idle Chat','2':'Game / Work','4':'Video','9':'Audio','5':'Other'};
+  late final _snapshot=_PublicSnapshot(this,_list,lifetime:const Duration(seconds:40));
 
   @override
-  bool valid(String value) => RegExp(r'^[1-9]\d{0,11}$').hasMatch(value);
+  bool valid(String value)=>RegExp(r'^[1-9]\d{0,11}$').hasMatch(value);
   @override
   String? pathId(Uri uri) {
-    if (uri.host != home) return null;
-    final parts = uri.pathSegments.where((v) => v.isNotEmpty).toList();
-    if (parts.length == 1 || (parts.length == 2 &&
-        RegExp(r'^[A-Za-z]{2}(?:-[A-Za-z]{2})?$').hasMatch(parts.first))) return parts.last;
+    if (uri.host!=home || uri.hasPort || uri.userInfo.isNotEmpty || uri.hasFragment) return null;
+    final parts=uri.pathSegments.where((part)=>part.isNotEmpty).toList();
+    if (parts.length==1 || parts.length==2 && _locales.contains(parts.first.toLowerCase())) return parts.last;
+    return null;
+  }
+  @override Future<Room> resolveSharedRoom(Room candidate)=>status(candidate);
+
+  static DateTime? _started(Object? raw) {
+    final ms=_number(raw);
+    return ms>=946684800000 && ms<=4102444800000?DateTime.fromMillisecondsSinceEpoch(ms,isUtc:true):null;
+  }
+
+  static String _show(DateTime? start)=>start==null?'':'start-'+start.millisecondsSinceEpoch.toString();
+
+  static ListingNotice? _limit(Json row,{required bool member}) {
+    if (member && _str(row['is_limited'])!='0') return ListingNotice.restricted;
+    final fields=member?const ['fee','ticketid','ticket_only']:const ['pay','tid'];
+    if (fields.any((field)=>_number(row[field])>0)) return ListingNotice.paid;
+    if (fields.any((field)=>_str(row[field])!='0') || _str(row[member?'login_only':'login'])!='0') {
+      return ListingNotice.restricted;
+    }
     return null;
   }
 
@@ -127,47 +145,88 @@ class Fc2Live extends _DirectorySite {
     return _map(jsonDecode(raw));
   }
 
+  String _category(Json row) {
+    final code=DirectoryArea(id,_str(row['category']));
+    return code.valid && code.code!='all'?code.code:'';
+  }
+
   Future<List<Room>> _list() async {
-    if (_fetched != null && DateTime.now().difference(_fetched!) < const Duration(seconds:40)) return _feed;
-    final response = await _api('/contents/allchannellist.php',{});
-    if (response['channel'] is! List) throw const Failure(Problem.unavailable,'FC2 目录未开放');
-    final list = <Room>[];
-    for (final row in _rows(response['channel']).take(1000)) {
-      final key = _str(row['id']);
-      if (!valid(key) || _number(row['type']) != 1 || _number(row['adult']) != 0) continue;
-      list.add(Room(RoomId(id,key), name:_firstLabel([row['name'],key]),
-        title:_str(row['title']), cover:_webUrl(row['image']),
-        status:Broadcast.live, started:_time(row['start'])));
+    final response=await _api('/contents/allchannellist.php',{});
+    final rows=response['channel'];
+    if (rows is! List || rows.length>1000 || _number(response['time'])<1) {
+      throw const Failure(Problem.malformed,'FC2 目录未开放');
     }
-    _fetched = DateTime.now();
-    return _feed = list;
+    final list=<RoomId,Room>{};
+    for (final row in _rows(rows)) {
+      final key=_str(row['id']);
+      if (!valid(key) || _number(row['type'])!=1 || _number(row['adult'])!=0) continue;
+      final category=_category(row);
+      final name=_firstLabel([_htmlChatText(_str(row['name'])),key]);
+      final start=_started(row['start_time']);
+      final notice=_limit(row,member:false);
+      final ref=RoomId(id,key);
+      list.putIfAbsent(ref,()=>Room(ref,name:name,title:_firstLabel([_htmlChatText(_str(row['title'])),name]),
+          areaId:category,group:_labels[category]??'',
+          online:Room.count(row['count']),facts:_sessionTotals(key,row['total']),
+          cover:notice==null?_webUrl(row['image']):null,listingNotice:notice,
+          status:Broadcast.live,started:start,broadcastId:_show(start)));
+    }
+    return list.values.toList();
   }
-  @override
-  Future<List<Room>> directory(int page) async =>
-      (await _list()).skip((page - 1) * 40).take(40).toList();
+
+  @override Future<List<Room>> directory(int page)=>_directoryRooms(null,page);
+  @override Future<List<Room>> _sectionPage(String code,int page)=>_directoryRooms(code,page);
 
   @override
-  Future<List<Room>> search(String text, int page) async {
-    final room = recognize(text) ?? (valid(text) ? stub(text) : null);
-    if (room != null) return page == 1 ? [room] : [];
-    final word = text.toLowerCase();
-    return (await _list()).where((room) => (room.title + ' ' + room.name)
-        .toLowerCase().contains(word)).skip((page-1)*40).take(40).toList();
+  RoomQuery openDirectory({String? area}) {
+    final tab=DirectoryArea(id,area??'all');
+    if (!tab.valid) throw const Failure(Problem.unavailable,'分区已变更，请刷新');
+    return _searchWindow(() async {
+      final list=await _snapshot.read();
+      return tab.code=='all'?list:list.where((r)=>r.areaId==tab.code).toList();
+    },size:40);
   }
 
-  Future<(Room, Json)> _inspect(Room room) async {
-    final raw = await _api('/api/memberApi.php',
-      {'channel':'1','profile':'1','user':'1','streamid':room.id.value});
-    final data = _map(raw['data']), info = _map(data['channel_data']), user = _map(data['profile_data']);
-    if (_number(raw['status']) != 1 || _str(info['channelid']) != room.id.value) {
+  @override
+  RoomQuery openRoomSearch(String text)=>_searchWindow(() async {
+    final room=recognize(text)??(valid(text)?stub(text):null);
+    if (room!=null) return [await status(room)];
+    if (!_searchWords(text,limit:200)) return const [];
+    final term=text.toLowerCase();
+    final list=await _snapshot.read();
+    return list.where((r)=>_containsQuery(r,term,group:true) ||
+        (_english[r.areaId]??'').toLowerCase().contains(term)).toList();
+  },size:40);
+
+  Future<(Room,Json)> _inspect(Room room) async {
+    if (room.id.source!=id || !valid(room.id.value)) throw const Failure(Problem.malformed,'房间标识无效');
+    final raw=await _api('/api/memberApi.php',
+        {'channel':'1','profile':'1','user':'1','streamid':room.id.value});
+    final data=_map(raw['data']),info=_map(data['channel_data']),user=_map(data['profile_data']);
+    final owner=_str(user['userid']);
+    if (_number(raw['status'])!=1 || _str(info['channelid'])!=room.id.value ||
+        data['profile_data']!=null && (owner.isEmpty || owner=='0')) {
       throw const Failure(Problem.unavailable,'未找到 FC2 频道');
     }
-    final live = _str(info['is_publish']);
-    return (Room(room.id, name:_firstLabel([user['name'],info['tname'],room.name]),
-      title:_str(info['title']), userId:_str(user['userid']),
-      avatar:_webUrl(user['icon'] ?? user['image']),cover:_webUrl(info['image']),
-      status:live == '1' ? Broadcast.live : live == '0' ? Broadcast.offline : Broadcast.unknown,
-      started:live == '1' ? _time(info['start']) : null),info);
+    if (room.userId.isNotEmpty && owner.isNotEmpty && room.userId!=owner) {
+      throw const Failure(Problem.unavailable,'直播场次已变化，请刷新房间');
+    }
+    final category=_category(info);
+    final state=switch (_str(info['is_publish'])) {
+      '1'=>Broadcast.live,'0'=>Broadcast.offline,_=>Broadcast.unknown,
+    };
+    final live=state==Broadcast.live;
+    final start=live?_started(info['start']):null;
+    final notice=live?(_str(info['adult'])!='0'?ListingNotice.restricted:_limit(info,member:true)):null;
+    final name=_firstLabel([_htmlChatText(_str(user['name'])),_htmlChatText(_str(info['tname'])),
+        if (!room.lookupHint) room.name,room.id.value]);
+    return (Room(room.id,name:name,userId:owner,areaId:category,group:_labels[category]??'',
+        title:_firstLabel([_htmlChatText(_str(info['title'])),name]),
+        avatar:_webUrl(user['icon'])??_webUrl(user['image'])??room.avatar,
+        cover:notice==null?_webUrl(info['image']):null,listingNotice:notice,
+        online:live?Room.count(info['count']):null,started:start,status:state,broadcastId:_show(start),
+        facts:LiveRoomFacts(channel:room.id.value,anchorId:owner,
+            introduction:_RegionalSite.bio(info['info']),totalViewers:live?Room.count(info['total']):null)),info);
   }
 
   @override
@@ -201,6 +260,7 @@ class Fc2Live extends _DirectorySite {
     final (profile,info) = await _inspect(room);
     if (profile.status == Broadcast.offline) throw const Failure(Problem.offline,'频道未开播');
     if (profile.status != Broadcast.live) throw const Failure(Problem.unavailable,'频道状态未知');
+    if (profile.listingNotice!=null) throw const Failure(Problem.unsupported,'仅支持公开免费场次');
     final (endpoint,request) = await grant(profile,info);
     final control = await _ControlLease.connect(sockets,endpoint,request);
     try {
@@ -219,7 +279,7 @@ class Fc2Live extends _DirectorySite {
         return null;
       });
       if (_str(response['status']) != '0') throw const Failure(Problem.unavailable,'未取得 FC2 清单');
-      final lines = <Line>[];
+      final available=<int,Uri>{};
       for (final family in ['playlists','playlists_middle_latency','playlists_high_latency']) {
         final choices = _rows(response[family]).take(32).toList()
             ..sort((a,b) => _number(a['mode']).compareTo(_number(b['mode'])));
@@ -232,12 +292,26 @@ class Fc2Live extends _DirectorySite {
               ['c','d'].any((k) => (uri.queryParameters[k]?.length ?? 0) < 1 ||
                   uri.queryParameters[k]!.length > 1024) ||
               (mode < 10 && !RegExp(r'^\d{1,3}(?:,\d{1,3}){0,15}$').hasMatch(uri.queryParameters['targets'] ?? '')) ||
-              lines.any((l) => l.uri == uri)) continue;
-          final quality = switch (mode ~/ 10) {
-            0 => '自动', 1 => '流畅', 2 => '高清', 3 => '超清', 9 => '仅音频', _ => '档位 $mode',
-          };
-          lines.add(Line(uri, label:'hls', quality:quality, audioOnly:mode ~/ 10 == 9,
-            headers:{...headers,'Referer':'https://' + home + '/' + room.id.value + '/'},lease:control));
+              uri.port!=443 || available.containsValue(uri)) continue;
+          available.putIfAbsent(mode,()=>uri);
+        }
+      }
+      // The tens digit names a quality. The units digit selects the
+      // delivery delay. Don't conflate a higher delay with a better picture.
+      const tiers=<int,String>{50:'超清 3M（β）',40:'超清 2M',30:'高清',20:'标清',10:'流畅',0:'自动',90:'仅音频'};
+      final lines=<Line>[];
+      final mediaHeaders={...headers,'Origin':'https://'+home,'Referer':'https://'+home+'/'+room.id.value+'/'};
+      for (final tier in tiers.entries) {
+        final automatic=tier.key==0;
+        final offsets=automatic?const [0,1,2]:const [1,0,2];
+        for (final offset in offsets) {
+          final mode=tier.key+offset;
+          final url=available[mode];
+          if (url==null) continue;
+          lines.add(Line(url,label:'hls',formatId:'hls',quality:tier.value,
+              qualityId:automatic?'auto':tier.key.toString(),routeId:'mode.'+mode.toString(),
+              qualityAliases:[if (automatic) '自适应 HLS'],audioOnly:tier.key==90,
+              headers:mediaHeaders,lease:control));
         }
       }
       return StreamInfo(profile,lines);

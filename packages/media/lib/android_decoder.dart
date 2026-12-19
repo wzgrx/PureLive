@@ -10,8 +10,11 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdentity, ConfiguredDecoder, Timeline, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, LiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, AudioFocusOutput {
+final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDecoder, StandbyOutput, VideoSurfaceIdentity, ConfiguredDecoder, ArchiveDecoder, ReplayFrameMonitor, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, ClockedLiveBuffer, LiveWindowRecovery, FrameRateUpdates, AudioTrim, ListeningOutput, AudioFocusOutput {
   bool _focus = false;
+  bool _watchReplayFrames=false;
+  @override
+  void watchReplayFrames()=>_watchReplayFrames=true;
   bool _reusable=false;
   static void discardStandby()=>_port.invokeMethod<void>('discardStandby',<String,Object?>{}).ignore();
   @override
@@ -33,14 +36,24 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
     if(raw==null || _closed || current!=_texture) return null;
     int? count(String key) => switch(raw[key]) {int n when n>=0=>n,_=>null};
     double? rate(String key) => switch(raw[key]) {num n when n.isFinite && n>=0=>n.toDouble(),_=>null};
+    final clock=count('renderClock'),epoch=count('renderEpoch'),rendered=count('rendered');
+    final speed=rate('playbackRate'),dropped=count('dropped');
     return VideoMetrics(engine:'Android · Media3',requested:_output.hwdec,hardware:raw['hardware'] as String?,output:raw['output'] as String?,
       width:count('width'),height:count('height'),codec:raw['codec'] as String?,
-      decoder:raw['decoder'] as String?,rate:rate('fps'),audio:raw['audio'] as String?,
+      decoder:raw['decoder'] as String?,rate:VideoMetrics.validRate(rate('fps')),audio:raw['audio'] as String?,
       sampleRate:count('hz'),channels:count('channels'),decoded:count('decoded'),
-      dropped:count('dropped'),buffered:rate('buffer'),bytesPerSecond:rate('input'));
+      dropped:dropped,buffered:rate('buffer'),bytesPerSecond:rate('input'),
+      mediaPositionMs:count('mediaPositionMs'),
+      frames:clock!=null && epoch!=null && rendered!=null && dropped!=null && speed!=null && speed>0
+          ?(clock:clock,epoch:epoch,rendered:rendered,dropped:dropped,speed:speed):null);
   }
 
+  final _videoRates=StreamController<double?>.broadcast();
+  @override Stream<double?> get videoRates=>_videoRates.stream;
+  final _liveResets=StreamController<void>.broadcast();
+  @override Stream<void> get liveWindowResets=>_liveResets.stream;
   bool _rewind=false;
+  int _liveEpoch=0;
   @override
   void enableRewind(int mebibytes) { _rewind=true; }
 
@@ -49,21 +62,31 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
     final texture=_texture;
     if (!_rewind || _closed || texture==null) return null;
     try {
-      final times=await _port.invokeListMethod<int>('liveWindow',{'id':texture});
-      if(_closed || texture!=_texture || times==null || times.length!=3) return null;
+      final revision=_liveEpoch;
+      final times=await _port.invokeListMethod<int>('liveWindow',{'id':texture,'epoch':revision});
+      if(_closed || revision!=_liveEpoch || texture!=_texture || times==null || (times.length!=3 && times.length!=4)) return null;
       final window=LiveWindow(Duration(milliseconds:times[0]),Duration(milliseconds:times[1]),
-          Duration(milliseconds:times[2]));
+          Duration(milliseconds:times[2]),
+          mediaTime:times.length==4 ? Duration(milliseconds:times[3]) : null);
       return window.valid?window:null;
     } catch (_) { return null; }
   }
 
   @override
-  Future<bool> moveBehind(Duration behind) async {
+  Future<bool> moveBehind(Duration behind)=>_jump(behind,null);
+  @override
+  Future<bool> moveToClock(Duration mediaTime)=>_jump(Duration.zero,mediaTime);
+
+  Future<bool> _jump(Duration behind,Duration? clock) async {
     final texture=_texture;
     if (!_rewind || _closed || texture==null || behind.isNegative) return false;
     try {
-      final ok=await _port.invokeMethod<bool>('behind',{'id':texture,'ms':behind.inMilliseconds});
-      return ok==true && !_closed && texture==_texture;
+      final revision=_liveEpoch;
+      final ok=await _port.invokeMethod<bool>('behind',{
+        'id':texture,'epoch':revision,'ms':behind.inMilliseconds,
+        if(clock!=null) 'mediaMs':clock.inMilliseconds,
+      });
+      return ok==true && !_closed && revision==_liveEpoch && texture==_texture;
     } catch (_) { return false; }
   }
 
@@ -133,6 +156,15 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
   }
 
   @override
+  Future<void> enterArchive(ArchiveSlice slice) async {
+    final id=_texture;
+    if (_closed || id==null) throw const Failure(Problem.cancelled,'回放已结束');
+    await _port.invokeMethod<void>('archiveWindow',{
+      'id':id,'uri':slice.entry.toString(),'ms':slice.start.inMilliseconds,
+    });
+  }
+
+  @override
   Future<void> seek(Duration target) async {
     if (!_closed && _texture != null)
       await _port.invokeMethod<void>('seek', {
@@ -150,7 +182,25 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
       });
   }
 
-  AndroidDecoder({required bool hardware,this.settings}) :
+  final int? memoryMiB;
+  int _cells=0;
+  PlaybackCapacity get _capacity=>PlaybackCapacity.select(memoryMiB,_cells);
+
+  @override
+  void playbackCells(int cells) {
+    if (_closed || _cells==cells) return;
+    _cells=cells;
+    final texture=_texture;
+    if (texture!=null) _resizeCache(texture);
+  }
+
+  void _resizeCache(int texture) {
+    _port.invokeMethod<void>('bufferLimit',{
+      'id':texture,'forwardBytes':_capacity.forwardBytes,'cells':_cells,
+    }).ignore();
+  }
+
+  AndroidDecoder({required bool hardware,this.settings,this.memoryMiB}) :
       _output = PlaybackOutput('android',settings,allowHardware:hardware);
   final PlaybackOutput _output;
   bool get hardware => _output.hardware;
@@ -164,6 +214,13 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
       final data = call.arguments as Map;
       final instance = _sessions[data['id']];
       if (instance == null || instance._closed) return;
+      if (call.method=='frameRate') {
+        final milli=data['code'];
+        if (milli is int && instance._texture==data['id']) {
+          instance._videoRates.add(VideoMetrics.validRate(milli/1000));
+        }
+        return;
+      }
       final w = data['width'] as int, h = data['height'] as int;
       if (call.method == 'surfaceLost' || call.method == 'textureFallback') {
         instance._size.value = Size.zero;
@@ -173,8 +230,17 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
       if (call.method == 'rendered' && w > 1 && h > 1) {
         instance._size.value = Size(w.toDouble(),h.toDouble());
       }
-      if (call.method == 'rendered' && !instance._ready.isCompleted)
+      if (call.method == 'rendered' && !instance._ready.isCompleted) {
+        instance._voice=data['voice']==true;
         instance._ready.complete();
+      }
+      if (call.method == 'liveWindowReset' && instance._rewind && instance._texture==data['id']) {
+        final revision=data['code'];
+        if (revision is int && revision>instance._liveEpoch) {
+          instance._liveEpoch=revision;
+          instance._liveResets.add(null);
+        }
+      }
       if (call.method == 'interrupted') instance._onInterruption?.call();
       if (call.method == 'completed') instance._done.add(null);
       if (call.method == 'failure') {
@@ -188,9 +254,14 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
   }
 
   int? _texture;
+  Future<int?>? _creation;
+  Future<void>? _retiring;
   @override int? get outputId=>_closed?null:_texture;
   bool _closed = false;
   final _ready = Completer<void>();
+  bool _voice=false;
+  @override
+  bool get audioOnlyInput=>_voice;
   final _size = ValueNotifier<Size>(Size.zero);
   final _failed = StreamController<Failure>.broadcast();
   @override
@@ -200,18 +271,24 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
 
   @override
   Future<void> open(Line line) async {
-    final direct = _preferSurface && hardware && !line.audioOnly;
+    if (_closed) return;
+    if (_creation!=null) throw StateError('Android output already requested');
+    if (line.fragmentsOnly) throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
+    final direct = _preferSurface && hardware && !line.audioOnly && !line.mayBeVoice;
     final proxy=settings?.route(RouteScope.video,line.uri);
-    final id = await _port.invokeMethod<int>('create', {'hardware':hardware,'direct':direct,
+    final cells=_cells;
+    final pending = _creation = _port.invokeMethod<int>('create', {'hardware':hardware,'direct':direct,
+        'forwardBytes':_capacity.forwardBytes,'cells':cells,
         'compatible':_output.useSurface,'standby':_reusable,
         if (proxy!=null) ...{'proxyHost':proxy.host,'proxyPort':proxy.port}});
+    final id = await pending;
+    // The retiring owner alone returns a late texture. Its close future
+    // remains part of the mixer's output budget until Android confirms it.
+    if (_closed) return;
     if (id == null) throw const Failure(Problem.decoder, '输出表面创建失败');
-    if (_closed) {
-      await _port.invokeMethod<void>('close', {'id': id});
-      return;
-    }
     _texture = id;
     _sessions[id] = this;
+    if (_cells!=cells) _resizeCache(id);
     if (direct) _direct.value = id;
     if (_volume!=100 || _trim!=0) await output(_volume,_trim);
     if (_closed) return;
@@ -221,12 +298,14 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
       'uri': line.uri.toString(),
       'headers': line.headers,
       'audioOnly': line.audioOnly,
-      'single':_onInterruption!=null,
+      if (line.mayBeVoice) 'detectVoice':true,
+      // Wall cells share one Android focus request, even in a one-cell layout.
+      'single':_onInterruption!=null && _cells==0,
+      'wall':_onInterruption!=null && _cells>0,
       'focus':_focus,
-      'hls':
-          line.label == 'hls' ||
-          line.uri.path.toLowerCase().endsWith('.m3u8') ||
-          {'ts', 'fmp4'}.contains(line.label),
+      'hls':line.isLivePlaylist,
+      if (_watchReplayFrames && !line.audioOnly) 'watchReplayFrames':true,
+      if (line.carousel case final slot?) 'broadcastStartMs':slot.start.inMilliseconds,
     });
   }
 
@@ -258,18 +337,31 @@ final class AndroidDecoder implements Decoder, StandbyOutput, VideoSurfaceIdenti
 
   @override
   Future<void> close()=>_release(keep:false);
-  Future<void> _release({required bool keep}) async {
-    if (_closed) return;
+  Future<void> _release({required bool keep}) => _retiring??=_finishRelease(keep);
+  Future<void> _finishRelease(bool keep) async {
     _closed = true;
     _onInterruption=null;
     final id = _texture;
     if (id != null) _sessions.remove(id);
     if (!_ready.isCompleted) _ready.complete();
     // A paused Dart subscriber must not keep the native player alive.
+    unawaited(_videoRates.close());
+    unawaited(_liveResets.close());
     unawaited(_done.close());
     unawaited(_failed.close());
     try {
-      if (id != null) await _port.invokeMethod<void>('close', {'id':id,'standby':keep});
+      var output = id;
+      if (output == null && _creation != null) {
+        try {
+          output = await _creation;
+        } catch (_) {
+          // A rejected create has no output ID. The original open reports it.
+          return;
+        }
+      }
+      if (output != null) {
+        await _port.invokeMethod<void>('close', {'id':output,'standby':keep && id!=null});
+      }
     } finally {
       _size.dispose();
       _direct.dispose();

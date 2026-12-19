@@ -1,29 +1,33 @@
 part of 'astra_providers.dart';
 
-class SixComments implements LiveChat {
+class SixComments extends _ProgrammeChat {
   SixComments(this.site,this.transport);
   final SixRooms site;
   final Sockets transport;
 
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     final socket = transport;
     if (socket is! CompressedSockets) throw const Failure(Problem.unsupported,'缺少原始压缩帧支持');
     final guest = 1800000000 + Random.secure().nextInt(100000000);
     bool joined = false;
     late String owner;
     return _textEvents(
-      connect:() async {
+      connect:(ensureSubscribed) async {
         final (room,_) = await site._inspect(site.stub(id.value));
         if (room.status != Broadcast.live) throw const Failure(Problem.offline,'主播未开播');
-        owner = room.userId;
+        if (room.listingNotice!=null) throw const Failure(Problem.unsupported,'当前场次未开放观看');
+      _matchShow(expected,room.liveOccurrence,owner:room.userId);
+      owner = room.userId;
         final origin = 'https://' + site.home;
+        ensureSubscribed();
         final raw = await site.http.read(Uri.https(site.home,'/room/getChat.php',{'rid':owner}),
           headers:{...site.headers,'Referer':origin + '/' + id.value,
             'X-Requested-With':'XMLHttpRequest','Accept':'application/json, text/javascript, */*; q=0.01'});
         final hosts = _map(_looseJson(raw))['websock'];
         if (hosts is List) {
           for (final host in hosts.whereType<String>().take(5)) {
+            ensureSubscribed();
             if (!RegExp(r'^[\w.-]+:\d{1,5}$').hasMatch(host)) continue;
             final server = Uri.tryParse('wss://' + host);
             if (server == null || !_atHost(server.host,'6rooms.com') || server.port < 1 || server.port > 65535) continue;
@@ -103,7 +107,7 @@ class SixComments implements LiveChat {
       final qty = n*(ongoing ? _number(detail['groupnum']).clamp(1,100000) : 1);
       final title = _firstLabel([label(detail['itemName']),'礼物']);
       yield ChatEvent(ChatKind.gift,'送出 $title ×$qty',author:name,senderId:uid,id:ongoing ? '' : _str(row['askId']),
-        gift:GiftDetail(count:qty,combo:ongoing ? '$uid/$item/$key' : '',
+        gift:GiftDetail(name:title,count:qty,combo:ongoing ? '$uid/$item/$key' : '',
           currency:'六币',unitPrice:coins > 0 && coins%n == 0 ? coins~/n : null,
           icon:_chatImage(detail['aiGiftPic'],const ['6.cn','6rooms.com','6img.com'])));
       return;

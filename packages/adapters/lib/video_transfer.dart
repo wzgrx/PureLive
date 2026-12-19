@@ -1,0 +1,236 @@
+part of 'astra_adapters.dart';
+
+enum VideoImportPart { progress, search, preferences, replays }
+
+/// Only explicit local SQLite restores can contain these device-only sections.
+final class VideoTransfer {
+  const VideoTransfer._(this.marks,this.searches,this.options,this.ignored,this.replays,this.recent);
+  static const none=VideoTransfer._([],[],{},0,{},{});
+  final Map<String,int> replays;
+  final Map<String,String> recent;
+  final List<VideoBookmark> marks;
+  final List<String> searches;
+  final Json options;
+  final int ignored;
+  bool get empty=>marks.isEmpty && searches.isEmpty && options.isEmpty && replays.isEmpty;
+
+  static VideoTransfer read(Database db,Set<String> tables) {
+    if (!tables.contains('meta')) return none;
+    var skipped=0;
+    Object? value(String key,int limit) {
+      final row=db.select('SELECT CASE WHEN length(CAST(value AS BLOB))<=? THEN value END AS content '
+          'FROM meta WHERE key=? LIMIT 1',[limit,key]).firstOrNull;
+      if (row==null) return null;
+      final raw=row['content'];
+      if (raw is String) {
+        try {return jsonDecode(raw);} on FormatException { /* Count this section once. */ }
+      }
+      skipped++;
+      return null;
+    }
+    final positions=value('tv_video.progress',2097152);
+    final history=value('tv_video.search_history',32768);
+    final prefs=value('tv_video.prefs',8192);
+    final rows=<VideoBookmark>[];
+    if (positions is Json) {
+      for (final entry in positions.entries.take(2000)) {
+        final item=VideoBookmark.parse(entry.key,entry.value,seconds:true);
+        if (item==null) {skipped++;continue;}
+        if (item.resumable) rows.add(item);
+      }
+      if (positions.length>2000) skipped+=positions.length-2000;
+      rows.sort((a,b)=>a.updated.compareTo(b.updated));
+    } else if (positions!=null) {skipped++;}
+    final words=<String>{};
+    if (history is List) {
+      for (final entry in history.take(100)) {
+        if (entry is! String || entry.trim().isEmpty || entry.length>128 ||
+            entry.contains('://') || RegExp(r'[\x00-\x1f\x7f]').hasMatch(entry)) {
+          skipped++;
+          continue;
+        }
+        words.add(entry.trim());
+      }
+    } else if (history!=null) {skipped++;}
+    final values=<String,Object?>{};
+    if (prefs is Json) {
+      for (final (old,key) in const [
+        ('subtitles','video.caption.enabled'),('danmaku','video.comments.enabled'),
+        ('autoNext','video.autoNext'),
+      ]) {
+        if (prefs[old] is bool) values[key]=prefs[old];
+      }
+      final quality=prefs['quality'];
+      if (quality is int && quality>0 && quality<10000) values['video.quality']=quality.toString();
+    } else if (prefs!=null) {skipped++;}
+    // These local Neon records have no URLs or session data in the
+    // destination. Validate both halves of a part identity before indexing.
+    final replays=<String,int>{},recent=<String,String>{};
+    final numeric=RegExp(r'^[1-9][0-9]{0,18}$');
+    final bv=RegExp(r'^BV[A-Za-z0-9]{10}$');
+    for (final (site,key) in const [
+      ('huya','huya-archive-progress-v1'),
+      ('soop','soop-archive-progress-v1'),
+      ('chzzk','chzzk-archive-progress-v1'),
+      ('bilibili','bilibili-replay-progress-v1'),
+    ]) {
+      final entries=value(key,65536);
+      if (entries==null) continue;
+      if (entries is! Json) { skipped++;continue; }
+      if (entries.length>200) skipped+=entries.length-200;
+      for (final entry in entries.entries.take(200)) {
+        final parts=entry.key.split(':');
+        final pos=ReplayParts.milliseconds(entry.value);
+        final id=parts.first;
+        if (pos==null || !(site=='bilibili'?bv:numeric).hasMatch(id) ||
+            parts.length!=(site=='huya'?1:2)) { skipped++;continue; }
+        final room=RoomId('replay',site+':'+id);
+        if (site=='huya' || site=='chzzk') {
+          if (site=='chzzk' && parts.last!='1') { skipped++;continue; }
+          replays['resume.'+room.key]=pos;
+          continue;
+        }
+        final index=ReplayParts.of(room);
+        if (index==null || !index.valid(parts.last)) { skipped++;continue; }
+        replays[index.positionKey(parts.last)]=pos;
+        // Neon wrote the most recently visited part first, even at EOF.
+        recent.putIfAbsent(index.recentKey,()=>parts.last);
+      }
+    }
+    final douyu=value('douyu-vod-history-v1',524288);
+    if (douyu is List) {
+      final code=RegExp(r'^[A-Za-z0-9]{1,64}$');
+      final dates=<String,DateTime>{};
+      if (douyu.length>200) skipped+=douyu.length-200;
+      for (final row in douyu.take(200)) {
+        if (row is! Json) { skipped++;continue; }
+        final id=row['id'],stamp=row['updated'];
+        final pos=ReplayParts.milliseconds(row['position']);
+        final time=stamp is String && stamp.length<=64?DateTime.tryParse(stamp):null;
+        if (id is! String || !code.hasMatch(id) || time==null || pos==null) {
+          skipped++;
+          continue;
+        }
+        final previous=dates[id];
+        if (previous!=null && !time.isAfter(previous)) continue;
+        dates[id]=time;
+        replays['resume.replay:douyu:'+id]=pos;
+      }
+    } else if (douyu!=null) { skipped++; }
+    return VideoTransfer._(rows,words.toList(),values,skipped,replays,recent);
+  }
+
+  VideoMerge preview(Library store) {
+    final changes=<VideoImportPart,Json>{};
+    final counts=<VideoImportPart,int>{};
+    final expected=<String,Object?>{};
+    var skipped=ignored;
+    if (marks.isNotEmpty) {
+      final previous=store.preference(VideoBookmark.key);
+      if (previous==null || previous is Json) {
+        final local=previous==null?<String,Object?>{}:previous as Json;
+        final missing=marks.where((row)=>!local.containsKey(row.series)).toList();
+        final room=(VideoBookmark.limit-local.length).clamp(0,VideoBookmark.limit);
+        final keep=missing.reversed.take(room).toList().reversed;
+        skipped+=missing.length-keep.length;
+        if (keep.isNotEmpty) {
+          expected[VideoBookmark.key]=previous;
+          counts[VideoImportPart.progress]=keep.length;
+          changes[VideoImportPart.progress]={
+            VideoBookmark.key:{for(final mark in keep) mark.series:mark.encode(),...local},
+          };
+        }
+      } else {
+        skipped+=marks.length;
+      }
+    }
+    if (searches.isNotEmpty) {
+      const key='tv.video.queries';
+      final previous=store.preference(key);
+      if (previous==null || previous is List && previous.every((v)=>v is String)) {
+        final local=previous==null?<String>[]:(previous as List).cast<String>();
+        final more=searches.where((word)=>!local.contains(word)).toList();
+        final keep=more.take((20-local.length).clamp(0,20)).toList();
+        skipped+=more.length-keep.length;
+        if (keep.isNotEmpty) {
+          expected[key]=previous;
+          counts[VideoImportPart.search]=keep.length;
+          changes[VideoImportPart.search]={key:[...local,...keep]};
+        }
+      } else {skipped+=searches.length;}
+    }
+    final settings=<String,Object?>{};
+    for (final entry in options.entries) {
+      if (store.preference(entry.key)!=null) continue;
+      expected[entry.key]=null;
+      settings[entry.key]=entry.value;
+    }
+    if (settings.isNotEmpty) {
+      counts[VideoImportPart.preferences]=settings.length;
+      changes[VideoImportPart.preferences]=settings;
+    }
+    if (replays.isNotEmpty) {
+      final updates=<String,Object?>{};
+      final current=store.preference(VideoBookmark.key);
+      final active=current is Json?current:const <String,Object?>{};
+      final localParts=<String>{};
+      const prefix='resume.replay:bilibili:';
+      for (final row in replays.entries) {
+        final key=row.key;
+        final stem=key.split('~').first;
+        final series=stem.startsWith(prefix)?stem.substring(prefix.length):null;
+        if (store.preference(key)!=null ||
+            series!=null && (active.containsKey(series) || store.preference(stem)!=null)) {
+          localParts.add(stem);
+          continue;
+        }
+        expected[key]=null;
+        updates[key]=row.value;
+      }
+      if (updates.isNotEmpty) {
+        counts[VideoImportPart.replays]=updates.length;
+        for (final item in recent.entries) {
+          final stem=item.key.split('~').first;
+          if (localParts.contains(stem) || store.preference(item.key)!=null) continue;
+          final portion=stem+(stem.startsWith(prefix)?'~c':'~f')+item.value;
+          if (!updates.containsKey(portion)) continue;
+          expected[item.key]=null;
+          updates[item.key]=item.value;
+        }
+        // A clear or new local save during the confirmation must win.
+        expected[VideoBookmark.key]=current;
+        expected[VideoBookmark.epoch]=store.preference(VideoBookmark.epoch);
+        expected[ReplayParts.douyuEpoch]=store.preference(ReplayParts.douyuEpoch);
+        changes[VideoImportPart.replays]=updates;
+      }
+    }
+    return VideoMerge._(this,expected,changes,Map.unmodifiable(counts),skipped);
+  }
+}
+
+final class VideoMerge {
+  const VideoMerge._(this._source,this._before,this._changes,this.counts,this.skipped);
+  final VideoTransfer _source;
+  final Json _before;
+  final Map<VideoImportPart,Json> _changes;
+  final Map<VideoImportPart,int> counts;
+  final int skipped;
+
+  bool _commit(RoomStore store,VideoTransfer video,Set<VideoImportPart> parts) {
+    if (!identical(video,_source) || !counts.keys.toSet().containsAll(parts)) {
+      throw const TransferChanged();
+    }
+    final keys=<String>{
+      for (final part in parts) ..._changes[part]!.keys,
+      if (parts.contains(VideoImportPart.replays))
+        ...[VideoBookmark.key,VideoBookmark.epoch,ReplayParts.douyuEpoch],
+    };
+    for (final key in keys) {
+      if (jsonEncode(store.preference(key))!=jsonEncode(_before[key])) {
+        throw const TransferChanged();
+      }
+    }
+    for (final part in parts) { _changes[part]!.forEach(store.setPreference); }
+    return parts.isNotEmpty;
+  }
+}

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:astra_contracts/astra_contracts.dart';
 
 import '../astra_application.dart' show Catalog;
@@ -11,105 +9,93 @@ final class FollowRefresh {
   final Catalog catalog;
   final Library library;
   int _epoch = 0;
+  int total=0,completed=0;
+  final _retry=<RoomId>{};
+  Set<RoomId> get retryable=>Set.unmodifiable(_retry);
+  int get retryableCount=>_retry.length;
+  void dismissFailures()=>_retry.clear();
   void cancel() {
     _epoch++;
+    total=completed=0;
   }
 
-  Future<({int updated, int pending})> run({Set<RoomId>? only,void Function()? changed,void Function(Room)? observed}) async {
+  Future<({int updated, int pending})> run({Set<RoomId>? only,void Function()? changed,void Function(Room)? observed,void Function(Room,DateTime)? sample,
+      bool Function(RoomId)? wanted,void Function(RoomId,bool)? settled}) async {
     final ticket = ++_epoch;
-    final bySource = <String, List<Room>>{};
-    for (final room in library.favorites) {
-      if (only!=null && !only.contains(room.id)) continue;
-      if (['iptv', 'direct'].contains(room.id.source)) continue;
-      (bySource[room.id.source] ??= []).add(room);
+    final store=library;
+    final guards=<RoomId,bool Function(Room)>{};
+    final Iterable<Room> selection;
+    if (store is FollowReader) {
+      selection=(store as FollowReader).readForRefresh(only).map((entry) {
+        guards[entry.room.id]=entry.apply;
+        return entry.room;
+      });
+    } else {
+      selection=store.favorites.where((room)=>only==null || only.contains(room.id));
     }
-    int updated = 0, pending = 0;
-    final batches = <(StatusSource, List<Room>)>[];
-    for (final e in bySource.entries) {
-      final provider = catalog.all
-          .where((source) => source.id == e.key)
-          .firstOrNull;
-      if (provider is! StatusSource) {
-        pending += e.value.length;
-        continue;
-      }
-      final size=provider is AccountSnapshotSource ? e.value.length:20;
-      for (int i = 0; i < e.value.length; i += size) {
-        batches.add((
-          provider as StatusSource,
-          e.value.skip(i).take(size).toList(),
-        ));
-      }
-    }
-    final blocked = <String>{};
-    bool commit(Room room) {
-      if (ticket != _epoch || !library.follows(room.id)) return false;
-      library.refreshRoom(room);
-      observed?.call(room);
-      updated++;
-      return true;
-    }
-
-    final queue = batches.iterator;
-    final singles = <(StatusSource, Room)>[];
-    Future<void> batch() async {
-      while (ticket == _epoch && queue.moveNext()) {
-        final (provider, rooms) = queue.current;
-        final site = rooms.first.id.source;
-        Map<RoomId, Room> replies = {};
-        try {
-          if (rooms.length > 1 && !blocked.contains(site))
-            replies = await provider
-                .statusBatch(rooms)
-                .timeout(const Duration(seconds: 5));
-        } on Failure catch (e) {
-          if (e.kind == Problem.throttled || e.kind == Problem.cancelled) blocked.add(site);
-        } catch (_) {}
-        if (ticket != _epoch) return;
-        for (final room in rooms) {
-          final reply = replies[room.id];
-          if (reply != null && reply.id == room.id) {
-            commit(reply);
-          } else {
-            singles.add((provider, room));
-          }
-        }
-        if (replies.isNotEmpty) changed?.call();
+    // Building a large SQLite snapshot can take longer than a TV frame
+    // before any network request is issued. Yield between chunks and do
+    // not dispatch a scan superseded by a page request during preparation.
+    final targets=<Room>[];
+    final slice=Stopwatch()..start();
+    var inspected=0;
+    for (final room in selection) {
+      if (!const {'iptv','direct'}.contains(room.id.source)) targets.add(room);
+      if (++inspected%32==0 && slice.elapsedMilliseconds>=8) {
+        await Future<void>.delayed(Duration.zero);
+        if (ticket!=_epoch) return (updated:0,pending:0);
+        slice.reset();
       }
     }
-
+    total=targets.length;
+    completed=0;
+    // An automatic pass can yield to a page before it reaches a previous
+    // failure. Clear it only after a new result for that room, never on
+    // starting a broad request which may be retired halfway through.
+    _retry.removeWhere((id)=>!library.follows(id));
+    int updated=0,pending=0,skipped=0;
+    final last=Stopwatch()..start();
+    void report({bool force=false}) {
+      if (ticket!=_epoch) return;
+      completed=updated+pending+skipped;
+      if (!force && last.elapsedMilliseconds<220) return;
+      last.reset();
+      changed?.call();
+    }
+    if(total>0) report(force:true);
     final parallel=preferenceRules['maxConcurrentRefresh']!.normalize(
         library.preference('maxConcurrentRefresh')) as int;
-    await Future.wait([batch(), if (parallel>1) batch()]);
-    final tasks = singles.iterator;
-    Future<void> single() async {
-      while (ticket == _epoch && tasks.moveNext()) {
-        final (provider, room) = tasks.current;
-        final site = room.id.source;
-        if (blocked.contains(site)) {
+    await catalog.statusChecks.refresh(targets,
+      parallel:parallel,
+      current:()=>ticket==_epoch,
+      wanted:(room)=>library.follows(room.id) && (wanted?.call(room.id)??true),
+      skipped:(_) { skipped++;report(); },
+      result:(original,fresh,canRetry,requested) {
+        if(fresh==null) {
           pending++;
-          continue;
-        }
-        try {
-          final reply = await provider
-              .status(room)
-              .timeout(const Duration(seconds: 8));
-          if (reply.id == room.id) {
-            commit(reply);
+          settled?.call(original.id,false);
+          if (canRetry) {
+            _retry.add(original.id);
           } else {
-            pending++;
+            _retry.remove(original.id);
           }
-        } on Failure catch (e) {
-          if (e.kind == Problem.throttled || e.kind == Problem.cancelled) blocked.add(site);
-          pending++;
-        } catch (_) {
-          pending++;
+        } else {
+          final guard=guards[original.id];
+          if (guard!=null && !guard(fresh)) {
+            skipped++;
+          } else {
+            if (guard==null) library.refreshRoom(fresh);
+            _retry.remove(original.id);
+            updated++;
+            settled?.call(original.id,true);
+            observed?.call(fresh);
+            if (requested!=null) sample?.call(fresh,requested);
+          }
         }
-        if (ticket==_epoch && (updated+pending)%12==0) changed?.call();
-      }
-    }
-
-    await Future.wait([for(var i=0;i<parallel && i<singles.length;i++) single()]);
+        report();
+      },
+    );
+    if(ticket==_epoch && total>0) report(force:true);
     return (updated: updated, pending: pending);
   }
 }

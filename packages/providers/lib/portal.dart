@@ -9,12 +9,7 @@ const _publicHosts = <String,List<String>>{
 };
 
 extension _VideoPortals on ReplayArchive {
-  Future<VideoBatch> _listedVideos(String site,String section,int page) async {
-    if (page>1 || section.isNotEmpty) {
-      final previous = _snapshots[site];
-      if (previous!=null) return _slice(previous,section,page);
-    }
-    final ticket = _videoRequests[site];
+  Future<_VideoSections> _listedVideos(String site) async {
     final response = await _publicVideo(site,'');
     if (response['site']!=site || response['rows'] is! List) {
       throw const Failure(Problem.unavailable,'视频目录暂不可用，请在官网查看');
@@ -44,7 +39,6 @@ extension _VideoPortals on ReplayArchive {
     for (final tag in topics.entries.where((e)=>e.value.length>=2).take(32)) {
       sections[_identity(tag.key)] = (label:tag.key,items:tag.value);
     }
-    if (ticket == _videoRequests[site]) _snapshots[site] = sections;
-    return _slice(sections,section,page);
+    return sections;
   }
 }

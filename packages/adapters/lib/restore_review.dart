@@ -1,0 +1,317 @@
+part of 'astra_adapters.dart';
+
+typedef NoteDifference = ({
+  Room room, String local, int localAt, String incoming, int incomingAt,
+});
+
+/// One connected component, including all local groups touched by a set of
+/// incoming groups. Selecting it must never split another component.
+final class AssociationProposal {
+  AssociationProposal._(this._groups, this.existing, this.additions);
+  final List<String> _groups;
+  final List<List<Room>> existing;
+  final List<Room> additions;
+  int get count => existing.fold(additions.length,(n,group)=>n+group.length);
+  bool get exceedsLimit => count>RelatedChange.limit;
+  List<Room> get _members => [for(final rows in existing) ...rows,...additions];
+}
+
+final class TransferReview {
+  TransferReview._(this._signature,this._snapshotAtPreview,this.notes,this.associations,this._newGroups,
+      this._history,this._historyAdditions,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported);
+  final String _signature, _snapshotAtPreview;
+  final List<NoteDifference> notes;
+  final List<AssociationProposal> associations, _newGroups;
+  final Map<String,int?> _history;
+  final List<Room> _historyAdditions;
+  final int historyLimit;
+  final String _favorites;
+  final Map<String,String> _retainedTags;
+  final bool previouslyImported;
+  int get retainedTagCount=>_retainedTags.length;
+  int get historyCount => _history.length;
+  int get fullHistoryCount => historyCount+_historyAdditions.length;
+  int get omitted => historyLimit==0 ? 0 :
+      (fullHistoryCount-historyLimit).clamp(0,_historyAdditions.length).toInt();
+
+  // Compare only the data on which an explicit destructive choice depended.
+  // A new visit in another window need not prevent importing a note.
+  void _check(TransferReview before, Set<String> notesToReplace, Set<int> linkChoices,
+      bool increase, bool replaceFollows) {
+    if (before._signature!=_signature || before._snapshotAtPreview!=_snapshotAtPreview) {
+      throw const TransferChanged();
+    }
+    if (omitted!=before.omitted) throw const TransferChanged();
+    if (replaceFollows && _favorites!=before._favorites) throw const TransferChanged();
+    if (increase && (before.historyLimit!=historyLimit ||
+        !_same(before._history.keys,_history.keys))) throw const TransferChanged();
+    if (notesToReplace.isNotEmpty) {
+      final old={for(final n in before.notes) n.room.id.key:n};
+      final now={for(final n in notes) n.room.id.key:n};
+      for (final key in notesToReplace) {
+        final previous=old[key], current=now[key];
+        if (previous==null || current==null || current.localAt!=previous.localAt ||
+            current.local!=previous.local || previous.incoming!=current.incoming ||
+            previous.incomingAt!=current.incomingAt) throw const TransferChanged();
+      }
+    }
+    for (final i in linkChoices) {
+      if (i<0 || i>=before.associations.length || i>=associations.length) throw const TransferChanged();
+      final old=before.associations[i], now=associations[i];
+      if (now.exceedsLimit || !_same(now._groups,old._groups) ||
+          !_same(now._members.map((e)=>e.id.key),old._members.map((e)=>e.id.key)) ||
+          !_same(now.existing.map((e)=>e.length),old.existing.map((e)=>e.length))) {
+        throw const TransferChanged();
+      }
+    }
+  }
+
+  static bool _same<T>(Iterable<T> left,Iterable<T> right) {
+    final it=right.iterator;
+    for (final entry in left) {
+      if (!it.moveNext() || entry!=it.current) return false;
+    }
+    return !it.moveNext();
+  }
+}
+
+final class TransferChanged implements Exception {
+  const TransferChanged();
+}
+
+extension RestoreReview on RoomStore {
+  TransferReview reviewTransfer(TransferPlan plan,{bool replacing=false}) {
+    final differences=<NoteDifference>[];
+    if (plan.notes.isNotEmpty) {
+      final local={for(final r in _db.select('SELECT identity,note,updated FROM room_notes'))
+        r['identity'] as String:(r['note'] as String,r['updated'] as int)};
+      for (final (room,text,at) in plan.notes) {
+        final pair=local[room.id.key];
+        if (pair!=null && pair.$1!=text) {
+          differences.add((room:room,local:pair.$1,localAt:pair.$2,incoming:text,incomingAt:at));
+        }
+      }
+    }
+    final existing=<String,int?>{
+      for (final row in _db.select("SELECT identity,at FROM library WHERE kind='history' ORDER BY seq DESC"))
+        row['identity'] as String:row['at'] as int?,
+    };
+    final limit=preferenceRules['historyLimit']!.normalize(
+        preference('historyLimit') ?? plan.settings['historyLimit']) as int;
+    final additions=plan.history.where((room)=>!existing.containsKey(room.id.key)).toList();
+    final links=<AssociationProposal>[], fresh=<AssociationProposal>[];
+    if (plan.groups.isNotEmpty) {
+      for (final proposal in _linkComponents(plan.groups)) {
+        (proposal.existing.isEmpty?fresh:links).add(proposal);
+      }
+    }
+    // The separate "replace follows" action is offered on a merge preview.
+    // Compare row data, timestamps and order even if the same IDs remain.
+    final favorites=!replacing && plan.favorites.isNotEmpty
+        ?_snapshot(plan,const {DataPart.follows}):'';
+    final parts=replacing?plan.sections.keys.toSet():const <DataPart>{};
+    final retained=_retainedTagInfo(plan,parts);
+    final snapshot=replacing?_snapshot(plan,parts,retainedTags:retained):'';
+    return TransferReview._(plan.signature,snapshot,List.unmodifiable(differences),List.unmodifiable(links),
+        fresh,existing,additions,limit,favorites,Map.unmodifiable(retained),
+        _db.select('SELECT 1 FROM imports WHERE hash=?',[plan.signature]).isNotEmpty);
+  }
+
+  Iterable<AssociationProposal> _linkComponents(List<List<Room>> input) sync* {
+    final existing=<String,List<Room>>{};
+    final membership=<String,String>{};
+    for (final row in _db.select('SELECT identity,grp,room FROM room_groups ORDER BY rowid')) {
+      final name=row['grp'] as String;
+      final room=Room.read(jsonDecode(row['room'] as String) as Json);
+      if (room.id.key!=row['identity']) throw const FormatException('本机关联记录不一致');
+      (existing[name]??=[]).add(room);
+      membership[room.id.key]=name;
+    }
+    // Incoming memberships are disjoint after parsing. Existing groups can
+    // bridge many of them. Union by index so each proposal keeps input order.
+    final parents=List<int>.generate(input.length,(i)=>i);
+    int root(int i) {
+      while (parents[i]!=i) {
+        parents[i]=parents[parents[i]];
+        i=parents[i];
+      }
+      return i;
+    }
+    final owner=<String,int>{};
+    for (final (index,pack) in input.indexed) {
+      for (final room in pack) {
+        final group=membership[room.id.key];
+        if (group==null) continue;
+        final first=root(owner.putIfAbsent(group,()=>index));
+        final next=root(index);
+        if (next>first) { parents[next]=first; }
+        else if (first>next) { parents[first]=next; }
+      }
+    }
+    final parts=<int,List<Room>>{};
+    for (final (i,pack) in input.indexed) {
+      (parts[root(i)]??=[]).addAll(pack);
+    }
+    for (final incoming in parts.values) {
+      final groups=<String>{};
+      final extra=<Room>[];
+      for (final room in incoming) {
+        final key=membership[room.id.key];
+        if (key==null) { extra.add(room); } else { groups.add(key); }
+      }
+      if (groups.length==1 && extra.isEmpty) continue;
+      yield AssociationProposal._(List.unmodifiable(groups),
+          List.unmodifiable(groups.map((g)=>List<Room>.unmodifiable(existing[g]!))),
+          List.unmodifiable(extra));
+    }
+  }
+
+  void _writeAssociation(List<Room> rooms,List<String> current) {
+    if (rooms.length<2 || rooms.length>RelatedChange.limit ||
+        rooms.map((r)=>r.id).toSet().length!=rooms.length) {
+      throw const FormatException('关联组大小或成员无效');
+    }
+    final random=Random.secure();
+    final target=current.firstOrNull ??
+        base64UrlEncode(List.generate(24,(_)=>random.nextInt(256)));
+    for (final group in current) {
+      _db.execute('DELETE FROM room_groups WHERE grp=?',[group]);
+    }
+    for (final member in rooms) {
+      _db.execute('INSERT INTO room_groups(identity,grp,room) VALUES(?,?,?)',
+          [member.id.key,target,jsonEncode(RelatedChange.record(member))]);
+    }
+  }
+
+  // Only a newer, dated room card may replace a programme. A journal-only
+  // timestamp cannot change which recording or YouTube video is opened.
+  bool _refreshHistoryCard(Room incoming) {
+    final id=incoming.id;
+    final current=_db.select("SELECT data FROM library WHERE kind='history' AND identity=?",
+        [id.key]).single['data'] as String;
+    final data=jsonDecode(current);
+    if (data is! Json) throw const FormatException('房间数据无效');
+    final before=Room.read(data,localSnapshot:true);
+    if (before.id!=id) throw const FormatException('房间数据无效');
+    // An external row cannot replace the local presenter's confirmed
+    // identity or attach their observation to a different person.
+    if (before.userId.isNotEmpty && incoming.userId.isNotEmpty && before.userId!=incoming.userId) return false;
+    if (id.source=='xiaohongshu' && data['_checkedRedHost']==true &&
+        before.broadcastId!=incoming.broadcastId) return false;
+    if (incoming.name.isNotEmpty && incoming.name!=id.value) data['nick']=incoming.name;
+    if (incoming.title.isNotEmpty) data['title']=incoming.title;
+    if (id.source=='douyin' && incoming.publicHandle.isNotEmpty) data['publicHandle']=incoming.publicHandle;
+    if (const {'baidulive','jdlive','youtube'}.contains(id.source) &&
+        incoming.status!=Broadcast.unknown) {
+      final replacement=incoming.toJson(history:true);
+      if (before.userId.isEmpty && incoming.userId.isNotEmpty) data['userId']=incoming.userId;
+      // Retire fields tied to the previous programme, including its poster
+      // and watch link. No arbitrary media or image URL comes from the file.
+      for (final field in const ['title','area','areaId','broadcast','status','isRecord','startedAt',
+          'baiduRecordingId','fromArchive','broadcastId','upcoming','scheduledFor','link',
+          'cover','onlineViewers','popularity','listingNotice']) {
+        if (replacement.containsKey(field)) {
+          data[field]=replacement[field];
+        } else {
+          data.remove(field);
+        }
+      }
+    }
+    final encoded=jsonEncode(data);
+    if (encoded!=current) {
+      _db.execute("UPDATE library SET data=? WHERE kind='history' AND identity=?",[encoded,id.key]);
+    }
+    return true;
+  }
+
+  /// Carry the display timestamp without inventing a journal entry. New items
+  /// fill free slots only. Existing rows are never trimmed as an import side effect.
+  bool _restoreRecent(TransferPlan plan,TransferReview live,bool grow) {
+    if (plan.history.isEmpty && plan.visits.isEmpty) return false;
+    final old=live._history;
+    final add=live._historyAdditions;
+    final count=grow ? add.length : add.length-live.omitted;
+    final cards={for (final room in plan.history) room.id.key:room};
+    final dated=<String,int>{...plan.historyDates};
+    for (final (key,at) in plan.visits) {
+      if (at>(dated[key]??0)) dated[key]=at;
+    }
+    var changed=false;
+    if (grow && live.omitted>0) {
+      setPreference('historyLimit',live.fullHistoryCount);
+      changed=true;
+    }
+    final dates=<String,int?>{...old};
+    for (final key in old.keys) {
+      final at=dated[key];
+      if (at==null || at<=(old[key]??0)) continue;
+      final card=cards[key];
+      if (card!=null && (plan.historyDates[key]??0)>(old[key]??0) && !_refreshHistoryCard(card)) continue;
+      _db.execute("UPDATE library SET at=? WHERE kind='history' AND identity=?",[at,key]);
+      dates[key]=at;
+      changed=true;
+    }
+    for (final room in add.take(count)) {
+      final key=room.id.key;
+      dates[key]=dated[key];
+      _db.execute("INSERT INTO library(kind,identity,data,seq,at) VALUES ('history',?,?,0,?)",
+          [key,jsonEncode(room.toJson(history:true)),dated[key]]);
+      changed=true;
+    }
+    // The file receipt is not evidence that the viewer still has these
+    // visits. Replay actual journal records alongside recent rooms on retry.
+    var journalChanged=false;
+    if (plan.visits.isNotEmpty) {
+      final before=_db.select('SELECT total_changes() AS n').single['n'];
+      final insert=_db.prepare('INSERT OR IGNORE INTO watch_journal(identity,at) VALUES (?,?)');
+      try {
+        for (final (id,at) in plan.visits) {
+          insert.execute([id,at]);
+        }
+      } finally {
+        insert.close();
+      }
+      journalChanged=before!=_db.select('SELECT total_changes() AS n').single['n'];
+    }
+    if (!changed) return journalChanged;
+    final order=dates.keys.toList();
+    final rank={for(final (i,key) in order.indexed) key:i};
+    order.sort((a,b) {
+      final diff=(dates[b]??0).compareTo(dates[a]??0);
+      return diff!=0 ? diff : rank[a]!.compareTo(rank[b]!);
+    });
+    final update=_db.prepare("UPDATE library SET seq=? WHERE kind='history' AND identity=? AND seq<>?");
+    try {
+      for (final (i,key) in order.indexed) {
+        final seq=order.length-i;
+        update.execute([seq,key,seq]);
+      }
+    } finally {
+      update.close();
+    }
+    return true;
+  }
+
+  bool _restoreDetails(TransferPlan plan,TransferReview live,Set<String> noteChoices,Set<int> joins) {
+    var changed=false;
+    if (plan.notes.isNotEmpty) {
+      final existing={for(final r in _db.select('SELECT identity FROM room_notes')) r['identity'] as String};
+      for (final (room,text,at) in plan.notes) {
+        if (!existing.add(room.id.key) && !noteChoices.contains(room.id.key)) continue;
+        if (existing.length>10000) throw const FormatException('备注总数超过上限');
+        _db.execute('INSERT OR REPLACE INTO room_notes(identity,room,note,updated) VALUES (?,?,?,?)',
+            [room.id.key,jsonEncode(RelatedChange.record(room)),text,at]);
+        changed=true;
+      }
+    }
+    for (final entry in [...live._newGroups,for(final index in joins) live.associations[index]]) {
+      _writeAssociation(entry._members,entry._groups);
+      changed=true;
+    }
+    if (changed && plan.groups.isNotEmpty &&
+        (_db.select('SELECT COUNT(*) AS n FROM room_groups').single['n'] as int)>10000) {
+      throw const FormatException('关联房间总数超过上限');
+    }
+    return changed;
+  }
+}

@@ -1,4 +1,7 @@
+import 'media_icons.dart';
 import 'words.dart';
+import 'screen_gestures.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior, DragStartDetails, DragUpdateDetails;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'dart:math' as math;
@@ -136,7 +139,7 @@ class MultiRoomPanel extends StatefulWidget {
     this.immersive = false,
     this.mixed = false,
     this.onLink,
-    this.onSource,
+    this.onSource,this.onSortSource,this.onExplore,this.onPick,
     this.onSlotMenu,
     this.obscureLabels = false,
     this.plan,
@@ -150,14 +153,17 @@ class MultiRoomPanel extends StatefulWidget {
     this.onTools,
     this.corner = Alignment.topLeft,
     this.autoHide = false,
-    this.onFocused,
+    this.onFocused,this.onNavigate,this.captionHidden=false,
     this.onHoverBar,
     this.onSlide,
     this.onProjection,
     this.pickDisplay,
-    this.projecting = false,
+    this.projecting = false,this.audible,this.chooseAudio,this.onMute,this.onMix,
   });
   final bool television,autoHide,projecting;
+  final bool Function(int)? audible;
+  final ValueChanged<int>? chooseAudio;
+  final VoidCallback? onMute,onMix;
   final Widget Function(Widget)? televisionFrame;
   final int focusRevision;
   final VoidCallback? onTools;
@@ -166,6 +172,8 @@ class MultiRoomPanel extends StatefulWidget {
   final bool chatActive;
   final Widget? record;
   final ValueChanged<int?>? onFocused;
+  final VoidCallback? onNavigate;
+  final bool captionHidden;
   final ValueChanged<bool>? onHoverBar;
   final void Function(int,bool,double)? onSlide;
   final Alignment corner;
@@ -177,10 +185,67 @@ class MultiRoomPanel extends StatefulWidget {
   final Map<String, List<String>> sources;
   final VoidCallback onBack, onSettings;
   final bool immersive, mixed, obscureLabels, vertical;
-  final ValueChanged<String>? onLink, onSource;
+  final ValueChanged<String>? onLink, onSource, onSortSource, onExplore;
   final ValueChanged<int>? onSlotMenu;
+  final void Function(String source,String key)? onPick;
   @override
   State<MultiRoomPanel> createState() => _MultiRoomPanelState();
+}
+
+// A drag belongs to one tile and one room. A different tile can accept
+// another pointer without inheriting the first tile's brightness/volume side.
+class _TileSlide {
+  Offset? start;
+  bool left = false;
+  double previous = 0;
+  String? room;
+  VideoSwipeAxis axis = VideoSwipeAxis.pending;
+  final _pointers=<int>{};
+  Size? _bounds;
+  bool _blocked=false;
+
+  // Bind before the drag recognizer wins its arena. A second finger in this
+  // tile cancels the whole gesture; another tile owns its own pointer set.
+  void down(int pointer,String? id,Size size) {
+    if (!_pointers.add(pointer)) return;
+    if (_pointers.length>1) { invalidate(); return; }
+    _blocked=false;
+    room=id;
+    _bounds=size;
+  }
+
+  void release(int pointer) {
+    _pointers.remove(pointer);
+    if (_pointers.isEmpty) clear();
+  }
+
+  void invalidate() {
+    _blocked=true;
+    clear();
+  }
+
+  void begin(BuildContext context,DragStartDetails event,String? id,Size size) {
+    if (_pointers.length!=1 || _blocked || room!=id || _bounds!=size) return;
+    start=event.globalPosition;
+    previous=0;
+    left=event.localPosition.dx < size.width / 2;
+    axis=VideoSystemEdge.at(context,event.globalPosition.dy,event.kind)==VideoSystemEdge.none
+        ? VideoSwipeAxis.pending : VideoSwipeAxis.ignore;
+  }
+
+  double? move(DragUpdateDetails event,String? id,Size size) {
+    final origin=start;
+    if (origin==null || _blocked || axis==VideoSwipeAxis.ignore) return null;
+    if (room!=id || _bounds!=size) { invalidate(); return null; }
+    final shift=event.globalPosition-origin;
+    if(axis==VideoSwipeAxis.pending) axis=VideoSwipeAxis.decide(shift);
+    if(axis!=VideoSwipeAxis.vertical) return null;
+    final delta=previous-shift.dy;
+    previous=shift.dy;
+    return delta==0?null:delta/size.height.clamp(100,900);
+  }
+
+  void clear() { start=null;room=null; }
 }
 
 class _MultiRoomPanelState extends State<MultiRoomPanel> {
@@ -188,30 +253,44 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   final input = TextEditingController();
   final field = FocusNode(debugLabel:'多画面搜索');
   final tiles = List.generate(9,(i) => FocusNode(debugLabel:'多画面第 $i 格'));
-  int? hot;
-  bool leftSlide = false;
+  int? hot,_lastTile;
+  int get _returnTile {
+    final last=_lastTile;
+    return last!=null && last>=0 && last<v.count?last:v.active;
+  }
+  final _slides = List.generate(9, (_) => _TileSlide());
   String? source;
-  String get sound => v.sound < 0
-      ? '已静音'
-      : widget.mixed
-      ? '多路声音'
-      : '声音 · ' + (v.sound + 1).toString() + ' 号';
-  String get caption =>
-      (v.slots[v.active] == null ? '添加到第 ' : '更换第 ') +
-      (v.active + 1).toString() +
-      ' 格';
+  bool _audible(int slot)=>v.slots[slot]!=null && v.sound>=0 && (widget.mixed || v.sound==slot) &&
+      (widget.audible?.call(slot)??true);
+  bool get _hasAudio {
+    for (var index=0;index<v.count;index++) {if(_audible(index)) return true;}
+    return false;
+  }
+  String get sound=>!_hasAudio || widget.mixed
+      ?ClientWords.of(context,_hasAudio?'多路声音':'已静音')
+      :ClientWords.of(context,'声音 · {index} 号',args:{'index':v.sound+1});
+  String get caption=>ClientWords.of(context,
+      v.slots[v.active]==null?'添加到第 {index} 格':'更换第 {index} 格',args:{'index':v.active+1});
+  String _slotLabel(int slot)=>ClientWords.of(context,'第 {index} 格',args:{'index':slot+1});
   late Map<String,Channel> catalogue=_indexChannels();
   Map<String,Channel> _indexChannels()=>{for(final item in widget.catalogue) item.id:item};
   @override
   void didUpdateWidget(MultiRoomPanel old) {
     super.didUpdateWidget(old);
+    for (var i=0;i<old.value.count;i++) {
+      if (i>=v.count || old.value.slots[i]!=v.slots[i] || old.value.layout!=v.layout ||
+          old.value.full!=v.full || old.immersive!=widget.immersive) _slides[i].invalidate();
+    }
     if(!identical(old.catalogue,widget.catalogue)) catalogue=_indexChannels();
+    if (widget.television && (old.value.active!=v.active || (_lastTile??0)>=v.count)) {
+      _lastTile=v.active;
+    }
     if(widget.television && (widget.focusRevision!=old.focusRevision ||
         v.full!=old.value.full || v.layout!=old.value.layout || v.count!=old.value.count ||
         old.immersive && !widget.immersive)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if(mounted && !widget.immersive && ModalRoute.of(context)?.isCurrent==true) {
-          tiles[v.active].requestFocus();
+          tiles[_returnTile].requestFocus();
         }
       });
       return;
@@ -244,7 +323,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   }
 
   Widget button(IconData i, String tip, VoidCallback action) =>
-      IconButton(tooltip: tip, icon: Icon(i), onPressed: action);
+      IconButton(tooltip:ClientWords.of(context,tip),icon:Icon(i),onPressed:action);
   Widget modes(bool portrait) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     child: Row(
@@ -269,55 +348,76 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                 portrait ? '叠加' : '主辅叠加',
                 portrait ? '上下' : '上下双画面',
                 '主次分栏',
-                '纵向四格',
+                portrait?'1×4':ClientWords.of(context,'1×4 竖排'),
               ][layout.index],
             ),
           ),
       ],
     ),
   );
-  Widget get soundPicker => PopupMenuButton<int>(
-    tooltip: '声音来源',
-    icon: Icon(v.sound < 0 ? Icons.volume_off : Icons.volume_up),
-    onSelected: (slot) => widget.onChange(v.copy(sound: slot)),
+  Widget get mixToggle=>Semantics(toggled:widget.mixed,child:IconButton(
+    key:ValueKey(v.full?'multiview-bare-mix-audio':'multiview-mix-audio'),
+    tooltip:ClientWords.of(context,'同时播放各格声音'),
+    color:widget.mixed?(v.full?Colors.lightBlueAccent:Theme.of(context).colorScheme.primary):null,
+    icon:Icon(widget.mixed?Icons.multitrack_audio:Icons.music_note_outlined),onPressed:widget.onMix));
+  Widget get muteToggle=>IconButton(
+    key:ValueKey(v.full?'multiview-bare-mute-all':'multiview-mute-all'),
+    tooltip:ClientWords.of(context,_hasAudio?'全部静音':'取消静音'),
+    icon:Icon(_hasAudio?Icons.volume_up_outlined:Icons.volume_off_outlined),onPressed:widget.onMute);
+
+  // A popup can outlive a rotation, a fallback or a layout change. Its
+  // selections refer to the rooms in the menu, not just their slot numbers.
+  Widget get soundPicker => PopupMenuButton<(int,String?)>(
+    tooltip:ClientWords.of(context,'声音来源'),
+    icon:Icon(widget.onMute!=null?Icons.speaker_group_outlined:
+        _hasAudio?AstraIcons.soundActive:AstraIcons.sound),
+    onOpened:widget.onNavigate,onCanceled:widget.onNavigate,
+    onSelected:(selection) {
+      widget.onNavigate?.call();
+      final (slot,id)=selection;
+      if (slot>=v.count || slot>=0 && v.slots[slot]!=id) return;
+      final choose=widget.chooseAudio;
+      if (choose!=null) {choose(slot);} else {widget.onChange(v.copy(sound:slot));}
+    },
     itemBuilder: (_) => [
       for (int i = 0; i < v.count; i++)
         if (v.slots[i] != null)
           PopupMenuItem(
-            value: i,
-            child: Text(
-              (i + 1).toString() +
-                  ' 号 · ' +
-                  (catalogue[v.slots[i]]?.host ?? '直播间'),
-            ),
+            value: (i,v.slots[i]),
+            child:Text(_slotLabel(i)+' · '+(catalogue[v.slots[i]]?.host??ClientWords.of(context,'直播间'))),
           ),
-      const PopupMenuItem(value: -1, child: AstraText('全部静音')),
+      const PopupMenuItem<(int,String?)>(value:(-1,null),child:AstraText('全部静音')),
     ],
   );
-  Widget get actions => PopupMenuButton<int>(
-    tooltip: '当前画面设置',
-    icon: const Icon(Icons.tune),
-    onSelected: (i) {
+  Widget get actions => PopupMenuButton<(int,ViewingSelection)>(
+    tooltip:ClientWords.of(context,'当前画面设置'),
+    icon: const Icon(AstraIcons.adjust),
+    onOpened:widget.onNavigate,onCanceled:widget.onNavigate,
+    onSelected: (pick) {
+      widget.onNavigate?.call();
+      final (i,before)=pick;
+      if (before.active!=v.active || before.slots[before.active]!=v.slots[v.active] ||
+          i>=v.count || i>=0 && before.slots[i]!=v.slots[i]) return;
       if(i==-2) { widget.onSettings(); return; }
       widget.onChange(i<0?v.replace(null):v.swap(i));
     },
     itemBuilder: (_) => [
-      const PopupMenuItem(value:-2,child:Text('当前画面设置')),
+      PopupMenuItem(value:(-2,v),child:const AstraText('当前画面设置')),
       for (int i = 0; i < v.count; i++)
         if (i != v.active)
           PopupMenuItem(
-            value: i,
-            child: Text('和第 ' + (i + 1).toString() + ' 格交换'),
+            value:(i,v),
+            child:Text(ClientWords.of(context,'和第 {index} 格交换',args:{'index':i+1})),
           ),
       if (v.slots[v.active] != null)
-        const PopupMenuItem(value: -1, child: Text('移除当前画面')),
+        PopupMenuItem(value:(-1,v),child:const AstraText('移除当前画面')),
     ],
   );
-  Widget get comments => button(widget.chatActive?Icons.subtitles:Icons.subtitles_off,
+  Widget get comments => button(widget.chatActive?AstraIcons.danActive:AstraIcons.dan,
       '多画面弹幕',widget.onComments!);
-  Widget get displayMode => button(Icons.view_quilt_outlined,'显示模式',widget.onMode!);
+  Widget get displayMode => button(AstraIcons.grid,'显示模式',widget.onMode!);
   Widget get expand => button(
-    v.full ? Icons.fullscreen_exit : Icons.fullscreen,
+    v.full ? AstraIcons.fullActive : AstraIcons.full,
     v.full ? '退出全屏' : '全屏',
     () => widget.onChange(v.copy(full: !v.full)),
   );
@@ -360,7 +460,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                   Flexible(child:Text(catalogue[v.slots[v.active]]?.host??'',maxLines:1,
                       overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13))),
                 if(widget.onSlotMenu!=null)
-                  button(Icons.swap_horiz,'换台',()=>widget.onSlotMenu!(v.active)),
+                  button(AstraIcons.switchRoom,'换台',()=>widget.onSlotMenu!(v.active)),
                 actions,
               ],
             ),
@@ -368,7 +468,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
           SizedBox(
             height:available.clamp(0,54).toDouble(),
             child:Center(child:TextField(
-            focusNode:field,
+            key:const ValueKey('multiview-picker-search'),focusNode:field,
             textInputAction:TextInputAction.search,
             maxLines:1,
             controller: input,
@@ -377,11 +477,12 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             decoration: const InputDecoration(
               isDense: true,
               border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.search),
+              prefixIcon: Icon(AstraIcons.search),
               hintText: '主播、标题、房间号或链接',
             ),
           ))),
-          Offstage(offstage:available < 150, child:SingleChildScrollView(
+          Offstage(offstage:available < 150, child:Row(children:[
+            Expanded(child:SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
@@ -392,10 +493,11 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                         source = name;
                         input.clear();
                       });
+                      widget.onEditSearch?.call();
                       widget.onSource?.call(name);
                     },
                     child: Text(
-                      name,
+                      ClientWords.of(context,name),
                       style: TextStyle(
                         fontWeight: group == name
                             ? FontWeight.bold
@@ -403,14 +505,25 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                       ),
                     ),
                   ),
+                if (widget.onExplore!=null)
+                  TextButton(onPressed:()=>widget.onExplore!('分区'),
+                      child:Text(ClientWords.of(context,'分区'))),
               ],
-            ),
-          )),
+            ))),
+            if (widget.onSortSource!=null && group!=null && const {'关注','历史记录','热门'}.contains(group))
+              button(Icons.sort,ClientWords.of(context,'排序'),()=>widget.onSortSource!(group)),
+            if (widget.onExplore!=null)
+              button(AstraIcons.area,ClientWords.of(context,'选择平台'),
+                  ()=>widget.onExplore!(group=='热门'?'热门':'分区')),
+          ])),
           Expanded(
             child: items.isEmpty
                 ? Center(
                     child: TextButton(
-                      onPressed: () => setState(input.clear),
+                      onPressed: () {
+                        setState(input.clear);
+                        widget.onEditSearch?.call();
+                      },
                       child: Text(query.isEmpty ? '暂无直播间' : '清除搜索'),
                     ),
                   )
@@ -469,8 +582,15 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                               : Icons.swap_horiz,
                         ),
                         onTap: () {
-                          input.clear();
-                          widget.onChange(v.replace(room.id));
+                        if (input.text.isNotEmpty) {
+                          setState(input.clear);
+                          widget.onEditSearch?.call();
+                        }
+                          if (group!=null && widget.onPick!=null) {
+                            widget.onPick!(group,room.id);
+                          } else {
+                            widget.onChange(v.replace(room.id));
+                          }
                         },
                       );
                     },
@@ -482,6 +602,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   }
 
   late final _fallbackPlan=WallPlan();
+  Map<int,Rect> _tileRects=const {};
   WallPlan get appearance=>widget.plan??_fallbackPlan;
 
   Widget tile(int i) {
@@ -489,23 +610,41 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     final isAux = v.layout==MatrixLayout.overlay && i>0;
     final style=isAux?appearance.look(i):null;
     final corners=isAux?appearance.corners(i):BorderRadius.circular(6);
-    final showCaption=!widget.immersive || appearance.keepCaption;
+    final captionStyle=appearance.captionFor(v.full);
+    final topCaption=captionStyle.place==LabelPlace.upperLeft || captionStyle.place==LabelPlace.upperRight;
+    final audible=_audible(i);
+    final showCaption=(!widget.immersive || captionStyle.keepCaption) &&
+        (!captionStyle.autoHide || !widget.captionHidden);
     return Semantics(
       selected: v.active == i,
-      label: '第 ' + (i + 1).toString() + ' 格',
+      label:_slotLabel(i),
+      value:id==null?null:ClientWords.of(context,audible?'正在出声':'已静音'),
       button: true,
-      child: LayoutBuilder(builder:(_,bounds) => GestureDetector(
+      child: LayoutBuilder(builder:(_,bounds) => Listener(
+        onPointerDown:(event)=>_slides[i].down(event.pointer,id,bounds.biggest),
+        onPointerUp:(event)=>_slides[i].release(event.pointer),
+        onPointerCancel:(event)=>_slides[i].release(event.pointer),
+        onPointerPanZoomStart:(event)=>_slides[i].down(event.pointer,id,bounds.biggest),
+        onPointerPanZoomEnd:(event)=>_slides[i].release(event.pointer),
+        child:GestureDetector(
         excludeFromSemantics:true,
+        dragStartBehavior:DragStartBehavior.down,
         onVerticalDragStart:widget.onSlide == null ? null :
-            (d) => leftSlide = d.localPosition.dx < bounds.maxWidth / 2,
-        onVerticalDragUpdate:widget.onSlide == null ? null :
-            (d) => widget.onSlide!(i,leftSlide,-d.delta.dy / bounds.maxHeight.clamp(100,900)),
+            (d) => _slides[i].begin(context,d,id,bounds.biggest),
+        onVerticalDragUpdate:widget.onSlide == null ? null : (d) {
+          final slide=_slides[i];
+          final delta=slide.move(d,id,bounds.biggest);
+          if (delta!=null) widget.onSlide?.call(i,slide.left,delta);
+        },
+        onVerticalDragCancel:widget.onSlide == null ? null : _slides[i].clear,
+        onVerticalDragEnd:widget.onSlide == null ? null : (_) => _slides[i].clear(),
         child: InkWell(
         key: ValueKey('slot-' + i.toString()),
         focusNode:tiles[i],
-        autofocus:widget.television && i == v.active,
+        autofocus:widget.television && i == _returnTile,
         onFocusChange:(has) {
           if (!mounted || (!has && hot != i)) return;
+          if (has) _lastTile=i;
           setState(() => hot = has ? i : null);
           widget.onFocused?.call(hot);
         },
@@ -544,7 +683,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             fit: StackFit.expand,
             children: [
               if (id != null)
-                IgnorePointer(child: widget.video(id, v.sound == i))
+                IgnorePointer(child: widget.video(id,audible))
               else
                 const Center(
                   child: Icon(Icons.add_circle_outline, color: Colors.white),
@@ -552,8 +691,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
               if (!widget.immersive && !widget.obscureLabels && style?.badge!=false &&
                   bounds.maxHeight >= 55 && bounds.maxWidth >= 50)
                 Positioned(
-                  top: appearance.place==LabelPlace.upperLeft ? null : 4,
-                  bottom: appearance.place==LabelPlace.upperLeft ? 4 : null,
+                  top: topCaption ? null : 4,
+                  bottom: topCaption ? 4 : null,
                   left: 5,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -577,25 +716,36 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                     ),
                   ),
                 ),
-              if (id!=null && showCaption && (!widget.obscureLabels || appearance.titles) &&
+              if (id!=null && showCaption && (!widget.obscureLabels || captionStyle.titles) &&
                   bounds.maxHeight>=36 && bounds.maxWidth>=66)
                 _caption(id,i,bounds,isAux),
+              // Sound remains visible when titles are disabled or time out.
+              if (audible && !widget.immersive && bounds.biggest.shortestSide>=30)
+                IgnorePointer(child:Align(alignment:style?.shape==AuxShape.circle
+                    ? Alignment(.48,topCaption ? .48 : -.48)
+                    : topCaption?Alignment.bottomRight:Alignment.topRight,
+                  child:Padding(padding:const EdgeInsets.all(4),child:DecoratedBox(
+                    key:const ValueKey('multiview-audio-badge'),
+                    decoration:const BoxDecoration(color:Colors.black54,shape:BoxShape.circle),
+                    child:const Padding(padding:EdgeInsets.all(3),
+                      child:Icon(AstraIcons.soundActive,color:Colors.white,size:15)))))),
             ],
           ),
         ),
-      ))),
+      )))),
     );
   }
 
   Widget _caption(String id,int index,BoxConstraints box,bool aux) {
     final channel=catalogue[id];
+    final captionStyle=appearance.captionFor(v.full);
     final text=[
-      if(!widget.obscureLabels) channel?.host??'第 '+(index+1).toString()+' 格',
-      if(appearance.titles && channel!=null && channel.title.isNotEmpty &&
+      if(!widget.obscureLabels) channel?.host??_slotLabel(index),
+      if(captionStyle.titles && channel!=null && channel.title.isNotEmpty &&
           (widget.obscureLabels || channel.host!=channel.title)) channel.title,
     ].where((part)=>part.isNotEmpty).join(' · ');
     if(text.isEmpty) return const SizedBox.shrink();
-    final place=switch(appearance.place){
+    final place=switch(captionStyle.place){
       LabelPlace.upperLeft=>Alignment.topLeft,LabelPlace.upperRight=>Alignment.topRight,
       LabelPlace.lowerLeft=>Alignment.bottomLeft,LabelPlace.lowerRight=>Alignment.bottomRight,
     };
@@ -610,10 +760,11 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             child:Row(mainAxisSize:MainAxisSize.min,children:[
               Flexible(child:Text(text,maxLines:1,overflow:TextOverflow.ellipsis,
                 style:const TextStyle(color:Colors.white,fontSize:12))),
-              if(width>=86 && !widget.immersive)...[
+              if(widget.television && width>=180 && !widget.immersive)...[
                 const SizedBox(width:5),
-                Icon(v.sound==index || (widget.mixed && v.sound>=0)
-                  ?Icons.volume_up:Icons.volume_off,color:Colors.white,size:15),
+                Flexible(child:Text(ClientWords.of(context,_audible(index)?'出声':'已静音'),
+                    maxLines:1,overflow:TextOverflow.ellipsis,
+                    style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w600))),
               ],
             ])))))));
   }
@@ -628,11 +779,13 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     final dx=key==LogicalKeyboardKey.arrowRight?1:key==LogicalKeyboardKey.arrowLeft?-1:0;
     final dy=key==LogicalKeyboardKey.arrowDown?1:key==LogicalKeyboardKey.arrowUp?-1:0;
     if(dx==0 && dy==0) return KeyEventResult.ignored;
-    final stacked=v.layout==MatrixLayout.vertical || v.layout==MatrixLayout.stacked;
-    final split=v.layout==MatrixLayout.focus || v.layout==MatrixLayout.overlay;
+    widget.onNavigate?.call();
+    final stacked=widget.vertical || v.layout==MatrixLayout.vertical || v.layout==MatrixLayout.stacked;
     final cols=stacked || v.count==1?1:2;
     var next=index;
-    if(split) {
+    if(v.layout==MatrixLayout.focus) {
+      next=appearance.focusNeighbour(_tileRects,index,dx,dy)??index;
+    } else if(v.layout==MatrixLayout.overlay) {
       if(dx<0) next=0;
       if(dx>0) next=index==0?1:v.count;
       if(dy!=0) next=index+dy;
@@ -656,6 +809,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     child: LayoutBuilder(
       builder: (_, c) {
         final frames=appearance.frames(c.biggest,v,vertical:widget.vertical);
+        _tileRects=frames;
         return Stack(fit:StackFit.expand,children:[
           for(final frame in frames.entries)
             Positioned.fromRect(key:ValueKey(frame.key),rect:frame.value,
@@ -668,23 +822,30 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   );
   Widget get projection => GestureDetector(
     onSecondaryTap:widget.pickDisplay,onLongPress:widget.pickDisplay,
-    child:button(widget.projecting?Icons.stop_screen_share:Icons.connected_tv,
+    child:button(widget.projecting?AstraIcons.displaysActive:AstraIcons.displays,
         widget.projecting?'结束多屏联动':'多屏联动 · 右键或长按选择屏幕',widget.onProjection!),
   );
 
   Widget _toolbar(double width) {
-    // Keep back, title, fullscreen and settings visible. Secondary actions
-    // are still available in the settings sheet below their breakpoints.
-    final showComments=widget.onComments!=null && width>=282;
-    final showMode=widget.onMode!=null && width>=334;
+    // Reserve the selected room's recording action before secondary tools.
+    // A narrow split window can be in landscape below the phone breakpoint.
+    final recording=width>=152?widget.record:null;
+    final showRecord=recording!=null;
+    final showComments=widget.onComments!=null && width>=(showRecord?304:282);
+    final showMode=widget.onMode!=null && width>=(showRecord?352:334);
+    final showFull=width>=(showRecord?200:184);
+    final titleFits=width>=48*(2+(showFull?1:0)+(showRecord?1:0)+
+        (showComments?1:0)+(showMode?1:0)+(width>=450 && widget.onProjection!=null?1:0))+56;
     return Row(children:[
       button(Icons.arrow_back,'返回',widget.onBack),
-      const Expanded(child:AstraText('多画面',maxLines:1,overflow:TextOverflow.ellipsis)),
+      if(titleFits)
+        const Expanded(child:AstraText('多画面',maxLines:1,overflow:TextOverflow.ellipsis))
+      else const Spacer(),
       if(showMode) displayMode,
       if(showComments) comments,
-      if(width>=390 && widget.record!=null) widget.record!,
+      ?recording,
       if(width>=450 && widget.onProjection!=null) projection,
-      if(width>=184) expand,
+      if(showFull) expand,
       button(Icons.more_vert,'多画面设置',widget.onSettings),
     ]);
   }
@@ -693,22 +854,35 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     color:const Color(0xe61a1e27),borderRadius:BorderRadius.circular(12),
     child:IconTheme(
       data:const IconThemeData(color:Colors.white),
-      child:SingleChildScrollView(scrollDirection:Axis.horizontal,
+      child:Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:(_,event) {
+        if (event is! KeyUpEvent) widget.onNavigate?.call();
+        return KeyEventResult.ignored;
+      },child:Row(mainAxisSize:MainAxisSize.min,children:[
+        Flexible(child:SingleChildScrollView(scrollDirection:Axis.horizontal,
         child:Row(mainAxisSize:MainAxisSize.min,children:[
           TextButton(
             onPressed:() => widget.onChange(v.copy(full:false)),
             style:TextButton.styleFrom(foregroundColor:Colors.white),
-            child:Text(c.maxWidth < 370 ? '选台' : '第 ${v.active+1} 格选台')),
-          if(c.maxWidth>=480) Text(sound,style:const TextStyle(color:Colors.white70,fontSize:12)),
-          soundPicker,
+            child:ConstrainedBox(constraints:BoxConstraints(maxWidth:math.min(190.0,c.maxWidth*.36)),
+              child:c.maxWidth<370?const AstraText('选台',maxLines:1,overflow:TextOverflow.ellipsis):
+                  Text(ClientWords.of(context,'第 {index} 格换台',args:{'index':v.active+1}),
+                    maxLines:1,overflow:TextOverflow.ellipsis))),
           ?widget.record,
+          if(widget.onMute!=null) muteToggle,
+          if(widget.onMix!=null) mixToggle,
+          soundPicker,
+          if(c.maxWidth>=480) Text(sound,
+              style:const TextStyle(color:Colors.white70,fontSize:12)),
           if(widget.onComments!=null) comments,
           if(widget.onMode!=null) displayMode,
           if(widget.onPlan!=null) button(Icons.layers_outlined,'主辅叠加与画面标题',widget.onPlan!),
           if(widget.onSlotMenu != null) button(Icons.more_horiz,'更多',widget.onSettings),
           if (widget.onProjection != null) projection,
-          actions,expand,
-        ])),
+          actions,
+        ]))),
+        // The exit remains reachable even when secondary tools have to scroll.
+        expand,
+      ])),
     ),
   );
 
@@ -721,7 +895,12 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         return widget.televisionFrame!(Focus(skipTraversal:true,canRequestFocus:false,
             onKeyEvent:_navigate,child:wall(false)));
       }
-      final portrait = c.maxWidth < 600;
+      final editing = field.hasFocus || MediaQuery.viewInsetsOf(context).bottom > 0;
+      // A small landscape window can be narrower than 600. Keep the picker
+      // beside the video there, without moving the editor to another subtree
+      // when the keyboard reduces the body height.
+      final portrait=c.maxWidth<600 && (c.maxWidth<420 || c.maxHeight>=c.maxWidth ||
+          editing && MediaQuery.sizeOf(context).height>=c.maxWidth);
       if (v.full) {
         final pad = widget.autoHide ? 8.0 : 0.0;
         final reserve = widget.autoHide || c.maxHeight<110 ? 0.0 : 54.0;
@@ -737,17 +916,28 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             ))),
         ]);
       }
-      final editing = field.hasFocus || MediaQuery.viewInsetsOf(context).bottom > 0;
       final compact = c.maxHeight < 190 || editing && c.maxHeight < 320;
       return Column(children:[
         Offstage(offstage:compact,child:_toolbar(c.maxWidth)),
         Offstage(offstage:compact || c.maxHeight<250,
-            child:Row(children:[Expanded(child:modes(portrait)),soundPicker])),
+            child:Row(children:[
+              Expanded(child:modes(portrait)),
+              if(c.maxWidth>=220 && widget.onMix!=null) mixToggle,
+              if(c.maxWidth>=220 && widget.onMute!=null) muteToggle,
+              soundPicker,
+            ])),
         Expanded(child:LayoutBuilder(builder:(_,body) {
-          final double panelWidth = portrait ? body.maxWidth :
+          final double panelWidth = portrait ? body.maxWidth : body.maxWidth<600
+              ? math.max(210.0,body.maxWidth*.43) :
               (body.maxWidth*.31).clamp(286.0,398.0).toDouble();
+          final natural=body.maxWidth*(switch (v.layout) {
+            MatrixLayout.vertical || MatrixLayout.stacked=>v.count*9/16,
+            MatrixLayout.duo=>9/32,
+            MatrixLayout.focus=>.85,
+            _=>9/16,
+          });
           final height = portrait && !compact
-              ? (body.maxWidth*.65).clamp(0.0,(body.maxHeight-194).clamp(0.0,body.maxHeight*.48)).toDouble()
+              ? math.min(natural,math.min(c.maxHeight*.5,math.max(body.maxHeight*.34,body.maxHeight-194)))
               : portrait ? 0.0 : body.maxHeight;
           final panelHeight = portrait ? body.maxHeight-height : body.maxHeight;
           return Flex(direction:portrait?Axis.vertical:Axis.horizontal,children:[

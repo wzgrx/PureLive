@@ -1,3 +1,36 @@
+// Default to the information row. The editor's existing per-device
+// settings can pin the same controls on the picture without duplicating them.
+function livePlacement63(root,preferences={}){
+ const buttons=root.querySelector('.plControls');
+ const film=buttons?.closest('.picture');
+ if(!film)return;
+ const group=root.querySelector('.plSelect');
+ if(!group)return;
+ const outside=!film.classList.contains('full')&&!preferences['setting.live_play_pickers_in_video'];
+ const separate=!desktop||(W>=1000&&preferences['setting.live_play_desktop_split_pickers']);
+ group.classList.toggle('plCombined',!separate);
+ const old=root.querySelector('.plExternal');
+ const slot=film.closest('.playerSlot');
+ const target=slot||film;
+ if(!outside){
+  if(old){buttons.querySelector('.screen').before(group);old.remove()}
+  buttons.classList.remove('plBare');
+  target.classList.remove('plWithFooter');
+  return
+ }
+ if(old)return;
+ buttons.classList.add('plBare');
+ const strip=film.ownerDocument.createElement('div');
+ strip.className='row plExternal';
+ strip.innerHTML=txt(film.classList.contains('stPlayer')?'直播信息':'观众 · '+show(0)[3],'cut muted');
+ strip.append(group);
+ if(slot&&(wide||tablet||fold||desktop)){
+  target.classList.add('plWithFooter');target.append(strip)
+ }else if(!slot&&(wide||tablet||fold||desktop)){
+  const sidebar=root.querySelector('.stPanel');
+  if(sidebar)sidebar.prepend(strip);else target.after(strip)
+ }else target.after(strip)
+}
 // This implementation is shared by the 118 live-room route states only.
 // Keep the controls outside the source rectangle and the message list independently scrollable.
 function liveStage(){
@@ -43,18 +76,18 @@ function currentPlayer(app){
   if(!tall){
    const label=top.querySelector('.cut');
    if(label)label.insertAdjacentHTML('afterend',row(ic('battery_2',15)+txt('12:28')+txt('1.8 MB/s'),'miniHud'));
-   bottom.querySelector('.flex').insertAdjacentHTML('afterend',row(ic('magic',16)+txt('发本地弹幕','cut')+ic('send_plane_2_fill',16),'liveQuickSend'));
    const sc=top.querySelector('[title="醒目留言"]');if(sc)sc.classList.add('superOpen')
   }
  }
  const unlock=screen.querySelector('[title="解锁"]');if(unlock)unlock.classList.add('unlockNow');
  const pip=top?.querySelector('[title="小窗"]');if(pip)pip.classList.add('livePip');
- if(bottom){
+ if(bottom&&!bottom.classList.contains('plControls')){
   const quality=bottom.querySelector('.quality');
   quality.title='原画 1080P60 · 线路 1';quality.setAttribute('aria-label','画质与线路，原画 1080P60，线路 1');
   if(wide||land)quality.querySelector('.contentText').textContent='原画 1080P60 · 线路 1';
   if(!full&&W<385)quality.querySelector('.contentText').textContent=W<345?'原画':'1080P'
  }
+ livePlacement63(root);
  const label=root.querySelector('.composer .single');
  if(label)label.textContent=W<365?'发本地弹幕 · 仅自己可见':'发送本地弹幕，仅自己可见';
  if(chatArea){

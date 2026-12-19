@@ -9,8 +9,8 @@ dependencies:
   ffi: ^2.2.0
   media_kit: 1.2.6
   media_kit_video: 2.0.1
-  # Android uses Media3. The aggregate plugin would also register libmpv
-  # during engine startup, even when the user has never opened a room.
+  # Android's Media3 and lazy per-ABI compatibility libraries are wired in
+  # apps/client/android/app/build.gradle.kts. No aggregate plugin here.
   media_kit_libs_ios_video: 1.1.4
   media_kit_libs_macos_video: 1.1.4
   media_kit_libs_linux: 1.2.1

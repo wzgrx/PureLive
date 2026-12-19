@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cwchar>
+#include <string_view>
 
 namespace {
 class Handle {
@@ -94,6 +95,82 @@ extern "C" __declspec(dllexport) int32_t AstraDirectory(
     if (!::WinHttpReadData(request.get(), buffer + *length, room > 32768 ? 32768 : room, &read)) return 0;
     if (read == 0) return 200;
     *length += read;
+  }
+  return 0;
+}
+
+namespace {
+bool KickPath(const wchar_t* path) {
+  if (!path) return false;
+  const size_t length = wcsnlen_s(path, 8193);
+  if (!length || length > 8192) return false;
+  for (size_t i = 0; i < length; ++i) {
+    const wchar_t ch = path[i];
+    if (ch < L'!' || ch > L'~' || ch == L'\\' || ch == L'#') return false;
+  }
+  const std::wstring_view page(path, wcscspn(path, L"?"));
+  if (page == L"/api/v1/categories" || page == L"/api/v1/subcategories" ||
+      page == L"/api/search" || page == L"/stream/livestreams/en") return true;
+  constexpr std::wstring_view channel = L"/api/v2/channels/";
+  if (page.substr(0, channel.size()) != channel || page.size() <= channel.size() ||
+      page.size() > channel.size() + 100) return false;
+  return page.find_first_not_of(
+      L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-", channel.size()) ==
+      std::wstring_view::npos;
+}
+}  // namespace
+
+// Public Kick API only. The route follows the app's proxy preference, never
+// browser session state. A response without HTTP/2 is not a usable result.
+extern "C" __declspec(dllexport) int32_t AstraKickPages(
+    const wchar_t* path, const wchar_t* proxy, uint8_t* buffer,
+    uint32_t capacity, uint32_t* length) {
+  if (!KickPath(path) || !proxy || !buffer || !length || !capacity ||
+      capacity > (8u << 20)) return 0;
+  *length = 0;
+  const size_t proxy_size = wcsnlen_s(proxy, 265);
+  if (proxy_size > 264 || wcsspn(proxy, L"abcdefghijklmnopqrstuvwxyz"
+      L"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-[]") != proxy_size) return 0;
+  const DWORD mode = proxy_size ? WINHTTP_ACCESS_TYPE_NAMED_PROXY : WINHTTP_ACCESS_TYPE_NO_PROXY;
+  Handle session(::WinHttpOpen(L"Mozilla/5.0", mode, proxy_size ? proxy : WINHTTP_NO_PROXY_NAME,
+                                WINHTTP_NO_PROXY_BYPASS, 0));
+  if (!session.get() || !::WinHttpSetTimeouts(session.get(), 2500, 3500, 2500, 4000)) return 0;
+  DWORD protocols = WINHTTP_PROTOCOL_FLAG_HTTP2;
+  if (!::WinHttpSetOption(session.get(), WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL,
+                          &protocols, sizeof(protocols))) return 0;
+  const auto start = ::GetTickCount64();
+  Handle connection(::WinHttpConnect(session.get(), L"kick.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
+  if (!connection.get()) return 0;
+  Handle request(::WinHttpOpenRequest(connection.get(), L"GET", path, nullptr,
+      L"https://kick.com/", WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
+  if (!request.get()) return 0;
+  DWORD disabled = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS |
+                   WINHTTP_DISABLE_AUTHENTICATION;
+  if (!::WinHttpSetOption(request.get(), WINHTTP_OPTION_DISABLE_FEATURE,
+                         &disabled, sizeof(disabled))) return 0;
+  constexpr wchar_t headers[] = L"Accept-Encoding: identity\r\nAccept: application/json\r\n";
+  if (!::WinHttpSendRequest(request.get(), headers, static_cast<DWORD>(wcslen(headers)),
+          WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !::WinHttpReceiveResponse(request.get(), nullptr)) return 0;
+  DWORD status = 0, count = sizeof(status);
+  if (!::WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+          WINHTTP_HEADER_NAME_BY_INDEX, &status, &count, WINHTTP_NO_HEADER_INDEX)) return 0;
+  if (status != 200) return static_cast<int32_t>(status);
+  DWORD used = 0;
+  count = sizeof(used);
+  if (!::WinHttpQueryOption(request.get(), WINHTTP_OPTION_HTTP_PROTOCOL_USED, &used, &count) ||
+      !(used & WINHTTP_PROTOCOL_FLAG_HTTP2)) return -2;
+  while (::GetTickCount64() - start < 9000) {
+    const DWORD room = capacity - *length;
+    DWORD received = 0;
+    if (room == 0) {
+      uint8_t extra = 0;
+      if (!::WinHttpReadData(request.get(), &extra, 1, &received)) return 0;
+      return received ? -3 : 200;
+    }
+    if (!::WinHttpReadData(request.get(), buffer + *length,
+                           room > 32768 ? 32768 : room, &received)) return 0;
+    if (!received) return 200;
+    *length += received;
   }
   return 0;
 }

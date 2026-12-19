@@ -14,6 +14,7 @@ class _PopularVideosState extends State<_PopularVideos> {
   final _cards = <VideoListing,ArchiveItem>{};
   bool get _tv => widget.services.televisionLayout;
   int _reset = 0;
+  bool _opening = false;
 
   @override
   void initState() {
@@ -39,46 +40,75 @@ class _PopularVideosState extends State<_PopularVideos> {
 
   void _change(String value) => setState(()=>_feed.query=value);
 
+  Future<void> _refresh() async {
+    if (_feed.busy) return;
+    final origin=_reset;
+    await _feed.choose();
+    if (!mounted || origin!=_reset || _feed.busy) return;
+    if (_feed.error!=null) {
+      if (_feed.count>0) notice(context,ClientWords.of(context,_feed.error!));
+      return;
+    }
+    setState(()=>_reset++);
+  }
+
   void _clear() {
     if (_filter.text.isEmpty) {
-      _reset++;
-      unawaited(_feed.choose(topic:''));
-    } else {
-      _filter.clear();
-      _change('');
+      unawaited(_refresh());
+      return;
     }
+    _filter.clear();
+    _change('');
   }
 
   Future<void> _open(ArchiveItem item) async {
     final selected = _feed[item.id];
-    if (selected == null) return;
-    await widget.open(selected.media);
-    if (mounted) setState(() => _cards.remove(selected));
+    if (_opening || selected==null || !identical(_cards[selected],item)) return;
+    _opening=true;
+    try {
+      await widget.open(selected.media);
+    } finally {
+      _opening=false;
+      if (mounted) setState(() => _cards.remove(selected));
+    }
   }
 
   Future<void> _choose(Map<String,String> choices,{bool site=false}) async {
+    final origin=_reset;
     final selected = site ? _feed.site : _feed.section;
     final pairs = choices.entries.toList(growable:false);
-    final index = await showDialog<int>(context:context,builder:(ctx)=>Dialog(
+    final title=ClientWords.of(context,site?'选择平台':'选择分类');
+    String label(MapEntry<String,String> entry) {
+      if (!site && (entry.key.isEmpty || _feed.site=='youtube' && entry.value=='游戏视频')) {
+        return ClientWords.of(context,entry.value);
+      }
+      return entry.value;
+    }
+    final position=pairs.indexWhere((entry)=>entry.key==selected);
+    final index = _tv && pairs.length<=100
+        ?await _systemChoice(context,true,title,[for (final entry in pairs) label(entry)],selected:position)
+        :await showDialog<int>(context:context,builder:(ctx)=>Dialog(
       backgroundColor:_tv?_tvPanel:null,
       child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520,maxHeight:610),
         child:Column(mainAxisSize:MainAxisSize.min,children:[
           Padding(padding:const EdgeInsets.all(16),
-            child:Text(site?'选择平台':'选择分类',style:TextStyle(fontSize:18,color:_tv?_tvInk:null))),
+            child:Text(title,style:TextStyle(fontSize:18,color:_tv?_tvInk:null))),
           Flexible(child:ListView.builder(shrinkWrap:true,itemCount:pairs.length,itemBuilder:(_,i) {
             final item = pairs[i], on = item.key == selected;
             void pick() => Navigator.pop(ctx,i);
-            if (_tv) return _TvRow(item.value,pick,selected:on,autofocus:i==0);
-            return ListTile(title:Text(item.value),onTap:pick,selected:on,
+            if (_tv) return _TvRow(label(item),pick,selected:on,autofocus:i==0);
+            return ListTile(title:Text(label(item)),onTap:pick,selected:on,
               trailing:on?const Icon(Icons.check):null);
           })),
         ]))));
-    if (index == null || !mounted) return;
+    if (index==null || !mounted || origin!=_reset ||
+        selected!=(site?_feed.site:_feed.section)) return;
     final key = pairs[index].key;
-    if (key == selected) return;
+    if (key==selected || !site && !_feed.sections.containsKey(key)) return;
     if (site) {
       _switch(key);
     } else {
+      _filter.clear();
       _reset++;
       await _feed.choose(topic:key);
     }
@@ -87,15 +117,16 @@ class _PopularVideosState extends State<_PopularVideos> {
   void _switch(String key) {
     if (_feed.site == key) return;
     _filter.clear();
-    _feed.query='';
     _reset++;
     unawaited(_feed.choose(platform:key));
   }
 
   Future<void> _sort() async {
-    final index = await _systemChoice(context,_tv,'排序方式',[
-      for (final order in VideoOrder.values) order.title+(_feed.order==order?' · 当前':''),
-    ],info:'仅排序已加载的视频。缺少日期、作者或时长的条目排在末尾。');
+    final index = await _systemChoice(context,_tv,ClientWords.of(context,'排序方式'),[
+      for (final order in VideoOrder.values)
+        (order==VideoOrder.source?ClientWords.of(context,'默认')+' · ':'')+ClientWords.of(context,order.title),
+    ],selected:_feed.order.index,info:ClientWords.of(context,
+        '只排序已加载的 {count} 个视频。缺少日期、作者或时长的条目排在末尾。',args:{'count':_feed.count}));
     if (index!=null && mounted) {
       final store = widget.services.library;
       final order = VideoOrder.values[index];
@@ -111,45 +142,38 @@ class _PopularVideosState extends State<_PopularVideos> {
 
   Future<void> _batch() async {
     if (_feed.busy) return;
-    final cursor = _feed.cursor;
-    if (cursor == null) {
-      _reset++;
-      await _feed.choose();
-      return;
-    }
-    final existing = _feed.count;
-    final first = _feed.results().firstOrNull?.key;
-    final replaced = await _feed.more(cursor,replace:true);
-    if (!mounted) return;
-    if (!replaced && _feed.error!=null) {
-      notice(context,_feed.error!);
-    } else if (replaced && _feed.count == existing && first != null && _feed[first] != null) {
-      notice(context,'没有更多视频，已保留当前列表');
-    } else if (replaced) {
+    final origin=_reset,section=_feed.section;
+    final changed=await _feed.nextBatch();
+    if (!mounted || origin!=_reset || _feed.busy) return;
+    if (changed==null) {
+      if (_feed.section==section && _feed.error!=null) notice(context,ClientWords.of(context,_feed.error!));
+    } else if (!changed && _feed.count>0) {
+      notice(context,ClientWords.of(context,'没有更多视频，已保留当前列表'));
+    } else {
       setState(()=>_reset++);
     }
   }
 
   Future<void> _tvFilter() async {
-    var draft = _filter.text;
-    final value = await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
-      scrollable:true,title:const Text('筛选已加载的视频'),
-      content:TextFormField(initialValue:draft,autofocus:true,maxLength:128,
-          decoration:const InputDecoration(hintText:'标题或作者'),
-          onChanged:(text)=>draft=text,onFieldSubmitted:(text)=>Navigator.pop(ctx,text)),
-      actions:[
-        TextButton(onPressed:() async {
-          final text = await widget.services.receiveText(ctx);
-          if (text!=null && ctx.mounted) Navigator.pop(ctx,text);
-        },child:const Text('手机输入')),
-        TextButton(onPressed:()=>Navigator.pop(ctx,''),child:const AstraText('清空')),
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,draft),child:const AstraText('确定')),
-      ]));
-    if (value!=null && mounted) {
-      _filter.text=String.fromCharCodes(value.runes.take(128));
-      _change(_filter.text);
-    }
+    final origin=_reset,route=ModalRoute.of(context);
+    bool current()=>mounted && origin==_reset && route?.isCurrent!=false;
+    final s=widget.services;
+    final title=ClientWords.of(context,'筛选已加载的视频');
+    final hint=ClientWords.of(context,'标题或作者');
+    final choice=await _systemChoice(context,true,title,[
+      ClientWords.of(context,'输入关键词'),ClientWords.of(context,'手机输入'),
+      if (_filter.text.isNotEmpty) ClientWords.of(context,'清空'),
+    ],selected:0,info:_filter.text.isEmpty?null:_filter.text);
+    if (choice==null || !current()) return;
+    final value=switch (choice) {
+      0=>await _TvEditor.of(s).askFor(context,s,title,hint,
+          initial:_filter.text,limit:128,share:true),
+      1=>await s.receiveText(context),
+      _=>'',
+    };
+    if (value==null || !current()) return;
+    _filter.text=String.fromCharCodes(value.runes.take(128));
+    _change(_filter.text);
   }
 
   Future<void> _website() async {
@@ -160,18 +184,24 @@ class _PopularVideosState extends State<_PopularVideos> {
     } catch (_) {}
     if (!mounted) return;
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
-      scrollable:true,title:const Text('平台视频页'),content:SelectableText(target.toString()),
+      scrollable:true,title:const AstraText('平台视频页'),content:SelectableText(target.toString()),
       actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('返回'))]));
   }
 
   Widget _toolbar() => LayoutBuilder(builder:(ctx,box) {
     final compact = box.maxWidth < 720 || MediaQuery.textScalerOf(ctx).scale(14)>20;
     final sections = _feed.sections;
-    final category = sections[_feed.section]??'选择分类';
+    String label(String key)=>ClientWords.of(context,key);
+    final caption=sections[_feed.section];
+    final category=caption==null?label('选择分类'):
+        _feed.section.isEmpty || _feed.site=='youtube' && caption=='游戏视频'?label(caption):caption;
     final selected = videoSites[_feed.site]!;
-    final search = TextField(controller:_filter,decoration:InputDecoration(
-      hintText:'筛选标题或作者',isDense:true,prefixIcon:const Icon(Icons.search,size:20),
-      suffixIcon:_filter.text.isEmpty?null:IconButton(icon:const Icon(Icons.close),tooltip:'清空筛选',onPressed:_clear),
+    final search = TextField(controller:_filter,maxLength:128,textInputAction:TextInputAction.search,
+      decoration:InputDecoration(counterText:'',
+      helperText:_feed.query.isEmpty?null:ClientWords.of(context,'筛选范围为已加载的 {count} 个视频',
+          args:{'count':_feed.count}),helperMaxLines:2,
+      hintText:label('筛选标题或作者'),isDense:true,prefixIcon:const Icon(AstraIcons.search,size:20),
+      suffixIcon:_filter.text.isEmpty?null:IconButton(icon:const Icon(Icons.close),tooltip:label('清空筛选'),onPressed:_clear),
       border:OutlineInputBorder(borderRadius:BorderRadius.circular(12))),onChanged:_change);
     final actions = <Widget>[
       if (sections.length>1)
@@ -180,15 +210,15 @@ class _PopularVideosState extends State<_PopularVideos> {
             Flexible(child:Text(category,maxLines:1,overflow:TextOverflow.ellipsis)),
             const Icon(Icons.arrow_drop_down),
           ]))),
-      IconButton(tooltip:'换一批',onPressed:_feed.busy?null:_batch,icon:const Icon(Icons.shuffle)),
-      IconButton(tooltip:'排序方式',onPressed:_sort,icon:const Icon(Icons.sort)),
+      IconButton(tooltip:label('换一批'),onPressed:_feed.busy?null:_batch,icon:const Icon(Icons.shuffle)),
+      IconButton(tooltip:label('排序方式'),onPressed:_sort,icon:const Icon(Icons.sort)),
       if (_feed.error!=null || _feed.count==0 && !_feed.busy)
-        IconButton(tooltip:'查看平台视频页',onPressed:_website,icon:const Icon(Icons.open_in_new)),
+        IconButton(tooltip:label('查看平台视频页'),onPressed:_website,icon:const Icon(Icons.open_in_new)),
     ];
     if (_tv) return Wrap(spacing:8,runSpacing:6,children:[
       FilledButton.tonal(autofocus:true,onPressed:()=>_choose(videoSites,site:true),child:Text(selected)),
-      OutlinedButton.icon(onPressed:_tvFilter,icon:const Icon(Icons.search),label:Text(
-          _filter.text.isEmpty?'标题或作者':_filter.text,maxLines:1,overflow:TextOverflow.ellipsis)),
+      OutlinedButton.icon(onPressed:_tvFilter,icon:const Icon(AstraIcons.search),label:Text(
+          _filter.text.isEmpty?label('标题或作者'):_filter.text,maxLines:1,overflow:TextOverflow.ellipsis)),
       ...actions,
     ]);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -199,7 +229,7 @@ class _PopularVideosState extends State<_PopularVideos> {
               selected:_feed.site==e.key,showCheckmark:false,label:Text(e.value),
               onSelected:(_)=>_switch(e.key))),
         ]))),
-        IconButton(tooltip:'全部平台',onPressed:()=>_choose(videoSites,site:true),icon:const Icon(Icons.expand_more)),
+        IconButton(tooltip:label('全部平台'),onPressed:()=>_choose(videoSites,site:true),icon:const Icon(Icons.expand_more)),
       ]),
       const SizedBox(height:6),
       if (compact) ...[search,Wrap(crossAxisAlignment:WrapCrossAlignment.center,children:actions)]
@@ -210,7 +240,7 @@ class _PopularVideosState extends State<_PopularVideos> {
 
   ArchiveItem _card(VideoListing v) {
     final offset = widget.services.library.preference('resume.'+v.media.id.key);
-    return ArchiveItem(id:v.key,title:v.title,author:v.author.isEmpty?videoSites[v.site]!:v.author,
+    return ArchiveItem(id:v.key,title:v.title,author:[videoSites[v.site]!,if (v.author.isNotEmpty && v.author!=videoSites[v.site]) v.author].join(' · '),
         date:v.published??DateTime.fromMillisecondsSinceEpoch(0),duration:v.length,
         watched:offset is int && offset>0 ? Duration(milliseconds:offset) : Duration.zero);
   }
@@ -223,15 +253,15 @@ class _PopularVideosState extends State<_PopularVideos> {
     return Scaffold(body:SafeArea(child:ArchiveShelf(
       key:ValueKey(_reset),collection:ArchiveCollection.videos,
       items:[for (final v in _feed.results()) _cards.putIfAbsent(v,()=>_card(v))],sources:const [],
-      catalogTools:_toolbar(),orderLabel:_feed.order.title,errorText:_feed.error,
-      onClear:_clear,artwork:(item)=>AspectRatio(aspectRatio:16/9,
+      loadedCount:_feed.count,catalogTools:_toolbar(),orderLabel:ClientWords.of(context,_feed.order.title),errorText:_feed.error==null?null:ClientWords.of(context,_feed.error!),
+      onClear:_clear,hasCatalogFilter:_filter.text.isNotEmpty,artwork:(item)=>AspectRatio(aspectRatio:16/9,
         child:ClipRRect(borderRadius:BorderRadius.circular(10),
           child:_VisibleCover(widget.services.covers,_feed[item.id]?.cover,480,
               fallback:const Center(child:Icon(Icons.movie_outlined))))),
       phase:loading?ArchivePhase.loading:firstError?ArchivePhase.error:ArchivePhase.main,
       onBack:()=>Navigator.pop(context),onSource:_switch,onCreator:(_)=>_tvFilter(),
-      onOpen:_open,onRefresh:(){_reset++;unawaited(_feed.choose());},
-      cursor:_feed.cursor,onNext:(next) async {
+      onOpen:_open,onRefresh:()=>unawaited(_refresh()),
+      cursor:_feed.cursor,onNext:_feed.busy?null:(next) async {
         if (!await _feed.more(next) && _feed.error!=null) throw const Failure(Problem.transport,'未能继续加载');
       },
     )));

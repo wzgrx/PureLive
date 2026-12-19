@@ -32,7 +32,14 @@ Future<void> _musicSettings(BuildContext context,_MusicDeck player) async {
     }
     final key=flags.keys.elementAt(choice);
     store.setPreference(key,!active(key));
-    if (key=='musicResumeOnOpen' && !active(key)) store.setPreference(_MusicDeck._last,null);
+    if (key=='musicResumeOnOpen') {
+      player._savedSecond=-1;
+      if (active(key)) {
+        player._saveTime();
+      } else {
+        store.setPreference(_MusicDeck._last,null);
+      }
+    }
     if (key=='musicAudioOnly' || key=='musicLossless' && player.audio) {
       await player.changeOutput();
     } else {
@@ -108,10 +115,12 @@ class _MusicStrip extends StatelessWidget {
                 style:const TextStyle(color:_tvInk,fontSize:16,fontWeight:FontWeight.w600))),
             ])))),
           if (box.maxWidth>510) TextButton(onPressed:open,child:const AstraText('打开播放器')),
+          if (box.maxWidth>365) IconButton(tooltip:'上一首',onPressed:()=>player.step(previous:true),
+            icon:const Icon(AstraIcons.previous,color:_tvInk)),
           IconButton(tooltip:player.playing?'暂停':'播放',onPressed:player.toggle,
-            icon:Icon(player.playing?Icons.pause_rounded:Icons.play_arrow_rounded,color:_tvInk)),
+            icon:Icon(player.playing?AstraIcons.playActive:AstraIcons.play,color:_tvInk)),
           if (box.maxWidth>208) IconButton(tooltip:'下一首',onPressed:()=>player.step(),
-            icon:const Icon(Icons.skip_next_rounded,color:_tvInk)),
+            icon:const Icon(AstraIcons.next,color:_tvInk)),
         ])),
         if (player.showProgress) ValueListenableBuilder(valueListenable:player.clock,
           builder:(_,stamp,_)=>LinearProgressIndicator(minHeight:3,
@@ -136,6 +145,7 @@ class _MusicScreenState extends State<_MusicScreen> {
   bool _showText=true,_loading=false;
   LyricSheet _sheet=LyricSheet.empty;
   StreamInfo? _source;
+  ReplayProgress? _timelineOwner;
   int _request=0;
   double? _drag;
 
@@ -163,6 +173,10 @@ class _MusicScreenState extends State<_MusicScreen> {
   }
   void _loadLyrics() {
     final info=player.session.info;
+    if (!identical(_timelineOwner,player.session.replay)) {
+      _timelineOwner=player.session.replay;
+      _drag=null;
+    }
     if (identical(info,_source)) return;
     _source=info;
     _sheet=LyricSheet.empty;
@@ -190,7 +204,7 @@ class _MusicScreenState extends State<_MusicScreen> {
         if (player.playing!=(key=='play')) player.toggle();
       case 'left' || 'right':
         if (!timeline.hasFocus) return false;
-        _jump(key=='left'?-10:10);
+        player.nudge(key=='left'?-1:1);
       case 'menu': unawaited(_openQueue());
       default: return false;
     }
@@ -222,12 +236,6 @@ class _MusicScreenState extends State<_MusicScreen> {
     if (player.audio) await player.changeOutput();
   }
 
-  void _jump(int seconds) {
-    if (player.clock.value.length>Duration.zero) {
-      unawaited(player.seek(player.clock.value.position+Duration(seconds:seconds)));
-    }
-  }
-
   Future<void> _openQueue() async {
     final rows=book.queue;
     if (rows.isEmpty) return;
@@ -247,7 +255,12 @@ class _MusicScreenState extends State<_MusicScreen> {
     if (!mounted || player._dead) return;
     queue.requestFocus();
     if (chosen==null || book.queue.every((e)=>e.id!=chosen.id)) return;
-    book.jump(chosen);
+    try {
+      if (!book.jump(chosen)) { notice(context,'音乐资料已更新，请重新选择');return; }
+    } catch (_) {
+      notice(context,'保存播放队列失败');
+      return;
+    }
     unawaited(player.play());
   }
 
@@ -259,13 +272,16 @@ class _MusicScreenState extends State<_MusicScreen> {
     return ValueListenableBuilder(valueListenable:player.clock,builder:(_,stamp,_) {
       final at=_sheet.at(stamp.position);
       return LayoutBuilder(builder:(_,box) {
-        final radius=box.maxHeight>=196?2:box.maxHeight>=112?1:0;
-        final center=math.max(at,0);
+        final center=math.max(_sheet.anchor(stamp.position),0);
+        final bilingual=_sheet.lines[center].$2.contains('\n');
+        final scale=MediaQuery.textScalerOf(context).scale(18)/18;
+        final available=box.maxHeight/math.max(1.0,scale)-(bilingual?33:0);
+        final radius=available>=202?2:available>=120?1:0;
         return Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
           for(var n=center-radius;n<=center+radius;n++)
-            Flexible(child:Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Text(
+            Flexible(flex:n==at && bilingual?2:1,child:Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Text(
               n<0 || n>=_sheet.lines.length?' ':_sheet.lines[n].$2,
-              maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(
+              maxLines:n==at?2:1,overflow:TextOverflow.ellipsis,style:TextStyle(
                 color:n==at?const Color(0xffbed8ff):_tvSoft.withValues(alpha:.72),
                 fontWeight:n==at?FontWeight.bold:FontWeight.normal,
                 fontSize:n==at?(compact?19:24):(compact?15:18))))),
@@ -275,21 +291,50 @@ class _MusicScreenState extends State<_MusicScreen> {
   }
 
   Widget _seekBar() => ValueListenableBuilder(valueListenable:player.clock,builder:(_,stamp,_) {
+    final owner=player.session.replay;
     final length=stamp.length.inMilliseconds;
     final max=math.max(1,length).toDouble();
+    final enabled=length>0 && owner!=null && !owner.closed && player.started;
     final current=(_drag??stamp.position.inMilliseconds.toDouble()).clamp(0.0,max).toDouble();
     const font=TextStyle(fontSize:14,color:_tvSoft,fontFeatures:[ui.FontFeature.tabularFigures()]);
-    return Row(children:[
-      Text(_songTime(Duration(milliseconds:current.round())),style:font),
-      Expanded(child:Slider(focusNode:timeline,min:0,max:max,value:current,
-        semanticFormatterCallback:(n)=>_songTime(Duration(milliseconds:n.round())),
-        onChanged:length<1?null:(v)=>setState(()=>_drag=v),
-        onChangeEnd:(v){
-          setState(()=>_drag=null);
-          unawaited(player.seek(Duration(milliseconds:v.round())));
-        })),
-      Text(_songTime(stamp.length),style:font),
-    ]);
+    Widget time(Duration value)=>Flexible(flex:2,child:FittedBox(fit:BoxFit.scaleDown,
+        child:Text(_songTime(value),style:font)));
+    return Focus(focusNode:timeline,canRequestFocus:enabled,
+      onFocusChange:(_){if(mounted)setState((){});},
+      onKeyEvent:(_,e) {
+        if (!enabled || !identical(player.session.replay,owner) || e is KeyUpEvent) {
+          return KeyEventResult.ignored;
+        }
+        final key=e.logicalKey;
+        if (key==LogicalKeyboardKey.arrowLeft || key==LogicalKeyboardKey.arrowRight) {
+          player.nudge(key==LogicalKeyboardKey.arrowLeft?-1:1);
+          return KeyEventResult.handled;
+        }
+        if (key==LogicalKeyboardKey.enter || key==LogicalKeyboardKey.select || key==LogicalKeyboardKey.space) {
+          if (e is KeyDownEvent) player.toggle();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child:DecoratedBox(decoration:BoxDecoration(
+        color:timeline.hasFocus?const Color(0x24387ec9):Colors.transparent,
+        borderRadius:BorderRadius.circular(12),
+        border:Border.all(color:timeline.hasFocus?const Color(0xff95c6ff):Colors.transparent,width:2)),
+        child:Padding(padding:const EdgeInsets.symmetric(horizontal:10),child:Row(children:[
+          time(Duration(milliseconds:current.round())),
+          Expanded(flex:9,child:ExcludeFocus(child:Slider(
+            key:ObjectKey(owner),min:0,max:max,value:current,
+            semanticFormatterCallback:(n)=>_songTime(Duration(milliseconds:n.round())),
+            onChanged:enabled?(v){
+              if (identical(player.session.replay,owner)) setState(()=>_drag=v);
+            }:null,
+            onChangeEnd:(v){
+              if (!mounted || !identical(player.session.replay,owner)) return;
+              setState(()=>_drag=null);
+              unawaited(player.seek(Duration(milliseconds:v.round())));
+            }))),
+          time(stamp.length),
+        ]))));
   });
 
   Widget _buttons(bool tiny) {
@@ -298,10 +343,10 @@ class _MusicScreenState extends State<_MusicScreen> {
         SizedBox(width:tiny?60:label.length*20.0+84,child:_TvRow(label,tap,icon:icon,focus:node,
           compact:tiny,selected:selected,autofocus:auto));
     return SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-      button('上一首',Icons.skip_previous_rounded,()=>player.step(previous:true)),
+      button('上一首',AstraIcons.previous,()=>player.step(previous:true)),
       button(player.playing?'暂停':player.error==null?'播放':'重试',
-        player.playing?Icons.pause_rounded:Icons.play_arrow_rounded,player.toggle,auto:true),
-      button('下一首',Icons.skip_next_rounded,()=>player.step()),
+        player.playing?AstraIcons.playActive:AstraIcons.play,player.toggle,auto:true),
+      button('下一首',AstraIcons.next,()=>player.step()),
       button(book.mode.title,switch (book.mode) {
         MusicOrder.shuffle=>Icons.shuffle,MusicOrder.repeatOne=>Icons.repeat_one,_=>Icons.repeat,
       },()=>_musicOrder(context,player)),
@@ -315,13 +360,13 @@ class _MusicScreenState extends State<_MusicScreen> {
           }
         });
       },selected:_showText),
-      button(liked?'已喜欢':'喜欢',liked?Icons.favorite:Icons.favorite_border,(){
+      button(liked?'已喜欢':'喜欢',liked?AstraIcons.heartActive:AstraIcons.heart,(){
         if (book.current!=null && !book.like(book.current!)) notice(context,'喜欢列表或音乐资料库已满');
         player.changed();
       },selected:liked),
-      button('播放队列',Icons.queue_music,_openQueue,node:queue),
+      button('播放队列',AstraIcons.episodes,_openQueue,node:queue),
       button('查找歌词',Icons.manage_search,_externalLyrics),
-      button('播放设置',Icons.tune,()=>_musicSettings(context,player)),
+      button('播放设置',AstraIcons.adjust,()=>_musicSettings(context,player)),
     ]));
   }
 
@@ -333,20 +378,13 @@ class _MusicScreenState extends State<_MusicScreen> {
     final video=!player.audio && decoder!=null;
     final lines=player.session.info?.lines;
     final index=player.session.selected;
-    final quality=lines!=null && index<lines.length
+    final quality=lines!=null && index>=0 && index<lines.length
         ? lines[index].quality+(lines[index].uri.scheme=='file'?' · 本机缓存':''):'';
     final status=player.error??(player.busy?'正在准备播放…':quality);
     return Scaffold(backgroundColor:const Color(0xff0b1019),body:SafeArea(
       child:Focus(skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,event){
         if (event is! KeyDownEvent) return KeyEventResult.ignored;
         switch(event.logicalKey) {
-          case LogicalKeyboardKey.mediaPlayPause: player.toggle();
-          case LogicalKeyboardKey.mediaPlay: if (!player.playing) player.toggle();
-          case LogicalKeyboardKey.mediaPause: if (player.playing) player.toggle();
-          case LogicalKeyboardKey.mediaTrackPrevious: player.step(previous:true);
-          case LogicalKeyboardKey.mediaTrackNext: player.step();
-          case LogicalKeyboardKey.mediaRewind: _jump(-10);
-          case LogicalKeyboardKey.mediaFastForward: _jump(10);
           case LogicalKeyboardKey.contextMenu: unawaited(_openQueue());
           default: return KeyEventResult.ignored;
         }

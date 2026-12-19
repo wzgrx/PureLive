@@ -15,14 +15,15 @@ Future<void> _copyPublicRoom(BuildContext context,String text) async {
 }
 
 Future<bool> _confirmCode(BuildContext context,Services s,Room room) async {
-  final choice=await _systemChoice(context,s.televisionLayout,'打开分享码中的直播间？',
-      ['取消','打开'],info:_profileLabel(s,room)+'\n将从对应平台获取直播间的当前信息。');
+  final choice=await _systemChoice(context,s.televisionLayout,ClientWords.of(context,'打开分享码中的直播间？'),
+      [ClientWords.of(context,'取消'),ClientWords.of(context,'打开')],
+      info:_profileLabel(s,room)+'\n'+ClientWords.of(context,'将从对应平台获取直播间的当前信息。'));
   return context.mounted && choice==1;
 }
 
 Future<void> _shareCard(BuildContext context,Services s,Room room) async {
   final code=RoomShare.encode(room);
-  final link=room.id.publicPage?.toString();
+  final link=room.shareId.sharePage?.toString();
   if(code.isEmpty && link==null) return;
   final tv=s.televisionLayout;
   final portable=link??code;

@@ -1,198 +1,128 @@
 part of 'astra_providers.dart';
 
-class Showroom extends _DirectorySite {
-  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
-  Showroom(Transport web)
-    : super(web, 'showroom', 'SHOWROOM', 'www.showroom-live.com');
+/// Shared directory operations. A listing is never proof that a stream can
+/// play, and polling a favorite must not start a media request.
+abstract class _RegionalSite extends _DirectorySite implements AreaSource, HostSearch, VariantSource {
+  _RegionalSite(super.http,super.id,super.title,super.home);
+
   @override
-  String? pathId(Uri uri) {
-    if (![home, 'showroom-live.com'].contains(uri.host)) return null;
-    if (uri.path.startsWith('/r/')) return uri.pathSegments.elementAtOrNull(1);
-    return uri.queryParameters['room_id'] ??
-        (uri.pathSegments.length == 1 ? uri.pathSegments.first : null);
+  Set<Capability> get capabilities=>{...super.capabilities,Capability.categories,Capability.chat};
+
+  @override
+  Future<List<Room>> search(String text,int page) async=>[
+    for (final hit in await findHosts(text,page:page)) hit.room,
+  ];
+
+  void checkOwner(Room room,String owner) {
+    if (room.id.source!=id || !valid(room.id.value)) {
+      throw const Failure(Problem.malformed,'房间标识无效');
+    }
+    if (room.userId.isNotEmpty && owner.isNotEmpty && owner!=room.userId) {
+      throw const Failure(Problem.unavailable,'房间对应的主播已变化，请重新确认');
+    }
   }
 
   @override
-  Future<List<Room>> directory(int page) async {
-    if (page > 1) return [];
-    final results = <Room>[];
-    final reply = await data(home, '/api/live/onlives');
-    for (final category in _rows(reply['onlives'])) {
-      for (final v in _rows(category['lives'])) {
-        if (_number(v['room_id']) < 1 || _number(v['premium_room_type']) > 0)
-          continue;
-        results.add(
-          Room(
-            RoomId(id, _str(v['room_id'])),
-            name: _str(v['main_name']),
-            title: _str(v['liver_theme_title'] ?? v['telop'] ?? v['main_name']),
-            avatar: _webUrl(v['image_square']),
-            cover: _webUrl(v['image']),
-            group: _str(v['genre_name']),
-            started: _time(v['started_at']),
-            status: Broadcast.live,
-          ),
-        );
+  Future<StreamInfo> detail(Room room)=>variant(room,level:'',route:'',codec:'auto');
+
+  @override
+  Future<StreamInfo> variant(Room room,{required String level,required String route,required String codec}) async {
+    checkOwner(room,'');
+    final generation=_profileVersion;
+    final result=await _resolveStreams(room,level,route);
+    if (_profileVersion!=generation) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+    return result;
+  }
+
+  Future<StreamInfo> _resolveStreams(Room room,String level,String route);
+
+  StreamInfo _choose(Room current,List<Line> lines,String level,String route) {
+    final generation=_profileVersion;
+    final groups=<String,List<Line>>{};
+    for (final row in lines) {
+      final key=row.qualityId;
+      if (key==null || key.isEmpty) continue;
+      final group=groups.putIfAbsent(key,()=>[]);
+      if (group.any((l)=>l.uri==row.uri && l.hlsPair?.video==row.hlsPair?.video &&
+          l.hlsPair?.audio==row.hlsPair?.audio)) continue;
+      if (row.routeId==route && route.isNotEmpty) {
+        group.insert(0,row);
+      } else {
+        group.add(row);
       }
     }
-    return results;
+    if (groups.isEmpty) throw const Failure(Problem.unavailable,'本场暂未返回可播放的公开线路');
+    final chosen=groups.containsKey(level)?level:groups.keys.first;
+    return StreamInfo.renditions(current,groups,chosen,current:()=>_profileVersion==generation);
   }
 
-  @override
-  Future<StreamInfo> detail(Room room) async {
-    var number = room.id.value;
-    if (_number(number) <= 0) {
-      final r = await data(home, '/api/room/status', {'room_url_key': number});
-      number = _str(r['room_id']);
-      if (_number(number) <= 0)
-        throw const Failure(Problem.unavailable, '房间地址已失效');
-    }
-    final response = await data(home, '/api/live/streaming_url', {
-      'room_id': number,
-      'abr_available': '1',
-    });
-    final lines = <Line>[];
-    for (final v in _rows(response['streaming_url_list'])) {
-      if (!['hls', 'hls_all'].contains(v['type'])) continue;
-      add(lines, v['url'], label: 'hls', name: _str(v['label']));
-    }
-    if (response['streaming_url_list'] is List &&
-        (response['streaming_url_list'] as List).isEmpty)
-      throw const Failure(Problem.offline, '主播未开播');
-    return StreamInfo(room, lines);
-  }
-}
-
-class Chzzk extends _DirectorySite {
-  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
-  Chzzk(Transport web) : super(web, 'chzzk', 'CHZZK', 'chzzk.naver.com');
-  static const api = 'api.chzzk.naver.com';
-  @override
-  bool valid(String value) => RegExp(r'^[0-9a-fA-F]{32}$').hasMatch(value);
-  @override
-  String? pathId(Uri uri) => uri.host == home
-      ? (uri.pathSegments.firstOrNull == 'live'
-            ? uri.pathSegments.elementAtOrNull(1)
-            : uri.pathSegments.firstOrNull)
-      : null;
-  Room card(Json row) {
-    final channel = _map(row['channel']);
-    return Room(
-      RoomId(id, _str(channel['channelId'])),
-      name: _str(channel['channelName']),
-      title: _str(row['liveTitle']),
-      group: _str(row['liveCategoryValue']),
-      cover:
-          _webUrl(_str(row['liveImageUrl']).replaceAll('{type}', '480')) ??
-          _webUrl(row['defaultThumbnailImageUrl']),
-      avatar: _webUrl(channel['channelImageUrl']),
-      status: Broadcast.live,
-      started: _time(_str(row['openDate']).replaceFirst(' ', 'T') + '+09:00'),
-    );
-  }
-
-  final _pages = <int, Map<String, String>>{1: {}};
-  @override
-  Future<List<Room>> directory(int page) async {
-    if (!_pages.containsKey(page)) return [];
-    final raw = await data(api, '/service/v1/lives', {
-      'size': '30',
-      ..._pages[page]!,
-    });
-    final body = _map(raw['content']);
-    final next = _map(_map(body['page'])['next']);
-    if (next.isNotEmpty)
-      _pages[page + 1] = {for (final v in next.entries) v.key: _str(v.value)};
-    return [
-      for (final r in _rows(body['data']))
-        if (r['adult'] != true && valid(_str(_map(r['channel'])['channelId'])))
-          card(r),
-    ];
-  }
-
-  @override
-  Future<StreamInfo> detail(Room room) async {
-    final result = await data(
-      api,
-      '/service/v3.1/channels/' + room.id.value + '/live-detail',
-    );
-    final info = _map(result['content']);
-    if (info['status'] == 'CLOSE')
-      throw const Failure(Problem.offline, '主播已下播');
-    if (info['adult'] == true || info['livePlaybackJson'] is! String)
-      throw const Failure(Problem.login, '请先在平台确认观看权限');
-    final media = _map(jsonDecode(info['livePlaybackJson'] as String));
-    final lines = <Line>[];
-    for (final v in _rows(media['media'])) {
-      if (v['protocol'] == 'HLS')
-        add(lines, v['path'], label: 'hls', name: _str(v['mediaId']));
-    }
-    final resultCard = card(info);
-    if (resultCard.id != room.id)
-      throw const Failure(Problem.unavailable, '频道不匹配');
-    return StreamInfo(resultCard, lines);
-  }
-}
-
-class Picarto extends _DirectorySite {
-  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
-  Picarto(Transport web) : super(web, 'picarto', 'Picarto', 'picarto.tv');
-  @override
-  String? pathId(Uri uri) => [home, 'www.picarto.tv'].contains(uri.host)
-      ? uri.pathSegments.firstOrNull
-      : null;
-  @override
-  bool valid(String value) => RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(value);
-  @override
-  Future<List<Room>> directory(int page) async {
-    if (page > 1) return [];
-    final response = await http.read(
-      Uri.https('api.picarto.tv', '/api/v1/online', {
-        'adult': 'false',
-        'gaming': 'true',
-      }),
-      headers: headers,
-    );
-    return [
-      for (final r in _rows(jsonDecode(response)))
-        if (r['adult'] != true && valid(_str(r['name'])))
-          Room(
-            RoomId(id, _str(r['name'])),
-            name: _str(r['name']),
-            title: _str(r['title']),
-            avatar: _webUrl(r['avatar']),
-            cover: _webUrl(_map(r['thumbnails'])['web']),online:Room.count(r['viewers']),
-            status: Broadcast.live,
-          ),
-    ];
-  }
-
-  @override
-  Future<StreamInfo> detail(Room room) async {
-    final dataJson = await data(
-      'ptvintern.picarto.tv',
-      '/api/channel/detail/' + room.id.value,
-    );
-    final info = _map(dataJson['channel']);
-    if (info['online'] == false) throw const Failure(Problem.offline, '主播已下播');
-    if (info['private'] != false || info['adult'] == true)
-      throw const Failure(Problem.login, '请在平台确认观看条件');
-    if (_str(info['name']).toLowerCase() != room.id.value.toLowerCase())
-      throw const Failure(Problem.malformed, '频道未匹配');
-    final edge = _str(_map(dataJson['getLoadBalancerUrl'])['origin']);
-    final streams = _rows(_map(dataJson['getMultiStreams'])['streams']);
-    final own = streams.where((v) => v['channelId'] == info['id']).toList();
-    final key = _str(own.singleOrNull?['stream_name']);
-    if (!RegExp(r'^[a-z0-9-]{1,63}$').hasMatch(edge) ||
-        !RegExp(r'^[A-Za-z0-9_+-]{1,150}$').hasMatch(key))
-      throw const Failure(Problem.unavailable, '未获取到公开分流地址');
-    return StreamInfo(room, [
-      Line(
-        Uri.https(edge + '.picarto.tv', '/stream/hls/' + key + '/index.m3u8'),
-        headers: headers,
-        label: 'hls',
-        quality: '自动',
-      ),
+  // Keep external audio bound to the selected variant through the local relay.
+  // A master which did not expose individual variants stays available as 自动.
+  Future<StreamInfo> _adaptive(Room current,List<Line> masters,String level,String route,
+      {required bool Function(String) trusted}) async {
+    final lists=await Future.wait([
+      for (final master in masters) _readRenditions(http,master,
+        allowed:(v)=>v.scheme=='https' && (!v.hasPort || v.port==443) && trusted(v.host)),
     ]);
+    final fixed=<(_HlsChoice,Line)>[];
+    for (final (index,choices) in lists.indexed) {
+      final master=masters[index];
+      for (final choice in choices) {
+        if (choice.audio || choice.height>10000 || choice.height==0 && choice.bps==0) continue;
+        final name=choice.height==0?choice.rate:choice.height.toString()+'P'+
+            (choice.fps>30?choice.fps.toString():'');
+        final key=choice.height==0?'rate.'+choice.bps.toString():'size.'+name;
+        fixed.add((choice,choice.line(master,site:id,name:name,key:key)));
+      }
+    }
+    fixed.sort((a,b) {
+      final order=b.$1.height.compareTo(a.$1.height);
+      if (order!=0) return order;
+      final rate=b.$1.fps.compareTo(a.$1.fps);
+      if (rate!=0) return rate;
+      final bits=b.$1.bps.compareTo(a.$1.bps);
+      return bits!=0?bits:a.$2.label.compareTo(b.$2.label);
+    });
+    return _choose(current,[for (final pair in fixed) pair.$2,...masters],level,route);
+  }
+
+  // The public APIs use zone-less civil time. Reject overflow normalization
+  // (such as February 31), then apply the provider's time zone explicitly.
+  static DateTime? civilTime(Object? raw,{int utcHours=0}) {
+    final m=RegExp(r'^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)$').firstMatch(_str(raw));
+    if (m==null) return null;
+    final p=[for (var i=1;i<=6;i++) int.parse(m[i]!)];
+    final d=DateTime.utc(p[0],p[1],p[2],p[3],p[4],p[5]);
+    final parts=[d.year,d.month,d.day,d.hour,d.minute,d.second];
+    if (d.year<2000 || p.indexed.any((v)=>v.$2!=parts[v.$1])) return null;
+    final start=d.subtract(Duration(hours:utcHours));
+    return start.isAfter(DateTime.now().add(const Duration(minutes:5)))?null:start.toLocal();
+  }
+
+  static String bio(Object? value) {
+    if (value is! String || value.length>65536) return '';
+    final raw=value.length<=8192?value:String.fromCharCodes(value.runes.take(4096));
+    final text=_htmlChatText(raw.replaceAll(RegExp(r'<br\s*/?>',caseSensitive:false),'\n')).trim();
+    return text.length<=1200?text:String.fromCharCodes(text.runes.take(1200));
+  }
+
+  static Uri? https(Object? value,bool Function(String) allowed) {
+    if (value is! String || value.length>8192 || value.contains(RegExp(r'[\s\\\x00-\x1f]'))) return null;
+    final url=Uri.tryParse(value);
+    if (url==null || url.scheme!='https' || url.host.isEmpty || url.userInfo.isNotEmpty ||
+        url.hasFragment || url.hasPort && url.port!=443 || !allowed(url.host.toLowerCase())) return null;
+    return url;
+  }
+
+  static int? natural(Object? raw) {
+    if (raw is! int && raw is! String) return null;
+    final s=raw.toString().trim();
+    if (!RegExp(r'^(?:0|[1-9]\d{0,18})$').hasMatch(s)) return null;
+    return int.tryParse(s);
+  }
+
+  static List<T> slice<T>(List<T> values,int page,{int size=30}) {
+    if (page<=0 || page>values.length) return [];
+    return values.skip((page-1)*size).take(size).toList();
   }
 }

@@ -1,0 +1,658 @@
+import 'dart:async';
+
+import 'package:astra_contracts/astra_contracts.dart';
+
+import 'video_progress.dart';
+import 'replay_marks.dart';
+import 'cloud_progress.dart';
+
+/// A successful native seek only confirms that the request was accepted.
+/// Follow the new media clock using the existing progress samples. Account
+/// for keyframe rounding and playback speed, excluding time while paused.
+final class _ArchiveArrival {
+  _ArchiveArrival(this.target,this._last,this._running,this.before,{required this.checkPaused});
+  final int target;
+  final int? before;
+  final bool checkPaused;
+  int _last;
+  bool _running;
+  int _playing=0;
+  double _advance=0;
+  int? _sample;
+  int? _stuckAt;
+  int _stuckMs=0;
+
+  bool get expired=>_playing>=10000;
+  bool get pausedStall=>_stuckMs>=5000;
+
+  bool arrived(int now,int? position,bool playing,double speed,{required bool atEnd}) {
+    // A paused decoder need not advance. Only repeated, valid observations
+    // at a wrong timestamp count. A sleeping host or missing poll is not
+    // evidence that the seek failed, nor is a sub-second rounding error.
+    if (checkPaused) {
+      final gap=now-_last;
+      final previous=_stuckAt;
+      if (!playing && position!=null && (position-target).abs()>=1000 &&
+          (position==before || (position-target).abs()>3500)) {
+        _stuckMs=!_running && gap>0 && gap<=1500 && previous!=null && (position-previous).abs()<=80
+            ?_stuckMs+gap:0;
+        _stuckAt=position;
+      } else {
+        _stuckAt=null;
+        _stuckMs=0;
+      }
+    }
+    if (_running && playing) {
+      // A suspended event loop or a sleeping device is not a failed seek.
+      final dt=(now-_last).clamp(0,3100).toInt();
+      _playing+=dt;
+      _advance+=dt*speed;
+    }
+    _last=now;
+    _running=playing;
+    if (position==null || position<target-3500 || position>target+3500+_advance) {
+      _sample=null;
+      return false;
+    }
+    // A stale timestamp falls inside the ordinary keyframe tolerance
+    // after a small drag. In particular, an unchanged pre-seek position
+    // from a paused decoder is not evidence that it accepted the move.
+    if (position==before && position!=target) {
+      _sample=null;
+      return false;
+    }
+    final first=_sample;
+    _sample=position;
+    if (atEnd) return position>=target-750 && position<=target+750+_advance;
+    // Exact paused clocks resolve at once. For keyframe rounding wait
+    // for another observation, without requiring paused video to advance.
+    if (!playing) return (position-target).abs()<=80 ||
+        first!=null && (position-first).abs()<=80;
+    // A single matching media time may be the value passed to seekTo.
+    return first!=null && position>first && position-first<3500+_advance;
+  }
+}
+
+/// The clock belongs to a decoder, not to its controls. PiP, locking,
+/// rotation and a temporarily hidden toolbar must not trigger a second restore.
+final class ReplayProgress {
+  ReplayProgress(this.owner,Room room,this.store,{this.archive,this.onWindowFailure,this.onPausedWindowFailure,
+      required this.wantsPlayback,
+      required this.onResume,required this.onFinish,Duration? musicStart,VideoChapter? chapter,
+      VideoBookmark? opening,bool fromBeginning=false,this.cloud,this.files,this.changeFile,
+      int? localStartMs,double? retainedSpeed})
+      : _song=musicStart!=null,id=identity(room),
+        speedKey=room.id.source=='direct' && room.link?.scheme=='file' &&
+            room.id.value.startsWith('clip-')?'recordingRate':'replayRate' {
+    // Queue playback has its own opt-in bookmark. A video of the same
+    // track opened in the regular player keeps its own position and speed.
+    if (musicStart!=null) {
+      _previous=musicStart.inMilliseconds;
+      return;
+    }
+    // Resolution may have changed the page or the media file. Apply an
+    // explicit cloud/local choice only after matching the actual media clock.
+    if (!fromBeginning && opening!=null && chapter!=null && opening.resumable &&
+        chapter.series==opening.series && chapter.cid==opening.cid &&
+        chapter.episode==opening.episode && opening.positionMs>=chapter.offsetMs) {
+      _previous=opening.positionMs-chapter.offsetMs;
+    }
+    // A room can play a new VOD tomorrow. Without a verified video ID we
+    // can seek in memory, but cannot read or replace a bookmark by room ID.
+    final persist=(!room.huyaRecording || room.hasHuyaVideo) &&
+          (!room.baiduReplay || room.hasBaiduRecording);
+    try {
+      if (chapter!=null) {
+        _catalog=VideoProgress(store,chapter,fromArchive:room.fromArchive);
+      } else if (persist) {
+        _local=ReplayMarkWriter(store,id,saved);
+      }
+      if (persist && !fromBeginning && opening==null) {
+        final previous=_catalog==null?_local?.initial:
+            _catalog!.localStart??ReplayParts.milliseconds(store.preference(saved));
+        if (previous!=null && previous>(_localRecording?5000:0)) _previous=previous;
+      }
+      _freshStart=fromBeginning;
+      final rate=store.preference(speedKey);
+      if (rate is num && rate.isFinite) speed=rate.clamp(.25,4).toDouble();
+    } catch (_) {
+      // Storage is optional. A preference failure cannot stop playback.
+    }
+    if (retainedSpeed!=null && retainedSpeed.isFinite && retainedSpeed>=.25 && retainedSpeed<=4) {
+      speed=retainedSpeed;
+    }
+    if (localStartMs!=null) {
+      _previous=localStartMs;
+      _exactStart=true;
+    }
+  }
+
+  static RoomId identity(Room r)=>r.hasHuyaVideo?RoomId('replay','huya:'+r.broadcastId):
+      r.hasBaiduRecording?RoomId('baidulive',r.id.value+'@'+r.broadcastId):
+      r.timeshift==null?r.id:RoomId('iptv',
+      r.id.value+'@'+r.timeshift!.start.millisecondsSinceEpoch.toString());
+
+  final bool _song;
+  final CloudPlayback? cloud;
+  final VideoFiles? files;
+  final Future<bool> Function(int index,int localMs)? changeFile;
+  bool _exactStart=false;
+
+  // The decoder, subtitle reader and native EOF guard use local time.
+  // Scrubbers, accessibility labels and paired remotes use the episode.
+  // Used by a replacement decoder, never as evidence of watched progress.
+  // A quality change can arrive before the destination file's first poll.
+  int? get wholePosition {
+    if (_closed || files?.timed==false || _ended && !seeking) return null;
+    if (sampled || seeking || _arrival!=null) return chapterTarget;
+    final local=_windowFailed?_windowTarget:
+        (!_restored || _restoring)?_previous:null;
+    if (local==null) return null;
+    final plan=files;
+    return plan==null?local:(plan.start+local).clamp(plan.start,plan.end).toInt();
+  }
+  // Direct replacement uses a file-relative time. A change of file or
+  // encoding must first be resolved by the episode clock in _keepChapter.
+  int? sameFilePosition(VideoFiles? next,VideoChapter? chapter) {
+    if (_closed || _song || _ended && !seeking) return null;
+    final prior=files;
+    if (prior!=null || next!=null) {
+      if (prior==null || next==null || !prior.timed || !next.timed ||
+          prior.cid!=next.cid || prior.index!=next.index || prior.start!=next.start ||
+          prior.end!=next.end) return null;
+      final at=wholePosition;
+      return at==null?null:at-next.start;
+    }
+    final saved=_catalog?.chapter;
+    if (saved==null && chapter==null) return replacementPosition;
+    if (saved==null || chapter==null || saved.series!=chapter.series ||
+        saved.episode!=chapter.episode || saved.cid!=chapter.cid ||
+        saved.offsetMs!=chapter.offsetMs) return null;
+    return wholePosition;
+  }
+
+  int get chapterLength=>length>0 && files?.timed==true?files!.total:length;
+  int get chapterTarget {
+    final plan=files;
+    if (plan==null || !plan.timed) return target;
+    return (plan.start+target).clamp(plan.start,plan.end).toInt();
+  }
+  Future<bool> seekChapter(int ms) {
+    if (_closed || length<=0) return Future.value(false);
+    final plan=files;
+    if (plan==null || !plan.timed) return seek(ms);
+    final absolute=ms.clamp(0,plan.total).toInt();
+    final index=plan.locate(absolute);
+    final local=absolute-plan.boundaries[index];
+    if (index==plan.index) return seek(local);
+    final move=changeFile;
+    if (move==null || _windowFailed) return Future.value(false);
+    return move(index,local);
+  }
+  VideoProgress? _catalog;
+  ReplayMarkWriter? _local;
+  final Timeline owner;
+  final ArchivePlaylist? archive;
+  final void Function()? onWindowFailure;
+  /// Optional recovery for an explicit seek on a paused recording. The host
+  /// owns the one-retry budget and must keep the replacement decoder paused.
+  final void Function()? onPausedWindowFailure;
+  Duration _base=Duration.zero;
+  bool _windowFailed=false;
+  int? _windowTarget;
+  _ArchiveArrival? _arrival;
+
+  void _rejectWindow(int ms,{bool pausedSeek=false}) {
+    if (_closed || _windowFailed) return;
+    _windowTarget=ms;
+    _windowFailed=true;
+    _arrival=null;
+    final retry=pausedSeek && !wantsPlayback()?onPausedWindowFailure:null;
+    (retry??onWindowFailure)?.call();
+  }
+
+  bool _checkArrival(int now,int? observed,{bool atEnd=false}) {
+    final watch=_arrival;
+    if (watch==null) return true;
+    if (watch.arrived(now,observed,wantsPlayback(),speed,atEnd:atEnd)) {
+      _arrival=null;
+      return true;
+    }
+    if (watch.pausedStall) {
+      _rejectWindow(watch.target,pausedSeek:true);
+    } else if (watch.expired) {
+      _rejectWindow(watch.target);
+    }
+    return false;
+  }
+
+  // A failed move is not a played position and must not be persisted. The
+  // successor decoder may, however, retry the newest intent in this visit.
+  // Multipart videos use their own CID and absolute time conversion.
+  int? get replacementPosition {
+    if (_closed || _song || files!=null || _catalog!=null) return null;
+    if (_windowFailed) return _windowTarget;
+    if (seeking || _arrival!=null) return target;
+    if (_ended || restartPending) return null;
+    if (_exactStart && (!_restored || _restoring)) return _previous;
+    return sampled?position:null;
+  }
+
+  Future<({Duration length,Duration position})> _read() async {
+    final slice=_base;
+    final native=await owner.readPosition();
+    final source=archive;
+    if (source==null || native.length<=Duration.zero || native.position<Duration.zero) return native;
+    return (position:slice+native.position,length:source.length);
+  }
+
+  // Replacing an HLS window re-opens the native medium and reapplies
+  // its rate. Run rate writes and moves in one sequence, so an older
+  // completion can never undo a newer choice. The queue belongs to this
+  // decoder only; pending work is dropped when the clock is closed.
+  Future<void> _commands=Future<void>.value();
+  Future<void> _serial(Future<void> Function() execute) {
+    final next=_commands.then<void>((_) async {
+      if (!_closed) await execute();
+    });
+    _commands=next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _moveTo(int ms) async {
+    final at=Duration(milliseconds:ms);
+    final source=archive;
+    final decoder=owner;
+    const deadline=Duration(seconds:6);
+    if (source==null || decoder is! ArchiveDecoder) {
+      try {
+        await decoder.seek(at).timeout(deadline);
+      } on TimeoutException {
+        // A timed-out native seek may land after the next request. Do not
+        // allow that decoder to overwrite a later position or bookmark.
+        final pausedSeek=_manualIntent==_intent && onPausedWindowFailure!=null && !wantsPlayback();
+        if (!_song && (onWindowFailure!=null || pausedSeek)) _rejectWindow(target,pausedSeek:pausedSeek);
+        rethrow;
+      }
+      return;
+    }
+    final cut=source.locate(at);
+    try {
+      if (cut.offset==_base) {
+        await decoder.seek(cut.start).timeout(deadline);
+      } else {
+        await decoder.enterArchive(cut).timeout(deadline);
+        // A queued seek still needs the actual native origin, even if the
+        // earlier user's target is no longer the one we will display.
+        _base=cut.offset;
+      }
+    } catch (error) {
+      _rejectWindow(target,pausedSeek:error is TimeoutException && _manualIntent==_intent);
+      rethrow;
+    }
+  }
+
+  final Library store;
+  final RoomId id;
+  final String speedKey;
+  final bool Function() wantsPlayback;
+  final void Function() onResume,onFinish;
+  final _changes=StreamController<void>.broadcast();
+  Stream<void> get changes=>_changes.stream;
+  String get saved {
+    final index=files?.index??0;
+    return 'resume.'+id.key+(index==0?'':'~s'+(index+1).toString());
+  }
+  int position=0,length=0;
+  // The UI can preview a pending destination. Only an observed clock may
+  // become the reference point for deciding whether another move landed.
+  int? _lastObserved;
+  double speed=1;
+  double _appliedRate=1;
+  int _previous=0,_written=0,_intent=0,_rateTicket=0;
+  int _manualIntent=-1;
+  int get intent=>_intent;
+  Timer? _timer;
+  bool _closed=false,_readBusy=false,_restored=false,_ended=false,_writing=false;
+  bool get ended=>_ended;
+  bool get closed=>_closed;
+  bool get seeking=>_writing || _pending!=null;
+  bool get sampled=>!_closed && !_windowFailed && _arrival==null && _restored && !_restoring && !seeking &&
+      position>=_preserveUntil && length>0;
+  int? _destination;
+  ({int ms,Completer<bool> result})? _pending;
+  int get target=>_pending?.ms??_destination??position;
+  final _elapsed=Stopwatch()..start();
+  int? _settleAt,_endingAt;
+  int _acceptedAt=0;
+
+  // Native timestamp samples and EOF are delivered on different streams.
+  // Seeing one fresh timestamp cannot prove all pre-seek callbacks drained.
+  bool _settling(int now) {
+    final until=_settleAt;
+    if (until==null) return false;
+    if (now<until) return true;
+    _settleAt=null;
+    return false;
+  }
+
+  bool _consistent(int stamp,int now) {
+    final elapsed=(now-_acceptedAt).clamp(0,2400);
+    // Allow normal playback to advance at up to the selected rate, plus
+    // keyframe rounding. Older positions cannot move backwards at speed.
+    return stamp>=position-3500 && stamp<=position+3500+(elapsed*speed).round();
+  }
+  Future<void>? _flush;
+
+  bool _precise=false;
+  void precise(bool value) {
+    if (_closed || value==_precise) return;
+    _precise=value;
+    if (_timer==null) return;
+    _timer?.cancel();
+    _timer=_schedule();
+  }
+
+  Timer _schedule()=>Timer.periodic(Duration(milliseconds:_precise?180:480),(_)=>unawaited(poll()));
+  void start() {
+    if (_closed || _timer!=null) return;
+    _timer=_schedule();
+    unawaited(poll());
+  }
+
+  void _notify() {
+    if (!_closed && _changes.hasListener) _changes.add(null);
+  }
+
+  // A native file can round its length to whole seconds. At EOF use the
+  // platform cut so a restore lands exactly at the next file's first frame.
+  int get _filePosition {
+    final plan=files;
+    if (plan==null || !plan.timed) return position;
+    final width=plan.end-plan.start;
+    return _ended?width:position.clamp(0,width).toInt();
+  }
+
+  void _save(int ms) {
+    if (_closed || _song) return;
+    try {
+      final video=_catalog;
+      if (video==null) {
+        _local?.write(ms);
+      } else {
+        final span=files?.timed==true?files!.end-files!.start:length;
+        video.save(_filePosition,span,saved);
+      }
+      _written=position;
+    } catch (_) {
+      // A late storage failure must not look like a failed seek.
+    }
+  }
+
+  void _report({bool flush=false}) {
+    if (cloud==null || _freshStart && position<=5000) return;
+    final chapter=_catalog?.chapter;
+    if (!_song && chapter==null) return;
+    cloud!.sample((chapter?.offsetMs??0)+_filePosition,flush:flush);
+  }
+
+  void checkpoint()=>_checkpoint(flush:true);
+
+  void _checkpoint({required bool flush}) {
+    if (length<=0 || !_restored || _closed || _windowFailed || _arrival!=null || _ended || _restoring || seeking) return;
+    if (_freshStart && position<=5000) return;
+    _freshStart=false;
+    if (position<_preserveUntil || position<0 || length-position<0) return;
+    _save(length-position<=_tail || _localRecording && position<=5000?0:position);
+    if (flush && !_song) _report(flush:true);
+  }
+
+  // Even a short clip needs a usable resume region.
+  // VideoBookmark already applies its own end-of-episode policy. A file
+  // boundary within a multipart episode is not an end-of-episode margin.
+  bool get _localRecording=>speedKey=='recordingRate';
+  int get _tail=>_localRecording?5000:_catalog!=null?0:(length~/10).clamp(0,_song?3000:8000).toInt();
+  bool _restoring=false;
+
+  Future<void> poll() async {
+    if (_closed || _windowFailed || _ended || _readBusy || seeking) return;
+    _readBusy=true;
+    final ticket=_intent;
+    try {
+      final observed=await _read().timeout(const Duration(seconds:3));
+      if (_closed || _ended || ticket!=_intent || seeking) return;
+      final duration=observed.length.inMilliseconds;
+      final now=_elapsed.elapsedMilliseconds;
+      final raw=observed.position.inMilliseconds;
+      final arriving=_arrival!=null;
+      if (!_checkArrival(now,duration>0 && raw>=0?raw:null,
+          atEnd:raw>=duration-750) ||
+          duration<=0 || raw<0) return;
+      final stamp=raw.clamp(0,duration).toInt();
+      // Some native decoders acknowledge seekTo immediately and still return
+      // the old timestamp for a few frames. Never roll the saved target back.
+      if (_settling(now) && !arriving && !_consistent(stamp,now)) return;
+      _acceptedAt=now;
+      length=duration;
+      _lastObserved=stamp;
+      position=stamp;
+      if (!_restored) {
+        _restored=true;
+        _restoring=true;
+        if (speed!=1 && _rateTicket==0) {
+          final rate=++_rateTicket;
+          try {
+            await _serial(() async {
+              if (rate==_rateTicket) await _applyRate(speed);
+            });
+          } catch (_) {
+            if (!_closed && _rateTicket==rate) speed=_appliedRate;
+          }
+        }
+        if (_closed || ticket!=_intent || _ended) return;
+        _restoring=false;
+        // A manifest boundary may be a fraction of a second beyond a
+        // decoder's rounded duration. Do not restart the whole file there.
+        final plan=files;
+        if (_exactStart && _previous>length && _previous-length<=1000 &&
+            (plan==null || plan.timed && _previous<=plan.end-plan.start)) _previous=length;
+        // A paused handoff to the beginning is an explicit target too. The
+        // decoder may have advanced during startup before pause took effect.
+        final returnToStart=_exactStart && _previous==0 && !wantsPlayback();
+        if ((_previous>0 || returnToStart) && (_exactStart?_previous<=length:_previous<length-_tail) &&
+            (_previous-position).abs()>=(_exactStart?80:1000)) {
+          final old=_previous;
+          _previous=0;
+          final ok=await _enqueueSeek(old,manual:false);
+          if (!_closed && !_ended && !ok && _intent==ticket+1) {
+            // Preserve the old mark through a transient startup failure.
+            _preserveUntil=10000;
+            _notify();
+          }
+          return;
+        }
+      }
+      if (!_song && (arriving || (position-_written).abs()>=10000)) _checkpoint(flush:false);
+      if (cloud!=null && sampled && wantsPlayback()) _report();
+      _notify();
+    } catch (_) {
+      if (!_closed && !_ended && ticket==_intent && !seeking) {
+        _checkArrival(_elapsed.elapsedMilliseconds,null);
+      }
+    } finally {
+      _readBusy=false;
+    }
+  }
+
+  bool _freshStart=false;
+  bool get restartPending=>_freshStart && !_ended && position<=5000;
+  int _preserveUntil=0;
+
+  Future<bool> seek(int ms)=>_enqueueSeek(ms,manual:true);
+
+  Future<bool> _enqueueSeek(int ms,{required bool manual}) {
+    if (_closed || _windowFailed || length<=0) return Future.value(false);
+    // Closing during an unconfirmed move must retain the last observed
+    // position, even between periodic saves. A startup restore must never
+    // overwrite the existing bookmark with the decoder's initial zero.
+    if (manual && !_song && sampled && position!=_written) _checkpoint(flush:false);
+    _intent++;
+    if (manual) _manualIntent=_intent;
+    _restoring=false;
+    // Retain the earlier protection until a later request actually succeeds.
+    // A rejected second seek is not proof that the first one landed.
+    _pending?.result.complete(false);
+    final done=Completer<bool>();
+    _pending=(ms:ms.clamp(0,length),result:done);
+    _notify();
+    if (!_writing) _flush=_drain();
+    return done.future;
+  }
+
+  Future<void> _drain() async {
+    _writing=true;
+    try {
+      while (!_closed && _pending!=null) {
+        final request=_pending!,ticket=_intent;
+        _pending=null;
+        _destination=request.ms;
+        var applied=false;
+        try {
+          if (_windowFailed) continue;
+          await _serial(() async {
+            if (ticket==_intent) await _moveTo(request.ms);
+          });
+          if (_closed || ticket!=_intent) continue;
+          if (_ended && request.ms<length) {
+            if (wantsPlayback() && owner is Decoder) {
+              await (owner as Decoder).pause(false).timeout(const Duration(seconds:3));
+            }
+            if (_closed || ticket!=_intent) continue;
+            _ended=false;
+            onResume();
+            if (_closed || ticket!=_intent) continue;
+            // An EOF during startup takes the place of start(). A replay
+            // after that end still needs samples to confirm the new seek.
+            _timer??=_schedule();
+          }
+          _preserveUntil=0;
+          _freshStart=false;
+          position=request.ms;
+          _acceptedAt=_elapsed.elapsedMilliseconds;
+          _settleAt=_acceptedAt+2400;
+          applied=true;
+          // Native players can acknowledge a seek while still reporting the
+          // previous clock. Keep the last confirmed mark through close/pause.
+          if (!_song && !_ended) {
+            _arrival=_ArchiveArrival(position,_acceptedAt,wantsPlayback(),_lastObserved,
+                checkPaused:_manualIntent==ticket && onPausedWindowFailure!=null);
+          }
+        } catch (_) {
+          // The user may already have queued a newer independent target.
+        } finally {
+          _destination=null;
+          request.result.complete(applied);
+        }
+      }
+    } finally {
+      _writing=false;
+      _notify();
+    }
+  }
+
+  Future<void> _applyRate(double value) async {
+    await owner.rate(value).timeout(const Duration(seconds:3));
+    // A second rate may have been requested while the first was being
+    // applied. Roll back to this actual rate if the newer command fails.
+    _appliedRate=value;
+  }
+
+  Future<bool> changeSpeed(double value) async {
+    if (_closed || _song || !value.isFinite || value<.25 || value>4) return false;
+    final ticket=++_rateTicket;
+    try {
+      await _serial(() async {
+        if (ticket==_rateTicket) await _applyRate(value);
+      });
+    } catch (_) {
+      if (!_closed && ticket==_rateTicket && speed!=_appliedRate) {
+        speed=_appliedRate;
+        _notify();
+      }
+      return false;
+    }
+    if (_closed || ticket!=_rateTicket) return false;
+    speed=value;
+    _notify();
+    try {store.setPreference(speedKey,value);} catch (_) { /* Keep the active rate. */ }
+    return true;
+  }
+
+  // Completion can arrive long after a previous seek. Verify any end that
+  // disagrees with the sampled clock, even after the short settling period.
+  Future<void> complete() async {
+    if (_closed || _windowFailed || _ended || _endingAt==_intent) return;
+    final ticket=_intent;
+    bool current()=>!_closed && !_windowFailed && !_ended && ticket==_intent;
+    _endingAt=ticket;
+    try {
+      if (seeking) await _flush;
+      if (!current()) return;
+      final settling=_arrival!=null || _settling(_elapsed.elapsedMilliseconds);
+      if (settling || length<=0 || length-position>750 || _restoring) {
+        if (settling || _restoring) await Future<void>.delayed(const Duration(milliseconds:220));
+        if (!current()) return;
+        final observed=await _read().timeout(const Duration(seconds:2));
+        if (!current()) return;
+        final duration=observed.length.inMilliseconds;
+        final stamp=observed.position.inMilliseconds;
+        if (duration<=0 || stamp<0 || (duration-stamp).abs()>750) return;
+        if (length>0 && (duration-length).abs()>1000) return;
+        final now=_elapsed.elapsedMilliseconds;
+        if ((settling || length>0 && now-_acceptedAt<2400) && !_consistent(stamp,now)) return;
+        if ((!_restored || _restoring) && _previous>0 && _previous<duration-750) return;
+        if (!_checkArrival(now,stamp,atEnd:true)) return;
+        length=duration;
+      }
+    } catch (_) {
+      return;
+    } finally {
+      if (_endingAt==ticket) _endingAt=null;
+      // An end raised during decoder startup can be the first callback.
+      // If it was stale the clock still needs its normal restore and polls.
+      if (current() && _timer==null && !_restored) scheduleMicrotask(() {
+        if (!_closed && !_ended && _timer==null) start();
+      });
+    }
+    if (!current()) return;
+    _arrival=null;
+    _ended=true;
+    _restored=true;
+    _intent++;
+    _restoring=false;
+    _pending?.result.complete(false);
+    _pending=null;
+    _settleAt=null;
+    if (length>0) {
+      _lastObserved=length;
+      position=length;
+    }
+    _save(0);
+    if (length>0) _report(flush:true);
+    onFinish();
+    _notify();
+  }
+
+  void close() {
+    if (_closed) return;
+    checkpoint();
+    _closed=true;
+    _intent++;
+    _rateTicket++;
+    _timer?.cancel();
+    _elapsed.stop();
+    _pending?.result.complete(false);
+    _pending=null;
+    unawaited(_changes.close());
+  }
+}

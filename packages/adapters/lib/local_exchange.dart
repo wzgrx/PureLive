@@ -17,7 +17,25 @@ enum DataPart {
 }
 
 class DeviceData {
-  DeviceData(this.data);
+  DeviceData(Json source):data=Map.unmodifiable(_transferable(source));
+
+  // Both the serving and sending paths can take an unselected packet.
+  // Filter the attachment before its section list or body leaves the device.
+  static Json _transferable(Json source) {
+    final result=<String,Object?>{};
+    for (final row in source.entries) {
+      if (forbidden.contains(row.key)) continue;
+      final section=row.value;
+      final omit=switch(row.key) {'search'=>'history','multiview'=>'session',_=>null};
+      if (omit!=null && section is Json) {
+        final filtered=Map<String,Object?>.of(section)..remove(omit);
+        if (filtered.isNotEmpty) result[row.key]=filtered;
+      } else {
+        result[row.key]=section;
+      }
+    }
+    return result;
+  }
   final Json data;
   static const _meta = {'backupVersion','settingsIncluded','sensitiveDataIncluded','backupScope'};
   static const _special = {
@@ -30,7 +48,7 @@ class DeviceData {
     'favoriteRooms':DataPart.follows,'favoriteAreas':DataPart.areas,'historyRooms':DataPart.history,
     'shieldList':DataPart.keywords,'blockedDanmakuUsers':DataPart.users,
   };
-  static const forbidden = {'cookie','webdav','accounts','iptvPlaylists','secrets','multiView'};
+  static const forbidden = {'cookie','webdav','accounts','iptvPlaylists','iptvLibrary','secrets','multiView',WallLayoutBackup.section};
   List<String> get sections => data.keys.where((e) => !_meta.contains(e)).toList();
   DataPart _part(String section,String key) => _special[section] ?? _collections[key] ?? DataPart.settings;
 

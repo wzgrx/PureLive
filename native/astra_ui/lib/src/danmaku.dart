@@ -1,3 +1,5 @@
+import 'visual_elements.dart';
+import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -831,12 +833,7 @@ class _OrderState extends State<PlatformOrderPanel> {
       final text = Row(
         children: [
           if (o.icon != null)
-            Image(
-              image: o.icon!,
-              width: 26,
-              height: 26,
-              errorBuilder: (_, _, _) => const Icon(Icons.live_tv, size: 26),
-            )
+            AstraSiteMark(o.icon!, size: 26)
           else
             const Icon(Icons.live_tv, size: 26),
           const SizedBox(width: 9),
@@ -899,7 +896,7 @@ class _OrderState extends State<PlatformOrderPanel> {
                 query.clear();
               });
             },
-            icon: Icon(search ? Icons.close : Icons.search),
+            icon: Icon(search ? Icons.close : AstraIcons.search),
           ),
         ),
         Expanded(
@@ -922,7 +919,7 @@ class _OrderState extends State<PlatformOrderPanel> {
                               onChanged: (_) => setState(() {}),
                               decoration: InputDecoration(
                                 hintText: '输入平台名称',
-                                prefixIcon: const Icon(Icons.search),
+                                prefixIcon: const Icon(AstraIcons.search),
                                 suffixIcon: IconButton(
                                   icon: const Icon(Icons.clear),
                                   onPressed: () => setState(query.clear),

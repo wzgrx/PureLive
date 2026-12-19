@@ -1,3 +1,4 @@
+import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,7 +16,9 @@ class LegacyAccountPanel extends StatelessWidget {
     required this.origin,
     required this.onBack,
     required this.onOpen,
+    this.onLegacy,
   });
+  final VoidCallback? onLegacy;
   final AccountBookmark origin;
   final VoidCallback onBack;
   final ValueChanged<AccountDestination> onOpen;
@@ -81,10 +84,11 @@ class LegacyAccountPanel extends StatelessWidget {
       IconData icon,
       String title,
       String desc,
-      AccountDestination target,
-    ) => InkWell(
-      key: ValueKey(target),
-      onTap: () => onOpen(target),
+      AccountDestination target, {
+      bool legacy=false,
+    }) => InkWell(
+      key: legacy?const ValueKey('legacy-database'):ValueKey(target),
+      onTap: legacy && onLegacy!=null?onLegacy:()=>onOpen(target),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
@@ -161,11 +165,14 @@ class LegacyAccountPanel extends StatelessWidget {
     final transfer = group('同步与备份', [
       link(
         Icons.inventory_2_outlined,
-        '备份与恢复',
-        '导出本机数据或导入备份文件',
+        origin==AccountBookmark.manage?'从备份文件恢复':'备份与恢复',
+        origin==AccountBookmark.manage?'核对数量后合并':'导出本机数据或导入备份文件',
         AccountDestination.backup,
       ),
-      link(Icons.cast, '设备同步', '在同一局域网内收发配置', AccountDestination.sync),
+      if(origin==AccountBookmark.manage)
+        link(Icons.storage_outlined,'读取旧版数据库副本','可选合并回放与视频进度、播放器偏好和歌单',
+          AccountDestination.backup,legacy:true),
+      link(AstraIcons.cast, '设备同步', '在同一局域网内收发配置', AccountDestination.sync),
       link(
         Icons.cloud_outlined,
         'WebDAV',
@@ -412,7 +419,7 @@ class _FollowImportPanelState extends State<FollowImportPanel> {
         if (scroll.hasClients) scroll.jumpTo(0);
       },
       decoration: InputDecoration(
-        prefixIcon: const Icon(Icons.search, size: 19),
+        prefixIcon: const Icon(AstraIcons.search, size: 19),
         hintText: '筛选主播、平台或房间号',
         hintStyle: const TextStyle(fontSize: 13),
         suffixIcon: query.text.isEmpty

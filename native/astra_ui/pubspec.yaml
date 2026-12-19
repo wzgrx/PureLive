@@ -13,6 +13,11 @@ dev_dependencies:
     sdk: flutter
 flutter:
   uses-material-design: true
+  fonts:
+    - family: PureLiveMedia
+      fonts:
+        - asset: assets/PureLiveMedia.ttf
   assets:
     - assets/languages/
+    - assets/brand.png
 

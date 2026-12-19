@@ -1,8 +1,21 @@
 part of 'main.dart';
 
 Future<String?> _phoneInput(BuildContext context) async {
-  final bytes=await showDialog<Uint8List>(context:context,barrierDismissible:false,
-      builder:(_) => const _LocalInbox(text:true));
+  if (!await _allowLocalDevices(context,'手机传入文字') || !context.mounted) return null;
+  Uint8List? bytes;
+  while(context.mounted) {
+    var retry=false,keyboard=false;
+    bytes=await showDialog<Uint8List>(context:context,barrierDismissible:false,
+        builder:(_)=>_LocalInbox(text:true,onRetry:()=>retry=true,onType:()=>keyboard=true));
+    if (!context.mounted) return null;
+    if (keyboard) {
+      final typed=await ask(context,'直接输入','填写要传入的文字');
+      if (typed==null || typed.trim().isEmpty) return null;
+      bytes=Uint8List.fromList(utf8.encode(typed.trim()));
+    }
+    if (!retry) break;
+    if (WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return null;
+  }
   if(bytes==null || bytes.length>65536) return null;
   final raw=utf8.decode(bytes,allowMalformed:true).trim();
   if(raw.isEmpty || raw.length>16384 || raw.contains('\u0000')) {
@@ -13,7 +26,8 @@ Future<String?> _phoneInput(BuildContext context) async {
 }
 
 class _LocalInbox extends StatefulWidget {
-  const _LocalInbox({this.text=false});
+  const _LocalInbox({this.text=false,this.onRetry,this.onType});
+  final VoidCallback? onRetry,onType;
   final bool text;
   @override
   State<_LocalInbox> createState()=>_LocalInboxState();
@@ -70,7 +84,7 @@ button.onclick=async()=>{
   void _expire() {
     _expired=true;
     _stop();
-    if (mounted) setState(() { _error='本次接收已结束，请重新打开'; _destination=null; });
+    if (mounted) setState(() { _error='本次连接已断开，旧二维码已失效'; _destination=null; });
   }
   void _stop() {
     _revision++;
@@ -182,6 +196,18 @@ button.onclick=async()=>{
             unawaited(_start(_addresses.firstWhere((ip)=>ip.address==key)));
           }),
     ]),
-    actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(context),child:const AstraText('关闭'))],
+    actions:[
+      TextButton(autofocus:true,onPressed:()=>Navigator.pop(context),child:const AstraText('关闭')),
+      if (widget.text && _error!=null) ...[
+        TextButton(onPressed:(){
+          widget.onType?.call();
+          Navigator.pop(context);
+        },child:Text(TelevisionSettings.active(context)?'在电视上输入':'直接输入')),
+        FilledButton.icon(onPressed:(){
+          widget.onRetry?.call();
+          Navigator.pop(context);
+        },icon:const Icon(AstraIcons.refresh),label:const Text('重新生成连接')),
+      ],
+    ],
   );
 }

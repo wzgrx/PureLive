@@ -1,3 +1,4 @@
+import 'media_icons.dart';
 import 'words.dart';
 import 'dart:convert';
 
@@ -31,6 +32,8 @@ class SettingAddress {
       argument,
       availability;
   final List<String> terms;
+  String displayTitle(BuildContext context)=>ClientWords.of(context,title,role:id);
+  String displayPath(BuildContext context)=>ClientWords.path(context,path);
   factory SettingAddress.fromMap(Map<String, dynamic> m) => SettingAddress(
     id: m['id'],
     title: m['title'],
@@ -59,6 +62,7 @@ List<SettingAddress> locateSettings(
   List<SettingAddress> entries,
   String query, {
   String? preferredId,
+  BuildContext? context,
 }) {
   final q = query.trim().toLowerCase();
   if (q.isEmpty) return const [];
@@ -69,18 +73,20 @@ List<SettingAddress> locateSettings(
       secondary = <SettingAddress>[];
   for (final x in entries) {
     final name = x.title.toLowerCase();
-    if (name == q) {
+    final local=context==null ? name : x.displayTitle(context).toLowerCase();
+    if (name == q || local == q) {
       (preferredId == x.id ? preferred : exact).add(x);
       continue;
     }
-    if (words.every(name.contains)) {
+    if (words.every(name.contains) || words.every(local.contains)) {
       partial.add(x);
       continue;
     }
     final fields = [
-      name,
+      name,local,
       x.path,
       x.group,
+      if (context!=null) x.displayPath(context),
       ...x.terms,
     ].map((t) => t.toLowerCase()).toList();
     if (words.every((word) => fields.any((field) => field.contains(word))))
@@ -120,14 +126,14 @@ class _SettingsLookupState extends State<SettingsLookup> {
     'appearance': Icons.palette_outlined,
     'navigation': Icons.menu,
     'playback': Icons.movie_outlined,
-    'danmaku': Icons.chat_bubble_outline,
+    'danmaku': AstraIcons.dan,
     'recording': Icons.adjust,
     'accounts': Icons.account_box_outlined,
     'platforms': Icons.apps,
     'iptv': Icons.live_tv,
     'backupSync': Icons.storage,
-    'remoteCast': Icons.cast,
-    'general': Icons.settings_outlined,
+    'remoteCast': AstraIcons.cast,
+    'general': AstraIcons.prefs,
     'about': Icons.info_outline,
   };
   ColorScheme get colors => Theme.of(context).colorScheme;
@@ -167,7 +173,7 @@ class _SettingsLookupState extends State<SettingsLookup> {
   }
 
   Widget icon(String key) =>
-      Icon(icons[key] ?? Icons.tune, color: colors.primary, size: 20);
+      Icon(icons[key] ?? AstraIcons.adjust, color: colors.primary, size: 20);
   Widget category(String k, bool selected, bool side) => Material(
     color: selected ? colors.primaryContainer : Colors.transparent,
     borderRadius: BorderRadius.circular(12),
@@ -183,7 +189,7 @@ class _SettingsLookupState extends State<SettingsLookup> {
               icon(k),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
+                child: AstraText(
                   widget.categories[k]!,
                   style: TextStyle(
                     fontSize: 15,
@@ -206,7 +212,7 @@ class _SettingsLookupState extends State<SettingsLookup> {
     child: Row(
       children: [
         Expanded(
-          child: Text(
+          child: AstraText(
             name,
             style: TextStyle(
               color: colors.primary,
@@ -215,8 +221,8 @@ class _SettingsLookupState extends State<SettingsLookup> {
           ),
         ),
         if (count != null)
-          Text(
-            '$count 项',
+          AstraText(
+            '{count} 项',args:{'count':count},
             style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
           ),
       ],
@@ -248,7 +254,7 @@ class _SettingsLookupState extends State<SettingsLookup> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      x.title,
+                      x.displayTitle(context),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: top ? FontWeight.w700 : FontWeight.w500,
@@ -257,7 +263,7 @@ class _SettingsLookupState extends State<SettingsLookup> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      x.path,
+                      x.displayPath(context),
                       style: TextStyle(
                         fontSize: 13,
                         color: colors.onSurfaceVariant,
@@ -297,7 +303,7 @@ class _SettingsLookupState extends State<SettingsLookup> {
     child: Row(
       children: [
         IconButton(
-          tooltip: '返回',
+          tooltip: ClientWords.of(context,'返回'),
           icon: const Icon(Icons.arrow_back),
           onPressed: widget.onBack,
         ),
@@ -314,14 +320,14 @@ class _SettingsLookupState extends State<SettingsLookup> {
                 if (hits.isNotEmpty) widget.onOpen(hits.first);
               },
               decoration: InputDecoration(
-                hintText: '搜索设置',
+                hintText: ClientWords.of(context,'搜索设置'),
                 filled: true,
                 fillColor: colors.surface,
-                prefixIcon: const Icon(Icons.search, size: 20),
+                prefixIcon: const Icon(AstraIcons.search, size: 20),
                 suffixIcon: input.text.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: '清空搜索',
+                        tooltip: ClientWords.of(context,'清空搜索'),
                         onPressed: clear,
                         icon: const Icon(Icons.cancel_outlined, size: 19),
                       ),
@@ -347,6 +353,7 @@ class _SettingsLookupState extends State<SettingsLookup> {
       widget.entries,
       q,
       preferredId: widget.preferredId,
+      context:context,
     );
     final first = hits.firstOrNull;
     final near = first != null && hits.length < 4
@@ -436,14 +443,14 @@ class _SettingsLookupState extends State<SettingsLookup> {
                               ] else if (first == null) ...[
                                 const SizedBox(height: 30),
                                 Icon(
-                                  Icons.search,
+                                  AstraIcons.search,
                                   size: 32,
                                   color: colors.primary,
                                 ),
                                 const SizedBox(height: 12),
                                 const Center(child: AstraText('没有找到相关设置')),
                                 const SizedBox(height: 8),
-                                const Center(child: Text('试试“录制 画质”或“小窗 弹幕”。')),
+                                const Center(child: AstraText('试试“录制 画质”或“小窗 弹幕”。')),
                                 Center(
                                   child: TextButton(
                                     onPressed: clear,

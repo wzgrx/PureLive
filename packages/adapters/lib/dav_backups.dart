@@ -6,8 +6,18 @@ final class DavBackups implements ForegroundBackup {
   DavBackups(this.profiles);
   final DavProfiles profiles;
   RoomStore get store => profiles.store;
-  Timer? _warm,_interval;
-  bool _started = false,_running = false,_reported = false;
+  static const _poll=Duration(minutes:15);
+  static const _lease=Duration(minutes:20);
+  static const _delays=[15,30,60,120,240,360];
+  Timer? _interval;
+  Future<void>? _checking;
+  // If the server acknowledged an upload but SQLite could not commit the
+  // history, returning to this process must not upload the same job again.
+  final _unrecorded=<String,DateTime>{};
+  bool _started=false,_disposed=false;
+  String? _reportedSlot;
+  final _receipts=StreamController<void>.broadcast();
+  Stream<void> get receiptChanges=>_receipts.stream;
   int _revision = 0;
   void Function(String)? _notify;
   Object _option(String key) => preferenceRules[key]!.normalize(store.preference(key));
@@ -17,43 +27,103 @@ final class DavBackups implements ForegroundBackup {
   bool get active => _option('webdavAutoBackupEnabled') == true;
   bool get follows => _option('webdavAutoBackupScope') == 'follows';
   static List<String> path(String value) {
-    final words = value.trim().split('/');
-    if (words.isEmpty || words.length > 8 || !words.every(DavEndpoint.validSegment)) {
+    final relative=value.trim();
+    final words=relative.split('/').where((part)=>part.isNotEmpty).toList();
+    if (relative.startsWith('//') || relative.contains('://') || words.isEmpty ||
+        words.length>8 || !words.every(DavEndpoint.validSegment)) {
       throw const FormatException('请填写相对目录，最多八层');
     }
     return words;
   }
 
+  bool get includesAccounts=>active && !follows && _option('webdavAutoBackupIncludeAccounts')==true;
+  String _scope(DavEndpoint server,String folder)=>sha256.convert(
+      utf8.encode(jsonEncode([server.id,folder]))).toString();
+
+  void _policy({required String name,required bool enable,required int hours,
+      required int keep,required bool follows,String? scope}) {
+    profiles._advance();
+    for (final item in {
+      'webdavAutoBackupEnabled':enable,'webdavAutoBackupHours':hours.clamp(1,168),
+      'webdavAutoBackupKeep':keep.clamp(1,100),'webdavAutoBackupFolder':name,
+      'webdavAutoBackupScope':follows ? 'follows' : 'all','webdavAutoBackupIncludeAccounts':scope!=null,
+      'dav.protection':scope,
+    }.entries) {
+      store.setPreference(item.key,item.value);
+    }
+  }
+
+  // Keep the existing ordinary schedule API. Disabling protection also drops
+  // the wrapped scheduling key in the same transaction.
   void change({required String directory,required bool enable,required int hours,
       required int keep,required bool follows}) {
     final name = path(directory).join('/');
     if (enable && profiles.selected == null) throw const FormatException('请先选择要使用的服务器');
-    store._write(() {
-      for (final item in {
-        'webdavAutoBackupEnabled':enable,'webdavAutoBackupHours':hours.clamp(1,168),
-        'webdavAutoBackupKeep':keep.clamp(1,100),'webdavAutoBackupFolder':name,
-        'webdavAutoBackupScope':follows ? 'follows' : 'all','webdavAutoBackupIncludeAccounts':false,
-      }.entries) {
-        store.setPreference(item.key,item.value);
-      }
+    profiles.vault.remove(DavProfiles._autoPurpose,persist:() {
+      _policy(name:name,enable:enable,hours:hours,keep:keep,follows:follows);
     });
     reschedule();
   }
 
+  bool canReuse(DavEndpoint server,String folder) =>
+      includesAccounts && profiles.selected?.id==server.id &&
+      server.base.scheme=='https' && directory==folder &&
+      store.preference('dav.protection')==_scope(server,folder);
+
+  Future<void> protect({required DavEndpoint server,required String directory,
+      required int hours,required int keep,required bool Function() current,BackupLock? lock}) async {
+    final name=path(directory).join('/');
+    final scope=_scope(server,name);
+    if (server.base.scheme!='https') throw const FormatException('加密账号备份需要 HTTPS');
+    final ticket=_revision,policy=profiles.policyVersion;
+    void ensure() {
+      if (!current() || ticket!=_revision || profiles.policyVersion!=policy || profiles.selected?.id!=server.id || !profiles.ready(server)) {
+        throw const Failure(Problem.cancelled,'服务器或配置已更改，请重新打开自动备份');
+      }
+    }
+    void persist() {
+      ensure();
+      _policy(name:name,enable:true,hours:hours,keep:keep,follows:false,scope:scope);
+    }
+    ensure();
+    if (lock==null) {
+      if (!canReuse(server,name)) throw const Failure(Problem.unavailable,'请先设置此目录的备份口令');
+      final saved=await _scheduledLock(scope);
+      saved.dispose();
+      store._write(persist);
+    } else {
+      await profiles.vault.put(DavProfiles._autoPurpose,
+          jsonEncode({'scope':scope,'lock':lock._encode()}),persist:persist);
+    }
+    reschedule();
+  }
+
+  Future<BackupLock> _scheduledLock(String scope) async {
+    try {
+      final data=jsonDecode(await profiles.vault.read(DavProfiles._autoPurpose)??'');
+      if (data is Json && data['scope']==scope && store.preference('dav.protection')==scope) {
+        return BackupLock._decode(data['lock'] as String?);
+      }
+    } catch (_) {
+      // Losing access must never downgrade an encrypted backup to plaintext.
+    }
+    throw const Failure(Problem.unavailable,'自动备份口令不可用，请重新设置口令');
+  }
+
   @override
   void foreground(bool active,void Function(String) notify) {
-    _started = active;
+    if (_disposed) return;
     _notify = active ? notify : null;
+    if (_started==active) return;
+    _started = active;
     reschedule();
   }
 
   void reschedule() {
     _revision++;
-    _warm?.cancel();
     _interval?.cancel();
-    if (!_started || !active) return;
-    _warm = Timer(const Duration(seconds:3),() => unawaited(check()));
-    _interval = Timer.periodic(const Duration(minutes:15),(_) => unawaited(check()));
+    _interval=null;
+    if (_started && !_disposed) unawaited(check());
   }
 
   static String _nonce() {
@@ -61,80 +131,249 @@ final class DavBackups implements ForegroundBackup {
     return List.generate(12,(_) => random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
   }
 
-  Uint8List snapshot({required bool onlyFollows}) {
-    final data = utf8.encode(onlyFollows ? store.exportFavorites() : store.exportProfile());
-    if (data.length > DavRemote.maxBytes) throw const Failure(Problem.unavailable,'资料超过 32 MB，请尝试仅关注');
-    return Uint8List.fromList(gzip.encode(data));
+  Future<Uint8List> snapshot({required bool onlyFollows,bool includeSettings=true,
+      bool includeTv=false,bool includeWall=false}) {
+    final data=onlyFollows ? store.exportFavorites() : store.exportProfile(
+        includeSettings:includeSettings,includeTv:includeTv,includeWall:includeWall);
+    return _compress(data);
   }
 
-  String _stamp(String type) =>
-      'PureLive-' + type + '-' + DateTime.now().toUtc().millisecondsSinceEpoch.toString() + '-' + _nonce() + '.json.gz';
+  Future<Uint8List> localArchive(BackupLock lock,{required bool includeSettings,required bool includeTv,
+      bool includeWall=false}) async {
+    final content=await snapshot(onlyFollows:false,includeSettings:includeSettings,
+        includeTv:includeTv,includeWall:includeWall);
+    return lock._pack(content,_accountRecords());
+  }
 
-  Future<void> manual(DavRemote remote,List<String> folder,{required bool onlyFollows}) =>
-      remote.save(folder,_stamp(onlyFollows ? 'follows' : 'manual'),snapshot(onlyFollows:onlyFollows));
+  static Future<Uint8List> _compress(String payload)=>Isolate.run(() {
+    final data=utf8.encode(payload);
+    if (data.length>DavRemote.maxBytes) throw const Failure(Problem.unavailable,'资料超过 32 MB，请尝试仅关注');
+    final compressed=Uint8List.fromList(gzip.encode(data));
+    if (compressed.length>DavRemote.maxBytes) throw const Failure(Problem.unavailable,'压缩文件超过 32 MB');
+    return compressed;
+  });
+
+  String _stamp(String type,{bool locked=false}) =>
+      'PureLive-' + type + '-' + DateTime.now().toUtc().millisecondsSinceEpoch.toString() + '-' + _nonce() +
+      (locked?'.plb':'.json.gz');
+
+  Future<void> manual(DavRemote remote,List<String> folder,{required bool onlyFollows,
+      bool includeSettings=true,bool includeTv=false,bool includeWall=false,
+      bool Function()? current,BackupLock? lock}) async {
+    if (lock!=null && (onlyFollows || remote.server.base.scheme!='https')) {
+      throw const FormatException('加密账号备份需要 HTTPS 和完整资料');
+    }
+    if (includeTv && (onlyFollows || !includeSettings || remote.server.base.scheme!='https')) {
+      throw const FormatException('网络电视资料需要使用 HTTPS 手动备份');
+    }
+    if (includeWall && (onlyFollows || !includeSettings || remote.server.base.scheme!='https')) {
+      throw const FormatException('多画面布局需要使用 HTTPS 手动备份');
+    }
+    final raw=await snapshot(onlyFollows:onlyFollows,includeSettings:includeSettings,
+        includeTv:includeTv,includeWall:includeWall);
+    if (current?.call()==false) throw const Failure(Problem.cancelled,'已取消备份');
+    final bytes=lock==null?raw:await lock._pack(raw,_accountRecords());
+    if (current?.call()==false || profiles.selected?.id!=remote.server.id) {
+      throw const Failure(Problem.cancelled,'备份位置已更改，请重新选择');
+    }
+    await remote.save(folder,_stamp(onlyFollows?'follows':'manual',locked:lock!=null),bytes);
+  }
 
   String _slot(DavEndpoint profile) => 'dav.backup.' +
-      sha256.convert(utf8.encode(jsonEncode([profile.id,directory,follows]))).toString();
-  DateTime? last(DavEndpoint server) {
-    final at = store.preference(_slot(server) + '.last');
-    return at is int ? DateTime.fromMillisecondsSinceEpoch(at) : null;
+      sha256.convert(utf8.encode(jsonEncode([profile.id,directory,follows,if (includesAccounts) 'encrypted-v1']))).toString();
+  DateTime? _storedTime(String key) {
+    final at=store.preference(key);
+    return at is int && at>0 && at<=8640000000000000
+        ?DateTime.fromMillisecondsSinceEpoch(at):null;
   }
 
-  Future<void> check() async {
-    if (_running || !_started || !active) return;
+  DateTime? _lastSuccess(String slot) {
+    final stored=_storedTime(slot+'.last');
+    final pending=_unrecorded[slot];
+    return pending!=null && (stored==null || pending.isAfter(stored))?pending:stored;
+  }
+
+  DateTime? last(DavEndpoint server)=>_lastSuccess(_slot(server));
+
+  DateTime? retryAt(DavEndpoint server) {
+    if (!active || server.id!=profiles.selected?.id) return null;
+    final slot=_slot(server);
+    if (_unrecorded.containsKey(slot) || _failures(slot)==0) return null;
+    return _due(slot);
+  }
+
+  int _failures(String slot) {
+    final count=store.preference(slot+'.failures');
+    return count is int?count.clamp(0,_delays.length).toInt():0;
+  }
+
+  // Failures and successes belong to the same server, folder and contents.
+  // Changing the target does not inherit an unrelated server's backoff.
+  DateTime? _due(String slot) {
+    final interval=Duration(hours:hours);
+    final last=_lastSuccess(slot);
+    final failures=_failures(slot);
+    final attempt=failures==0?null:_storedTime(slot+'.attempt');
+    var due=last==null?null:last.millisecondsSinceEpoch+interval.inMilliseconds;
+    if (attempt!=null) {
+      final delay=Duration(minutes:_delays[failures-1]);
+      final next=attempt.millisecondsSinceEpoch+(delay<interval?delay:interval).inMilliseconds;
+      if (due==null || next>due) due=next;
+    }
+    if (due==null || due>8640000000000000) return null;
+    return DateTime.fromMillisecondsSinceEpoch(due);
+  }
+
+  Future<void> check() {
+    if (_disposed || !_started) return Future<void>.value();
+    // Install the flight before touching storage. Re-entry, including a
+    // foreground change during an upload, joins the same completion.
+    return _checking??=Future<void>.microtask(_runChecks);
+  }
+
+  void _report(Object error,int ticket) {
+    if (_disposed || !_started || ticket!=_revision) return;
+    try {
+      final server=profiles.selected;
+      final slot=server==null?'':_slot(server);
+      if (_reportedSlot==slot) return;
+      _reportedSlot=slot;
+      _notify?.call(error is Failure?error.description:'自动备份未完全完成，请检查目录设置');
+    } catch (_) {
+      // A page closing cannot prevent the next check.
+    }
+  }
+
+  Future<void> _runChecks() async {
+    try {
+      while (_started && !_disposed) {
+        final ticket=_revision;
+        var delay=_poll;
+        try {
+          if (!active) return;
+          await _attempt(ticket);
+          if (!_started || _disposed) return;
+          if (ticket!=_revision) continue;
+          if (!active) return;
+          final profile=profiles.selected;
+          if (profile!=null) {
+            final slot=_slot(profile);
+            final now=DateTime.now().millisecondsSinceEpoch;
+            final at=_due(slot)?.millisecondsSinceEpoch;
+            final lease=store.preference(slot+'.lease');
+            final until=lease is int && lease>now && lease-now<=_lease.inMilliseconds?lease:now;
+            final next=at!=null && at>until?at:until;
+            if (next>now && next-now<delay.inMilliseconds) delay=Duration(milliseconds:next-now);
+          }
+        } catch (error) {
+          _report(error,ticket);
+        }
+        if (!_started || _disposed) return;
+        // An earlier check can finish after pause/resume or a target edit.
+        // Retest the latest policy as soon as its predecessor releases.
+        if (ticket!=_revision) continue;
+        _interval?.cancel();
+        _interval=Timer(delay,()=>unawaited(check()));
+        return;
+      }
+    } finally {
+      _checking=null;
+    }
+  }
+
+  Future<void> _attempt(int ticket) async {
     final profile = profiles.selected;
     if (profile == null || !profiles.ready(profile)) return;
-    final ticket = _revision;
+    final List<String> folder;
+    try {
+      folder=path(directory);
+    } on FormatException {
+      return; // An invalid schedule has not attempted an upload.
+    }
+    final policy=profiles.policyVersion;
     final slot = _slot(profile);
+    final locked=includesAccounts;
     final token = _nonce();
-    bool claimed = false;
-    _running = true;
-    bool allowed() => _started && ticket == _revision && active && profiles.selected?.id == profile.id &&
-        store.preference(slot + '.owner') == token;
+    bool claimed=false,uploaded=false,recorded=false;
+    int attemptedAt=0;
+    bool current()=>policy==profiles.policyVersion && active &&
+        profiles.selected?.id==profile.id && _slot(profile)==slot;
+    bool owns()=>store.preference(slot+'.owner')==token;
+    bool allowed()=>_started && ticket==_revision && current() && owns();
     try {
       store._write(() {
+        if (!current()) return;
         final now = DateTime.now();
-        final done = last(profile);
-        if (done != null && now.difference(done) < Duration(hours:hours)) return;
+        final due=_due(slot);
+        if (due!=null && due.isAfter(now)) return;
         final until = store.preference(slot + '.lease');
         if (until is int && until > now.millisecondsSinceEpoch &&
-            until <= now.add(const Duration(minutes:20)).millisecondsSinceEpoch) return;
+            until <= now.add(_lease).millisecondsSinceEpoch) return;
         store.setPreference(slot + '.owner',token);
-        store.setPreference(slot + '.lease',now.add(const Duration(minutes:20)).millisecondsSinceEpoch);
+        store.setPreference(slot + '.lease',now.add(_lease).millisecondsSinceEpoch);
+        attemptedAt=now.millisecondsSinceEpoch;
         claimed = true;
       });
       if (!claimed) return;
-      final folder = path(directory);
+      if (locked && profile.base.scheme!='https' || !locked && _option('webdavAutoBackupIncludeAccounts')==true) {
+        throw const Failure(Problem.unavailable,'请检查加密备份范围与 HTTPS 服务器');
+      }
       final remote = DavRemote(profile,await profiles.login(profile));
       for (int i = 1;i <= folder.length;i++) {
         if (!allowed()) return;
         await remote.create(folder.take(i).toList());
       }
       if (!allowed()) return;
-      final filename = _stamp('auto');
+      final filename = _stamp('auto',locked:locked);
       String? revision;
-      await remote.save(folder,filename,snapshot(onlyFollows:follows),captureTag:(tag) => revision = tag);
-      if (store.preference(slot + '.owner') != token) return;
+      final lock=locked?await _scheduledLock(_scope(profile,directory)):null;
+      final Uint8List bytes;
+      try {
+        if (!allowed()) return;
+        final raw=await snapshot(onlyFollows:follows);
+        if (!allowed()) return;
+        bytes=lock==null?raw:await lock._pack(raw,_accountRecords());
+      } finally {
+        lock?.dispose();
+      }
+      if (!allowed()) return;
+      await remote.save(folder,filename,bytes,captureTag:(tag) => revision = tag);
+      uploaded=true;
+      // A pause can race a successful upload. Record the receipt in its
+      // original slot, but never continue pruning or notify a stale view.
+      final completed=DateTime.now();
+      _unrecorded[slot]=completed;
+      if (!owns()) return;
       final history = store.preference(slot + '.created');
-      final owned = <String>[
+      final owned = <String>{
         filename,
         if (history is List) ...history.whereType<String>().where((e) =>
-            RegExp(r'^PureLive-auto-\d{13}-[0-9a-f]{24}\.json\.gz$').hasMatch(e)).take(500),
-      ];
+            (locked ? RegExp(r'^PureLive-auto-\d{13}-[0-9a-f]{24}\.plb$') :
+                RegExp(r'^PureLive-auto-\d{13}-[0-9a-f]{24}\.json\.gz$')).hasMatch(e)).take(500),
+      }.toList();
       final prior = store.preference(slot + '.versions');
       final versions = <String,String>{
         for (final name in owned)
           if (prior is Json && prior[name] is String) name:prior[name] as String,
         if (revision != null) filename:revision!,
       };
+      var written=false;
       store._write(() {
+        if (!owns()) return;
         store.setPreference(slot + '.versions',versions);
         store.setPreference(slot + '.created',owned);
-        store.setPreference(slot + '.last',DateTime.now().millisecondsSinceEpoch);
+        store.setPreference(slot + '.attempt',attemptedAt);
+        store.setPreference(slot + '.failures',0);
+        store.setPreference(slot + '.last',completed.millisecondsSinceEpoch);
+        written=true;
       });
+      if (!written) return;
+      _unrecorded.remove(slot);
+      recorded=true;
+      if (_reportedSlot==slot) _reportedSlot=null;
       if (!allowed()) return;
       _notify?.call('自动备份已保存到 ' + profile.label);
-      if (owned.length <= keep) return;
+      if (owned.length<=keep || !allowed()) return;
       final rows = await remote.list(folder);
       final files = {for (final row in rows) if (!row.folder) row.name:row};
       if (revision == null || files[filename]?.tag != revision) return;
@@ -149,20 +388,28 @@ final class DavBackups implements ForegroundBackup {
       }
       if (allowed()) {
         store._write(() {
+          if (!allowed()) return;
           store.setPreference(slot + '.versions',versions);
           store.setPreference(slot + '.created',owned);
         });
       }
     } catch (e) {
-      if (_started && !_reported && ticket == _revision) {
-        _reported = true;
-        _notify?.call(e is Failure ? e.description : '自动备份未完全完成，请检查目录设置');
-      }
-    } finally {
-      _running = false;
-      if (claimed) {
+      // A retention error cannot undo a completed upload. A rejected or
+      // abandoned request must not delay an unrelated configuration.
+      if (claimed && !uploaded && !_disposed) {
         store._write(() {
-          if (store.preference(slot + '.owner') == token) {
+          if (!owns() || !current()) return;
+          // A long timeout must not consume the whole retry interval.
+          store.setPreference(slot+'.attempt',DateTime.now().millisecondsSinceEpoch);
+          store.setPreference(slot+'.failures',(_failures(slot)+1).clamp(1,_delays.length));
+        });
+      }
+      if (!recorded) _report(e,ticket);
+    } finally {
+      if (claimed) {
+        if (!_disposed) _receipts.add(null);
+        store._write(() {
+          if (owns()) {
             store.setPreference(slot + '.lease',0);
             store.setPreference(slot + '.owner',null);
           }
@@ -173,6 +420,9 @@ final class DavBackups implements ForegroundBackup {
 
   @override
   void dispose() {
+    if (_disposed) return;
+    _disposed=true;
+    unawaited(_receipts.close());
     _started = false;
     _notify = null;
     reschedule();

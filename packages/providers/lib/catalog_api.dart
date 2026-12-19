@@ -17,8 +17,7 @@ extension _CatalogPages on ReplayArchive {
       'bilibili' => _biliVideos(section,page),
       'huya' => _huyaVideos(section,page),
       'kwai' => _kwaiVideos(section,cursor),
-      'youtube' => _youtubeVideos(section,page),
-      _ => _listedVideos(site,section,page),
+      _ => throw const Failure(Problem.unsupported,'视频分类或页码无效'),
     };
   }
 

@@ -1,23 +1,27 @@
 part of '../astra_presentation.dart';
 
-typedef _ShelfAction=({String label,VoidCallback run,bool selected});
+typedef _ShelfAction=({String id,String label,VoidCallback run,bool selected});
 typedef _ShelfRoom=({Room room,String caption,bool marked});
-_ShelfAction _action(String label,VoidCallback run,{bool active=false}) =>
-    (label:label,run:run,selected:active);
+_ShelfAction _action(String label,VoidCallback run,{bool active=false,String? id}) =>
+    (id:id??label,label:label,run:run,selected:active);
 
 /// One hardware focus owner keeps the remote independent of lazy grid
 /// recycling and of viewport-dependent geometric traversal.
 class _TvShelf extends StatefulWidget {
-  const _TvShelf({super.key,this.more,this.tracks=false,this.restore,required this.s,required this.title,required this.actions,required this.filters,
+  const _TvShelf({super.key,this.more,this.tracks=false,
+    this.compactEpisodes=false,this.profile,this.profileLine='',this.restore,this.progress=const {},required this.s,required this.title,required this.actions,required this.filters,
     required this.items,required this.onOpen,required this.onMenu,required this.onOptions,
     required this.empty,required this.focus,required this.revision});
   final Services s;
+  final Map<RoomId,VideoBookmark> progress;
   final String title,empty;
   final Object revision;
   final FocusNode focus;
   final VoidCallback onMenu;
   final VoidCallback? more;
-  final bool tracks;
+  final bool tracks,compactEpisodes;
+  final MediaProfile? profile;
+  final String profileLine;
   final RoomId? restore;
   final List<_ShelfAction> actions,filters;
   final List<_ShelfRoom> items;
@@ -49,18 +53,27 @@ class _TvShelfState extends State<_TvShelf> {
   final actionKeys=<int,GlobalKey>{}, filterKeys=<int,GlobalKey>{};
   @override
   void dispose() {
+    _cancelHold();
     scroll.dispose();
     super.dispose();
   }
   @override
   void didUpdateWidget(_TvShelf old) {
     super.didUpdateWidget(old);
-    action=math.min(action,widget.actions.length-1);
+    // The current account or profile may finish loading while the user is
+    // navigating. Keep the focused command, even if earlier actions appear.
+    final previous=old.actions.elementAtOrNull(action);
+    final moved=old.revision==widget.revision && previous!=null?
+        widget.actions.indexWhere((item)=>item.id==previous.id):-1;
+    action=moved>=0?moved:math.min(action,widget.actions.length-1);
+    if (old.revision==widget.revision && previous!=null && moved<0 && band==0) action=0;
     filter=math.min(filter,widget.filters.length-1);
-    if (old.revision!=widget.revision) {
+    if (old.revision!=widget.revision || (old.items.isEmpty && widget.items.isNotEmpty && widget.restore!=null)) {
+      _cancelHold();
       _requested=null;
       index=math.max(0,widget.items.indexWhere((r)=>r.room.id==widget.restore));
-      if (widget.restore!=null && widget.items.isNotEmpty) band=2;
+      if (widget.restore!=null && widget.items.isNotEmpty &&
+          widget.items[index].room.id==widget.restore) band=2;
       WidgetsBinding.instance.addPostFrameCallback((_){
         if (mounted && scroll.hasClients) scroll.jumpTo(0);
       });
@@ -97,9 +110,48 @@ class _TvShelfState extends State<_TvShelf> {
     if (band==1) { widget.filters[filter].run(); return; }
     if (index<widget.items.length) widget.onOpen(widget.items[index].room);
   }
+  Timer? _hold;
+  PhysicalKeyboardKey? _heldKey;
+  RoomId? _heldRoom;
+  bool get _sameCard=>mounted && focused && band==2 && index<widget.items.length &&
+      widget.items[index].room.id==_heldRoom && ModalRoute.of(context)?.isCurrent==true;
+  void _cancelHold() {
+    _hold?.cancel();
+    _hold=null;
+    _heldRoom=null;
+    _heldKey=null;
+  }
   KeyEventResult _key(FocusNode node,KeyEvent e) {
+    final key=e.logicalKey;
+    if (_heldKey==e.physicalKey) {
+      if (e is KeyUpEvent) {
+        final play=_sameCard && !e.synthesized;
+        _cancelHold();
+        if (play) _activate();
+      }
+      return KeyEventResult.handled;
+    }
     if (e is KeyUpEvent) return KeyEventResult.ignored;
-    return move(e.logicalKey,e is KeyDownEvent);
+    if (e is KeyDownEvent) {
+      _cancelHold();
+      if (band==2 && index<widget.items.length &&
+          _TvConfirmRelease.keys.contains(key)) {
+        if (e.synthesized) return KeyEventResult.handled;
+        final physical=e.physicalKey;
+        _heldKey=physical;
+        _heldRoom=widget.items[index].room.id;
+        _hold=Timer(const Duration(milliseconds:550),(){
+          final show=_sameCard;
+          _cancelHold();
+          if (show) {
+            _TvConfirmRelease.capture(physical);
+            widget.onOptions(widget.items[index].room);
+          }
+        });
+        return KeyEventResult.handled;
+      }
+    }
+    return move(key,e is KeyDownEvent);
   }
 
   bool remote(String action) {
@@ -108,12 +160,12 @@ class _TvShelfState extends State<_TvShelf> {
       'left':LogicalKeyboardKey.arrowLeft,'right':LogicalKeyboardKey.arrowRight,
       'ok':LogicalKeyboardKey.select,'menu':LogicalKeyboardKey.contextMenu,
     }[action];
+    if (key!=null) _cancelHold();
     return key!=null && move(key,true)==KeyEventResult.handled;
   }
 
   KeyEventResult move(LogicalKeyboardKey k,bool first) {
-    if (k==LogicalKeyboardKey.select || k==LogicalKeyboardKey.enter ||
-        k==LogicalKeyboardKey.numpadEnter || k==LogicalKeyboardKey.space) {
+    if (_TvConfirmRelease.keys.contains(k)) {
       if (first) _activate();
       return KeyEventResult.handled;
     }
@@ -189,11 +241,75 @@ class _TvShelfState extends State<_TvShelf> {
       color:hot?_tvActiveColor(context):selected?const Color(0xff244073):_tvPanel,
       child:InkWell(canRequestFocus:false,onTap:tap,onLongPress:options,child:content))));
   }
+  Widget _profileHeading(MediaProfile data,double height,bool cover) {
+    final season=widget.compactEpisodes;
+    final heading=Theme.of(context).textTheme.titleLarge?.copyWith(color:_tvInk);
+    return Padding(padding:const EdgeInsets.only(bottom:6),child:Row(children:[
+      if (cover && data.picture!=null) ...[
+        ClipRRect(borderRadius:BorderRadius.circular(season?12:48),
+          child:SizedBox(width:season?200:82,height:season?116:82,
+              child:_VisibleCover(widget.s.covers,data.picture,450))),
+        const SizedBox(width:18),
+      ],
+      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+        Text(widget.title,style:heading,maxLines:1,overflow:TextOverflow.ellipsis),
+        if (widget.profileLine.isNotEmpty)
+          Text(widget.profileLine,maxLines:1,overflow:TextOverflow.ellipsis,
+            style:const TextStyle(color:_tvSoft,fontSize:15)),
+        if (cover && season && data.summary.isNotEmpty)
+          Text(data.summary,maxLines:1,overflow:TextOverflow.ellipsis,
+            style:const TextStyle(color:_tvSoft,fontSize:15)),
+        _strip(0,widget.actions,height),
+      ])),
+    ]));
+  }
+
+  Widget _episode(int pos,Room room,bool hot) {
+    final mark=widget.progress[room.id];
+    final caption=widget.items[pos].caption;
+    final elapsed=mark==null?'':_duration(Duration(milliseconds:mark.positionMs));
+    return _tile(hot,mark!=null,(){
+      setState((){band=2;index=pos;});
+      widget.focus.requestFocus();
+      widget.onOpen(room);
+    },Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisAlignment:MainAxisAlignment.center,
+        children:[
+          AstraFocusedTitle(room.title,focused:hot,style:const TextStyle(color:_tvInk,
+            fontWeight:FontWeight.w600,fontSize:16)),
+          if (caption.isNotEmpty || mark!=null)
+            Text([if (elapsed.isNotEmpty) elapsed,if (caption.isNotEmpty) caption].join('  ·  '),
+                maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_tvSoft,fontSize:13)),
+          if (mark!=null) Padding(padding:const EdgeInsets.only(top:4),
+            child:LinearProgressIndicator(value:mark.fraction,minHeight:3,backgroundColor:Colors.black45,
+                color:const Color(0xff9ac8ff),semanticsLabel:ClientWords.of(context,'继续播放'),
+                semanticsValue:elapsed)),
+        ])),options:()=>widget.onOptions(room));
+  }
+
   Widget _card(int pos) {
     final item=widget.items[pos];
     final room=item.room;
     final second=_secondRoomLabel(room);
     final hot=band==2 && focused && pos==index;
+    if (widget.compactEpisodes) return _episode(pos,room,hot);
+    if (room.id.source=='query') {
+      final glyph=item.marked?AstraIcons.recent:AstraIcons.hot;
+      return _tile(hot,false,(){
+        setState((){band=2;index=pos;});
+        widget.focus.requestFocus();
+        widget.onOpen(room);
+      },Padding(padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
+        Icon(glyph,color:hot?_tvInk:_tvSoft,size:23),
+        const SizedBox(width:12),
+        Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,
+            crossAxisAlignment:CrossAxisAlignment.start,children:[
+          AstraFocusedTitle(room.title,focused:hot,
+              style:const TextStyle(fontSize:16,color:_tvInk,fontWeight:FontWeight.w700)),
+          Text(room.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_tvSoft,fontSize:13)),
+        ])),
+      ])),options:()=>widget.onOptions(room));
+    }
     if (widget.tracks) {
       return _tile(hot,item.marked,(){
         setState((){band=2;index=pos;});
@@ -229,10 +345,15 @@ class _TvShelfState extends State<_TvShelf> {
             decoration:BoxDecoration(color:Colors.black87,borderRadius:BorderRadius.circular(6)),
             child:Text(item.caption,style:const TextStyle(fontSize:12,color:Colors.white),
               maxLines:1,overflow:TextOverflow.ellipsis)))),
+        if (widget.progress[room.id] case final video?)
+          Positioned(left:0,right:0,bottom:0,child:LinearProgressIndicator(
+            value:video.fraction,minHeight:4,backgroundColor:Colors.black45,
+            color:const Color(0xff9ac8ff),semanticsLabel:'观看进度',
+            semanticsValue:_duration(Duration(milliseconds:video.positionMs)))),
         if (item.marked) const Positioned(left:7,top:6,child:Icon(Icons.check_circle,color:_tvInk)),
       ])),
-      Padding(padding:const EdgeInsets.fromLTRB(12,7,12,0),child:Text(_primaryRoomLabel(room),
-        maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_tvInk,
+      Padding(padding:const EdgeInsets.fromLTRB(12,7,12,0),child:AstraFocusedTitle(
+        _primaryRoomLabel(room),focused:hot,style:const TextStyle(color:_tvInk,
           fontWeight:FontWeight.w700,fontSize:16))),
       Padding(padding:const EdgeInsets.fromLTRB(12,2,12,8),child:Text(second.isEmpty?room.id.source:second,
         maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_tvSoft,fontSize:14))),
@@ -243,26 +364,40 @@ class _TvShelfState extends State<_TvShelf> {
     final tiny=box.maxHeight<420;
     final scaler=MediaQuery.textScalerOf(context);
     final h=math.max(tiny?40.0:51.0,scaler.scale(17)*1.55+12);
-    final count=widget.tracks ? 1 : (box.maxWidth/math.max(195,scaler.scale(16)*12)).floor().clamp(1,6).toInt();
-    final extent=widget.tracks ? math.max(68.0,scaler.scale(16)*3+16) : ((box.maxWidth-(count-1)*12)/count)*.55+scaler.scale(16)*3+22;
+    final words=widget.items.firstOrNull?.room.id.source=='query';
+    final hasHeader=widget.profile!=null && !tiny &&
+        box.maxHeight>h*2+scaler.scale(20)*4+160;
+    final cover=box.maxWidth>=760 && scaler.scale(17)<=26 && box.maxHeight>510;
+    final count=widget.compactEpisodes?
+        ((box.maxWidth+4)/(math.max(168,scaler.scale(16)*10)+12)).floor().clamp(1,6).toInt():
+        words?(box.maxWidth/math.max(252,scaler.scale(16)*15)).floor().clamp(1,4).toInt():
+        widget.tracks ? 1 : (box.maxWidth/math.max(195,scaler.scale(16)*12)).floor().clamp(1,6).toInt();
+    final extent=widget.compactEpisodes?math.max(72.0,scaler.scale(16)*3.2+22):
+        words || widget.tracks ? math.max(68.0,scaler.scale(16)*3+16) : ((box.maxWidth-(count-1)*12)/count)*.55+scaler.scale(16)*3+22;
     if (columns!=count || extent+12!=step) {
       columns=count; step=extent+12;
       _align();
     }
-    final summary=band==2 && widget.items.isNotEmpty?_primaryRoomLabel(widget.items[index].room):
+    final summary=band==2 && widget.items.isNotEmpty?
+        (words?widget.items[index].room.name+' · ':'')+_primaryRoomLabel(widget.items[index].room):
         band==0?widget.actions[action].label:widget.filters[filter].label;
     return Focus(focusNode:widget.focus,onKeyEvent:_key,onFocusChange:(v){
+      if (!v) _cancelHold();
       setState(()=>focused=v);
       if (v) _align();
     },child:Semantics(liveRegion:focused,label:focused?summary:null,child:Column(
       crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        if (!tiny) Padding(padding:const EdgeInsets.only(bottom:7),child:Text(widget.title,
-          style:Theme.of(context).textTheme.titleLarge,maxLines:1,overflow:TextOverflow.ellipsis)),
-        _strip(0,widget.actions,h),
+        if (hasHeader)
+          _profileHeading(widget.profile!,h,cover)
+        else ...[
+          if (!tiny) Padding(padding:const EdgeInsets.only(bottom:7),child:Text(widget.title,
+            style:Theme.of(context).textTheme.titleLarge,maxLines:1,overflow:TextOverflow.ellipsis)),
+          _strip(0,widget.actions,h),
+        ],
         _strip(1,widget.filters,h),
         const SizedBox(height:6),
         Expanded(child:widget.items.isEmpty?Center(child:Text(widget.empty,textAlign:TextAlign.center)):
-          GridView.builder(controller:scroll,itemCount:widget.items.length,
+          GridView.builder(controller:scroll,padding:const EdgeInsets.all(4),itemCount:widget.items.length,
             gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:columns,
               mainAxisExtent:extent,crossAxisSpacing:12,mainAxisSpacing:12),
             itemBuilder:(_,i)=>_card(i))),
@@ -291,6 +426,7 @@ class _TvChannels extends StatefulWidget {
 }
 class _TvChannelsState extends State<_TvChannels> {
   Guide get guide=>widget.s.guide;
+  StreamSubscription<void>? _catalogUpdates;
   List<Room> channels=[];
   String group='',query='';
   bool favorites=false,plan=false,loading=false;
@@ -299,7 +435,27 @@ class _TvChannelsState extends State<_TvChannels> {
   void initState(){
     super.initState();
     channels=guide.channels;
+    final source=guide;
+    if (source is PlaylistEvents) {
+      _catalogUpdates=(source as PlaylistEvents).playlistChanges.listen((_) {
+        if (mounted && !loading) setState(_readLocal);
+      });
+    }
     unawaited(_read());
+  }
+  @override
+  void dispose() {
+    unawaited(_catalogUpdates?.cancel());
+    super.dispose();
+  }
+
+  void _readLocal() {
+    try {
+      channels=guide.channels;
+      if (!channels.any((room)=>room.group==group)) group='';
+    } catch (_) {
+      issue='频道列表暂时不可用，请检查播放列表';
+    }
   }
   Future<void> _read({bool refresh=false}) async {
     if (loading) return;
@@ -315,21 +471,20 @@ class _TvChannelsState extends State<_TvChannels> {
       issue='频道列表暂时不可用，请检查播放列表';
     } finally {
       if (mounted) setState((){
-        channels=guide.channels;
-        if (!channels.any((room)=>room.group==group)) group='';
+        _readLocal();
         loading=false;
       });
     }
   }
   Future<void> _programme(Room room) async {
     final choice=await Navigator.of(context).push<Room>(MaterialPageRoute(
-      builder:(ctx)=>_TvLayout('节目单  ·  '+room.name,_ProgrammeList(guide,room,
-        (p)=>Navigator.pop(ctx,room.atProgramme(p)),directFocus:true))));
+      builder:(ctx)=>_TvLayout(ClientWords.of(ctx,'节目单')+'  ·  '+room.name,_ProgrammeList(guide,room,
+        (p)=>Navigator.pop(ctx,room.atProgramme(p)),directFocus:true,standalone:true))));
     if (choice!=null && mounted) await widget.open(choice);
     if (mounted) setState((){});
   }
   Future<void> _options(Room room) async {
-    final saved=widget.s.library.favorites.any((r)=>r.id==room.id);
+    final saved=widget.s.library.follows(room.id);
     final i=await _shelfOptions(context,room,['播放频道','查看节目单',saved?'取消收藏':'收藏频道']);
     if (!mounted) return;
     if (i==0) await widget.open(room);
@@ -339,14 +494,16 @@ class _TvChannelsState extends State<_TvChannels> {
   }
   @override
   Widget build(BuildContext context) {
-    final saved=widget.s.library.favorites.map((r)=>r.id).toSet();
+    final library=widget.s.library;
     final names={for (final room in channels) if (room.group.isNotEmpty) room.group};
     final items=<_ShelfRoom>[];
     final term=query.toLowerCase();
     for (final room in channels) {
-      if (favorites && !saved.contains(room.id) || group.isNotEmpty && room.group!=group) continue;
+      if (group.isNotEmpty && room.group!=group) continue;
       if (term.isNotEmpty && !(room.name+' '+room.title+' '+room.group).toLowerCase().contains(term)) continue;
-      items.add((room:room,marked:saved.contains(room.id),caption:plan?'查看节目单':
+      final saved=library.follows(room.id);
+      if (favorites && !saved) continue;
+      items.add((room:room,marked:saved,caption:plan?'查看节目单':
           room.group.isEmpty?'频道':room.group));
     }
     return _TvShelf(s:widget.s,title:'网络电视  ·  '+items.length.toString()+
@@ -365,9 +522,11 @@ class _TvChannelsState extends State<_TvChannels> {
             active:!favorites && !plan),
         _action('我的收藏',()=>setState((){favorites=!favorites;group='';}),active:favorites),
         _action('节目单',()=>setState(()=>plan=!plan),active:plan),
+        _action('频道统计',()=>_roomBreakdown(context,widget.s,'频道统计',items.map((r)=>r.room),
+            unit:'个',all:channels,allLabel:'全部频道')),
         _action('IPTV 设置',() async {
           await widget.s.manageTv(context);
-          if (mounted) await _read();
+          if (mounted) setState(_readLocal);
         }),
         _action('刷新',()=>_read(refresh:true)),
       ],filters:[

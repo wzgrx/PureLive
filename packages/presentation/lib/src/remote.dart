@@ -9,17 +9,28 @@ extension _RemotePage on _ClientState {
   Future<ResumeAfterMirror?> _pauseForMirror() async {
     final player=playback.currentState;
     if (player==null || !player.mounted || player.leaving || player._finished ||
-        player.session.stage!=Stage.playing) return null;
+        player.session.stage!=Stage.playing || player.session.active==null) return null;
     final generation=player.remoteGeneration;
     final decoder=player.session.active;
-    bool stillHere()=>mounted && player.mounted && !player.leaving &&
-        player.remoteGeneration==generation && identical(player.session.active,decoder) &&
-        identical(playback.currentState,player);
+    final ticket=Object();
+    player._mirrorPause=ticket;
+    player._pendingMirrorReturn=null;
+    bool stillHere()=>mounted && player.mounted && !player.leaving && !player._finished &&
+        identical(player._mirrorPause,ticket) && player.remoteGeneration==generation &&
+        identical(player.session.active,decoder) && identical(playback.currentState,player);
     await player.session.toggle();
-    if (!stillHere() || player.session.stage!=Stage.paused) return null;
+    if (!stillHere() || player.session.stage!=Stage.paused) {
+      if (identical(player._mirrorPause,ticket)) player._forgetMirrorReturn();
+      return null;
+    }
     return () async {
-      if (stillHere() && player.session.stage==Stage.paused &&
-          WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed) await player.session.toggle();
+      if (!stillHere()) return;
+      player._pendingMirrorReturn=() async {
+        if (!stillHere()) return;
+        player._forgetMirrorReturn();
+        if (player.session.stage==Stage.paused) await player.session.toggle();
+      };
+      await player._resumeMirrorWhenVisible();
     };
   }
 
@@ -28,35 +39,67 @@ extension _RemotePage on _ClientState {
     if(controls==null) return null;
     // Queued actions targeting the same Flutter page before the native
     // dialog opened must not survive after it is dismissed.
-    return (controls.$1+'-'+_TvEditor.of(s).revision.toString(),controls.$2);
+    return (controls.$1+'-'+_dock._routeRevision.toString()+'-'+
+        _TvEditor.of(s).revision.toString(),controls.$2);
   }
 
   (String,Json)? _focusedControls() {
-    if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || occupied) return null;
+    if (!mounted || _pendingWelcome || _exitInProgress || _dock._moving || occupied) return null;
     final nav = navigator.currentState;
     if (nav == null) return null;
+    final editor=_TvEditor.of(s);
+    final lifecycle=WidgetsBinding.instance.lifecycleState;
+    // Android may mark Flutter inactive while its Activity's own dialog
+    // has input focus. Only expose the explicitly shared editor in that
+    // state. The native host checks the dialog and session on each key.
+    final dialogFocus=lifecycle==AppLifecycleState.inactive && s.operatingSystem=='android' &&
+        s.televisionLayout && editor.field!=null;
+    if (lifecycle!=AppLifecycleState.resumed && !dialogFocus) return null;
     final p = playback.currentState;
     final q = _searching;
-    final editor=_TvEditor.of(s);
     if(editor.active) {
       final id=editor.field;
       if(id==null) return null;
       return ('tv-input-'+id.toString(),<String,Object?>{
-        'title':'电视搜索输入','commands':_TvEditor.buttons,'inputId':id,
+        'title':ClientWords.of(nav.context,'电视搜索输入'),'commands':_TvEditor.buttons,'inputId':id,'canPush':false,
       });
+    }
+    final panel=_visiblePanel;
+    if (panel!=null) {
+      if (p!=null && (p.leaving || p.floating || p.locked)) return null;
+      return panel.panelState();
     }
     const navigation = ['up','down','left','right','ok','back','home'];
     if (p != null) {
       if (!p.mounted || ModalRoute.of(p.context)?.isCurrent != true || p.floating || p.locked || p.leaving) return null;
       final r = p.room;
-      final public = !const {'file','direct'}.contains(r.id.source);
-      return ('player-' + identityHashCode(p).toString() + '-' + p.remoteGeneration.toString(),<String,Object?>{
+      final public = !const {'file','direct'}.contains(r.id.source) && r.link?.scheme!='file';
+      final replay=p.seekable;
+      final bar=p.timeline.currentState;
+      final publishedReplay=public && replay && p._clipId==null &&
+          (r.id.source=='replay' || r.huyaRecording || r.jdRecording);
+      final episodes=publishedReplay && p._offersParts && !p._episodeMenuBusy;
+      final index=p._loadedParts.indexWhere(r.sameEpisode);
+      final timelineId=bar==null?'':('-'+identityHashCode(bar.clock).toString());
+      return ('player-'+identityHashCode(p).toString()+'-'+p.remoteGeneration.toString()+timelineId,<String,Object?>{
         'nick':public ? r.name : '本地播放','title':public ? r.title : '',
         'platform':r.id.source,'paused':p._finished || p.session.stage == Stage.paused,
         'volume':p.muted ? 0.0 : (p.volume/100).clamp(0,1),
-        'commands':[...navigation,'play','pause','refresh','fullscreen','danmaku','volume','mute','previous','next',
+        'kind':replay?'replay':'live',
+        if (public && replay && bar!=null && bar.duration>0) ...{
+          'positionMs':bar.clock.chapterTarget.clamp(0,bar.duration),'lengthMs':bar.duration,
+        },
+        'commands':[...navigation,'play','pause','refresh','fullscreen','danmaku','volume','mute',
+          if (!replay || episodes && index>0) 'previous',
+          if (!replay || episodes && index>=0 && index+1<p._loadedParts.length) 'next',
+          if (episodes) 'episodes',
+          if (replay && bar!=null && !bar.previewing && !p.dragging) ...[
+            if (bar.duration>0) ...['seekBack','seekForward',if (public) 'seekTo'],
+            'speed',
+          ],
+          if (!replay && p.widget.s.televisionLayout) 'stations',
           if (public) ...p._mediaRequests()],
-        if ((public && s.recorder.owner && !p.seekable ? s.recorder[r.id] : null) case final RecordTask task)
+        if ((public && s.recorder.owner && !p.seekable ? _roomTask(s.recorder,r) : null) case final RecordTask task)
           'recordState':task.queued?'排队中':_states[task.phase],
       });
     }
@@ -72,13 +115,14 @@ extension _RemotePage on _ClientState {
       const transport=['play','pause','previous','next'];
       if (screen!=null && ModalRoute.of(screen.context)?.isCurrent==true) {
         return ('music-'+identityHashCode(screen).toString(),<String,Object?>{
-          'title':'正在播放','paused':!screen.player.playing,
+          'title':'正在播放','kind':'music','paused':!screen.player.playing,
           'commands':[...navigation,...transport,'menu'],
         });
       }
       if (nav.canPop() || ModalRoute.of(media.context)?.isCurrent!=true) return null;
       return ('media-'+tab.toString()+'-'+identityHashCode(media.folder).toString(),<String,Object?>{
         'title':media.widget.pane.title,'commands':[...navigation,'refresh','menu',if (media.music) ...transport],
+        if (media.music) 'kind':'music',
         if (media.music) 'paused':media.deck?.playing!=true,
         if (media._typing && media.input.hasFocus) 'inputId':identityHashCode(media.input),
       });
@@ -92,7 +136,7 @@ extension _RemotePage on _ClientState {
 
   Future<bool> _pushRoom(String text,bool Function() valid) async {
     final view = _currentControls();
-    if (view == null || !valid() || _TvEditor.of(s).active) return false;
+    if (view == null || !valid() || _TvEditor.of(s).active || view.$2['canPush']==false) return false;
     final room = await s.catalog.locate(text);
     if (room == null || !RoomQueue.eligible(room) || !mounted || !valid() ||
         _currentControls()?.$1 != view.$1) return false;
@@ -108,9 +152,12 @@ extension _RemotePage on _ClientState {
   Future<bool> _insertSearch(int id,String input) async {
     final editor=_TvEditor.of(s);
     if(editor.active) {
-      if(input.contains('://') || s.extractLinks(input).isNotEmpty) return false;
+      if (_currentControls()?.$2['inputId']!=id ||
+          input.contains('://') || s.extractLinks(input).isNotEmpty) return false;
       return editor.insert(id,input);
     }
+    final panel=_visiblePanel;
+    if (panel!=null) return panel.panelText(id,input);
     final q = _searching;
     if (q==null) {
       final media=_mediaPane.currentState;
@@ -126,6 +173,8 @@ extension _RemotePage on _ClientState {
     if (!valid() || _currentControls()==null) return false;
     final editor=_TvEditor.of(s);
     if(editor.active) return editor.press(action);
+    final panel=_visiblePanel;
+    if (panel!=null) return panel.panelPress(action);
     if (const {'saveFrame','recordLive','stopLive'}.contains(action)) {
       final room=playback.currentState;
       if (room==null || !room._mediaRequests().contains(action)) return false;
@@ -156,31 +205,61 @@ extension _RemotePage on _ClientState {
         if (media.remote(action)) return true;
       }
     }
-    final direction = const {
-      'up':TraversalDirection.up,'down':TraversalDirection.down,
-      'left':TraversalDirection.left,'right':TraversalDirection.right,
-    }[action];
+    final direction=_remoteDirection[action];
+    if (p!=null && p._onReplayShelf && (direction!=null || action=='ok')) {
+      final menu=p._tvEpisodes.currentState;
+      if (direction==TraversalDirection.left && (menu==null || menu._focusedIndex!=null)) {
+        p._tvPicture();
+        return true;
+      }
+      if (menu!=null) return menu.panelPress(action);
+      if (direction!=null) return focus?.focusInDirection(direction)??false;
+      final ctx=focus?.context;
+      if (ctx==null || !ctx.mounted || ModalRoute.of(ctx)?.isCurrent!=true ||
+          focus?.ancestors.contains(p._tvShelfFocus)!=true) return false;
+      Actions.maybeInvoke(ctx,const ActivateIntent());
+      return true;
+    }
     if (direction != null) {
+      if (p!=null && !p.seekable && p.widget.s.televisionLayout &&
+          direction==TraversalDirection.left && (p._cinemaFocus.hasPrimaryFocus || !p.controls)) {
+        unawaited(p._chooseStation());
+        return true;
+      }
+      if (p!=null && !p.seekable && p.widget.s.televisionLayout &&
+          p._cinemaFocus.hasPrimaryFocus && direction==TraversalDirection.down) {
+        p._focusLiveBar();
+        return true;
+      }
+      if (p!=null && p.seekable && p.timeline.currentState?.trackFocused==true) {
+        final bar=p.timeline.currentState!;
+        if (bar.previewing) return false;
+        if (direction==TraversalDirection.up) {
+          p._cinemaFocus.requestFocus();
+          return true;
+        }
+        if (direction==TraversalDirection.down) {
+          bar.leaveTrack();
+          return true;
+        }
+        return p._remoteJump(direction==TraversalDirection.left?-10:10);
+      }
+      if (p!=null && p.seekable && p._backToPicture && direction==TraversalDirection.up) {
+        if (p.timeline.currentState?.focusTrack()!=true) p._cinemaFocus.requestFocus();
+        return true;
+      }
       if (p != null && p.seekable && p._cinemaFocus.hasPrimaryFocus) {
+        if (direction==TraversalDirection.up && p._focusInlineParts()) return true;
         if (direction == TraversalDirection.up && p._offersParts) {
           unawaited(p._selectEpisode());
           return true;
         }
-        if (direction == TraversalDirection.down) {
-          p._reveal();
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (p.mounted) p.timeline.currentState?.focusActions();
-          });
-          return true;
+        if (direction == TraversalDirection.down) return p._enterReplayActions();
+        if (direction==TraversalDirection.left || direction==TraversalDirection.right) {
+          return p._remoteJump(direction==TraversalDirection.left?-10:10);
         }
       }
       if (p != null && !p.controls) {
-        p._reveal();
-        return true;
-      }
-      if (p != null && p.seekable && p._cinemaFocus.hasPrimaryFocus &&
-          {TraversalDirection.left,TraversalDirection.right}.contains(direction)) {
-        p.timeline.currentState?.jump(direction == TraversalDirection.left ? -10 : 10);
         p._reveal();
         return true;
       }
@@ -209,6 +288,11 @@ extension _RemotePage on _ClientState {
         unawaited(query.submit());
         return true;
       }
+      if (p!=null && p.seekable && p.widget.s.televisionLayout &&
+          (p._cinemaFocus.hasPrimaryFocus || p.timeline.currentState?.trackFocused==true || !p.controls)) {
+        if (p.timeline.currentState?.previewing==true) return false;
+        return p._enterReplayActions();
+      }
       if (p != null && (p._cinemaFocus.hasPrimaryFocus || !p.controls)) {
         p._reveal();
         return true;
@@ -232,9 +316,10 @@ extension _RoomCommands on _Playing {
       yield 'saveFrame';
     }
     final recorder=widget.s.recorder;
-    if (!recorder.owner || seekable || session.room?.id!=room.id ||
-        session.room?.finitePlayback==true) return;
-    final task=recorder[room.id];
+    final actual=session.room;
+    if (!recorder.owner || seekable || actual==null || actual.finitePlayback ||
+        !Recorder.matchesPlayerRoom(room,actual)) return;
+    final task=_roomTask(recorder,room);
     if (task?.phase==RecordPhase.stopping) return;
     if (task?.cancellable==true) {
       yield 'stopLive';
@@ -248,8 +333,9 @@ extension _RoomCommands on _Playing {
     final id=room.id;
     final stamp=remoteGeneration;
     final recorder=widget.s.recorder;
-    final previous=recorder[id];
-    final startTime=previous?.started;
+    final requestRoom=room;
+    final previous=_roomTask(recorder,requestRoom);
+    final control=previous?.controlStamp;
     final navigator=Navigator.of(context);
     final route=ModalRoute.of(context);
     final frame=action=='saveFrame';
@@ -258,18 +344,23 @@ extension _RoomCommands on _Playing {
     bool current()=>mounted && valid() && room.id==id && stamp==remoteGeneration &&
         WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed &&
         identical(session.active,owner) && _mediaRequests().contains(action) &&
-        (frame || (identical(previous,recorder[id]) && previous?.started==startTime));
+        (frame || (Recorder.matchesPlayerRoom(requestRoom,room) &&
+            identical(previous,_roomTask(recorder,room)) && previous?.controlStamp==control));
     if (!current() || route?.isCurrent!=true) return false;
 
     // While this route is on top no remote navigation or activation is
     // advertised. Confirmation always comes from the receiving device.
+    var declined=false;
     final prompt=DialogRoute<bool>(context:context,builder:(ctx)=>AlertDialog(
       scrollable:true,title:Text('遥控请求 · '+title),
       content:Text(room.name+'\n'+(frame?'只保存视频画面，文件留在这台设备上。':
         start?'保存当前直播流，不包含其他应用画面。可在录制中心停止。':
         '停止本场录制或排队，已保存的文件会保留。')+'\n请在 12 秒内确认。'),
       actions:[
-        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
+        TextButton(autofocus:true,onPressed:(){
+          declined=true;
+          Navigator.pop(ctx,false);
+        },child:const Text('拒绝本次请求')),
         FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(title)),
       ]));
     final deadline=Stopwatch()..start();
@@ -280,7 +371,9 @@ extension _RoomCommands on _Playing {
       }
     });
     try {
-      if (await navigator.push(prompt)!=true || deadline.elapsedMilliseconds>=12000 ||
+      final accepted=await navigator.push(prompt);
+      if (declined && accepted==false) throw const RemoteDeclined();
+      if (accepted!=true || deadline.elapsedMilliseconds>=12000 ||
           !current() || route?.isCurrent!=true) return false;
     } finally {
       check.cancel();
@@ -300,9 +393,41 @@ extension _RoomCommands on _Playing {
     return true;
   }
 
+  bool _remoteJump(int seconds) {
+    final bar=timeline.currentState;
+    if (bar==null || bar.clock.closed || bar.duration<=0 || dragging || bar.previewing) return false;
+    _reveal();
+    bar.jump(seconds);
+    return true;
+  }
+
   Future<bool> handleControl(String action,double? amount) async {
     if (!mounted || leaving || locked || floating) return false;
     switch (action) {
+      case 'seekTo':
+        final track=timeline.currentState;
+        if (amount==null || !amount.isFinite || amount<0 || amount>1 || !seekable ||
+            track==null || track.clock.closed || track.duration<=0 || dragging || track.previewing ||
+            const {'file','direct'}.contains(room.id.source) || room.link?.scheme=='file') return false;
+        _reveal();
+        unawaited(track.seek((amount*track.duration).round()));
+        return true;
+      case 'seekBack':return _remoteJump(-10);
+      case 'seekForward':return _remoteJump(10);
+      case 'episodes':
+        if (!_offersParts || _episodeMenuBusy || !seekable || _clipId!=null) return false;
+        unawaited(_selectEpisode());
+        return true;
+      case 'stations':
+        if (!widget.s.televisionLayout || seekable || _choosing) return false;
+        unawaited(_chooseStation());
+        return true;
+      case 'speed':
+        final bar=timeline.currentState;
+        if (!seekable || dragging || bar==null || bar.clock.closed || bar.previewing) return false;
+        _reveal();
+        unawaited(bar.rates());
+        return true;
       case 'play':
       case 'pause':
         if (session.stage != Stage.playing && session.stage != Stage.paused) return false;
@@ -326,18 +451,31 @@ extension _RoomCommands on _Playing {
       case 'previous':
       case 'next':
         final r = room;
+        if (seekable) {
+          final index=_loadedParts.indexWhere(r.sameEpisode);
+          final delta=action=='next'?1:-1;
+          if (!_offersParts || _episodeMenuBusy || _clipId!=null || index<0 ||
+              index+delta<0 || index+delta>=_loadedParts.length) return false;
+          unawaited(_stepEpisode(delta));
+          return true;
+        }
         final store = widget.s.library;
-        final queue = RoomQueue(store).read();
-        final items = r.id.source == 'replay' ? _loadedParts :
-            r.id.source == 'iptv' ? widget.s.guide.channels :
-            _activeGroup??(queue.any((v) => v.id == r.id) ? queue :
-                store.favorites.where(RoomQueue.eligible).toList());
-        if (items.isEmpty) return false;
-        final pos = items.indexWhere((v) => v.id == r.id);
         final forward = action == 'next';
-        final next = items[pos < 0 ? (forward ? 0 : items.length - 1) :
-          (pos + (forward ? 1 : -1)) % items.length];
-        if (next.id == r.id) return false;
+        final book=RoomQueue(store);
+        var items=r.id.source=='iptv'?widget.s.guide.channels:_activeGroup;
+        if (items==null) {
+          final queue=book.read();
+          if (queue.any((item)=>item.id==r.id)) items=queue;
+        }
+        final Room? next;
+        if (items==null) {
+          next=book.adjacentFollow(r.id,forward:forward);
+        } else {
+          if (items.isEmpty) return false;
+          final pos=items.indexWhere((item)=>item.id==r.id);
+          next=items[pos<0?(forward?0:items.length-1):(pos+(forward?1:-1))%items.length];
+        }
+        if (next==null || next.id==r.id) return false;
         unawaited(switchTo(next));
         return true;
       default:
@@ -346,12 +484,12 @@ extension _RoomCommands on _Playing {
   }
 }
 
-Future<Room?> _enterLink(BuildContext context,Services s,{int? slot,bool queue=false}) =>
-    showDialog<Room>(context:context,builder:(_)=>_LinkDialog(s,slot,queue));
+Future<Room?> _enterLink(BuildContext context,Services s,{int? slot,bool queue=false,bool plan=false}) =>
+    showDialog<Room>(context:context,builder:(_)=>_LinkDialog(s,slot,queue,plan));
 
 class _LinkDialog extends StatefulWidget {
-  const _LinkDialog(this.s,this.slot,this.queue);
-  final bool queue;
+  const _LinkDialog(this.s,this.slot,this.queue,this.plan);
+  final bool queue,plan;
   final Services s;
   final int? slot;
   @override
@@ -378,49 +516,68 @@ class _LinkDialogState extends State<_LinkDialog> {
     confirm.requestFocus();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool schedule=false}) async {
     if(busy) return;
     final value=field.text.trim();
     if(value.isEmpty) { setState(()=>error='请先输入直播间链接或分享内容'); return; }
     setState(() { busy=true; error=null; });
     try {
-      final choices=_roomInputs(widget.s,value);
-      final selected=choices.length>1?await _selectInput(context,widget.s,choices):choices.firstOrNull??value;
-      if(!mounted || value!=field.text.trim() || selected==null) return;
-      final resolved=await widget.s.catalog.locate(selected).timeout(const Duration(seconds:12));
-      if (!mounted || value!=field.text.trim()) return;
-      if (resolved==null || resolved.id.source=='file') {
-        setState(()=>error='未识别该链接，请检查后重新输入');
+      bool active()=>mounted && value==field.text.trim() && ModalRoute.isCurrentOf(context)==true;
+      final standalone=!schedule && !widget.plan && !widget.queue && widget.slot==null;
+      final choices=_roomInputs(widget.s,value,resources:standalone);
+      final resolved=await _resolveRoomInput(context,widget.s,choices,active,
+          confirmCode:!widget.queue,resources:standalone);
+      if (!active() || resolved==null) return;
+      if (schedule || widget.plan) {
+        if (!RoomQueue.eligible(resolved)) {
+          setState(()=>error='观看计划需要平台直播间链接，回放和临时媒体地址不支持加入计划');
+          return;
+        }
+        final site=widget.s.catalog.all.where((p)=>p.id==resolved.id.source).firstOrNull;
+        Room room=resolved;
+        if (site is StatusSource) {
+          room=await (site as StatusSource).status(resolved).timeout(const Duration(seconds:10));
+        }
+        if (!active()) return;
+        if (room.id!=resolved.id || room.lookupHint || !RoomQueue.eligible(room)) {
+          setState(()=>error='尚未确认该直播间，请核对链接后重试');
+          return;
+        }
+        if (widget.plan) {
+          Navigator.pop(context,room);
+        } else {
+          final saved=await _scheduleSelection(context,widget.s,[room]);
+          if (saved && mounted && ModalRoute.isCurrentOf(context)==true) Navigator.pop(context);
+        }
         return;
       }
-      if(RoomShare.decode(selected)!=null && !widget.queue &&
-          !await _confirmCode(context,widget.s,resolved)) return;
-      if(mounted && value==field.text.trim()) Navigator.pop(context,resolved);
-    } catch (_) {
-      if (mounted) setState(()=>error='读取直播间失败，请检查链接或网络');
+      Navigator.pop(context,resolved);
+    } catch (e) {
+      if (mounted && value==field.text.trim()) setState(()=>error=ClientWords.of(context,
+          e is Failure?e.description:'链接解析失败，请稍后重试'));
     } finally { if(mounted) setState(()=>busy=false); }
   }
 
   @override
   Widget build(BuildContext context)=>AlertDialog(
-    title:Text(widget.queue?'添加到轮播列表':widget.slot==null?'链接播放':'为画面 '+(widget.slot!+1).toString()+' 添加直播间'),
+    title:Text(widget.plan?'从链接添加观看计划':widget.queue?'添加到轮播列表':widget.slot==null?'链接播放':'为画面 '+(widget.slot!+1).toString()+' 添加直播间'),
     scrollable:true,
     content:SizedBox(width:480,child:Column(mainAxisSize:MainAxisSize.min,
       crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Text('支持直播间网址或完整分享内容。'),
+        const AstraText('支持直播间网址或完整分享内容。'),
         const SizedBox(height:14),
         if(widget.s.televisionLayout) ...[
-          ColoredBox(color:_tvPanel,child:_TvRow('直播间链接',() async {
+          ColoredBox(color:_tvPanel,child:_TvRow(ClientWords.of(context,'直播间链接'),() async {
             if(busy) return;
-            final text=await _TvEditor.of(widget.s).askFor(context,widget.s,'直播间链接',
-                '请输入网址或分享文本',initial:field.text,limit:16384);
+            final text=await _TvEditor.of(widget.s).askFor(context,widget.s,ClientWords.of(context,'直播间链接'),
+                ClientWords.of(context,'粘贴网址或分享文本'),initial:field.text,limit:16384);
             if(!mounted || text==null) return;
             setState(() { field.text=text; error=null; });
             if(text.isNotEmpty) confirm.requestFocus();
           },icon:Icons.link,value:field.text.isEmpty?'输入或粘贴':'已填写，按确认键编辑')),
           if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
         ] else TextField(controller:field,minLines:1,maxLines:4,maxLength:16384,enabled:!busy,
-          decoration:InputDecoration(labelText:'直播间链接',hintText:'粘贴网址或分享文本',
+          decoration:InputDecoration(labelText:ClientWords.of(context,'直播间链接'),hintText:ClientWords.of(context,'粘贴网址或分享文本'),
               errorText:error,counterText:'',border:const OutlineInputBorder()),
           keyboardType:TextInputType.multiline,onChanged:(_) { if(error!=null)setState(()=>error=null); }),
         const SizedBox(height:12),
@@ -428,7 +585,10 @@ class _LinkDialogState extends State<_LinkDialog> {
           onPressed:busy?null:_receive,label:const Text('手机输入')),
         const SizedBox(height:8),
         FilledButton(focusNode:confirm,onPressed:busy?null:_submit,
-          child:Text(busy?'正在识别…':widget.queue?'预览房间':widget.slot==null?'打开链接':'识别并添加')),
+          child:Text(busy?'正在识别…':widget.queue || widget.plan?'预览房间':widget.slot==null?'打开链接':'识别并添加')),
+        if (!widget.queue && !widget.plan && widget.slot==null)
+          TextButton.icon(onPressed:busy?null:()=>_submit(schedule:true),
+              icon:const Icon(Icons.alarm),label:const Text('为这个直播间安排观看')),
       ])),
     actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const AstraText('取消'))],
   );

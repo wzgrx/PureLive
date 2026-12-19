@@ -3,9 +3,18 @@ part of '../astra_contracts.dart';
 /// Per-channel options stay in the local playlist. Only playback headers
 /// needed by the player are carried across, never authentication headers.
 final class Station {
+  /// Absolute network addresses handed to the player. Subscriptions, artwork,
+  /// programme feeds and public room pages retain their own HTTP(S) checks.
+  static const mediaSchemes=<String>{
+    'http','https','rtmp','rtmps','rtsp','rtsps','srt','udp','rtp','mms',
+  };
+  static bool isMediaUri(Uri? uri)=>uri!=null && mediaSchemes.contains(uri.scheme) &&
+      uri.host.isNotEmpty && uri.userInfo.isEmpty && uri.toString().length<=16384;
+
   const Station({this.mode = '',this.template = '',this.days,this.correction = 0,
-      this.headers = const {},this.hidden = false,this.number,this.alias = ''});
-  final String mode,template,alias;
+      this.headers = const {},this.hidden = false,this.number,this.alias = '',this.type='live',this.autoUpdate=true});
+  final String mode,template,alias,type;
+  final bool autoUpdate;
   final double? days;
   final double correction;
   final Map<String,String> headers;
@@ -20,6 +29,8 @@ final class Station {
     if (hidden) 'hidden':true,
     if (alias.isNotEmpty) 'alias':alias,
     if (number != null) 'number':number,
+    if (type!='live') 'type':type,
+    if (!autoUpdate) 'autoUpdate':false,
   };
 
   static Map<String,String> cleanHeaders(Object? values) {
@@ -59,18 +70,31 @@ final class Station {
       days:real('days',0,3650),correction:real('adjust',-168,168) ?? 0,
       hidden:row['hidden'] == true,number:int.tryParse(row['number'].toString()),
       alias:value('alias'),headers:cleanHeaders(row['headers']),
+      type:switch(value('type')) {'vod'=>'vod','series'=>'series',_=>'live'},
+      autoUpdate:row['autoUpdate']!=false,
     );
   }
 
-  String? unavailable(Programme programme,DateTime now) {
+  /// The original player tries a local-clock playseek request on untagged
+  /// streams. Only an explicit user choice should ever open that address.
+  bool get implicitReplay=>mode.isEmpty && template.isEmpty;
+
+  String? unavailable(Programme programme,DateTime now,{Uri? live}) {
     if (!programme.end.isAfter(programme.start)) return '节目时间无效';
     if (programme.end.isAfter(now)) return '节目尚未结束';
     if (days == 0 || const {'off','none','disabled','0','false'}.contains(mode)) return '此频道已关闭回看';
     if (days != null && programme.end.isBefore(now.subtract(
-      Duration(seconds:(days! * Duration.secondsPerDay).round())))) return '已超出频道回看期限';
+      Duration(microseconds:(days! * Duration.microsecondsPerDay).round())))) return '已超出频道回看期限';
     if ((template.contains('{catchup-id}') || (mode == 'vod' && template.isEmpty)) &&
-        programme.catchupId.isEmpty) return '节目单缺少回看标识';
-    if (template.isEmpty && !const {'default','append','playseek','offset','timeshift','shift',
+        programme.catchupId.trim().isEmpty) return '节目单缺少回看标识';
+    // These transports need a separate archive target. Appending playseek
+    // or changing transport options would just reconnect to the live stream.
+    if (live!=null && const {'udp','rtp','mms','srt'}.contains(live.scheme) &&
+        mode!='vod' && (template.isEmpty || const {'append','shift','timeshift',
+          'flussonic','flussonic-hls','flussonic-ts','fs','xc'}.contains(mode))) {
+      return '此频道未配置回看方式';
+    }
+    if (template.isEmpty && mode.isNotEmpty && !const {'default','append','playseek','offset','timeshift','shift',
         'flussonic','flussonic-hls','flussonic-ts','fs','xc','vod'}.contains(mode)) {
       return '此频道未配置回看方式';
     }
@@ -78,9 +102,9 @@ final class Station {
   }
 
   Uri playback(Uri live,Programme programme,DateTime now) {
-    final problem = unavailable(programme,now);
+    final problem = unavailable(programme,now,live:live);
     if (problem != null) throw Failure(Problem.unsupported,problem);
-    final shift = Duration(seconds:(correction*3600).round());
+    final shift = Duration(microseconds:(correction*Duration.microsecondsPerHour).round());
     final start = programme.start.add(shift),end = programme.end.add(shift);
     final elapsed = now.difference(start).inSeconds.clamp(0,2147483647);
     final length = end.difference(start).inSeconds;
@@ -134,13 +158,17 @@ final class Station {
       uri = query('utc=' + epoch(start).toString() + '&lutc=' + epoch(now).toString(),replace:{'utc','lutc'});
     } else if (mode == 'append' && template.isNotEmpty) {
       uri = query(expand(template));
-    } else if (template.isNotEmpty) {
+    } else if (template.isNotEmpty &&
+        !const {'fs','flussonic','flussonic-ts','flussonic-hls','xc'}.contains(mode)) {
       uri = Uri.tryParse(expand(template));
     } else if (mode == 'vod') {
-      uri = Uri.tryParse(programme.catchupId);
+      uri = Uri.tryParse(programme.catchupId.trim());
     } else if (mode == 'offset') {
       uri = query('catchup=default&offset=' + elapsed.toString(),replace:{'catchup','offset'});
-    } else if (mode == 'fs' || mode.startsWith('flussonic')) {
+    } else if (const {'fs','flussonic','flussonic-ts','flussonic-hls'}.contains(mode)) {
+      if (!const {'http','https'}.contains(live.scheme)) {
+        throw const Failure(Problem.malformed,'频道回看地址无效');
+      }
       final stem = live.pathSegments.lastOrNull ?? '';
       final ts = stem == 'mpegts' || !stem.endsWith('.m3u8') && (mode == 'fs' || mode == 'flussonic-ts');
       final prefix = stem.endsWith('.m3u8') && stem != 'index.m3u8' ? stem.substring(0,stem.length-5) + '-' : '';
@@ -161,8 +189,7 @@ final class Station {
     } else {
       uri = query('playseek=' + compact(start) + '-' + compact(end),replace:{'playseek'});
     }
-    if (uri == null || !{'http','https','rtsp','rtmp','rtmps'}.contains(uri.scheme) ||
-        uri.userInfo.isNotEmpty || uri.host.isEmpty || uri.toString().length > 16384) {
+    if (uri==null || !isMediaUri(uri)) {
       throw const Failure(Problem.malformed,'频道回看地址无效');
     }
     return uri;

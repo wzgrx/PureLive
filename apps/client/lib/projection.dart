@@ -17,10 +17,34 @@ bool get isProjectionProcess => (Platform.isWindows || Platform.isMacOS || Platf
     && Platform.environment[_role] == 'display';
 
 Future<native.Window?> currentHostWindow() async {
-  if (!Platform.isWindows) return native.WindowManager.instance.getCurrent();
-  final hwnd = await const MethodChannel('astra/desktop').invokeMethod<int>('host');
-  if (hwnd == null || hwnd == 0) return null;
-  return native.Window.createWithNativeWindow(ffi.Pointer<ffi.Void>.fromAddress(hwnd));
+  // A window can still be registering during the first Flutter frame.
+  final watch=Stopwatch()..start();
+  do {
+    if (Platform.isWindows) {
+      final hwnd=await const MethodChannel('astra/desktop').invokeMethod<int>('host');
+      if (hwnd!=null && hwnd!=0) {
+        return native.Window.createWithNativeWindow(ffi.Pointer<ffi.Void>.fromAddress(hwnd));
+      }
+    } else {
+      final window=native.WindowManager.instance.getCurrent();
+      if (window!=null) return window;
+    }
+    await Future<void>.delayed(const Duration(milliseconds:50));
+  } while (watch.elapsed < const Duration(seconds:5));
+  return null;
+}
+
+// Some desktop window managers apply a requested state asynchronously.
+// Wait for the particular window's state without requiring Flutter frames.
+Future<bool> waitForDesktopWindow(bool Function() applied,{required bool Function() retired,
+    Duration timeout=const Duration(seconds:2)}) async {
+  final watch=Stopwatch()..start();
+  while (!retired()) {
+    if (applied()) return true;
+    if (watch.elapsed>=timeout) break;
+    await Future<void>.delayed(const Duration(milliseconds:25));
+  }
+  return false;
 }
 
 typedef DesktopMonitor = ({String id,String name,Rect work,bool primary});
@@ -79,16 +103,17 @@ final class ProjectionBridge implements DisplayLink {
 
   @override
   Future<void> connect(String target,void Function(String?) ended) async {
-    if (_child != null) await disconnect();
+    final ticket = ++_ticket;
+    if (_child != null) await _detach();
+    if (ticket!=_ticket) throw const Failure(Problem.cancelled,'操作已取消');
     if (!screens().any((d) => d.id == target && !d.current)) {
       throw const Failure(Problem.unavailable,'请重新选择另一台显示器');
     }
-    final ticket = ++_ticket;
     final process = await Process.start(Platform.resolvedExecutable,const [],
         environment:const {_role:'display'});
     if (ticket != _ticket) {
       process.kill();
-      return;
+      throw const Failure(Problem.cancelled,'操作已取消');
     }
     _child = process;
     final ready = Completer<bool>();
@@ -117,10 +142,14 @@ final class ProjectionBridge implements DisplayLink {
     }));
     try {
       process.stdin.add(utf8.encode(jsonEncode({'target':target})+'\n'));
-      await process.stdin.flush();
+      await process.stdin.flush().timeout(const Duration(seconds:3));
       final connected = await ready.future.timeout(const Duration(seconds:12),onTimeout:() => false);
       if (!connected || _child != process) {
         throw Failure(Problem.unavailable,reason ?? '副屏未就绪，请检查显示器连接');
+      }
+      // The main window may have moved while the display process started.
+      if (!screens().any((d)=>d.id==target && !d.current)) {
+        throw const Failure(Problem.unavailable,'请重新选择另一台显示器');
       }
       _ended = ended;
     } catch (_) {
@@ -133,8 +162,7 @@ final class ProjectionBridge implements DisplayLink {
   void select(Line? line,{required bool paused,required String fit}) {
     final child = _child;
     if (child == null || _ended == null) return;
-    final usable = line != null && !line.audioOnly && line.uri.userInfo.isEmpty &&
-        const {'http','https','rtmp','rtmps','rtsp','rtp','udp'}.contains(line.uri.scheme);
+    final usable = line != null && !line.audioOnly && !line.fragmentsOnly && Station.isMediaUri(line.uri);
     final data = jsonEncode({
       if (usable) ...{
         'uri':line.uri.toString(),
@@ -171,8 +199,12 @@ final class ProjectionBridge implements DisplayLink {
   }
 
   @override
-  Future<void> disconnect() async {
+  Future<void> disconnect() {
     _ticket++;
+    return _detach();
+  }
+
+  Future<void> _detach() async {
     final process = _child;
     _child = null;
     _ended = null;
@@ -195,6 +227,8 @@ class _Projection extends StatefulWidget {
   State<_Projection> createState()=>_ProjectionState();
 }
 
+typedef _ProjectionFrame=({Line? source,bool paused,BoxFit fit});
+
 class _ProjectionState extends State<_Projection> {
   native.Window? _window;
   StreamSubscription<String>? _input;
@@ -205,11 +239,14 @@ class _ProjectionState extends State<_Projection> {
   String? _target;
   Rect? _work;
   String _status = '正在连接主窗口';
-  Line? _source;
+  Line? _source,_opening;
   bool _ready = false, _closing = false, _busy = false;
   bool _paused=false;
   BoxFit _fit=BoxFit.contain;
-  Map<String,dynamic>? _next;
+  _ProjectionFrame? _next;
+
+  static bool _sameInput(Line? a,Line? b)=>a!=null && b!=null && a.uri==b.uri &&
+      a.headers.length==b.headers.length && a.headers.entries.every((e)=>b.headers[e.key]==e.value);
 
   @override
   void initState() {
@@ -220,7 +257,8 @@ class _ProjectionState extends State<_Projection> {
   Future<void> _begin() async {
     try {
       final window = await currentHostWindow();
-      if (window == null || _closing) { await _quit(); return; }
+      if (_closing) { window?.dispose(); return; }
+      if (window == null) { await _quit(); return; }
       _window = window;
       window.title = 'PureLive · 多屏联动';
       _input = stdin.transform(utf8.decoder).transform(const LineSplitter())
@@ -228,11 +266,17 @@ class _ProjectionState extends State<_Projection> {
       _poll = Timer.periodic(const Duration(seconds:2),(_) {
         if (!_ready || _closing) return;
         try {
-          final monitor = desktopMonitors().where((d)=>d.id == _target).firstOrNull;
+          final monitor = desktopMonitors().where((d)=>d.id == _target).singleOrNull;
           if (monitor == null) {
             unawaited(_quit(missing:true));
           } else if (monitor.work != _work) {
-            unawaited(_place(monitor));
+            // A taskbar or Dock resize can change the work area without
+            // moving a fullscreen window. Do not leave and re-enter its Space.
+            if (window.isFullScreen && monitor.work.contains(window.bounds.toRect().center)) {
+              _work=monitor.work;
+            } else {
+              unawaited(_place(monitor));
+            }
           }
         } catch (_) { unawaited(_quit(missing:true)); }
       });
@@ -246,12 +290,19 @@ class _ProjectionState extends State<_Projection> {
       final value = jsonDecode(row) as Map<String,dynamic>;
       if (_target == null) {
         _target = value['target'] as String;
-        final screen = desktopMonitors().where((d)=>d.id == _target).firstOrNull;
+        final screen = desktopMonitors().where((d)=>d.id == _target).singleOrNull;
         if (screen == null) { unawaited(_quit(missing:true)); return; }
         unawaited(_place(screen));
       } else {
-        _next = value;
-        _awaiting?.cancel();
+        final uri=Uri.tryParse(value['uri'] as String? ?? '');
+        final source=uri!=null && Station.isMediaUri(uri)
+            ?Line(uri,headers:Map<String,String>.from(value['headers'] as Map)):null;
+        final fit=BoxFit.values.asNameMap()[value['fit']]??
+            (value['crop']==true?BoxFit.cover:BoxFit.contain);
+        _next=(source:source,paused:value['pause']==true,fit:fit);
+        // Fit and pause changes while waiting for a first frame belong to
+        // the current decoder. Only a new input may cancel that start.
+        if (!_sameInput(_opening,source)) _awaiting?.cancel();
         if (_ready && !_busy) unawaited(_drain());
       }
     } catch (_) { unawaited(_quit()); }
@@ -263,22 +314,36 @@ class _ProjectionState extends State<_Projection> {
       final window = _window!;
       if (window.isFullScreen) {
         window.isFullScreen = false;
-        await Future<void>.delayed(const Duration(milliseconds:450));
+        if (!await waitForDesktopWindow(()=>!window.isFullScreen,retired:()=>_closing)) {
+          await _quit();
+          return;
+        }
       }
       if (_closing) return;
       final rect = screen.work;
       window.bounds = Rect.fromCenter(center:rect.center,width:math.min(rect.width*.8,960.0),
           height:math.min(rect.height*.8,540.0)).toNative();
-      await Future<void>.delayed(const Duration(milliseconds:180));
-      if (_closing) return;
-      if (!rect.contains(window.bounds.toRect().center)) { await _quit(missing:true); return; }
+      if (!await waitForDesktopWindow(()=>rect.contains(window.bounds.toRect().center),
+          retired:()=>_closing) || _closing) { await _quit(); return; }
       window.isFullScreen = true;
+      if (!await waitForDesktopWindow(()=>window.isFullScreen,retired:()=>_closing) || _closing) {
+        await _quit();
+        return;
+      }
+      // A display may have vanished or been reassigned during the native
+      // transition. Verify the target before accepting any media.
+      final current=desktopMonitors().where((d)=>d.id==screen.id).singleOrNull;
+      if (current==null || !current.work.contains(window.bounds.toRect().center)) {
+        await _quit(missing:true);
+        return;
+      }
       if (_work == null) {
         setState(() => _status = '请选择有画面的直播间');
         stdout.writeln(_readyMarker);
         await stdout.flush();
       }
-      _work = rect;
+      if (_closing) return;
+      _work = current.work;
       _ready = true;
       if (_next != null && !_busy) unawaited(_drain());
     } catch (_) { await _quit(missing:true); }
@@ -288,6 +353,7 @@ class _ProjectionState extends State<_Projection> {
     final old = _decoder;
     _decoder = null;
     _source = null;
+    _opening = null;
     _awaiting?.cancel();
     _awaiting = null;
     _failures?.cancel().ignore();
@@ -304,25 +370,17 @@ class _ProjectionState extends State<_Projection> {
   Future<void> _drain() async {
     _busy = true;
     try {
-      while (!_closing && _next != null) {
+      while (!_closing && _ready && _next != null) {
         final data = _next!;
         _next = null;
-        final uri = Uri.tryParse(data['uri'] as String? ?? '');
-        final paused = data['pause'] == true;
-        final fit=BoxFit.values.asNameMap()[data['fit']]??
-            (data['crop']==true?BoxFit.cover:BoxFit.contain);
-        if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
-            !const {'http','https','rtmp','rtmps','rtsp','rtp','udp'}.contains(uri.scheme)) {
+        final source=data.source,paused=data.paused;
+        if (source==null) {
           await _release();
           if (!_closing) setState(() => _status='请选择有画面的直播间');
           continue;
         }
-        final headers = Map<String,String>.from(data['headers'] as Map);
-        final before = _source;
-        final same = before != null && before.uri == uri && before.headers.length == headers.length &&
-            headers.entries.every((e) => before.headers[e.key] == e.value);
-        _fit=fit;
-        if (same && _decoder != null) {
+        _fit=data.fit;
+        if (_sameInput(_source,source) && _decoder != null) {
           if (_paused != paused) await _decoder!.pause(paused).timeout(const Duration(seconds:3));
           _paused = paused;
           if (!_closing) setState(() {});
@@ -332,23 +390,30 @@ class _ProjectionState extends State<_Projection> {
         await _release();
         if (_closing || _next != null) continue;
         final player = _decoder = MpvDecoder();
-        final source = Line(uri,headers:headers);
+        _opening=source;
         final start = _awaiting = DecoderStart();
         _failures = player.failures.listen((error) {
           if (_closing || _decoder != player) return;
           start.cancel(error);
+          _source=null;
           setState(() => _status='副屏播放中断，请在主窗口切换线路');
         });
         setState(() {});
         final ready = await start.run(player,source,
             deadline:const Duration(seconds:22),audio:() => player.volume(0));
         _awaiting = null;
+        _opening=null;
         if (_closing) break;
-        if (!ready || _next != null) continue;
+        if (!ready) continue;
         _source = source;
+        _paused=false;
+        if (_next!=null) {
+          if (_sameInput(source,_next!.source)) _status='';
+          continue;
+        }
         if (paused) await player.pause(true).timeout(const Duration(seconds:3));
         _paused = paused;
-        if (!_closing) setState(() => _status='');
+        if (!_closing && _source==source) setState(() => _status='');
       }
     } catch (_) {
       if (!_closing) {
@@ -357,7 +422,7 @@ class _ProjectionState extends State<_Projection> {
       }
     } finally {
       _busy = false;
-      if (!_closing && _next != null) unawaited(_drain());
+      if (!_closing && _ready && _next != null) unawaited(_drain());
     }
   }
 

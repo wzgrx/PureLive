@@ -21,15 +21,48 @@ button{font-weight:560;cursor:pointer;touch-action:manipulation;white-space:nowr
 .pad{display:grid;grid-template-columns:repeat(3,1fr);width:min(96%,260px);margin:14px auto 19px;gap:7px}
 .pad button{font-size:24px;border-radius:22px;min-height:62px}.pad .primary{font-size:17px}.up{grid-column:2}.left{grid-column:1}
 .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+.keys button{white-space:normal;overflow-wrap:anywhere;line-height:1.35;padding-inline:6px}
+#timeline{display:flex;align-items:center;gap:12px;color:var(--sub);margin-top:12px;font-variant-numeric:tabular-nums;font-size:14px}
+#timeline input{min-width:30px;flex:1;min-height:44px;accent-color:var(--blue);cursor:pointer}
+#timeline span{white-space:nowrap}
+@media(max-width:310px){.keys{grid-template-columns:repeat(2,minmax(0,1fr))}}
 label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 [hidden]{display:none!important}
 #media{margin-bottom:14px}#media .row{flex-wrap:wrap;margin:8px 0}#media button{flex:1 1 auto}
 @media(max-width:340px){section,.panel{padding:12px}.keys button{font-size:14px;padding:7px}}
 #mirror video{display:block;width:100%;max-height:65vh;background:#000;border-radius:12px;margin:12px 0;object-fit:contain}
-#mirror .row{flex-wrap:wrap}#mirror button{flex:1}#mirror small{display:block;margin:6px 0}
+
+#mirror .row{flex-wrap:wrap}
+#mirror button{flex:1 1 auto;white-space:normal;min-height:46px}
+#mirror small,#saved small{display:block;margin:6px 0}
 #mirror .stop{background:#ae2537;color:white}
-#mirror:fullscreen{background:#000;padding:12px;width:100%;margin:0;display:flex;flex-direction:column}
-#mirror:fullscreen video{max-height:none;flex:1;min-height:0}
+#mirror:fullscreen{background:#06080c;color:white;--sub:#bec8db;--key:#253046;padding:12px;width:100%;margin:0;display:flex;flex-direction:column;overflow:auto}
+#mirror:fullscreen video{max-height:none;flex:1;min-height:96px}
+#localTools{margin-top:14px;padding-top:11px;border-top:1px solid color-mix(in srgb,currentColor 13%,transparent)}
+#localTitle{font-size:14px;font-weight:600}
+#elapsed{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font:600 14px/1.3 ui-monospace,monospace;color:inherit;white-space:nowrap}
+#elapsed::before{content:"";width:8px;height:8px;border-radius:100%;background:#eb3449}
+#localTools .row+div{margin-top:8px}
+#localTools button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:1 1 110px}
+#localTools svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#mirrorSave[aria-pressed=true]{background:#b02036;color:#fff}
+#mirrorShot[aria-busy=true] .idleLens,#mirrorShot:not([aria-busy=true]) .busyLens{display:none}
+#mirrorSave[aria-pressed=true] .recordDot,#mirrorSave[aria-pressed=false] .recordSquare{display:none}
+#saved{overflow-wrap:anywhere}
+#saved .row{flex-wrap:wrap}
+#saved button{padding:6px 12px;font-size:14px;min-height:42px}
+#saved a{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between;min-height:48px;font-weight:600;color:var(--focus);text-decoration:none;border-top:1px solid color-mix(in srgb,currentColor 13%,transparent)}
+#saved a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#saved a span{font-size:13px;font-weight:400;color:var(--sub);font-variant-numeric:tabular-nums}
+#saveMessage{display:block;margin:6px 0;color:inherit}
+#mirror:fullscreen #saved{color:white;--focus:#a7c6ff;background:transparent;padding:0;margin:6px 0}
+@media (max-height:460px){
+  #mirror:fullscreen{display:grid;grid-template-columns:minmax(0,1fr) minmax(195px,31%);gap:5px 12px;align-content:start}
+  #mirror:fullscreen video{grid-column:1;grid-row:1/6;margin:0;height:calc(100dvh - 24px)}
+  #mirror:fullscreen>:not(video){grid-column:2}
+  #mirror:fullscreen button{padding:5px 8px}
+  #mirror:fullscreen #localTools{margin-top:0}
+}
 </style>
 </head>
 <body>
@@ -53,9 +86,38 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 <button id="expand" hidden>全屏</button>
 <button id="hangup" class="stop" hidden>停止接收</button>
 </div>
+<div id="localTools" hidden>
+  <div class="row">
+    <h2 id="localTitle">保存到此设备</h2>
+    <span id="elapsed" role="timer" hidden></span>
+  </div>
+  <div class="row">
+    <button id="mirrorShot" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" fill="none" d="M3 9V6.4Q3 5 4.4 5H8L9.4 3.2H14.6L16 5H19.6Q21 5 21 6.4V9M21 15V18.6Q21 20 19.6 20H16M3 15V18.6Q3 20 4.4 20H8"/><circle class="idleLens" cx="12" cy="12.2" r="4" fill="none" stroke="currentColor"/><circle class="busyLens" cx="12" cy="12.2" r="4.9" fill="currentColor" stroke="none"/></svg>
+      镜像截图
+    </button>
+    <button id="mirrorSave" aria-pressed="false" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.9"/><circle class="recordDot" cx="12" cy="12" r="4" fill="currentColor" stroke="none"/><rect class="recordSquare" x="8.1" y="8.1" width="7.8" height="7.8" rx="1.1" fill="currentColor" stroke="none"/></svg>
+      <span id="recordLabel">镜像录像</span>
+    </button>
+  </div>
+  <small id="localHint">仅保存对方同意共享的画面，不含声音。录像满 10 分钟或约 128 MiB 时自动结束。</small>
 </div>
+</div>
+<section id="saved" hidden aria-labelledby="savedTitle">
+  <div class="row">
+    <h2 id="savedTitle">本机镜像文件</h2>
+    <button id="clearSaves" hidden>清除链接</button>
+  </div>
+  <output id="saveMessage" aria-live="polite"></output>
+  <div id="files"></div>
+  <small id="saveTip" hidden>保留最近两份下载链接。断开配对或关闭页面时清除，已下载的文件不受影响。</small>
+</section>
 <div class="panel">
 <small id="device"></small><b id="title"></b>
+<div id="timeline" hidden>
+  <span id="elapsed"></span><input id="clock" type="range" min="0" max="1" step="1" value="0" aria-label="回放进度" disabled><span id="length"></span>
+</div>
 <div class="pad">
 <button class="up" data-key="up" aria-label="向上">↑</button>
 <button class="left" data-key="left" aria-label="向左">←</button>
@@ -64,15 +126,20 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 <button class="up" data-key="down" aria-label="向下">↓</button>
 </div>
 <div class="keys">
+<button data-key="seekBack" hidden>后退 10 秒</button>
+<button data-key="episodes" hidden>分集</button>
+<button data-key="seekForward" hidden>快进 10 秒</button>
 <button data-key="previous">上一台</button><button data-key="play">播放</button><button data-key="pause">暂停</button>
 <button data-key="next">下一台</button><button data-key="back">返回</button><button data-key="home">首页</button>
 <button data-key="refresh">刷新</button><button data-key="fullscreen">全屏</button><button data-key="danmaku">弹幕</button>
+<button data-key="speed" hidden>播放速度</button><button data-key="stations" hidden>换台</button>
+<button data-key="menu" hidden>菜单</button>
 </div>
-<div class="row"><button data-key="mute">静音</button><input id="volume" type="range" min="0" max="100" aria-label="音量"><output id="pct"></output></div>
+<div class="row" id="level"><button data-key="mute">静音</button><input id="volume" type="range" min="0" max="100" aria-label="音量"><output id="pct"></output></div>
 </div>
 <div class="panel">
 <div id="media" hidden>
-<label>在接收端保存</label>
+<label>在播放设备上保存直播</label>
 <small id="recordState"></small>
 <div class="row">
 <button data-key="saveFrame" hidden>保存视频帧</button>
@@ -81,8 +148,8 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 </div>
 <p>只保存当前视频，需在接收端确认。</p>
 </div>
-<label for="link">推送直播间</label>
-<div class="row"><input id="link" maxlength="4096" placeholder="直播间链接或分享口令" autocomplete="off"><button id="push">播放</button></div>
+<div id="roomLink"><label for="link">推送直播间</label>
+<div class="row"><input id="link" maxlength="4096" placeholder="直播间链接或分享口令" autocomplete="off"><button id="push">播放</button></div></div>
 <div id="write" hidden><br><label for="word">接收端当前搜索框</label>
 <div class="row"><input id="word" maxlength="512" autocomplete="off" placeholder="主播名或房间号"><button id="type">填写</button></div></div>
 </div>
@@ -92,10 +159,68 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 'use strict'
 const $ = id => document.getElementById(id)
 const buttons = [...document.querySelectorAll('[data-key]')]
-let session = '', view = '', input = null, busy = false, serial = 0
+let session = '', view = '', input = null, busy = false, serial = 0, settle
+function playbackClock(ms){
+  const value=Math.floor(ms/1000),h=Math.floor(value/3600)
+  const pad=n=>String(n).padStart(2,'0')
+  return (h?pad(h)+':':'')+pad(Math.floor(value/60)%60)+':'+pad(value%60)
+}
+let timeEdit=null, reportedMs=0
+const clockInput=$('clock')
+function displayPosition(ms){
+  clockInput.value=ms
+  $('elapsed').textContent=playbackClock(ms)
+  clockInput.setAttribute('aria-valuetext',playbackClock(ms)+' / '+playbackClock(Number(clockInput.max)))
+}
+function abandonTime(){
+  if(!timeEdit)return
+  timeEdit.cancelled=true
+  displayPosition(reportedMs)
+}
+clockInput.onpointerdown=e=>{
+  if(!e.isPrimary){abandonTime();return}
+  timeEdit={view,length:Number(clockInput.max),pointer:e.pointerId,cancelled:busy}
+}
+clockInput.onpointercancel=abandonTime
+clockInput.onkeydown=e=>{
+  if(e.key==='Escape'){abandonTime();e.preventDefault();return}
+  if(['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.key)){
+    timeEdit={view,length:Number(clockInput.max),cancelled:busy}
+  }
+}
+clockInput.oninput=()=>{
+  timeEdit??={view,length:Number(clockInput.max),cancelled:busy}
+  displayPosition(timeEdit.cancelled?reportedMs:Number(clockInput.value))
+}
+clockInput.onchange=()=>{
+  const edit=timeEdit,ms=Number(clockInput.value)
+  timeEdit=null
+  if(!edit||edit.cancelled||!view||busy||clockInput.disabled||edit.view!==view||
+      edit.length!==Number(clockInput.max)||edit.length<=0){
+    displayPosition(reportedMs);return
+  }
+  perform(()=>request('command',{targetId:edit.view,command:'seekTo',value:ms/edit.length}))
+}
+window.addEventListener('pointerup',e=>{
+  const edit=timeEdit
+  if(edit?.pointer!==e.pointerId)return
+  // Clicking the current thumb does not necessarily generate a change.
+  setTimeout(()=>{if(timeEdit===edit){timeEdit=null;displayPosition(reportedMs)}},0)
+})
+window.addEventListener('blur',abandonTime)
+function afterPanel(){
+  clearTimeout(settle)
+  const page=serial
+  settle=setTimeout(()=>{
+    if(session&&!busy&&!document.hidden&&serial===page)update().catch(()=>{})
+  },350)
+}
 $('address').textContent = location.host
 function reset(){
+  clearTimeout(settle)
+  abandonTime();clockInput.disabled=true
   endScreen(false)
+  forgetCopies()
   ++serial
   session = view = ''
   input = null
@@ -127,8 +252,26 @@ async function update(){
   view = reply.targetId
   input = state.inputId
   $('title').textContent = call?'屏幕镜像中':reply.mirror==='view'?'对方邀请你查看画面':state.nick || state.title || '等待接收端返回首页或直播间'
+  const replay = state.kind==='replay', music=state.kind==='music'
+  const duration=state.lengthMs,position=state.positionMs
+  const ready=replay&&Number.isSafeInteger(duration)&&duration>0&&Number.isSafeInteger(position)
+  $('timeline').hidden=!ready
+  clockInput.disabled=!ready||!allowed.includes('seekTo')
+  if(timeEdit&&(clockInput.disabled||timeEdit.view!==view||timeEdit.length!==duration))abandonTime()
+  if(ready){
+    reportedMs=Math.min(duration,Math.max(0,position))
+    clockInput.max=duration
+    if(!timeEdit||timeEdit.cancelled)displayPosition(reportedMs)
+    $('length').textContent=playbackClock(duration)
+  }
+  $('roomLink').hidden=state.canPush===false
+  $('level').hidden=!allowed.includes('volume')
   let showMedia = false
   for(const b of buttons){
+    const key=b.dataset.key
+    if(key==='previous')b.textContent=replay?'上一集':music?'上一首':'上一台'
+    if(key==='next')b.textContent=replay?'下一集':music?'下一首':'下一台'
+    if(b.closest('.keys'))b.hidden=!allowed.includes(key)&&!(replay&&(key==='previous'||key==='next'))
     b.disabled = !allowed.includes(b.dataset.key)
     if(b.closest('#media')){
       b.hidden = b.disabled
@@ -137,7 +280,7 @@ async function update(){
   }
   $('media').hidden = !showMedia
   $('recordState').textContent = state.recordState ? '录制 · '+state.recordState : ''
-  $('push').disabled = !view
+  $('push').disabled = !view || state.canPush===false
   $('volume').disabled = !allowed.includes('volume')
   if(document.activeElement !== $('volume') || !allowed.includes('volume')){
     $('volume').value = Math.round(100*(state.volume||0))
@@ -146,16 +289,211 @@ async function update(){
   $('write').hidden = !Number.isInteger(input)
 }
 let call=null
+// This device can save only an already displayed, explicitly shared video.
+// None of the local actions below issues a remote command or opens a device.
+const localFiles=[]
+let saving=null, still=null, shelfEpoch=0
+const recordingLimit=128*1024*1024, recordingTime=10*60*1000
+const formats=['video/webm;codecs=vp8','video/webm','video/mp4']
+function availableFormats(){
+  if(typeof MediaRecorder!=='function')return []
+  if(typeof MediaRecorder.isTypeSupported!=='function')return ['']
+  return formats.filter(type=>{
+    try{return MediaRecorder.isTypeSupported(type)}catch(_){return false}
+  })
+}
+const videoFormats=availableFormats()
+const mib=n=>(n/1048576).toFixed(1)+' MiB'
+function updateShelf(text=''){
+  $('saved').hidden=!text&&!localFiles.length
+  $('saveMessage').textContent=text
+  $('clearSaves').hidden=$('saveTip').hidden=!localFiles.length
+}
+function eraseFile(file){
+  file.link.remove()
+  URL.revokeObjectURL(file.url)
+}
+$('clearSaves').onclick=()=>{
+  for(const file of localFiles.splice(0))eraseFile(file)
+  updateShelf()
+}
+function forgetCopies(){
+  ++shelfEpoch
+  if(saving)releaseMovie(saving,true)
+  still=null
+  for(const file of localFiles.splice(0))eraseFile(file)
+  updateShelf()
+}
+function saveCopy(blob,kind,epoch,message='',automatic=true){
+  if(epoch!==shelfEpoch || !session)return
+  if(!blob?.size){updateShelf('没有可保存的画面，请在画面稳定后重试。');return}
+  const date=new Date()
+  const link=document.createElement('a')
+  const url=URL.createObjectURL(blob)
+  link.download='PureLive-'+(kind==='png'?'frame-':'screen-')+date.toISOString().replace(/[:.]/g,'-')+'.'+kind
+  link.href=url
+  link.textContent=kind==='png'?'下载截图':'下载录像'
+  const info=document.createElement('span')
+  info.textContent=[date.toLocaleTimeString(),kind.toUpperCase(),mib(blob.size)].join(' · ')
+  link.append(info)
+  $('files').prepend(link)
+  localFiles.unshift({link,url})
+  if(localFiles.length>2)eraseFile(localFiles.pop())
+  updateShelf(message||'文件已生成。若浏览器未开始下载，请点击下方链接。')
+  if(automatic && !document.hidden && 'download' in HTMLAnchorElement.prototype){
+    try{link.click()}catch(_){updateShelf('请点击下方链接下载。')}
+  }
+}
+function hasPicture(active){
+  const video=$('picture')
+  return active && active===call && active.ready && active.track?.readyState==='live' &&
+    !active.track.muted && !document.hidden && video.srcObject===active.video &&
+    video.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth>0 && video.videoHeight>0
+}
+function refreshSaves(){
+  const enabled=Boolean(hasPicture(call))
+  $('localTools').hidden=!call?.ready
+  $('mirrorShot').disabled=!enabled || Boolean(still)
+  $('mirrorShot').setAttribute('aria-busy',String(Boolean(still)))
+  const recording=Boolean(saving)
+  $('mirrorSave').disabled=recording?saving.stopping:!enabled||!videoFormats.length
+  $('mirrorSave').setAttribute('aria-pressed',String(recording))
+  $('recordLabel').textContent=recording?(saving.stopping?'正在收尾…':'停止并保存'):'镜像录像'
+  $('elapsed').hidden=!recording
+  if(!videoFormats.length)$('localHint').textContent='此浏览器暂不支持镜像录像，仍可保存 PNG 截图。'
+}
+$('mirrorShot').onclick=()=>{
+  const video=$('picture')
+  if(!hasPicture(call)||still)return
+  const job=still={epoch:shelfEpoch}
+  refreshSaves()
+  const canvas=document.createElement('canvas')
+  function complete(blob){
+    canvas.width=canvas.height=0
+    if(job!==still)return
+    still=null
+    refreshSaves()
+    try{saveCopy(blob,'png',job.epoch)}
+    catch(_){updateShelf('截图导出失败，请重试。')}
+  }
+  try{
+    if(video.videoWidth*video.videoHeight>16777216)throw new Error()
+    canvas.width=video.videoWidth
+    canvas.height=video.videoHeight
+    const ctx=canvas.getContext('2d',{alpha:false})
+    ctx.drawImage(video,0,0)
+    canvas.toBlob(complete,'image/png')
+  }catch(_){complete(null)}
+}
+function releaseMovie(job,discard=false){
+  clearInterval(job.clock)
+  clearTimeout(job.deadline)
+  clearTimeout(job.drain)
+  const recorder=job.recorder
+  recorder.ondataavailable=recorder.onstop=recorder.onerror=null
+  if(discard && recorder.state!=='inactive'){try{recorder.stop()}catch(_){}}
+  job.parts.length=0
+  if(saving===job)saving=null
+  refreshSaves()
+}
+function finishMovie(job){
+  if(saving!==job)return
+  try{
+    if(!job.chunks){updateShelf('没有收到可保存的视频帧，请重试。');return}
+    const type=job.parts[0]?.type||job.recorder.mimeType||job.requested
+    const kind=type.toLowerCase().split(';')[0]==='video/mp4'?'mp4':'webm'
+    saveCopy(new Blob(job.parts,{type}),kind,job.epoch,job.reason,job.autoDownload)
+  }catch(_){
+    updateShelf('录像导出失败，请检查浏览器可用空间。')
+  }finally{releaseMovie(job)}
+}
+function stopMovie(job,reason='',automatic=true){
+  if(!job||job!==saving||job.stopping)return
+  job.stopping=true
+  job.autoDownload=automatic
+  job.reason=reason
+  clearInterval(job.clock)
+  clearTimeout(job.deadline)
+  refreshSaves()
+  // stop() is asynchronous. Keep the last dataavailable chunk, even if the
+  // sender has already stopped. Never flush a previous call into a new file.
+  job.drain=setTimeout(()=>{
+    if(saving!==job)return
+    releaseMovie(job,true)
+    updateShelf('浏览器未完成录像封装，本段未保存。')
+  },15000)
+  if(job.recorder.state!=='inactive'){
+    try{job.recorder.stop()}
+    catch(_){job.reason='录像中断。若文件可用，请点击下载。';job.autoDownload=false}
+  }
+}
+function showTime(job){
+  if(job!==saving)return
+  const elapsed=Math.max(0,Date.now()-job.started)
+  const pad=v=>String(Math.floor(v)).padStart(2,'0')
+  $('elapsed').textContent=pad(elapsed/60000)+':'+pad(elapsed/1000%60)+' · '+mib(job.chunks)
+  if(elapsed>=recordingTime || job.chunks>=recordingLimit)stopMovie(job,'已达到本段录像上限，请及时下载。')
+}
+function startMovie(active){
+  if(saving || !hasPicture(active))return
+  const source=new MediaStream([active.track])
+  for(const requested of videoFormats){
+    let job
+    try{
+      const options={videoBitsPerSecond:2500000}
+      if(requested)options.mimeType=requested
+      const recorder=new MediaRecorder(source,options)
+      job=saving={recorder,active,requested,epoch:shelfEpoch,parts:[],chunks:0,
+        started:Date.now(),autoDownload:true,reason:'',stopping:false}
+      recorder.ondataavailable=event=>{
+        if(saving!==job || !event.data?.size)return
+        job.parts.push(event.data)
+        job.chunks+=event.data.size
+        showTime(job)
+      }
+      recorder.onstop=()=>finishMovie(job)
+      recorder.onerror=()=>{
+        if(saving!==job)return
+        stopMovie(job,'录像中断。已收到的片段可能不完整，请点击下载。',false)
+      }
+      recorder.start(1000)
+      job.clock=setInterval(()=>showTime(job),1000)
+      job.deadline=setTimeout(()=>stopMovie(job,'已录满 10 分钟，请及时下载。'),recordingTime)
+      showTime(job)
+      refreshSaves()
+      updateShelf()
+      return
+    }catch(_){if(job)releaseMovie(job,true)}
+  }
+  updateShelf('浏览器未能启动录像。请尝试支持 WebM 或 MP4 的浏览器。')
+}
+$('mirrorSave').onclick=()=>{
+  if(saving)stopMovie(saving)
+  else startMovie(call)
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)stopMovie(saving,'页面已离开前台，录像已结束。请点击下载。',false)
+  refreshSaves()
+})
 function endScreen(signal=true){
   const old=call
   call=null
   if(old){
+    if(saving?.active===old)stopMovie(saving,'共享已结束。请及时下载本次录像。')
     clearInterval(old.timer)
+    old.pc.ontrack=old.pc.ondatachannel=old.pc.onconnectionstatechange=null
+    if(old.track){
+      old.track.onmute=old.track.onunmute=old.track.onended=null
+      old.track.stop()
+    }
     old.pc.close()
     if(signal && old.id && session) request('mirror',{operation:'stop',id:old.id}).catch(()=>{})
   }
   if(document.fullscreenElement===$('mirror')) document.exitFullscreen().catch(()=>{})
+  $('picture').onplaying=$('picture').onresize=$('picture').onloadeddata=null
   $('picture').srcObject=null
+  $('mirror').after($('saved'))
+  refreshSaves()
   $('mirror').hidden=$('picture').hidden=$('expand').hidden=$('hangup').hidden=true
   $('watch').hidden=false
 }
@@ -202,16 +540,30 @@ async function watch(){
   }
   pc.ontrack=({track,streams})=>{
     if(active!==call)return
-    if(track.kind!=='video' || !streams[0] || streams[0].getAudioTracks().length){close();return}
+    if(track.kind!=='video' || active.track || streams[0]?.getAudioTracks().length){close();return}
+    active.track=track
+    active.video=new MediaStream([track])
     track.onended=close
+    track.onmute=()=>{
+      if(active!==call)return
+      $('screenStatus').textContent='画面暂时中断，正在等待恢复'
+      refreshSaves()
+    }
+    track.onunmute=()=>{
+      if(active!==call)return
+      if(active.ready)$('screenStatus').textContent='正在接收画面 · 无声'
+      refreshSaves()
+    }
+    $('picture').onresize=$('picture').onloadeddata=refreshSaves
     $('picture').onplaying=()=>{
       if(active!==call)return
       active.ready=true
+      refreshSaves()
       $('screenStatus').textContent='正在接收画面 · 无声'
       $('expand').hidden=!$('mirror').requestFullscreen
     }
     $('picture').hidden=false
-    $('picture').srcObject=streams[0]
+    $('picture').srcObject=active.video
     $('picture').play().catch(()=>close())
   }
   try {
@@ -241,6 +593,8 @@ $('expand').onclick=async()=>{
   } catch(_){$('notice').textContent='浏览器未允许全屏'}
 }
 document.addEventListener('fullscreenchange',()=>{
+  if(document.fullscreenElement===$('mirror'))$('mirror').append($('saved'))
+  else $('mirror').after($('saved'))
   $('expand').textContent=document.fullscreenElement?'退出全屏':'全屏'
 })
 async function perform(fn){
@@ -248,7 +602,7 @@ async function perform(fn){
   busy = true
   ++serial
   $('notice').textContent = ''
-  try{await fn(); if(session) await update()}
+  try{await fn(); if(session){await update();afterPanel()}}
   catch(err){$('notice').textContent = err instanceof TypeError ? '连接失败，请检查接收端是否仍在前台' : err.message}
   finally{busy=false}
 }
@@ -263,7 +617,14 @@ $('pair').onclick = ()=>perform(async()=>{
   $('control').hidden = $('disconnect').hidden = false
 })
 $('pin').onkeydown = e=>{if(e.key === 'Enter') $('pair').click()}
-$('disconnect').onclick = ()=>perform(async()=>{try{await request('unpair',{})}finally{reset()}})
+$('disconnect').onclick = ()=>{
+  if(saving||still){
+    stopMovie(saving,'已结束本次录像。请在断开前下载文件。')
+    $('notice').textContent='正在生成本机文件，请等待下载完成后再断开。'
+    return
+  }
+  perform(async()=>{try{await request('unpair',{})}finally{reset()}})
+}
 for(const b of buttons) b.onclick = ()=>perform(async()=>{
   const media = b.closest('#media')
   if(media) $('notice').textContent='请在接收端确认本次请求'
@@ -275,9 +636,11 @@ $('volume').onchange = ()=>perform(()=>request('command',{targetId:view,command:
 $('push').onclick = ()=>perform(async()=>{await request('link',{text:$('link').value});$('link').value=''})
 $('type').onclick = ()=>perform(async()=>{await request('text',{targetId:view,inputId:input,text:$('word').value});$('word').value=''})
 document.onkeydown = e=>{
-  if(!session||e.target.matches('input,button')||e.repeat) return
-  const action = ({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',Escape:'back'})[e.key]
-  if(action){e.preventDefault();buttons.find(b=>b.dataset.key===action)?.click()}
+  if(!session||e.target.closest('input,button,a')||e.repeat) return
+  const action = ({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',Escape:'back',
+    PageUp:'previous',PageDown:'next',MediaTrackPrevious:'previous',MediaTrackNext:'next'})[e.key]
+  const button=action&&buttons.find(b=>b.dataset.key===action&&!b.disabled&&!b.hidden)
+  if(button){e.preventDefault();button.click()}
 }
 setInterval(()=>{if(session && !busy && !document.hidden) update().catch(()=>{$('notice').textContent='请检查播放设备连接'})},3000)
 window.addEventListener('pagehide',()=>{ if(session) fetch('/api/unpair',{method:'POST',body:'{}',headers:{Authorization:'Bearer '+session},keepalive:true,redirect:'error'}).catch(()=>{});reset() })

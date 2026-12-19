@@ -74,10 +74,10 @@ window.studioPaint=spec=>{
  if(id==='route.About'||id==='route.VersionHistory'){
   app.innerHTML=infoScreen();app.dataset.view=key;window.renderAdjusted=true;return [...missing]
  }
- if(id==='route.History'||id==='route.WatchJournal'){
+ if(['route.History','route.WatchJournal','detail.journal','detail.journalRange'].includes(id)){
   app.innerHTML=pastScreen63();app.dataset.view=key;window.renderAdjusted=true;return [...missing]
  }
- if(["route.FollowBatch"].includes(id)){
+ if(['route.FollowBatch','detail.batchFile','detail.batchSkip'].includes(id)){
   app.innerHTML=batchSheet63();app.dataset.view=key;window.renderAdjusted=true;return [...missing]
  }
  if(["route.Mine", "route.SignIn", "route.UserManage"].includes(id)){
@@ -123,7 +123,7 @@ window.studioPaint=spec=>{
   app.innerHTML=archiveViewer63();app.dataset.view=key;window.renderAdjusted=true;return [...missing]
  }
  if(["site.bilibili", "site.douyu", "site.huya", "site.douyin", "site.kuaishou", "site.cc", "site.twitch", "site.soop", "site.yy", "site.acfun", "site.picarto", "site.twitcasting", "site.missevan", "site.inke", "site.kilakila", "site.xiaohongshu", "site.niconico", "site.weibo", "site.showroom", "site.chzzk", "site.kick", "site.liveme", "site.tiktok", "site.youtube", "site.bigo", "site.pandalive", "site.fc2live", "site.steambroadcast", "site.jdlive", "site.kugoulive", "site.baidulive", "site.sixroom", "site.looklive", "site.17live", "site.iptv"].includes(id)){
-  app.innerHTML=clientStation63();app.dataset.view=key;window.renderAdjusted=true;return [...missing]
+  app.innerHTML=clientStation63();livePlacement63(app);app.dataset.view=key;window.renderAdjusted=true;return [...missing]
  }
  if(["search.rec_default_quality", "search.rec_pinyin_folder", "search.rec_danmaku", "search.rec_directory", "search.rec_size_limit", "search.rec_size_cap", "search.rec_used_space", "search.rec_clear_all", "search.rec_prefer_best_stream", "search.rec_rw_timeout", "search.rec_queue_size", "search.rec_segment_duration", "search.rec_max_tasks", "search.rec_auto_reconnect", "search.rec_max_retries", "search.rec_retry_delay", "search.rec_enable_polling", "search.rec_check_interval", "search.rec_enable_backoff", "search.rec_max_check_interval", "search.rec_auto_start_boot", "search.accounts", "search.account_bilibili", "search.account_douyu", "search.douyu_renew", "search.account_huya", "search.account_douyin", "search.account_kuaishou", "search.account_twitch", "search.account_yy", "search.account_soop", "search.account_xiaohongshu", "search.iptv_sources_link", "search.iptv_epg_guide", "search.iptv_sync_sources", "search.bg_pick_image", "search.bg_pick_color", "search.bg_fit", "search.bg_mask", "search.bg_clear", "search.font_import_local", "search.font_size_body_small", "search.font_size_body_medium", "search.font_size_body_large", "search.font_size_title_medium", "search.font_size_title_large", "search.loading_color", "search.card_presets", "search.card_show_avatar", "search.card_show_anchor", "search.card_show_duration", "search.card_text_scroll", "search.card_show_platform", "search.card_show_audience", "search.card_show_replay", "search.card_size", "search.card_layout", "search.card_radius", "search.hud_mode", "search.hud_clock", "search.hud_speed", "search.hud_separate", "search.hud_position", "search.hud_font", "search.hud_size", "search.hud_color", "search.player_kernel_entry", "search.video_danmaku_font", "search.video_block_list", "search.pip_danmaku_entry", "search.local_interaction_entry", "search.connect_webdav", "search.connect_webdav_auto", "search.connect_lan_sync", "search.connect_tv_sync", "search.playback_remote", "search.connect_screen_mirror", "search.local_enable", "search.local_profile", "search.local_growth", "search.local_overlay", "search.local_badge", "search.local_level", "search.local_replay", "search.local_gift_fx", "search.local_style", "search.local_phrases", "search.local_packs", "search.local_backup_entry", "search.backup_dir_search", "search.auto_update", "search.online_update_entry", "search.version_history_entry", "search.about_entry"].includes(id)){
   app.innerHTML=discovered63();app.dataset.view=key;window.renderAdjusted=true;return [...missing]

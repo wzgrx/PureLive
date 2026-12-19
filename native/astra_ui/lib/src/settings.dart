@@ -1,3 +1,4 @@
+import 'media_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
@@ -9,7 +10,7 @@ class SettingsEntry {
     this.title,
     this.section, {
     this.hint = '',
-    this.icon = Icons.settings_outlined,
+    this.icon = AstraIcons.prefs,
     this.appearance = false,
     this.keywords = const [],
   });
@@ -159,7 +160,7 @@ class _AstraSettingsPanelState extends State<AstraSettingsPanel> {
       decoration: InputDecoration(
         isDense: true,
         hintText: '搜索设置',
-        prefixIcon: const Icon(Icons.search, size: 19),
+        prefixIcon: const Icon(AstraIcons.search, size: 19),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(28)),
         suffixIcon: active
             ? IconButton(

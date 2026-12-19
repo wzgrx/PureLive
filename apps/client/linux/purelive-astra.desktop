@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PureLive Astra
+Comment=Watch live streams or import a playlist and programme guide
+Comment[zh_CN]=观看直播或导入播放列表和节目单
+Exec=astra %F
+TryExec=astra
+Terminal=false
+Categories=AudioVideo;Player;
+MimeType=audio/x-mpegurl;application/x-mpegurl;application/vnd.apple.mpegurl;text/plain;application/xml;text/xml;application/json;application/gzip;

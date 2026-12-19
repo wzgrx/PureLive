@@ -1,7 +1,7 @@
 part of '../astra_presentation.dart';
 
-Future<Room?> _details(BuildContext context, Services s, Room room,{ChatSession? chat,ValueChanged<_RelatedOrigin>? onGroup}) {
-  final panel = _RoomDetails(s, room,chat:chat,onGroup:onGroup);
+Future<Room?> _details(BuildContext context, Services s, Room room,{ChatSession? chat,bool rotating=false,ValueChanged<_RelatedOrigin>? onGroup,ValueChanged<Room>? onCreator}) {
+  final panel = _RoomDetails(s, room,chat:chat,rotating:rotating,onGroup:onGroup,onCreator:onCreator);
   if (MediaQuery.sizeOf(context).width >= 650) {
     return showDialog<Room>(
       context: context,
@@ -23,7 +23,9 @@ Future<Room?> _details(BuildContext context, Services s, Room room,{ChatSession?
 }
 
 class _RoomDetails extends StatefulWidget {
-  const _RoomDetails(this.s, this.room,{this.chat,this.onGroup});
+  const _RoomDetails(this.s, this.room,{this.chat,this.onGroup,this.onCreator,this.rotating=false});
+  final bool rotating;
+  final ValueChanged<Room>? onCreator;
   final ValueChanged<_RelatedOrigin>? onGroup;
   final ChatSession? chat;
   final Services s;
@@ -35,6 +37,7 @@ class _RoomDetails extends StatefulWidget {
 class _DetailsState extends State<_RoomDetails> {
   Library get store => widget.s.library;
   Room get room => widget.room;
+  RoomId get _followKey=>FollowIdentity.followKey(store,room);
   bool _matching=false;
   Future<void> _matchBroadcast() async {
     if (_matching) return;
@@ -44,17 +47,29 @@ class _DetailsState extends State<_RoomDetails> {
     try {
       final provider=widget.s.catalog.lookup(room.id.source,Capability.playback);
       if (provider is! BroadcastMatch) return;
-      final linked=await (provider as BroadcastMatch).matchBroadcast(room,replacement)
+      final library=store;
+      final original=_followKey;
+      final snapshot=library is FollowReader?
+          (library as FollowReader).readForRefresh({original}).firstOrNull:null;
+      if (library is FollowReader && snapshot==null) return;
+      final current=snapshot?.room??room;
+      final account=widget.s.catalog.profileRevision?.call(room.id.source);
+      final linked=await (provider as BroadcastMatch).matchBroadcast(current,replacement)
           .timeout(const Duration(seconds:15));
-      if (!mounted || !store.follows(room.id)) return;
+      if (!mounted || !FollowIdentity.followed(store,room)) return;
       final update=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
         title:const Text('更新到同一主播的新场次？'),
         content:Text(linked.name+' · '+linked.title+'\n原来的标签、备注和观看记录会保留。'),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('更新并打开'))],
       ));
-      if(!mounted || update!=true || !store.follows(room.id)) return;
-      store.refreshRoom(linked);
+      if(!mounted || update!=true || _followKey!=original || !store.follows(original)) return;
+      if (account!=widget.s.catalog.profileRevision?.call(room.id.source) ||
+          snapshot!=null && !snapshot.apply(linked)) {
+        notice(context,ClientWords.of(context,'记录已变化，请重新确认'));
+        return;
+      }
+      if (snapshot==null) store.refreshRoom(linked);
       Navigator.pop(context,linked);
     } catch (e) {
       if (mounted) notice(context,e is Failure ? e.description:'暂未取得场次信息，原关注已保留');
@@ -75,12 +90,20 @@ class _DetailsState extends State<_RoomDetails> {
   }
 
   Future<void> _toggle() async {
-    await _setFollowing(context,widget.s,room,!store.follows(room.id));
+    await _setFollowing(context,widget.s,room,!FollowIdentity.followed(store,room));
     if(mounted) setState((){});
   }
 
+  Future<void> _rotateGroup() async {
+    final result=await _groupRotation(context,widget.s,room,running:widget.rotating);
+    if(!mounted) return;
+    if(result==null) { setState((){});return; }
+    widget.onGroup?.call(result);
+    Navigator.pop(context,room);
+  }
+
   Future<void> _manageRelated() async {
-    final result=await _roomSheet<(Room,_RelatedOrigin)>(context,_ManageRelated(widget.s,room),
+    final result=await _roomSheet<(Room,_RelatedOrigin)>(context,_ManageRelated(widget.s,room,rotating:widget.rotating),
         width:540,label:'关闭关联直播间',videoEnd:0);
     if(!mounted) return;
     if(result==null) { setState((){});return; }
@@ -96,16 +119,32 @@ class _DetailsState extends State<_RoomDetails> {
   }
 
   Future<void> tag() async {
-    if(await _assignTags(context,widget.s,{room.id.key}) && mounted) setState(() {});
+    if (!FollowIdentity.followed(store,room)) {
+      final choice=await _systemChoice(context,widget.s.televisionLayout,'设置房间标签',
+        ['取消','关注并选择标签'],info:'标签按关注房间管理。继续将先关注「'+room.name+'」，再打开标签选择。');
+      if (!mounted || choice!=1) return;
+      if (!FollowIdentity.followed(store,room) && !await _setFollowing(context,widget.s,room,true)) return;
+      if (!mounted || !FollowIdentity.followed(store,room)) return;
+      setState((){});
+    }
+    if(await _assignTags(context,widget.s,{_followKey.key}) && mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
+    final canReplay=(widget.s.catalog.lookup('replay',Capability.replay) as ReplayDirectory)
+        .sites.contains(room.id.source);
+    Future<void> visitReplays() async {
+      final selected=await Navigator.of(context).push<Room>(
+        MaterialPageRoute<Room>(settings:const RouteSettings(name:'/replay_archives'),
+          builder:(_)=>_Archives(widget.s,creator:room,onCreator:widget.onCreator)));
+      if (mounted && selected!=null) Navigator.pop(context,selected);
+    }
     final area = _AreaLink.fromRoom(widget.s,room);
     final stats = store.visits(room.id);
     final linked = store.related(room.id);
-    final tags = store.tagsFor(room.id);
-    final current = store.follows(room.id);
+    final tags = store.tagsFor(_followKey);
+    final current = FollowIdentity.followed(store,room);
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * .85,
@@ -140,36 +179,40 @@ class _DetailsState extends State<_RoomDetails> {
                     action: IconButton(
                       tooltip: current ? '取消关注' : '关注',
                       icon: Icon(
-                        current ? Icons.favorite : Icons.favorite_border,
+                        current ? AstraIcons.heartActive : AstraIcons.heart,
                       ),
                       onPressed:_toggle,
                     ),
                   ),
-                  if(RelatedChange.supports(room.id) || room.id.publicPage!=null)
+                  if (widget.s.televisionLayout && canReplay)
+                    ColoredBox(color:_tvPanel,child:_TvRow('查看回放',visitReplays,
+                        icon:Icons.video_library_outlined,translate:true)),
+                  if (current && widget.s.alerts!=null && alertEligible(room))
+                    _RoomAlertSwitch(widget.s,room,key:ValueKey(room.id)),
+                  if (room.facts!=null)
+                    Padding(padding:const EdgeInsets.symmetric(horizontal:8),
+                      child:_AudienceLine(widget.chat,room,showFollowers:true)),
+                  if(RelatedChange.supports(room.id) || room.shareId.sharePage!=null)
                     ListTile(leading:const Icon(Icons.share_outlined),title:const Text('分享直播间'),
                       onTap:()=>_shareCard(context,widget.s,room)),
-                  if (widget.chat case final chat?)
-                    _RoomNotices(chat,room.chatRoom,tv:widget.s.televisionLayout),
+                  if (widget.chat!=null || room.facts!=null)
+                    _RoomNotices(widget.chat,room,tv:widget.s.televisionLayout),
                   if(current && room.id.source=='xiaohongshu')
                     ListTile(leading:const Icon(Icons.link),
                       title:Text(_matching?'正在核对主播身份':'关联本场直播链接'),
                       subtitle:Text(room.broadcastId.isEmpty?'仅关联同一主播的新场次':'当前场次 '+room.broadcastId),
                       onTap:_matching?null:_matchBroadcast),
-                  if ((widget.s.catalog.lookup('replay',Capability.replay) as ReplayDirectory).sites.contains(room.id.source))
+                  if (!widget.s.televisionLayout && canReplay)
                     ListTile(
                       leading:const Icon(Icons.video_library_outlined),
                       title:const Text('查看主播回放'),
                       trailing:const Icon(Icons.chevron_right),
-                      onTap:() async {
-                        final selected = await Navigator.of(context).push<Room>(
-                          MaterialPageRoute(builder:(_) => _Archives(widget.s,creator:room)));
-                        if (mounted && selected != null) Navigator.pop(context,selected);
-                      },
+                      onTap:visitReplays,
                     ),
                   if (RoomQueue.eligible(room))
                     ListTile(
                       leading:const Icon(Icons.event_available_outlined),
-                      title:const Text('观看计划'),
+                      title:const AstraText('观看计划'),
                       onTap:() => _watchPlans(context,widget.s,room),
                     ),
                   if (RoomQueue.eligible(room))
@@ -181,16 +224,20 @@ class _DetailsState extends State<_RoomDetails> {
                         if(mounted) setState((){});
                       },
                     ),
+                  if (_canReadRoomJournal(store,room))
+                    ListTile(leading:const Icon(AstraIcons.recent),
+                      title:const AstraText('本房间观看日志'),
+                      onTap:()=>_roomJournal(context,widget.s,room)),
                   if (area != null)
                     ListTile(
-                      leading: const Icon(Icons.grid_view),
+                      leading: const Icon(AstraIcons.area),
                       title: Text(area.title,maxLines:1,overflow:TextOverflow.ellipsis),
                       subtitle: Text(area.site.title + ' · 进入分区'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap:() async {
                         final selected = await Navigator.of(context).push<Room>(
-                          MaterialPageRoute<Room>(builder:(ctx) =>
-                            _AreaRooms(widget.s,area,(other,{origin}) async => Navigator.of(ctx).pop(other))),
+                          MaterialPageRoute<Room>(settings:const RouteSettings(name:'/area_rooms'),
+                            builder:(ctx) =>_AreaRooms(widget.s,area,(other,{origin}) async => Navigator.of(ctx).pop(other))),
                         );
                         if (mounted && selected != null) Navigator.of(context).pop(selected);
                       },
@@ -224,9 +271,9 @@ class _DetailsState extends State<_RoomDetails> {
                     leading: const Icon(Icons.edit_note),
                     title: const AstraText('房间备注'),
                     subtitle: Text(
-                      store.note(room.id).isEmpty
+                      store.note(_followKey).isEmpty
                           ? '添加备注'
-                          : store.note(room.id),
+                          : store.note(_followKey),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -245,7 +292,7 @@ class _DetailsState extends State<_RoomDetails> {
                             label: Text(name),
                             onDeleted: () => setState(
                               () => store.setTags(
-                                [room.id.key],
+                                [_followKey.key],
                                 name,
                                 remove: true,
                               ),
@@ -265,8 +312,10 @@ class _DetailsState extends State<_RoomDetails> {
                       subtitle:Text(linked.isEmpty?'通过链接、关注或历史添加':
                           '已关联 '+linked.length.toString()+' 个直播间 · 点击管理'),
                       trailing:const Icon(Icons.chevron_right),onTap:_manageRelated),
+                    if(widget.onGroup!=null && (widget.rotating || linked.isNotEmpty && RotationPlan.eligible(room)))
+                      _groupButton(widget.s,widget.rotating,_rotateGroup),
                     for(final item in linked) identity(item,onTap:()=>_playRelated(item),
-                        action:const Icon(Icons.play_arrow_outlined)),
+                        action:const Icon(AstraIcons.play)),
                   ],
                 ],
               ),
@@ -277,29 +326,50 @@ class _DetailsState extends State<_RoomDetails> {
   }
 }
 
+String _previewTime(BuildContext context,DateTime? announced) {
+  if (announced==null) return '';
+  final local=announced.toLocal();
+  final dates=MaterialLocalizations.of(context);
+  return dates.formatShortDate(local)+' · '+dates.formatTimeOfDay(TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat:MediaQuery.alwaysUse24HourFormatOf(context));
+}
+
 class _RoomNotices extends StatelessWidget {
-  const _RoomNotices(this.chat,this.id,{required this.tv});
-  final ChatSession chat;
-  final RoomId id;
+  const _RoomNotices(this.chat,this.room,{required this.tv});
+  final ChatSession? chat;
+  final Room room;
   final bool tv;
+
+  Widget _text(String title,String text,IconData icon) =>
+      ExpansionTile(leading:Icon(icon),title:Text(title),
+        subtitle:Text(text,maxLines:2,overflow:TextOverflow.ellipsis),
+        expandedCrossAxisAlignment:CrossAxisAlignment.stretch,
+        childrenPadding:const EdgeInsets.fromLTRB(16,4,16,14),
+        children:[tv ? Text(text) : SelectableText(text)]);
 
   @override
   Widget build(BuildContext context) => StreamBuilder<void>(
-    stream:chat.bulletinChanges,builder:(ctx,_) {
-      if (!chat.hasBulletin(id)) return const SizedBox.shrink();
-      final time=chat.bulletin(id,BulletinField.schedule);
-      final intro=chat.bulletin(id,BulletinField.introduction);
+    stream:chat?.bulletinChanges,builder:(ctx,_) {
+      final id=room.chatRoom;
+      final schedule=chat?.bulletin(id,BulletinField.schedule)??'';
+      final time=schedule.isNotEmpty?schedule:_previewTime(ctx,room.facts?.scheduledFor);
+      final activity=chat?.bulletin(id,BulletinField.introduction)??'';
+      final rawNotice=room.facts?.notice??'';
+      final notice=const {'17live','weibo','sixroom','kick','niconico','liveme','tiktok'}.contains(room.id.source)?ClientWords.of(ctx,rawNotice):rawNotice;
+      final intro=room.facts?.introduction??'';
       return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        if (time.isNotEmpty)
+        if (room.id.source=='bilibili' && room.id!=id)
+          ListTile(leading:const Icon(Icons.tag),title:Text(ClientWords.of(ctx,'直播间号')),
+            subtitle:Text(id.value+'  ·  '+ClientWords.of(ctx,'短号')+' '+room.id.value)),
+        if (time.isNotEmpty || room.facts?.upcoming==true)
           ListTile(leading:const Icon(Icons.event_note_outlined),
-            title:const Text('开播预告'),subtitle:Text(time)),
-        if (intro.isNotEmpty)
-          ExpansionTile(leading:const Icon(Icons.campaign_outlined),
-            title:const Text('主播动态'),
-            subtitle:Text(intro,maxLines:2,overflow:TextOverflow.ellipsis),
-            expandedCrossAxisAlignment:CrossAxisAlignment.stretch,
-            childrenPadding:const EdgeInsets.fromLTRB(16,4,16,14),
-            children:[tv ? Text(intro) : SelectableText(intro)]),
+            title:Text(ClientWords.of(ctx,'开播预告')),subtitle:time.isEmpty?null:Text(time)),
+        if (activity.isNotEmpty)
+          _text(ClientWords.of(ctx,'主播动态'),activity,Icons.campaign_outlined),
+        if (rawNotice.isNotEmpty && rawNotice!=activity)
+          _text(ClientWords.of(ctx,'直播间公告'),notice,Icons.campaign_outlined),
+        if (intro.isNotEmpty && intro!=rawNotice && intro!=activity)
+          _text(ClientWords.of(ctx,'直播间简介'),intro,Icons.subject_rounded),
       ]);
     });
 }

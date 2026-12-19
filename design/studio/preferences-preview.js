@@ -6,6 +6,27 @@ function prefDraft(){
  if(!prefSessions.has(pr))prefSessions.set(pr,{});
  return prefSessions.get(pr)
 }
+// Change only the running preview. Original labels, ids, per-device
+// drafts and the editor's layer selectors stay independent.
+function usePreviewLanguage(){
+ const value=present?prefDraft()['setting.language']:null;
+ const names=lib.languageCodes||{};
+ let code=names[value]||'zh';
+ if(value==='跟随系统'){
+  const supported=new Set(Object.values(names));
+  code='zh';
+  for(const tag of navigator.languages||[]){
+   const [lang,...rest]=tag.toLowerCase().split('-');
+   if(lang==='zh'){
+    if(!rest.includes('hans')&&rest.some(t=>['hant','tw','hk','mo'].includes(t)))code='zh_Hant';
+    break
+   }
+   if(supported.has(lang)){code=lang;break}
+  }
+ }
+ frame.clientWords=lib.languageText?.[code]||{};
+ iframeDoc.documentElement.lang=code.replace('_','-')
+}
 function prefScheme(values){
  const theme=values['setting.theme_mode'];
  const dark=theme&&theme!=='跟随系统'?theme==='深色':!!prof.dark;
@@ -28,7 +49,7 @@ function enterPreferences(){
 function paintPreferences(at='',focus=''){
  const app=iframeDoc.querySelector('#app'),v=prefDraft();
  const top=app.querySelector('.pfContent')?.scrollTop,side=app.querySelector('.sidePref')?.scrollTop;
- prefScheme(v);app.innerHTML=frame.preferences63(v);
+ usePreviewLanguage();prefScheme(v);app.innerHTML=frame.preferences63(v);
  for(const img of app.querySelectorAll('img[data-media]'))img.src=images(img.dataset.media);
  bindPreferences();
  if(!at){frame.revealPrefs63();return}
@@ -41,6 +62,17 @@ function bindPreferences(){
  const app=iframeDoc.querySelector('.preferences63');
  const v=prefDraft(),s=frame.preferenceState63(current.id,v);
  for(const n of demoTargets()){n.tabIndex=0;n.style.cursor='pointer'}
+ for(const button of app.querySelectorAll('[data-audience-site]')){
+  button.onclick=e=>{
+   e.stopPropagation();
+   const key=button.dataset.audienceSite;
+   if(button.disabled||!s.read('setting.audience_online'))return;
+   const enabled=button.getAttribute('aria-checked')!=='true';
+   (v.audienceSelection??={})[key]=enabled;
+   button.setAttribute('aria-checked',String(enabled));
+   button.querySelector('.toggle')?.classList.toggle('checked',enabled)
+  }
+ }
  for(const row of app.querySelectorAll('[data-pf]')){
   const id=row.dataset.pf,x=s.controls[id];
   if(x.kind==='toggle'||x.kind==='radio'){
@@ -75,6 +107,35 @@ function movePref(s,id,from,to){
  values.splice(to,0,...values.splice(from,1));prefDraft()[id]=values;
  paintPreferences(id,'[data-pf-item="'+to+'"] button:not(:disabled)')
 }
+function previewExitRenewal63(s){
+ const home=current.profile.startsWith('ios')||current.profile==='ipad';
+ const label=key=>frame.uiText63(key);
+ const minutes=parseInt(s.read('setting.auto_exit_minutes'),10)||120;
+ const title=label(home?'定时返回首页':'定时退出');
+ const hint=label(home?'{seconds} 秒后暂停并返回首页。':'{seconds} 秒后退出应用。');
+ const text=E('p');text.setAttribute('aria-live','polite');
+ const meter=E('progress');meter.max=3;
+ const now=label(home?'返回首页':'立即退出');
+ const more=label('重新计时 {minutes} 分钟').replace('{minutes}',minutes);
+ const deadline=performance.now()+3000;
+ const finish=renew=>{
+  clearInterval(ticker);
+  if(!text.isConnected||!$('modal').open)return;
+  closeModal();say('仅预览 · '+(renew&&performance.now()<deadline?more:now))
+ };
+ function tick(){
+  if(!text.isConnected||!$('modal').open){clearInterval(ticker);return}
+  const left=Math.ceil((deadline-performance.now())/1000);
+  if(left<=0){finish(false);return}
+  if(meter.value!==left){
+   meter.value=left;text.textContent=hint.replace('{seconds}',String(left))
+  }
+ }
+ const restart=B(more,()=>finish(true),'solid');
+ modal(title,text,meter,B(now,()=>finish(false)),restart);
+ const ticker=setInterval(tick,100);
+ tick();restart.focus()
+}
 function preferencesAction(n){
  if(!n.closest('.preferences63'))return false;
  const page=n.closest('[data-pf-page]');
@@ -93,7 +154,14 @@ function preferencesAction(n){
  const origin=current.key;
  const accept=fn=>()=>{closeModal();if(present&&current.key===origin)fn()};
  switch(x.kind){
- case 'toggle':set(!s.read(id));break;
+ case 'toggle':{
+  const next=!s.read(id);
+  if(current.profile.startsWith('ios')||current.profile==='ipad'){
+   if(id==='setting.auto_pip'&&next)v['setting.system_pip']=true;
+   if(id==='setting.system_pip'&&!next)v['setting.auto_pip']=false
+  }
+  set(next);break
+ }
  case 'segments':{
   const i=n.dataset.pfOption;if(i!=null)set(x.options[+i],'[data-pf-option="'+i+'"]');break
  }
@@ -104,7 +172,11 @@ function preferencesAction(n){
   if(n.dataset.pfStep){const i=+n.closest('[data-pf-item]').dataset.pfItem;movePref(s,id,i,i+Number(n.dataset.pfStep))}
   break;
  case 'choice':
-  modal(x.title,...x.options.map(opt=>B(opt,accept(()=>set(opt)),s.read(id)===opt?'solid':'')));break;
+  modal(frame.uiText63(x.title,id),
+    ...(id==='setting.auto_exit_minutes'?[B(frame.uiText63('预览倒计时'),()=>previewExitRenewal63(s))]:[]),
+    ...x.options.map(opt=>B(
+    id==='setting.language'&&opt!=='跟随系统'?opt:frame.uiText63(opt),
+    accept(()=>set(opt)),s.read(id)===opt?'solid':'')));break;
  case 'link':
   if(id.startsWith('search.'))lookupTarget={title:x.title,site:x.site,destination:x.to};
   previewTo(x.to);break;

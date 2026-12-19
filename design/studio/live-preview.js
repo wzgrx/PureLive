@@ -22,6 +22,95 @@ function localPlayback(change){
  if(change==='clean')node.style.cssText='position:absolute;inset:0';
  node.tabIndex=0;node.setAttribute('role','button');picture.append(node)
 }
+// The preview owns only an elapsed position in a fixed 100-second sample.
+// A confirmed room or rendition change starts a separate sample timeline.
+function bindLiveRuler63(root,owner){
+ const player=root.querySelector('.plControls')?.closest('.picture'),area=player?.querySelector('.transport');
+ const prefs=prefDraft();
+ if(!area||!prefs['setting.live_play_rewind']||player.classList.contains('replay')||
+    player.clientHeight<100||player.clientWidth<230||player.closest('.stTv'))return;
+ const identity=[current.profile,owner.code||'',owner.name||'',owner.quality||'',owner.line||''].join('/');
+ if(owner.rewindState?.identity!==identity)owner.rewindState={identity,cursor:100};
+ const state=owner.rewindState;
+ const controls=area.querySelector('.plControls');
+ if(!controls)return;
+ area.querySelector('.plWindow')?.remove();
+ const row=iframeDoc.createElement('div');
+ row.className='plWindow';
+ row.innerHTML='<button class="plOffset" aria-label="查看直播回退详情"></button>'+
+  '<input class="plSeek" type="range" min="0" max="100" step="1" aria-label="直播回退">'+
+  '<button class="plLive" aria-label="返回直播" title="返回直播">'+frame.mediaGlyph('liveEdge',20)+'<span>返回直播</span></button>';
+ area.insertBefore(row,controls);
+ const slider=row.querySelector('.plSeek'),delay=row.querySelector('.plOffset');
+ const home=row.querySelector('.plLive');
+ const draw=pos=>{
+  const distance=100-pos;
+  const time=[Math.floor(distance/60),distance%60].map(n=>String(n).padStart(2,'0')).join(':');
+  delay.textContent='−'+time;
+  const tip='距直播 '+time+' · 缓存示例 01:40 · 72 MiB / '+(prefs['setting.live_play_rewind_storage']||'1 GiB');
+  delay.title=tip;delay.setAttribute('aria-label','直播回退 · '+tip);
+  slider.value=String(pos);slider.setAttribute('aria-valuetext','距直播 '+time);
+  home.classList.toggle('plDelayed',distance>0);
+ };
+ const currentOwner=()=>owner.rewindState===state&&row.isConnected;
+ delay.onclick=e=>{
+  e.stopPropagation();
+  if(!currentOwner())return;
+  demoRoom.rulerPanel={state,origin:current.key};previewTo('ui.room.rewind')
+ };
+ slider.oninput=()=>draw(Number(slider.value));
+ slider.onchange=()=>{if(currentOwner())state.cursor=Number(slider.value)};
+ slider.onpointercancel=()=>draw(state.cursor);
+ slider.onkeydown=e=>{
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End'].includes(e.key))e.stopPropagation()
+ };
+ home.onclick=e=>{
+  e.stopPropagation();
+  if(!currentOwner())return;
+  state.cursor=100;draw(100);
+  if(owner.paused){owner.paused=false;stationDraw(owner,'.plLive')}
+  else if(current.id==='route.LivePlay'&&current.stage==='paused')goLiveStage('main',false)
+ };
+ draw(state.cursor)
+}
+function activeRuler63(){
+ const panel=demoRoom.rulerPanel,from=trail.at(-1);
+ return current.id==='ui.room.rewind'&&panel&&from?.key===panel.origin&&from.to===current.key?panel.state:null
+}
+// All three players share the same IME and draft rules as the inline field.
+function localText63(value){
+ const raw=value.trim();
+ if(!raw)return '';
+ if(typeof Intl.Segmenter!=='function')return Array.from(raw).slice(0,120).join('');
+ const parts=[];
+ for(const x of new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(raw)){
+  if(parts.length===120)break;
+  parts.push(x.segment)
+ }
+ return parts.join('')
+}
+function quickMessage63(owner,publish){
+ const board=current.key,doc=iframeDoc,field=E('input');
+ field.placeholder='本地弹幕，仅自己可见';field.setAttribute('aria-label','本地弹幕');
+ field.value=owner.draft||'';
+ let composing=false;
+ const valid=()=>present&&current.key===board&&doc===iframeDoc;
+ const save=()=>{if(!composing&&valid())owner.draft=field.value};
+ const send=()=>{
+  if(composing||!valid())return;
+  const text=localText63(field.value);
+  if(!text){field.focus();return}
+  if(publish(text)===false)return;
+  owner.draft='';closeModal()
+ };
+ field.oninput=save;
+ field.oncompositionstart=()=>{composing=true};
+ field.oncompositionend=()=>{composing=false;save()};
+ field.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing&&!composing){e.preventDefault();e.stopPropagation();send()}
+ };
+ modal('发送本地弹幕',field,B('发送',send,'solid'));field.focus()
+}
 function playerClick(node){
  if(current.id!=='route.LivePlay'||!node.closest('.livePage'))return false;
  const stage=current.stage,screen=iframeDoc.querySelector('.livePage .picture');
@@ -37,14 +126,11 @@ function playerClick(node){
   chats.insertAdjacentHTML('beforeend','<div class="chatStatus">已重新连接弹幕</div>');chats.scrollTop=chats.scrollHeight
  }
  else if(node.matches('.liveQuickSend')){
-  const input=E('input');input.placeholder='发送本地弹幕，仅自己可见';input.maxLength=120;
-  function send(){
-   const message=input.value.trim();if(!message)return;
-   const n=iframeDoc.createElement('span');n.className='fly';n.textContent=message;n.style.cssText='top:60%;left:12%;right:12%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
-   screen.append(n);closeModal();setTimeout(()=>n.remove(),4400)
-  }
-  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();send()}};
-  modal('发送本地弹幕',input,B('发送',send,'solid'));input.focus()
+  quickMessage63(demoRoom,message=>{
+   const n=iframeDoc.createElement('span');n.className='fly';n.textContent=message;
+   n.style.cssText='top:60%;left:12%;right:12%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+   (screen||node.closest('.picture')).append(n);setTimeout(()=>n.remove(),4400)
+  })
  }
  else if(node.matches('.lockNow'))localPlayback('lock');
  else if(node.matches('.unlockNow,.showControls'))returnLive('full');

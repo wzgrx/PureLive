@@ -35,8 +35,23 @@
 .remote63.mirroring63{background:#07090e;color:#fff}
 .mirroring63 .titlebar,.mirroring63 .mirrorBottom{background:#12151c;color:#f7f8fa;flex:none}
 .mirroring63 .titlebar .stopMirror{font-size:14px;color:#ffd1cf}
+.mirroring63 .titlebar .mirrorShot,.mirroring63 .titlebar .mirrorRecord{color:white}
 .mirroring63 .frameArea{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
 .mirroring63 .receiveFrame{height:100%;width:100%;object-fit:contain}
+.mirroring63 .frameArea{position:relative}
+.mirroring63 .titlebar{gap:2px}
+.mirroring63 .titlebar h1{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mirroring63 .titlebar .act{flex:none;width:44px;height:44px;display:grid;place-items:center}
+.mirroring63 .titlebar .stopMirror,.mirroring63 .titlebar .stopMirror .ic,.mirroring63 .mirrorClock{color:#ffb4b4}
+.mirrorClock{font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap}
+.mirrorClock::before{content:"";display:inline-block;background:#ed3652;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.mirroring63 .mirrorBottom .col{flex:1;min-width:0}
+.mirroring63 .mirrorBottom .meta{white-space:normal;line-height:1.4;overflow-wrap:anywhere}
+.mirroring63 .mirrorRestore{position:absolute;right:12px;bottom:10px;background:#14151dd9;border-radius:50%;width:44px;height:44px;display:grid;place-items:center}
+.mirroring63 .act:focus-visible,.mirroring63 .btn:focus-visible{outline:2px solid #bedaff}
+@media(max-width:400px){.mirroring63 .titlebar{padding-inline:5px}.mirroring63 .titlebar h1{font-size:14px}}
+@media(max-height:360px){.mirroring63 .mirrorBottom .name{display:none}}
+
 .mirroring63 .mirrorBottom{min-height:62px;padding-inline:18px;gap:12px}
 .mirroring63 .mirrorBottom .meta{color:#c0c6d3;font-size:12px}
 .mirroring63 .mirrorBottom .name,.mirroring63 .act,.mirroring63 h1,.mirroring63 .act>.ic{color:white}
@@ -63,3 +78,24 @@
 .land .remote63 .peerLocal>.list>.item{min-height:51px}
 .land .remote63 .peerRemote .item{min-height:48px;padding-block:5px}
 .land .remote63 .peerRemote .label{min-height:27px;margin-top:2px}
+
+.r63deck{container-type:inline-size;min-width:0;width:100%;max-width:700px;margin-inline:auto}
+.r63deck .r63demo{justify-content:center;gap:6px;margin:0 auto 10px;flex-wrap:wrap}
+.r63deck .r63key{display:inline-flex;justify-content:center;align-items:center;gap:3px;min-width:0;min-height:46px;height:auto;padding:7px 6px;border:0;border-radius:14px;color:var(--ink);background:var(--bar);font:inherit;font-size:14px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.r63deck .r63key:disabled{cursor:default;opacity:.4}
+.r63deck .r63demo .r63key{padding:6px 13px;min-height:38px;border-radius:22px}
+.r63deck .r63on{background:var(--soft);color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.r63deck .r63main{background:var(--brand);color:var(--canvas)}
+.r63deck .r63key:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.r63pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));width:min(192px,100%);aspect-ratio:1;margin:auto;background:var(--bar);border-radius:50%;border:1px solid var(--line);align-items:center;justify-items:center}
+.r63pad .r63key{border-radius:50%;width:90%;aspect-ratio:1;min-height:0;min-width:0;padding:0}
+.r63pad .r63key:not(.r63main){background:transparent}
+.r63pad .r63key:first-child{grid-area:1/2}.r63pad .r63key:nth-child(2){grid-area:2/1}
+.r63pad .r63main{grid-area:2/2;width:100%}.r63pad .r63key:nth-child(4){grid-area:2/3}.r63pad .r63key:last-child{grid-area:3/2}
+.r63body{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:center}
+.r63grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.r63grid .r63key:only-child{grid-column:1/-1}
+.r63panel{min-width:0}.r63time,.r63now{justify-content:center;gap:9px;font-size:13px;margin:7px 0;color:var(--sub);font-variant-numeric:tabular-nums}
+.r63time .r63scrub{min-width:0;flex:1;height:44px;accent-color:var(--brand)}
+@container(min-width:550px){.r63body{grid-template-columns:192px minmax(0,1fr);gap:24px}}
+@container(max-width:281px){.r63grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

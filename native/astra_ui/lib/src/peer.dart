@@ -1,3 +1,5 @@
+import 'media_icons.dart';
+import 'remote_pad.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 import 'activity.dart';
@@ -213,7 +215,7 @@ class _PeerPanelState extends State<PeerPanel> {
       heading('本机'),
       group([
         line(
-          control ? Icons.tv : Icons.cast,
+          control ? Icons.tv : AstraIcons.cast,
           control ? '允许其他设备遥控' : '开启局域网同步',
           control ? '接收同一网络内的遥控请求' : '让同一网络内的设备发现本机',
           end: switchFor(widget.local, PeerCommand.enable, PeerCommand.disable),
@@ -263,7 +265,7 @@ class _PeerPanelState extends State<PeerPanel> {
           ),
         if (control)
           line(
-            Icons.picture_in_picture_alt,
+            widget.local && widget.mirror?AstraIcons.shareScreenActive:AstraIcons.shareScreen,
             '允许接收屏幕镜像',
             widget.local ? '收到请求后单独确认' : '先允许其他设备遥控',
             end: switchFor(
@@ -510,7 +512,7 @@ class _PeerPanelState extends State<PeerPanel> {
                         requireLink: true,
                       ),
                       icon: Icon(
-                        widget.paused ? Icons.play_arrow : Icons.pause,
+                        widget.paused ? AstraIcons.play : AstraIcons.playActive,
                       ),
                     ),
                 ],
@@ -534,7 +536,7 @@ class _PeerPanelState extends State<PeerPanel> {
               action: send(PeerCommand.push, requireLink: true),
             ),
             line(
-              Icons.cast,
+              AstraIcons.shareScreen,
               '共享本机屏幕',
               '共享前需单独确认',
               action: send(PeerCommand.share, requireLink: true),
@@ -559,7 +561,7 @@ class _PeerPanelState extends State<PeerPanel> {
             ),
             if (control)
               line(
-                Icons.settings_outlined,
+                AstraIcons.prefs,
                 '屏幕共享提示',
                 '管理接收时的提醒方式',
                 action: send(PeerCommand.hint),
@@ -590,48 +592,11 @@ class _PeerPanelState extends State<PeerPanel> {
             padding: const EdgeInsets.all(10),
             child: Column(
               children: [
-                Container(
-                  width: 194,
-                  height: 194,
-                  decoration: BoxDecoration(
-                    color: color.surfaceContainerHighest,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      key(PeerCommand.up, Icons.expand_less, '向上'),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          key(PeerCommand.left, Icons.chevron_left, '向左'),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              shape: const CircleBorder(),
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size.square(56),
-                            ),
-                            onPressed: send(
-                              PeerCommand.confirm,
-                              requireLink: true,
-                            ),
-                            child: const AstraText('确定'),
-                          ),
-                          key(PeerCommand.right, Icons.chevron_right, '向右'),
-                        ],
-                      ),
-                      key(PeerCommand.down, Icons.expand_more, '向下'),
-                    ],
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    key(PeerCommand.back, Icons.undo, '返回上一级'),
-                    key(PeerCommand.home, Icons.home_outlined, '回到首页'),
-                    key(PeerCommand.menu, Icons.menu, '菜单'),
-                  ],
-                ),
+                AstraRemotePad(commands:const {'up','down','left','right','ok','back','home','menu'},
+                    busy:widget.busy,send:(id){
+                  final kind=id=='ok'?PeerCommand.confirm:PeerCommand.values.byName(id);
+                  send(kind,requireLink:true)?.call();
+                }),
                 Row(
                   children: [
                     key(
@@ -697,7 +662,7 @@ class _PeerPanelState extends State<PeerPanel> {
             IconButton(
               tooltip: '刷新附近设备',
               onPressed: send(PeerCommand.refresh),
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AstraIcons.refresh),
             ),
         ],
       ),
@@ -737,150 +702,188 @@ class _PeerPanelState extends State<PeerPanel> {
   );
 }
 
-/// The host supplies an incoming texture or null while waiting for the first frame.
+/// The host supplies the approved video texture. Controls never capture the
+/// surrounding widget tree. The confirmation lives in the route so a remote
+/// disconnect also removes it, even during encoder shutdown.
 class IncomingMirror extends StatefulWidget {
   const IncomingMirror({
     super.key,
     required this.source,
     required this.onStop,
     this.frame,
+    this.ready = true,
+    this.localTools = false,
+    this.takingSnapshot = false,
+    this.snapshotLabel = '镜像截图',
+    this.onSnapshot,
+    this.onMovie,
+    this.movieLabel,
+    this.elapsedLabel,
+    this.saving = false,
+    this.note = '',
   });
-  final String source;
+  final String source, note, snapshotLabel;
   final Future<void> Function() onStop;
   final Widget? frame;
+  final bool ready, localTools, saving, takingSnapshot;
+  final VoidCallback? onSnapshot, onMovie;
+  final String? movieLabel, elapsedLabel;
   @override
   State<IncomingMirror> createState() => _IncomingMirrorState();
 }
 
 class _IncomingMirrorState extends State<IncomingMirror> {
-  bool busy = false, expanded = false;
-  Future<void> stop() async {
-    if (busy) return;
-    setState(() => busy = true);
+  bool confirming = false, expanded = false, closing = false;
+  void _confirm() {
+    if (!closing) setState(() => confirming = !confirming);
+  }
+
+  Future<void> _finish() async {
+    if (closing) return;
+    setState(() => closing = true);
     try {
-      final yes = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('停止接收镜像？'),
-          content: const Text('停止后返回之前的页面。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(c).pop(false),
-              child: const AstraText('取消'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(c).pop(true),
-              child: const Text('停止接收'),
-            ),
-          ],
-        ),
-      );
-      if (mounted && yes == true) await widget.onStop();
+      await widget.onStop();
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => closing = confirming = false);
     }
   }
 
   @override
   Widget build(BuildContext context) => PopScope<Object?>(
     canPop: false,
-    onPopInvokedWithResult: (p, _) {
-      if (!p) stop();
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _confirm();
     },
     child: ColoredBox(
       color: const Color(0xff080a0e),
-      child: Column(
-        children: [
-          ColoredBox(
-            color: const Color(0xff131720),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: '返回',
-                  onPressed: stop,
-                  color: Colors.white,
-                  icon: const Icon(Icons.arrow_back),
-                ),
-                const Expanded(
-                  child: Text(
-                    '接收屏幕镜像',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: busy ? null : stop,
-                  child: const Text(
-                    '停止接收',
-                    style: TextStyle(color: Color(0xffffd1cf)),
-                  ),
-                ),
+      child: LayoutBuilder(builder: (context, box) {
+        final tight = box.maxWidth < 550 || MediaQuery.textScalerOf(context).scale(14) > 19;
+        final small = box.maxHeight < 360;
+        final record = widget.movieLabel;
+        final ready = widget.ready && widget.frame != null;
+        final description = widget.note.isNotEmpty ? widget.note : widget.localTools
+            ? '无声录像保存至录制中心，单段最多 10 分钟或约 128 MiB'
+            : '结束后返回之前的页面。';
+        const ink = Colors.white, alert = Color(0xffffa3a4);
+        Widget action(IconData icon, String caption, VoidCallback? run,
+            {bool stop = false, bool hot = false}) {
+          final label = ClientWords.of(context, caption);
+          final color = stop || hot ? alert : ink;
+          // Reserve the device name or timer before sizing localized actions.
+          // Long labels fall back to a named icon instead of clipping the clock.
+          bool fitsLabel() {
+            if (tight || !stop && box.maxWidth < 850) return false;
+            final budget = stop && box.maxWidth < 850
+                ? box.maxWidth - 360
+                : (box.maxWidth - 240) / 3;
+            final metrics = TextPainter(
+              text: TextSpan(text: label, style: Theme.of(context).textTheme.labelLarge),
+              maxLines: 1, textScaler: MediaQuery.textScalerOf(context),
+              textDirection: Directionality.of(context),
+            )..layout();
+            final fits = metrics.width + 78 <= budget;
+            metrics.dispose();
+            return fits;
+          }
+          if (!fitsLabel()) {
+            return IconButton(
+              tooltip: label, autofocus: stop, onPressed: run,
+              icon: Icon(icon), color: color, disabledColor: Colors.white38,
+            );
+          }
+          return TextButton.icon(
+            autofocus: stop, onPressed: run, icon: Icon(icon), label: Text(label),
+            style: TextButton.styleFrom(foregroundColor: color,
+              disabledForegroundColor: Colors.white38, minimumSize: const Size(44, 48)),
+          );
+        }
+        final expandButton = IconButton(
+          tooltip: ClientWords.of(context, expanded ? '还原画面' : '放大画面'),
+          onPressed: () => setState(() => expanded = !expanded),
+          icon: Icon(expanded ? AstraIcons.fullActive : AstraIcons.full, color: ink),
+        );
+        final title = record ?? (tight ? widget.source : ClientWords.of(context,'接收屏幕镜像'));
+        final display = tight && record != null ? widget.elapsedLabel ?? title : title;
+        final stopMessage = record == null
+            ? '停止后返回之前的页面。'
+            : '本段无声录像将结束并尝试保存至录制中心。';
+        return Stack(fit: StackFit.expand, children: [
+          ExcludeFocus(excluding: confirming, child: ExcludeSemantics(excluding: confirming,
+            child: Column(children: [
+              Material(color: const Color(0xff131720), child: Row(children: [
+                if (box.maxWidth >= 335)
+                  IconButton(tooltip: ClientWords.of(context,'返回'), onPressed: _confirm,
+                      color: ink, icon: const Icon(Icons.arrow_back))
+                else const SizedBox(width: 8),
+                Expanded(child: Text(display, semanticsLabel: title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: record == null ? ink : alert,
+                        fontSize: tight || record != null ? 14 : 17, fontWeight: FontWeight.w600))),
+                if (widget.localTools) ...[
+                  action(widget.takingSnapshot ? AstraIcons.snapshotActive : AstraIcons.snapshot,
+                      widget.snapshotLabel, ready && !widget.takingSnapshot ? widget.onSnapshot : null),
+                  action(record == null ? AstraIcons.rec : AstraIcons.recActive,
+                      record == null ? '镜像录像' : widget.saving ? '正在保存' : '停止并保存',
+                      widget.saving ? null : widget.onMovie, hot: record != null),
+                ],
+                action(Icons.stop_circle_outlined, '停止接收', _confirm, stop: true),
+              ])),
+              Expanded(child: Stack(fit: StackFit.expand, children: [
+                if (widget.frame != null) widget.frame!,
+                if (expanded)
+                  PositionedDirectional(bottom: 8, end: 12,
+                    child: Material(color: Colors.black54, shape: const CircleBorder(), child: expandButton)),
+                if (expanded && widget.note.isNotEmpty)
+                  PositionedDirectional(bottom: 12, start: 12, end: 70,
+                    child: Semantics(liveRegion: true, child: ColoredBox(color: Colors.black54,
+                      child: Padding(padding: const EdgeInsets.all(8), child: AstraText(widget.note,
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: ink)))))),
+                if (!ready) const Center(child: SingleChildScrollView(child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AstraActivity(),
+                    SizedBox(height: 12),
+                    AstraText('正在连接镜像画面…', style: TextStyle(color: ink)),
+                  ],
+                ))),
+              ])),
+              if (!expanded) Material(color: const Color(0xff131720), child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 14),
+                child: Row(children: [
+                  if (!tight) ...[
+                    const Icon(AstraIcons.shareScreenActive, color: ink, size: 19),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (!small)
+                        Text(widget.source + ' · ' + ClientWords.of(context,ready ? '正在接收' : '正在连接'),
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: ink)),
+                      Semantics(liveRegion: widget.note.isNotEmpty, child: AstraText(description,
+                            maxLines: small ? 1 : 2, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Color(0xffcad3de), fontSize: 13))),
+                    ]))),
+                  expandButton,
+                ]),
+              )),
+            ]),
+          )),
+          if (confirming) ...[
+            ModalBarrier(color: Colors.black54, onDismiss: _confirm,
+              semanticsLabel: ClientWords.of(context, '取消')),
+            Center(child: AlertDialog(
+              scrollable: true,
+              title: const AstraText('停止接收镜像？'),
+              content: AstraText(stopMessage),
+              actions: [
+                TextButton(autofocus: true, onPressed: closing ? null : _confirm,
+                    child: const AstraText('取消')),
+                TextButton(onPressed: closing ? null : _finish, child: const AstraText('停止接收')),
               ],
-            ),
-          ),
-          Expanded(
-            child: SizedBox.expand(
-              child:
-                  widget.frame ??
-                  const Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AstraActivity(),
-                        SizedBox(height: 14),
-                        AstraText(
-                          '正在连接镜像画面…',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
-            ),
-          ),
-          ColoredBox(
-            color: const Color(0xff131720),
-            child: Row(
-              children: [
-                const SizedBox(width: 14),
-                const Icon(Icons.cast, color: Colors.white, size: 19),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.source +
-                            (widget.frame == null ? ' · 连接中' : ' · 正在接收'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      if (!expanded)
-                        const Text(
-                          '结束后返回之前的页面。',
-                          style: TextStyle(
-                            color: Color(0xffcad3de),
-                            fontSize: 12,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: expanded ? '还原画面' : '放大画面',
-                  onPressed: () => setState(() => expanded = !expanded),
-                  icon: Icon(
-                    expanded ? Icons.fullscreen_exit : Icons.fullscreen,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+            )),
+          ],
+        ]);
+      }),
     ),
   );
 }

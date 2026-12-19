@@ -8,14 +8,23 @@ function accountHub63(){
  const link=(icon,title,desc,path)=>item(icon,title,desc,ic('arrow_right_s',18),'hubAction '+path);
  const platform=label('直播平台')+list(link('user_3','平台账号','管理哔哩哔哩、斗鱼等平台的登录状态','hubPlatform'));
  const sync=label('同步与备份')+list(
-  link('file_zip','备份与恢复','导出本机数据或导入备份文件','hubBackup')+
-  link('cast','设备同步','在同一局域网内收发配置','hubSync')+
-  link('cloud','WebDAV','使用自己的网盘备份和恢复','hubDav'));
+  (manage?link('file_zip','从备份文件恢复','核对数量后合并','hubBackup')+
+    link('folder','读取旧版数据库或 Hive 文件','支持 3.x 设置文件、独立电视库和旧版 SQLite 副本','hubLegacy')+
+    (desktop?link('folder_open','选择旧版资料目录','从安装目录或资料目录中选择要预览的文件。','hubLegacyDirectory'):''):
+    link('file_zip','备份与恢复','导出本机数据或导入备份文件','hubBackup')+
+    link('history','旧版数据迁移','找回以前的关注和观看记录','hubMigration'))+
+  link('cloud','WebDAV 云端备份','使用自己的网盘备份和恢复','hubDav')+
+  link('cast','局域网设备同步','在同一局域网内收发配置','hubSync'));
  return shell(head(title)+box(box(notice+box(sign?platform+sync:sync+platform,'hubLinks'),'legacyGrid'),'pageInner hubScroll'),-1,'hub63')
 }
 function batchFlow63(){
- return {rows:Array.from({length:12},(_,i)=>({i,code:32001+i,site:data.platforms[i%4].name,name:show(i)[2],state:({2:'已关注',4:'重复',6:'待选平台',10:'识别失败'})[i]||'可关注'})),
-  selected:new Set([0,1,3,5,7,8,9,11]),file:'我的关注.json',query:'',editing:false,prefix:'',text:'',platform:'自动识别',scrolled:is('scroll1')}
+ const skipped=id==='detail.batchSkip',file=id==='detail.batchFile';
+ const sample=skipped?{2:'重复',4:'待选平台',10:'识别失败'}:file?{}:
+     {2:'已关注',4:'重复',6:'待选平台',10:'识别失败'};
+ const rows=Array.from({length:file?18:skipped?15:12},(_,i)=>({i,code:32001+i,
+    site:data.platforms[i%4].name,name:show(i%12)[2],state:sample[i]||'可关注'}));
+ return {rows,selected:new Set(rows.filter(r=>r.state==='可关注').map(r=>r.i)),
+  file:file?'我的关注.json.gz':'我的关注.json',query:'',editing:false,prefix:'',text:'',platform:'自动识别',scrolled:is('scroll1')}
 }
 function batchVisible63(s){
  const q=s.query.trim().toLowerCase();

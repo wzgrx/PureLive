@@ -114,6 +114,11 @@ class _StyleEditorState extends State<_StyleEditor> {
               border:Border.all(color:Theme.of(context).colorScheme.outline)),
             child:read(key) == entry.key ? Icon(Icons.check,size:16,
               color:Color(entry.key).computeLuminance() > .45 ? Colors.black : Colors.white) : null)),
+      TextButton.icon(icon:const Icon(Icons.colorize_outlined),
+        label:Text(_rgb((read(key) as num).toInt())),onPressed:() async {
+          final result=await _colorDraft(context,(read(key) as num).toInt(),title:title);
+          if (result!=null && mounted) change(key,result);
+        }),
     ]),
   ]);
 

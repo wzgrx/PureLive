@@ -4,9 +4,8 @@ part of '../astra_presentation.dart';
 /// A change to one decoder must not turn video off in its successor.
 extension _ListenInRoom on _Playing {
   bool get _fixedAudio {
-    final lines=session.info?.lines;
-    return lines!=null && session.selected>=0 && session.selected<lines.length &&
-        lines[session.selected].audioOnly;
+    final decoder=session.active;
+    return session.sourceAudioOnly || decoder is FixedAudioOutput && decoder.videoDisabled;
   }
   bool get _onlySound => _fixedAudio ||
       (_soundOwner!=null && identical(session.active,_soundOwner));
@@ -24,18 +23,44 @@ extension _ListenInRoom on _Playing {
   bool get _wantsAudio => _manualListening || (_outside && _keepAudio &&
       widget.s.library.preference('backgroundAudioOnly')==true);
 
+  bool get _systemCommandBlocked=>session.systemPausing || (_deadline!=null &&
+      !_deadline!.isAfter(DateTime.now())) || _mediaStopped!=null;
+
   void _publishPlayback() {
     _displayRateFor(widget.s).playing(this,
-        mounted && !leaving && session.stage==Stage.playing && !_onlySound?session.active:null);
+        mounted && !leaving && !_finished && session.stage==Stage.playing && !_onlySound?session.active:null);
     final host=widget.s.window;
     if (!_mobileHost || host is! PhonePlayback || !mounted || leaving) return;
-    final playing=session.stage==Stage.playing;
+    final running=session.stage==Stage.playing;
+    final playing=running && !_finished;
     final player=session.active;
+    final progress=session.replay;
+    final mixing=widget.s.library.preference('allowAudioMixing')==true;
+    final timed=seekable && (_keepAudio || floating) && (_mediaStopped==null || _mediaStopped!=player) &&
+        (widget.s.operatingSystem!='ios' || !mixing);
+    _systemClock.bind(timed?progress:null,(){
+      if (mounted && !leaving && identical(session.replay,progress) &&
+          identical(session.active,player)) _publishPlayback();
+    });
     if (player!=_mediaUnavailable) _mediaUnavailable=null;
     if (playing || _mediaStopped!=player) _mediaStopped=null;
     // Keep an existing foreground service through an in-place URL renewal.
-    if (session.stage==Stage.resolving || session.stage==Stage.buffering) return;
-    if (player==null || _mediaStopped==player || (!playing && session.stage!=Stage.paused)) {
+    _backgroundWatch.update(session,away:_outside && _keepAudio && !_finished);
+    if (_backgroundWatch.waiting) {
+      _publishWaiting(host);
+      return;
+    }
+    if (session.stage==Stage.resolving || session.stage==Stage.buffering) {
+      // Rebind stop during URL renewal. The old decoder callback stops
+      // accepting commands as soon as that decoder has been retired.
+      if (_outside && _keepAudio && !_finished && room.listingNotice!=ListingNotice.carousel) {
+        _publishWaiting(host,reopening:true);
+      } else if (player==null && !_outside && !floating) {
+        host.playback(this,null);
+      }
+      return;
+    }
+    if (player==null || _mediaStopped==player || (!running && session.stage!=Stage.paused)) {
       host.playback(this,null);
       return;
     }
@@ -46,17 +71,71 @@ extension _ListenInRoom on _Playing {
     final ratio=_roomPicture.pipRatio(_videoW,_videoH);
     final field=ratio<1000?'floatWindowPortraitScale':'floatWindowLandscapeScale';
     final scale=preferenceRules[field]!.normalize(library.preference(field)) as num;
-    host.playback(this,player,playing:playing,background:_keepAudio,
-        systemPip:_usesSystemPip(library),windowScale:(scale*size).toDouble(),
-        pipRatio:ratio,
-        mixing:widget.s.library.preference('allowAudioMixing')==true,control:(event) {
-      if (!mounted || leaving || session.active!=player) return;
+    final roomId=room.id;
+    final chapters=_loadedParts;
+    final index=timed?chapters.indexWhere(room.sameEpisode):-1;
+    final track=_systemClock.read(previous:index>0,next:index>=0 && index+1<chapters.length);
+    bool acceptsPosition()=>mounted && !leaving && !_needsSilence && !dragging &&
+        !_episodeMenuBusy && !_choosing && !_textPanel && session.room?.id==roomId &&
+        identical(session.active,player) && identical(session.replay,progress) &&
+        !_systemCommandBlocked && (session.stage==Stage.playing || session.stage==Stage.paused);
+    host.playback(this,player,playing:playing,background:_keepAudio,track:track,
+        seek:track==null || progress==null?null:(position){
+          if (!acceptsPosition() || progress.closed || progress.chapterLength<=0) return;
+          final ms=position.inMilliseconds;
+          if (ms<0 || ms>progress.chapterLength) return;
+          _episodeIntent++;
+          unawaited(progress.seekChapter(ms));
+        },
+        skip:track==null || index<0?null:(direction){
+          if (!acceptsPosition() || !identical(chapters,_loadedParts) || direction.abs()!=1) return;
+          final dest=index+direction;
+          if (dest<0 || dest>=chapters.length) return;
+          unawaited(switchTo(chapters[dest],keepPaused:session.stage==Stage.paused));
+        },
+        muted:_onlySound || widget.s.televisionLayout?null:muted,
+        systemPip:_usesSystemPip(library) &&
+            (widget.s.operatingSystem!='ios' || !_onlySound && !_inApp),
+        windowScale:(scale*size).toDouble(),
+        pipRatio:ratio,media:systemMediaFor(room,_siteTitle(widget.s,room.id.source)),
+        mixing:mixing,control:(event) {
+      if (!mounted || leaving || room.id!=roomId) return;
+      // A matching room can already have a new player after a URL
+      // refresh. Only the gap before replacement may consume an old stop.
+      final active=session.active;
+      if (!identical(active,player) && (active!=null ||
+          event!=TransportAction.removed && event!=TransportAction.stop)) return;
       switch(event) {
         case TransportAction.play:
-          if (session.stage==Stage.paused && !_needsSilence) unawaited(_toggleMedia());
+          _forgetMirrorReturn();
+          if ((session.stage==Stage.paused || _finished) && !_needsSilence &&
+              !_systemCommandBlocked) unawaited(_toggleMedia());
+        case TransportAction.interrupt:
         case TransportAction.pause:
-          if (session.stage==Stage.playing) unawaited(_toggleMedia());
+          if (_finished) return;
+          _forgetMirrorReturn();
+          final policy=identical(player,_policyOwner);
+          _policyOwner=null;
+          session.pauseFromSystem(temporary:event==TransportAction.interrupt && !_finished,
+              policyPaused:policy);
+        case TransportAction.resume:
+          if (!_needsSilence && !_finished &&
+              (_deadline==null || _deadline!.isAfter(DateTime.now()))) {
+            session.resumeAfterInterruption();
+          } else {
+            session.pauseFromSystem();
+          }
+        case TransportAction.mute:
+        case TransportAction.unmute:
+          final silence=event==TransportAction.mute;
+          if (muted==silence || _onlySound) return;
+          setState(()=>muted=silence);
+          rememberVolume();
+          unawaited(applyVolume());
+        case TransportAction.removed:
         case TransportAction.stop:
+          _backgroundWatch.cancel();
+          _forgetMirrorReturn();
           _policyOwner=null;
           _mediaStopped=player;
           _scheduleSleep(null);
@@ -64,13 +143,42 @@ extension _ListenInRoom on _Playing {
           _rotation?.cancel();
           _rotation=null;
           conversation.suspend();
-          unawaited(session.sleep(keepPosition:seekable));
+          unawaited(session.sleep(keepPosition:seekable && event!=TransportAction.removed));
         case TransportAction.unavailable:
           _mediaUnavailable=player;
           if (_front) notice(context,'本次后台播放服务不可用，离开应用时将暂停');
           _policyChanged();
       }
     });
+  }
+
+  void _publishWaiting(PhonePlayback host,{bool reopening=false}) {
+    final id=room.id;
+    final source=systemMediaFor(room,_siteTitle(widget.s,id.source));
+    final message=ClientWords.of(context,reopening || _backgroundWatch.reconnecting?'正在重新连接':'等待直播恢复');
+    host.playback(this,null,waiting:true,waitingFor:id,background:true,systemPip:false,
+      mixing:widget.s.library.preference('allowAudioMixing')==true,
+      media:(title:source.title,subtitle:message,live:source.live,artwork:null),control:(event) {
+        if (!mounted || leaving || room.id!=id) return;
+        final opening=reopening && (session.stage==Stage.resolving || session.stage==Stage.buffering);
+        if (!_backgroundWatch.waiting && !opening && (session.active!=null ||
+            event!=TransportAction.removed && event!=TransportAction.stop)) return;
+        if (event==TransportAction.play) {
+          if (session.stage==Stage.failed && _backgroundWatch.reconnecting) unawaited(_retry());
+          return;
+        }
+        if (event==TransportAction.mute || event==TransportAction.unmute ||
+            event==TransportAction.resume) return;
+        _backgroundWatch.cancel();
+        _policyOwner=null;
+        _forgetMirrorReturn();
+        _advance.reset();
+        _rotation?.cancel();
+        _rotation=null;
+        _scheduleSleep(null);
+        conversation.suspend();
+        unawaited(session.sleep());
+      });
   }
 
   void _initListening() {
@@ -94,8 +202,9 @@ extension _ListenInRoom on _Playing {
         _policyChanged();
       }
       if (state!=AppLifecycleState.detached && !floating && widget.s.window.canFloat &&
-          widget.s.library.preference('autoPip')==true) {
-        // Android may deliver the PiP callback just after onPause.
+          widget.s.library.preference('autoPip')==true &&
+          (widget.s.operatingSystem!='ios' || !_inApp && _usesSystemPip(widget.s.library))) {
+        // The platform can confirm automatic PiP just after the app is hidden.
         _hideTransition = Timer(const Duration(milliseconds:300),hide);
       } else {
         hide();
@@ -112,7 +221,7 @@ extension _ListenInRoom on _Playing {
     _publishPlayback();
     if (_quietChat) {
       conversation.suspend();
-    } else if (!_needsSilence && session.stage==Stage.playing) {
+    } else if (!_needsSilence && (session.stage==Stage.playing || session.stage==Stage.buffering)) {
       bindChat();
     }
     _syncListening();
@@ -161,6 +270,7 @@ extension _ListenInRoom on _Playing {
           _scheduleSleep(null);
         }
         _updateWindow();
+        _syncVideoText();
         setState(() {});
       } else {
         _audioFailed=(output,wanted,background);
@@ -194,9 +304,9 @@ extension _ListenInRoom on _Playing {
       if (!compact) ClipOval(child:SizedBox.square(dimension:box.maxHeight<260?42:60,
           child:_VisibleCover(widget.s.covers,room.avatar,144,
             fallback:const ColoredBox(color:Colors.white12,
-                child:Icon(Icons.headphones,color:Colors.white))))),
+                child:Icon(AstraIcons.listenActive,color:Colors.white))))),
       if (!compact) const SizedBox(height:6),
-      Text(_fixedAudio?'音频直播':'仅音频播放',
+      Text(ClientWords.of(context,_fixedAudio?'正在收听 · 音频直播':'正在收听 · 仅音频播放'),
           style:const TextStyle(color:Colors.white,fontSize:14,fontWeight:FontWeight.w600)),
       if (canRestore) Padding(padding:const EdgeInsets.only(top:4),child:TextButton(
           onPressed:_toggleListening,

@@ -11,10 +11,11 @@
 .tel-text .telMain{white-space:pre-line;overflow-wrap:anywhere;width:100%;line-height:1.5}
 .tel-text[style*="32px;"],.tel-text[style*="28px;"],.tel-text[style*="35px;"]{font-weight:690;letter-spacing:.02em}
 .tel-right{text-align:right}
-.tel-tip,.tel-sub,.telSmall{color:#b8c3d8}
+.tel-tip,.tel-sub,.tel-trackHint,.telSmall{color:#b8c3d8}
 .tel-tip,.tel-center{text-align:center}
 .tel-accent,.telEnd{color:#b5ceff}
 .telEnd{flex:none;font-size:18px;max-width:68%}
+.tel-item .telEnd{font-size:inherit;max-width:54%}
 .telLabel{flex:1;min-width:0}
 .telSmall{font-size:17px;margin-top:2px}
 .telEl .yes{color:#98edcf}
@@ -33,7 +34,26 @@
 .tel-painting.tvfocus,.tel-tile.tvfocus{outline-offset:3px}
 .tel-color[data-tel]{gap:10px;padding-inline:13px}
 .telColor{width:50px;height:45px;flex:none;border-radius:10px;border:1px solid #ffffff30}
-.telTrack{height:5px;flex:1;border-radius:8px;background:linear-gradient(to right,#86adff 27%,#ffffff66 27%)}
+.telTrack{height:5px;flex:1;border-radius:8px;background:linear-gradient(to right,#86adff var(--elapsed,27%),#ffffff66 var(--elapsed,27%))}
+.telCase212 .tel-chip{gap:5px;padding-inline:5px;white-space:nowrap}
+ .telCase212 .telSeek{position:absolute;z-index:8;bottom:218px;left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:8px;width:max-content;max-width:90%;padding:16px 24px;border-radius:18px;background:#080d19ed;color:#fff;pointer-events:none;font-size:20px;font-variant-numeric:tabular-nums}
+.telCase212 .telSeek strong{font-size:26px;font-weight:620}
+.telCase212 .telSeek span{color:#d8e2fc}
+.telCase212:has(.telSeek) .tel-videoCaption{visibility:hidden}
+.telCase212 .tel-videoCaption{justify-content:center;text-align:center;pointer-events:none}
+.telCase212 .tel-videoCaption .telMain{background:#05070bba;color:white;font-weight:500;padding:6px 13px;border-radius:8px}
+.telCase131 .tel-videoComment,.telCase212 .tel-videoComment{color:#fff;text-shadow:0 1px 3px #10131e,1px 0 1px #10131e;pointer-events:none}
+.telCase197 .telProgressFill{position:absolute;bottom:0;left:0;width:100%;height:4px;background:linear-gradient(to right,#9ac8ff var(--seen,0%),#0008 var(--seen,0%))}
+.telCase200 .tel-slab{background:#0008;border-radius:0}
+.telCase200 .tel-slab.tel-accent{background:#9ac8ff}
+.telCase200 .tel-slab span{display:none}
+.telCase239 .tel-slab{background:#36425c}
+.telCase239 .tel-slab.tel-accent{background:#a8cbff}
+.telCase239 .tel-slab span{display:none}
+.telCase239 .tel-chip,.telCase240 .tel-chip{gap:7px}
+.telCase240 .tel-progress{background:transparent}
+.telCase240 .telTrack{position:relative}
+.telCase240 .tvfocus .telTrack::after{content:"";position:absolute;top:50%;left:var(--elapsed);transform:translate(-50%,-50%);background:#cbe1ff;width:15px;height:15px;border-radius:50%}
 .tel-qr svg{width:100%;height:100%;background:white;shape-rendering:crispEdges;border-radius:12px}
 .telEl .ava{width:50px;height:50px}
 .tel-slab{background:linear-gradient(to bottom,#202836 68%,#1b222e 68%);border-radius:15px}
@@ -43,3 +63,18 @@
  .telCase254 .tel-tile.tvfocus .telSmall{width:max-content;max-width:none;animation:telTextScroll 7s 1s linear alternate infinite}
 }
 .telToast{position:absolute;top:44px;right:56px;border-radius:14px;z-index:9;background:#f4f6ff;padding:16px 23px;color:#0c111c;max-width:640px}
+.television63 .telEl.telMenuRow{font-weight:600}
+.television63 .telMenuRow .telEnd{font-size:inherit;font-weight:400}
+.television63 .telRestore{position:absolute;inset:0;width:100%;height:100%;border:none;background:transparent;cursor:pointer}
+.television63 .telRestore:focus-visible{outline:2px solid #fff5;outline-offset:-3px}
+.tel-painting .telFloat{white-space:nowrap;text-overflow:ellipsis;max-width:calc(100% - 30px);overflow:hidden}
+.tel-painting .telPosition0,.tel-painting .telPosition1{top:12px;bottom:auto}
+.tel-painting .telPosition1,.tel-painting .telPosition3{right:14px;left:auto}
+.tvHideWallLabels63 .tel-painting .telFloat{visibility:hidden}
+
+.television63 .telMenuRow .telSmall{font-size:inherit;font-weight:400}
+.television63 .telMetric{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;flex:1;min-width:0}
+.television63 .telMetric .telMain{white-space:normal;overflow-wrap:anywhere}
+.television63 .telMeasure{position:relative;height:4px;margin:2px 7px 4px;flex-basis:100%;border-radius:3px;background:linear-gradient(90deg,#f3f6ff var(--at),#52617a var(--at))}
+.television63 .telMeasure:after{content:'';position:absolute;top:50%;left:var(--at);transform:translate(-50%,-50%);width:13px;height:13px;border-radius:50%;background:#f3f6ff}
+.television63 .telEl.tvfocus .telMeasure:after{outline:4px solid #ffffff26}

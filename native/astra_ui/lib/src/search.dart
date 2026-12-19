@@ -1,3 +1,5 @@
+import 'visual_elements.dart';
+import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -266,7 +268,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(32),
                 ),
-                prefixIcon: const Icon(Icons.search, size: 19),
+                prefixIcon: const Icon(AstraIcons.search, size: 19),
                 prefixIconConstraints: const BoxConstraints(minWidth: 32),
                 hintText:ClientWords.of(context,short?'主播、房间或链接':'主播、直播间或粘贴链接'),
                 hintMaxLines: 1,
@@ -350,7 +352,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
         ),
         PopupMenuButton<int>(
           tooltip: ClientWords.of(context,'筛选与排序'),
-          icon: const Icon(Icons.tune),
+          icon: const Icon(AstraIcons.adjust),
           onSelected: (i) => change(() {
             if (i == 0) {
               offline = !offline;
@@ -429,7 +431,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
                   widget.onFollow(item, !selected);
                 },
                 icon: Icon(
-                  selected ? Icons.favorite : Icons.favorite_border,
+                  selected ? AstraIcons.heartActive : AstraIcons.heart,
                   size: 16,
                 ),
                 label: Text(selected ? '已关注' : '关注'),
@@ -481,7 +483,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
           Expanded(child: line('看过的直播间', bold: true)),
           TextButton.icon(
             onPressed: widget.onHistory,
-            icon: const Icon(Icons.history, size: 18),
+            icon: const Icon(AstraIcons.recent, size: 18),
             label: const Text('全部记录'),
           ),
         ],
@@ -496,7 +498,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
     String? action,
     VoidCallback? run,
   }) {
-    final symbol = CircleAvatar(radius: 25, child: Icon(icon));
+    final symbol = AstraStateMark(icon);
     final button = action == null
         ? null
         : FilledButton.tonal(onPressed: run, child: Text(action));
@@ -560,7 +562,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
     switch (phase) {
       case SearchPhase.main:
         return notice(
-          Icons.search,
+          AstraIcons.search,
           '搜索直播间和主播',
           '输入关键词，或粘贴直播链接直接找房间。',
           action: '查看最近搜索',
@@ -572,7 +574,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
         return notice(Icons.sync, '正在搜索“$submitted”', '可取消本次搜索，保留已输入的内容。');
       case SearchPhase.error:
         return notice(
-          Icons.wifi_off,
+          AstraIcons.loadError,
           '搜索服务连接失败',
           '请检查网络，稍后再试。',
           action: '重新搜索',
@@ -619,7 +621,7 @@ class _AstraSearchPanelState extends State<AstraSearchPanel> {
         final kind = people ? '主播' : '直播间';
         if (rows.isEmpty)
           return notice(
-            Icons.search,
+            AstraIcons.emptySearch,
             '没有找到相关$kind',
             '更换关键词或调整平台范围。',
             action: '修改关键词',

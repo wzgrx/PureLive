@@ -12,11 +12,12 @@ String _themeChoice(Library store) {
 double _metric(Library store,String key) =>
     (preferenceRules[key]!.normalize(store.preference(key)) as num).toDouble();
 
-Color _tint(Object? stored,Color fallback) {
+Color _tint(Object? stored,Color fallback,{bool alpha=false}) {
   if (stored is! String) return fallback;
   final hex=stored.trim().replaceFirst('#','');
   if (!RegExp(r'^(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$').hasMatch(hex)) return fallback;
-  return Color(0xff000000|int.parse(hex,radix:16));
+  final value=int.parse(hex,radix:16);
+  return Color(alpha && hex.length==8?value:0xff000000|value);
 }
 
 /// Preserve the platform's non-linear accessibility scaling.
@@ -32,6 +33,49 @@ class _ReadingScale extends TextScaler {
   bool operator ==(Object other)=>other is _ReadingScale && other.system==system && other.factor==factor;
   @override
   int get hashCode=>Object.hash(system,factor);
+}
+
+class _QuietPages extends PageTransitionsBuilder {
+  const _QuietPages();
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route,BuildContext context,Animation<double> animation,
+      Animation<double> secondaryAnimation,Widget child) {
+    if (route.popGestureInProgress) {
+      return const PageTransitionsTheme().buildTransitions(route,context,animation,secondaryAnimation,child);
+    }
+    return child;
+  }
+}
+
+/// During an ordinary push the page underneath remains exactly where it
+/// was. Neither the wallpaper nor the foreground video belongs in a captured
+/// route texture. Interactive system gestures keep their platform transition.
+class _WallpaperPages extends PageTransitionsBuilder {
+  const _WallpaperPages();
+  static final _slide=Tween<Offset>(begin:const Offset(1,0),end:Offset.zero)
+      .chain(CurveTween(curve:Curves.easeOutCubic));
+
+  static Widget page(BuildContext context,Animation<double> animation,Widget child) {
+    final surface=ColoredBox(
+      color:Theme.of(context).colorScheme.surface.withAlpha(255),
+      child:child,
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return surface;
+    return SlideTransition(
+      textDirection:Directionality.of(context),
+      position:animation.drive(_slide),
+      child:RepaintBoundary(child:surface),
+    );
+  }
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route,BuildContext context,Animation<double> animation,
+      Animation<double> secondaryAnimation,Widget child) {
+    if (!route.opaque || route.popGestureInProgress) {
+      return const PageTransitionsTheme().buildTransitions(route,context,animation,secondaryAnimation,child);
+    }
+    return page(context,animation,child);
+  }
 }
 
 extension _Appearance on _ClientState {
@@ -68,9 +112,18 @@ extension _Appearance on _ClientState {
       bodyLarge:text.bodyLarge?.copyWith(fontSize:sz('BodyLarge')),
       titleMedium:text.titleMedium?.copyWith(fontSize:menuSize),
       titleLarge:text.titleLarge?.copyWith(fontSize:sz('TitleLarge')));
+    final quiet=MediaQuery.disableAnimationsOf(context) || store.preference('reduceMotion')==true;
+    final backedPages=s.operatingSystem=='android' && !tv && background!=null;
+    final transitions=quiet ? PageTransitionsTheme(builders:{
+      for (final platform in TargetPlatform.values) platform:const _QuietPages(),
+    }) : backedPages ? PageTransitionsTheme(builders:{
+      ...base.pageTransitionsTheme.builders,
+      TargetPlatform.android:const _WallpaperPages(),
+    }) : base.pageTransitionsTheme;
     return base.copyWith(textTheme:scale,scaffoldBackgroundColor:colors.surface,
+      pageTransitionsTheme:transitions,
       progressIndicatorTheme:ProgressIndicatorThemeData(
-        color:_tint(store.preference('loadingStyleColorSwitch'),colors.primary)),
+        color:_tint(store.preference('loadingStyleColorSwitch'),colors.primary,alpha:true)),
       listTileTheme:ListTileThemeData(
         titleTextStyle:scale.titleMedium?.copyWith(color:colors.onSurface,
           fontSize:menuSize,fontWeight:tv?FontWeight.w600:FontWeight.w500),
@@ -83,43 +136,33 @@ extension _Appearance on _ClientState {
       subtitle:Text(s.fonts.choices[s.fonts.selected(overlay)]??'系统默认'),
       trailing:const Icon(Icons.chevron_right),
       onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_FontManager(
-        s.fonts,overlay,(){if (mounted) setState((){});}))));
+        s,overlay,(){if (mounted) setState((){});}))));
   }
   Future<void> _pickTheme(BuildContext ctx,{bool loading=false}) async {
-    const list=[0xff2e6fe0,0xff7456d1,0xff9a3b9c,0xffbc4352,0xffb85d24,0xff007b68,0xff456c35,0xff456582];
-    final chosen=tv && !loading
-        ?await _tvThemePalette(ctx,_tint(store.preference('themeColorSwitch'),const Color(0xff2e6fe0)).toARGB32())
-        :await showDialog<int>(context:ctx,builder:(dialog)=>AlertDialog(
-      scrollable:true,title:Text(loading?'加载颜色':'主题色'),content:Wrap(spacing:10,runSpacing:10,children:[
-        for(final n in list) IconButton(
-          tooltip:'#'+n.toRadixString(16).substring(2).toUpperCase(),
-          onPressed:()=>Navigator.pop(dialog,n),
-          icon:Icon(Icons.circle,color:Color(n),size:36)),
-      ]),actions:[
-        TextButton(onPressed:()=>Navigator.pop(dialog),child:const AstraText('取消')),
-        if (loading) TextButton(onPressed:()=>Navigator.pop(dialog,-1),child:const AstraText('跟随主题')),
-        TextButton(onPressed:()=>Navigator.pop(dialog,0),child:const Text('自定义色值')),
-      ]));
-    if (chosen==null || !ctx.mounted || !mounted) return;
-    int value=chosen;
-    if (value==0) {
-      final raw=await ask(ctx,loading?'自定义加载颜色':'自定义主题色','例如 #2E6FE0');
-      if (raw==null || !mounted || !ctx.mounted) return;
-      if (!RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(raw)) {
-        notice(ctx,'请输入六位十六进制色值');
-        return;
-      }
-      value=0xff000000|int.parse(raw.replaceFirst('#',''),radix:16);
-    }
-    setState((){
+    final seed=_tint(store.preference('themeColorSwitch'),const Color(0xff2e6fe0)).toARGB32();
+    final value=loading?await _pickLoaderColor(ctx,s):tv?await _tvThemePalette(ctx,seed):
+        await _colorDraft(ctx,seed,title:'主题色');
+    if (value==null || !ctx.mounted || !mounted) return;
+    try {
       if (loading) {
-        store.setPreference('loadingStyleColorSwitch',value<0?'':value.toRadixString(16).toUpperCase());
-        return;
+        store.setPreference('loadingStyleColorSwitch',value<0?'':_argb(value));
+      } else {
+        savePreferenceGroup(store,{'themeColorMigration':1,'enableDynamicTheme':false,
+          'themeColorSwitch':_argb(value)});
       }
-      store.setPreference('themeColorMigration',1);
-      store.setPreference('enableDynamicTheme',false);
-      store.setPreference('themeColorSwitch',value.toRadixString(16).toUpperCase());
-    });
+      setState((){});
+    } catch (_) { notice(ctx,'颜色保存失败，已保留原设置'); }
+  }
+
+  Future<void> _resetTypography(BuildContext ctx) async {
+    final action=await _systemChoice(ctx,tv,'恢复默认字号和缩放？',['取消','恢复默认'],
+      info:'只恢复应用文字缩放和五档字号。字体、弹幕、主题与其他显示选项保持原样。');
+    if (action!=1 || !mounted || !ctx.mounted) return;
+    try {
+      savePreferenceGroup(store,{for(final key in ['textScaleFactor','fontSizeBodySmall',
+        'fontSizeBodyMedium','fontSizeBodyLarge','fontSizeTitleMedium','fontSizeTitleLarge']) key:null});
+      setState((){});
+    } catch (_) { notice(ctx,'字号重置失败，请重试'); }
   }
 
   Widget _switch(String key,String label,IconData icon,{bool initial=false})=>SwitchListTile(
@@ -134,17 +177,18 @@ extension _Appearance on _ClientState {
 
   List<Widget> _appearanceControls(BuildContext ctx)=>[
     _switch('showSplashPage','显示启动画面',Icons.waving_hand_outlined,initial:true),
-    ListTile(leading:const AstraActivity(size:22),title:const Text('加载样式'),
+    ListTile(leading:const AstraActivity(size:22),title:const AstraText('加载样式'),
       subtitle:Text(AstraActivityStyle.labels[AstraActivityStyle.resolve(store.preference('loadingStyle'))]!),
       onTap:() async { if (await _activityPicker(ctx,s) && mounted) setState((){}); }),
     ListTile(leading:Icon(Icons.palette_outlined,color:Theme.of(ctx).progressIndicatorTheme.color),
-      title:const Text('加载颜色'),
+      title:const AstraText('加载颜色'),
       subtitle:Text((store.preference('loadingStyleColorSwitch')??'')==''?'跟随主题':'自定义颜色'),
       onTap:()=>_pickTheme(ctx,loading:true)),
     ListTile(leading:const Icon(Icons.brightness_medium_outlined),title:const AstraText('主题模式'),
       subtitle:Text(_modes[_themeChoice(store)]!),trailing:const Icon(Icons.chevron_right),
       onTap:() async {
-        final selected=await _systemChoice(ctx,false,'主题模式',_modes.values.toList());
+        final selected=await _systemChoice(ctx,false,ClientWords.of(ctx,'主题模式'),_modes.values.toList(),
+             selected:_modes.keys.toList().indexOf(_themeChoice(store)));
         if (selected==null || !mounted) return;
         setState(()=>store.setPreference('themeMode',_modes.keys.elementAt(selected)));
       }),
@@ -155,18 +199,15 @@ extension _Appearance on _ClientState {
     if (Theme.of(ctx).platform!=TargetPlatform.iOS)
       _switch('enableDynamicTheme','使用系统强调色',Icons.palette_outlined),
     _fontButton(ctx,false),
+    _TypeSample(store),
+    _switch('reduceMotion','减少动态效果',Icons.motion_photos_off_outlined),
     _range('textScaleFactor','文字缩放',step:.05,percent:true),
     for(final entry in const {
         'TitleLarge':'大标题字号','TitleMedium':'标题字号','BodyLarge':'大正文字号',
         'BodyMedium':'正文字号','BodySmall':'辅助文字字号'}.entries)
       _range('fontSize'+entry.key,entry.value),
     ListTile(leading:const Icon(Icons.restart_alt),title:const Text('恢复默认字号和缩放'),
-      onTap:()=>setState((){
-        for(final name in ['textScaleFactor','fontSizeBodySmall','fontSizeBodyMedium',
-            'fontSizeBodyLarge','fontSizeTitleMedium','fontSizeTitleLarge']) {
-          store.setPreference(name,null);
-        }
-      })),
+      onTap:()=>_resetTypography(ctx)),
   ];
 
   List<Widget> _layoutControls(BuildContext ctx)=>[
@@ -211,89 +252,99 @@ class _SettingRangeState extends State<_SettingRange> {
   }
 }
 
-class _FontManager extends StatefulWidget {
-  const _FontManager(this.fonts,this.overlay,this.changed);
-  final LocalFonts fonts;
-  final bool overlay;
-  final VoidCallback changed;
-  @override
-  State<_FontManager> createState()=>_FontManagerState();
+class _TypeSample extends StatelessWidget {
+  const _TypeSample(this.store);
+  final Library store;
+  @override Widget build(BuildContext context) {
+    final scheme=Theme.of(context).colorScheme;
+    return Container(margin:const EdgeInsets.symmetric(horizontal:16,vertical:10),
+      padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:scheme.surfaceContainer,
+        borderRadius:BorderRadius.circular(16)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[
+          Expanded(child:Text('PureLive',style:Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight:FontWeight.bold,color:scheme.primary),maxLines:1,overflow:TextOverflow.ellipsis)),
+          const SizedBox(width:12),
+          Flexible(child:Row(mainAxisSize:MainAxisSize.min,children:[
+            Icon(Icons.circle,size:14,color:scheme.primary),const SizedBox(width:6),
+            Flexible(child:Text('主题强调色',style:Theme.of(context).textTheme.bodySmall)),
+          ])),
+        ]),
+        const SizedBox(height:12),
+        for(final (name,label) in const [
+          ('TitleLarge','今晚的海边慢直播'),('TitleMedium','沿海公路 · 从日落到星空的六小时旅程'),
+          ('BodyLarge','海岸观察站 · 正在直播'),('BodyMedium','这是一条弹幕和列表正文示例。'),
+          ('BodySmall','19:30  ·  1080P60  ·  12.8 万人观看'),
+        ]) Padding(padding:const EdgeInsets.only(bottom:6),child:Text(label,
+            style:TextStyle(fontSize:_metric(store,'fontSize'+name),height:1.45,
+              fontWeight:name.startsWith('Title')?FontWeight.w600:FontWeight.w400,
+              color:name=='BodySmall'?scheme.onSurfaceVariant:scheme.onSurface))),
+      ]));
+  }
 }
 
-class _FontManagerState extends State<_FontManager> {
-  bool processing=false;
-  String? latest;
-  Future<void> _perform(Future<void> Function() run) async {
-    if (processing) return;
-    setState(()=>processing=true);
-    try {
-      await run();
-      widget.changed();
-    } catch (e) {
-      if (mounted) notice(context,e is Failure?e.description:'请检查字体格式、文件大小和本地空间');
-    } finally {
-      if (mounted) setState(()=>processing=false);
-    }
-  }
-  Future<void> _add()=>_perform(() async {
-    final result=await widget.fonts.importFile();
-    if (result==null || !mounted) return;
-    latest=result.key;
-    notice(context,result.existing?'该字体已存在，可以直接应用':'导入成功，点击应用后生效');
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final all=widget.fonts.choices;
-    final keys=all.keys.toList();
-    if (latest!=null && keys.remove(latest)) keys.insert(0,latest!);
-    final current=widget.fonts.selected(widget.overlay);
-    return PopScope(canPop:!processing,child:Scaffold(
-      appBar:AppBar(title:Text(widget.overlay?'弹幕字体':'应用字体')),
-      body:SafeArea(child:ListView(padding:const EdgeInsets.symmetric(vertical:12,horizontal:8),children:[
-        ListTile(leading:const Icon(Icons.file_open_outlined),title:Text('导入字体  ·  '+all.length.toString()+' / 64'),
-          subtitle:const Text('TTF 或 OTF，每份最多 64 MiB。应用和弹幕共用字体库，分别选择。'),
-          onTap:processing?null:_add),
-        if(processing) const LinearProgressIndicator(),
-        ListTile(title:const AstraText('系统默认'),selected:current==null,
-          trailing:current==null?const Icon(Icons.check):null,
-          onTap:processing?null:()=>_perform(()=>widget.fonts.apply(null,widget.overlay))),
-        for(final key in keys) ListTile(
-          selected:key==current,title:Text(all[key]!,maxLines:2,overflow:TextOverflow.ellipsis),
-          subtitle:Text(key==current?'使用中':widget.fonts.selected(!widget.overlay)==key?
-              (widget.overlay?'应用正在使用':'弹幕正在使用'):'已导入'),
-          trailing:Row(mainAxisSize:MainAxisSize.min,children:[
-            if (key!=current) TextButton(onPressed:processing?null:
-              ()=>_perform(()=>widget.fonts.apply(key,widget.overlay)),child:const AstraText('应用')),
-            IconButton(tooltip:'移除本机副本',icon:const Icon(Icons.delete_outline),
-              onPressed:processing?null:() async {
-                final answer=await _systemChoice(context,false,'移除字体？',['取消','移除'],
-                  info:'只删除应用内的副本。当前使用此字体的界面和弹幕将恢复系统默认。');
-                if (answer==1 && mounted) await _perform(()=>widget.fonts.remove(key));
-              }),
-          ])),
-      ]))));
-  }
+Future<int?> _pickLoaderColor(BuildContext context,Services s,{String? style}) {
+  final color=_tint(s.library.preference('loadingStyleColorSwitch'),Theme.of(context).colorScheme.primary,alpha:true);
+  return _colorDraft(context,color.toARGB32(),title:'加载颜色',alpha:true,inherit:true,tv:s.televisionLayout,
+    activity:style??AstraActivityStyle.resolve(s.library.preference('loadingStyle')));
 }
 
 Future<bool> _activityPicker(BuildContext context,Services s) async {
   final current=AstraActivityStyle.resolve(s.library.preference('loadingStyle'));
-  final value=await showDialog<String>(context:context,builder:(ctx)=>Dialog(
-    backgroundColor:s.televisionLayout?_tvPanel:null,
-    child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:420,maxHeight:532),
-      child:SingleChildScrollView(padding:const EdgeInsets.all(8),child:Column(mainAxisSize:MainAxisSize.min,children:[
-        for(final pair in AstraActivityStyle.labels.entries)
-          if (s.televisionLayout)
-            _TvRow(pair.value,()=>Navigator.pop(ctx,pair.key),
-              leading:AstraActivity(style:pair.key,size:24,color:_tvInk),
-              selected:pair.key==current,autofocus:pair.key==current)
-          else
-            ListTile(leading:AstraActivity(style:pair.key,size:24),
-              title:Text(pair.value),selected:pair.key==current,
-              trailing:pair.key==current?const Icon(Icons.check):null,
-              onTap:()=>Navigator.pop(ctx,pair.key)),
-      ])))));
-  if (value==null || value==current || !context.mounted) return false;
-  s.library.setPreference('loadingStyle',value);
-  return true;
+  final raw=s.library.preference('loadingStyleColorSwitch');
+  final original=raw is String?raw:'';
+  var color=original,style=current;
+  final saved=await showDialog<bool>(context:context,builder:(route)=>StatefulBuilder(builder:(ctx,redraw) {
+    final scheme=Theme.of(ctx).colorScheme;
+    final ink=_tint(color,scheme.primary,alpha:true);
+    Future<void> palette() async {
+      final value=await _colorDraft(ctx,ink.toARGB32(),title:'加载颜色',alpha:true,
+        inherit:true,tv:s.televisionLayout,activity:style);
+      if (ctx.mounted && value!=null) redraw(()=>color=value<0?'':_argb(value));
+    }
+    Future<void> reset() async {
+      final result=await _systemChoice(ctx,s.televisionLayout,'恢复默认加载样式？',['取消','恢复默认'],
+        info:'恢复圆环和跟随主题色。保存后生效，应用的主题色保持不变。');
+      if (ctx.mounted && result==1) redraw(() { style='default';color=''; });
+    }
+    return AlertDialog(scrollable:true,title:const AstraText('加载样式'),content:SizedBox(width:528,
+      child:Column(mainAxisSize:MainAxisSize.min,children:[
+        LayoutBuilder(builder:(_,box) {
+          final target=MediaQuery.textScalerOf(ctx).scale(16)*6;
+          final columns=(box.maxWidth/target).floor().clamp(1,4);
+          final width=(box.maxWidth-8*(columns-1))/columns;
+          return Wrap(spacing:8,runSpacing:8,children:[
+            for(final (key,label) in AstraActivityStyle.labels.entries.map((v)=>(v.key,v.value)))
+              SizedBox(width:width,child:Semantics(selected:key==style,child:OutlinedButton(
+                autofocus:s.televisionLayout && style==key,
+                style:OutlinedButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:4,vertical:12),
+                  foregroundColor:scheme.onSurface,
+                  backgroundColor:key==style?scheme.secondaryContainer:scheme.surface,
+                  side:BorderSide(color:key==style?scheme.primary:scheme.outlineVariant,width:key==style?2:1),
+                  shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),
+                onPressed:()=>redraw(()=>style=key),child:Column(mainAxisSize:MainAxisSize.min,children:[
+                  AstraActivity(size:32,style:key,color:ink),const SizedBox(height:8),
+                  Wrap(crossAxisAlignment:WrapCrossAlignment.center,spacing:4,children:[
+                    if (key==style) Icon(Icons.check,color:scheme.primary,size:16),
+                    Text(label,textAlign:TextAlign.center)]),
+                ])))),
+          ]);
+        }),
+        const SizedBox(height:12),
+        ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.circle,color:ink),title:const AstraText('加载颜色'),
+          subtitle:Text(color.isEmpty?'跟随主题':_rgb(ink.toARGB32())+' · '+(ink.a*100).round().toString()+'%'),
+          onTap:palette),
+        TextButton.icon(onPressed:reset,icon:const Icon(Icons.restart_alt),label:const AstraText('恢复默认')),
+      ])),actions:[
+        TextButton(onPressed:()=>Navigator.pop(route,false),child:const AstraText('取消')),
+        FilledButton(onPressed:()=>Navigator.pop(route,true),child:const AstraText('保存')),
+      ]);
+  }));
+  if (saved!=true || !context.mounted || style==current && color==original) return false;
+  try {
+    savePreferenceGroup(s.library,{'loadingStyle':style,'loadingStyleColorSwitch':color});
+    return true;
+  } catch (_) {
+    notice(context,'加载样式保存失败');
+    return false;
+  }
 }

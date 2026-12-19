@@ -32,6 +32,8 @@ extension _InlineChooser on _Playing {
       }
     } finally {
       _choosing=false;
+      _rotation?.observe();
+      _recheckRotation();
       if(mounted && !leaving && ModalRoute.of(context)?.isCurrent==true) {
         _cinemaFocus.requestFocus();
         _reveal();
@@ -79,6 +81,18 @@ class _SwitchRoomState extends State<_SwitchRoom> {
   void _top(){
     if(scroll.hasClients) scroll.jumpTo(0);
   }
+  void _clearScope() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _top();
+    setState(() {
+      search.clear();
+      tag=null;
+      lookup++;
+      busy=false;
+      error=null;
+    });
+  }
+
   void _choose(Room room) {
     if(ModalRoute.of(context)?.isCurrent==true) {
       Navigator.pop<_RoomPick>(context,(room:room,rotation:false,settings:false));
@@ -111,16 +125,17 @@ class _SwitchRoomState extends State<_SwitchRoom> {
     }
   }
   Future<void> _submit(String raw) async {
-    if(!raw.contains('://') || busy || ModalRoute.of(context)?.isCurrent!=true) return;
+    if(busy || ModalRoute.isCurrentOf(context)!=true) return;
+    final options=_switchTargets(widget.s,raw);
+    if (options==null) return;
     final serial=++lookup;
+    bool active()=>mounted && serial==lookup && raw==search.text && ModalRoute.isCurrentOf(context)==true;
     setState(() {busy=true;error=null;});
     try {
-      final item=await widget.s.catalog.locate(raw.trim());
-      if(!mounted || serial!=lookup || raw!=search.text) return;
-      if(item==null) {error='未识别直播间链接';return;}
-      _choose(item);
-    } catch (_) {
-      if(mounted && serial==lookup) error='暂时未能打开链接';
+      final item=await _resolveRoomInput(context,widget.s,options,active);
+      if(active() && item!=null) _choose(item);
+    } catch (e) {
+      if(active()) error=e is Failure?e.description:'链接解析失败，请稍后重试';
     } finally {
       if(mounted && serial==lookup) setState(()=>busy=false);
     }
@@ -133,6 +148,7 @@ class _SwitchRoomState extends State<_SwitchRoom> {
     var priority=importantFirst;
     var longPress=store.preference('livePlayLongPressSwitchRoom')==true;
     var edge=store.preference('livePlayRightEdgeSwitchRoom')==true;
+    var arrows=store.preference('livePlayRemoteSwitchRoom')==true;
     final tags=book.tags;
     final save=await _roomSheet<bool>(context,StatefulBuilder(builder:(ctx,draw)=>
       ListView(padding:const EdgeInsets.all(16),children:[
@@ -147,15 +163,19 @@ class _SwitchRoomState extends State<_SwitchRoom> {
               FilterChip(label:Text(name,maxLines:1,overflow:TextOverflow.ellipsis),
                 selected:selected==name,onSelected:(value)=>draw(()=>selected=value?name:null)),
           ]),
-          if(tags.contains('特别关注'))
-            SwitchListTile(title:const AstraText('特别关注优先'),value:priority,
+          if(tags.contains(book.special))
+            SwitchListTile(title:Text('优先显示「'+book.special+'」'),value:priority,
                 onChanged:(v)=>draw(()=>priority=v)),
         ],
-        SwitchListTile(title:const Text('长按直播画面切换房间'),value:longPress,
+        SwitchListTile(title:const AstraText('长按直播画面切换房间'),value:longPress,
             subtitle:const Text('长按弹幕仍打开弹幕操作'),onChanged:(v)=>draw(()=>longPress=v)),
         if(widget.s.screen!=null)
-          SwitchListTile(title:const Text('从画面右边缘左滑换台'),value:edge,
+          SwitchListTile(title:const AstraText('从画面右边缘左滑换台'),value:edge,
               subtitle:const Text('左滑后打开列表，上下滑动仍调节音量'),onChanged:(v)=>draw(()=>edge=v)),
+        if (!widget.s.televisionLayout && widget.s.desktop==null)
+          SwitchListTile(title:const AstraText('遥控器上下键换台'),value:arrows,
+            subtitle:const AstraText('画面获得焦点时，上键切上一间，下键切下一间。'),
+            onChanged:(v)=>draw(()=>arrows=v)),
         ListTile(title:const Text('自动换台与轮播设置'),trailing:const Icon(Icons.chevron_right),
           onTap:()=>Navigator.pop(ctx,false)),
         OverflowBar(spacing:8,children:[
@@ -170,6 +190,9 @@ class _SwitchRoomState extends State<_SwitchRoom> {
     }
     store.setPreference('livePlayLongPressSwitchRoom',longPress);
     if(widget.s.screen!=null) store.setPreference('livePlayRightEdgeSwitchRoom',edge);
+    if(!widget.s.televisionLayout && widget.s.desktop==null) {
+      store.setPreference('livePlayRemoteSwitchRoom',arrows);
+    }
     _top();
     setState(() {tag=selected;importantFirst=priority;});
   }
@@ -249,8 +272,9 @@ class _SwitchRoomState extends State<_SwitchRoom> {
   Widget build(BuildContext context) {
     final rows=book.filter(group,search.text,tag:tag,importantFirst:importantFirst);
     final color=Theme.of(context).colorScheme;
-    final allowRotation=book.shelves[RoomShelf.queue]!.isNotEmpty || widget.rotating;
-    final noData=search.text.trim().isNotEmpty || tag!=null?'没有匹配的直播间':switch(group) {
+    final allowRotation=book.shelves[RoomShelf.queue]!.where(RotationPlan.eligible).take(2).length==2 || widget.rotating;
+    final filtered=search.text.trim().isNotEmpty || tag!=null;
+    final noData=filtered?'没有匹配的直播间':switch(group) {
       RoomShelf.following=>'暂无正在直播的关注',
       RoomShelf.source=>'本次未从房间列表进入',
       RoomShelf.history=>'暂无观看记录',
@@ -277,8 +301,8 @@ class _SwitchRoomState extends State<_SwitchRoom> {
               Expanded(child:AstraText('切换直播间',maxLines:1,overflow:TextOverflow.ellipsis,
                   style:Theme.of(ctx).textTheme.titleMedium)),
               if(!compact && (group==RoomShelf.following || group==RoomShelf.recorded))
-                IconButton(tooltip:'刷新关注',icon:const Icon(Icons.refresh),onPressed:busy?null:_refresh),
-              IconButton(tooltip:grid?'列表视图':'网格视图',icon:Icon(grid?Icons.view_list:Icons.grid_view),
+                IconButton(tooltip:'刷新关注',icon:const Icon(AstraIcons.refresh),onPressed:busy?null:_refresh),
+              IconButton(tooltip:grid?'列表视图':'网格视图',icon:Icon(grid?AstraIcons.rows:AstraIcons.area),
                 onPressed:() {
                   setState(()=>grid=!grid);
                   store.setPreference('roomSwitcherLayout',grid?'grid':'list');
@@ -298,18 +322,24 @@ class _SwitchRoomState extends State<_SwitchRoom> {
               Expanded(child:TextField(controller:search,textInputAction:TextInputAction.search,
                   onSubmitted:_submit,
                   onChanged:(_)=>setState((){error=null;lookup++;busy=false;}),
-                  decoration:InputDecoration(isDense:true,hintText:'搜索主播或粘贴直播间链接',
-                      prefixIcon:box.maxWidth<270?null:const Icon(Icons.search,size:20),
+                  decoration:InputDecoration(isDense:true,hintText:ClientWords.of(context,'搜索主播或粘贴直播间链接'),
+                      prefixIcon:box.maxWidth<270?null:const Icon(AstraIcons.search,size:20),
                       suffixIcon:search.text.isEmpty?null:IconButton(tooltip:'清除搜索',
                         onPressed:()=>setState((){search.clear();lookup++;busy=false;error=null;}),
                         icon:const Icon(Icons.clear)),border:const OutlineInputBorder()))),
-              IconButton(tooltip:'换台偏好',icon:const Icon(Icons.settings_outlined),onPressed:_filters),
+              IconButton(tooltip:'换台偏好',icon:const Icon(AstraIcons.prefs),onPressed:_filters),
             ]),
             if(tag!=null) InputChip(label:Text(tag!),onDeleted:()=>setState(()=>tag=null)),
             if(busy) const LinearProgressIndicator(),
-            if(error!=null) Text(error!,style:TextStyle(color:color.error)),
+            if(error!=null) AstraText(error!,style:TextStyle(color:color.error)),
             if(!busy && error==null && rows.isEmpty)
-              Padding(padding:const EdgeInsets.only(top:20),child:Center(child:Text(noData))),
+              Padding(padding:const EdgeInsets.only(top:20),child:Center(child:Column(children:[
+                if (!compact) Padding(padding:const EdgeInsets.only(bottom:8),child:AstraStateMark(
+                  filtered?AstraIcons.emptySearch:group==RoomShelf.following?AstraIcons.emptyFollowing:AstraIcons.offline,
+                  size:42)),
+                Text(noData,textAlign:TextAlign.center),
+                if (filtered) TextButton(onPressed:_clearScope,child:const Text('清空筛选')),
+              ]))),
             const SizedBox(height:10),
           ])),
           if(tiles)

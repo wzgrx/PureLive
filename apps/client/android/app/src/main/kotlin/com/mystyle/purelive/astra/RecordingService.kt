@@ -18,7 +18,10 @@ import io.flutter.plugin.common.MethodChannel
 
 /** The Dart engine owns the writers. No sticky restart, boot start or account access. */
 class RecordingService : Service() {
-    private data class State(val count: Int, val since: Long, val stopping: Boolean)
+    private data class State(val count: Int, val since: Long, val stopping: Boolean, val phase: String = "saving",
+                             val revision: Long = 0L)
+
+    private enum class Stage { Idle, Launching, Running, FinishAfterLaunch }
 
     companion object {
         internal const val GROUP = "astra-archive-v1"
@@ -28,10 +31,46 @@ class RecordingService : Service() {
         private var bridge: MethodChannel? = null
         private var attached = false
         private var instance: RecordingService? = null
-        private var starting = false
+        // All transitions run on the platform thread. Never call stopSelf
+        // between the launch request and Android delivering onStartCommand.
+        private var stage = Stage.Idle
         private var desired: State? = null
 
+        private fun request(app: Context, next: State?): Boolean {
+            desired = next
+            if (stage == Stage.Launching || stage == Stage.FinishAfterLaunch) {
+                stage = if (next == null) Stage.FinishAfterLaunch else Stage.Launching
+                return true
+            }
+            val service = instance
+            if (next == null) {
+                service?.end()
+                return true
+            }
+            if (service != null) {
+                service.update(next)
+                return true
+            }
+            stage = Stage.Launching
+            return try {
+                checkNotNull(ContextCompat.startForegroundService(app, Intent(app, RecordingService::class.java)))
+                true
+            } catch (_: RuntimeException) {
+                stage = Stage.Idle
+                desired = null
+                false
+            }
+        }
+
         private const val ALERTS = "astra-archive-errors-v1"
+
+        fun refreshLabels(context: Context) {
+            SystemLabels.rename(context,GROUP,"录制状态")
+            SystemLabels.rename(context,ALERTS,"录制中断提醒")
+            val service=instance ?: return
+            val state=desired ?: return
+            service.getSystemService(NotificationManager::class.java)?.notify(ID,service.notification(state))
+        }
 
         private fun openCenter(context: Context): PendingIntent {
             val intent = Intent(context, MainActivity::class.java)
@@ -48,7 +87,7 @@ class RecordingService : Service() {
             if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
             if (Build.VERSION.SDK_INT >= 26) {
                 manager.createNotificationChannel(NotificationChannel(
-                    ALERTS, "录制中断提醒", NotificationManager.IMPORTANCE_DEFAULT))
+                    ALERTS, SystemLabels["录制中断提醒"], NotificationManager.IMPORTANCE_DEFAULT))
                 if (manager.getNotificationChannel(ALERTS)?.importance == NotificationManager.IMPORTANCE_NONE) {
                     return false
                 }
@@ -56,14 +95,14 @@ class RecordingService : Service() {
             val open = openCenter(context)
             val alert = NotificationCompat.Builder(context, ALERTS)
                 .setSmallIcon(R.drawable.astra_recording)
-                .setContentTitle("有录制任务未完成")
-                .setContentText("轻触进入录制中心，查看原因或重试")
+                .setContentTitle(SystemLabels["有录制任务未完成"])
+                .setContentText(SystemLabels["轻触进入录制中心，查看原因或重试"])
                 .setContentIntent(open)
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
-                .addAction(0, "录制中心", open)
+                .addAction(0, SystemLabels["录制中心"], open)
                 .build()
             manager.notify(ID + 2, alert)
             return true
@@ -104,25 +143,14 @@ class RecordingService : Service() {
                     "state" -> {
                         val count = (call.argument<Number>("count")?.toInt() ?: 0).coerceIn(0, 10)
                         val since = call.argument<Number>("since")?.toLong() ?: System.currentTimeMillis()
-                        val next = if (count == 0) null else State(count, since, call.argument<Boolean>("saving") == true)
-                        desired = next
-                        val service = instance
-                        try {
-                            if (next == null) {
-                                service?.end()
-                            } else if (service != null) {
-                                service.publish(next)
-                            } else if (!starting) {
-                                starting = true
-                                checkNotNull(ContextCompat.startForegroundService(app, Intent(app, RecordingService::class.java)))
-                            }
-                            result.success(true)
-                        } catch (_: RuntimeException) {
-                            starting = false
-                            desired = null
-                            service?.end()
-                            result.success(false)
+                        val phase = when (val requested = call.argument<String>("phase").orEmpty()) {
+                            "saving", "packing", "retry", "starting", "writing" -> requested
+                            else -> if (call.argument<Boolean>("saving") == true) "saving" else "writing"
                         }
+                        val revision = call.argument<Number>("revision")?.toLong() ?: 0L
+                        val next = if (count == 0) null else State(count, since,
+                            phase == "saving" || phase == "packing", phase, revision)
+                        result.success(request(app, next))
                     }
                     else -> result.notImplemented()
                 }
@@ -136,6 +164,7 @@ class RecordingService : Service() {
             attached = false
             bridge = null
             desired = null
+            if (stage == Stage.Launching) stage = Stage.FinishAfterLaunch
             instance?.end()
         }
     }
@@ -145,24 +174,31 @@ class RecordingService : Service() {
     private fun notification(value: State): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(GROUP, "录制状态", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(GROUP, SystemLabels["录制状态"], NotificationManager.IMPORTANCE_LOW))
         }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val open = openCenter(this)
-        val stop = PendingIntent.getService(this, ID + 1, Intent(this, RecordingService::class.java).setAction(STOP), flags)
+        val stop = PendingIntent.getService(this, ID + 1,
+            Intent(this, RecordingService::class.java).setAction(STOP).putExtra("revision", value.revision),
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(this, GROUP)
             .setSmallIcon(R.drawable.astra_recording)
-            .setContentTitle(if (value.stopping) "正在保存录制" else "正在录制 " + value.count + " 个直播间")
-            .setContentText("轻触查看录制中心")
+            .setContentTitle(when (value.phase) {
+                "saving" -> SystemLabels["正在保存录制"]
+                "packing" -> SystemLabels["正在转封装"]
+                "retry" -> SystemLabels["正在重新连接"]
+                "starting" -> SystemLabels["正在准备录制"]
+                else -> SystemLabels["{count} 路录制中"].replace("{count}",value.count.toString())
+            })
+            .setContentText(SystemLabels["轻触查看录制中心"])
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setWhen(value.since)
-            .setUsesChronometer(!value.stopping)
-            .addAction(0, "录制中心", open)
-        if (!value.stopping) builder.addAction(0, "停止全部录制", stop)
+            .setUsesChronometer(value.phase == "writing")
+            .addAction(0, SystemLabels["录制中心"], open)
+        if (!value.stopping) builder.addAction(0, SystemLabels["停止全部录制"], stop)
         return builder.build()
     }
 
@@ -175,53 +211,97 @@ class RecordingService : Service() {
         }
     }
 
+    private val hold by lazy {
+        PlaybackHold(applicationContext, android.os.Handler(mainLooper), recording = true)
+    }
+
+    private fun keep(state: State) {
+        hold.update(ID, waiting = state.phase == "retry", useWifi = state.phase == "writing")
+    }
+
+    private fun update(state: State) {
+        // An unavailable notification channel is not a failed writer, nor
+        // a reason to tear down an already running foreground service.
+        keep(state)
+        runCatching { getSystemService(NotificationManager::class.java).notify(ID, notification(state)) }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        starting = false
         val state = desired
         if (intent?.action == STOP) {
-            if (state != null && !state.stopping) bridge?.invokeMethod("stop", null)
-            if (state == null) stopSelf(startId)
+            val revision = intent.getLongExtra("revision", -1L)
+            if (instance === this && stage == Stage.Running && state != null &&
+                !state.stopping && revision == state.revision) {
+                bridge?.invokeMethod("stop", revision)
+            } else if (stage == Stage.Idle && state == null) {
+                stopSelfResult(startId)
+            }
             return START_NOT_STICKY
         }
         try {
-            // A stop may race the system delivering startForegroundService.
+            // Satisfy the foreground launch even for a task cancelled in
+            // the short interval before this callback. Never restart it.
             publish(state ?: State(0, System.currentTimeMillis(), true))
             instance = this
-            if (state == null || bridge == null) end() else bridge?.invokeMethod("running", null)
+            stage = Stage.Running
+            if (state == null || bridge == null) {
+                end()
+            } else {
+                keep(state)
+                bridge?.invokeMethod("running", state.revision)
+            }
         } catch (_: RuntimeException) {
             desired = null
-            bridge?.invokeMethod("unavailable", null)
+            stage = Stage.Idle
             end()
+            if (state != null) bridge?.invokeMethod("unavailable", state.revision)
         }
         return START_NOT_STICKY
     }
 
     @Suppress("DEPRECATION")
     private fun end() {
-        if (instance === this) instance = null
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
-        else stopForeground(true)
-        stopSelf()
+        if (instance === this) {
+            instance = null
+            stage = Stage.Idle
+        }
+        hold.clear()
+        try {
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
+            else stopForeground(true)
+        } finally {
+            stopSelf()
+        }
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
+        if (instance !== this) {
+            stopSelfResult(startId)
+            return
+        }
+        val expired = desired
         desired = null
-        bridge?.invokeMethod("timeout", null)
         end()
+        if (expired != null) bridge?.invokeMethod("timeout", expired.revision)
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        bridge?.invokeMethod("removed", null)
-        desired = null
-        end()
+        if (instance === this || stage == Stage.Launching) {
+            val removed = desired
+            request(applicationContext, null)
+            if (removed != null) bridge?.invokeMethod("removed", removed.revision)
+        }
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        hold.clear()
         if (instance === this) {
+            val lost = desired
             instance = null
-            if (desired != null) bridge?.invokeMethod("unavailable", null)
+            stage = Stage.Idle
             desired = null
+            if (lost != null) bridge?.invokeMethod("unavailable", lost.revision)
         }
         super.onDestroy()
     }

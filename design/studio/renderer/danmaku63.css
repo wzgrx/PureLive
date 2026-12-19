@@ -1,10 +1,16 @@
 .dm63 .dmScroll,.dm63 .orderScroll{padding-top:7px}
 .dm63 .dmBody{max-width:720px;margin:auto}
 .dm63 .dmIntro,.dm63 .dmStyleBody{min-width:0}
-.dm63 .dmPreview{background:#101722;border:1px solid #303b4a;color:#ffdc88;border-radius:14px;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:14px 16px;min-height:89px;margin-bottom:10px;overflow:hidden}
-.dm63 .dmSamples{font-weight:570;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dm63 .dmStats{color:#d4dfee;font-size:12px;font-variant-numeric:tabular-nums}
-.dm63 .dmPreview.dormant{text-align:center}
+.dm63 .dmPreview{background:linear-gradient(180deg,#263858,#111722);color:white;border-radius:14px;margin-bottom:10px;overflow:hidden}
+.dm63 .dmSampleArea{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;justify-items:center;padding:4px 0;box-sizing:border-box}
+.dm63 .dmSamples{position:relative;display:block;max-width:100%;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm63 .dmMoving{justify-self:start;left:10px}
+.dm63 .dmPinnedTop,.dm63 .dmPinnedBottom{max-width:calc(100% - 20px)}
+.dm63 .dmRecent{display:flex;justify-content:flex-end;align-items:center;padding:0 9px 4px;box-sizing:border-box}
+.dm63 .dmRecent span{padding:0 7px;line-height:1.25;border-radius:7px;background:rgba(0,0,0,.36);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm63 .dmRecent .dmRecentCard{background:rgba(0,0,0,.58);padding-block:3px}
+.dm63 .dmDisabled{font-size:15px}
+.dm63 .dmStats{display:flex;height:30px;align-items:center;padding:0 10px 7px;box-sizing:border-box;color:#d4dfee;font-size:12px;font-variant-numeric:tabular-nums;white-space:pre}
 .dm63 .label,.dm63 .orderLabel{min-height:34px;margin:5px 0 0;color:var(--brand);padding:4px 2px}
 .dm63 .item{padding:8px 0;min-height:50px}
 .dm63 .item .name{white-space:normal}
@@ -49,7 +55,7 @@
  .dm63 .titlebar{padding-block:0;min-height:45px}
  .dm63 .dmBody{padding-top:0;gap:16px}
  .dm63 .dmIntro{max-height:calc(100vh - 62px);overflow:auto}
- .dm63 .dmPreview{min-height:68px;padding:9px 14px;gap:6px;margin-bottom:5px}
+ .dm63 .dmPreview{margin-bottom:5px}
  .dm63 .item,.dm63 .dmStep{min-height:45px;padding-block:6px}
  .dm63 .dmLine{min-height:55px;padding-block:7px}
  .dm63 .orderGuide{padding-block:8px}
@@ -70,3 +76,7 @@
 .dark .shield63 [data-dm-manage=marked] .ic:first-child{color:#f8cf73}
 .shield63 [data-dm-manage=blocked] .ic:first-child{color:var(--red)}
 .dm63 .dmManage .dmCount{background:var(--bar);border-radius:8px}
+.dm63 .dmRecovery63{display:block;margin:0 auto 7px;padding:7px 14px;min-height:36px;border:1px solid #ffffff58;border-radius:18px;background:#ffffff12;color:white;font:inherit;font-size:13px;cursor:pointer}
+.dm63 .dmRecovery63[aria-pressed=true]{background:#d9e6ff;color:#152442}
+.dm63 .dmRecovery63:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dm63 .dmBurstInfo63{padding:2px 14px 11px;font-size:13px;line-height:1.55;color:#d6e4ff}

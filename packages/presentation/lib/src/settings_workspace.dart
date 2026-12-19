@@ -2,12 +2,13 @@ part of '../astra_presentation.dart';
 
 const transferOptions=[
   '导入 JSON 或 gzip 备份',
-  '读取旧 SQLite 副本',
+  '读取旧版数据库或 Hive 文件',
   '导出平台关注（排除本地视频与直链）',
   '创建本地备份（JSON）',
   '创建压缩备份（gzip）',
   'WebDAV 云端备份',
   '局域网设备同步',
+  '本机备份管理',
 ];
 
 String _siteTitle(Services services,Object selected) =>
@@ -17,8 +18,8 @@ enum _SettingsArea {
   appearance('外观与主题',Icons.palette_outlined),
   navigation('导航与布局',Icons.dashboard_outlined),
   playback('播放与解码',Icons.play_circle_outline),
-  chat('弹幕设置',Icons.subtitles_outlined),
-  capture('录制与通知',Icons.fiber_manual_record_outlined),
+  chat('弹幕设置',AstraIcons.danActive),
+  capture('录制与通知',AstraIcons.rec),
   accounts('账号与隐私',Icons.manage_accounts_outlined),
   platforms('平台与刷新',Icons.public),
   television('IPTV 直播源',Icons.live_tv),
@@ -36,7 +37,10 @@ typedef _PaneSettings=Map<_SettingsArea,List<Widget>> Function(BuildContext);
 /// A single navigator owns detail routes at every breakpoint. Width affects
 /// the space given to each column, never the identity of the content route.
 class _SettingsWorkspace extends StatefulWidget {
-  const _SettingsWorkspace({super.key,required this.sections,required this.find,required this.exit});
+  const _SettingsWorkspace({super.key,required this.sections,required this.find,required this.exit,
+      this.start,this.stacked=false});
+  final _SettingsArea? start;
+  final bool stacked;
   final _PaneSettings sections;
   final VoidCallback exit;
   final List<_SettingHit> Function(BuildContext,String) find;
@@ -50,10 +54,10 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
   final searchKey=GlobalKey();
   final input=FocusNode();
   final side=ScrollController();
-  bool detail=false;
+  late bool detail=widget.start!=null;
   bool wide=false;
   String query='';
-  _SettingsArea area=_SettingsArea.appearance;
+  late _SettingsArea area=widget.start??_SettingsArea.appearance;
 
   @override
   void dispose(){
@@ -69,7 +73,7 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
     } else if (field.text.isNotEmpty) {
       field.clear();
       setState(()=>query='');
-    } else if (detail && !wide) {
+    } else if (detail && !wide && area!=widget.start) {
       setState(()=>detail=false);
     } else {
       widget.exit();
@@ -89,7 +93,7 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
 
   Widget _searchBar() => Padding(padding:const EdgeInsets.fromLTRB(12,8,12,12),child:TextField(
     key:searchKey,focusNode:input,controller:field,onChanged:search,onSubmitted:(_)=>input.unfocus(),
-    decoration:InputDecoration(hintText:ClientWords.of(context,'搜索设置'),prefixIcon:const Icon(Icons.search),
+    decoration:InputDecoration(hintText:ClientWords.of(context,'搜索设置'),prefixIcon:const Icon(AstraIcons.search),
       suffixIcon:query.isEmpty?null:IconButton(tooltip:ClientWords.of(context,'清空搜索'),icon:const Icon(Icons.close),
         onPressed:(){field.clear();search('');}),
       border:const OutlineInputBorder(borderRadius:BorderRadius.all(Radius.circular(14))),
@@ -110,7 +114,7 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
             fontWeight:FontWeight.w700,color:colors.onSurface))):theme;
     final navWidth=wide?(box.maxWidth*.225).clamp(198.0,286.0).toDouble():box.maxWidth;
 
-    return CallbackShortcuts(bindings:{
+    final workspace=CallbackShortcuts(bindings:{
       const SingleActivator(LogicalKeyboardKey.escape,includeRepeats:false):back,
     },child:Scaffold(
       backgroundColor:colors.surface,
@@ -123,7 +127,7 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
                 Expanded(child:AstraText('设置',style:Theme.of(context).textTheme.titleLarge)),
               ])),
               if (wide) _searchBar(),
-              if (!wide) ListTile(leading:const Icon(Icons.search),title:const AstraText('搜索设置'),
+              if (!wide) ListTile(leading:const Icon(AstraIcons.search),title:const AstraText('搜索设置'),
                 onTap:(){
                   setState(()=>detail=true);
                   WidgetsBinding.instance.addPostFrameCallback((_){if(mounted) input.requestFocus();});
@@ -147,6 +151,10 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
                 builder:(_)=>const _SettingsDetail()))))))),
       ])),
     ));
+    if (!widget.stacked) return workspace;
+    return PopScope<void>(canPop:false,onPopInvokedWithResult:(popped,_) {
+      if (!popped && mounted) back();
+    },child:workspace);
   });
 }
 
@@ -167,20 +175,31 @@ class _SettingsDetail extends StatelessWidget {
   final (_SettingsArea,String)? destination;
   String _label(BuildContext context,Widget row){
     if(row is KeyedSubtree) return _label(context,row.child);
-    if(row is _SettingRange) return row.title.toLowerCase();
+    if(row is _SettingRange) {
+      return [row.title,ClientWords.of(context,row.title),_alsoKnownAs(context,row.title)].join(' ').toLowerCase();
+    }
     if (row is _LoginLaunchRow) return '开机自动启动 自启动 登录系统 登录启动 启动项 '+ClientWords.of(context,'开机自动启动').toLowerCase();
-    if (row is _HomePagesEditor) return '首页菜单 排序 隐藏 拖动 关注 热门 分区 录制中心';
+    if (row is _HomePagesEditor) {
+      const terms=['首页菜单','排序','隐藏','拖动','关注','热门','分区','录制中心'];
+      return [...terms,for (final term in terms) ClientWords.of(context,term)].join(' ').toLowerCase();
+    }
     final (title,sub)=switch(row) {
       ListTile tile=>(tile.title,tile.subtitle),
       SwitchListTile tile=>(tile.title,tile.subtitle),
       _=>(null,null)
     };
     final words=<String>[];
+    final key=row.key;
+    if (key is ValueKey<String>) words.add(_alsoKnownAs(context,key.value));
+    if (title is Text && title.data!=null) words.add(_alsoKnownAs(context,title.data!));
     for (final label in [title,sub]) {
       if (label is! Text || label.data==null) continue;
       final raw=label.data!;
       words.add(raw);
-      if (label is AstraText) words.add(ClientWords.of(context,raw,role:label.role));
+      if (label is AstraText) {
+        words.add(ClientWords.of(context,raw,role:label.role,args:label.args));
+        words.addAll(label.args.values.map((v)=>v.toString()));
+      }
       if (raw=='语言') words.add('language '+ClientLanguage.values.map((e)=>e.title).join(' '));
     }
     return words.join(' ').toLowerCase();
@@ -196,12 +215,16 @@ class _SettingsDetail extends StatelessWidget {
     final groups=<_SettingsArea,List<Widget>>{};
     final hits=query.isEmpty?const <_SettingHit>[]:scope.owner.widget.find(context,query);
     final best=[for(final hit in hits) if(hit.score<=1) hit.row];
+    final parts=query.split(RegExp(r'\s+')).map(_searchKey).where((v)=>v.isNotEmpty).toSet();
     for (final g in _SettingsArea.values) {
       if (query.isEmpty && screen!=g) continue;
       final rows=areas[g]??const [];
-      final visible=query.isEmpty || g.title.toLowerCase().contains(query) ||
-          ClientWords.of(context,g.title).toLowerCase().contains(query)
-        ? rows : rows.where((row)=>_label(context,row).contains(query)).toList();
+      final areaWords=_searchKey(g.title+' '+ClientWords.of(context,g.title));
+      final visible=query.isEmpty || (parts.isNotEmpty && parts.every(areaWords.contains))
+          ? rows : rows.where((row){
+              final text=_searchKey(_label(context,row));
+              return parts.isNotEmpty && parts.every((part)=>text.contains(part) || areaWords.contains(part));
+            }).toList();
       final related=[
         for(int score=2;score<=4;score++)
           for(final hit in hits) if(hit.area==g && hit.score==score) hit.row,
@@ -221,7 +244,7 @@ class _SettingsDetail extends StatelessWidget {
                 constraints:const BoxConstraints(maxWidth:760),
                 child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                   Padding(padding:const EdgeInsets.fromLTRB(8,4,8,8),
-                      child:Text('精确匹配 · '+best.length.toString(),style:TextStyle(color:palette.primary))),
+                      child:Text(ClientWords.of(context,'精确匹配')+' · '+best.length.toString(),style:TextStyle(color:palette.primary))),
                   Material(color:palette.surfaceContainerLow,borderRadius:BorderRadius.circular(16),
                       clipBehavior:Clip.antiAlias,child:Column(children:best)),
                 ]))),

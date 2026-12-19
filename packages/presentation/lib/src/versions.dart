@@ -10,7 +10,8 @@ Future<void> _announce(BuildContext context,Services s,ReleaseSnapshot snapshot)
   final tv=s.televisionLayout;
   final answer=await showDialog<int>(context:context,builder:(ctx) {
     final label='发现新版本 '+release.number.label;
-    final info=release.notes.isEmpty ? '打开更新页查看安装包和版本记录' : release.notes;
+    final preview=_ReleaseNotes.summary(release.notes);
+    final info=preview.isEmpty ? '打开更新页查看安装包和版本记录' : preview;
     if (tv) {
       return Dialog(backgroundColor:const Color(0xff111723),child:ConstrainedBox(
         constraints:const BoxConstraints(maxWidth:580),
@@ -20,9 +21,9 @@ Future<void> _announce(BuildContext context,Services s,ReleaseSnapshot snapshot)
             const SizedBox(height:12),
             Text(info,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_tvSoft,fontSize:17)),
             const SizedBox(height:16),
-            _TvRow('查看更新',()=>Navigator.pop(ctx,1),autofocus:true),
-            _TvRow('稍后',()=>Navigator.pop(ctx,0)),
-            _TvRow('跳过这个构建',()=>Navigator.pop(ctx,2)),
+            _TvRow('查看更新',()=>Navigator.pop(ctx,1),autofocus:true,translate:true),
+            _TvRow('稍后',()=>Navigator.pop(ctx,0),translate:true),
+            _TvRow('跳过这个构建',()=>Navigator.pop(ctx,2),translate:true),
           ]))));
     }
     return AlertDialog(scrollable:true,title:Text(label),
@@ -41,6 +42,14 @@ Future<void> _visitRelease(BuildContext context,Services s,Uri uri) async {
   try {
     if (await s.releases.browse(uri)) return;
   } catch (_) { /* The TV may lack an external browser. */ }
+  if (context.mounted) await _publicAddressFallback(context,s,uri,qr:false);
+}
+
+Future<void> _publicAddressFallback(BuildContext context,Services s,Uri uri,{bool qr=true}) async {
+  if (qr && s.televisionLayout && s.qr!=null) {
+    await _tvPublicAddress(context,s,uri);
+    return;
+  }
   if (context.mounted) {
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
       scrollable:true,title:const Text('请在浏览器中打开'),content:SelectableText(uri.toString()),
@@ -57,28 +66,28 @@ Future<void> _visitRelease(BuildContext context,Services s,Uri uri) async {
 String _releaseProblem(Object e) => e is Failure ? e.description : '操作未完成，请稍后重试';
 
 Future<int?> _packageMenu(BuildContext context,Services s,String title,String detail,
-    List<(String,IconData)> actions) {
+    List<(String,IconData)> actions,{int preferred=0}) {
   Widget content(BuildContext ctx)=>SingleChildScrollView(
     padding:const EdgeInsets.fromLTRB(20,8,20,20),
     child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text(title,style:s.televisionLayout
+      Text(ClientWords.of(ctx,title),style:s.televisionLayout
           ?const TextStyle(fontSize:22,fontWeight:FontWeight.bold,color:_tvInk)
           :Theme.of(ctx).textTheme.titleLarge),
       const SizedBox(height:10),
       Text(detail,style:s.televisionLayout?const TextStyle(color:_tvSoft,fontSize:17):null),
       const SizedBox(height:14),
-      for (final (i,entry) in actions.indexed)
-        if (s.televisionLayout)
-          _TvRow(entry.$1,()=>Navigator.pop(ctx,i),icon:entry.$2,autofocus:i==0)
-        else
-          ListTile(contentPadding:EdgeInsets.zero,title:Text(entry.$1),
+      if (s.televisionLayout)
+        _TvPackageActions(actions,preferred)
+      else
+        for (final (i,entry) in actions.indexed)
+          ListTile(contentPadding:EdgeInsets.zero,title:AstraText(entry.$1),
             leading:Icon(entry.$2),trailing:const Icon(Icons.chevron_right),
             onTap:()=>Navigator.pop(ctx,i)),
       Align(alignment:Alignment.centerRight,child:TextButton(
         onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消'))),
     ]));
   if (s.televisionLayout) {
-    return showDialog<int>(context:context,builder:(ctx)=>Dialog(backgroundColor:_tvPanel,
+    return showDialog<int>(context:context,requestFocus:true,builder:(ctx)=>Dialog(backgroundColor:_tvPanel,
       child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:660),
         child:Padding(padding:const EdgeInsets.only(top:14),child:content(ctx)))));
   }
@@ -94,7 +103,7 @@ Future<bool> _downloadFolder(BuildContext context,Services s,{bool reset=false})
     [
       ('使用默认目录',Icons.folder_outlined),
       if (!reset) (options.systemPicker?'每次选择副本位置':'选择其他目录',Icons.create_new_folder_outlined),
-    ]);
+    ],preferred:!reset?1:0);
   if (choice==null || !context.mounted) return false;
   try {
     return await options.choose(useDefault:choice==0);
@@ -105,7 +114,10 @@ Future<bool> _downloadFolder(BuildContext context,Services s,{bool reset=false})
 }
 
 class _Versions extends StatefulWidget {
-  const _Versions(this.s,this.initial);
+  const _Versions(this.s,this.initial,{this.archive,this.requested})
+      : assert((archive==null)==(requested==null));
+  final PublishedRelease? archive;
+  final ReleaseAsset? requested;
   final Services s;
   final ReleaseSnapshot? initial;
   @override
@@ -120,12 +132,20 @@ class _VersionsState extends State<_Versions> {
   String? error;
   bool busy=false,saving=false,ready=false,opening=false;
   int received=0;
-  Uri get page=>snapshot?.remote.page??Uri.parse('https://github.com/wzgrx/PureLive/releases');
+  final _primary=FocusNode(debugLabel:'version primary');
+  final _transferAction=FocusNode(debugLabel:'version file action');
+  bool get historical=>widget.archive!=null;
+  Uri get page=>widget.archive?.page??snapshot?.remote.page??Uri.parse('https://github.com/wzgrx/PureLive/releases');
   @override
   void initState() {
     super.initState();
-    if (snapshot==null) {
-      unawaited(_local());
+    if (historical) {
+      choice=widget.requested;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.isCurrentOf(context)==true) unawaited(_download(choice!));
+      });
+    } else if (snapshot==null) {
+      unawaited(_check());
     } else {
       installed=snapshot!.installed;
       choice=snapshot!.remote.assets.firstOrNull;
@@ -134,6 +154,8 @@ class _VersionsState extends State<_Versions> {
   @override
   void dispose() {
     if (saving) s.releases.cancel();
+    _primary.dispose();
+    _transferAction.dispose();
     super.dispose();
   }
   Future<void> _local() async {
@@ -141,19 +163,20 @@ class _VersionsState extends State<_Versions> {
       final value=await s.releases.installed();
       if (mounted) setState(()=>installed=value);
     } catch (e) {
-      if (mounted && snapshot==null) setState(()=>error=_releaseProblem(e));
+      if (mounted && snapshot==null && error==null) setState(()=>error=_releaseProblem(e));
     }
   }
 
   Future<void> _check() async {
-    if (busy || saving || opening) return;
+    if (busy || saving || opening || historical) return;
     setState(() { busy=true; error=null; });
     try {
       final result=await s.releases.check();
       if (!mounted) return;
-      final next=result.remote.assets.where((p)=>p.digest==choice?.digest).firstOrNull ??
+      final previous=choice;
+      final next=result.remote.assets.where((p)=>previous!=null && p.matches(previous)).firstOrNull ??
           result.remote.assets.firstOrNull;
-      if (next?.digest!=choice?.digest || next?.name!=choice?.name || next?.uri!=choice?.uri) {
+      if (previous==null || next==null || !next.matches(previous)) {
         received=0;
         ready=false;
       }
@@ -161,7 +184,13 @@ class _VersionsState extends State<_Versions> {
       installed=result.installed;
       snapshot=result;
     } catch (e) {
+      if (!mounted) return;
+      snapshot=snapshot?.offline();
+      choice=null;
+      ready=false;
+      received=0;
       error=_releaseProblem(e);
+      if (installed==null) await _local();
     } finally {
       if (mounted) setState(()=>busy=false);
     }
@@ -222,7 +251,7 @@ class _VersionsState extends State<_Versions> {
   }
 
   Future<void> _download(ReleaseAsset asset) async {
-    if (busy || opening) return;
+    if (busy || opening || choice!=asset) return;
     if (saving) {
       s.releases.cancel();
       return;
@@ -238,12 +267,14 @@ class _VersionsState extends State<_Versions> {
     } finally {
       if (mounted) setState(()=>opening=false);
     }
-    if (!mounted) return;
+    if (!mounted || ModalRoute.isCurrentOf(context)!=true || choice!=asset) return;
     setState(() { saving=true; error=null; ready=false; });
     try {
       await s.releases.download(asset,(count) {
-        if (mounted) setState(()=>received=count);
+        if (mounted && choice==asset) setState(()=>received=count);
       });
+      if (!mounted || choice!=asset) return;
+      received=asset.bytes;
       ready=true;
     } catch (e) {
       if (e is Failure && e.kind==Problem.malformed) received=0;
@@ -251,8 +282,18 @@ class _VersionsState extends State<_Versions> {
     } finally {
       if (mounted) setState(()=>saving=false);
     }
-    if (mounted && ready && s.releases.storage.custom && ModalRoute.isCurrentOf(context)==true) {
+    if (mounted && ready && s.releases.storage.custom && (!historical || !s.releases.storage.systemPicker) &&
+        ModalRoute.isCurrentOf(context)==true) {
       await _saveCopy(asset);
+    }
+    if (mounted && tv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.isCurrentOf(context)!=true || choice!=asset) return;
+        // Preserve deliberate navigation away from the progress row.
+        final focused=FocusManager.instance.primaryFocus;
+        if (_transferAction.context!=null && (focused==null || focused is FocusScopeNode ||
+            focused==_transferAction)) _transferAction.requestFocus();
+      });
     }
   }
 
@@ -270,7 +311,7 @@ class _VersionsState extends State<_Versions> {
     setState(() { opening=true; error=null; });
     try {
       final info=await s.releases.open(asset);
-      if (mounted && info!=null) notice(context,info);
+      if (mounted && info!=null) notice(context,ClientWords.of(context,info));
     } catch (e) {
       error=_releaseProblem(e);
       if (e is Failure && e.kind==Problem.malformed) {
@@ -283,18 +324,23 @@ class _VersionsState extends State<_Versions> {
   }
 
   String get status {
-    if (busy) return '正在检查正式版…';
+    if (busy) return ClientWords.of(context,'正在检查正式版…');
     final snap=snapshot;
-    if (snap==null) return '尚未检查更新';
-    if (snap.newer) return '有新版本  '+snap.remote.number.label;
-    if (snap.remote.number.compareTo(snap.installed)<0) return '本机版本高于正式版 '+snap.remote.number.label;
-    return '已是最新正式版';
+    if (snap==null) return ClientWords.of(context,'尚未检查更新');
+    if (snap.lastKnown) return ClientWords.of(context,'上次检查结果  {version}',args:{'version':snap.remote.number.label});
+    if (snap.newer) return ClientWords.of(context,'有新版本  {version}',args:{'version':snap.remote.number.label});
+    if (snap.remote.number.compareTo(snap.installed)<0) return ClientWords.of(context,'本机版本高于正式版 {version}',args:{'version':snap.remote.number.label});
+    return ClientWords.of(context,'已是最新正式版');
   }
-  Widget row(String title,IconData icon,VoidCallback tap,{String? value,bool first=false,bool selected=false}) {
-    if (tv) return _TvRow(title,tap,value:value,autofocus:first,selected:selected);
-    if (first) return FilledButton.icon(onPressed:busy||saving||opening ? null:tap,
-        icon:Icon(icon),label:Text(title));
-    return ListTile(leading:Icon(icon),title:Text(title),selected:selected,
+  Widget row(String title,IconData icon,VoidCallback tap,{String? value,bool first=false,
+      bool selected=false,bool transfer=false,Key? key}) {
+    final caption=ClientWords.of(context,title);
+    if (tv) return _TvRow(caption,tap,key:key??(first?const ValueKey('update-check'):null),
+        focus:transfer?_transferAction:first?_primary:null,icon:icon,value:value,autofocus:first,
+        firstInPane:first,selected:selected);
+    if (first && !transfer) return FilledButton.icon(onPressed:busy||saving||opening ? null:tap,
+        icon:Icon(icon),label:Text(caption));
+    return ListTile(key:key,leading:Icon(icon),title:Text(caption),selected:selected,
         subtitle:value==null ? null:Text(value),onTap:tap,
         trailing:Icon(selected?Icons.check_circle:Icons.chevron_right));
   }
@@ -303,6 +349,9 @@ class _VersionsState extends State<_Versions> {
     final color=Theme.of(context).colorScheme;
     final asset=choice;
     final result=snapshot;
+    final archive=widget.archive;
+    final heading=archive==null?'版本更新':'历史版本';
+    String word(String text)=>ClientWords.of(context,text);
     final auto=s.library.preference('enableAutoCheckUpdate')!=false;
     final body=SingleChildScrollView(padding:EdgeInsets.symmetric(horizontal:tv?6:16,vertical:8),
       child:Center(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:tv?980:740),
@@ -310,61 +359,73 @@ class _VersionsState extends State<_Versions> {
           Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(
             color:tv?_tvPanel:color.primaryContainer,borderRadius:BorderRadius.circular(16)),
             child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text('PureLive Astra  '+(installed?.label??''),style:TextStyle(
+              Text(archive==null?'PureLive Astra  '+(installed?.label??''):word(heading)+'  '+archive.number.label,style:TextStyle(
                 fontWeight:FontWeight.bold,fontSize:tv?21:17,color:tv?_tvInk:color.onPrimaryContainer)),
               const SizedBox(height:5),
-              Semantics(liveRegion:true,child:Text(status,style:TextStyle(color:tv?_tvSoft:color.onPrimaryContainer))),
+              Semantics(liveRegion:true,child:Text(archive==null?status:
+                  word('历史版本仅保存文件，不会自动安装。'),style:TextStyle(color:tv?_tvSoft:color.onPrimaryContainer))),
+              if (result!=null && result.lastKnown)
+                AstraText('暂未取得最新发布信息，请重新检查。',style:TextStyle(color:tv?_tvSoft:color.onPrimaryContainer)),
               if (error!=null) Padding(padding:const EdgeInsets.only(top:8),child:Text(error!,
                 style:TextStyle(color:tv?const Color(0xffffc4bd):color.error))),
             ])),
           const SizedBox(height:14),
-          row(busy?'检查中…':'检查更新',Icons.refresh,_check,first:true),
+          if (!historical) row(busy?'检查中…':'检查更新',busy?AstraIcons.refreshActive:AstraIcons.refresh,_check,first:true),
           if (busy) const LinearProgressIndicator(),
           if (result!=null && result.remote.notes.isNotEmpty)
             row('本次更新说明',Icons.article_outlined,()=>_readNotes(context,s,result.remote)),
-          if (result!=null && result.newer) ...[
+          if (result!=null && !result.lastKnown && result.newer && !result.canInstall)
+            const Padding(padding:EdgeInsets.all(12),child:AstraText('发布构建号未增加，暂不提供安装。')),
+          if (result!=null && result.canInstall) ...[
             if (asset==null) Padding(padding:const EdgeInsets.symmetric(vertical:12),
-              child:Text('尚无可校验的匹配安装包，请稍后重试或查看发布页。',style:TextStyle(color:color.onSurface))),
+              child:Semantics(liveRegion:true,child:AstraText(result.listingUnavailable
+                  ? '已获取新版本，安装包清单暂时不可用。请重新检查更新或查看发布页。'
+                  : '尚无可校验的匹配安装包，请稍后重试或查看发布页。',style:TextStyle(color:color.onSurface)))),
             for (final item in result.remote.assets)
               row(item.name,Icons.inventory_2_outlined,(){
                 if (!saving && !opening && !busy && choice!=item) setState((){
                   choice=item; ready=false; received=0; error=null;
                 });
-              },value:item.size,selected:item==asset),
-            if (asset!=null) ...[
-              Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(
-                  'SHA-256  '+asset.digest,style:TextStyle(fontSize:tv?16:12,color:color.onSurfaceVariant))),
-              if (received>0 || saving)
-                LinearProgressIndicator(value:received/asset.bytes),
-              row(ready ? switch (asset.action) {
-                PackageAction.android=>'打开系统安装器',PackageAction.setup=>'安装并退出',
-                PackageAction.export=>'导出安装包',PackageAction.reveal=>'在文件夹中显示',
-              } : saving ? (received==asset.bytes?'校验中…':'暂停下载') :
-                  received>0?'继续下载':'下载并校验',
-                ready?Icons.check_circle_outline:Icons.download_outlined,
-                ()=>ready?_open(asset):(saving || received>0)?_download(asset):_source(asset),
-                value:opening?'正在处理…':ready?'校验通过':saving?(received*100/asset.bytes).toStringAsFixed(1)+'%':asset.size),
-              if (ready && asset.action!=PackageAction.export &&
-                  (s.releases.storage.custom || s.releases.storage.systemPicker))
-                row('保存更新包副本',Icons.save_alt,()=>_saveCopy(asset)),
-              if ((ready || received>0) && !saving)
-                row('其他下载方式',Icons.open_in_new,()=>_source(asset),value:'GitHub 官方源'),
-            ],
+              },value:item.size,selected:item==asset,key:ValueKey(item.uri)),
+          ],
+          if (asset!=null && (historical || result?.canInstall==true)) ...[
+            if (historical) Padding(padding:const EdgeInsets.all(10),child:Text(asset.name)),
+            Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(
+                'SHA-256  '+asset.digest,style:TextStyle(fontSize:tv?16:12,color:color.onSurfaceVariant))),
+            if (received>0 || saving)
+              LinearProgressIndicator(value:(received/asset.bytes).clamp(0.0,1.0).toDouble()),
+            row(ready ? switch (asset.action) {
+              PackageAction.android=>'打开系统安装器',PackageAction.setup=>'安装并退出',
+              PackageAction.export=>'导出安装包',PackageAction.reveal=>'在文件夹中显示',
+            } : saving ? (received==asset.bytes?'校验中…':'暂停下载') :
+                received>0?'继续下载':'下载并校验',
+              ready?Icons.check_circle_outline:Icons.download_outlined,
+              ()=>ready?_open(asset):(historical || saving || received>0)?_download(asset):_source(asset),
+              key:const ValueKey('release-download'),first:historical,transfer:true,
+              value:opening?'正在处理…':ready?word('校验通过'):saving?(received*100/asset.bytes).toStringAsFixed(1)+'%':asset.size),
+            if (ready && asset.action!=PackageAction.export &&
+                (s.releases.storage.custom || s.releases.storage.systemPicker))
+              row('保存更新包副本',Icons.save_alt,()=>_saveCopy(asset)),
+            if ((ready || received>0) && !saving)
+              row('其他下载方式',Icons.open_in_new,()=>_source(asset),value:'GitHub 官方源'),
           ],
           const SizedBox(height:12),
-          row('下载目录',Icons.folder_open_outlined,_folder,value:s.releases.storage.label),
-          row('自动检查更新',Icons.update,()=>setState((){
-            s.library.setPreference('enableAutoCheckUpdate',!auto);
-          }),value:auto?'开':'关'),
-          row('版本历史',Icons.history,()=>_versions(context,s,history:true)),
+          row('下载目录',Icons.folder_open_outlined,_folder,value:s.releases.storage.custom && !s.releases.storage.systemPicker ?
+              s.releases.storage.label:word(s.releases.storage.label)),
+          if (!historical) ...[
+            row('自动检查更新',Icons.update,()=>setState((){
+              s.library.setPreference('enableAutoCheckUpdate',!auto);
+            }),value:word(auto?'开':'关')),
+            row('版本历史',AstraIcons.recent,()=>_versions(context,s,history:true)),
+          ],
           row('在浏览器中查看发布页',Icons.open_in_new,()=>_visitRelease(context,s,page),value:'GitHub'),
           row('复制发布页地址',Icons.copy,() async {
             await Clipboard.setData(ClipboardData(text:page.toString()));
             if (context.mounted) notice(context,'已复制发布页地址');
           }),
         ]))));
-    return tv?_TvLayout('版本更新',body):Scaffold(
-      appBar:AppBar(title:const Text('检查与安装更新')),body:SafeArea(child:body));
+    return tv?_TvLayout(word(heading),body):Scaffold(
+      appBar:AppBar(title:AstraText(historical?heading:'检查与安装更新')),body:SafeArea(child:body));
   }
 }
 
@@ -374,7 +435,8 @@ Future<void> _readNotes(BuildContext context,Services s,PublishedRelease release
 }
 
 class _ReleaseReader extends StatefulWidget {
-  const _ReleaseReader(this.s,this.record);
+  const _ReleaseReader(this.s,this.record,{super.key,this.embedded=false});
+  final bool embedded;
   final Services s;
   final PublishedRelease record;
   @override
@@ -382,23 +444,38 @@ class _ReleaseReader extends StatefulWidget {
 }
 class _ReleaseReaderState extends State<_ReleaseReader> {
   final scroll=ScrollController();
+  bool _files=false;
   @override
   void dispose() { scroll.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
     final entry=widget.record;
     final tv=widget.s.televisionLayout;
-    final title='版本说明  '+entry.number.label;
+    final title=ClientWords.of(context,'更新说明')+'  '+entry.number.label;
     final note=entry.notes.isEmpty?'暂无说明':entry.notes;
+    final notes=_ReleaseNotes(note,television:tv);
     final body=Scrollbar(controller:scroll,thumbVisibility:tv,child:SingleChildScrollView(
         controller:scroll,padding:const EdgeInsets.all(20),child:Center(child:ConstrainedBox(
-          constraints:const BoxConstraints(maxWidth:900),child:tv
-          ? Text(note,style:const TextStyle(color:_tvInk,fontSize:19,height:1.65))
-          : SelectableText(note,style:const TextStyle(height:1.6))))));
-    if (!tv) return Scaffold(appBar:AppBar(title:Text(title),actions:[
-      IconButton(tooltip:'打开发布页',icon:const Icon(Icons.open_in_new),
-        onPressed:()=>_visitRelease(context,widget.s,entry.page)),
-    ]),body:SafeArea(child:body));
+          constraints:const BoxConstraints(maxWidth:900),child:tv?notes:SelectionArea(child:notes)))));
+    if (!tv) {
+      final link=IconButton(tooltip:ClientWords.of(context,'打开 GitHub 发布页'),icon:const Icon(Icons.open_in_new),
+          onPressed:()=>_visitRelease(context,widget.s,entry.page));
+      final contents=Column(children:[
+        if(widget.embedded) Padding(padding:const EdgeInsets.fromLTRB(18,8,8,2),child:Row(children:[
+          Expanded(child:Text(entry.number.label+'  '+entry.date,style:Theme.of(context).textTheme.titleMedium)),
+          link,
+        ])),
+        if(entry.resources.isNotEmpty)
+          Padding(padding:const EdgeInsets.fromLTRB(12,4,12,8),child:Wrap(spacing:10,runSpacing:4,children:[
+            ChoiceChip(selected:!_files,label:const AstraText('更新说明'),onSelected:(_)=>setState(()=>_files=false)),
+            ChoiceChip(selected:_files,label:const AstraText('下载文件'),onSelected:(_)=>setState(()=>_files=true)),
+          ])),
+        Expanded(child:entry.resources.isEmpty ? body : IndexedStack(index:_files?1:0,
+            children:[body,_ReleaseFiles(widget.s,entry)])),
+      ]);
+      return widget.embedded ? contents : Scaffold(appBar:AppBar(title:Text(title),actions:[link]),
+          body:SafeArea(child:contents));
+    }
     return _TvLayout(title,Focus(autofocus:true,onKeyEvent:(_,e){
       if (e is KeyUpEvent) return KeyEventResult.ignored;
       final key=e.logicalKey;
@@ -443,6 +520,7 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
   @override
   void dispose() {
     for (final node in choices.values) { node.dispose(); }
+    filter.dispose(); listScroll.dispose();
     refresh.dispose(); detail.dispose();
     super.dispose();
   }
@@ -453,39 +531,150 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
       final list=await widget.s.releases.history(refresh:force);
       if (!mounted) return;
       items=list;
-      if (!items.any((item)=>item.number.id==selected)) selected=items.firstOrNull?.number.id;
+      final keys={for(final item in list) item.number.id};
+      final obsolete=choices.keys.where((id)=>!keys.contains(id)).toList();
+      if (obsolete.any((id)=>choices[id]?.hasFocus==true)) refresh.requestFocus();
+      if (!keys.contains(selected)) selected=items.firstOrNull?.number.id;
+      if (obsolete.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          for(final id in obsolete) {
+            if (!items.any((r)=>r.number.id==id)) choices.remove(id)?.dispose();
+          }
+        });
+      }
     } catch (e) {
       problem=_releaseProblem(e);
     } finally {
       if (mounted) setState(()=>loading=false);
     }
   }
+  // Keep the release key and the list position independent of the selected
+  // tab. Two builds can share the same marketing version.
+  final filter=TextEditingController();
+  final listScroll=ScrollController();
+  String query='';
+  void _filter(String value) {
+    if (listScroll.hasClients) listScroll.jumpTo(0);
+    setState(()=>query=value.trim().toLowerCase().replaceFirst(RegExp(r'^v(?=\d)'),''));
+  }
+
+  Widget _historyList(PublishedRelease? selectedRelease) {
+    final s=widget.s;
+    final results=query.isEmpty ? items : items.where((entry) =>
+        entry.number.id.contains(query) || entry.date.contains(query) ||
+        entry.notes.toLowerCase().contains(query) ||
+        entry.resources.any((r)=>r.name.toLowerCase().contains(query))).toList();
+    final current=results.contains(selectedRelease)?selectedRelease:results.firstOrNull;
+    final padding=MediaQuery.paddingOf(context);
+    final window=MediaQuery.sizeOf(context);
+    Rect? fold;
+    for (final feature in MediaQuery.displayFeaturesOf(context)) {
+      if (feature.type!=ui.DisplayFeatureType.fold && feature.type!=ui.DisplayFeatureType.hinge) continue;
+      final gap=feature.bounds.shift(Offset(-padding.left,0));
+      if (gap.height>=window.height/2 && gap.left>=240 && window.width-padding.horizontal-gap.right>=300) {
+        fold=gap;
+        break;
+      }
+    }
+    final divider=fold;
+    final scale=MediaQuery.textScalerOf(context).scale(16);
+    return Scaffold(appBar:AppBar(title:const AstraText('版本历史'),actions:[
+      IconButton(onPressed:loading?null:()=>_load(true),tooltip:ClientWords.of(context,'刷新'),
+          icon:Icon(loading?AstraIcons.refreshActive:AstraIcons.refresh)),
+    ]),body:SafeArea(child:Column(children:[
+      if (loading) const LinearProgressIndicator(),
+      if (problem!=null) ListTile(title:Text(problem!,maxLines:2,overflow:TextOverflow.ellipsis),
+          trailing:TextButton(onPressed:()=>_load(true),child:const AstraText('重试'))),
+      Expanded(child:LayoutBuilder(builder:(ctx,box) {
+        final split=current!=null && (divider!=null ||
+            box.maxWidth>=840 && box.maxHeight>=400 && scale<=24);
+        final index=Column(children:[
+          Padding(padding:const EdgeInsets.fromLTRB(12,8,12,12),child:TextField(
+              controller:filter,onChanged:_filter,maxLength:120,
+              textInputAction:TextInputAction.search,decoration:InputDecoration(
+                counterText:'',hintText:ClientWords.of(ctx,'搜索版本、日期或更新内容'),
+                prefixIcon:const Icon(Icons.search),
+                suffixIcon:query.isEmpty?null:IconButton(tooltip:ClientWords.of(ctx,'清空'),
+                  onPressed:(){filter.clear();_filter('');},icon:const Icon(Icons.close)),
+              ))),
+          Expanded(child:results.isEmpty && !loading && problem==null
+              ? const Center(child:AstraText('没有匹配的版本'))
+              : ListView.builder(controller:listScroll,itemCount:results.length,
+                padding:const EdgeInsets.symmetric(horizontal:10,vertical:4),itemBuilder:(ctx,index){
+                  final item=results[index];
+                  final excerpt=split?'':_ReleaseNotes.summary(item.notes);
+                  return ListTile(key:ValueKey(item.number.id),selected:split && item==current,
+                      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
+                      selectedTileColor:Theme.of(ctx).colorScheme.secondaryContainer,
+                      title:Text(item.number.label),trailing:split?null:const Icon(Icons.chevron_right),
+                      subtitle:Text([item.date,excerpt].where((v)=>v.isNotEmpty).join('\n'),
+                          maxLines:3,overflow:TextOverflow.ellipsis),
+                      onTap:() {
+                        _select(item);
+                        if (!split) unawaited(_readNotes(context,s,item));
+                      });
+                })),
+        ]);
+        if (!split && divider==null) return index;
+        final width=divider?.left??(box.maxWidth*.32).clamp(265.0,330.0).toDouble();
+        return Row(textDirection:TextDirection.ltr,children:[
+          SizedBox(width:width,child:index),
+          if (divider==null) const VerticalDivider(width:1)
+          else SizedBox(width:divider.width),
+          Expanded(child:current==null?const SizedBox.shrink():
+              _ReleaseReader(s,current,embedded:true,key:ValueKey(current.number.id))),
+        ]);
+      })),
+    ])));
+  }
+
+  Future<void> _compactDetail(PublishedRelease entry) async {
+    _select(entry);
+    final pick=await _packageMenu(context,widget.s,entry.number.label,entry.date,[
+      ('更新说明',Icons.article_outlined),
+      if (entry.resources.isNotEmpty) ('下载文件',Icons.download_outlined),
+      ('打开 GitHub 发布页',Icons.open_in_new),
+    ]);
+    if (!mounted || pick==null || !items.contains(entry)) return;
+    if (pick==0) {
+      await _readNotes(context,widget.s,entry);
+    } else if (pick==1 && entry.resources.isNotEmpty) {
+      await Navigator.push(context,MaterialPageRoute<void>(
+          builder:(_)=>_ReleaseFiles(widget.s,entry)));
+    } else {
+      await _visitRelease(context,widget.s,entry.page);
+    }
+  }
+
   void _select(PublishedRelease record,{bool move=false}) {
     setState(()=>selected=record.number.id);
-    if (move) detail.requestFocus();
+    if (move) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && selected==record.number.id && ModalRoute.isCurrentOf(context)==true &&
+            detail.context!=null) detail.requestFocus();
+      });
+    }
   }
   @override
   Widget build(BuildContext context) {
     final s=widget.s;
     final entry=items.where((item)=>item.number.id==selected).firstOrNull;
-    if (!s.televisionLayout) {
-      return Scaffold(appBar:AppBar(title:const AstraText('版本历史'),actions:[
-        IconButton(onPressed:loading?null:()=>_load(true),tooltip:'刷新',icon:const Icon(Icons.refresh)),
-      ]),body:SafeArea(child:Column(children:[
+    if (!s.televisionLayout) return _historyList(entry);
+    final textSize=MediaQuery.textScalerOf(context).scale(18);
+    if (MediaQuery.sizeOf(context).width<textSize*36) {
+      return _TvLayout(ClientWords.of(context,'版本历史'),ListView(children:[
+        _TvRow(ClientWords.of(context,'刷新'),()=>_load(true),focus:refresh,
+            firstInPane:true,autofocus:true,enabled:!loading),
         if (loading) const LinearProgressIndicator(),
-        if (problem!=null) ListTile(title:Text(problem!),trailing:TextButton(
-            onPressed:()=>_load(true),child:const AstraText('重试'))),
-        Expanded(child:ListView.builder(itemCount:items.length,itemBuilder:(context,index){
-          final item=items[index];
-          return ListTile(title:Text(item.number.label),trailing:const Icon(Icons.chevron_right),
-            subtitle:Text([item.date,item.notes].where((v)=>v.isNotEmpty).join('\n'),
-              maxLines:3,overflow:TextOverflow.ellipsis),
-            onTap:()=>_readNotes(context,s,item));
-        })),
-      ])));
+        if (problem!=null) Text(problem!,style:const TextStyle(color:_tvSoft)),
+        for (final record in items)
+          _TvRow(record.number.label,()=>_compactDetail(record),value:record.date,
+              key:ValueKey(record.number.id),selected:record==entry),
+      ]));
     }
     final ink=Theme.of(context).colorScheme.onSurface;
-    return _TvLayout('版本历史',Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    return _TvLayout(ClientWords.of(context,'版本历史'),Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       if (loading) const LinearProgressIndicator(),
       if (problem!=null) Text(problem!,style:TextStyle(color:ink)),
       Expanded(child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -497,10 +686,10 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
           }
           return KeyEventResult.ignored;
         },child:SingleChildScrollView(child:Column(children:[
-          _TvRow(loading?'正在读取…':'刷新',()=>_load(true),focus:refresh,autofocus:true),
+          _TvRow(ClientWords.of(context,'刷新'),()=>_load(true),focus:refresh,autofocus:true,firstInPane:true,enabled:!loading),
           for (final record in items)
             _TvRow(record.number.label,()=>_select(record,move:true),
-              selected:record==entry,focus:choices.putIfAbsent(record.number.id,()=>FocusNode())),
+              key:ValueKey(record.number.id),selected:record==entry,focus:choices.putIfAbsent(record.number.id,()=>FocusNode())),
         ])))),
         const SizedBox(width:16),
         Expanded(flex:7,child:entry==null ? const SizedBox.shrink():
@@ -514,10 +703,13 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
             children:[
               Padding(padding:const EdgeInsets.all(12),child:Text(entry.number.label+'   '+entry.date,
                 style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:21))),
-              Padding(padding:const EdgeInsets.all(12),child:Text(entry.notes,
+              Padding(padding:const EdgeInsets.all(12),child:Text(_ReleaseNotes.summary(entry.notes),
                 maxLines:5,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontSize:17,height:1.4))),
-              _TvRow('阅读完整说明',()=>_readNotes(context,s,entry),focus:detail),
-              _TvRow('查看发布页',()=>_visitRelease(context,s,entry.page)),
+              _TvRow(ClientWords.of(context,'更新说明'),()=>_readNotes(context,s,entry),focus:detail),
+              if (entry.resources.isNotEmpty)
+                _TvRow(ClientWords.of(context,'下载文件'),()=>Navigator.push(context,MaterialPageRoute<void>(
+                  builder:(_)=>_ReleaseFiles(s,entry))),icon:Icons.download_outlined),
+              _TvRow(ClientWords.of(context,'打开 GitHub 发布页'),()=>_visitRelease(context,s,entry.page)),
             ])))),
       ])),
     ]));

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import android.os.BatteryManager
+import android.os.Build
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -44,6 +45,7 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
                             .coerceIn(.02,1.0))
                 }
                 "reset" -> { restore();reply.success(null) }
+                "legacyBars" -> reply.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
                 "rotates" -> reply.success(Settings.System.getInt(host.contentResolver,
                     Settings.System.ACCELEROMETER_ROTATION,0)!=0)
                 "landscape" -> {

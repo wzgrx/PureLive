@@ -3,14 +3,14 @@ const dmPresets63=[
  ['清爽',20,92,118,16,1.5],['舒适',35,90,105,17,1.5],['密集',55,88,138,15,1.2],['默认',100,100,120,16,1.5]
 ];
 const dmRanges63={
- area:['顶部显示范围',0,100,1,'%'],opacity:['不透明度',0,100,1,'%'],speed:['滚动速度',20,400,1,' px/s'],size:['画面字号',10,60,.5,' px'],
+ fixed:['固定弹幕停留时间',3,15,1,' 秒'],area:['顶部显示范围',0,100,1,'%'],opacity:['不透明度',0,100,1,'%'],speed:['滚动速度',20,400,1,' px/s'],size:['画面字号',10,60,.5,' px'],
  textSize:['列表字号',11,22,1,' px'],threshold:['相似度阈值',50,100,1,'%'],cache:['缓存时长',1,60,1,' 秒'],max:['缓存条数',20,1000,10,' 条'],length:['长度上限',10,100,1,' 字']
 };
 function dmState63(){
  return {enabled:true,onVideo:true,stroke:true,collapse:false,style:0,gifts:true,area:100,opacity:100,speed:120,size:16,border:1.5,textSize:11,
-  custom:null,advanced:mode.startsWith('scroll'),auto:true,scroll:true,reverse:false,top:true,bottom:true,
+  custom:null,advanced:mode.startsWith('scroll'),auto:true,scroll:true,reverse:false,top:false,bottom:false,fixed:6,listOverlay:false,
   words:['签到','打卡'],marked:[],blocked:[],draft:'',color:false,user:0,fans:0,emoji:false,long:false,bot:false,similar:false,threshold:85,cache:3,max:100,length:30,
-  query:'',find:false,ordered:Array.from({length:34},(_,i)=>i),preferred:0}
+  query:'',find:false,ordered:Array.from({length:data.platforms.length},(_,i)=>i),preferred:0}
 }
 function dmRange63(key,s){
  const [name,min,max,,unit]=dmRanges63[key],value=s[key];
@@ -21,20 +21,39 @@ function dmSwitch63(key,name,s,hint=''){
  return item('',name,hint,toggle(s[key]),'dmSwitch').replace('<div ','<div data-dm-switch="'+key+'" ')
 }
 function dmSample63(s){
- const hide=!s.enabled||!s.onVideo||!s.area||!s.opacity;
- const detail=!s.enabled?'弹幕已关闭':!s.onVideo?'画面弹幕已关闭':!s.area?'显示范围为零':!s.opacity?'不透明度为零':'顶部 '+s.area+'% · '+s.speed+' px/s · '+s.size+' px';
- const style='font-size:'+s.size+'px;opacity:'+s.opacity/100+';text-shadow:'+(s.stroke?'0 0 '+s.border+'px #000':'none');
- return box((hide?'':'<span class="dmSamples" style="'+style+'">今晚的月色真好</span>')+txt(detail,'dmStats'),'dmPreview'+(hide?' dormant':''))
+ const show=s.enabled&&s.onVideo&&s.area>0&&s.opacity>0&&(s.top||s.bottom||s.scroll);
+ const label=!s.enabled?'弹幕连接已关闭':'画面弹幕已隐藏';
+ const detail=Math.round(s.size)+' sp   ·   '+s.area+'%   ·   '+s.opacity+'%';
+ const listPreview=s.enabled&&s.onVideo&&s.listOverlay&&s.area>0&&s.opacity>0;
+ const lines=show?Number(s.scroll)+Number(s.top)+Number(s.bottom):1;
+ const unit=Math.max(s.size*1.8+8,s.size*1.5+18);
+ const size=s.textSize===11?13:s.textSize;
+ const listHeight=listPreview?Math.max(26,size*1.45+(s.style?12:6)):0;
+ const full=Math.max(85,(show?unit*lines+16:listPreview?0:50)+listHeight);
+ const height=Math.min(176,full);
+ const font=s.size*height/full;
+ const style='font-size:'+font+'px;opacity:'+s.opacity/100+';text-shadow:'+(s.stroke?'0 0 '+s.border+'px #000':'none');
+ const message=where=>'<span class="dmSamples '+where+'" style="'+style+'">弹幕预览</span>';
+ let body=show||listPreview?'':txt(label,'dmDisabled');
+ if(show){
+  if(s.top)body+=message('dmPinnedTop');
+  if(s.scroll)body+=message('dmMoving');
+  if(s.bottom)body+=message('dmPinnedBottom');
+ }
+ const bottom=listHeight*height/full;
+ const recent=listPreview?'<div class="dmRecent" style="height:'+bottom+'px"><span class="'+(s.style?'dmRecentCard':'')+'" style="font-size:'+size*height/full+'px">弹幕预览</span></div>':'';
+ return '<section class="dmPreview" aria-label="弹幕预览"><div class="dmSampleArea" style="height:'+(height-bottom)+'px;grid-template-rows:repeat('+lines+',minmax(0,1fr))">'+body+'</div>'+recent+txt(detail,'dmStats')+'</section>'
 }
 function danmuView63(s=dmState63()){
  const presets=dmPresets63.findIndex(([,a,b,c,d,e])=>s.area===a&&s.opacity===b&&s.speed===c&&s.size===d&&s.border===e&&s.stroke);
- const intro=dmSample63(s)+list(dmSwitch63('enabled','显示弹幕',s)+dmSwitch63('onVideo','在画面上显示',s),'dmMaster');
+ const intro=dmSample63(s)+list(dmSwitch63('enabled','显示弹幕',s)+dmSwitch63('onVideo','在画面上显示',s)+
+  item('arrow_up','竖屏全屏弹幕布局',s.stacked?'左下向上滚动':'横向滚动',ic('arrow_right_s',18),'dmDestination dmStackChoice'),'dmMaster');
  const preset=label('外观预设')+chips(dmPresets63.map(x=>x[0]),presets,'dmPresets')+row(btn('保存我的预设','','plain dmSave')+btn('应用我的预设','','plain dmUse'+(s.custom?'':' disabled')),'dmSaved');
  const styles=label('画面样式')+list(['area','opacity','speed','size'].map(k=>dmRange63(k,s)).join('')+dmSwitch63('stroke','文字描边',s)+dmSwitch63('collapse','合并重复弹幕',s));
- const chat=label('弹幕列表')+list(row(txt('列表样式','name')+spacer+chips('紧凑|卡片',s.style,'dmStyle'),'dmStyleLine')+dmRange63('textSize',s)+dmSwitch63('gifts','显示礼物消息',s));
+ const chat=label('弹幕列表')+list(dmSwitch63('listOverlay','全屏右侧弹幕列表',s)+row(txt('列表样式','name')+spacer+chips('紧凑|卡片',s.style,'dmStyle'),'dmStyleLine')+dmRange63('textSize',s)+dmSwitch63('gifts','显示礼物消息',s));
  const links=label('字体与其他设置')+list([['弹幕字体','ui.settings.danmaku-fonts'],['弹幕屏蔽','route.SettingsDanmuShield'],['小窗弹幕','setting.pip_danmaku'],['本地互动','route.LocalInteraction']].map(([lab,to])=>item('',lab,'',ic('arrow_right_s',18),'dmDestination').replace('<div ','<div data-dm-to="'+to+'" ')).join(''));
  const adv=list(item('','高级设置','',ic(s.advanced?'arrow_up_s':'arrow_down_s',18),'dmAdvance')+(s.advanced?
-   dmSwitch63('auto','跟随屏幕刷新率',s)+dmSwitch63('scroll','滚动弹幕',s)+(s.scroll?dmSwitch63('reverse','反向滚动',s):'')+dmSwitch63('top','顶部固定弹幕',s)+dmSwitch63('bottom','底部固定弹幕',s):''),'dmAdvanced');
+   dmSwitch63('auto','跟随屏幕刷新率',s)+dmSwitch63('scroll','滚动弹幕',s)+(s.scroll?dmSwitch63('reverse','反向滚动',s):'')+dmSwitch63('top','顶部固定弹幕',s)+dmSwitch63('bottom','底部固定弹幕',s)+((s.top||s.bottom)?dmRange63('fixed',s):''):''),'dmAdvanced');
  return shell(head('弹幕设置')+box(box(box(intro+preset,'dmIntro')+box(styles+chat+links+adv,'dmStyleBody'),'dmBody'),'pageInner dmScroll'),-1,'dm63')
 }
 function shieldView63(s=dmState63()){

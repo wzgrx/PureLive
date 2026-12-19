@@ -45,7 +45,8 @@ class SceneState extends State<ScenePanel> {
   bool expanded = false, hide = false, reloaded = false;
   late final Set<int> picked = heading == '搜索范围' && layout == 'check'
       ? {for (int j = 0; j < options.length; j++) j}
-      : {0};
+      : heading=='修改开播插播目标'?{0,1}:{0};
+  late final sourceSteps=List<String>.from(data['steps'] as List? ?? const []);
   final Set<int> following = {0}, hidden = {};
   final List<int> order = [0, 1, 2, 3, 4, 5];
   final Map<String, bool> flags = {};
@@ -76,6 +77,7 @@ class SceneState extends State<ScenePanel> {
       'tab': tab,
       'picked': picked.toList(),
       'order': List.of(order),
+      if (layout=='fallbackOrder') 'sources':List.of(sourceSteps),
       'date': date.toIso8601String(),
       'level': level,
     });
@@ -245,6 +247,7 @@ class SceneState extends State<ScenePanel> {
     bool bare = false,
     int? limit,
     bool secret = false,
+    TextEditingController? controller,
     ValueChanged<String>? submit,
   }) {
     return Padding(
@@ -260,7 +263,8 @@ class SceneState extends State<ScenePanel> {
             ),
           TextFormField(
             key: ValueKey('edit-$title-$edits'),
-            initialValue: fields[title] ?? value,
+            controller: controller,
+            initialValue: controller == null ? fields[title] ?? value : null,
             obscureText: secret,
             onChanged: (v) => refresh(() => fields[title] = v),
             onFieldSubmitted: submit,
@@ -269,6 +273,7 @@ class SceneState extends State<ScenePanel> {
             maxLines: title == '备注内容' ? 4 : 1,
             style: TextStyle(fontSize: 14, color: ink),
             decoration: InputDecoration(
+              counterText: controller == null ? null : '',
               hintText: prompt ?? '请输入$title',
               hintStyle: TextStyle(color: dim),
               isDense: true,
@@ -311,6 +316,8 @@ class SceneState extends State<ScenePanel> {
     List<Widget> content, {
     String? save = '保存',
     String cancel = '取消',
+    String? sheetTitle,
+    String closeLabel = '关闭',
     bool danger = false,
     VoidCallback? commit,
     bool enabled = true,
@@ -348,13 +355,13 @@ class SceneState extends State<ScenePanel> {
                         children: [
                           Expanded(
                             child: text(
-                              heading,
+                              sheetTitle ?? heading,
                               size: 18,
                               bold: true,
                               lines: 3,
                             ),
                           ),
-                          icon('关闭', Icons.close, back),
+                          icon(closeLabel, Icons.close, back),
                         ],
                       ),
                     ),
@@ -417,6 +424,7 @@ class SceneState extends State<ScenePanel> {
     String? type,
     ValueChanged<String>? action,
     Set<int>? selection,
+    IconData? symbol,
   }) {
     final kind = type ?? layout,
         parts = raw.split(RegExp('[=>:]')),
@@ -499,6 +507,10 @@ class SceneState extends State<ScenePanel> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               children: [
+                if (symbol!=null) ...[
+                  Icon(symbol,color:ink,size:20),
+                  const SizedBox(width:10),
+                ],
                 if (multi) ...[
                   Icon(
                     chosen ? Icons.check_box : Icons.check_box_outline_blank,

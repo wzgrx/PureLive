@@ -5,8 +5,9 @@ part of '../astra_presentation.dart';
 Future<List<Room>?> _pickStoredRooms(BuildContext context,Services s,{
     required bool Function(Room) eligible,required int capacity,
     bool one=false, bool history=false, List<Room> current=const [],
-    String title='批量选择直播间'}) {
-  final picker=_StoredRooms(s,eligible,capacity,one,history,current,title);
+    String title='批量选择直播间',bool currentOnly=false}) {
+  if (currentOnly && current.isEmpty) return Future.value(null);
+  final picker=_StoredRooms(s,eligible,capacity,one,history,current,title,currentOnly);
   if(s.televisionLayout || MediaQuery.sizeOf(context).width>=700) {
     return showDialog<List<Room>>(context:context,builder:(ctx)=>Dialog(
         clipBehavior:Clip.antiAlias,backgroundColor:s.televisionLayout?_tvPanel:null,
@@ -18,11 +19,11 @@ Future<List<Room>?> _pickStoredRooms(BuildContext context,Services s,{
 }
 
 class _StoredRooms extends StatefulWidget {
-  const _StoredRooms(this.s,this.eligible,this.capacity,this.one,this.history,this.current,this.title);
+  const _StoredRooms(this.s,this.eligible,this.capacity,this.one,this.history,this.current,this.title,this.currentOnly);
   final Services s;
   final bool Function(Room) eligible;
   final int capacity;
-  final bool one,history;
+  final bool one,history,currentOnly;
   final List<Room> current;
   final String title;
   @override State<_StoredRooms> createState()=>_StoredRoomsState();
@@ -37,11 +38,11 @@ class _StoredRoomsState extends State<_StoredRooms> {
   late final labels=RoomOrdering.labels(s.library);
   late final platforms={for(final site in s.catalog.all) site.id:site.title};
   late final shelves=<String,List<Room>>{
-    '关注':_dedupe(s.library.favorites),
-    '历史':_dedupe(s.library.history),
+    if(!widget.currentOnly) '关注':_dedupe(s.library.favorites),
+    if(!widget.currentOnly) '历史':_dedupe(s.library.history),
     if(widget.current.isNotEmpty) '当前列表':_dedupe(widget.current),
   };
-  late String source=widget.history?'历史':'关注';
+  late String source=widget.currentOnly?'当前列表':widget.history?'历史':'关注';
   bool reviewing=false;
   String keyword='';
 
@@ -131,17 +132,17 @@ class _StoredRoomsState extends State<_StoredRooms> {
       ]),
       if(!tv && !reviewing) TextField(controller:filter,
           textInputAction:TextInputAction.search,decoration:InputDecoration(hintText:'主播、标题、标签或房号',
-            prefixIcon:const Icon(Icons.search),suffixIcon:keyword.isEmpty?null:IconButton(
+            prefixIcon:const Icon(AstraIcons.search),suffixIcon:keyword.isEmpty?null:IconButton(
               tooltip:'清空筛选',onPressed:(){filter.clear(); keyword='';_reset();},icon:const Icon(Icons.clear))),
           onChanged:(v){ keyword=v.trim().toLowerCase();_reset(); }),
       SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-        action(source+' ▾',_source,first:tv),
-        if(tv) action(keyword.isEmpty?'筛选':'修改筛选',_search),
+        if (!widget.currentOnly) action(source+' ▾',_source,first:tv),
+        if(tv) action(keyword.isEmpty?'筛选':'修改筛选',_search,first:widget.currentOnly),
         if(!widget.one) ...[
           action('选择操作',visible.isEmpty?null:()=>_bulk(visible)),
           action(reviewing?'返回结果':'已选 '+chosen.length.toString(),chosen.isEmpty?null:_review),
           FilledButton(onPressed:canSave?()=>Navigator.pop(context,chosen.values.toList()):null,
-              child:const Text('确认')),
+              child:const AstraText('确认')),
         ],
       ])),
       if(tv && keyword.isNotEmpty && !reviewing) Text('筛选 · '+filter.text,

@@ -1,27 +1,36 @@
 part of 'astra_providers.dart';
 
-enum _RoomWire { bili, douyu, huya, douyin }
+enum _RoomWire { bili, douyu, huya, douyin, cc }
 
-typedef _Decoded = ({List<ChatEvent> messages, Uint8List? reply});
-typedef _Setup = (_RoomWire,String,ChatInflaters?);
+/// Keep packet replies separate from presentation events. Acknowledgements
+/// for a single frame must be sent in order, before delivery of its first row.
+final class _Decoded {
+  const _Decoded({this.messages=const [],this.replies=const [],this.boardChanged=false});
+  final List<ChatEvent> messages;
+  final List<Uint8List> replies;
+  final bool boardChanged;
+}
+typedef _Setup = (_RoomWire,String,ChatInflaters?,_CcDecoder?);
 
 /// Carries no room session, storage, stream subscription or transport. In
 /// particular do not pass a closure over a LiveChat to Isolate.spawn.
 _Decoded _readBatch(_Setup config,Uint8List bytes) {
-  final (site,room,codec) = config;
+  final (site,room,codec,cc) = config;
+  if (cc!=null) return cc.decode(bytes,codec!.zlibFrame);
   if (site == _RoomWire.douyin) return DouyinChat._batch(bytes,room,codec!);
+  bool changed = false;
   final events = switch(site) {
     _RoomWire.bili => BiliChat._decode(bytes,codec!),
-    _RoomWire.huya => HuyaChat.parse(bytes),
-    _RoomWire.douyu => DouyuChat.parse(bytes,room),
-    _RoomWire.douyin => throw StateError('already decoded'),
+    _RoomWire.huya => HuyaChat.parse(bytes, missingPanel: () => changed = true),
+    _RoomWire.douyu => DouyuChat._decode(bytes,room),
+    _RoomWire.douyin || _RoomWire.cc => throw StateError('already decoded'),
   };
   final messages = <ChatEvent>[];
   for (final e in events) {
     if (messages.length >= 8192) throw const FormatException('弹幕条数过多');
     messages.add(e);
   }
-  return (messages:messages,reply:null);
+  return _Decoded(messages:messages,boardChanged:changed);
 }
 
 void _runFrames((_Setup,SendPort) init) {
@@ -47,8 +56,11 @@ void _runFrames((_Setup,SendPort) init) {
 /// flight. No second frame or unbounded list of pending work lives here.
 final class _FrameLane {
   _FrameLane(_RoomWire site,String room,[ChatInflaters? codec])
-      : _config = (site,room,codec);
+      : _config = (site,room,codec,null);
+  _FrameLane.cc(_CcDecoder decoder,ChatInflaters codec)
+      : _config = (_RoomWire.cc,decoder.publicRoom,codec,decoder);
   final _Setup _config;
+  void Function(List<ChatEvent>,bool)? onBoard;
   Isolate? _worker;
   ReceivePort? _inbox;
   SendPort? _send;
@@ -111,22 +123,25 @@ final class _FrameLane {
 
   Future<_Decoded> _offload(Uint8List bytes) async {
     if (_send == null) await _open();
-    if (_closed) return (messages:const <ChatEvent>[],reply:null);
+    if (_closed) return const _Decoded();
     final response = _next();
     _send!.send(TransferableTypedData.fromList([bytes]));
     final result = await response;
     if (result is Failure) throw result;
     if (result is FormatException) throw result;
     if (result is _Decoded) return result;
-    return (messages:const <ChatEvent>[],reply:null);
+    return const _Decoded();
   }
 
   FutureOr<_Decoded> _read(List<int> data) {
-    if (_closed) return (messages:const <ChatEvent>[],reply:null);
+    if (_closed) return const _Decoded();
     if (data.length > 4194304) throw const FormatException('消息帧过大');
     final bytes = data is Uint8List ? data : Uint8List.fromList(data);
     // Small compressed packets can still expand to several megabytes.
-    if (bytes.length >= 8192 || _config.$1 == _RoomWire.douyin ||
+    // CC registration, join and chat share state inside this isolate.
+    // Sending even tiny plain frames there prevents two divergent sessions.
+    if (_config.$1 == _RoomWire.cc && bytes.length>_CcDecoder.limit) throw const FormatException();
+    if (bytes.length >= 8192 || _config.$1 == _RoomWire.douyin || _config.$1==_RoomWire.cc ||
         _config.$1 == _RoomWire.bili && bytes.length >= 16 && bytes[7] >= 2) {
       return _offload(bytes);
     }
@@ -142,14 +157,21 @@ final class _FrameLane {
   }
 
   Stream<Iterable<ChatEvent>> stream(Duplex socket,Duration silence) {
-    final input = socket.frames.timeout(silence).asyncMap(_read).map<List<ChatEvent>>((batch) {
+    // Reset framing state on each subscription. Apply the inactivity
+    // deadline to complete packets, not to partial reads.
+    final frames=_config.$1==_RoomWire.douyu
+        ?socket.frames.expand<List<int>>(_DouyuPackets().add)
+        :socket.frames;
+    final input = frames.timeout(silence).asyncMap(_read).map<List<ChatEvent>>((batch) {
       if (_closed) return const <ChatEvent>[];
-      if (batch.reply != null) socket.write(batch.reply!);
+      for (final reply in batch.replies) { socket.write(reply); }
+      onBoard?.call(batch.messages,batch.boardChanged);
       return batch.messages;
     });
     final batches = input.asyncExpand<Iterable<ChatEvent>>(_deliver);
     // A malformed notice in these protocols has no state across batches.
-    if (_config.$1 == _RoomWire.huya || _config.$1 == _RoomWire.douyin) {
+    if (_config.$1 == _RoomWire.huya || _config.$1 == _RoomWire.douyin ||
+        _config.$1 == _RoomWire.cc) {
       return batches.handleError((Object _) {},test:(error) => error is FormatException);
     }
     return batches;

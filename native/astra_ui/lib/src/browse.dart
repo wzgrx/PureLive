@@ -1,3 +1,4 @@
+import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -251,7 +252,7 @@ class _BrowsePanelState extends State<BrowsePanel> {
               command(Icons.arrow_back, '返回', widget.onBack)
             else if (compact)
               command(Icons.menu, '菜单', widget.onMenu),
-            if (areas) command(Icons.favorite_border, '关注的分区', widget.onSaved),
+            if (areas) command(AstraIcons.heart, '关注的分区', widget.onSaved),
             if (!saved && !rooms)
               platforms()
             else
@@ -287,12 +288,12 @@ class _BrowsePanelState extends State<BrowsePanel> {
               TextButton.icon(
                 onPressed: widget.onBookmark,
                 icon: Icon(
-                  widget.bookmarked ? Icons.favorite : Icons.favorite_border,
+                  widget.bookmarked ? AstraIcons.heartActive : AstraIcons.heart,
                   size: 18,
                 ),
                 label: Text(widget.bookmarked ? '已关注' : '关注'),
               ),
-            command(Icons.search, '搜索', widget.onFind),
+            command(AstraIcons.search, '搜索', widget.onFind),
           ],
         ),
         if (saved) Row(children: [platforms()]),
@@ -331,7 +332,7 @@ class _BrowsePanelState extends State<BrowsePanel> {
                   ),
                 ),
               ),
-              command(Icons.refresh, '刷新', widget.onRefresh),
+              command(AstraIcons.refresh, '刷新', widget.onRefresh),
               TextButton(
                 onPressed: () => manage(true),
                 child: const AstraText('批量关注'),
@@ -528,10 +529,14 @@ class AreaTile extends StatelessWidget {
     required this.index,
     required this.showPlatform,
     required this.selecting,
+    this.artwork,
+    this.imageRatio=1.63,
     required this.selected,
     required this.onTap,
   });
   final LiveArea area;
+  final Widget Function(Widget fallback)? artwork;
+  final double imageRatio;
   final int index;
   final bool showPlatform, selecting, selected;
   final VoidCallback onTap;
@@ -587,11 +592,13 @@ class AreaTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AspectRatio(
-                aspectRatio: 1.63,
+                aspectRatio: imageRatio,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (area.cover == null)
+                    if (artwork!=null)
+                      artwork!(fallback())
+                    else if (area.cover == null)
                       fallback()
                     else
                       Image(

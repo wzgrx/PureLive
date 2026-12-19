@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:astra_adapters/astra_adapters.dart';
+import 'package:astra_adapters/local_exchange.dart' show DataPart;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,9 +32,9 @@ void main() {
     old.setPreference('feed.a', 'secretPath');
     old.setPreference('detailedLines', true);
     old.setTags([a.id.key], '阅读', remove: false);
-    old.annotate(a, '原备注');
-    old.annotate(b, '另一条');
-    old.connectRooms(a, b);
+    old.annotate(a, '原备注', expected: '');
+    old.annotate(b, '另一条', expected: '');
+    old.connectRooms(RelatedChange.preview(old,a,b));
     old.watched(a, DateTime.utc(2026));
     old.watched(a, DateTime.utc(2026, 2));
     final text = old.exportProfile();
@@ -43,7 +44,7 @@ void main() {
       Uint8List.fromList(gzip.encode(utf8.encode(text))),
     );
     db.favorite(c, true);
-    db.annotate(a, '新备注');
+    db.annotate(a, '新备注', expected: '');
     expect(db.merge(plan), isTrue);
     expect(db.merge(plan), isFalse);
     expect(db.favorites.length, 2);
@@ -56,9 +57,60 @@ void main() {
     expect(db.preference('detailedLines'), true);
     db.merge(plan, replaceFollows: true);
     expect(db.favorites.single.id, a.id);
-    db.disconnect(a.id);
+    db.disconnect(a.id,expected:RelatedChange.members(db,a.id));
     expect(db.related(b.id), isEmpty);
     db.clearHistory();
     expect(db.visits(a.id).visits, 0);
+  });
+
+  test('selected restore checks the reviewed rows and preserves unselected data', () async {
+    final store=RoomStore.open(':memory:');
+    addTearDown(store.close);
+    final local=Room(RoomId('huya','1'),name:'本机',title:'');
+    final extra=Room(RoomId('douyu','2'),name:'备份',title:'');
+    store.favorite(local,true);
+    store.annotate(local,'旧备注',expected:'');
+    final body={
+      'backupVersion':4,
+      'favorite':{'favoriteRooms':[extra.toJson()]},
+      'roomNotes':{'version':1,'items':[
+        {'room':local.toJson(),'text':'备份内容','at':1735776000000},
+      ]},
+    };
+    final plan=await store.readBackup(Uint8List.fromList(gzip.encode(utf8.encode(jsonEncode(body)))));
+    final only=plan.selecting({DataPart.roomNotes});
+    final before=store.reviewTransfer(only,replacing:true);
+    store.annotate(local,'后写入',expected:'旧备注');
+    expect(()=>store.merge(only,reviewed:before,replaceSelected:true),throwsA(isA<TransferChanged>()));
+    expect(store.note(local.id),'后写入');
+    expect(store.merge(only,reviewed:store.reviewTransfer(only,replacing:true),replaceSelected:true),isTrue);
+    expect(store.note(local.id),'备份内容');
+    expect(store.favorites.single.id,local.id);
+    store.merge(plan.followsOnly());
+    expect(store.favorites.map((r)=>r.id),[local.id,extra.id]);
+  });
+
+  test('Neon dates do not mint visits and overlapping links need an explicit union', () {
+    final store=RoomStore.open(':memory:');
+    addTearDown(store.close);
+    Room item(String id)=>Room(RoomId('douyu',id),name:'房间 '+id,title:'');
+    final a=item('12'),b=item('13'),c=item('14'),d=item('15');
+    store.connectRooms(RelatedChange.preview(store,b,c));
+    final plan=store.previewBackup(jsonEncode({
+      'history':{'historyRooms':[{...a.toJson(),'lastWatchedAt':1735776000000}]},
+      'roomAssociations':{'version':1,'items':[
+        {'id':'left','rooms':[a.toJson(),b.toJson()]},
+        {'id':'right','rooms':[c.toJson(),d.toJson()]},
+      ]},
+    }));
+    final before=store.reviewTransfer(plan);
+    expect(before.associations.single.count,4);
+    store.merge(plan,reviewed:before);
+    expect(store.related(b.id).single.id,c.id);
+    expect(store.visits(a.id).visits,0);
+    expect(store.recentVisits().single.seen?.millisecondsSinceEpoch,1735776000000);
+    store.merge(plan,reviewed:store.reviewTransfer(plan),joinGroups:{0});
+    expect(store.related(d.id).map((r)=>r.id),[b.id,c.id,a.id]);
+    expect(store.previewBackup(store.exportProfile()).historyDates[a.id.key],1735776000000);
   });
 }

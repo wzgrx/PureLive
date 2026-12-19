@@ -12,17 +12,31 @@ import io.flutter.plugin.common.MethodChannel
 class LiveNoticeJob : JobService() {
     private val main=Handler(Looper.getMainLooper())
     private var engine: FlutterEngine? = null
+    private var publicHttp: PublicSiteHttp? = null
     private var port: MethodChannel? = null
     private var current: JobParameters? = null
-    private val deadline = Runnable { current?.let { finish(it) } }
+    private var deadline: Runnable? = null
+    // Post to the same looper as the channel handler and bind cancellation
+    // to this job. A later run must not inherit a pending cancellation.
+    private val invalidate: () -> Unit = {
+        val task=current
+        if (task!=null) main.post { finish(task) }
+    }
 
     override fun onStartJob(params: JobParameters): Boolean {
         if (!LiveNotices.active(this) || current != null) return false
         val started = System.currentTimeMillis()
         val version = LiveNotices.revision(this)
+        val lifecycle = LiveNotices.foregroundEpoch
+        // A replacement service can start before the previous engine's
+        // completion callback. Only one engine may commit a slice and cursor.
+        LiveNotices.invalidateWorker?.invoke()
         current=params
-        main.postDelayed(deadline,85000L)
-        fun usable() = current === params && LiveNotices.active(this) && version==LiveNotices.revision(this)
+        LiveNotices.invalidateWorker=invalidate
+        deadline=Runnable { finish(params) }.also { main.postDelayed(it,85000L) }
+        fun usable() = current === params && LiveNotices.invalidateWorker === invalidate &&
+            lifecycle == LiveNotices.foregroundEpoch &&
+            LiveNotices.active(this) && version==LiveNotices.revision(this)
         try {
             val loader=FlutterInjector.instance().flutterLoader()
             loader.startInitialization(applicationContext)
@@ -31,21 +45,33 @@ class LiveNoticeJob : JobService() {
                 try {
                     val runtime=FlutterEngine(applicationContext,emptyArray<String>(),false)
                     engine=runtime
+                    publicHttp=PublicSiteHttp(runtime.dartExecutor.binaryMessenger)
                     val channel=MethodChannel(runtime.dartExecutor.binaryMessenger,"astra/alerts-worker")
                     port=channel
-                    var loaded=false
+                    var batch: LiveNotices.Batch? = null
+                    var completed=false
                     channel.setMethodCallHandler { call, result ->
                         try {
+                            if (completed) {
+                                result.success(null)
+                                return@setMethodCallHandler
+                            }
                             when (call.method) {
                                 "rooms" -> {
-                                    val rooms = if (usable() && !loaded) LiveNotices.slice(this) else emptyList()
-                                    loaded=true
-                                    result.success(rooms)
+                                    val request = if (usable() && batch==null) LiveNotices.slice(this) else null
+                                    if (request != null) batch=request
+                                    result.success(request?.rooms.orEmpty())
                                 }
                                 "done","failed" -> {
-                                    if (call.method=="done" && usable()) {
-                                        val changes = (call.arguments as? List<*>)?.filterIsInstance<Map<*,*>>().orEmpty()
-                                        changes.take(20).forEach { LiveNotices.observe(this,it,started) }
+                                    completed=true
+                                    val request=batch
+                                    batch=null
+                                    if (call.method=="done" && request!=null && usable()) {
+                                        val payload=call.arguments
+                                        val partial=payload as? Map<*,*>
+                                        val rows=(partial?.get("results") ?: payload) as? List<*>
+                                        val resume=partial?.get("resumeKey") as? String
+                                        if (rows!=null) LiveNotices.accept(this,request,rows,started,resume)
                                     }
                                     result.success(null)
                                     main.post { finish(params) }
@@ -53,6 +79,7 @@ class LiveNoticeJob : JobService() {
                                 else -> result.notImplemented()
                             }
                         } catch (_: Exception) {
+                            completed=true
                             result.error("alerts","Unable to read notification data",null)
                             main.post { finish(params) }
                         }
@@ -72,12 +99,19 @@ class LiveNoticeJob : JobService() {
     }
 
     private fun release() {
-        main.removeCallbacks(deadline)
+        deadline?.let { main.removeCallbacks(it) }
+        deadline=null
+        if (LiveNotices.invalidateWorker === invalidate) LiveNotices.invalidateWorker=null
         current=null
-        port?.setMethodCallHandler(null)
+        val oldPort=port
+        val oldHttp=publicHttp
+        val oldEngine=engine
         port=null
-        engine?.destroy()
+        publicHttp=null
         engine=null
+        runCatching { oldPort?.setMethodCallHandler(null) }
+        runCatching { oldHttp?.dispose() }
+        runCatching { oldEngine?.destroy() }
     }
     override fun onStopJob(params: JobParameters): Boolean {
         if (current?.jobId == params.jobId) release()

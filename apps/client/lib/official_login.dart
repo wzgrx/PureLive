@@ -175,7 +175,7 @@ class _OfficialLoginState extends State<_OfficialLogin> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar:AppBar(title:Text(site.title + '网页登录'),actions:[
-      if (!Platform.isLinux) IconButton(onPressed:busy ? null : _reload,icon:const Icon(Icons.refresh),tooltip:'重新加载'),
+      if (!Platform.isLinux) IconButton(onPressed:busy ? null : _reload,icon:const Icon(AstraIcons.refresh),tooltip:'重新加载'),
     ]),
     body:SafeArea(child:Column(children:[
       ListTile(dense:true,leading:const Icon(Icons.lock_outline),title:Text(site.page.host),

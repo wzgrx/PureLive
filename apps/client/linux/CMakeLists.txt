@@ -93,6 +93,11 @@ install(CODE "
 set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}/lib")
 
+# Supply the XDG entry for packages that install astra on PATH.
+# A portable build never registers itself in the user's desktop session.
+install(FILES "purelive-astra.desktop" DESTINATION "${CMAKE_INSTALL_PREFIX}/share/applications"
+        RENAME "${APPLICATION_ID}.desktop" COMPONENT Runtime)
+
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 
@@ -130,13 +135,26 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
 endif()
 
 if(DEFINED ENV{ASTRA_MPV_ROOT})
+  # Flutter copies plugin files with install(FILES), so it does not rewrite
+  # their build RUNPATH on install. They already live inside lib/ beside
+  # libmpv.so.2. Avoid retaining the build host's mpv development path.
+  foreach(mpv_plugin media_kit_libs_linux_plugin media_kit_video_plugin)
+    if(TARGET ${mpv_plugin})
+      get_target_property(mpv_plugin_type ${mpv_plugin} TYPE)
+      if(mpv_plugin_type STREQUAL "SHARED_LIBRARY" OR mpv_plugin_type STREQUAL "MODULE_LIBRARY")
+        set_target_properties(${mpv_plugin} PROPERTIES
+          BUILD_WITH_INSTALL_RPATH TRUE
+          INSTALL_RPATH "$ORIGIN")
+      endif()
+    endif()
+  endforeach()
   install(FILES "$ENV{ASTRA_MPV_ROOT}/lib/libmpv.so.2"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
 endif()
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/runner/purelive.png" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
-# Keep the account window separate from the WPE session used by public pages.
+# Build independent processes for sign-in and for anonymous public pages.
 pkg_check_modules(SIGNIN QUIET IMPORTED_TARGET webkit2gtk-4.1 glib-2.0>=2.66)
 if(SIGNIN_FOUND)
   add_executable(astra-account runner/account_window.cc)
@@ -144,4 +162,15 @@ if(SIGNIN_FOUND)
   target_link_libraries(astra-account PRIVATE PkgConfig::GTK PkgConfig::SIGNIN)
   add_dependencies(${BINARY_NAME} astra-account)
   install(TARGETS astra-account RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+endif()
+
+# Isolated public pages need the async JSCValue evaluation API. The client
+# reports the missing capability explicitly in builds without this library.
+pkg_check_modules(PUBLIC_WEB QUIET IMPORTED_TARGET webkit2gtk-4.1>=2.40 glib-2.0>=2.66)
+if(PUBLIC_WEB_FOUND)
+  add_executable(astra-guest runner/public_pages.cc)
+  target_compile_features(astra-guest PRIVATE cxx_std_17)
+  target_link_libraries(astra-guest PRIVATE PkgConfig::GTK PkgConfig::PUBLIC_WEB)
+  add_dependencies(${BINARY_NAME} astra-guest)
+  install(TARGETS astra-guest RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
 endif()

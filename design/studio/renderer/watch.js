@@ -1,14 +1,14 @@
 // The player, caption list and composer share no absolute hit areas.
 function danIcon(settings=false,off=false){
- const glyph=settings?'<path d="m15.5 14.1 2.8-1.6 2.8 1.6v3.4l-2.8 1.6-2.8-1.6ZM18.3 15.6v.5"/>':off?'<path d="m15 14 6 6m0-6-6 6"/>':'<path d="m14 17 2.4 2.4L22 13.8"/>';
- return '<span class="act '+(settings?'chatTune':'chatSwitch')+'" title="'+(settings?'弹幕设置':'弹幕开关')+'"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2 2.4 2.8h3.2L16 2M11 19H5q-2.5 0-2.5-2.5V7.4Q2.5 5 5 5h14q2.5 0 2.5 2.4V10M6 9h6m3 0h3M6 12.5h6M6 16h3.5"/>'+glyph+'</svg></span>'
+ const name=settings?'tune':off?'dan':'danActive';
+ return '<span class="act '+(settings?'chatTune':'chatSwitch')+'" title="'+(settings?'弹幕设置':'弹幕开关')+'">'+mediaGlyph(name,24)+'</span>'
 }
 function headerRoom(p=0){
  let s=show(p),name=data.platforms[p].name;
- return row(act('arrow_left','返回','back')+avatar((p+6)%11)+box(txt(s[1],'feedtitle')+row(logo(p)+txt(s[2]+' · '+name,'cut')+ic('arrow_down_s',15),'byline'),'cardinfo')+(wide&&!fold?btn('查看回放','film','plain'):'')+btn(narrow||large?'关注':'已关注','heart_fill','pale follow')+act('apps_2','房间菜单','moreRoom'),'rhead')
+ return row(act('arrow_left','返回','back')+avatar((p+6)%11)+box(txt(s[1],'feedtitle')+row(logo(p)+txt(s[2]+' · '+name,'cut')+ic('arrow_down_s',15),'byline'),'cardinfo')+(wide&&!fold?btn('查看回放','film','plain'):'')+btn(narrow||large?'关注':'已关注','heart_fill','pale follow')+act('roomMenu','房间菜单','moreRoom'),'rhead')
 }
 function composer(value=''){
- return row(row(ic('magic',18)+txt(value||'发送本地弹幕，只有你看得到','cut single '+(!value?'muted':''))+spacer,'input')+'<span class="send" title="发送本地弹幕">'+ic('send_plane_2_fill',20)+'</span>','composer')
+ return row(row(ic('localTools',18)+txt(value||'发送本地弹幕，只有你看得到','cut single '+(!value?'muted':''))+spacer,'input')+'<span class="send" title="发送本地弹幕">'+mediaGlyph(value?'sendActive':'send',22)+'</span>','composer')
 }
 const talk=[
  ['一只海盐','这一路的景色也太好了吧'],['南方的云','来啦！'],['路过的小林','这是在哪儿拍的呀'],['二月飞鸟','光正好，像电影一样'],['咖啡加奶','这里海拔有多高？'],['小山羊','欢迎回来'],['想去旅行的阿澈','从清晨走到这里，终于看到雪山露出山尖了。'],['夜航','上次去一直在下雨'],['蓝莓汽水','今天的风好大！'],['一颗星球','镜头往左一点，看到了！'],['晴空','太美了'],['橙子','下次想看日落'],['布丁','记得多穿一件衣服'],['月亮邮局','云层散开的一瞬好漂亮'],['米粒','赶上直播啦！']
@@ -29,12 +29,26 @@ function chat(superchat=false,p=0){
  if(has('guest','giftCombo','chatMixed','emote','chatBackoff','reconnect')||is('lost'))content=content.replace('已连接弹幕服务器','本场弹幕');
  return box(box(head,'chatHead')+box(content,'chats')+composer(has('localSend','composer','local')?'今天的雪山真美':''),'chatBox'+(has('grab')?' grab':''))
 }
+// The container is the video, not the window. A desktop side panel and
+// a folding hinge can leave a phone-sized player inside a wide layout.
+function liveSelectors63(full,level='原画 1080P60',line='线路 1',station=false,muted=false){
+ const button=(cls,title,icon,text='',style='cut')=>'<span class="act '+cls+'" role="button" title="'+safe(title)+'" aria-label="'+safe(title)+'">'+mediaGlyph(icon,20)+(text?txt(text,style):'')+'</span>';
+ const send=full?button('plSend liveQuickSend'+(station?' stQuick':''),'发送本地弹幕','sendActive','发本地弹幕'):'';
+ const volume=act(muted?'volume_mute':'volume_up',station?(muted?'取消静音':'静音'):'音量','plSound'+(station?' stMute':''));
+ const short=level.replace(/^原画\s*(?=\d)/,'');
+ const pickers=button('plQuality'+(station?' st-quality':''),'画质 · '+level,'quality',short)+
+     button('plLine'+(station?' st-lines':''),line,'line',line)+
+     button('plMerged quality'+(station?' stSelect':''),'画质与线路 · '+level+' · '+line,'quality',
+         desktop?level+' · '+line:'','contentText');
+ return send+volume+box(pickers,'plSelect')
+}
 function playTools(full,archive,p){
  const wideVideo=full&&W>680||wide&&W>900&&!fold,quality=wideVideo||W>=385&&!large&&!has('qualityTight')?'原画 1080P60':narrow||large?'原画':'1080P';
  const left=act(is('paused')?'play_fill':'pause_fill','播放与暂停','run',25)+act('refresh','刷新','refresh',22)+danIcon(false,has('unreadOff'))+danIcon(true);
  const right=(wideVideo&&archive?btn('1.0×','','rate'):'')+(wideVideo?act('volume_up','音量'):'')+row(txt(quality,'contentText')+ic('arrow_down_s',16),'quality')+act(full?'fullscreen_exit':'fullscreen','全屏','screen',24);
- const strip=row(left+spacer+right,'vbot');
- const top=row((full?act('arrow_left','退出全屏','back')+txt(show(p)[1]):'')+spacer+(full&&!has('unreadOff')&&W>650?act('chat_voice','醒目留言'):'')+act('headphone','仅音频')+act('cast','投屏')+act('picture_in_picture_2','小窗')+(full?act('apps_2','菜单','moreRoom'):''),'vtop');
+ const strip=archive||tv?row(left+spacer+right,'vbot'):
+   row(left+liveSelectors63(full)+act(full?'fullscreen_exit':'fullscreen','全屏','screen',24),'vbot plControls');
+ const top=row((full?act('arrow_left','退出全屏','back')+txt(show(p)[1]):'')+spacer+(full&&!has('unreadOff')&&W>650?act('chat_voice','醒目留言'):'')+act('headphone','仅音频')+act('cast','投屏')+act('picture_in_picture_2','小窗')+(full?act('roomMenu','菜单','moreRoom'):''),'vtop');
  const time=archive||is('seek')||has('rewind','seek','catch-up')?row(txt(archive?'18:32':'-01:08')+track(41)+txt(archive?'45:00':'直播中'),'dvr'):'';
  if(is('clean'))return '';
  if(is('lock')||has('lock'))return box(act('lock_2_fill','解锁'),'lockControl');
@@ -48,7 +62,7 @@ function video(p=0,full=false,archive=false){
  let mid='';
  if(is('loading','error','offline')||has('buffer','offline','network','failure')){
   const fail=is('error')||has('failure','network'),off=is('offline')||has('offline');
-  mid=box(ic(off?'moon':fail?'wifi_off':'loader_4',27)+txt(off?'主播暂未开播':fail?'当前线路无法播放':'正在缓冲  ·  1.8 MB/s')+(fail?row(btn('重试','refresh')+btn('换线路','route')):off?btn('查看回放','film'):'') ,'filmState');
+  mid=box(ic(off?'offline':fail?'loadError':'loader_4',off||fail?44:27)+txt(off?'主播暂未开播':fail?'当前线路无法播放':'正在缓冲  ·  1.8 MB/s')+(fail?row(btn('重试','refresh')+btn('换线路','route')):off?btn('查看回放','film'):'') ,'filmState');
  }else if(is('seek')||has('seek'))mid=box(media(v[0]+'.jpg','thumb')+txt('24:18  /  45:00'),'seekPreview');
  else if(is('paused'))mid=box(ic('play_fill',35),'bigPlay');
  else if(has('swipe','zoom','gainRail','playback-status','portrait-tip','portrait-diagnostics','catch-up','gain'))mid=row(ic(has('zoom')?'zoom_in':'volume_up',19)+txt(has('zoom')?'画面缩放  125%':has('catch-up')?'追赶直播进度  1.5×':has('portrait-tip')?'双击切换画面比例':has('portrait-diagnostics')?'竖屏源    1080 × 1920':has('playback-status')?'H.264   60 fps   8.6 Mbps':'音量   85%'),'gesture');
@@ -78,7 +92,7 @@ function switchRoom(){
  const emptyState=has('switchEmpty');
  const query=has('switchIme','switchEmpty');
  const content=(query?search('主播、标题或房间号',emptyState?'露营小店':'雪'):'')+chips('关注|来源 29|历史|回放|列表',1)+row(ic('equalizer',15)+txt('正在观看','link')+txt('山野阿澈  ·  雪山之巅','cut'),'currentRoom')+(emptyState?empty('search','没有匹配的直播间','试试其他关键词或清除筛选。','清除筛选'):grid(12,2,'switch'));
- const tools=(narrow||large?'':act('refresh','刷新','refresh',19))+act('search','搜索','roomQuery',20)+(narrow?'':act('list_check','切换列表','toList',20));
+ const tools=(narrow||large?'':act('refresh','刷新','refresh',19))+act('search','搜索','roomQuery',20)+(narrow?'':act('list_unordered','切换列表','toList',20));
  return room()+panel('切换直播间',content,(wide||land?'lateral':'sheet')+' swap'+(ime?' imeScene':''), '',tools)+(ime?keyboard():'')
 }
 function qualityMenu(){
@@ -89,7 +103,7 @@ function qualityMenu(){
 function watchPanel(){
  if(has('switch','switchIme','switchEmpty','switchEdge'))return switchRoom();
  if(has('stream','quality-menu','line-menu','merged-menu','qualityTight'))return qualityMenu();
- if(has('menu','menu-panel'))return room()+panel('',[['aspect_ratio','画面比例','默认比例'],['smartphone','是否横屏直播方向','自动识别'],['volume_up','房间音量',''],['timer','定时关闭',''],['arrow_left_right','切换直播间',''],['record_circle','录制',''],['film','直播回放',''],['camera','截取视频帧','长按保存原图'],['cast','投屏',''],['route','获取直链',''],['bar_chart','播流信息',''],['share_forward','分享',''],['external_link','在浏览器打开',''],['magic','本地互动体验','']].map(x=>item(...x,'','menuItem')).join(''),'popup roomActions');
+ if(has('menu','menu-panel'))return room()+panel('',[['aspect_ratio','画面比例','默认比例'],['smartphone','是否横屏直播方向','自动识别'],['volume_up','房间音量',''],['timer','定时关闭',''],['arrow_left_right','切换直播间',''],['record_circle','录制',''],['film','直播回放',''],['snapshot','截取视频帧','长按保存原图'],['cast','投屏',''],['route','获取直链',''],['bar_chart','播流信息',''],['share_forward','分享',''],['external_link','在浏览器打开',''],['localTools','本地互动体验','']].map(x=>item(...x,'','menuItem')).join(''),'popup roomActions');
  let content=choices(entry.rows);
  if(has('sleep'))content=chips('关闭|15 分钟|30 分钟|60 分钟')+slider('定时关闭',40,'40 分钟')+item('moon','仅关闭当前直播间','',toggle());
  if(has('gain','volume'))content=slider('房间音量',76,'76%')+slider('音量增益',40,'1.2×')+item('volume_mute','静音','',toggle(false));

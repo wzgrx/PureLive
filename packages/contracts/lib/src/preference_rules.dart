@@ -1,5 +1,48 @@
 part of '../astra_contracts.dart';
 
+// Television used the common danmaku settings before separate overrides.
+// Do not alias the common keys here: restoring a handset backup must not
+// create a TV override or replace one already chosen on the receiver.
+const _tvFontDefault=20,_tvSpeedDefault=95;
+const _tvDanmakuRules=<String,PreferenceRule>{
+  'tvFont':PreferenceRule('danmaku',PreferenceKind.decimal,_tvFontDefault,low:10,high:60),
+  'tvSpeed':PreferenceRule('danmaku',PreferenceKind.decimal,_tvSpeedDefault,low:20,high:400),
+};
+
+// Old menu and source IDs were compared after trimming and case folding.
+// Keep that rule specific to these lists: TV pane names are case-sensitive.
+final class _OrderedIds extends PreferenceRule {
+  const _OrderedIds(String section,List<String> defaults,{this.knownOnly=false,this.requireOne=false})
+      :super(section,PreferenceKind.strings,defaults);
+  final bool knownOnly,requireOne;
+
+  @override
+  List<String>? read(Object? input) {
+    final values=super.read(input);
+    if (values is! List<String>) return null;
+    final known=fallback as List<String>;
+    final ordered=<String>{};
+    for (final value in values) {
+      final id=value.trim().toLowerCase();
+      if (id.isNotEmpty && (!knownOnly || known.contains(id))) ordered.add(id);
+    }
+    // An explicitly empty legacy menu used the first pane. Missing settings
+    // still leave all of the receiving device's menu choices untouched.
+    if (requireOne && ordered.isEmpty) ordered.add(known.first);
+    return ordered.toList();
+  }
+}
+
+final class _PreferredSite extends PreferenceRule {
+  const _PreferredSite():super('favorite',PreferenceKind.text,'bilibili',client:'defaultSource');
+
+  @override
+  String? read(Object? input) {
+    final value=super.read(input);
+    return value is String?value.trim().toLowerCase():null;
+  }
+}
+
 // Declarative compatibility data for the fixed Neon 6 baseline. This is not
 // a list of features enabled by the current client.
 const preferenceRules = <String,PreferenceRule>{
@@ -142,7 +185,7 @@ const preferenceRules = <String,PreferenceRule>{
   "homeBottomBarCompact": PreferenceRule("theme", PreferenceKind.flag, false),
   "homeBottomBarOnWide": PreferenceRule("theme", PreferenceKind.flag, false),
   "homeNavigationAutoHide": PreferenceRule("theme", PreferenceKind.flag, false),
-  "hotAreasList": PreferenceRule("favorite", PreferenceKind.strings, ["bilibili","douyu","huya","douyin","kuaishou","cc","twitch","soop","yy","acfun","picarto","twitcasting","missevan","inke","kilakila","xiaohongshu","niconico","weibo","showroom","chzzk","kick","liveme","tiktok","youtube","bigo","pandalive","fc2live","steambroadcast","jdlive","kugoulive","baidulive","sixroom","looklive","17live","iptv"]),
+  "hotAreasList": _OrderedIds("favorite", ["bilibili","douyu","huya","douyin","kuaishou","cc","twitch","soop","yy","acfun","picarto","twitcasting","missevan","inke","kilakila","xiaohongshu","niconico","weibo","showroom","chzzk","kick","liveme","tiktok","youtube","bigo","pandalive","fc2live","steambroadcast","jdlive","kugoulive","baidulive","sixroom","looklive","17live","iptv"],knownOnly:true),
   "iptvHotRemoved": PreferenceRule("iptv", PreferenceKind.flag, false),
   "iptvPopularPlaylist": PreferenceRule("iptv", PreferenceKind.text, "", portable: false),
   "isAutoSyncEnabled": PreferenceRule("iptv", PreferenceKind.flag, false, portable: false),
@@ -254,7 +297,7 @@ const preferenceRules = <String,PreferenceRule>{
   "portraitLayoutMode": PreferenceRule("player", PreferenceKind.text, "balanced"),
   "portraitPipFollowSource": PreferenceRule("player", PreferenceKind.flag, true),
   "portraitRoomOverrides": PreferenceRule("player", PreferenceKind.object, {}),
-  "preferPlatform": PreferenceRule("favorite", PreferenceKind.text, "bilibili", client: "defaultSource"),
+  "preferPlatform": _PreferredSite(),
   "preferRealOnlineCounts": PreferenceRule("app", PreferenceKind.flag, false),
   "preferResolution": PreferenceRule("player", PreferenceKind.text, "原画", choices: ["原画","蓝光8M","蓝光4M","超清","流畅"]),
   "preferResolutionCellular": PreferenceRule("player", PreferenceKind.text, "原画", choices: ["原画","蓝光8M","蓝光4M","超清","流畅"]),
@@ -262,7 +305,7 @@ const preferenceRules = <String,PreferenceRule>{
   "proxyHost": PreferenceRule("proxy", PreferenceKind.text, "", portable: false),
   "proxyPort": PreferenceRule("proxy", PreferenceKind.integer, 7897, low: 1, high: 65535, resetOutside: true, portable:false),
   "pureBlackTheme": PreferenceRule("theme", PreferenceKind.flag, false),
-  "realOnlinePlatforms": PreferenceRule("app", PreferenceKind.strings, ["douyin","kuaishou","cc","twitch","soop","acfun","picarto","twitcasting"]),
+  "realOnlinePlatforms": _OrderedIds("app", ["douyin","kuaishou","cc","twitch","soop","acfun","picarto","twitcasting"]),
   "recordDanmakuGifts": PreferenceRule("recorder", PreferenceKind.flag, false, client: "recordGifts"),
   "recordSavePath": PreferenceRule("recorder", PreferenceKind.text, "", scope: PreferenceScope.internal),
   "recorder_folder_naming_strategy": PreferenceRule("recorder", PreferenceKind.flag, false),
@@ -298,7 +341,7 @@ const preferenceRules = <String,PreferenceRule>{
   "room_card_mobile_size": PreferenceRule("roomCard", PreferenceKind.text, "standard", backup: "mobileCardSize", choices: ["standard","large"]),
   "room_card_size": PreferenceRule("roomCard", PreferenceKind.text, "standard", backup: "cardSize", choices: ["smaller","small","standard","large","xlarge","xxlarge"]),
   "savedDanmakuTemplate": PreferenceRule("danmaku", PreferenceKind.text, ""),
-  "savedMenuIds": PreferenceRule("app", PreferenceKind.strings, ["favorites","popular","areas","record"]),
+  "savedMenuIds": _OrderedIds("app", ["favorites","popular","areas","record"],knownOnly:true,requireOne:true),
   "screenCaptureHint": PreferenceRule("app", PreferenceKind.text, "full", choices: ["full","compact","hidden"]),
   "segmentTime": PreferenceRule("recorder", PreferenceKind.integer, 300, low: 60, high: 3600),
   "selectedSourceId": PreferenceRule("iptv", PreferenceKind.text, ""),
@@ -324,7 +367,7 @@ const preferenceRules = <String,PreferenceRule>{
   "tvMenuHidden": PreferenceRule("app", PreferenceKind.strings, []),
   "tvMenuIcons": PreferenceRule("app", PreferenceKind.strings, []),
   "tvMenuOrder": PreferenceRule("app", PreferenceKind.strings, []),
-  "tvMode": PreferenceRule("app", PreferenceKind.text, "live", client: "tvPlaybackMode"),
+  "tvMode": PreferenceRule("app", PreferenceKind.text, "live", client: "tvPlaybackMode", choices:["live","video","music"]),
   "tvMultiviewLayout": PreferenceRule("app", PreferenceKind.text, "dual", scope: PreferenceScope.internal, choices: ["single","dual","stacked","quad","focus","vertical"]),
   "tvNativeSurfaceView": PreferenceRule("player", PreferenceKind.flag, false),
   "tvWallpaperBlur": PreferenceRule("app", PreferenceKind.decimal, 0, low: 0, high: 48),

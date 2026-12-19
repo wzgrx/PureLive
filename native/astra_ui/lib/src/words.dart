@@ -28,15 +28,26 @@ enum ClientLanguage {
   String get requestTag=>this==traditional?'zh-TW':locale.toLanguageTag();
 
   static ClientLanguage? selected(Object? stored) {
-    if (stored=='繁体中文') return traditional;
+    if (stored is! String) return null;
+    final name=stored.trim();
+    if (name=='繁体中文') return traditional;
     for (final item in values) {
-      if (item.title==stored || item.code==stored || item.requestTag==stored) return item;
+      if (item.title==name || item.code==name || item.requestTag==name) return item;
     }
-    return null;
+    // Restored profiles may hold a platform tag instead of a self-name.
+    final parts=name.toLowerCase().replaceAll('_','-').split('-');
+    if (parts.first=='zh') {
+      if (parts.contains('hans')) return simplified;
+      if (parts.contains('hant') || parts.any(const {'hk','tw','mo'}.contains)) return traditional;
+      return simplified;
+    }
+    final language=parts.first=='in'?'id':parts.first;
+    return values.where((item)=>item.locale.languageCode==language).firstOrNull;
   }
 
   static ClientLanguage? match(Locale locale) {
     if (locale.languageCode=='zh') {
+      if (locale.scriptCode=='Hans') return simplified;
       return locale.scriptCode=='Hant' || const {'TW','HK','MO'}.contains(locale.countryCode)
           ?traditional:simplified;
     }
@@ -85,15 +96,21 @@ final class ClientWords {
   final Map<String,String> _labels;
   static const LocalizationsDelegate<ClientWords> delegate=_WordsDelegate();
 
-  // Call only for application labels, never titles, messages or user input.
-  static String of(BuildContext context,String source,{String? role}) {
-    final words=Localizations.of<ClientWords>(context,ClientWords);
-    if (words==null) return source;
-    if (role!=null) {
-      final text=words._labels[role+'/'+source];
-      if (text!=null) return text;
-    }
-    return words._labels[source]??source;
+  /// Breadcrumbs contain independent catalogue entries in display order.
+  static String path(BuildContext context,String source) => source.split(' › ')
+      .map((part)=>of(context,part)).join(' › ');
+
+  static final _slot=RegExp(r'[{]([a-zA-Z][a-zA-Z0-9_]*)[}]');
+
+  // Look up application labels only. Names, chat, titles and paths arrive
+  // separately as values. Never interpret their braces as another template.
+  static String of(BuildContext context,String source,{String? role,
+      Map<String,Object> args=const {}}) {
+    final labels=Localizations.of<ClientWords>(context,ClientWords)?._labels;
+    final scoped=role==null?null:labels?[role+'/'+source];
+    final text=scoped??labels?[source]??source;
+    if (args.isEmpty) return text;
+    return text.replaceAllMapped(_slot,(match)=>args[match[1]]?.toString()??match[0]!);
   }
 }
 
@@ -103,15 +120,17 @@ class AstraText extends Text {
   const AstraText(super.data,{super.key,super.style,super.strutStyle,
     super.textAlign,super.textDirection,super.locale,super.softWrap,super.overflow,
     super.textScaler,super.maxLines,super.semanticsLabel,super.textWidthBasis,
-    super.textHeightBehavior,super.selectionColor,this.role});
+    super.textHeightBehavior,super.selectionColor,this.role,this.args=const {}});
+  final Map<String,Object> args;
   final String? role;
   @override
   Widget build(BuildContext context) {
-    final value=ClientWords.of(context,data!,role:role);
+    final value=ClientWords.of(context,data!,role:role,args:args);
     if (value==data) return super.build(context);
     return Text(value,style:style,strutStyle:strutStyle,textAlign:textAlign,
       textDirection:textDirection,locale:locale,softWrap:softWrap,overflow:overflow,
-      textScaler:textScaler,maxLines:maxLines,semanticsLabel:semanticsLabel,
+      textScaler:textScaler,maxLines:maxLines,
+      semanticsLabel:semanticsLabel==data?value:semanticsLabel,
       textWidthBasis:textWidthBasis,textHeightBehavior:textHeightBehavior,
       selectionColor:selectionColor);
   }

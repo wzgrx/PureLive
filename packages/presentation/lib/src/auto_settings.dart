@@ -19,11 +19,12 @@ mixin _ResumePlaybackChecks<T extends StatefulWidget> on State<T> {
   }
 }
 
-Future<void> _autoSettings(BuildContext context,Services services) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) => _AutoSettings(services)));
+Future<void> _autoSettings(BuildContext context,Services services,{bool wall=false}) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) => _AutoSettings(services,wall:wall)));
 
 class _AutoSettings extends StatefulWidget {
-  const _AutoSettings(this.s);
+  const _AutoSettings(this.s,{required this.wall});
+  final bool wall;
   final Services s;
   @override
   State<_AutoSettings> createState() => _AutoSettingsState();
@@ -35,28 +36,9 @@ class _AutoSettingsState extends State<_AutoSettings> {
   void save(String key, Object value) => setState(() => store.setPreference(key,value));
   bool get tv=>widget.s.televisionLayout;
   Future<void> fallback() async {
-    final areas=_AreaShelf(widget.s).read();
-    final entries=<(String,Json)>[
-      ('停止换台',{'mode':'stop'}),
-      ('独立轮播列表',{'mode':'queue'}),
-      for(final area in areas)
-        (area.site.title+' · '+area.title,{
-          'mode':'category','platform':area.site.id,
-          'area':{'platform':area.site.id,'areaId':area.code,'areaName':area.title},
-        }),
-      for(final site in widget.s.catalog.all)
-        if(site.capabilities.contains(Capability.directory) &&
-            !const {'iptv','replay','direct'}.contains(site.id))
-          (site.title+' · 热门',{'mode':'popular','platform':site.id}),
-    ];
-    final old=read('autoSwitchFallback') as Json;
-    Object? area(Json entry)=>entry['area'] is Json?(entry['area'] as Json)['areaId']:null;
-    final index=entries.indexWhere((option)=>option.$2['mode']==old['mode'] &&
-        option.$2['platform']==old['platform'] && area(option.$2)==area(old));
-    final result=await _systemChoice(context,tv,'没有可用关注时',[
-      for(final entry in entries) entry.$1,
-    ],selected:index);
-    if(mounted && result!=null) save('autoSwitchFallback',entries[result].$2);
+    final changed=await Navigator.push<bool>(context,
+        MaterialPageRoute<bool>(builder:(_)=>_FallbackEditor(widget.s)));
+    if (mounted && changed==true) setState(() {});
   }
 
   Future<void> _order() async {
@@ -66,6 +48,12 @@ class _AutoSettingsState extends State<_AutoSettings> {
   }
 
   Future<void> _number(String key,String title,int min,int max) async {
+    if (tv) {
+      final value=await _tvNumberEntry(context,widget.s,title,initial:read(key) as int,
+          min:min,max:max,hint:min==0?'0 至 $max，0 表示全部检查当前来源':'每间播放 $min 至 $max 秒');
+      if (value!=null && mounted) save(key,value);
+      return;
+    }
     var raw=read(key).toString();
     String? error;
     final result=await showDialog<int>(context:context,builder:(ctx)=>StatefulBuilder(
@@ -82,7 +70,7 @@ class _AutoSettingsState extends State<_AutoSettings> {
         content:TextFormField(autofocus:true,initialValue:raw,keyboardType:TextInputType.number,
           inputFormatters:[FilteringTextInputFormatter.digitsOnly],maxLength:max.toString().length,
           decoration:InputDecoration(errorText:error,
-            labelText:min==0?'0 至 $max，0 表示不限':'每间播放 $min 至 $max 秒'),
+            labelText:min==0?'0 至 $max，0 表示全部检查当前来源':'每间播放 $min 至 $max 秒'),
           onChanged:(value) { raw=value; if(error!=null) draw(()=>error=null); },
           onFieldSubmitted:(_)=>submit()),
         actions:[
@@ -97,33 +85,30 @@ class _AutoSettingsState extends State<_AutoSettings> {
   Widget build(BuildContext context) {
     final on = read('autoSwitchLiveFollows') == true;
     final limit = read('autoSwitchCandidateLimit') as int;
-    final source = read('autoSwitchFallback') as Json;
-    final selected = widget.s.catalog.all.where((s) => s.id == source['platform']).firstOrNull;
-    final area = source['area'];
-    final next = switch (source['mode']) {
-      'category' when area is Json && selected != null =>
-          selected.title + ' · ' + (area['areaName'] ?? area['areaId']).toString(),
-      'popular' when selected != null => selected.title + ' · 热门',
-      'queue' => '独立轮播列表',
-      _ => '停止换台',
-    };
+    final next=_fallbackSummary(widget.s);
     final all=read('autoSwitchProbeAllFollows')==true;
     final body=ListView(padding:const EdgeInsets.fromLTRB(12,8,12,32),children:[
-      _systemLine(tv,'关注列表自动换台',()=>save('autoSwitchLiveFollows',!on),first:true,toggle:on),
-      const Padding(padding:EdgeInsets.symmetric(horizontal:16,vertical:6),
-        child:Text('下播或恢复失败后先重试原房间两次，再寻找在播关注。')),
-      if(on)...[
-        _systemLine(tv,'检查全部关注',()=>save('autoSwitchProbeAllFollows',!all),toggle:all),
+      if(!widget.wall) _systemLine(tv,'关注列表自动换台',()=>save('autoSwitchLiveFollows',!on),first:true,toggle:on),
+      if (!tv && !widget.wall && widget.s.desktop==null)
+        _systemLine(false,'遥控器上下键换台',()=>save('livePlayRemoteSwitchRoom',
+          store.preference('livePlayRemoteSwitchRoom')!=true),
+          toggle:store.preference('livePlayRemoteSwitchRoom')==true,
+          value:ClientWords.of(context,'画面获得焦点时，上键切上一间，下键切下一间。')),
+      Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:6),
+        child:AstraText('下播或恢复失败后先重试原房间两次。平台响应异常时仅重试一次，优先检查其他平台。',
+            style:tv?_tvMenuDetail(context):null)),
+      if(on || widget.wall)...[
+        _systemLine(tv,'检查全部关注',()=>save('autoSwitchProbeAllFollows',!all),first:widget.wall,toggle:all),
         const Padding(padding:EdgeInsets.symmetric(horizontal:16,vertical:6),
           child:Text('检查上次未开播或状态未知的主播会增加等待时间。')),
-        _systemLine(tv,'每轮检查数量',()=>_number('autoSwitchCandidateLimit','每轮检查上限',0,10000),
-          value:limit==0?'不限':'$limit 间'),
+        _systemLine(tv,'每个来源检查数量',()=>_number('autoSwitchCandidateLimit','每个来源检查上限',0,10000),
+          value:limit==0?'全部检查当前来源':'$limit 间'),
         _systemLine(tv,'没有可用关注时',fallback,value:next),
       ],
       if(tv)
         _TvRow('换台偏好',() async {
           if(await _tvSwitchRules(context,widget.s) && mounted) setState(() {});
-        },icon:Icons.sort,value:'关注与备用来源')
+        },translate:true,icon:Icons.sort,value:'关注与备用来源')
       else for(final alternate in [false,true])
         _systemLine(tv,alternate?'备用来源优先级':'关注优先级',() async {
           if(await _priorityEditor(context,widget.s,alternate) && mounted) setState((){});
@@ -131,7 +116,7 @@ class _AutoSettingsState extends State<_AutoSettings> {
       const Divider(),
       _systemLine(tv,'轮播列表',() async {
         await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>tv?
-            _TvLayout('轮播列表',_QueueEditor(widget.s)):_QueueEditor(widget.s)));
+            _TvLayout('轮播列表',_QueueEditor(widget.s),translate:true):_QueueEditor(widget.s)));
         if(mounted) setState(() {});
       },value:RoomQueue(store).read().length.toString()+' 间 · 独立于关注'),
       _systemLine(tv,'轮播顺序',_order,value:read('roomRotationOrder')=='shuffled'?'随机顺序':'按列表顺序'),
@@ -139,8 +124,8 @@ class _AutoSettingsState extends State<_AutoSettings> {
           value:read('roomRotationSeconds').toString()+' 秒'),
       const Padding(padding:EdgeInsets.all(16),child:Text('在直播间的播放设置中启动或结束轮播。多画面可单独选择每格的来源和顺序。')),
     ]);
-    if(tv) return _TvLayout('自动换台与轮播',body);
-    return Scaffold(appBar:AppBar(title:const Text('自动换台与轮播')),
+    if(tv) return _TvLayout('自动换台与轮播',body,translate:true);
+    return Scaffold(appBar:AppBar(title:const AstraText('自动换台与轮播')),
         body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:700),child:body)));
   }
 }
@@ -183,16 +168,17 @@ class _QueueState extends State<_QueueEditor> {
     if(selected==2) { await _watchPlans(context,widget.s,target); return; }
     final kind=selected==0?AppointmentKind.daily:AppointmentKind.countdown;
     final agenda=widget.s.agenda;
+    final version=agenda.editorVersion;
     final key=Appointment(target,kind,0).id;
     final previous=agenda.entries.where((plan)=>plan.id==key).firstOrNull;
-    final time=await _planTime(context,kind,kind==AppointmentKind.daily?previous:null);
+    final time=await _planTime(context,kind,kind==AppointmentKind.daily?previous:null,widget.s);
     if(!mounted || time==null) return;
     final plan=Appointment(target,kind,time);
     final answer=await _systemChoice(context,true,previous==null?'添加观看计划？':'更新已有观看计划？',
         ['取消','保存'],info:target.name+' · '+_planSummary(plan));
     if(!mounted || answer!=1) return;
     try {
-      agenda.edit([plan]);
+      agenda.edit([plan],expectedVersion:version);
       notice(context,'已保存 · '+_planSummary(plan));
     } on Failure catch(e) {
       notice(context,e.description);
@@ -257,16 +243,16 @@ class _QueueState extends State<_QueueEditor> {
     bool missing(Room room)=>RoomQueue.eligible(room) && !items.any((r)=>r.id==room.id);
     final controls=<Widget>[
       if(current!=null && missing(current))
-        _TvRow('添加当前房间',()=>_append([current]),value:current.name,autofocus:true,icon:Icons.add),
+        _TvRow('添加当前房间',()=>_append([current]),value:current.name,autofocus:true,icon:Icons.add,translate:true),
       if(candidate!=null && candidate.id!=current?.id && missing(candidate))
-        _TvRow('添加选中的房间',()=>_append([candidate]),value:candidate.name,icon:Icons.add),
-      _TvRow('批量添加',_addSource,icon:Icons.playlist_add,autofocus:current==null || !missing(current)),
+        _TvRow('添加选中的房间',()=>_append([candidate]),value:candidate.name,icon:Icons.add,translate:true),
+      _TvRow('批量添加',_addSource,icon:Icons.playlist_add,autofocus:current==null || !missing(current),translate:true),
       if(current!=null && (items.isNotEmpty || widget.rotating))
         _TvRow(widget.rotating?'结束轮播':'开始轮播',()=>_returnChoice(rotation:true),icon:Icons.loop),
       if(current!=null && RoomQueue.eligible(current))
-        _TvRow('定时打开',()=>_scheduleRoom(current),icon:Icons.schedule),
+        _TvRow('定时打开',()=>_scheduleRoom(current),translate:true,icon:Icons.schedule),
       if(current!=null)
-        _TvRow('自动换台与轮播设置',()=>_returnChoice(settings:true),icon:Icons.tune),
+        _TvRow('自动换台与轮播设置',()=>_returnChoice(settings:true),icon:AstraIcons.adjust,translate:true),
     ];
     final body=ListView.builder(padding:const EdgeInsets.all(12),
         itemCount:controls.length+items.length,itemBuilder:(ctx,i) {
@@ -274,10 +260,10 @@ class _QueueState extends State<_QueueEditor> {
       final item=items[i-controls.length];
       final playing=item.id==current?.id;
       return _TvRow(item.name,()=>_tvQueueItem(item),key:ValueKey(item.id.key),
-          selected:playing,icon:playing?Icons.equalizer:Icons.live_tv,
+          selected:playing,icon:playing?AstraIcons.liveEdgeActive:AstraIcons.liveEdge,
           value:_siteTitle(widget.s,item.id.source));
     });
-    if(current==null) return _TvLayout('轮播列表',body);
+    if(current==null) return _TvLayout('轮播列表',body,translate:true);
     return ColoredBox(color:_tvPanel,child:Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(18,12,10,2),child:Row(children:[
         Expanded(child:Text('轮播列表 · '+items.length.toString(),
@@ -317,8 +303,8 @@ class _QueueState extends State<_QueueEditor> {
     appBar:AppBar(title:Text('轮播列表 · '+items.length.toString()),actions:[
       PopupMenuButton<String>(tooltip:'添加直播间',icon:const Icon(Icons.add),onSelected:_import,
         itemBuilder:(_) => const [
-          PopupMenuItem(value:'follows',child:Text('从关注添加')),
-          PopupMenuItem(value:'history',child:Text('从历史添加')),
+          PopupMenuItem(value:'follows',child:AstraText('从关注添加')),
+          PopupMenuItem(value:'history',child:AstraText('从历史添加')),
           PopupMenuItem(value:'link',child:Text('粘贴直播间链接')),
         ]),
     ]),

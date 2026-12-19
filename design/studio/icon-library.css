@@ -1,0 +1,62 @@
+.identity[role=button]{cursor:pointer}
+#iconLibrary{margin:auto;width:min(1080px,95vw);max-width:95vw;max-height:94vh;height:min(88vh,820px);padding:18px;border:1px solid #63799555;border-radius:18px;background:#151d2b;color:#f5f8ff;overflow:auto}
+#iconLibrary::backdrop{background:#06102090}
+#iconLibrary[open]{display:flex;flex-direction:column;gap:12px}
+#iconLibrary .markTools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#iconLibrary select{width:auto}
+#iconLibrary .markTools button{margin-left:auto}
+#iconLibrary .markGrid{--markBg:#fff;--markInk:#18253a;--markTint:#daeaff;background:var(--markBg);color:var(--markInk);display:grid;grid-template-columns:repeat(auto-fit,minmax(max(122px,var(--mark-size) + 26px),1fr));align-content:start;overflow:auto;border-radius:10px;gap:5px;padding:8px}
+#iconLibrary .markGrid[data-tone=dark]{--markBg:#1b1e26;--markInk:#e9eff7;--markTint:#254573}
+#iconLibrary .markGrid[data-tone=oled]{--markBg:#000;--markInk:#fff;--markTint:#223e65}
+#iconLibrary .markGrid button{display:grid;place-items:center;gap:5px;height:auto;min-height:100px;color:inherit;padding:12px 5px;background:none;border:1px solid transparent}
+#iconLibrary .markGrid button:hover{border-color:#528cea}
+#iconLibrary .markGrid svg,#iconLibrary .markGrid span{display:block;width:var(--mark-size);height:var(--mark-size)}
+#iconLibrary small{font-size:11px;color:inherit;opacity:.8}
+#iconLibrary .markTools label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#iconLibrary .markTools input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:#78b2ff}
+#iconLibrary .markTools strong{font-size:16px;margin-right:8px}
+#iconLibrary .markGrid{flex:1;align-content:start;align-items:start}
+#iconLibrary .markGrid button{font-weight:400}
+#iconLibrary .markGrid b{font-size:13px;font-weight:550}
+#iconLibrary .markGrid small{font-family:Consolas,monospace}
+
+#iconLibrary .markFiles{display:flex;flex-wrap:wrap;gap:6px 20px}
+#iconLibrary .markFiles a{color:#91c6ff;text-underline-offset:4px}
+#iconLibrary .markGrid img{width:100%;height:100%;object-fit:contain;display:block}
+#iconLibrary .markGrid button{min-width:0;align-content:start}
+#iconLibrary .markGrid button:focus-visible{outline:2px solid #528cea;outline-offset:-3px}
+#iconLibrary .markGrid small{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+#iconLibrary .markGrid span.markBadge{border-radius:26%;padding:var(--mark-pad);background:#242933;position:relative}
+#iconLibrary .markGrid span.markBadge img{border-radius:24.44%}
+#iconLibrary .markGrid span.markBadge:after{position:absolute;inset:0;border-radius:inherit;content:"";border:var(--mark-edge) solid rgb(255 255 255 / .28)}
+#iconLibrary .markGrid[data-tone=light] span.markBadge{background:#f2f5f9}
+#iconLibrary .markGrid[data-tone=light] span.markBadge:after{border-color:rgb(24 37 58 / .14)}
+@media (max-width:580px){
+ #iconLibrary{padding:12px}
+ #iconLibrary .markTools{gap:6px}
+ #iconLibrary .markTools strong{width:100%}
+ #iconLibrary .markGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(115px,var(--mark-size) + 20px)),1fr))}
+}
+
+#iconLibrary .markGrid .trayInk img{filter:brightness(0) invert(1)}
+
+#iconLibrary .markGrid .markHeading{grid-column:1/-1;margin:0;padding:14px 10px 9px;line-height:1.4;font-size:14px;color:inherit;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+#iconLibrary .markSource{min-width:0;padding:12px 8px;display:flex;flex-direction:column;gap:6px;font:12px/1.5 Consolas,monospace;color:inherit;overflow-wrap:anywhere;text-underline-offset:3px}
+#iconLibrary .markSource b{font-size:11px;opacity:.75}
+#iconLibrary .markGrid .markBanner{grid-column:1/-1}
+#iconLibrary .markGrid .markBanner span{width:min(100%,calc(var(--mark-size) * 16 / 9))}
+
+#iconLibrary .traySample{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px 24px;border-bottom:1px solid var(--markTint);padding:8px 12px 16px;margin-bottom:6px}
+#iconLibrary .traySizes{flex:1 1 315px;min-width:0;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:baseline}
+#iconLibrary .traySizes label{font-size:14px;font-weight:600}
+#iconLibrary .traySizes output{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+#iconLibrary .traySizes input{grid-column:1/-1;display:block;width:100%;min-width:0;padding:0;accent-color:#528cea;cursor:pointer}
+#iconLibrary .traySizes small{grid-column:1/-1;font-family:inherit;font-size:12px;line-height:1.45}
+#iconLibrary .trayStates:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;flex:0 1 258px}
+#iconLibrary .trayStates figure{margin:0;display:grid;place-items:center;gap:6px;min-width:82px}
+#iconLibrary .traySizes select{justify-self:end;max-width:100%;min-width:0;padding:5px 8px;font-size:13px}
+#iconLibrary .trayStates.trayContrast{padding:12px 6px;background:#090b10;color:#fff;border-radius:10px}
+#iconLibrary .trayStates img:not([hidden]),#iconLibrary .trayStates .trayMask:not([hidden]){display:block;width:var(--tray-display);height:var(--tray-display);max-width:none}
+#iconLibrary .trayStates .trayMask{mask-position:center;mask-repeat:no-repeat;mask-size:contain}
+#iconLibrary .trayStates [hidden]{display:none}
+#iconLibrary .trayStates figcaption{color:inherit;font-size:12px}

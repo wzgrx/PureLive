@@ -1,8 +1,9 @@
 part of '../astra_presentation.dart';
 
-String _historyLimitLabel(Library store) {
+String _historyLimitLabel(Library store,{BuildContext? context}) {
   final n=preferenceRules['historyLimit']!.normalize(store.preference('historyLimit')) as int;
-  return n==0?'不限制':'最近 '+n.toString()+' 个房间';
+  if (context==null) return n==0?'不限制':'最近 '+n.toString()+' 个房间';
+  return n==0?ClientWords.of(context,'不限制'):ClientWords.of(context,'最近 {count} 个房间',args:{'count':n});
 }
 
 Future<bool> _historyCapacity(BuildContext context,Services s) async {
@@ -54,16 +55,8 @@ Future<void> _cachePage(BuildContext context,Services services,VoidCallback sche
     builder:(_)=>_CacheSettings(pool,services.library,services.televisionLayout,schedule)));
 }
 
-Future<bool> _askClearImages(BuildContext context) async {
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      scrollable:true,title:const Text('清理图片缓存？'),
-      content:const Text('清理内存中的可回收图片和本机缓存的封面及头像。录制文件、音乐、壁纸、备份与观看记录不受影响。'),
-      actions:[
-        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('清除')),
-      ]));
-  return ok==true;
-}
+Future<bool> _askClearImages(BuildContext context)=>_confirmRemoval(context,TelevisionSettings.active(context),
+    '清理图片缓存？','清理可回收图片以及本机封面和头像缓存。关注、录制文件、音乐、壁纸、备份与观看记录都会保留。','清除缓存');
 
 class _DiskSize extends StatefulWidget {
   const _DiskSize(this.pool,{super.key});
@@ -95,7 +88,7 @@ extension _ManageImages on _ClientState {
           await _cachePage(ctx,s,_scheduleCovers);
           if (mounted) setState(()=>_sizeVersion++);
         }),
-      ListTile(leading:const Icon(Icons.refresh),title:const AstraText('刷新直播缩略图'),
+      ListTile(leading:const Icon(AstraIcons.refresh),title:const AstraText('刷新直播缩略图'),
         subtitle:const Text('重新获取可见直播封面'),
         onTap:(){
           pool.refreshVisible(manual:true);
@@ -193,7 +186,7 @@ class _CacheSettingsState extends State<_CacheSettings> {
     final enabled=store.preference('autoRefreshThumbnails')==true;
     final disk=entry==null?'正在统计':entry.available?
         _size(entry.bytes)+' · '+entry.files.toString()+' 张':'目录不可用';
-    return _systemPanel(context,tv,'图片缓存与刷新',[
+    return _systemPanel(context,tv,ClientWords.of(context,'图片缓存与刷新'),[
       _systemLine(tv,'磁盘缓存',()=>_measure(),value:disk,first:true,icon:Icons.storage),
       _systemLine(tv,'内存图片',()=>_measure(),icon:Icons.memory,
         value:entry==null?'正在统计':_size(entry.memory)+' · '+entry.count.toString()+' 张'),
@@ -205,7 +198,7 @@ class _CacheSettingsState extends State<_CacheSettings> {
         if (busy) return;
         pool.refreshVisible(manual:true);
         setState(()=>hint='返回直播列表后更新可见封面');
-      },icon:Icons.refresh),
+      },icon:AstraIcons.refresh),
       const Divider(),
       _systemLine(tv,'自动更新可见的直播封面',()=>_save('autoRefreshThumbnails',!enabled),
           toggle:enabled,icon:Icons.autorenew),

@@ -3,6 +3,16 @@ part of '../astra_contracts.dart';
 enum PreferenceKind { flag, integer, decimal, text, strings, object, codec }
 enum PreferenceScope { synced, local, internal }
 
+/// Local-only generation of room playback edits. A restore has to advance
+/// it in the same transaction as the imported playback selections.
+abstract final class RoomPlaybackRevision {
+  static const key='roomPlaybackPreferenceEpochs';
+  static int next(Object? raw)=>raw is int && raw>=0 && raw<0x7fffffff?raw+1:1;
+  static Json advance(Object? state)=><String,Object?>{
+    'global':next(state is Map?state['global']:null),
+  };
+}
+
 /// The application decides which features have UI. The schema only owns
 /// storage types, aliases, supported choices and portable representations.
 final class PreferenceRule {
@@ -78,8 +88,30 @@ final class PreferenceRule {
 }
 
 final class PortablePreferences {
+  // Astra additions stay separate from the versioned Neon key catalogue.
+  static const _pageNumber = PreferenceRule('page',PreferenceKind.integer,0,
+      low:0,high:1000,resetOutside:true);
+  static const _pageMode = PreferenceRule('page',PreferenceKind.text,'auto',
+      choices:['auto','on','off']);
+  static const _rules = <String,PreferenceRule>{
+    ...preferenceRules,
+    ..._tvDanmakuRules,
+    'roomPagingEnabled':PreferenceRule('page',PreferenceKind.flag,true),
+    'favoritePageCount':_pageNumber,
+    'popularPageCount':_pageNumber,
+    'popularPageSize':_pageNumber,
+    'popularPagingMode':_pageMode,
+    'categoryPageCount':_pageNumber,
+    'categoryPageSize':_pageNumber,
+    'categoryPagingMode':_pageMode,
+    'historyPageCount':_pageNumber,
+    'historyPageSize':_pageNumber,
+    'historyPagingMode':_pageMode,
+  };
+
   static final supportedKeys = <String>{
-    for (final e in preferenceRules.entries)
+    'enableHighRefreshRate',
+    for (final e in _rules.entries)
       if (e.value.canTransfer) ...{
         e.key, e.value.client ?? e.key, e.value.backup ?? e.key,
         if (e.value.legacy != null) e.value.legacy!,
@@ -105,15 +137,98 @@ final class PortablePreferences {
     return value == null || value is bool || value is num && value.isFinite;
   }
 
-  static Json accept(Json raw) {
+  /// These fields merge by room. A new room must not lose its preferences
+  /// merely because the receiving device already has a value for another.
+  static const roomMaps={
+    'roomPlaybackPreferences','roomVolumeGains','roomVolumes','portraitRoomOverrides',
+  };
+  static int roomLimit(String key)=>key=='roomPlaybackPreferences'?10000:16384;
+  static final _digest=RegExp(r'^[0-9a-f]{64}$');
+  static bool hasPlaybackValue(Object? value)=>value is String && _digest.hasMatch(value);
+  static final _volumeKey=RegExp(r'^room_vol_([a-z0-9.-]{1,48})_(.+)$');
+  static final _roomKey=RegExp(r'^([a-z0-9_.-]{1,48}):(.+)$');
+  static final _name=RegExp(r'^[a-zA-Z0-9_.@~:-]+$');
+  static const _local={'direct','file','iptv'};
+
+  /// Keep device-only sound settings across a replacement of public rooms.
+  static bool deviceAudio(String field,String name) {
+    if (field!='roomVolumes' && field!='roomVolumeGains') return false;
+    return _local.any((site)=>name.startsWith(
+        field=='roomVolumes'?'room_vol_'+site+'_':site+':'));
+  }
+
+  static Json? _rooms(String field,Json input,void Function()? incomplete) {
+    final result=<String,Object?>{};
+    final volume=field=='roomVolumes';
+    final limit=roomLimit(field);
+    for (final entry in input.entries) {
+      final id=entry.key,raw=entry.value;
+      if (result.length>=limit) { incomplete?.call();break; }
+      if (field=='roomPlaybackPreferences') {
+        if (!_digest.hasMatch(id) || raw is! Json) { incomplete?.call();continue; }
+        final selection=<String,Object?>{};
+        for (final key in const ['quality','line']) {
+          final value=raw[key];
+          if (hasPlaybackValue(value)) {
+            selection[key]=value;
+          } else if (value!=null) {
+            incomplete?.call();
+          }
+        }
+        if (selection.isEmpty) { incomplete?.call();continue; }
+        result[id]=selection;
+        continue;
+      }
+      // A file or playlist volume may legitimately be present in a local
+      // profile. It must not make all ordinary rooms non-transferable.
+      if (deviceAudio(field,id)) continue;
+      final match=(volume?_volumeKey:_roomKey).firstMatch(id);
+      if (match==null || id.length>(field=='portraitRoomOverrides'?256:512) ||
+          _local.contains(match[1]) || _private.hasMatch(id) ||
+          !(_name.hasMatch(match[2]!) || match[1]=='youtube' && YouTubeAddress.valid(match[2]!))) {
+        incomplete?.call();
+        continue;
+      }
+      // Volumes preserve the spelling of the provider request. Signed
+      // gains and picture overrides use the canonical room identity.
+      final key=volume?id:RoomId(match[1]!,match[2]!).key;
+      final Object value;
+      if (field=='portraitRoomOverrides') {
+        if (raw!='portrait' && raw!='landscape' && raw!='automatic') {
+          incomplete?.call();continue;
+        }
+        value=raw as String;
+      } else {
+        if (raw is! num || !raw.isFinite) { incomplete?.call();continue; }
+        value=volume?raw.clamp(0,1).toDouble():raw.round().clamp(-12,12);
+      }
+      if (result.containsKey(key)) {
+        if (result[key]!=value) incomplete?.call();
+        continue;
+      }
+      result[key]=value;
+    }
+    // Explicitly empty and entirely unreadable have different meanings.
+    return result.isEmpty && input.isNotEmpty?null:result;
+  }
+
+  static Json accept(Json raw,{void Function()? incomplete}) {
     final result = <String,Object?>{};
-    for (final entry in preferenceRules.entries) {
+    // Migrate the retired switch from SQLite and sectioned archives just
+    // as from Hive. A bad newer value is not evidence of the old choice.
+    if (!raw.containsKey('refreshRateMode') && raw['enableHighRefreshRate'] is bool) {
+      result['refreshRateMode']=raw['enableHighRefreshRate']==true?'balanced':'powerSaving';
+    }
+    for (final entry in _rules.entries) {
       final rule = entry.value;
       if (!rule.canTransfer) continue;
       final key = entry.key, dest = rule.client ?? key;
       final aliases = {dest,key,if(rule.backup != null) rule.backup!,if(rule.legacy != null) rule.legacy!};
       for (final alias in aliases) {
         if (!raw.containsKey(alias)) continue;
+        // Neon's retired switch is a migration source only when the new
+        // codec key is absent, including after a malformed SQLite row.
+        if (key=='preferredVideoCodec' && alias==rule.legacy && raw.containsKey(key)) continue;
         Object? value = raw[alias];
         if (key == 'page_size_options_raw' && value is List) value = value.join(',');
         if (key == 'page_size_options_raw' && value is String) {
@@ -122,24 +237,18 @@ final class PortablePreferences {
           if (parsed.isEmpty && value.isNotEmpty) continue;
           value = parsed.join(',');
         }
-        if(key=='roomPlaybackPreferences' && value is Map) {
-          final token=RegExp(r'^[0-9a-f]{64}$');
-          final items=<String,Object?>{};
-          for(final row in value.entries.take(10000)) {
-            final id=row.key;
-            final saved=row.value;
-            if(id is! String || !token.hasMatch(id) || saved is! Map) continue;
-            final fields=<String,Object?>{};
-            for(final field in const ['quality','line']) {
-              final v=saved[field];
-              if(v is String && token.hasMatch(v)) fields[field]=v;
-            }
-            if(fields.isNotEmpty) items[id]=fields;
-          }
-          value=items;
+        final decoded=rule.read(value);
+        if (decoded==null) {
+          if (roomMaps.contains(key) || key=='preferredVideoCodec' || key=='refreshRateMode') incomplete?.call();
+          continue;
         }
-        final normalized = rule.read(value);
-        if (normalized == null || !_allowed(normalized)) continue;
+        final normalized=roomMaps.contains(key) && decoded is Json
+            ?_rooms(key,decoded,incomplete):decoded;
+        if (normalized==null) continue;
+        if (!_allowed(normalized)) {
+          if (roomMaps.contains(key)) incomplete?.call();
+          continue;
+        }
         if (key == 'preferPlatform' && (normalized is! String ||
             !RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(normalized))) continue;
         result[dest] = normalized;
@@ -151,7 +260,7 @@ final class PortablePreferences {
 
   static Map<String,Json> sections(Json portable) {
     final out = <String,Json>{};
-    for (final field in preferenceRules.entries) {
+    for (final field in _rules.entries) {
       final spec = field.value;
       if (!spec.canTransfer) continue;
       final value = portable[spec.client ?? field.key];
@@ -178,7 +287,22 @@ extension ClientLayout on Library {
   };
 }
 
+/// Catalog metadata is bundled. Downloaded binaries and imported paths remain
+/// local to the device. The two targets may pin different files in one family.
+typedef FontListing=({String key,String label,String rights,int bytes,int count,Uri? official,Uri? license});
+typedef FontFaceChoice=({String file,int weight});
+
 abstract interface class LocalFonts {
+  Iterable<FontListing> get catalogue;
+  Future<List<FontFaceChoice>> faces(String key);
+  String? pinned(String key,bool overlay);
+  Future<String> preview(String key,{String? file});
+  Future<void> install(String key,void Function(int bytes) progress);
+  Future<bool> openFontLink(String key,{required bool license});
+  Future<bool> revealFont(String key);
+  void cancelInstall();
+  Future<void> chooseFace(String key,bool overlay,String? file);
+
   Map<String,String> get choices;
   String? selected(bool overlay);
   Future<({String key,bool existing})?> importFile();
@@ -194,7 +318,7 @@ const broadcastLanguages = <String,String>{
 
 List<String> selectedBroadcastLanguages(Library store) {
   final saved = store.preference('twitchLanguages');
-  final selected = saved is List ? saved.whereType<String>().map((v)=>v.trim().toLowerCase()).toSet()
+  final selected = saved is List ? saved.whereType<String>().map((v)=>v.trim().toLowerCase().replaceAll('-','_')).toSet()
       : const <String>{};
   return broadcastLanguages.keys.where(selected.contains).toList(growable:false);
 }

@@ -3,13 +3,46 @@
 
 #include <optional>
 #include <cstdint>
+#include <utility>
 #include <dwmapi.h>
 
 namespace {
 constexpr UINT kFinishClose = WM_APP + 0x271;
+constexpr UINT kPresentedFrame = WM_APP + 0x272;
 constexpr UINT_PTR kCloseTimeout = 0x65a9;
 constexpr UINT_PTR kPresentTimer = 0x65aa;
+constexpr UINT_PTR kRestoreSurface = 0x65ab;
 using Value = flutter::EncodableValue;
+
+// The notification area uses a system metric, independent of the HWND's
+// current monitor or Flutter's view scale. Match the tray library's HICON.
+Value TrayMetrics() {
+  const int edge = ::GetSystemMetrics(SM_CXSMICON);
+  const int height = ::GetSystemMetrics(SM_CYSMICON);
+  HIGHCONTRASTW contrast{};
+  contrast.cbSize = sizeof(contrast);
+  bool dark = false;
+  COLORREF foreground = RGB(0, 0, 0);
+  if (::SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+      (contrast.dwFlags & HCF_HIGHCONTRASTON) != 0) {
+    foreground = ::GetSysColor(COLOR_WINDOWTEXT);
+    dark = 299 * GetRValue(foreground) + 587 * GetGValue(foreground) +
+        114 * GetBValue(foreground) >= 128000;
+  } else {
+    DWORD light = 1;
+    DWORD bytes = sizeof(light);
+    if (::RegGetValueW(HKEY_CURRENT_USER,
+          L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &bytes) == ERROR_SUCCESS) {
+      dark = light == 0;
+    }
+    if (dark) foreground = RGB(255, 255, 255);
+  }
+  return Value(flutter::EncodableMap{
+      {Value("edge"), Value(edge)}, {Value("height"), Value(height)},
+      {Value("foreground"), Value(static_cast<int>(foreground))},
+      {Value("dark"), Value(dark)}});
+}
 }
 
 #include "flutter/generated_plugin_registrant.h"
@@ -17,35 +50,124 @@ using Value = flutter::EncodableValue;
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  // Keep the derived teardown path available even on failed startup.
+  Destroy();
+}
 
-// The first frame may contain a launch screen. Content and refreshed data
-// have separate, bounded opportunities to invalidate a stale swap chain.
+void FlutterWindow::FlushTrayRefresh() {
+  if (!tray_refresh_pending_ || !desktop_ || !owns_close_ || closing_ ||
+      ending_ || confirmed_ || finish_reply_) return;
+  tray_refresh_pending_ = false;
+  // Recheck the entry as well as its DPI and colours. Explorer can
+  // restart while the user is deciding whether to stop a recording.
+  desktop_->InvokeMethod("taskbarCreated", nullptr);
+}
+
+void FlutterWindow::QueueFinish() {
+  // A Restart Manager query may be cancelled. Defer an independently
+  // approved exit until the query ends, posting it at most once.
+  if (!finish_reply_ || finish_queued_ || ending_) return;
+  const HWND hwnd = GetHandle();
+  if (hwnd && ::PostMessageW(hwnd, kFinishClose, 0, 0)) {
+    finish_queued_ = true;
+    return;
+  }
+  closing_ = confirmed_;
+  auto reply = std::move(finish_reply_);
+  reply->Error("post", "Close was not queued");
+  FlushTrayRefresh();
+}
+
+// A splash frame can arrive after the home tree was submitted. Only credit
+// a callback to the phase for which it was armed. Never access the runner
+// or manipulate HWNDs from an engine callback.
+void FlutterWindow::AwaitFrame() {
+  if (waiting_frame_ || !frame_host_ || !flutter_controller_) return;
+  waiting_frame_ = true;
+  const std::weak_ptr<HWND> host = frame_host_;
+  flutter_controller_->engine()->SetNextFrameCallback([host, phase = phase_]() {
+    if (const auto target = host.lock()) {
+      ::PostMessageW(*target, kPresentedFrame,
+                     reinterpret_cast<WPARAM>(target.get()), static_cast<LPARAM>(phase));
+    }
+  });
+}
+
+bool FlutterWindow::AwaitingPresentation() const {
+  return !first_raster_ || !revealed_ || presented_ < phase_;
+}
+
+void FlutterWindow::RevealOnce(HWND hwnd) {
+  if (revealed_ || closing_ || ending_ || destroying_) return;
+  if (!::IsWindowVisible(hwnd) && !::IsIconic(hwnd)) {
+    ::ShowWindow(hwnd, start_maximized_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+  }
+  if (::IsWindowVisible(hwnd) || ::IsIconic(hwnd)) revealed_ = true;
+}
+
 void FlutterWindow::Present(unsigned phase) {
   const auto now = ::GetTickCount64();
-  if (phase <= phase_ || now >= present_until_) return;
+  if (!frame_host_ || phase <= phase_) return;
+  if (!present_until_) present_until_ = now + 30000;
+  if (now >= present_until_) return;
   phase_ = phase;
   attempts_ = 0;
   next_present_ = now;
-  ::SetTimer(GetHandle(), kPresentTimer, 130, nullptr);
+  // Layout precedes runApp. A submitted content frame (including a launch
+  // error page) is stronger evidence that we can expose a stalled window.
+  reveal_after_ = now + (phase == 1u ? 1500 : 300);
+  AwaitFrame();
+  if (!::SetTimer(GetHandle(), kPresentTimer, 150, nullptr)) RevealOnce(GetHandle());
+  if (phase > 1u && flutter_controller_) flutter_controller_->ForceRedraw();
 }
 
 void FlutterWindow::RefreshVisible(HWND hwnd) {
   const auto now = ::GetTickCount64();
-  if (now >= present_until_ || !flutter_controller_ || attempts_ >= 3) {
+  if (!AwaitingPresentation() || now >= present_until_ ||
+      !flutter_controller_ || attempts_ >= 6) {
     ::KillTimer(hwnd, kPresentTimer);
     return;
   }
-  if (now < next_present_ || closing_ || ending_ ||
-      !::IsWindowVisible(hwnd) || ::IsIconic(hwnd)) return;
+  if (restoring_ || now < next_present_ || closing_ || ending_) return;
+  if (!revealed_ && now >= reveal_after_) RevealOnce(hwnd);
+  if (!flutter_controller_ || !::IsWindowVisible(hwnd) || ::IsIconic(hwnd)) return;
   const auto view = flutter_controller_->view()->GetNativeWindow();
   RECT bounds{};
-  if (!view || !::IsWindowVisible(view) || !::GetClientRect(view, &bounds) ||
-      bounds.right <= bounds.left || bounds.bottom <= bounds.top) return;
+  if (!view || !::IsWindowVisible(view) || !::GetClientRect(hwnd, &bounds) ||
+      bounds.right < 2 || bounds.bottom < 2) return;
   ++attempts_;
-  next_present_ = now + 160 * attempts_ * attempts_;
-  ::InvalidateRect(view, nullptr, FALSE);
-  flutter_controller_->ForceRedraw();
+  next_present_ = now + 650;
+  AwaitFrame();
+  // ANGLE can coalesce two synchronous resizes into one unchanged surface.
+  // Only shrink when a separate restoration turn has already been armed.
+  if (::SetTimer(hwnd, kRestoreSurface, 50, nullptr)) {
+    restoring_ = true;
+    ::SetWindowPos(view, nullptr, 0, 0, bounds.right - 1, bounds.bottom,
+                   SWP_NOACTIVATE | SWP_NOZORDER);
+  }
+  if (flutter_controller_) flutter_controller_->ForceRedraw();
+}
+
+void FlutterWindow::RestoreSurface(HWND hwnd) {
+  ::KillTimer(hwnd, kRestoreSurface);
+  if (!restoring_ || !flutter_controller_) return;
+  restoring_ = false;
+  // Always finish a pending resize, even after the last frame signal or
+  // timeout. A DPI change or maximize may have replaced the old bounds.
+  RECT bounds{};
+  const auto view = flutter_controller_->view()->GetNativeWindow();
+  if (!view || !::GetClientRect(hwnd, &bounds) || bounds.right < 1 ||
+      bounds.bottom < 1) return;
+  ::SetWindowPos(view, nullptr, 0, 0, bounds.right, bounds.bottom,
+                 SWP_NOACTIVATE | SWP_NOZORDER);
+  if (!flutter_controller_ || closing_ || ending_ || !::IsWindowVisible(hwnd) ||
+      ::IsIconic(hwnd)) return;
+  ::SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE |
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+  ::RedrawWindow(hwnd, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
+  ::DwmFlush();
+  if (flutter_controller_) flutter_controller_->ForceRedraw();
 }
 
 void FlutterWindow::PlaybackKeys(bool active) {
@@ -62,6 +184,7 @@ void FlutterWindow::PlaybackKeys(bool active) {
 }
 
 bool FlutterWindow::OnCreate() {
+  destroying_ = false;
   if (!Win32Window::OnCreate()) {
     return false;
   }
@@ -76,7 +199,7 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
-  present_until_ = ::GetTickCount64() + 20000;
+  frame_host_ = std::make_shared<HWND>(GetHandle());
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   desktop_ = std::make_unique<flutter::MethodChannel<Value>>(
@@ -85,7 +208,9 @@ bool FlutterWindow::OnCreate() {
   desktop_->SetMethodCallHandler([this](const auto& call, auto result) {
     const auto& name = call.method_name();
     HWND hwnd = GetHandle();
-    if (name == "accent") {
+    if (name == "trayMetrics") {
+      result->Success(TrayMetrics());
+    } else if (name == "accent") {
       DWORD color = 0;
       BOOL opaque = FALSE;
       if (SUCCEEDED(::DwmGetColorizationColor(&color, &opaque))) {
@@ -106,6 +231,10 @@ bool FlutterWindow::OnCreate() {
     } else if (name == "homeFrame" || name == "firstData") {
       Present(name == "homeFrame" ? 2u : 3u);
       result->Success();
+    } else if (name == "firstRasterized") {
+      first_raster_ = true;
+      if (!AwaitingPresentation()) ::KillTimer(hwnd, kPresentTimer);
+      result->Success();
     } else if (name == "ready") {
       owns_close_ = true;
       const auto* maximize = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
@@ -118,57 +247,55 @@ bool FlutterWindow::OnCreate() {
       if (start_maximized_ && ::IsWindowVisible(hwnd) && !::IsIconic(hwnd)) {
         ::ShowWindow(hwnd, SW_SHOWMAXIMIZED);
       }
+      Present(1u);
       result->Success(Value(sized));
       if (setup_pending_) {
         setup_pending_ = false;
         ::PostMessageW(hwnd, InstallSession::kExit, 0, 0);
       }
     } else if (name == "resume") {
-      if (!confirmed_) closing_ = false;
+      if (!confirmed_ && !finish_reply_) closing_ = false;
       result->Success();
+      FlushTrayRefresh();
     } else if (name == "finish") {
-      closing_ = true;
-      finish_requested_ = true;
-      if (::PostMessage(hwnd, kFinishClose, 0, 0)) {
-        result->Success();
-      } else {
-        closing_ = false;
-        finish_requested_ = false;
-        result->Error("post", "Close was not queued");
+      if (finish_reply_) {
+        result->Error("closing", "Close already queued");
+        return;
       }
+      closing_ = true;
+      finish_reply_ = std::move(result);
+      QueueFinish();
     } else {
       result->NotImplemented();
     }
   });
 
-  flutter_controller_->engine()->SetNextFrameCallback([this]() {
-    if (start_maximized_) {
-      ::ShowWindow(GetHandle(), SW_SHOWMAXIMIZED);
-    } else {
-      Show();
-    }
-    Present(1u);
-  });
-
-  // Flutter can complete the first frame before the "show window" callback is
-  // registered. The following call ensures a frame is pending to ensure the
-  // window is shown. It is a no-op if the first frame hasn't completed yet.
-  flutter_controller_->ForceRedraw();
+  // Listen before layout so even a startup error page can show. Do not
+  // request a frame on the temporary, pre-layout surface.
+  AwaitFrame();
 
   return true;
 }
 
 void FlutterWindow::OnDestroy() {
+  if (destroying_) return;
+  destroying_ = true;
   PlaybackKeys(false);
   present_until_ = 0;
-  if (GetHandle()) ::KillTimer(GetHandle(), kPresentTimer);
+  if (frame_host_) {
+    ::KillTimer(*frame_host_, kPresentTimer);
+    ::KillTimer(*frame_host_, kRestoreSurface);
+    frame_host_.reset();
+  }
+  waiting_frame_ = false;
+  restoring_ = false;
   if (desktop_) {
     desktop_->SetMethodCallHandler(nullptr);
     desktop_.reset();
   }
-  if (flutter_controller_) {
-    flutter_controller_ = nullptr;
-  }
+  // Destroying the Flutter child can synchronously notify the parent.
+  // Keep these messages away from a partially dismantled view.
+  flutter_controller_.reset();
 
   Win32Window::OnDestroy();
 }
@@ -177,6 +304,41 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (destroying_) return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  if ((message == WM_SHOWWINDOW && wparam) || (message == WM_SIZE && wparam == SIZE_MINIMIZED)) {
+    revealed_ = true;
+  }
+  if (message == kPresentedFrame) {
+    if (!frame_host_ || reinterpret_cast<WPARAM>(frame_host_.get()) != wparam) return 0;
+    waiting_frame_ = false;
+    presented_ = static_cast<unsigned>(lparam);
+    RevealOnce(hwnd);
+    if (!AwaitingPresentation()) {
+      ::KillTimer(hwnd, kPresentTimer);
+    } else if (presented_ < phase_ && flutter_controller_ && !closing_ && !ending_) {
+      AwaitFrame();
+      flutter_controller_->ForceRedraw();
+    }
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kRestoreSurface) {
+    RestoreSurface(hwnd);
+    return 0;
+  }
+  // A recreated taskbar has lost the notification entry, even when the DPI
+  // and theme are unchanged. Let plugins see the broadcast as usual as well.
+  static const UINT taskbar_created = ::RegisterWindowMessageW(L"TaskbarCreated");
+  const bool recreated = taskbar_created != 0 && message == taskbar_created;
+  if (desktop_ && owns_close_ && !confirmed_ &&
+      (recreated || message == WM_DPICHANGED || message == WM_DISPLAYCHANGE ||
+       message == WM_SYSCOLORCHANGE || message == WM_SETTINGCHANGE ||
+       message == WM_THEMECHANGED)) {
+    if (closing_ || ending_) {
+      tray_refresh_pending_ = true;
+    } else {
+      desktop_->InvokeMethod(recreated ? "taskbarCreated" : "trayEnvironmentChanged", nullptr);
+    }
+  }
   if (message == InstallSession::kExit) {
     if (!owns_close_) {
       setup_pending_ = true;
@@ -191,9 +353,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
   if (message == kFinishClose || (message == WM_TIMER &&
       wparam == kCloseTimeout && confirmed_)) {
-    if (closing_ && (finish_requested_ || confirmed_) && !ending_) {
+    if (message == kFinishClose) finish_queued_ = false;
+    if (closing_ && (finish_reply_ || confirmed_) && !ending_) {
       ::KillTimer(hwnd, kCloseTimeout);
-      if (!::DestroyWindow(hwnd)) closing_ = false;
+      // PostMessage only accepted the request. Keep Dart's rollback path
+      // alive until we know whether the window actually went away.
+      auto reply = std::move(finish_reply_);
+      if (!::DestroyWindow(hwnd) && ::IsWindow(hwnd) && !destroying_) {
+        closing_ = false;
+        confirmed_ = false;
+        if (reply) reply->Error("close_failed", "Window was not destroyed");
+        FlushTrayRefresh();
+      }
     }
     return 0;
   }
@@ -209,14 +380,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       if (wparam == FALSE) {
         if (confirmed_) ::KillTimer(hwnd, kCloseTimeout);
         confirmed_ = false;
-        closing_ = finish_requested_;
-        if (finish_requested_) ::PostMessage(hwnd, kFinishClose, 0, 0);
+        closing_ = finish_reply_ != nullptr;
+        FlushTrayRefresh();
       } else if (!confirmed_) {
         confirmed_ = true;
         closing_ = true;
         ::SetTimer(hwnd, kCloseTimeout, 4500, nullptr);
         desktop_->InvokeMethod("sessionEnd", nullptr);
       }
+      QueueFinish();
       return 0;
     }
     if (message == WM_CLOSE) {

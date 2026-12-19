@@ -21,8 +21,16 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
   }
 
   Huya(this.net);
+
+  static String _presenterId(Json owner,Json live) {
+    for (final raw in [owner['uid'],live['uid']]) {
+      final id=_str(raw);
+      if (RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(id)) return id;
+    }
+    return '';
+  }
   final Transport net;
-  final _presenters = <String, int>{};
+  final _presenters = <String, ({int uid, int channel})>{};
   static const headers = {
     'User-Agent': 'Mozilla/5.0',
     'Referer': 'https://www.huya.com/',
@@ -45,7 +53,7 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
     final value = RegExp(r'^(?:www\.|m\.)?huya\.com/').hasMatch(input)
         ? 'https://' + input
         : input;
-    for (final uri in shareLinks(value)) {
+    for (final uri in shareLinks(value,webOnly:true)) {
       if (!const {'huya.com', 'www.huya.com', 'm.huya.com'}.contains(uri.host))
         continue;
       final code = uri.pathSegments.firstOrNull;
@@ -120,7 +128,10 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
       }
       return result;
     }));
-    return {for (final group in batches) ...group};
+    final labels={for (final group in batches) ...group};
+    return AreaLabels(labels,{for (final id in labels.keys)
+      if (RegExp(r'^[1-9][0-9]{0,11}$').hasMatch(id))
+        id:Uri.https('huyaimg.msstatic.com','/cdnimage/game/'+id+'-MS.jpg')});
   }
 
   @override
@@ -191,17 +202,22 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
   }
 
   @override
-  Future<StreamInfo> variant(Room room,{required String level,required String route,required String codec}) async {
+  Future<StreamInfo> variant(Room room,{required String level,required String route,required String codec}) =>
+      _profile(room,level,codec,statusOnly:false);
+
+  Future<StreamInfo> _profile(Room room,String level,String codec,{required bool statusOnly}) async {
     final root = await _get('mp.huya.com', '/cache.php', {
       'm': 'Live',
       'do': 'profileRoom',
       'roomid': room.id.value,
       '_': DateTime.now().millisecondsSinceEpoch.toString(),
     });
-    final data = root['data'];
-    if (data is! Json) throw const Failure(Problem.unavailable, '未找到虎牙房间');
-    final live = data['liveData'] as Json? ?? {};
-    final owner = data['profileInfo'] as Json? ?? {};
+    final result=_map(root);
+    final data=result['data'];
+    if (data is! Json || result['status']!=null && _str(result['status'])!='200') {
+      throw const Failure(Problem.unavailable,'未找到虎牙房间');
+    }
+    final live=_map(data['liveData']),owner=_map(data['profileInfo']);
     for (final m in [data, live]) {
       if ([
         'isSecret',
@@ -210,8 +226,15 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
       ].any((k) => m[k] == true || m[k].toString() == '1'))
         throw const Failure(Problem.login, '此房间需要在虎牙确认观看权限');
     }
-    if (data['liveStatus'] == 'OFF')
-      throw const Failure(Problem.offline, '主播暂未开播');
+    final state=_str(data['liveStatus']).toUpperCase();
+    if (const {'OFF','OFFLINE','CLOSED'}.contains(state)) {
+      throw const Failure(Problem.offline,'主播暂未开播');
+    }
+    if (state=='REPLAY') return _roomRecording(room,live,owner,level,statusOnly:statusOnly);
+    if (state!='ON') throw const Failure(Problem.malformed,'未找到虎牙房间');
+    if (level.isNotEmpty && room.huyaRecording) {
+      throw const Failure(Problem.unavailable,'视频标识已变更');
+    }
     final stream = data['stream'];
     if (stream is! Json)
       throw const Failure(Problem.unavailable, '平台未提供访客直播线路');
@@ -249,7 +272,7 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
       for(final requested in codes) {
         final uri=_requestFormat(base,rate,requested);
         final named=uri.queryParameters['codec'];
-        lines.putIfAbsent(uri,()=>Line(uri,
+        lines.putIfAbsent(uri,()=>Line(uri,validity:_MediaDeadlines.of('huya',uri,format:format),
           headers:headers,quality:tiers[chosen]??'自动',label:format+' · '+cdn,
           qualityId:chosen,formatId:format,
           routeId:cdn.isEmpty?null:[cdn,format,'web',
@@ -259,14 +282,21 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
       }
     }
     if(lines.isEmpty) throw const Failure(Problem.unavailable,'虎牙暂未提供所选画质的播放地址');
-    final uid = int.tryParse((owner['uid'] ?? live['uid']).toString());
-    if (uid != null) {
-      _presenters[room.id.value] = uid;
+    final presenter=_presenterId(owner,live);
+    final uid=int.tryParse(presenter);
+    if (uid != null && uid > 0) {
+      final channel = _rows(stream['baseSteamInfoList'])
+          .map((entry) => int.tryParse(_str(entry['lChannelId'])))
+          .whereType<int>().where((id) => id > 0).firstOrNull ??
+          int.tryParse(_str(data['chTopId'])) ?? 0;
+      _presenters.remove(room.id.value);
+      _presenters[room.id.value] = (uid:uid, channel:channel);
       if (_presenters.length > 256) _presenters.remove(_presenters.keys.first);
     }
     final start = int.tryParse(live['startTime'].toString());
     final target = Room(
       room.id,
+      userId:presenter,
       name: (owner['nick'] ?? room.name).toString(),
       popularity:Room.count(live['totalCount']??live['userCount'])??room.popularity,
       title: (live['introduction'] ?? room.title).toString(),
@@ -279,15 +309,13 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
           ? null
           : DateTime.fromMillisecondsSinceEpoch(start * 1000),
     );
-    return StreamInfo(target,lines.values,levels:tiers,currentLevel:chosen);
+    return StreamInfo(target,lines.values,levels:tiers,currentLevel:chosen,manualLevels:const {'source'});
   }
 
   @override
-  Future<Map<RoomId, Room>> statusBatch(List<Room> rooms) async => {};
-  @override
   Future<Room> status(Room room) async {
     try {
-      return (await resolve(room)).room;
+      return (await _profile(room,'','auto',statusOnly:true)).room;
     } on Failure catch (e) {
       if (e.kind != Problem.offline) rethrow;
       return Room.read(

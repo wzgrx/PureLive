@@ -1,45 +1,52 @@
 part of '../astra_presentation.dart';
 
+// A selection is a record of the last request, not proof of rendered video.
+// Keep receiver controls available even when a new room hasn't loaded yet.
+typedef _CastSelection = ({CastTarget target,RoomId source,String name,bool attached});
+
 class _ReceiverSheet extends StatefulWidget {
-  const _ReceiverSheet(this.room,this.info,this.initial,this.stream,this.current,this.change);
-  final Room room;
-  final StreamInfo info;
-  final int initial;
+  const _ReceiverSheet({
+    required this.plan,required this.stream,required this.current,required this.change,
+    required this.samePlayback,required this.detailed,
+  });
+  final CastPlan? plan;
   final Stream<CastTarget> Function() stream;
-  final CastTarget? current;
-  final ValueChanged<CastTarget?> change;
+  final _CastSelection? current;
+  final ValueChanged<_CastSelection?> change;
+  final bool Function() samePlayback;
+  final bool detailed;
   @override
   State<_ReceiverSheet> createState() => _ReceiverSheetState();
 }
 
 class _ReceiverSheetState extends State<_ReceiverSheet> {
-  late int index = widget.initial;
-  final targets = <CastTarget>[];
+  late CastPlan? plan=widget.plan;
+  final targets=<CastTarget>[];
   StreamSubscription<CastTarget>? subscription;
-  late CastTarget? selected = widget.current;
-  bool finding = false,acting = false;
-  String status = '',error = '';
+  late _CastSelection? selected=widget.current;
+  bool finding=false,acting=false;
+  String status='',error='',discoveryError='';
   late final AppLifecycleListener lifecycle;
-  List<Line> get lines => widget.info.lines;
-  bool get available => lines.isNotEmpty && CastTarget.accepts(lines[index].uri);
-  int revision = 0;
+  int revision=0,intent=0;
 
   @override
   void initState() {
     super.initState();
-    lifecycle = AppLifecycleListener(onPause:_cancel,onHide:_cancel);
-    if (available) _start();
+    lifecycle=AppLifecycleListener(onPause:_cancel,onHide:_cancel);
+    if (plan?.available==true) _start();
   }
 
   void _cancel() {
+    intent++;
     revision++;
     unawaited(subscription?.cancel());
-    subscription = null;
-    if (mounted) setState(() => finding = false);
+    subscription=null;
+    if (mounted) setState(()=>finding=false);
   }
 
   @override
   void dispose() {
+    intent++;
     revision++;
     unawaited(subscription?.cancel());
     lifecycle.dispose();
@@ -47,121 +54,202 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
   }
 
   void _start() {
-    if (!available || finding) return;
-    final ticket = ++revision;
-    setState(() { error = ''; targets.clear(); finding = true; });
-    subscription = widget.stream().listen((device) {
-      if (mounted && ticket == revision) setState(() => targets.add(device));
+    if (plan?.available!=true || finding) return;
+    final ticket=++revision;
+    setState(() { discoveryError=''; targets.clear(); finding=true; });
+    subscription=widget.stream().listen((device) {
+      if (mounted && ticket==revision) setState(()=>targets.add(device));
     },onError:(Object e) {
-      if (mounted && ticket == revision) {
-        setState(() => error = e is Failure ? e.description : '未找到接收器，请检查局域网权限');
+      if (mounted && ticket==revision) {
+        setState(()=>discoveryError=e is Failure?e.description:'操作未完成，请稍后重试');
       }
     },onDone:() {
-      if (mounted && ticket == revision) setState(() => finding = false);
+      if (mounted && ticket==revision) setState(()=>finding=false);
     });
   }
 
-  void _choose(int value) {
-    if (value == index) return;
-    setState(() { index = value; error = ''; });
-    if (available && targets.isEmpty) _start();
-  }
-
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(Future<void> Function(int) action) async {
     if (acting) return;
-    setState(() { acting = true; error = ''; });
+    final ticket=++intent;
+    setState(() { acting=true; error=''; status=''; });
     try {
-      await action();
+      await action(ticket);
     } catch (e) {
-      if (mounted) setState(() => error = e is Failure ? e.description : '接收器未正确响应，请重试');
+      if (mounted && ticket==intent) {
+        setState(()=>error=e is Failure?e.description:'操作未完成，请稍后重试');
+      }
     } finally {
-      if (mounted) setState(() => acting = false);
+      if (mounted) setState(()=>acting=false);
     }
   }
 
-  Future<void> _cast(CastTarget device) => _run(() async {
-    final line = lines[index];
-    final approved = await showDialog<bool>(context:context,builder:(ctx) => AlertDialog(
-      title:Text('投屏到 ' + device.title + '？'),scrollable:true,
-      content:Text('接收器 ' + device.address + ' 将直接读取当前媒体链接。链接可能包含临时参数，请仅选择可信设备。' +
-        (line.headers.isEmpty ? '' : '\n该线路另有请求头，接收器可能无法直接播放。')),
-      actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
-        FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('投屏')),
-      ],
-    ));
-    if (!mounted || approved != true) return;
-    try {
-      await device.load(line.uri,widget.room.name);
-    } on ReceiverOccupied {
-      if (!mounted) return;
-      final yes = await showDialog<bool>(context:context,builder:(ctx) => AlertDialog(
-        title:const Text('接收器正在使用'),content:const Text('停止接收器当前的播放并切换到这个直播间？'),
-        actions:[
-          TextButton(onPressed:() => Navigator.pop(ctx),child:const Text('保留当前播放')),
-          FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('替换')),
-        ],
-      ));
-      if (!mounted || yes != true) return;
-      await device.load(line.uri,widget.room.name,replace:true);
-    }
-    widget.change(device);
-    if (mounted) setState(() { selected = device; status = '已发送播放请求，请查看接收器画面'; });
+  bool _current(int ticket) {
+    if (!mounted || ticket!=intent || ModalRoute.of(context)?.isCurrent!=true) return false;
+    if (!widget.samePlayback()) throw const Failure(Problem.cancelled,'请刷新房间后重新投屏');
+    return true;
+  }
+
+  void _select(CastPlan next) {
+    setState(() { plan=next; error=''; status=''; });
+    if (next.available && targets.isEmpty) _start();
+  }
+
+  Future<void> _variant(CastPlan before,String key,bool quality) => _run((ticket) async {
+    if (!_current(ticket)) return;
+    final next=await before.variant(key,quality:quality);
+    if (_current(ticket)) _select(next);
   });
 
-  Future<void> _control(CastCommand action) => _run(() async {
-    final out = await selected!.command(action);
-    if (action == CastCommand.stop) widget.change(null);
+  Future<bool> _confirm(CastTarget device,CastPlan choice,{required bool replace}) async {
+    final line=choice.line;
+    return await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(device.title),scrollable:true,
+      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(device.address+' · '+_qualityText(ctx,line.quality)),
+        const SizedBox(height:12),
+        if (replace) const AstraText('停止设备当前播放并替换？')
+        else const AstraText('设备将直接读取可能含临时参数的媒体链接。请仅投屏到可信设备。'),
+        if (line.headers.isNotEmpty) const AstraText('此线路需要请求头，设备可能播不了。'),
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:AstraText(replace?'替换':'投屏')),
+      ],
+    ))==true;
+  }
+
+  Future<void> _cast(CastTarget device) => _run((ticket) async {
+    final start=plan;
+    if (start==null || !_current(ticket)) return;
+    final notify=widget.change;
+    var choice=start;
+    for (final replace in const [false,true]) {
+      if (!await _confirm(device,choice,replace:replace) || !_current(ticket)) return;
+      final next=await choice.ready();
+      if (!_current(ticket)) return;
+      final source=next.media.room;
+      setState(()=>plan=next);
+      // New headers would change the warning the user accepted.
+      if (choice.line.headers.isEmpty && next.line.headers.isNotEmpty) {
+        throw const Failure(Problem.unavailable,'原画质或线路已变化，请重新选择');
+      }
+      choice=next;
+      try {
+        await device.load(choice.line.uri,source.name,replace:replace);
+      } on ReceiverOccupied {
+        if (replace) rethrow;
+        if (!_current(ticket)) return;
+        continue;
+      }
+      final accepted=(target:device,source:source.id,name:source.name,attached:true);
+      notify(accepted);
+      if (mounted) setState(() { selected=accepted; status='请求已发送，请查看接收设备'; });
+      return;
+    }
+  });
+
+  Future<void> _control(CastCommand action) => _run((_) async {
+    final prior=selected,notify=widget.change;
+    if (prior==null) return;
+    final out=await prior.target.command(action);
+    final attached=switch(action) {
+      CastCommand.stop=>false,
+      CastCommand.state=>switch(out) {
+        'PLAYING' || 'PAUSED_PLAYBACK'=>true,
+        'STOPPED' || 'NO_MEDIA_PRESENT'=>false,
+        _=>prior.attached,
+      },
+      _=>true,
+    };
+    final next=action==CastCommand.stop ? null :
+        (target:prior.target,source:prior.source,name:prior.name,attached:attached);
+    notify(next);
     if (!mounted) return;
     setState(() {
-      status = switch (action) {
-        CastCommand.stop => '已停止投屏',
-        CastCommand.pause => '已发送暂停指令',
-        CastCommand.play => '已发送播放指令',
-        CastCommand.state => const {'PLAYING':'播放中','PAUSED_PLAYBACK':'已暂停','STOPPED':'已停止',
-          'NO_MEDIA_PRESENT':'暂无媒体','TRANSITIONING':'正在切换'}[out] ?? '设备未报告播放状态',
+      selected=next;
+      status=switch(action) {
+        CastCommand.stop=>'已停止',
+        CastCommand.play || CastCommand.pause=>'请求已发送，请查看接收设备',
+        CastCommand.state=>const {'PLAYING':'正在播放','PAUSED_PLAYBACK':'已暂停','STOPPED':'已停止',
+          'NO_MEDIA_PRESENT':'暂无媒体','TRANSITIONING':'加载中…'}[out] ?? '状态未知',
       };
-      if (action == CastCommand.stop) selected = null;
     });
   });
+
+  Widget _chip(String label,bool active,VoidCallback choose)=>ChoiceChip(
+    label:Text(label,maxLines:2,overflow:TextOverflow.ellipsis),selected:active,
+    onSelected:acting?null:(on) { if (on) choose(); },
+  );
+
+  String _route(int n,String details) {
+    final text=ClientWords.of(context,'线路 {index}',args:{'index':n+1});
+    return widget.detailed && details.isNotEmpty?text+' · '+details:text;
+  }
+
+  List<Widget> _choices(CastPlan choice) {
+    final info=choice.media,lines=info.lines,index=choice.index;
+    final qualities=QualityOrder.groups(lines,choice.codec,selected:index);
+    final matching=[for(final (i,line) in lines.indexed) if(line.sameTier(lines[index])) i];
+    final levels=choice.remoteLevels?info.levels.length:qualities.length;
+    return [
+      if (levels>1) Wrap(spacing:6,children:[
+        if (choice.remoteLevels)
+          for (final entry in info.levels.entries)
+            _chip(_qualityText(context,entry.value),entry.key==info.currentLevel,()=>_variant(choice,entry.key,true))
+        else for (final i in qualities.values)
+          _chip(_qualityText(context,QualityOrder.caption(lines,i)),i==index,
+              ()=>_select(choice.local(QualityOrder.switchTier(lines,index,i)))),
+      ]),
+      Wrap(spacing:6,children:[
+        if (choice.remoteRoutes)
+          for (final (n,entry) in info.routes.entries.indexed)
+            _chip(_route(n,entry.value),entry.key==info.currentRoute,()=>_variant(choice,entry.key,false))
+        else for (final (n,i) in matching.indexed)
+          _chip((levels>1?'':_qualityText(context,lines[i].quality)+' · ')+_route(n,lines[i].label),
+              index==i,()=>_select(choice.local(i))),
+      ]),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
-    final qualities = lines.map((e) => e.quality).toSet();
+    final choice=plan;
+    final accent=Theme.of(context).colorScheme.error;
     return SafeArea(child:ListView(shrinkWrap:true,padding:const EdgeInsets.fromLTRB(18,8,18,22),children:[
       Row(children:[
         Expanded(child:AstraText('DLNA 投屏',style:Theme.of(context).textTheme.titleLarge)),
-        IconButton(tooltip:'关闭',onPressed:() => Navigator.pop(context),icon:const Icon(Icons.close)),
+        IconButton(tooltip:ClientWords.of(context,'关闭'),onPressed:()=>Navigator.pop(context),
+            icon:const Icon(Icons.close)),
       ]),
-      const Text('选择同一局域网中的接收器。切换投屏线路不影响本机。'),
-      if (qualities.length > 1)
-        Wrap(spacing:6,children:[for (final q in qualities)
-          ChoiceChip(label:Text(q),selected:q == lines[index].quality,
-            onSelected:acting ? null : (_) => _choose(lines.indexWhere((line) => line.quality == q)))]),
-      Wrap(spacing:6,children:[for (final e in lines.indexed)
-        if (e.$2.quality == lines[index].quality)
-          ChoiceChip(label:Text(e.$2.quality + ' · 线路 ' + (e.$1 + 1).toString()),selected:index == e.$1,
-            onSelected:acting ? null : (_) => _choose(e.$1))]),
-      if (selected != null) ...[
-        ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.cast_connected),
-          title:Text(selected!.title),subtitle:Text(selected!.address)),
-        Wrap(spacing:8,children:[for(final pair in const {
-          CastCommand.play:'播放',CastCommand.pause:'暂停',CastCommand.state:'查询状态',CastCommand.stop:'停止投屏',
-        }.entries) TextButton(onPressed:acting ? null : () => _control(pair.key),child:Text(pair.value))]),
+      if (choice!=null) ...[
+        const AstraText('选择同一网络的设备。画质和线路仅用于投屏。'),
+        ..._choices(choice),
       ],
-      if (status.isNotEmpty) Text(status),
+      if (selected case final prior?) ...[
+        ListTile(contentPadding:EdgeInsets.zero,
+          leading:Icon(prior.attached?AstraIcons.castActive:AstraIcons.cast),
+          title:Text(prior.target.title),subtitle:Text([
+            if (prior.attached) prior.name,
+            prior.target.address,
+          ].join('\n'),maxLines:3,overflow:TextOverflow.ellipsis)),
+        Wrap(spacing:8,children:[for (final pair in const {
+          CastCommand.play:'播放',CastCommand.pause:'暂停',CastCommand.state:'查询状态',CastCommand.stop:'停止投屏',
+        }.entries) TextButton(onPressed:acting?null:()=>_control(pair.key),child:AstraText(pair.value))]),
+      ],
+      if (status.isNotEmpty) AstraText(status),
       if (finding || acting) const LinearProgressIndicator(),
-      if (error.isNotEmpty) Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error)),
-      if (!available)
-        const Text('该地址只适合本机播放，请切换 HTTP 或 HTTPS 线路。')
+      if (error.isNotEmpty) AstraText(error,style:TextStyle(color:accent)),
+      if (choice==null) const AstraText('请刷新房间后重新投屏')
+      else if (!choice.available) const AstraText('当前线路不支持投屏')
       else ...[
         for (final device in targets)
           ListTile(leading:const Icon(Icons.tv),title:Text(device.title),subtitle:Text(device.address),
-            trailing:const Icon(Icons.chevron_right),onTap:acting ? null : () => _cast(device)),
-        if (!finding && targets.isEmpty && error.isEmpty)
-          const Text('暂未发现设备，请确认接收器已启用 DLNA'),
-        TextButton.icon(onPressed:finding || acting ? null : _start,
-          icon:const Icon(Icons.refresh),label:Text(finding ? '正在搜索' : '刷新设备')),
+            trailing:const Icon(Icons.chevron_right),onTap:acting?null:()=>_cast(device)),
+        if (discoveryError.isNotEmpty) AstraText(discoveryError,style:TextStyle(color:accent))
+        else if (!finding && targets.isEmpty) const AstraText('未发现设备，请检查同一网络下的 DLNA 服务'),
+        TextButton.icon(onPressed:finding || acting?null:_start,
+          icon:Icon(finding?AstraIcons.refreshActive:AstraIcons.refresh),
+          label:AstraText(finding?'正在搜索':'刷新设备')),
       ],
     ]));
   }

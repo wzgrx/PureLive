@@ -225,8 +225,12 @@ class MediaRemote {
             value != null && (value is! num || !value.isFinite || value < 0 || value > 1)) {
           fail(400); return;
         }
-        if (await bridge.perform?.call(action,(value as num?)?.toDouble(),valid) != true) {
-          fail(const {'saveFrame','recordLive','stopLive'}.contains(action)?412:409);
+        try {
+          if (await bridge.perform?.call(action,(value as num?)?.toDouble(),valid) != true) {
+            fail(const {'saveFrame','recordLive','stopLive'}.contains(action)?412:409);
+          }
+        } on RemoteDeclined {
+          fail(422);
         }
       } finally { _pending = false; }
     } catch (_) {
@@ -301,7 +305,8 @@ class Handset {
       await reply.drain<void>().timeout(const Duration(seconds:3));
       throw Failure(Problem.unavailable,switch (reply.statusCode) {
         401 => '遥控已断开，请重新配对',403 => '请核对接收端当前配对码',
-        409 => '接收端页面已变化，请刷新状态',412 => '接收端未确认，或当前直播已变化',
+        409 => '接收端页面已变化，请刷新状态',412 => '接收端未确认或当前直播已变化，本次未执行',
+        422 => '对方已拒绝本次请求，未执行操作。不会自动重试。',
         429 => '请稍后再试',_ => '接收端未完成操作',
       });
     }

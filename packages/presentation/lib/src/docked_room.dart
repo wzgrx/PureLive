@@ -8,6 +8,8 @@ final class _RoomDock extends NavigatorObserver {
   final item=ValueNotifier<_RoomScreen?>(null);
   final blocked=ValueNotifier(false);
   Route<dynamic>? _top;
+  int _routeRevision=0;
+  Decoder? _textured;
   bool _disposed=false,_moving=false,_held=false;
   int preferencesRevision=0;
   bool get active=>item.value!=null;
@@ -16,23 +18,44 @@ final class _RoomDock extends NavigatorObserver {
   bool get ready=>active && !_moving && _top is! PopupRoute && !_disposed;
   _WallpaperHandoff get _pool=>_handoff(client.s);
 
+  void _useTexture(Decoder? output) {
+    if (output==null || identical(_textured,output)) return;
+    if (output case final DirectVideoOutput direct) {
+      _textured=output;
+      unawaited(direct.useTexture().catchError((Object _){
+        if (identical(_textured,output)) _textured=null;
+      }));
+    }
+  }
+
   @override
   void didChangeTop(Route<dynamic> topRoute,Route<dynamic>? previousTopRoute) {
+    _routeRevision++;
     _top=topRoute;
+    _TvEditor.of(client.s).routeChanged(topRoute);
+    if (!_disposed && topRoute is PopupRoute && !blocked.value &&
+        WidgetsBinding.instance.schedulerPhase==SchedulerPhase.idle) {
+      blocked.value=true;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_disposed && _top==topRoute) {
         blocked.value=topRoute is PopupRoute;
+        client._appleKeys.currentState?._afterFocus();
+        if (topRoute.isFirst) client._showDeferredFollows();
         if(!blocked.value && client.mounted) client._inbox.ready();
       }
     });
   }
 
-  Widget host(Widget navigator) => ValueListenableBuilder(valueListenable:item,child:navigator,
+  Widget host(Widget navigator) => ValueListenableBuilder(valueListenable:item,
+      child:RepaintBoundary(child:navigator),
       builder:(_,screen,child)=>Stack(fit:StackFit.expand,children:[
         child!,
         if (screen!=null) ValueListenableBuilder(valueListenable:blocked,child:screen,
-          builder:(_,hidden,player)=>IgnorePointer(ignoring:hidden,child:ExcludeSemantics(
-            excluding:hidden,child:Opacity(opacity:hidden?0:1,child:player)))),
+          builder:(_,hidden,player)=>TickerMode(enabled:!hidden,
+            child:ExcludeFocus(excluding:hidden,child:IgnorePointer(ignoring:hidden,
+              child:ExcludeSemantics(excluding:hidden,
+                child:Opacity(opacity:hidden?0:1,child:player)))))),
       ]));
 
   void _release() {
@@ -47,20 +70,35 @@ final class _RoomDock extends NavigatorObserver {
     if (route==null || !route.isCurrent || route.navigator!=navigator) return;
     _moving=true;
     scheduleMicrotask((){
-      if (_disposed || !from.mounted || !route.isCurrent || from.leaving || !available ||
+      final nav=navigator;
+      if (_disposed || nav==null || !nav.mounted || !from.mounted || !route.isCurrent ||
+          route.navigator!=nav || from.leaving || !available ||
           !identical(client.playback.currentState,from)) {
         _moving=false;
         if(!_disposed && client.mounted) client._inbox.ready();
         return;
       }
-      from._prepareDock();
-      // Retain exclusive playback across removal of the original route.
-      if (!_held) {
-        _held=true;
-        unawaited(_pool.hold());
+      final heldBefore=_held;
+      try {
+        from._prepareDock();
+        _useTexture(from.session.active);
+        // Retain exclusive playback across removal of the original route.
+        if (!_held) {
+          _held=true;
+          unawaited(_pool.hold());
+        }
+        item.value=from.widget;
+        from._rotation?.observe();
+        if (from.widget.s.operatingSystem=='ios') from._updateWindow();
+        nav.removeRoute(route);
+      } catch (_) {
+        item.value=null;
+        _textured=null;
+        if (!heldBefore) _release();
+        _moving=false;
+        if (!_disposed && client.mounted) client._inbox.ready();
+        return;
       }
-      item.value=from.widget;
-      navigator!.removeRoute(route);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _moving=false;
         if(!_disposed && client.mounted) client._inbox.ready();
@@ -72,14 +110,16 @@ final class _RoomDock extends NavigatorObserver {
   Future<void> restore({Room? next,Iterable<Room>? origin}) async {
     final current=client.playback.currentState;
     final nav=navigator;
-    if (!ready || current==null || current.floating || nav==null || client.pushing) return;
+    if (!ready || current==null || !current.mounted || current.leaving ||
+        current.floating || nav==null || !nav.mounted || client.pushing) return;
     final screen=item.value!;
     _moving=true;
     client.pushing=true;
+    _textured=null;
     try {
       current._prepareRestore();
-      final different=next!=null && (next.id!=current.room.id || next.chatRoom!=current.room.chatRoom ||
-          next.timeshift?.start!=current.room.timeshift?.start);
+      final different=next!=null && (next.hasVideoPosition || next.id!=current.room.id || next.chatRoom!=current.room.chatRoom ||
+          next.timeshift?.start!=current.room.timeshift?.start || current._newBroadcast(next));
       final target=next??current.room;
       if(next!=null) current._relatedOrder=origin is _RelatedOrigin?origin.rooms:null;
       final restored=different?_RoomScreen(client.s,target,origin:List<Room>.unmodifiable(origin??const <Room>[]),
@@ -88,11 +128,15 @@ final class _RoomDock extends NavigatorObserver {
       final route=client._playerRoute(restored);
       final finished=nav.push<void>(route);
       item.value=null;
+      if (!different && current.widget.s.operatingSystem=='ios') current._updateWindow();
       if (different) unawaited(current.switchTo(target));
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_disposed) return;
         _moving=false;
-        if(!_disposed && client.mounted) client._inbox.ready();
-        if (!_disposed && current.mounted && route.isCurrent) {
+        if(client.mounted) client._inbox.ready();
+        if (current.mounted && route.isCurrent) {
+          if(origin is _RelatedOrigin && current.room.id==target.id) current._applyRelated(origin);
+          current._rotation?.observe();
           current._cinemaFocus.requestFocus();
           current._reveal();
         }
@@ -102,10 +146,12 @@ final class _RoomDock extends NavigatorObserver {
     } finally {
       if (!_disposed) {
         _moving=false;
-        if(!_disposed && client.mounted) client._inbox.ready();
         client.pushing=false;
         if (!active) _release();
-        if (client.mounted) client._dockChanged();
+        if (client.mounted) {
+          client._inbox.ready();
+          client._dockChanged();
+        }
       }
     }
   }
@@ -113,7 +159,9 @@ final class _RoomDock extends NavigatorObserver {
   void close() {
     if (!active || _disposed || _moving) return;
     _moving=true;
+    _textured=null;
     final current=client.playback.currentState;
+    if (current!=null) current.leaving=true;
     current?.exitRemote();
     current?._dropPress();
     item.value=null;
@@ -128,16 +176,46 @@ final class _RoomDock extends NavigatorObserver {
 
   void dispose() {
     _disposed=true;
+    _TvEditor.of(client.s).routeChanged(null);
+    _top=null;
+    _textured=null;
     _release();
     item.dispose();
     blocked.dispose();
   }
 }
 
+final class _PlayerRoute extends MaterialPageRoute<void> {
+  _PlayerRoute({required super.builder,required this.android,required super.settings})
+      :super(allowSnapshotting:false);
+  final bool android;
+
+  @override
+  Widget buildTransitions(BuildContext context,Animation<double> animation,
+      Animation<double> secondaryAnimation,Widget child) {
+    // iOS installs its interactive back recognizer in the transition
+    // builder itself. Keep the native wrapper before the gesture begins.
+    if (!android || popGestureInProgress) {
+      return super.buildTransitions(context,animation,secondaryAnimation,child);
+    }
+    return _WallpaperPages.page(context,animation,child);
+  }
+}
+
 extension _DockPage on _ClientState {
-  void _dockChanged(){ if (mounted) setState((){}); }
-  MaterialPageRoute<void> _playerRoute(_RoomScreen screen)=>MaterialPageRoute<void>(
-      allowSnapshotting:screen.dock==null,
+  void _dockChanged(){
+    if (!mounted) return;
+    if (_deferredFollows && !_libraryCovered) {
+      _showDeferredFollows();
+    } else {
+      setState((){});
+    }
+  }
+  MaterialPageRoute<void> _playerRoute(_RoomScreen screen)=>_PlayerRoute(
+      // A live texture / native video plane may be absent from a route
+      // snapshot, and alpha/scale page transitions expose wallpaper behind it.
+      settings:RouteSettings(name:screen.initial.finitePlayback?'/archive_player':'/live_play'),
+      android:s.operatingSystem=='android' && !s.televisionLayout,
       builder:(_)=>_PlayerKeys(s.desktop,screen));
 }
 
@@ -166,10 +244,12 @@ extension _DockRoom on _Playing {
     full=false;
     controls=false;
     locked=false;
+    _forgetMirrorReturn();
     remoteGeneration++;
   }
 
   void _prepareRestore(){
+    _forgetMirrorReturn();
     controls=true;
     remoteGeneration++;
   }
@@ -178,15 +258,20 @@ extension _DockRoom on _Playing {
     final dock=widget.dock!;
     final playing=session.stage==Stage.playing;
     final player=session.active;
+    dock._useTexture(player);
     final failed=session.stage==Stage.failed;
     final status=session.stage==Stage.resolving || session.stage==Stage.buffering;
+    final display=player!=null && !_onlySound ? widget.s.display(player,BoxFit.contain) : null;
     final surface=ColoredBox(color:Colors.black,child:Stack(fit:StackFit.expand,children:[
-      if (player!=null && !_onlySound)
-        Transform.flip(flipX:mirror,child:widget.s.display(player,BoxFit.contain)),
+      if (display!=null)
+        mirror ? Transform.flip(flipX:true,child:display) : display,
       if (_onlySound) _audioPoster(),
-      if (chat && widget.s.library.preference('pipChat')!=false)
+      if (chat && !failed && session.stage!=Stage.resolving && widget.s.library.preference('pipChat')!=false)
         _FlightCanvas(key:_flight,family:widget.s.activeFont(true),covers:widget.s.covers,
-          preferences:widget.s.library,running:playing || !_pauseFlights && session.stage==Stage.paused,
+          streamer:room.name,showNames:showNames,showGifts:_gifts.fly,
+              localWhenPaused:session.stage==Stage.paused,
+          preferences:widget.s.library,
+          running:(playing && !_finished) || (_videoText==null && !_pauseFlights && session.stage==Stage.paused),
           floating:true,input:input.stream,size:font,areaLimit:1,speed:speed),
       if (status) const Center(child:AstraActivity()),
       if (failed) const Center(child:AstraText('播放失败',style:TextStyle(color:Colors.white))),

@@ -21,6 +21,7 @@
       <dict>
         <key>NSExtensionActivationSupportsText</key><true/>
         <key>NSExtensionActivationSupportsWebURLWithMaxCount</key><integer>16</integer>
+        <key>NSExtensionActivationSupportsFileWithMaxCount</key><integer>12</integer>
       </dict>
     </dict>
   </dict>

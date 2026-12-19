@@ -42,39 +42,71 @@ class _ArchiveFolders {
   }
 
   Future<bool> select({required bool reset}) async {
-    if(reset) {
-      store?.setPreference('recordSavePath','');
-      return true;
+    final library=store;
+    if (library==null) return false;
+    final expected=<String,Object?>{for (final key in const [
+      'recordSavePath','recordLibraries','recordCleanupConsent','enableCacheLimit',
+    ]) key:library.preference(key)};
+    final old=current.path;
+    final previous=_previous;
+    bool commit(String path) {
+      final changed=old!=(path.isEmpty?fallback.path:path);
+      final ok=replacePreferenceGroup(library,expected,{
+        'recordSavePath':path,
+        if (path.isNotEmpty) 'recordLibraries':{...previous,path}.toList(),
+        if (changed)...{'recordCleanupConsent':null,'enableCacheLimit':false},
+      });
+      if (!ok) throw const Failure(Problem.unavailable,'录制设置已变更，请重新选择目录');
+      return changed;
     }
+    if (reset) return commit('');
     final parent=await picker?.call();
-    if(parent==null) return false;
+    if (parent==null) return false;
     final path=Directory(await parent.resolveSymbolicLinks());
-    final nested=File(_under(path,marker));
-    final root=await nested.exists()?path:Directory(_under(path,'PureLive Recordings'));
-    if(root.path==fallback.path) return select(reset:true);
-    await root.create(recursive:true);
-    if(await FileSystemEntity.type(root.path,followLinks:false)!=FileSystemEntityType.directory) {
+    final nested=await FileSystemEntity.type(_under(path,marker),followLinks:false);
+    final root=nested==FileSystemEntityType.file?path:Directory(_under(path,'PureLive Recordings'));
+    if (root.path==fallback.path) return commit('');
+    if (await FileSystemEntity.type(root.path,followLinks:false)==FileSystemEntityType.notFound) {
+      await root.create();
+    }
+    if (await FileSystemEntity.type(root.path,followLinks:false)!=FileSystemEntityType.directory ||
+        await root.resolveSymbolicLinks()!=root.path) {
       throw const Failure(Problem.unavailable,'请选择实际目录');
     }
     final file=File(_under(root,marker));
-    if(!await file.exists()) {
-      if(!await root.list(followLinks:false).isEmpty) {
+    final stamp=await FileSystemEntity.type(file.path,followLinks:false);
+    if (stamp==FileSystemEntityType.notFound) {
+      if (!await root.list(followLinks:false).isEmpty) {
         throw const Failure(Problem.unavailable,'目标子目录已有其他文件，请换一个位置');
       }
       await file.create(exclusive:true);
+    } else if (stamp!=FileSystemEntityType.file) {
+      throw const Failure(Problem.unavailable,'录制库标记无效，请另选目录');
     }
     final probe=await root.createTemp('.write-');
     await probe.delete();
-    store?.setPreference('recordLibraries',{..._previous,root.path}.toList());
-    store?.setPreference('recordSavePath',root.path);
-    return true;
+    return commit(root.path);
   }
 
+  Future<bool> _hasMarker(Directory dir) async =>
+      await FileSystemEntity.type(_under(dir,marker),followLinks:false)==FileSystemEntityType.file;
+
   Future<void> allocate(String id,Room room) async {
-    final now=DateTime.fromMicrosecondsSinceEpoch(int.parse(id));
+    final target=await destination(id,room);
+    if (await FileSystemEntity.type(target.path,followLinks:false)==FileSystemEntityType.notFound) {
+      await target.create();
+    }
+    if (await FileSystemEntity.type(target.path,followLinks:false)!=FileSystemEntityType.directory) {
+      throw const Failure(Problem.unsupported,'录制目录发生变化');
+    }
+    paths[id]=target;
+  }
+
+  Future<Directory> destination(String id,Room room,{DateTime? recorded}) async {
+    final now=recorded??DateTime.fromMicrosecondsSinceEpoch(int.parse(id));
     final roman=store?.preference('recorder_folder_naming_strategy')==true;
     var parent=current;
-    if(parent.path!=fallback.path && !await File(_under(parent,marker)).exists()) {
+    if(parent.path!=fallback.path && !await _hasMarker(parent)) {
       throw const Failure(Problem.unsupported,'录制目录已移动，请重新选择目录');
     }
     await parent.create(recursive:true);
@@ -84,7 +116,7 @@ class _ArchiveFolders {
     final date=[now.year.toString(),_two(now.month),_two(now.day)].join('-');
     final time=[_two(now.hour),_two(now.minute),_two(now.second),id.substring(id.length-6)].join('-');
     for(final name in [_folderLabel(room.id.source,pinyin:false),
-        _folderLabel(room.name,pinyin:roman),date,time]) {
+        _folderLabel(room.name,pinyin:roman),date]) {
       parent=Directory(_under(parent,name));
       if(await FileSystemEntity.type(parent.path,followLinks:false)==FileSystemEntityType.notFound) {
         await parent.create();
@@ -93,7 +125,7 @@ class _ArchiveFolders {
         throw const Failure(Problem.unsupported,'录制目录发生变化');
       }
     }
-    paths[id]=parent;
+    return Directory(_under(parent,time));
   }
 
   /// Discover only original flat Astra clips or exactly four levels of
@@ -103,7 +135,7 @@ class _ArchiveFolders {
       final root=Directory(path);
       try {
         if(await FileSystemEntity.type(path,followLinks:false)!=FileSystemEntityType.directory) continue;
-        if(path!=fallback.path && !await File(_under(root,marker)).exists()) continue;
+        if(path!=fallback.path && !await _hasMarker(root)) continue;
         yield* _walk(root,0,path==fallback.path);
       } on FileSystemException {
         // Unmounted removable media should not hide accessible roots.

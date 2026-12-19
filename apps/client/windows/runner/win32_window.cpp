@@ -145,6 +145,7 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   UpdateTheme(window);
+  UpdateIcons(window, dpi);
 
   return OnCreate();
 }
@@ -180,6 +181,16 @@ Win32Window::MessageHandler(HWND hwnd,
                             LPARAM const lparam) noexcept {
   switch (message) {
     case WM_DESTROY:
+      if (small_icon_) {
+        SendMessageW(hwnd, WM_SETICON, ICON_SMALL, 0);
+        DestroyIcon(small_icon_);
+        small_icon_ = nullptr;
+      }
+      if (large_icon_) {
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG, 0);
+        DestroyIcon(large_icon_);
+        large_icon_ = nullptr;
+      }
       window_handle_ = nullptr;
       Destroy();
       if (quit_on_close_) {
@@ -188,6 +199,7 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_DPICHANGED: {
+      UpdateIcons(hwnd, LOWORD(wparam));
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
       LONG newHeight = newRectSize->bottom - newRectSize->top;
@@ -199,7 +211,8 @@ Win32Window::MessageHandler(HWND hwnd,
     }
     case WM_SIZE: {
       RECT rect = GetClientArea();
-      if (child_content_ != nullptr) {
+      if (child_content_ != nullptr && wparam != SIZE_MINIMIZED &&
+          rect.right > rect.left && rect.bottom > rect.top) {
         // Size and position the child window.
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
@@ -208,7 +221,7 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
+      if (child_content_ != nullptr && LOWORD(wparam) != WA_INACTIVE && !IsIconic(hwnd)) {
         SetFocus(child_content_);
       }
       return 0;
@@ -218,7 +231,24 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
   }
 
-  return DefWindowProc(window_handle_, message, wparam, lparam);
+  return DefWindowProc(hwnd, message, wparam, lparam);
+}
+
+// Load exact resources for the current monitor. The window class retains
+// its shared fallback. Only the private handles created here are released.
+void Win32Window::UpdateIcons(HWND hwnd, UINT dpi) {
+  const auto replace = [hwnd, dpi](WPARAM kind, int logical_px, HICON& owned) {
+    const int pixels = MulDiv(logical_px, static_cast<int>(dpi), 96);
+    HICON next = static_cast<HICON>(LoadImageW(
+        GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+        pixels, pixels, LR_DEFAULTCOLOR));
+    if (!next) return;
+    SendMessageW(hwnd, WM_SETICON, kind, reinterpret_cast<LPARAM>(next));
+    if (owned) DestroyIcon(owned);
+    owned = next;
+  };
+  replace(ICON_SMALL, 16, small_icon_);
+  replace(ICON_BIG, 32, large_icon_);
 }
 
 void Win32Window::Destroy() {

@@ -61,21 +61,24 @@ class _PipAppearanceState extends State<_PipAppearance> {
               fontWeight:FontWeight.values[((values['pipDanmakuFontWeight'] as int)~/100 - 1).clamp(0,8)]))))),
       toggle('enablePipDanmaku','小窗中显示弹幕'),
       if (enabled) ...[
+        toggle('pipDanmakuUseOriginalColor','保留平台弹幕颜色'),
+        if (values['pipDanmakuUseOriginalColor']==false)
+          Wrap(spacing:8,runSpacing:6,alignment:WrapAlignment.center,children:[
+            for (final (argb,name) in const [(0xffffffff,'白色'),(0xffffde7e,'浅黄'),(0xff98e5ff,'浅蓝'),
+                (0xffbcffcc,'浅绿'),(0xffffb5cf,'粉红'),(0xffcebaff,'淡紫')])
+              ChoiceChip(label:Text(name),selected:values['pipDanmakuColor']==argb,
+                showCheckmark:false,onSelected:(_)=>change('pipDanmakuColor',argb),
+                avatar:DecoratedBox(decoration:BoxDecoration(shape:BoxShape.circle,color:Color(argb),
+                  border:Border.all(color:const Color(0x55000000))),
+                  child:SizedBox.square(dimension:20,child:values['pipDanmakuColor']==argb?
+                    const Icon(Icons.check,size:15,color:Color(0xff152438)):null))),
+          ]),
         slider('pipDanmakuOpacity','不透明度',18,percent:true),
         slider('pipDanmakuSpeed','滚动速度',38,unit:' 像素/秒'),
         slider('pipDanmakuFontSize','字号',16,unit:' sp'),
         slider('pipDanmakuFontWeight','字重',8),
         toggle('pipDanmakuAutoScale','随小窗宽度缩放文字和速度'),
         toggle('pipDanmaNoEmojiMode','小窗弹幕纯文字'),
-        toggle('pipDanmakuUseOriginalColor','保留平台弹幕颜色'),
-        if (values['pipDanmakuUseOriginalColor'] == false)
-          Wrap(alignment:WrapAlignment.center,children:[
-            for (final (argb,name) in const [(0xffffffff,'白色'),(0xffffde7e,'浅黄'),(0xff98e5ff,'浅蓝'),
-                (0xffbcffcc,'浅绿'),(0xffffb5cf,'粉红'),(0xffcebaff,'淡紫')])
-              IconButton(tooltip:name,style:IconButton.styleFrom(backgroundColor:const Color(0xff152438)),
-                onPressed:() => change('pipDanmakuColor',argb),
-                icon:Icon(values['pipDanmakuColor'] == argb ? Icons.check_circle : Icons.circle,color:Color(argb))),
-          ]),
         slider('pipDanmakuArea','弹幕区域',18,percent:true),
         slider('pipDanmakuMaxVisibleCount','同时显示上限',19,unit:' 条'),
         slider('pipDanmakuEmitInterval','发送间隔',39,unit:' 秒'),

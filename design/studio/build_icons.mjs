@@ -1,9 +1,10 @@
 // Generate the native launcher assets from the same vector as Studio screen 49.
 // Run with Node and @napi-rs/canvas. The client has no runtime Node dependency.
 import {createCanvas, loadImage} from '@napi-rs/canvas'
-import {readFile, writeFile} from 'node:fs/promises'
+import {readFile, writeFile, mkdir} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
+import './tray_marks.mjs'
 import {deflateSync,crc32} from 'node:zlib'
 
 // Apple app icons must omit the alpha channel entirely.
@@ -88,3 +89,87 @@ for(const [index,part] of parts.entries()){
  pos+=part.length
 }
 await writeFile(join(root,'windows/runner/resources/app_icon.ico'),Buffer.concat([header,...parts]))
+
+// Android's adaptive mask sees the middle of the 108dp viewport. Leave room
+// for moving launchers, including circular crops. Android 13 uses alpha only.
+const res=join(root,'android/app/src/main/res')
+async function resource(name,body){
+ const p=join(res,name)
+ await mkdir(dirname(p),{recursive:true})
+ await writeFile(p,body+'\n')
+}
+const template=await readFile(new URL('./brand-template.svg',import.meta.url),'utf8')
+const tri=vector.toString().match(/fill="#fff" d="([^"]+)"/)[1]
+const aerial=vector.toString().match(/<path d="([^"]+)"/)[1]
+const shell='M28 27H72 A16 16 0 0 1 88 43V69 A16 16 0 0 1 72 85H28 A16 16 0 0 1 12 69V43 A16 16 0 0 1 28 27Z'
+const ns='xmlns:android="http://schemas.android.com/apk/res/android"'
+function androidMark(side,scale,mono=false){
+ const d=(side-100*scale)/2
+ return `<vector ${ns} xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="${side}dp" android:height="${side}dp"
+    android:viewportWidth="${side}" android:viewportHeight="${side}">
+    <group android:scaleX="${scale}" android:scaleY="${scale}" android:translateX="${d}" android:translateY="${d}">
+        <path android:strokeWidth="6.4" android:strokeLineCap="round"
+            android:strokeColor="${mono?'#ffffff':'#27c1f6'}" android:pathData="${aerial}"/>
+        ${mono?`<path android:fillColor="#ffffff" android:fillType="evenOdd" android:pathData="${shell} ${tri}"/>`:`<path android:pathData="${shell}">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="12" android:startY="27" android:endX="67.48" android:endY="85">
+                    <item android:color="#27c1f6" android:offset="0"/>
+                    <item android:color="#1487ee" android:offset="0.52"/>
+                    <item android:color="#285cd9" android:offset="1"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#ffffff" android:pathData="${tri}"/>`}
+    </group>
+</vector>`
+}
+await resource('drawable-v26/ic_launcher_foreground.xml',androidMark(108,.72))
+await resource('drawable-v33/ic_launcher_monochrome.xml',androidMark(108,.72,true))
+await resource('drawable/ic_live_notice.xml',androidMark(24,.24,true))
+await resource('values/launcher_colors.xml','<resources><color name="launcher_surface">#eaf4ff</color></resources>')
+for(const api of [26,33])await resource('mipmap-anydpi-v'+api+'/ic_launcher.xml',`<adaptive-icon ${ns}>
+    <background android:drawable="@color/launcher_surface"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>${api===33?'\n    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>':''}
+</adaptive-icon>`)
+for(const [density,n] of Object.entries({mdpi:96,hdpi:144,xhdpi:192,xxhdpi:288,xxxhdpi:384})){
+ const dir=join(res,'drawable-'+density)
+ await mkdir(dir,{recursive:true})
+ await writeFile(join(dir,'launch_image.png'),paint(n,'splash'))
+}
+await writeFile(new URL('../../native/astra_ui/assets/brand.png',import.meta.url),paint(384,'splash'))
+
+// Use the same cut-out for the system template, status overlays and TV banner.
+async function silhouette(color){
+ return loadImage(Buffer.from(template.replaceAll('currentColor',color)))
+}
+const tray=join(root,'assets/icons')
+for(const dark of [false,true]){
+ const symbol=await silhouette(dark?'#ffffff':'#000000')
+ for(const active of [false,true]){
+   const ctx=createCanvas(64,64).getContext('2d')
+   ctx.drawImage(symbol,-6,-6,76,76)
+   if(active){
+     ctx.beginPath()
+     ctx.arc(51,50,11,0,Math.PI*2)
+     ctx.strokeStyle=dark?'#161b25':'#ffffff'
+     ctx.lineWidth=5
+     ctx.stroke()
+     ctx.fillStyle='#f13737'
+     ctx.fill()
+   }
+   await writeFile(join(tray,'tray_'+(active?'recording':'template')+(dark?'_dark':'')+'.png'),ctx.canvas.toBuffer('image/png'))
+ }
+}
+const tv=createCanvas(320,180).getContext('2d')
+const gradient=tv.createLinearGradient(0,0,320,180)
+gradient.addColorStop(0,'#174ab0')
+gradient.addColorStop(1,'#167cdb')
+tv.fillStyle=gradient
+tv.fillRect(0,0,320,180)
+tv.drawImage(await silhouette('#ffffff'),51,50,80,80)
+tv.fillStyle='#ffffff'
+tv.font='bold 27px "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
+tv.textBaseline='middle'
+tv.fillText('纯粹直播',149,90)
+await writeFile(join(res,'drawable-xhdpi/banner.png'),tv.canvas.toBuffer('image/png'))

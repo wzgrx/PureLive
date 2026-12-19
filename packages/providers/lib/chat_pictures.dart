@@ -8,23 +8,31 @@ List<ChatEmote> _ircPictures(String text,String? tag) {
   for (final scalar in text.runes) {
     offsets.add(offsets.last + (scalar > 65535 ? 2 : 1));
   }
-  final result = <ChatEmote>[];
+  final ranges=<int,ChatEmote>{};
   for (final icon in tag.split('/').take(32)) {
     final at = icon.indexOf(':');
     if (at < 1) continue;
     final id = icon.substring(0,at);
     if (!RegExp(r'^[a-zA-Z0-9_-]{1,100}$').hasMatch(id)) continue;
     final url = Uri.https('static-cdn.jtvnw.net','/emoticons/v2/$id/default/dark/2.0');
-    for (final indices in icon.substring(at+1).split(',').take(24)) {
+    for (final indices in icon.substring(at+1).split(',')) {
       final pair = indices.split('-');
       if (pair.length != 2) continue;
-      final a = int.tryParse(pair[0]), b = int.tryParse(pair[1]);
+      final a = int.tryParse(pair[0],radix:10), b = int.tryParse(pair[1],radix:10);
       if (a == null || b == null || a < 0 || a > b || b >= offsets.length-1 || b-a > 95) continue;
-      result.add(ChatEmote(offsets[a],offsets[b+1],url));
+      ranges.putIfAbsent(a,()=>ChatEmote(offsets[a],offsets[b+1],url));
     }
   }
-  result.sort((x,y) => x.start.compareTo(y.start));
-  return result.take(24).toList(growable:false);
+  // Apply the display limit after deduplicating positions. Repeating the
+  // same range must not crowd out a later, separately marked occurrence.
+  final ordered=ranges.values.toList()..sort((x,y)=>x.start.compareTo(y.start));
+  final result=<ChatEmote>[];
+  for (final image in ordered) {
+    if (result.isNotEmpty && image.start<result.last.end) continue;
+    result.add(image);
+    if (result.length==24) break;
+  }
+  return result;
 }
 
 Uri? _chatImage(Object? value,List<String> domains) {

@@ -1,9 +1,26 @@
 part of 'astra_providers.dart';
 
+/// Numeric broadcast IDs may be wider than a JavaScript integer. Never
+/// accept floating point, placeholders, URLs or provider transport tokens.
+final _eventDigits=RegExp(r'^[1-9][0-9]{0,31}$');
+String _occurrenceNumber(Object? value) {
+  if(value is! int && value is! String) return '';
+  final text=value.toString().trim();
+  return _eventDigits.hasMatch(text)?text:'';
+}
+
 String _str(Object? v) => v?.toString().trim() ?? '';
 Json _map(Object? v) => v is Json ? v : const {};
 List<Json> _rows(Object? v) => v is List ? v.whereType<Json>().toList() : [];
 int _number(Object? v) => int.tryParse(_str(v)) ?? 0;
+void _areaPicture(Map<String,Uri> images,String key,Object? candidate) {
+  if (images.containsKey(key) || key.isEmpty) return;
+  final url=_webUrl(candidate);
+  if (url!=null && url.userInfo.isEmpty && url.host.isNotEmpty && url.toString().length<=4096) {
+    images[key]=url.removeFragment();
+  }
+}
+
 Uri? _webUrl(Object? raw) {
   if (raw is Json) raw = raw['url_list'];
   if (raw is List) raw = raw.firstOrNull;
@@ -85,14 +102,62 @@ Broadcast _hostState(Object? value) {
   return Broadcast.unknown;
 }
 
+mixin _FixedSections on _DirectorySite implements AreaSource {
+  @override
+  Set<Capability> get capabilities=>{...super.capabilities,Capability.categories};
+  Map<String,String> get _labels=>DirectoryArea.sections[id]!.labels;
+
+  @override
+  Future<Map<String,String>> categories() async=>_labels;
+
+  @override
+  Future<List<Room>> area(String area,int page) async {
+    final tab=DirectoryArea(id,area);
+    if (!tab.valid) throw const Failure(Problem.unavailable,'分区已变更，请刷新');
+    if (page<1) return [];
+    final list=await _sectionPage(tab.code,page);
+    final distinct=<RoomId,Room>{};
+    for (final room in list) {
+      if (room.id.source!=id || !valid(room.id.value)) continue;
+      distinct.putIfAbsent(room.id,()=>room.areaId.isNotEmpty?room:room.inArea(tab.code,_labels[tab.code]!));
+    }
+    return distinct.values.toList();
+  }
+
+  Future<List<Room>> _sectionPage(String code,int page);
+}
+
+mixin _SingleFeed on _DirectorySite implements AreaSource {
+  @override
+  Set<Capability> get capabilities=>{...super.capabilities,Capability.categories};
+  ({String code,String type,String label}) get _section=>DirectoryArea.single[id]!;
+
+  @override
+  Future<Map<String,String>> categories() async=>{_section.code:_section.label};
+
+  @override
+  Future<List<Room>> area(String area,int page) {
+    if (area!=_section.code || page<1) throw const Failure(Problem.unavailable,'分区已变更，请刷新');
+    return directory(page);
+  }
+
+  Room _linked(Room room)=>room.inArea(_section.code,_section.label);
+}
+
 mixin _HostDirectory on _DirectorySite implements HostSearch {
   @override
   Future<List<HostMatch>> findHosts(String query,{required int page}) async => [
-    for(final room in await search(query,page)) HostMatch(room),
+    for(final room in await search(query,page)) HostMatch.fromRoom(room),
   ];
 }
 
-abstract class _DirectorySite implements Source, StatusSource {
+// Session counters never become part of the persisted room identity.
+LiveRoomFacts? _sessionTotals(String channel,Object? raw) {
+  final total=Room.count(raw);
+  return total==null?null:LiveRoomFacts(channel:channel,totalViewers:total);
+}
+
+abstract class _DirectorySite implements FreshPlaybackSource, StatusSource {
   _DirectorySite(this.http, this.id, this.title, this.home);
   final Transport http;
   final String home;
@@ -121,7 +186,10 @@ abstract class _DirectorySite implements Source, StatusSource {
     _pending.clear();
     _generationAtRead = current;
   }
-  final _pending = <RoomId, Future<StreamInfo>>{};
+  // The saved room can remain constant while its live channel changes.
+  // Joining a read for an older presenter or occurrence would hand the
+  // caller the wrong playback, even if the list rejects the stale result.
+  final _pending=<(RoomId,RoomId,String,String,(Broadcast,DateTime?,String)?),Future<StreamInfo>>{};
   Future<Json> data(
     String host,
     String path, [
@@ -221,6 +289,7 @@ abstract class _DirectorySite implements Source, StatusSource {
     list.add(
       Line(
         link,
+        validity:_MediaDeadlines.of(id,link,format:label),
         headers: headers,
         codec: codec,
         label: label,
@@ -234,6 +303,29 @@ abstract class _DirectorySite implements Source, StatusSource {
   }
 
   Future<StreamInfo> detail(Room room);
+
+  // A short ID can outlive the presenter assignment. Never reuse a
+  // one-shot listing for a different stated owner, channel or showing.
+  static bool _sameLiveMeCard(Room request,Room saved) {
+    final anchor=request.facts?.anchorId??'';
+    final channel=request.facts?.channel??'';
+    return (anchor.isEmpty || anchor==saved.userId && anchor==saved.facts?.anchorId) &&
+        (channel.isEmpty || channel==saved.facts?.channel && channel==saved.id.value) &&
+        request.status==saved.status && request.started==saved.started;
+  }
+
+  @override
+  Future<StreamInfo> resolveFresh(Room room,String codec) {
+    // Never hand the caller another catalogue copy of the failed URL.
+    // The ordinary resolver still joins a concurrent detail request and
+    // runs the provider's own profile, occurrence and codec checks.
+    _fresh.remove(room.id);
+    final source=this;
+    return source is PreferredPlayback
+        ? (source as PreferredPlayback).resolveWith(room,codec)
+        : resolve(room);
+  }
+
   @override
   Future<StreamInfo> resolve(Room room) async {
     if (room.id.source != id || !valid(room.id.value))
@@ -241,19 +333,51 @@ abstract class _DirectorySite implements Source, StatusSource {
     _refreshProfile();
     final recent = _fresh.remove(room.id);
     if (recent != null &&
-        DateTime.now().difference(recent.$1) < const Duration(seconds: 50))
+        (id!='liveme' || _sameLiveMeCard(room,recent.$2.room)) &&
+        (room.userId.isEmpty || room.userId==recent.$2.room.userId) &&
+        (room.streamOccurrence.isEmpty || room.streamOccurrence==recent.$2.room.streamOccurrence) &&
+        (room.started==null || room.started==recent.$2.room.started) &&
+        room.listingNotice==recent.$2.room.listingNotice &&
+        !room.finitePlayback && !recent.$2.room.finitePlayback &&
+        DateTime.now().difference(recent.$1) < const Duration(seconds: 50) &&
+        !recent.$2.lines.any((line)=>line.validity?.due(DateTime.now())==true))
       return recent.$2;
     final requestFor = _profileVersion;
-    return _pending[room.id] ??= detail(room).then((value) {
+    // CC reruns have no live occurrence id. A refresh may already know
+    // the next rerun while the previous resolver is waiting for its CDN.
+    // A JD live page, a scheduled listing and a replay can all refer to
+    // the same public ID. The archive may only accept the recorded show.
+    // Two TikTok cards can share a handle while disagreeing on the
+    // presenter, current show or access notice. Reuse the public read,
+    // but require each such card to pass its own identity checks.
+    final showing=id=='cc'||id=='twitch'||id=='jdlive'||id=='tiktok'||id=='liveme'
+        ?(room.status,room.started,room.facts?.anchorId??''):null;
+    // An explicit watch link may still be upcoming, with no liveOccurrence.
+    final occurrence=id=='youtube'
+        ?YouTubeAddress.selected(room)+(room.libraryTimeMs==null?'':'@library/'+room.libraryTimeMs.toString())
+        :id=='xiaohongshu'
+          ?jsonEncode([room.streamOccurrence,room.redHostVerified,RedLiveLink.successor(room)])
+          :id=='jdlive'?jsonEncode([room.streamOccurrence,room.broadcastId,room.fromArchive,
+              room.facts?.channel??''])
+          :id=='tiktok'?jsonEncode([room.streamOccurrence,room.broadcastId,room.listingNotice?.name])
+          :id=='liveme'?jsonEncode([room.streamOccurrence,room.facts?.channel??'',
+              room.broadcastId,room.listingNotice?.name])
+          // Same public author, but a different show, category or declared
+          // presenter still needs its own detail identity check.
+          :id=='kilakila'?jsonEncode([room.streamOccurrence,room.facts?.channel??'',
+              room.facts?.anchorId??'',room.started?.microsecondsSinceEpoch,room.areaId])
+          // A history entry and an unbound live request can overlap in
+          // different panes. Never share one video's result with the other.
+          :room.hasBaiduRecording?'recording:'+room.broadcastId:room.streamOccurrence;
+    final target=(room.id,room.chatRoom,room.userId,occurrence,showing);
+    return _pending[target] ??= detail(room).then((value) {
       if (_profileVersion != requestFor) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
       return value;
     }).whenComplete(() {
-      if (_generationAtRead == requestFor) _pending.remove(room.id);
+      if (_generationAtRead == requestFor) _pending.remove(target);
     });
   }
 
-  @override
-  Future<Map<RoomId, Room>> statusBatch(List<Room> rooms) async => {};
   @override
   Future<Room> status(Room room) async {
     // Never use the recommendation card as proof that a fallback is live.
@@ -267,13 +391,14 @@ abstract class _DirectorySite implements Source, StatusSource {
     } on Failure catch (e) {
       if (e.kind != Problem.offline) rethrow;
       return Room.read(
-        {...room.toJson(), 'broadcast': 'offline'}..remove('startedAt'),
+        {...room.toJson(), 'broadcast':'offline','status':false,'isRecord':false}
+          ..remove('startedAt')..remove('onlineViewers')..remove('popularity')..remove('listingNotice'),
       );
     }
   }
 }
 
-class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlayback {
+class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPlayback, SharedRoomSource {
   final _mediaNames=<RoomId,(String,int)>{};
 
   Json _streamObject(Object? value) {
@@ -311,21 +436,33 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
         final qualities=_map(_description(web)['data']);
         for (final entry in qualities.entries.take(16)) {
           final media=_map(_map(entry.value)['main']);
-          final description=_streamObject(media['sdk_params']);
+          final description=_DouyinQuality.hints(this,media['sdk_params']);
           final actual=_str(description['VCodec']??description['v_codec']).toLowerCase();
-          final name=switch(entry.key.toUpperCase()){
-            'ORIGIN'||'ORIGION'=>'原画','UHD'||'FULL_HD1'=>'蓝光','HD1'||'HD'=>'超清',
-            'SD'||'SD2'=>'高清','SD1'||'LD'=>'标清',_=>entry.key,
-          };
+          final tier=entry.key.trim().toLowerCase();
+          if (!_DouyinQuality._id.hasMatch(tier) || _DouyinQuality._audio.hasMatch(tier)) continue;
+          final offered=answer.lines.where((line)=>line.qualityId==tier ||
+              line.qualityAliases.contains(tier)).firstOrNull;
+          final name=offered?.quality??_DouyinQuality.label(tier,'');
           for (final kind in ['flv','hls']) {
             final url=_webUrl(media[kind]);
-            if (url==null || !const {'h265','hevc','h.265'}.contains(actual) &&
+            if (url==null || url.userInfo.isNotEmpty ||
+                const {'1','true'}.contains(url.queryParameters['only_audio']?.toLowerCase()) ||
+                _DouyinQuality.codec(actual)!='hevc' &&
                 !(actual.isEmpty && url.path.toLowerCase().contains('_hiq'))) continue;
             if (url.hasPort || !const ['douyincdn.com','douyin.com','bytecdn.cn','bytedance.com',
                 'bytefcdn.com','bytelivecdn.com','douyinpic.com','volces.com','douyinliving.com']
                 .any((domain)=>url.host==domain || url.host.endsWith('.'+domain))) continue;
-            if (answer.lines.any((item)=>item.uri==url)) continue;
-            add(extra,url,name:name,label:kind,codec:'hevc');
+            if (answer.lines.any((item)=>item.uri==url ||
+                offered!=null && item.sameTier(offered) && _DouyinQuality.sameResource(item.uri,url))) continue;
+            if(extra.any((item)=>item.uri==url || item.qualityId==(offered?.qualityId??tier) &&
+                _DouyinQuality.sameResource(item.uri,url))) continue;
+            final rate=_DouyinQuality._valid(description['vbitrate'],1000000000);
+            extra.add(Line(url,quality:name,qualityId:offered?.qualityId??tier,
+          validity:_MediaDeadlines.of('douyin',url,format:kind),
+                qualityAliases:offered?.qualityAliases??const [],codec:'hevc',
+                formatId:kind,routeId:kind,label:kind,headers:headers,
+                declaredSize:_DouyinQuality._size([media,description]),
+                declaredBitrate:rate>0?rate:null));
           }
         }
         if (extra.isNotEmpty) break;
@@ -336,19 +473,70 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
       // This metadata is optional. Keep all successfully resolved lines.
     }
     if (generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已切换');
-    return extra.isEmpty?answer:StreamInfo(answer.room,[...extra,...answer.lines]);
+    if(extra.isEmpty) return answer;
+    if (identity!=_mediaNames[room.id]) throw const Failure(Problem.cancelled,'当前场次已更换，请重新打开房间');
+    // An optional codec can add transports, not reorder the original tiers.
+    final ids={for(final line in answer.lines) line.tierKey,for(final line in extra) line.tierKey};
+    return StreamInfo(answer.room,[
+      for(final key in ids) ...[
+        ...extra.where((line)=>line.tierKey==key),
+        ...answer.lines.where((line)=>line.tierKey==key),
+      ],
+    ]);
   }
 
   Douyin(Transport web) : super(web, 'douyin', '抖音', 'live.douyin.com');
+  static final _digits=RegExp(r'^[0-9]{1,22}$');
+  static final _eventId=RegExp(r'^[0-9]{17,22}$');
+  static final _userRoom=RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$');
+  static const _pages={
+    'webcast','search','category','categorynew','categories','directory','directories',
+    'game','games','live','video','videos','user','users','index','topic','topics',
+    'downloads','settings','login','signup','null','undefined',
+  };
+  static bool _isPublic(String key)=>_userRoom.hasMatch(key) &&
+      !_pages.contains(key.toLowerCase()) &&
+      (!RegExp(r'^\d+$').hasMatch(key) || key.length<=16);
+
   @override
-  bool valid(String value) => RegExp(r'^[0-9]{1,22}$').hasMatch(value);
+  bool valid(String value) => _isPublic(value) || _eventId.hasMatch(value);
+
   @override
   String? pathId(Uri uri) {
-    if (uri.host == home) return uri.pathSegments.firstOrNull;
-    if (['www.douyin.com', 'douyin.com'].contains(uri.host) &&
-        uri.path.startsWith('/live/'))
-      return uri.pathSegments.elementAtOrNull(1);
+    if (uri.userInfo.isNotEmpty || uri.hasPort) return null;
+    final parts=uri.pathSegments.where((v)=>v.isNotEmpty).toList();
+    if (uri.host==home) return parts.firstOrNull;
+    if (uri.host=='www.douyin.com' || uri.host=='douyin.com') {
+      if (parts.length==1 && _digits.hasMatch(parts.first)) return parts.first;
+      if (parts.length==2 && parts.first=='live') return parts.last;
+    }
+    if (uri.host=='webcast.amemv.com') {
+      final position=parts.indexOf('reflow');
+      final event=position<0?null:parts.elementAtOrNull(position+1);
+      if (event!=null && _eventId.hasMatch(event)) return event;
+    }
     return null;
+  }
+
+  @override
+  Future<Room> resolveSharedRoom(Room candidate) async {
+    final key=candidate.id.value;
+    if(candidate.id.source!=id || !_eventId.hasMatch(key)) return candidate;
+    final generation=_profileVersion;
+    final event=await _roomData(candidate);
+    if(generation!=_profileVersion) throw const Failure(Problem.cancelled,'来源已更新，请重新解析');
+    final publicId=_firstLabel([_map(event['owner'])['web_rid'],event['web_rid']]);
+    if(!_isPublic(publicId)) throw const Failure(Problem.unavailable,'未取得主播的固定房间号');
+    final stable=stub(publicId);
+    if(_number(event['status'])==4) {
+      // This link can outlive a broadcast. Let the room open request fetch
+      // the current show, without ever making the old event a follow key.
+      if(_shows.recent(stable.id)==key) _shows.clear(stable.id);
+      return stable;
+    }
+    final target=card(event,publicId);
+    remember(target,qualities(event));
+    return target;
   }
 
   @override
@@ -432,6 +620,32 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
     }
   }
 
+  // The displayed number on Douyin changes meaning by room. In online
+  // mode the cumulative field can be zero or a lower bound such as 10万+.
+  (int?,int?) _audienceCounts(Json data) {
+    final view=_map(data['room_view_stats']),stats=_map(data['stats']);
+    final mode=int.tryParse(_str(view['display_type']));
+    int? first(Iterable<Object?> raw,{bool positive=false}) {
+      for (final value in raw) {
+        final count=Room.count(value);
+        if (count!=null && (!positive || count>0)) return count;
+      }
+      return null;
+    }
+    final online=first([
+      data['user_count'],data['user_count_str'],data['online_user_count'],data['online_user_for_anchor'],
+      if (mode==1) view['display_value'],
+      for (final fields in [view,stats]) ...[
+        fields['user_count'],fields['online_user_count'],fields['online_user_for_anchor'],
+      ],
+    ]);
+    final total=mode==1?null:first([
+      if (mode==null || mode==3) view['display_value'],
+      for (final fields in [view,stats,data]) ...[fields['total_user_str'],fields['total_user']],
+    ],positive:true);
+    return (online,total);
+  }
+
   Room? _result(Json item) {
     final author=_map(item['aweme_info']);
     final keys=[item['lives'],item['live'],item['live_info'],author['live_info'],item['data'],item];
@@ -441,15 +655,19 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
       final inner=_streamObject(raw['room']);
       final owner={..._map(inner['owner']),..._map(raw['owner'])};
       final broadcast=[raw['id_str'],raw['room_id_str'],inner['id_str'],inner['id'],
-          raw['room_id'],raw['roomId']].map(_str).where(valid).firstOrNull;
+          raw['room_id'],raw['roomId']].map(_str).where(_digits.hasMatch).firstOrNull;
       if(broadcast==null || raw['status']==null && inner['status']==null) continue;
       final number=[owner['web_rid'],raw['web_rid'],inner['web_rid']]
           .map(_str).where(valid).firstOrNull??broadcast;
       final name=_firstLabel([owner['nickname'],raw['nickname'],item['nickname']]);
       final (area,group)=_partition(inner.isNotEmpty?inner:raw);
       final live=_number(raw['status']??inner['status'])==2;
+      final counts=_audienceCounts({...raw,...inner});
       return Room(RoomId(id,number),name:name.isEmpty?number:name,
+          online:live?counts.$1:null,
+          facts:live?_sessionTotals(number,counts.$2):null,
           userId:_str(owner['id_str']??owner['id']),
+          publicHandle:Room.displayHandle(owner['display_id']),
           title:_firstLabel([raw['title'],inner['title'],item['title'],item['desc'],name]),
           cover:_picture([owner['avatar_large'],raw['cover'],inner['cover'],raw['cover_url']]),
           avatar:_picture([owner['avatar_thumb'],owner['avatar_large']]),
@@ -463,7 +681,10 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
     final q=text.trim();
     if (q.isEmpty || page<1) return [];
     final direct=recognize(q);
-    if(direct!=null || valid(q)) return page==1?[direct??stub(q)]:[];
+    if(direct!=null || _digits.hasMatch(q)) {
+      if (page!=1) return [];
+      return [await resolveSharedRoom(direct??stub(q))];
+    }
     final generation=_profileVersion;
     void current() {
       if(generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已切换，请重新搜索');
@@ -535,41 +756,73 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
   @override
   Future<Map<String,String>> searchAreas(String keyword) async {
     final body = await data(home,'/webcast/web/partition/search/',{'keyword':keyword,'aid':'6383'});
-    final rows = _rows(_map(body['data'])['SearchResult']);
+    final items=_map(body['data'])['SearchResult'];
+    if (items is! List) throw const Failure(Problem.malformed,'抖音分区搜索暂不可用');
+    final rows=_rows(items);
     final result = <String,String>{};
     for (final row in rows) {
       final area = _map(row['partition']);
-      final key = _str(area['id_str']) + ',' + _str(area['type']);
-      final name = _str(area['title']);
+      final key = _str(area['id_str']??area['id']) + ',' + _str(area['type']);
+      final name = _hostName(area['title'],'');
       if (RegExp(r'^\d{1,24},\d{1,5}$').hasMatch(key) && name.isNotEmpty) result[key] = name;
     }
     return result;
   }
 
-  (String,String) _partition(Json room) {
-    final raw = room['partition_road_map'] ?? room['partitionRoadMap'];
-    final route = _map(raw);
-    Json selected = {};
+  AreaReference? _road(Json room) {
+    final raw=room['partition_road_map']??room['partitionRoadMap'];
+    AreaReference? best,first;
+    var deepest=-1,visited=0;
     void visit(Object? value,int depth) {
-      if (depth > 5) return;
-      final item = _map(value);
-      if (item.isEmpty) return;
-      final area = _map(item['partition'] ?? item);
-      final key = _str(area['id_str']) + ',' + _str(area['type']);
-      if (RegExp(r'^\d{1,24},\d{1,5}$').hasMatch(key)) selected = area;
-      visit(item['sub_partition'] ?? item['child_partition'],depth+1);
+      if (depth>6 || ++visited>96) return;
+      if (value is List) {
+        for(final child in value.take(16)) { visit(child,depth); }
+        return;
+      }
+      final node=_map(value);
+      if (node.isEmpty) return;
+      final item=_map(node['partition']??node);
+      final code=_str(item['id_str']??item['id'])+','+_str(item['type']);
+      final ref=DouyinPartition.parse(code,name:_hostName(item['title'],''));
+      if (ref!=null && depth>=deepest) {
+        first??=ref;
+        best=ref;
+        deepest=depth;
+      }
+      visit(node['sub_partition']??node['child_partition']??
+          item['sub_partition']??item['child_partition'],depth+1);
     }
     if (raw is List) {
-      for (final part in raw.take(6)) { visit(part,0); }
+      for (final (index,part) in raw.take(16).indexed) { visit(part,index==0?0:1); }
     } else {
-      visit(route['parent_partition'],0);
-      visit(route,0);
+      final root=_map(raw);
+      visit(root['parent_partition'],0);
+      visit(root,0);
     }
-    final game = _map(_map(room['game_data'])['game_tag_info']);
-    final tag = _str(game['game_tag_id'] ?? room['game_tag_id']);
-    final key = selected.isNotEmpty ? _str(selected['id_str']) + ',' + _str(selected['type'])
-        : RegExp(r'^[1-9]\d{0,23}$').hasMatch(tag) ? '$tag,1' : '';
-    return (key,_firstLabel([selected['title'],room['tag_name'],game['game_tag_name']]));
+    final game=_map(_map(room['game_data'])['game_tag_info']);
+    final tag=_firstLabel([game['game_tag_id'],room['game_tag_id']]);
+    final result=best??DouyinPartition.parse(tag+',1');
+    if (result==null) return null;
+    final name=_firstLabel([if (result.name!=result.code) result.name,
+        room['tag_name'],game['game_tag_name'],result.code]);
+    return (code:result.code,name:name,
+        parent:first!=null && first?.code!=result.code?first!.code:'');
+  }
+
+  (String,String) _partition(Json room) {
+    final item=_road(room);
+    return (item?.code??'',item?.name??_str(room['tag_name']));
+  }
+
+  @override
+  Future<AreaReference?> partitionForRoom(Room room) async {
+    if (room.id.source!=id || !valid(room.id.value)) {
+      throw const Failure(Problem.malformed,'请使用抖音直播间编号或链接');
+    }
+    final generation=_profileVersion;
+    final data=await _roomData(room);
+    if (generation!=_profileVersion) throw const Failure(Problem.cancelled,'来源已更新，请重新解析');
+    return _road(data);
   }
 
   Uri? _picture(List<Object?> fields) {
@@ -606,25 +859,30 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
   }
 
   Room card(Json data,String number,{Json envelope=const {}}) {
-    final (area,group) = _partition(data);
+    final (area,group)=_partition({
+      if (envelope['partition_road_map']!=null) 'partition_road_map':envelope['partition_road_map'],
+      ...data,
+    });
     final user = _map(data['owner']??envelope['owner']);
     final full = _str(data['id_str'] ?? data['id']);
     final key=RoomId(id,number);
-    if (valid(full)) _shows.update(key,full);
+    if (_digits.hasMatch(full)) _shows.update(key,full);
     _mediaNames.remove(key);
-    final streamName=_broadcast(_map(data['stream_url']));
+    final streamName=_broadcast(_streamObject(data['stream_url']));
     if (streamName.isNotEmpty && streamName.length<=512) {
       _mediaNames[key]=(streamName,_profileVersion);
       if (_mediaNames.length>300) _mediaNames.remove(_mediaNames.keys.first);
     }
+    final counts=_audienceCounts(data);
     final name = _firstLabel([user['nickname'],envelope['nickname']]);
     return Room(
       RoomId(id, number),
       name: name.isEmpty ? number : name,
       userId: _str(user['id_str']),
+      publicHandle:Room.displayHandle(user['display_id']),
+      broadcastId:_occurrenceNumber(full),
       areaId:area,group:group,
-      online:Room.count(data['user_count'])??Room.count(data['online_user_count'])??
-          Room.count(_map(data['stats'])['user_count'])??Room.count(data['user_count_str']),
+      online:counts.$1,facts:_sessionTotals(number,counts.$2),
       title:_firstLabel([data['title'],envelope['title'],name]),
       cover:_picture([data['cover'],envelope['cover'],data['cover_url'],envelope['cover_url']]),
       avatar:_picture([user['avatar_thumb'],user['avatar_large'],envelope['avatar_thumb']]),
@@ -633,57 +891,8 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
     );
   }
 
-  List<Line> qualities(Json room) {
-    final stream = _map(room['stream_url']);
-    final pull = _map(_map(stream['live_core_sdk_data'])['pull_data']);
-    final levels = _rows(_map(pull['options'])['qualities']);
-    final mapping = {
-      for (final level in levels) _str(level['sdk_key']): _str(level['name']),
-    };
-    final lines = <Line>[];
-    for (final field in ['stream_data', 'stream_data_h265']) {
-      var obj = pull[field];
-      if (obj is String && obj.startsWith('{')) {
-        try {
-          obj = jsonDecode(obj);
-        } on FormatException {
-          continue;
-        }
-      }
-      final media = _map(_map(obj)['data']);
-      for (final key in {
-        ...mapping.keys.toList().reversed,
-        'origin',
-        'uhd',
-        'hd',
-        'sd',
-        'ld',
-        ...media.keys.take(24),
-      }) {
-        final row = _map(_map(media[key])['main']);
-        final name = mapping[key] ?? key;
-        for (final protocol in ['flv', 'hls']) {
-          add(
-            lines,
-            row[protocol],
-            name: name,
-            qualityId:key,routeId:protocol,
-            label: protocol,
-            codec: field.endsWith('265') ? 'hevc' :
-                _str(_streamObject(row['sdk_params'])['VCodec']),
-          );
-        }
-      }
-    }
-    if (lines.isEmpty) {
-      final flv = _map(stream['flv_pull_url']);
-      for (final e in flv.entries) {
-        add(lines, e.value, name: e.key,qualityId:e.key,routeId:'flv',label:'flv');
-      }
-      add(lines, stream['hls_pull_url'], label: 'hls');
-    }
-    return lines;
-  }
+  List<Line> qualities(Json room) =>
+      _DouyinQuality.read(this,_streamObject(room['stream_url']));
 
   @override
   Future<List<Room>> directory(int page) async {
@@ -701,8 +910,17 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
 
   @override
   Future<StreamInfo> detail(Room room) async {
-    final number = room.id.value;
-    String? long = _shows.recent(room.id) ?? (number.length >= 17 ? number : null);
+    final info=await _roomData(room);
+    if (_number(info['status'])==4) throw const Failure(Problem.offline,'主播已下播');
+    return StreamInfo(card(info,room.id.value),qualities(info));
+  }
+
+  Future<Json> _roomData(Room room,{bool refresh=false}) async {
+    final number=room.id.value;
+    final direct=_eventId.hasMatch(number);
+    final cached=direct || refresh?null:_shows.recent(room.id);
+    final generation=_profileVersion;
+    String? long=direct?number:cached;
     Json info = {};
     if (long == null) {
       final html = await http.read(
@@ -710,24 +928,21 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
         headers: headers,
         maxBytes: 8388608,
       );
-      final fragments = StringBuffer();
-      for (final marker in RegExp(r'__pace_f\.push\(\s*\[').allMatches(html)) {
-        final packet = _jsonAt(html, marker.end - 1);
-        if (packet is List && packet.length > 1 && packet[1] is String)
-          fragments.write(packet[1]);
-      }
-      final text = fragments.isEmpty ? html : fragments.toString();
+      final page=_DouyinPage(html);
+      final text=page.text;
       _visitor = RegExp(r'"user_unique_id"\s*:\s*"?(\d{19})"?').firstMatch(text)?[1] ?? _visitor;
-      for (final tag in RegExp(r'"roomStore"\s*:\s*\{').allMatches(text)) {
-        final store = _map(_jsonAt(text, tag.end - 1));
-        final state = _map(store['roomInfo']);
+      for (final state in page.rooms) {
         final actual = _map(state['room']);
         if (actual.isEmpty) continue;
-        info = actual;
+        final publicId=_str(_map(actual['owner'])['web_rid']);
+        if (!direct && _isPublic(publicId) && publicId!=number) continue;
+        info = {...actual,
+          if (state['partition_road_map']!=null && actual['partition_road_map']==null)
+            'partition_road_map':state['partition_road_map']};
         final candidate = _str(
           actual['id_str'] ?? actual['id'] ?? state['roomId'],
         );
-        if (valid(candidate)) {
+        if (_digits.hasMatch(candidate)) {
           long = candidate;
           break;
         }
@@ -747,80 +962,35 @@ class Douyin extends _DirectorySite implements SearchableAreas, PreferredPlaybac
             'app_id': '6383',
           },
         );
-        final item = _map(_map(reply['data'])['room']);
-        if (item.isNotEmpty) info = item;
-      } catch (_) {
-        if (info.isEmpty) rethrow;
+        final envelope=_map(reply['data']);
+        final item=_map(envelope['room']);
+        if (item.isNotEmpty) {
+          final identity=_firstLabel([item['id_str'],item['id']]);
+          if (identity.isNotEmpty && identity!=long) {
+            throw const Failure(Problem.malformed,'平台返回的场次与请求不一致');
+          }
+          final road=item['partition_road_map']??item['partitionRoadMap']??
+              envelope['partition_road_map']??info['partition_road_map']??info['partitionRoadMap'];
+          info={...item,if (road!=null) 'partition_road_map':road};
+        }
+      } catch (error) {
+        if (error is Failure && error.kind==Problem.cancelled) rethrow;
+        if (info.isEmpty && (cached==null || error is! Failure ||
+            !const {404,410}.contains(error.httpStatus))) rethrow;
       }
+    }
+    if(generation!=_profileVersion) throw const Failure(Problem.cancelled,'来源已更新，请重新解析');
+    final returned=_firstLabel([_map(info['owner'])['web_rid'],info['web_rid']]);
+    if(!direct && _isPublic(returned) && returned!=number) {
+      throw const Failure(Problem.unavailable,'平台返回的主播与请求不一致');
+    }
+    if (cached!=null && (info.isEmpty || _number(info['status'])==4)) {
+      if (_shows.recent(room.id)==cached) _shows.clear(room.id);
+      return _roomData(room,refresh:true);
     }
     if (info.isEmpty) throw const Failure(Problem.unavailable, '抖音暂未返回直播详情');
-    if (_number(info['status']) == 4) {
-      _shows.clear(room.id);
-      throw const Failure(Problem.offline, '主播已下播');
-    }
-    final returned = _str(_map(info['owner'])['web_rid']);
-    if (number.length < 17 && valid(returned) && returned != number)
-      throw const Failure(Problem.unavailable, '平台返回的主播与请求不一致');
+    if (_number(info['status'])==4 && _shows.recent(room.id)==long) _shows.clear(room.id);
     if (long != null && _str(info['id_str']).isEmpty) info = {...info,'id_str':long};
-    return StreamInfo(card(info, number), qualities(info));
+    return info;
   }
-}
-
-/// Decode inert Flight data and resolve bounded row references before
-/// inspecting stream identity. A page may contain suggestions for other rooms.
-Iterable<Json> _roomPayloads(String html) sync* {
-  final payload=StringBuffer();
-  for (final item in RegExp(r'__pace_f\.push\(\s*\[').allMatches(html).take(2048)) {
-    final chunk=_jsonAt(html,item.end-1);
-    if (chunk is List && chunk.length>1 && chunk[1] is String) payload.write(chunk[1]);
-  }
-  final text=payload.isEmpty?html:payload.toString();
-  final refs=<String,Object?>{};
-  final frames=<Object?>[];
-  final rowPattern=RegExp(r'^([0-9a-f]+):I?(.+)$',caseSensitive:false);
-  for(final line in const LineSplitter().convert(text).take(4096)) {
-    final match=rowPattern.firstMatch(line);
-    if(match==null) continue;
-    final item=match[2]!;
-    try {
-      final value=jsonDecode(item);
-      refs[match[1]!]=value;
-      if(item.contains('web_stream_url')) frames.add(value);
-    } on FormatException {
-      final header=RegExp(r'^T[0-9a-f]+,').firstMatch(item);
-      if (header!=null) refs[match[1]!]=item.substring(header.end);
-    }
-  }
-  for(final item in RegExp(r'"roomStore"\s*:\s*\{').allMatches(text).take(20)) {
-    frames.add(_jsonAt(text,item.end-1));
-  }
-  final pointer=RegExp(r'^\$([0-9a-f]+)$');
-  Object? dereference(Object? value) {
-    for (int n=0;n<6 && value is String;n++) {
-      final key=pointer.firstMatch(value)?[1];
-      if (key==null || !refs.containsKey(key)) break;
-      value=refs[key];
-    }
-    return value;
-  }
-  int visited=0;
-  Iterable<Json> scan(Object? raw,int depth) sync* {
-    if(depth>22 || ++visited>24000) return;
-    final value=dereference(raw);
-    if(value is Json) {
-      if(value.containsKey('web_stream_url')) {
-        yield {for(final k in ['web_stream_url','stream_url']) k:dereference(value[k])};
-      }
-      for(final item in value.values) {
-        if(visited>24000) break;
-        if (item is List || item is Map) yield* scan(item,depth+1);
-      }
-    } else if (value is List) {
-      for(final item in value) {
-        if(visited>24000) break;
-        yield* scan(item,depth+1);
-      }
-    }
-  }
-  for (final frame in frames) { yield* scan(frame,0); }
 }

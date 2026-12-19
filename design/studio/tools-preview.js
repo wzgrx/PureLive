@@ -1,4 +1,7 @@
 // Local editing demo. No clipboard, file, network, pairing or OS side effects.
+function restoredExtras63(s){
+ return ['导入网络电视','恢复 8 条搜索记录','恢复手机、平板与电脑布局','恢复电视多画面布局'].some(k=>s.flags[k]===true)
+}
 function toolsGuard63(el,s){
  const {seq:i,layout:l,note:u}=s.p;
  let enabled=true;
@@ -10,9 +13,9 @@ function toolsGuard63(el,s){
   enabled=!!unit&&/^\d+$/.test(x)&&+x>=+a&&(!+b||+x<=+b)
  }
  if(l==='colors')enabled=/^#[a-f0-9]{6}$/i.test(field('颜色码'));
- if(l==='parts'||l==='restore'||i===192)enabled=!!s.picked.size;
+ if(l==='parts'||l==='restore')enabled=!!s.picked.size||i===134&&!s.tab&&restoredExtras63(s);
  if(l==='files')enabled=i===101||!!(i===100?field('文件名'):s.fileName);
- if(l==='window')enabled=['宽度','高度'].every(k=>/^\d+$/.test(field(k))&&+field(k)>=400&&+field(k)<=16384);
+ if(l==='window')enabled=['宽度','高度'].every(k=>/^\d+$/.test(field(k))&&+field(k)>=(k==='宽度'?440:320)&&+field(k)<=16384);
  if(['server','form','install'].includes(l))enabled=[...el.querySelectorAll('.s63panel [data-sfield]')].every(k=>k.value.trim()||k.dataset.sfield.includes('可选')||k.dataset.sfield==='User-Agent');
  if(i===180)enabled=enabled&&/^https?:\/\/[^/\s]+/.test(field('订阅地址'));
  const save=el.querySelector('[data-sc=accept]');
@@ -26,7 +29,101 @@ function toolsGuard63(el,s){
   if(button)button.disabled=!field(name);
  }
 }
+function saveMirrorPreview63(s,kind){
+ if(kind==='video')s.recordAt=0;
+ s.savedMirror=[kind,...(s.savedMirror||[])].slice(0,2)
+}
+// State changes are editor controls outside the client dialog. They do
+// not touch a native window, a real recording or persisted preferences.
+function desktopCloseSample63(el,s){
+ const d=el.ownerDocument,panel=d.createElement('details'),label=d.createElement('summary');
+ const cases={idle:'空闲',record:'录制中',convert:'转码中',denied:'系统拒绝退出'};
+ if(s.closeHost!=='linux')cases.noTray='托盘不可用';
+ panel.className='t63RecorderSample';
+ label.textContent='Studio · '+cases[s.closeCase];panel.append(label);
+ const status=d.createElement('div');
+ status.setAttribute('role','status');
+ status.textContent='本次预览的关闭设置 · '+['每次询问','最小化','退出应用'][demoRoom.desktopChoice||0];
+ panel.append(status);
+ for(const [state,title] of Object.entries(cases)){
+  const button=d.createElement('button');
+  button.type='button';button.className='s63btn';button.textContent=title;
+  button.setAttribute('aria-pressed',String(state===s.closeCase));
+  button.onclick=event=>{
+   event.stopPropagation();
+   if(state==='record'||state==='convert'){
+    s.closeCanRemember=false;s.flags['记住选择']=false
+   }
+   s.closeCase=state;
+   paintScene63(s);
+   iframeDoc.querySelector('.t63RecorderSample summary')?.focus({preventScroll:true})
+  };
+  panel.append(button)
+ }
+ el.append(panel)
+}
 function bindTools63(el,s){
+ if(s.p.seq===18){
+  const panel=el.ownerDocument.createElement('details');
+  panel.className='t63RecorderSample';panel.open=!!s.wallEvents;
+  panel.ontoggle=()=>{if(panel.isConnected)s.wallEvents=panel.open};
+  const title=el.ownerDocument.createElement('summary'),note=el.ownerDocument.createElement('div');
+  const mode=s.wallPreview||'home';
+  title.textContent='Studio · 背景切换示例';
+  note.textContent=({home:'当前壁纸。演示只使用内置图片。',
+   waiting:'模拟视频首帧延迟，保留当前封面。',
+   draft:'首帧就绪，显示新草稿。当前壁纸的封面仍保留。',
+   cancelled:'取消预览，回到原壁纸。',
+   stale:'旧预览的首帧迟到，当前壁纸不变。'})[mode];
+  note.setAttribute('role','status');panel.append(title,note);
+  const action=(name,next)=>{
+   const item=el.ownerDocument.createElement('button');
+   item.type='button';item.textContent=name;item.className='s63btn';
+   item.onclick=e=>{
+    e.stopPropagation();if(!panel.isConnected)return;
+    s.wallEvents=true;s.wallPreview=next;paintScene63(s);
+    iframeDoc.querySelector('.t63RecorderSample summary')?.focus({preventScroll:true})
+   };
+   panel.append(item)
+  };
+  if(mode==='waiting')action('收到首帧','draft');
+  if(mode==='waiting'||mode==='draft')action('取消预览','cancelled');
+  else action('预览其他视频','waiting');
+  if(mode==='cancelled')action('旧首帧迟到','stale');
+  if(mode!=='home')action('还原示例','home');
+  el.append(panel)
+ }
+ if(s.closeHost&&[61,62].includes(s.p.seq))desktopCloseSample63(el,s);
+ if(s.p.seq===209){
+  const panel=el.ownerDocument.createElement('details');
+  panel.className='t63RecorderSample';panel.open=!!s.recordScenarioOpen;
+  panel.ontoggle=()=>{if(panel.isConnected)s.recordScenarioOpen=panel.open};
+  const mode=s.recordInterruption||'';
+  const labels={timeout:'系统时限已到',removed:'最近任务已移除',returned:'已回到前台'};
+  const label=el.ownerDocument.createElement('summary');
+  label.textContent='Studio · 模拟录制 · '+(labels[mode]||'服务运行中');panel.append(label);
+  const state=el.ownerDocument.createElement('div');
+  state.setAttribute('role','status');
+  state.textContent=mode==='returned'?'未重启手动录制。等待开播的房间恢复检查，用户暂停的房间仍暂停。':
+   mode?'通知已撤下，现有内容收尾保存。保留其他房间的计划，后台暂缓新的开播检查。':
+   '点击通知标题切换阶段。启动恢复任务取流期间也显示准备通知。';
+  panel.append(state);
+  const choices=mode?[[mode==='returned'?'resume':'returned',mode==='returned'?'模拟启动恢复':'回到前台'],['reset','还原示例']]:
+   [['timeout','模拟超时'],['removed','模拟移除任务'],['resume','模拟启动恢复']];
+  for(const [key,name] of choices){
+   const button=el.ownerDocument.createElement('button');
+   button.type='button';button.className='s63btn';button.textContent=name;
+   button.onclick=e=>{
+    e.stopPropagation();s.recordInterruption=labels[key]?key:'';
+    s.recordPhase=key==='resume'?1:0;s.recordScenarioOpen=true;
+    paintScene63(s);iframeDoc.querySelector('.t63RecorderSample summary')?.focus({preventScroll:true})
+   };
+   panel.append(button)
+  }
+  el.append(panel)
+ }
+ if(s.p.layout==='remote')bindSampleSeek63(el,s);
+ if(s.p.layout==='mirror')bindMirrorClock63(el,s,()=>{saveMirrorPreview63(s,'video');paintScene63(s)});
  toolsGuard63(el,s);
  el.addEventListener('input',e=>{
   const n=e.target,a=n.dataset.sfield;
@@ -59,9 +156,270 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  const {seq:i,layout:l,options:v,note:u}=s.p,m=s.kit,f=s.fields;
  const open=k=>go(m.target[k]),done=()=>{close();say(word+' · 仅为本地预览')};
  if(n.closest('[disabled],[inert]'))return true;
+ if(i===200&&act.startsWith('clip')){
+  if(act==='clipRate'){go('ui.record.speed');return true}
+  if(act==='clipMenu')s.clipOptions=true;
+  if(act==='clipDismiss')s.clipOptions=false;
+  if(act==='clipStep'||act==='clipChoose'){
+   s.page=Math.max(-1,Math.min(1,act==='clipChoose'?j-2:s.page+(j===0?-1:1)));
+   s.off=false;s.clipOptions=false
+  }
+  paint();
+  const focus=s.clipOptions?'clipChoose'+(s.page+2):act==='clipStep'&&s.page===0?a:'clipMenu';
+  iframeDoc.querySelector('[data-sc="'+focus+'"]')?.focus({preventScroll:true});
+  return true
+ }
+ if(l==='tasks'&&act.startsWith('rec')){
+  if(act==='recPlay'){go('ui.record.player');return true}
+  if(act==='recDelete'){
+   const warning=j===2?'中断原片可能仍可恢复，删除后无法找回。':j===1&&!s.recPublished?
+    '这份录制尚未完成转封装，删除后将失去原片。':'同场最后一份录制删除后，配套弹幕也会删除。';
+   pending(frame.uiText63('删除这份录制？'),frame.uiText63(warning),()=>{
+    (s.removedFiles??=new Set()).add(j);s.recNotice='';paint()
+   });return true
+  }
+  s.recNotice='';
+  if(act==='recTab'){s.showFiles=!!j;s.importSet=null}
+  else if(act==='recImport'){s.importSet=new Set();s.importDone=false}
+  else if(act==='recPickAll')s.importSet=s.importSet.size===3?new Set():new Set([0,1,2]);
+  else if(act==='recPick')toggle(s.importSet,j);
+  else if(act==='recCopy'&&s.importSet.size){
+   pending(frame.uiText63('复制到当前录制库？'),frame.uiText63('已选择 {count} 份').replace('{count}',s.importSet.size),()=>{
+    s.importDone=true;s.imported=new Set([...(s.imported||[]),...s.importSet]);paint();
+    iframeDoc.querySelector('[data-sc="recTab1"]')?.focus({preventScroll:true})
+   });return true
+  }else if(act==='recRetry'&&!s.recPublished&&!s.removedFiles?.has(1)){
+   // This sample represents an external move of the conflicting namesake.
+   s.recPublished=true;s.recNotice='已保存'
+  }else if(act==='recRecover'&&!s.recRecovered&&!s.removedFiles?.has(2)){
+   s.recRecovered=true;s.recNotice='仅恢复完整片段，原片保留'
+  }
+  else if(act==='recRefresh')s.recNotice='已刷新';
+  paint();
+  const focus=act==='recImport'?'recPickAll':act==='recRetry'?'recPlay3':act==='recRecover'?'recPlay4':a;
+  iframeDoc.querySelector('[data-sc="'+focus+'"]')?.focus({preventScroll:true});
+  return true
+ }
+ if(l==='cast'&&act.startsWith('cast')){
+  if(act==='castLevel')s.castLevel=j;
+  else if(act==='castRoute')s.castRoute=j;
+  else if(act==='castTarget')s.castPending=j;
+  else if(act==='castCancel')s.castPending=null;
+  else if(act==='castRefresh')say('仅刷新示例设备，不搜索局域网。');
+  else if(act==='castSend'&&s.castPending!=null){
+   const option=(k,n)=>v[k].split('>').at(-1).split('|')[n]||['高清','线路 2'][k];
+   s.castDevice=s.castPending;s.castPending=null;s.castPaused=false;
+   s.castLabel=frame.uiText63(option(0,s.castLevel??0))+' · '+frame.uiText63(option(1,s.castRoute??0));
+   s.castNotice='请求已发送，请查看接收设备'
+  }else if(act==='castCommand'&&s.castDevice!=null){
+   if(j===3){s.castDevice=null;s.castNotice='已停止'}
+   else{
+    if(j<2)s.castPaused=j===1;
+    s.castNotice=j===2?(s.castPaused?'已暂停':'正在播放'):'请求已发送，请查看接收设备'
+   }
+  }
+  paint();return true
+ }
+ if(i===55&&act==='act'){open(58);return true}
+ if(i===60&&act==='act'){
+  if(j===0)open(55);else say(j===1?'演示保留当前页面，不打开浏览器。':'演示不读取或更改剪贴板。');
+  return true
+ }
+ if(i===58&&act==='packagePause'){s.transferPaused=!s.transferPaused;paint();return true}
+ if(i===58&&act==='packageFinish'){s.done=true;paint();return true}
+ if(i===102&&act==='packageRetry'){open(58);return true}
+ if(act==='packageWeb'||act==='packageOpen'){say('本地预览只展示操作，不调用系统安装器。');return true}
+ if(i===142&&act.startsWith('red')){
+  const apply=status=>{s.redWait=status==='wait';if(!s.redWait)s.redView=status;paint()};
+  if(act==='redCheck'){
+   const checked=s.redView;
+   const pick=status=>()=>{closeModal();if(s.redView===checked&&current.key===screenKey)apply(status)};
+   const screenKey=current.key;
+   modal('模拟平台返回',B('确认昵称',pick('checked'),'wide'),B('登录已过期',pick('expired'),'wide'),
+    B('暂时不可用',pick('wait'),'wide'),B('取消',closeModal,'wide'))
+  }else if(act==='redSave'||act==='redForget'){
+   if(act==='redSave'&&s.redCleared){s.redCleared=false;paint();return true}
+   s.redCleared=act==='redForget';s.redNote=false;apply(act==='redSave'?'saved':'empty')
+  }else if(act==='redNote'){s.redNote=!s.redNote;paint()}
+  else if(act==='redHelp')say('先保存示例账号，再手动核对。备注保留在本机。')
+  else if(act==='redClear'){s.redCleared=true;paint()}
+  return true
+ }
+ if(i===144&&act==='dyLineRefresh'){s.flags.dyRefresh=!s.flags.dyRefresh;paint();return true}
+ if(l==='channels'){
+  if(s.scanAt&&act!=='back')return true;
+  if(act==='applyChannels'||act==='undoChannels'){
+   if(act==='applyChannels')s.channelSnapshot={hidden:new Set(s.guideHidden),locked:new Set(s.guideLocked)};
+   else {s.guideHidden=new Set(s.channelSnapshot.hidden);s.guideLocked=new Set(s.channelSnapshot.locked)}
+   paint();return true
+  }
+  if(act==='hideMatches'||act==='showMatches'){
+   for(const k of s.visibleChannels)if(act==='hideMatches')s.guideHidden.add(k);else s.guideHidden.delete(k);
+   paint();return true
+  }
+  if(act==='stationHide'||act==='stationLock'){
+   toggle(act==='stationHide'?s.guideHidden:s.guideLocked,j);paint();return true
+  }
+  if(act==='hiddenOnly'||act==='lockedOnly'){s.flags[act]=!s.flags[act];paint();return true}
+  if(act==='stationReset'){s.tab=0;s.flags.hiddenOnly=s.flags.lockedOnly=false;f['搜索频道']='';paint();return true}
+  if(act==='enableTv'){s.guideEnabled=true;paint();return true}
+  if(act==='simSync'){
+   const key=current.key;
+   s.scanAt=1;s.feedSynced=false;paint();
+   const advance=()=>{
+    if(!present||current.key!==key||sceneSessions.get(key)!==s){s.scanAt=0;return}
+    if(s.scanAt===1){s.scanAt=2;paint();setTimeout(advance,860)}
+    else{s.scanAt=0;s.feedSynced=true;paint();say('仅更新 Studio 本地示例')}
+   };
+   setTimeout(advance,860);return true
+  }
+ }
+ if(i===176&&act==='feedAction'){
+  if(j===1)open(184);
+  else if(j===0||j===2)open(175);
+  else if(j===3){s.feedSynced=true;paint();say('仅更新示例状态，未访问网络。')}
+  else if(j===4){s.flags.feedAuto=!s.flags.feedAuto;paint()}
+  else if(j===5)say('预览保留原剪贴板内容。');
+  else if(j===6)open(183);
+  return true
+ }
+ if(i===132&&act==='plbExample'){
+  s.accountPreview=true;delete s.flags['哔哩哔哩'];paint();return true
+ }
+ if(i===132&&s.accountPreview&&act==='accept'){
+  if(s.flags['哔哩哔哩'])pending('仅恢复所选平台账号？','应用资料和已有账号保持原样。此处不会写入任何账号记录。',done);
+  else open(134);
+  return true
+ }
+ if((i===124&&act==='saveDav')||((i===133&&s.uploadReview||i===118)&&act==='accept')){
+  const locked=s.flags['加密备份并包含平台账号']&&(i!==124||s.flags['应用运行时自动备份']);
+  if(locked)pending('设置备份口令','正式客户端会要求输入并确认独立口令。Studio 仅演示 .plb 备份，不收集口令。',done);
+  else done();
+  return true
+ }
+ const clearExtras=()=>{
+  delete s.flags['本次包含网络电视'];delete s.flags['本次包含多画面布局']
+ };
+ if(i===118&&act==='one'){
+  s.index=j;if(!j)clearExtras();
+  paint();return true
+ }
+ if(i===133&&word==='上传资料备份'){
+  s.uploadReview=true;clearExtras();delete s.flags['加密备份并包含平台账号'];paint();return true
+ }
+ if(i===133&&act==='flag'&&j===711&&s.flags['包含可迁移设置']!==false)clearExtras();
+ if(i===134&&act==='onlyTv'){
+  s.onlyTv=true;s.tab=0;s.flags['导入网络电视']=true;paint();return true
+ }
+ if(i===134&&act==='allParts'){s.onlyTv=false;paint();return true}
+ if(i===134&&s.onlyTv&&act==='replaceTv'){
+  pending('替换全部自建列表？','将本机 3 个自建列表替换为备份的 2 个列表。列表专属节目单将移除，保留内置列表、收藏和历史。只演示确认流程。',done);
+  return true
+ }
+ if(i===190&&act==='pauseGuide'){s.pausedGuide=!s.pausedGuide;paint();return true}
+ if(l==='guide'&&act==='reloadGuide'){
+  if(i===190)open(187);else say('已刷新本地示例，未连接节目源');return true
+ }
+ if(l==='guide'&&act==='manualGuide'){
+  modal('匹配节目单频道',...['自动匹配','旅行频道 · 线路一','旅行频道 · 线路二'].map(name=>B(name,()=>{closeModal();if(i===190)open(187);else say('已选择 '+name)},'wide')),B('取消',closeModal,'wide'));
+  return true
+ }
+ if(i===134&&act==='accept'&&!s.picked.size&&(!restoredExtras63(s)||s.tab))return true;
+ if(l==='mirror'){
+  if(act==='snapshot')saveMirrorPreview63(s,'png');
+  else if(act==='movie'){
+   if(s.recordAt)saveMirrorPreview63(s,'video');
+   else s.recordAt=Date.now()
+  }else if(act==='stopMirror'){
+   if(s.recordAt)saveMirrorPreview63(s,'video');
+   s.hide=true;s.big=false
+  }else if(act==='clearSnapshots')s.savedMirror=[];
+  else if(act==='expandMirror')s.big=!s.big;
+  else if(act==='downloadMirror'){say('镜像文件预览，不创建下载');return true}
+  else if(act==='play')s.hide=false;
+  else return false;
+  paint();return true
+ }
+ if(i===172&&act==='endLocalShare'){s.hide=true;paint();return true}
+ if(i===203&&act.startsWith('folder')){
+  s.folderHint='';
+  if(act==='folderShared'){open(81);return true}
+  if(act==='folderChoose'&&s.folderHost==='android')s.volumes=true;
+  else if(act==='folderBack')s.volumes=false;
+  else if(act==='folderCopy')s.folderHint='已复制录制目录';
+  else{
+   s.folderPath=act==='folderVolume'?(j===1?'/storage/DEMO':'/storage/emulated/0')+'/Android/data/PureLive/files/Movies':
+     act==='folderDefault'?s.folderRoot:s.folderRoot+'/Demo';
+   s.volumes=false;s.folderHint='新录制将保存在所选目录。原文件保留，自动清理已关闭。'
+  }
+  paint();return true
+ }
+ if(i===209&&act==='recordPhase'){
+  s.recordPhase=((s.recordPhase||0)+1)%5;paint();
+  iframeDoc.querySelector('[data-sc="recordPhase"]')?.focus({preventScroll:true});return true
+ }
+ if(l==='notification'&&act==='openRecording'){go(s.recordPhase>=3?'detail.recFinish':'ui.record.filters');return true}
+ if(i===209&&act==='saveRecording'){
+  s.recordPhase=3;paint();iframeDoc.querySelector('[data-sc="openRecording"]')?.focus({preventScroll:true});return true
+ }
+ if(i===111&&act==='quick'){
+  if(j<2){demoRoom.name=word;go('route.LivePlay')}else go(j===2?'route.Search':'ui.record.filters');
+  return true
+ }
+ if(i===106&&act==='cmd'){
+  if(word==='画质')go('ui.home.direct-quality');
+  else if(word==='线路')go('ui.home.direct-line');
+  else if(word==='弹幕设置')go('ui.chat.drawer');
+  else if(word==='弹幕'){s.chatOff=!s.chatOff;paint()}
+  else if(word==='暂停'||word==='播放'){s.off=!s.off;paint()}
+  else if(word==='全屏')go('route.LivePlay');
+  else say('已重载本地播放示例');
+  return true
+ }
+ if(i===86&&a==='denyLan'){open(108);return true}
+ if(i===108&&act==='accept'){open(86);return true}
+ if(i===81&&act==='accept'){open(90);return true}
+ if(i===93&&word==='界面语言'){f['界面语言']=f['界面语言']==='English'?'简体中文':'English';paint();return true}
+ if(i===93&&word==='浏览'){
+  f['安装目录']=f['安装目录']?.startsWith('D:')?'C:\\Apps\\PureLive Astra':'D:\\Apps\\PureLive Astra';
+  paint();return true
+ }
+ if(i===45&&act==='one')demoRoom.desktopChoice=j;
+ if([63,64,65].includes(i)&&word==='关闭'){open(61);return true}
+ if(s.closeHost&&(act==='desktopMinimize'||act==='desktopExit')){
+  const exit=act==='desktopExit';
+  if(exit&&s.closeCase==='convert')return true;
+  if(exit&&s.closeCase==='denied'){
+   say('系统拒绝退出，原关闭设置已保留 · 本地演示');return true
+  }
+  if(s.closeCanRemember&&s.flags['记住选择'])demoRoom.desktopChoice=exit?2:1;
+  demoRoom.trayHidden=!exit&&s.closeHost!=='linux'&&s.closeCase!=='noTray';
+  const result=exit?(s.closeCase==='record'?'录制已保存，应用已退出':'应用已退出'):
+   demoRoom.trayHidden?'已隐藏到托盘':'已最小化窗口';
+  close();say(result+' · 本地演示');return true
+ }
+ if(i===65&&word==='隐藏窗口'){demoRoom.trayHidden=true;close();say('预览窗口已隐藏，可从托盘菜单恢复');return true}
+ if(i===65&&word==='显示 PureLive'){demoRoom.trayHidden=false;close();say('预览窗口已恢复');return true}
+ if(i===65&&word==='退出 PureLive'){open(62);return true}
  if(act==='accept'){
+  if(i===93){
+   const path=(f['安装目录']??v[1].split('=')[1]).trim();
+   if(!/^[A-Za-z]:[\\/].+/.test(path)){say('请指定完整安装目录');return true}
+   pending('确认安装位置',path+' · '+(f['界面语言']||'简体中文')+'。本地预览将模拟应用未退出的情况。',()=>open(94));return true
+  }
+  if(i===94){open(93);return true}
+  if(l==='presets'&&!s.pagesOff){
+   for(const area of ['关注','热门','分区','观看历史']){
+    const mode=Number(f[area+'方式']||0);
+    if(mode<3)continue;
+    const val=f[area+(mode===3?'固定页数':'固定每页数量')]??(mode===3?'3':'20');
+    if(!/^\d+$/.test(val)||+val<1||+val>1000){say(area+'请输入 1 至 1000 的整数');return true}
+   }
+  }
+  if(i===109){go('route.FollowBatch');return true}
   if(l==='restore'&&s.tab===1)open(119);
-  else if([57,59,102].includes(i))open(58);
+  else if(i===59)open(60);
+  else if([57,102].includes(i))open(58);
   else if(i===152)open(153);
   else if(i===74||i===92)go('route.LivePlay');
   else if(i===163)open(164);
@@ -75,16 +433,42 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  }
  if(act==='one'){s.index=j;if(l==='pick')paint();else done();return true}
  switch(act){
+  case 'pagesToggle':s.pagesOff=!s.pagesOff;break;
+  case 'pagesArea':s.pagesArea=j;break;
+  case 'pagesMode':f[['关注','热门','分区','观看历史'][s.pagesArea||0]+'方式']=String(j);break;
   case 'toolSearch':open(4);return true;
   case 'star':toggle(s.follow,j);break;
   case 'importSrc':open(177);return true;
-  case 'epg':if(s.tab===0||s.tab===1&&j<4)open(189);else say(s.tab===1&&j===4?'当前正在直播':'节目尚未开始');return true;
-  case 'toLive':open(187);return true;
+  case 'epg':{
+   const day=s.tab,live=day===1&&j===4,past=day===0||day===1&&j<4;
+   const playing=s.catchupRow?.day===day&&s.catchupRow?.slot===j;
+   const status=playing?'回看中':live?'直播中':!past?'节目尚未开始':!j?'已超出频道回看期限':
+      j===1?'此频道未声明回看规则，将尝试按节目时间播放。':'可回看';
+   const buttons=[];
+   if(!playing&&(past&&j>0||live&&s.catchupRow))buttons.push(
+     B(live?'返回直播':j===1?'尝试回看':'播放回看',()=>{
+      closeModal();if(!present||sceneSessions.get(current.key)!==s)return;
+      s.catchupRow=live?null:{day,slot:j};paint()
+     },'solid'));
+   modal(m.epg[j],E('p','',v[day]+' · '+(j+15)+':00 – '+(j+16)+':00'),
+    E('p','',status),E('p','','Studio 本地节目表示例'),...buttons,B('关闭',closeModal));return true
+  }
+  case 'toLive':s.catchupRow=null;s.tab=1;paint();return true;
   case 'stop':s.hide=true;break;
   case 'badge':open(194);return true;
   case 'osMenu':open(67+j);return true;
-  case 'fl':if(word==='返回'||word==='关闭'){close();return true}
-   if(word==='缩放')s.z=s.z===1?1.23:1;else if(word==='收起'||word==='展开')s.hide=!s.hide;else if(word==='静音'||word==='有声')s.mute=!s.mute;else s.off=!s.off;break;
+  case 'floatOp':{
+   const op=j===4?'展开':v[j];
+   if(op==='返回'){previewTo('route.LivePlay');return true}
+   if(op==='关闭'){close();return true}
+   if(op==='收起'||op==='展开'){
+    if(!s.hide){s.expandedAt=[...s.xy];s.xy=[s.xy[0]<.5?0:1,s.xy[1]]}
+    else if(s.expandedAt)s.xy=s.expandedAt;
+    s.hide=!s.hide
+   }else if(op==='静音')s.mute=!s.mute;
+   else if(op==='暂停')s.off=!s.off;
+   break
+  }
   case 'event':s.page=j;break;
   case 'swatch':f['颜色码']=word;break;
   case 'chip':case 'load':case 'font':s.index=j;break;
@@ -101,20 +485,32 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'window':[f['宽度'],f['高度']]=v[j].split('×');break;
   case 'parent':s.folder=(s.folder||u).split('/').slice(0,-1).join('/')||'本地存储';s.fileName='';break;
   case 'file':if(word.endsWith('.json')){s.fileName=word;if(i===100)f['文件名']=word}else{s.folder=(s.folder||u)+'/'+word;s.fileName=''}break;
+  case 'noteChoice':case 'linkChoice':case 'repeatImport':s.flags[act]=!s.flags[act];break;
   case 'pickAll':s.picked=s.picked.size===v.length?new Set():new Set(v.map((_,k)=>k));break;
   case 'preset':s.tab=j;break;
   case 'zoom':s.z=s.z===1?2:1;break;
   case 'acc':s.index=j;break;
   case 'drop':pending('移除此账号？','仅影响本次预览中的已保存账号。',()=>{s.hidden.add(j);paint()});return true;
   case 'newQr':s.reloaded=true;break;
+  case 'receiverKey':{
+   const pressed=n.closest('[data-rkey]')?.dataset.rkey;
+   if(!pressed)return true;
+   previewReceiverKey63(s,pressed);paint();
+   iframeDoc.querySelector('[data-rkey="'+pressed+'"]')?.focus({preventScroll:true});
+   return true
+  }
   case 'key':s.last=word;break;
   case 'enable':s.reloaded=true;break;
-  case 'play':if(l==='mirror')s.hide=false;else s.off=!s.off;break;
+  case 'play':s.off=!s.off;break;
   default:{
+   if(word==='取消并返回登录方式'){go('route.BiliBiliQRLogin');return true}
+   if(i===150){
+    const link={'备份与恢复':'route.Backup','旧版数据迁移':'route.UserManage','WebDAV 云端备份':'route.WebDavPage','局域网设备同步':'route.RemoteSync','平台账号':'route.SettingsAccount'}[word];
+    if(link){go(link);return true}
+   }
    if(word==='取消'||word==='收起'||word==='关闭'){close();return true}
    if(word==='清空'){f[i===186?'User-Agent':'登录信息']=''}
-   else if(word==='选择图片')s.tick++;
-   else if(word==='使用默认目录'&&i===203)f['上级目录']='Downloads';
+   else if(word==='选择图片'){s.tick++;s.wallPreview='home'}
    else if(word==='恢复默认'&&l==='type')s.fields={};
    else if(word==='保存我的方案'){demoRoom.toolPlan=s.index;say('方案已保存在预览会话中')}
    else if(word==='应用我的方案')s.index=demoRoom.toolPlan??0;
@@ -126,10 +522,11 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
    else if(word==='停止观看'||word==='停止查看'||word==='停止共享')s.hide=true;
    else if(word==='下一段'||word==='上一段')s.page=Math.max(-1,Math.min(1,s.page+(word==='下一段'?1:-1)));
    else if(word==='撤销配对')s.reloaded=true;
-   else if(word==='取消等待')s.hidden.add(1);
+   else if(word==='取消等待'){s.hidden.add(1);s.tab=0;say('已取消此房间的等待任务')}
+   else if(i===212&&word==='重试'){open(195);return true}
    else {
     let dest=m.go[i+word]||m.go[word];
-    const k=word==='发送到电视'?167:word==='连接'?(i===169?170:160):word==='下载'&&l==='releases'?57:i===173&&word.endsWith('配置')?(word==='接收配置'?154:153):0;
+    const k=word==='发送到电视'?167:word==='连接'?(i===169?170:160):word==='下载'&&l==='releases'?57:0;
     if(k)open(k);else if(dest)go(dest);else say(word+' · 预览不调用系统或外部服务');
     return true
    }

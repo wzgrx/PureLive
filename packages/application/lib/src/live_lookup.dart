@@ -8,9 +8,29 @@ enum LookupOrder {
   final String label;
 }
 
+/// Lifetime is one submitted search or directory reader. A short ID with
+/// conflicting owners stays excluded even if a third page repeats one owner.
+final class ListingPageState {
+  final _ambiguous=<RoomId>{};
+  void reset()=>_ambiguous.clear();
+  Room? accept(ListingRevisions site,Room? previous,Room incoming,{bool search=false}) {
+    if (_ambiguous.contains(incoming.id)) return null;
+    if (previous==null) return incoming;
+    final update=site.reviseListing(previous,incoming,search:search);
+    if (update==null || update.id!=incoming.id) {
+      _ambiguous.add(incoming.id);
+      return null;
+    }
+    return update;
+  }
+}
+
 final class _Cursor {
-  _Cursor(this.site);
+  _Cursor(this.site,this.account);
+  final revisions=ListingPageState();
+  int account;
   final Source site;
+  RoomQuery? reader;
   int page=0,duplicates=0;
   bool more=true;
   Failure? error;
@@ -19,7 +39,23 @@ final class _Cursor {
 /// A failed provider keeps its cursor. Other providers can continue paging
 /// while the user independently retries that source or changes the query.
 final class LiveLookup {
-  LiveLookup(this.changed,{required this.ensureChannels});
+  LiveLookup(this.changed,{required this.ensureChannels,this.profileRevision});
+  final int Function(String)? profileRevision;
+  int _profile(String site)=>profileRevision?.call(site)??0;
+
+  void _restart(_Cursor slot) {
+    final source=slot.site.id;
+    slot.revisions.reset();
+    slot
+      ..account=_profile(source)
+      ..page=0
+      ..duplicates=0
+      ..reader=null
+      ..more=true
+      ..error=null;
+    _matches.removeWhere((key,_)=>key.source==source);
+    _hints.removeWhere((key,_)=>key.source==source);
+  }
   final void Function() changed;
   final Future<void> Function() ensureChannels;
   final _cursors=<String,_Cursor>{};
@@ -41,6 +77,7 @@ final class LiveLookup {
   int get sources=>_cursors.length;
   int get size=>_matches.length;
   int? followers(RoomId id)=>_matches[id]?.followers;
+  String description(RoomId id)=>_matches[id]?.description??'';
   void reset() {
     _revision++;
     _cursors.clear();
@@ -56,7 +93,7 @@ final class LiveLookup {
     word=input.trim();
     for(final site in sites) {
       if(hosts?site is HostSearch:site.capabilities.contains(Capability.search)) {
-        final cursor=_cursors[site.id]=_Cursor(site);
+        final cursor=_cursors[site.id]=_Cursor(site,_profile(site.id));
         if(localOnly && site.id!='iptv') {
           cursor.error=const Failure(Problem.transport,'设备离线，恢复连接后可重试');
         }
@@ -80,12 +117,17 @@ final class LiveLookup {
     Future<void> consume() async {
       while(ticket==_revision && index<jobs.length) {
         final slot=jobs[index++];
-        final page=slot.page+1;
         final site=slot.site;
+        if (slot.account!=_profile(site.id)) _restart(slot);
+        final page=slot.page+1;
         try {
-          final pageItems=await _fetch(site,query,page,searchingHosts)
+          final result=await _fetch(slot,query,page,searchingHosts)
               .timeout(const Duration(seconds:12));
           if(ticket!=_revision) return;
+          if (slot.account!=_profile(site.id)) {
+            throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+          }
+          final pageItems=result.rows;
           final count=_matches.length;
           for(final hit in pageItems) {
             if(hit.room.id.source!=site.id) continue;
@@ -96,16 +138,32 @@ final class LiveLookup {
               continue;
             }
             _hints.remove(hit.room.id);
-            _matches.putIfAbsent(hit.room.id,()=>hit);
+            if (site is ListingRevisions) {
+              final id=hit.room.id;
+              final update=slot.revisions.accept(site,_matches[id]?.room,hit.room,search:true);
+              if (update==null) {
+                _matches.remove(id);
+              } else {
+                _matches[id]=identical(update,hit.room)?hit:HostMatch.fromRoom(update);
+              }
+            } else {
+              _matches.putIfAbsent(hit.room.id,()=>hit);
+            }
           }
           slot.page=page;
           slot.error=null;
           slot.duplicates=count==_matches.length?slot.duplicates+1:0;
-          slot.more=pageItems.any((hit)=>!hit.room.lookupHint) && slot.duplicates<2 &&
-              !const {'kick','tiktok','bigo','weibo','baidulive','sixroom','looklive','17live'}.contains(site.id) &&
-              (site.id!='iptv' || pageItems.length==50);
+          // Explicit continuation belongs to the unfiltered provider feed.
+          // An empty match page must still expose the next-page action.
+          slot.more=result.more??(pageItems.any((hit)=>hit.room.id.source==site.id && !hit.room.lookupHint) &&
+              slot.duplicates<2 &&
+              !const {'tiktok','bigo','looklive'}.contains(site.id) &&
+              (site.id!='iptv' || pageItems.length==50));
         } catch(error) {
           if(ticket!=_revision) return;
+          if (slot.account!=_profile(site.id) || error is Failure && error.kind==Problem.cancelled) {
+            _restart(slot);
+          }
           slot.error=error is Failure?error:error is FormatException?
               const Failure(Problem.malformed,'平台结果格式发生变化'):
               Failure(Problem.transport,error is TimeoutException?'搜索超时':'未能连接该平台');
@@ -118,11 +176,37 @@ final class LiveLookup {
     await Future.wait([consume(),if(jobs.length>1)consume()]);
   }
 
-  Future<List<HostMatch>> _fetch(Source site,String query,int page,bool streamers) async {
-    if(streamers) return (site as HostSearch).findHosts(query,page:page);
+  Future<({List<HostMatch> rows,bool? more})> _fetch(
+      _Cursor slot,String query,int page,bool streamers) async {
+    final site=slot.site;
+    if (site is ScopedPresenterLookup) {
+      final revision=_revision,account=slot.account;
+      slot.reader??=site.openRoomSearch(query,current:()=>
+          revision==_revision && identical(_cursors[site.id],slot) &&
+          account==_profile(site.id));
+    } else if (streamers && site is PagedHostSearch) {
+      slot.reader??=site.openHostSearch(query);
+    } else if (streamers) {
+      return (rows:await (site as HostSearch).findHosts(query,page:page),more:null);
+    } else if (site is PagedRoomSearch) {
+      slot.reader??=site.openRoomSearch(query);
+    }
+    final read=slot.reader;
+    if (read!=null) {
+      final batch=await read(page);
+      return (rows:batch.rooms.map(HostMatch.fromRoom).toList(growable:false),more:batch.more);
+    }
     if(site.id=='iptv') await ensureChannels();
     final rooms=await site.browse(keyword:query,page:page);
-    return [for(final room in rooms) HostMatch(room)];
+    return (rows:rooms.map(HostMatch.fromRoom).toList(growable:false),more:null);
+  }
+
+  static int _compareAudience(Room a,Room b,int platformOrder) {
+    if (a.status!=Broadcast.live || b.status!=Broadcast.live) return 0;
+    if (a.online!=null || b.online!=null) return (b.online??-1).compareTo(a.online??-1);
+    final both=a.popularity!=null && b.popularity!=null;
+    if (!both) return (b.popularity??-1).compareTo(a.popularity??-1);
+    return platformOrder!=0?platformOrder:b.popularity!.compareTo(a.popularity!);
   }
 
   List<Room> sorted(LookupOrder order,{required bool offline}) {
@@ -133,15 +217,24 @@ final class LiveLookup {
     };
     final rows=[for(final match in _matches.values)
       if(offline || match.room.status!=Broadcast.offline) match.room];
+    final byName=order==LookupOrder.name || order==LookupOrder.reverseName;
+    final names=<RoomId,String?>{
+      if (byName) for (final row in rows) row.id:DisplayOrder.key(row.name),
+    };
     return rows..sort((a,b) {
       final phase=state(a).compareTo(state(b));
       if(phase!=0) return phase;
+      if (byName) {
+        final value=DisplayOrder.compare(names[a.id],names[b.id],descending:order==LookupOrder.reverseName);
+        return value!=0?value:index[a.id]!.compareTo(index[b.id]!);
+      }
       final platform=ranks[a.id.source]!.compareTo(ranks[b.id.source]!);
-      final crowd=(b.online??b.popularity??-1).compareTo(a.online??a.popularity??-1);
+      // Never equate platform-specific heat with concurrent viewers. Missing
+      // data trails a real zero. Offline snapshots do not enter this ranking.
+      final crowd=_compareAudience(a,b,platform);
       final fans=(followers(b.id)??-1).compareTo(followers(a.id)??-1);
-      final byName=a.name.toLowerCase().compareTo(b.name.toLowerCase());
       final fields=switch(order) {
-        LookupOrder.name=>[byName],LookupOrder.reverseName=>[-byName],
+        LookupOrder.name || LookupOrder.reverseName=>const <int>[],
         LookupOrder.platform=>[platform,crowd,fans],
         LookupOrder.followers=>[fans,crowd,platform],
         LookupOrder.audience=>[crowd,platform,fans],

@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class DouyinChat implements LiveChat {
+class DouyinChat extends _ProgrammeChat {
   DouyinChat(this.site, this.sockets);
   final Douyin site;
   final CompressedSockets sockets;
@@ -99,7 +99,7 @@ class DouyinChat implements LiveChat {
     final chain = group.isEmpty || who.isEmpty ? '' :
         ['dy',room,who,event.field(8).id(1),code,group].join(':');
     final label = name.isEmpty ? '礼物' : name;
-    final extra = GiftDetail(count:count, combo:chain,
+    final extra = GiftDetail(name:label,count:count,combo:chain,receiver:event.field(8).text(3),
         icon:icon?.scheme == 'https' && ['douyinpic.com','byteimg.com','douyincdn.com','pstatp.com']
             .any((domain) => _atHost(icon!.host,domain)) ? icon : null,
         unitPrice:unit != null && unit >= 0 && unit <= 1000000000 ? unit : null, currency:'抖币');
@@ -108,12 +108,15 @@ class DouyinChat implements LiveChat {
   }
 
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     final pulse = _Packet.encode({7:'hb'});
-    late String room;
+    String room='';
     return _byteEvents(
-      connect:() async {
-        room = await site.broadcast(id);
+      connect:(ensureSubscribed) async {
+        final current=await site.broadcast(id);
+        ensureSubscribed();
+        _matchShow(expected,current);
+        room=current;
         return _open(id, room);
       },
       start:(wire) => wire.write(pulse),
@@ -122,14 +125,14 @@ class DouyinChat implements LiveChat {
       silence:const Duration(seconds:45),
       interval:const Duration(seconds:10),
       ping:(wire) => wire.write(pulse),
-      ended:() => site._shows.clear(id),
+      ended:() => site._shows.forget(id,room),
       schedule:() => _FrameLane(_RoomWire.douyin,room,sockets.detachedCodec),
     );
   }
 
   static _Decoded _batch(Uint8List frame,String room,ChatInflaters codec) {
     final wrapper = _Packet(frame), raw = wrapper.bytes(8);
-    if (raw == null || raw.isEmpty) return (messages:const <ChatEvent>[],reply:null);
+    if (raw == null || raw.isEmpty) return const _Decoded();
     final gzip = wrapper.text(6).toLowerCase() == 'gzip' ||
         raw.length >= 2 && raw[0] == 31 && raw[1] == 139;
     final payload = _Packet(gzip ? codec.gzipFrame(raw,4194304) : raw);
@@ -148,6 +151,6 @@ class DouyinChat implements LiveChat {
         }
       } on FormatException { continue; }
     }
-    return (messages:messages,reply:reply);
+    return _Decoded(messages:messages,replies:[if (reply!=null) reply]);
   }
 }

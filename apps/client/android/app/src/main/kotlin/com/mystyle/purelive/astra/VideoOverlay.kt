@@ -45,6 +45,7 @@ internal class VideoOverlay(
     private val bar=LinearLayout(owner)
     private val play=ImageButton(owner)
     private val tab=ImageButton(owner)
+    private val actions=mutableMapOf<ImageButton,String>()
     private val params=WindowManager.LayoutParams().apply {
         width=px(220)
         height=px(124)
@@ -53,7 +54,7 @@ internal class VideoOverlay(
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         format=PixelFormat.TRANSLUCENT
         gravity=Gravity.TOP or Gravity.LEFT
-        title="PureLive 小窗"
+        title=SystemLabels["PureLive 小窗"]
     }
     private val accessibility=owner.getSystemService(Context.ACCESSIBILITY_SERVICE)
         as android.view.accessibility.AccessibilityManager
@@ -65,7 +66,8 @@ internal class VideoOverlay(
         view.setImageResource(icon)
         view.setColorFilter(Color.WHITE)
         view.setBackgroundColor(Color.TRANSPARENT)
-        view.contentDescription=text
+        actions[view]=text
+        view.contentDescription=SystemLabels[text]
         view.setPadding(px(5),px(5),px(5),px(5))
         view.setOnClickListener {
             if (placed) {
@@ -82,10 +84,19 @@ internal class VideoOverlay(
         }
     }
 
+    fun refreshLabels() {
+        if (!placed) return
+        params.title=SystemLabels["PureLive 小窗"]
+        root.contentDescription=params.title
+        for ((button,text) in actions) button.contentDescription=SystemLabels[text]
+        play.contentDescription=SystemLabels[if (playback) "暂停" else "继续播放"]
+        manager.updateViewLayout(root,params)
+    }
+
     fun state(playing: Boolean) {
         playback=playing
         play.setImageResource(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
-        play.contentDescription=if (playing) "暂停" else "继续播放"
+        play.contentDescription=SystemLabels[if (playing) "暂停" else "继续播放"]
         if (placed) reveal()
     }
 
@@ -102,7 +113,7 @@ internal class VideoOverlay(
         if (Build.VERSION.SDK_INT<26 || !Settings.canDrawOverlays(owner) || owner.isFinishing ||
             owner.isDestroyed || placed) return false
         return try {
-            root.contentDescription="PureLive 视频小窗"
+            root.contentDescription=SystemLabels["PureLive 小窗"]
             root.background=GradientDrawable().apply {
                 cornerRadius=px(12).toFloat()
                 setColor(Color.BLACK)

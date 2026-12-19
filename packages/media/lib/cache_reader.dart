@@ -10,9 +10,10 @@ final class _PacketWindow {
   int? bytes;
   int missing=0;
 
-  Future<void> configure(NativePlayer backend) async {
-    for (final e in const {
-      'cache':'yes','demuxer-max-bytes':'67108864','demuxer-max-back-bytes':'67108864',
+  Future<void> configure(NativePlayer backend,PlaybackCapacity size) async {
+    for (final e in {
+      'cache':'yes','demuxer-max-bytes':size.forwardBytes.toString(),
+      'demuxer-max-back-bytes':size.backBytes.toString(),
       'cache-secs':'86400','cache-on-disk':'yes',
     }.entries) {
       if (closed) return;
@@ -100,7 +101,7 @@ final class _PacketWindow {
         final a=_seconds(item,'start'),b=_seconds(item,'end');
         if(a==null || b==null) continue;
         final candidate=LiveWindow(Duration(milliseconds:(a*1000).ceil()),now,
-            Duration(milliseconds:(b*1000).floor()),bytes:bytes,limit:limit,capped:capped);
+            Duration(milliseconds:(b*1000).floor()),bytes:bytes,limit:limit,capped:capped,mediaTime:now);
         if(candidate.valid && (best==null || candidate.edge>best.edge)) best=candidate;
       }
       return best;

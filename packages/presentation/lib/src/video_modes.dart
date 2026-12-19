@@ -15,7 +15,7 @@ Widget _fitControl(BuildContext context,Library store,bool tv,ValueChanged<BoxFi
     if(picked==null || !context.mounted) return;
     store.setPreference('videoFitIndex',picked);
     changed(_fitModes.keys.elementAt(picked));
-  },value:_fitModes[fit],icon:Icons.aspect_ratio);
+  },value:_fitModes[fit],icon:fit == BoxFit.cover ? AstraIcons.fitActive : AstraIcons.fit);
 }
 class _FitPicker extends StatelessWidget {
   const _FitPicker(this.fit,this.tv);
@@ -42,22 +42,48 @@ extension _DesktopStreamChoice on _Playing {
       widget.s.library.preference('livePlayDesktopSplitPickers')==true &&
       MediaQuery.sizeOf(context).width>=1000;
 
+  ({String quality,String line,bool ready}) get _streamLabels {
+    final data=session.info;
+    final i=session.selected;
+    if (data==null || i<0 || i>=data.lines.length) {
+      return (quality:'画质',line:'线路',ready:false);
+    }
+    final number=QualityOrder.lineNumber(data,i);
+    final quality=_qualityText(context,QualityOrder.caption(data.lines,i).trim());
+    return (quality:quality.isEmpty?'画质':quality,
+        line:ClientWords.of(context,'线路 {index}',args:{'index':number}),ready:true);
+  }
+
   Widget _mergedStream(String quality,String line,{required bool onVideo}) {
     final ink=onVideo?Colors.white:Theme.of(context).colorScheme.onSurface;
     return PopupMenuButton<RoomAction>(
-      tooltip:'画质与线路 · '+quality+' · '+line,enabled:session.info!=null,
+      tooltip:ClientWords.of(context,'画质与线路')+' · '+quality+' · '+line,enabled:_streamLabels.ready,
       onOpened:()=>_hide?.cancel(),onCanceled:_armHide,onSelected:menu,
       itemBuilder:(_)=>[
-        PopupMenuItem(value:RoomAction.quality,child:Text('画质 · '+quality)),
-        PopupMenuItem(value:RoomAction.lines,child:Text('线路 · '+line)),
+        for (final option in [(RoomAction.quality,AstraIcons.quality,ClientWords.of(context,'画质')+' · '+quality),
+                              (RoomAction.lines,AstraIcons.line,line)])
+          PopupMenuItem(value:option.$1,child:Row(children:[
+            Icon(option.$2,size:20),const SizedBox(width:10),
+            Flexible(child:Text(option.$3,maxLines:2,overflow:TextOverflow.ellipsis)),
+          ])),
       ],
       child:Material(color:onVideo?Colors.black45:Colors.transparent,
         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10),
           side:BorderSide(color:onVideo?Colors.white30:Colors.transparent)),
         child:SizedBox(height:44,child:LayoutBuilder(builder:(ctx,box) {
-          if(box.maxWidth<78) return Icon(Icons.tune,size:20,color:ink);
-          return Padding(padding:const EdgeInsets.symmetric(horizontal:10),child:Row(children:[
-            Expanded(child:Text(quality+(box.maxWidth>=174?' · '+line:''),maxLines:1,
+          if(box.maxWidth<78) return Icon(switch(_activeTool) {
+            RoomAction.quality=>AstraIcons.qualityActive,
+            RoomAction.lines=>AstraIcons.lineActive,
+            _=>AstraIcons.quality,
+          },size:20,color:ink);
+          final compact = box.maxWidth < 154;
+          final scale = MediaQuery.textScalerOf(ctx).scale(13) / 13;
+          final showLine = box.maxWidth >= 174 * scale.clamp(1, 2);
+          final label = box.maxWidth < 120 * scale
+              ? quality.replaceFirst(RegExp(r'^原画\s*(?=\d)'), '')
+              : quality;
+          return Padding(padding:EdgeInsets.symmetric(horizontal:compact ? 5 : 10),child:Row(children:[
+            Expanded(child:Text(label+(showLine?' · '+line:''),maxLines:1,
               overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
               style:TextStyle(color:ink,fontSize:13,fontWeight:FontWeight.w600))),
             Icon(Icons.expand_more,color:ink,size:17),

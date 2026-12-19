@@ -37,6 +37,10 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
         val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/public_videos.js")
         activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
+    private val baiduDirectory by lazy {
+        val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/baidu_live.js")
+        activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
     private val liveDirectory by lazy {
         val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/guest/tiktok_live.js")
         activity.assets.open(key).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -68,7 +72,8 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
         val directory = key.isEmpty()
         val slug = key.matches(Regex("[a-zA-Z0-9_-]{1,96}"))
         return when (site) {
-            "douyu" -> if (directory) "https://v.douyu.com/" else null
+            "douyu" -> if (directory) "https://v.douyu.com/"
+                else if (key.matches(Regex("[a-zA-Z0-9]{1,64}"))) "https://v.douyu.com/show/$key" else null
             "douyin" -> if (directory) "https://www.douyin.com/jingxuan"
                 else if (key.matches(Regex("[1-9][0-9]{0,22}"))) "https://www.douyin.com/video/$key" else null
             "kuaishou" -> if (directory) "https://www.kuaishou.com/brilliant"
@@ -87,25 +92,39 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
         }
     }
 
+    // Keep scoped category names intact, including Unicode and literal dots.
+    private fun liveCategory(code: String): Boolean {
+        if (code.isEmpty()) return true
+        val scope = code.substringBefore('.')
+        if (scope !in setOf("gaming", "lifestyle", "action")) return false
+        if (scope == code) return true
+        val name = code.substringAfter('.')
+        return name.trim() == name && name != "." && name != ".." &&
+            name.codePointCount(0, name.length) in 1..128 &&
+            name.none { it in "/\\%?#" || it.code < 32 || it.code == 127 }
+    }
+
     private fun start(id: String, call: MethodCall, reply: MethodChannel.Result) {
         val room = call.argument<String>("room")
+        val broadcast = call.argument<String>("broadcast")
         val category = call.argument<String>("category")
         val cursor = call.argument<String>("cursor").orEmpty()
         val site = call.argument<String>("site") ?: "xiaohongshu"
         val videoSite = call.argument<String>("videoSite").orEmpty()
         val identity = call.argument<String>("identity").orEmpty()
         val video = if (site == "videos") videoPage(videoSite,identity) else null
-        val catalog = site == "tiktok" && room == null
+        val catalog = (site == "tiktok" || site == "baidulive") && room == null
         val valid = when (site) {
             "videos" -> room == null && category == null && video != null
             "xiaohongshu" -> room == null || room.matches(Regex("[1-9][0-9]{0,19}"))
-            "tiktok" -> if (room == null) category != null && (category.isEmpty() ||
-                category.matches(Regex("(gaming|lifestyle)([.][a-zA-Z0-9_-]{1,70})?")))
+            "baidulive" -> room == null && category != null && category.matches(Regex("[a-z][a-z0-9_]{0,31}"))
+            "tiktok" -> if (room == null) category != null && liveCategory(category)
                 else category == null && room.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9._]{0,23}")) && !room.endsWith(".")
             "jdlive" -> room != null && room.matches(Regex("[1-9][0-9]{4,17}"))
             else -> false
         }
         if (!valid ||
+            (broadcast != null && (site != "tiktok" || room == null || !broadcast.matches(Regex("[1-9][0-9]{14,24}")))) ||
             (!catalog && category != null && !category.matches(Regex("[0-9]{1,8}"))) ||
             cursor.length > 128 || views.containsKey(id) || opening.containsKey(id)) {
             reply.error("invalid","Invalid public page",null)
@@ -120,19 +139,25 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
                 return
             }
             val data = JSONObject().put("room",room).put("category",category).put("cursor",cursor)
+            if (broadcast != null) data.put("broadcast",broadcast)
             if (video != null) data.put("videoSite",videoSite).put("identity",identity)
             val page = when (site) {
                 "videos" -> requireNotNull(video)
+                "baidulive" -> "https://live.baidu.com/"
                 "tiktok" -> when {
                     room != null -> "https://www.tiktok.com/@$room/live"
                     category.isNullOrEmpty() -> "https://www.tiktok.com/live"
-                    else -> "https://www.tiktok.com/live/category/" + category.replace('.', '/')
+                    else -> Uri.parse("https://www.tiktok.com/live/category/").buildUpon()
+                        .appendPath(category.substringBefore('.')).apply {
+                            if ('.' in category) appendPath(category.substringAfter('.'))
+                        }.build().toString()
                 }
                 "jdlive" -> "https://lives.jd.com/#/$room"
                 else -> if (room == null) "$origin/livelist" else "$origin/livestream/$room"
             }
             val source = when {
                 video != null -> videoScript
+                site == "baidulive" -> baiduDirectory
                 catalog -> liveDirectory
                 site == "xiaohongshu" -> script
                 else -> publicText
@@ -175,7 +200,14 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
         view.isFocusableInTouchMode = false
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         view.alpha = 0f
+        // The directory uses the same 1280 x 900 layout as the other
+        // clients. The native view is measured in physical pixels. Avoid
+        // collapsing that surface to a phone-sized desktop feed at high DPI.
+        val liveDirectoryPage = page == "https://www.tiktok.com/live" ||
+            page.startsWith("https://www.tiktok.com/live/category/")
+        if (liveDirectoryPage) view.setInitialScale(100)
         view.settings.apply {
+            if (liveDirectoryPage) useWideViewPort = true
             allowContentAccess = false
             allowFileAccess = false
             domStorageEnabled = true
@@ -183,6 +215,9 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             mediaPlaybackRequiresUserGesture = true
+            // Hidden live chat needs text and events only. Keep directory
+            // images enabled for cover discovery and lazy-loading.
+            if (page.startsWith("$origin/livestream/")) loadsImagesAutomatically = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/139.0.0.0 Safari/537.36"
         }
@@ -192,7 +227,7 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
 
             override fun shouldInterceptRequest(browser: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
-                if (request.isForMainFrame && !permitted(uri,page) ||
+                if (request.isForMainFrame && !permitted(uri,page,resource=true) ||
                     uri.scheme == "https" && uri.path.orEmpty().lowercase()
                         .matches(Regex(".*\\.(m3u8|flv|mp4|m4s|ts|aac)"))) {
                     return WebResourceResponse("text/plain","utf-8", ByteArrayInputStream(ByteArray(0)))
@@ -202,7 +237,7 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
 
             override fun onReceivedHttpError(browser: WebView, request: WebResourceRequest,
                                              errorResponse: WebResourceResponse) {
-                if (request.isForMainFrame && views[id]?.second === browser && permitted(request.url,page)) {
+                if (request.isForMainFrame && views[id]?.second === browser && permitted(request.url,page,resource=true)) {
                     mainErrors[id] = errorResponse.statusCode
                 }
             }
@@ -221,9 +256,37 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
         view.loadUrl(page)
     }
 
-    private fun permitted(uri: Uri, page: String): Boolean =
-        uri.scheme == "https" && uri.host == Uri.parse(page).host && uri.port == -1 &&
-            uri.userInfo == null && uri.path == Uri.parse(page).path
+    private val pathSeparator = Regex("%(?:2f|5c)", RegexOption.IGNORE_CASE)
+    private val gameSpace = Regex("[\\s\\p{Z}]+")
+
+    private fun visitPath(uri: Uri): String {
+        val path = uri.path.orEmpty().removeSuffix("/")
+        return when {
+            path.startsWith("/live/category/gaming/") -> path.replace(gameSpace, "_")
+            path.startsWith("/@") && path.endsWith("/live") -> path.lowercase()
+            else -> path
+        }
+    }
+
+    private fun permitted(uri: Uri, page: String, resource: Boolean = false): Boolean {
+        val expected = Uri.parse(page)
+        if (uri.scheme != "https" || uri.host != expected.host || uri.port != -1 ||
+            uri.userInfo != null) return false
+        val route = expected.path.orEmpty()
+        if (expected.host == "www.tiktok.com" &&
+            (route == "/live" || route.startsWith("/live/category/") ||
+                route.startsWith("/@") && route.endsWith("/live"))) {
+            if (pathSeparator.containsMatchIn(uri.encodedPath.orEmpty())) return false
+            return visitPath(uri) == visitPath(expected)
+        }
+        if (uri.path != expected.path) return false
+        // A network request omits the fragment. Navigation must keep
+        // the exact JD broadcast, including after a canonical redirect.
+        val room = expected.fragment ?: return true
+        val hash = uri.fragment ?: return resource
+        val path = hash.substringBefore('?').substringBefore('&')
+        return path == room || path == "$room/" || path == "$room/live"
+    }
 
     private fun read(id: String, reply: MethodChannel.Result) {
         mainErrors[id]?.let {
@@ -234,6 +297,10 @@ internal class VisitorPages(private val activity: Activity, messenger: BinaryMes
         if (view == null) { reply.error("closed","Page ended",null); return }
         try {
             view.evaluateJavascript("window.__astraPublicItems ? window.__astraPublicItems() : ''") { result ->
+                if (views[id]?.second !== view) {
+                    reply.error("closed","Page ended",null)
+                    return@evaluateJavascript
+                }
                 val item = try { JSONTokener(result).nextValue() as? String } catch (_: Exception) { null }
                 if (item != null && item.length > 2097152) {
                     reply.error("oversize","Response too large",null)

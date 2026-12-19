@@ -31,7 +31,8 @@ final class DecoderStart {
       reason = '播放器打开超时';
       await decoder.open(input);
       if (cancelled) return;
-      reason = line.audioOnly ? '未收到音频' : '未收到视频首帧';
+      final audioOnly=input.audioOnly || decoder is FixedAudioOutput && decoder.videoDisabled;
+      reason = audioOnly ? '未收到音频' : '未收到视频首帧';
       await decoder.rendered;
     }
 

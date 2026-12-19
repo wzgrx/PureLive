@@ -50,3 +50,4 @@
 .archive63 .splitArchive .archiveQuery[contenteditable]:empty:before{content:'版本、构建或内容'}
 .info63 .infoHero .logo{object-fit:contain}
 .dark .info63 .previewText{color:#bad6ff}.land .info63 .infoLayout{padding-bottom:51px}
+.archive63 .releaseTabs{flex-wrap:wrap;gap:8px;margin:12px 0 16px}

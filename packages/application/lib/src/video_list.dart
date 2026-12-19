@@ -10,11 +10,13 @@ enum VideoOrder {
 /// Source order and paging always remain intact. Sort is a projection over
 /// loaded, deduplicated rows, with unknown metadata last in either direction.
 final class VideoList {
-  VideoList(this.directory,this.changed);
+  VideoList(VideoDirectory source,this.changed)
+      :directory=source is ScopedVideoDirectory?source.openVideoDirectory():source;
   final VideoDirectory directory;
   final void Function() changed;
   final _loaded = <String,VideoListing>{};
   final _visited = <String>{};
+  final _seen = <String>{};
   String site = 'bilibili', section = '', query = '';
   Map<String,String> sections = const {'':'热门'};
   VideoOrder order = VideoOrder.source;
@@ -31,8 +33,12 @@ final class VideoList {
       final content = (record.title+' '+record.author).toLowerCase();
       return terms.every(content.contains);
     }).toList();
+    if (order==VideoOrder.author || order==VideoOrder.authorReverse) {
+      return DisplayOrder.sorted<VideoListing>(rows.map((row)=>row.$2),(v)=>v.author,
+          descending:order==VideoOrder.authorReverse);
+    }
     if (order != VideoOrder.source) {
-      final descending = const {VideoOrder.longest,VideoOrder.recent,VideoOrder.authorReverse}.contains(order);
+      final descending = order==VideoOrder.longest || order==VideoOrder.recent;
       int compare<T extends Comparable<dynamic>>(T? a,T? b) {
         if (a == null) return b == null ? 0 : 1;
         if (b == null) return -1;
@@ -41,8 +47,6 @@ final class VideoList {
       rows.sort((a,b) {
         final x = a.$2, y = b.$2;
         final result = switch(order) {
-          VideoOrder.author || VideoOrder.authorReverse => compare(
-            x.author.isEmpty?null:x.author.toLowerCase(),y.author.isEmpty?null:y.author.toLowerCase()),
           VideoOrder.longest || VideoOrder.shortest => compare(
             x.length==Duration.zero?null:x.length,y.length==Duration.zero?null:y.length),
           _ => compare(x.published,y.published),
@@ -55,49 +59,109 @@ final class VideoList {
 
   Future<void> choose({String? platform,String? topic}) async {
     if (_closed) return;
-    final switched = platform != null && platform != site;
-    if (platform != null && platform != site) {
-      site = platform;
-      sections = const {'':'热门'};
+    final switched=platform!=null && platform!=site;
+    final target=topic??(switched?'':section);
+    if (platform!=null && platform!=site) {
+      site=platform;
+      sections=const {'':'热门'};
     }
-    section = topic ?? (switched?'':section);
-    _loaded.clear();
-    _visited.clear();
-    cursor = null;
+    if (switched || target!=section) {
+      query='';
+      _loaded.clear();
+      _visited.clear();
+      _seen.clear();
+      cursor=null;
+    }
+    section=target;
     await _page(null,refresh:platform==null && topic==null);
   }
 
   Future<bool> more(String next,{bool replace=false}) async {
-    if (_closed || busy || next != cursor) return false;
+    if (_closed || busy || next!=cursor) return false;
     return _page(next,replace:replace);
   }
 
+  /// Null means that the browser moved on or the operation failed. A
+  /// single-page refresh can succeed and still show the same set of videos.
+  Future<bool?> nextBatch() async {
+    if (_closed || busy) return null;
+    final before=_loaded.keys.toSet();
+    final next=cursor;
+    if (!await _page(next,refresh:next==null,replace:true)) return null;
+    return _loaded.isNotEmpty && (before.length!=_loaded.length || !before.containsAll(_loaded.keys));
+  }
+
   Future<bool> _page(String? next,{bool replace=false,bool refresh=false}) async {
-    busy = true;
-    error = null;
-    final ticket = ++_request;
+    busy=true;
+    error=null;
+    final ticket=++_request;
+    final platform=site,topic=section;
     changed();
     try {
-      final data = await directory.videos(site,section,cursor:next,refresh:refresh);
-      if (_closed || ticket != _request) return false;
-      if (next != null) _visited.add(next);
-      if (data.sections.containsKey(section)) sections = data.sections;
-      final rows = <String,VideoListing>{
-        for (final item in data.items)
-          if (item.site==site && !_loaded.containsKey(item.key)) item.key:item,
-      };
-      if (replace && rows.isNotEmpty) _loaded.clear();
+      if (_closed || ticket!=_request) return false;
+      final first=next==null;
+      final rows=<String,VideoListing>{};
+      final scanned=<String>{};
+      var following=next;
+      var selected=topic;
+      var labels=sections;
+      // A pinned row may be the only result on a page. Follow at most
+      // three pages per action, staging cursor changes until the last
+      // request succeeds so a failed retry starts at the original cursor.
+      for (var attempt=0;attempt<3;attempt++) {
+        final page=following;
+        if (page!=null) scanned.add(page);
+        final data=await directory.videos(platform,selected,cursor:page,
+            refresh:refresh && page==null);
+        if (_closed || ticket!=_request) return false;
+        if (page==null && data.section!=null && data.sections.containsKey(data.section)) {
+          selected=data.section!;
+        }
+        if (data.sections.containsKey(selected)) labels=data.sections;
+        for (final item in data.items) {
+          if (item.site!=platform || item.id.trim().isEmpty) continue;
+          if (!first && _seen.contains(item.key)) continue;
+          if (first && replace && selected==topic && _loaded.containsKey(item.key)) continue;
+          rows.putIfAbsent(item.key,()=>item);
+          if (rows.length+(first?0:_seen.length)>=2000) break;
+        }
+        following=data.next;
+        if (following==null || following.isEmpty || scanned.contains(following) ||
+            !first && _visited.contains(following) ||
+            scanned.length+(first?0:_visited.length)>=500 ||
+            rows.length+(first?0:_seen.length)>=2000) {
+          following=null;
+        }
+        if (rows.isNotEmpty || following==null) break;
+      }
+      // Empty or duplicate-only batches must not blank a usable shelf.
+      // A provider may give a refreshed snapshot new continuation keys.
+      if (first) {
+        _visited.clear();
+        _seen.clear();
+        if (rows.isEmpty && _loaded.isNotEmpty && selected==topic) {
+          _seen.addAll(_loaded.keys);
+        } else {
+          _loaded.clear();
+        }
+      } else if (replace && rows.isNotEmpty) {
+        _loaded.clear();
+      }
+      section=selected;
+      sections=labels;
+      _visited.addAll(scanned);
       _loaded.addAll(rows);
-      cursor = rows.isEmpty || _loaded.length >= 2000 || _visited.contains(data.next) ? null : data.next;
+      _seen.addAll(rows.keys);
+      cursor=_seen.length>=2000?null:following;
       return true;
     } catch (e) {
-      if (!_closed && ticket == _request) {
-        error = e is Failure ? e.description : '视频列表暂时不可用，请稍后重试';
+      if (!_closed && ticket==_request) {
+        error=e is Failure?e.description:'视频列表暂时不可用，请稍后重试';
       }
       return false;
     } finally {
-      if (!_closed && ticket == _request) {
-        busy = false;
+      if (!_closed && ticket==_request) {
+        busy=false;
         changed();
       }
     }

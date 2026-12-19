@@ -44,7 +44,9 @@ final class RoomAutomation {
       :jsonEncode([plan['kind'],plan['value'],_id(plan['room'] as Json)]);
   static String _token(Json plan) => sha256.convert(utf8.encode(_signature(plan))).toString().substring(0,32);
 
-  static RoomAutomation parse(Json data) {
+  static RoomAutomation parse(Json data)=>_parse(data,_ImportTagIndex.read(data['tags']));
+
+  static RoomAutomation _parse(Json data,_ImportTagIndex tagIndex) {
     List<Json> rows(String key) {
       final raw = data[key];
       if (raw == null) return [];
@@ -73,23 +75,11 @@ final class RoomAutomation {
       if (at is int && at > 0 && at < 4102444800000 && minute == null) add('countdown',at,room);
     }
     int tags=0;
-    final section=data['tags'];
-    final stored=section is Json?section['tags']:null;
-    final labels=<String,String>{
-      if(stored is List)
-        for(final entry in stored.whereType<Json>())
-          if(entry['id']!=null && entry['name'] is String)
-            entry['id'].toString():(entry['name'] as String).trim(),
-    };
     for(final item in rows('roomLiveOpen')) {
       final room=_clean(item['room']);
       if(room!=null) { add('live',0,room); continue; }
-      final id=item['tagId'];
-      if(id==null) continue;
-      final local=item['tagName'];
-      final hash=local is String?sha256.convert(utf8.encode(local)).toString().substring(0,24):null;
-      final name=labels[id.toString()]??(id==hash && local is String?local.trim():null);
-      if(name==null || name.isEmpty || name.length>80) continue;
+      final name=tagIndex.ruleName(item['tagId'],item['tagName']);
+      if (name==null) continue;
       final rule=<String,Object?>{'kind':'tag','tagName':name,'enabled':false};
       if(!plans.containsKey(_signature(rule))) tags++;
       plans[_signature(rule)]=rule;
@@ -102,27 +92,52 @@ final class RoomAutomation {
     final value = store.preference(key);
     return value is List ? value.whereType<Json>().toList() : [];
   }
+  // An older client must not truncate unrecognized local rows when appending
+  // to, or replacing just one part of, the shared agenda.
+  static List<Json> _editable(RoomStore store,String key) {
+    final value=store.preference(key);
+    if (value==null) return [];
+    if (value is! List || value.any((row)=>row is! Json ||
+        key=='watchAgenda' && !const {'live','tag','daily','countdown'}.contains(row['kind']))) {
+      throw const FormatException('本机队列或计划含不兼容的记录');
+    }
+    return value.cast<Json>().toList();
+  }
+
   void merge(RoomStore store) {
     if (queue.isNotEmpty) {
-      final existing = _list(store,'savedRoomQueue');
+      final existing = _editable(store,'savedRoomQueue');
+      final before=existing.length;
       final keys = existing.map(_id).toSet();
       existing.addAll(queue.where((r) => keys.add(_id(r))));
       if (existing.length > 10000) throw const FormatException('队列已满');
-      store.setPreference('savedRoomQueue',existing);
+      if (existing.length>before) store.setPreference('savedRoomQueue',existing);
     }
     if (plans.isNotEmpty) {
-      final existing = _list(store,'watchAgenda');
+      final existing = _editable(store,'watchAgenda');
+      final before=existing.length;
       final keys = existing.map(_signature).toSet();
       final slots = existing.map((p) => p['slot']).whereType<String>().toSet();
       for (final p in plans) {
         if (!keys.add(_signature(p))) continue;
         if (p['slot'] case final String slot) {
-          if (!slots.add(slot)) continue;
+          // A previously imported appointment may have been rescheduled
+          // locally. Its old slot is no longer proof of an identical time.
+          var candidate=slot;
+          int suffix=0;
+          while(!slots.add(candidate)) {
+            candidate=sha256.convert(utf8.encode(slot+'/'+(++suffix).toString())).toString().substring(0,32);
+          }
+          existing.add({...p,'slot':candidate});
+        } else {
+          existing.add(p);
         }
-        existing.add(p);
       }
       if (existing.length > 10000) throw const FormatException('观看计划已满');
+      if (existing.length==before) return;
+      final generation=store.preference('watchAgendaGeneration');
       store.setPreference('watchAgenda',existing);
+      store.setPreference('watchAgendaGeneration',generation is int && generation>=0?generation+1:1);
     }
   }
 

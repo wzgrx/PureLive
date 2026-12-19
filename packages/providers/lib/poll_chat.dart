@@ -37,7 +37,7 @@ Stream<ChatEvent> _pollMessages(
   return output.stream;
 }
 
-class SteamMessages implements LiveChat {
+class SteamMessages extends _ProgrammeChat {
   SteamMessages(this.site);
   final SteamBroadcast site;
   static Uri _window(String template,int offset) {
@@ -51,8 +51,9 @@ class SteamMessages implements LiveChat {
     return u;
   }
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     final timer = Stopwatch()..start();
+    String bound='';
     String route = '';
     int cursor = 0, origin = 0, errors = 0, offset = 0;
     bool joined = false;
@@ -63,8 +64,13 @@ class SteamMessages implements LiveChat {
       if (route.isEmpty) {
         final source = await site.broadcast(id.value);
         if (closed()) return Duration.zero;
-        final key = _str(source['broadcastid']);
-        if (source['is_replay'] == true || !RegExp(r'^[1-9][0-9]{0,19}$').hasMatch(key)) {
+        final key = _occurrenceNumber(source['broadcastid']);
+        _matchShow(expected,key,owner:id.value);
+        if (bound.isNotEmpty && bound!=key) {
+          throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
+        }
+        bound=key;
+        if (expected?.replay==true || SteamBroadcast._yes(source['is_replay']) || !RegExp(r'^[1-9][0-9]{0,19}$').hasMatch(key)) {
           throw const Failure(Problem.unavailable,'此场次没有实时聊天');
         }
         final info = _map(_looseJson(await site.http.read(Uri.https(site.home,'/broadcast/getchatinfo/',{
@@ -180,19 +186,23 @@ class _FcFilter {
   }
 }
 
-class FcComments implements LiveChat {
+class FcComments extends _ProgrammeChat {
   FcComments(this.site);
   final Fc2Live site;
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     final filter = _FcFilter();
     bool joined = false;
     int missed = 0, sequence = 0;
     return _textEvents(
-      connect:() async {
+      connect:(ensureSubscribed) async {
         final (profile,info) = await site._inspect(site.stub(id.value));
         if (profile.status != Broadcast.live) throw const Failure(Problem.offline,'频道未开播');
+        if (profile.listingNotice!=null) throw const Failure(Problem.unsupported,'仅支持公开免费场次');
+        _matchShow(expected,profile.liveOccurrence,owner:profile.userId);
+        ensureSubscribed();
         final (url,headers) = await site.grant(profile,info);
+        ensureSubscribed();
         return site.sockets.dial(url,headers:headers);
       },
       start:(_) {},

@@ -17,6 +17,18 @@
 .pl63 .meta{font-size:12px;margin-top:2px}
 .pl63 .plHelp,.pl63 .plNote,.pl63 .plFallback{display:grid;gap:7px;background:var(--soft);border-radius:13px;margin-top:12px;padding:13px 16px 6px;color:var(--sub);font-size:13px}
 .pl63 .plRule,.pl63 .plBrand{gap:8px}
+.pl63 .plChatAccess{margin-top:12px;width:100%}
+.pl63 .plTwPage{max-width:760px}
+.pl63 .plTwBody,.pl63 .plTwDetails{display:grid;gap:14px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.pl63 .plTwBody{max-width:480px;margin:auto;padding:clamp(14px,3vw,28px)}
+.pl63 .plTwQr{justify-self:center;max-width:100%}
+.pl63 .plShortCode{display:block;padding:14px;border-radius:16px;background:var(--bg);text-align:center;font-size:clamp(18px,3.6vw,28px);font-weight:700;letter-spacing:.1em;direction:ltr}
+.pl63 .plTwDemo{display:grid;justify-items:center;margin:16px 0;text-align:center;font-size:13px}
+.pl63 .plTwAction{height:auto;white-space:normal;text-align:center;padding-block:8px}
+@media(min-width:760px){
+ .pl63 .plTwWaiting{max-width:760px;grid-template-columns:minmax(170px,1fr) minmax(0,2fr);gap:26px}
+ .pl63 .plTwWaiting .plTwQr{grid-row:1;grid-column:1}
+}
 .pl63 .btn,.pl63 .act{min-height:44px;min-width:44px;border-radius:11px}
 .pl63 .btn.plain{color:var(--brand)}
 .pl63 .plHelp .btn{justify-self:start;margin-left:-10px}
@@ -87,3 +99,10 @@
  .pl63 .plLogin .plHelp{margin-top:6px;padding-block:6px;gap:2px}
  .pl63 .plLogin .plButtons{margin-top:4px}
 }
+
+.pl63 .plHub [hidden]{display:none!important}
+.pl63 .plSiteQuery{box-sizing:border-box;width:100%;min-height:44px;margin-top:12px;border-radius:12px;padding:10px 14px;font:inherit;color:inherit;border:1px solid color-mix(in srgb,currentColor 25%,transparent);background:var(--canvas)}
+.pl63 .plSiteQuery:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.pl63 .plSiteQuery::placeholder{color:inherit;opacity:.7}
+.pl63 .plNoSite{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:36px 0}
+.pl63 .plWorkbench .plButtons{flex-wrap:wrap;row-gap:8px}

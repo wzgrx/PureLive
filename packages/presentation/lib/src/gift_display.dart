@@ -48,7 +48,7 @@ List<Widget> _giftRows(BuildContext context,Library store,VoidCallback changed,{
       toggle('giftValueInYuan','用人民币估算礼物价值',values.yuan,Icons.currency_yuan,
         enabled:values.list,note:'按平台固定比例估算，海外礼物保留原单位'),
     ],
-    toggle('danmakuShowGifts','飞行弹幕显示礼物',values.fly,Icons.subtitles_outlined,
+    toggle('danmakuShowGifts','飞行弹幕显示礼物',values.fly,AstraIcons.danActive,
       note:'高价值礼物飞过画面，连击合并显示，每秒最多三条'),
   ];
 }

@@ -1,16 +1,16 @@
 part of 'astra_providers.dart';
 
-class Kuaishou extends _DirectorySite with _HostDirectory implements AreaSource {
+class Kuaishou extends _DirectorySite with _HostDirectory,_PagedDirectory implements AreaSource {
   Kuaishou(Transport web) : super(web, 'kuaishou', '快手', 'live.kuaishou.com');
   @override
   Set<Capability> get capabilities => {...super.capabilities,Capability.chat,Capability.categories};
   static const _parents = ['热门','网游','单机','手游','棋牌','娱乐','综合','文化'];
-  final _pages = <String,Map<int,String>>{};
 
   @override
   Future<Map<String,String>> categories() async {
     Future<Map<String,String>> load(int index) async {
       final areas = <String,String>{};
+      final images=<String,Uri>{};
       for (int page = 1; page <= 24; page++) {
         final raw = await data(home,'/live_api/category/data',{
           'type':(index+1).toString(),'page':page.toString(),'size':'30',
@@ -21,39 +21,53 @@ class Kuaishou extends _DirectorySite with _HostDirectory implements AreaSource 
           final code = _str(item['id']), label = _str(item['name']);
           if (!valid(code) || label.isEmpty) continue;
           areas[code] = _parents[index] + ' · ' + label;
+          _areaPicture(images,code,item['poster']);
+          _areaPicture(images,code,item['iconUrl']);
         }
         if (count == areas.length || ![true,1,'1'].contains(body['hasMore'])) break;
       }
-      return areas;
+      return AreaLabels(areas,images);
     }
     final result = <String,String>{};
+    final pictures=<String,Uri>{};
     for (int start = 0; start < _parents.length; start += 2) {
       final groups = await Future.wait([load(start),load(start+1)]);
       for (final group in groups) {
         for (final item in group.entries) {
           result.putIfAbsent(item.key,() => item.value);
+          if (group is AreaLabels && group.artwork[item.key]!=null) {
+            pictures.putIfAbsent(item.key,()=>group.artwork[item.key]!);
+          }
         }
       }
     }
-    return result;
+    return AreaLabels(result,pictures);
   }
 
   @override
-  Future<List<Room>> area(String area, int page) async {
-    if (!valid(area)) throw const Failure(Problem.malformed,'快手分区编号无效');
-    if (page == 1) {
-      _pages.remove(area);
-      if (_pages.length >= 64) _pages.remove(_pages.keys.first);
-      _pages[area] = {1:''};
+  Future<List<Room>> area(String area,int page)=>_directoryRooms(area,page);
+
+  @override
+  RoomQuery openDirectory({String? area}) {
+    if (area==null) {
+      return (page) async=>page==1?(rooms:await directory(1),more:false):_noHits;
     }
-    final pages = _pages[area];
-    if (pages == null || !pages.containsKey(page)) return [];
-    final cursor = pages[page]!, board = area.length < 7 ? 'gameboard' : 'non-gameboard';
+    if (!valid(area)) throw const Failure(Problem.malformed,'快手分区编号无效');
+    final game=area.length<7;
+    final version=_profileVersion;
+    return _roomCursor<String>(this,(page,cursor)=>
+        _areaChunk(area,page,cursor??'',game,version),repeated:game);
+  }
+
+  Future<_RoomChunk<String>> _areaChunk(String area,int page,String cursor,bool game,int version) async {
+    final board=game?'gameboard':'non-gameboard';
     final raw = await data(home,'/live_api/$board/list',{
       'filterType':'0','pageSize':'20','gameId':area,'page':page.toString(),
       if (cursor.isNotEmpty) 'cursor':cursor,
     });
+    if (version!=_profileVersion) throw const Failure(Problem.cancelled,'快手账号已切换');
     final body = _map(raw['data']);
+    if (body['list'] is! List) throw const Failure(Problem.malformed,'快手分区列表格式异常');
     final result = <Room>[];
     for (final item in _rows(body['list'])) {
       final author = _map(item['author']), key = _str(author['id']);
@@ -64,11 +78,11 @@ class Kuaishou extends _DirectorySite with _HostDirectory implements AreaSource 
       result.add(room);
     }
     final next = _str(body['cursor']);
-    if (result.isNotEmpty && [1,'1',true].contains(body['hasMore']) && next.length < 4096 &&
-        (board == 'gameboard' || next.isNotEmpty && next != cursor)) {
-      pages[page+1] = next;
-    }
-    return result;
+    // Game feeds advance by page even without a cursor. Other boards
+    // require an actual new cursor, including pages filtered to zero cards.
+    final more=const [1,'1',true].contains(body['hasMore']) && next.length<4096 &&
+        (game || next.isNotEmpty && next!=cursor);
+    return (rooms:result,next:more?next:null);
   }
 
   final _shows = _Broadcasts();
@@ -154,6 +168,7 @@ class Kuaishou extends _DirectorySite with _HostDirectory implements AreaSource 
     cover: _webUrl(stream['poster']),online:Room.count(info['watchingCount']??stream['watchingCount']),
     group: _str(_map(info['gameInfo'])['name']),
     areaId: _str(_map(info['gameInfo'])['id']),
+    broadcastId: _Broadcasts.occurrence(stream['id']),
     started: _time(stream['startTime'] ?? stream['statrtTime']),
     status: Broadcast.live,
   );
@@ -184,6 +199,7 @@ class Kuaishou extends _DirectorySite with _HostDirectory implements AreaSource 
 
   @override
   Future<StreamInfo> detail(Room room) async {
+    final prior=_shows.recent(room.id);
     final page = await http.read(
       Uri.https(home, '/u/' + room.id.value),
       headers: headers,
@@ -198,7 +214,7 @@ class Kuaishou extends _DirectorySite with _HostDirectory implements AreaSource 
     if (r['errorType'] != null)
       throw const Failure(Problem.unavailable, '该房间暂不支持访客观看');
     if ([false,0,'0','false'].contains(r['isLiving'])) {
-      _shows.clear(room.id);
+      if (prior!=null) _shows.forget(room.id,prior);
       throw const Failure(Problem.offline, '主播已下播');
     }
     if (![true,1,'1','true'].contains(r['isLiving'])) throw const Failure(Problem.unavailable,'快手场次状态未知');
@@ -206,198 +222,173 @@ class Kuaishou extends _DirectorySite with _HostDirectory implements AreaSource 
     if (user['id'] != null &&
         _str(user['id']).toLowerCase() != room.id.value.toLowerCase())
       throw const Failure(Problem.unavailable, '快手返回的房间不一致');
-    _shows.update(room.id,_str(streams['id']));
-    return StreamInfo(
+    final media=StreamInfo(
       _card(r, user, {...streams,'caption':_firstLabel([streams['caption'],room.title])}, room.id.value),
       qualities(streams['playUrls']),
     );
+    // A late status request must not replace the chat identity already
+    // published by a more recent directory or playback response.
+    final current=_shows.recent(room.id);
+    if (current==null || current==prior) {
+      if (prior!=null) _shows.forget(room.id,prior);
+      _shows.update(room.id,_str(streams['id']));
+    }
+    return media;
   }
 }
 
-class NeteaseCC extends _DirectorySite implements VariantSource, HostSearch {
-  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
-  NeteaseCC(Transport web) : super(web, 'cc', '网易 CC', 'cc.163.com');
+class MissEvan extends _DirectorySite implements AreaSource {
+  MissEvan(Transport http) : super(http,'missevan','猫耳 FM','fm.missevan.com');
+
   @override
-  bool valid(String value) => RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(value);
+  Set<Capability> get capabilities=>{...super.capabilities,Capability.chat,Capability.categories};
+
   @override
-  String? pathId(Uri uri) {
-    if (uri.host == 'ds.163.com' && uri.path.startsWith('/glive'))
-      return uri.queryParameters['ccid'];
-    if (uri.host == 'h5.cc.163.com' && uri.pathSegments.firstOrNull == 'cc')
-      return uri.pathSegments.elementAtOrNull(1);
-    return uri.host == home ? uri.pathSegments.firstOrNull : null;
+  String? pathId(Uri uri) => uri.host==home && uri.pathSegments.firstOrNull=='live'
+      ? uri.pathSegments.elementAtOrNull(1) : null;
+  @override
+  bool valid(String value)=>RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(value);
+
+  Future<Json> _info(String path,{Map<String,String> query=const {},bool optional=false}) async {
+    final response=await data(home,'/api/v2/'+path,query);
+    final code=_str(response['code']);
+    if (optional && code=='500030004') return const {};
+    if (code=='500030004') throw const Failure(Problem.unavailable,'没有找到这个猫耳直播间');
+    if (code!='0' || response['info'] is! Json) {
+      throw const Failure(Problem.malformed,'猫耳 FM 返回的房间资料不完整');
+    }
+    return _map(response['info']);
   }
 
-  List<Room> cards(Object? raw) {
-    final result = <Room>[];
-    for (final row in _rows(raw)) {
-      final value = _str(row['ccid'] ?? row['cc_id']);
-      if (!valid(value)) continue;
-      result.add(
-        Room(
-          RoomId(id, value),
-          name: _str(row['nickname'] ?? row['name'] ?? value),
-          online:Room.count(row['vision_visitor']??row['online_num']),
-          popularity:Room.count(row['webcc_visitor']??row['hot_score']??row['visitor']??row['total_visitor']),
-          title: _str(row['title'] ?? row['live_title']),
-          avatar: _webUrl(row['purl'] ?? row['avatar']),
-          cover: _webUrl(row['static_cover169'] ?? row['cover']),
-          group: _str(row['gamename']),
-          status: row['is_live'] == false ? Broadcast.offline : Broadcast.live,
-        ),
-      );
+  static const _kinds={
+    'catalog':('分区','catalog_id','catalog_id'),
+    'list':('团播','list_type','type'),
+    'tag':('标签','tag_id','tag_id'),
+  };
+
+  @override
+  Future<Map<String,String>> categories() async {
+    final tabs=(await _info('meta/data'))['tabs'];
+    if (tabs is! List || tabs.length>100) throw const Failure(Problem.malformed,'未取得猫耳分区');
+    final result=<String,String>{};
+    final pictures=<String,Uri>{};
+    for (final tab in tabs.whereType<Json>()) {
+      final type=_str(tab['type']).toLowerCase(), name=_str(tab['name']);
+      final spec=_kinds[type];
+      if (spec==null || name.isEmpty || name.length>120) continue;
+      final address=DirectoryArea(id,_str(tab[spec.$2]),type);
+      if (address.valid) result.putIfAbsent(address.route,()=>spec.$1+' · '+name);
+      if (address.valid) _areaPicture(pictures,address.route,tab['icon_url']);
     }
+    if (result.isEmpty) throw const Failure(Problem.malformed,'暂时没有可用的猫耳分区');
+    return AreaLabels(result,pictures);
+  }
+
+  Room? _card(Json row,{Json author=const {}}) {
+    final code=_str(row['room_id']), owner=_str(row['creator_id']);
+    final state=_map(row['status']), stats=_map(row['statistics']);
+    final flag=_str(state['open']);
+    if (!valid(code) || !valid(owner) || !const {'0','1'}.contains(flag)) return null;
+    if (author.isNotEmpty && _str(author['user_id'])!=owner) return null;
+    final active=flag=='1', area=_str(row['activity_catalog_id']);
+    final nick=_firstLabel([row['creator_username'],author['username'],row['name'],code]);
+    return Room(RoomId(id,code),name:nick,title:_str(row['name']),userId:owner,
+        cover:_webUrl(row['cover_url']),avatar:_webUrl(author['iconurl'])??_webUrl(row['creator_iconurl']),
+        group:_str(row['catalog_name']),areaId:valid(area)?'catalog.'+area:'',
+        started:active?_time(state['open_time']):null,
+        popularity:active?Room.count(stats['score']):null,
+        online:active?Room.count(stats['online']):null,
+        status:active?Broadcast.live:Broadcast.offline);
+  }
+
+  Future<List<Room>> _page(int page,{DirectoryArea? category,String? keyword}) async {
+    if (page<1 || page>10000) return const [];
+    final search=keyword!=null;
+    final info=await _info(search?'chatroom/search':'chatroom/open/list',query:{
+      'p':'$page',
+      if (keyword!=null) ...{'s':keyword,'page_size':'30'},
+      if (category!=null) _kinds[category.type]!.$3:category.code,
+    });
+    final paging=_map(info['pagination']), rows=info[search?'data':'Datas'];
+    final maxPage=int.tryParse(_str(paging['maxpage']));
+    if (rows is! List || rows.length>100 || maxPage==null || maxPage<0 ||
+        _number(paging['p'])!=page || (page>maxPage && rows.isNotEmpty)) {
+      throw const Failure(Problem.malformed,'猫耳 FM 分页结果与请求不符');
+    }
+    final result=<RoomId,Room>{};
+    var recognized=0;
+    for (final row in rows.whereType<Json>()) {
+      final room=_card(row);
+      if (room==null) continue;
+      recognized++;
+      if (search || room.status==Broadcast.live) result.putIfAbsent(room.id,()=>room);
+    }
+    if (recognized==0 && rows.isNotEmpty) throw const Failure(Problem.malformed,'猫耳直播列表结构已变化');
+    return result.values.toList();
+  }
+
+  @override
+  Future<List<Room>> directory(int page)=>_page(page);
+
+  @override
+  Future<List<Room>> area(String area,int page) {
+    final address=DirectoryArea(id,area);
+    if (!address.valid) throw const Failure(Problem.malformed,'猫耳分区编号无效');
+    return _page(page,category:address);
+  }
+
+  @override
+  Future<List<Room>> search(String text,int page) async {
+    final query=text.trim();
+    if (query.isEmpty || page<1 || RegExp(r'[\x00-\x1f\x7f]').hasMatch(query)) return const [];
+    final exact=valid(query)?stub(query):recognize(query);
+    if (exact!=null) {
+      if (page!=1) return const [];
+      final info=await _info('live/'+exact.id.value,optional:true);
+      return info.isEmpty ? const [] : [_checkedRoom(exact.id.value,info)];
+    }
+    final link=Uri.tryParse(query);
+    if (link!=null && link.hasScheme && link.hasAuthority) return const [];
+    return _page(page,keyword:String.fromCharCodes(query.runes.take(100)).trimRight());
+  }
+
+  Future<(Room,Json)> _inspect(String code) async {
+    if (!valid(code)) throw const Failure(Problem.malformed,'猫耳房间编号无效');
+    final info=await _info('live/'+code);
+    return (_checkedRoom(code,info),info);
+  }
+
+  Room _checkedRoom(String code,Json info) {
+    final room=_card(_map(info['room']),author:_map(info['creator']));
+    if (room==null || room.id.value!=code) {
+      throw const Failure(Problem.malformed,'猫耳房间与主播信息不匹配');
+    }
+    return room;
+  }
+
+  @override
+  Future<Room> status(Room room) async {
+    if (room.id.source!=id) throw const Failure(Problem.malformed,'猫耳房间来源不匹配');
+    return (await _inspect(room.id.value)).$1;
+  }
+
+  Future<(Room,Json)> _live(String code) async {
+    final result=await _inspect(code);
+    if (result.$1.status!=Broadcast.live) throw const Failure(Problem.offline,'主播未开播');
     return result;
   }
 
-  @override
-  Future<List<Room>> directory(int page) async => cards(
-    (await data(home, '/api/category/live/', {
-      'format': 'json',
-      'start': ((page - 1) * 30).toString(),
-      'size': '30',
-    }))['lives'],
-  );
-  @override
-  Future<List<Room>> search(String text,int page) async =>
-      [for(final match in await findHosts(text,page:page)) match.room];
+  Future<Json> liveInfo(String code) async => (await _live(code)).$2;
 
-  @override
-  Future<List<HostMatch>> findHosts(String query,{required int page}) async {
-    final response=await data(home,'/search/anchor/',{
-      'query':query,'page':page.toString(),'size':'30',
-    });
-    final section=_map(response['webcc_anchor']);
-    if(section.isEmpty) throw const Failure(Problem.malformed,'网易 CC 未返回主播列表');
-    final hits=<HostMatch>[];
-    for(final row in _rows(section['result'])) {
-      final key=_str(row['cuteid']);
-      if(!valid(key)) continue;
-      final portrait=_webUrl(row['portrait'])??_webUrl(row['portraiturl']);
-      final live=_str(row['status'])=='1';
-      hits.add(HostMatch(Room(RoomId(id,key),
-        name:_hostName(row['nickname'],key),title:_hostName(row['title'],''),
-        status:live?Broadcast.live:Broadcast.offline,avatar:portrait,
-        cover:live?(_webUrl(row['cover'])??_webUrl(row['poster'])??portrait):portrait,
-        popularity:live?Room.count(row['hot_score']):null,group:_str(row['gamename'])),
-        followers:Room.count(row['follower_num'])));
-    }
-    return hits;
-  }
-
-  @override
-  Future<StreamInfo> detail(Room room) =>
-      variant(room, level: '', route: '', codec: 'auto');
-  @override
-  Future<StreamInfo> variant(
-    Room room, {
-    required String level,
-    required String route,
-    required String codec,
-  }) async {
-    final info = await data(
-      'vapi.cc.163.com',
-      '/video_play_url/' + room.id.value,
-      {
-        'src': 'webcc_h5',
-        'vbrmode': '1',
-        'use_new_vbrmap': '1',
-        'secure': '1',
-        if (level.isNotEmpty) 'vbrname': level,
-        if (route.isNotEmpty) 'cdn': route,
-      },
-    );
-    const descriptions = {
-      'original': '原画',
-      'ultra': '蓝光',
-      'high': '超清',
-      'standard': '高清',
-      'medium': '高清',
-      'low': '标清',
-    };
-    final label = _str(info['vbrname_sel']);
-    final lines = <Line>[];
-    for (final key in ['videourl', 'bakvideourl']) {
-      add(
-        lines,
-        info[key],
-        name: descriptions[label] ?? label,
-        label: _str(info[key == 'videourl' ? 'cdn_sel' : 'bakcdn_sel']),
-      );
-    }
-    final levels = info['vbrname_list'], cdns = info['cdn_list'];
-    return StreamInfo(
-      room,
-      lines,
-      levels: {
-        if (levels is List)
-          for (final v in levels.whereType<String>()) v: descriptions[v] ?? v,
-      },
-      routes: {
-        if (cdns is List && cdns.length > 1)
-          for (final v in cdns.whereType<String>()) v: v,
-      },
-      currentLevel: label,
-      currentRoute: _str(info['cdn_sel']),
-    );
-  }
-}
-
-class MissEvan extends _DirectorySite {
-  @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
-  MissEvan(Transport http)
-    : super(http, 'missevan', '猫耳 FM', 'fm.missevan.com');
-  @override
-  String? pathId(Uri uri) =>
-      uri.host == home && uri.pathSegments.firstOrNull == 'live'
-      ? uri.pathSegments.elementAtOrNull(1)
-      : null;
-  @override
-  bool valid(String value) => RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(value);
-  Room _card(Json row, {Json author = const {}}) => Room(
-    RoomId(id, _str(row['room_id'])),
-    name: _str(row['creator_username'] ?? author['username']),
-    title: _str(row['name']),
-    userId: _str(row['creator_id']),
-    cover: _webUrl(row['cover_url']),
-    avatar: _webUrl(row['creator_iconurl'] ?? author['iconurl']),
-    group: _str(row['catalog_name']),
-    started: _time(_map(row['status'])['open_time']),
-    status: Broadcast.live,
-  );
-  @override
-  Future<List<Room>> directory(int page) async {
-    final raw = await data(home, '/api/v2/chatroom/open/list', {
-      'p': page.toString(),
-    });
-    return [
-      for (final row in _rows(_map(raw['info'])['Datas']))
-        if (valid(_str(row['room_id']))) _card(row),
-    ];
-  }
-
-  Future<Json> liveInfo(String code) async {
-    final response = await data(home, '/api/v2/live/' + code);
-    final info = _map(response['info']), row = _map(info['room']);
-    if (_str(row['room_id']) != code)
-      throw const Failure(Problem.unavailable, '未找到该声音直播间');
-    if (_str(_map(row['status'])['open']) == '0')
-      throw const Failure(Problem.offline, '主播未开播');
-    return info;
-  }
   @override
   Future<StreamInfo> detail(Room room) async {
-    final info = await liveInfo(room.id.value);
-    final row = _map(info['room']),channels = _map(row['channel']);
-    final lines = <Line>[];
-    for (final ext in ['hls', 'flv'])
-      add(
-        lines,
-        channels[ext + '_pull_url'],
-        label: ext,
-        audio: true,
-        name: '音频',
-      );
-    return StreamInfo(_card(row, author: _map(info['creator'])), lines);
+    final (studio,info)=await _live(room.id.value);
+    final channels=_map(_map(info['room'])['channel']);
+    final lines=<Line>[];
+    for (final ext in const ['hls','flv']) {
+      add(lines,channels[ext+'_pull_url'],label:ext,audio:true,name:'音频');
+    }
+    if (lines.isEmpty) throw const Failure(Problem.unavailable,'猫耳 FM 暂时没有可播放的音频线路');
+    return StreamInfo(studio,lines);
   }
 }

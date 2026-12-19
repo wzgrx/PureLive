@@ -8,3 +8,14 @@ main{display:grid;grid-template-columns:clamp(236px,19vw,298px) minmax(0,1fr) cl
 @media(max-width:920px){main{display:flex;position:relative}#center{flex:1}aside{position:absolute;z-index:8;top:0;bottom:0;display:none;width:min(322px,92%);box-shadow:0 12px 64px #0008}#right{right:0}#left{left:0}body.leftOpen #left,body.rightOpen #right{display:flex}#dock{display:flex;gap:2px;padding:6px 7px max(6px,env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}#dock button{flex:1;padding:6px 4px;min-height:34px}header{height:52px;gap:1px;padding:0 9px}.projectTitle,#save,#help,#open,.line{display:none}.identity{font-size:16px}.identity svg{width:27px}.present #dock{display:none}.present aside{display:none!important}#viewbar select{min-width:66px;max-width:190px}#viewbar .spacer{display:block}#viewbar select:first-child{max-width:240px}#status{padding:3px 10px}.heading h1{font-size:16px}#top{padding:9px 13px}#viewbar{margin-top:8px}}
 @media(max-width:550px){.identity span{display:none}.identity{gap:5px;margin-right:0;font-size:14px}header button,button.ok{padding-inline:6px;font-size:12px;min-height:31px}#undo,#redo,#less,#more,#prev,#next{min-width:25px;font-size:17px;padding-inline:4px}#viewbar button{min-width:22px;padding-inline:3px}#viewbar .spacer{display:none}#viewbar{gap:3px}#viewbar select{font-size:11px;min-width:53px}#fit{min-width:35px!important}#output{padding:5px 8px}#board{padding:20px}#top{padding:6px 10px}#info{font-size:10px}#crumb{font-size:10px}#status{gap:7px}#clone{padding:6px;font-size:11px}}
 @media(max-height:480px){header{height:40px}.headrow,#status{display:none}#viewbar{margin-top:0}#top{padding-block:4px}#dock{padding-block:2px}#filters{padding-block:5px}.switch{padding-block:4px}.asideFoot{padding-block:3px}}
+
+.multiPolicy63{display:grid;gap:10px;min-width:min(352px,72vw)}
+.wallRule63{background:var(--alt);padding:10px 13px;border-radius:12px}
+.wallToggle63,.wallChoice63{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:35px}
+.wallToggle63{cursor:pointer;font-weight:600}
+.wallToggle63 input{width:19px;height:19px;flex:none;accent-color:var(--brand)}
+.wallFields63{display:grid;gap:6px;margin-top:5px}
+.wallFields63[hidden]{display:none}
+.wallChoice63{color:var(--sub)}
+.wallChoice63 select{max-width:62%;min-width:110px}
+.wallNote63{color:var(--sub);max-width:37ch;font-size:12px}

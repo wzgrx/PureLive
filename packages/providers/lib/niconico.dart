@@ -1,6 +1,7 @@
 part of 'astra_providers.dart';
 
-class Niconico extends _DirectorySite {
+class Niconico extends _DirectorySite with _FixedSections,_PagedDirectory,_PagedSearch
+    implements SharedRoomSource {
   final _seats = <RoomId,List<_NicoSeat>>{};
   @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat};
   Niconico(Transport web, this.sockets, this.relay, this.readDate)
@@ -9,105 +10,187 @@ class Niconico extends _DirectorySite {
   final PlaylistRelay relay;
   final DateTime Function(String) readDate;
 
-  @override
-  bool valid(String value) => RegExp(r'^(?:lv|ch|user/)[1-9]\d{0,18}$').hasMatch(value);
+  static final _program=RegExp(r'^lv[1-9]\d{0,17}$');
+  static final _broadcaster=RegExp(r'^(?:ch|user/)[1-9]\d{0,18}$');
+  static final _user=RegExp(r'^[1-9]\d{0,18}$');
+
+  @override bool valid(String value)=>_program.hasMatch(value) || _broadcaster.hasMatch(value);
 
   @override
   String? pathId(Uri uri) {
-    if (uri.host == 'nico.ms') return uri.pathSegments.firstOrNull;
-    if ([home,'sp.' + home].contains(uri.host) && uri.path.startsWith('/watch/')) {
-      return uri.path.substring(7);
+    if (uri.userInfo.isNotEmpty || uri.hasPort || uri.toString().length>2048) return null;
+    final path=uri.path.replaceFirst(RegExp(r'/$'),'');
+    if (uri.host=='nico.ms') {
+      final code=uri.pathSegments.firstOrNull;
+      return code!=null && path=='/'+code && _program.hasMatch(code)?code:null;
     }
-    if (['nicovideo.jp','www.nicovideo.jp','sp.nicovideo.jp'].contains(uri.host)) {
-      return RegExp(r'^/(user/\d+)(?:/|$)').firstMatch(uri.path)?[1];
+    if ([home,'sp.'+home].contains(uri.host) && path.startsWith('/watch/')) {
+      final code=path.substring(7);
+      return valid(code)?code:null;
     }
-    if (uri.host == 'ch.nicovideo.jp') {
-      return RegExp(r'^/(?:channel/)?(ch\d+)(?:/|$)').firstMatch(uri.path)?[1];
+    if (const {'nicovideo.jp','www.nicovideo.jp','sp.nicovideo.jp'}.contains(uri.host)) {
+      return RegExp(r'^/(user/[1-9]\d{0,18})(?:/[a-z_]+)?$').firstMatch(path)?[1];
+    }
+    if (uri.host=='ch.nicovideo.jp') {
+      return RegExp(r'^/(?:channel/)?(ch[1-9]\d{0,18})(?:/[a-z_]+)?$').firstMatch(path)?[1];
     }
     return null;
   }
 
   Uri? _image(Object? raw) {
-    final uri = _webUrl(raw);
-    if (uri == null || uri.scheme != 'https' || uri.hasPort ||
+    final uri=_webUrl(raw);
+    if (uri==null || uri.scheme!='https' || uri.hasPort || uri.hasFragment ||
         !['.nimg.jp','.nicovideo.jp'].any(uri.host.endsWith)) return null;
     return uri;
   }
 
-  Future<List<Room>> _feed(int page, [String? word]) async {
-    final root = word == null
-      ? await data(home,'/front/api/pages/recent/v1/programs',
-          {'tab':'common','offset':(page-1).toString(),'sortOrder':'recentDesc'})
-      : await data(home,'/front/api/pages/search/v1/programs',
-          {'keyword':word,'column':'main','status':'onair','page':page.toString(),'disableGrouping':'true'});
-    final meta = _map(root['meta']);
-    if (_number(meta['statusCode']) != 200 || meta['errorCode'] != 'OK') {
+  static String _identity(String program,Object? kind,String user,String channel) {
+    if ((kind=='community' || kind=='user') && _user.hasMatch(user)) return 'user/'+user;
+    if (kind=='channel' && channel.startsWith('ch') && _broadcaster.hasMatch(channel)) return channel;
+    return program;
+  }
+
+  static DateTime? _start(Object? raw,{bool milliseconds=false}) {
+    final tick=_number(raw);
+    final ms=milliseconds?tick:tick*1000;
+    return ms>=1000000000000 && ms<10000000000000?DateTime.fromMillisecondsSinceEpoch(ms,isUtc:true):null;
+  }
+
+  @override Future<List<Room>> directory(int page)=>_directoryRooms(null,page);
+  @override Future<List<Room>> _sectionPage(String code,int page)=>_directoryRooms(code,page);
+  @override
+  RoomQuery openDirectory({String? area}) {
+    final tab=DirectoryArea(id,area??'common');
+    if (!tab.valid) throw const Failure(Problem.unavailable,'分区已变更，请刷新');
+    return _numberedRooms(this,(page)=>_feed(page,tab:tab.code),limit:10000);
+  }
+
+  @override
+  RoomQuery openRoomSearch(String text) {
+    final direct=recognize(text)??(valid(text)?stub(text):null);
+    if (direct!=null) return _searchWindow(() async=>[await resolveSharedRoom(direct)]);
+    if (!_searchWords(text,limit:200)) return (_) async=>_noHits;
+    return _numberedRooms(this,(page)=>_feed(page,word:text),limit:10000);
+  }
+
+  Future<RoomSearchPage> _feed(int page,{String? word,String? tab}) async {
+    final searching=word!=null;
+    final root=word==null
+        ?await data(home,'/front/api/pages/recent/v1/programs',
+            {'tab':tab??'common','offset':(page-1).toString(),'sortOrder':'recentDesc'})
+        :await data(home,'/front/api/pages/search/v1/programs',
+            {'keyword':word,'column':'main','status':'onair','page':page.toString(),'disableGrouping':'true'});
+    final meta=_map(root['meta']);
+    if (_number(meta['statusCode'])!=200 || meta['errorCode']!='OK') {
       throw const Failure(Problem.unavailable,'Niconico 目录暂不可用');
     }
-    final cards = word == null ? root['data'] : _map(root['data'])['programs'];
-    final result = <Room>[];
+    final payload=searching?_map(root['data']):meta;
+    final cards=searching?payload['programs']:root['data'];
+    final size=searching?40:70;
+    final count=Room.count(payload['totalCount']);
+    if (cards is! List || cards.length>size || count==null || count<cards.length) {
+      throw const Failure(Problem.malformed,'Niconico 目录格式异常');
+    }
+    final result=<RoomId,Room>{};
     for (final row in _rows(cards)) {
-      final code = _str(row['nicoliveProgramId'] ?? row['id']);
-      if (!valid(code) || !code.startsWith('lv') || (row['liveCycle'] ?? row['status']) != 'ON_AIR') continue;
-      final owner = _map(row['programProvider'] ?? row['supplier']);
-      final channel = _map(row['socialGroup']);
-      final user = _str(owner['programProviderId'] ?? owner['id']);
-      final identity = switch (row['providerType']) {
-        'channel' => _str(channel['id']),
-        'user' || 'community' => 'user/' + user,
-        _ => code,
-      };
-      result.add(Room(RoomId(id,valid(identity) ? identity : code),
-        title:_str(row['title']),name:_firstLabel([owner['name'],channel['name'],code]),
-        cover:_image(row['flippedListingThumbnail']) ?? _image(row['listingThumbnail']),
-        avatar:_image(owner['icon']) ?? _image(_map(owner['icons'])['uri150x150']) ?? _image(channel['thumbnailUrl']),
-        userId:user,status:Broadcast.live,started:_time(row['beginAt'] ?? row['beginTime'])));
+      final code=_str(row[searching?'nicoliveProgramId':'id']);
+      final link=_str(row['watchPageUrl']);
+      if (!_program.hasMatch(code) || row[searching?'status':'liveCycle']!='ON_AIR' ||
+          !_matchesLink(link,code)) continue;
+      final owner=_map(row[searching?'supplier':'programProvider']);
+      final channel=_map(row['socialGroup']);
+      final user=_str(owner[searching?'programProviderId':'id']);
+      final ref=RoomId(id,_identity(code,row['providerType'],user,_str(channel['id'])));
+      final name=_firstLabel([owner['name'],channel['name'],code]);
+      final payment=row[searching?'payment':'isPayProgram'];
+      final notice=payment==true || payment is Json?ListingNotice.paid:
+          row['isFollowerOnly']==true?ListingNotice.subscribers:null;
+      result.putIfAbsent(ref,()=>Room(ref,title:_firstLabel([row['title'],name]),name:name,
+          areaId:tab??'',group:_labels[tab]??'',
+          cover:_image(row['flippedListingThumbnail'])??_image(row['listingThumbnail']),
+          avatar:_image(owner['icon'])??_image(_map(owner['icons'])['uri150x150'])??_image(channel['thumbnailUrl']),
+          facts:_sessionTotals(ref.value,_map(row['statistics'])['watchCount']),
+          status:Broadcast.live,broadcastId:code,listingNotice:notice,
+          userId:ref.value.startsWith('user/')?user:ref.value,
+          started:_start(row[searching?'beginTime':'beginAt'],milliseconds:!searching)));
+    }
+    if (cards.isNotEmpty && result.isEmpty) throw const Failure(Problem.malformed,'Niconico 目录格式异常');
+    return (rooms:result.values.toList(),more:count>page*size);
+  }
+
+  bool _matchesLink(String link,String expected) {
+    if (link==expected) return true;
+    final uri=Uri.tryParse(link);
+    if (uri==null || !const {'https','http'}.contains(uri.scheme)) return false;
+    try { return pathId(uri)==expected; } on FormatException { return false; }
+  }
+
+  Future<(Room,Json)> _watchPage(Room room) async {
+    final asked=room.id.value;
+    if (room.id.source!=id || !valid(asked)) throw const Failure(Problem.malformed,'房间标识无效');
+    final page=await http.read(Uri.https(home,'/watch/'+asked),headers:headers,maxBytes:8388608);
+    final script=htmlParser.parse(page).querySelectorAll('script#embedded-data[data-props]').singleOrNull;
+    final payload=script?.attributes['data-props'];
+    if (payload==null || payload.length>2097152) throw const Failure(Problem.unavailable,'没有找到节目资料');
+    final root=_map(jsonDecode(payload)),show=_map(root['program']);
+    final user=_map(show['supplier']),group=_map(root['socialGroup']);
+    final program=_str(show['nicoliveProgramId']);
+    final uid=user['supplierType']=='user'?_str(user['programProviderId']):'';
+    final channel=group['type']=='channel'?_str(group['id']):'';
+    if (!_program.hasMatch(program) || _program.hasMatch(asked) && asked!=program ||
+        asked.startsWith('user/') && asked!='user/'+uid ||
+        asked.startsWith('ch') && asked!=channel) {
+      throw const Failure(Problem.malformed,'节目与主播信息不一致');
+    }
+    final key=_program.hasMatch(asked)?_identity(program,show['providerType'],uid,channel):asked;
+    final on=show['status']=='ON_AIR';
+    final state=switch (show['status']) {
+      'ON_AIR'=>Broadcast.live,'RELEASED' || 'ENDED'=>Broadcast.offline,_=>Broadcast.unknown,
+    };
+    final access=_map(root['userProgramWatch']),terms=_map(_map(root['programWatch'])['condition']);
+    final denied=access['isCountryRestrictionTarget']==true || terms['needLogin']==true || access['canWatch']!=true;
+    final paid=_str(terms['payment']).isNotEmpty || show['payment'] is Json;
+    final notice=!on || !denied?null:paid?ListingNotice.paid:
+        show['isFollowerOnly']==true?ListingNotice.subscribers:ListingNotice.restricted;
+    final screenshot=_map(_map(show['screenshot'])['urlSet']),thumb=_map(show['thumbnail']);
+    final name=_firstLabel([user['name'],group['name'],key]);
+    final account=key.startsWith('user/')?uid:key;
+    final details=LiveRoomFacts(channel:key,anchorId:account,
+        totalViewers:Room.count(_map(show['statistics'])['watchCount']),
+        introduction:_RegionalSite.bio(show['description']),
+        notice:_program.hasMatch(key)?'关注仅对应当前节目。':'');
+    return (Room(RoomId(id,key),name:name,title:_firstLabel([show['title'],name]),
+        userId:account,status:state,listingNotice:notice,facts:details,
+        areaId:room.areaId,group:room.group,broadcastId:program,
+        started:on?_start(show['beginTime']):null,
+        cover:_image(screenshot['middle'])??_image(screenshot['large'])??_image(thumb['large'])??
+            _image(thumb['small'])??(program==room.liveOccurrence?room.cover:null),
+        avatar:_image(_map(user['icons'])['uri150x150'])??_image(group['thumbnailImageUrl'])??room.avatar),root);
+  }
+
+  Future<(Room,Json)> _watch(Room room) async {
+    final result=await _watchPage(room);
+    final profile=result.$1;
+    // Old follows may contain one ended lv number. Only a verified owner
+    // on that exact page can lead to an ongoing broadcast for this host.
+    if (profile.id!=room.id && profile.status==Broadcast.offline && _broadcaster.hasMatch(profile.id.value)) {
+      return _watchPage(profile);
     }
     return result;
   }
 
-  @override
-  Future<List<Room>> directory(int page) => _feed(page);
-  @override
-  Future<List<Room>> search(String text, int page) async {
-    final one = recognize(text) ?? (valid(text) ? stub(text) : null);
-    if (one != null) return page == 1 ? [one] : [];
-    return _feed(page,text);
-  }
+  @override Future<Room> resolveSharedRoom(Room candidate) async=>(await _watch(candidate)).$1;
 
-  Future<(Room, Json)> _watch(Room room) async {
-    final page = await http.read(Uri.https(home, '/watch/' + room.id.value),
-        headers:headers,maxBytes:8388608);
-    final marker = RegExp(r'''<script\b[^>]*\bid=["']embedded-data["'][^>]*>''',
-        caseSensitive:false).firstMatch(page)?[0];
-    final raw = RegExp(r'''\bdata-props=(["'])(.*?)\1''',dotAll:true).firstMatch(marker ?? '')?[2];
-    if (raw == null) throw const Failure(Problem.unavailable, '没有找到节目资料');
-    final payload = raw.replaceAll('&quot;','"').replaceAll('&#34;','"')
-        .replaceAll('&#39;',"'").replaceAll('&apos;',"'").replaceAll('&lt;','<')
-        .replaceAll('&gt;','>').replaceAll('&amp;','&');
-    final root = _map(jsonDecode(payload)), show = _map(root['program']);
-    final user = _map(show['supplier']), group = _map(root['socialGroup']);
-    final owner = _str(user['programProviderId']), program = _str(show['nicoliveProgramId']);
-    final asked = room.id.value;
-    final actual = asked.startsWith('ch') ? _str(group['id'])
-        : asked.startsWith('user/') ? 'user/' + owner : program;
-    if (actual != asked || !valid(program) || !program.startsWith('lv')) {
-      throw const Failure(Problem.malformed,'节目与主播信息不一致');
-    }
-    final screenshot = _map(_map(show['screenshot'])['urlSet']), thumb = _map(show['thumbnail']);
-    final state = switch (show['status']) {
-      'ON_AIR' => Broadcast.live,
-      'RELEASED' || 'ENDED' => Broadcast.offline,
-      _ => Broadcast.unknown,
-    };
-    return (Room(room.id, name:_firstLabel([user['name'],group['name'],room.name]),
-      title:_str(show['title']), userId:owner,status:state,
-      started:state == Broadcast.live ? _time(show['beginTime']) : null,
-      cover:_image(screenshot['middle']) ?? _image(thumb['large']) ?? room.cover,
-      avatar:_image(_map(user['icons'])['uri150x150']) ?? _image(group['thumbnailImageUrl']) ?? room.avatar),root);
-  }
   @override
-  Future<Room> status(Room room) async => (await _watch(room)).$1;
+  Future<Room> status(Room room) async {
+    final profile=await resolveSharedRoom(room);
+    if (profile.id==room.id) return profile;
+    // A passive refresh must keep the existing storage key. Explicit
+    // opening and new follows can use the verified broadcaster identity.
+    return Room(room.id,name:profile.name,title:profile.title,avatar:profile.avatar,cover:profile.cover,
+        started:profile.started,userId:profile.userId,broadcastId:profile.broadcastId,status:profile.status,
+        group:profile.group,areaId:profile.areaId,facts:profile.facts,listingNotice:profile.listingNotice);
+  }
 
   bool _accepted(Uri uri) => uri.scheme == 'https' && uri.host == 'livedelivery.dlive.nicovideo.jp' &&
       !uri.hasPort && !uri.hasFragment && uri.userInfo.isEmpty &&
@@ -154,11 +237,11 @@ class Niconico extends _DirectorySite {
     final lease = await _ControlLease.connect(sockets,
         endpoint.replace(queryParameters:{...endpoint.queryParameters,'frontend_id':frontend.toString()}),
         {'Origin':'https://' + home});
-    final comments = _NicoSeat();
+    final comments=_NicoSeat(profile.liveOccurrence,profile.userId);
     lease.onEnd = () {
-      final seats = _seats[room.id];
+      final seats = _seats[profile.id];
       seats?.remove(comments);
-      if (seats != null && seats.isEmpty) _seats.remove(room.id);
+      if (seats != null && seats.isEmpty) _seats.remove(profile.id);
       comments.retire();
     };
     try {
@@ -201,8 +284,26 @@ class Niconico extends _DirectorySite {
         return {...headers,if (pairs.isNotEmpty) 'Cookie':pairs.join('; ')};
       });
       lease.bind(playlist);
-      (_seats[room.id] ??= []).add(comments);
-      return StreamInfo(profile,[Line(playlist.entry,label:'hls',quality:'自动',lease:lease)]);
+      final lines=<Line>[];
+      if (playlist is SelectablePlaylist) {
+        try {
+          final options=await playlist.renditions().timeout(const Duration(seconds:4));
+          for (final tier in options) {
+            lines.add(Line(tier.entry,quality:tier.height.toString()+'p',qualityId:tier.id,
+                qualityAliases:[tier.width.toString()+'×'+tier.height.toString()+' · '+tier.bandwidth.toString()+' bps'],
+                declaredSize:(width:tier.width,height:tier.height),declaredBitrate:tier.bandwidth,
+                label:'hls',formatId:'hls',codec:tier.codec,lease:lease));
+          }
+        } on Failure catch (error) {
+          if (error.kind==Problem.cancelled) rethrow;
+        } on Exception {
+          // The automatic entry does not depend on optional tier discovery.
+        }
+      }
+      if (comments.ended) throw const Failure(Problem.transport,'节目连接已断开');
+      lines.add(Line(playlist.entry,label:'hls',formatId:'hls',quality:'自动',qualityId:'auto',lease:lease));
+      (_seats[profile.id]??=[]).add(comments);
+      return StreamInfo(profile,lines);
     } catch (_) {
       lease.close();
       rethrow;

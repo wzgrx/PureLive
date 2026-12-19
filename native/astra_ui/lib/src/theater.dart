@@ -1,3 +1,5 @@
+import 'media_icons.dart';
+import 'live_room.dart' show canSubmitLocalMessage;
 import 'words.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -110,6 +112,12 @@ class _View {
   Map<String, String> get f => s.fields;
   Map<String, bool> get g => s.flags;
   int numAt(String key, [int def = 0]) => int.tryParse(f[key] ?? '') ?? def;
+  String _rewindLabel(double fraction) {
+    final remaining = ((1 - fraction) * 100).round();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '距直播 '+two(remaining ~/ 60)+':'+two(remaining % 60);
+  }
+
   double val(String key, [double def = 0]) =>
       double.tryParse(f[key] ?? '') ?? def;
   void update(String key, Object x, {bool edit = false}) => s.refresh(() {
@@ -154,7 +162,7 @@ class _View {
     g['_ready'] = true;
     if ([133, 134, 135, 136, 137, 138, 142, 144].contains(i)) f['选中格'] = '1';
     s.tab = _kit['tabs']['$i'] ?? 0;
-    s.selected = _kit['choice']['$i'] ?? 0;
+    s.selected = s.data['defaultIndex'] ?? _kit['choice']['$i'] ?? 0;
     if (l == 'roomMany') s.picked.add(1);
     if (i == 53 || i == 54) f['筛选房间'] = note;
     if (i == 169 || i == 170) f['标题或作者'] = '雪山';
@@ -341,7 +349,7 @@ class _View {
         : (i >= 156 && !(i >= 160 && i <= 166) && i != 173)
         ? library()
         : room();
-    if (page) return bg;
+    if (page && i != 46) return bg;
     return sheet(bg);
   }
 
@@ -459,8 +467,8 @@ class _View {
                 children: [
                   Icon(
                     s.following.isEmpty
-                        ? Icons.favorite_border
-                        : Icons.favorite,
+                        ? AstraIcons.heart
+                        : AstraIcons.heartActive,
                     color: s.brand,
                     size: 17,
                   ),
@@ -476,7 +484,7 @@ class _View {
             color: s.soft,
             radius: 24,
           ),
-          s.icon('直播间菜单', Icons.grid_view_rounded, () => go(27)),
+          s.icon('直播间菜单', AstraIcons.roomMenu, () => go(27)),
         ],
       ),
     ),
@@ -577,12 +585,12 @@ class _View {
     final paused = g['暂停'] == true;
     final pause = key(
       paused ? '播放' : '暂停',
-      paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+      paused ? AstraIcons.play : AstraIcons.playActive,
       () => flip('暂停'),
     );
     final expandKey = key(
       full ? '退出全屏' : '全屏',
-      full ? Icons.fullscreen_exit : Icons.fullscreen,
+      full ? AstraIcons.fullActive : AstraIcons.full,
       expand,
     );
     if (i >= 156)
@@ -611,22 +619,23 @@ class _View {
               pause,
               key(
                 '后退10秒',
-                Icons.replay_10,
+                AstraIcons.rewind,
                 () => update('回放进度', math.max(cursor - 10, 0)),
               ),
               key(
                 '快进10秒',
-                Icons.forward_10,
+                AstraIcons.seekAhead,
                 () => update('回放进度', math.min(cursor + 10, 3600)),
               ),
               playerButton('$speed×', () => go(162)),
-              playerButton('场次', () => go(164)),
+              key('场次', i==164?AstraIcons.episodesActive:AstraIcons.episodes, () => go(164)),
               expandKey,
             ],
           ),
         ],
       );
-    final q = width < 344
+    final picking=l=='stream' || l=='streams';
+    final q = picking && v.isNotEmpty?v[s.selected.clamp(0,v.length-1)]:width < 344
         ? '原画'
         : width < 378
         ? '1080P60'
@@ -634,7 +643,7 @@ class _View {
     return Row(
       children: [
         pause,
-        key('刷新', Icons.refresh, () => s.send('刷新')),
+        key('刷新', i == 13 || i == 60 ? AstraIcons.refreshActive : AstraIcons.refresh, () => s.send('刷新')),
         for (int j = 0; j < 2; j++)
           s.touch(
             j == 0 ? '弹幕开关' : '弹幕设置',
@@ -642,9 +651,10 @@ class _View {
             SizedBox.square(
               dimension: 44,
               child: Center(
-                child: CustomPaint(
-                  size: const Size.square(24),
-                  painter: _DanGlyph(j == 1, g['隐藏弹幕'] == true),
+                child: Icon(
+                  j == 1 ? (l == 'chatPrefs' ? AstraIcons.tuneActive : AstraIcons.tune) :
+                      g['隐藏弹幕'] == true ? AstraIcons.dan : AstraIcons.danActive,
+                  color: Colors.white, size: 24,
                 ),
               ),
             ),
@@ -656,7 +666,7 @@ class _View {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: playerButton(
-                '原画1080P60',
+                picking?q:'原画1080P60',
                 () => go(29),
                 border: true,
                 label: q,
@@ -676,7 +686,8 @@ class _View {
         children: [
           playerButton('回看 19:30 · 节目单', () => action('节目单')),
           const Spacer(),
-          playerButton('返回直播', () => go(12)),
+          if (s.w<400) key('返回直播', AstraIcons.liveEdge, () => go(12))
+          else playerButton('返回直播', () => go(12)),
         ],
       );
     if (full)
@@ -728,7 +739,7 @@ class _View {
                   ),
               ],
             ),
-          key('菜单', Icons.grid_view, () => go(27)),
+          key('菜单', AstraIcons.roomMenu, () => go(27)),
         ],
       );
     if (i >= 156)
@@ -736,18 +747,61 @@ class _View {
         children: [
           white('直播回放'),
           const Spacer(),
-          playerButton('返回直播', () => go(12)),
+          if (s.w<400) key('返回直播', AstraIcons.liveEdge, () => go(12))
+          else playerButton('返回直播', () => go(12)),
         ],
       );
     return Row(
       children: [
-        key('切换直播间', Icons.swap_horiz, () => go(40)),
+        key('切换直播间', AstraIcons.switchRoom, () => go(40)),
         const Spacer(),
-        key('仅音频', Icons.headphones, () => go(15)),
-        key('投屏', Icons.cast, () => action('投屏')),
-        key('小窗', Icons.picture_in_picture_alt, () => go(25)),
+        key('仅音频', AstraIcons.listen, () => go(15)),
+        key('投屏', AstraIcons.cast, () => action('投屏')),
+        key('小窗', AstraIcons.pip, () => go(25)),
       ],
     );
+  }
+
+  Future<void> _previewStackMessage(String sender, String text) async {
+    final spec = _catalog['ui.chat.message@main'] as PanelData;
+    final command = await showModalBottomSheet<String>(
+      context: s.context, useSafeArea: true, showDragHandle: true,
+      builder: (context) => ListView(shrinkWrap: true, children: [
+        ListTile(title: Text(text), subtitle: Text(sender)),
+        for (final option in _list(spec['options']))
+          ListTile(title: Text(option), onTap: () => Navigator.pop(context, option)),
+      ]),
+    );
+    if (command == null || !s.mounted) return;
+    f['选中昵称'] = sender;
+    f['选中消息'] = text;
+    s.send(command);
+  }
+
+  Widget _previewStack(double width,double height) {
+    final row = MediaQuery.textScalerOf(s.context).scale(15) * 1.32 + 13;
+    final slots = ((height - 130) / row).floor().clamp(0,4).toInt();
+    final examples = (_kit['chats'] as List).take(4).skip(4-slots);
+    return Align(alignment: Alignment.bottomLeft, child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: math.min(width*.83,360.0)),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final sample in examples)
+            Padding(padding: const EdgeInsets.only(top: 4), child: s.touch(
+              _list(sample).join(' '),
+              () => _previewStackMessage(_list(sample).first, _list(sample).last),
+              Padding(padding: const EdgeInsets.symmetric(horizontal:8,vertical:4),
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text:_list(sample).first+'：',
+                      style:const TextStyle(color:Color(0xffc4d8ff),fontWeight:FontWeight.w600)),
+                  TextSpan(text:_list(sample).last),
+                ]),style:const TextStyle(fontSize:15,height:1.32,color:Colors.white),
+                    maxLines:1,overflow:TextOverflow.ellipsis)),
+              radius:8,color:const Color(0x99000000),
+            )),
+        ],
+      ),
+    ));
   }
 
   Widget video() => LayoutBuilder(
@@ -801,7 +855,7 @@ class _View {
               Align(
                 alignment: const Alignment(.92, 0),
                 child: pill(
-                  key('解锁', Icons.lock_outline, () => flip('解锁')),
+                  key('解锁', AstraIcons.lockActive, () => flip('解锁')),
                   pad: 2,
                 ),
               )
@@ -856,6 +910,7 @@ class _View {
               if (!audio &&
                   !error &&
                   g['隐藏弹幕'] != true &&
+                  l != 'portraitChat' &&
                   ![21, 63, 107, 109, 117, 165, 173].contains(i))
                 Positioned(
                   top: math.max(54.0, c.maxHeight * .19),
@@ -939,27 +994,7 @@ class _View {
                   right: 10,
                   child: Center(
                     child: pill(
-                      white(i == 19 ? '上滑恢复弹幕栏' : t + ' · 竖屏 · 解码器', size: 13),
-                    ),
-                  ),
-                ),
-              if (i == 46)
-                Positioned(
-                  bottom: 62,
-                  left: 14,
-                  right: 14,
-                  child: pill(
-                    Row(
-                      children: [
-                        white('已缓存 01:40', size: 12),
-                        Expanded(
-                          child: Slider(
-                            value: val('回看', .6),
-                            onChanged: (x) => update('回看', x),
-                          ),
-                        ),
-                        playerButton('回到直播', () => go(12)),
-                      ],
+                      white(i == 19 ? '从中间上滑恢复弹幕栏' : t + ' · 竖屏 · 解码器', size: 13),
                     ),
                   ),
                 ),
@@ -986,7 +1021,7 @@ class _View {
                 Align(
                   alignment: const Alignment(-.8, .48),
                   child: GestureDetector(
-                    onTap: () => update('连击', numAt('连击', 999) + 1),
+                    onTap: i==107?null:() => update('连击', numAt('连击', i==109?36:999) + 1),
                     child: pill(
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1003,20 +1038,18 @@ class _View {
                           if (i == 107)
                             white('小梨 · 送出火箭')
                           else
-                            Column(
+                            Flexible(child:Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 white(i == 117 ? '想去旅行的小梨' : '小梨'),
                                 white('送出小电视', size: 12),
                               ],
-                            ),
+                            )),
                           if (i != 107) ...[
                             _space,
                             white(
-                              i == 117
-                                  ? '×' + numAt('连击', 999).toString()
-                                  : '×36',
+                              '×' + numAt('连击', i==109?36:999).toString(),
                               size: 18,
                             ),
                           ],
@@ -1026,20 +1059,10 @@ class _View {
                     ),
                   ),
                 ),
-              if (i == 90 || i == 114)
+              if (l == 'portraitChat' && g['隐藏弹幕'] != true)
                 Positioned(
-                  left: 14,
-                  bottom: 70,
-                  child: pill(
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final c in (_kit['chats'] as List).take(4))
-                          playerButton(_list(c).join('  '), () => go(86)),
-                      ],
-                    ),
-                  ),
+                  left: 10, right: 10, top: 60, bottom: 66,
+                  child: _previewStack(c.maxWidth,c.maxHeight),
                 ),
               if (i == 165 || i == 173)
                 Positioned(
@@ -1106,36 +1129,41 @@ class _View {
     s.send('发送本地弹幕');
   }
 
-  Widget compose() => Padding(
+  Widget compose() => _LocalDraft(
+    key: ValueKey(s.edits), initial: f['弹幕'] ?? '', buildRow: _composeRow,
+  );
+
+  Widget _composeRow(TextEditingController draft) => Padding(
     padding: EdgeInsets.symmetric(vertical: tight ? 5 : 10, horizontal: 6),
     child: Row(
       children: [
-        s.icon('本地互动', Icons.auto_fix_high, () => go(99)),
+        s.icon('本地互动', AstraIcons.localTools, () => go(99)),
         Expanded(
           child: s.input(
             '弹幕',
             '',
             bare: true,
+            controller: draft, limit: 120,
             prompt: '发送本地弹幕，仅自己可见',
-            submit: (_) => sendLocal(),
+            submit: (_) {
+              if (canSubmitLocalMessage(draft.value)) sendLocal();
+            },
           ),
         ),
         const SizedBox(width: 6),
-        Builder(
-          builder: (_) {
-            final enable = (f['弹幕'] ?? '').trim().isNotEmpty;
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: draft,
+          builder: (_, value, _) {
+            final enable = canSubmitLocalMessage(value);
             return s.touch(
               '发送本地弹幕',
               enable ? sendLocal : null,
               SizedBox.square(
                 dimension: 44,
-                child: Transform.rotate(
-                  angle: -.56,
-                  child: Icon(
-                    Icons.send_rounded,
-                    size: 23,
-                    color: enable ? _white : s.brand,
-                  ),
+                child: Icon(
+                  enable ? AstraIcons.sendActive : AstraIcons.send,
+                  size: 23,
+                  color: enable ? _white : s.brand,
                 ),
               ),
               key: const ValueKey('send-local'),
@@ -1148,7 +1176,7 @@ class _View {
     ),
   );
   Widget chatLine(String name, String phrase, int j) {
-    final gift = phrase.startsWith('送出'), local = name == '本机';
+    final gift = phrase.startsWith('送出') || phrase.startsWith('送给 '), local = name == '本机';
     return s.touch(
       '$name $phrase',
       () {
@@ -1230,6 +1258,72 @@ class _View {
     );
   }
 
+  List<Widget> _paidExample(int filter) {
+    final category=numAt('留言类型'),tier=numAt('留言金额');
+    final all=i==119?<List<dynamic>>[]:(_kit['paidExamples'] as List).cast<List<dynamic>>();
+    final visible=all.where((e){
+      final member=e[6]==true,active=e[5]==true;
+      if (filter==1 && !active || filter==2 && g['已读']==true || filter==3 && active ||
+          category==1 && member || category==2 && !member) return false;
+      final amount=e[2] as int;
+      final group=e[3]!='元'?4:amount<50?1:amount<100?2:3;
+      return tier==0 || !member && tier==group;
+    }).toList();
+    final active=visible.where((e)=>e[5]==true).length;
+    Map<String,int> totals(List<List<dynamic>> rows) {
+      final amounts=<String,int>{};
+      for (final row in rows) {
+        final price=row[2] as int;
+        amounts.update(row[3] as String,(n)=>n+price,ifAbsent:()=>price);
+      }
+      return amounts;
+    }
+    String money(List<List<dynamic>> rows)=>totals(rows).entries
+        .map((e)=>e.value.toString()+' '+e.key).join(' · ');
+    final people=<String,List<List<dynamic>>>{};
+    for (final row in visible) {
+      (people[row.first as String]??=[]).add(row);
+    }
+    int score(List<List<dynamic>> rows)=>totals(rows).values.reduce((a,b)=>a>b?a:b);
+    final top=people.entries.toList()..sort((a,b){
+      final diff=score(b.value).compareTo(score(a.value));
+      return diff==0?b.value.length.compareTo(a.value.length):diff;
+    });
+    return [
+      s.tabs(['全部状态','当前','未读','本次观看历史'],current:filter,select:(n)=>update('醒目筛选',n)),
+      s.tabs(['全部类型','醒目留言','舰长及会员'],current:category,select:(n)=>s.refresh((){
+        f['留言类型']=n.toString();
+        f['留言金额']='0';
+      })),
+      if (category!=2) s.tabs(['全部金额','不足 50 元','50 至不足 100 元','100 至不足 500 元','其他单位'],
+        current:tier,select:(n)=>update('留言金额',n)),
+      Container(margin:const EdgeInsets.symmetric(vertical:10),padding:const EdgeInsets.all(14),
+        decoration:BoxDecoration(color:s.soft,borderRadius:BorderRadius.circular(14)),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          s.button(g['收起统计']==true?'展开统计':'收起统计',()=>flip('收起统计')),
+          s.text('筛选结果 · '+visible.length.toString()+' / '+all.length.toString()+' 条',bold:true),
+          s.hint(people.length.toString()+' 位发送者 · '+active.toString()+' 条生效中 · '+
+              (visible.length-active).toString()+' 条已结束'),
+          if (g['收起统计']!=true && visible.isNotEmpty) ...[
+            s.text(money(visible),bold:true),
+            s.hint('主要发送者 · 前五名'),
+            for (final (k,person) in top.take(5).indexed)
+              s.hint((k+1).toString()+'　'+person.key+' · '+person.value.length.toString()+' 条 · '+money(person.value)),
+          ],
+        ])),
+      s.hint('本场保留 '+all.length.toString()+' / 500 条。各单位分列，离开房间清空。'),
+      if (visible.isEmpty) s.hint(i==119?note:'暂无符合条件的醒目留言'),
+      for (final (j,row) in visible.indexed)
+        Container(decoration:BoxDecoration(color:s.soft,borderRadius:BorderRadius.circular(14)),
+          margin:const EdgeInsets.only(top:10),padding:const EdgeInsets.all(14),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Row(children:[face(j),_space,s.labels(row.first as String,row[4] as String),
+              s.text(money([row]),bold:true)]),
+            _space,s.text(row[1] as String),s.hint(row[5]==true?'生效中':'已结束'),
+          ])),
+    ];
+  }
+
   Widget messages() {
     final filter = numAt('醒目筛选'), cnt = numAt('消息数');
     return ColoredBox(
@@ -1253,7 +1347,7 @@ class _View {
                 if (wide)
                   s.icon('收起侧栏', Icons.close, () => flip('收起侧栏'))
                 else
-                  s.icon('弹幕设置', Icons.settings_outlined, () => go(76)),
+                  s.icon('弹幕设置', AstraIcons.tune, () => go(76)),
               ],
             ),
           ),
@@ -1266,47 +1360,7 @@ class _View {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (paid) ...[
-                    s.line('保留本场历史+', 0),
-                    s.tabs(
-                      ['全部', '当前', '未读'],
-                      current: filter,
-                      select: (j) => update('醒目筛选', j),
-                    ),
-                    if (i == 119) ...[
-                      s.hint(note),
-                      s.hint('只记录当前直播间会话'),
-                    ] else if (filter == 2 && g['已读'] == true)
-                      s.hint('没有未读留言')
-                    else
-                      for (final (j, x) in const [
-                        ['小梨', '风景太美了', '30', '12:26'],
-                        ['清风', '期待下一场徒步', '50', '12:21'],
-                        ['北极星', '记得补充水分', '100', '12:06'],
-                      ].indexed)
-                        if (filter != 1 || j == 0)
-                          Container(
-                            decoration: BoxDecoration(
-                              color: s.soft,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            margin: const EdgeInsets.only(top: 10),
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    face(j),
-                                    _space,
-                                    s.labels(x.first, x.last),
-                                    s.text('¥' + x[2], bold: true),
-                                  ],
-                                ),
-                                _space,
-                                s.text(x[1]),
-                              ],
-                            ),
-                          ),
+                    ..._paidExample(filter),
                   ] else ...[
                     if (i == 115 && !s.hide)
                       notice(note, '知道了', () => s.refresh(() => s.hide = true)),
@@ -1350,21 +1404,20 @@ class _View {
   }
 
   Widget floating() {
+    String local(String name)=>ClientWords.of(s.context,name);
     final actions = i == 45
         ? v
         : [25, 72].contains(i)
         ? ['恢复', '静音', '弹幕', '画中画', '关闭']
         : ['恢复', '暂停', '静音', '关闭'];
     final icons = {
-      '恢复': Icons.fullscreen,
-      '暂停': g['暂停'] == true ? Icons.play_arrow : Icons.pause,
-      '静音': g['静音'] == true ? Icons.volume_off : Icons.volume_up,
-      '弹幕': Icons.chat_bubble_outline,
-      '画中画': Icons.picture_in_picture_alt,
+      '恢复': AstraIcons.full,
+      '暂停': g['暂停'] == true ? AstraIcons.play : Icons.pause_rounded,
+      '静音': g['静音'] == true ? AstraIcons.sound : AstraIcons.soundActive,
+      '弹幕': g['弹幕'] == true ? AstraIcons.dan : AstraIcons.danActive,
+      '画中画': AstraIcons.pip,
       '关闭': Icons.close,
-      '上一间': Icons.skip_previous,
-      '下一间': Icons.skip_next,
-      '停止': Icons.stop,
+      '停止': Icons.stop_rounded,
     };
     return Stack(
       fit: StackFit.expand,
@@ -1400,7 +1453,8 @@ class _View {
                         children: [
                           face(0),
                           _space,
-                          Expanded(child: white('$t\n$note', lines: 3)),
+                          Expanded(child: white('$t\n'+note.split(' · ').first+' · '+
+                              local(g['暂停']==true?'已暂停':'正在播放'),lines:3)),
                         ],
                       ),
                     )
@@ -1427,10 +1481,13 @@ class _View {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           for (final x in actions)
-                            key(x, icons[x]!, () {
+                            key(local(x=='暂停' && g[x]==true ? '继续播放' :
+                                x=='静音' && g[x]==true ? '取消静音' : x), icons[x]!, () {
                               if (x == '恢复') {
                                 go(12);
-                              } else if (x == '关闭') {
+                              } else if (x == '画中画') {
+                                s.open('ui.system.pip');
+                              } else if (x == '关闭' || x == '停止') {
                                 s.back();
                               } else {
                                 flip(x);
@@ -1464,7 +1521,8 @@ class _View {
       );
   Widget library() {
     final media = i >= 174,
-        query = f['标题或作者'] ?? '',
+        terms = (f['标题或作者'] ?? '').toLowerCase().split(RegExp(r'\s+'))
+            .where((word)=>word.isNotEmpty).toList(),
         history = i == 158 && s.tab == 1;
     final sources = media
         ? ['哔哩哔哩', '斗鱼', '虎牙', 'YouTube']
@@ -1480,7 +1538,7 @@ class _View {
             .where(
               (k) =>
                   (i != 170 || s.hide) &&
-                  (_titles[k] + _names[k]).contains(query),
+                  terms.every((_titles[k]+' '+_names[k]).toLowerCase().contains),
             )
             .toList();
     return Column(
@@ -1502,9 +1560,9 @@ class _View {
               if (history)
                 s.icon('清空记录', Icons.delete_outline, () => go(159))
               else if (media)
-                s.icon('换一批', Icons.refresh, () => s.refresh(() => s.offset++))
+                s.icon('换一批', AstraIcons.refresh, () => s.refresh(() => s.offset++))
               else
-                s.icon('合集', Icons.list, () => go(156)),
+                s.icon('合集', AstraIcons.rows, () => go(156)),
             ],
           ),
         ),
@@ -1565,7 +1623,7 @@ class _View {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.search, size: 28, color: s.dim),
+                            Icon(AstraIcons.search, size: 28, color: s.dim),
                             s.hint('没有匹配的视频'),
                             if (!media) s.button('扩大日期范围', () => go(157)),
                             s.button('重置', reset, active: true),
@@ -1688,7 +1746,7 @@ class _View {
         '搜索主播或直播间',
         tail: [
           if (switcher && !wall)
-            s.icon('换台偏好', Icons.settings_outlined, () => go(2)),
+            s.icon('换台偏好', AstraIcons.prefs, () => go(2)),
         ],
       ),
       if (many)
@@ -1832,7 +1890,7 @@ class _View {
                             ' 第' +
                             (j + 1).toString() +
                             '格',
-                        audible ? Icons.volume_up : Icons.volume_off,
+                        audible ? AstraIcons.soundActive : AstraIcons.sound,
                         () => changeSound(j),
                       ),
                   ],
@@ -1930,6 +1988,66 @@ class _View {
       },
     ),
   );
+  // Preview identities travel with rooms when two cells trade places.
+  Widget roomRecorder({bool dark=false}) {
+    final room=s.order[slot],name=_names[room],stamp='recording.$room';
+    final active=g[stamp]==true;
+    bool current()=>s.mounted && s.order[slot]==room && (g[stamp]==true)==active;
+    String local(String text)=>ClientWords.of(s.context,text,role:'recorder');
+    final caption=local(active?'停止录制':'开始录制');
+    void toggle() {
+      if(current()) flip(stamp);
+    }
+    Future<void> options() async {
+      if(!current())return;
+      var quality=numAt('quality.$room'),chat=numAt('chat.$room');
+      var editing=false;
+      final action=await showModalBottomSheet<String>(
+        context:s.context,useSafeArea:true,isScrollControlled:true,showDragHandle:true,
+        builder:(ctx)=>StatefulBuilder(builder:(ctx,draw){
+          Widget choices(List<String> names,int chosen,ValueChanged<int> change)=>Wrap(
+            spacing:6,runSpacing:4,children:[
+              for(final (j,text) in names.indexed)
+                ChoiceChip(label:Text(local(text)),selected:j==chosen,onSelected:(_)=>draw(()=>change(j))),
+            ]);
+          return SafeArea(top:false,child:SingleChildScrollView(
+            padding:const EdgeInsets.fromLTRB(16,0,16,16),
+            child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Text(name,style:Theme.of(ctx).textTheme.titleMedium),
+              if(editing)...[
+                const SizedBox(height:14),
+                Text(local('本房间画质')),
+                choices(const ['跟随全局','原画','蓝光8M','蓝光4M','超清','流畅'],quality,(n)=>quality=n),
+                const SizedBox(height:12),
+                Text(local('本房间弹幕')),
+                choices(const ['跟随全局','保存弹幕','不保存弹幕'],chat,(n)=>chat=n),
+                OverflowBar(children:[
+                  TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(local('取消'))),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,'apply'),child:Text(local('下次录制生效'))),
+                ]),
+              ] else ...[
+                ListTile(title:Text(caption),onTap:()=>Navigator.pop(ctx,'toggle')),
+                ListTile(title:Text(local('本房间录制参数')),onTap:()=>draw(()=>editing=true)),
+                ListTile(title:Text(local('录制中心')),onTap:()=>Navigator.pop(ctx,'library')),
+              ],
+            ])));
+        }),
+      );
+      if(!current()) return;
+      if(action=='toggle') toggle();
+      if(action=='library') s.open('ui.record.filters');
+      if(action=='apply') s.refresh((){
+        f['quality.$room']='$quality';
+        f['chat.$room']='$chat';
+      });
+    }
+    return GestureDetector(onSecondaryTap:options,child:IconButton(
+      tooltip:caption+' · '+name,onPressed:toggle,onLongPress:options,
+      icon:Icon(active?AstraIcons.recActive:AstraIcons.rec,
+          color:active?const Color(0xffff535e):dark?_white:null),
+    ));
+  }
+
   Widget multi() {
     final hidden = g['收起侧栏'] == true;
     final grid = Column(
@@ -1938,31 +2056,20 @@ class _View {
         if (i == 152)
           ColoredBox(
             color: _dark,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                for (final (n, x) in [
-                  g['暂停'] == true ? Icons.play_arrow : Icons.pause,
-                  Icons.refresh,
-                  Icons.chat_bubble_outline,
-                  Icons.settings_outlined,
-                  sound == slot ? Icons.volume_up : Icons.volume_off,
-                  Icons.fullscreen,
-                ].indexed)
-                  key(v[n], x, () {
-                    if (n == 3) {
-                      go(76);
-                    } else if (n == 4) {
-                      changeSound(slot);
-                    } else if (n == 5) {
-                      go(55);
-                    } else {
-                      flip(v[n]);
-                      s.send(v[n]);
-                    }
-                  }),
-              ],
-            ),
+            child: LayoutBuilder(builder:(_,area)=>SingleChildScrollView(
+              scrollDirection:Axis.horizontal,primary:false,
+              child:ConstrainedBox(constraints:BoxConstraints(minWidth:area.maxWidth),
+                child:Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
+                  key(ClientWords.of(s.context,g['暂停']==true?'继续播放':v[0]),
+                    g['暂停']==true?AstraIcons.play:AstraIcons.playActive,(){flip(v[0]);s.send(v[0]);}),
+                  key(ClientWords.of(s.context,v[1]),AstraIcons.refresh,(){flip(v[1]);s.send(v[1]);}),
+                  key(ClientWords.of(s.context,v[2]),g[v[2]]==true?AstraIcons.dan:AstraIcons.danActive,(){flip(v[2]);s.send(v[2]);}),
+                  key(ClientWords.of(s.context,v[3]),AstraIcons.tune,()=>go(76)),
+                  roomRecorder(dark:true),
+                  key(ClientWords.of(s.context,v[5]),sound==slot?AstraIcons.soundActive:AstraIcons.sound,()=>changeSound(slot)),
+                  key(ClientWords.of(s.context,v[6]),AstraIcons.full,()=>go(55)),
+                ])),
+            )),
           )
         else
           Padding(
@@ -1975,6 +2082,7 @@ class _View {
                       ' 格 · ' +
                       _names[s.order[slot]],
                 ),
+                roomRecorder(),
                 s.button(
                   i == 154 ? '交换主辅' : '换台',
                   () => i == 154 ? swap(0, slot == 0 ? 1 : slot) : go(136),
@@ -2004,8 +2112,8 @@ class _View {
                 '多画面',
                 sound < 0 ? '全部静音' : '第 ' + (sound + 1).toString() + ' 格出声',
               ),
-              s.icon('显示模式', Icons.grid_view, () => go(125)),
-              s.icon('多画面弹幕', Icons.chat_bubble_outline, () => go(131)),
+              s.icon('显示模式', AstraIcons.grid, () => go(125)),
+              s.icon('多画面弹幕', AstraIcons.dan, () => go(131)),
               s.icon(hidden ? '展开侧栏' : '收起侧栏', Icons.menu, () => flip('收起侧栏')),
             ],
           ),
@@ -2040,7 +2148,7 @@ class _View {
     f['速度倍率'] = '1.0';
     f['增益'] = '0';
     f['线路'] = '0';
-    s.selected = 0;
+    s.selected = s.data['defaultIndex'] ?? 0;
     s.hide = true;
     s.edits++;
     for (final name in (_kit['knobs'] as Map).keys) f.remove(name);
@@ -2115,7 +2223,14 @@ class _View {
 
   Widget section(String txt) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 10),
-    child: s.text(txt, bold: true, lines: null),
+    child: (l == 'stream' || l == 'streams') && (txt == '画质' || txt == '线路')
+        ? Row(mainAxisSize:MainAxisSize.min,children:[
+            Icon(txt=='画质' ? AstraIcons.qualityActive : AstraIcons.lineActive,
+                size:18,color:s.ink),
+            const SizedBox(width:7),
+            s.text(txt,bold:true,lines:null),
+          ])
+        : s.text(txt, bold: true, lines: null),
   );
   Widget knob(String name, {bool onVideo = false}) {
     final a = name == '精细调节'
@@ -2237,6 +2352,14 @@ class _View {
             value == null ? raw : '$name>$value',
             j,
             type: 'menu',
+            symbol: switch(name) {
+              '切换直播间'=>AstraIcons.switchRoom,
+              '画面与方向'=>AstraIcons.orientation,
+              '当前房间画面识别'=>AstraIcons.frameScan,
+              '多屏联动'=>AstraIcons.displays,
+              '返回直播'=>AstraIcons.liveEdge,
+              _=>null,
+            },
             action: action,
           );
         },
@@ -2296,6 +2419,12 @@ class _View {
       Builder(
         builder: (context) {
           final selected = (key == null ? s.selected : numAt(key)) == j;
+          final symbol=switch(i) {
+            34 when j==0=>selected?AstraIcons.frameScanActive:AstraIcons.frameScan,
+            34=>selected?AstraIcons.orientationActive:AstraIcons.orientation,
+            129=>selected && j!=0?AstraIcons.displaysActive:AstraIcons.displays,
+            _=>null,
+          };
           final row = s.touch(
             x,
             () {
@@ -2314,6 +2443,11 @@ class _View {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
               child: Row(
                 children: [
+                  if (symbol!=null) ...[
+                    RotatedBox(quarterTurns:i==34 && j==2?1:0,
+                      child:Icon(symbol,size:20,color:selected?s.brand:s.ink)),
+                    const SizedBox(width:10),
+                  ],
                   Expanded(
                     child: s.text(
                       x,
@@ -2419,14 +2553,118 @@ class _View {
     ];
   }
 
+  /// The design catalogue is shared with the offline Studio renderer.
+  /// Buttons update this example only. They never start a real connection.
+  Widget connectionPreview(Widget bg) {
+    String label(String value)=>ClientWords.of(s.context,value);
+    Widget datum(String key,Object? value)=>Padding(
+      padding:const EdgeInsets.symmetric(vertical:4),
+      child:Wrap(spacing:14,runSpacing:4,alignment:WrapAlignment.spaceBetween,children:[
+        s.text(label(key),lines:null,color:s.dim),
+        s.text('$value',lines:null,bold:true),
+      ]));
+    final rows=<Widget>[];
+    if(l=='diag') {
+      final sample=s.data['sample'] as PanelData;
+      final online=g['chatNow']==true,waiting=!online && g['chatSkip']!=true;
+      rows.addAll([
+        s.text('${sample["platform"]}  #${sample["number"]}',bold:true,lines:null),
+        Semantics(liveRegion:true,child:s.text(label(online?'已连接':waiting?'重连中':'弹幕连接已断开'),lines:null)),
+        datum(v[0],sample['message']),
+        datum(v[1],online?'12:26:30':sample['activity']),
+        datum(v[2],'${sample["retries"]} / ${sample["limit"]}'),
+        if(waiting)datum(v[3],label('重试')+' · '+sample['pending'].toString()),
+        const Divider(),
+        datum('收到',sample['arrivals']),datum('进入列表',sample['listed']),
+        datum('屏蔽',sample['blocked']),datum('队列溢出',sample['overflow']),
+        datum('飞行弹幕限流',sample['trimmed']),
+        s.text(label(note),lines:null,color:s.dim),
+        Wrap(spacing:8,runSpacing:6,children:[
+          s.button(label(v[4]),()=>s.refresh(()=>g['chatNow']=true),primary:true),
+          if(waiting)s.button(label(v[5]),()=>s.refresh(()=>g['chatSkip']=true)),
+          s.button(label(v[6]),()=>go(111)),
+        ]),
+      ]);
+    } else {
+      final enabled=<String>{''};
+      for(final row in (s.data['rules'] as List).cast<List>()) {
+        final id=row[0] as String,title=label(row[1] as String),initial=row[3];
+        if(!enabled.contains(row[2]))continue;
+        if(initial is bool) {
+          final on=g[id]??initial;
+          if(on)enabled.add(id);
+          rows.add(SwitchListTile(key:ValueKey(id),title:Text(title),
+              subtitle:id=='managed'?Text(label(note)):id=='quiet'?Text(label('安静的直播间也可能触发')):null,
+              value:on,onChanged:(x)=>s.refresh(()=>g[id]=x)));
+        } else if(id=='clock') {
+          rows.add(ListTile(title:Text(title),trailing:Text(f[id]??initial.toString()),onTap:() async {
+            final current=(f[id]??initial.toString()).split(':');
+            final next=await showTimePicker(context:s.context,
+              initialTime:TimeOfDay(hour:int.parse(current.first),minute:int.parse(current.last)));
+            if(next!=null && s.mounted)update(id,next.hour.toString().padLeft(2,'0')+':'+next.minute.toString().padLeft(2,'0'));
+          }));
+        } else {
+          final min=row[4] as int,max=row[5] as int;
+          final range='$min – $max';
+          rows.add(Padding(key:ValueKey(id),padding:const EdgeInsets.all(8),child:TextFormField(
+            initialValue:f[id]??initial.toString(),keyboardType:TextInputType.number,
+            autovalidateMode:AutovalidateMode.onUserInteraction,
+            decoration:InputDecoration(labelText:title,helperText:range,suffixText:id=='limit'?null:'s'),
+            validator:(raw) {
+              final n=int.tryParse(raw??'',radix:10);
+              return n!=null && n>=min && n<=max?null:range;
+            },
+            onChanged:(raw){
+              final n=int.tryParse(raw,radix:10);
+              if(n!=null && n>=min && n<=max)f[id]=n.toString();
+            },
+          )));
+        }
+      }
+      rows.add(s.button(label('完成'),s.back,primary:true));
+    }
+    return s.sheet(bg,rows,save:null,sheetTitle:label(t),closeLabel:label('关闭'));
+  }
+
   Widget sheet(Widget bg) {
+    if(l=='diag' || l=='reconnect')return connectionPreview(bg);
     final content = <Widget>[];
     bool aside = true, enabled = true, danger = false;
     String? save;
     String alt = '取消';
     VoidCallback? cancel, commit;
     Widget? footer;
-    if (['prompt', 'confirm', 'restoreWall', 'wipe'].contains(l)) {
+    if (i == 46) {
+      aside = false;
+      final position = (val('回看', .6) * 100).round().clamp(0, 100);
+      content.addAll([
+        Wrap(spacing: 12, runSpacing: 6, children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(position < 100 ? AstraIcons.rewindActive : AstraIcons.rewind, size: 20),
+            const SizedBox(width: 8),
+            Flexible(child: s.text('已缓存 01:40')),
+          ]),
+          s.text(_rewindLabel(position / 100), bold: true),
+        ]),
+        Slider(
+          value: position / 100,
+          divisions: 100,
+          semanticFormatterCallback: _rewindLabel,
+          onChanged: (x) => update('回看', x),
+        ),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final seconds in const [10, 30, 60])
+            OutlinedButton(
+              onPressed: position < seconds ? null :
+                () => update('回看', (position - seconds) / 100),
+              child: Text('退 $seconds 秒'),
+            ),
+          s.button('返回直播', () => go(12), primary: true),
+        ]),
+        s.hint('示例 · 本地已保存 72 MiB / 1 GiB'),
+        s.hint('换房、换线或重连后重新缓存。画面随进度回放近期弹幕，列表和醒目留言保持实时。'),
+      ]);
+    } else if (['prompt', 'confirm', 'restoreWall', 'wipe'].contains(l)) {
       aside = false;
       save = v[1];
       alt = v[0];
@@ -2475,12 +2713,25 @@ class _View {
         footer = s.button('开始轮播', () => go(1));
       }
     } else if (l == 'detailRoom') {
+      final samples=[s.data,if (s.data['roomSamples'] is List)
+        ...(s.data['roomSamples'] as List).whereType<Map<String,dynamic>>()];
+      final index=numAt('房间示例').clamp(0,samples.length-1).toInt();
+      final example=samples[index];
       content.addAll([
-        Row(
-          children: [face(0), _space, s.labels(_names.first, '斗鱼 · 房间号 1000')],
-        ),
-        section(_titles.first),
-        s.hint(i == 9 ? v.take(3).join(' · ') : '公告 · 今晚七点继续徒步'),
+        if (samples.length>1) s.tabs([for (final sample in samples) sample['sampleLabel'] as String],
+            current:index,select:(n)=>update('房间示例',n)),
+        Row(children:[face(0),_space,s.labels(_names.first,example['identity'] as String? ?? '斗鱼 · 房间号 1000')]),
+        section(index==0?_titles.first:example['title'] as String),
+        if (example['snapshot'] is List) ...[
+          s.hint(_list(example['snapshot']).join('   ')),
+          if (example['channel'] case final String channel)
+            ListTile(title:const Text('直播间号'),subtitle:Text(channel)),
+          for (final item in example['notices'] as List)
+            ExpansionTile(key:ValueKey((index,item[0])),title:Text(item[0] as String),
+              expandedCrossAxisAlignment:CrossAxisAlignment.stretch,
+              childrenPadding:const EdgeInsets.fromLTRB(16,4,16,14),
+              children:[Text(item[1] as String)]),
+        ] else s.hint(i == 9 ? v.take(3).join(' · ') : '公告 · 今晚七点继续徒步'),
         ...draw(v.sublist(i == 9 ? 3 : 0)),
       ]);
     } else if (l == 'mode') {
@@ -2492,9 +2743,27 @@ class _View {
       ]);
     } else if (['stream', 'streams', 'direct'].contains(l)) {
       final detail = g['线路详情'] ?? [30, 50].contains(i);
+      final selected=s.selected.clamp(0,v.length-1);
+      final matrix=s.data['byQuality'];
+      List<String> offered(int index) {
+        if (matrix is List && index<matrix.length && matrix[index] is List) return _list(matrix[index]);
+        return l=='direct'?note.split(' '):s.data['renditions'] is List
+            ?_list(s.data['renditions']):List<String>.filled(note.split(' ').length,'');
+      }
+      final formats=offered(selected);
+      final hints=s.data['hints'] is List?_list(s.data['hints']):const <String>[];
+      final provider=s.data['platformLabel'];
       content.addAll([
-        section('画质'),
-        grid(v, cols: 2),
+        section(provider is String?'$provider · 画质':'画质'),
+        grid(v,cols:2,pick:(n)=>s.refresh(() {
+          if(matrix is List && selected!=n) {
+            String route(String text)=>text.split(' · ').take(2).join(' · ');
+            final old=route(formats.elementAtOrNull(numAt('线路'))??'');
+            final match=offered(n).indexWhere((v)=>route(v)==old);
+            f['线路']=(match<0?0:match).toString();
+          }
+          s.selected=n;
+        })),
         _rule,
         Row(
           children: [
@@ -2507,28 +2776,17 @@ class _View {
               ),
           ],
         ),
-        for (final (j, _) in note.split(' ').indexed)
+        for (final (j,format) in formats.indexed)
           s.touch(
-            '线路' + (j + 1).toString(),
-            () => update('线路', j),
-            Padding(
-              padding: const EdgeInsets.all(13),
-              child: Row(
-                children: [
-                  s.labels(
-                    '线路' + (j + 1).toString(),
-                    detail
-                        ? j == 0
-                              ? '主节点'
-                              : '备用节点'
-                        : '',
-                  ),
-                  if (detail)
-                    s.text((32 + j * 16).toString() + ' ms', color: s.dim),
-                ],
-              ),
-            ),
-            color: numAt('线路') == j ? s.soft : null,
+            '线路 '+(j+1).toString(),
+            ()=>update('线路',j),
+            Padding(padding:const EdgeInsets.all(13),child:Row(children:[
+              s.labels('线路 '+(j+1).toString(),
+                detail && l!='direct'?[v[selected],format,
+                  if (selected==0 && j<hints.length && hints[j].isNotEmpty) hints[j],
+                ].where((label)=>label.isNotEmpty).join(' · '):''),
+            ])),
+            color:numAt('线路')==j?s.soft:null,
           ),
       ]);
       save = l == 'direct' ? '复制直链' : '应用';
@@ -2536,7 +2794,7 @@ class _View {
       cancel = reset;
     } else if (l == 'metrics') {
       content.addAll([
-        section(i == 32 ? '解码与输出' : '网络与事件'),
+        section(i == 32 ? '解码与输出' : '房间轮播'),
         ...draw(v.take(4).toList()),
         _rule,
         ...draw(v.sublist(4)),
@@ -2592,37 +2850,8 @@ class _View {
       'list',
       'rotAction',
       'multiMenu',
-      'diag',
-      'reconnect',
     ].contains(l)) {
-      if (l == 'reconnect') {
-        save = '保存';
-        content.add(s.line(v.first, 0));
-        final on = g['启用附加策略'] ?? v.first.endsWith('+');
-        var enabled = on;
-        for (final (j, x) in v.skip(1).indexed) {
-          final name = x.split('>').first;
-          final flag = x.endsWith('+') || x.endsWith('-');
-          final active = on && (flag || enabled);
-          if (flag)
-            enabled = g[x.substring(0, x.length - 1)] ?? x.endsWith('+');
-          content.add(
-            IgnorePointer(
-              ignoring: !active,
-              child: Opacity(
-                opacity: active ? 1 : .55,
-                child: s.line(
-                  f['值$name'] == null ? x : '$name>' + f['值$name']!,
-                  j + 1,
-                  action: action,
-                ),
-              ),
-            ),
-          );
-        }
-      } else {
-        content.addAll([if (note.isNotEmpty) s.hint(note), ...draw(v)]);
-      }
+      content.addAll([if (note.isNotEmpty) s.hint(note), ...draw(v)]);
     } else if (l == 'chatPrefs') {
       final k = s.tab == (_kit['tabs']['$i'] ?? 0) ? i : [79, 82, 84][s.tab];
       content.addAll([
@@ -3036,64 +3265,23 @@ class _View {
   }
 }
 
-class _DanGlyph extends CustomPainter {
-  const _DanGlyph(this.settings, this.off);
-  final bool settings, off;
+// Keep composition updates live even when the input method changes the
+// composing range without changing any characters.
+class _LocalDraft extends StatefulWidget {
+  const _LocalDraft({super.key,required this.initial,required this.buildRow});
+  final String initial;
+  final Widget Function(TextEditingController) buildRow;
   @override
-  void paint(Canvas canvas, Size size) {
-    final pen = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = _white
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final p = Path()
-      ..moveTo(8, 2)
-      ..lineTo(10, 5)
-      ..lineTo(14, 5)
-      ..lineTo(16, 2)
-      ..moveTo(11, 19)
-      ..lineTo(5, 19)
-      ..quadraticBezierTo(2.5, 19, 2.5, 16)
-      ..lineTo(2.5, 8)
-      ..quadraticBezierTo(2.5, 5, 5, 5)
-      ..lineTo(19, 5)
-      ..quadraticBezierTo(21.5, 5, 21.5, 8)
-      ..lineTo(21.5, 10)
-      ..moveTo(6, 9)
-      ..lineTo(12, 9)
-      ..moveTo(15, 9)
-      ..lineTo(18, 9)
-      ..moveTo(6, 12.5)
-      ..lineTo(12, 12.5)
-      ..moveTo(6, 16)
-      ..lineTo(9, 16);
-    if (settings) {
-      p
-        ..moveTo(15, 14)
-        ..lineTo(18.3, 12.5)
-        ..lineTo(21.5, 14)
-        ..lineTo(21.5, 18)
-        ..lineTo(18.3, 19.5)
-        ..lineTo(15, 18)
-        ..close();
-      canvas.drawCircle(const Offset(18.3, 16), .6, pen);
-    } else if (off) {
-      p
-        ..moveTo(15, 14)
-        ..lineTo(21, 20)
-        ..moveTo(21, 14)
-        ..lineTo(15, 20);
-    } else {
-      p
-        ..moveTo(14, 17)
-        ..lineTo(16.4, 19.4)
-        ..lineTo(22, 13.8);
-    }
-    canvas.drawPath(p, pen);
-  }
+  State<_LocalDraft> createState() => _LocalDraftState();
+}
 
+class _LocalDraftState extends State<_LocalDraft> {
+  late final controller=TextEditingController(text:widget.initial);
   @override
-  bool shouldRepaint(_DanGlyph old) =>
-      settings != old.settings || off != old.off;
+  Widget build(BuildContext context) => widget.buildRow(controller);
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
 }

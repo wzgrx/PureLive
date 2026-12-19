@@ -1,0 +1,179 @@
+part of 'astra_providers.dart';
+
+/// Cache whole sessions, never a mutable, flattened list for a presenter.
+/// Replacing or evicting one membership retires its peers at the same time.
+final class _DouyuSessions {
+  static const _maxClips=600;
+  final _time=Stopwatch()..start();
+  final _sessions=<(String,RoomId),({int expires,String show,List<Room> clips})>{};
+
+  void _forget(String uid,RoomId id) {
+    final entry=_sessions.remove((uid,id));
+    if (entry==null) return;
+    for (final item in entry.clips) {
+      _sessions.remove((uid,item.id));
+    }
+  }
+
+  void remember(String uid,List<Room> rows,{String show='',Set<RoomId> ambiguous=const {}}) {
+    if (rows.isEmpty || uid.isEmpty || rows.length>500 ||
+        rows.any((item)=>item.userId!=uid)) return;
+    // The same video can reappear on another page. Two explicit show IDs
+    // disagreeing on it must not send autoplay into the other broadcast.
+    final now=_time.elapsedMilliseconds;
+    final conflicts=<RoomId>{};
+    for (final item in rows) {
+      final prior=_sessions[(uid,item.id)];
+      if (ambiguous.contains(item.id) || prior!=null && prior.expires>now &&
+          (prior.clips.isEmpty || show.isNotEmpty && prior.show.isNotEmpty && prior.show!=show)) {
+        conflicts.add(item.id);
+      }
+    }
+    for (final item in rows) { _forget(uid,item.id); }
+    if (rows.length<2 && show.isEmpty && conflicts.isEmpty) return;
+    final count=conflicts.isEmpty?rows.length:conflicts.length;
+    while (_sessions.length+count>_maxClips) {
+      final first=_sessions.keys.first;
+      _forget(first.$1,first.$2);
+    }
+    if (conflicts.isNotEmpty) {
+      // Keep the ambiguity within the same bounded TTL. The selected
+      // video's own episode list remains available through the normal miss.
+      for (final id in conflicts) {
+        _sessions[(uid,id)]=(expires:now+180000,show:'',clips:const <Room>[]);
+      }
+      return;
+    }
+    final next=(expires:now+180000,show:show,clips:List<Room>.unmodifiable(rows));
+    for (final item in rows) { _sessions[(uid,item.id)]=next; }
+  }
+
+  List<Room>? lookup(String uid,Room current) {
+    final entry=_sessions[(uid,current.id)];
+    if (entry==null) return null;
+    if (_time.elapsedMilliseconds>=entry.expires) {
+      _forget(uid,current.id);
+      return null;
+    }
+    if (entry.clips.length<2) return null;
+    return List.unmodifiable([for (final item in entry.clips) item.id==current.id?current:item]);
+  }
+}
+
+extension _DouyuRecordings on ReplayArchive {
+  static const _unavailable='平台未开放此画质';
+  static final _qualityId=RegExp(r'^[a-zA-Z0-9_-]{1,64}$');
+
+  static String _length(Object? raw) {
+    final text=_str(raw);
+    if (text.isEmpty || text.length>28) return '';
+    final parts=text.split(':');
+    if (parts.length>3) return '';
+    double total=0;
+    for (final (i,part) in parts.indexed) {
+      final n=double.tryParse(part);
+      if (n==null || !n.isFinite || n<0 || i>0 && n>=60 ||
+          i+1<parts.length && n!=n.truncateToDouble()) return '';
+      total=total*60+n;
+      if (total>31536000) return '';
+    }
+    return ReplayArchive._partLength(total.floor());
+  }
+
+  // Both catalogue sessions and the per-recording endpoint return public
+  // metadata only. Do not borrow an author from a different session.
+  List<Room> _sessionClips(Json session,String uid,String nickname) {
+    final owner=_str(session['up_id']??session['upId']);
+    if (owner.isNotEmpty && owner!=uid) return const [];
+    final rows=session['video_list'];
+    if (rows==null) return const [];
+    if (rows is! List || rows.length>500) {
+      throw const Failure(Problem.malformed,'回放分段数量异常');
+    }
+    final result=<RoomId,Room>{};
+    for (final row in rows.whereType<Json>()) {
+      final clip=_dyCard(row,owner:uid,nickname:nickname,date:session['start_time']);
+      if (clip!=null) result.putIfAbsent(clip.id,()=>clip);
+    }
+    return result.values.toList(growable:false);
+  }
+
+  // Some responses list the parts directly. If grouped, exactly one
+  // session must contain the selected video. Overlap is not proof that
+  // the user wants automatic playback across two different broadcasts.
+  List<Room> _matchingSession(Json data,Room current,String uid) {
+    final rows=data['list'];
+    if (rows is! List || rows.length>500) {
+      throw const Failure(Problem.malformed,'回放分段数量异常');
+    }
+    if (rows.isEmpty) return [current];
+    final groups=rows.whereType<Json>().where((r)=>r.containsKey('video_list'));
+    List<Room>? selected;
+    if (groups.isEmpty) {
+      selected=_sessionClips({'video_list':rows},uid,current.name);
+    } else {
+      for (final group in groups) {
+        final batch=_sessionClips(group,uid,current.name);
+        if (!batch.any((room)=>room.id==current.id)) continue;
+        if (selected!=null) throw const Failure(Problem.malformed,'分集读取失败，请重试');
+        selected=batch;
+      }
+    }
+    if (selected==null || !selected.any((room)=>room.id==current.id)) {
+      throw const Failure(Problem.unavailable,'分集读取失败，请重试');
+    }
+    return List.unmodifiable([for (final clip in selected) clip.id==current.id?current:clip]);
+  }
+
+  StreamInfo _douyuRenditions(Room item,String video,String author,Json reply,String? requested) {
+    final status=int.tryParse(_str(reply['error']??reply['code']));
+    if (const {-101,-401,401,403}.contains(status)) {
+      throw const Failure(Problem.login,'平台要求登录后再查看');
+    }
+    if (const {-412,-352,412,429}.contains(status)) {
+      throw const Failure(Problem.throttled,'请求受限，请稍后再试');
+    }
+    final values=_map(reply['data'])['thumb_video'];
+    if (status!=0 || values is! Json || values.length>64) {
+      throw const Failure(Problem.malformed,'未识别回放信息');
+    }
+    final options=<String,List<Line>>{};
+    final unavailable=<String,({String label,String reason})>{};
+    final entries=values.entries.toList()..sort((a,b) {
+      final rank=_number(_map(b.value)['level']).compareTo(_number(_map(a.value)['level']));
+      return rank!=0?rank:a.key.compareTo(b.key);
+    });
+    for (final entry in entries) {
+      final key=entry.key;
+      if (!_qualityId.hasMatch(key) || entry.value is! Json) continue;
+      final row=_map(entry.value);
+      final display=_library.label(row['name']);
+      final name=display.isNotEmpty && display.length<=64?display:key;
+      if (_number(row['has_pms'])!=1 && _number(row['now_free'])!=1) {
+        unavailable[key]=(label:name,reason:_unavailable);
+        continue;
+      }
+      final raw=row['url'];
+      if (raw is! String || raw.isEmpty || raw.length>16384) continue;
+      final url=_webUrl(raw);
+      if (url==null || url.hasFragment) continue;
+      final uri=url.scheme=='http' && !url.hasPort?url.replace(scheme:'https'):url;
+      final path=uri.path.toLowerCase();
+      final format=path.endsWith('.m3u8')?'hls':path.endsWith('.mp4')?'mp4':null;
+      options[key]=[Line(uri,qualityId:key,quality:name,headers:headers('douyu'),
+          formatId:format,label:format??'')];
+    }
+    if (requested!=null && unavailable.containsKey(requested) ||
+        options.isEmpty && unavailable.isNotEmpty) {
+      throw const Failure(Problem.unavailable,_unavailable);
+    }
+    if (options.isEmpty) throw const Failure(Problem.unavailable,'平台暂未提供可播放的公开回放');
+    if (requested!=null && !options.containsKey(requested)) {
+      throw const Failure(Problem.unavailable,'所选画质已变化，请重新选择画质');
+    }
+    final cursorComments=_DouyuComments(this,video);
+    return StreamInfo.renditions(item,options,requested??options.keys.first,
+        episodes:()=>_douyuParts(item,video,author),cursorComments:cursorComments,
+        unavailable:unavailable,replayFallback:true);
+  }
+}

@@ -14,6 +14,7 @@ final class _DisplayRate {
   bool _scheduled=false;
   int _epoch=0;
   Timer? _settle,_readAgain;
+  StreamSubscription<double?>? _rates;
   String _mode='powerSaving';
   double? _fps;
   Object? _owner;
@@ -61,7 +62,19 @@ final class _DisplayRate {
     final ticket=++_epoch,player=_player;
     _fps=null;
     _readAgain?.cancel();
+    unawaited(_rates?.cancel());
+    _rates=null;
     if (_closed || !_front || !_matching || player is! MediaMetrics) return;
+    var revised=false;
+    if (player is FrameRateUpdates) {
+      _rates=player.videoRates.listen((value) {
+        if (_closed || ticket!=_epoch) return;
+        revised=true;
+        _readAgain?.cancel();
+        _fps=VideoMetrics.validRate(value);
+        _send();
+      });
+    }
     Future<void> read(int attempt) async {
       if (_closed || ticket!=_epoch) return;
       double? rate;
@@ -69,8 +82,8 @@ final class _DisplayRate {
         final info=await (player as MediaMetrics).metrics().timeout(const Duration(seconds:2));
         rate=info?.rate;
       } catch (_) {}
-      if (_closed || ticket!=_epoch) return;
-      if (rate!=null && rate.isFinite && rate>=1 && rate<=240) {
+      if (_closed || ticket!=_epoch || revised) return;
+      if (VideoMetrics.validRate(rate)!=null) {
         _fps=rate;
         _send();
       } else if (attempt<3) {
@@ -150,6 +163,8 @@ final class _DisplayRate {
     _closed=true;
     _resetTouches();
     _readAgain?.cancel();
+    unawaited(_rates?.cancel());
+    _rates=null;
     _player=null;
     _owner=null;
     _epoch++;

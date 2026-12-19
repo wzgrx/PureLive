@@ -12,13 +12,15 @@
 .arShelf .arKey,.arWatch .arLocal{outline:none;flex:1;min-width:0;min-height:35px;padding:8px 0;overflow-wrap:anywhere;white-space:pre-wrap}
 .arShelf .arKey:empty:before{content:'筛选回放标题或主播';color:var(--sub)}
 .arFilms .arKey:empty:before{content:'筛选标题或作者';color:var(--sub)}
-.arShelf .arRead{font-size:12px;color:var(--sub);gap:8px;padding:4px 1px 10px}
+.arShelf .arRead{font-size:12px;color:var(--sub);gap:8px;padding:4px 1px 10px;flex-wrap:wrap}
+.arShelf .arRead>span,.arShelf .arOrders .opt{height:auto;white-space:normal;overflow-wrap:anywhere}
+.arShelf .arOrders .opt{min-height:36px;padding-block:7px}
 .arShelf .arGrid{display:grid;gap:16px 12px;grid-template-columns:repeat(var(--num),minmax(0,1fr))}
 .arShelf .arCard{display:grid;gap:5px;min-width:0;box-shadow:none;border-radius:0;background:transparent;outline-offset:3px}
 .arShelf .arPhoto,.arShelf .arDummy,.arWatch .arSmall{aspect-ratio:16/9;position:relative;overflow:hidden;border-radius:11px;background:var(--bar)}
 .arShelf .arPhoto img,.arWatch .arSmall img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
 .arShelf .arStamp{position:absolute;bottom:6px;right:6px;background:#050810d6;color:#fff;font-size:12px;padding:2px 6px;border-radius:5px;font-variant-numeric:tabular-nums}
-.arShelf .arProgress{position:absolute;bottom:0;left:0;width:41%;height:3px;background:#86bbff}
+.arShelf .arLastSeen{position:absolute;left:5px;top:5px;max-width:calc(100% - 10px);padding:3px 5px;box-sizing:border-box;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#000a;color:#fff;border-radius:5px;font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums}
 .arShelf .arName,.arShelf .arBy{display:block;line-height:1.35;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arShelf .arBy{font-size:12px;color:var(--sub);font-weight:400}
 .arShelf .arLine{height:10px;border-radius:7px;background:var(--bar);width:84%;margin-top:9px}
@@ -27,20 +29,48 @@
 .arShelf .arNotice{display:grid;justify-items:center;gap:11px;text-align:center;padding:clamp(18px,12vh,106px) 6px 12px}
 .arShelf .arNotice .halo{display:grid;place-items:center;color:var(--brand)}
 .arEnd{display:block;padding:20px;text-align:center;color:var(--sub);font-size:13px}
-.arShelf .arActions{margin-top:6px}
-.arShelf .arCategories{gap:4px}
+.arShelf .arActions{margin-top:6px;flex-wrap:wrap}
+.arShelf .arScanMode[hidden]{display:none}
+.arShelf .arCard:focus-visible,.arShelf .arScan:focus-visible,.arShelf .arScanMode:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.arWatch .arTrack:focus-visible{outline:2px solid white;outline-offset:1px;border-radius:10px}
+.arShelf .arCalChoice{min-width:80px;min-height:42px;font-variant-numeric:tabular-nums}
+.arShelf .arTvDate{display:grid;grid-template-columns:1fr;max-height:42vh;overflow:auto}
+.arShelf .arTvDate .arCalChoice:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.arShelf .arDayFields{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.arShelf .arCategories{gap:4px;flex-wrap:wrap;max-width:100%}
+.arWatch .arVideoDetails{display:flex;flex-direction:column;gap:12px;padding:12px 16px 22px;overflow:auto;min-height:0;overflow-wrap:anywhere}
+.arWatch .arVideoDetails .btn{align-self:flex-start}
+.arWatch .arPartsHeader{padding:10px 16px;min-height:46px}
+.arWatch .arVideoDetails .strong{line-height:1.5}
+.arWatch .arVideoBack:focus-visible,.arShelf .arSite:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .arShelf .opt,.arShelf .arActions .btn{font-size:13px;padding-inline:10px;min-width:44px;min-height:44px;align-content:center;justify-content:center}
 .arShelf .arSubmenu{padding:9px;background:var(--canvas);border-radius:12px;gap:10px}
 .arShelf .arPeriods{flex-wrap:wrap}
 .arWatch .arHeader{display:flex;align-items:center;min-height:54px;gap:6px;padding:4px 6px}
 .arWatch .arHeader .ava{width:32px;height:32px}
 .arWatch .arRoom{display:flex;flex:1;min-height:0;flex-direction:column}
-.arWatch .arPlayer{position:relative;overflow:hidden;background:#030509;color:white;width:100%;aspect-ratio:16/9;flex:none}
+.arWatch .arPlayer{container-type:inline-size;position:relative;overflow:hidden;background:#030509;color:white;width:100%;aspect-ratio:16/9;flex:none}
 .arWatch .arImage,.arWatch .arTap,.arWatch .arMiddleArea{position:absolute;inset:0;display:grid;place-items:center}
 .arWatch .arStill{width:min(100%,177.777cqh);height:auto;aspect-ratio:16/9;object-fit:cover}
 .arWatch .arImage{container-type:size}
 .arWatch.arFullMode .arPlayer{height:100%;flex:1}
-.arWatch .arTap{width:100%;height:100%;z-index:0;border-radius:0;background:none}
+.arWatch .arTap{touch-action:pan-y;user-select:none;width:100%;height:100%;z-index:0;border-radius:0;background:none}
+.arWatch .arVideoCaption,.arWatch .arTimedBullet{position:absolute;pointer-events:none;color:#fff;max-width:91%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;line-height:1.3}
+.arWatch .arVideoCaption{left:50%;bottom:87px;transform:translateX(-50%);padding:4px 10px;background:#05070bba;font-size:clamp(14px,2.7cqw,28px);font-weight:500;border-radius:6px;text-align:center}
+.arWatch .arVideoCaption.arUncovered{bottom:6%}
+.arWatch .arTimedBullet{top:24%;right:9%;text-shadow:1px 1px 3px #000;font-size:clamp(14px,2.2cqw,22px);font-weight:600}
+.arWatch .arTitle{gap:10px;min-height:36px;padding:0 5px}
+.arWatch .arLangs{gap:6px;flex-wrap:wrap;padding:0 4px 6px}
+.arWatch .arTrackMenu .btn{min-height:36px;padding-inline:11px}
+.arWatch .arPreviewing :is(.arVideoCaption,.arTimedBullet){visibility:hidden}
+.arWatch .arCueTime{min-width:52px;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.arWatch .arTimingNote{display:block;font-size:13px;color:var(--sub);margin:4px 5px 12px}
+.arWatch .arCommentKey>:last-child{display:none}
+@container (max-width:469px){
+ .arWatch .arBulletKey,.arWatch .arCommentKey>:first-child{display:none}
+ .arWatch .arCommentKey>:last-child{display:block}
+}
+@container (max-width:353px){.arWatch .arPrev,.arWatch .arNext{display:none}}
 .arWatch .arTop,.arWatch .arBottom{position:absolute;inset-inline:0;z-index:2;color:#fff;text-shadow:0 1px 4px #000}
 .arWatch .arTop{top:0;padding:0 6px;background:linear-gradient(#000a,transparent)}
 .arWatch .arBottom{bottom:0;padding:0 6px 2px;background:linear-gradient(transparent,#03050bbb 26%,#03050bf5)}
@@ -48,9 +78,15 @@
 .arWatch .arMiddleArea{z-index:1;pointer-events:none}
 .arWatch .arMiddleArea>*{pointer-events:auto}
 .arWatch .arMiddle{border-radius:50%;background:#06090f94}
-.arWatch .arTransport{gap:0;min-height:44px}
+.arWatch .arTransport{gap:0;min-height:44px;overflow-x:auto;scrollbar-width:none}
+.arWatch .arTransport .arQuick{width:44px;min-width:44px}
+@container (max-width:424px){.arFullMode .arTransport :is(.arPrev,.arNext){display:none}}
+.arWatch .arTransport :is(.act,.btn):focus-visible{outline:2.5px solid #f3f6ff;outline-offset:-3px;border-radius:24px;background:#233d66;color:white}
+.arWatch .arPopup :is(.opt,.arEpisode,.act,.btn):focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .arWatch .arTransport .btn{padding:0 6px;flex:none;color:white;font-size:13px;font-weight:600}
-.arWatch .arTransport .arQuality{background:#ffffff24;max-width:115px}
+.arWatch .arTransport .arQuality{background:#ffffff24;max-width:115px;min-width:0;flex:0 1 auto}
+.arWatch .arTransport .act{flex-shrink:0}
+.arWatch .arTransport .spacer{min-width:0}
 .arWatch .arTransport .arQuality .contentText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .arWatch .arProgressBar{gap:9px;padding:0 7px;font-size:12px;font-variant-numeric:tabular-nums}
 .arWatch .arTrack{display:block;margin:0;flex:1;min-width:0;height:32px;accent-color:#99c4ff;cursor:pointer}
@@ -59,6 +95,9 @@
 .arWatch .arFail{flex-direction:column}
 .arWatch .arRecovery{position:absolute;top:4px;left:6px;z-index:2}
 .arWatch .arBubble{background:#070d1cec;border-radius:10px;padding:10px 14px;font-variant-numeric:tabular-nums}
+.arWatch .arPreviewing .arMiddleArea{visibility:hidden}
+.arWatch .arBubble.arScrub,.arWatch .arBubble.arSeekPending{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:4;width:max-content;max-width:calc(100% - 24px);padding:6px 10px;font-size:12px;line-height:1.3;text-align:center;background:#030509df;color:#fff;border-radius:8px}
+.arWatch .arAuto{margin:2px 0 6px}
 .arWatch .arSidebar{min-height:0;flex:1;display:flex;flex-direction:column;background:var(--bg)}
 .arWatch .arEpisodes{flex:1;min-height:0;overflow:auto;padding:3px 12px 14px}
 .arWatch .arEpisode{padding:9px 8px;gap:12px;border-radius:11px;min-height:70px}
@@ -114,3 +153,54 @@
 .arWatch .arHeader>.col{flex:1;min-width:0;overflow:hidden;display:flex;align-items:stretch}
 .arWatch .arHeader>.col>*{display:block;width:100%;max-width:100%;text-overflow:ellipsis}
 .arWatch .arHeader>.arFollow{margin-right:5px;flex:none}
+
+.arShelf .arCalendar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 4px}
+.arShelf .arCalendar label{display:flex;align-items:center;gap:8px;font-size:14px}
+.arShelf .arCalendar input{font:inherit;background:var(--canvas);color:inherit;min-height:40px;padding:4px 8px;border:1px solid currentColor;border-radius:9px}
+.arShelf .arSelection{margin:5px 0 7px;padding:0 5px;border-radius:12px;background:var(--canvas);border:1px solid var(--line);gap:6px}
+.arShelf .arSelection .btn{min-width:0;max-width:calc(100% - 54px);justify-content:flex-start;white-space:normal;height:auto;min-height:44px}
+.arShelf :is(.arDuViews,.arDuTypes,.arGroupOptions){display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
+.arShelf :is(.arDuViews,.arDuTypes,.arGroupOptions) .opt{margin:0;min-height:40px}
+.arShelf .arFooter{justify-content:center;padding:14px 0}
+.arShelf .arDuInput:empty:before{content:'关键词或斗鱼视频链接';color:var(--sub)}
+.arShelf.arReplay .arKey:empty:before{content:'搜索标题或主播，空格分词'}
+.arWatch .arOptions.arVodOptions{grid-template-columns:repeat(auto-fit,minmax(min(106px,100%),1fr))}
+.arWatch .arVodOptions .opt{display:grid;place-content:center;gap:3px;padding:8px 6px;overflow-wrap:anywhere}
+.arWatch .arInternal{font-size:11px;line-height:1.4;white-space:normal}
+.arWatch .arVodOptions .opt[aria-disabled="true"]{color:var(--sub);background:transparent;outline:1px solid color-mix(in srgb,currentColor 25%,transparent);outline-offset:-1px}
+.arWatch .arWaitingParts{position:relative}
+.arWatch .arWaitingParts::after{content:"";position:absolute;inset:4px;border:2px solid #ffffff55;border-top-color:white;border-radius:50%;animation:arReadParts .85s linear infinite;pointer-events:none}
+@keyframes arReadParts{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.arWatch .arWaitingParts::after{animation:none}}
+
+/* The same TV recording can switch between the full picture and the
+   episode list without opening a second player in the preview. */
+.arWatch.arTvReplay{background:var(--bg);height:100%;display:flex;flex-direction:column}
+.arWatch.arTvReplay .arRoom{flex-direction:row}
+.arWatch.arTvReplay .arRoom .arPlayer{flex:1;min-width:0;height:100%;width:auto;aspect-ratio:auto}
+.arWatch.arTvReplay .arRoom .arSidebar{width:min(48%,clamp(294px,34%,510px));flex:none}
+.arWatch.arTvReplay .arPartsHeader{padding:6px 14px;min-height:50px;font-size:18px}
+.arWatch.arTvReplay .arRoom .arSidebar .arAuto{margin:0 12px 6px;min-height:42px;align-self:stretch;font-size:16px}
+.arWatch.arTvReplay .arTransport{padding:0 10px;gap:5px;justify-content:space-evenly}
+.arWatch.arTvReplay .arTransport :is(.act,.btn){min-height:48px;min-width:48px;flex-shrink:0;font-size:18px}
+.arWatch.arTvReplay .arTransport .btn{padding:0 10px}
+.arWatch.arTvReplay .arProgressBar{font-size:16px;font-variant-numeric:tabular-nums}
+.arWatch.arTvReplay :is(.arAuto,.arPartsHeader .arFull,.arEpisode,.arCurrent,.arTrack,.arOptions .opt,.arTransport .act,.arTransport .btn):focus{outline:3px solid #f3f6ff;outline-offset:-3px;background-color:#293e78;color:white;border-radius:11px}
+.arWatch.arTvReplay .arTransport .spacer{display:none}
+.arWatch.arTvReplay .arEpisodes{padding:8px}
+.arWatch.arTvReplay .arEpisode{min-height:78px}
+.arWatch.arTvReplay .arEpisode .name{font-size:17px}
+.arWatch.arTvReplay .arBubble{max-width:92%;font-size:17px}
+@media(max-width:619px) and (min-height:366px){
+ .arWatch.arTvReplay .arRoom{flex-direction:column}
+ .arWatch.arTvReplay .arRoom .arPlayer{min-height:0;width:100%;height:auto}
+ .arWatch.arTvReplay .arRoom .arSidebar{height:min(46%,300px);width:100%}
+}
+.arWatch .arRateEdit{display:grid;gap:10px;margin-top:12px;justify-items:center}
+.arWatch .arRateBar{width:96%;accent-color:var(--brand)}
+.arWatch .arRateValue{width:5em;max-width:42vw;color:inherit;background:transparent;font:inherit;border:1px solid currentColor;border-radius:9px;padding:7px 4px;text-align:center}
+.arWatch .arRateEdit input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.arWatch .arRateEdit input[aria-invalid=true]{border-color:#dd6959}
+.arWatch #arRateRule{font-size:12px;opacity:.82}
+.arWatch .arRateButtons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+.arWatch .arRateApply[aria-disabled=true]{opacity:.48}

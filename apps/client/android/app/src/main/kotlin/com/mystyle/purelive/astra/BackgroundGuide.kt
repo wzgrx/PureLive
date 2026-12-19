@@ -94,11 +94,23 @@ internal class BackgroundGuide(private val activity: Activity) {
     fun open(target: String?): String {
         val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri)
         val routes: List<Intent> = when (target) {
-            "notifications", "channel", "recordChannel" -> buildList {
+            "notifications", "channel", "recordChannel", "alertChannel" -> buildList {
                 if (sdk >= 26) {
-                    if (target != "notifications") add(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    val channel = when (target) {
+                        "channel" -> PlaybackService.GROUP
+                        "recordChannel" -> RecordingService.GROUP
+                        "alertChannel" -> runCatching {
+                            // App-level denial must lead to the application
+                            // permission switch, not an unrelated channel.
+                            if (!NotificationManagerCompat.from(activity).areNotificationsEnabled()) null
+                            else activity.getSystemService(NotificationManager::class.java)
+                                ?.getNotificationChannel(LiveNotices.group)?.id
+                        }.getOrNull()
+                        else -> null
+                    }
+                    if (channel!=null) add(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, app)
-                        .putExtra(Settings.EXTRA_CHANNEL_ID, if (target == "channel") PlaybackService.GROUP else RecordingService.GROUP))
+                        .putExtra(Settings.EXTRA_CHANNEL_ID,channel))
                     add(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app))
                 }
             }

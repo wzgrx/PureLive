@@ -1,69 +1,99 @@
 import 'dart:async';
+import 'dart:collection' show Queue;
 import 'dart:ui' as ui;
 import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/painting.dart' show PaintingBinding;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/gestures.dart' show PointerScrollEvent,PointerSignalEvent,kBackMouseButton;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
-export 'package:purelive_astra_ui/purelive_astra_ui.dart' show ClientLanguage,ClientWords,AstraText;
+export 'package:purelive_astra_ui/purelive_astra_ui.dart' show ClientLanguage,ClientWords,AstraText,AstraIcons,AstraStateMark,AstraSiteMark,AstraActivity,AstraRemotePad,IncomingMirror;
 
 part 'src/flight.dart';
+part 'src/flight_ink.dart';
+part 'src/portrait_flights.dart';
 part 'src/gift_display.dart';
 part 'src/chat_controls.dart';
 part 'src/versions.dart';
+part 'src/release_files.dart';
+part 'src/release_notes.dart';
 part 'src/diagnostics.dart';
 part 'src/storage_controls.dart';
 part 'src/desktop.dart';
+part 'src/apple_commands.dart';
 part 'src/guest_choices.dart';
 part 'src/output_controls.dart';
 part 'src/settings_workspace.dart';
 part 'src/settings_search.dart';
 part 'src/tag_manager.dart';
 part 'src/appearance.dart';
+part 'src/color_studio.dart';
+part 'src/font_manager.dart';
 part 'src/home_navigation.dart';
 part 'src/pip_appearance.dart';
 part 'src/chat_pictures.dart';
 part 'src/receivers.dart';
 part 'src/remote.dart';
+part 'src/replay_navigation.dart';
 part 'src/episodes.dart';
+part 'src/tv_replay.dart';
 part 'src/insights.dart';
+part 'src/connection_controls.dart';
+part 'src/highlight_summary.dart';
 part 'src/wall.dart';
 part 'src/tv_wall.dart';
+part 'src/tv_room_tools.dart';
 part 'src/wall_rotation.dart';
 part 'src/wall_restore.dart';
 part 'src/wall_chat.dart';
 part 'src/wall_editor.dart';
 part 'src/wall_switch.dart';
+part 'src/wall_directory.dart';
+part 'src/wall_lifecycle.dart';
 part 'src/record.dart';
 part 'src/record_playback.dart';
+part 'src/record_library.dart';
 part 'src/timeline.dart';
+part 'src/video_captions.dart';
 part 'src/archives.dart';
+part 'src/douyu_archives.dart';
 part 'src/popular_videos.dart';
 part 'src/room_details.dart';
 part 'src/related_rooms.dart';
 part 'src/room_sharing.dart';
 part 'src/share_inbox.dart';
+part 'src/document_inbox.dart';
 part 'src/stored_rooms.dart';
 part 'src/guide.dart';
 part 'src/television.dart';
+part 'src/tv_back.dart';
+part 'src/tv_sources.dart';
 part 'src/tv_menu.dart';
+part 'src/tv_welcome.dart';
 part 'src/tv_media.dart';
+part 'src/tv_video.dart';
+part 'src/tv_profiles.dart';
+part 'src/tv_discussion.dart';
 part 'src/music_deck.dart';
 part 'src/music_screen.dart';
 part 'src/music_sources.dart';
+part 'src/music_folders.dart';
 part 'src/live_alerts.dart';
 part 'src/background_guide.dart';
 part 'src/backdrops.dart';
 part 'src/tv_stations.dart';
 part 'src/tv_shelf.dart';
 part 'src/room.dart';
+part 'src/chat_list.dart';
+part 'src/room_rotation.dart';
 part 'src/docked_room.dart';
 part 'src/mini_player.dart';
 part 'src/room_quality.dart';
@@ -73,22 +103,31 @@ part 'src/video_input.dart';
 part 'src/room_layout.dart';
 part 'src/room_sound.dart';
 part 'src/room_listening.dart';
+part 'src/system_labels.dart';
 part 'src/room_switch.dart';
 part 'src/hud.dart';
 part 'src/media_info.dart';
 part 'src/directory.dart';
+part 'src/collection_counts.dart';
 part 'src/live_finder.dart';
 part 'src/tv_editor.dart';
 part 'src/areas.dart';
+part 'src/custom_areas.dart';
 part 'src/platform_list.dart';
+part 'src/profile_routes.dart';
+part 'src/link_tools.dart';
+part 'src/link_actions.dart';
 part 'src/shield.dart';
 part 'src/marks.dart';
 part 'src/auto_settings.dart';
+part 'src/fallback.dart';
 part 'src/room_sort.dart';
 part 'src/audience_view.dart';
 part 'src/history.dart';
+part 'src/history_actions.dart';
 part 'src/agenda.dart';
 part 'src/agenda_tools.dart';
+part 'src/agenda_targets.dart';
 part 'src/exit_countdown.dart';
 part 'src/display_rate.dart';
 part 'src/batch.dart';
@@ -100,8 +139,9 @@ part 'src/local_style.dart';
 
 class Services {
   const Services({
-    required this.catalog,
+    required this.catalog,this.publicSource,
     required this.extractLinks,
+    this.mediaForUri,this.handleLink,
     this.webSearch,
     this.qr,
     this.scanRoom,
@@ -110,6 +150,8 @@ class Services {
     this.desktop,
     this.operatingSystem='',
     this.visitRoom,
+    this.visitArea,
+    this.visitTikTokDirectory,
     this.visitVideos,
     this.wallLimit=4,
     this.alerts,
@@ -121,12 +163,16 @@ class Services {
     required this.agenda,
     required this.backups,
     required this.receivers,
+    required this.localDevices,
     required this.control,
     required this.showRemote,this.showMirror,
     this.captureLayer,this.disposeCapture,
     required this.covers,
     required this.window,
     this.incoming = const Stream.empty(),
+    this.incomingFiles=const Stream.empty(),this.inboxSignals=const Stream.empty(),
+    this.importDocument,
+    this.launcherSignals=const Stream.empty(),this.launcher,this.localizeSystem,
     this.chat = const {},
     required this.library,
     required this.guide,
@@ -137,18 +183,20 @@ class Services {
     this.recordingPermission,
     required this.exportFile,
     required this.exportJournal,
+    this.saveJournalText,this.saveJournalReport,
     required this.saveInteractions,
     this.software,
     this.detachedPlayer,
     this.diskRewind=false,
     required this.display,
+    this.wallDisplay,
     required this.openFile,
     required this.transfer,
     required this.transferItem,
     required this.manageTv,
     required this.manageAccounts,
     required this.accountSites,
-    required this.manageSite,
+    required this.manageSite,this.accountPage,this.dataPage,
     required this.releases,
     required this.checkEndpoint,
     required this.saveDiagnostic,
@@ -158,7 +206,10 @@ class Services {
     this.television = false,
   });
   final Catalog catalog;
+  final Source Function(String site)? publicSource;
   final Iterable<Uri> Function(String) extractLinks;
+  final Room Function(Uri)? mediaForUri;
+  final Future<bool> Function(BuildContext,Uri,LinkOperation,String,bool Function())? handleLink;
   final Future<Room?> Function(BuildContext,String,Uri)? webSearch;
   final Widget Function(String)? qr;
   final Future<String?> Function(BuildContext)? scanRoom;
@@ -168,6 +219,8 @@ class Services {
   final DesktopHost? desktop;
   final String operatingSystem;
   final Future<bool> Function(RoomId)? visitRoom;
+  final Future<bool> Function(DirectoryArea)? visitArea;
+  final Future<bool> Function(String)? visitTikTokDirectory;
   final Future<bool> Function(String)? visitVideos;
   final int wallLimit;
   final LiveAlerts? alerts;
@@ -182,6 +235,7 @@ class Services {
   final WatchAgenda agenda;
   final ForegroundBackup backups;
   final Stream<CastTarget> Function() receivers;
+  final Future<bool> Function(BuildContext,String) localDevices;
   final MediaControls control;
   final Future<void> Function(BuildContext) showRemote;
   final Future<void> Function(BuildContext)? showMirror;
@@ -190,11 +244,18 @@ class Services {
   final Covers covers;
   final PlaybackWindow window;
   final Stream<String> incoming;
+  final Stream<SharedDocument> incomingFiles;
+  final Stream<void> inboxSignals;
+  final Future<bool> Function(BuildContext,SharedDocument,String,bool Function(),ValueChanged<int>)? importDocument;
+  final Stream<void> launcherSignals;
+  final Future<void> Function(Map<String,String> labels)? localizeSystem;
+  final Future<({String key,Room? room})?> Function(bool take)? launcher;
   final Recorder recorder;
   final Stream<void>? recordingVisits;
   final Future<bool> Function()? recordingPermission;
   final Future<String?> Function(Uri) exportFile;
   final Future<bool> Function() exportJournal;
+  final Future<bool> Function(String text)? saveJournalText,saveJournalReport;
   final Future<bool> Function(String) saveInteractions;
   final Map<String, LiveChat> chat;
   final Library library;
@@ -204,10 +265,13 @@ class Services {
   final Decoder Function()? software,detachedPlayer;
   final bool diskRewind;
   final Widget Function(Decoder, BoxFit) display;
+  final Widget Function(Decoder, BoxFit)? wallDisplay;
   final Future<Room?> Function() openFile;
   final Future<void> Function(BuildContext) manageTv, manageAccounts, transfer;
   final Map<String,String> accountSites;
   final Future<void> Function(BuildContext,String) manageSite;
+  final Widget? Function(String path)? accountPage;
+  final Widget? Function(String path)? dataPage;
   final Future<void> Function(BuildContext,int) transferItem;
   final WallpaperShelf wallpapers;
   final Future<String?> Function(BuildContext) receiveText;
@@ -263,6 +327,14 @@ class PureLaunch extends StatelessWidget {
   );
 }
 
+// Only detached settings pages depend on this scope. Root settings
+// receive the same state through their ordinary parent rebuild.
+class _PreferenceScope extends InheritedWidget {
+  const _PreferenceScope({required super.child});
+  @override
+  bool updateShouldNotify(_PreferenceScope oldWidget)=>true;
+}
+
 class PureClient extends StatefulWidget {
   const PureClient(this.services, {super.key, this.initial,this.onPresented});
   final ValueChanged<bool>? onPresented;
@@ -285,7 +357,7 @@ class _ClientState extends State<PureClient> {
     final ctx=navigator.currentState?.overlay?.context;
     if (!mounted || !tv || ctx==null || navigator.currentState!.canPop()) return;
     final current=_tvPlan.mode;
-    final choice=await _systemChoice(ctx,true,'切换内容模式',[
+    final choice=await _systemChoice(ctx,true,ClientWords.of(ctx,'切换内容模式'),[
       for(final mode in _TvMode.values) (mode==current?'✓  ':'')+ClientWords.of(ctx,mode.title,role:'nav')]);
     if (!mounted || !tv || choice==null || _TvMode.values[choice]==current) return;
     final mode=_TvMode.values[choice];
@@ -317,6 +389,7 @@ class _ClientState extends State<PureClient> {
       _deck=null;
     }
     if (tv) {
+      _deck?.reloadLibrary();
       final plan=_tvPlan=_TvRailPlan(store);
       if (!previous || !plan.shown.any((e)=>e.page && e.id==tab)) tab=plan.home;
     } else if (previous) {
@@ -328,6 +401,8 @@ class _ClientState extends State<PureClient> {
   int? _accent;
   bool _readingAccent=false;
   late bool tv = s.televisionLayout;
+  late bool _pendingWelcome=tv && s.recorder.owner && !_tvAcknowledged(store);
+  bool _homeStarted=false;
   final navigator = GlobalKey<NavigatorState>();
   bool _mouseReturning=false;
   Future<void> _mouseBack(PointerDownEvent e) async {
@@ -336,45 +411,127 @@ class _ClientState extends State<PureClient> {
     if (nav==null || !mounted) return;
     _mouseReturning=true;
     try {
-      if (nav.canPop() || tab!=_landing || tv && _inContent) await nav.maybePop();
+      // A default tab can veto a route pop for a local filter or batch
+      // edit, even though the root navigator has only one page.
+      if (nav.canPop() || tab!=_landing || tv && _inContent || _dock.active ||
+          tab==0 && _tvFollow.currentState?.editingSelection==true ||
+          (tab==2 || tab==12) && _areas.currentState?.canStepBack==true ||
+          tab==5 && _historyTab.currentState?._surface.currentState?.canStepBack==true) {
+        await this._tvBackOwner(nav).maybePop();
+      }
     } finally {_mouseReturning=false;}
   }
   final _areas = GlobalKey<_CategoryState>();
   final _settingsPage=GlobalKey<_SettingsWorkspaceState>();
-  bool _stepHomeBack() {
+  // A single Android Back dispatch must either unwind one home level or
+  // present one question. A modal route owns its own subsequent Back.
+  bool _promptingExit = false;
+  DialogRoute<bool>? _homeExitPrompt;
+  bool _exitInProgress = false;
+  Future<void> _onHomeBack(BuildContext home) async {
+    if (!mounted || _promptingExit || _exitInProgress ||
+        ModalRoute.isCurrentOf(home) != true || this._tvEditorOwnsBack) return;
+    final exitAtRail = tv && s.operatingSystem == 'android';
+    if (_stepHomeBack(exitAtRail: exitAtRail)) {
+      if (tv) store.recordEvent(SystemEvent.tvBackHome);
+      return;
+    }
+    if (!exitAtRail) return;
+    final origin=_tvRail.indexWhere((node)=>node.hasFocus);
+    _promptingExit = true;
+    try {
+      store.recordEvent(SystemEvent.tvBackPrompt);
+      final prompt = _homeExitPrompt = DialogRoute<bool>(
+        context: home,
+        builder: (dialog) => Dialog(
+          backgroundColor: _tvPanel,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                AstraText('退出 PureLive？',style:_tvMenuHeading(dialog)),
+                const SizedBox(height: 14),
+                _TvRow('继续观看', () => Navigator.pop(dialog, false),translate:true,
+                    autofocus:true,firstInPane:true,icon:AstraIcons.play),
+                _TvRow('退出应用', () => Navigator.pop(dialog, true),translate:true,
+                    icon: Icons.exit_to_app),
+              ]),
+            ),
+          ),
+        ),
+      );
+      final leave=await Navigator.of(home,rootNavigator:true).push<bool>(prompt);
+      if (!mounted || !home.mounted || !tv || _exitInProgress ||
+          ModalRoute.of(home)?.isCurrent!=true) return;
+      if (leave == true) {
+        await _exitPlayback(manual: true);
+      } else {
+        store.recordEvent(SystemEvent.tvBackDismissed);
+      }
+      if (mounted && tv && home.mounted && ModalRoute.of(home)?.isCurrent == true) {
+        if (origin>=0 && _tvRail[origin].context!=null && _tvRail[origin].canRequestFocus) {
+          _tvRail[origin].requestFocus();
+        } else {
+          _toMenu();
+        }
+      }
+    } finally {
+      _homeExitPrompt=null;
+      _promptingExit = false;
+    }
+  }
+
+  bool _stepHomeBack({bool exitAtRail = false}) {
     if (!mounted) return false;
-    if (_dock.active && tab==_landing) { _dock.close();return true; }
-    if (tab==6 && _settingsPage.currentState!=null) { _settingsPage.currentState!.back();return true; }
-    if ((tab==2 || tab==12) && _areas.currentState?.back()==true) return true;
-    if (tv && _mediaPane.currentState?.back()==true) return true;
-    if (tv && _inContent) {
-      if (tab==0 && _tvFollow.currentState?.stepBack()==true) return true;
-      if (tab==5 && _tvHistory.currentState?._stepBack()==true) return true;
+    if (!tv && tab==0 && _tvFollow.currentState?.stepBack()==true) return true;
+    // The rail selection changes synchronously, but the selected page
+    // receives focus after layout. Back in between cancels that transfer,
+    // without consulting the old page or opening the exit dialog.
+    if (tv && _pendingContentFocus==_roomIntent) {
       _toMenu();
       return true;
     }
-    if (tab==_landing) return false;
+    if (tab==6 && _settingsPage.currentState!=null) { _settingsPage.currentState!.back();return true; }
+    // An inactive panel can retain a folder, a query or an in-flight read.
+    // The rail owns Back as soon as focus has left the content pane.
+    if ((!tv || _inContent) && (tab==2 || tab==12) && _areas.currentState?.back()==true) return true;
+    if (tab==5 && (!tv || _inContent) && _historyTab.currentState?._stepBack()==true) return true;
+    if (_dock.active && tab==_landing) { _dock.close();return true; }
+    if (tv && _inContent) {
+      if (_mediaPane.currentState?.back()==true) return true;
+      if (tab==0 && _tvFollow.currentState?.stepBack()==true) return true;
+      _toMenu();
+      return true;
+    }
+    if (exitAtRail || tab==_landing) return false;
     select(_landing);
     if (tv) _toMenu();
     return true;
   }
 
   final _tvFollow = GlobalKey<FollowingViewState>();
-  final _tvHistory=GlobalKey<_WatchHistoryState>();
+  final _historyTab=GlobalKey<_WatchHistoryState>();
   final _shelfFocus=FocusNode(debugLabel:'电视卡片区');
   final _tvRail = List.generate(_TvPane.values.length,(i) => FocusNode(debugLabel:'侧栏 $i'));
   final _tvBody = FocusScopeNode(debugLabel:'电视内容');
-  bool _inContent = false;
+  bool _inContent = false,_railFocused=false;
+  int? _pendingContentFocus;
   void _toMenu() {
     if (!mounted || !tv) return;
+    _pendingContentFocus=null;
     final target=_tvRail[tab].context==null ? _landing : tab;
     _tvRail[target].requestFocus();
   }
   void _intoPage(int next) {
     select(next);
+    final request=_roomIntent;
     if (!_TvPane.values.any((entry)=>entry.id==next && entry.page)) return;
+    _pendingContentFocus=request;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !tv || tab != next || _tvBody.context == null ||
+      if (_pendingContentFocus!=request) return;
+      _pendingContentFocus=null;
+      if (!mounted || !tv || request!=_roomIntent || tab != next || _tvBody.context == null ||
           ModalRoute.of(_tvBody.context!)?.isCurrent != true) return;
       if ((tab==5 || tab==9 || tab>=13) && _shelfFocus.context!=null) {
         _shelfFocus.requestFocus();
@@ -395,7 +552,9 @@ class _ClientState extends State<PureClient> {
     return Scaffold(backgroundColor:background == null ? null : Colors.transparent,body:SafeArea(
       child:Padding(padding:EdgeInsets.fromLTRB(margin,8,margin,8),child:Row(children:[
         SizedBox(width:compact ? 62 : size.width >= 1000 ? 185 : 158,
-          child:Focus(skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,e) {
+          child:Focus(skipTraversal:true,canRequestFocus:false,onFocusChange:(value) {
+            if (mounted && _railFocused!=value) setState(()=>_railFocused=value);
+          },onKeyEvent:(_,e) {
             if (e is KeyUpEvent) return KeyEventResult.ignored;
             final slot = visible.indexWhere((e)=>_tvRail[e.id].hasFocus);
             if (slot < 0) return KeyEventResult.ignored;
@@ -417,7 +576,7 @@ class _ClientState extends State<PureClient> {
                 _TvRow(e==_TvPane.mode?ClientWords.of(context,plan.mode.title,role:'nav')+' · '+
                     ClientWords.of(context,'切换'):ClientWords.of(context,e.title,role:'nav'),
                   () => _intoPage(e.id),key:ValueKey(e.key),icon:plan.icon(e),compact:compact,
-                  focus:_tvRail[e.id],autofocus:e.id==tab,selected:e.id==tab),
+                  firstInPane:e==visible.first,focus:_tvRail[e.id],autofocus:e.id==tab,selected:e.id==tab && !_railFocused),
             ])))),
         SizedBox(width:compact ? 6 : 16),
         Expanded(child:FocusScope(node:_tvBody,onFocusChange:(value) {
@@ -426,8 +585,11 @@ class _ClientState extends State<PureClient> {
       ]))));
   }
   final _remoteQuery = GlobalKey<_LiveFinderState>();
+  final _appleKeys=GlobalKey<_AppleKeysState>();
   late final AppLifecycleListener lifecycle;
   StreamSubscription<String>? shared;
+  StreamSubscription<SharedDocument>? _documents;
+  StreamSubscription<void>? _inboxSignals;
   Timer? _return;
   int? lastClipboard;
   bool occupied = false;
@@ -440,21 +602,24 @@ class _ClientState extends State<PureClient> {
 
   bool _available() {
     final nav = navigator.currentState;
-    if (!mounted || occupied || nav == null ||
+    if (!mounted || _pendingWelcome || occupied || nav == null || _dock._moving || _exitInProgress ||
         FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) return false;
     final p = playback.currentState;
     return p == null ? !pushing && !nav.canPop() : p.interruptible;
   }
 
-  bool _interrupt(Room target) {
-    if (!_available()) return false;
-    final p = playback.currentState;
-    if (p == null) {
-      unawaited(open(target));
+  Future<void> _interrupt(Room target,AgendaDelivery deliver) async {
+    if (!_available() || _openingWall || _dock.active) return;
+    final p=playback.currentState;
+    if(p==null) {
+      await _openRoom(target,deliver:deliver);
     } else {
-      p.interrupt(target);
+      deliver(() {
+        if(!identical(playback.currentState,p) || !p.interruptible) return false;
+        p.interrupt(target);
+        return true;
+      });
     }
-    return true;
   }
 
   void _backupNotice(String message) {
@@ -473,10 +638,10 @@ class _ClientState extends State<PureClient> {
       _updateChecked=true;
       try {
         final result=await s.releases.check();
-        if (!mounted || !_available() || pushing || !result.newer ||
+        if (!mounted || !_available() || pushing || !result.canInstall ||
             WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed ||
             store.preference('enableAutoCheckUpdate')==false ||
-            store.preference('skippedUpdateVersion')==result.remote.number.id) return;
+            result.remote.number.skippedBy(store.preference('skippedUpdateVersion'))) return;
         final ctx=navigator.currentState?.overlay?.context;
         if (ctx!=null && ctx.mounted) await _announce(ctx,s,result);
       } catch (_) {
@@ -486,6 +651,7 @@ class _ClientState extends State<PureClient> {
   }
 
   StreamSubscription<String>? _openAlert;
+  StreamSubscription<void>? _scopeChange;
   StreamSubscription<void>? _openRecordings;
   bool _showingRecords=false;
   Future<void> _recordingCenter() async {
@@ -494,12 +660,7 @@ class _ClientState extends State<PureClient> {
     if(!nav.canPop() && !pushing) { select(3);return; }
     _showingRecords=true;
     try {
-      final selected=await nav.push<Room>(MaterialPageRoute<Room>(builder:(ctx)=>Scaffold(
-          appBar:AppBar(title:const AstraText('录制中心'),actions:[
-            IconButton(tooltip:'录制设置',onPressed:()=>_recordSettings(ctx,s),icon:const Icon(Icons.settings)),
-          ]),body:SafeArea(child:_Records(s,(room) async {
-            if(ctx.mounted) Navigator.pop(ctx,room);
-          },()=>Navigator.pop(ctx))))));
+      final selected=await _browseRecordings(nav,s);
       if(!mounted || selected==null) return;
       final view=playback.currentState;
       if(view!=null && !view.leaving && !view.locked && !view.floating &&
@@ -528,7 +689,7 @@ class _ClientState extends State<PureClient> {
       unawaited(open(room));
     } else {
       final ctx=navigator.currentState?.overlay?.context;
-      if(ctx!=null) notice(ctx,room.name+' 已开播，可从关注页打开');
+      if(ctx!=null) notice(ctx,ClientWords.of(ctx,'{name} 已开播，可从关注页打开',args:{'name':room.name}));
     }
   }
 
@@ -572,6 +733,7 @@ class _ClientState extends State<PureClient> {
 
   void _suspend() {
     _inbox.suspend();
+    if(s.launcher case final update?) unawaited(update(false).then<void>((_){}).catchError((Object _){}));
     s.discardStandby();
     _displayRates.foreground(false);
     _coversTimer?.cancel();
@@ -586,6 +748,7 @@ class _ClientState extends State<PureClient> {
   }
 
   void resume() {
+    if (_pendingWelcome || !_homeStarted) return;
     _foreground();
     _return?.cancel();
     if (s.recorder.owner && store.preference('detectClipboardRooms') == true)
@@ -596,7 +759,7 @@ class _ClientState extends State<PureClient> {
   void initState() {
     super.initState();
     tab=_landing;
-    if (s.recorder.owner) _exitTimer.configure();
+    if (!_pendingWelcome && s.recorder.owner) _exitTimer.configure();
     s.control
       ..snapshot = this._currentControls
       ..perform = this._remoteAction
@@ -605,10 +768,10 @@ class _ClientState extends State<PureClient> {
       ..enter = this._insertSearch;
     s.desktop?.confirm=_closeDesktop;
     s.desktop?.records=(){
-      if (!mounted || pushing || navigator.currentState?.canPop()!=false) return;
+      if (!mounted || _pendingWelcome || pushing || navigator.currentState?.canPop()!=false) return;
       select(3);
     };
-    s.agenda.attach(canOpen:_available,dispatch:_interrupt);
+    s.agenda.attachGuarded(canOpen:_available,dispatch:_interrupt);
     lifecycle = AppLifecycleListener(
       onResume: resume,
       onPause:_suspend,
@@ -618,64 +781,115 @@ class _ClientState extends State<PureClient> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.onPresented?.call(false);
-      _openAlert=s.alerts?.opened.listen(_notification);
-      _openRecordings=s.recordingVisits?.listen((_)=>unawaited(_recordingCenter()));
-      shared = s.incoming.listen((text) => checkInput(incoming: text));
-      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        if (widget.initial == null) {
-          resume();
-        } else {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _foreground();
-          });
-        }
-      }
+      if (!_pendingWelcome) _beginHome();
     });
-    if (widget.initial != null)
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) open(widget.initial!);
+  }
+
+  void _beginHome() {
+    if (!mounted || _homeStarted || _pendingWelcome) return;
+    _homeStarted=true;
+    _openAlert=s.alerts?.opened.listen(_notification);
+    final alerts=s.alerts;
+    if (s.recorder.owner && alerts is AlertScopeEvents) {
+      _scopeChange=(alerts as AlertScopeEvents).changes.listen((_) {
+        if (!mounted) return;
+        work.configureAlerts();
+        setState((){});
       });
+    }
+    _openRecordings=s.recordingVisits?.listen((_)=>unawaited(_recordingCenter()));
+    shared=s.incoming.listen((text)=>checkInput(incoming:text));
+    _documents=s.incomingFiles.listen(_inbox.acceptDocument);
+    _inboxSignals=s.inboxSignals.listen((_)=>_inbox.wakeNative());
+    if (WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed) {
+      if (widget.initial==null) {resume();}
+      else {_foreground();}
+    }
+    if (widget.initial!=null) unawaited(open(widget.initial!));
   }
 
   bool pushing = false, _openingWall=false;
   bool _syncingSources=false;
-  Future<void> open(Room room,{Iterable<Room>? origin}) async {
-    if (pushing || !mounted || _dock._moving) return;
+  int _roomIntent=0;
+  bool _retiringRoute=false;
+  int? _afterPopWall;
+
+  void _playerPopped() { _retiringRoute=true; }
+
+  void _completeHandoff() {
+    _retiringRoute=false;
+    _showDeferredFollows();
+    final ticket=_afterPopWall;
+    _afterPopWall=null;
+    if (ticket==null || !mounted) return;
+    // Wait until the old overlay has lost focus and its player is detached.
+    // A new selection, another route, or leaving the rail cancels the tap.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !tv || !_allowWall || ticket!=_roomIntent ||
+          _openingWall || pushing || _dock.active || !_available() ||
+          !_tvRail[_TvPane.wall.id].hasFocus) return;
+      select(_TvPane.wall.id);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+  Future<void> open(Room room,{Iterable<Room>? origin}) => _openRoom(room,origin:origin);
+
+  Future<void> _openRoom(Room room,{Iterable<Room>? origin,AgendaDelivery? deliver}) async {
+    if (pushing || _openingWall || !mounted || _pendingWelcome || _dock._moving) return;
     if (_dock.active) {
-      await _dock.restore(next:room,origin:origin);
+      if(deliver==null) await _dock.restore(next:room,origin:origin);
       return;
     }
+    final intent=++_roomIntent;
+    final launchingPage=_dock._top;
     final source=List<Room>.unmodifiable(origin??const <Room>[]);
-    pushing = true;
+    final music=_deck;
+    final nav=navigator.currentState;
+    if(nav==null) return;
+    // A user-initiated open has precedence while a schedule is preparing.
+    var ownsPush=deliver==null;
+    if(ownsPush) pushing=true;
+    // An ordinary tap may come from a catalogue on top of the home
+    // route. A scheduled delivery must obey the stricter home guard.
+    // Recheck after both music and wallpaper give up their decoders.
+    bool ready()=>mounted && nav.mounted && intent==_roomIntent &&
+        identical(nav,navigator.currentState) && identical(music,_deck) &&
+        playback.currentState==null && !_dock.active && !_dock._moving &&
+        !_openingWall && !_exitInProgress && !_pendingWelcome &&
+        (launchingPage is! PageRoute || launchingPage.isCurrent) &&
+        (deliver==null || _available());
     try {
-      if (_deck?.started==true) await _deck!.stop();
-      if (!mounted) return;
+      if (music!=null) await music.yieldToRoom();
+      if (!ready()) return;
       final screen=_RoomScreen(s,room,origin:source,related:origin is _RelatedOrigin,refreshFollows:refresh,key:playback,
+          rotation:origin is _RelatedOrigin?origin.plan:null,
           dock:_dock.available?_dock:null);
-      await _handoff(s).present(navigator.currentState!,_playerRoute(screen));
+      await _handoff(s).present(nav,_playerRoute(screen),onPopped:_playerPopped,deliver:(push) {
+        if (!ready()) return false;
+        if (deliver==null) return push();
+        return deliver(() {
+          if (!ready()) return false;
+          ownsPush=true;
+          pushing=true;
+          return push();
+        });
+      });
     } finally {
-      pushing = false;
-      if (mounted) { _inbox.ready(); setState(() {}); }
+      music?.returnFromRoom();
+      if(ownsPush) {
+        pushing=false;
+        _completeHandoff();
+        if (mounted) { _inbox.ready(); setState(() {}); }
+      }
     }
   }
 
   void select(int i) {
+    _roomIntent++;
     if (tv && i==_TvPane.mode.id) { unawaited(_changeMode());return; }
-    if (i==0 && tab==0 && store.preference('refreshFavoriteOnReselect')!=false) {
-      unawaited(work.request(visible:false));
-    }
+    if (i==0 && tab==0) work.reselect();
     if (tv && i == 6) {
-      navigator.currentState!.push(
-        MaterialPageRoute<void>(
-          builder: (_) => _TvSettings(s,work,_exitTimer,(ctx)=>_pickTheme(ctx), () {
-            if (mounted)
-              setState(() {
-                _loadInterface();
-                background = s.wallpapers.current();
-              });
-          }),
-        ),
-      );
+      navigator.currentState!.pushNamed<void>('/settings');
       return;
     }
     if (i == 11) {
@@ -693,12 +907,37 @@ class _ClientState extends State<PureClient> {
     }
     if (i == 7) {
       if (!_allowWall) return;
-      if (_openingWall || pushing || _dock._moving) return;
+      if (_openingWall || pushing || _dock._moving) {
+        if (tv && _retiringRoute && !_dock._moving && _tvRail[_TvPane.wall.id].hasFocus) {
+          _afterPopWall=_roomIntent;
+        }
+        return;
+      }
       if (_dock.active) _dock.close();
       _openingWall=true;
-      unawaited(_handoff(s).present(navigator.currentState!,
-        MaterialPageRoute<void>(builder: (_) => _PlayerKeys(s.desktop,_Wall(s))),
-      ).whenComplete(()=>_openingWall=false));
+      final ticket=_roomIntent;
+      final launchingPage=_dock._top;
+      final music=_deck;
+      unawaited(() async {
+        try {
+          if (music!=null) await music.yieldToRoom();
+          if (!mounted || navigator.currentState==null || ticket!=_roomIntent) return;
+          final nav=navigator.currentState!;
+          await _handoff(s).present(nav,
+            MaterialPageRoute<void>(settings:const RouteSettings(name:'/multiview'),
+                allowSnapshotting:false,builder: (_) => _PlayerKeys(s.desktop,_Wall(s))),
+            onPopped:_playerPopped,deliver:(push) {
+              if (!mounted || !identical(nav,navigator.currentState) || ticket!=_roomIntent ||
+                  launchingPage is PageRoute && !launchingPage.isCurrent ||
+                  pushing || _exitInProgress || _dock._moving || !_allowWall) return false;
+              return push();
+            });
+        } finally {
+          music?.returnFromRoom();
+          _openingWall=false;
+          _completeHandoff();
+        }
+      }());
       return;
     }
     if (i == 4) {
@@ -716,22 +955,28 @@ class _ClientState extends State<PureClient> {
   }
 
   void _popularVideos() {
-    navigator.currentState!.push(MaterialPageRoute<void>(
-        builder:(_)=>_PopularVideos(s,open)));
+    navigator.currentState!.pushNamed<void>('/video_catalog');
   }
 
   Future<void> archives() async {
-    final result = await navigator.currentState!.push<Room>(
-      MaterialPageRoute(builder: (_) => _Archives(s)),
-    );
-    if (result != null && mounted) await open(result);
+    await navigator.currentState!.pushNamed<void>('/replay_archives');
   }
 
+  bool _finderPending=false;
   Future<void> search() async {
-    await navigator.currentState!.push(
-      MaterialPageRoute<void>(builder: (_) => _LiveFinder(s,open,key:_remoteQuery)),
-    );
-    if (mounted) setState(() {});
+    final existing=_remoteQuery.currentState;
+    if (existing!=null) {
+      if (existing.current) existing.remoteInput.requestFocus();
+      return;
+    }
+    if (_finderPending) return;
+    _finderPending=true;
+    try {
+      await navigator.currentState!.pushNamed<void>('/search');
+    } finally {
+      _finderPending=false;
+      if (mounted) setState(() {});
+    }
   }
 
   Future<bool> tag(
@@ -744,69 +989,43 @@ class _ClientState extends State<PureClient> {
     return changed;
   }
 
-  void menu(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (ctx) => ListView(
-        shrinkWrap: true,
-        children: [
-          if (_allowWall)
-            ListTile(leading:const Icon(Icons.view_quilt_outlined),title:const AstraText('多画面'),
-              onTap:(){ Navigator.pop(ctx);select(7); }),
-          if (!tv)
-            for (final e in _homePages.indexed)
-              if (!_savedPages(store).contains(e.$1))
-                ListTile(leading:Icon(e.$2.$3),title:AstraText(e.$2.$2,role:'nav'),
-                  onTap:(){Navigator.pop(ctx);select(e.$1);}),
-          for (final row in [
-            (Icons.search, '搜索或粘贴链接', 4),
-            (Icons.movie_outlined, '热门视频', 11),
-            (Icons.video_library_outlined, '直播回放', 8),
-            (Icons.history, '观看历史', 5),
-            (Icons.settings_outlined, '设置', 6),
-          ])
-            ListTile(
-              leading: Icon(row.$1),
-              title: AstraText(row.$2,role:'nav'),
-              onTap: () {
-                Navigator.pop(ctx);
-                select(row.$3);
-              },
-            ),
-          ListTile(leading:const Icon(Icons.playlist_add),title:const AstraText('批量关注'),
-            onTap:(){
-              Navigator.pop(ctx);
-              unawaited(_batch());
-            }),
-          ListTile(leading:const Icon(Icons.playlist_remove),title:const Text('批量取消关注'),
-            onTap:store.favorites.isEmpty?null:(){
-              Navigator.pop(ctx);
-              unawaited(_batch(remove:true));
-            }),
-          ListTile(leading:const Icon(Icons.file_download_outlined),title:const Text('选择关注并导出'),
-              onTap:store.favorites.isEmpty?null:() {
-                Navigator.pop(ctx);
-                final overlay=navigator.currentState?.overlay?.context;
-                if(overlay!=null) unawaited(_exportFollows(overlay,s));
-              }),
+  Future<void> menu(BuildContext context) async {
+    final desktop=s.desktop!=null && !tv;
+    final visible=_savedPages(store);
+    final hasRooms=store.favoriteCount>0;
+    Widget panel(BuildContext sheet) {
+      Widget entry(IconData icon,String label,VoidCallback? action,{bool first=false})=>ListTile(
+        leading:Icon(icon),title:AstraText(label,role:'nav'),autofocus:first,enabled:action!=null,
+        onTap:action==null?null:()=>Navigator.pop<VoidCallback>(sheet,action));
+      return SafeArea(top:false,child:ListView(shrinkWrap:true,padding:const EdgeInsets.only(bottom:8),
+        children:[
+          entry(AstraIcons.recent,'观看历史',()=>select(5),first:desktop),
+          entry(AstraIcons.line,'链接播放',()=>select(10)),
+          entry(AstraIcons.search,'搜索或粘贴链接',search),
+          entry(AstraIcons.tune,'工具箱',()=>Navigator.of(context,rootNavigator:true).pushNamed<void>('/tool_box')),
+          if (_allowWall) entry(AstraIcons.grid,'多画面',()=>select(7)),
+          if (!tv) for (final (id,page) in _homePages.indexed)
+            if (!visible.contains(id)) entry(page.$3,page.$2,()=>select(id)),
+          entry(Icons.movie_outlined,'热门视频',_popularVideos),
+          entry(Icons.video_library_outlined,'直播回放',archives),
+          entry(Icons.folder_open,'打开本地视频',()=>pick(context)),
           if (s.desktop!=null && store.preference('enableNewWindowPlay')!=false)
-            ListTile(leading:const Icon(Icons.open_in_new),title:const AstraText('新建独立播放窗口'),onTap:(){
-              Navigator.pop(ctx);
-              unawaited(_openDesktop(context,s));
-            }),
-          ListTile(
-            leading: const Icon(Icons.folder_open),
-            title: const Text('打开本地视频'),
-            onTap: () {
-              Navigator.pop(ctx);
-              pick(context);
-            },
-          ),
-        ],
-      ),
-    );
+            entry(Icons.open_in_new,'新建独立播放窗口',()=>_openDesktop(context,s)),
+          const Divider(),
+          entry(Icons.playlist_add,'批量关注',()=>_batch()),
+          entry(Icons.playlist_remove,'批量取消关注',hasRooms?()=>_batch(remove:true):null),
+          entry(Icons.file_download_outlined,'选择关注并导出',hasRooms?()=>_exportFollows(context,s):null),
+          entry(Icons.storage_outlined,'我的数据',()=>_migration(context)),
+          const Divider(),
+          entry(AstraIcons.prefs,'设置',()=>select(6)),
+        ]));
+    }
+    final action=desktop?await showDialog<VoidCallback>(context:context,builder:(ctx)=>
+      Dialog(child:ConstrainedBox(constraints:BoxConstraints(maxWidth:460,
+          maxHeight:MediaQuery.sizeOf(ctx).height*.78),child:panel(ctx)))):
+        await showModalBottomSheet<VoidCallback>(context:context,useSafeArea:true,showDragHandle:true,
+          isScrollControlled:true,builder:(ctx)=>FractionallySizedBox(heightFactor:.78,child:panel(ctx)));
+    if (mounted && context.mounted && !_pendingWelcome) action?.call();
   }
 
   Future<bool> _batch({bool remove=false,Set<String>? selected}) async {
@@ -825,27 +1044,30 @@ class _ClientState extends State<PureClient> {
     }
   }
 
-  FollowRoom card(Room r, RoomNotes? annotations, String? audience) {
-    final labels = annotations == null ? store.tagsFor(r.id) : annotations.labels[r.id.key] ?? const <String>[];
-    final note = annotations == null ? store.note(r.id) : annotations.notes[r.id.key] ?? '';
+  FollowRoom _followItem(Room r,Map<String,String> platforms) => FollowRoom(
+    id:r.id.key,title:r.title,host:r.name,platform:platforms[r.id.source]??r.id.source,
+    statusKnown:r.status!=Broadcast.unknown,
+    lane:switch (r.status) {
+      Broadcast.offline || Broadcast.unknown => FollowLane.offline,
+      Broadcast.replay => FollowLane.recorded,
+      Broadcast.live => FollowLane.live,
+    },
+  );
+
+  FollowRoom _visibleFollowCard(FollowRoom row,Room r,RoomNotes? annotations,String? audience,Set<String> watches) {
+    final labels=annotations==null?store.tagsFor(r.id):annotations.labels[row.id]??const <String>[];
+    final note=annotations==null?store.note(r.id):annotations.notes[row.id]??'';
     return FollowRoom(
-      id: r.id.key,
-      host: r.name,
-      title: [
+      id:row.id,platform:row.platform,lane:row.lane,host:row.host,
+      liveAlert:watches.contains(row.id),
+      statusKnown:row.statusKnown,statusLabel:_roomStatusLabel(r),channelRerun:r.channelRerun,
+      title:note.isEmpty && labels.isEmpty?row.title:[
         if (note.isNotEmpty) note,
         if (labels.isNotEmpty) labels.join(' · '),
-        r.title,
+        row.title,
       ].join('  '),
-      platform:
-          s.catalog.all.where((v) => v.id == r.id.source).firstOrNull?.title ??
-          r.id.source,
-      lane: switch (r.status) {
-        Broadcast.offline || Broadcast.unknown => FollowLane.offline,
-        Broadcast.replay => FollowLane.recorded,
-        _ => FollowLane.live,
-      },
       audience:audience,
-      visibleCover:_VisibleCover(s.covers,r.cover,480,refreshable:r.status==Broadcast.live),
+      visibleCover:_VisibleCover(s.covers,r.cover,480,allowRetry:true,refreshable:r.status==Broadcast.live),
       visibleAvatar:_portraitImage(s.covers,r.avatar,28),
       elapsed:_elapsedFor(r),startedAt:r.started,
     );
@@ -854,10 +1076,34 @@ class _ClientState extends State<PureClient> {
   String _activeView='',_followSearch='';
   bool _specialOnly=false;
   KeywordScope _followField=KeywordScope.all;
-  bool _announcedRefresh=false;
+  bool _announcedRefresh=false,_deferredFollows=false;
+  ({int completed,int total})? _coveredProgress;
+  bool get _libraryCovered=>!_dock.active && (pushing || _openingWall) && _dock._top?.isFirst==false;
+
+  void _showDeferredFollows() {
+    if (!mounted || !_deferredFollows || _libraryCovered) return;
+    _followsChanged();
+  }
+
   void _followsChanged() {
     if (!mounted) return;
-    setState(() {});
+    // Recording plans and alert observations continue. Do not read and sort
+    // the library under a full player or a multi-view decoder wall.
+    if (_libraryCovered) {
+      _deferredFollows=true;
+      return;
+    }
+    _deferredFollows=false;
+    final last=_coveredProgress;
+    if (last!=null) {
+      _reportFollowProgress(work.running?last.completed:0,work.running?last.total:0);
+    }
+    setState(() {
+      if (_activeView.isNotEmpty) {
+        final view=work.views[_activeView];
+        if (view==null || view.disabled || view.missingTag) _activeView='';
+      }
+    });
     if (_announcedRefresh || tab!=0 || navigator.currentState?.canPop()!=false) return;
     _announcedRefresh=true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -868,16 +1114,41 @@ class _ClientState extends State<PureClient> {
       }
     });
   }
+  final _followProgress=ValueNotifier<({int completed,int total})>((completed:0,total:0));
+  Timer? _progressHold;
+  void _reportFollowProgress(int completed,int total) {
+    if (!mounted) return;
+    _progressHold?.cancel();
+    _progressHold=null;
+    if (_libraryCovered) {
+      _coveredProgress=(completed:completed,total:total);
+      _deferredFollows=true;
+      return;
+    }
+    _coveredProgress=null;
+    _followProgress.value=(completed:completed,total:total);
+    if (total<=0 || completed!=total) return;
+    // The final list rebuild may run before the last progress frame.
+    // Leave the finished row in place briefly, without blocking a new scan.
+    _progressHold=Timer(const Duration(milliseconds:1200),() {
+      _progressHold=null;
+      if (mounted) _followProgress.value=(completed:0,total:0);
+    });
+  }
   late final work=FollowWork(store,FollowRefresh(s.catalog,store),
+      progress:_reportFollowProgress,
+      alerts:s.recorder.owner && s.alerts is AlertScopeEvents?s.alerts as AlertScopeEvents:null,
       change:_followsChanged,
       observed:(quiet){
-        final revision=s.agenda.revision;
-        return (room) {
-          s.agenda.observed(room,revision);
-          s.alerts?.observed(room,quiet:quiet);
+        final monitor=s.agenda.beginMonitorObservation();
+        final service=s.alerts;
+        return (room,requested) {
+          monitor?.call(room,requested);
+          service?.observed(room,quiet:quiet,requested:requested);
         };
       },
-      message:_backupNotice);
+      describeCounts:(updated,kept)=>mounted?_refreshCounts(context,updated,kept):'',
+      message:(value){ if (mounted) _backupNotice(ClientWords.of(context,value)); });
   @override
   void dispose() {
     _deck?.dispose();
@@ -889,9 +1160,14 @@ class _ClientState extends State<PureClient> {
     lifecycle.dispose();
     _return?.cancel();
     shared?.cancel();
+    unawaited(_documents?.cancel());
+    unawaited(_inboxSignals?.cancel());
     unawaited(_openAlert?.cancel());
+    unawaited(_scopeChange?.cancel());
     unawaited(_openRecordings?.cancel());
     work.dispose();
+    _progressHold?.cancel();
+    _followProgress.dispose();
     s.desktop?.confirm=null;
     s.desktop?.records=null;
     s.control.detach();
@@ -908,13 +1184,77 @@ class _ClientState extends State<PureClient> {
     super.dispose();
   }
 
+  ClientWords? _publishedWords;
+  void _systemLanguage(BuildContext context) {
+    final publish=s.localizeSystem;
+    if (publish==null) return;
+    final words=Localizations.of<ClientWords>(context,ClientWords);
+    if (words==null || identical(words,_publishedWords)) return;
+    _publishedWords=words;
+    final labels=_systemLabels(context,android:s.operatingSystem=='android');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_publishedWords,words)) return;
+      unawaited(publish(labels));
+    });
+  }
+
+  TrayLabels? _trayLabels;
+  void _trayLanguage(BuildContext context) {
+    final host=s.desktop;
+    if (host is! LocalizedTray || s.desktop?.secondary==true) return;
+    final labels=(
+      show:ClientWords.of(context,'显示 PureLive'),
+      hide:ClientWords.of(context,'隐藏窗口'),
+      recordings:ClientWords.of(context,'录制中心',role:'menu'),
+      exit:ClientWords.of(context,'退出 PureLive'),
+      count:ClientWords.of(context,'{count} 路录制中'),
+    );
+    if (_trayLabels==labels) return;
+    _trayLabels=labels;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _trayLabels!=labels || !identical(host,s.desktop)) return;
+      (host as LocalizedTray).updateTrayLabels(labels);
+    });
+  }
+
   void _refreshMini() {
     final state=playback.currentState;
     if (mounted && _dock.active && state!=null && state.mounted) state._syncDock();
   }
   Future<void> refresh()=>work.request();
+  Widget? _refreshStatus(BuildContext context) {
+    final refresh=work.refresh;
+    final text=Theme.of(context).textTheme.bodySmall;
+    final count=work.running?0:refresh.retryableCount;
+    if (work.running && refresh.total>0 || count==0 && _progressHold!=null) {
+      return ValueListenableBuilder<({int completed,int total})>(
+        valueListenable:_followProgress,
+        builder:(ctx,status,_) {
+          if (status.total<=0) return const SizedBox.shrink();
+          final label=ClientWords.of(ctx,'刷新')+' '+status.completed.toString()+' / '+status.total.toString();
+          return Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:4),child:Row(children:[
+            Expanded(child:LinearProgressIndicator(value:(status.completed/status.total).clamp(0.0,1.0).toDouble(),
+              minHeight:tv?5:3,semanticsLabel:label)),
+            const SizedBox(width:12),
+            Flexible(child:ExcludeSemantics(child:Text(label,style:tv?Theme.of(ctx).textTheme.bodyMedium:text,
+                maxLines:1,overflow:TextOverflow.ellipsis))),
+          ]));
+        },
+      );
+    }
+    if (count==0) return null;
+    return Material(color:Theme.of(context).colorScheme.surfaceContainerLow,child:Padding(
+      padding:const EdgeInsets.only(left:14,right:4),child:Row(children:[
+        Expanded(flex:3,child:AstraText('{count} 间未刷新，已保留原状态',args:{'count':count},style:text,
+          maxLines:2,overflow:TextOverflow.ellipsis)),
+        Flexible(flex:2,child:TextButton(onPressed:work.retryFailures,
+            child:const AstraText('仅重试失败项',maxLines:2,overflow:TextOverflow.ellipsis))),
+        IconButton(tooltip:ClientWords.of(context,'收起刷新提示'),onPressed:work.dismissFailures,icon:const Icon(Icons.close,size:18)),
+      ])));
+  }
 
   Map<_SettingsArea,List<Widget>> _settingsSections(BuildContext ctx) {
+    final hasFollows=store.favoriteCount>0;
     Widget flag(
       String key,
       String label,
@@ -922,10 +1262,13 @@ class _ClientState extends State<PureClient> {
       bool defaultValue = false,
     }) => SwitchListTile(
       key:ValueKey(key),title: AstraText(label),
-      secondary: Icon(icon),
+      secondary: AstraNavGlyph(icon,selected:store.preference(key) as bool? ?? defaultValue),
       value: store.preference(key) as bool? ?? defaultValue,
       onChanged:(b) {
-        setState(()=>store.setPreference(key,b));
+        setState((){
+          if (s.operatingSystem=='ios' && key=='autoPip' && b) store.setPreference('useSystemPip',true);
+          store.setPreference(key,b);
+        });
         if(key=='autoPip' || key=='pipChat' || key=='enableBackgroundPlay') _refreshMini();
         if(key=='enableBackgroundPlay' && b) unawaited(_offerBackgroundCheck(ctx,s));
       },
@@ -940,18 +1283,20 @@ class _ClientState extends State<PureClient> {
         ..._appearanceControls(ctx),
         ListTile(
           leading:const Icon(Icons.wallpaper),title:const AstraText('背景设置'),
-          subtitle:const Text('图片、视频、纯色与渐变'),
+          subtitle:const AstraText('图片、视频、纯色与渐变'),
           trailing:const Icon(Icons.chevron_right),
           onTap:()=>_wallpaperSettings(ctx),
         ),
       ],
       _SettingsArea.navigation:[
         ListTile(leading:const Icon(Icons.tv),title:const AstraText('界面模式'),
-          subtitle:const Text('仅应用于本机'),
+          subtitle:const AstraText('仅应用于本机'),
           trailing:DropdownButton<String>(value:store.interfaceChoice,
-            items:[for (final opt in _layoutNames.entries) DropdownMenuItem(value:opt.key,child:Text(opt.value))],
-            onChanged:(mode) {
-              if (mode == null) return;
+            items:[for (final opt in _layoutNames.entries) DropdownMenuItem(value:opt.key,child:AstraText(opt.value))],
+            onChanged:(mode) async {
+              if (mode==null || mode==store.interfaceChoice) return;
+              if ((mode=='tv' || mode=='auto' && s.television) && !await _enterTelevision(ctx,store)) return;
+              if (!ctx.mounted || !mounted) return;
               store.setPreference('uiMode',mode);
               setState(() {
                 _loadInterface();
@@ -961,20 +1306,20 @@ class _ClientState extends State<PureClient> {
         flag('enableMultiView','多画面',Icons.view_quilt_outlined,defaultValue:true),
         _HomePagesEditor(store),
         ListTile(leading:const Icon(Icons.view_list_outlined),title:const AstraText('分页设置'),
-          subtitle:const Text('关注和列表的每页数量、跳页与刷新方式'),
+          subtitle:const AstraText('关注和列表的每页数量、跳页与刷新方式'),
           trailing:const Icon(Icons.chevron_right),
           onTap:()=>_followSettings(ctx)),
         ..._layoutControls(ctx),
       ],
       _SettingsArea.playback:[
-        SwitchListTile(secondary:const Icon(Icons.hd_outlined),title:const Text('B 站优先原画源'),
-          subtitle:const Text('只对平台返回的原画线路排序，保留其他线路。实际码率和转码情况以平台为准。'),
+        SwitchListTile(secondary:const Icon(Icons.hd_outlined),title:const AstraText('B 站优先原画源'),
+          subtitle:const AstraText('只对平台返回的原画线路排序，保留其他线路。实际码率和转码情况以平台为准。'),
           value:store.preference('bilibiliPreferRaw')==true,
           onChanged:(v)=>setState(()=>store.setPreference('bilibiliPreferRaw',v))),
         ..._playbackMemory(ctx,store,false,(){if(mounted) setState((){});}),
         _fitControl(ctx,store,false,(_){if(mounted) setState((){});}),
         flag('mirror','水平镜像',Icons.flip),
-        flag('enableFullScreenDefault','进入直播间自动全屏',Icons.fullscreen),
+        flag('enableFullScreenDefault','进入直播间自动全屏',AstraIcons.full),
         if(s.desktop!=null)
           flag('livePlayDesktopSplitPickers','桌面宽屏分开显示画质与线路',Icons.splitscreen),
         flag('livePlayChatCollapsed','宽屏默认收起聊天栏',Icons.view_sidebar_outlined),
@@ -984,18 +1329,21 @@ class _ClientState extends State<PureClient> {
           ('preferResolution','首选画质'),
           if (s.screen!=null) ('preferResolutionCellular','移动网络首选画质'),
         ])
-          ListTile(leading:const Icon(Icons.hd_outlined),title:Text(option.$2),
-            subtitle:Text(preferenceRules[option.$1]!.normalize(store.preference(option.$1)).toString()),
+          ListTile(leading:const Icon(Icons.hd_outlined),title:AstraText(option.$2),
+            subtitle:AstraText(preferenceRules[option.$1]!.normalize(store.preference(option.$1)).toString()),
             onTap:() async {
               final choices=preferenceRules[option.$1]!.choices!;
-              final picked=await _systemChoice(ctx,false,option.$2,choices);
+              final current=preferenceRules[option.$1]!.normalize(store.preference(option.$1));
+              final picked=await _systemChoice(ctx,false,ClientWords.of(ctx,option.$2),[for (final label in choices) ClientWords.of(ctx,label)],
+                  selected:choices.indexOf(current.toString()),
+                  info:ClientWords.of(ctx,'优先选择平台实际提供的画质，记住的房间设置优先。'));
               if (picked!=null && mounted) setState(()=>store.setPreference(option.$1,choices[picked]));
             }),
-        if (s.screen!=null) ListTile(leading:const Icon(Icons.stay_primary_portrait),title:const Text('竖屏直播和全屏方向'),
-          subtitle:const Text('自适应高度、手势、方向和聊天布局'),onTap:()=>_portraitChoices(ctx,s)),
+        if (s.screen!=null) ListTile(leading:const Icon(Icons.stay_primary_portrait),title:const AstraText('竖屏直播和全屏方向'),
+          subtitle:const AstraText('自适应高度、手势、方向和聊天布局'),onTap:()=>_portraitChoices(ctx,s)),
         flag('livePlayWideFooter','宽屏视频下方显示信息栏',Icons.view_agenda_outlined,defaultValue:true),
-        ListTile(leading:const Icon(Icons.access_time),title:const Text('播放信息显示'),
-          subtitle:const Text('时间、电池、当前视频输入速率和显示位置'),onTap:()=>_hudOptions(ctx,s)),
+        ListTile(leading:const Icon(Icons.access_time),title:const AstraText('播放信息显示'),
+          subtitle:const AstraText('时间、电池、当前视频输入速率和显示位置'),onTap:()=>_hudOptions(ctx,s)),
         flag(
           'keepOn',
           '播放时保持屏幕常亮',
@@ -1004,10 +1352,12 @@ class _ClientState extends State<PureClient> {
         ),
         ..._decoderPreferences(ctx),
         _audioDefaults(ctx,s,(){if(mounted) setState((){});}),
-        flag('livePlayRewind','直播回退（下次进房生效）',Icons.replay),
+        flag('livePlayRewind','直播回退（下次进房生效）',AstraIcons.rewind),
         if(s.diskRewind && store.preference('livePlayRewind')==true)
-          ListTile(leading:const Icon(Icons.storage),title:const Text('单场磁盘缓存预算'),
-            subtitle:Text((store.preference('livePlayRewindMiB')??1024).toString()+' MiB · 采样期间可能短时超出'),
+          ListTile(leading:const Icon(Icons.storage),title:const AstraText('单场磁盘缓存预算'),
+            subtitle:Text((store.preference('livePlayRewindMiB')??1024).toString()+' MiB · '+
+                ClientWords.of(ctx,'预算可能短时超出')+'\n'+
+                ClientWords.of(ctx,'部分直播在暂停期间仍会消耗流量。')),
             onTap:() async {
               await _rewindLimit(ctx,s);
               if (mounted) setState((){});
@@ -1019,7 +1369,7 @@ class _ClientState extends State<PureClient> {
             value:store.playbackCodec,
             items: [
               for (final codec in videoCodecs.entries)
-                DropdownMenuItem(value: codec.key, child: Text(codec.value)),
+                DropdownMenuItem(value: codec.key, child: AstraText(codec.value)),
             ],
             onChanged: (v) {
               if (v != null)
@@ -1036,8 +1386,8 @@ class _ClientState extends State<PureClient> {
           flag('allowAudioMixing','与其他应用同时播放音频',Icons.library_music_outlined),
           flag('enableBackgroundPlay','后台继续播放',Icons.play_circle_outline),
           if(s.alerts case final BackgroundAccess access)
-            ListTile(leading:const Icon(Icons.battery_charging_full),title:const Text('后台播放检查'),
-                subtitle:const Text('通知、后台限制、电池优化与流量节省'),
+            ListTile(leading:const Icon(Icons.battery_charging_full),title:const AstraText('后台播放检查'),
+                subtitle:const AstraText('通知、后台限制、电池优化与流量节省'),
                 onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_BackgroundCheck(access,store)))),
           if (store.preference('enableBackgroundPlay')==true) ...[
             flag('backgroundAudioOnly','后台仅播放音频',Icons.headphones),
@@ -1048,7 +1398,8 @@ class _ClientState extends State<PureClient> {
           flag('enableAsmrSleepMode','新直播间自动助眠',Icons.bedtime_outlined),
           if (store.preference('enableAsmrSleepMode')==true)
             ListTile(leading:const Icon(Icons.timer_outlined),title:const AstraText('自动助眠播放时长'),
-              subtitle:Text((store.preference('asmrSleepMinutes')??60).toString()+' 分钟 · 仅音频播放，到时暂停'),
+              subtitle:AstraText('{minutes} 分钟 · 仅音频播放，到时暂停',
+                args:{'minutes':store.preference('asmrSleepMinutes')??60}),
               onTap:() async {
                 final current=preferenceRules['asmrSleepMinutes']!.normalize(store.preference('asmrSleepMinutes')) as int;
                 final value=await _durationPicker(ctx,title:'自动助眠播放时长',initial:current);
@@ -1056,21 +1407,22 @@ class _ClientState extends State<PureClient> {
               }),
         ],
         if (_dock.available) ...[
-          flag('floatPlay','返回列表后继续小窗播放',Icons.picture_in_picture_alt_outlined),
+          flag('floatPlay','返回列表后继续小窗播放',AstraIcons.pip),
           _miniSettings(ctx,s,(){
             _refreshMini();
             if (mounted) setState(() {});
           }),
         ],
         if (s.window.canFloat || _dock.available) ...[
-          if (s.desktop==null && s.window.canFloat) flag('autoPip', '播放中离开应用时进入小窗', Icons.picture_in_picture_alt),
+          if (s.desktop==null && s.window.canFloat) flag('autoPip',
+              s.operatingSystem=='ios'?'离开应用时自动进入系统画中画':'播放中离开应用时进入小窗', AstraIcons.pip),
           if (s.desktop==null) flag(
             'pipPause',
             '关闭小窗后暂停播放',
             Icons.pause_circle_outline,
           ),
-          flag('pipChat', '小窗中显示弹幕', Icons.chat_bubble_outline,defaultValue:true),
-          ListTile(leading:const Icon(Icons.tune),title:const Text('小窗弹幕样式和密度'),
+          flag('pipChat', s.operatingSystem=='ios'?'应用内小窗中显示弹幕':'小窗中显示弹幕', AstraIcons.dan,defaultValue:true),
+          ListTile(leading:const Icon(Icons.tune),title:const AstraText('小窗弹幕样式和密度'),
             trailing:const Icon(Icons.chevron_right),onTap:() async {
               await _openPipAppearance(ctx,store);
               _refreshMini();
@@ -1093,104 +1445,109 @@ class _ClientState extends State<PureClient> {
           playback.currentState?._readGifts();
           if (mounted) setState((){});
         }),
-        ListTile(leading:const Icon(Icons.tune),title:const Text('弹幕样式模板'),
-          subtitle:const Text('精简、舒适、密集或我的模板'),
+        ListTile(leading:const Icon(Icons.tune),title:const AstraText('弹幕样式模板'),
+          subtitle:const AstraText('精简、舒适、密集或我的模板'),
           onTap:() async {
             if (await _chooseLook(ctx,s) && mounted) setState((){});
           }),
+        SwitchListTile(secondary:const Icon(Icons.campaign_outlined),title:const AstraText('小红书观众活动'),
+          subtitle:const AstraText('显示进场、点赞等提示，不影响普通弹幕和礼物'),
+          value:store.preference('redChatPresence')==true,
+          onChanged:(v)=>setState(()=>store.setPreference('redChatPresence',v))),
         SwitchListTile(secondary:const Icon(Icons.forum_outlined),title:const AstraText('YouTube 显示全部聊天'),
-          subtitle:const Text('下次连接时优先使用全部聊天，未提供时使用平台默认视图'),
+          subtitle:const AstraText('下次连接时优先使用全部聊天，未提供时使用平台默认视图'),
           value:store.preference('youtubeShowAllChat')==true,
           onChanged:(v)=>setState(()=>store.setPreference('youtubeShowAllChat',v))),
         ListTile(
           leading:const Icon(Icons.auto_awesome_outlined),
           title:const AstraText('本地互动'),
-          subtitle:const Text('弹幕样式、常用语、模拟礼物和记录'),
+          subtitle:const AstraText('弹幕样式、常用语、模拟礼物和记录'),
           trailing:const Icon(Icons.chevron_right),
-          onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>Scaffold(
-            body:SafeArea(child:_LocalTools(s,LocalInteraction(store),null,null))))),
+          onTap:()=>Navigator.of(ctx).push<void>(this._pageRoute('/local_interaction')!),
         ),
         ListTile(
           leading:const Icon(Icons.shield_outlined),
           title:const AstraText('弹幕屏蔽'),
-          subtitle:const Text('关键词、用户和相似弹幕'),
+          subtitle:const AstraText('关键词、用户和相似弹幕'),
           trailing:const Icon(Icons.chevron_right),
-          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(_) => _Shield(s))),
+          onTap:()=>Navigator.of(ctx).push<void>(this._pageRoute('/shield')!),
         ),
       ],
       _SettingsArea.capture:[
         if(s.alerts!=null)
           ListTile(leading:const Icon(Icons.notifications_active_outlined),
-            title:const AstraText('开播提醒'),subtitle:const Text('选择房间、标签和后台检查方式'),
+            title:const AstraText('开播提醒'),subtitle:const AstraText('选择房间、标签和后台检查方式'),
             onTap:()=>Navigator.of(ctx,rootNavigator:true).push(MaterialPageRoute<void>(
               builder:(_)=>_AlertsPage(s)))) ,
-        ListTile(leading:const Icon(Icons.fiber_manual_record_outlined),title:const AstraText('录制设置'),
-          subtitle:const Text('录制弹幕、保存礼物、文件上限与 MP4 转封装'),
+        ListTile(leading:const Icon(AstraIcons.rec),title:const AstraText('录制设置'),
+          subtitle:const AstraText('录制弹幕、保存礼物、文件上限与 MP4 转封装'),
           onTap:()=>_openRecordOptions(ctx,s)),
         ListTile(
           leading:const Icon(Icons.event_available_outlined),
-          title:const Text('观看计划'),
-          subtitle:const Text('每日定时、倒计时打开和开播插播'),
+          title:const AstraText('观看计划'),
+          subtitle:const AstraText('每日定时、倒计时打开和开播插播'),
           trailing:const Icon(Icons.chevron_right),
           onTap:() => _watchPlans(ctx,s),
         ),
       ],
       _SettingsArea.accounts:[
+        ListTile(leading:const Icon(Icons.account_circle_outlined),title:const AstraText('账号与同步'),
+          subtitle:const AstraText('旧版云账号状态、平台账号与数据迁移'),trailing:const Icon(Icons.chevron_right),
+          onTap:()=>this._migration(ctx,signIn:true)),
         ListTile(leading:const Icon(Icons.manage_accounts_outlined),
-          title:const AstraText('平台账号'),subtitle:const Text('登录、续期和切换哔哩哔哩账号'),
+          title:const AstraText('平台账号'),subtitle:const AstraText('登录、续期和切换哔哩哔哩账号'),
           trailing:const Icon(Icons.chevron_right),onTap:() => s.manageAccounts(ctx)),
         if (_settingsPage.currentState?.query.isNotEmpty==true)
           for (final site in s.accountSites.entries)
             ListTile(leading:const Icon(Icons.person_outline),
-              title:Text(site.value+'账号'),subtitle:Text('账号管理 · '+site.key+
-                (site.key=='bilibili'?' · B站 · 扫码登录':site.key=='douyu'?' · 登录续期':' · 平台登录')),
+              title:AstraText('{name}账号',args:{'name':site.value}),
+              subtitle:AstraText(switch(site.key) {
+                'bilibili'=>'账号管理 · {site} · B站 · 扫码登录',
+                'douyu'=>'账号管理 · {site} · 登录续期',
+                _=>'账号管理 · {site} · 平台登录',
+              },args:{'site':site.key}),
               trailing:const Icon(Icons.chevron_right),onTap:()=>s.manageSite(ctx,site.key)),
         ListTile(
-          leading:const Icon(Icons.history),
+          leading:const Icon(AstraIcons.recent),
           title:const AstraText('本地观看记录'),
-          subtitle:const Text('开始和停止事件，仅保存在本机'),
+          subtitle:const AstraText('开始和停止事件，仅保存在本机'),
           trailing:const Icon(Icons.chevron_right),
-          onTap:() => Navigator.push(ctx,MaterialPageRoute<void>(builder:(route) => Scaffold(
-            body:SafeArea(child:_WatchHistory(s,open,() => Navigator.pop(route),() {
-              Navigator.pop(route);
-              select(1);
-            },journal:true)),
-          ))),
+          onTap:()=>Navigator.of(ctx).push<void>(this._pageRoute('/watch_journal')!),
         ),
       ],
       _SettingsArea.platforms:[
         if(store is TagLibrary)
-          ListTile(leading:const Icon(Icons.label_outline),title:const Text('标签管理'),
-              subtitle:const Text('新建、排序、调整成员和备注'),
+          ListTile(leading:const Icon(Icons.label_outline),title:const AstraText('标签管理'),
+              subtitle:const AstraText('新建、排序、调整成员和备注'),
               onTap:()=>_manageLabels(ctx,s,work)),
         ListTile(leading:const Icon(Icons.groups_outlined),title:const AstraText('观看数据与排行口径'),
-          subtitle:Text(store.preference('preferRealOnlineCounts')==true?'在线人数优先':'平台热度优先'),
+          subtitle:AstraText(store.preference('preferRealOnlineCounts')==true?'在线人数优先':'平台热度优先'),
           onTap:()=>_audienceOptions(ctx,s,(){if(mounted)setState((){});})),
         ListTile(leading:const Icon(Icons.translate),title:const AstraText('Twitch 语言筛选'),
-          subtitle:Text(_languageCaption(store)),trailing:const Icon(Icons.chevron_right),
+          subtitle:Text(_languageCaption(store,context:ctx)),trailing:const Icon(Icons.chevron_right),
           onTap:()=>_twitchFilter(ctx,store,(){if(mounted)setState((){});})),
         flag('hideEmptyFavoritePlatforms','关注页隐藏当前分类为空的平台',Icons.filter_alt_outlined),
-        ListTile(leading:const Icon(Icons.sync),title:const Text('关注分页与刷新'),
-          subtitle:const Text('分页方式、自动刷新、触发条件和并发'),
+        ListTile(leading:const Icon(Icons.sync),title:const AstraText('关注分页与刷新'),
+          subtitle:const AstraText('分页方式、自动刷新、触发条件和并发'),
           onTap:()=>_followSettings(ctx)),
-        ListTile(leading:const Icon(Icons.view_list_outlined),title:const Text('平台显示与排序'),
-          subtitle:Text('已显示 '+_SiteOrder(s).shown.length.toString()+' 个平台'),
+        ListTile(leading:const Icon(Icons.view_list_outlined),title:const AstraText('平台显示与排序'),
+          subtitle:AstraText('{count} 个平台可见',args:{'count':_SiteOrder(s).shown.length}),
           onTap:() async {
             await _platformList(ctx,s);
             if (mounted) setState((){});
           }),
         flag('showUnplayableInDiscover','显示受限和轮播房间',Icons.visibility_outlined),
         ListTile(leading:const Icon(Icons.public),title:const AstraText('首选直播平台'),
-          subtitle:Text(_siteTitle(s,_SiteOrder(s).preferred)),
+          subtitle:AstraText(_siteTitle(s,_SiteOrder(s).preferred)),
           trailing:const Icon(Icons.chevron_right),onTap:() async {
             final sites=_SiteOrder(s).visible;
-            final value=await _systemChoice(ctx,false,'首选直播平台',[for(final site in sites) site.title]);
+            final value=await _systemChoice(ctx,false,ClientWords.of(ctx,'首选直播平台'),[for(final site in sites) ClientWords.of(ctx,site.title)]);
             if (mounted && value!=null) setState(()=>store.setPreference('defaultSource',sites[value].id));
           }),
         ListTile(
           leading:const Icon(Icons.switch_video_outlined),
-          title:const Text('自动换台与轮播'),
-          subtitle:const Text('关注列表、备用来源和轮播顺序'),
+          title:const AstraText('自动换台与轮播'),
+          subtitle:const AstraText('关注列表、备用来源和轮播顺序'),
           trailing:const Icon(Icons.chevron_right),
           onTap:() => _autoSettings(ctx,s),
         ),
@@ -1198,16 +1555,16 @@ class _ClientState extends State<PureClient> {
       _SettingsArea.television:[
         if(s.guide case final GuideSubscriptions subscriptions)
           ListTile(leading:const Icon(Icons.sync),title:const AstraText('同步全部网络来源'),
-            subtitle:Text(subscriptions.syncReport??'播放列表和节目单，不包含本地文件'),
+            subtitle:Text(subscriptions.syncReport??ClientWords.of(ctx,'播放列表和节目单，不包含本地文件')),
             onTap:() async {
               if(_syncingSources) return;
               _syncingSources=true;
               try {
-                notice(ctx,'正在同步播放列表和节目单');
+                notice(ctx,ClientWords.of(ctx,'正在同步播放列表和节目单'));
                 await subscriptions.syncSources(manual:true);
-                if(ctx.mounted) notice(ctx,subscriptions.syncReport??'同步已结束');
+                if(ctx.mounted) notice(ctx,subscriptions.syncReport??ClientWords.of(ctx,'同步已结束'));
               } catch (_) {
-                if(ctx.mounted) notice(ctx,'部分来源同步失败，已保留原数据');
+                if(ctx.mounted) notice(ctx,ClientWords.of(ctx,'部分来源同步失败，已保留原数据'));
               } finally {
                 _syncingSources=false;
                 if(mounted) setState((){});
@@ -1215,7 +1572,7 @@ class _ClientState extends State<PureClient> {
             }),
         ListTile(
           leading: const Icon(Icons.playlist_play),
-          title: const Text('IPTV 播放列表'),
+          title: const AstraText('IPTV 播放列表'),
           onTap: () async {
             await s.manageTv(ctx);
             if (mounted) setState(() {});
@@ -1223,25 +1580,40 @@ class _ClientState extends State<PureClient> {
         ),
       ],
       _SettingsArea.backup:[
+        ListTile(leading:const Icon(Icons.folder_shared_outlined),title:const AstraText('我的数据与旧版迁移'),
+          subtitle:const AstraText('查看本机关注和历史数量，恢复旧设备上的资料'),onTap:()=>this._migration(ctx)),
         ListTile(leading:const Icon(Icons.playlist_add),title:const AstraText('批量关注'),
-            subtitle:const Text('粘贴链接、房号、文本或 JSON'),
+            subtitle:const AstraText('粘贴链接、房号、文本或 JSON'),
             onTap:() async {if (await _organize(ctx,s) && mounted) setState((){});}),
-        ListTile(leading:const Icon(Icons.playlist_remove),title:const Text('批量取消关注'),
-          onTap:store.favorites.isEmpty?null:() async {
+        ListTile(leading:const Icon(Icons.playlist_remove),title:const AstraText('批量取消关注'),
+          onTap:!hasFollows?null:() async {
             if(await _organize(ctx,s,rooms:store.favorites,remove:true) && mounted) setState((){});
           }),
-        ListTile(leading:const Icon(Icons.file_download_outlined),title:const Text('选择关注并导出'),
-          subtitle:const Text('按主播、平台、标签或房间标题筛选'),
-          onTap:store.favorites.isEmpty?null:()=>_exportFollows(ctx,s)),
-        if (!s.recorder.owner) const ListTile(title:Text('请在主窗口管理备份和同步')),
+        ListTile(leading:const Icon(Icons.file_download_outlined),title:const AstraText('选择关注并导出'),
+          subtitle:const AstraText('按主播、平台、标签或房间标题筛选'),
+          onTap:!hasFollows?null:()=>_exportFollows(ctx,s)),
+        if (!s.recorder.owner) const ListTile(title:AstraText('请在主窗口管理备份和同步')),
+        if (s.recorder.owner && s.desktop!=null)
+          ListTile(leading:const Icon(Icons.folder_open_outlined),
+            title:const AstraText('选择旧版资料目录'),
+            subtitle:const AstraText('从安装目录或资料目录中选择要预览的文件。'),
+            trailing:const Icon(Icons.chevron_right),onTap:() async {
+              await s.transferItem(ctx,8);
+              if (mounted) setState((){
+                _loadInterface();
+                background=s.wallpapers.current();
+              });
+            }),
         if (s.recorder.owner) for(final option in transferOptions.indexed)
           ListTile(leading:Icon(option.$1<2?Icons.file_open_outlined:option.$1<5?Icons.file_download_outlined:
-            option.$1==5?Icons.cloud_outlined:Icons.devices),title:AstraText(option.$2),
+            option.$1==5?Icons.cloud_outlined:option.$1==7?Icons.folder_outlined:Icons.devices),title:AstraText(option.$2),
             subtitle:switch(option.$1) {
-              0=>const Text('从文件恢复，预览后可仅导入关注与分区'),
-              3=>Text(s.desktop==null?'本地备份，选择是否包含设置':'本地备份，选择备份目录与内容'),
-              5=>const Text('远程备份、恢复和自动备份'),
-              6=>const Text('连接电脑、手机或同步 TV 数据'),
+              0=>const AstraText('从文件恢复，预览后可仅导入关注与分区'),
+              1=>const AstraText('支持 3.x 设置文件、独立电视库和旧版 SQLite 副本'),
+              3=>AstraText(s.desktop==null?'本地备份，选择是否包含设置':'本地备份，选择备份目录与内容'),
+              5=>const AstraText('远程备份、恢复和自动备份'),
+              6=>const AstraText('连接电脑、手机或同步 TV 数据'),
+              7=>const AstraText('管理应用专用目录中的备份，支持导出、预览与单项删除'),
               _=>null,
             },
             trailing:const Icon(Icons.chevron_right),onTap:() async {
@@ -1255,16 +1627,16 @@ class _ClientState extends State<PureClient> {
       _SettingsArea.remote:[
         ListTile(
           leading:const Icon(Icons.settings_remote_outlined),
-          title:const Text('播放遥控'),
-          subtitle:const Text('局域网配对、屏幕共享、镜像与浏览器遥控'),
+          title:const AstraText('播放遥控'),
+          subtitle:const AstraText('局域网配对、屏幕共享、镜像与浏览器遥控'),
           onTap:() => s.showRemote(ctx),
         ),
       ],
       _SettingsArea.general:[
         if (s.covers case final ManagedCovers pool) ...this._cacheActions(ctx,pool),
         if (store is WatchJournal)
-          ListTile(leading:const Icon(Icons.history),title:const AstraText('观看历史上限'),
-            subtitle:Text(_historyLimitLabel(store)),trailing:const Icon(Icons.chevron_right),
+          ListTile(leading:const Icon(AstraIcons.recent),title:const AstraText('观看历史上限'),
+            subtitle:Text(_historyLimitLabel(store,context:ctx)),trailing:const Icon(Icons.chevron_right),
             onTap:() async {
               if (await _historyCapacity(ctx,s) && mounted) setState((){});
             }),
@@ -1281,29 +1653,30 @@ class _ClientState extends State<PureClient> {
           Icons.content_paste_search,
         ),
         ListTile(leading:const Icon(Icons.folder_open_outlined),title:const AstraText('下载目录'),
-          subtitle:Text('更新包 · '+s.releases.storage.label,maxLines:2,overflow:TextOverflow.ellipsis),
+          subtitle:AstraText('更新包 · {path}',args:{'path':s.releases.storage.label},
+            maxLines:2,overflow:TextOverflow.ellipsis),
           onTap:() async {if (await _downloadFolder(ctx,s) && mounted) setState((){});}),
         if (s.releases.storage.custom)
           ListTile(leading:const Icon(Icons.folder_off_outlined),title:const AstraText('恢复默认下载目录'),
-            subtitle:const Text('保留已下载的文件'),
+            subtitle:const AstraText('保留已下载的文件'),
             onTap:() async {if (await _downloadFolder(ctx,s,reset:true) && mounted) setState((){});}),
-        ListTile(leading:const Icon(Icons.dns_outlined),title:const Text('网络与代理'),
-          subtitle:const Text('分别配置应用和视频播放的 HTTP 代理'),
+        ListTile(leading:const Icon(Icons.dns_outlined),title:const AstraText('网络与代理'),
+          subtitle:const AstraText('分别配置应用和视频播放的 HTTP 代理'),
           onTap:()=>_networkSettings(ctx,s)),
       ],
       _SettingsArea.about:[
         ListTile(key:const ValueKey('about'),
           leading: const Icon(Icons.system_update_alt),
-          title:const Text('检查与安装更新'),
-          subtitle:const Text('在线更新、自动检查更新、版本历史和安装包校验'),
+          title:const AstraText('检查与安装更新'),
+          subtitle:const AstraText('在线更新、自动检查更新、版本历史和安装包校验'),
           trailing:const Icon(Icons.chevron_right),
           onTap:()=>_versions(ctx,s),
         ),
-        ListTile(leading:const Icon(Icons.history),title:const AstraText('版本历史'),
+        ListTile(leading:const Icon(AstraIcons.recent),title:const AstraText('版本历史'),
           onTap:()=>_versions(ctx,s,history:true)),
-        ListTile(leading:const Icon(Icons.open_in_new),title:const Text('打开 GitHub 发布页'),
+        ListTile(leading:const Icon(Icons.open_in_new),title:const AstraText('打开 GitHub 发布页'),
           onTap:()=>_visitRelease(ctx,s,Uri.parse('https://github.com/wzgrx/PureLive/releases'))),
-        ListTile(leading:const Icon(Icons.article_outlined),title:const Text('开源许可'),
+        ListTile(leading:const Icon(Icons.article_outlined),title:const AstraText('开源许可'),
           onTap:()=>showLicensePage(context:ctx,applicationName:'PureLive Astra',useRootNavigator:false)),
         ListTile(leading:const Icon(Icons.receipt_long_outlined),title:const AstraText('日志管理'),
           onTap:()=>_diagnostics(ctx,s)),
@@ -1377,14 +1750,14 @@ class _ClientState extends State<PureClient> {
             ),
             IconButton(
               tooltip: '录制设置',
-              icon: const Icon(Icons.settings_outlined),
+              icon: const Icon(AstraIcons.prefs),
               onPressed: () => _recordSettings(ctx, s),
             ),
           ],
         );
       case 5:
         return _WatchHistory(s,open,tv?_toMenu:()=>select(_landing),()=>select(1),
-          key:tv?_tvHistory:null,tvFocus:tv?_shelfFocus:null);
+          key:_historyTab,tvFocus:tv?_shelfFocus:null,backFromHost:true);
       case 9:
         return _TvChannels(s,open,_toMenu,_shelfFocus);
       case 6:
@@ -1405,14 +1778,24 @@ class _ClientState extends State<PureClient> {
           if (_specialOnly && !labels.contains(order.special)) return false;
           return query.isEmpty || _followField.text(r,extra:[...labels,annotations?.notes[r.id.key]??'']).contains(query);
         }
+        final watches=s.alerts!=null && store.preference('liveAlertEnabled')==true?
+            alertNames(store,'liveAlertRoomKeys'):const <String>{};
+        final division = _followPages();
+        final platforms={for (final site in s.catalog.all) site.id:site.title};
+        final ordering=order.order('favorites');
         return FollowingView(
-          key:tv ? _tvFollow : null,
+          key:_tvFollow,backFromHost:true,
           onGoLeft:tv ? _toMenu : null,
-          rooms: [for (final r in rooms) card(r,annotations,audience.caption(r,order:order.order('favorites')))],
+          rooms:[for (final r in rooms) _followItem(r,platforms)],
+          resolveCard:(row) {
+            final r=byKey[row.id]!;
+            return _visibleFollowCard(row,r,annotations,audience.caption(r,order:ordering),watches);
+          },
           onSearch: search,
           onOpen: (r) => open(byKey[r.id]!),
           onOpenFrom: (r,visible) => open(byKey[r.id]!,
               origin:visible.map((key)=>byKey[key]).whereType<Room>()),
+          captureMenuRelease:tv?_TvConfirmRelease.capture:null,
           onRoomMenu: (r) async {
             _RelatedOrigin? group;
             final next=await _details(ctx,s,byKey[r.id]!,onGroup:(v)=>group=v);
@@ -1421,15 +1804,16 @@ class _ClientState extends State<PureClient> {
             if(next!=null) await open(next,origin:group);
           },
           onRefresh: refresh,
-          pageSize:_followPageSize(rooms.length),
+          refreshStatus:_refreshStatus(ctx),
+          pageSize:division.size,pageCount:division.count,pickPage:_remotePage(s),
           sizeOptions:_pageOptions(store),
-          onSize:store.preference('page_show_size_selector')==false?null:
+          onSize:division.count>0 || division.size==0 || store.preference('page_show_size_selector')==false?null:
               (n)=>setState(()=>store.setPreference('favoritePageSize',n)),
           jump:store.preference('page_show_goto_button')!=false,
           tools:_openRefresh,
-          orderName:order.order('favorites').title,
+          orderName:ordering.title,
           onSort:(items) async {
-            if(await _roomOrder(ctx,s,'favorites',items,specialOnly:_specialOnly,
+            if(await _roomOrder(ctx,s,'favorites',items,snapshot:rooms,specialOnly:_specialOnly,
                 toggleSpecial:()=>_specialOnly=!_specialOnly,filter:_followSearch,
                 setFilter:(v,scope){_followSearch=v;_followField=scope;}) && mounted) setState((){});
           },
@@ -1439,7 +1823,7 @@ class _ClientState extends State<PureClient> {
             return site==null?null:_SiteBadge(site);
           },
           pickSite:_favoritePlatforms,
-          group:[if (_activeView.isNotEmpty) _activeView,if (_specialOnly) '特别关注',
+          group:[if (_activeView.isNotEmpty) _activeView,if (_specialOnly) order.special,
             if (query.isNotEmpty) _followSearch].join(' · '),
           groupKeys:scope==null && !_specialOnly && query.isEmpty ? null :
               {for (final r in rooms) if (matches(r)) r.id.key},
@@ -1448,7 +1832,7 @@ class _ClientState extends State<PureClient> {
           cardOptions:()=>_cardSettings(ctx),
           pageChanged:(ids,category){
             if (store.preference(category?'refreshFavoriteOnCategoryChange':'refreshFavoriteOnPageChange')==true) {
-              unawaited(work.request(only:{for(final room in rooms) if(ids.contains(room.id.key)) room.id},visible:false));
+              unawaited(work.requestPage({for(final id in ids) if(byKey[id] case final room?) room.id}));
             }
           },
           onUnfollow:(ids)=>_batch(remove:true,selected:ids),
@@ -1469,18 +1853,31 @@ class _ClientState extends State<PureClient> {
     final reading=_metric(store,'textScaleFactor');
     return MaterialApp(
       navigatorKey: navigator,
+      onGenerateRoute:this._clientRoute,
       navigatorObservers:[_dock],
       title: 'PureLive Astra',
       debugShowCheckedModeBanner: false,
       theme: theme,
+      themeAnimationDuration:store.preference('reduceMotion')==true || MediaQuery.disableAnimationsOf(context)
+          ?Duration.zero:kThemeAnimationDuration,
       locale:ClientLanguage.selected(store.preference('language'))?.locale,
       supportedLocales:[for (final item in ClientLanguage.values) item.locale],
       localeListResolutionCallback:(locales,_)=>ClientLanguage.resolve(null,locales??const []).locale,
       localizationsDelegates:const [ClientWords.delegate,...GlobalMaterialLocalizations.delegates],
       builder:(ctx,child){
+        _trayLanguage(ctx);
+        _systemLanguage(ctx);
         final media=MediaQuery.of(ctx);
-        final body=_dock.host(child!);
-        return MediaQuery(data:media.copyWith(textScaler:reading==1?media.textScaler:
+        // Route snapshots and the live player can briefly expose the space
+        // behind Navigator while the two routes change scale or opacity.
+        final root=ColoredBox(color:scheme.surface.withAlpha(255),
+            child:_PreferenceScope(child:_dock.host(child!)));
+        final body=const {'ios','macos'}.contains(s.operatingSystem)?
+            _AppleKeys(this,root,key:_appleKeys):root;
+        final reduced=media.disableAnimations || store.preference('reduceMotion')==true;
+        return MediaQuery(data:media.copyWith(
+            navigationMode:tv?NavigationMode.directional:media.navigationMode,
+            disableAnimations:reduced,textScaler:reading==1?media.textScaler:
             _ReadingScale(media.textScaler,reading)),
             child:AstraActivityStyle(AstraActivityStyle.resolve(store.preference('loadingStyle')),
               child:Listener(onPointerDown:(event){
@@ -1492,26 +1889,31 @@ class _ClientState extends State<PureClient> {
                 if (event is ScrollUpdateNotification && (event.scrollDelta??0)!=0) _displayRates.scroll();
                 return false;
               },child:AstraTvEffects(
-                zoom:tv && store.preference('tvFocusZoom')!=false,
-                child:_TvAppearance(s,background,tv && s.television,s.captureLayer?.call(body)??body))))));
+                zoom:tv && !reduced && store.preference('tvFocusZoom')!=false,
+                child:Focus(canRequestFocus:false,skipTraversal:true,includeSemantics:false,
+                  onKeyEvent:tv?this._tvFallbackBack:null,
+                  child:_TvAppearance(s,background,tv && s.television,
+                    tv?theme.listTileTheme.titleTextStyle:null,s.captureLayer?.call(body)??body)))))));
       },
-      home: Builder(
+      home: _pendingWelcome?_TvWelcome(
+        ()=>this._completeWelcome(accepted:true),()=>this._completeWelcome(accepted:false),
+        exit:s.operatingSystem=='android' || s.desktop!=null):Builder(
         builder: (ctx) => PopScope(
-          canPop: !_dock.active && tab == _landing && (!tv || !_inContent),
+          canPop: !_dock.active && tab == _landing && (!tv || (!_inContent && s.operatingSystem != 'android')),
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
-            _stepHomeBack();
+            unawaited(_onHomeBack(ctx));
           },
           child: Stack(
             fit: StackFit.expand,
             children: [
               // Keep an opaque base even during route snapshots, resize and
               // image errors. Only the home scaffold itself is translucent.
-              ColoredBox(color: scheme.surface),
+              ColoredBox(color: scheme.surface.withAlpha(255)),
               if (background != null) _WallpaperLayer(s,background!),
               Theme(
                 data: theme,
-                child: Builder(
+                child: _LiveNoticeHost(s,_notification,child:Builder(
                   builder: (c) {
                     final size = MediaQuery.sizeOf(c);
                     if (tv) return _tvHome(c,size);
@@ -1524,7 +1926,8 @@ class _ClientState extends State<PureClient> {
                     return AstraHomeShell(pages:_savedPages(store),multi:_allowWall,
                       showWallpaper:background != null,
                       motionWallpaper:background?.video!=null,
-                      jumpEnabled:store.preference('page_show_scroll_top')!=false,
+                      floatingPlayer:_dock.active,
+                      jumpEnabled:tab!=2 && tab!=12 && store.preference('page_show_scroll_top')!=false,
                       showLabels:store.preference('mobileNavigationLabels')!=false,
                       sideLabels:store.preference('desktopNavigationLabels')!=false,
                       wideBottom:store.preference('homeBottomBarOnWide')==true,
@@ -1537,7 +1940,7 @@ class _ClientState extends State<PureClient> {
                       body: body,
                     );
                   },
-                ),
+                )),
               ),
             ],
           ),

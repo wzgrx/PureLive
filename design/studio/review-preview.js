@@ -1,5 +1,23 @@
 // In-memory flow for Following. Keep all authored layers outside the changeable view state.
-let followSession,followAt,bootTimer;
+let followSession,followAt,bootTimer,followTick63;
+function followProgress63(s){
+ clearTimeout(followTick63);
+ const k=followAt;
+ s.pass={done:0,total:11414};s.stage='main';
+ paintFollowing();
+ const advance=()=>{
+  if(!present||current.key!==k||s!==followSession){delete s.pass;return}
+  if(s.pass.done===s.pass.total){delete s.pass;paintFollowing();return}
+  s.pass.done=Math.min(s.pass.total,s.pass.done+714);
+  const box=iframeDoc.querySelector('.followPass63');
+  if(box){
+   box.querySelector('progress').value=s.pass.done;
+   box.lastElementChild.textContent='刷新 '+s.pass.done+' / '+s.pass.total
+  }
+  followTick63=setTimeout(advance,s.pass.done===s.pass.total?1200:180)
+ };
+ followTick63=setTimeout(advance,180)
+}
 function enterFollowingPreview(){
  clearTimeout(bootTimer);
  if(!present)return;
@@ -60,8 +78,8 @@ function followingClick(n){
  }
  else if(n.matches('.sortRoom'))s.order=1-s.order;
  else if(n.matches('.refreshList')||n.textContent==='重新加载'){
-  s.stage='loading';paintFollowing();const k=followAt;
-  setTimeout(()=>{if(present&&k===current.key&&s===followSession){s.stage='main';paintFollowing()}},600);return true
+  if(!s.pass)followProgress63(s);
+  return true
  }else return false;
  paintFollowing();return true
 }

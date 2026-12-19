@@ -194,18 +194,32 @@ class _YyVisit {
   }
 }
 
-class YyChat implements LiveChat {
+class YyChat extends _ProgrammeChat {
   YyChat(this.site,this.socket);
   final YyLive site;
   final Sockets socket;
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  ChatBroadcast address(Room playback)=>(room:playback.chatRoom,
+      channel:playback.facts?.channel??'',anchor:playback.userId,
+      occurrence:playback.liveOccurrence,started:playback.started,replay:false);
+
+  @override
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late _YyVisit visit;
     int ticks = 0;
     return _byteEvents(
-      connect:() async {
-        if (!site._channel.containsKey(id.value)) await site.status(site.stub(id.value));
-        final pair = site._channel[id.value];
+      connect:(ensureSubscribed) async {
+        if (id.source!=site.id || !site.valid(id.value)) {
+          throw const Failure(Problem.malformed,'YY 频道号无效');
+        }
+        final current=await site.status(site.stub(id.value));
+        ensureSubscribed();
+        if (current.status!=Broadcast.live) throw const Failure(Problem.offline,'YY 主播尚未开播');
+        _matchShow(expected,current.liveOccurrence,owner:current.userId);
+        if (expected!=null && expected.channel.isNotEmpty && expected.channel!=current.facts?.channel) {
+          throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
+        }
+        final pair=site._forBroadcast(current);
         final top = _number(pair?.$1),sub = _number(pair?.$2);
         if (top <= 0 || top > 0xffffffff || sub <= 0 || sub > 0xffffffff) {
           throw const Failure(Problem.unavailable,'YY 没有分配当前聊天频道');

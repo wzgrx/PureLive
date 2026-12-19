@@ -1,11 +1,11 @@
 part of 'astra_providers.dart';
 
-class SeventeenChat implements LiveChat {
+class SeventeenChat extends _ProgrammeChat {
   SeventeenChat(this.site,this.socket,this.inflate);
   final SeventeenLive site;
   final Sockets socket;
   final List<int> Function(Uint8List) inflate;
-  final _last = <RoomId,(DateTime,String)>{};
+  final _last = <(RoomId,String,String),(DateTime,String)>{};
 
   Future<String> _token() async {
     final client = site.http;
@@ -22,12 +22,11 @@ class SeventeenChat implements LiveChat {
   }
 
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     bool joined = false, attaching = false, renewing = false;
     int generation = 0;
-    final previous = _last.remove(id);
-    final resume = previous != null && DateTime.now().difference(previous.$1) < const Duration(minutes:2)
-        ? previous.$2 : '';
+    (RoomId,String,String)? cursor;
+    String resume='';
     Future<void> renew(TextDuplex wire) async {
       if (renewing) return;
       final current = generation;
@@ -42,12 +41,27 @@ class SeventeenChat implements LiveChat {
       } finally { renewing = false; }
     }
     return _textEvents(
-      connect:() async {
-        await site.liveInfo(id.value);
+      connect:(ensureSubscribed) async {
+        final (room,_)=await site.liveInfo(site.stub(id.value));
+        final show=room.liveOccurrence;
+        _matchShow(expected,show,owner:room.userId);
+        if (expected!=null && expected.started!=null && expected.started!=room.started) {
+          throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
+        }
+        if (show.isNotEmpty) {
+          cursor=(id,room.userId,show);
+          final previous=_last[cursor];
+          if (previous!=null) {
+            final age=DateTime.now().difference(previous.$1);
+            if (!age.isNegative && age<const Duration(minutes:2)) resume=previous.$2;
+          }
+        }
+        ensureSubscribed();
         final access = await _token();
         const hosts = ['17media.realtime.ably.net','17-media-a-fallback.ably-realtime.com',
           '17-media-b-fallback.ably-realtime.com','17-media-c-fallback.ably-realtime.com'];
         for (final host in hosts) {
+          ensureSubscribed();
           try {
             return await socket.dial(Uri(scheme:'wss',host:host,path:'/',queryParameters:{
               'access_token':access,'format':'json','heartbeats':'true','v':'3',
@@ -68,11 +82,6 @@ class SeventeenChat implements LiveChat {
         for (final frame in (raw is List ? raw : [raw]).whereType<Json>().take(128)) {
           if (frame['channel'] != null && frame['channel'] != id.value) continue;
           final serial = _str(frame['channelSerial']);
-          if (frame['channel'] == id.value && serial.isNotEmpty && serial.length <= 1024) {
-            _last.remove(id);
-            if (_last.length >= 24) _last.remove(_last.keys.first);
-            _last[id] = (DateTime.now(),serial);
-          }
           switch (frame['action']) {
             case 4:
               if (!attaching) {
@@ -108,6 +117,15 @@ class SeventeenChat implements LiveChat {
                 if (update != null) yield update;
               }
           }
+          // A partial frame must be eligible for redelivery. Never transfer
+          // a resume position to another stream in the same numeric room.
+          final key=cursor;
+          if (key!=null && joined && frame['channel']==id.value &&
+              (frame['action']==11 || frame['action']==15) && serial.isNotEmpty && serial.length<=1024) {
+            _last.remove(key);
+            if (_last.length>=24) _last.remove(_last.keys.first);
+            _last[key]=(DateTime.now(),serial);
+          }
         }
       },
     );
@@ -137,7 +155,7 @@ class SeventeenChat implements LiveChat {
       // Each delivery is one gift. The displayed streak is cumulative.
       return ChatEvent(ChatKind.gift,'送出 $gift ×1' + (total > 1 ? ' · $total 连击' : ''),
         author:name,senderId:uid,userLevel:level,id:key,
-        gift:GiftDetail(count:1,unitPrice:points != null && points >= 0 ? points : null,currency:'金币'));
+        gift:GiftDetail(name:gift,count:1,unitPrice:points != null && points >= 0 ? points : null,currency:'金币'));
     }
     final body = _map(row['comment']);
     final text = _firstLabel([row['content'],body['text']]);

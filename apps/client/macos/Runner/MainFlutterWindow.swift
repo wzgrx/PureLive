@@ -4,12 +4,17 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private var sharedDocuments: DesktopDocumentInbox?
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
+    let role = ProcessInfo.processInfo.environment["PURELIVE_ASTRA_WINDOW"]
+    if role != "playback" && role != "display" {
+      sharedDocuments = DesktopDocumentInbox(flutterViewController)
+    }
     RegisterGeneratedPlugins(registry: flutterViewController)
     let signIn = flutterViewController.registrar(forPlugin: "AstraAccountBrowser")
     signIn.register(SignInSurfaceFactory(flutterViewController.engine.binaryMessenger), withId: "astra/account")
@@ -124,5 +129,130 @@ private enum DeviceVault {
     } catch {
       result(FlutterError(code: "vault", message: "Device storage unavailable", details: nil))
     }
+  }
+}
+
+// Finder grants access to a concrete URL, not a path supplied by Dart.
+// Keep that grant until acknowledgement, expiry, or application exit.
+private final class DesktopDocumentInbox: NSObject, FlutterAppLifecycleDelegate {
+  private final class Entry {
+    let id = UUID().uuidString
+    let created = Date()
+    let file: URL
+    let scoped: Bool
+    var size = 0
+    var issue: String?
+    var stamp: Date?
+    var handle: FileHandle?
+    init(_ url: URL) {
+      file = url
+      scoped = url.startAccessingSecurityScopedResource()
+    }
+    deinit {
+      try? handle?.close()
+      if scoped { file.stopAccessingSecurityScopedResource() }
+    }
+    func prepare() {
+      let limit = ["xml", "gz", "json"].contains(file.pathExtension.lowercased()) ? 48 : 16
+      do {
+        let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true,
+              let length = info.fileSize, length > 0 else { issue = "invalid"; return }
+        guard length <= limit * 1024 * 1024 else { issue = "tooLarge"; return }
+        size = length
+        stamp = info.contentModificationDate
+        handle = try FileHandle(forReadingFrom: file)
+      } catch { issue = "unavailable" }
+    }
+    func bytes(offset: Int, count: Int) throws -> Data? {
+      guard issue == nil, let stream = handle, offset >= 0, count > 0,
+            count <= 1024 * 1024, offset <= size - count else { return nil }
+      let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+      guard (attributes[.size] as? NSNumber)?.intValue == size,
+            (attributes[.modificationDate] as? Date) == stamp else { return nil }
+      try stream.seek(toOffset: UInt64(offset))
+      let data = try stream.read(upToCount: count)
+      return data?.count == count ? data : nil
+    }
+  }
+
+  private let channel: FlutterMethodChannel
+  private let io = DispatchQueue(label: "astra.desktop.shared-documents")
+  private var items: [Entry] = []
+  private var overflow: (id: String, created: Date)?
+
+  init(_ controller: FlutterViewController) {
+    channel = FlutterMethodChannel(name: "astra/intake", binaryMessenger: controller.engine.binaryMessenger)
+    super.init()
+    controller.registrar(forPlugin: "AstraDesktopDocuments").addApplicationDelegate(self)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let host = self, ["peek", "acknowledge", "readDocument"].contains(call.method)
+        else { result(FlutterMethodNotImplemented); return }
+      host.io.async {
+        let response = host.receive(call)
+        DispatchQueue.main.async { result(response) }
+      }
+    }
+  }
+
+  @objc(handleOpenURLs:)
+  func handleOpenURLs(_ urls: [URL]) -> Bool {
+    let formats: Set<String> = ["m3u", "m3u8", "txt", "xml", "gz", "json"]
+    let files = urls.lazy.filter { $0.isFileURL && formats.contains($0.pathExtension.lowercased()) }
+    let requests = Array(files.prefix(13))
+    guard !requests.isEmpty else { return false }
+    io.async {
+      self.expire()
+      for file in requests {
+        guard self.items.count < 12 else {
+          if self.overflow == nil { self.overflow = (UUID().uuidString, Date()) }
+          break
+        }
+        let entry = Entry(file)
+        entry.prepare()
+        self.items.append(entry)
+      }
+      DispatchQueue.main.async { self.channel.invokeMethod("inboxReady", arguments: nil) }
+      self.io.asyncAfter(deadline: .now() + 601) { [weak self] in self?.expire() }
+    }
+    if let delegate = NSApp.delegate as? AppDelegate {
+      _ = delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: NSApp.windows.contains { $0.isVisible })
+    }
+    return true
+  }
+
+  private func expire() {
+    items.removeAll { -$0.created.timeIntervalSinceNow >= 600 }
+    if let extra = overflow, -extra.created.timeIntervalSinceNow >= 600 { overflow = nil }
+  }
+
+  private func receive(_ call: FlutterMethodCall) -> Any? {
+    expire()
+    if call.method == "acknowledge" {
+      guard let key = call.arguments as? String else { return false }
+      if items.first?.id == key { items.removeFirst() }
+      if overflow?.id == key { overflow = nil }
+      return true
+    }
+    if call.method == "peek" {
+      if let first = items.first {
+        var result = ["id":first.id,"name":first.file.lastPathComponent,"size":String(first.size),
+                      "created":String(Int64(first.created.timeIntervalSince1970 * 1000))]
+        result["error"] = first.issue
+        return result
+      }
+      if let extra = overflow {
+        return ["id":extra.id,"name":"","size":"0","error":"full",
+                "created":String(Int64(extra.created.timeIntervalSince1970 * 1000))]
+      }
+      return nil
+    }
+    guard let request = call.arguments as? [String:Any], let first = items.first,
+          request["id"] as? String == first.id,
+          let start = request["offset"] as? Int, let length = request["length"] as? Int,
+          let bytes = try? first.bytes(offset: start, count: length) else {
+      return FlutterError(code: "unavailable", message: nil, details: nil)
+    }
+    return FlutterStandardTypedData(bytes: bytes)
   }
 }

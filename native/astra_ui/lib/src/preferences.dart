@@ -1,9 +1,65 @@
+import 'media_icons.dart';
 import 'words.dart';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
 import 'preferences_index.dart';
+
+/// Shared by the live application and the settings preview. The caller
+/// handles the result, so the preview never invokes a platform exit.
+Future<bool> showExitRenewal(BuildContext context,{required bool homeOnly,
+    required int minutes,Widget Function(BuildContext,Widget)? localize}) async {
+  final navigator=Navigator.of(context,rootNavigator:true);
+  final remaining=ValueNotifier<int>(3);
+  final watch=Stopwatch()..start();
+  late final DialogRoute<bool> prompt;
+  void choose(bool restart) {
+    if(prompt.isCurrent) navigator.pop(restart && watch.elapsedMilliseconds<3000);
+  }
+  prompt=DialogRoute<bool>(context:context,barrierDismissible:false,builder:(ctx) {
+    final dialog=PopScope<bool>(canPop:false,child:AlertDialog(
+      scrollable:true,
+      icon:const Icon(Icons.timer_outlined),
+      title:AstraText(homeOnly?'定时返回首页':'定时退出'),
+      content:ValueListenableBuilder<int>(valueListenable:remaining,builder:(_,seconds,_)=>Column(
+        mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,
+        children:[
+          AstraText(homeOnly?'{seconds} 秒后暂停并返回首页。':'{seconds} 秒后退出应用。',
+              args:{'seconds':seconds},textAlign:TextAlign.center),
+          const SizedBox(height:12),
+          LinearProgressIndicator(value:seconds/3),
+        ])),
+      actions:[
+        TextButton(onPressed:()=>choose(false),child:AstraText(homeOnly?'返回首页':'立即退出')),
+        FilledButton(autofocus:true,onPressed:()=>choose(true),
+            child:AstraText('重新计时 {minutes} 分钟',args:{'minutes':minutes})),
+      ],
+    ));
+    return localize?.call(ctx,dialog)??dialog;
+  });
+  final ticker=Timer.periodic(const Duration(seconds:1),(_) {
+    remaining.value=(3-watch.elapsed.inSeconds).clamp(0,3).toInt();
+  });
+  try {
+    final result=await navigator.push<bool>(prompt).timeout(const Duration(seconds:3),onTimeout:(){
+      // A system or recording dialog may now be above this one. Never pop it.
+      if(navigator.mounted && prompt.isActive) navigator.removeRoute(prompt,false);
+      return false;
+    });
+    return result==true;
+  } finally {
+    ticker.cancel();
+    watch.stop();
+    // The closing route can still be painting its exit transition.
+    if(prompt.navigator==null) {
+      remaining.dispose();
+    } else {
+      unawaited(prompt.completed.then<void>((_)=>remaining.dispose()));
+    }
+  }
+}
 
 typedef _Map = Map<String, dynamic>;
 final _model = jsonDecode(preferencesData) as _Map;
@@ -131,27 +187,27 @@ class _PreferencesViewState extends State<PreferencesView> {
     'palette': Icons.palette_outlined,
     'menu': Icons.menu,
     'film': Icons.movie_outlined,
-    'chat_3': Icons.chat_bubble_outline,
+    'chat_3': AstraIcons.dan,
     'record_circle': Icons.adjust,
     'account_box': Icons.account_box_outlined,
     'apps_2': Icons.apps,
     'tv': Icons.live_tv,
     'database_2': Icons.storage,
-    'cast': Icons.cast,
-    'settings_3': Icons.settings_outlined,
+    'cast': AstraIcons.cast,
+    'settings_3': AstraIcons.prefs,
     'information': Icons.info_outline,
     'font_size': Icons.format_size,
     'layout_2': Icons.dashboard_outlined,
     'time': Icons.schedule,
-    'volume_up': Icons.volume_up_outlined,
-    'picture_in_picture_2': Icons.picture_in_picture_alt,
+    'volume_up': AstraIcons.soundActive,
+    'picture_in_picture_2': AstraIcons.pip,
     'image': Icons.image_outlined,
     'cpu': Icons.memory,
     'global': Icons.language,
     'notification_3': Icons.notifications_none,
     'folder': Icons.folder_outlined,
     'translate_2': Icons.translate,
-    'heart_3': Icons.favorite_border,
+    'heart_3': AstraIcons.heart,
   };
   @override
   void dispose() {
@@ -196,7 +252,7 @@ class _PreferencesViewState extends State<PreferencesView> {
   }
 
   Widget glyph(String icon, [double? size]) => Icon(
-    icons[icon] ?? Icons.tune,
+    icons[icon] ?? AstraIcons.adjust,
     color: colors.primary,
     size: size ?? (television ? 25 : 20),
   );
@@ -242,7 +298,7 @@ class _PreferencesViewState extends State<PreferencesView> {
                               glyph(e.value['icon']),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Text(
+                                child: AstraText(
                                   e.value['name'],
                                   style: TextStyle(
                                     fontSize: television ? 18 : 15,
@@ -379,12 +435,24 @@ class _PreferencesViewState extends State<PreferencesView> {
     return _number(v as num) + (unit == '%' || unit.isEmpty ? '' : ' ') + unit;
   }
 
+  Widget _inDraftLanguage(BuildContext ctx,Widget child) {
+    final value=draft.read('setting.language');
+    final locale=ClientLanguage.resolve(value,View.of(ctx).platformDispatcher.locales).locale;
+    return Localizations.override(context:ctx,locale:locale,
+        delegates:const [ClientWords.delegate],child:child);
+  }
+
+  bool get _mobileApple=>widget.profile.startsWith('ios') || widget.profile=='ipad';
+
   Future<void> invoke(_Map c) async {
     final id = c['id'] as String;
     if (draft.blockedBy(id, widget.profile) != null) return;
     switch (c['kind']) {
       case 'toggle':
-        draft.update(id, draft.read(id) != true);
+        final next=draft.read(id)!=true;
+        if (_mobileApple && id=='setting.auto_pip' && next) draft.update('setting.system_pip',true);
+        if (_mobileApple && id=='setting.system_pip' && !next) draft.update('setting.auto_pip',false);
+        draft.update(id,next);
         return;
       case 'radio':
         draft.update(id, true);
@@ -398,28 +466,36 @@ class _PreferencesViewState extends State<PreferencesView> {
       case 'choice':
         final selected = await showDialog<String>(
           context: context,
-          builder: (ctx) => SimpleDialog(
-            title: Text(c['title']),
+          builder: (ctx) => _inDraftLanguage(ctx,SimpleDialog(
+            title: AstraText(c['title'],role:id),
             children: [
+              if(id=='setting.auto_exit_minutes')
+                ListTile(leading:const Icon(Icons.timer_outlined),title:const AstraText('预览倒计时'),
+                  onTap:()=>Navigator.of(ctx).pop('previewExit')),
               for (final item in c['options'])
                 ListTile(
-                  title: Text(item),
+                  title: AstraText(item),
                   trailing: item == draft.read(id)
                       ? const Icon(Icons.check)
                       : null,
                   onTap: () => Navigator.of(ctx).pop(item),
                 ),
             ],
-          ),
+          )),
         );
-        if (mounted && selected != null) draft.update(id, selected);
+        if (mounted && id=='setting.auto_exit_minutes' && selected=='previewExit') {
+          final minutes=int.tryParse(draft.read(id).toString().split(' ').first)??120;
+          await showExitRenewal(context,homeOnly:_mobileApple,minutes:minutes,localize:_inDraftLanguage);
+        } else if (mounted && selected != null) {
+          draft.update(id,selected);
+        }
         return;
       case 'confirm':
         final ok = await showDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(c['title']),
-            content: Text(c['help']),
+          builder: (ctx) => _inDraftLanguage(ctx,AlertDialog(
+            title: AstraText(c['title'],role:id),
+            content: AstraText(c['help']),
             actions: [
               TextButton(
                 autofocus: true,
@@ -431,7 +507,7 @@ class _PreferencesViewState extends State<PreferencesView> {
                 child: AstraText('确认', style: TextStyle(color: colors.error)),
               ),
             ],
-          ),
+          )),
         );
         if (mounted && ok == true) {
           draft.resetGroup(id);
@@ -486,7 +562,7 @@ class _PreferencesViewState extends State<PreferencesView> {
         v = draft.read(id);
     final lock = draft.blockedBy(id, widget.profile);
     final help = lock == null
-        ? c['help'] as String
+        ? (_mobileApple ? c['appleHelp'] ?? c['help'] : c['help']) as String
         : '先' +
               (c['needs'][lock] ? '开启' : '关闭') +
               '「' +
@@ -554,7 +630,7 @@ class _PreferencesViewState extends State<PreferencesView> {
             ),
           if (v != '')
             Flexible(
-              child: Text(
+              child: AstraText(
                 display(c, v),
                 textAlign: TextAlign.end,
                 style: TextStyle(
@@ -589,6 +665,9 @@ class _PreferencesViewState extends State<PreferencesView> {
             children: [
               if (site != null && widget.siteMark != null)
                 widget.siteMark!(site)
+              else if (id=='setting.system_pip' || id=='setting.auto_pip')
+                Icon(v==true?AstraIcons.pipActive:AstraIcons.pip,
+                    color:colors.primary,size:television?24:19)
               else
                 glyph(icon),
               const SizedBox(width: 11),
@@ -596,8 +675,9 @@ class _PreferencesViewState extends State<PreferencesView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      c['title'],
+                    AstraText(
+                      _mobileApple ? c['appleTitle'] ?? c['title'] : c['title'],
+                      role:id,
                       style: TextStyle(
                         fontWeight: currentRow
                             ? FontWeight.w700
@@ -609,7 +689,7 @@ class _PreferencesViewState extends State<PreferencesView> {
                     ),
                     if (help.isNotEmpty) ...[
                       const SizedBox(height: 3),
-                      Text(
+                      AstraText(
                         help,
                         style: TextStyle(
                           color: color,
@@ -735,7 +815,7 @@ class _PreferencesViewState extends State<PreferencesView> {
       rows.add(
         Padding(
           padding: const EdgeInsets.fromLTRB(5, 15, 4, 8),
-          child: Text(
+          child: AstraText(
             g['heading'],
             style: TextStyle(
               color: colors.primary,
@@ -817,7 +897,7 @@ class _PreferencesViewState extends State<PreferencesView> {
               if (deep)
                 TextButton(
                   onPressed: () => widget.onOpen(owner),
-                  child: Text('查看全部' + panel['name']),
+                  child: Builder(builder:(ctx)=>Text(ClientWords.of(ctx,'查看全部')+' · '+ClientWords.of(ctx,panel['name']))),
                 ),
             ],
           ),
@@ -829,7 +909,7 @@ class _PreferencesViewState extends State<PreferencesView> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: draft,
-    builder: (ctx, _) => LayoutBuilder(
+    builder: (ctx, _) => _inDraftLanguage(ctx,LayoutBuilder(
       builder: (ctx, b) => ColoredBox(
         color: colors.surfaceContainerLow,
         child: Row(
@@ -851,7 +931,7 @@ class _PreferencesViewState extends State<PreferencesView> {
                           icon: const Icon(Icons.arrow_back),
                         ),
                         Expanded(
-                          child: Text(
+                          child: AstraText(
                             panel['name'],
                             style: TextStyle(
                               fontSize: television ? 22 : 17,
@@ -862,7 +942,7 @@ class _PreferencesViewState extends State<PreferencesView> {
                         IconButton(
                           tooltip: '搜索设置',
                           onPressed: widget.onSearch,
-                          icon: const Icon(Icons.search),
+                          icon: const Icon(AstraIcons.search),
                         ),
                       ],
                     ),
@@ -875,6 +955,6 @@ class _PreferencesViewState extends State<PreferencesView> {
           ],
         ),
       ),
-    ),
+    )),
   );
 }

@@ -4,21 +4,34 @@ abstract interface class LiveAlerts {
   Stream<String> get opened;
   Future<bool> permission({bool request=false});
   Future<void> sync();
-  void observed(Room room,{required bool quiet});
+  void observed(Room room,{required bool quiet,DateTime? requested});
+}
+
+/// Only locally observed transitions accepted by the Android notification policy.
+abstract interface class ForegroundNotices {
+  Stream<Room> get notices;
+}
+
+/// A single selection drives foreground checks, worker configuration and
+/// response acceptance. Revision changes invalidate late room observations.
+abstract interface class AlertScopeEvents {
+  Stream<void> get changes;
+  Set<RoomId> get selected;
+  int get revision;
 }
 
 bool alertEligible(Room room) => !const {'iptv','direct','file','replay'}.contains(room.id.source)
-    && room.id.value.length<=180 && room.link?.scheme!='file';
+    && room.id.value.isNotEmpty && room.id.value.length<=180 && room.link?.scheme!='file';
 
 Set<String> alertNames(Library library,String key) {
   final raw=library.preference(key);
   return raw is List ? raw.whereType<String>().toSet():<String>{};
 }
 
-List<Room> alertSelection(Library library) {
+List<Room> alertSelection(Library library,{Set<String>? roomIds,Set<String>? tagIds}) {
   final rooms=library.favorites.where(alertEligible).toList();
-  final ids=alertNames(library,'liveAlertRoomKeys');
-  final tags=alertNames(library,'liveAlertTagIds');
+  final ids=roomIds??alertNames(library,'liveAlertRoomKeys');
+  final tags=tagIds??alertNames(library,'liveAlertTagIds');
   if(ids.isEmpty && tags.isEmpty) return rooms;
   final groups=tags.isNotEmpty && library is FollowNotes?
       (library as FollowNotes).loadFollowNotes().labels:null;

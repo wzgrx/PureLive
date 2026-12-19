@@ -21,8 +21,10 @@ Map<String,int> _tagCounts(Iterable<Room> rooms,Map<String,List<String>> labels)
   return counts;
 }
 
-Future<(String,String)?> _editTag(BuildContext context,Services s,Map<String,String> labels,{String? previous}) {
-  var name=previous??'',note=labels[previous]??'';
+Future<(String,String)?> _editTag(BuildContext context,Services s,Map<String,String> labels,
+    {String? previous,bool special=false}) {
+  final title=special?'新建特别关注标签':previous==null?'新建标签':'编辑标签';
+  var name=previous??(special?'特别关注':''),note=labels[previous]??'';
   String? error;
   return showDialog<(String,String)>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,draw) {
     void save() {
@@ -45,18 +47,18 @@ Future<(String,String)?> _editTag(BuildContext context,Services s,Map<String,Str
         constraints:const BoxConstraints(maxWidth:630),
         child:SingleChildScrollView(padding:const EdgeInsets.all(16),child:Column(
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Text(previous==null?'新建标签':'编辑标签',
+            Text(title,
                 style:const TextStyle(color:_tvInk,fontSize:22,fontWeight:FontWeight.bold)),
             const SizedBox(height:12),
-            _TvRow('标签名称',()=>change(false),autofocus:true,icon:Icons.edit_outlined,
+            _TvRow('标签名称',()=>change(false),translate:true,autofocus:true,icon:Icons.edit_outlined,
                 value:name.isEmpty?'填写标签名称':name),
             if(error!=null) Text(error!,style:const TextStyle(color:_tvInk)),
-            _TvRow('标签说明',()=>change(true),value:note.isEmpty?'选填':note),
-            _TvRow('保存',save,icon:Icons.check),
-            _TvRow('取消',()=>Navigator.pop(ctx),icon:Icons.close),
+            _TvRow('标签说明',()=>change(true),value:note.isEmpty?'选填':note,translate:true),
+            _TvRow('保存',save,translate:true,icon:Icons.check),
+            _TvRow('取消',()=>Navigator.pop(ctx),translate:true,icon:Icons.close),
           ]))));
     }
-    return AlertDialog(scrollable:true,title:Text(previous==null?'新建标签':'编辑标签'),
+    return AlertDialog(scrollable:true,title:Text(title),
       content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextFormField(initialValue:name,autofocus:true,maxLength:math.max(15,previous?.length??0),
             textInputAction:TextInputAction.next,decoration:InputDecoration(labelText:'标签名称',errorText:error),
@@ -174,22 +176,39 @@ class _TagManagerState extends State<_TagManager> {
     Widget row(int index) {
       final name=list[index];
       final detail=[(counts[name]??0).toString()+' 间',if(entries[name]!.isNotEmpty) entries[name]!].join(' · ');
-      if(tv) return _TvRow(name,()=>_actions(index),key:ValueKey(name),value:detail,icon:Icons.label_outline);
+      final colors=Theme.of(context).colorScheme;
+      final tones=[colors.primary,colors.secondary,colors.tertiary,colors.onSurfaceVariant];
+      final n=name.runes.fold<int>(0,(hash,c)=>(hash*31+c)&0xffff);
+      final dot=ExcludeSemantics(child:DecoratedBox(decoration:BoxDecoration(
+          shape:BoxShape.circle,color:tones[n%tones.length],
+          border:Border.all(color:tv?_tvInk:colors.surface,width:1)),child:const SizedBox.square(dimension:12)));
+      if(tv) return _TvRow(name,()=>_actions(index),key:ValueKey(name),leading:dot,
+          value:(counts[name]??0).toString()+' 间 · 编辑与排序',held:()=>_edit(name));
+      final wide=MediaQuery.sizeOf(context).width>=MediaQuery.textScalerOf(context).scale(16)*23;
       return ListTile(key:ValueKey(name),
         leading:ReorderableDragStartListener(index:index,
-            child:const Padding(padding:EdgeInsets.all(10),child:Icon(Icons.drag_handle,semanticLabel:'拖动排序'))),
-        title:Text(name,maxLines:1,overflow:TextOverflow.ellipsis),
+            child:const SizedBox(width:32,height:48,child:Icon(Icons.drag_indicator,semanticLabel:'拖动排序'))),
+        minLeadingWidth:32,horizontalTitleGap:8,
+        title:Row(children:[dot,const SizedBox(width:8),
+          Expanded(child:Text(name,maxLines:1,overflow:TextOverflow.ellipsis))]),
         subtitle:Text(detail,maxLines:2,overflow:TextOverflow.ellipsis),
-        trailing:IconButton(tooltip:'标签操作',onPressed:()=>_actions(index),icon:const Icon(Icons.more_vert)),
+        trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+          if (wide) ...[
+            IconButton(tooltip:index==0?'已在首位':'移至首位',onPressed:index==0?null:()=>_move(index,0),
+              icon:Icon(index==0?Icons.push_pin:Icons.push_pin_outlined)),
+            IconButton(tooltip:'编辑标签',onPressed:()=>_edit(name),icon:const Icon(Icons.edit_outlined)),
+          ],
+          IconButton(tooltip:'标签操作',onPressed:()=>_actions(index),icon:const Icon(Icons.more_vert)),
+        ]),
         onTap:()=>_members(name));
     }
     if(tv) return _TvLayout('标签管理',ListView.builder(itemCount:list.length+1,
-        itemBuilder:(_,i)=>i==0?_TvRow('新建标签',()=>_edit(),autofocus:true,icon:Icons.add):row(i-1)));
-    return Scaffold(appBar:AppBar(title:const Text('标签管理'),actions:[
+        itemBuilder:(_,i)=>i==0?_TvRow('新建标签',()=>_edit(),translate:true,autofocus:true,icon:Icons.add):row(i-1)));
+    return Scaffold(appBar:AppBar(title:const AstraText('标签管理'),actions:[
       IconButton(tooltip:'新建标签',onPressed:()=>_edit(),icon:const Icon(Icons.add)),
     ]),body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),
       child:list.isEmpty?Center(child:FilledButton.icon(onPressed:()=>_edit(),
-        icon:const Icon(Icons.add),label:const Text('新建标签'))):
+        icon:const Icon(Icons.add),label:const AstraText('新建标签'))):
         ReorderableListView.builder(buildDefaultDragHandles:false,itemCount:list.length,
             onReorderItem:_move,itemBuilder:(_,i)=>row(i))))));
   }
@@ -223,7 +242,7 @@ class _TagMembersState extends State<_TagMembers> {
       if(widget.description.isNotEmpty) Padding(padding:const EdgeInsets.all(12),child:Text(widget.description)),
       if(tv) _TvRow(action,apply,value:'已选 '+selected.length.toString()+' 间',autofocus:true),
       Padding(padding:const EdgeInsets.all(12),child:TextField(
-        decoration:const InputDecoration(hintText:'主播、标题或房间号',prefixIcon:Icon(Icons.search)),
+        decoration:const InputDecoration(hintText:'主播、标题或房间号',prefixIcon:Icon(AstraIcons.search)),
         onChanged:(value)=>setState(()=>query=value.trim().toLowerCase()))),
       if(edit) _choosePlans(list.map((room)=>room.id.key),selected,()=>setState((){})),
       if(list.isEmpty) Padding(padding:const EdgeInsets.all(16),
@@ -292,11 +311,11 @@ Future<bool> _assignTags(BuildContext context,Services s,Set<String> ids,
       Text(title,style:TextStyle(color:ink,fontSize:21,fontWeight:FontWeight.bold)),
       Text('已选 '+checked.length.toString()+' 个标签 · '+ids.length.toString()+' 个房间',
           style:TextStyle(color:ink)),
-      if(tv) _TvRow('保存',()=>Navigator.pop(ctx,true),autofocus:true,icon:Icons.done),
+      if(tv) _TvRow('保存',()=>Navigator.pop(ctx,true),translate:true,autofocus:true,icon:Icons.done),
       if(remove!=true) _systemLine(tv,'新建标签',create,icon:Icons.add),
       if(directory.length>6) Padding(padding:const EdgeInsets.symmetric(vertical:8),child:TextField(
           style:TextStyle(color:ink),decoration:InputDecoration(hintText:'搜索名称或说明',
-            hintStyle:TextStyle(color:ink.withValues(alpha:.7)),prefixIcon:const Icon(Icons.search)),
+            hintStyle:TextStyle(color:ink.withValues(alpha:.7)),prefixIcon:const Icon(AstraIcons.search)),
           onChanged:(v)=>draw(()=>query=v.trim().toLowerCase()))),
       if(visible.isEmpty) Padding(padding:const EdgeInsets.all(14),
           child:Text(directory.isEmpty?'新建第一个标签':'没有匹配的标签',style:TextStyle(color:ink))),
@@ -318,7 +337,7 @@ Future<bool> _assignTags(BuildContext context,Services s,Set<String> ids,
         Expanded(child:list),
         Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),child:OverflowBar(
           spacing:8,alignment:MainAxisAlignment.end,children:[
-            TextButton(onPressed:()=>Navigator.pop(ctx),child:Text('取消',style:TextStyle(color:ink))),
+            TextButton(onPressed:()=>Navigator.pop(ctx),child:AstraText('取消',style:TextStyle(color:ink))),
             FilledButton(onPressed:single || checked.isNotEmpty?()=>Navigator.pop(ctx,true):null,
                 child:Text(follow.isNotEmpty?'关注并保存':remove==true?'移除标签':'保存')),
           ])),
@@ -341,6 +360,65 @@ Future<bool> _assignTags(BuildContext context,Services s,Set<String> ids,
     return true;
   } catch (_) {
     if(context.mounted) notice(context,'标签保存失败，请重试');
+    return false;
+  }
+}
+
+/// Binding changes the role of a label, never its name or existing members.
+Future<bool> _bindSpecial(BuildContext context,Services s) async {
+  final tv=s.televisionLayout,store=s.library;
+  final memberships=RoomOrdering.labels(store);
+  final directory=_knownTags(store,memberships);
+  final counts=_tagCounts(store.favorites,memberships);
+  final previous=RoomOrdering.read(store).special;
+  var query='';
+  final result=await _roomSheet<(String,String?)>(context,StatefulBuilder(builder:(ctx,draw) {
+    Future<void> create() async {
+      final fresh=await _editTag(ctx,s,directory,special:true);
+      if (fresh!=null && ctx.mounted) Navigator.pop(ctx,(fresh.$1,fresh.$2));
+    }
+    final visible=directory.keys.where((name)=>name.toLowerCase().contains(query)).toList();
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Padding(padding:const EdgeInsets.fromLTRB(16,16,16,4),child:Text('绑定特别关注标签',
+          style:Theme.of(ctx).textTheme.titleLarge)),
+      if (directory.length>8) Padding(padding:const EdgeInsets.all(12),child:TextField(
+        decoration:const InputDecoration(hintText:'按标签名称查找',prefixIcon:Icon(AstraIcons.search)),
+        onChanged:(value)=>draw(()=>query=value.trim().toLowerCase()))),
+      Expanded(child:visible.isEmpty?Center(child:Text(directory.isEmpty?'新建标签后即可绑定':'没有匹配的标签')):
+        ListView.builder(itemCount:visible.length,itemBuilder:(row,i) {
+          final name=visible[i],selected=name==previous;
+          final amount=(counts[name]??0).toString()+' 间关注';
+          void choose()=>Navigator.pop<(String,String?)>(ctx,(name,null));
+          if(tv) return _TvRow(name,choose,selected:selected,value:amount,autofocus:i==0,
+              icon:selected?Icons.check:null);
+          return ListTile(title:Text(name),subtitle:Text(amount),selected:selected,onTap:choose,
+            trailing:selected?const Icon(Icons.check):null);
+        })),
+      const Divider(),
+      _systemLine(tv,'新建特别关注标签',create,icon:Icons.add),
+    ]);
+  }),label:'关闭特别关注标签');
+  if (result==null || !context.mounted) return false;
+  final (name,note)=result;
+  if (name==previous && note==null) return false;
+  try {
+    final prefs=RoomOrdering.read(store);
+    final current=_knownTags(store,RoomOrdering.labels(store));
+    if (prefs.special!=previous || current.containsKey(name)!=(note==null)) {
+      notice(context,'标签列表已变化，请重新选择');
+      return false;
+    }
+    if (note!=null) {
+      if (current.length>=10000) throw const Failure(Problem.unavailable,'标签数量已达上限');
+      current[name]=note;
+    }
+    savePreferenceGroup(store,{
+      RoomOrdering.key:{...prefs.encode(),'specialTagId':name},
+      if(note!=null) TagDirectory.key:TagDirectory.encode(current),
+    });
+    return true;
+  } catch(e) {
+    notice(context,e is Failure?e.description:'绑定失败，请重新选择');
     return false;
   }
 }

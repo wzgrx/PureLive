@@ -11,6 +11,12 @@ function followItems(model){
  if(order)result.reverse();
  return result
 }
+function snapshotPlatform(index){return data.platforms[index]?.name||'其他'}
+function followCountRows(s,scope){
+ const indices=scope==='筛选结果'?followItems(s):
+    [0,1,2].flatMap(category=>followItems({...s,category,site:scope==='全部关注'?-1:s.site}));
+ return indices.map(i=>snapshotPlatform(i%4))
+}
 function followTabs(model){
  const busy=['loading','error'].includes(model.stage);
  const counts=busy?['—','—','—']:model.stage==='empty'?[0,0,0]:[0,1,2].map(category=>followItems({...model,category}).length);
@@ -25,7 +31,7 @@ function followTools(model){
  }
  const sites=phone&&!land?(W<354?[model.site]:[-1,Math.max(model.site,0)]):[-1,0,1,2,3];
  const source=sites.map(i=>'<span class="platform'+(i===model.site?' on':'')+'" data-site="'+i+'">'+(i===-1?'全部平台':logo(i)+txt(data.platforms[i].name))+'</span>').join('');
- return row(row(source,'panX sourceStrip')+act('arrow_down_s','全部平台','pickSite',18)+act('refresh','刷新','refreshList',19)+act(model.order?'sort_asc':'sort_desc','排序','sortRoom',20)+act('checkbox_multiple','整理','manageList',19),'followTools')
+ return row(row(source,'panX sourceStrip')+act('arrow_down_s','全部平台','pickSite',18)+act('bar_chart_fill','关注统计','collectTotals followTotals',18)+act('refresh','刷新','refreshList',19)+act(model.order?'sort_asc':'sort_desc','排序','sortRoom',20)+act('checkbox_multiple','整理','manageList',19),'followTools')
 }
 function followCard(i,model){
  const [file,title,person]=show(i),offline=model.category===2,record=model.category===1;
@@ -42,8 +48,8 @@ function followCard(i,model){
  return '<article class="card followCard'+(selected?' selected':'')+'" data-room="'+i+'"'+(model.bulk?' aria-pressed="'+selected+'"':'')+'>'+picture+service+flag+row(avatar((i+6)%11)+text,'identity')+'</article>'
 }
 function followState(stage){
- if(stage==='empty')return empty('heart_3','还没有关注的主播','找到喜欢的主播后，点关注就能在这里看到。','搜索主播');
- if(stage==='error')return empty('wifi_off','关注列表加载失败','请检查网络连接后再试。','重新加载');
+ if(stage==='empty')return empty('emptyFollowing','还没有关注的主播','找到喜欢的主播后，点关注就能在这里看到。','搜索主播');
+ if(stage==='error')return empty('loadError','关注列表加载失败','请检查网络连接后再试。','重新加载');
  const sample=box('','avatarBone')+box('<s></s><s></s>','textBone');
  return '<div class="cards" aria-label="正在加载关注列表" style="--cols:'+plan.cols+'">'+many(plan.cols*3,()=>box(box('','cover')+row(sample,'identity'),'card followBone'))+'</div>'
 }
@@ -53,11 +59,13 @@ function following(model=followData(mode)){
  const cards='<div class="cards" style="--cols:'+plan.cols+'">'+rows.map(i=>followCard(i,model)).join('')+'</div>';
  const grid=pending?followState(model.stage):rows.length?cards:empty('heart_3','当前筛选下暂无房间','你可以保留开播状态并切换平台。','显示全部平台');
  const tool=model.bulk?row(btn('取消','','plain cancelBatch')+spacer+btn('移除标签','','removeTags')+btn('添加标签','','primary addTags'),'batchDock'):'';
- const content=followTabs(model)+followTools(model)+box(grid,'feed followFeed '+(pending?'phase '+model.stage:''))+tool;
+ const progress=model.pass&&!model.bulk?'<div class="followPass63" role="status"><progress max="'+model.pass.total+'" value="'+model.pass.done+'"></progress>'+
+  txt('刷新 '+model.pass.done+' / '+model.pass.total)+'</div>':'';
+ const content=followTabs(model)+followTools(model)+progress+box(grid,'feed followFeed '+(pending?'phase '+model.stage:''))+tool;
  return shell(content,model.bulk&&!wide&&!land?-1:0,'following'+(model.bulk?' selecting':''))
 }
 function splashScreen(){
- const icon=box('<s></s><b></b>'+ic('play_fill',48),'launchLogo');
+ const icon=media('astra-brand.svg','astraLaunch');
  const progress=box('<span></span>','launchProgress');
  return shell(box(icon+txt('纯粹直播','strong')+progress,'splashNew'))
 }

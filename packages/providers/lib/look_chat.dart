@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class LookChat implements LiveChat {
+class LookChat extends _ProgrammeChat {
   LookChat(this.site,this.sockets);
   final LookLive site;
   final Sockets sockets;
@@ -36,21 +36,27 @@ class LookChat implements LiveChat {
   }
 
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late int channel;
     bool anonymous = true, joined = false, sent = false;
     int idle = 0;
     return _textEvents(
-      connect:() async {
-        final (_,room) = await site.publicShow(site.stub(id.value));
+      connect:(ensureSubscribed) async {
+        if (id.source!=site.id || !site.valid(id.value)) {
+          throw const Failure(Problem.malformed,'LOOK 房间号无效');
+        }
+        final (current,room)=await site.publicShow(site.stub(id.value));
+        _matchShow(expected,current.liveOccurrence,owner:current.userId);
         anonymous = room['anonymousMode'] == true;
         channel = _number(_map(room['roomInfo'])['roomId']);
         if (channel <= 0 || channel > 9007199254740991) throw const Failure(Problem.unavailable,'缺少聊天室信息');
+        ensureSubscribed();
         final addresses = (await site._post('chat/address',{'liveRoomNo':id.value,'os':0}))['address'];
         if (addresses is! List) throw const Failure(Problem.unavailable,'LOOK 没有分配聊天线路');
         final headers = {...site.headers,'Origin':'https://' + site.home,
           'Referer':'https://' + site.home + '/live?id=' + id.value};
         for (final server in addresses.whereType<String>().take(5)) {
+          ensureSubscribed();
           if (!RegExp(r'^[a-zA-Z0-9.-]+:\d{1,5}$').hasMatch(server)) continue;
           final u = Uri.tryParse('https://' + server + '/socket.io/1/');
           if (u == null || u.port < 1 || u.port > 65535 ||
@@ -61,6 +67,7 @@ class LookChat implements LiveChat {
             final fields = reply.trim().split(':');
             if (fields.length < 4 || !fields[3].split(',').contains('websocket') ||
                 !RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(fields.first)) continue;
+            ensureSubscribed();
             return await sockets.dial(u.replace(scheme:'wss',path:u.path+'websocket/'+fields.first),headers:headers);
           } catch (_) { continue; }
         }
@@ -137,7 +144,7 @@ class LookChat implements LiveChat {
       final n = _number(body['number']).clamp(1,1000000);
       final value = int.tryParse(_str(body['giftWorth']));
       text = '送出 ' + _firstLabel([body['giftName'],'礼物']) + ' ×$n';
-      gift = GiftDetail(count:n,unitPrice:value != null && value >= 0 ? value : null,currency:'音符',
+      gift = GiftDetail(name:_firstLabel([body['giftName'],'礼物']),count:n,unitPrice:value != null && value >= 0 ? value : null,currency:'音符',
           icon:_chatImage(body['giftIconUrl'],const ['126.net','163.com']));
     } else { return null; }
     if (text.isEmpty || text.length > 8192) return null;

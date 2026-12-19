@@ -28,13 +28,15 @@ final class SignInSite {
 
 class AccountInfo {
   const AccountInfo(this.id,this.title,this.updated,{required this.confirmed,required this.renewable,
-    this.note=''});
+    this.note='',this.checkedAt,this.expired=false});
   final String note;
+  final DateTime? checkedAt;
+  final bool expired;
   String get display=>note.isEmpty?title:note;
   String? uidFor(String site)=>site=='bilibili' && confirmed &&
       RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(id)?id:null;
   AccountInfo metadata({DateTime? saved,String? label})=>AccountInfo(id,title,saved??updated,
-      confirmed:confirmed,renewable:renewable,note:label??note);
+      confirmed:confirmed,renewable:renewable,note:label??note,checkedAt:checkedAt,expired:expired);
   final String id,title;
   final DateTime updated;
   final bool confirmed,renewable;
@@ -55,6 +57,8 @@ class _Profile {
   Json encode() => {
     'id':info.id,'title':info.title,'updated':info.updated.millisecondsSinceEpoch,
     if (info.note.isNotEmpty) 'note':info.note,
+    if (info.expired) 'expired':true,
+    if (info.checkedAt case final time?) 'checkedAt':time.millisecondsSinceEpoch,
     'confirmed':info.confirmed,'cookies':cookies,
     if (renewal.isNotEmpty) 'renewal':renewal,if (device.isNotEmpty) 'device':device,
   };
@@ -63,7 +67,11 @@ class _Profile {
     final values = Map<String,String>.from(data['cookies'] as Map);
     final info = AccountInfo(data['id'] as String,data['title'] as String,
       DateTime.fromMillisecondsSinceEpoch(data['updated'] as int),
-      confirmed:data['confirmed'] == true,renewable:a.isNotEmpty && d.isNotEmpty,
+      confirmed:data['confirmed']==true && data['expired']!=true,renewable:a.isNotEmpty && d.isNotEmpty,
+      expired:data['expired']==true,checkedAt:switch (data['checkedAt']) {
+        int ms when ms>0 && ms<=8640000000000000=>DateTime.fromMillisecondsSinceEpoch(ms),
+        _=>null,
+      },
       note:data['note'] is String ? data['note'] as String : '');
     return _Profile(info,values,a,d);
   }
@@ -77,9 +85,8 @@ class _Accounts {
 }
 
 class AccountBook {
-  AccountBook(this._vault,this._forceRenew,{WebTransport? web}):_web=web??WebTransport();
+  AccountBook(this._vault,{WebTransport? web}):_web=web??WebTransport();
   final WebTransport _web;
-  final bool Function() _forceRenew;
   final SealedStore _vault;
   final _cache = <String,Future<_Accounts>>{};
   final _pending = <String,Future<void>>{};
@@ -89,23 +96,70 @@ class AccountBook {
 
   Transport forSite(String key) => _clients.putIfAbsent(key,() => _SignedSite(this,SignInSite.get(key)));
   int revision(String id) => _revision[id] ?? 0;
+
+  // Editing notes and refreshing a profile label invalidate an editor
+  // snapshot, but do not transfer ownership of active playback or chat.
+  final _loginRevision=<String,int>{};
+  final _loginChanges=StreamController<String>.broadcast(sync:true);
+  int loginRevision(String site)=>_loginRevision[site]??0;
+  Stream<String> get loginChanges=>_loginChanges.stream;
+
+  void _publishLogin(String site) {
+    _loginRevision[site]=loginRevision(site)+1;
+    _loginChanges.add(site);
+  }
+
+  bool _sameActive(_Profile? before,_Profile? after) {
+    if (identical(before,after)) return true;
+    if (before==null || after==null) return false;
+    return before.info.expired==after.info.expired && before.sameLogin(after) &&
+        before.device==after.device;
+  }
   String _binding(String site) => 'account/1/' + SignInSite.get(site).id;
   bool unreadable(String site) => _errors.containsKey(site);
+  final _retrying=<String>{};
   void retry(String site) {
-    if (_errors.remove(site) != null) _cache.remove(site);
+    if (_errors.remove(site) == null) return;
+    _retrying.add(site);
+    _cache.remove(site);
+  }
+
+  // Cold-start readers of one site share _snapshot's future and therefore
+  // also share this one retry. A malformed document is never retried here.
+  Future<String?> _readProfile(String site,int version) async {
+    final binding=_binding(site);
+    try {
+      return await _vault.read(binding);
+    } on Failure catch (e) {
+      if (e.kind!=Problem.unavailable) rethrow;
+    } on TimeoutException {
+      // The platform store may not yet be available during application start.
+    }
+    await Future<void>.delayed(const Duration(milliseconds:250));
+    if (version!=revision(site)) throw const Failure(Problem.cancelled,'账号已更改，请刷新');
+    return _vault.read(binding);
   }
 
   Future<_Accounts> _load(String site) async {
+    final version=revision(site);
+    final recovering=_retrying.remove(site);
     try {
-      final source = await _vault.read(_binding(site));
+      final source = await _readProfile(site,version);
+      if (version!=revision(site)) throw const Failure(Problem.cancelled,'账号已更改，请刷新');
       if (source == null) return const _Accounts(null,[]);
       final raw = jsonDecode(source) as Json;
       if (raw['version'] != 1 || raw['site'] != site) throw const FormatException();
       final items = [for (final p in raw['profiles'] as List) _Profile.decode(p as Json)];
       final states = _Accounts(raw['selected'] as String?,List.unmodifiable(items));
       if (states.selected != null && states.current == null) throw const FormatException();
+      // A running reader may have fallen back to a public view after the
+      // first failure. Notify only after the recovered record is usable.
+      if (recovering && states.current!=null && states.current!.info.expired==false) {
+        _publishLogin(site);
+      }
       return states;
     } catch (_) {
+      if (version!=revision(site)) throw const Failure(Problem.cancelled,'账号已更改，请刷新');
       _errors[site] = DateTime.now();
       throw const Failure(Problem.unavailable,'本机登录资料暂时不可读，原记录仍保留');
     }
@@ -125,7 +179,9 @@ class AccountBook {
   Future<_Profile?> _active(String site) async {
     try {
       await _pending[site];
-      return (await _snapshot(site)).current;
+      final current=(await _snapshot(site)).current;
+      if (site=='xiaohongshu' && current?.info.expired==true) return null;
+      return current;
     } on Failure {
       // Leave the encrypted row intact. A public request may continue.
       return null;
@@ -149,6 +205,7 @@ class AccountBook {
       _revision[site] = revision(site)+1;
       _errors.remove(site);
       _cache[site] = Future.value(after);
+      if (!_sameActive(before.current,after.current)) _publishLogin(site);
     });
     _pending[site] = work.then<void>((_) {},onError:(Object _) {});
     return work;
@@ -181,7 +238,8 @@ class AccountBook {
     final previous=old.profiles.where((p)=>p.info.id==next.info.id).firstOrNull;
     var saved=next;
     if ((site=='douyu' || site=='xiaohongshu') && previous!=null && next.sameLogin(previous)) {
-      saved=next.withInfo(next.info.metadata(saved:previous.info.updated,label:previous.info.note));
+      saved=next.withInfo(site=='xiaohongshu'?previous.info:
+          next.info.metadata(saved:previous.info.updated,label:previous.info.note));
     }
     final rows = [saved,if (site == 'bilibili') ...old.profiles.where((p) => p.info.id != next.info.id)];
     if (rows.length > 12) throw const Failure(Problem.unavailable,'请先移除不再使用的哔哩哔哩账号');
@@ -327,8 +385,17 @@ class AccountBook {
     return state.current!.info;
   }
 
-  Future<AccountInfo> check(String site) async {
+  Future<AccountInfo> check(String site,{AccountInfo? expected}) async {
     final at = revision(site);
+    if (site=='xiaohongshu') {
+      await _pending[site];
+      final selected=(await _snapshot(site)).current;
+      if (selected==null || expected!=null && !identical(expected,selected.info) || at!=revision(site)) {
+        throw const Failure(Problem.cancelled,'账号已变化，请重新查看');
+      }
+      if (selected.info.expired) return selected.info;
+      return _checkRed(selected,at);
+    }
     final profile = await _active(site);
     if (profile == null) throw const Failure(Problem.login,'当前没有可核对的账号');
     if (!profile.info.confirmed) {
@@ -338,6 +405,55 @@ class AccountBook {
       return profile.info;
     }
     return submit(site,cookieHeader(profile.cookies),revisionAt:at);
+  }
+
+  // Explicit check from the account editor. This read has exactly one
+  // first-party destination. No profile data goes to catalogue requests.
+  Future<AccountInfo> _checkRed(_Profile profile,int at) async {
+    const site='xiaohongshu';
+    const changed=Failure(Problem.cancelled,'账号已变化，请重新查看');
+    const unknown=Failure(Problem.unavailable,'平台暂未确认身份，已保留上次记录');
+    if (revision(site)!=at) throw changed;
+    final Json response;
+    try {
+      final reply=await _request(Uri.https('edith.xiaohongshu.com','/api/sns/web/v1/user/selfinfo'),
+          origin:SignInSite.get(site).page.origin,cookie:cookieHeader(profile.cookies));
+      response=_object(reply.body);
+    } on Failure {
+      // In particular, an HTTP denial alone is not evidence of expiration.
+      if (revision(site)!=at) throw changed;
+      throw unknown;
+    }
+    if (revision(site)!=at) throw changed;
+    final code=response['code'];
+    final expired=code==-100 || code=='-100';
+    final info=profile.info;
+    String name=SignInSite.get(site).title+'账号';
+    if (!expired) {
+      final data=response['data'];
+      if (code!=0 && code!='0' || response['success']==false || data is! Json) throw unknown;
+      final basic=data['basic_info'];
+      if (basic is! Json) throw unknown;
+      for (final scope in [response,data,basic]) {
+        for (final key in const ['guest','is_guest','isGuest','is_visitor']) {
+          if (scope.containsKey(key) && !const {false,0,'0','false'}.contains(scope[key])) throw unknown;
+        }
+      }
+      final value=basic['nickname'];
+      if (value is! String || value.trim().isEmpty || value.length>256 ||
+          value.contains(RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]'))) throw unknown;
+      name=value.trim();
+    }
+    final next=AccountInfo(info.id,name,info.updated,confirmed:!expired,renewable:false,
+        note:info.note,expired:expired,checkedAt:DateTime.now());
+    await _mutate(site,(old) {
+      if (revision(site)!=at || !identical(old.current,profile)) throw changed;
+      return _Accounts(old.selected,[
+        for (final item in old.profiles) identical(item,profile)?profile.withInfo(next):item,
+      ]);
+    });
+    if (revision(site)!=at+1) throw changed;
+    return next;
   }
 
   Future<void>? _renewing;
@@ -360,7 +476,7 @@ class AccountBook {
     if (automatic) {
       if (_recent != null && now.difference(_recent!) < const Duration(minutes:5)) return;
       final expires = _expires(profile.cookies) ?? profile.info.updated.add(const Duration(days:7));
-      if (!_forceRenew() && now.isBefore(expires.subtract(const Duration(days:1)))) return;
+      if (now.isBefore(expires.subtract(const Duration(days:1)))) return;
     }
     _recent = now;
     final instant = now.millisecondsSinceEpoch.toString();
@@ -436,12 +552,21 @@ final class BiliLoginCode {
 
 /// Auth headers exist for one trusted HTTPS API call only. They never become
 /// part of Line, recorder requests, a redirected request or an HTTP trace.
-class _SignedSite implements AccountContext,JsonPoster {
+class _SignedSite implements AccountContext,DeadlineTransport,JsonPoster,FilmCommands,MusicFolderIdentity,CloudProgressCommands {
+  @override
+  Future<String?> musicOwner() async {
+    if (site.id!='bilibili') return null;
+    final ticket=generation;
+    final records=await book.list(site.id);
+    if (ticket!=generation) throw const Failure(Problem.cancelled,'账号已切换，请刷新');
+    return records.items.where((item)=>item.id==records.selected).firstOrNull?.uidFor(site.id);
+  }
+
   _SignedSite(this.book,this.site);
   final AccountBook book;
   final SignInSite site;
   WebTransport get _public=>book._web;
-  @override int get generation => book.revision(site.id);
+  @override int get generation => book.loginRevision(site.id);
   @override Transport get anonymous => _public;
   @override Future<String?> deviceId() async {
     if (site.id != 'douyu') return null;
@@ -450,7 +575,124 @@ class _SignedSite implements AccountContext,JsonPoster {
   }
   @override Future<bool> hasLogin() async => await book._active(site.id) != null;
 
-  Future<String> _send(Uri url,Map<String,String> headers,int maxBytes,{Json? json,Map<String,String>? form}) async {
+  final _historyBindings=<String,Object>{};
+  Future<void>? _pendingReport;
+
+  @override
+  Object historyBinding(String key) {
+    if (!_historyBindings.containsKey(key) && _historyBindings.length>=128) {
+      _historyBindings.remove(_historyBindings.keys.first);
+    }
+    return _historyBindings.putIfAbsent(key,()=>Object());
+  }
+
+  @override
+  Future<void> submitPosition(CloudProgressTarget target,int seconds,bool Function(String owner) enabled) async {
+    final id=RegExp(r'^[1-9]\d{0,19}$');
+    bool valid()=>site.id=='bilibili' && identical(target.channel,this) &&
+        target.viewer==generation && identical(_historyBindings[target.key],target.binding);
+    if (!valid() || _filmBusy || _pendingReport!=null || seconds<0 || seconds>604800 ||
+        !id.hasMatch(target.aid) || !id.hasMatch(target.cid) ||
+        target.episode.isNotEmpty && (!id.hasMatch(target.episode) || !id.hasMatch(target.season))) return;
+    final request=_writeFilm('/x/v2/history/report',{
+      'aid':target.aid,'cid':target.cid,'progress':seconds.toString(),'platform':'web',
+      if (target.episode.isNotEmpty) 'epid':target.episode,
+    },target.viewer,permit:(uid)=>valid() && enabled(uid));
+    _pendingReport=request;
+    try {
+      await request;
+    } finally {
+      if (identical(_pendingReport,request)) _pendingReport=null;
+    }
+  }
+
+  bool _filmBusy=false;
+  @override
+  Future<void> performFilmAction(FilmAction action,String subject,String target,int viewer) async {
+    if (site.id!='bilibili' || viewer!=generation) {
+      throw const Failure(Problem.cancelled,'账号已更换，请重新打开视频');
+    }
+    final id=RegExp(r'^[1-9]\d{0,19}$');
+    final pair=const {FilmAction.save,FilmAction.unsave,FilmAction.applaud,FilmAction.withdraw}.contains(action);
+    if (!id.hasMatch(subject) || (pair?!id.hasMatch(target):target.isNotEmpty)) {
+      throw const Failure(Problem.malformed,'请选择有效的互动项目');
+    }
+    if (_filmBusy) throw const Failure(Problem.throttled,'请等待上一次操作完成');
+    _filmBusy=true;
+    try {
+      final (path,fields)=switch (action) {
+        FilmAction.like || FilmAction.unlike=>('/x/web-interface/archive/like',
+          {'aid':subject,'like':action==FilmAction.like?'1':'2'}),
+        FilmAction.coin=>('/x/web-interface/coin/add',{'aid':subject,'multiply':'1','select_like':'0'}),
+        FilmAction.save || FilmAction.unsave=>('/x/v3/fav/resource/deal',{
+          'rid':subject,'type':'2','add_media_ids':action==FilmAction.save?target:'',
+          'del_media_ids':action==FilmAction.unsave?target:''}),
+        FilmAction.later=>('/x/v2/history/toview/add',{'aid':subject}),
+        FilmAction.removeLater=>('/x/v2/history/toview/del',{'aid':subject}),
+        FilmAction.forget=>('/x/v2/history/delete',{'kid':'archive_'+subject}),
+        FilmAction.forgetSeason=>('/x/v2/history/delete',{'kid':'pgc_'+subject}),
+        FilmAction.follow || FilmAction.unfollow=>('/x/relation/modify',{
+          'fid':subject,'act':action==FilmAction.follow?'1':'2','re_src':'11'}),
+        FilmAction.subscribe || FilmAction.unsubscribe=>(
+          action==FilmAction.subscribe?'/pgc/web/follow/add':'/pgc/web/follow/del',{'season_id':subject}),
+        FilmAction.applaud || FilmAction.withdraw=>('/x/v2/reply/action',{
+          'type':'1','oid':subject,'rpid':target,'action':action==FilmAction.applaud?'1':'0'}),
+      };
+      if (action==FilmAction.forget || action==FilmAction.forgetSeason) {
+        // Invalidate the old player's grant before waiting for an in-flight
+        // update. A late report must not recreate a deleted history row.
+        _historyBindings.remove(fields['kid']);
+        final previous=_pendingReport;
+        if (previous!=null) {
+          try { await previous; } catch (_) { /* Independent, explicit delete. */ }
+        }
+        if (generation!=viewer) throw const Failure(Problem.cancelled,'账号已切换，请重新打开');
+      }
+      await _writeFilm(path,fields,viewer);
+      if (action==FilmAction.forget || action==FilmAction.forgetSeason) {
+        _historyBindings.remove(fields['kid']);
+      }
+    } finally {
+      _filmBusy=false;
+    }
+  }
+
+  Future<void> _writeFilm(String path,Map<String,String> fields,int viewer,
+      {bool Function(String owner)? permit}) async {
+    try {
+      final user=await book._active(site.id);
+      if (viewer!=generation) throw const Failure(Problem.cancelled,'请重新确认当前账号');
+      final csrf=user?.cookies['bili_jct'];
+      if (user==null || !user.info.confirmed || csrf==null || csrf.isEmpty) {
+        throw const Failure(Problem.login,'请先在平台账号中登录哔哩哔哩');
+      }
+      if (permit!=null) {
+        final owner=user.info.uidFor(site.id);
+        if (owner==null || !permit(owner)) return;
+      }
+      // Never retry writes or follow redirects. Retain the viewer captured at
+      // confirmation, including across asynchronous account switches.
+      final endpoint=Uri.https('api.bilibili.com',path);
+      final data=await _public.bytes(endpoint,headers:{
+        'Origin':'https://www.bilibili.com','Referer':'https://www.bilibili.com/',
+        'Cookie':AccountBook.cookieHeader(user.cookies),
+      },form:{...fields,'csrf':csrf},maxBytes:262144,followRedirects:false);
+      if (viewer!=generation) throw const Failure(Problem.cancelled,'账号已变更，请在原账号核对结果');
+      final result=jsonDecode(utf8.decode(WebTransport.unpack(data,limit:262144)));
+      final code=result is Json?result['code']:null;
+      if (code==0) return;
+      if (code==-101 || code==-111) throw const Failure(Problem.login,'请检查登录状态');
+      if (code==-412 || code==-352 || code==429) throw const Failure(Problem.throttled,'平台已限制请求，请稍后查看');
+      throw const Failure(Problem.unavailable,'平台未确认操作，请核对当前状态');
+    } on Failure {
+      rethrow;
+    } catch (_) {
+      throw const Failure(Problem.transport,'操作结果未知，请先核对账号记录');
+    }
+  }
+
+  Future<String> _send(Uri url,Map<String,String> headers,int maxBytes,
+      {Json? json,Map<String,String>? form,RequestDeadline? deadline}) async {
     final at = generation;
     final signed = site.accepts(url) ? await book._active(site.id) : null;
     if (at != generation) throw const Failure(Problem.cancelled,'账号正在切换，请重试');
@@ -464,13 +706,14 @@ class _SignedSite implements AccountContext,JsonPoster {
       }
     }
     final data = await _public.bytes(url,headers:values,payload:json,form:form,maxBytes:maxBytes,
-      followRedirects:signed == null);
+      followRedirects:signed == null,deadline:deadline);
     if (at != generation) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
     return utf8.decode(WebTransport.unpack(data,limit:maxBytes),allowMalformed:true);
   }
   @override
-  Future<String> read(Uri url,{Map<String,String> headers=const {},Map<String,String>? form,int maxBytes=4194304}) =>
-      _send(url,headers,maxBytes,form:form);
+  Future<String> read(Uri url,{Map<String,String> headers=const {},Map<String,String>? form,
+      int maxBytes=4194304,RequestDeadline? deadline}) =>
+      _send(url,headers,maxBytes,form:form,deadline:deadline);
   @override
   Future<String> postJson(Uri url,Json body,{required Map<String,String> headers}) =>
       _send(url,headers,4194304,json:body);

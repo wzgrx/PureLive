@@ -63,7 +63,7 @@ Future<void> _markedList(BuildContext context, SenderMarks marks) async {
             IconButton(tooltip:'关闭',onPressed:() => Navigator.pop(ctx),icon:const Icon(Icons.close)),
           ])),
           Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:TextField(
-            decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'搜索昵称、平台或备注'),
+            decoration:const InputDecoration(prefixIcon:Icon(AstraIcons.search),hintText:'搜索昵称、平台或备注'),
             onChanged:(v) => redraw(() => query=v.trim().toLowerCase()))),
           Expanded(child:rows.isEmpty
               ? const Center(child:Text('长按带有用户标识的弹幕可以添加标记'))

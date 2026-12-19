@@ -2,8 +2,48 @@ part of 'astra_adapters.dart';
 
 /// Consume a long-lived response incrementally, including when the server
 /// splits a length prefix across packets. Cursor URLs must never redirect.
-mixin _PublicStreams implements PublicStreams {
+mixin _PublicStreams implements PublicStreams, PublicVideoProbe {
   Library? get settings;
+  @override
+  Future<bool> publicMp4Header(Uri url,{required Map<String,String> headers}) async {
+    if (url.scheme!='https' || url.host.isEmpty || url.port!=443 || url.userInfo.isNotEmpty ||
+        url.hasFragment) return false;
+    const wait=Duration(seconds:5);
+    final client=routed(settings)..connectionTimeout=wait;
+    final deadline=Timer(const Duration(seconds:9),()=>client.close(force:true));
+    try {
+      final request=await client.getUrl(url).timeout(wait);
+      request.followRedirects=false;
+      headers.forEach((name,value)=>request.headers.set(name,value));
+      request.headers.set(HttpHeaders.rangeHeader,'bytes=0-63');
+      request.headers.set(HttpHeaders.acceptEncodingHeader,'identity');
+      final response=await request.close().timeout(wait);
+      if (response.statusCode!=HttpStatus.ok && response.statusCode!=HttpStatus.partialContent) return false;
+      if (response.statusCode==HttpStatus.partialContent &&
+          !(response.headers.value(HttpHeaders.contentRangeHeader)??'').toLowerCase().startsWith('bytes 0-')) {
+        return false;
+      }
+      // Some CDNs ignore Range. Read just the first ISO BMFF box header,
+      // then close this dedicated connection even for a whole-body response.
+      final head=<int>[];
+      await for (final data in response.timeout(wait)) {
+        head.addAll(data.take(12-head.length));
+        if (head.length==12) {
+          final size=ByteData.sublistView(Uint8List.fromList(head)).getUint32(0);
+          return String.fromCharCodes(head,4,8)=='ftyp' && (size==1 || size>=16);
+        }
+      }
+      return false;
+    } on TimeoutException {
+      throw const Failure(Problem.transport,'网络连接失败，请稍后重试');
+    } on IOException {
+      throw const Failure(Problem.transport,'网络连接失败，请稍后重试');
+    } finally {
+      deadline.cancel();
+      client.close(force:true);
+    }
+  }
+
   @override
   Stream<List<int>> chunks(Uri url,{required Map<String,String> headers,required Duration silence}) {
     final client = routed(settings)..connectionTimeout = const Duration(seconds:10);
@@ -29,7 +69,11 @@ mixin _PublicStreams implements PublicStreams {
         headers.forEach((key,value) => request.headers.set(key,value));
         final response = await request.close().timeout(silence);
         if (done) return;
-        if (response.statusCode != 200) throw const Failure(Problem.unavailable,'该批次聊天数据已失效');
+        if (response.statusCode != 200) {
+          // A missing first playlist can be a quiet room. Later segments
+          // need separate handling for expired files and server failures.
+          throw Failure(Problem.unavailable,'该批次聊天数据已失效',httpStatus:response.statusCode);
+        }
         body = response.timeout(silence).listen((data) {
           if (!done) out.add(data);
         },onDone:finish,onError:(Object error) => finish(error),cancelOnError:true);

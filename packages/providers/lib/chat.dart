@@ -74,10 +74,11 @@ class BiliChat implements LiveChat {
   Stream<ChatEvent> listen(RoomId id) {
     final room = int.tryParse(id.value);
     if (room == null || room <= 0) throw const FormatException('房间号无效');
+    final batches=_BiliBatches();
     late int viewer;
     late String key;
     return _byteEvents(
-      connect:() async {
+      connect:(ensureSubscribed) async {
         final session = await _session(id.value);
         viewer = _number(session['viewer']);
         key = session['token'] as String;
@@ -85,6 +86,7 @@ class BiliChat implements LiveChat {
         final host = hosts.map((v) => v['host']).whereType<String>()
             .where((v) => v.endsWith('.bilibili.com')).firstOrNull ??
             'broadcastlv.chat.bilibili.com';
+        ensureSubscribed();
         return sockets.dial(Uri(scheme:'wss',host:host,path:'/sub'),
             headers:{...Bilibili._headers,'Origin':'https://live.bilibili.com'});
       },
@@ -99,7 +101,7 @@ class BiliChat implements LiveChat {
       interval:const Duration(seconds:27),silence:const Duration(seconds:70),
       readyWithin:const Duration(seconds:9),
       schedule:() => _FrameLane(_RoomWire.bili,id.value,sockets.detachedCodec),
-    );
+    ).expand(batches.accept);
   }
 
   static Uint8List packet(int type, String payload) {
@@ -132,6 +134,12 @@ class BiliChat implements LiveChat {
       final op = header.getUint32(pos + 8);
       final body = Uint8List.sublistView(bytes, pos + offset, pos + total);
       pos += total;
+      if (op == 3 && body.length >= 4) {
+        // Guest heartbeats commonly report 1 regardless of actual popularity.
+        final score = ByteData.sublistView(body).getUint32(0);
+        if (score > 1) yield ChatEvent(ChatKind.audience,'热度',amount:score);
+        continue;
+      }
       if (op != 5 && op != 8) continue;
       if (encoding == 2 || encoding == 3) {
         if (depth > 0 || remaining <= 0) throw const FormatException('嵌套或超限压缩');
@@ -206,6 +214,15 @@ class BiliChat implements LiveChat {
     }
 
     final data = message['data'];
+    if (data is Json && (cmd == 'WATCHED_CHANGE' || cmd == 'ONLINE_RANK_COUNT')) {
+      final watched = cmd == 'WATCHED_CHANGE';
+      final count = watched ? int.tryParse(str(data['num']))
+          : Room.count(data['online_count']);
+      if (count != null && count >= 0 && count <= 1000000000000) {
+        yield ChatEvent(ChatKind.audience,watched ? '累计看过' : '在线观众',amount:count);
+      }
+      return;
+    }
     if (cmd == 'DANMU_MSG') {
       final info = message['info'];
       final style = part(info, 0);
@@ -253,6 +270,7 @@ class BiliChat implements LiveChat {
           fansLevel:medal.rank, badge:medal.name, badgePalette:medal.colors,
           senderId:str(data['uid']),
           amount: int.tryParse(str(data['price'])) ?? 0,
+          estimatedStart:_time(data['start_time']),
           expiresAt:ends == null || ends <= 0 || ends > 4102444800 ? null :
               DateTime.fromMillisecondsSinceEpoch(ends * 1000),
         );
@@ -273,26 +291,13 @@ class BiliChat implements LiveChat {
         final event=_firstLabel([data['order_id'],data['id'],
           if (user.isNotEmpty && when.isNotEmpty) [user,when,title,months].join(':')]);
         yield ChatEvent(ChatKind.gift,'开通 '+title+' × '+months.toString()+' 个月',
-          membership:true,author:nickname(data),senderId:user,
+          membership:true,author:nickname(data),senderId:user,estimatedStart:_time(when),
           id:event.isEmpty?'':'guard:'+event,
-          gift:GiftDetail(count:months,currency:'金瓜子',unitPrice:unit>0?unit:null));
+          gift:GiftDetail(name:title,count:months,currency:'金瓜子',unitPrice:unit>0?unit:null));
       }
-      if (cmd == 'SEND_GIFT' || cmd == 'SEND_GIFT_V2') {
-        final gift = str(data['giftName'] ?? data['gift_name']);
-        final medal = _medal([data['sender_uinfo'],data['uinfo']],gift:data['medal_info']);
-        if (gift.isNotEmpty)
-          yield ChatEvent(
-            ChatKind.gift,
-            '送出 ' + gift + ' ×' + str(data['num'] ?? 1),
-            author: nickname(data),
-            fansLevel:medal.rank, badge:medal.name, badgePalette:medal.colors,
-            senderId:str(data['uid']),
-            gift: GiftDetail(
-              count:_number(data['num']).clamp(1,1000000),
-              currency:data['coin_type'] == 'gold' ? '金瓜子' : '',
-              unitPrice:int.tryParse(_str(data['price'])),
-            ),
-          );
+      if (cmd=='SEND_GIFT' || cmd=='SEND_GIFT_V2' || cmd=='COMBO_SEND') {
+        final gift=_biliGift(cmd,data);
+        if (gift!=null) yield gift;
       }
     }
   }

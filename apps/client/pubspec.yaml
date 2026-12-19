@@ -49,9 +49,17 @@ flutter:
     - assets/guest/xhs.js
     - assets/guest/room_text.js
     - assets/guest/tiktok_live.js
+    - assets/guest/baidu_live.js
     - assets/guest/public_videos.js
     - assets/remote.html
     - assets/text/gbk.bin
     - assets/icons/remix-LICENSE.txt
+    - assets/licenses/android-streams.txt
+    - assets/fonts/catalog.json
+    - assets/icons/windows/
+    - assets/icons/tray_template.png
+    - assets/icons/tray_template_dark.png
+    - assets/icons/tray_recording.png
+    - assets/icons/tray_recording_dark.png
     - macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_64.png
 resolution: workspace

@@ -1,6 +1,7 @@
 // Index and search share the same catalogue and capability rules.
 function optionAllowed(x){
  const ios=apple&&!desktop,android=!ios&&!desktop&&!tv,win=profile==='windows'||profile==='miniwin';
+ if(ios && (x.id==='setting.system_pip'||x.id==='setting.pause_on_pip_close'))return true;
  switch(x.availability){
  case 'Android':return android;
  case '除 iOS 外':return !ios;
@@ -18,10 +19,10 @@ function optionsFor(query){
  const needle=query.trim().toLowerCase();
  if(!needle)return [];
  return [...data.surfaces.filter(x=>x.id.startsWith('setting.')),...data.searchOnly].filter(x=>optionAllowed(x)&&
-   (x.title.toLowerCase().includes(needle)||needle==='画质'&&x.title.includes('清晰度')||needle==='字号'&&x.title.includes('文字大小')))
+   (x.title.toLowerCase().includes(needle)||uiText63(x.title,x.id).toLowerCase().includes(needle)||needle==='画质'&&x.title.includes('清晰度')||needle==='字号'&&x.title.includes('文字大小')))
 }
 function optionsField(q){
- return row(ic('search',18)+txt(q||'搜索设置','optText cut'+(q?'':' muted'))+(q?act('close_circle','清空设置搜索','prefClear',17):''),'searchbox prefSearch'+(q?' active':''))
+ return row(ic('search',18)+txt(q||uiText63('搜索设置'),'optText cut'+(q?'':' muted'))+(q?act('close_circle','清空设置搜索','prefClear',17):''),'searchbox prefSearch'+(q?' active':''))
 }
 function optionsCat(){
  const all=data.surfaces.filter(x=>x.id.startsWith('category.'));
@@ -29,7 +30,7 @@ function optionsCat(){
   const isAccount=x.categoryKey==='accounts';
   const state=isAccount?tag('未登录','loginNote'):'';
   const sub=wide?'':isAccount?'平台登录与授权管理':prefDesc[x.title];
-  return item(prefIcons[all.indexOf(x)],x.title,sub,state+(wide?'':ic('arrow_right_s',17)),'settingsLink '+(x.categoryKey==='appearance'&&wide?'on':'')).replace('<div ','<div data-setting="'+safe(x.id)+'" ')
+  return item(prefIcons[all.indexOf(x)],uiText63(x.title,x.id),sub,state+(wide?'':ic('arrow_right_s',17)),'settingsLink '+(x.categoryKey==='appearance'&&wide?'on':'')).replace('<div ','<div data-setting="'+safe(x.id)+'" ')
  })
 }
 function optionSections(q){
@@ -42,9 +43,9 @@ function optionSections(q){
   if(!groups.has(g))groups.set(g,[]);groups.get(g).push(x)
  }
  const blocks=[...groups].sort(([a],[b])=>Number(b==='弹幕与屏蔽')-Number(a==='弹幕与屏蔽'));
- return blocks.map(([name,items])=>label(name,items.length+' 项')+list(items.map(x=>{
+ return blocks.map(([name,items])=>label(uiText63(name),uiText63('{count} 项').replace('{count}',String(items.length)))+list(items.map(x=>{
   const sub=[...new Set([x.category,x.subpage,x.cluster].filter(y=>y&&y!==name))].join(' › ')||x.section||name;
-  return item(name==='小窗弹幕'?'picture_in_picture_2':name==='弹幕与屏蔽'?'chat_3':'settings_3',x.title,sub,ic('arrow_right_s',18),'settingHit').replace('<div ','<div data-setting="'+safe(x.id)+'" ')
+  return item(name==='小窗弹幕'?'picture_in_picture_2':name==='弹幕与屏蔽'?'chat_3':'settings_3',uiText63(x.title,x.id),uiPath63(sub),ic('arrow_right_s',18),'settingHit').replace('<div ','<div data-setting="'+safe(x.id)+'" ')
  }).join(''))).join('')
 }
 function optionTheme(){
@@ -56,11 +57,11 @@ function optionTheme(){
 }
 function optionsPage(query=mode==='results'?'弹幕':''){
  const q=query.trim(),field=optionsField(query);
- const count=q?txt(optionsFor(q).length+' 项','meta tally'):'';
- const header=box(head('设置',land?field:!wide&&q?spacer+count:'')+(!land?field:''),'optionsHeader');
+ const count=q?txt(uiText63('{count} 项').replace('{count}',String(optionsFor(q).length)),'meta tally'):'';
+ const header=box(head(uiText63('设置'),land?field:!wide&&q?spacer+count:'')+(!land?field:''),'optionsHeader');
  if(!wide)return shell(header+box(q?optionSections(q):optionsCat(),'pageInner optList'),-1,'options63');
  const bar=box(header+box(optionsCat(),'sidePref'),'settingsTree');
- const mainTitle=row('<h1>'+safe(q?'搜索设置':'外观与主题')+'</h1>'+spacer+count,'titlebar');
+ const mainTitle=row('<h1>'+safe(uiText63(q?'搜索设置':'外观与主题'))+'</h1>'+spacer+count,'titlebar');
  const body=box(mainTitle+box(q?optionSections(q):optionTheme(),'pageInner optPane'),'settingsMain');
  return shell(row(bar+body,'settingsSplit'+(q?' searching':'')),6,'options63')
 }

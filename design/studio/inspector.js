@@ -59,7 +59,24 @@ function canvasProps(){
  const info=block('操作',tip('单击元素进入编辑。拖动移动，四角调大小。双击改字，Alt 点击选父层。'),pair(B('图层列表',()=>{showLeft('layers');mobile('left')},'solid'),B('添加元素',insertMenu,'solid')));
  const note=area(project.notes[current.key],v=>commit([[['notes',current.key],v||undefined]],'编辑备注',true),4,'画布备注');note.placeholder='记录待调整的细节…';
  const blocks=auditActive?[ref,info]:[ref,info,block('此画布备注',note)];
- if(entry.provider)blocks.push(block('直播来源',tip(entry.provider.name+' · '+entry.provider.visual_mode),tip(entry.provider.chat_factory),tip(entry.provider.acceptance)));
+ if(entry.provider){
+  const provider=entry.provider,progress=lib.trace.sourceProgress?.[provider.source_id];
+  const source=block('直播来源',tip(provider.name+' · '+provider.visual_mode));
+  if(progress){
+   source.append(tip('Astra · '+progress.status));
+   for(const [label,item] of [['播放',progress.playback],['弹幕',progress.chat]]){
+    if(item)source.append(E('p','mono',label+' · '+item[1].split('/').at(-1)+' · L'+item[2]));
+    else source.append(tip(label+' · 暂无独立源码映射'))
+   }
+   const detail=E('details');
+   detail.append(E('summary','','实现与待验收项'),tip(progress.note));
+   source.append(detail,tip('源码位置与离线示例不代表设备验收通过。'))
+  }
+  const baseline=E('details');baseline.open=!progress;
+  baseline.append(E('summary','','Neon 6.0 基线'),tip('弹幕归属 · '+provider.chat_owner),
+   tip('弹幕注册 · '+provider.chat_factory),tip(provider.acceptance));
+  source.append(baseline);blocks.push(source)
+ }
  const docs=block('设计依据',...((lib.trace.refs[entry.base||entry.id])?[B('代码与覆盖',()=>showOriginal(),'wide')]:[]),E('p','key',entry.id),tip(entry.parts.join(' · ')),E('p','key',entry.origin));blocks.push(docs);
  const revert=block('',B('还原本画布的修改',()=>ask('还原画布','只还原此设备、此状态的修改，保留备注和全局样式。',()=>{commit([[['canvas',current.key],undefined]],'还原画布');go(current)}),'solid wide'));
  if(entry.custom)revert.append(B('删除自建画布',()=>ask('删除画布',entry.title,()=>{commit([[['canvas',current.key],undefined],[['copies',entry.id],undefined],[['notes',current.key],undefined]],'删除画布');search.group='';go(lookup('route.Favorite--android'))},'删除'),'danger wide spaced'));

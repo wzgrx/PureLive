@@ -17,7 +17,8 @@ class _HandsetPageState extends State<_HandsetPage> {
   Json state = const {};
   String target = '',hint = '';
   bool pending = false;
-  Timer? _poll;
+  Timer? _poll,_settled;
+  int _readSerial=0;
   bool _reading = false;
   late final AppLifecycleListener lifecycle;
 
@@ -37,6 +38,9 @@ class _HandsetPageState extends State<_HandsetPage> {
 
   void _disconnect() {
     _poll?.cancel();
+    _settled?.cancel();
+    _readSerial++;
+    _reading=false;
     final current = client;
     client = null;
     offered=null;
@@ -52,7 +56,13 @@ class _HandsetPageState extends State<_HandsetPage> {
     }
   }
 
+  int _foreground=0;
+  bool _activePage(int serial)=>mounted && serial==_foreground &&
+      ModalRoute.of(context)?.isCurrent==true &&
+      WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed;
+
   void _leave() {
+    _foreground++;
     if (link.choosing) return;
     _disconnect();
     if (mounted) setState(() { peers = []; hint = '接收与遥控已断开'; });
@@ -80,8 +90,10 @@ class _HandsetPageState extends State<_HandsetPage> {
   }
 
   Future<void> enable() => run(() async {
+    final serial=_foreground;
+    if (!await _allowLocalDevices(context,'接收遥控与镜像连接') || !_activePage(serial)) return;
     final list = await LocalExchange.interfaces();
-    if (!mounted) return;
+    if (!mounted || !_activePage(serial)) return;
     if (list.isEmpty) throw const Failure(Problem.unavailable,'请先连接局域网');
     final address = await showDialog<InternetAddress>(context:context,builder:(ctx) => SimpleDialog(
       title:const AstraText('开启遥控接收'),
@@ -93,19 +105,20 @@ class _HandsetPageState extends State<_HandsetPage> {
         SimpleDialogOption(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
       ],
     ));
-    if (address == null || !mounted) return;
+    if (address == null || !_activePage(serial)) return;
     final html = await rootBundle.loadString('assets/remote.html');
-    if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    if (!_activePage(serial)) return;
     await remote.enable(address,html);
   });
 
-  Future<void> reload() async {
-    final control = client;
-    if (control == null || _reading || link.occupied) return;
-    _reading = true;
+  Future<void> reload({bool force=false}) async {
+    final control=client;
+    if (control==null || _reading && !force || link.occupied) return;
+    final ticket=++_readSerial;
+    _reading=true;
     try {
       final response = await control.status();
-      if (!mounted || control != client) return;
+      if (!mounted || control != client || ticket!=_readSerial || link.occupied) return;
       final page = response['targetId'],data = response['state'];
       setState(() {
         final mode=response['mirror'];
@@ -115,11 +128,12 @@ class _HandsetPageState extends State<_HandsetPage> {
         if (hint == '连接中断，请刷新或重新配对') hint = '';
       });
     } catch (_) {
-      if (mounted && control == client) setState(() => hint = '连接中断，请刷新或重新配对');
-    } finally { _reading = false; }
+      if (mounted && ticket==_readSerial && control == client) setState(() => hint = '连接中断，请刷新或重新配对');
+    } finally { if (ticket==_readSerial) _reading=false; }
   }
 
   Future<void> connect([String address = '']) async {
+    final serial=_foreground;
     var code = '';
     final confirmed = await showDialog<bool>(context:context,builder:(ctx) => AlertDialog(
       scrollable:true,title:const Text('连接播放设备'),
@@ -136,16 +150,17 @@ class _HandsetPageState extends State<_HandsetPage> {
         FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const Text('配对')),
       ],
     ));
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !_activePage(serial)) return;
     await run(() async {
       final origin = LocalExchange.parse(address).origin;
+      if (!await _allowLocalDevices(context,'连接播放设备') || !_activePage(serial)) return;
       if (remote.running && Uri.parse(remote.url).origin == origin.origin) {
         throw const Failure(Problem.unavailable,'请选择另一台设备');
       }
       final session = Handset(origin);
       try {
         await session.pair(code);
-        if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        if (!_activePage(serial)) {
           await session.close();
           return;
         }
@@ -167,16 +182,32 @@ class _HandsetPageState extends State<_HandsetPage> {
     if (session == null || target.isEmpty) return;
     final media=const {'saveFrame','recordLive','stopLive'}.contains(key);
     if (media && mounted) setState(()=>hint='请在接收端确认本次请求');
-    await session.command(target,key,amount);
-    if (!mounted || client!=session) return;
-    if (media) setState(()=>hint='接收端已确认，请在接收端查看结果');
-    await reload();
+    _settled?.cancel();
+    // A pre-command poll must not overwrite a later panel or timeline.
+    _readSerial++;
+    _reading=false;
+    final before=target;
+    try {
+      await session.command(before,key,amount);
+      if (!mounted || client!=session) return;
+      if (media) setState(()=>hint='接收端已确认，请在接收端查看结果');
+    } finally {
+      if (mounted && client==session) {
+        await reload(force:true);
+        if (mounted && client==session && (target.isEmpty || target==before) &&
+            const {'episodes','stations','speed','ok','back','menu','up','left','next','previous'}.contains(key)) {
+          _settled=Timer(const Duration(milliseconds:350),(){
+            if (mounted && !pending && client==session) unawaited(reload());
+          });
+        }
+      }
+    }
   });
 
   Future<void> push({bool input = false}) async {
     final session = client,field = state['inputId'],view = target;
     if (session == null || input && field is! int) return;
-    final text = await ask(context,input ? '填写电视搜索框' : '推送直播间',
+    final text = await ask(context,ClientWords.of(context,input ? '填写搜索词' : '推送直播间'),
         input ? '输入主播名或房间号' : '支持的直播间链接或分享文本');
     if (!mounted || client != session || text == null || text.isEmpty) return;
     await run(() async {
@@ -185,41 +216,33 @@ class _HandsetPageState extends State<_HandsetPage> {
       } else {
         await session.room(text);
       }
-      await reload();
+      await reload(force:true);
     });
   }
 
   Widget controller(Handset control) {
     final actions = state['commands'];
     bool can(String name) => !pending && actions is List && actions.contains(name);
-    Widget button(String key,IconData icon,String label) => IconButton.filledTonal(
-      tooltip:ClientWords.of(context,label),icon:Icon(icon),onPressed:can(key) ? () => send(key) : null,
-      style:IconButton.styleFrom(minimumSize:const Size(62,54)));
-    final volume = state['volume'];
+    final volume=state['volume'];
+    final scoped=state['canPush']==false;
+    final playbackTarget=target;
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      ListTile(leading:const Icon(Icons.tv),title:Text(control.name),
-        subtitle:Text(target.isEmpty ? '等待接收端返回首页或播放器' : (state['nick'] ?? state['title'] ?? '').toString(),
+      ListTile(leading:const Icon(Icons.tv),title:Text(control.name,maxLines:1,overflow:TextOverflow.ellipsis),
+        subtitle:Text(target.isEmpty ? ClientWords.of(context,'等待接收端返回首页或播放器') : (state['nick'] ?? state['title'] ?? '').toString(),
           maxLines:2,overflow:TextOverflow.ellipsis),
-        trailing:TextButton(onPressed:() => setState(_disconnect),child:const Text('断开'))),
+        trailing:IconButton(tooltip:ClientWords.of(context,'断开连接'),
+            onPressed:()=>setState(_disconnect),icon:const Icon(Icons.link_off_rounded))),
       const SizedBox(height:12),
-      Center(child:button('up',Icons.keyboard_arrow_up,'上')),
-      Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-        button('left',Icons.keyboard_arrow_left,'左'),
-        Padding(padding:const EdgeInsets.all(7),child:FilledButton(onPressed:can('ok') ? () => send('ok') : null,
-          style:FilledButton.styleFrom(minimumSize:const Size(64,64),shape:const CircleBorder(),padding:EdgeInsets.zero),
-          child:const AstraText('确定'))),
-        button('right',Icons.keyboard_arrow_right,'右'),
-      ]),
-      Center(child:button('down',Icons.keyboard_arrow_down,'下')),
-      const SizedBox(height:16),
-      Wrap(alignment:WrapAlignment.center,spacing:6,runSpacing:6,children:[
-        for (final item in const {
-          'previous':'上一台','play':'播放','pause':'暂停','next':'下一台','back':'返回','home':'首页',
-          'refresh':'刷新','fullscreen':'全屏','danmaku':'弹幕','mute':'静音',
-        }.entries) SizedBox(width:98,child:FilledButton.tonal(
-          style:FilledButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:6)),
-          onPressed:can(item.key) ? () => send(item.key) : null,child:AstraText(item.value))),
-      ]),
+      AstraRemotePad(commands:actions is List?actions.whereType<String>().toSet():const <String>{},
+        send:(key)=>unawaited(send(key)),kind:state['kind']?.toString()??'',
+        lengthMs:state['lengthMs'] is int?state['lengthMs'] as int:0,
+        positionMs:state['positionMs'] is int?state['positionMs'] as int:0,
+        busy:pending,paused:state['paused']==true,playbackKey:playbackTarget,
+        seek:(value){
+          if (mounted && client==control && !pending && playbackTarget==target) {
+            unawaited(send('seekTo',value));
+          }
+        }),
       if (actions is List && actions.any(const {'saveFrame','recordLive','stopLive'}.contains)) ...[
         const Divider(height:28),
         const Text('在接收端保存',style:TextStyle(fontWeight:FontWeight.w600)),
@@ -230,13 +253,13 @@ class _HandsetPageState extends State<_HandsetPage> {
         Wrap(spacing:8,runSpacing:6,children:[
           if (actions.contains('saveFrame'))
             OutlinedButton.icon(onPressed:can('saveFrame')?()=>send('saveFrame'):null,
-              icon:const Icon(Icons.photo_camera_outlined),label:const AstraText('保存视频帧')),
+              icon:const Icon(AstraIcons.snapshot),label:const AstraText('保存视频帧')),
           if (actions.contains('recordLive'))
             OutlinedButton.icon(onPressed:can('recordLive')?()=>send('recordLive'):null,
-              icon:const Icon(Icons.fiber_manual_record_outlined),label:const AstraText('开始录制')),
+              icon:const Icon(AstraIcons.rec),label:const AstraText('开始录制')),
           if (actions.contains('stopLive'))
             OutlinedButton.icon(onPressed:can('stopLive')?()=>send('stopLive'):null,
-              icon:const Icon(Icons.stop_circle_outlined),label:const AstraText('停止录制')),
+              icon:const Icon(AstraIcons.recActive),label:const AstraText('停止录制')),
         ]),
       ],
       if (volume is num) ...[
@@ -245,9 +268,9 @@ class _HandsetPageState extends State<_HandsetPage> {
           onChanged:can('volume') ? (v) => setState(() => state = {...state,'volume':v}) : null,
           onChangeEnd:(v) => send('volume',v)),
       ],
-      ListTile(leading:const Icon(Icons.link),title:const Text('推送直播间'),
+      if (!scoped) ListTile(leading:const Icon(Icons.link),title:const AstraText('推送直播间'),
         onTap:pending || target.isEmpty ? null : () => push()),
-      ListTile(leading:const Icon(Icons.keyboard),title:const Text('填写搜索词'),
+      if (!scoped || state['inputId']!=null) ListTile(leading:const Icon(Icons.keyboard),title:const AstraText('填写搜索词'),
         subtitle:state['inputId'] == null ? const Text('请先在电视端打开搜索输入框') : null,
         onTap:pending || state['inputId'] == null ? null : () => push(input:true)),
     ]);
@@ -256,15 +279,20 @@ class _HandsetPageState extends State<_HandsetPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar:AppBar(title:Text(widget.mirror?'局域网屏幕镜像':'播放遥控'),actions:[
-      if (client != null) IconButton(tooltip:'更新状态',onPressed:reload,icon:const Icon(Icons.refresh)),
+      if (client != null) IconButton(tooltip:'更新状态',onPressed:reload,icon:const Icon(AstraIcons.refresh)),
     ]),
     body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:610),
       child:ValueListenableBuilder<int>(valueListenable:widget.host.remoteChanges,builder:(context,_,_) =>
         ListView(padding:const EdgeInsets.fromLTRB(16,10,16,24),children:[
           if (pending) const LinearProgressIndicator(),
-          if (hint.isNotEmpty) Padding(padding:const EdgeInsets.all(8),child:Text(hint)),
+          if (hint.isNotEmpty) Semantics(liveRegion:true,child:Padding(
+            padding:const EdgeInsets.all(8),child:Text(hint))),
+          if (TelevisionSettings.active(context) && !widget.mirror && client==null && !link.occupied)
+            ListTile(leading:const Icon(Icons.tv),title:const Text('电视接收端'),
+              subtitle:Text(remote.running?'在同一局域网内扫码配对。遥控仅作用于 PureLive。':
+                '让手机与电视连接同一局域网，再开启下方开关。显示配对信息后，在手机上选择这台电视。')),
           if(widget.mirror && !link.occupied && client==null && remote.devices.isEmpty)
-            const ListTile(leading:Icon(Icons.cast),title:Text('先配对另一台设备'),
+            const ListTile(leading:Icon(AstraIcons.cast),title:Text('先配对另一台设备'),
                 subtitle:Text('连接同一局域网，在接收端允许遥控，使用另一台设备配对。完成后选择共享方向并在本机确认。')),
           this._mirrorOptions(context),
           if (!link.occupied) ...[
@@ -287,8 +315,10 @@ class _HandsetPageState extends State<_HandsetPage> {
             const Divider(),
             ListTile(leading:const Icon(Icons.wifi_find),title:const Text('查找附近的播放设备'),
               onTap:pending ? null : () => run(() async {
+                final serial=_foreground;
+                if (!await _allowLocalDevices(context,'查找播放设备') || !_activePage(serial)) return;
                 final found = await Handset.find();
-                if (!mounted) return;
+                if (!_activePage(serial)) return;
                 setState(() {
                   peers = found.where((p) => p.origin.toString() + '/' != remote.url).toList();
                   if (peers.isEmpty) hint = '未发现设备，请确认对方已开启遥控';
@@ -300,7 +330,7 @@ class _HandsetPageState extends State<_HandsetPage> {
             if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)
               ListTile(leading:const Icon(Icons.qr_code_scanner),title:const Text('扫描接收端地址'),
                 onTap:pending ? null : () async {
-                  final code = await Navigator.push<String>(context,MaterialPageRoute(builder:(_) => const _PairScan()));
+                  final code = await Navigator.push<String>(context,_scannerPage());
                   if (mounted && code != null) await connect(code);
                 }),
             ListTile(leading:const Icon(Icons.keyboard),title:const Text('手动填写接收端地址'),

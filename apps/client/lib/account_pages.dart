@@ -2,69 +2,186 @@ part of 'main.dart';
 
 typedef _Saved = ({String? selected,List<AccountInfo> items});
 
-String _accountSummary(String site,AccountInfo p,{bool detail=false}) {
-  final date=p.updated.toLocal();
+String _redAccountState(AccountInfo p)=>p.expired?'登录已过期':
+    p.confirmed?'上次核对已通过':'平台身份待确认';
+
+String _accountSummary(BuildContext context,String site,AccountInfo p,{bool detail=false}) {
   String two(int value)=>value.toString().padLeft(2,'0');
-  final stamp=date.year.toString()+'-'+two(date.month)+'-'+two(date.day)+' '+two(date.hour)+':'+two(date.minute);
+  String stamp(DateTime time) {
+    final date=time.toLocal();
+    return date.year.toString()+'-'+two(date.month)+'-'+two(date.day)+' '+two(date.hour)+':'+two(date.minute);
+  }
   final uid=p.uidFor(site);
   return [
+    if (site=='xiaohongshu') ClientWords.of(context,_redAccountState(p)),
     if (!detail && (p.note.isNotEmpty || p.confirmed)) p.display,
     if (uid!=null) 'UID '+uid,
     if (p.note.isNotEmpty) '本机备注',
-    if (p.confirmed) '保存时已验证' else if (site=='xiaohongshu') '平台身份待确认' else '仅本机保存',
-    if (detail || site=='douyu') '保存于 '+stamp,
+    if (detail && p.note.isNotEmpty && p.confirmed) p.title,
+    if (site!='xiaohongshu') p.confirmed?'保存时已验证':'仅本机保存',
+    if (detail && p.checkedAt!=null) ClientWords.of(context,'上次核对')+' '+stamp(p.checkedAt!),
+    if (detail || site=='douyu') '保存于 '+stamp(p.updated),
   ].join(' · ');
 }
+
+const _platformPaths={
+  '/bilibili_qr_login':'bilibili','/bilibili_web_login':'bilibili',
+  '/douyu_cookie':'douyin','/douyin_cookie':'douyin',
+  '/douyu_account_cookie':'douyu','/huya_cookie':'huya',
+  '/kuaishou_cookie':'kuaishou','/twitch_cookie':'twitch','/yy_cookie':'yy','/soop':'soop',
+  '/xiaohongshu_cookie':'xiaohongshu',
+};
+
+// Legacy named destinations remain local. They show a method chooser and
+// never initiate authorization or consume data from route arguments.
+Widget? _accountPage(Host host,String route,{required bool secondary}) {
+  final target=_platformPaths[route];
+  if (target==null && route!='/settings_account') return null;
+  return Builder(builder:(ctx) {
+    if (!secondary && host.mirror.occupied) {
+      return Scaffold(appBar:AppBar(title:const AstraText('平台账号')),
+        body:const SafeArea(child:Center(child:Text('请先结束屏幕共享，再管理平台账号'))));
+    }
+    if (target==null) return _AccountList(host);
+    return _AccountEditor(host,SignInSite.get(target),preferWeb:route=='/bilibili_web_login');
+  });
+}
+
+Widget _accountBrand(SignInSite site,{double size=38})=>AstraSiteMark(
+  AssetImage('assets/platforms/'+site.id+'.webp'),size:size,
+  fallback:(_)=>Icon(Icons.account_circle_outlined,size:size*.8));
 
 class _AccountList extends StatefulWidget {
   const _AccountList(this.host);
   final Host host;
-  @override
-  State<_AccountList> createState() => _AccountListState();
+  @override State<_AccountList> createState()=>_AccountListState();
 }
 
+enum _AccountScope { all('全部'),saved('已保存'),empty('未登录');
+  const _AccountScope(this.title);
+  final String title;
+}
+
+typedef _AccountStatus=({int count,bool? saved,AccountInfo? selected});
 class _AccountListState extends State<_AccountList> {
-  late final book = widget.host.accounts;
-  final _summaries = <String,Future<_Saved>>{};
-  Future<void> _open(SignInSite site) async {
-    book.retry(site.id);
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder:(_) => _AccountEditor(widget.host,site)));
-    if (mounted) setState(() { _summaries.remove(site.id); });
+  static const overseas={'twitch','soop'};
+  late final book=widget.host.accounts;
+  final summaries=<String,_AccountStatus>{};
+  final revisions=<String,int>{};
+  final search=TextEditingController();
+  String query='';
+  _AccountScope scope=_AccountScope.all;
+  bool opening=false;
+
+  @override void initState() {
+    super.initState();
+    for (final site in SignInSite.supported) { unawaited(_read(site)); }
+  }
+  @override void dispose(){search.dispose();super.dispose();}
+
+  Future<void> _read(SignInSite site) async {
+    final id=site.id,serial=(revisions[site.id]??0)+1;
+    revisions[id]=serial;
+    _AccountStatus result;
+    try {
+      final profile=await book.list(id);
+      final selected=profile.items.where((p)=>p.id==profile.selected).firstOrNull;
+      result=(count:profile.items.length,saved:profile.items.isNotEmpty,selected:selected);
+    } catch (_) {
+      result=(count:0,saved:null,selected:null);
+    }
+    if (mounted && serial==revisions[id]) setState(()=>summaries[id]=result);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Scaffold(appBar:AppBar(title:const AstraText('平台账号')),body:SafeArea(child:Center(
-      child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),child:ListView(
-        padding:const EdgeInsets.fromLTRB(16,8,16,28),children:[
-          Card(color:colors.secondaryContainer,child:ListTile(
-            leading:Icon(Icons.lock_outline,color:colors.onSecondaryContainer),
-            title:const Text('每个平台单独登录'),
-            subtitle:const Text('登录资料仅保存在这台设备上，不随备份或局域网同步。退出后保留关注和观看记录。'))),
-          for (final (i,site) in SignInSite.supported.indexed) ...[
-            if (i == 0 || i == 5) Padding(padding:const EdgeInsets.fromLTRB(16,18,16,6),
-              child:Text(i == 0 ? '常用平台' : '更多账号',style:TextStyle(color:colors.primary,fontWeight:FontWeight.w600))),
-            FutureBuilder<_Saved>(future:_summaries.putIfAbsent(site.id,() => book.list(site.id)),builder:(_,result) {
-              final profile = result.connectionState==ConnectionState.done?result.data:null;
-              final current = profile == null ? null : profile.items.where((p) => p.id == profile.selected).firstOrNull;
-              final status = result.hasError ? '读取失败 · 点按重试' : profile == null ? '正在读取' :
-                  current != null ? _accountSummary(site.id,current) :
-                  profile.items.isEmpty ? '未登录' : '有 ' + profile.items.length.toString() + ' 个账号可切换';
-              return ListTile(autofocus:i == 0,
-                leading:Icon(current == null ? Icons.account_circle_outlined : Icons.account_circle,
-                  color:current == null ? colors.onSurfaceVariant : colors.primary),
-                title:Text(site.title),subtitle:Text(status,maxLines:2,overflow:TextOverflow.ellipsis),
-                trailing:const Icon(Icons.chevron_right),onTap:() => _open(site));
-            }),
-          ],
-        ])))));
+  Future<void> _open(SignInSite site) async {
+    if (opening) return;
+    if (widget.host.mirror.occupied) {notice(context,'请先结束屏幕共享');return;}
+    opening=true;
+    try {
+      book.retry(site.id);
+      await Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>_AccountEditor(widget.host,site)));
+      if (mounted) await _read(site);
+    } finally { opening=false; }
+  }
+
+  bool _matches(SignInSite site) {
+    final state=summaries[site.id];
+    if (scope!=_AccountScope.all && state?.saved!= (scope==_AccountScope.saved)) return false;
+    return [site.title,site.id,site.page.host,if (site.id=='bilibili') 'B站 哔站']
+        .join(' ').toLowerCase().contains(query);
+  }
+
+  Widget _card(SignInSite site,bool tv,bool first) {
+    final state=summaries[site.id];
+    final selected=state?.selected;
+    final label=selected!=null?_accountSummary(context,site.id,selected):
+        state==null?ClientWords.of(context,'正在读取本机账号'):
+        state.saved==null?ClientWords.of(context,'读取失败 · 选择后重试'):
+        state.count==0?ClientWords.of(context,'未登录'):
+        ClientWords.of(context,'已保存 {count} 个账号，未选择',args:{'count':state.count});
+    if (tv) return TelevisionSettings.row(site.title,()=>_open(site),
+      key:ValueKey(site.id),value:label,leading:_accountBrand(site,size:34),first:first);
+    return ListTile(key:ValueKey(site.id),leading:_accountBrand(site),
+      title:Text(site.title),subtitle:Text(label,maxLines:2,overflow:TextOverflow.ellipsis),
+      trailing:const Icon(Icons.chevron_right),onTap:()=>_open(site));
+  }
+
+  @override Widget build(BuildContext context) {
+    final tv=TelevisionSettings.active(context);
+    final tones=Theme.of(context).colorScheme;
+    final platforms=SignInSite.supported;
+    final visible=platforms.where(_matches).toList();
+    final local=visible.where((s)=>!overseas.contains(s.id)).toList();
+    final other=visible.where((s)=>overseas.contains(s.id)).toList();
+    final saved=summaries.values.where((s)=>s.saved==true).length;
+    final checked=summaries.values.where((s)=>s.selected?.confirmed==true).length;
+    final failed=summaries.values.where((s)=>s.saved==null).length;
+    final allRead=summaries.length==platforms.length;
+    // An unread platform is neither a confirmed empty account nor a logout.
+    final summary=!allRead?ClientWords.of(context,'正在读取本机账号'):[
+      if (failed==0 && saved==0) ClientWords.of(context,'尚无已保存的平台账号'),
+      if (saved>0) ClientWords.of(context,'已保存 {count} / {total} 个平台',
+          args:{'count':saved,'total':platforms.length}),
+      if (checked>0) ClientWords.of(context,'通过验证 {count} 个',args:{'count':checked}),
+      if (failed>0) ClientWords.of(context,'{count} 个平台读取失败，选择后重试',args:{'count':failed}),
+    ].join(' · ');
+    final content=ListView(padding:const EdgeInsets.fromLTRB(16,8,16,28),children:[
+      Card(color:tones.secondaryContainer,child:ListTile(
+        leading:Icon(Icons.lock_outline,color:tones.onSecondaryContainer),title:Text(summary),
+        subtitle:const Text('每个平台独立管理。登录信息留在这台设备上，退出后保留关注和观看记录。'))),
+      if (!tv) Padding(padding:const EdgeInsets.symmetric(vertical:10),
+        child:TextField(controller:search,onChanged:(v)=>setState(()=>query=v.trim().toLowerCase()),
+          textInputAction:TextInputAction.search,maxLength:80,
+          decoration:InputDecoration(hintText:'搜索平台名称或官网域名',counterText:'',
+            prefixIcon:const Icon(AstraIcons.search),border:const OutlineInputBorder(),
+            suffixIcon:query.isEmpty?null:IconButton(tooltip:'清空搜索',icon:const Icon(Icons.clear),
+              onPressed:()=>setState((){search.clear();query='';}))))),
+      Wrap(spacing:8,children:[for(final option in _AccountScope.values)
+        ChoiceChip(label:Text(option.title),selected:scope==option,
+          onSelected:(_)=>setState(()=>scope=option))]),
+      for (final (group,rows) in [('国内平台',local),('海外平台',other)])
+        if (rows.isNotEmpty) ...[
+          Padding(padding:const EdgeInsets.fromLTRB(16,18,16,6),child:Text(group+' · '+rows.length.toString(),
+            style:TextStyle(color:tones.primary,fontWeight:FontWeight.w600))),
+          for (final site in rows) _card(site,tv,site==visible.first),
+        ],
+      if (visible.isEmpty && allRead) Center(child:Column(children:[
+        const SizedBox(height:20),
+        const AstraStateMark(AstraIcons.emptySearch),
+        const Text('没有符合条件的平台'),
+        TextButton(onPressed:()=>setState(() {scope=_AccountScope.all;query='';search.clear();}),
+          child:const Text('查看全部平台')),
+      ])),
+    ]);
+    return tv?TelevisionSettings.page('平台账号',content):Scaffold(
+      appBar:AppBar(title:const AstraText('平台账号')),body:SafeArea(child:Center(
+        child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),child:content))));
   }
 }
 
 class _AccountEditor extends StatefulWidget {
-  const _AccountEditor(this.host,this.site);
+  const _AccountEditor(this.host,this.site,{this.preferWeb=false});
+  final bool preferWeb;
   final Host host;
   final SignInSite site;
   @override
@@ -102,7 +219,7 @@ class _AccountEditorState extends State<_AccountEditor> {
       if (!mounted) return;
       _erase();
       snapshot = book.list(id);
-      if (result != null) notice(context,result);
+      if (result != null) notice(context,ClientWords.of(context,result));
     } catch (e) {
       if (mounted) snapshot=book.list(id);
       error = e is Failure ? e.description : '账号操作未完成，请稍后重试';
@@ -158,7 +275,7 @@ class _AccountEditorState extends State<_AccountEditor> {
     return saved == true ? '已保存本机登录状态' : null;
   });
 
-  String _result(AccountInfo p) => p.confirmed ? '已验证 · ' + p.title : '仅核对了本机字段，平台登录状态待确认';
+  String _result(AccountInfo p) => p.expired?'登录已过期':p.confirmed ? '已验证 · ' + p.title : '仅核对了本机字段，平台登录状态待确认';
 
   Widget _secret(TextEditingController field,String label) => Padding(
     padding:const EdgeInsets.symmetric(vertical:6),
@@ -175,29 +292,49 @@ class _AccountEditorState extends State<_AccountEditor> {
     return Scaffold(appBar:AppBar(title:Text(site.title + '账号')),body:SafeArea(child:Center(
       child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:680),
         child:FutureBuilder<_Saved>(future:snapshot,builder:(ctx,result) {
-          if (result.hasError) {
-            return Center(child:ListTile(title:const Text('暂时读不到本机登录资料'),
-              subtitle:const Text('已有记录仍在。请检查设备的密钥服务后重试。'),
-              trailing:IconButton(tooltip:ClientWords.of(context,'重新读取'),icon:const Icon(Icons.refresh),
-                onPressed:() => setState(() { book.retry(id); snapshot = book.list(id); }))));
+          if (result.connectionState!=ConnectionState.done) {
+            return Center(child:CircularProgressIndicator(semanticsLabel:ClientWords.of(ctx,'正在读取本机账号')));
           }
-          final data = result.connectionState==ConnectionState.done?result.data:null;
-          if (data == null) return const Center(child:CircularProgressIndicator());
+          final data=result.data;
+          if (data==null || result.hasError) {
+            void retry() => setState(() { book.retry(id); snapshot=book.list(id); });
+            return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(20),
+              child:Column(mainAxisSize:MainAxisSize.min,children:[
+                Semantics(liveRegion:true,child:Text(ClientWords.of(ctx,'暂时读不到本机登录资料'),
+                    textAlign:TextAlign.center,style:Theme.of(ctx).textTheme.titleMedium)),
+                const SizedBox(height:8),
+                Text(ClientWords.of(ctx,'已有记录仍在。请检查设备的密钥服务后重试。'),textAlign:TextAlign.center),
+                const SizedBox(height:16),
+                FilledButton.icon(autofocus:TelevisionSettings.active(ctx),onPressed:retry,
+                    icon:const Icon(AstraIcons.refresh),label:Text(ClientWords.of(ctx,'重新读取'))),
+              ])));
+          }
           final active = data.items.where((p) => p.id == data.selected).firstOrNull;
           return AbsorbPointer(absorbing:busy,child:ListView(padding:const EdgeInsets.all(16),children:[
             if (busy) const LinearProgressIndicator(),
+            ListTile(contentPadding:EdgeInsets.zero,leading:_accountBrand(site,size:46),
+              title:Text(site.title+' · '+(active==null?ClientWords.of(context,'未登录'):id=='xiaohongshu'?
+                ClientWords.of(context,_redAccountState(active)):active.confirmed?'保存时已验证':'本机已保存')),
+              subtitle:Text(site.page.host,style:const TextStyle(fontFeatures:[ui.FontFeature.tabularFigures()]))),
+            if (!online && id!='xiaohongshu') Padding(padding:const EdgeInsets.only(bottom:12),
+              child:Text('本机仅核对资料格式，登录状态以'+site.title+'实际返回为准。',
+                style:TextStyle(color:tone.onSurfaceVariant))),
+            if (id=='xiaohongshu' && active?.expired!=true)
+              const Padding(padding:EdgeInsets.only(bottom:12),
+                child:AstraText('先保存到本机，再点击检查登录状态。仅能浏览直播时仍可能是访客。')),
             if (error != null) Semantics(liveRegion:true,child:ListTile(
-              leading:Icon(Icons.info_outline,color:tone.error),title:Text(error!,style:TextStyle(color:tone.error)))),
+              leading:Icon(Icons.info_outline,color:tone.error),title:Text(ClientWords.of(context,error!),style:TextStyle(color:tone.error)))),
             if (data.items.isNotEmpty) ...[
               Text('本机账号',style:Theme.of(context).textTheme.titleSmall),
               for (final p in data.items) Card(child:Column(children:[
-                ListTile(leading:Icon(p.id == data.selected ? Icons.check_circle : Icons.person_outline,
-                  color:p.id == data.selected ? tone.primary : tone.onSurfaceVariant),
+                ListTile(leading:Icon(p.expired ? Icons.error_outline : p.id == data.selected ?
+                    (p.confirmed?Icons.check_circle:Icons.radio_button_checked):Icons.person_outline,
+                  color:p.expired?tone.error:p.id == data.selected ? tone.primary : tone.onSurfaceVariant),
                   title:Text(p.display,overflow:TextOverflow.ellipsis,maxLines:2),
-                  subtitle:Text(_accountSummary(id,p,detail:true))),
-                if (id=='xiaohongshu' && !p.confirmed)
+                  subtitle:Text(_accountSummary(context,id,p,detail:true))),
+                if (id=='xiaohongshu' && p.expired)
                   const Padding(padding:EdgeInsets.symmetric(horizontal:16),
-                    child:Text('能浏览直播也可能是访客。备注只在本机显示，重新登录其他账号后自动清除。')),
+                    child:AstraText('请重新登录，当前按访客使用。')),
                 Padding(padding:const EdgeInsets.symmetric(horizontal:10),
                   child:Wrap(alignment:WrapAlignment.end,children:[
                     if (p.id != data.selected)
@@ -206,8 +343,9 @@ class _AccountEditorState extends State<_AccountEditor> {
                         return '已切换，新请求会使用这个账号';
                       }),child:const AstraText('切换'))
                     else ...[
-                      TextButton(onPressed:() => _run(() async => _result(await book.check(id))),
-                        child:Text(online ? '检查登录状态' : '查看验证状态')),
+                      if (!p.expired)
+                        TextButton(onPressed:() => _run(() async => _result(await book.check(id,expected:p))),
+                          child:AstraText(online || id=='xiaohongshu' ? '检查登录状态' : '查看验证状态')),
                       if (id=='xiaohongshu')
                         TextButton(onPressed:()=>_label(p),child:Text(p.note.isEmpty?'添加备注':'编辑备注')),
                       if (p.renewable) TextButton(onPressed:() => _run(() async {
@@ -222,22 +360,28 @@ class _AccountEditorState extends State<_AccountEditor> {
               const SizedBox(height:16),
             ],
             if (id == 'bilibili')
-              FilledButton.icon(icon:const Icon(Icons.qr_code),onPressed:_scan,
+              FilledButton.icon(autofocus:!widget.preferWeb,icon:const Icon(Icons.qr_code),onPressed:_scan,
                 label:Text(active == null ? '扫码登录' : '扫码添加账号')),
+            if (id=='twitch') Padding(padding:const EdgeInsets.only(top:8),
+              child:OutlinedButton.icon(icon:const Icon(Icons.qr_code),
+                label:const AstraText('Twitch 弹幕授权'),
+                onPressed:() async {
+                  if (widget.host.mirror.occupied) {
+                    notice(context,ClientWords.of(context,'请先结束屏幕共享'));
+                    return;
+                  }
+                  await Navigator.push<void>(context,MaterialPageRoute(
+                      builder:(_)=>_TwitchAccessPage(widget.host)));
+                })),
             if (_OfficialLogin.available) ...[
               const SizedBox(height:8),
-              OutlinedButton.icon(icon:const Icon(Icons.open_in_browser),onPressed:_web,
+              OutlinedButton.icon(autofocus:widget.preferWeb || id!='bilibili',icon:const Icon(Icons.open_in_browser),onPressed:_web,
                   label:Text('在' + site.title + '官网登录')),
             ],
-            if (id == 'douyu')
-              SwitchListTile(title:const Text('播放前主动续期'),
-                subtitle:const Text('有续期资料时生效，短时间重复进房只请求一次。'),
-                value:force,onChanged:(v) {
-                  widget.host.store.setPreference('douyuForceRenew',v);
-                  setState(() => force=v);
-                }),
+            if (!_OfficialLogin.available) const Padding(padding:EdgeInsets.only(top:10),
+              child:Text('此设备未提供内置网页登录，请从可用方式中选择。')),
             const SizedBox(height:10),
-            Card(child:ExpansionTile(title:const Text('手动登录'),initiallyExpanded:!_OfficialLogin.available && id != 'bilibili',
+            Card(child:ExpansionTile(title:Text(site.title+' · 手动登录'),initiallyExpanded:!_OfficialLogin.available,
               childrenPadding:const EdgeInsets.fromLTRB(16,0,16,16),children:[
               Text('仅使用你自己在' + site.page.host + '的登录资料。请勿输入账号密码，也不要将登录资料发给其他人。'),
               const SizedBox(height:12),
@@ -245,8 +389,6 @@ class _AccountEditorState extends State<_AccountEditor> {
               if (id == 'douyu') ExpansionTile(title:const Text('高级续期设置'),
                 subtitle:const Text('选填，需与上面的登录资料属于同一会话'),
                 children:[_secret(renewal,'LTP0'),_secret(device,'dy_did')]),
-              if (!online) const Padding(padding:EdgeInsets.symmetric(vertical:10),
-                  child:Text('只检查字段格式，实际状态以平台响应为准。')),
               OverflowBar(spacing:10,alignment:MainAxisAlignment.end,children:[
                 TextButton(onPressed:_erase,child:const AstraText('清空')),
                 FilledButton(onPressed:() => _run(() async {
@@ -256,6 +398,15 @@ class _AccountEditorState extends State<_AccountEditor> {
                 }),child:Text(online ? '验证并保存' : '保存到本机')),
               ]),
             ])),
+            if (id=='douyu') ...[
+              const Divider(height:24),
+              SwitchListTile(title:const AstraText('定时刷新播放地址'),
+                subtitle:const AstraText('斗鱼直播约每 5 分钟断流时可开启。仅影响播放地址，不刷新登录信息。'),
+                value:force,onChanged:(v) {
+                  widget.host.store.setPreference('douyuForceRenew',v);
+                  setState(()=>force=v);
+                }),
+            ],
             const ListTile(leading:Icon(Icons.info_outline),title:Text('更改账号后请重新打开直播间'),
               subtitle:Text('当前播放和录制不会强制中断。')),
           ]));
@@ -281,14 +432,33 @@ class _BiliScanState extends State<_BiliScan> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_refresh());
+    final state=WidgetsBinding.instance.lifecycleState;
+    foreground=state==null || state==AppLifecycleState.resumed;
+    if (foreground) unawaited(_refresh());
   }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!mounted) return;
-    setState(() => foreground = state == AppLifecycleState.resumed);
+    if (!mounted || foreground==(state==AppLifecycleState.resumed)) return;
+    _generation++;
+    _next?.cancel();
+    setState(() {
+      foreground=state==AppLifecycleState.resumed;
+      if (_login?.expired==true) step=ScanStep.expired;
+    });
+    if (!foreground || failure!=null || step==ScanStep.expired) return;
+    final code=_login;
+    if (code!=null) { _schedule(code,_generation); }
+    else { unawaited(_refresh()); }
+  }
+
+  void _leave() {
+    _generation++;
+    _next?.cancel();
+    Navigator.pop(context,false);
   }
   Future<void> _refresh() async {
+    if (!foreground || !mounted) return;
     final current = ++_generation;
     _next?.cancel();
     setState(() { _login=null; failure=null; step=ScanStep.waiting; });
@@ -303,10 +473,10 @@ class _BiliScanState extends State<_BiliScan> with WidgetsBindingObserver {
   }
   void _schedule(BiliLoginCode code,int revision) {
     _next = Timer(const Duration(seconds:2),() async {
-      bool current() => mounted && revision == _generation && ModalRoute.of(context)?.isCurrent == true;
+      bool current() => mounted && foreground && revision==_generation &&
+          identical(code,_login) && ModalRoute.of(context)?.isCurrent==true;
       if (!current()) return;
-      if (code.expired) { setState(() => step=ScanStep.expired); return; }
-      if (!foreground) { _schedule(code,revision); return; }
+      if (code.expired) { setState(()=>step=ScanStep.expired);return; }
       try {
         final result = await widget.book.scanBili(code,current);
         if (!current()) return;
@@ -335,20 +505,41 @@ class _BiliScanState extends State<_BiliScan> with WidgetsBindingObserver {
       ScanStep.expired => '二维码已失效，请刷新',
       ScanStep.done => '已登录',
     };
-    return Scaffold(appBar:AppBar(title:const Text('哔哩哔哩扫码登录')),
-      body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
-        child:Column(mainAxisSize:MainAxisSize.min,children:[
-          Semantics(liveRegion:true,child:Text(label,textAlign:TextAlign.center,style:Theme.of(context).textTheme.titleMedium)),
-          const SizedBox(height:18),
-          if (ready && _login != null && foreground)
-            Semantics(image:true,label:'本机专用的哔哩哔哩登录二维码',child:ConstrainedBox(
-              constraints:const BoxConstraints(maxWidth:300,maxHeight:300),child:AspectRatio(aspectRatio:1,
-                child:CustomPaint(painter:_PairImage(_login!.url.toString())))))
-          else if (ready) const CircularProgressIndicator(),
-          const SizedBox(height:16),
-          const Text('仅用于登录当前设备，请勿分享二维码。'),
+    final waiting=step==ScanStep.confirm && ready;
+    final colors=Theme.of(context).colorScheme;
+    final code=_login;
+    return Scaffold(appBar:AppBar(title:const Text('哔哩哔哩扫码登录'),
+        leading:BackButton(onPressed:_leave)),
+      body:SafeArea(child:LayoutBuilder(builder:(_,box){
+        final width=math.min(296.0,math.max(120.0,box.maxWidth-48));
+        final face= SizedBox.square(dimension:width,child:DecoratedBox(decoration:BoxDecoration(
+          color:colors.surfaceContainerHigh,borderRadius:BorderRadius.circular(18)),
+          child:Center(child:!foreground?const Icon(Icons.visibility_off_outlined,size:42):
+            !ready?FilledButton.icon(autofocus:true,onPressed:_refresh,icon:const Icon(AstraIcons.refresh),
+              label:const AstraText('刷新二维码')):
+            waiting?Icon(Icons.smartphone_rounded,size:64,color:colors.primary):
+            code==null?const AstraActivity(size:36):
+            Semantics(image:true,label:'本机专用的哔哩哔哩登录二维码',child:ColoredBox(color:Colors.white,
+              child:Padding(padding:const EdgeInsets.all(12),child:SizedBox.expand(
+                child:CustomPaint(painter:_PairImage(code.url.toString())))))))));
+        final actions=Column(mainAxisSize:MainAxisSize.min,children:[
+          _accountBrand(SignInSite.get('bilibili'),size:38),
+          const SizedBox(height:10),
+          Semantics(liveRegion:true,child:Text(label,textAlign:TextAlign.center,
+              style:Theme.of(context).textTheme.titleMedium)),
           const SizedBox(height:12),
-          FilledButton.tonalIcon(autofocus:true,onPressed:_refresh,icon:const Icon(Icons.refresh),label:const AstraText('刷新二维码')),
-        ])))));
+          Text(waiting?'完成确认后会自动返回。取消将保留原账号。':'只用于当前设备登录，请勿分享二维码。',
+            textAlign:TextAlign.center,style:TextStyle(color:colors.onSurfaceVariant)),
+          const SizedBox(height:12),
+          if (ready && foreground && code!=null)
+            OutlinedButton.icon(onPressed:_refresh,icon:const Icon(AstraIcons.refresh),
+              label:Text(waiting?'重新扫码':'刷新二维码')),
+          TextButton(autofocus:ready,onPressed:_leave,child:const Text('取消并返回登录方式')),
+        ]);
+        return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(20),child:
+          box.maxWidth>=680?ConstrainedBox(constraints:const BoxConstraints(maxWidth:780),child:
+            Row(children:[face,const SizedBox(width:32),Expanded(child:actions)])):
+          Column(mainAxisSize:MainAxisSize.min,children:[face,const SizedBox(height:18),actions])));
+      })));
   }
 }

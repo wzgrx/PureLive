@@ -11,35 +11,42 @@ final class DanmakuLook {
     'fontBorder':'danmakuFontBorder','opacity':'danmakuOpacity','stroke':'enableDanmakuStroke',
     'noEmojiMode':'noEmojiMode','fps':'danmakuFps','autoFps':'danmakuAutoFps',
   };
-  static const presets={
+  static const _styles={
     '精简':(.2,118,16,1.5,.92),'舒适':(.35,105,17,1.5,.9),
-    '密集':(.55,138,15,1.2,.88),'恢复默认':(1.0,120,16,1.5,1.0),
+    '密集':(.55,138,15,1.2,.88),
   };
+  static const presets={..._styles,'恢复默认':(1.0,120,16,1.5,1.0)};
+  static const tvPresets={..._styles,'恢复默认':(1.0,_tvSpeedDefault,_tvFontDefault,1.5,1.0)};
   final Map<String,Object> _items;
 
-  static double readMetric(Library store,String key) {
+  static const _television={'danmakuFontSize':'tvFont','danmakuSpeed':'tvSpeed'};
+
+  static double readMetric(Library store,String key,{bool tv=false}) {
     final rule=preferenceRules[key]!;
-    return (rule.normalize(store.preference(rule.client??key)) as num).toDouble();
+    // Earlier TV versions wrote decimal strings, while a restored backup
+    // supplies numbers. Only inherit an explicitly stored common setting.
+    final overrideKey=tv?_television[key]:null;
+    final overrideRule=_tvDanmakuRules[overrideKey];
+    final value=(overrideKey==null?null:overrideRule?.read(store.preference(overrideKey)))??
+        rule.read(store.preference(rule.client??key))??overrideRule?.fallback??rule.fallback;
+    return (value as num).toDouble();
   }
 
   static DanmakuLook capture(Library store,{bool tv=false}) {
     final items=<String,Object>{};
     for(final entry in _fields.entries) {
       final rule=preferenceRules[entry.value]!;
-      final raw= switch(entry.key) {
-        'fontSize' when tv => store.preference('tvFont')??20,
-        'speed' when tv => store.preference('tvSpeed')??95,
-        _ => store.preference(rule.client??entry.value),
-      };
-      items[entry.key]=rule.normalize(raw);
+      items[entry.key]=_television.containsKey(entry.value)
+          ?readMetric(store,entry.value,tv:tv)
+          :rule.normalize(store.preference(rule.client??entry.value));
     }
     return DanmakuLook._(items);
   }
 
   void save(Library store) => store.setPreference(saved,jsonEncode({'version':2,..._items}));
 
-  DanmakuLook preset(String label) {
-    final (area,speed,size,border,opacity)=presets[label]!;
+  DanmakuLook preset(String label,{bool tv=false}) {
+    final (area,speed,size,border,opacity)=(tv?tvPresets:presets)[label]!;
     return DanmakuLook._({
       ..._items,'area':area,'speed':speed.toDouble(),'fontSize':size.toDouble(),
       'fontWeight':500,'fontBorder':border,'opacity':opacity,
@@ -75,8 +82,9 @@ final class DanmakuLook {
   void apply(Library store,{bool tv=false}) {
     final patch=<String,Object>{};
     for(final entry in _fields.entries) {
-      if (tv && (entry.key=='fontSize' || entry.key=='speed')) {
-        patch[entry.key=='fontSize'?'tvFont':'tvSpeed']=(_items[entry.key] as num).round().toString();
+      final overrideKey=tv?_television[entry.value]:null;
+      if (overrideKey!=null) {
+        patch[overrideKey]=_items[entry.key]!;
       } else {
         patch[preferenceRules[entry.value]!.client??entry.value]=_items[entry.key]!;
       }

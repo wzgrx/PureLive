@@ -5,8 +5,8 @@ part of 'playlist_relay.dart';
 typedef _Piece = ({Uint8List bytes, String? type});
 
 final class _LookAhead {
-  _LookAhead(this.fetch);
-  final Future<_Piece?> Function(Uri uri) fetch;
+  _LookAhead(this.owner);
+  final _LocalHls owner;
   static const limit = 6 << 20;
   // Reservations include in-flight bytes across every wall slot.
   static int _reserved = 0;
@@ -26,9 +26,11 @@ final class _LookAhead {
   Future<_Piece?> read(Uri current) async {
     final cached = _pending[current];
     final next = _next.remove(current);
-    if (next != null && !_pending.containsKey(next) && _pending.length < 2 && _reserved < 3) {
+    if (next != null && !_pending.containsKey(next) && _pending.length < 2 &&
+        _reserved < 3 && _AheadRead.available) {
       _reserved++;
-      final item = _Prefetched(fetch(next));
+      final job=_AheadRead(next,false,(){},maxPiece:limit)..start(owner);
+      final item = _Prefetched(job);
       _pending[next] = item;
       item.expire = Timer(const Duration(seconds:12),() => _drop(next,item));
     }
@@ -45,6 +47,7 @@ final class _LookAhead {
     if (!identical(_pending[uri],item)) return;
     _pending.remove(uri);
     item.expire.cancel();
+    item.job.cancel();
     // A timed-out request can still hold a partial response.
     item.result.whenComplete(() { _reserved--; }).ignore();
   }
@@ -58,15 +61,22 @@ final class _LookAhead {
 }
 
 final class _Prefetched {
-  _Prefetched(this.result);
-  final Future<_Piece?> result;
+  _Prefetched(this.job);
+  final _AheadRead job;
+  Future<_Piece?> get result=>job.result;
   late final Timer expire;
 }
 
 extension _Speculation on _LocalHls {
-  Future<HttpClientResponse> _request(Uri uri, {String? range}) async {
+  Future<HttpClientResponse> _request(Uri uri, {String? range,
+      bool Function(HttpClientRequest)? opening}) async {
     if (_closed || !_accepts(uri)) throw const FormatException('不可用的线路');
     final outgoing = await _client.getUrl(uri);
+    if (_closed || opening!=null && !opening(outgoing)) {
+      outgoing.done.ignore();
+      outgoing.abort();
+      throw const Failure(Problem.cancelled,'播放已结束');
+    }
     outgoing.followRedirects = false;
     outgoing.headers.set('Accept-Encoding','identity');
     for (final pair in _headers(uri).entries) {
@@ -79,12 +89,14 @@ extension _Speculation on _LocalHls {
     });
   }
 
-  Future<_Piece?> _fetch(Uri uri) async {
-    // Keys, maps, playlists and partial byte ranges are never speculated.
+  Future<_Piece?> _fetch(Uri uri,{HlsSlice? slice}) async {
+    // Only the history reader can request an explicit, entire ranged segment.
+    if(slice!=null && slice.length>_LookAhead.limit) return null;
     try {
-      final response = await _request(uri);
+      final response = await _request(uri,range:slice==null?null:HlsReferences.header(slice));
       final type = response.headers.value(HttpHeaders.contentTypeHeader);
-      if (_closed || response.statusCode != 200 || response.contentLength > _LookAhead.limit ||
+      final valid=slice==null?response.statusCode==200:HlsReferences.matches(slice,response);
+      if (_closed || !valid || response.contentLength > _LookAhead.limit ||
           type?.toLowerCase().contains('mpegurl') == true ||
           (response.headers.value('content-encoding') ?? 'identity') != 'identity') {
         await response.listen((_) {},onError:(Object _) {}).cancel();
@@ -97,7 +109,8 @@ extension _Speculation on _LocalHls {
             watch.elapsed > const Duration(seconds:6)) return null;
         bytes.add(data);
       }
-      if (bytes.isEmpty || response.contentLength >= 0 && response.contentLength != bytes.length) return null;
+      if (bytes.isEmpty || slice!=null && bytes.length!=slice.length ||
+          response.contentLength>=0 && response.contentLength!=bytes.length) return null;
       return (bytes:bytes.takeBytes(),type:type);
     } catch (_) {
       return null;

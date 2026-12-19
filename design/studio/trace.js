@@ -309,11 +309,11 @@ function showOriginal(initial){
    location('版本与项目布局','studio/renderer/info63.css',1,'产品信息与历史说明');
    location('版本搜索和选择','studio/info-preview.js',1,'离线历史记录')
   }
-  if(['route.History','route.WatchJournal'].includes(plan?.id)){
+  if(['route.History','route.WatchJournal','detail.journal','detail.journalRange'].includes(plan?.id)){
    location('历史与日志','studio/renderer/history63.css',1,'按日期分组和观看事件');
    location('记录管理与筛选','studio/history-preview.js',1,'本地示例状态')
   }
-  if(['route.Mine','route.SignIn','route.UserManage','route.FollowBatch'].includes(plan?.id)){
+  if(['route.Mine','route.SignIn','route.UserManage','route.FollowBatch','detail.batchFile','detail.batchSkip'].includes(plan?.id)){
    location('账号和导入布局','studio/renderer/account63.css',1,'备份路径和批量核对');
    location('导入筛选与账号跳转','studio/account-preview.js',1,'仅在本地操作示例数据')
   }

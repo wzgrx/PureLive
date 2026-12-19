@@ -14,22 +14,37 @@ const shows=[
  ['eat_9','一杯咖啡的时间','半夏咖啡','3270','COFFEE','手冲课堂']
 ];
 const show=i=>shows[i%shows.length];
+// The offline studio uses the browser's pinyin collation for its sample
+// names. The client uses its own dictionary on every target.
+const studioNames63=new Intl.Collator('zh-Hans-CN-u-co-pinyin',{sensitivity:'base'});
+function compareNames63(a,b,reverse=false){
+ const key=value=>{
+  const name=String(value??'').normalize('NFKC').trim();
+  return name.replace(/^[\s\p{P}\p{S}\p{Cf}\uFE0F]+/u,'')||name
+ };
+ const x=key(a),y=key(b);
+ if(!x||!y)return x?-1:y?1:0;
+ return studioNames63.compare(x,y)*(reverse?-1:1)
+}
 function platforms(t=0,allOn=false,count=35){
  let ids=Array.from({length:count},(_,i)=>i);
  return row((allOn?txt('全部','platform '+(t===-1?'on':'')):'')+ids.map(i=>row(logo(i)+txt(data.platforms[i].name),'platform '+(i===t?'on':''))).join(''),'panX platforms')
 }
-function cover(i,flag='',stamp=''){
+function cover(i,flag='',stamp='',followed=false){
+ const heart=followed?'<span class="savedCard63" role="img" aria-label="已关注">'+ic('heart_fill',15)+'</span>':'';
  const [f,a,b,v,title,over]=show(i),bad=i===0&&has('cardFallback');
- return box((bad?box(ic('image',29),'noCover'):media(f+'.jpg','film')+box((over?txt(over,'eyebrow'):'')+txt(title,'artTitle'),'mast m'+i%6))+(flag?tag(flag,'stamp'):'')+row((stamp?'':ic('fire_fill',13))+txt(stamp||v),'hot'),'cover')
+ return box((bad?box(ic('image',29),'noCover'):media(f+'.jpg','film')+box((over?txt(over,'eyebrow'):'')+txt(title,'artTitle'),'mast m'+i%6))+(flag?tag(flag,'stamp'):'')+heart+row((stamp?'':ic('fire_fill',13))+txt(stamp||v),'hot'),'cover')
 }
-function card(i,fmt=''){
+function card(i,fmt='',metric='',channel=null){
  const [f,a,b]=show(i),batch=is('batch')||fmt==='batch',history=fmt==='history',archive=fmt==='replay',focused=has('tvLong')&&i===0||has('tvEdge')&&i===(plan.cols-1);
  let t=i===0&&has('longName','tvLong')?'穿越云海与山脊 · 一路向西直到最后一缕霞光消失':a;
- const nick=has('longName')&&i===0||is('marquee')?'追着日落去看山的阿澈':b;
+ const nick=channel?.host||(has('longName')&&i===0||is('marquee')?'追着日落去看山的阿澈':b);
  const state=archive?'回放':history?'':i===0&&fmt==='switch'?'观看中':fmt==='switch'?'直播中':'';
  let by=archive?'11月'+(28-i%17)+'日  19:30':history?'今天  '+(12-i%4)+':24':nick;
- const foot=row((archive?'':avatar((i+6)%11))+box(txt(t,'feedtitle')+row(txt(by,'cut')+(is('time')?txt('1:25:30','duration'):'') ,'byline'),'cardinfo'),'identity');
- return '<article class="card '+fmt+(focused?' aim':'')+'">'+cover(i,state,archive?'01:2'+i%6+':05':'')+foot+(batch?box(ic(i%3?'checkbox_blank_circle':'checkbox_circle_fill',22),'selectDot'):'')+(history?box('<div style="width:64%"></div>','progress'):'')+'</article>'
+ const followed=!state&&!has('FavoriteAreas')&&
+    (history||has('Popular','AreaRooms','Search','search.rooms'))&&(channel?.followed??(i%4===0));
+  const foot=row((archive?'':avatar(channel?.avatarIndex??(i+6)%11))+box(txt(t,'feedtitle')+row(txt(by,'cut')+(is('time')?txt('1:25:30','duration'):'') ,'byline'),'cardinfo'),'identity');
+ return '<article class="card '+fmt+(focused?' aim':'')+'">'+cover(i,state,archive?'01:2'+i%6+':05':metric,followed)+foot+(batch?box(ic(i%3?'checkbox_blank_circle':'checkbox_circle_fill',22),'selectDot'):'')+(history?box('<div style="width:64%"></div>','progress'):'')+'</article>'
 }
 function grid(n,cols,fmt='',start=0){
  return '<div class="cards" style="--cols:'+cols+'">'+many(n,i=>card(start+i,fmt))+'</div>'

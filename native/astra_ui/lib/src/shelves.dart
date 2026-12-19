@@ -1,3 +1,5 @@
+import 'visual_elements.dart';
+import 'media_icons.dart';
 import 'words.dart';
 import 'dart:convert';
 
@@ -5,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'scene_panel.dart';
 import 'shelves_index.dart';
+import 'rotation_options.dart';
 
 final _catalog = jsonDecode(shelvesScenes) as PanelData;
 
@@ -22,10 +25,14 @@ class ShelvesPanel extends StatelessWidget {
     this.image,
     this.avatar,
     this.marks,
+    this.areaPlatform,
+    this.areaLabels=const [],
   });
   static int columns(double offered, bool compact) =>
       compact ? 2 : ((offered + 12) / 217).floor().clamp(2, 9);
   final String target, stage, profile;
+  final String? areaPlatform;
+  final List<String> areaLabels;
   final VoidCallback onBack;
   final ValueChanged<String> onOpen;
   final PanelIntent? onAccept;
@@ -46,19 +53,27 @@ class ShelvesPanel extends StatelessWidget {
       onOpen: onOpen,
       onBack: onBack,
       onAccept: onAccept,
-      builder: (s) => _View(s).build(),
+      builder: (s) => _View(s,areaPlatform,areaLabels).build(),
     );
   }
 }
 
 const _nav = ['关注', '热门', '分区', '录制中心', '观看历史', '设置'];
 const _navIcons = [
-  Icons.favorite_border,
-  Icons.local_fire_department_outlined,
-  Icons.category_outlined,
-  Icons.live_tv,
-  Icons.history,
-  Icons.settings_outlined,
+  AstraIcons.heart,
+  AstraIcons.hot,
+  AstraIcons.area,
+  AstraIcons.record,
+  AstraIcons.recent,
+  AstraIcons.prefs,
+];
+const _selectedNavIcons = [
+  AstraIcons.heartActive,
+  AstraIcons.hotActive,
+  AstraIcons.areaActive,
+  AstraIcons.recordActive,
+  AstraIcons.recentActive,
+  AstraIcons.prefsActive,
 ];
 const _navRoutes = [
   'route.Favorite',
@@ -137,8 +152,43 @@ const _sites = {
   'AcFun': 'acfun',
   'Picarto': 'picarto',
   'YouTube': 'youtube',
+  'TwitCasting': 'twitcasting',
+  '猫耳 FM': 'missevan',
+  '映客': 'inke',
+  '克拉克拉': 'kilakila',
+  '小红书': 'xiaohongshu',
+  'Niconico': 'niconico',
+  '微博直播': 'weibo',
+  'SHOWROOM': 'showroom',
+  'CHZZK': 'chzzk',
+  'Kick': 'kick',
+  'TikTok': 'tiktok',
+  'BIGO LIVE': 'bigo',
+  'PandaLive': 'pandalive',
+  'FC2 Live': 'fc2live',
+  'Steam 直播': 'steambroadcast',
+  '京东直播': 'jdlive',
+  '酷狗直播': 'kugoulive',
+  '百度直播': 'baidulive',
+  '六间房': 'sixroom',
+  'LOOK 直播': 'looklive',
+  '17LIVE': '17live',
 };
 const _routes = {
+  '前往登录': 'route.SettingsAccount',
+  '调整所选房间顺序': 'ui.home.manual-order',
+  '移除标签': 'ui.home.room-tags',
+  '添加标签': 'ui.home.batch-tags',
+  '我的数据': 'route.Mine',
+  '选择关注并导出': 'ui.home.export',
+  '批量取消关注': 'ui.home.batch',
+  '批量关注': 'route.FollowBatch',
+  '直播回放': 'route.ReplayArchives',
+  '热门视频': 'route.VideoCatalog',
+  '工具箱': 'route.Toolbox',
+  '搜索或粘贴链接': 'route.Search',
+  '链接播放': 'route.Toolbox',
+  '观看历史': 'route.History',
   '观看记录': 'route.History',
   '多画面': 'route.Multiview',
   '设置': 'route.Settings',
@@ -177,6 +227,7 @@ const _routes = {
   '搜索范围': 'ui.search.scope',
   '调整范围': 'ui.search.scope',
   '搜索全部平台': 'ui.search.rooms',
+  '继续加载': 'ui.search.rooms',
   '进入房间': 'route.LivePlay',
   '进入直播间': 'route.LivePlay',
   '打开直播间': 'route.LivePlay',
@@ -184,7 +235,29 @@ const _routes = {
 };
 
 class _View {
-  _View(this.s);
+  _View(this.s,this.areaPlatform,this.areaLabels);
+  final String? areaPlatform;
+  final List<String> areaLabels;
+  bool get alertPreview=>const {'android','pad','tv'}.contains(s.widget.profile);
+  String get noticeRule=>s.fields['noticeRule']??'all';
+  Future<void> previewAlert() async {
+    final single=noticeRule=='one';
+    String word(String key)=>ClientWords.of(s.context,key);
+    final result=noticeRule=='paused'?'one':await showDialog<String>(
+      context:s.context,builder:(ctx)=>AlertDialog(
+        scrollable:true,
+        title:AstraText(single?'移除最后一个单独提醒？':'只提醒这位主播？'),
+        content:AstraText(single?'选择全部关注后，将提醒 {count} 位主播。':'其他 {count} 位主播将不再提醒。',
+            args:{'count':single?12:11}),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(word('取消'))),
+          if(single) TextButton(onPressed:()=>Navigator.pop(ctx,'paused'),child:Text(word('暂停提醒'))),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,single?'all':'one'),
+            child:Text(word(single?'全部关注':'仅此主播'))),
+        ]));
+    if(result!=null && s.mounted) s.refresh(()=>s.fields['noticeRule']=result);
+  }
+  bool get filteredAreas=>i==84 && areaPlatform!=null && areaLabels.isNotEmpty;
   final SceneState s;
   int get i => s.seq;
   String get l => s.layout;
@@ -213,7 +286,14 @@ class _View {
     'history',
     'link',
   }.contains(l);
+  Future<void> previewRelatedRotation() async {
+    final value=await showRoomRotationOptions(s.context,count:2);
+    if(!s.mounted || value==null) return;
+    s.send('关联房间轮播 · '+(value.shuffled?'随机顺序':'按列表顺序')+' · '+value.seconds.toString()+' 秒');
+    s.open('route.LivePlay');
+  }
   void use(String label) {
+    if(i==41 && label=='关联房间轮播') { previewRelatedRotation();return; }
     if (label == '关闭' ||
         label == '本次不再显示' ||
         label.contains('重试失败') ||
@@ -320,6 +400,12 @@ class _View {
                 else
                   s.photo(j),
                 Positioned(left: 6, top: 5, child: stamp(platform)),
+                if(alertPreview && !area && !hist && !search && j==0 && noticeRule=='one')
+                  Positioned(right:5,top:5,child:DecoratedBox(
+                    decoration:const BoxDecoration(color:Colors.black87,shape:BoxShape.circle),
+                    child:Padding(padding:const EdgeInsets.all(4),
+                      child:Icon(Icons.notifications_active_outlined,size:16,color:Colors.white,
+                        semanticLabel:ClientWords.of(s.context,'单独开播提醒'))))),
                 Positioned(right: 6, bottom: 5, child: stamp(state)),
               ],
             ),
@@ -393,7 +479,7 @@ class _View {
 
   Widget areas() => LayoutBuilder(
     builder: (_, c) => s.grid([
-      for (final (j, x) in _areas.indexed)
+      for (final (j, x) in (filteredAreas?areaLabels:_areas).indexed)
         if (l == 'loading')
           AspectRatio(
             aspectRatio: 1.25,
@@ -434,9 +520,17 @@ class _View {
           ),
     ], phone ? 3 : ((c.maxWidth + 12) / 147).floor().clamp(3, 12)),
   );
+  List<String>? get _sampleHosts=>(s.data['sampleHosts'] as List?)?.cast<String>();
+  String _sampleCaption(int index) {
+    final host=_sampleHosts?[index]??_sites.keys.elementAt(index);
+    final detail=host=='小红书'?ClientWords.of(s.context,'直播中'):
+        ClientWords.of(s.context,'粉丝 {count}',args:{'count':_viewers[index]});
+    return host+' · '+detail;
+  }
+
   Widget people() => LayoutBuilder(
     builder: (_, c) => s.grid([
-      for (final j in i == 104 ? [7] : List.generate(8, (n) => n))
+      for (final j in i == 104 ? [7] : List.generate(_sampleHosts?.length??8, (n) => n))
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -455,7 +549,7 @@ class _View {
                     _names[j],
                     i == 104
                         ? s.note
-                        : '${_sites.keys.elementAt(j)} · ${_viewers[j]} 粉丝',
+                        : _sampleCaption(j),
                   ),
                   s.button(
                     s.following.contains(j) ? '已关注' : '关注',
@@ -495,7 +589,7 @@ class _View {
                 ? 2
                 : 0) ==
             j;
-    final icon = Icon(_navIcons[j], size: 20, color: active ? s.brand : s.ink);
+    final icon = AstraNavGlyph(active ? _selectedNavIcons[j] : _navIcons[j], size: 20, color: active ? s.brand : s.ink);
     final name = s.text(
       _nav[j],
       size: compact ? 12 : 14,
@@ -588,7 +682,7 @@ class _View {
                         ? Icons.lock_outline
                         : i == 103
                         ? Icons.language
-                        : Icons.search,
+                        : AstraIcons.search,
                     color: s.brand,
                     size: 32,
                   ),
@@ -629,14 +723,15 @@ class _View {
                     ),
                   ],
                 ),
-          ] else if ([98, 100, 104].contains(i))
+          ] else if ([98, 100, 104].contains(i)) ...[
+            if (i==98 && s.note.isNotEmpty) s.hint(ClientWords.of(s.context,s.note)),
             Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: i == 104 ? 680 : 1120),
                 child: people(),
               ),
-            )
-          else if (area)
+            ),
+          ] else if (area)
             areas()
           else
             rooms(),
@@ -710,7 +805,7 @@ class _View {
                       ),
                       s.icon(
                         '提交搜索',
-                        Icons.search,
+                        AstraIcons.search,
                         () => searchFor(s.fields['搜索'] ?? '户外旅行'),
                       ),
                     ] else ...[
@@ -728,14 +823,14 @@ class _View {
                               : i == 82
                               ? '热门'
                               : [84, 90, 91].contains(i)
-                              ? '斗鱼 · 分区'
+                              ? (filteredAreas?areaPlatform!:'斗鱼')+' · 分区'
                               : '分区',
                           size: 18,
                           bold: true,
                         )
                       else
                         Flexible(child: s.tabs(['已开播', '回放', '未开播'])),
-                      s.icon('搜索', Icons.search, () => s.open('route.Search')),
+                      s.icon('搜索', AstraIcons.search, () => s.open('route.Search')),
                     ],
                   ],
                 ),
@@ -758,7 +853,7 @@ class _View {
                             ),
                           ),
                           s.button(
-                            i == 106 ? '虎牙' : '全部平台',
+                            s.data['scope'] as String? ?? '全部平台',
                             () => s.open('ui.search.scope'),
                             active: true,
                           ),
@@ -766,7 +861,9 @@ class _View {
                         ],
                       )
                     : area
-                    ? s.tabs(['热门', '游戏', '娱乐', '音乐', '户外', '生活'])
+                    ? filteredAreas
+                      ? s.button('切换平台',()=>s.open('ui.discover.area-platforms'))
+                      : s.tabs(['热门', '游戏', '娱乐', '音乐', '户外', '生活'])
                     : l == 'filter'
                     ? Column(
                         children: [
@@ -806,7 +903,7 @@ class _View {
                           ),
                           s.icon(
                             '刷新',
-                            Icons.refresh,
+                            AstraIcons.refresh,
                             () => s.refresh(() {
                               s.hide = true;
                               s.offset++;
@@ -935,7 +1032,7 @@ class _View {
                 s.labels(
                   _names[j],
                   allowed.contains(j)
-                      ? _titles[j]
+                      ? (i==53?(j==0?'已暂停 · ':j==1?'已启用 · ':'新增 · '):'')+_titles[j]
                       : j == 4
                       ? '重复 · 已关注'
                       : '无效 · 房间号缺失',
@@ -977,14 +1074,70 @@ class _View {
     String? save = '保存';
     String cancel = '取消';
     bool danger = false, enabled = true;
-    if (l == 'confirm') {
+    if (l=='fallbackOrder') {
+      final items=s.sourceSteps;
+      void shift(int from,int by)=>s.refresh(()=>items.insert(from+by,items.removeAt(from)));
+      void add(String item) {
+        if (!items.contains(item)) s.refresh(()=>items.add(item));
+      }
+      Future<void> choose() async {
+        final index=await showDialog<int>(context:s.context,builder:(ctx)=>SimpleDialog(
+          title:const Text('添加备用来源'),children:[
+            for (final e in v.indexed) SimpleDialogOption(
+              onPressed:()=>Navigator.pop(ctx,e.$1),child:Text(e.$2)),
+          ]));
+        if (!s.mounted || index==null) return;
+        if (index<2) { add(v[index]);return; }
+        if (index==2) { s.open('ui.home.fallback-platform');return; }
+        s.open('ui.home.fallback-scope');
+      }
+      content.addAll([
+        s.hint(s.note),
+        s.button('添加备用来源',choose,active:true),
+        if (items.isEmpty) s.hint('当前没有备用来源，检查完关注后停止换台。'),
+        for (final row in items.indexed) Row(children:[
+          s.labels((row.$1+1).toString()+' · '+row.$2),
+          s.icon('上移 '+row.$2,Icons.arrow_upward,row.$1==0?null:()=>shift(row.$1,-1)),
+          s.icon('下移 '+row.$2,Icons.arrow_downward,row.$1+1>=items.length?null:()=>shift(row.$1,1)),
+          s.icon('移出 '+row.$2,Icons.close,()=>s.refresh(()=>items.removeAt(row.$1))),
+        ]),
+        if (items.isNotEmpty) s.button('清空备用来源',()=>s.refresh(items.clear),warn:true),
+      ]);
+      save='保存检查顺序';
+    } else if (i==56) {
+      String word(String key)=>ClientWords.of(s.context,key);
+      final reverse=s.flags['policyOrder']??false;
+      final tag=s.fields['policyTag']??'户外旅行';
+      final interval=word('连续打开间隔（秒）');
+      final initial=v[3].split('=').last;
+      final value=s.fields[interval]??initial;
+      final seconds=int.tryParse(value);
+      enabled=RegExp(r'^[0-9]+$').hasMatch(value) && seconds!=null && seconds<=3600;
+      content.addAll([
+        s.hint(word(s.note)),
+        SwitchListTile(contentPadding:EdgeInsets.zero,title:const AstraText('优先最近添加的计划'),
+          value:reverse,onChanged:(on)=>s.refresh(()=>s.flags['policyOrder']=on)),
+        s.input(word('优先关键词'),v[1].split('=').skip(1).join('='),prompt:word('不设优先关键词'),limit:100),
+        const AstraText('优先标签'),
+        Wrap(spacing:6,children:[
+          for(final name in ['','户外旅行','音乐']) ChoiceChip(
+            label:Text(name.isEmpty?word('不设优先标签'):name),selected:name==tag,
+            onSelected:(on)=>s.refresh(()=>s.fields['policyTag']=on?name:'')),
+        ]),
+        s.input(interval,initial),
+        s.hint(word(enabled?'0 至 3600 秒，默认 30 秒':'请输入 0 至 3600 的整数')),
+      ]);
+    } else if (l == 'confirm') {
       content.add(s.text(s.note, size: 15, color: s.dim, lines: null));
       cancel = v.first;
       save = v.last;
       danger = RegExp('删除|清空|解除|取消关注|取消定时|取消预设').hasMatch(save);
     } else if (l == 'platforms') {
       save = null;
-      if (i == 60) content.add(s.input('查找平台', '', prompt: '输入平台名'));
+      if (i==60 || i==83) {
+        content.add(s.input('查找平台','',prompt:'输入平台名'));
+        if (s.note.isNotEmpty) content.add(s.hint(s.note));
+      }
       content.add(
         s.grid(
           [
@@ -999,6 +1152,12 @@ class _View {
                     s.send(x);
                     if (i == 60) {
                       s.open('ui.home.fallback-area');
+                    } else if (i==83) {
+                      s.open(switch(x) {
+                        '关注分区'=>'route.FavoriteAreas',
+                        '平台显示'=>'route.SettingsHotAreas',
+                        _=>'ui.discover.area-platform',
+                      });
                     } else {
                       s.back();
                     }
@@ -1008,15 +1167,11 @@ class _View {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_sites.containsKey(x) && s.widget.marks != null)
-                          Image(
-                            image: s.widget.marks!(_sites[x]!)!,
-                            width: 26,
-                            height: 26,
-                          )
+                        if ((_sites[x]==null?null:s.widget.marks?.call(_sites[x]!)) case final mark?)
+                          AstraSiteMark(mark,size:26)
                         else
                           Icon(
-                            x == '平台显示' ? Icons.settings_outlined : Icons.apps,
+                            x == '平台显示' ? AstraIcons.prefs : Icons.apps,
                             color: s.brand,
                           ),
                         const SizedBox(height: 6),
@@ -1042,12 +1197,14 @@ class _View {
       save = '确认';
       if (l == 'schedule') {
         content.add(s.tabs(s.note.split(' ')));
+        if (i == 64) content.add(s.hint('按本地时间执行。同一房间可设置多个时间，完全相同的计划会合并。'));
       } else {
         content.add(s.hint(s.note));
       }
       if (s.tab == 1) {
-        content.add(s.input('倒计时（秒）', v[2]));
-        enabled = (int.tryParse(s.fields['倒计时（秒）'] ?? v[2]) ?? 0) > 0;
+        content.add(s.input('倒计时（分钟）', v[2]));
+        final minutes=int.tryParse(s.fields['倒计时（分钟）'] ?? v[2]) ?? 0;
+        enabled = minutes >= 1 && minutes <= 525600;
       } else
         content.add(
           Padding(
@@ -1124,11 +1281,19 @@ class _View {
       if (i == 47 && s.tab == 1)
         lines = ['开播插播+', '插播规则', '添加直播间', '按标签预设', '批量操作'];
       if (i == 86) {
-        save = '预览并关注';
-        if (s.tab != 0) lines = [s.tab == 1 ? '分区名称=' : '分区链接=', '解析预览'];
+        save = s.tab == 1 ? '搜索分区' : '解析预览';
+        if (s.tab == 1) lines = ['分区名称=万象棋'];
+        if (s.tab == 2) lines = ['房间号或链接=https://live.douyin.com/categorynew/1_1010016', '本地名称='];
       }
       for (final (j, x) in lines.indexed) {
-        content.add(s.line(x, j, action: use));
+        if(i==36 && j==5) {
+          if(alertPreview) content.add(SwitchListTile(
+            title:AstraText(x),secondary:const Icon(Icons.notifications_active_outlined),
+            subtitle:AstraText(noticeRule=='one'?'已开启':noticeRule=='paused'?'开播提醒已关闭':'目前提醒全部关注'),
+            value:noticeRule=='one',onChanged:(_)=>previewAlert()));
+        } else {
+          content.add(s.line(x, j, action: use));
+        }
       }
       if (l == 'order')
         content.addAll([
@@ -1160,6 +1325,7 @@ class _View {
       content,
       save: save,
       cancel: cancel,
+      commit: i == 86 ? () => s.open('ui.discover.custom-follow') : null,
       danger: danger,
       enabled: enabled,
     );

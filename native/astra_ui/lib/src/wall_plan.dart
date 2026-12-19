@@ -42,12 +42,54 @@ class AuxLook {
   }
 }
 
+/// The regular and full-screen captions are edited independently. Keeping
+/// labels with hidden controls and timing them out are mutually exclusive.
+final class WallCaption {
+  bool titles=false;
+  LabelPlace place=LabelPlace.lowerLeft;
+  bool _keep=false,_hide=false;
+
+  bool get keepCaption=>_keep;
+  set keepCaption(bool value) {
+    _keep=value;
+    if (value) _hide=false;
+  }
+  bool get autoHide=>_hide;
+  set autoHide(bool value) {
+    _hide=value;
+    if (value) _keep=false;
+  }
+
+  Map<String,Object> encode()=>{
+    'titles':titles,'place':place.name,'keepCaption':keepCaption,'autoHide':autoHide,
+  };
+
+  void _read(Object? raw,{WallCaption? fallback}) {
+    final data=raw is Map?raw:const {};
+    final show=data['titles'],keep=data['keepCaption'],hide=data['autoHide'];
+    titles=show is bool?show:fallback?.titles??false;
+    place=_named(LabelPlace.values,data['place'],fallback?.place??LabelPlace.lowerLeft);
+    keepCaption=keep is bool?keep:fallback?.keepCaption??false;
+    autoHide=hide is bool?hide:keep==true?false:fallback?.autoHide??false;
+  }
+}
+
 class WallPlan {
   WallPlan();
   int count=3,railCount=4;
   String preset='rail';
-  bool titles=false,keepCaption=false,fillAvailable=false;
-  LabelPlace place=LabelPlace.lowerLeft;
+  bool fillAvailable=false;
+  bool smallCellsLowQuality=false;
+  final _regular=WallCaption(),_full=WallCaption();
+  WallCaption captionFor(bool full)=>full?_full:_regular;
+
+  // The original public properties and flat storage keys remain regular mode.
+  bool get titles=>_regular.titles;
+  set titles(bool value)=>_regular.titles=value;
+  LabelPlace get place=>_regular.place;
+  set place(LabelPlace value)=>_regular.place=value;
+  bool get keepCaption=>_regular.keepCaption;
+  set keepCaption(bool value)=>_regular.keepCaption=value;
   AuxLook common=AuxLook();
   final overrides=<int,AuxLook>{};
   final anchors=[...AuxAnchor.values];
@@ -71,8 +113,9 @@ class WallPlan {
   }
 
   Map<String,Object> encode()=>{
+    'smallCellsLowQuality':smallCellsLowQuality,
     'count':count,'railCount':railCount,'mode':preset,'common':common.encode(),
-    'fillAvailable':fillAvailable,'titles':titles,'keepCaption':keepCaption,'place':place.name,
+    'fillAvailable':fillAvailable,..._regular.encode(),'fullCaption':_full.encode(),
     'windows':[for(final slot in [1,2,3,4,5]) overrides[slot]?.encode()],
     'anchors':[for(final anchor in anchors) anchor.name],'order':order.toList(),
   };
@@ -82,10 +125,12 @@ class WallPlan {
     if(raw is! Map) return plan;
     plan.count=_valueIn(raw['count'],1,5,3).round();
     plan.railCount=_valueIn(raw['railCount'],4,9,4).round();
+    plan.smallCellsLowQuality=raw['smallCellsLowQuality']==true;
     plan.fillAvailable=raw['fillAvailable']==true;
-    plan.titles=raw['titles']==true;
-    plan.keepCaption=raw['keepCaption']==true;
-    plan.place=_named(LabelPlace.values,raw['place'],LabelPlace.lowerLeft);
+    plan._regular._read(raw);
+    // Older plans applied a single appearance in both modes. Start with a
+    // value copy so editing one mode never changes the other.
+    plan._full._read(raw['fullCaption'],fallback:plan._regular);
     plan.common=AuxLook.read(raw['common']);
     final mode=raw['mode'];
     if(mode is String && const {'rail','fourCorners','fivePoints','singleCorner','custom'}.contains(mode)) {
@@ -155,6 +200,30 @@ class WallPlan {
     return {for(int i=0;i<count;i++) i:cell(box,cols,rows,i)};
   }
 
+  // The focus layout puts its rail on the right OR underneath the main
+  // picture. Count alone does not tell the remote which tile is adjacent.
+  int? focusNeighbour(Map<int,Rect> frames,int slot,int dx,int dy) {
+    final origin=frames[slot];
+    if (origin==null || origin.isEmpty) return null;
+    int? best;
+    var distance=double.infinity;
+    for (final entry in frames.entries) {
+      final box=entry.value;
+      if (entry.key==slot || box.isEmpty) continue;
+      const gap=.001;
+      if (dx!=0) {
+        if (dx>0?box.left<origin.right-gap:box.right>origin.left+gap) continue;
+        if (box.top>=origin.bottom-gap || box.bottom<=origin.top+gap) continue;
+      } else {
+        if (dy>0?box.top<origin.bottom-gap:box.bottom>origin.top+gap) continue;
+        if (box.left>=origin.right-gap || box.right<=origin.left+gap) continue;
+      }
+      final score=(box.center-origin.center).distanceSquared;
+      if (score<distance) { distance=score; best=entry.key; }
+    }
+    return best;
+  }
+
   Rect rectangle(Size bounds,int slot,int total) {
     final look=this.look(slot);
     var width=bounds.width*look.size;
@@ -168,8 +237,11 @@ class WallPlan {
     final spaceX=math.max(0.0,bounds.width-width);
     final spaceY=math.max(0.0,bounds.height-height);
     final margin=look.inset?look.margin:0.0;
-    final horizontal=math.min(spaceX/2,margin);
-    final vertical=math.min(spaceY/2,margin);
+    // A large saved margin must not collapse opposite corners onto the
+    // same centre when the wall shrinks. Keep each corner in its own half.
+    final horizontal=math.min(total>1 && preset!='rail'?
+        math.max(0.0,bounds.width/2-width):spaceX/2,margin);
+    final vertical=math.min(total>1?math.max(0.0,bounds.height/2-height):spaceY/2,margin);
     if(preset=='rail') {
       final step=bounds.height/total;
       final y=(slot-1)*step+(step-height)*.5;

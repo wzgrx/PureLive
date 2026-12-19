@@ -6,7 +6,7 @@ final class _Broadcasts {
   final _items = <RoomId,(String,DateTime)>{};
 
   void update(RoomId room, String key) {
-    if (!RegExp(r'^[\w-]{1,128}$').hasMatch(key)) return;
+    if (!RegExp(r'^[\w-]{1,128}$').hasMatch(key) || const {'0','null','undefined'}.contains(key)) return;
     _items.remove(room);
     if (_items.length >= 512) _items.remove(_items.keys.first);
     _items[room] = (key,DateTime.now());
@@ -14,13 +14,26 @@ final class _Broadcasts {
 
   String? recent(RoomId room) {
     final row = _items[room];
-    if (row == null || DateTime.now().difference(row.$2) >= const Duration(minutes:2)) return null;
+    if (row==null) return null;
+    final elapsed=DateTime.now().difference(row.$2);
+    if (elapsed.isNegative || elapsed>=const Duration(minutes:2)) return null;
     return row.$1;
   }
+  static String occurrence(Object? raw) {
+    final key=raw is String || raw is int?_str(raw):'';
+    return Room.validOccurrence(key) && !const {'null','undefined'}.contains(key)?key:'';
+  }
+
+  // An abandoned decoder's socket may finish after another screen opens
+  // the same host. It can only invalidate the programme it actually used.
+  void forget(RoomId room,String key) {
+    if (key.isNotEmpty && _items[room]?.$1==key) _items.remove(room);
+  }
+
   void clear(RoomId room) => _items.remove(room);
 }
 
-final class KuaishouChat implements LiveChat {
+final class KuaishouChat extends _ProgrammeChat {
   KuaishouChat(this.site);
   final Kuaishou site;
   static const _hosts = ['livev.m.chenzhongtech.com','m.gifshow.com'];
@@ -56,12 +69,14 @@ final class KuaishouChat implements LiveChat {
   ChatEvent? _message(Json item) {
     final type = _str(item['type']).toLowerCase();
     if (type != 'comment' && type != 'gift') return null;
-    final text = _str(item['content']), author = _map(item['author']);
+    final text = _str(item['content']).trim(), author = _map(item['author']);
     if (text.isEmpty || text.length > 4096) return null;
     final time = _str(item['time']);
+    final stamp=int.tryParse(time);
+    if (stamp!=null && (stamp< -8640000000000000 || stamp>8640000000000000)) return null;
     final uid = _str(author['userId']);
-    final supplied = _str(item['id']);
-    final key = supplied.isNotEmpty ? supplied : time.isEmpty ? '' : _identity(jsonEncode([time,uid,text]));
+    final supplied = _str(item['id']).trim();
+    final key = supplied.isNotEmpty ? supplied : _identity(jsonEncode([time,uid,author['userName'],text]));
     final gift = type == 'gift';
     // Some mobile feeds provide only localized text. Never derive a price
     // or a gift identity by matching free-form user content.
@@ -70,7 +85,7 @@ final class KuaishouChat implements LiveChat {
   }
 
   @override
-  Stream<ChatEvent> listen(RoomId id) {
+  Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late final StreamController<ChatEvent> output;
     Timer? timer;
     final seen = <String>{};
@@ -80,16 +95,25 @@ final class KuaishouChat implements LiveChat {
       if (done || fetching || output.isPaused) return;
       fetching = true;
       try {
-        key = key.isNotEmpty ? key : await site.broadcast(id);
+        if (key.isEmpty) {
+          final current=await site.broadcast(id);
+          _matchShow(expected,current);
+          key=current;
+        }
         if (done) return;
         final payload = await _pull(key,cursor);
         if (done) return;
         final matches = _str(payload['liveStreamId']);
-        if (matches.isNotEmpty && matches != key) throw const Failure(Problem.unavailable,'快手场次已经更新');
+        if (matches.isNotEmpty && matches!=key) {
+          _matchShow(expected,matches);
+          throw const Failure(Problem.unavailable,'快手场次已经更新');
+        }
         if (!ready) {
           output.add(const ChatEvent(ChatKind.connected,'已连接'));
           ready = true;
         }
+        final watchers=Room.count(payload['currentWatchingCount']);
+        if (watchers!=null) output.add(ChatEvent(ChatKind.audience,'在线观众',amount:watchers));
         final next = _str(payload['cursor']);
         if (next.isNotEmpty && next.length <= 4096) cursor = next;
         for (final row in _rows(payload['liveStreamFeeds']).take(1024)) {
@@ -102,7 +126,7 @@ final class KuaishouChat implements LiveChat {
         timer = Timer(Duration(seconds:delay.clamp(1,10)),() => unawaited(pull()));
       } catch (error) {
         if (done) return;
-        site._shows.clear(id);
+        site._shows.forget(id,key);
         output.addError(error is Failure ? error : const Failure(Problem.transport,'快手消息连接已断开'));
         unawaited(output.close());
       } finally {

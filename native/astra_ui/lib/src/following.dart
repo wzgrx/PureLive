@@ -1,3 +1,10 @@
+import 'dart:async' show Timer;
+import 'dart:ui' show DisplayFeatureType;
+import 'package:flutter/rendering.dart' show SliverConstraints, SliverGridRegularTileLayout,
+    SliverGridGeometry, SliverGridLayout, axisDirectionIsReversed;
+import 'visual_elements.dart';
+import 'collection_stats.dart';
+import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
 import 'activity.dart';
@@ -32,11 +39,21 @@ class FollowRoom {
     this.audience,
     this.elapsed,
     this.startedAt,
+    this.statusKnown=true,
+    this.statusLabel,
+    this.channelRerun=false,
+    this.liveAlert=false,
   });
 
   /// Canonical identifier including the platform prefix.
   final String id, title, host, platform;
+  final bool channelRerun;
   final FollowLane lane;
+  /// A directory may provide only an anchor identity, without live status.
+  /// This is a display property, independent of the three follow tabs.
+  final bool statusKnown,liveAlert;
+  /// Optional localized status key. It does not change the follow tab.
+  final String? statusLabel;
   final ImageProvider? cover, avatar;
   final Widget? visibleCover,visibleAvatar;
   final String? audience;
@@ -55,18 +72,22 @@ class FollowingView extends StatefulWidget {
   const FollowingView({
     super.key,
     required this.rooms,
+    this.resolveCard,
     required this.onSearch,
     required this.onOpen,
     this.onOpenFrom,
     required this.onRefresh,
     required this.onTags,
     this.onBulkChanged,
+    this.backFromHost=false,
     this.onUnfollow,
     this.tools,
     this.onSort,
     this.orderName,
     this.pageChanged,
     this.pageSize=0,
+    this.pageCount=0,
+    this.pickPage,
     this.onSize,
     this.sizeOptions=const [],
     this.jump=true,
@@ -81,7 +102,8 @@ class FollowingView extends StatefulWidget {
     this.hideEmpty=false,
     this.onMenu,
     this.onRoomMenu,
-    this.dockedPlayer,
+    this.captureMenuRelease,
+    this.dockedPlayer,this.refreshStatus,
     this.onGoLeft,
     this.phase = FollowPhase.ready,
     this.showElapsed = false,
@@ -91,12 +113,19 @@ class FollowingView extends StatefulWidget {
     this.initialSelection = const {},
     this.initialLane = FollowLane.live,
   });
-  final Widget? dockedPlayer;
+  final Widget? dockedPlayer,refreshStatus;
   final VoidCallback? onGoLeft;
+  // Hosts that also own a landing tab must consume one Back event in
+  // one place. The surface still vetoes popping while it is editing.
+  final bool backFromHost;
   final List<FollowRoom> rooms;
+  /// Filters and remote navigation use the full ordered rows. Only visible
+  /// grid children need media widgets and formatted annotations.
+  final FollowRoom Function(FollowRoom row)? resolveCard;
   final VoidCallback onSearch, onRefresh;
   final VoidCallback? onMenu;
   final ValueChanged<FollowRoom>? onRoomMenu;
+  final ValueChanged<PhysicalKeyboardKey>? captureMenuRelease;
   final ValueChanged<FollowRoom> onOpen;
   final void Function(FollowRoom current,Iterable<String> visible)? onOpenFrom;
   final UpdateRoomTags onTags;
@@ -105,7 +134,8 @@ class FollowingView extends StatefulWidget {
   final String? orderName;
   final void Function(Set<String> page,bool category)? pageChanged;
   /// Zero shows all follows. A negative value follows the viewport.
-  final int pageSize;
+  final int pageSize, pageCount;
+  final PageNumberPicker? pickPage;
   final ValueChanged<int>? onSize;
   final List<int> sizeOptions;
   final bool jump;
@@ -128,6 +158,43 @@ class FollowingView extends StatefulWidget {
   State<FollowingView> createState() => FollowingViewState();
 }
 
+/// One projection per list update, filter and order. Page navigation reuses
+/// the same ordered rows. Platform counts intentionally ignore the platform
+/// filter while the three lane counts respect it.
+final class _FollowProjection {
+  _FollowProjection(FollowingView source,this.lane,this.site,this.reverse) {
+    final keys=source.groupKeys;
+    for (final room in source.rooms) {
+      platforms.putIfAbsent(room.platform,()=>0);
+      if (keys!=null && !keys.contains(room.id)) continue;
+      if (room.lane==lane) platforms[room.platform]=platforms[room.platform]!+1;
+      if (site!=null && site!=room.platform) continue;
+      filtered.add(room);
+      totals[room.lane]=(totals[room.lane]??0)+1;
+      if (room.lane==lane) _view.add(room);
+    }
+    if (reverse) _view=_view.reversed.toList(growable:false);
+  }
+  final FollowLane lane;
+  final String? site;
+  final bool reverse;
+  final platforms=<String,int>{};
+  final totals=<FollowLane,int>{};
+  final filtered=<FollowRoom>[];
+  List<FollowRoom> _view=[];
+  (int,int,int)? _last;
+  List<FollowRoom> _page=const [];
+
+  List<FollowRoom> slice(RoomDivision division,int page) {
+    final next=(division.size,division.count,page);
+    if (_last!=next) {
+      _page=division.slice(_view,page);
+      _last=next;
+    }
+    return _page;
+  }
+}
+
 class FollowingViewState extends State<FollowingView> {
   late FollowLane lane = widget.initialLane;
   String? site;
@@ -140,12 +207,26 @@ class FollowingViewState extends State<FollowingView> {
   final scroll = ScrollController();
   final _lanes = {for (final tab in FollowLane.values) tab:FocusNode(debugLabel:tab.title)};
   final _filters = <String?,FocusNode>{};
+  final _pager = FocusNode(debugLabel:'关注分页');
   final _grid = FocusNode(debugLabel:'关注内容');
   final _empty = FocusNode(debugLabel:'空列表操作');
   FocusNode? _last;
   bool get _remote => widget.onGoLeft != null;
 
+  bool get _remoteEmpty=>_remote && widget.rooms.isEmpty && widget.phase==FollowPhase.ready;
+
   void focusFilters() {
+    // When entering from the rail the search action is immediately
+    // useful. Up from it returns to the originating lane, even if its
+    // focus changed without committing a selection.
+    if (_remoteEmpty && _empty.context!=null && _empty.canRequestFocus) {
+      _empty.requestFocus();
+      return;
+    }
+    _returnToHeader();
+  }
+
+  void _returnToHeader() {
     final target = _last;
     final node = target != null && target.context != null && target.canRequestFocus
         ? target : _lanes[lane]!;
@@ -154,14 +235,37 @@ class FollowingViewState extends State<FollowingView> {
     if (c != null) Scrollable.ensureVisible(c,alignment:.5);
   }
 
+  bool get editingSelection=>bulk;
+
   bool stepBack() {
     if (bulk) {
       if (!saving) setBulk(false);
       return true;
     }
-    if (!_grid.hasFocus) return false;
+    if (!_remote || _remoteEmpty || !_grid.hasFocus && !_pager.hasFocus) return false;
     focusFilters();
     return true;
+  }
+
+  bool _focusPager() {
+    if (_pager.context == null) return false;
+    final node = _pager.traversalDescendants.where((n) => n.canRequestFocus).firstOrNull;
+    if (node == null) return false;
+    node.requestFocus();
+    return true;
+  }
+
+  KeyEventResult _pageKey(FocusNode _, KeyEvent e) {
+    if (!_remote || e is KeyUpEvent) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
+      focusFilters();
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
+      _enter();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   void _enter() {
@@ -174,9 +278,12 @@ class FollowingViewState extends State<FollowingView> {
   }
   KeyEventResult _topKey(FocusNode _,KeyEvent e) {
     if (!_remote || e is KeyUpEvent) return KeyEventResult.ignored;
+    if (_remoteEmpty && e.logicalKey==LogicalKeyboardKey.arrowUp) {
+      return KeyEventResult.handled;
+    }
     if (e.logicalKey == LogicalKeyboardKey.arrowDown && !bulk &&
         (_empty.context != null || _filters.values.any((node) => node.hasFocus))) {
-      _enter();
+      if (!_focusPager()) _enter();
       return KeyEventResult.handled;
     }
     if (e.logicalKey == LogicalKeyboardKey.arrowLeft &&
@@ -186,13 +293,68 @@ class FollowingViewState extends State<FollowingView> {
     }
     return KeyEventResult.ignored;
   }
-  Widget _remoteCard(int index,int columns,Widget card) {
+  Timer? _cardHold;
+  PhysicalKeyboardKey? _cardButton;
+  String? _pressedCard;
+
+  void _cancelCardPress() {
+    _cardHold?.cancel();
+    _cardHold=null;
+    _cardButton=null;
+    _pressedCard=null;
+  }
+
+  // A directory refresh can reorder a card while OK is down. Resolve the
+  // current row by identity, never by the previous grid offset.
+  FollowRoom? _activeCard(FocusNode owner,String id) {
+    if (!mounted || !_remote || saving || bulk || !owner.hasFocus ||
+        widget.phase!=FollowPhase.ready || ModalRoute.isCurrentOf(context)!=true ||
+        WidgetsBinding.instance.lifecycleState!=null &&
+            WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return null;
+    return current.where((row)=>row.id==id).firstOrNull;
+  }
+
+  Widget _remoteCard(FollowRoom room,int index,int columns,Widget card) {
     if (!_remote) return card;
     return Focus(canRequestFocus:false,skipTraversal:true,
-      onKeyEvent:(_,e) {
+      onFocusChange:(active) {
+        if (!active && _pressedCard==room.id) _cancelCardPress();
+      },
+      onKeyEvent:(owner,e) {
+        final key=e.logicalKey;
+        final menuKey=key==LogicalKeyboardKey.contextMenu || key==LogicalKeyboardKey.keyM;
+        final confirm=key==LogicalKeyboardKey.select || key==LogicalKeyboardKey.enter ||
+            key==LogicalKeyboardKey.numpadEnter || key==LogicalKeyboardKey.gameButtonA;
+        if (e is KeyDownEvent) _cancelCardPress();
+        if (menuKey && widget.onRoomMenu!=null && !bulk) {
+          if (e is KeyDownEvent && !e.synthesized) {
+            final item=_activeCard(owner,room.id);
+            if (item!=null) widget.onRoomMenu?.call(item);
+          }
+          return KeyEventResult.handled;
+        }
+        if (confirm && !bulk && widget.captureMenuRelease!=null && widget.onRoomMenu!=null) {
+          final button=e.physicalKey;
+          if (e is KeyDownEvent && !e.synthesized) {
+            _cardButton=button;
+            _pressedCard=room.id;
+            _cardHold=Timer(const Duration(milliseconds:550),() {
+              final item=_activeCard(owner,room.id);
+              _cancelCardPress();
+              if (item==null || widget.onRoomMenu==null) return;
+              widget.captureMenuRelease?.call(button);
+              widget.onRoomMenu?.call(item);
+            });
+          } else if (e is KeyUpEvent && _cardButton==button) {
+            final item=_pressedCard==room.id && !e.synthesized?_activeCard(owner,room.id):null;
+            _cancelCardPress();
+            if (item!=null) tap(item);
+          }
+          return KeyEventResult.handled;
+        }
         if (e is KeyUpEvent) return KeyEventResult.ignored;
         if (e.logicalKey == LogicalKeyboardKey.arrowUp && index < columns) {
-          focusFilters();
+          if (!_focusPager()) focusFilters();
           return KeyEventResult.handled;
         }
         if (e.logicalKey == LogicalKeyboardKey.arrowLeft && index % columns == 0) {
@@ -207,38 +369,48 @@ class FollowingViewState extends State<FollowingView> {
           decoration:BoxDecoration(borderRadius:BorderRadius.circular(13),
             border:Border.all(width:3,color:active ?
               (Theme.of(ctx).brightness == Brightness.dark ? Colors.white : const Color(0xff1b55ba)) : Colors.transparent)),
-          child:card));
+          child:AstraRoomFocus(active,child:card)));
       }));
   }
-  Iterable<FollowRoom> get filtered =>
-      widget.rooms.where((r) => (site == null || site == r.platform) &&
-          (widget.groupKeys==null || widget.groupKeys!.contains(r.id)));
-  List<FollowRoom> get visible {
-    final rooms = filtered.where((r) => r.lane == lane);
-    return reverse ? rooms.toList().reversed.toList() : rooms.toList();
+  _FollowProjection? _projection;
+  _FollowProjection get _rows {
+    final last=_projection;
+    if (last!=null && last.lane==lane && last.site==site && last.reverse==reverse) return last;
+    return _projection=_FollowProjection(widget,lane,site,reverse);
   }
+  Iterable<FollowRoom> get filtered=>_rows.filtered;
+  List<FollowRoom> get visible=>_rows._view;
+  RoomDivision get _division=>RoomDivision(size:_perPage,count:widget.pageCount);
+  List<FollowRoom> get current=>_rows.slice(_division,page);
+  int get pages=>_division.pages(visible.length);
+  Timer? _pageTimer;
 
-  List<FollowRoom> get current {
-    final all=visible;
-    if (_perPage<1) return all;
-    return all.skip(page*_perPage).take(_perPage).toList();
-  }
-  int get pages=>_perPage<1?1:((visible.length+_perPage-1)~/_perPage).clamp(1,1000000);
   void _notifyPage(bool category) {
-    final keys=current.map((r)=>r.id).toSet();
-    if (keys.isNotEmpty) widget.pageChanged?.call(keys,category);
+    _pageTimer?.cancel();
+    if (widget.pageChanged==null || widget.phase!=FollowPhase.ready || bulk) return;
+    // Remote repeats and rapid page changes should not enqueue every
+    // intermediate page. Explicit refresh remains immediate.
+    _pageTimer=Timer(const Duration(milliseconds:240),() {
+      if (!mounted || bulk || widget.phase!=FollowPhase.ready ||
+          ModalRoute.of(context)?.isCurrent==false ||
+          WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
+      final keys=current.map((r)=>r.id).toSet();
+      if (keys.isNotEmpty) widget.pageChanged?.call(keys,category);
+    });
   }
   void _go(int n) {
-    if (n<0 || n>=pages) return;
-    setState((){page=n;_pageAnchor=n*_perPage;selected.clear();});
+    if (n<0 || n>=pages || n==page) return;
+    setState((){page=n;_pageAnchor=_division.start(visible.length,n);selected.clear();});
     if (scroll.hasClients) scroll.jumpTo(0);
     _notifyPage(false);
   }
   void _tools() {
+    _pageTimer?.cancel();
     widget.tools?.call(current.map((r)=>r.id).toSet(),visible.map((r)=>r.id).toSet());
   }
 
   void setBulk(bool v) {
+    _pageTimer?.cancel();
     setState(() {
       bulk = v;
       selected.clear();
@@ -268,15 +440,26 @@ class FollowingViewState extends State<FollowingView> {
   @override
   void didUpdateWidget(FollowingView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _projection=null;
+    final wasEmpty=oldWidget.onGoLeft!=null && oldWidget.rooms.isEmpty && oldWidget.phase==FollowPhase.ready;
+    if (_remote && wasEmpty!=_remoteEmpty) {
+      final inside=_grid.hasFocus || _pager.hasFocus || _lanes.values.any((n)=>n.hasFocus) ||
+          _filters.values.any((n)=>n.hasFocus);
+      _last=null;
+      if (inside) WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.of(context)?.isCurrent==true) focusFilters();
+      });
+    }
     if (!widget.rooms.any((e) => e.platform == site)) site = null;
-    if (oldWidget.group!=widget.group || oldWidget.pageSize!=widget.pageSize ||
+    if (oldWidget.group!=widget.group || oldWidget.pageSize!=widget.pageSize || oldWidget.pageCount!=widget.pageCount ||
         oldWidget.orderName!=widget.orderName) {
+      _pageTimer?.cancel();
       page=0;
       _pageAnchor=0;
     }
     if (page>=pages) {
       page=pages-1;
-      _pageAnchor=page*_perPage;
+      _pageAnchor=_division.start(visible.length,page);
     }
     selected.retainAll(current.map((e) => e.id));
     if (bulk && (widget.rooms.isEmpty || widget.phase != FollowPhase.ready)) {
@@ -290,6 +473,9 @@ class FollowingViewState extends State<FollowingView> {
 
   @override
   void dispose() {
+    _cancelCardPress();
+    _pageTimer?.cancel();
+    _pager.dispose();
     _grid.dispose();
     _empty.dispose();
     for (final node in [..._lanes.values,..._filters.values]) { node.dispose(); }
@@ -330,16 +516,7 @@ class FollowingViewState extends State<FollowingView> {
     }
   }
 
-  Map<String,int> get counts {
-    final result=<String,int>{};
-    for (final item in widget.rooms) {
-      result.putIfAbsent(item.platform,()=>0);
-      if (item.lane==lane && (widget.groupKeys==null || widget.groupKeys!.contains(item.id))) {
-        result[item.platform]=result[item.platform]!+1;
-      }
-    }
-    return result;
-  }
+  Map<String,int> get counts=>_rows.platforms;
 
   Future<void> _selectSite() async {
     final selection=await widget.pickSite?.call(site,counts);
@@ -390,10 +567,7 @@ class FollowingViewState extends State<FollowingView> {
                           ClientWords.of(context,item.title,role:'lane') +
                               ' ' +
                               (widget.phase == FollowPhase.ready
-                                  ? filtered
-                                        .where((r) => r.lane == item)
-                                        .length
-                                        .toString()
+                                  ? (_rows.totals[item]??0).toString()
                                   : '—'),
                         ),
                       ),
@@ -406,14 +580,29 @@ class FollowingViewState extends State<FollowingView> {
         if (widget.pickSite!=null && widget.rooms.isNotEmpty)
           IconButton(tooltip:'快捷筛选平台',icon:const Icon(Icons.filter_alt_outlined),onPressed:_selectSite),
         if (widget.cardOptions!=null)
-          IconButton(tooltip:'房间卡片',icon:const Icon(Icons.grid_view),onPressed:widget.cardOptions),
+          IconButton(tooltip:'房间卡片',icon:const Icon(AstraIcons.area),onPressed:widget.cardOptions),
         IconButton(
           onPressed: widget.onSearch,
           tooltip: ClientWords.of(context,'搜索'),
-          icon: const Icon(Icons.search),
+          icon: const Icon(AstraIcons.search),
         ),
       ],
     );
+  }
+
+  void _statistics() {
+    final all=widget.rooms;
+    final selected=visible;
+    AstraCountScope section(String title,Iterable<FollowRoom> rooms,{String hint=''})=>
+        AstraCountScope(title,rooms.map((r)=>(platform:r.platform,group:r.lane.title)),hint:hint);
+    final label=[if (widget.group.isNotEmpty) widget.group,?site,lane.title].join(' · ');
+    showAstraCounts(context,'关注统计',[
+      if (pages>1) section('当前页',current,hint:'第 '+(page+1).toString()+' / '+pages.toString()+' 页 · '+label),
+      section('筛选结果',selected,hint:label),
+      if (widget.groupKeys!=null || site!=null)
+        section('全部状态',filtered,hint:[if(widget.group.isNotEmpty) widget.group,?site].join(' · ')),
+      section('全部关注',all,hint:'按当前保存的开播状态统计，点按来源可展开明细。'),
+    ]);
   }
 
   Widget filters() {
@@ -484,6 +673,7 @@ class FollowingViewState extends State<FollowingView> {
             },
           ),
         ),
+        IconButton(tooltip:'关注统计',icon:const Icon(Icons.bar_chart_rounded),onPressed:_statistics),
         if(widget.pickSite==null) PopupMenuButton<int>(
           tooltip: '选择关注平台',
           icon: const Icon(Icons.expand_more),
@@ -498,7 +688,7 @@ class FollowingViewState extends State<FollowingView> {
         IconButton(
           tooltip: widget.tools==null?'刷新':'分类与刷新',
           onPressed: widget.tools==null?widget.onRefresh:_tools,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AstraIcons.refresh),
         ),
         IconButton(
           tooltip: widget.orderName==null?'排序':'排序 · '+widget.orderName!,
@@ -561,24 +751,24 @@ class FollowingViewState extends State<FollowingView> {
   ) {
     return LayoutBuilder(
       builder: (context, c) {
-        final mark = CircleAvatar(radius: 25, child: Icon(icon));
+        final mark = AstraStateMark(icon);
         final words = Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
+            AstraText(
               title,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 6),
-            Text(
+            AstraText(
               body,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         );
-        final key = FilledButton.tonal(focusNode:_empty,onPressed: action, child: Text(button));
+        final key = FilledButton.tonal(focusNode:_empty,onPressed: action, child: AstraText(button));
         return Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(12),
@@ -617,7 +807,7 @@ class FollowingViewState extends State<FollowingView> {
     final scale=MediaQuery.textScalerOf(ctx);
     final show=(widget.showElapsed || widget.style.duration) && lane==FollowLane.live;
     final caption=widget.style.caption(scale,showTime:show);
-    return RoomGridSpec(available:width,tileTarget:widget.targetWidth??
+    return RoomGridSpec(available:width,divider:RoomGridSpec.fold(ctx,width),tileTarget:widget.targetWidth??
         (full>=1200?200.0:full>=600?180.0:160.0),captionHeight:caption,compact:widget.style.compact,
         gap:gap,vertical:widget.vertical??gap,padding:EdgeInsets.all(gap),
         readability:(scale.scale(14)/16).clamp(1.0,2.0).toDouble(),
@@ -632,15 +822,15 @@ class FollowingViewState extends State<FollowingView> {
         '请检查网络连接后再试。',
         '重新加载',
         widget.onRefresh,
-        Icons.wifi_off,
+        AstraIcons.loadError,
       );
     if (!waiting && widget.rooms.isEmpty)
       return stateNotice(
         '还没有关注的主播',
-        '找到喜欢的主播后，点关注就能在这里看到。',
+        _remote?'按确定搜索直播，按左键返回导航。':'找到喜欢的主播后，点关注就能在这里看到。',
         _remote ? '搜索直播' : '搜索主播',
         widget.onSearch,
-        Icons.favorite_outline,
+        AstraIcons.emptyFollowing,
       );
     final rooms = current;
     if (!waiting && rooms.isEmpty) {
@@ -658,7 +848,7 @@ class FollowingViewState extends State<FollowingView> {
             : site != null
             ? () => change(filter: true)
             : widget.onRefresh,
-        Icons.favorite_outline,
+        hasOffline ? AstraIcons.offline : AstraIcons.emptyFollowing,
       );
     }
     return LayoutBuilder(
@@ -676,11 +866,11 @@ class FollowingViewState extends State<FollowingView> {
             if (waiting) return _RoomSkeleton(compact:widget.style.compact);
             final room = rooms[i];
             final menu = widget.onRoomMenu;
-            return KeyedSubtree(key:ValueKey(room.id),child:_remoteCard(i,columns,GestureDetector(
+            return KeyedSubtree(key:ValueKey(room.id),child:_remoteCard(room,i,columns,GestureDetector(
               onLongPress: bulk || menu == null ? null : () => menu(room),
               onSecondaryTap: bulk || menu == null ? null : () => menu(room),
               child: FollowRoomCard(
-                room: room,
+                room: widget.resolveCard?.call(room)??room,
                 bulk: bulk,
                 selected: selected.contains(room.id),
                 showElapsed: show,
@@ -699,9 +889,9 @@ class FollowingViewState extends State<FollowingView> {
   Widget build(BuildContext context) {
     final ready = widget.phase == FollowPhase.ready && widget.rooms.isNotEmpty;
     return PopScope<Object?>(
-      canPop: !bulk,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && bulk && !saving && !_remote) setBulk(false);
+      canPop: !bulk || !TickerMode.of(context),
+      onPopInvokedWithResult:widget.backFromHost?null:(popped,_) {
+        if (!popped && mounted && bulk && !saving) setBulk(false);
       },
       child: AbsorbPointer(
         absorbing: saving,
@@ -711,9 +901,10 @@ class FollowingViewState extends State<FollowingView> {
             AstraHomeHeader(child:Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:_topKey,child:Column(
               crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,
               children:[header(),if (ready) filters()]))),
+            if (!bulk && ready && widget.refreshStatus!=null) widget.refreshStatus!,
             if (widget.dockedPlayer != null) widget.dockedPlayer!,
             Expanded(child:LayoutBuilder(builder:(context,box) {
-              if(widget.pageSize<0 && !bulk) {
+              if(widget.pageSize<0 && widget.pageCount==0 && !bulk) {
                 final spec=_gridSpec(context,box.maxWidth);
                 final needsBar=widget.group.isNotEmpty || visible.length>spec.capacity(box.maxHeight);
                 final next=spec.capacity(box.maxHeight-(needsBar?48:0));
@@ -723,14 +914,18 @@ class FollowingViewState extends State<FollowingView> {
                 }
               }
               return Column(children:[
-                if(!bulk && (widget.group.isNotEmpty || pages>1))
-                  RoomPager(page:page,pages:pages,onMove:_go,jump:widget.jump,
+                if(!_remoteEmpty && !bulk && (widget.group.isNotEmpty || pages>1))
+                  Focus(focusNode:_pager,canRequestFocus:false,skipTraversal:true,onKeyEvent:_pageKey,
+                    child:RoomPager(page:page,pages:pages,onMove:_go,jump:widget.jump,pickPage:widget.pickPage,
                     size:widget.pageSize<0?0:widget.pageSize,choices:widget.sizeOptions,onSize:widget.onSize,
-                    label:widget.group,clear:widget.group.isNotEmpty?widget.exitFilter:null),
+                    label:widget.group,clear:widget.group.isNotEmpty?widget.exitFilter:null)),
                 Expanded(child:Focus(focusNode:_grid,canRequestFocus:false,skipTraversal:true,
               onKeyEvent:(_,e) {
                 if (!_remote || e is KeyUpEvent || !_empty.hasFocus) return KeyEventResult.ignored;
-                if (e.logicalKey == LogicalKeyboardKey.arrowUp) { focusFilters(); return KeyEventResult.handled; }
+                if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
+                  _returnToHeader();
+                  return KeyEventResult.handled;
+                }
                 if (e.logicalKey == LogicalKeyboardKey.arrowLeft) { widget.onGoLeft?.call(); return KeyEventResult.handled; }
                 return KeyEventResult.ignored;
               },child:content())),

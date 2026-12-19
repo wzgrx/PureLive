@@ -9,7 +9,7 @@ final class _ExitCountdown extends ChangeNotifier {
   DateTime? _deadline;
   Timer? _alarm;
   bool _running=false,_disposed=false,_configured=false;
-  int _duration=0;
+  int _duration=0,_generation=0;
   bool _enabled=false;
   int get minutes=>preferenceRules['autoShutDownTime']!.normalize(store.preference('autoShutDownTime')) as int;
   bool get enabled=>store.preference('enableAutoShutDownTime')==true;
@@ -23,6 +23,7 @@ final class _ExitCountdown extends ChangeNotifier {
       return;
     }
     _configured=true;
+    _generation++;
     _enabled=nowEnabled;
     _duration=nowMinutes;
     _deadline=_enabled?DateTime.now().add(Duration(minutes:_duration)):null;
@@ -65,18 +66,60 @@ final class _ExitCountdown extends ChangeNotifier {
 
 extension _ExitPolicy on _ClientState {
   Future<void> _timedExit() async {
-    if (!mounted || !s.recorder.owner) return;
+    if (!mounted || !s.recorder.owner || _exitInProgress) return;
+    final ticket=_exitTimer._generation;
+    final duration=_exitTimer._duration;
+    final homeOnly=s.desktop==null && s.operatingSystem!='android';
+    final root=navigator.currentState?.overlay?.context;
+    var renew=false;
+    _exitInProgress=true;
+    try {
+      if(root!=null && root.mounted &&
+          WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed) {
+        // The TV Back dialog must neither bypass the three-second offer
+        // nor remain underneath it after a renewal. Remove only our route.
+        final manual=_homeExitPrompt;
+        if (manual!=null && manual.isActive) manual.navigator?.removeRoute(manual,false);
+        renew=await showExitRenewal(root,homeOnly:homeOnly,minutes:duration);
+      }
+      if(!mounted || _exitTimer._disposed || ticket!=_exitTimer._generation) return;
+      if(!_exitTimer.enabled || _exitTimer.minutes!=duration) {
+        _exitTimer.configure();
+        return;
+      }
+      if(renew) {
+        _exitTimer.configure(restart:true);
+        return;
+      }
+      // Keep the usual recording, conversion and desktop confirmation paths.
+      await _finishPlaybackExit(manual:false);
+    } finally {
+      _exitInProgress=false;
+    }
+  }
+
+  Future<void> _exitPlayback({required bool manual}) async {
+    if (!mounted || !s.recorder.owner || _exitInProgress) return;
+    _exitInProgress = true;
+    try {
+      await _finishPlaybackExit(manual:manual);
+    } finally {
+      _exitInProgress = false;
+    }
+  }
+
+  Future<void> _finishPlaybackExit({required bool manual}) async {
     final desktop=s.desktop;
     void explain(String text) {
       final root=navigator.currentState?.overlay?.context;
-      if (mounted && root!=null && root.mounted) notice(root,text);
+      if (mounted && root!=null && root.mounted) notice(root,ClientWords.of(root,text));
     }
     if (desktop!=null) {
       try { await desktop.requestExit(); } catch (_) { explain('定时退出未完成'); }
       return;
     }
     if (s.recorder.tasks.any((e)=>e.running) || s.recorder.converting.isNotEmpty) {
-      explain('正在录制或转码，已取消本次定时退出');
+      explain(manual ? '正在录制或转码，请完成后再退出' : '正在录制或转码，已取消本次定时退出');
       return;
     }
     final closeActivity=s.operatingSystem=='android';
@@ -111,27 +154,30 @@ class _ExitControl extends StatelessWidget {
   const _ExitControl(this.timer,{required this.tv,required this.homeOnly});
   final _ExitCountdown timer;
   final bool tv,homeOnly;
-  String get title=>homeOnly?'定时返回首页':'定时退出应用';
+  String get title=>homeOnly?'定时返回首页':'应用定时退出';
 
   Future<void> _edit(BuildContext context) async {
     while (context.mounted && !timer._disposed) {
       final active=timer.enabled;
-      final result=await _systemChoice(context,tv,title,[
-        active?'关闭定时':'开启定时','时长 · '+timer.minutes.toString()+' 分钟',
-        if (active) '重新计时',
-      ],info:homeOnly?'开启后，每次启动从头计时。到时停止播放并返回首页。':
-        '开启后，每次启动从头计时。调整时长会重新计时。录制或转码期间保留任务。');
+      String word(String key)=>ClientWords.of(context,key);
+      final minutes=timer.minutes;
+      final result=await _systemChoice(context,tv,word(title),[
+        word(active?'关闭定时':'开启定时'),
+        ClientWords.of(context,'时长 · {minutes} 分钟',args:{'minutes':minutes}),
+        if (active) ClientWords.of(context,'重新计时 {minutes} 分钟',args:{'minutes':minutes}),
+      ],info:word(homeOnly?'每次启动从头计时。到点后在前台可选择重新计时，3 秒未选择则暂停并返回首页。':
+        '每次启动或修改时长后重新计时。到点后在前台有 3 秒可重新计时。录制或转码期间保留任务。'));
       if (result==null || !context.mounted || timer._disposed) return;
       if (result==1) {
-        final raw=await ask(context,'定时时长','1 至 525600 分钟',initial:timer.minutes.toString());
+        final raw=await ask(context,word('倒计时时长'),word('1 至 525600 分钟'),initial:minutes.toString());
         if (!context.mounted || timer._disposed) return;
         if (raw==null) continue;
-        final minutes=int.tryParse(raw);
-        if (minutes==null || minutes<1 || minutes>525600) {
-          notice(context,'请输入 1 至 525600 的整数');
+        final chosen=int.tryParse(raw.trim());
+        if (chosen==null || chosen<1 || chosen>525600) {
+          notice(context,word('请输入 1 至 525600 的整数'));
           continue;
         }
-        timer.store.setPreference('autoShutDownTime',minutes);
+        timer.store.setPreference('autoShutDownTime',chosen);
         timer.configure();
         if (active) return;
         continue;
@@ -146,7 +192,7 @@ class _ExitControl extends StatelessWidget {
   Widget build(BuildContext context)=>ListenableBuilder(listenable:timer,builder:(ctx,_) {
     final at=timer.deadline;
     String pad(int v)=>v.toString().padLeft(2,'0');
-    final value=at==null?(timer.enabled?'本次已结束':'关闭'):
+    final value=at==null?ClientWords.of(ctx,timer.enabled?'本次已结束':'关闭'):
         pad(at.month)+'/'+pad(at.day)+' '+pad(at.hour)+':'+pad(at.minute);
     return _systemLine(tv,title,()=>_edit(ctx),icon:Icons.timer_outlined,value:value);
   });

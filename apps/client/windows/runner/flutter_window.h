@@ -26,25 +26,41 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
-  // Close decisions belong to this HWND. Posting the final destroy after
-  // the method result avoids invalidating a reply on its own call stack.
+  // Destroy outside the platform call stack. Only an unsuccessful close can
+  // reply, because a successful one takes the engine down with the window.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> desktop_;
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> finish_reply_;
+  void QueueFinish();
   void PlaybackKeys(bool active);
   HIMC editor_context_ = nullptr;
   bool playback_keys_ = false;
   void Present(unsigned phase);
+  void AwaitFrame();
+  void RevealOnce(HWND hwnd);
+  bool AwaitingPresentation() const;
   void RefreshVisible(HWND hwnd);
+  void RestoreSurface(HWND hwnd);
+  void FlushTrayRefresh();
+  std::shared_ptr<HWND> frame_host_;
   ULONGLONG present_until_ = 0;
   ULONGLONG next_present_ = 0;
+  ULONGLONG reveal_after_ = 0;
   unsigned phase_ = 0;
+  unsigned presented_ = 0;
   unsigned attempts_ = 0;
+  bool waiting_frame_ = false;
+  bool first_raster_ = false;
+  bool revealed_ = false;
+  bool restoring_ = false;
+  bool destroying_ = false;
   bool setup_pending_ = false;
   bool owns_close_ = false;
   bool start_maximized_ = false;
   bool closing_ = false;
   bool ending_ = false;
   bool confirmed_ = false;
-  bool finish_requested_ = false;
+  bool finish_queued_ = false;
+  bool tray_refresh_pending_ = false;
 
   // The project to run.
   flutter::DartProject project_;

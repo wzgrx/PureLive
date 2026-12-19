@@ -1,3 +1,5 @@
+import 'visual_elements.dart';
+import 'media_icons.dart';
 import 'dart:ui' show ImageFilter;
 import 'words.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -13,14 +15,14 @@ class AstraHomeShell extends StatefulWidget {
     required this.body,
     this.pages=const [0,1,2,3],this.multi=false,
     this.selecting = false,
-    this.showWallpaper = false,this.motionWallpaper=false,this.jumpEnabled=true,
+    this.showWallpaper = false,this.motionWallpaper=false,this.floatingPlayer=false,this.jumpEnabled=true,
     this.showLabels=true,this.sideLabels=true,this.wideBottom=false,
     this.compact=false,this.autoHide=false,this.glass=false,this.frost=.5,
   });
   final int index;
   final bool selecting,multi;
   final List<int> pages;
-  final bool showWallpaper,motionWallpaper,jumpEnabled;
+  final bool showWallpaper,motionWallpaper,floatingPlayer,jumpEnabled;
   final bool showLabels,sideLabels,wideBottom,compact,autoHide,glass;
   final double frost;
   final ValueChanged<int> onSelect;
@@ -33,14 +35,14 @@ class AstraHomeShell extends StatefulWidget {
 
 class _AstraHomeShellState extends State<AstraHomeShell> {
   static const destinations = [
-    (Icons.favorite_border, Icons.favorite, '关注'),
-    (Icons.local_fire_department_outlined, Icons.local_fire_department, '热门'),
-    (Icons.category_outlined, Icons.category, '分区'),
-    (Icons.album_outlined, Icons.album, '录制中心'),
-    (Icons.search, Icons.search, '搜索'),
-    (Icons.history, Icons.history, '历史记录'),
-    (Icons.settings_outlined, Icons.settings, '设置'),
-    (Icons.view_quilt_outlined, Icons.view_quilt, '多画面'),
+    (AstraIcons.heart, AstraIcons.heartActive, '关注'),
+    (AstraIcons.hot, AstraIcons.hotActive, '热门'),
+    (AstraIcons.area, AstraIcons.areaActive, '分区'),
+    (AstraIcons.record, AstraIcons.recordActive, '录制中心'),
+    (AstraIcons.search, AstraIcons.searchActive, '搜索'),
+    (AstraIcons.recent, AstraIcons.recentActive, '历史记录'),
+    (AstraIcons.prefs, AstraIcons.prefsActive, '设置'),
+    (AstraIcons.grid, AstraIcons.gridActive, '多画面'),
   ];
   late bool selecting = widget.selecting;
   final _side=ScrollController();
@@ -102,8 +104,9 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
     if (ids.length<2 || current<0) return const SizedBox.shrink();
     void choose(int slot) => widget.onSelect(ids[slot]);
     final pal=Theme.of(context).colorScheme;
-    final frosted=widget.glass && widget.showWallpaper && !MediaQuery.highContrastOf(context) &&
-        !MediaQuery.disableAnimationsOf(context);
+    final useGlass=widget.glass && widget.showWallpaper &&
+        !MediaQuery.highContrastOf(context) && !MediaQuery.disableAnimationsOf(context);
+    final frosted=useGlass && !widget.motionWallpaper && !widget.floatingPlayer;
     final sigma=4+14*widget.frost;
     final labels=widget.showLabels && MediaQuery.textScalerOf(context).scale(12)<19;
     final bar=widget.glass?_GlassTabs(index:current,labels:labels,
@@ -117,13 +120,13 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
       selectedIndex:current,
       onDestinationSelected:choose,
       destinations:[for (final d in entries)
-        NavigationDestination(icon:Icon(d.$1),selectedIcon:Icon(d.$2),label:d.$3,tooltip:d.$3)],
+        NavigationDestination(icon:Icon(d.$1),selectedIcon:AstraNavGlyph(d.$2),label:d.$3,tooltip:d.$3)],
     );
     return SafeArea(top:false,minimum:const EdgeInsets.fromLTRB(12,4,12,6),
       child:Align(heightFactor:1,child:ConstrainedBox(
         constraints:BoxConstraints(maxWidth:widget.glass?560:850),
         child:ClipRRect(borderRadius:BorderRadius.circular(36),
-          child:frosted?BackdropFilter(filter:ImageFilter.blur(sigmaX:sigma,sigmaY:sigma),child:bar):bar))));
+          child:useGlass?_HomeFrost(sigma,bar,enabled:frosted):bar))));
   }
 
   @override
@@ -150,9 +153,9 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
     final high=MediaQuery.highContrastOf(context);
     Widget surface(bool blur) {
       final fill=ColoredBox(color:palette.surface.withValues(alpha:high?1:.76));
-      if (!blur || high || widget.motionWallpaper || !widget.glass ||
+      if (!blur || high || widget.motionWallpaper || widget.floatingPlayer || !widget.glass ||
           MediaQuery.disableAnimationsOf(context)) return fill;
-      return ClipRect(child:BackdropFilter(filter:ImageFilter.blur(sigmaX:8,sigmaY:8),child:fill));
+      return ClipRect(child:_HomeFrost(8,fill));
     }
     return Scaffold(
       backgroundColor: widget.showWallpaper ? Colors.transparent : null,
@@ -199,7 +202,7 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
                             ),
                             child: Column(
                               children: [
-                                Icon(
+                                AstraNavGlyph(
                                   i == widget.index
                                       ? destinations[i].$2
                                       : destinations[i].$1,
@@ -221,7 +224,7 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
               ),
             Expanded(
               child: NotificationListener<ScrollNotification>(onNotification:_scroll,
-                child:_HomeVisibility(!wide && hiding,Builder(builder:(ctx)=>widget.body(ctx,(v) {
+                child:_HomeVisibility(!wide && hiding,padding.left+(rail?railWidth:0),Builder(builder:(ctx)=>widget.body(ctx,(v) {
                   if (mounted && selecting != v) setState(() { selecting=v;_hidden=false; });
                 })))),
             ),
@@ -230,6 +233,69 @@ class _AstraHomeShellState extends State<AstraHomeShell> {
       ),
       ]),
     );
+  }
+}
+
+/// The child stays mounted during the transition. Suppressing the filter,
+/// instead of swapping in another navigation bar, keeps focus and tab state.
+class _HomeFrost extends StatefulWidget {
+  const _HomeFrost(this.sigma,this.child,{this.enabled=true});
+  final bool enabled;
+  final double sigma;
+  final Widget child;
+
+  @override
+  State<_HomeFrost> createState()=>_HomeFrostState();
+}
+
+class _HomeFrostState extends State<_HomeFrost> {
+  Animation<double>? _next;
+  bool _resting=true;
+  bool _visible=false;
+  late ImageFilter _filter=ImageFilter.blur(sigmaX:widget.sigma,sigmaY:widget.sigma);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route=ModalRoute.of(context);
+    _visible=TickerMode.of(context) && (route?.isCurrent??true);
+    final next=route?.secondaryAnimation;
+    if (!identical(_next,next)) {
+      _next?.removeStatusListener(_transition);
+      _next=next;
+      next?.addStatusListener(_transition);
+    }
+    _resting=next?.isDismissed??true;
+  }
+
+  @override
+  void didUpdateWidget(_HomeFrost old) {
+    super.didUpdateWidget(old);
+    if (old.sigma!=widget.sigma) {
+      _filter=ImageFilter.blur(sigmaX:widget.sigma,sigmaY:widget.sigma);
+    }
+  }
+
+  // The route may reverse mid-gesture. Only the dismissed state means
+  // that the foreground page is fully gone, even for an interrupted pop.
+  void _transition(AnimationStatus status) {
+    final resting=status==AnimationStatus.dismissed;
+    if (resting==_resting) return;
+    if (_visible && widget.enabled) {
+      setState(()=>_resting=resting);
+    } else {
+      _resting=resting;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context)=>BackdropFilter(
+      enabled:widget.enabled && _visible && _resting,filter:_filter,child:widget.child);
+
+  @override
+  void dispose() {
+    _next?.removeStatusListener(_transition);
+    super.dispose();
   }
 }
 
@@ -299,7 +365,7 @@ class _GlassTabsState extends State<_GlassTabs> with SingleTickerProviderStateMi
               Expanded(child:Semantics(selected:widget.index==item.$1,button:true,label:item.$2.$3,
                 child:InkWell(onTap:()=>widget.choose(item.$1),child:ExcludeSemantics(child:Center(
                   child:Column(mainAxisSize:MainAxisSize.min,children:[
-                    Icon(widget.index==item.$1?item.$2.$2:item.$2.$1,
+                    AstraNavGlyph(widget.index==item.$1?item.$2.$2:item.$2.$1,
                       size:widget.compact?21:23,color:widget.index==item.$1?palette.primary:palette.onSurfaceVariant),
                     if(widget.labels) Text(item.$2.$3,maxLines:1,overflow:TextOverflow.ellipsis,
                       style:TextStyle(fontSize:11,color:widget.index==item.$1?palette.primary:palette.onSurface)),
@@ -311,15 +377,18 @@ class _GlassTabsState extends State<_GlassTabs> with SingleTickerProviderStateMi
 }
 
 class _HomeVisibility extends InheritedWidget {
-  const _HomeVisibility(this.hidden, Widget child):super(child:child);
+  const _HomeVisibility(this.hidden,this.left,Widget child):super(child:child);
+  final double left;
   final bool hidden;
   @override
-  bool updateShouldNotify(_HomeVisibility old)=>hidden!=old.hidden;
+  bool updateShouldNotify(_HomeVisibility old)=>hidden!=old.hidden || left!=old.left;
 }
 
 /// Retain child state and the safe-area inset during phone-only scrolling.
 class AstraHomeHeader extends StatelessWidget {
   const AstraHomeHeader({super.key,required this.child});
+  static double leftInset(BuildContext context)=>
+      context.dependOnInheritedWidgetOfExactType<_HomeVisibility>()?.left??0;
   final Widget child;
   @override
   Widget build(BuildContext context) {

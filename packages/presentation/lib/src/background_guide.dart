@@ -93,8 +93,8 @@ class _BackgroundCheckState extends State<_BackgroundCheck> {
     }
     final enabled=widget.store.preference('enableBackgroundPlay')==true;
     final brand=data['brand']?.toString()??'Android';
-    return Scaffold(appBar:AppBar(title:const Text('后台播放检查'),actions:[
-      IconButton(tooltip:'重新检查',onPressed:waiting?null:_read,icon:const Icon(Icons.refresh)),
+    return Scaffold(appBar:AppBar(title:const AstraText('后台播放检查'),actions:[
+      IconButton(tooltip:'重新检查',onPressed:waiting?null:_read,icon:const Icon(AstraIcons.refresh)),
     ]),body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),
       child:ListView(padding:const EdgeInsets.fromLTRB(12,10,12,30),children:[
         if(waiting) const LinearProgressIndicator(),

@@ -14,7 +14,7 @@ class SenderMarks {
     }
   }
 
-  SenderMark? find(String source,String id) => _items[source + ':' + id];
+  SenderMark? find(String source,String id) => _items[SenderMark.identity(source,id)];
 
   void save(SenderMark mark, {bool remove = false}) {
     reload();
@@ -25,7 +25,7 @@ class SenderMarks {
       if (!mark.valid) throw const Failure(Problem.malformed,'缺少可用的用户标识');
       next[mark.key] = mark;
     }
-    if (next.length > 4096) throw const Failure(Problem.unavailable,'已达到标记上限');
+    if (next.length > SenderMark.limit) throw const Failure(Problem.unavailable,'已达到标记上限');
     library.setPreference('markedChatUsers',[for (final item in next.values) item.data]);
     _items..clear()..addAll(next);
   }

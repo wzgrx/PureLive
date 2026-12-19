@@ -1,22 +1,37 @@
 /* Multi-view: global controls are separate from pane labels. */
 .multi63 .viewTools{padding:0 8px 5px var(--pad);gap:4px;flex:none}
-.multi63 .viewTools .modeStrip{gap:5px;flex:0 1 auto}
+.multi63 .viewTools .modeStrip{gap:5px;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
+.multi63 .viewTools .modeStrip .opt{flex:none;white-space:nowrap}
 .multi63 .opt{min-height:39px;padding:6px 12px;font-size:13px}
 .multi63 .viewTools .act{flex:none}
 .multi63 .viewWall{background:#06080c;min-height:0;display:grid;gap:4px;padding:4px;position:relative;isolation:isolate;flex:1;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
 .multi63 .cell{border-radius:6px;cursor:pointer;background:#101620}
 .multi63 .cell>.film{object-fit:cover}
+.multi63 .viewWall:is(.stacked,.vertical) .cell>.film{object-fit:contain}
+.multi63 .viewWall.vertical .cellLabel{font-size:11px;line-height:1.2;max-height:50%;padding:7px 6px 3px}
+.multi63 .viewWall.vertical .slotNo{top:3px;left:4px;min-width:16px;height:16px;font-size:10px}
 .multi63 .slot{background:#101620;font-weight:500;font-size:13px}
 .multi63 .slotNo{position:absolute;top:6px;left:7px;display:grid;place-items:center;min-width:21px;height:21px;border-radius:6px;font-size:12px;font-weight:650;color:white;background:#0a101dba}
 .multi63 .active .slotNo{background:#235bc6}
 .multi63 .cell.active:after{box-shadow:inset 0 0 0 2px #63adff;border:0;pointer-events:none;border-radius:inherit}
 .multi63 .cellLabel{color:white;font-size:13px;font-weight:500;background:linear-gradient(transparent,#060a12ed);padding:22px 9px 8px;gap:4px}
 .multi63 .cellLabel i{flex:none}
-.multi63 .playingAudio .cellLabel i{border-radius:20px;background:#235bc6;padding:4px}
+/* Audio ownership remains visible when timed captions disappear. */
+.multi63 .viewSoundBadge63{position:absolute;top:5px;right:5px;display:none;pointer-events:none;background:#070b13b8;color:#fff;width:24px;height:24px;border-radius:50%;place-items:center}
+.multi63 .viewWall:is(.captionAt0,.captionAt1) .viewSoundBadge63{top:auto;bottom:5px}
+.multi63 .mixing63{color:var(--brand);background:var(--soft);border-radius:50%}
+.multi63 .fullBar .mixing63{background:#214677;color:#d7eaff}
+.multi63 .fullBar .wallFullTools63{flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;gap:2px}
+.multi63 .wallFullTools63>*,.multi63 .fullBar .expandViewing{flex:none;white-space:nowrap}
+.multi63 .fullBar .act{min-width:42px;min-height:42px}
+@container (min-width:30px) and (min-height:30px){
+ .multi63 .cell .viewSoundBadge63{display:grid}
+}
+@media (max-width:479px){.multi63 .fullBar .wallFullTools63 .soundAt{display:none}}
 .multi63 .viewWall.duo{grid-template-rows:minmax(0,1fr)}
 .multi63 .viewWall.single{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 .multi63 .vertical .viewWall{flex:none;width:100%;aspect-ratio:16/10;max-height:48%}
-.multi63 .vertical .duo{grid-template-columns:1fr;grid-template-rows:repeat(2,minmax(0,1fr));aspect-ratio:1.35;max-height:49%}
+.multi63 .vertical .stacked{grid-template-columns:1fr;grid-template-rows:repeat(2,minmax(0,1fr));aspect-ratio:1.35;max-height:49%}
 .multi63 .viewWall.floating{display:block}
 .multi63 .floating .cell:first-child{height:100%}
 .multi63 .floating .cell:not(:first-child){position:absolute;right:2%;top:3%;width:29%;height:29%;border:1px solid #ffffff75;box-shadow:0 1px 6px #0508127d}
@@ -40,8 +55,8 @@
 .multi63 .fullBar{background:#0b0e16;color:white;padding:5px 12px;min-height:54px;gap:5px;flex:none}
 .multi63 .fullBar .btn,.multi63 .fullBar .soundAt{color:#e7f1ff;min-height:44px;display:flex;align-items:center}
 .multi63 .fullBar .btn{padding-inline:8px}
-.multi63.portraitWall .viewWall.duo{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
-.multi63.portraitWall .viewWall.grid{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(4,minmax(0,1fr))}
+.multi63 .viewWall.stacked{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+.multi63 .viewWall.vertical{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(4,minmax(0,1fr))}
 .phone:not(.land) .multi63 .opt{padding:6px 10px}
 .phone:not(.land) .multi63 .viewTools{padding:0 5px 3px 9px;gap:1px}
 .phone:not(.land) .multi63 .fullBar{gap:1px;padding-inline:7px;padding-bottom:16px}
@@ -57,4 +72,37 @@
 .land .multi63 .fullBar{min-height:46px;padding-block:0}
 .ios.land .canvas:has(.multi63),.ios.land .multi63.isWideView{padding-inline:36px}
 .ios:not(.land) .multi63 .fullBar{padding-bottom:24px}
+.multi63 .floating.corners .cell:not(:first-child){width:28%;height:28%;inset:auto}
+.multi63 .floating.corners .cell:nth-child(2){right:2%;top:3%}
+.multi63 .floating.corners .cell:nth-child(3){right:2%;bottom:3%}
+.multi63 .floating.corners .cell:nth-child(4){left:2%;top:3%}
+.multi63 .floating.corners .cell:nth-child(5){left:2%;bottom:3%}
+.multi63 .floating.corners .cell:nth-child(6){left:36%;top:36%}
+.multi63 .floating.corners .cell:first-child .cellLabel{padding-inline:32%}
+.multi63 .floating.corners .cell:first-child .slotNo{left:calc(50% - 11px)}
 
+.multi63 .focusMode{background:#235bc6;color:#fff;border-radius:50%}
+.multi63 .viewWall.focus{grid-template-columns:minmax(0,3fr) minmax(0,1fr);grid-template-rows:repeat(3,minmax(0,1fr))}
+.multi63 .viewWall.focus .cell:first-child{grid-row:1/4;grid-column:1}
+.multi63 .viewWall.focus .cell:not(:first-child) .cellLabel{font-size:11px;padding:8px 5px 4px;gap:2px}
+.multi63 .viewWall.focus .cell:not(:first-child) .slotNo{font-size:10px;min-width:16px;top:3px;left:4px;height:16px;padding:0 4px}
+.multi63 .vertical .viewWall.focus,.multi63.portraitWall .viewWall.focus{grid-template-rows:minmax(0,3fr) minmax(0,1fr);grid-template-columns:repeat(3,minmax(0,1fr))}
+.multi63 .vertical .viewWall.focus .cell:first-child,.multi63.portraitWall .viewWall.focus .cell:first-child{grid-column:1/4;grid-row:1}
+
+.multi63 .cell{container-type:size}
+.multi63 .cell .demoFly{display:none;pointer-events:none}
+@container (min-width:110px) and (min-height:92px){
+  .multi63 .cell .demoFly{display:block;position:absolute;right:10%;top:32%;color:#fff;font-weight:600;font-size:13px;line-height:1.4;text-shadow:0 1px 2px #000,0 0 3px #000}
+}
+.multi63 .wallSourceLine63{flex:none;gap:0;min-width:0}
+.multi63 .wallSourceRail63{flex:1;overflow-x:auto;min-width:0;scrollbar-width:thin}
+.multi63 .wallSourceRail63 .chips{width:max-content;flex-wrap:nowrap;max-width:none}
+.multi63 .wallSourceLine63 .act{flex:none;color:var(--brand)}
+.multi63 .wallSourceName63{display:block;padding:7px 4px;color:var(--sub);font-size:13px}
+.multi63 .wallNext63{margin:6px auto 12px}
+.multi63 .viewWall .cell .cellLabel{position:absolute;inset:auto auto 4px 4px;min-width:0;width:max-content;max-width:calc(100% - 10px);background:#0009;padding:3px 6px;border-radius:6px;pointer-events:none;gap:5px;font-size:12px}
+.multi63 .cellLabel .cut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.multi63 .viewWall.captionAt0 .cell .cellLabel,.multi63 .viewWall.captionAt1 .cell .cellLabel{top:4px;bottom:auto}
+.multi63 .viewWall.captionAt1 .cell .cellLabel,.multi63 .viewWall.captionAt3 .cell .cellLabel{right:4px;left:auto}
+.multi63 .viewWall.captionAt0 .slotNo{top:auto;bottom:5px}
+.multi63 .viewWall.captionAway63 .cell .cellLabel{visibility:hidden}

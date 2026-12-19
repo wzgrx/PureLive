@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data' as typed;
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding, AppLifecycleState;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+
+part 'playback_artwork.dart';
 
 class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
   @override
@@ -28,13 +32,58 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
   }
 
   final DesktopHost? desktop;
-  DevicePlayback(this.desktop) {
+  final bool iosPicture;
+  bool _inApplePicture=false;
+  static Future<bool> supportsPicture() async {
+    if (!Platform.isIOS) return false;
+    try {
+      return await _channel.invokeMethod<bool>('pipSupported')==true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+  final Covers? covers;
+  final _artwork=_PlaybackArtwork();
+  DevicePlayback(this.desktop,{this.iosPicture=false,this.covers}) {
     desktop?.modeChanged=_modes.add;
     if (Platform.isAndroid || Platform.isIOS) {
       _channel.setMethodCallHandler((call) async {
         if (call.method=='media' && call.arguments is Map) {
           final value=call.arguments as Map;
-          if (value['id']!=_playId) return;
+          if (value['id']!=_playId ||
+              value.containsKey('texture') && value['texture']!=_last?.$6) return;
+          if (Platform.isAndroid && value['command']=='removed') {
+            // A launcher may tear down the task without delivering a final
+            // onPictureInPictureModeChanged(false). Retire the local state
+            // before the stop callback can synchronously detach its owner.
+            final owner=_owner;
+            final stop=_handler;
+            if (owner==null || _removedAndroid==_playId) return;
+            _removedAndroid=_playId;
+            _autoOwners.remove(owner);
+            if (_inAndroidPicture) {
+              _inAndroidPicture=false;
+              _modes.add(WindowMode.dismissed);
+            }
+            _updateAuto();
+            stop?.call(TransportAction.removed);
+            return;
+          }
+          final track=_last?.$7;
+          if (track!=null && _decoder!=null) {
+            switch(value['command']) {
+              case 'previous':if (track.previous) _skip?.call(-1);return;
+              case 'next':if (track.next) _skip?.call(1);return;
+              case 'seek':
+                final ms=value['positionMs'];
+                if (ms is int && track.lengthMs>0 && ms>=0 && ms<=track.lengthMs) {
+                  _seek?.call(Duration(milliseconds:ms));
+                }
+                return;
+            }
+          }
           for (final action in TransportAction.values) {
             if (value['command']==action.name) {
               _handler?.call(action);
@@ -42,11 +91,38 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
             }
           }
         }
-        if (call.method == 'pip')
-          _modes.add(
-            call.arguments == true ? WindowMode.floating : WindowMode.normal,
-          );
-        if (call.method == 'dismiss') _modes.add(WindowMode.dismissed);
+        if (iosPicture && call.method=='pictureAnchorReady' && call.arguments is Map) {
+          final texture=(call.arguments as Map)['texture'];
+          // Rotation can attach a replacement UIView with the same texture.
+          // A previous room's late anchor must not displace the current one.
+          if (texture is int && texture>=0) _refreshApplePicture(anchor:texture);
+          return;
+        }
+        if (iosPicture && call.method=='picture' && call.arguments is Map) {
+          final fields=call.arguments as Map;
+          if (fields['id']!=_playId || _decoder==null || fields['texture']!=_last?.$6) return;
+          final mode=switch (fields['mode']) {
+            'floating'=>WindowMode.floating,
+            'dismissed'=>WindowMode.dismissed,
+            'normal'=>WindowMode.normal,
+            _=>null,
+          };
+          if (mode==null || _inApplePicture==(mode==WindowMode.floating)) return;
+          _inApplePicture=mode==WindowMode.floating;
+          _modes.add(mode);
+          return;
+        }
+        if (Platform.isAndroid && call.method=='androidPicture' && call.arguments is Map) {
+          final fields=call.arguments as Map;
+          if(fields['id']!=_playId || _owner==null || _removedAndroid==_playId) return;
+          final mode=switch(fields['mode']) {
+            'floating'=>WindowMode.floating,'normal'=>WindowMode.normal,
+            'dismissed'=>WindowMode.dismissed,_=>null,
+          };
+          if(mode==null || mode==WindowMode.floating && _decoder==null) return;
+          _inAndroidPicture=mode==WindowMode.floating;
+          _modes.add(mode);
+        }
       });
     }
   }
@@ -57,59 +133,135 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
   bool _auto = false;
   final _screen = _VideoWake();
   Object? _owner;
+  Object? _waitingFor;
   Decoder? _decoder;
   void Function(TransportAction)? _handler;
-  (int,int?,bool,double)? _lastShape;
+  void Function(int)? _skip;
+  void Function(Duration)? _seek;
+  bool _inAndroidPicture=false;
+  int? _removedAndroid;
+  PictureTextureChanges? _observed;
+  void Function()? _detachPicture;
+  int _reportSerial=0;
+  (int,int?,bool,double,bool?,bool)? _lastShape;
   int _playId=DateTime.now().microsecondsSinceEpoch & 0x3fffffff;
-  (int,bool,bool,bool)? _last;
+  (int,bool,bool,bool,SystemMedia?,int?,SystemTrack?)? _last;
+
+  void _watchPicture(Decoder? decoder,bool enabled) {
+    final next=enabled && decoder is PictureTextureChanges ? decoder as PictureTextureChanges : null;
+    if (identical(next,_observed) && _detachPicture!=null) return;
+    _detachPicture?.call();
+    _detachPicture=null;
+    _observed=next;
+    if (next!=null) {
+      _detachPicture=next.listenPicture(() {
+        if (identical(next,_observed) && identical(next,_decoder)) _refreshApplePicture();
+      });
+    }
+  }
+
+  void _refreshApplePicture({int? anchor}) {
+    final state=_last,shape=_lastShape;
+    final player=_decoder;
+    if (!iosPicture || player is! PictureOutput || _owner==null || state==null || shape==null ||
+        state.$1!=_playId || !shape.$3 || shape.$6) return;
+    final texture=(player as PictureOutput).pictureTexture;
+    if (anchor!=null && texture!=anchor || anchor==null && texture==state.$6) return;
+    if (_inApplePicture && texture!=state.$6) {
+      _inApplePicture=false;
+      _modes.add(WindowMode.normal);
+    }
+    // Keep the existing command callbacks, metadata and playback clock.
+    // Submit the surface before any auto or manual enter request.
+    final next=(state.$1,state.$2,state.$3,state.$4,state.$5,texture,state.$7);
+    _last=next;
+    _sendReport(next,shape,pictureOnly:true);
+    _updateAuto();
+  }
 
   @override
   void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,int pipRatio=1778,bool systemPip=true,double windowScale=1,
-      bool mixing=false,void Function(TransportAction)? control}) {
+      bool mixing=false,bool waiting=false,Object? waitingFor,bool? muted,SystemMedia? media,void Function(TransportAction)? control,
+      SystemTrack? track,void Function(int direction)? skip,void Function(Duration value)? seek}) {
     if (!Platform.isAndroid && !Platform.isIOS) return;
     if (decoder==null && !identical(owner,_owner)) return;
-    if (!identical(_decoder,decoder) || !identical(owner,_owner)) {
+    final attached=decoder!=null || waiting;
+    // Two consecutive opens can both have a null decoder. Retire the
+    // pending command target when the room or queue request has changed.
+    if (!identical(_decoder,decoder) || !identical(owner,_owner) || !attached ||
+        waiting && _waitingFor!=waitingFor) {
       _playId=(_playId+1)&0x7fffffff;
       if (_playId==0) _playId++;
-    }
-    _owner=decoder==null ? null : owner;
-    _decoder=decoder;
-    _handler=control;
-    if (Platform.isAndroid) {
-      final shape=decoder==null?1778:pipRatio.clamp(430,2320).toInt();
-      final output=decoder is VideoSurfaceIdentity?(decoder as VideoSurfaceIdentity).outputId:null;
-      final layout=(shape,output,systemPip,windowScale);
-      if (layout!=_lastShape) {
-        _lastShape=layout;
-        unawaited(_channel.invokeMethod<void>('shape',{
-          'ratio':shape,'output':output,'system':systemPip,'scale':windowScale,
-        }).catchError((Object _) {
-          if (_lastShape==layout) _lastShape=null;
-        }));
+      _removedAndroid=null;
+      if (_inAndroidPicture && (!identical(owner,_owner) || !attached)) {
+        _inAndroidPicture=false;
+        _modes.add(WindowMode.normal);
       }
     }
-    final state=(decoder==null ? 0 : _playId,playing,background,mixing);
-    if (state==_last) return;
+    _owner=attached?owner:null;
+    _waitingFor=waiting?waitingFor:null;
+    _decoder=decoder;
+    _handler=attached?control:null;
+    _skip=decoder==null?null:skip;
+    _seek=decoder==null?null:seek;
+    final output=decoder is VideoSurfaceIdentity?(decoder as VideoSurfaceIdentity).outputId:null;
+    final layout=(pipRatio.clamp(430,2320).toInt(),output,systemPip,windowScale,
+        Platform.isAndroid && decoder!=null?muted:null,waiting);
+    final texture=iosPicture && systemPip && decoder is PictureOutput
+        ? (decoder as PictureOutput).pictureTexture : null;
+    if (iosPicture) _watchPicture(decoder,systemPip && attached && !waiting);
+    final state=(attached?_playId:0,playing,background,mixing,attached?media:null,texture,decoder==null?null:track);
+    if (_inApplePicture && (_playId!=_last?.$1 || texture!=_last?.$6)) {
+      _inApplePicture=false;
+      _modes.add(WindowMode.normal);
+    }
+    if (state==_last && layout==_lastShape) return;
     _last=state;
-    unawaited(_report(state));
+    _lastShape=layout;
+    _sendReport(state,layout);
+    if (Platform.isAndroid || iosPicture) _updateAuto();
   }
 
-  Future<void> _report((int,bool,bool,bool) state) async {
+  void _sendReport((int,bool,bool,bool,SystemMedia?,int?,SystemTrack?) state,
+      (int,int?,bool,double,bool?,bool) layout,{bool pictureOnly=false}) {
+    final showArt=state.$1>0 && state.$3 && !layout.$6 && (!Platform.isIOS || !state.$4);
+    final artwork=_artwork.bind(covers,state.$1,showArt?state.$5?.artwork:null);
+    unawaited(_report(state,layout,++_reportSerial,artwork,pictureOnly:pictureOnly));
+  }
+
+  Future<void> _report((int,bool,bool,bool,SystemMedia?,int?,SystemTrack?) state,
+      (int,int?,bool,double,bool?,bool) layout,int serial,int artwork,{required bool pictureOnly}) async {
     bool ok;
     try {
       ok=await _channel.invokeMethod<bool>('playback',{
         'id':state.$1,'playing':state.$2,'background':state.$3,'mixing':state.$4,
+        'waiting':layout.$6,'artworkRevision':artwork,'auto':_wantsAuto,
+        if (pictureOnly) 'pictureOnly':true,
+        if (Platform.isAndroid) ...{
+          'ratio':layout.$1,'output':layout.$2,'system':layout.$3,'scale':layout.$4,
+          'muted':layout.$5,
+        },
+        if (state.$6!=null) 'texture':state.$6,
+        if (state.$7 case final track?) ...{
+          'timed':true,'queue':track.music,'previous':track.previous,'next':track.next,
+          'positionMs':track.positionMs,'lengthMs':track.lengthMs,'rate':track.rate,
+        },
+        if (state.$5 case final media?) ...{
+          'title':media.title,'subtitle':media.subtitle,'live':media.live,
+        },
       })==true;
     } catch (_) {
       ok=false;
     }
-    if (!ok && _last==state && state.$2 && state.$3) _handler?.call(TransportAction.unavailable);
+    if (!ok && serial==_reportSerial && (state.$2 || layout.$6) && state.$3) {
+      _handler?.call(TransportAction.unavailable);
+    }
   }
 
   @override
   Stream<WindowMode> get modes => _modes.stream;
   @override
-  bool get canFloat => Platform.isAndroid || desktop!=null;
+  bool get canFloat => Platform.isAndroid || iosPicture || desktop!=null;
   @override
   void active(
     Object owner, {
@@ -125,17 +277,28 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
     }
     final current = _watching.isNotEmpty;
     if (prior != current) _screen.watch(current);
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid && !iosPicture) return;
     if (auto && on) {
       _autoOwners.add(owner);
     } else {
       _autoOwners.remove(owner);
     }
-    final desired = _autoOwners.isNotEmpty;
+    _updateAuto();
+  }
+
+  bool get _wantsAuto=>_owner!=null && _removedAndroid!=_playId &&
+      _decoder!=null && _last?.$2==true &&
+      _autoOwners.contains(_owner) && (iosPicture?_last?.$6!=null:_lastShape?.$5!=null);
+
+  void _updateAuto() {
+    final desired=_wantsAuto;
     if (desired != _auto) {
       _auto = desired;
       unawaited(
-        _channel.invokeMethod<void>('auto', desired).catchError((Object _) {}),
+        _channel.invokeMethod<void>('auto',{
+          'id':_last?.$1??0,'enabled':desired,
+          if (iosPicture) 'texture':_last?.$6??-1,
+        }).catchError((Object _) {}),
       );
     }
   }
@@ -145,7 +308,17 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
     if (desktop!=null) return desktop!.enterMiniature();
     if (!canFloat) return false;
     try {
-      return await _channel.invokeMethod<bool>('enter') ?? false;
+      if (iosPicture) {
+        _refreshApplePicture();
+        final owner=_playId,texture=_last?.$6;
+        if (texture==null || _last?.$2!=true) return false;
+        final started=await _channel.invokeMethod<bool>('enter',{'id':owner,'texture':texture});
+        return started==true && owner==_playId && texture==_last?.$6;
+      }
+      final id=_playId;
+      if (_removedAndroid==id || _last?.$2!=true || _lastShape?.$5==null) return false;
+      final ok=await _channel.invokeMethod<bool>('enter',{'id':id});
+      return ok==true && _playId==id;
     } catch (_) {
       return false;
     }
@@ -190,8 +363,23 @@ final class MobileScreen implements ScreenControls {
     _owner=null;
     final ticket=++_turn;
     try {await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);} catch (_) {}
+    if (ticket!=_turn) return;
     bool system=!Platform.isAndroid;
     if (!system) {
+      // Pre-Q ignores edgeToEdge. A later fullscreen owner takes precedence
+      // over any pending restoration, including a quick switch between rooms.
+      try {
+        final legacy=await _control.invokeMethod<bool>('legacyBars');
+        if (ticket!=_turn) return;
+        if (legacy==true) {
+          await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,overlays:SystemUiOverlay.values);
+        }
+      } on MissingPluginException {
+        // Hosts without a version probe keep the standard Flutter mode.
+      } on PlatformException {
+        // The activity may already have detached.
+      }
+      if (ticket!=_turn) return;
       try {system=await _control.invokeMethod<bool>('rotates')??false;} catch (_) {}
     }
     if (_turn!=ticket) return;
