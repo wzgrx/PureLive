@@ -2788,10 +2788,13 @@ final class ReceiverOccupied implements Exception {
   const ReceiverOccupied();
 }
 abstract interface class CastTarget {
+  /// Opaque identity scoped to a receiver, independent of display names.
+  String get receiverId;
   String get title;
   String get address;
-  Future<void> load(Uri source,String name,{bool replace = false});
-  Future<String> command(CastCommand action);
+  Future<void> load(Uri source,String name,{bool replace=false,
+      void Function()? check,void Function()? stopped,void Function()? assigned});
+  Future<String> command(CastCommand action,{void Function()? check});
   static bool accepts(Uri uri) {
     final host = uri.host.toLowerCase();
     return {'http','https'}.contains(uri.scheme) && host.isNotEmpty && uri.userInfo.isEmpty &&

@@ -203,7 +203,7 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  if(l==='cast'&&act.startsWith('cast')){
   if(act==='castLevel')s.castLevel=j;
   else if(act==='castRoute')s.castRoute=j;
-  else if(act==='castTarget')s.castPending=j;
+  else if(act==='castTarget'){s.castPending=j;s.castReturn=j}
   else if(act==='castCancel')s.castPending=null;
   else if(act==='castRefresh')say('仅刷新示例设备，不搜索局域网。');
   else if(act==='castSend'&&s.castPending!=null){
@@ -218,7 +218,11 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
     s.castNotice=j===2?(s.castPaused?'已暂停':'正在播放'):'请求已发送，请查看接收设备'
    }
   }
-  paint();return true
+  paint();
+  const target=act==='castTarget'?'castCancel':act==='castCancel'?'castTarget'+s.castReturn:
+    act==='castSend'?'castCommand2':act==='castCommand'&&j===3?'castRefresh':a;
+  iframeDoc.querySelector('[data-sc="'+target+'"]')?.focus({preventScroll:true});
+  return true
  }
  if(i===55&&act==='act'){open(58);return true}
  if(i===60&&act==='act'){

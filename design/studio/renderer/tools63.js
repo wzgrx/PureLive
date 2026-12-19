@@ -393,7 +393,8 @@ function tools63(s=toolsState63()){
   const chosen=uiText63(option(0,level))+' · '+uiText63(option(1,route));
   if(s.castPending!=null){
    const replace=device===s.castPending;
-   return pop(title(v[s.castPending],chosen)+tip(uiText63(replace?'停止设备当前播放并替换？':'设备将直接读取可能含临时参数的媒体链接。请仅投屏到可信设备。'))+
+   const handoff=device!=null&&!replace?tip(uiText63('将先暂停「{device}」上的播放。').replace('{device}',v[device])):'';
+   return pop(title(v[s.castPending],chosen)+tip(uiText63(replace?'停止设备当前播放并替换？':'设备将直接读取可能含临时参数的媒体链接。请仅投屏到可信设备。'))+handoff+
     wrap(free(uiText63('取消'),'castCancel')+free(uiText63(replace?'替换':'投屏'),'castSend',true)))
   }
   const pick=(k,n)=>wrap([0,1].map(j=>chip(uiText63(option(k,j)),(k?'castRoute':'castLevel')+j,n===j)).join(''));

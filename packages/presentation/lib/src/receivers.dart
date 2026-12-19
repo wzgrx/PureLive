@@ -2,7 +2,7 @@ part of '../astra_presentation.dart';
 
 // A selection is a record of the last request, not proof of rendered video.
 // Keep receiver controls available even when a new room hasn't loaded yet.
-typedef _CastSelection = ({CastTarget target,RoomId source,String name,bool attached});
+typedef _CastSelection = ({CastTarget target,Room source,String name,bool attached});
 
 class _ReceiverSheet extends StatefulWidget {
   const _ReceiverSheet({
@@ -10,7 +10,7 @@ class _ReceiverSheet extends StatefulWidget {
     required this.samePlayback,required this.detailed,
   });
   final CastPlan? plan;
-  final Stream<CastTarget> Function() stream;
+  final Stream<List<CastTarget>> Function() stream;
   final _CastSelection? current;
   final ValueChanged<_CastSelection?> change;
   final bool Function() samePlayback;
@@ -21,11 +21,12 @@ class _ReceiverSheet extends StatefulWidget {
 
 class _ReceiverSheetState extends State<_ReceiverSheet> {
   late CastPlan? plan=widget.plan;
-  final targets=<CastTarget>[];
-  StreamSubscription<CastTarget>? subscription;
+  List<CastTarget> targets=const [];
+  StreamSubscription<List<CastTarget>>? subscription;
   late _CastSelection? selected=widget.current;
   bool finding=false,acting=false;
   String status='',error='',discoveryError='';
+  String? pauseFailed;
   late final AppLifecycleListener lifecycle;
   int revision=0,intent=0;
 
@@ -41,7 +42,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
     revision++;
     unawaited(subscription?.cancel());
     subscription=null;
-    if (mounted) setState(()=>finding=false);
+    if (mounted) setState(() {finding=false;targets=const [];});
   }
 
   @override
@@ -56,9 +57,9 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
   void _start() {
     if (plan?.available!=true || finding) return;
     final ticket=++revision;
-    setState(() { discoveryError=''; targets.clear(); finding=true; });
-    subscription=widget.stream().listen((device) {
-      if (mounted && ticket==revision) setState(()=>targets.add(device));
+    setState(() { discoveryError=''; targets=const []; finding=true; });
+    subscription=widget.stream().listen((snapshot) {
+      if (mounted && ticket==revision) setState(()=>targets=snapshot);
     },onError:(Object e) {
       if (mounted && ticket==revision) {
         setState(()=>discoveryError=e is Failure?e.description:'操作未完成，请稍后重试');
@@ -71,7 +72,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
   Future<void> _run(Future<void> Function(int) action) async {
     if (acting) return;
     final ticket=++intent;
-    setState(() { acting=true; error=''; status=''; });
+    setState(() { acting=true; error=''; status=''; pauseFailed=null; });
     try {
       await action(ticket);
     } catch (e) {
@@ -100,7 +101,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
     if (_current(ticket)) _select(next);
   });
 
-  Future<bool> _confirm(CastTarget device,CastPlan choice,{required bool replace}) async {
+  Future<bool> _confirm(CastTarget device,CastPlan choice,{required bool replace,CastTarget? previous}) async {
     final line=choice.line;
     return await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(device.title),scrollable:true,
@@ -110,6 +111,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
         if (replace) const AstraText('停止设备当前播放并替换？')
         else const AstraText('设备将直接读取可能含临时参数的媒体链接。请仅投屏到可信设备。'),
         if (line.headers.isNotEmpty) const AstraText('此线路需要请求头，设备可能播不了。'),
+        if (previous!=null) AstraText('将先暂停「{device}」上的播放。',args:{'device':previous.title}),
       ]),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
@@ -118,40 +120,88 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
     ))==true;
   }
 
+  void _checkPanel(int ticket) {
+    if (!mounted || ticket!=intent || ModalRoute.of(context)?.isCurrent!=true) {
+      throw const Failure(Problem.cancelled,'请刷新房间后重新投屏');
+    }
+  }
+
+  void _record(_CastSelection? selection) {
+    widget.change(selection);
+    setState(()=>selected=selection);
+  }
+
   Future<void> _cast(CastTarget device) => _run((ticket) async {
     final start=plan;
     if (start==null || !_current(ticket)) return;
-    final notify=widget.change;
     var choice=start;
+    final prior=selected;
+    final previous=prior!=null && prior.attached &&
+        prior.target.receiverId!=device.receiverId?prior.target:null;
+    void check() {
+      _checkPanel(ticket);
+      if (!widget.samePlayback()) throw const Failure(Problem.cancelled,'请刷新房间后重新投屏');
+      if (!targets.contains(device)) throw const Failure(Problem.unavailable,'设备已离线，请刷新设备');
+    }
     for (final replace in const [false,true]) {
-      if (!await _confirm(device,choice,replace:replace) || !_current(ticket)) return;
+      if (!await _confirm(device,choice,replace:replace,previous:replace?null:previous)) return;
+      check();
       final next=await choice.ready();
-      if (!_current(ticket)) return;
+      check();
       final source=next.media.room;
+      final label=CastPlan.receiverTitle(source);
       setState(()=>plan=next);
-      // New headers would change the warning the user accepted.
       if (choice.line.headers.isEmpty && next.line.headers.isNotEmpty) {
         throw const Failure(Problem.unavailable,'原画质或线路已变化，请重新选择');
       }
       choice=next;
+      if (!replace && previous!=null) {
+        try {
+          await previous.command(CastCommand.pause,check:check);
+          check();
+          setState(()=>status='已暂停');
+        } on Failure catch (e) {
+          if (e.kind==Problem.cancelled) rethrow;
+          check();
+          setState(()=>pauseFailed=previous.title);
+        }
+      }
+      check();
+      void validLine() {
+        check();
+        if (choice.line.validity?.expired(DateTime.now())==true) {
+          throw const Failure(Problem.unavailable,'请刷新房间后重新投屏');
+        }
+      }
       try {
-        await device.load(choice.line.uri,source.name,replace:replace);
+        validLine();
+        await device.load(choice.line.uri,label,replace:replace,check:validLine,
+          stopped:() {
+            if (selected?.target.receiverId==device.receiverId) _record(null);
+          },
+          assigned:() {
+            // Keep manual controls if Play fails after SetAVTransportURI.
+            _record((target:device,source:source,name:label,attached:false));
+            setState(()=>status='');
+          });
       } on ReceiverOccupied {
         if (replace) rethrow;
-        if (!_current(ticket)) return;
+        check();
         continue;
       }
-      final accepted=(target:device,source:source.id,name:source.name,attached:true);
-      notify(accepted);
-      if (mounted) setState(() { selected=accepted; status='请求已发送，请查看接收设备'; });
+      check();
+      _record((target:device,source:source,name:label,attached:true));
+      setState(()=>status='请求已发送，请查看接收设备');
       return;
     }
   });
 
-  Future<void> _control(CastCommand action) => _run((_) async {
-    final prior=selected,notify=widget.change;
+  Future<void> _control(CastCommand action) => _run((ticket) async {
+    final prior=selected;
     if (prior==null) return;
-    final out=await prior.target.command(action);
+    void check()=>_checkPanel(ticket);
+    final out=await prior.target.command(action,check:check);
+    check();
     final attached=switch(action) {
       CastCommand.stop=>false,
       CastCommand.state=>switch(out) {
@@ -163,10 +213,8 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
     };
     final next=action==CastCommand.stop ? null :
         (target:prior.target,source:prior.source,name:prior.name,attached:attached);
-    notify(next);
-    if (!mounted) return;
+    _record(next);
     setState(() {
-      selected=next;
       status=switch(action) {
         CastCommand.stop=>'已停止',
         CastCommand.play || CastCommand.pause=>'请求已发送，请查看接收设备',
@@ -229,13 +277,15 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
         ListTile(contentPadding:EdgeInsets.zero,
           leading:Icon(prior.attached?AstraIcons.castActive:AstraIcons.cast),
           title:Text(prior.target.title),subtitle:Text([
-            if (prior.attached) prior.name,
+            if (prior.name.isNotEmpty) prior.name,
             prior.target.address,
           ].join('\n'),maxLines:3,overflow:TextOverflow.ellipsis)),
         Wrap(spacing:8,children:[for (final pair in const {
           CastCommand.play:'播放',CastCommand.pause:'暂停',CastCommand.state:'查询状态',CastCommand.stop:'停止投屏',
         }.entries) TextButton(onPressed:acting?null:()=>_control(pair.key),child:AstraText(pair.value))]),
       ],
+      if (pauseFailed case final name?)
+        AstraText('请检查「{device}」是否已暂停。',args:{'device':name},style:TextStyle(color:accent)),
       if (status.isNotEmpty) AstraText(status),
       if (finding || acting) const LinearProgressIndicator(),
       if (error.isNotEmpty) AstraText(error,style:TextStyle(color:accent)),
@@ -243,7 +293,8 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
       else if (!choice.available) const AstraText('当前线路不支持投屏')
       else ...[
         for (final device in targets)
-          ListTile(leading:const Icon(Icons.tv),title:Text(device.title),subtitle:Text(device.address),
+          ListTile(key:ValueKey(device.receiverId),leading:const Icon(Icons.tv),
+            title:Text(device.title,maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text(device.address),
             trailing:const Icon(Icons.chevron_right),onTap:acting?null:()=>_cast(device)),
         if (discoveryError.isNotEmpty) AstraText(discoveryError,style:TextStyle(color:accent))
         else if (!finding && targets.isEmpty) const AstraText('未发现设备，请检查同一网络下的 DLNA 服务'),

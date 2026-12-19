@@ -234,7 +234,7 @@ class Services {
   final Future<({Widget image,VoidCallback stop})> Function(String,{bool favorites}) reportQr;
   final WatchAgenda agenda;
   final ForegroundBackup backups;
-  final Stream<CastTarget> Function() receivers;
+  final Stream<List<CastTarget>> Function() receivers;
   final Future<bool> Function(BuildContext,String) localDevices;
   final MediaControls control;
   final Future<void> Function(BuildContext) showRemote;

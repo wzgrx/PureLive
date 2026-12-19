@@ -19043,7 +19043,7 @@
     "screens": [
       "ui.remote.cast"
     ],
-    "note": "投屏独立选画质与线路，不改变本机。确认后按原场次和档位核对链接，设备忙时须再次确认。Studio 使用离线示例，支持选档、发送、查询、暂停和停止。需真机验证实际出画。",
+    "note": "投屏独立选画质与线路，不改变本机。确认后按原场次和档位核对链接，设备忙时须再次确认。Studio 使用离线示例，支持选档、切换设备、查询、暂停和停止。切换前告知用户会暂停原设备，关闭面板后取消待发指令。需真机验证实际出画。",
     "links": [
       [
         "投屏选档",
@@ -19084,6 +19084,46 @@
         "投屏链接核对与发送",
         "packages/presentation/lib/src/receivers.dart",
         "Future<void> _cast(CastTarget device)"
+      ],
+      [
+        "小米相对控制地址及同地址限制",
+        "packages/adapters/lib/renderer.dart",
+        "static Uri? _controlUrl(Uri origin,String relative)"
+      ],
+      [
+        "接收器退出和迟到描述隔离",
+        "packages/adapters/lib/renderer.dart",
+        "bool current()=>!_closed && _pending[url]?.serial==serial;"
+      ],
+      [
+        "搜索结果按快照更新",
+        "packages/presentation/lib/src/receivers.dart",
+        "setState(()=>targets=snapshot);"
+      ],
+      [
+        "更换接收器前暂停原设备",
+        "packages/presentation/lib/src/receivers.dart",
+        "await previous.command(CastCommand.pause,check:check);"
+      ],
+      [
+        "链接设置与播放分别核对窗口",
+        "packages/adapters/lib/renderer.dart",
+        "await _send('SetAVTransportURI',check,settings);"
+      ],
+      [
+        "投屏中断时保留手动控制",
+        "packages/presentation/lib/src/receivers.dart",
+        "_record((target:device,source:source,name:label,attached:false));"
+      ],
+      [
+        "投屏高亮跟随本次节目",
+        "packages/presentation/lib/src/room.dart",
+        "CastPlan.sameProgramme(selection.source,current)"
+      ],
+      [
+        "接收器显示主播与标题",
+        "packages/application/lib/src/cast_plan.dart",
+        "static String receiverTitle(Room room)"
       ],
       [
         "接收器命令",

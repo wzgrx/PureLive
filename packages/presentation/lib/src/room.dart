@@ -736,15 +736,23 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   _CastSelection? _casting;
   int _receiverEpoch=0;
-  IconData get _castMark=>_casting?.attached==true && _casting?.source==room.id
-      ? AstraIcons.castActive : AstraIcons.cast;
+  IconData get _castMark {
+    final selection=_casting;
+    final current=session.info?.room;
+    return selection!=null && selection.attached && current!=null &&
+        room.id==current.id && CastPlan.sameProgramme(selection.source,current)
+        ? AstraIcons.castActive : AstraIcons.cast;
+  }
   // An attached receiver still needs its stop button after a room switch.
   // Do not start device discovery for a non-transferable playback input.
   bool get _offerCast=>_casting!=null || !MediaLink.requiresClient(room);
   Future<void> _cast() async {
     if (!_offerCast) return;
     final info=session.info;
-    if (info==null && _casting==null) { notice(context,'等待媒体地址加载'); return; }
+    if ((info==null || info.lines.isEmpty) && _casting==null) {
+      notice(context,'等待媒体地址加载');
+      return;
+    }
     if (_casting==null && info!=null && info.lines[session.selected.clamp(0,info.lines.length-1)].fragmentsOnly) {
       notice(context,ClientWords.of(context,'此画质仅支持应用内播放'));
       return;
@@ -760,7 +768,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       if (!await widget.s.localDevices(context,'投屏') || !current() ||
           ModalRoute.of(context)?.isCurrent!=true) return;
       final epoch=++_receiverEpoch;
-      final plan=info==null?null:CastPlan(info,session.selected.clamp(0,info.lines.length-1),
+      final plan=info==null || info.lines.isEmpty?null:CastPlan(info,session.selected.clamp(0,info.lines.length-1),
           codec,widget.s.publicSource);
       await showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,
         constraints:BoxConstraints(maxWidth:600,maxHeight:MediaQuery.sizeOf(context).height*.86),
