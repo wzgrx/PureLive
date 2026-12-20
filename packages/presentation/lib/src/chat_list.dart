@@ -52,7 +52,7 @@ class _ChatSurfaceState extends State<_ChatSurface> with WidgetsBindingObserver 
   }
   @override void didChangeDependencies() {
     super.didChangeDependencies();
-    _onstage=TickerMode.of(context);
+    _onstage=TickerMode.valuesOf(context).enabled;
     _sync();
   }
   @override void didUpdateWidget(_ChatSurface oldWidget) {

@@ -1851,6 +1851,11 @@ class _View {
     f['选中格'] = '$j';
   });
   Widget cell(int j, bool small) {
+    if (l=='restoreWall') {
+      return ColoredBox(color:const Color(0xff20242c),child:Center(child:Text(
+        ClientWords.of(s.context,'画面 {slot}',args:{'slot':j+1}),
+        style:const TextStyle(color:Colors.white70),maxLines:1,overflow:TextOverflow.ellipsis)));
+    }
     final k = s.order[j], audible = sound == j;
     return LayoutBuilder(
       builder: (_, c) => Stack(
@@ -2049,6 +2054,15 @@ class _View {
   }
 
   Widget multi() {
+    if (l=='restoreWall') {
+      return Column(children:[
+        Expanded(child:mosaic()),
+        Row(children:[
+          s.icon(ClientWords.of(s.context,'返回'),Icons.arrow_back,s.back),
+          Flexible(child:s.button(ClientWords.of(s.context,'选择直播间'),()=>go(136),primary:true)),
+        ]),
+      ]);
+    }
     final hidden = g['收起侧栏'] == true;
     final grid = Column(
       children: [
@@ -2112,12 +2126,19 @@ class _View {
                 '多画面',
                 sound < 0 ? '全部静音' : '第 ' + (sound + 1).toString() + ' 格出声',
               ),
-              s.icon('显示模式', AstraIcons.grid, () => go(125)),
+              s.icon(ClientWords.of(s.context,'显示模式'), AstraIcons.grid, () => go(125)),
               s.icon('多画面弹幕', AstraIcons.dan, () => go(131)),
               s.icon(hidden ? '展开侧栏' : '收起侧栏', Icons.menu, () => flip('收起侧栏')),
             ],
           ),
-          if (i == 155) notice(note, '重新选择', () => go(129)),
+          if (i == 155 && !s.hide) ConstrainedBox(
+            constraints:BoxConstraints(maxHeight:s.h*.38),
+            child:SingleChildScrollView(child:OverflowBar(spacing:8,children:[
+              s.text(note.split(' · ').map((x)=>ClientWords.of(s.context,x)).join(' · '),lines:null),
+              s.button(ClientWords.of(s.context,'留在主屏'),()=>s.refresh(()=>s.hide=true)),
+              s.button(ClientWords.of(s.context,'重新选择'),()=>go(129)),
+            ])),
+          ),
           Expanded(
             child: hidden
                 ? grid
@@ -2427,7 +2448,7 @@ class _View {
           };
           final row = s.touch(
             x,
-            () {
+            i==129 && j==1?null:() {
               if (key == null) {
                 s.refresh(() => s.selected = j);
               } else {
@@ -2664,7 +2685,35 @@ class _View {
         s.hint('示例 · 本地已保存 72 MiB / 1 GiB'),
         s.hint('换房、换线或重连后重新缓存。画面随进度回放近期弹幕，列表和醒目留言保持实时。'),
       ]);
-    } else if (['prompt', 'confirm', 'restoreWall', 'wipe'].contains(l)) {
+    } else if (l=='multiMode' || i==129) {
+      String word(String label)=>ClientWords.of(s.context,label);
+      aside=false;
+      save=word('应用');
+      alt=word('取消');
+      if (i==129) {
+        enabled=s.selected!=1;
+        content.addAll(choice([word('结束多屏联动'),word('当前窗口所在屏幕'),...v.skip(2)]));
+        content.add(s.hint(word('播放选中画面，声音保留在本窗口')));
+      } else {
+        const help=['同时显示选台区和画面','操作结束 3 秒后收起控件，轻触画面唤醒','全屏播放，保留工具栏'];
+        content.add(grid(v.map(word).toList(),cols:s.w<360?1:3));
+        content.add(s.hint(word(help[s.selected.clamp(0,2)])));
+      }
+      commit=()=>accept('应用');
+    } else if (l=='restoreWall') {
+      if(g['skipRestore']==true) return bg;
+      aside=false;
+      save=ClientWords.of(s.context,v[1]);
+      alt=ClientWords.of(s.context,v[0]);
+      final rooms=s.order.take(4).toList();
+      content.add(s.text(ClientWords.of(s.context,note,args:{'count':rooms.length}),lines:null));
+      for(final (index,room) in rooms.indexed) {
+        content.add(Padding(padding:const EdgeInsets.only(top:8),child:s.text(
+          ClientWords.of(s.context,'画面 {slot}',args:{'slot':index+1})+' · '+_names[room],lines:1)));
+      }
+      cancel=()=>s.refresh(()=>g['skipRestore']=true);
+      commit=()=>go(s.w>=920?128:s.w>s.h?127:126);
+    } else if (['prompt', 'confirm', 'wipe'].contains(l)) {
       aside = false;
       save = v[1];
       alt = v[0];
@@ -2725,7 +2774,7 @@ class _View {
         if (example['snapshot'] is List) ...[
           s.hint(_list(example['snapshot']).join('   ')),
           if (example['channel'] case final String channel)
-            ListTile(title:const Text('直播间号'),subtitle:Text(channel)),
+            ListTile(title:const AstraText('直播间号'),subtitle:Text(channel)),
           for (final item in example['notices'] as List)
             ExpansionTile(key:ValueKey((index,item[0])),title:Text(item[0] as String),
               expandedCrossAxisAlignment:CrossAxisAlignment.stretch,
@@ -3124,7 +3173,7 @@ class _View {
       final instant = ['quality', 'line', 'collection'].contains(l);
       content.addAll([
         if (note.isNotEmpty) s.hint(note),
-        if (l == 'multiMode' || l == 'datePick')
+        if (l == 'datePick')
           grid(
             v,
             pick: (j) {
@@ -3217,9 +3266,9 @@ class _View {
                       child: Row(
                         children: [
                           Expanded(
-                            child: s.text(t, size: 18, bold: true, lines: 2),
+                            child: s.text(l=='restoreWall' || l=='multiMode' || i==129?ClientWords.of(s.context,t):t, size: 18, bold: true, lines: 2),
                           ),
-                          s.icon('关闭', Icons.close, ime ? dismissIme : s.back),
+                          s.icon(ClientWords.of(s.context,'关闭'), Icons.close, ime ? dismissIme : s.back),
                         ],
                       ),
                     ),

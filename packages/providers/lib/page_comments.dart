@@ -17,13 +17,21 @@ class PageComments extends _ProgrammeChat {
     // JD's room number denotes a single broadcast. A recording may
     // know its shop while a direct player has only the numeric ID.
     // Share this read, but check every reader's own owner and time below.
+    void verifyProfile() {
+      if (profile!=site._profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+    }
+    verifyProfile();
     final key=(id,site is JdLive?null:expected,profile,view);
     final request=_pendingStatus.putIfAbsent(key,()=>site.status(site.stub(id.value))
         .timeout(const Duration(seconds:12)));
     try {
       final room=await request;
-      if (profile!=site._profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+      verifyProfile();
       return room;
+    } on Exception {
+      // Do not surface a different profile's late offline or login result.
+      verifyProfile();
+      rethrow;
     } finally {
       if (identical(_pendingStatus[key],request)) _pendingStatus.remove(key);
     }
@@ -44,7 +52,7 @@ class PageComments extends _ProgrammeChat {
       }
     }
     if (site is JdLive && room.id==id) {
-      if (room.facts?.paused==true) throw const Failure(Problem.unavailable,'主播已暂停直播');
+      if (room.facts?.paused==true) throw Failure(Problem.unavailable,'主播已暂停直播',roomDetails:room);
       if (room.status==Broadcast.unknown) throw const Failure(Problem.unavailable,'场次状态未知');
       if (room.listingNotice==ListingNotice.noStream) throw const Failure(Problem.unavailable,'未取得公开线路');
     }
@@ -92,7 +100,10 @@ class PageComments extends _ProgrammeChat {
 
   Stream<ChatEvent> _receive(LiveTextPages guest,RoomId id,ChatBroadcast? expected,
       int profile,Room initial) async* {
-    if (profile!=site._profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+    void checkReader() {
+      if (profile!=site._profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+    }
+    checkReader();
     final programme=_binding(initial,expected);
     final pages=guest is ProgrammeTextPages?guest.commentsFor(programme):guest.comments(id);
     bool ready=false,waiting=false;
@@ -104,10 +115,67 @@ class PageComments extends _ProgrammeChat {
     final sinceRows=Stopwatch()..start();
     Future<void> confirm(int view) async {
       await _current(id,programme,profile,view);
+      checkReader();
       verified.reset();
     }
+    // Project synchronously so counters, withdrawals, connection markers
+    // and messages all pass through the same asynchronous delivery gate.
+    Iterable<ChatEvent> project(Json page,bool newView,bool replacing) sync* {
+      final kind=page['kind'];
+      final counts=_map(page['counts']);
+      for (final (key,label) in const [('online','在线观众'),('total','累计看过')]) {
+        final count=Room.count(counts[key]);
+        // A sparse update from this view leaves other metrics alone. A
+        // replacement document cannot inherit its predecessor's counters.
+        if (count==null) {
+          if (newView && previous.containsKey(key) ||
+              counts.containsKey(key) && counts[key]==null) {
+            previous.remove(key);
+            yield ChatEvent(ChatKind.audience,label,clearAudience:true);
+          }
+          continue;
+        }
+        if (!newView && previous[key]==count) continue;
+        previous[key]=count;
+        yield ChatEvent(ChatKind.audience,label,amount:count);
+      }
+      if (kind=='ready' && !ready) {
+        ready=true;
+        yield const ChatEvent(ChatKind.connected,'已连接');
+      }
+      if (!waiting && !ready && (kind!='audience' || replacing)) {
+        waiting=true;
+        yield const ChatEvent(ChatKind.waiting,'公开聊天区已加载，等待第一条弹幕');
+      }
+      if (kind!='chat') return;
+      for (final item in _rows(page['events']).take(64)) {
+        final event=PublicComment.read(programme,item);
+        if (event==null) continue;
+        if (event.kind==ChatKind.deletion) {
+          yield event;
+          continue;
+        }
+        final history=event.replayed;
+        if (event.id.isEmpty) {
+          final fingerprint=(event.senderId,event.author,event.text,event.sentAt?.millisecondsSinceEpoch);
+          final prior=recent[fingerprint];
+          if (prior!=null && prior!=snapshot && (history || item['initial']==true)) continue;
+          recent.remove(fingerprint);
+          recent[fingerprint]=snapshot;
+          if (recent.length>256) recent.remove(recent.keys.first);
+        }
+        if (!history && !ready) {
+          ready=true;
+          yield const ChatEvent(ChatKind.connected,'已连接');
+        }
+        yield event;
+      }
+    }
+    final bound=site is JdLive || tikBound;
+    final delivery=Stopwatch()..start();
+    var resumedAfterGap=false;
     await for (final page in pages) {
-      if (profile!=site._profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+      checkReader();
       if (page['site']!=id.source || page['room']!=id.value) continue;
       final kind=page['kind'];
       final verify=kind=='verifyProgramme' && (site is JdLive || tikBound);
@@ -154,53 +222,20 @@ class PageComments extends _ProgrammeChat {
         }
         sinceRows.reset();
       }
-      final counts=_map(page['counts']);
-      for (final (key,label) in const [('online','在线观众'),('total','累计看过')]) {
-        final count=Room.count(counts[key]);
-        // A sparse update from this view leaves other metrics alone. A
-        // replacement document cannot inherit its predecessor's counters.
-        if (count==null) {
-          if (newView && previous.containsKey(key) ||
-              counts.containsKey(key) && counts[key]==null) {
-            previous.remove(key);
-            yield ChatEvent(ChatKind.audience,label,clearAudience:true);
-          }
-          continue;
+      checkReader();
+      for (final event in project(page,newView,replacing)) {
+        // The reader may have paused inside a previous batch. Recheck
+        // before releasing the next event, never simply because a public
+        // chat was quiet. Each subscriber has its own suspension clock.
+        if (resumedAfterGap) {
+          resumedAfterGap=false;
+          if (verified.elapsed.inSeconds>=45) await confirm(snapshot);
+          checkReader();
         }
-        if (!newView && previous[key]==count) continue;
-        previous[key]=count;
-        yield ChatEvent(ChatKind.audience,label,amount:count);
-      }
-      if (kind=='ready' && !ready) {
-        ready=true;
-        yield const ChatEvent(ChatKind.connected,'已连接');
-      }
-      if (!waiting && !ready && (kind!='audience' || replacing)) {
-        waiting=true;
-        yield const ChatEvent(ChatKind.waiting,'公开聊天区已加载，等待第一条弹幕');
-      }
-      if (kind!='chat') continue;
-      for (final item in _rows(page['events']).take(64)) {
-        final event=PublicComment.read(programme,item);
-        if (event==null) continue;
-        if (event.kind==ChatKind.deletion) {
-          yield event;
-          continue;
-        }
-        final history=event.replayed;
-        if (event.id.isEmpty) {
-          final fingerprint=(event.senderId,event.author,event.text,event.sentAt?.millisecondsSinceEpoch);
-          final prior=recent[fingerprint];
-          if (prior!=null && prior!=snapshot && (history || item['initial']==true)) continue;
-          recent.remove(fingerprint);
-          recent[fingerprint]=snapshot;
-          if (recent.length>256) recent.remove(recent.keys.first);
-        }
-        if (!history && !ready) {
-          ready=true;
-          yield const ChatEvent(ChatKind.connected,'已连接');
-        }
+        if (bound) delivery.reset();
         yield event;
+        checkReader();
+        resumedAfterGap=bound && delivery.elapsedMilliseconds>=45000;
       }
     }
   }

@@ -79,7 +79,7 @@ extension _DesktopControls on _ClientState {
           committed=false;
           try { replacePreferenceGroup(library,desired,before); }
           catch (_) { if (mounted && current.mounted) notice(current,'关闭偏好未保存'); }
-          if (mounted) setState((){});
+          if (mounted) _updateView((){});
           return;
         }
         if (attempted || action!=value) return;
@@ -87,7 +87,7 @@ extension _DesktopControls on _ClientState {
         try { committed=replacePreferenceGroup(library,before,desired); }
         catch (_) { committed=false; }
         if (!committed && mounted && current.mounted) notice(current,'关闭偏好未保存，本次选择仍然生效');
-        if (committed && action==CloseChoice.minimize && mounted) setState((){});
+        if (committed && action==CloseChoice.minimize && mounted) _updateView((){});
       }
       if (feedback==null) {
         applied(value);
@@ -113,7 +113,7 @@ extension _DesktopControls on _ClientState {
         return;
       }
     } catch (_) {notice(ctx,'窗口大小未保存');return;}
-    setState((){});
+    _updateView((){});
     DesktopSize? applied;
     try { applied=await desktop.resizeWindow(picked); } catch (_) { /* Fixed size is saved for next launch. */ }
     if (!mounted || !ctx.mounted) return;
@@ -131,7 +131,7 @@ extension _DesktopControls on _ClientState {
       secondary:Icon(icon),title:Text(text),value:store.preference(key) as bool? ?? fallback,
       onChanged:(value) {
         if (key=='windowsPipAlwaysOnTop') { desktop.pin(value); } else {store.setPreference(key,value);}
-        if (mounted) setState((){});
+        if (mounted) _updateView((){});
       });
     return [
       if (!desktop.secondary && s.recorder.owner) _LoginLaunchRow(desktop),
@@ -144,17 +144,17 @@ extension _DesktopControls on _ClientState {
             if (!replacePreferenceGroup(store,expected,{'dontAskExit':selected!=0,
               if (selected!=0) 'exitChoose':selected==1?'minimize':'exit'})) {
               notice(ctx,'窗口设置已变更，请重新选择');
-              setState((){});
+              _updateView((){});
               return;
             }
           } catch (_) { if (ctx.mounted) notice(ctx,'关闭偏好未保存');return; }
-          setState((){});
+          _updateView((){});
         }),
       if (desktop.supportsMenuIcon)
         SwitchListTile(secondary:const Icon(Icons.dock_outlined),title:const Text('显示菜单栏图标'),
           value:desktop.traySupported,onChanged:(value){
             if (!desktop.setMenuIcon(value)) notice(ctx,'菜单栏图标暂不可用');
-            if (mounted) setState((){});
+            if (mounted) _updateView((){});
           }),
       change('enableNewWindowPlay','允许新建独立播放窗口',true,Icons.open_in_new),
       change('desktopPauseWhenMinimized','最小化时暂停播放',false,Icons.pause_circle_outline),
@@ -174,7 +174,7 @@ extension _DesktopControls on _ClientState {
           if (choice==null || !mounted) return;
           try { desktop.resizeMiniature(sizes[choice]); }
           catch (_) { if (ctx.mounted) notice(ctx,'小窗大小未能应用，请重试'); }
-          if (mounted) setState((){});
+          if (mounted) _updateView((){});
         }),
       change('rememberPipPosition','记住上次的小窗位置',true,AstraIcons.pip),
       ListTile(leading:const Icon(Icons.settings_backup_restore),title:const Text('重置小窗位置与大小'),
@@ -299,7 +299,7 @@ extension _DesktopVideo on _Playing {
         IconButton(tooltip:muted?'取消静音':'静音',color:Colors.white,onPressed:_toggleSilence,
           icon:Icon(muted?AstraIcons.sound:AstraIcons.soundActive)),
         IconButton(tooltip:top?'取消置顶':'置顶',color:Colors.white,
-          onPressed:(){host.pin(!top);if(mounted) setState((){});},
+          onPressed:(){host.pin(!top);if(mounted) _updateView((){});},
           icon:Icon(top?Icons.push_pin:Icons.push_pin_outlined)),
         IconButton(tooltip:'还原窗口',color:Colors.white,onPressed:host.restoreVideo,
           icon:const Icon(AstraIcons.full)),
@@ -376,12 +376,18 @@ Future<void> _externalPlayer(BuildContext context,Services services,WatchSession
   final desktop=services.desktop;
   final info=session.info, index=session.selected;
   if (desktop==null || info==null || index<0 || index>=info.lines.length) return;
+  if (info.videoFiles!=null) {
+    notice(context,ClientWords.of(context,'此画质仅支持应用内播放'));
+    return;
+  }
   final line=info.lines[index];
-  bool current()=>context.mounted && session.info==info && session.selected==index;
+  final account=session.viewerRevision(info.room.id);
+  bool current()=>context.mounted && session.info==info && session.selected==index &&
+      account==session.viewerRevision(info.room.id);
   while (current()) {
   try {
     final choices=await desktop.mediaPrograms();
-    if (!context.mounted) return;
+    if (!current()) return;
     var path=await showDialog<String>(context:context,builder:(ctx)=>SimpleDialog(
       title:const Text('在外部播放器中打开'),
       children:[
@@ -400,11 +406,13 @@ Future<void> _externalPlayer(BuildContext context,Services services,WatchSession
     if(path==null || !context.mounted) return;
     if(path.isEmpty) path=await desktop.chooseMediaProgram();
     if(path==null || !context.mounted) return;
-    if(session.info!=info || session.selected!=index) {
-      notice(context,'播放线路已改变，请重新选择');
+    if(!current()) {
+      notice(context,ClientWords.of(context,'播放线路已改变，请重新选择'));
       return;
     }
-    await desktop.openMediaProgram(path,line);
+    final external=line.audioFile==null?line:(await info.independentVideo()).lines.first;
+    if (!current()) return;
+    await desktop.openMediaProgram(path,external);
     if(!context.mounted) return;
     if(session.info==info && session.selected==index && session.stage==Stage.playing) {
       await session.toggle();
@@ -415,7 +423,7 @@ Future<void> _externalPlayer(BuildContext context,Services services,WatchSession
     if (!current()) return;
     final retry=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       scrollable:true,title:const Text('未能打开外部播放器'),
-      content:Text((e is Failure?e.description:'请检查所选播放器是否可用。')+'\n当前直播间已保留。'),
+      content:Text((e is Failure?ClientWords.of(ctx,e.description):'请检查所选播放器是否可用。')+'\n当前直播间已保留。'),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('关闭')),
         TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('重选应用')),

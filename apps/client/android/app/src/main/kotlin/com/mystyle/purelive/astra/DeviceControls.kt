@@ -1,6 +1,8 @@
 package com.mystyle.purelive.astra
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.media.AudioManager
 import android.os.BatteryManager
@@ -16,12 +18,53 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
     private val sound = host.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var previous: Float? = null
     private val displayRate = DisplayRate(host)
+    private var closed=false
     init { channel.setMethodCallHandler(::handle) }
+
+    // Called only for a prior session that had opted into local diagnostics.
+    // Android retains more details than we need. Do not read traces, messages,
+    // process summaries, device identifiers or other packages' exit records.
+    private fun previousExit(since: Long, reply: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT<30 || since<=0L) {
+            reply.success(null)
+            return
+        }
+        val app=host.applicationContext
+        Thread({
+            val event=runCatching {
+                val service=app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                val last=service.getHistoricalProcessExitReasons(app.packageName,0,8)
+                    .firstOrNull { it.processName==app.applicationInfo.processName }
+                    ?: return@runCatching null
+                if (last.timestamp<since) return@runCatching null
+                val code=when (last.reason) {
+                    ApplicationExitInfo.REASON_ANR -> "anr"
+                    ApplicationExitInfo.REASON_CRASH -> "crash"
+                    ApplicationExitInfo.REASON_CRASH_NATIVE -> "nativeCrash"
+                    ApplicationExitInfo.REASON_LOW_MEMORY -> "lowMemory"
+                    else -> return@runCatching null
+                }
+                mapOf("at" to last.timestamp,"kind" to code)
+            }.getOrNull()
+            host.runOnUiThread { if (!closed) reply.success(event) }
+        },"astra-exit-info").start()
+    }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         try {
             val value = (call.arguments as? Number)?.toDouble()?.takeIf { it.isFinite() }?.coerceIn(0.0,1.0)
             when (call.method) {
+                "previousExit" -> previousExit((call.arguments as? Number)?.toLong() ?: 0L,reply)
+                "playbackMemoryMiB" -> {
+                    // Match the low-RAM tier used by PlaybackLoadControl.
+                    // Some TV builds do not expose /proc/meminfo to apps.
+                    val service=host.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                    val info=ActivityManager.MemoryInfo()
+                    service.getMemoryInfo(info)
+                    val total=(info.totalMem/1048576L).toInt()
+                    reply.success(if (service.isLowRamDevice) total.takeIf { it in 1..2048 } ?: 2048
+                        else total.takeIf { it>0 })
+                }
                 "displayRate" -> {
                     displayRate.apply(call.argument<Boolean>("high")==true,call.argument<Double>("fps"))
                     reply.success(null)
@@ -70,6 +113,7 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
         host.window.attributes=current
     }
     fun close() {
+        closed=true
         channel.setMethodCallHandler(null)
         runCatching { displayRate.apply(false,null) }
         restore()

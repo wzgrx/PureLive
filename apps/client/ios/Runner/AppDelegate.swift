@@ -15,6 +15,9 @@ import MediaPlayer
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  // A confirmed receipt from the retiring engine finishes before the
+  // next engine peeks. Do not let two worker queues race the same head.
+  private let inboxQueue = DispatchQueue(label: "astra.room-share")
   private var intake: FlutterMethodChannel?
   private var nextEntry: String?
   private var shareReady = false
@@ -61,17 +64,25 @@ import MediaPlayer
 
   private var commandBridge: FlutterMethodChannel?
   private var keyboardRows = [[String: String]]()
+  private var keyboardSession = UUID().uuidString
   private let commands = [
     "find": "f", "preferences": ",", "link": "l", "history": "y",
     "follows": "1", "popular": "2", "areas": "3", "records": "4",
     "back": "[", "reload": "r"
   ]
 
+  private let keyboardSections = [
+    ["find", "link", "preferences"],
+    ["follows", "popular", "areas", "records", "history"],
+    ["back"], ["reload"]
+  ]
+
   private func connectKeyboard(_ messenger: FlutterBinaryMessenger) {
     let bridge = FlutterMethodChannel(name: "astra/key_commands", binaryMessenger: messenger)
     commandBridge = bridge
-    bridge.setMethodCallHandler { [weak self] call, result in
-      guard let self, call.method == "replace" else { result(FlutterMethodNotImplemented); return }
+    bridge.setMethodCallHandler { [weak self, weak bridge] call, result in
+      guard let self, let bridge, self.commandBridge === bridge,
+            call.method == "replace" else { result(FlutterMethodNotImplemented); return }
       guard let rows = call.arguments as? [[String: String]] else { result(false); return }
       var seen = Set<String>()
       let filtered = rows.filter { row in
@@ -80,6 +91,7 @@ import MediaPlayer
         return seen.insert(name).inserted
       }
       guard rows.count == filtered.count else { result(false); return }
+      if self.keyboardRows == filtered { result(true); return }
       self.keyboardRows = filtered
       UIMenuSystem.main.setNeedsRebuild()
       UIMenuSystem.main.setNeedsRevalidate()
@@ -90,14 +102,22 @@ import MediaPlayer
   override func buildMenu(with builder: UIMenuBuilder) {
     super.buildMenu(with: builder)
     guard builder.system == .main, !keyboardRows.isEmpty else { return }
-    let items = keyboardRows.compactMap { row -> UIKeyCommand? in
-      guard let key = row["input"], let name = row["command"], let title = row["label"] else { return nil }
-      let command = UIKeyCommand(title: title, action: #selector(activateAstraCommand(_:)),
-                                 input: key, modifierFlags: .command, propertyList: name)
-      command.discoverabilityTitle = title
-      return command
+    let sections = keyboardSections.enumerated().compactMap { index, names -> UIMenu? in
+      let items = names.compactMap { name -> UIKeyCommand? in
+        guard let row = self.keyboardRows.first(where: { $0["command"] == name }),
+              let key = row["input"], let title = row["label"] else { return nil }
+        let command = UIKeyCommand(title: title, action: #selector(activateAstraCommand(_:)),
+                                   input: key, modifierFlags: .command, propertyList: ["session": self.keyboardSession, "command": name])
+        command.discoverabilityTitle = title
+        // Flutter omits the room command while an editable field has focus.
+        if #available(iOS 15.0, *), name == "reload" { command.wantsPriorityOverSystemBehavior = true }
+        return command
+      }
+      guard !items.isEmpty else { return nil }
+      return UIMenu(title: "", identifier: UIMenu.Identifier("astra.keyboard." + String(index)),
+                    options: .displayInline, children: items)
     }
-    let menu = UIMenu(title: "PureLive Astra", identifier: UIMenu.Identifier("astra.keyboard"), children: items)
+    let menu = UIMenu(title: "PureLive Astra", identifier: UIMenu.Identifier("astra.keyboard"), children: sections)
     if builder.menu(for: .window) != nil {
       builder.insertSibling(menu, beforeMenu: .window)
     } else {
@@ -105,18 +125,42 @@ import MediaPlayer
     }
   }
 
+  override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+    if action == #selector(activateAstraCommand(_:)) {
+      guard commandBridge != nil else { return false }
+      guard let key = sender as? UIKeyCommand else { return !keyboardRows.isEmpty }
+      guard let data = key.propertyList as? [String: String], data["session"] == keyboardSession,
+            let name = data["command"] else { return false }
+      return keyboardRows.contains { $0["command"] == name && $0["input"] == key.input }
+    }
+    return super.canPerformAction(action, withSender: sender)
+  }
+
   @objc private func activateAstraCommand(_ sender: UIKeyCommand) {
-    guard let action = sender.propertyList as? String,
+    guard let data = sender.propertyList as? [String: String], data["session"] == keyboardSession,
+          let action = data["command"],
           keyboardRows.contains(where: { $0["command"] == action }) else { return }
     commandBridge?.invokeMethod("activate", arguments: action)
   }
 
-  private let screenControls = ScreenControls()
+  private var screenControls: ScreenControls?
   private var playbackControls: ListeningControls?
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     // Texture numbers are allocated per engine. A late frame or unregister
     // from a retiring engine must never target its successor's controller.
     playbackControls = nil
+    screenControls?.detach()
+    screenControls = nil
+    intake?.setMethodCallHandler(nil)
+    intake = nil
+    shareReady = false
+    commandBridge?.setMethodCallHandler(nil)
+    commandBridge = nil
+    keyboardSession = UUID().uuidString
+    if !keyboardRows.isEmpty {
+      keyboardRows.removeAll()
+      UIMenuSystem.main.setNeedsRebuild()
+    }
     let frames = AstraVideoFrames()
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraKeyboard") {
       connectKeyboard(registrar.messenger())
@@ -126,8 +170,13 @@ import MediaPlayer
         .setMethodCallHandler(RecordingExport.handle)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraControls") {
+      let controls = ScreenControls(registrar: registrar)
+      screenControls = controls
       FlutterMethodChannel(name: "astra/controls", binaryMessenger: registrar.messenger())
-        .setMethodCallHandler(screenControls.handle)
+        .setMethodCallHandler { [weak controls] call, result in
+          guard let controls else { result(nil); return }
+          controls.handle(call, result: result)
+        }
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraMediaControls") {
       let channel = FlutterMethodChannel(name: "astra/window", binaryMessenger: registrar.messenger())
@@ -136,22 +185,25 @@ import MediaPlayer
       playbackControls = ListeningControls(channel: channel, picture: picture)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraRoomInbox") {
-      let worker = DispatchQueue(label: "astra.room-share")
+      let worker = inboxQueue
       let receiver = FlutterMethodChannel(name: "astra/intake", binaryMessenger: registrar.messenger())
       intake = receiver
-      shareReady = false
-      receiver.setMethodCallHandler { [weak self] call, result in
+      receiver.setMethodCallHandler { [weak self, weak receiver] call, result in
+          guard let self, let receiver, self.intake === receiver else {
+            result(FlutterError(code: "room_inbox_closed", message: nil, details: nil))
+            return
+          }
           let method = call.method
           if method == "readyShares" {
-            let pending = self?.launchShares ?? []
-            self?.launchShares.removeAll()
-            self?.shareReady = true
+            let pending = self.launchShares
+            self.launchShares.removeAll()
+            self.shareReady = true
             result(pending)
             return
           }
           if method == "takeShortcut" {
-            let item = self?.nextEntry
-            self?.nextEntry = nil
+            let item = self.nextEntry
+            self.nextEntry = nil
             result(item)
             return
           }
@@ -162,8 +214,8 @@ import MediaPlayer
               return
             }
             let labels = payload?["labels"] as? [String:String] ?? [:]
-            self?.shortcuts(rows, labels: labels)
-            result(self != nil)
+            self.shortcuts(rows, labels: labels)
+            result(true)
             return
           }
           let id = call.arguments as? String
@@ -181,24 +233,31 @@ import MediaPlayer
           let document = fields?["id"] as? String
           let offset = integer(fields?["offset"])
           let length = integer(fields?["length"])
+          let finish: (Any?) -> Void = { [weak self, weak receiver] value in
+            DispatchQueue.main.async {
+              guard let self, let receiver, self.intake === receiver else {
+                result(FlutterError(code: "room_inbox_closed", message: nil, details: nil))
+                return
+              }
+              result(value)
+            }
+          }
           worker.async {
             do {
               if method == "peek" {
                 let item = try SharedRoomInbox.next()?.envelope
-                DispatchQueue.main.async { result(item) }
+                finish(item)
               } else if method == "readDocument" {
                 guard let document, let offset, let length else { throw SharedRoomInbox.InboxError.invalid }
                 let bytes = try SharedRoomInbox.readDocument(document, offset: offset, length: length)
-                DispatchQueue.main.async { result(FlutterStandardTypedData(bytes: bytes)) }
+                finish(FlutterStandardTypedData(bytes: bytes))
               } else {
                 let removed = try SharedRoomInbox.acknowledge(id ?? "")
-                DispatchQueue.main.async { result(removed) }
+                finish(removed)
               }
             } catch {
-              DispatchQueue.main.async {
-                if method == "acknowledge" { result(false); return }
-                result(FlutterError(code: "room_inbox", message: "Share not available", details: nil))
-              }
+              if method == "acknowledge" { finish(false); return }
+              finish(FlutterError(code: "room_inbox", message: "Share not available", details: nil))
             }
           }
         }
@@ -219,13 +278,8 @@ import MediaPlayer
             else { result(false); return }
             item = image
           } else { result(FlutterMethodNotImplemented); return }
-          guard var presenter = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                  .first(where: { $0.activationState == .foregroundActive })?.windows
-                  .first(where: { $0.isKeyWindow })?.rootViewController
-          else { result(false); return }
-          while let next = presenter.presentedViewController { presenter = next }
-          guard !presenter.isBeingDismissed, let view = presenter.viewIfLoaded,
-                view.window != nil else { result(false); return }
+          guard let presenter = activePresenter(registrar), let view = presenter.viewIfLoaded,
+                !view.bounds.isEmpty else { result(false); return }
           let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
           if let popover = sheet.popoverPresentationController {
             func point(_ name: String) -> CGFloat {
@@ -239,7 +293,7 @@ import MediaPlayer
               : button
           }
           presenter.present(sheet, animated: true)
-          result(true)
+          result(sheet.presentingViewController != nil)
         }
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraFiles") {
@@ -247,7 +301,7 @@ import MediaPlayer
       FlutterMethodChannel(name: "astra/files", binaryMessenger: registrar.messenger())
         .setMethodCallHandler { call, result in
           if call.method == "exportRecording" {
-            recordings.save(call.arguments, result: result)
+            recordings.save(call.arguments, registrar: registrar, result: result)
             return
           }
           guard call.method == "export", let path = call.arguments as? String,
@@ -255,17 +309,11 @@ import MediaPlayer
           else { result(FlutterMethodNotImplemented); return }
           let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
           let root = base.appendingPathComponent("astra-v1/updates").resolvingSymlinksInPath()
-          guard file.path.hasPrefix(root.path + "/"), file.pathExtension == "ipa",
-                FileManager.default.fileExists(atPath: file.path),
-                var presenter = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                  .first(where: { $0.activationState == .foregroundActive })?.windows
-                  .first(where: { $0.isKeyWindow })?.rootViewController
-          else { result(false); return }
-          while let next = presenter.presentedViewController { presenter = next }
-          guard !presenter.isBeingDismissed else { result(false); return }
-          let sheet = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
-          presenter.present(sheet, animated: true)
-          result(true)
+          guard file.path.hasPrefix(root.path + "/"), file.pathExtension.lowercased() == "ipa",
+                (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                FileManager.default.isReadableFile(atPath: file.path)
+          else { result(FlutterError(code: "archive", message: "更新包暂不可用", details: nil)); return }
+          recordings.present(file, registrar: registrar, result: result)
         }
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraAccountBrowser") {
@@ -337,35 +385,111 @@ private enum DeviceVault {
 }
 
 private final class ScreenControls: NSObject {
+  private let registrar: FlutterPluginRegistrar
   private var previous: CGFloat?
   private var changed: CGFloat?
   private weak var screen: UIScreen?
+  private var suspended: (baseline: CGFloat, requested: CGFloat)?
+  private var pendingResume = false
   private var volumeView: MPVolumeView?
+  private var volumeRevision = 0
+  private var routeObserver: NSObjectProtocol?
 
-  override init() {
+  init(registrar: FlutterPluginRegistrar) {
+    self.registrar = registrar
     super.init()
-    NotificationCenter.default.addObserver(self, selector: #selector(reset),
-        name: UIApplication.willResignActiveNotification, object: nil)
-    NotificationCenter.default.addObserver(self, selector: #selector(reset),
-        name: UIApplication.didEnterBackgroundNotification, object: nil)
+    let center = NotificationCenter.default
+    for name in [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification] {
+      center.addObserver(self, selector: #selector(suspend), name: name, object: nil)
+    }
+    center.addObserver(self, selector: #selector(becameActive),
+                       name: UIApplication.didBecomeActiveNotification, object: nil)
+    routeObserver = center.addObserver(forName: AVAudioSession.routeChangeNotification,
+                                      object: nil, queue: .main) { [weak self] _ in
+      self?.discardVolumeView()
+    }
+  }
+
+  func detach() {
+    NotificationCenter.default.removeObserver(self)
+    if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+    routeObserver = nil
+    reset()
   }
 
   private var window: UIWindow? {
-    UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-      .first(where: { $0.activationState == .foregroundActive })?.windows
-      .first(where: { $0.isKeyWindow })
+    guard let host = registrar.viewController?.viewIfLoaded?.window, !host.isHidden,
+          host.windowScene?.activationState == .foregroundActive else { return nil }
+    return host
   }
 
-  @objc private func reset() {
-    if let target = screen, let before = previous, let last = changed,
-       abs(target.brightness - last) < 0.02 {
-      target.brightness = before
-    }
-    previous = nil
-    changed = nil
-    screen = nil
+  private func discardVolumeView() {
+    volumeRevision &+= 1
     volumeView?.removeFromSuperview()
     volumeView = nil
+  }
+
+  @objc private func suspend() {
+    pendingResume = false
+    discardVolumeView()
+    // Native and Flutter lifecycle events may both deliver this transition.
+    guard let before = previous, let last = changed else { return }
+    previous = nil
+    changed = nil
+    if let target = screen, abs(target.brightness - last) < 0.02 {
+      target.brightness = before
+      suspended = (target.brightness, last)
+    } else {
+      suspended = nil
+    }
+  }
+
+  private func reset() {
+    suspend()
+    suspended = nil
+    screen = nil
+  }
+
+  @objc private func becameActive() {
+    guard pendingResume, let target = window?.windowScene?.screen else { return }
+    pendingResume = false
+    let saved = suspended
+    suspended = nil
+    // Control Center or another app may have taken ownership in between.
+    guard let saved, target === screen, abs(target.brightness - saved.baseline) < 0.02 else { return }
+    previous = target.brightness
+    target.brightness = saved.requested
+    changed = target.brightness
+  }
+
+  private func setVolume(_ value: Double, result: @escaping FlutterResult) {
+    guard let host = window else { result(nil); return }
+    if volumeView?.window !== host {
+      discardVolumeView()
+      let view = MPVolumeView(frame: CGRect(x: -240, y: 0, width: 220, height: 44))
+      view.accessibilityElementsHidden = true
+      host.addSubview(view)
+      volumeView = view
+    }
+    guard let view = volumeView else { result(nil); return }
+    volumeRevision &+= 1
+    let revision = volumeRevision
+    // On first attachment the system can populate its slider on the next
+    // run-loop turn. A route switch must not write to the new output.
+    DispatchQueue.main.async { [weak self, weak host, weak view] in
+      guard let self, let host, let view, self.volumeRevision == revision,
+            self.window === host, self.volumeView === view, view.window === host else {
+        result(nil)
+        return
+      }
+      view.layoutIfNeeded()
+      guard let slider = view.subviews.compactMap({ $0 as? UISlider }).first,
+            slider.isEnabled else { result(nil); return }
+      slider.setValue(Float(value), animated: false)
+      slider.sendActions(for: .valueChanged)
+      slider.sendActions(for: .touchUpInside)
+      result(Double(slider.value))
+    }
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -375,11 +499,22 @@ private final class ScreenControls: NSObject {
     case "reset":
       reset()
       result(nil)
+    case "suspendBrightness":
+      suspend()
+      result(nil)
+    case "resumeBrightness":
+      pendingResume = suspended != nil
+      becameActive()
+      result(nil)
     case "brightness":
       guard let target = window?.windowScene?.screen else { result(nil); return }
       if let value {
         if screen !== target { reset() }
-        if previous == nil { previous = target.brightness }
+        suspended = nil
+        pendingResume = false
+        if previous == nil || changed.map({ abs(target.brightness - $0) >= 0.02 }) == true {
+          previous = target.brightness
+        }
         screen = target
         target.brightness = CGFloat(max(0.02, value))
         changed = target.brightness
@@ -387,23 +522,7 @@ private final class ScreenControls: NSObject {
       result(Double(target.brightness))
     case "volume":
       guard let value else { result(Double(AVAudioSession.sharedInstance().outputVolume)); return }
-      guard let active = window else { result(nil); return }
-      if volumeView?.window !== active {
-        volumeView?.removeFromSuperview()
-        let view = MPVolumeView(frame: CGRect(x: -240, y: 0, width: 220, height: 44))
-        view.accessibilityElementsHidden = true
-        active.addSubview(view)
-        view.layoutIfNeeded()
-        volumeView = view
-      }
-      guard let slider = volumeView?.subviews.compactMap({ $0 as? UISlider }).first else {
-        result(nil)
-        return
-      }
-      slider.setValue(Float(value), animated: false)
-      slider.sendActions(for: .valueChanged)
-      slider.sendActions(for: .touchUpInside)
-      result(Double(slider.value))
+      setVolume(value, result: result)
     case "battery":
       let device = UIDevice.current
       let wasMonitoring = device.isBatteryMonitoringEnabled
@@ -417,12 +536,22 @@ private final class ScreenControls: NSObject {
 }
 
 /// Retain the application's hold on the take while Files is copying it.
+// Always present on the Flutter window that initiated the action. Do not
+// stack share, account sign-in or document pickers on top of one another.
+private func activePresenter(_ registrar: FlutterPluginRegistrar) -> UIViewController? {
+  guard let host = registrar.viewController, let window = host.viewIfLoaded?.window,
+        !window.isHidden, window.windowScene?.activationState == .foregroundActive,
+        host.presentedViewController == nil, !host.isBeingPresented, !host.isBeingDismissed,
+        host.transitionCoordinator == nil else { return nil }
+  return host
+}
+
 /// A presented or dismissed picker is not confirmation that the file was saved.
 private final class RecordingDocuments: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
   private var pending: FlutterResult?
   private weak var active: UIDocumentPickerViewController?
 
-  func save(_ arguments: Any?, result: @escaping FlutterResult) {
+  func save(_ arguments: Any?, registrar: FlutterPluginRegistrar, result: @escaping FlutterResult) {
     guard pending == nil else {
       result(FlutterError(code: "busy", message: "正在导出其他文件", details: nil))
       return
@@ -439,18 +568,27 @@ private final class RecordingDocuments: NSObject, UIDocumentPickerDelegate, UIAd
           file.lastPathComponent == original.lastPathComponent,
           file.lastPathComponent.range(of: allowed, options: .regularExpression) != nil,
           (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-          manager.isReadableFile(atPath: file.path),
-          var host = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })?.windows
-            .first(where: { $0.isKeyWindow })?.rootViewController
+          manager.isReadableFile(atPath: file.path)
     else { result(FlutterError(code: "archive", message: "录制文件暂不可用", details: nil)); return }
-    while let presented = host.presentedViewController { host = presented }
-    guard !host.isBeingDismissed, host.viewIfLoaded?.window != nil else { result(false); return }
+    present(file, registrar: registrar, result: result)
+  }
+
+  func present(_ file: URL, registrar: FlutterPluginRegistrar, result: @escaping FlutterResult) {
+    guard pending == nil, let host = activePresenter(registrar) else {
+      result(FlutterError(code: "presenting", message: "请先关闭当前系统面板", details: nil))
+      return
+    }
     let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
     picker.delegate = self
     pending = result
     active = picker
     host.present(picker, animated: true)
+    guard picker.presentingViewController != nil else {
+      pending = nil
+      active = nil
+      result(FlutterError(code: "present", message: "打开系统导出面板失败", details: nil))
+      return
+    }
     picker.presentationController?.delegate = self
   }
 

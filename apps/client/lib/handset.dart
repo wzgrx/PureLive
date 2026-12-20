@@ -207,9 +207,19 @@ class _HandsetPageState extends State<_HandsetPage> {
   Future<void> push({bool input = false}) async {
     final session = client,field = state['inputId'],view = target;
     if (session == null || input && field is! int) return;
-    final text = await ask(context,ClientWords.of(context,input ? '填写搜索词' : '推送直播间'),
-        input ? '输入主播名或房间号' : '支持的直播间链接或分享文本');
+    final playlist=input && state['inputKind']=='playlist';
+    final limit=state['inputLimit'];
+    final text = await ask(context,ClientWords.of(context,playlist?'导入外部歌单':input?'填写搜索词':'推送直播间'),
+        ClientWords.of(context,playlist?'歌单链接、编号或已配对手机输入':input?'输入主播名或房间号':'支持的直播间链接或分享文本'));
     if (!mounted || client != session || text == null || text.isEmpty) return;
+    if (input && (state['inputId']!=field || target!=view)) {
+      setState(()=>hint='电视输入框已切换，请重新输入');
+      return;
+    }
+    if (input && limit is int && limit>0 && limit<=512 && text.length>limit) {
+      setState(()=>hint='输入内容超过 '+limit.toString()+' 个字符');
+      return;
+    }
     await run(() async {
       if (input) {
         await session.text(view,field as int,text);
@@ -270,7 +280,8 @@ class _HandsetPageState extends State<_HandsetPage> {
       ],
       if (!scoped) ListTile(leading:const Icon(Icons.link),title:const AstraText('推送直播间'),
         onTap:pending || target.isEmpty ? null : () => push()),
-      if (!scoped || state['inputId']!=null) ListTile(leading:const Icon(Icons.keyboard),title:const AstraText('填写搜索词'),
+      if (!scoped || state['inputId']!=null) ListTile(leading:const Icon(Icons.keyboard),
+        title:AstraText(state['inputKind']=='playlist'?'导入外部歌单':'填写搜索词'),
         subtitle:state['inputId'] == null ? const Text('请先在电视端打开搜索输入框') : null,
         onTap:pending || state['inputId'] == null ? null : () => push(input:true)),
     ]);

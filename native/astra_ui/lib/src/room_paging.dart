@@ -137,32 +137,51 @@ class RoomPager extends StatelessWidget {
   final ValueChanged<int> onMove;
   final ValueChanged<int>? onSize;
 
+  // The picker may outlive a resize or an asynchronous page append.
+  // Route the index through the current division, never a captured closure.
+  void _moveFromPicker(BuildContext context,int? index) {
+    if (index==null || !context.mounted || ModalRoute.isCurrentOf(context)==false) return;
+    final current=context.widget;
+    if (current is RoomPager && current.jump && current.label==label &&
+        current.page==page && index>=0 && index<current.pages) {
+      current.onMove(index);
+    }
+  }
+
   Future<void> _jump(BuildContext context) async {
     final picker = pickPage;
     if (picker != null) {
       final index = await picker(context,page,pages);
-      if (context.mounted && index != null && index >= 0 && index < pages) onMove(index);
+      _moveFromPicker(context,index);
       return;
     }
     var number=page+1;
     final picked=await showDialog<int>(context:context,builder:(ctx)=>StatefulBuilder(
-      builder:(ctx,draw)=>AlertDialog(scrollable:true,title:const Text('跳转到指定页'),
+      builder:(ctx,draw) {
+        void submit() {
+          if (number>=1 && number<=pages && ModalRoute.isCurrentOf(ctx)==true) Navigator.pop(ctx,number-1);
+        }
+        return AlertDialog(scrollable:true,title:const AstraText('选择页码'),
         content:TextFormField(initialValue:(page+1).toString(),autofocus:true,
           keyboardType:TextInputType.number,textInputAction:TextInputAction.go,
-          decoration:InputDecoration(labelText:'页码（1 至 $pages）'),
+          decoration:InputDecoration(labelText:'1 – $pages'),
           onChanged:(v)=>draw(()=>number=int.tryParse(v.trim())??0),
-          onFieldSubmitted:(_) {if(number>=1 && number<=pages) Navigator.pop(ctx,number-1);}),
+          onFieldSubmitted:(_)=>submit()),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
-          FilledButton(onPressed:number>=1 && number<=pages?()=>Navigator.pop(ctx,number-1):null,
-              child:const Text('跳转'))])));
-    if(context.mounted && picked!=null) onMove(picked);
+          FilledButton(onPressed:number>=1 && number<=pages?submit:null,
+              child:const AstraText('确定'))]);
+      }));
+    _moveFromPicker(context,picked);
   }
 
   @override
   Widget build(BuildContext context)=>LayoutBuilder(builder:(ctx,box) {
     final pageLabel=(page+1).toString()+' / '+pages.toString()+(more?' +':'');
     final compact=box.maxWidth<400 || MediaQuery.textScalerOf(ctx).scale(14)>19;
-    if (box.maxWidth<(clear==null?164:212)) {
+    String word(String key)=>ClientWords.of(ctx,key);
+    String quantity(int n)=>n==0?word('自动'):word('每页')+' '+n.toString();
+    final minimum=(onSize==null?164:224)+(clear==null?0:48);
+    if (box.maxWidth<minimum) {
       return SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(width:304,
           child:RoomPager(page:page,pages:pages,onMove:onMove,more:more,busy:busy,onSize:onSize,
               size:size,choices:choices,label:label,clear:clear,jump:jump,pickPage:pickPage)));
@@ -171,21 +190,27 @@ class RoomPager extends StatelessWidget {
       if (clear!=null) IconButton(tooltip:'退出筛选',onPressed:clear,icon:const Icon(Icons.close)),
       Expanded(child:Padding(padding:const EdgeInsets.only(left:10),
           child:Text(label,maxLines:1,overflow:TextOverflow.ellipsis))),
-      if(onSize!=null && box.maxWidth>=(clear==null?224:268))
-        PopupMenuButton<int>(tooltip:'每页数量',onSelected:onSize,
+      if(onSize!=null)
+        PopupMenuButton<int>(tooltip:word('每页数量选项'),onSelected:(n) {
+            if (!context.mounted || ModalRoute.isCurrentOf(context)==false) return;
+            final current=context.widget;
+            if (current is RoomPager && current.size!=n &&
+                (n==0 || current.choices.contains(n))) current.onSize?.call(n);
+          },
           itemBuilder:(_)=>[for (final n in <int>{0,...choices,if(size>0)size})
-            CheckedPopupMenuItem(value:n,checked:n==size,child:Text(n==0?'自动':'每页 $n 个'))],
+            CheckedPopupMenuItem(value:n,checked:n==size,child:Text(quantity(n)))],
           child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:8),
               child:compact?const Icon(Icons.format_list_numbered,size:22):
-                  Text(size==0?'自动 ▾':'每页 $size 个 ▾',maxLines:1))),
+                  ConstrainedBox(constraints:BoxConstraints(maxWidth:box.maxWidth*.34),
+                      child:Text(quantity(size)+' ▾',maxLines:1,overflow:TextOverflow.ellipsis)))),
       if(pages>1 || more)...[
-        IconButton(tooltip:'上一页',onPressed:page>0?()=>onMove(page-1):null,
+        IconButton(tooltip:word('上一页'),onPressed:page>0?()=>onMove(page-1):null,
             icon:const Icon(Icons.chevron_left)),
         ConstrainedBox(constraints:BoxConstraints(maxWidth:compact?64:104),child:TextButton(
           style:TextButton.styleFrom(minimumSize:const Size(36,44),padding:const EdgeInsets.symmetric(horizontal:3)),
-          onPressed:jump && pages>1?()=>_jump(ctx):null,
+          onPressed:jump && pages>1?()=>_jump(context):null,
           child:FittedBox(fit:BoxFit.scaleDown,child:Text(pageLabel,maxLines:1)))),
-        IconButton(tooltip:page+1>=pages && more?'加载下一页':'下一页',
+        IconButton(tooltip:word(page+1>=pages && more?'加载下一页':'下一页'),
           onPressed:page+1<pages || more && !busy?()=>onMove(page+1):null,
           icon:busy && page+1>=pages?const SizedBox.square(dimension:16,child:AstraActivity(size:16)):
               const Icon(Icons.chevron_right)),

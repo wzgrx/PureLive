@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDirectory, OnDemandSource, CreatorProfiles, VariantSource, MusicFolderIdentity {
+class ReplayArchive implements Source, ScopedReplayBatches, DouyuVideos, ScopedVideoDirectory, OnDemandSource, CreatorProfiles, VariantSource, MusicFolderIdentity {
   @override
   Future<String?> musicOwner() async {
     final viewer=biliClient;
@@ -123,6 +123,13 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
   @override
   Room? recognize(String input) {
     for (final uri in shareLinks(input,webOnly:true)) {
+      if (uri.hasPort || uri.userInfo.isNotEmpty ||
+          !const {'http','https'}.contains(uri.scheme)) continue;
+      final target=publicVideoTarget(uri);
+      if (target!=null) {
+        final name=videoSites[target.site]!;
+        return VideoListing(target.site,target.id,title:name+' · '+target.id).media;
+      }
       final segments=uri.pathSegments;
       final parts=segments.lastOrNull==''?segments.sublist(0,segments.length-1):segments;
       if (parts.length < 2) continue;
@@ -131,41 +138,48 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
           RegExp(r'^ep[1-9]\d{0,19}$').hasMatch(parts[2])) {
         return _item('episode',parts[2].substring(2),name:'影视剧集');
       }
-      if (uri.host == 'vod.sooplive.com' && uri.scheme == 'https' && !uri.hasPort &&
-          uri.userInfo.isEmpty && (parts.length == 2 && parts.first == 'player' ||
+      if (uri.host == 'vod.sooplive.com' && uri.scheme == 'https' &&
+          (parts.length == 2 && parts.first == 'player' ||
           parts.length == 3 && parts.first == 'PLAYER' && parts[1] == 'STATION') && _valid('soop',parts.last)) {
         return _item('soop',parts.last);
       }
       final site = switch (uri.host) {
-        'v.douyu.com' when parts.first=='show' && parts.length==2 &&
-            !uri.hasPort && uri.userInfo.isEmpty => 'douyu',
-        'chzzk.naver.com' when parts.length==2 && parts.first=='video' &&
-            !uri.hasPort && const {'http','https'}.contains(uri.scheme) => 'chzzk',
+        'v.douyu.com' when parts.first=='show' && parts.length==2 => 'douyu',
+        'chzzk.naver.com' when parts.length==2 && parts.first=='video' => 'chzzk',
         'www.bilibili.com' ||
         'bilibili.com' ||
-        'm.bilibili.com' when parts.first == 'video' => 'bilibili',
+        'm.bilibili.com' when parts.length==2 && parts.first == 'video' => 'bilibili',
         'www.huya.com' || 'huya.com'
             when parts.first == 'video' &&
                 parts[1] == 'play' &&
-                parts.length >= 3 =>
+                parts.length == 3 && RegExp(r'^[1-9]\d{0,18}(?:\.html)?$').hasMatch(parts[2]) =>
           'huya',
         _ => '',
       };
       if (site.isEmpty) continue;
       final code = site == 'huya' ? parts[2].split('.').first : parts[1];
       if (_valid(site, code)) {
-        final page = int.tryParse(uri.queryParameters['p'] ?? '') ?? 1;
-        return _item(site,site == 'bilibili' && page > 1 && page <= 10000
-            ? code + '~p' + page.toString() : code);
+        if (site=='bilibili') {
+          final values=uri.queryParametersAll['p'];
+          if (values!=null) {
+            if (values.length!=1 || !RegExp(r'^[1-9]\d{0,4}$').hasMatch(values.single)) continue;
+            final page=int.parse(values.single);
+            if (page>10000) continue;
+            if (page>1) return _item(site,code+'~p'+values.single);
+          }
+        }
+        return _item(site,code);
       }
     }
     return null;
   }
 
   Future<FrameIndex?> _frames(String video,String cid,int baseMs) async {
-    if (!RegExp(r'^[1-9]\d{0,19}$').hasMatch(cid)) return null;
+    if (!_valid('bilibili',video) || !RegExp(r'^[1-9]\d{0,19}$').hasMatch(cid)) return null;
     final result = await payload('bilibili','api.bilibili.com','/x/player/videoshot',
        {'bvid':video,'cid':cid,'index':'1'}).timeout(const Duration(seconds:5));
+    if (result['cid']!=null && result['cid'].toString()!=cid ||
+        result['bvid']!=null && result['bvid']!=video) return null;
     final raw = result['image'],seconds = result['index'];
     int dimension(Object? value) => value is num && value.isFinite &&
         value>=1 && value<=8192 && value==value.truncate() ? value.toInt() : 0;
@@ -189,8 +203,31 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
       if (clock.isNotEmpty && clock.last > position) return null;
       clock.add(position);
     }
-    return FrameIndex(List.unmodifiable(images),List.unmodifiable(clock),cols,rows,w,h,
-        Map.unmodifiable(headers('bilibili')));
+    final context=Map<String,String>.unmodifiable(headers('bilibili'));
+    final source=http is AccountContext?(http as AccountContext).anonymous:http;
+    if (source is! PublicBytes) return null;
+    final reader=source as PublicBytes;
+    // Keep a single short-lived result per part. A pointer leaving and
+    // re-entering the track should not download the same public sheet twice.
+    ({Uri url,Future<Uint8List> bytes})? last;
+    Timer? expiry;
+    Future<Uint8List> sheet(Uri url) {
+      if (!images.contains(url)) throw const Failure(Problem.malformed,'分镜地址与当前分段不符');
+      final recent=last;
+      if (recent!=null && recent.url==url) return recent.bytes;
+      expiry?.cancel();
+      final bytes=reader.readPublicBytes(url,headers:context,maxBytes:8388608);
+      last=(url:url,bytes:bytes);
+      void forget() {
+        if (identical(last?.bytes,bytes)) last=null;
+      }
+      unawaited(bytes.then<void>((_) {
+        if (identical(last?.bytes,bytes)) expiry=Timer(const Duration(seconds:5),forget);
+      },onError:(Object _,StackTrace __)=>forget()));
+      return bytes;
+    }
+    return FrameIndex(List.unmodifiable(images),List.unmodifiable(clock),cols,rows,w,h,context,
+        readSheet:sheet);
   }
 
   final _dyGroups=_DouyuSessions();
@@ -308,7 +345,15 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
   }
 
   @override
-  Future<ReplayBatch> replayBatch(ReplayShelf shelf,int page,{ReplayCollection? collection}) async {
+  Future<ReplayBatch> replayBatch(ReplayShelf shelf,int page,
+      {ReplayCollection? collection,bool Function()? current}) async {
+    void ensureVisit() {
+      if (current?.call()==false) throw const Failure(Problem.cancelled,'回放目录已关闭');
+      if (shelf.creator.id.source=='bilibili' && shelf.revision!=viewerGeneration) {
+        throw const Failure(Problem.cancelled,'账号或合集已更换，请刷新');
+      }
+    }
+    ensureVisit();
     final room=shelf.creator;
     final uid=shelf.uid;
     final site=room.id.source;
@@ -318,7 +363,7 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
     }
     // JD has one stable ID per programme, shared by live and archived
     // playback. Keep its native room ID for history, sharing and resume.
-    if (site=='jdlive') return _jd._recordings(shelf,page);
+    if (site=='jdlive') return _jd._recordings(shelf,page,current:current);
     bool more=false;
     bool hasNext(int size,int count,Object? total)=>_nextPage(page,size,count,total);
     final list = <String, Room>{};
@@ -432,6 +477,7 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
         final choice=collection??shelf.initial;
         if (choice==null) return (items:const <Room>[],more:false);
         final pack=await _biliPage(shelf,choice,page);
+        ensureVisit();
         final videos=pack['archives'] as List;
         more=hasNext(20,videos.length,_map(pack['page'])['total']);
         for (final row in videos.whereType<Json>()) {
@@ -496,6 +542,7 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
           );
         }
     }
+    ensureVisit();
     return (items:list.values.toList(growable:false),more:more && page<10000);
   }
 
@@ -666,7 +713,10 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
           final found=pages.entries.where((e)=>e.value.cid==hint).take(2).toList();
           if (found.length==1) {
             pageNo=found.single.key;
-          } else if (requiredCid.isNotEmpty) {
+          } else if (requiredCid.isNotEmpty &&
+              (resume!=null || selected.isEmpty || pages[pageNo]?.cid!=selected)) {
+            // Only a fresh, explicit selection with both page and CID
+            // intact can disambiguate an upload that reuses a file.
             throw Failure(Problem.unavailable,resume!=null?'上次观看的分集已变化，请重新选择':'该分集已下架或编号已变更');
           }
         }
@@ -675,18 +725,10 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
           throw const Failure(Problem.unavailable,'该分集已下架或编号已变更');
         }
         final cid=page.cid;
-        final player=_map(await _library.response(
-          '/x/player/playurl',
-          {
-            'bvid': video,
-            'cid': cid,
-            'qn': requested??'80',
-            'fnval': '1',
-            'platform': 'html5',
-          },
-        ));
-        if (revision!=viewerGeneration) throw const Failure(Problem.cancelled,'账号已更换，请重试');
-        final files=_rows(player['durl']);
+        // A legacy segment number refers to the old progressive response.
+        final media=await _library._videoMedia(viewer:revision,cid:cid,video:video,
+            requested:requested,progressive:match[3]!=null);
+        final player=media.player,files=media.files;
         if (resume!=null) segmentNo=_resumeFile(resume,files);
         if (segmentNo<1 || segmentNo>files.length || files.length>1000) {
           throw const Failure(Problem.unavailable,'未找到对应视频分段');
@@ -715,7 +757,7 @@ class ReplayArchive implements Source, PagedReplays, DouyuVideos, ScopedVideoDir
         if (current==null) throw const Failure(Problem.unavailable,'暂时找不到原视频分集，请重新选择');
         return _library._partStream(item:current,viewer:revision,metadata:info,player:player,
             cid:cid,files:files,file:segmentNo,page:pageNo,episodes:series,contents:contents,
-            requested:requested,video:video);
+            requested:requested,video:video,tracks:media.tracks);
       case 'chzzk':
         return _chzzkRecording(room,video,requested);
       case 'douyu':

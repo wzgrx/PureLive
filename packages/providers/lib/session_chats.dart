@@ -165,7 +165,17 @@ class KilaRoomChat extends _ProgrammeChat {
     late String channel,params;
     bool joined=false;
     final counts=<String,int>{};
+    // Filtering at delivery also discards frames buffered by a paused
+    // listener before a new observation retired the programme.
+    final scope=site._profileVersion;
+    void current() {
+      if (scope!=site._profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+    }
+    _KilaOpening? active;
+    late void Function(Failure) stop;
     return _textEvents(
+      bindTerminal:(close)=>stop=close,
+      ended:()=>site._openings.remove(active),
       connect:(ensureSubscribed) async {
         if (id.source!=site.id || !site.valid(id.value)) {
           throw const Failure(Problem.malformed,'克拉克拉主播不匹配');
@@ -174,26 +184,39 @@ class KilaRoomChat extends _ProgrammeChat {
             expected.anchor!=id.value || !Kilakila._numberId.hasMatch(expected.occurrence))) {
           throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
         }
-        final (room,_)=await site.publicRoom(site.stub(id.value),ensureSubscribed:ensureSubscribed);
-        ensureSubscribed();
+        current();
+        final opening=_KilaOpening((){
+          ensureSubscribed();
+          current();
+        },retire:(){
+          stop(const Failure(Problem.offline,'直播场次已变化，请刷新房间'));
+        });
+        active=opening;
+        final (room,_)=await site._confirmedRoom(site.stub(id.value),opening);
+        opening.ensureActive();
         channel=room.liveOccurrence;
         _matchShow(expected,channel,owner:room.userId);
-        final before=expected?.started,now=room.started;
+        final before=expected?.started,now=room.started??opening.newerStart;
         if (before!=null && now!=null && !before.isAtSameMomentAs(now)) {
           throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
         }
+        opening.newerStart??=before;
         params = 'roomId=' + channel + '&appId=111&clientType=1';
         return socket.dial(Uri.parse('wss://wim.hongrenshuo.com.cn/socket.io/?' + params + '&EIO=3&transport=websocket'),
           headers:{'Origin':'https://' + site.home,'User-Agent':site.headers['User-Agent']!});
       },
-      start:(wire) => wire.sendText('40' + path + '?' + params + ','),
+      start:(wire) {
+        current();
+        wire.sendText('40' + path + '?' + params + ',');
+      },
       after:const Duration(seconds:8),
       join:(_) {
         if (!joined) throw const Failure(Problem.transport,'聊天订阅超时');
       },
       interval:const Duration(seconds:25),silent:const Duration(seconds:90),
-      tick:(wire)=>wire.sendText('2'),
+      tick:(wire){ current(); wire.sendText('2'); },
       decode:(wire,raw) sync* {
+        current();
         if (raw.startsWith('1') || packet(raw,'41')) {
           throw const Failure(Problem.transport,'聊天已断开');
         }
@@ -282,7 +305,7 @@ class KilaRoomChat extends _ProgrammeChat {
           if (question!=null) yield question;
         }
       },
-    );
+    ).where((_)=>active?.obsolete!=true && scope==site._profileVersion);
   }
 }
 

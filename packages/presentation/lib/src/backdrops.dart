@@ -125,7 +125,7 @@ class _WallpaperLayerState extends State<_WallpaperLayer> {
     Widget surface;
     if (scene.video != null) {
       // Static images should not subscribe to route visibility changes.
-      final onTop = ModalRoute.isCurrentOf(context) != false && TickerMode.of(context);
+      final onTop = ModalRoute.isCurrentOf(context) != false && TickerMode.valuesOf(context).enabled;
       surface = onTop && (!MediaQuery.disableAnimationsOf(context) || preview)
           ? _WallpaperMovie(s,scene.video!,scene.fit,retain:scene.retain,key:ValueKey(scene.id))
           : _handoff(s).poster(scene.video!,scene.fit);
@@ -399,7 +399,7 @@ final class _WallpaperHandoff {
     ui.Codec? codec;
     ui.Image? frame;
     try {
-      final bytes=await (decoder as VideoFrameReader).frame().timeout(const Duration(seconds:2));
+      final bytes=await decoder.frame().timeout(const Duration(seconds:2));
       if (!current() || bytes==null || bytes.length<24 ||
           bytes.length>8388608 || ByteData.sublistView(bytes).getUint32(0)!=0x89504e47) return;
       buffer=await ui.ImmutableBuffer.fromUint8List(bytes);
@@ -733,7 +733,7 @@ class _BackgroundPageState extends State<_BackgroundPage> {
 
   Future<WallpaperScene?> _colors() => showDialog<WallpaperScene>(
     context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('纯色与渐变'),
+      title:const AstraText('纯色与渐变'),
       content:SizedBox(width:560,child:SingleChildScrollView(child:Wrap(spacing:10,runSpacing:10,
         children:[for(final entry in _swatches.entries)
           SizedBox(width:120,child:OutlinedButton(
@@ -757,7 +757,7 @@ class _BackgroundPageState extends State<_BackgroundPage> {
     final input=widget.s.televisionLayout
         ? await _TvEditor.of(widget.s).askFor(context,widget.s,'网络图片','HTTPS 原图地址',limit:4096)
         : await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
-      scrollable:true,title:const Text('网络图片'),
+      scrollable:true,title:const AstraText('网络图片'),
       content:TextField(autofocus:true,keyboardType:TextInputType.url,
         autocorrect:false,enableSuggestions:false,maxLength:4096,
         decoration:const InputDecoration(labelText:'HTTPS 原图地址',helperText:'仅下载当前图片，不保存地址'),

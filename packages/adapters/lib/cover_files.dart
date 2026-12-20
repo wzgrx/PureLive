@@ -31,27 +31,55 @@ final class _CoverFiles {
     return folder;
   }
 
-  Future<(Uint8List,DateTime)?> read(Uri uri) async {
-    if (closed || _clearing || !eligible(uri)) return null;
+  Future<(Uint8List,DateTime)?> read(Uri uri,{required bool Function() abandoned}) async {
+    if (closed || _clearing || !eligible(uri) || abandoned()) return null;
     final epoch=_epoch;
+    bool retired()=>closed || epoch!=_epoch || abandoned();
+    RandomAccessFile? handle;
     try {
       final folder=await _folder();
+      if(retired()) return null;
       final file=File.fromUri(folder.uri.resolve(_id(uri)+'.img'));
-      if (await FileSystemEntity.type(file.path,followLinks:false)!=FileSystemEntityType.file) return null;
-      final length=await file.length();
-      if (length<=8 || length>largest+8) return null;
-      final data=BytesBuilder(copy:false);
-      await for (final chunk in file.openRead(0,length)) {
-        if (closed || _epoch!=epoch) return null;
-        data.add(chunk);
-      }
-      final bytes=data.takeBytes();
-      if (bytes.length!=length || closed || epoch!=_epoch) return null;
-      final expires=ByteData.sublistView(bytes).getInt64(0);
+      if (await FileSystemEntity.type(file.path,followLinks:false)!=FileSystemEntityType.file ||
+          retired()) return null;
+      final input=await file.open();
+      handle=input;
+      final length=await input.length();
+      if (length<=8 || length>largest+8 || retired()) return null;
+      // Read only the fixed header until freshness is known. One file handle
+      // keeps a concurrent atomic replacement from mixing expiry and payload.
+      final header=await input.read(8);
+      if(header.length!=8 || retired()) return null;
+      final expires=ByteData.sublistView(header).getInt64(0);
       final remaining=expires-DateTime.now().millisecondsSinceEpoch;
       if (remaining<=0 || remaining>const Duration(hours:12).inMilliseconds) return null;
-      return (Uint8List.sublistView(bytes,8),DateTime.fromMillisecondsSinceEpoch(expires));
+      final bytes=Uint8List(length-8);
+      var offset=0;
+      while(offset<bytes.length) {
+        final end=offset+131072<bytes.length?offset+131072:bytes.length;
+        final count=await input.readInto(bytes,offset,end);
+        if(count<=0 || retired()) return null;
+        offset+=count;
+      }
+      return (bytes,DateTime.fromMillisecondsSinceEpoch(expires));
     } catch (_) {return null;}
+    finally {
+      try {await handle?.close();} catch (_) {}
+    }
+  }
+
+  void forget(Uri uri) {
+    if(closed || _clearing || !eligible(uri)) return;
+    final stamp=_epoch;
+    _tail=_tail.then((_) async {
+      try {
+        if(closed || stamp!=_epoch) return;
+        final folder=await _folder();
+        final file=File.fromUri(folder.uri.resolve(_id(uri)+'.img'));
+        if(await FileSystemEntity.type(file.path,followLinks:false)==FileSystemEntityType.file &&
+            !closed && stamp==_epoch) await file.delete();
+      } catch (_) { /* A failed eviction must not block the next write. */ }
+    });
   }
 
   void store(Uri uri,Uint8List image,Duration lifetime) {

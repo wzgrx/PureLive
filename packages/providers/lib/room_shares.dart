@@ -164,7 +164,7 @@ class Xiaohongshu extends _DirectorySite with _PagedDirectory,_PagedSearch imple
   Future<bool> _canSearchHosts() async {
     final client=http;
     if (client is! AccountContext || client is! JsonPoster) return false;
-    return (client as AccountContext).hasLogin();
+    return client.hasLogin();
   }
 
   // A visitor can search a bounded snapshot of the public live square.
@@ -919,25 +919,50 @@ final class _KilaMissing implements Exception {
   const _KilaMissing();
 }
 
-// Exists only between an entry's profile request and its room response.
-// An empty confirmed show means the profile no longer lists a programme.
+// A short-lived reader is removed after the profile and room reply.
+// A chat subscriber keeps only the identity until the socket is retired.
 final class _KilaOpening {
-  _KilaOpening(this.ensureSubscribed);
+  _KilaOpening(this.ensureSubscribed,{this.retire});
+  final void Function()? retire;
+  bool listening=false,obsolete=false;
   final void Function()? ensureSubscribed;
   late final String owner;
-  late final int order;
+  late final int order,profile;
   int newest=0;
   String? newerShow;
   DateTime? newerStart;
 
   void ensureActive()=>ensureSubscribed?.call();
 
+  bool _different(String show,DateTime? start)=>newerShow!=null &&
+      (newerShow!=show || newerStart!=null && start!=null && !newerStart!.isAtSameMomentAs(start));
+
+  void observe(int revision,String show,DateTime? start,{required bool restricted}) {
+    if (obsolete || revision<=order || revision<newest) return;
+    newest=revision;
+    // Once a different show, a stop or a restriction has been confirmed,
+    // another reuse of the old number cannot revive this reader.
+    if (restricted || _different(show,start)) {
+      obsolete=true;
+      retire?.call();
+      return;
+    }
+    newerShow=show;
+    newerStart??=start;
+  }
+
   void check(Room host) {
     ensureActive();
-    if (newerShow!=null && (newerShow!=host.broadcastId ||
-        newerStart!=null && host.started!=null && !newerStart!.isAtSameMomentAs(host.started!))) {
-      throw const Failure(Problem.cancelled,'直播场次已变化，请刷新房间');
+    if (obsolete || _different(host.broadcastId,host.started)) {
+      throw Failure(retire==null?Problem.cancelled:Problem.offline,'直播场次已变化，请刷新房间');
     }
+  }
+
+  void listenTo(Room host) {
+    check(host);
+    newerShow=host.liveOccurrence;
+    newerStart??=host.started;
+    listening=true;
   }
 }
 
@@ -1006,15 +1031,25 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
   Future<Uri?> expandShare(Uri source,{void Function()? check}) async {
     final client=http;
     if (KilaLink.parse(source)?.hosted!=true || client is! PublicRoomRedirects) return null;
+    final scope=_profileVersion;
+    void checkShare() {
+      check?.call();
+      if (scope!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+    }
+    checkShare();
     ({Uri page,String? owner})? published;
-    final target=await (client as PublicRoomRedirects).expandedRoomLink(source,
-        canonicalPage:(page,html) {
-          final value=declaredPage(page,html);
-          published=value;
-          return value?.page;
-        });
+    final Uri? target;
+    try {
+      target=await (client as PublicRoomRedirects).expandedRoomLink(source,
+          canonicalPage:(page,html) {
+            final value=declaredPage(page,html);
+            published=value;
+            return value?.page;
+          });
+    } finally {
+      checkShare();
+    }
     if (target==null) return null;
-    check?.call();
     final declared=published;
     if (declared!=null && declared.page!=target) {
       throw const Failure(Problem.malformed,'克拉克拉返回了其他场次');
@@ -1029,18 +1064,24 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
     } on Failure catch (failure) {
       if (failure.httpStatus==404) return null;
       rethrow;
+    } finally {
+      checkShare();
     }
   }
 
   @override
   Future<Room> resolveSharedRoom(Room candidate,{String? declaredOwner,bool Function()? current}) async {
+    final scope=_profileVersion;
     if (current?.call()==false) throw const Failure(Problem.cancelled,'已取消');
     try {
       final owner=await _ownerOf(candidate,declaredOwner:declaredOwner);
-      if (current?.call()==false) throw const Failure(Problem.cancelled,'已取消');
       return candidate.id.value==owner?candidate:stub(owner);
     } on _KilaMissing {
       throw const Failure(Problem.unavailable,'未找到克拉克拉主播或场次');
+    } finally {
+      if (scope!=_profileVersion || current?.call()==false) {
+        throw const Failure(Problem.cancelled,'已取消');
+      }
     }
   }
 
@@ -1051,7 +1092,13 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
   @override
   Future<List<Room>> search(String text,int page) async {
     if (page<1 || page>10000) return const [];
-    return (await _lookup(text.trim(),page)).rooms;
+    final scope=_profileVersion;
+    void check() {
+      if (scope!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+    }
+    final result=await _lookup(text.trim(),page,check:check);
+    check();
+    return result.rooms;
   }
 
   Future<RoomSearchPage> _lookup(String text,int page,{void Function()? check}) async {
@@ -1088,8 +1135,7 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
         RegExp(r'^\d+$').hasMatch(text)) return _noHits;
     // Rejected bare links must not become nickname queries. Use the same
     // address syntax as shareLinks so names such as Re:Zero still work.
-    final candidate=Uri.tryParse(text);
-    if (candidate?.hasAuthority==true || text.contains('://') || _shareAddress.hasMatch(text)) return _noHits;
+    if (SharedText.searchAddress(text) || _shareAddress.hasMatch(text)) return _noHits;
     final word=_searchCut(text,100);
     if (word=='.' || word=='..' || word.isEmpty) return _noHits;
     final url=Uri(scheme:'https',host:home,
@@ -1149,6 +1195,7 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
   // current programmes, filtering only anchors seen *before* that page.
   final _beforePage=<(String,int),({Set<RoomId> listed,int idle})>{};
   final _pageReads=<(String,int),Future<List<Room>>>{};
+  int? _timelineProfile;
   @override
   Future<List<Room>> directory(int page)=>area('0',page);
   @override
@@ -1156,6 +1203,12 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
     if (page<1 || page>_maximum) return const [];
     final tab=DirectoryArea(id,area);
     if (!tab.valid || !_labels.containsKey(tab.code)) throw const Failure(Problem.malformed,'克拉克拉分区无效');
+    final version=_profileVersion;
+    if (_timelineProfile!=version) {
+      _timelineProfile=version;
+      _pageReads.clear();
+      _beforePage.clear();
+    }
     final key=(tab.code,page);
     final pending=_pageReads[key];
     if (pending!=null) return pending;
@@ -1165,7 +1218,6 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
     // Direct page calls can overlap. Their HTTP reads are independent,
     // but the next page needs the preceding page's committed presenter set.
     final earlier=page==1?null:_pageReads[(tab.code,page-1)]??_pageReads[(tab.code,1)];
-    final version=_profileVersion;
     late final Future<List<Room>> read;
     read=_timeline(tab.code,page).then((batch) async {
       if (earlier!=null) {
@@ -1174,8 +1226,8 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
           // direct jump without that chain still de-duplicates within itself.
         }
       }
-      if (!identical(_pageReads[key],read)) return const <Room>[];
       if (version!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+      if (!identical(_pageReads[key],read)) return const <Room>[];
       final prior=_beforePage[key];
       final listed=<RoomId>{...?prior?.listed};
       final rooms=[for (final room in batch.rooms) if (listed.add(room.id)) room];
@@ -1248,12 +1300,15 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
     final live=state==4,stamp=_number(r['actualTime']);
     final key=RoomId(id,uid);
     if (presenter!=null && presenter.id!=key) return null;
-    // Only the profile's live card has current listeners and actualTime.
+    // The profile's live card normally supplies current listeners and actualTime.
     // Room info often supplies a generic backdrop and a cumulative count.
     final card=presenter!=null && presenter.broadcastId==show?presenter:null;
     final retain=live || forEntry;
     final section=area.isNotEmpty?area:(live?card?.areaId??'':'');
     final start=stamp>=1000000000000 && stamp<10000000000000?_time(stamp):null;
+    if (live && start!=null && card?.started!=null && !start.isAtSameMomentAs(card!.started!)) {
+      throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
+    }
     return Room(key,name:nickname,userId:uid,link:key.publicPage,title:title,
         avatar:_webUrl(owner['headPortraitUrl'])??presenter?.avatar,
         cover:card?.cover??_webUrl(r['backPic'])??_webUrl(r['defaultBackgroundPicUrl']),
@@ -1273,12 +1328,12 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
   final _openings=<_KilaOpening>{};
   // Keep the request's own order immutable. Its room reply can refine its
   // profile, but may never overrule a later observation of this presenter.
-  void _observeShow(String uid,int order,String show,{DateTime? started}) {
-    for (final pending in _openings) {
-      if (pending.owner!=uid || pending.order>=order || pending.newest>order) continue;
-      pending.newest=order;
-      pending.newerShow=show;
-      pending.newerStart=started;
+  void _observeShow(String uid,int order,String show,{DateTime? started,bool restricted=false}) {
+    // An ended subscription unregisters itself synchronously on retirement.
+    for (final pending in _openings.toList(growable:false)) {
+      if (pending.owner==uid && pending.profile==_profileVersion) {
+        pending.observe(order,show,started,restricted:restricted);
+      }
     }
   }
 
@@ -1287,20 +1342,24 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
     // A slow exact search or follow refresh can also outlive a newer
     // confirmation of a different show, or of this presenter going offline.
     // Track just the overlapping reads; do not cache an on-air decision.
+    final scope=_profileVersion;
     final read=opening??_KilaOpening(check);
     read.ensureActive();
     read.owner=uid;
+    read.profile=scope;
     read.order=++_profileOrder;
     _openings.add(read);
     try {
       final reply=await _entryData(profile,'/Tg/personalH5',{'uid':uid});
       read.ensureActive();
+      if (scope!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
       final current=_profileCard(uid,reply,forSearch:forSearch,forEntry:opening!=null);
       read.check(current);
       // A complete advertised card can be stale. At entry getRoomInfo
       // decides its final state; a profile without a card is already final.
       if (current.liveOccurrence.isNotEmpty) {
-        _observeShow(uid,read.order,current.liveOccurrence,started:current.started);
+        _observeShow(uid,read.order,current.liveOccurrence,started:current.started,
+            restricted:current.listingNotice!=null);
       } else if (current.status==Broadcast.offline && current.broadcastId.isEmpty) {
         _observeShow(uid,read.order,'');
       }
@@ -1377,17 +1436,18 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
       return owner.id.value;
     });
     try {
-      final owner=await pending;
-      if (slot.$2!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
-      return owner;
+      return await pending;
     } finally {
       if (identical(_resolvingOwners[slot],pending)) _resolvingOwners.remove(slot);
+      if (slot.$2!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
     }
   }
 
   Future<String> _ownerOf(Room room,{String? declaredOwner}) async {
     if (room.id.source!=id) throw const Failure(Problem.malformed,'克拉克拉主播不匹配');
+    final scope=_profileVersion;
     final owner=await _anchorOf(room.id.value);
+    if (scope!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
     final facts=room.facts;
     if (declaredOwner!=null && declaredOwner!=owner ||
         room.userId.isNotEmpty && room.userId!=owner ||
@@ -1399,9 +1459,17 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
   }
 
   Future<Room> _checkedProfile(Room room,{_KilaOpening? opening}) async {
+    final scope=_profileVersion;
+    void check() {
+      opening?.ensureActive();
+      if (scope!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+    }
     try {
+      check();
       final owner=await _ownerOf(room);
+      check();
       final current=await _profileOf(owner,opening:opening);
+      check();
       final before=room.started,after=current.started;
       if (current.status!=Broadcast.live || room.liveOccurrence.isEmpty ||
           room.liveOccurrence!=current.liveOccurrence ||
@@ -1418,24 +1486,35 @@ class Kilakila extends _DirectorySite with _FixedSections,_PresenterSearch
 
   // Never let a recommendation supply playback identity. A timeline can
   // remain open across several broadcasts by the same host.
-  Future<(Room,Json)> publicRoom(Room request,{void Function()? ensureSubscribed}) async {
-    final opening=_KilaOpening(ensureSubscribed);
+  Future<(Room,Json)> publicRoom(Room request,{void Function()? ensureSubscribed})=>
+      _confirmedRoom(request,_KilaOpening(ensureSubscribed));
+
+  Future<(Room,Json)> _confirmedRoom(Room request,_KilaOpening opening) async {
+    final scope=_profileVersion;
+    void verify(Room room) {
+      if (scope!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+      opening.check(room);
+    }
     try {
       final host=await _checkedProfile(request,opening:opening);
-      opening.check(host);
+      verify(host);
       final (Room,Json) result;
       try {
         result=await _advertisedRoom(host);
       } on Failure catch (error) {
-        opening.check(host);
+        verify(host);
         if (error.kind==Problem.offline) _observeShow(opening.owner,opening.order,'');
+        if (error.kind==Problem.login && error.roomDetails?.listingNotice!=null) {
+          _observeShow(opening.owner,opening.order,host.broadcastId,restricted:true);
+        }
         rethrow;
       }
-      opening.check(host);
+      verify(result.$1);
       _observeShow(opening.owner,opening.order,result.$1.liveOccurrence,started:result.$1.started);
+      if (opening.retire!=null) opening.listenTo(result.$1);
       return result;
     } finally {
-      _openings.remove(opening);
+      if (!opening.listening) _openings.remove(opening);
     }
   }
 

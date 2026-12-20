@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:collection' show ListQueue;
+import 'dart:collection' show ListQueue, UnmodifiableSetView;
 import 'routes.dart';
 import 'hls_ranges.dart';
 import 'live_sequence.dart';
@@ -34,7 +34,7 @@ part 'mirror_clip.dart';
 
 typedef PackageVideo = Future<void> Function(File source, File temporary);
 
-final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArchive,OlderRecordingArchive {
+final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptArchive,OlderRecordingArchive {
   DiskArchive(this.folder,{this.packager,this.settings,this.findOlder,this.canBrowseOlder=false,
       Future<Directory?> Function()? pick})
       :_folders=_ArchiveFolders(folder,settings,pick);
@@ -50,11 +50,17 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
   @override
   String get folderPath=>_folders.current.path;
   @override
+  bool inFolder(String take,String folder)=>_folders.roots[take]==folder;
+  @override
   Future<bool> changeFolder({required bool reset})=>_folders.select(reset:reset);
   int _lastKey=0;
   String allocateKey() {
     final now=DateTime.now().microsecondsSinceEpoch;
     _lastKey=now>_lastKey?now:_lastKey+1;
+    // A copied library can include takes from another machine or clock.
+    while (_folders.paths.containsKey(_lastKey.toString())) {
+      _lastKey++;
+    }
     return _lastKey.toString();
   }
   final Library? settings;
@@ -145,6 +151,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
     var probeAudio=false;
     TranscriptInfo? transcript;
     String? origin;
+    var importOrder='';
     DateTime? recorded;
     try {
       final metadata=_side(key,'json');
@@ -158,6 +165,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
           if (data['archive']=='astra-1' && data['id']==key &&
               data['origin'] is String && RegExp(r'^[a-f0-9]{64}$').hasMatch(data['origin'] as String)) {
             origin=data['origin'] as String;
+            importOrder=_OlderClips.checkedOrder(data['originalOrder']);
             final time=data['recorded'];
             if (time is int && time>0 && time<32503680000000) {
               recorded=DateTime.fromMillisecondsSinceEpoch(time);
@@ -187,7 +195,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
       recoveryBytes:checkpoint,
       recovered:await this._isRecovered(f,id,size),
       pendingRemux: partial?pending:await this._matchesExport(f,id,size),
-      transcript:transcript,importIdentity:origin,
+      transcript:transcript,importIdentity:origin,importOrder:importOrder,
     );
   }
 
@@ -207,10 +215,10 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
   @override
   Future<List<CapturedFile>> list()=>_list(recover:true);
 
-  Future<List<CapturedFile>> _list({required bool recover}) async {
+  Future<List<CapturedFile>> _list({required bool recover,String? only}) async {
     final files=<CapturedFile>[];
     final visited=<String>{};
-    await for(final f in _folders.scan()) {
+    await for(final f in _folders.scan(only:only)) {
       var name = f.uri.pathSegments.last;
       if (!_valid.hasMatch(name) || _active.contains(name.split('.').first))
         continue;
@@ -246,7 +254,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
         FileSystemEntityType.file)
       throw const Failure(Problem.unavailable, '录制文件已移动');
     return Room(
-      RoomId('direct', 'clip-' + file.id),
+      CapturedFile.playbackId(file.id),
       name: file.name,
       title: '本地录制',
       // Older mixed-media recordings predate the probe flag. Never assume
@@ -262,7 +270,8 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
   @override
   Future<void> remove(CapturedFile file)=>_withTake(file,()=>_deleteMedia(file));
 
-  Future<void> _deleteMedia(CapturedFile file,{bool Function()? permitted}) async {
+  Future<void> _deleteMedia(CapturedFile file,{bool Function()? permitted,
+      void Function(String id)? removed}) async {
     final key = file.id.split('.').first;
     final target = _path(file.id);
     if(file.incomplete) {
@@ -289,6 +298,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
       throw const Failure(Problem.unavailable,'同场文件处理中，请稍后重试');
     }
     await target.delete();
+    removed?.call(file.id);
     if (clearNote) {
       try {await this._notice(file.id).delete();} on FileSystemException {}
     }
@@ -326,9 +336,14 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
 
   @override
   Future<int> prune(int targetBytes,bool Function(String id) protect) async {
-    if(targetBytes<=0) return 0;
-    final preview=await _prepare(protect,ceiling:targetBytes);
+    final preview=await prepareRetention(targetBytes,protect);
     return preview.apply();
+  }
+
+  @override
+  Future<ArchiveCleanup> prepareRetention(int targetBytes,bool Function(String id) protect) async {
+    if (targetBytes<=0) return ArchiveCleanup(folderPath,0,0,() async=>0);
+    return _prepare(protect,ceiling:targetBytes);
   }
 
   @override
@@ -338,13 +353,14 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
   /// A confirmation covers only the exact files enumerated in this visit.
   /// Never include previous roots, unfinished joins or unmarked imports.
   Future<ArchiveCleanup> _prepare(bool Function(String id) protect,{int? ceiling}) async {
-    final root=_folders.current.absolute.path;
+    final selected=folderPath;
+    final root=Directory(selected).absolute.path;
     final prefix=root.endsWith(Platform.pathSeparator)?root:root+Platform.pathSeparator;
     final groups=<String,List<CapturedFile>>{};
     var total=0;
-    for(final file in await _list(recover:false)) {
+    for(final file in await _list(recover:false,only:selected)) {
       final key=file.id.split('.').first;
-      if(_folders.paths[key]?.absolute.path.startsWith(prefix)!=true) continue;
+      if(!inFolder(key,selected) || _folders.paths[key]?.absolute.path.startsWith(prefix)!=true) continue;
       final group=groups[key]??=[];
       if (group.isEmpty) total+=file.transcript?.bytes??0;
       group.add(file);
@@ -381,11 +397,11 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
           if (group.length!=2 || mp4==null) return false;
           final source=group.firstWhere((f)=>f.id!=mp4.id);
           final original=_path(source.id),output=_path(mp4.id);
-        if (!await this._matchesPair(source,original,output,mp4.id)) return false;
-        // An old export receipt proves the files belong together, not that
-        // the previous exporter preserved every declared stream.
-        final expectedTracks=await _expectedTracks(original,source.id.split('.')[1],source.size);
-        if (!await _looksPlayable(output,tracks:expectedTracks)) return false;
+          if (!await this._matchesPair(source,original,output,mp4.id)) return false;
+          // An old export receipt proves the files belong together, not that
+          // the previous exporter preserved every declared stream.
+          final expectedTracks=await _expectedTracks(original,source.id.split('.')[1],source.size);
+          if (!await _looksPlayable(output,tracks:expectedTracks)) return false;
         }
         return expected.isEmpty && !busy(key,group);
       } on FileSystemException {return false;}
@@ -413,10 +429,10 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
       bytes+=entry.value.fold<int>(0,(n,f)=>n+f.size)+(entry.value.first.transcript?.bytes??0);
     }
     bool consumed=false;
+    final removed=<String>{};
     Future<int> apply() async {
       if(consumed || !current()) return 0;
       consumed=true;
-      var removed=0;
       for(final entry in planned.entries) {
         if(!current()) break;
         if(!await intact(entry.key,entry.value)) continue;
@@ -440,16 +456,15 @@ final class DiskArchive implements PairedHlsArchive,ArchiveStorage,TranscriptArc
             if(stat.size!=file.size || stat.modified!=timestamps[file.id] ||
                 busy(entry.key,entry.value)) break;
             await _withTake(file,()=>_deleteMedia(file,
-                permitted:()=>!protected(entry.key,entry.value)));
-            if(!await target.exists()) removed++;
+                permitted:()=>!protected(entry.key,entry.value),removed:removed.add));
           } on FileSystemException {break;}
           on FormatException {break;}
           on Failure {break;}
         }
       }
-      return removed;
+      return removed.length;
     }
-    return ArchiveCleanup(root,count,bytes,apply);
+    return ArchiveCleanup(root,count,bytes,apply,removedIds:UnmodifiableSetView(removed));
   }
 
   @override
@@ -776,7 +791,18 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
   final int limit;
   late final timeout=Duration(seconds:preferenceRules['recorder_rw_timeout']!
       .normalize(archive.settings?.preference('recorder_rw_timeout')) as int);
-  late final client=routed(archive.settings)..connectionTimeout=timeout;
+  HttpClient? _connection;
+  bool _networkClosed=false;
+
+  void _closeNetwork() {
+    if (_networkClosed) return;
+    _networkClosed=true;
+    final connection=_connection;
+    _connection=null;
+    // A stop can arrive while the output directory is being prepared.
+    // It must not create a client, consult preferences or close it twice.
+    connection?.close(force:true);
+  }
   @override
   bool limited=false;
   @override
@@ -798,7 +824,7 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
     _offered=null;
     final poll=_poll;
     if (poll!=null && !poll.isCompleted) poll.complete();
-    client.close(force: true);
+    _closeNetwork();
   }
 
   @override
@@ -853,11 +879,12 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
         uri.host.isEmpty || uri.userInfo.isNotEmpty) {
       throw const Failure(Problem.malformed,'录制地址无效');
     }
-    if (stopped) throw const Failure(Problem.cancelled,'录制已停止');
+    if (stopped || _networkClosed) throw const Failure(Problem.cancelled,'录制已停止');
+    final client=_connection??=(routed(archive.settings)..connectionTimeout=timeout);
     var expired=false;
     final wait=trial?const Duration(seconds:3):timeout;
     final opening=client.getUrl(uri).then((pending) {
-      if (expired || stopped) {
+      if (expired || stopped || _networkClosed) {
         pending.abort();
         throw const Failure(Problem.cancelled,'录制请求已结束');
       }
@@ -867,6 +894,10 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
       expired=true;
       throw TimeoutException('录制连接超时',timeout);
     });
+    if (stopped || _networkClosed) {
+      request.abort();
+      throw const Failure(Problem.cancelled,'录制已停止');
+    }
     request.followRedirects=false;
     for (final e in input.headers.entries) {
       if (const {'referer','user-agent','accept','origin'}.contains(e.key.toLowerCase())) {
@@ -881,10 +912,20 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
       request.abort();
       throw TimeoutException('录制响应超时',timeout);
     });
-    if (!trial && response.isRedirect && response.headers.value('location')!=null) {
-      final next=uri.resolve(response.headers.value('location')!);
-      await response.drain<void>().timeout(const Duration(seconds:4));
-      return get(next,range:range,redirects:redirects+1);
+    if (stopped || _networkClosed) {
+      await response.listen(null).cancel();
+      throw const Failure(Problem.cancelled,'录制已停止');
+    }
+    if (!trial && response.isRedirect) {
+      // A redirect body can itself be a long-lived stream. Its bytes
+      // never belong to the capture or the next playlist request.
+      final targets=response.headers[HttpHeaders.locationHeader];
+      await response.listen(null).cancel();
+      final target=targets?.singleOrNull?.trim();
+      if (target==null || target.isEmpty || target.length>8192) {
+        throw const Failure(Problem.malformed,'录制地址无效');
+      }
+      return get(uri.resolve(target),range:range,redirects:redirects+1);
     }
     if (response.statusCode!=(range==null?200:206)) {
       if (!trial) unexpectedEnd=const {403,404,410}.contains(response.statusCode);
@@ -1004,7 +1045,10 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
       }
     } finally {
       _offered=null;
-      client.close(force: true);
+      _closeNetwork();
+      // A partial FLV tag can pin a key frame while chunks are joined.
+      // The writer already owns every completed unit.
+      _framing=null;
       _pendingChat=null;
       final endChat=_log?.close();
       try {

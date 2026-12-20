@@ -172,6 +172,7 @@ class _ReportsState extends State<_Reports> {
   int page=0;
   ReportLevel? filter;
   List<String> rows=[];
+  final _captions=<String,String>{};
   static const chunk=25;
   List<(String,String)> configuration=const [];
   bool readFailed=false;
@@ -205,13 +206,31 @@ class _ReportsState extends State<_Reports> {
       rows=_logs(false);
     }
   }
-  List<String> _logs(bool full)=>[
-    for(final row in log.entries(session:full?false:session))
-      if(full || filter==null || row.event.level==filter)
-        row.at.toIso8601String().split('.').first.replaceFirst('T',' ')+'  '+
-          row.event.level.label+'  '+row.event.title+
-          (row.status==null?'':'  HTTP '+row.status.toString())
-  ];
+  List<String> _logs(bool full) {
+    // Keep technical fields in the detail and export. A complete QR export
+    // must not replace the captions of a filtered list still on screen.
+    if (!full) _captions.clear();
+    final result=<String>[];
+    for (final row in log.entries(session:full?false:session)) {
+      if (!full && filter!=null && row.event.level!=filter) continue;
+      final title=row.at.toIso8601String().split('.').first.replaceFirst('T',' ')+
+          '  '+row.event.level.label+'  '+row.event.title+
+          (row.status==null?'':'  HTTP '+row.status.toString());
+      final report=row.playback;
+      final line=report==null?title:title+'  '+report.summary;
+      if (!full && report!=null) {
+        final size=report.width==0?'':' · '+report.width.toString()+'×'+report.height.toString();
+        final engine=switch (report.output) {
+          ReportedOutput.unknown=>'',
+          ReportedOutput.mpvEmbedded || ReportedOutput.mpvWindow=>' · mpv',
+          _=>' · Media3',
+        };
+        _captions[line]=title+engine+size;
+      }
+      result.add(line);
+    }
+    return result;
+  }
   Future<void> _scan(bool full) async {
     final text=full?_logs(true):rows;
     if (text.isEmpty) {notice(context,'没有对应的日志');return;}
@@ -256,7 +275,7 @@ class _ReportsState extends State<_Reports> {
     if (rows.isEmpty) { notice(context,'当前没有可导出的记录'); return; }
     final copy=rows.join('\n');
     final answer=await _systemChoice(context,tv,'导出当前列表',['保存到文件','复制到剪贴板','取消'],
-      info:widget.config?'仅导出已设定的非敏感选项，隐藏自定义文本。':'仅包括时间、级别、事件和响应码。共 '+rows.length.toString()+' 条。');
+      info:widget.config?'仅导出已设定的非敏感选项，隐藏自定义文本。':'包含时间、级别、事件和响应码。播放失败时还会附上错误类别、解码请求、输出方式、听播状态和视频尺寸。共 '+rows.length.toString()+' 条。');
     if (!mounted || answer==null || answer==2) return;
     try {
       if (answer==0) {
@@ -382,7 +401,7 @@ class _ReportsState extends State<_Reports> {
           if (mounted && selected!=null) setState(()=>page=selected);
         },value:(page+1).toString()+' / '+((rows.length+chunk-1)~/chunk).toString()),
       for(final line in rows.skip(page*chunk).take(chunk))
-        _systemLine(tv,line,()=>_details(line),translate:false),
+        _systemLine(tv,_captions[line]??line,()=>_details(line),translate:false),
     ]);
   }
 }
@@ -460,7 +479,7 @@ Future<void> _tvPublicAddress(BuildContext context,Services s,Uri address) async
         crossAxisAlignment:WrapCrossAlignment.center,children:[
           _framedCode(qr(address.toString()),MediaQuery.sizeOf(ctx).height<460?178:246,'直播间公开地址二维码'),
           SizedBox(width:336,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            const Text('在手机上查看网页',style:TextStyle(color:_tvInk,fontSize:22,fontWeight:FontWeight.bold)),
+            const AstraText('在手机上查看网页',style:TextStyle(color:_tvInk,fontSize:22,fontWeight:FontWeight.bold)),
             const SizedBox(height:12),
             Text(address.host,style:const TextStyle(color:_tvInk,fontWeight:FontWeight.bold)),
             const SizedBox(height:8),

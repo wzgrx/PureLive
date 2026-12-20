@@ -176,7 +176,7 @@ class _SwitchRoomState extends State<_SwitchRoom> {
           SwitchListTile(title:const AstraText('遥控器上下键换台'),value:arrows,
             subtitle:const AstraText('画面获得焦点时，上键切上一间，下键切下一间。'),
             onChanged:(v)=>draw(()=>arrows=v)),
-        ListTile(title:const Text('自动换台与轮播设置'),trailing:const Icon(Icons.chevron_right),
+        ListTile(title:const AstraText('自动换台与轮播设置'),trailing:const Icon(Icons.chevron_right),
           onTap:()=>Navigator.pop(ctx,false)),
         OverflowBar(spacing:8,children:[
           TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
@@ -321,7 +321,7 @@ class _SwitchRoomState extends State<_SwitchRoom> {
             Row(children:[
               Expanded(child:TextField(controller:search,textInputAction:TextInputAction.search,
                   onSubmitted:_submit,
-                  onChanged:(_)=>setState((){error=null;lookup++;busy=false;}),
+                  onChanged:(_){_top();setState((){error=null;lookup++;busy=false;});},
                   decoration:InputDecoration(isDense:true,hintText:ClientWords.of(context,'搜索主播或粘贴直播间链接'),
                       prefixIcon:box.maxWidth<270?null:const Icon(AstraIcons.search,size:20),
                       suffixIcon:search.text.isEmpty?null:IconButton(tooltip:'清除搜索',
@@ -338,18 +338,18 @@ class _SwitchRoomState extends State<_SwitchRoom> {
                   filtered?AstraIcons.emptySearch:group==RoomShelf.following?AstraIcons.emptyFollowing:AstraIcons.offline,
                   size:42)),
                 Text(noData,textAlign:TextAlign.center),
-                if (filtered) TextButton(onPressed:_clearScope,child:const Text('清空筛选')),
+                if (filtered) TextButton(onPressed:_clearScope,child:const AstraText('清空筛选')),
               ]))),
             const SizedBox(height:10),
           ])),
           if(tiles)
-            SliverGrid(delegate:SliverChildBuilderDelegate((_,i)=>_tile(rows[i],true),childCount:rows.length),
+            SliverGrid(delegate:SliverChildBuilderDelegate((_,i)=>KeyedSubtree(key:ValueKey(rows[i].id),child:_tile(rows[i],true)),childCount:rows.length),
               gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount:columns,mainAxisSpacing:8,crossAxisSpacing:8,
                 mainAxisExtent:48.0+(width*9/16).clamp(72.0,155.0).toDouble()))
           else
             SliverList(delegate:SliverChildBuilderDelegate((_,i)=>Padding(
-              padding:const EdgeInsets.only(bottom:6),child:_tile(rows[i],false)),childCount:rows.length)),
+              key:ValueKey(rows[i].id),padding:const EdgeInsets.only(bottom:6),child:_tile(rows[i],false)),childCount:rows.length)),
           if(compact) SliverToBoxAdapter(child:footer),
         ]);
       return compact?content:Column(children:[

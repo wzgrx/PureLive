@@ -9,6 +9,58 @@ final class RecordingImport {
   bool get empty=>rows.isEmpty;
   static const none=RecordingImport._([],0);
 
+  /// Only called after the user chooses a database on the recordings page.
+  /// No room, account, server or task data is read into this preview.
+  static Future<Map<int,int>> matchPositions(File source,Map<String,int> keys) async {
+    if (keys.isEmpty) return const {};
+    final keyFormat=RegExp(r'^recording\.position\.[0-9]{1,10}$');
+    if (keys.length>2000 || keys.keys.any((k)=>!keyFormat.hasMatch(k)) ||
+        keys.values.any((i)=>i<0 || i>=2000) || keys.values.toSet().length!=keys.length) {
+      throw const FormatException('录制进度索引无效');
+    }
+    final wanted=Map<String,int>.of(keys);
+    final path=source.absolute.path;
+    if (await source.length()>512*1024*1024) throw const FormatException('录制进度文件过大');
+    return Isolate.run(()=>_readPositions(path,wanted));
+  }
+
+  static Map<int,int> _readPositions(String path,Map<String,int> keys) {
+    final input=File(path).openSync(mode:FileMode.read);
+    try {
+      if (latin1.decode(input.readSync(16))!='SQLite format 3\u0000') {
+        throw const FormatException('请选择旧版数据库');
+      }
+    } finally {input.closeSync();}
+    final db=sqlite3.open(path,mode:OpenMode.readOnly);
+    try {
+      db.execute('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
+      final tables=db.select("SELECT name FROM sqlite_master WHERE type='table' AND "
+          "name IN ('meta','settings','history','follows')").map((r)=>r['name']).toSet();
+      if (db.userVersion<1 || db.userVersion>4 || tables.length!=4 ||
+          db.select('PRAGMA quick_check(1)').first.values.first!='ok') {
+        throw const FormatException('请选择旧版数据库');
+      }
+      final positions=<int,int>{};
+      final all=keys.keys.toList(growable:false);
+      for (var offset=0;offset<all.length;offset+=300) {
+        final batch=all.skip(offset).take(300).toList();
+        final placeholders=List.filled(batch.length,'?').join(',');
+        final rows=db.select('SELECT key,min(CASE WHEN length(CAST(value AS BLOB)) '
+            'BETWEEN 1 AND 12 THEN value END) AS at_ms FROM meta WHERE key IN ('+
+            placeholders+') GROUP BY key HAVING count(*)=1',batch);
+        for (final row in rows) {
+          final index=keys[row['key']],value=row['at_ms'];
+          if (index==null || value is! String && value is! int) continue;
+          final raw=value.toString();
+          if (!RegExp(r'^[0-9]{1,12}$').hasMatch(raw)) continue;
+          final ms=ReplayParts.milliseconds(int.tryParse(raw));
+          if (ms!=null && ms>=5000) positions[index]=ms;
+        }
+      }
+      return Map<int,int>.unmodifiable(positions);
+    } finally {db.close();}
+  }
+
   static RecordingImport read(Database db,Set<String> tables) {
     Iterable<Object?> inputs() sync* {
       var primary=false;

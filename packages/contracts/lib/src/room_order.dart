@@ -135,7 +135,8 @@ final class RoomOrdering {
     store.setPreference(key,{...encode(),(fallback?'secondary':'primary'):rules.encode()});
   }
 
-  List<Room> sorted(Library store,String list,List<Room> input,{RoomOrder? overrideOrder}) {
+  List<Room> sorted(Library store,String list,List<Room> input,{RoomOrder? overrideOrder,
+      RoomNotes? followNotes}) {
     final mode=overrideOrder??order(list);
     if (mode==RoomOrder.legacy || input.length<2 || (mode==RoomOrder.manual && list=='favorites')) return input;
     if (mode==RoomOrder.reverse) return input.reversed.toList();
@@ -146,7 +147,8 @@ final class RoomOrdering {
       RoomOrder.manual=>{for(final item in store.favorites.indexed)item.$2.id.key:item.$1},
       _=>null,
     };
-    final tags = mode==RoomOrder.tags || mode==RoomOrder.special ? labels(store) : null;
+    final tags = mode==RoomOrder.tags || mode==RoomOrder.special
+        ? (list=='favorites'?followNotes?.labels:null)??labels(store) : null;
     final descending = const {RoomOrder.watchedTime,RoomOrder.nameDescending,RoomOrder.followedAt,
         RoomOrder.onlineHigh,RoomOrder.heatHigh}.contains(mode);
     Object? value(Room room) {

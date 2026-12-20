@@ -45,10 +45,7 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
               _=>'未找到系统安装器，请在发布页选择适配的安装包',
             };
           case PackageAction.export:
-            if (asset.historical && Platform.isAndroid) return folders.save(file,asset);
-            final shown = await const MethodChannel('astra/files').invokeMethod<bool>('export',file.path);
-            if (shown!=true) throw const Failure(Problem.unavailable,'打开系统导出面板失败');
-            return null;
+            return folders.save(file,asset);
           case PackageAction.setup:
             // Windows ShellExecute handles the elevation prompt. Only exit
             // after the OS accepted a user-confirmed launch.
@@ -75,6 +72,12 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
         }
       });
 }
+
+Future<bool> _matchSavedPackage(String path,int size,String expected)=>Isolate.run(() async {
+  final file=File(path);
+  return await FileSystemEntity.type(path,followLinks:false)==FileSystemEntityType.file &&
+      await file.length()==size && (await sha256.bind(file.openRead()).first).toString()==expected;
+},debugName:'PureLive update copy');
 
 final class _PackageStorage implements ReleaseStorage {
   _PackageStorage(this.host);
@@ -126,9 +129,13 @@ final class _PackageStorage implements ReleaseStorage {
   Future<String?> save(File file,ReleaseAsset asset) async {
     if (systemPicker) {
       if (Platform.isIOS) {
-        final shown=await const MethodChannel('astra/files').invokeMethod<bool>('export',file.path);
-        if (shown!=true) throw const Failure(Problem.unavailable,'打开系统导出面板失败');
-        return null;
+        try {
+          final saved=await const MethodChannel('astra/files').invokeMethod<bool>('export',file.path);
+          if (saved==null) throw const Failure(Problem.unavailable,'打开系统导出面板失败');
+          return saved?'更新包副本已保存':'已取消保存副本，更新包仍在应用内';
+        } on PlatformException catch(e) {
+          throw Failure(Problem.unavailable,e.code=='presenting' || e.code=='busy'?'请先关闭当前系统面板':'打开系统导出面板失败');
+        }
       }
       final answer=await const MethodChannel('astra/host').invokeMethod<Object>('exportPackage',file.path);
       if (answer=='downloads') return '副本已保存到 Download/PureLive';
@@ -137,10 +144,7 @@ final class _PackageStorage implements ReleaseStorage {
     final folder=await host._lastDirectory(_pathKey);
     if (folder==null) throw const Failure(Problem.unavailable,'请重新选择更新包保存目录');
     final destination=File(folder+Platform.pathSeparator+asset.name);
-    Future<bool> matches() async =>
-        await FileSystemEntity.type(destination.path,followLinks:false)==FileSystemEntityType.file &&
-        await destination.length()==asset.bytes &&
-        (await sha256.bind(destination.openRead()).first).toString()==asset.digest;
+    Future<bool> matches()=>_matchSavedPackage(destination.path,asset.bytes,asset.digest);
     try {
       final kind=await FileSystemEntity.type(destination.path,followLinks:false);
       if (kind!=FileSystemEntityType.notFound) {

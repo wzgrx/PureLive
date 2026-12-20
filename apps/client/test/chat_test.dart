@@ -54,18 +54,21 @@ void main() {
       s.attach(RoomId('douyu', '4'), b);
       s.attach(RoomId('douyu', '4'), b);
       expect(b.starts, 1);
+      final now=DateTime.now().millisecondsSinceEpoch;
       final packet = DouyuChat.encode(
-        'type@=comm_chatmsg/rid@=4/vrid@=abc/cprice@=1200/chatmsg@=nn@A=guest@Stxt@A=nice@S/',
+        'type@=comm_chatmsg/rid@=4/vrid@=abc/cprice@=1200/now@=$now/cet@=60/'
+        'chatmsg@=nn@A=guest@Stxt@A=nice@S/',
       );
       final item = DouyuChat.parse(packet, '4').single;
       expect(item.author, 'guest');
+      expect(item.id, 'douyu:4:sc:abc');
       expect(DouyuChat.parse(packet, '5'), isEmpty);
       b.events.add(item);
       b.events.add(item);
       await t.pump(const Duration(milliseconds: 100));
       expect(s.highlights.length, 1);
       expect(flying, ['nice']);
-      b.events.add(const ChatEvent(ChatKind.deletion, '', id: 'abc'));
+      b.events.add(ChatEvent(ChatKind.deletion, '', id: item.id));
       expect(s.highlights, isEmpty);
       expect(s.messages, isEmpty);
       for (var i = 0; i < 250; i++) {

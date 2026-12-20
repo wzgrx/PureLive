@@ -8,6 +8,57 @@ enum _CommentScope {
   final String label;
 }
 
+// Rebuilding the sheet for keyboard insets, slider changes or a player
+// notification must not rescan every followed room. Never reuse matches
+// after sorting, refreshing a source or changing the viewer.
+final class _WallSearch<T extends Object> {
+  _WallSearch(this._room);
+  final Room Function(T) _room;
+  List<T>? _source;
+  late List<T> _visible;
+  final _words=<T,String>{};
+  String _query='';
+
+  String _index(T item) {
+    final room=_room(item);
+    return [room.name,room.title,room.id.key,room.id.source,room.id.value]
+        .join('\u0000').toLowerCase();
+  }
+
+  List<T> filter(List<T> source,String query) {
+    if (!identical(source,_source)) {
+      _words.clear();
+      _source=source;
+      _query='';
+      _visible=source;
+    }
+    if (query==_query) return _visible;
+    final base=query.startsWith(_query)?_visible:source;
+    _visible=query.isEmpty?source:[
+      for (final item in base)
+        if (_words.putIfAbsent(item,()=>_index(item)).contains(query)) item,
+    ];
+    _query=query;
+    return _visible;
+  }
+}
+
+// A history entry and a current programme may have the same room key but
+// different titles, covers and occurrences. Keep each source independent.
+final class _WallChannels {
+  _WallChannels(Iterable<Room> sorted) {
+    for (final room in sorted) {
+      byKey.putIfAbsent(room.id.key,()=>room);
+    }
+    keys=byKey.keys.toList(growable:false);
+  }
+
+  final byKey=<String,Room>{};
+  late final List<String> keys;
+  late final _search=_WallSearch<String>((key)=>byKey[key]!);
+  List<String> matching(String query) => _search.filter(keys,query);
+}
+
 class _Wall extends StatefulWidget {
   const _Wall(this.services);
   final Services services;
@@ -15,7 +66,7 @@ class _Wall extends StatefulWidget {
   State<_Wall> createState() => _WallState();
 }
 
-class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
+class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpdates<_Wall> {
   @override
   void resumePlaybackChecks() {
     _rotationEpoch++;
@@ -66,8 +117,12 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       _mutedChatSlots.add(target);
     }
   }
-  final _fits=<int,BoxFit>{};
+  final _slotFits=<int,BoxFit>{};
   Timer? _memoryWrite;
+  Object? _wallSnapshot;
+  bool _wallLoaded=false;
+  final _parkedSlots=<int,Room>{};
+  String? _savedWideLayout;
   bool _pendingWall=false,_closingWall=false,_warnedMemory=false;
   final _pressed = <int>{};
   bool _hoverBar = false, _immersive = false;
@@ -117,13 +172,17 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       if (prior!=null && (source==null || prior.id!=id || prior.target!=target)) {
         _chat.remove(key)?.dispose();
       }
-      if (source!=null) _chat.putIfAbsent(key,()=>_RoomComments(id,source,store,target,s.catalog.profileChanges));
+      if (source!=null) {
+        final comments=_chat.putIfAbsent(key,()=>_RoomComments(id,store,target,s.catalog.profileChanges));
+        comments.session.attach(id,source,target:target,started:current.started,
+            occurrence:current.streamOccurrence,carousel:current.listingNotice==ListingNotice.carousel);
+      }
     }
   }
 
   DisplayLink? _link;
   bool _projecting=false, _changingOutput=false;
-  String? _outputNotice;
+  String? _outputNotice,_linkedScreen;
   int _connection=0;
 
   void _sendSelection() {
@@ -140,12 +199,12 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
 
   Future<void> _project({bool choose=false}) async {
     final link = _link;
-    if (_changingOutput || link == null) return;
+    if (_changingOutput || link == null || !mounted || _closingWall) return;
     _changingOutput = true;
     try {
       if (_projecting && !choose) {
         _connection++;
-        setState(() => _projecting = false);
+        setState(() { _projecting=false; _linkedScreen=null; });
         await link.disconnect();
         return;
       }
@@ -153,34 +212,41 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       final remembered = store.preference('multiviewProjectionDisplay');
       final previous = options.where((d)=>d.id==remembered && !d.current).firstOrNull;
       if (options.where((d)=>!d.current).isEmpty) {
-        notice(context,'请连接另一台扩展显示器后重试');
+        notice(context,ClientWords.of(context,'请连接另一台扩展显示器后重试'));
         return;
       }
       String? key = previous?.id;
       if (choose || key == null) {
         key = await showDialog<String>(context:context,builder:(ctx) => SimpleDialog(
-          title:const Text('将选中画面联动到'),
+          title:const AstraText('将选中画面联动到'),
           children:[
             for (final screen in options)
               ListTile(
                 enabled:!screen.current,
                 selected:screen.id == remembered,
                 title:Text(screen.label),
-                subtitle:Text(screen.current?'当前窗口所在屏幕':
+                subtitle:AstraText(screen.current?'当前窗口所在屏幕':
                     screen.id==remembered?'上次使用的屏幕':'播放选中画面，声音保留在本窗口'),
                 leading:Icon(screen.current?AstraIcons.displaysActive:AstraIcons.displays),
                 onTap:screen.current?null:() => Navigator.pop(ctx,screen.id),
               ),
             if (previous==null && remembered!=null && remembered!='unset')
-              const Padding(padding:EdgeInsets.all(16),child:Text('上次的显示器已断开或正在使用，请重新选择。')),
+              const Padding(padding:EdgeInsets.all(16),child:AstraText('上次的显示器已断开或正在使用，请重新选择。')),
             SimpleDialogOption(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
           ],
         ));
         if (!mounted || key == null) return;
       }
+      // A monitor may disappear, or the main window can move while its
+      // picker is open. Verify before retiring a still-working companion.
+      if (!link.screens().any((screen)=>screen.id==key && !screen.current)) {
+        notice(context,ClientWords.of(context,'请重新选择另一台显示器'));
+        return;
+      }
+      if (_projecting && _linkedScreen==key) return;
       final ticket = ++_connection;
       if (_projecting) {
-        setState(() => _projecting = false);
+        setState(() { _projecting=false; _linkedScreen=null; });
         await link.disconnect();
         if (!mounted || ticket != _connection) return;
       }
@@ -189,18 +255,30 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
         _connection++;
         setState((){
           _projecting=false;
+          _linkedScreen=null;
           _outputNotice=reason??'扩展屏幕已断开';
           hidden=false;
         });
         wake();
       });
       if (!mounted || ticket != _connection) return;
-      store.setPreference('multiviewProjectionDisplay',key);
-      setState(() { _projecting=true; _outputNotice=null; });
+      setState(() { _projecting=true; _linkedScreen=key; _outputNotice=null; });
       _sendSelection();
+      // Saving the default display is optional. Failure must leave the
+      // live connection controllable and must not overwrite a newer choice.
+      if (remembered!=key) {
+        const field='multiviewProjectionDisplay';
+        try {
+          if (!replacePreferenceGroup(store,{field:remembered},{field:key}) && mounted) {
+            notice(context,ClientWords.of(context,'保存失败'));
+          }
+        } catch (_) {
+          if (mounted) notice(context,ClientWords.of(context,'保存失败'));
+        }
+      }
     } catch (e) {
       if (!mounted) return;
-      notice(context,e is Failure?e.description:'联动未启动，请检查显示器或重新选择');
+      notice(context,ClientWords.of(context,e is Failure?e.description:'联动未启动，请检查显示器或重新选择'));
     } finally {
       _changingOutput = false;
       if (mounted) wake();
@@ -217,21 +295,21 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       SingleChildScrollView(padding:const EdgeInsets.all(16),child:Column(
         crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Row(children:[
-            Expanded(child:Text('显示模式',style:Theme.of(ctx).textTheme.titleLarge)),
-            IconButton(tooltip:'关闭',onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close)),
+            Expanded(child:AstraText('显示模式',style:Theme.of(ctx).textTheme.titleLarge)),
+            IconButton(tooltip:ClientWords.of(ctx,'关闭'),onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close)),
           ]),
           Wrap(spacing:8,runSpacing:6,children:[
             for(final pair in labels.indexed)
-              ChoiceChip(label:Text(pair.$2),selected:mode==pair.$1,onSelected:(_)=>draw(()=>mode=pair.$1)),
+              ChoiceChip(label:AstraText(pair.$2),selected:mode==pair.$1,onSelected:(_)=>draw(()=>mode=pair.$1)),
           ]),
           const SizedBox(height:12),
-          Text(['同时显示选台区和画面','操作结束 3 秒后收起控件，轻触画面唤醒',
+          AstraText(['同时显示选台区和画面','操作结束 3 秒后收起控件，轻触画面唤醒',
             _autoHide?'全屏播放，5 秒后收起工具栏':'全屏播放，保留工具栏'][mode]),
           OverflowBar(spacing:8,children:[
             TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
             FilledButton(onPressed:()=>Navigator.pop(ctx,mode),child:const AstraText('应用')),
           ]),
-        ]))),width:396,label:'取消显示模式');
+        ]))),width:396,label:ClientWords.of(context,'取消'));
     if(!mounted) return;
     if(result!=null) {
       _immersive=result==1;
@@ -323,7 +401,22 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   final groups = <String, List<String>>{};
   late final _ordering=_WallOrdering(store);
   final _pool=<String,List<Room>>{};
-  late ViewingSelection selection;
+  final _directories=<String,_WallChannels>{};
+  late final _wallBack=_TvPaneBack(_leaveFullScreen);
+  late ViewingSelection _selection;
+  ViewingSelection get selection=>_selection;
+  set selection(ViewingSelection value) {
+    _selection=value;
+    if ((_focusedSlot??-1)>=value.count) _focusedSlot=null;
+    _wallBack.canPopNotifier.value=!value.full;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _wallBack.bind(ModalRoute.of(context));
+  }
+
   final focus = FocusNode(debugLabel: '多画面');
   Timer? hide, rotation, gainTimer,_captionTimer;
   bool _captionHidden=false;
@@ -334,6 +427,23 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   String? _mutedRoom;
   int fetch = 0;
   String? filter;
+  StreamSubscription<String>? _wallProfiles;
+  ({String site,int? revision})? _popularOwner;
+
+  bool get _popularCurrent {
+    final owner=_popularOwner;
+    return owner!=null && owner.revision==s.catalog.profileRevision?.call(owner.site);
+  }
+
+  void _wallProfileChanged(String site) {
+    if (!mounted || _closingWall) return;
+    // A turn may include directory-only rooms without a status probe.
+    _rotationEpoch++;
+    if (_popularOwner?.site!=site || _popularCurrent) return;
+    _popularOwner=null;
+    if (currentGroup=='热门') fetch++;
+    setState(()=>group('热门',const []));
+  }
   String currentGroup = '关注';
   late bool mix = store.preference('mixAudio') == true,
       labels = store.preference('wallLabels') != false,
@@ -362,6 +472,22 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
         identical(mixer[key],session);
   }
 
+  // Capture the failed session as well as the slot. A long press must
+  // not reconnect the replacement if rotation completed under the finger.
+  VoidCallback? _retryTile(int slot,String key) {
+    final session=mixer[key];
+    if (session==null || session.stage!=Stage.failed) return null;
+    final retryCurrent=_recordBinding(slot,key,session);
+    return () {
+      if (!retryCurrent() || _inMenu || _outside || ModalRoute.isCurrentOf(context)!=true ||
+          session.stage!=Stage.failed) return;
+      _rotationEpoch++;
+      _advances[key]?.reset();
+      wake();
+      unawaited(session.retry());
+    };
+  }
+
   Widget? _selectedRecorder() {
     final slot=selection.active;
     final key=selected;
@@ -375,11 +501,43 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       selection.slots.take(selection.count).whereType<String>();
   void group(String name, List<Room> list) {
     _pool[name]=list;
-    groups[name]=[for (final r in _ordering.sorted(name,list)) r.id.key];
-    for (final room in list) {
-      // A history row or directory refresh cannot replace an active cell.
-      rooms.putIfAbsent(room.id.key,()=>room);
+    final directory=_WallChannels(_ordering.sorted(name,list));
+    _directories[name]=directory;
+    groups[name]=directory.keys;
+  }
+
+  Room? _knownChannel(String key) {
+    for (final directory in _directories.values) {
+      final room=directory.byKey[key];
+      if (room!=null) return room;
     }
+    return null;
+  }
+
+  Channel _channel(Room room,{bool thumbnail=false})=>Channel(
+    room.id.key,room.name,room.title.isEmpty?room.name:room.title,
+    visiblePreview:thumbnail?_VisibleCover(s.covers,room.cover,160):null,
+    description:room.id.source=='direct'?room.name:room.id.value,
+    live:room.status==Broadcast.live,
+  );
+
+  ({int count,Channel Function(int) at,bool Function() current}) _browseChannels(String group,String query) {
+    final directory=_directories[group]!;
+    final keys=directory.matching(query);
+    final before=selection;
+    return (count:keys.length,
+      at:(int index)=>_channel(directory.byKey[keys[index]]!,thumbnail:true),
+      current:()=>mounted && !_closingWall &&
+          (group!='热门' || _popularCurrent) &&
+          identical(directory,_directories[group]) && before.active==selection.active &&
+          before.layout==selection.layout && listEquals(before.slots,selection.slots));
+  }
+
+  void _editWallSearch() {
+    _searchVersion++;
+    if (_resolvingInput==null) return;
+    _resolvingInput=null;
+    if (mounted && !_closingWall) _observe();
   }
 
   @override
@@ -393,6 +551,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     group('历史记录', store.history);
     group('热门', []);
     group('网络电视', s.guide.channels);
+    _wallProfiles=s.catalog.profileChanges?.listen(_wallProfileChanged);
     _restoreRotation();
     _wallChecks=Timer.periodic(const Duration(minutes:1),(_)=>unawaited(_checkPlayingCells()));
     final lifecycle=WidgetsBinding.instance.lifecycleState;
@@ -427,7 +586,10 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     selection = ViewingSelection(slots:List<String?>.filled(_limit,null),sound:-1,
         layout:MatrixLayout.duo,auxiliary:_plan.count,rail:_plan.railCount)
         .changeLayout(_tv && store.preference('tvWallOverlay')==true?MatrixLayout.overlay:effective);
-    if(previous!=null) _offerLastWall(previous);
+    if(previous!=null) {
+      if (!_tv && !selection.supports(effective)) _savedWideLayout=previous['layout'] as String?;
+      _offerLastWall(previous);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_closingWall && !_pendingWall) wake();
     });
@@ -436,11 +598,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   @override
   void dispose() {
     _closingWall=true;
+    _wallBack.dispose();
     _wallChecks?.cancel();
     _wallLifecycle?.dispose();
     _forgetWallMedia();
     _pictures.clear();
     _captionTimer?.cancel();
+    unawaited(_wallProfiles?.cancel());
     unawaited(_desktopEvents?.cancel());
     s.desktop?.caption(this,null);
     if(_memoryWrite!=null) _saveWall();
@@ -497,6 +661,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
   void sync() {
+    // Retain hidden slots too. Expired candidates and replaced programmes
+    // must not accumulate across long rotation sessions.
+    final placed=selection.slots.whereType<String>().toSet();
+    rooms.removeWhere((key,_)=>!placed.contains(key));
+    mixer.retainLevels(placed);
     for (final key in visible) { _loadLevel(key); }
     _rememberWall();
     mixer.setHidden(_silence);
@@ -540,15 +709,21 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
       _hoverBar = false;
     }
     if (next.layout != selection.layout) {
+      _savedWideLayout=null;
       final name = switch (next.layout) {
         MatrixLayout.grid => 'quad', MatrixLayout.duo => 'dual', _ => next.layout.name,
       };
-      if (_tv) {
-        if (next.layout != MatrixLayout.overlay) store.setPreference('tvMultiviewLayout',name);
-        store.setPreference('tvWallOverlay',next.layout == MatrixLayout.overlay);
-      } else {
-        store.setPreference('wallLayout',next.layout.name);
-        if (vertical) store.setPreference('wallVertical',false);
+      try {
+        if (_tv) {
+          savePreferenceGroup(store,{
+            if (next.layout!=MatrixLayout.overlay) 'tvMultiviewLayout':name,
+            'tvWallOverlay':next.layout==MatrixLayout.overlay,
+          });
+        } else {
+          savePreferenceGroup(store,{'wallLayout':next.layout.name,if (vertical) 'wallVertical':false});
+        }
+      } catch (_) {
+        notice(context,ClientWords.of(context,'保存失败'));
       }
       vertical = false;
     }
@@ -616,7 +791,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     final id=selection.slots[index];
     if (id==null) return;
     if (mixer.level(id)<=0) _adjustLevel(id,35);
-    if (mix!=mixed) {mix=mixed;store.setPreference('mixAudio',mix);}
+    if (mix!=mixed) {
+      mix=mixed;
+      try { store.setPreference('mixAudio',mix); }
+      catch (_) { notice(context,ClientWords.of(context,'保存失败')); }
+    }
     change(selection.copy(sound:index));
   }
 
@@ -649,20 +828,22 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
   Future<void> browse(String name, {String? source}) async {
-    _searchVersion++;
+    _editWallSearch();
     currentGroup = name;
-    _resolvingInput=null;
     final token = ++fetch;
+    final site=source??filter??'bilibili';
+    if (name=='热门') {
+      final owner=(site:site,revision:s.catalog.profileRevision?.call(site));
+      if (owner!=_popularOwner) {
+        _popularOwner=owner;
+        setState(()=>group('热门',const []));
+      }
+      filter=site;
+    }
     try {
-      final list=await _sourceRooms(name,source:source);
-      if(!mounted || token!=fetch) return;
-      if(name=='热门') filter=source??filter??'bilibili';
-      setState(() {
-        group(name,list);
-        for (final item in list) {
-          if (!selection.slots.contains(item.id.key)) rooms[item.id.key]=item;
-        }
-      });
+      final list=await _sourceRooms(name,source:site);
+      if(!mounted || _closingWall || token!=fetch || name=='热门' && !_popularCurrent) return;
+      setState(()=>group(name,list));
     } catch (_) {
       if (mounted && token == fetch) notice(context, '频道读取失败，点来源可重试');
     }
@@ -693,11 +874,16 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     }
   }
 
+  void _leaveFullScreen() {
+    if (selection.full) change(selection.copy(full:false));
+  }
+
   void back() {
+    if (!mounted || _closingWall || ModalRoute.isCurrentOf(context)!=true) return;
     if (selection.full) {
-      change(selection.copy(full: false));
+      _leaveFullScreen();
     } else {
-      Navigator.pop(context);
+      unawaited(Navigator.of(context).maybePop());
     }
   }
 
@@ -708,6 +894,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
         _typing())
       return KeyEventResult.ignored;
     final key = event.logicalKey;
+    // Leave Back to the enclosing route even when the tools are hidden.
+    // Waking the toolbar first would consume the remote's only press.
+    if (_tv && (key==LogicalKeyboardKey.gameButtonB || key==LogicalKeyboardKey.browserBack ||
+        key==LogicalKeyboardKey.goBack)) return KeyEventResult.ignored;
+    if (event.synthesized) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.escape) {
       back();
     } else if (key == LogicalKeyboardKey.keyI) {
@@ -718,8 +909,9 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
         key == LogicalKeyboardKey.f11) {
       change(selection.copy(full: !selection.full));
     } else if (key == LogicalKeyboardKey.contextMenu) {
+      final slot=_focusedSlot;
       wake();
-      settings(_focusedSlot);
+      settings(slot!=null && slot<selection.count?slot:null);
     } else if (hidden) {
       wake();
     } else {
@@ -761,7 +953,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
   void _pickFromPanel(String name,String key) {
-    final candidate=_pool[name]?.where((item)=>item.id.key==key).firstOrNull;
+    if (name=='热门' && !_popularCurrent) return;
+    final candidate=_directories[name]?.byKey[key];
     if (candidate==null || _closingWall) return;
     _rebind(candidate);
     if (!selection.slots.contains(key)) rooms[key]=candidate;
@@ -844,7 +1037,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
     hide?.cancel();
     try {
       await _choosePlayback(context,s,session,quality:quality,current:current,
-        prefix:'画面 '+(slot+1).toString()+' · ',retry:() {
+        prefix:ClientWords.of(context,'画面 {slot}',args:{'slot':slot+1})+' · ',retry:() {
           _advances[key]?.reset();
           return session.retry();
         });
@@ -873,19 +1066,28 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
             sync();
           }
 
+          Widget picker(String title,DropdownButton<String> menu) {
+            final scale=MediaQuery.textScalerOf(ctx).scale(16)/16;
+            return LayoutBuilder(builder:(_,box) {
+              final compact=box.maxWidth<480*scale;
+              return ListTile(title:AstraText(title),subtitle:compact?menu:null,
+                  trailing:compact?null:SizedBox(width:box.maxWidth*.42,child:menu));
+            });
+          }
           Widget option(
             String key,
             String label,
             bool checked,
             ValueChanged<bool> f,
           ) => SwitchListTile(
-            title: Text(label),
+            title: AstraText(label),
             value: checked,
             onChanged: (v) => edit(() {
               f(v);
               store.setPreference(key, v);
             }),
           );
+          final slotRoom=session?.room??(id==null?null:rooms[id]);
           return ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(ctx).height * .78,
@@ -896,7 +1098,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                 ListTile(
                   leading:const Icon(AstraIcons.danActive),
                   title:const AstraText('多画面弹幕样式'),
-                  subtitle:Text(_ink==null?'跟随直播间设置':'多画面独立样式'),
+                  subtitle:AstraText(_ink==null?'跟随直播间设置':'多画面独立样式'),
                   onTap:() { Navigator.pop(ctx); unawaited(_editWallChat()); }),
                 ListTile(
                   leading:const Icon(Icons.filter_list),
@@ -910,17 +1112,15 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                   }),
                 ListTile(
                   leading: const Icon(AstraIcons.switchRoom),
-                  title: Text(
-                    '第 ' + (selection.active + 1).toString() + ' 格换台',
-                  ),
-                  subtitle: Text(id == null ? '尚未选台' : rooms[id]!.name),
+                  title: AstraText('第 {index} 格换台',args:{'index':originalSlot+1}),
+                  subtitle: slotRoom==null?const AstraText('尚未选台'):Text(slotRoom.name),
                   onTap: () {
                     Navigator.pop(ctx);
                     unawaited(settings(selection.active));
                   },
                 ),
                 ListTile(
-                  leading:const Icon(Icons.add_link),title:const Text('通过链接或手机输入换台'),
+                  leading:const Icon(Icons.add_link),title:const AstraText('通过链接或手机输入换台'),
                   onTap:() async {
                     final before=selection;
                     final request=_searchVersion;
@@ -934,13 +1134,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                 if (session != null) ...[
                   if (session.stage == Stage.playing || session.stage == Stage.paused)
                     ListTile(
-                      title:Text(session.stage == Stage.paused ? '继续播放本格' : '暂停本格'),
+                      title:AstraText(session.stage == Stage.paused ? '继续播放本格' : '暂停本格'),
                       leading:Icon(session.stage == Stage.paused ? AstraIcons.play : AstraIcons.playActive),
                       onTap:() { Navigator.pop(ctx); unawaited(session.toggle()); },
                     ),
                   if (id != null) ...[
-                    if (!(session?.room??rooms[id]!).roomRecording &&
-                        s.chat.containsKey((session?.room??rooms[id]!).chatRoom.source))
+                    if (slotRoom!=null && !slotRoom.roomRecording &&
+                        s.chat.containsKey(slotRoom.chatRoom.source))
                       SwitchListTile(
                         title:const AstraText('本格弹幕'),
                         subtitle:AstraText(_onPicture(store)?'开关保留在此格，显示时机由弹幕范围决定。':'请先在弹幕设置中开启画面弹幕'),
@@ -956,17 +1156,17 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                       ),
                     ListTile(
                       leading:const Icon(AstraIcons.fit),
-                      title:const Text('本格画面比例'),
-                      subtitle:Text(_fitModes[_fits[selection.active]]??'跟随全局'),
+                      title:const AstraText('本格画面比例'),
+                      subtitle:Text(_fitModes[_slotFits[selection.active]]??'跟随全局'),
                       onTap:() async {
                         await _chooseFit(ctx,selection.active);
                         if(ctx.mounted) draw((){});
                       }),
                     ListTile(
-                      title:const Text('仅收听本格'),leading:const Icon(AstraIcons.soundActive),
+                      title:const AstraText('仅收听本格'),leading:const Icon(AstraIcons.soundActive),
                       onTap:() {
                         Navigator.pop(ctx);
-                        _chooseAudio(selection.active);
+                        if (recordCurrent?.call()==true) _chooseAudio(originalSlot);
                       }),
                   ],
                   if(id!=null && rooms[id]!=null)
@@ -985,6 +1185,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                     title: const AstraText('重新连接'),
                     onTap: () {
                       Navigator.pop(ctx);
+                      if (recordCurrent?.call()!=true) return;
                       _advances[id]?.reset();
                       unawaited(session.retry());
                     },
@@ -992,17 +1193,17 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                   if(id!=null && session.info!=null)
                     for(final quality in [true,false])
                       ListTile(
-                        title:Text(quality?'画质':'播放线路'),
+                        title:AstraText(quality?'画质':'播放线路'),
                         leading:Icon(quality?AstraIcons.quality:AstraIcons.line),
                         trailing:const Icon(Icons.chevron_right),
                         onTap:() {
                           Navigator.pop(ctx);
-                          unawaited(_slotPlayback(selection.active,id,session,quality));
+                          if (recordCurrent?.call()==true) unawaited(_slotPlayback(originalSlot,id,session,quality));
                         },
                       ),
                   ListTile(
                     title: Text(
-                      '本格音量  ' + mixer.level(id!).round().toString() + '%',
+                      ClientWords.of(ctx,'本格音量')+'  '+mixer.level(id!).round().toString()+'%',
                     ),
                     subtitle: Slider(
                       value: mixer.level(id),
@@ -1013,25 +1214,24 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                   ),
                 ],
                 if (_link != null)
-                  ListTile(leading:Icon(_projecting?AstraIcons.displaysActive:AstraIcons.displays),title:const Text('选择联动显示器'),
-                    subtitle:const Text('工具栏单击开关，右键或长按重新选择'),
+                  ListTile(leading:Icon(_projecting?AstraIcons.displaysActive:AstraIcons.displays),title:const AstraText('选择联动显示器'),
+                    subtitle:const AstraText('工具栏单击开关，右键或长按重新选择'),
                     onTap:() { Navigator.pop(ctx); unawaited(_project(choose:true)); }),
                 option('mixAudio', '同时播放各格声音', mix, (v) => mix = v),
                 option('wallLabels', '显示格号和主播名', labels, (v) => labels = v),
-                ListTile(leading:const Icon(Icons.layers_outlined),title:const Text('主辅叠加与画面标题'),
+                ListTile(leading:const Icon(Icons.layers_outlined),title:const AstraText('主辅叠加与画面标题'),
                   onTap:(){Navigator.pop(ctx);unawaited(_editPlan());}),
-                option('wallFill','所有画面铺满',fill,(v) { fill = v; _fits.clear(); }),
+                option('wallFill','所有画面铺满',fill,(v) { fill = v; _slotFits.clear(); }),
                 ListTile(
-                  title:const Text('显示模式'),
-                  subtitle:Text(_immersive?'沉浸':selection.full?'全屏':'常规'),
+                  title:const AstraText('显示模式'),
+                  subtitle:AstraText(_immersive?'沉浸':selection.full?'全屏':'常规'),
                   onTap:() { Navigator.pop(ctx); unawaited(_displayMode()); },
                 ),
                 option('multiviewAutoHideControls','全屏控件自动隐藏',_autoHide,(v) => _autoHide = v),
-                ListTile(title:const Text('全屏控件位置'),
-                  trailing:DropdownButton<String>(
-                    value:_corner,
+                picker('全屏控件位置',DropdownButton<String>(
+                    isExpanded:true,value:_corner,
                     items:[for (final e in _corners.entries)
-                      DropdownMenuItem(value:e.key,child:Text(e.value.$2))],
+                      DropdownMenuItem(value:e.key,child:AstraText(e.value.$2,maxLines:1,overflow:TextOverflow.ellipsis))],
                     onChanged:(v) {
                       if (v == null) return;
                       edit(() { _corner = v; store.setPreference('multiviewControlsCorner',v); });
@@ -1039,7 +1239,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                   ),
                 ),
                 ListTile(
-                  title: const Text('画面亮度'),
+                  title: const AstraText('画面亮度'),
                   subtitle: Slider(
                     value: brightness,
                     min: .25,
@@ -1047,17 +1247,15 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                     onChanged: (v) => edit(() => brightness = v),
                   ),
                 ),
-                ListTile(
-                  title: const Text('热门来源'),
-                  trailing: DropdownButton<String>(
-                    value: filter ?? 'bilibili',
+                picker('热门来源',DropdownButton<String>(
+                    isExpanded:true,value: filter ?? 'bilibili',
                     items: [
                       for (final site in s.catalog.all)
                         if (site.capabilities.contains(Capability.directory) &&
                             site.id != 'iptv')
                           DropdownMenuItem(
                             value: site.id,
-                            child: Text(site.title),
+                            child: Text(site.title,maxLines:1,overflow:TextOverflow.ellipsis),
                           ),
                     ],
                     onChanged: (v) {
@@ -1068,13 +1266,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
                   ),
                 ),
                 ListTile(
-                  title:const Text('播放失败自动换台'),
+                  title:const AstraText('播放失败自动换台'),
                   subtitle:Text(_failureSummary),
                   onTap:()=>Navigator.pop(ctx,_WallPanel.failure),
                 ),
                 ListTile(
                   leading:Icon(rotating?AstraIcons.switchRoomActive:AstraIcons.switchRoom),
-                  title:const Text('定时轮播'),
+                  title:const AstraText('定时轮播'),
                   subtitle:Text(rotating?'每 $period 秒切换 · 逐格设置来源和顺序':'尚未开启 · 逐格设置来源和顺序'),
                   trailing:const Icon(Icons.chevron_right),
                   onTap:()=>Navigator.pop(ctx,_WallPanel.rotation),
@@ -1166,8 +1364,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
             Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  session?.problem?.description ?? '长按重试',
+                child: AstraText(
+                  session?.problem?.description ?? (_tv?'播放失败':'长按重试'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -1176,7 +1374,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
               ),
             )
           else if (session?.stage==Stage.paused && session?.active==null)
-            const Center(child:Icon(Icons.pause_circle_outline,color:Colors.white,semanticLabel:'已暂停'))
+            Center(child:Icon(Icons.pause_circle_outline,color:Colors.white,semanticLabel:ClientWords.of(context,'已暂停')))
           else if (session?.stage != Stage.playing &&
               session?.stage != Stage.paused)
             const Center(
@@ -1193,78 +1391,74 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !selection.full,
-    onPopInvokedWithResult: (popped, _) {
-      if (!popped && selection.full) back();
-    },
-    child: Focus(
-      focusNode: focus,
-      autofocus: !_tv,
-      onKeyEvent: onKey,
-      child: Listener(
-        onPointerDown: (e) { _pressed.add(e.pointer); wake(); },
-        onPointerUp: (e) { _pressed.remove(e.pointer); wake(); },
-        onPointerCancel: (e) { _pressed.remove(e.pointer); wake(); },
-        onPointerHover: (_) => wake(),
-        child: MouseRegion(
-          cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer,
-          child:Scaffold(body:Column(children:[
-            if(_outputNotice case final warning?) SafeArea(bottom:false,child:Material(
-              color:Theme.of(context).colorScheme.surfaceContainerHigh,
-              child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:4),child:Row(children:[
-                Expanded(child:Semantics(liveRegion:true,child:Text(warning+' · 本机仍保留原画面和声音',
-                  maxLines:2,overflow:TextOverflow.ellipsis))),
-                TextButton(onPressed:()=>setState(()=>_outputNotice=null),child:const Text('留在主屏')),
-                TextButton(onPressed:()=>_project(choose:true),child:const Text('重新选择')),
-              ])))),
-            Expanded(key:const ValueKey('matrix'),child:MultiRoomPanel(
-            audible:_slotAudible,chooseAudio:(slot)=>_chooseAudio(slot),
-            onMute:mute,onMix:_toggleMix,
-            television:_tv,plan:_plan,onPlan:_editPlan,
-            televisionFrame:_tv?_tvFrame:null,focusRevision:_focusRevision,
-            onComments:_editWallChat,onMode:_displayMode,
-            chatActive:_onPicture(store) && _scope!=_CommentScope.none,
-            onTools:_tools.requestFocus,
-            record:_selectedRecorder(),
-            onFocused:(i) => _focusedSlot = i,
-            onNavigate:wake,captionHidden:_captionHidden,
-            corner:_corners[_corner]!.$1,
-            autoHide:_autoHide || _immersive,
-            onHoverBar:(on) { _hoverBar = on; if (mounted) wake(); },
-            onSlide:_slide,
-            projecting:_projecting,
-            onProjection:_link == null ? null : () => _project(),
-            pickDisplay:_link == null ? null : () => _project(choose:true),
-            value: selection,
-            onChange: change,
-            video: video,
-            sources: groups,
-            catalogue: [
-              for (final r in rooms.values)
-                Channel(
-                  r.id.key,
-                  r.name,
-                  r.title.isEmpty ? r.name : r.title,
-                  visiblePreview: _VisibleCover(s.covers,r.cover,160),
-                  description: r.id.source == 'direct' ? r.name : r.id.value,
-                  live: r.status == Broadcast.live,
-                ),
-            ],
-            onBack: back,
-            onSettings: settings,
-            onSlotMenu: settings,
-            onSource: browse,
-            onSortSource:_sortSource,onPick:_pickFromPanel,
-            onExplore:(name)=>settings(selection.active,name),
-            onEditSearch:()=>_searchVersion++,onLink:fromInput,
-            immersive: hidden,
-            mixed: mix,
-            vertical: false,
-            obscureLabels: !labels,
-          )),
-          ])),
-        ),
+  Widget build(BuildContext context) => Focus(
+    focusNode: focus,
+    autofocus: !_tv,
+    onKeyEvent: onKey,
+    child: Listener(
+      onPointerDown: (e) { _pressed.add(e.pointer); wake(); },
+      onPointerUp: (e) { _pressed.remove(e.pointer); wake(); },
+      onPointerCancel: (e) { _pressed.remove(e.pointer); wake(); },
+      onPointerHover: (_) => wake(),
+      child: MouseRegion(
+        cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer,
+        child:Scaffold(body:Column(children:[
+          if(_outputNotice case final warning?) SafeArea(bottom:false,child:Material(
+            color:Theme.of(context).colorScheme.surfaceContainerHigh,
+            child:ConstrainedBox(
+              constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(context).height*.42),
+              child:SingleChildScrollView(
+                padding:const EdgeInsets.symmetric(horizontal:12,vertical:4),
+                child:OverflowBar(spacing:8,alignment:MainAxisAlignment.end,children:[
+                  Semantics(liveRegion:true,child:Text(
+                    ClientWords.of(context,warning=='副屏连接已断开'?'扩展屏幕已断开':warning)+
+                    ' · '+ClientWords.of(context,'本机仍保留原画面和声音'))),
+                  TextButton(onPressed:()=>setState(()=>_outputNotice=null),child:const AstraText('留在主屏')),
+                  TextButton(onPressed:()=>_project(choose:true),child:const AstraText('重新选择')),
+                ]),
+              ),
+            ))),
+          Expanded(key:const ValueKey('matrix'),child:MultiRoomPanel(
+          audible:_slotAudible,chooseAudio:(slot)=>_chooseAudio(slot),
+          onMute:mute,onMix:_toggleMix,
+          television:_tv,plan:_plan,onPlan:_editPlan,
+          televisionFrame:_tv?_tvFrame:null,focusRevision:_focusRevision,
+          onComments:_editWallChat,onMode:_displayMode,
+          chatActive:_onPicture(store) && _scope!=_CommentScope.none,
+          onTools:_tools.requestFocus,
+          record:_selectedRecorder(),
+          onFocused:(i) {
+            // Hiding chrome moves focus to the wall. Keep the last tile
+            // for Menu, without changing the active tile or its audio.
+            if (i!=null || !_tv || !hidden) _focusedSlot=i;
+          },
+          onNavigate:wake,captionHidden:_captionHidden,
+          corner:_corners[_corner]!.$1,
+          autoHide:_autoHide || _immersive,
+          onHoverBar:(on) { _hoverBar = on; if (mounted) wake(); },
+          onSlide:_slide,
+          projecting:_projecting,
+          onProjection:_link == null ? null : () => _project(),
+          pickDisplay:_link == null ? null : () => _project(choose:true),
+          value: selection,
+          onChange: change,
+          video: video,
+          sources: groups,
+          catalogue: [for (final r in rooms.values) _channel(mixer[r.id.key]?.room??r)],
+          browseChannels:_browseChannels,
+          onBack: back,
+          onSettings: settings,
+          onSlotMenu: settings,retryTile:_retryTile,
+          onSource: browse,
+          onSortSource:_sortSource,onPick:_pickFromPanel,
+          onExplore:(name)=>settings(selection.active,name),
+          onEditSearch:_editWallSearch,onLink:fromInput,
+          immersive: hidden,
+          mixed: mix,
+          vertical: false,
+          obscureLabels: !labels,
+        )),
+        ])),
       ),
     ),
   );
@@ -1274,7 +1468,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall> {
 final class _RoomComments {
   final RoomId id;
   final ChatBroadcast? target;
-  _RoomComments(this.id,LiveChat source,Library store,this.target,Stream<String>? profileChanges) {
+  _RoomComments(this.id,Library store,this.target,Stream<String>? profileChanges) {
     void feed(ChatEvent e,[Duration age=Duration.zero]) {
       if (!input.isClosed) input.add(_ChatPaint(e,null,queuedFor:age));
     }
@@ -1282,7 +1476,6 @@ final class _RoomComments {
         listGift:(_)=>false,
         flyGifts:()=>store.preference('danmakuShowGifts')==true,
         preferences:store,filter:ChatFilter(store),profileChanges:profileChanges);
-    session.attach(id,source,target:target,started:target?.started,carousel:target?.replay==true);
   }
   final input = StreamController<_ChatPaint>.broadcast();
   late final ChatSession session;

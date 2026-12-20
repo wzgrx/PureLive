@@ -79,13 +79,14 @@ extension _RoomChooser on _Playing {
         ...?_activeGroup,
       ]);
       final result = await showGeneralDialog<_RoomPick>(context:context,
-        barrierDismissible:true,barrierLabel:'关闭房间列表',
+        barrierDismissible:true,barrierLabel:ClientWords.of(context,'关闭房间列表'),
         barrierColor:Colors.black26,transitionDuration:const Duration(milliseconds:180),
         transitionBuilder:(_,animation,_,child) => SlideTransition(
           position:Tween<Offset>(begin:const Offset(1,0),end:Offset.zero)
             .animate(CurvedAnimation(parent:animation,curve:Curves.easeOut)),child:child),
         pageBuilder:(_,_,_) => _StationList(choices,widget.s,_rotation!=null));
-      if(result==null || !mounted || leaving || room.id!=snapshot || visit!=remoteGeneration) return;
+      if(result==null || !mounted || leaving || room.id!=snapshot || visit!=remoteGeneration ||
+          ModalRoute.isCurrentOf(context)!=true) return;
       if(result.settings) {
         await _switchSettings();
       } else if(result.rotation) {
@@ -148,13 +149,7 @@ class _StationListState extends State<_StationList> with _PlaybackPanel<_Station
     _heldKey = null;
   }
 
-  void _align() {
-    if (!mounted || !scroll.hasClients || !scroll.position.hasContentDimensions) return;
-    final start = index*step;
-    final end = start + step - scroll.position.viewportDimension;
-    final desired = start < scroll.offset ? start : (end > scroll.offset ? end : scroll.offset);
-    scroll.jumpTo(desired.clamp(0.0,scroll.position.maxScrollExtent));
-  }
+  void _align() { if (mounted) _revealQueueEntry(scroll,index,step); }
   void _move(int delta) {
     final i = (index + delta).clamp(0,widget.rooms.length-1);
     if (index != i) setState(() => index=i);
@@ -184,7 +179,7 @@ class _StationListState extends State<_StationList> with _PlaybackPanel<_Station
 
   bool managing=false;
   Future<void> _queue() async {
-    if(managing || _leaving) return;
+    if(managing || _leaving || ModalRoute.isCurrentOf(context)!=true) return;
     _cancelHold();
     final candidate=_confirmed(index);
     if (candidate==null) return;
@@ -193,8 +188,8 @@ class _StationListState extends State<_StationList> with _PlaybackPanel<_Station
       final result=await _roomSheet<_RoomPick>(context,
         _QueueEditor(widget.s,current:widget.rooms.active,
             candidate:candidate,rotating:widget.rotating),
-        width:478,label:'关闭轮播列表');
-      if(!mounted || _leaving || result==null) return;
+        width:478,label:ClientWords.of(context,'关闭轮播列表'));
+      if(!mounted || _leaving || result==null || ModalRoute.isCurrentOf(context)!=true) return;
       _leaving=true;
       Navigator.pop(context,result);
     } finally {
@@ -238,6 +233,7 @@ class _StationListState extends State<_StationList> with _PlaybackPanel<_Station
       return KeyEventResult.handled;
     }
     if(e is KeyUpEvent) return KeyEventResult.ignored;
+    if(e.synthesized) return KeyEventResult.handled;
     _cancelHold();
     if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
       _move(key == LogicalKeyboardKey.arrowDown ? 1 : -1);
@@ -265,12 +261,19 @@ class _StationListState extends State<_StationList> with _PlaybackPanel<_Station
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final menuSize = Theme.of(context).listTileTheme.titleTextStyle?.fontSize ?? 19.0;
-    final main = math.max(menuSize, size.width >= 1100 ? 22.0 : 19.0);
-    final sub = math.max(15.0, main - 2);
-    final scale = MediaQuery.textScalerOf(context);
-    step = math.max(76.0, 30 + (scale.scale(main)+scale.scale(sub))*1.45);
-    final panelWidth = math.min(size.width, math.max(math.max(346.0, scale.scale(main)*16), size.width*.43));
+    final menu=_tvMenuText(context),detail=_tvMenuDetail(context);
+    final heading=_tvMenuHeading(context);
+    final activePage=ModalRoute.isCurrentOf(context)==true && TickerMode.valuesOf(context).enabled;
+    final scale=MediaQuery.textScalerOf(context);
+    final unit=scale.scale(menu.fontSize!),secondary=scale.scale(detail.fontSize!);
+    final titleHeight=scale.scale(heading.fontSize!)*1.45;
+    final height=size.height-MediaQuery.paddingOf(context).vertical;
+    final bodyHeight=height-36-math.max(48.0,titleHeight);
+    final twoLines=math.max(76.0,30+(unit+secondary)*1.45);
+    final showSubtitle=bodyHeight>=twoLines;
+    step=showSubtitle?twoLines:math.max(56.0,20+unit*1.45);
+    final showHint=height>380 && bodyHeight>=step*2+secondary*3+12;
+    final panelWidth=math.min(size.width,math.max(math.max(346.0,unit*16),size.width*.43));
     return SafeArea(child:Align(alignment:Alignment.centerRight,child:Material(
       color:_tvPanel,borderRadius:const BorderRadius.horizontal(left:Radius.circular(20)),
       child:SizedBox(width:panelWidth,height:double.infinity,
@@ -281,10 +284,11 @@ class _StationListState extends State<_StationList> with _PlaybackPanel<_Station
         },
           child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[
             Row(children:[
-              Expanded(child:Text('房间列表 · ' + widget.rooms.length.toString(),maxLines:1,
-                overflow:TextOverflow.ellipsis,style:TextStyle(color:_tvInk,fontSize:main,fontWeight:FontWeight.bold))),
-              ExcludeFocus(child:IconButton(tooltip:'轮播列表',onPressed:_queue,icon:const Icon(AstraIcons.episodes,color:_tvInk))),
-              ExcludeFocus(child:IconButton(tooltip:'关闭',onPressed:() => _leave(),icon:const Icon(Icons.close,color:_tvInk))),
+              Expanded(child:Text(panelTitle,maxLines:1,overflow:TextOverflow.ellipsis,style:heading)),
+              ExcludeFocus(child:IconButton(tooltip:ClientWords.of(context,'轮播列表'),onPressed:_queue,
+                  icon:const Icon(AstraIcons.episodes,color:_tvInk))),
+              ExcludeFocus(child:IconButton(tooltip:ClientWords.of(context,'关闭'),onPressed:() => _leave(),
+                  icon:const Icon(Icons.close,color:_tvInk))),
             ]),
             const SizedBox(height:8),
             Expanded(child:ListView.builder(controller:scroll,itemCount:widget.rooms.length,
@@ -293,29 +297,52 @@ class _StationListState extends State<_StationList> with _PlaybackPanel<_Station
                 final focused = index == i, active = item?.id == widget.rooms.active.id;
                 final subtitle = item==null?'':_secondRoomLabel(item);
                 final title = item==null?ClientWords.of(context,'房间已变化'):_primaryRoomLabel(item);
-                return Padding(padding:const EdgeInsets.symmetric(vertical:4,horizontal:3),
-                  child:Semantics(selected:active,focused:focused,button:true,enabled:item!=null,
-                    child:Material(color:focused ? _tvActiveColor(context) : const Color(0xff252e40),
-                      clipBehavior:Clip.antiAlias,shape:RoundedRectangleBorder(
-                        borderRadius:BorderRadius.circular(12),
-                        side:BorderSide(width:2.5,color:focused ? _tvInk : Colors.transparent)),
-                      child:InkWell(canRequestFocus:false,onTap:item==null?null:() => _choose(i),
-                        onLongPress:item==null?null:() { setState(()=>index=i); unawaited(_queue()); },child:Padding(
-                        padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
-                          if (active) const Padding(padding:EdgeInsets.only(right:10),
-                            child:Icon(Icons.equalizer,color:_tvInk,semanticLabel:'播放中')),
-                          Expanded(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-                            _FocusedTitle(title,focused,
-                              TextStyle(fontSize:main,color:_tvInk,fontWeight:FontWeight.w700,height:1.3)),
-                            if (subtitle.isNotEmpty) Text(subtitle,maxLines:1,overflow:TextOverflow.ellipsis,
-                              style:TextStyle(fontSize:sub,fontWeight:FontWeight.w600,color:_tvSoft,height:1.3)),
-                          ])),
-                        ]))))));
+                return _tvQueueEntry(context,title:title,subtitle:subtitle,showSubtitle:showSubtitle,
+                    active:active,focused:focused,activePage:activePage,menu:menu,detail:detail,
+                    onTap:item==null?null:() => _choose(i),
+                    onHold:item==null?null:() { setState(()=>index=i); unawaited(_queue()); });
               })),
-            if (size.height > 380) const Padding(padding:EdgeInsets.only(top:12),child:
-              Text('确认换台　长按确认或右键打开轮播',maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:_tvSoft,fontSize:15))),
+            if (showHint) Padding(padding:const EdgeInsets.only(top:12),child:
+              AstraText('确认换台　长按确认或右键打开轮播',maxLines:2,overflow:TextOverflow.ellipsis,style:detail)),
           ])))))));
   }
+}
+
+void _revealQueueEntry(ScrollController scroll,int index,double step) {
+  if (!scroll.hasClients || !scroll.position.hasContentDimensions ||
+      !scroll.position.hasViewportDimension) return;
+  final start = index*step;
+  final height=scroll.position.viewportDimension;
+  if (height<=0) return;
+  final end = start + step - height;
+  final desired = step>=height || start<scroll.offset ? start : math.max(end,scroll.offset);
+  final offset=desired.clamp(0.0,scroll.position.maxScrollExtent).toDouble();
+  if ((offset-scroll.offset).abs()>.5) scroll.jumpTo(offset);
+}
+
+Widget _tvQueueEntry(BuildContext context,{required String title,required String subtitle,
+    required bool showSubtitle,required bool active,required bool focused,required bool activePage,
+    required TextStyle menu,required TextStyle detail,required VoidCallback? onTap,
+    VoidCallback? onHold,bool paused=false}) {
+  return Padding(padding:const EdgeInsets.symmetric(vertical:4,horizontal:3),
+    child:Semantics(selected:active,focused:focused,button:true,enabled:onTap!=null,
+      child:Material(color:focused ? _tvActiveColor(context) : const Color(0xff252e40),
+        clipBehavior:Clip.antiAlias,shape:RoundedRectangleBorder(
+          borderRadius:BorderRadius.circular(12),
+          side:BorderSide(width:2.5,color:focused ? _tvInk : Colors.transparent)),
+        child:InkWell(canRequestFocus:false,onTap:onTap,
+          onLongPress:onHold,child:Padding(
+          padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
+            if (active) Padding(padding:const EdgeInsets.only(right:10),
+              child:Icon(paused?Icons.pause:Icons.equalizer,color:_tvInk,
+                  semanticLabel:ClientWords.of(context,paused?'已暂停':'播放中'))),
+            Expanded(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+              _FocusedTitle(showSubtitle || subtitle.isEmpty?title:title+' · '+subtitle,
+                focused && activePage,menu.copyWith(fontWeight:FontWeight.w700,height:1.3)),
+              if (showSubtitle && subtitle.isNotEmpty) Text(subtitle,maxLines:1,overflow:TextOverflow.ellipsis,
+                style:detail.copyWith(height:1.3)),
+            ])),
+          ]))))));
 }
 
 class _FocusedTitle extends StatefulWidget {

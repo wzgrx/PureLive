@@ -1,9 +1,52 @@
 import 'dart:convert';
 import 'package:astra_contracts/astra_contracts.dart';
 
+/// Keep the reset generation and the last successful write across decoder
+/// replacements. A new playback request gets its own visit, including a
+/// deliberate reopen of the same episode after clearing local progress.
+final class VideoProgressVisit {
+  VideoProgressVisit(this._store) {
+    try {
+      _epoch=_store.preference(VideoBookmark.epoch);
+    } catch (_) {
+      _retired=true;
+    }
+  }
+
+  final Library _store;
+  Object? _epoch;
+  bool _retired=false;
+  VideoProgress? _last;
+
+  bool get current {
+    if (_retired) return false;
+    try {
+      if (_store.preference(VideoBookmark.epoch)==_epoch) return true;
+    } catch (_) {
+      // A failed read cannot authorize a later write by this visit.
+    }
+    _retired=true;
+    return false;
+  }
+
+  void _bind(VideoProgress next) {
+    final last=_last;
+    if (!identical(_store,next.library) || _epoch!=next._epoch || !current ||
+        last!=null && (last._retired || last.chapter.series!=next.chapter.series ||
+          last.chapter.episode!=next.chapter.episode || last.chapter.cid!=next.chapter.cid ||
+          last._expected!=next._expected || last._partValue!=next._partValue ||
+          last._latest!=next._latest)) {
+      _retired=true;
+      next._retired=true;
+    }
+    if (last!=null) last._retired=true;
+    _last=next;
+  }
+}
+
 /// Last-writer protection also applies when another window cleared the mark.
 final class VideoProgress {
-  VideoProgress(this.library,this.chapter,{bool fromArchive=false}) {
+  VideoProgress(this.library,this.chapter,{bool fromArchive=false,VideoProgressVisit? visit}) {
     _epoch=library.preference(VideoBookmark.epoch);
     if (chapter.episode.isEmpty) {
       final parts=ReplayParts.of(RoomId('replay','bilibili:'+chapter.series));
@@ -17,11 +60,12 @@ final class VideoProgress {
     final raw=library.preference(VideoBookmark.key);
     if (raw!=null && raw is! Json) {
       _retired=true;
-      return;
+    } else {
+      final value=(raw as Json?)?[chapter.series];
+      _expected=jsonEncode(value);
+      initial=VideoBookmark.parse(chapter.series,value);
     }
-    final value=(raw as Json?)?[chapter.series];
-    _expected=jsonEncode(value);
-    initial=VideoBookmark.parse(chapter.series,value);
+    visit?._bind(this);
   }
   final Library library;
   final VideoChapter chapter;
@@ -97,7 +141,7 @@ final class VideoProgress {
       final changes=<String,Object?>{
         if (updateSeries) VideoBookmark.key:records,
         if (retire) fileKey:0,
-        if (writePart && address!=null && partKey!=null) ...{partKey:partPosition,address.recentKey:chapter.cid},
+        if (writePart && partKey!=null) ...{partKey:partPosition,address.recentKey:chapter.cid},
       };
       if (replacePreferenceGroup(library,expected,changes)) {
         _expected=jsonEncode(records[chapter.series]);
@@ -105,6 +149,10 @@ final class VideoProgress {
           _latest=chapter.cid;
           _partValue=partPosition;
         }
+        return;
+      }
+      if (library.preference(VideoBookmark.epoch)!=_epoch) {
+        _retired=true;
         return;
       }
     }

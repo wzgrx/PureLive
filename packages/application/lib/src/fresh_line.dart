@@ -130,7 +130,11 @@ final class FreshLine {
           before.id==after.id && before.broadcastId==after.broadcastId;
     }
     if (before.finitePlayback || after.finitePlayback) {
-      return before.finitePlayback && after.finitePlayback && before.id==after.id;
+      // A retained selection must not silently lose its verified content
+      // binding. A creator can move the same part to another page.
+      return before.finitePlayback && after.finitePlayback &&
+          (before.episodeCid.isEmpty || after.episodeCid.isNotEmpty) &&
+          before.sameEpisode(after);
     }
     return sameShow(before,after);
   }

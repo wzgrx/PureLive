@@ -1,7 +1,8 @@
 part of '../astra_presentation.dart';
 
 class _RoomScreen extends StatefulWidget {
-  const _RoomScreen(this.s,this.initial,{required this.origin,this.related=false,this.rotation,required this.refreshFollows,this.dock,super.key});
+  const _RoomScreen(this.s,this.initial,{required this.origin,this.related=false,this.rotation,required this.refreshFollows,this.dock,this.onVideoEnded,super.key});
+  final ValueChanged<VideoChapter>? onVideoEnded;
   final _RoomDock? dock;
   final List<Room> origin;
   final bool related;
@@ -39,7 +40,7 @@ final class _MessageInspection {
   }
 }
 
-class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen> {
+class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen>,_ViewUpdates<_RoomScreen> {
   @override
   void resumePlaybackChecks() {
     if(!leaving && !_choosing && !floating && !_inApp) _advance.observe(session);
@@ -215,13 +216,21 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   // whole surface lets a touch on either cancel a seek on the other.
   final _seekContacts=<int>{};
   void _watchSeekTouches(PointerDownEvent event) {
+    if (widget.s.desktop!=null && event.kind==ui.PointerDeviceKind.mouse) {
+      _mouseInput=true;
+      _mouseButtons.add(event.pointer);
+      _hide?.cancel();
+    }
     if (!seekable || event.kind!=ui.PointerDeviceKind.touch) return;
     _seekContacts.add(event.pointer);
     if (_seekContacts.length<2) return;
     _input._abortSeek();
     timeline.currentState?.interruptTouches();
   }
-  void _forgetSeekTouch(PointerEvent event)=>_seekContacts.remove(event.pointer);
+  void _forgetSeekTouch(PointerEvent event) {
+    _seekContacts.remove(event.pointer);
+    if (_mouseButtons.remove(event.pointer) && _mouseButtons.isEmpty) _armHide();
+  }
   ChatEvent? _pressedEvent;
   Offset? _pressFrom;
   void _dropPress() {
@@ -302,6 +311,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   void didChangeDependencies() {
     super.didChangeDependencies();
     _rotationVisible=ModalRoute.isCurrentOf(context)==true;
+    if (_rotationVisible) _advance.viewRestored();
     _rotation?.observe();
   }
 
@@ -363,7 +373,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _unbindEpisodes();
     if (player==null || !seekable) return;
     _episodeOwner=player;
-    _finished=session.replay?.ended??false;
+    _finished=session.replay?.episodeEnded??false;
     if (room.id.source=='replay' && session.info?.episodes!=null) {
       unawaited(_getEpisodes());
     }
@@ -408,7 +418,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   Future<void> _ended(Decoder player) async {
     final clock=session.replay;
-    if (!mounted || leaving || clock==null || !clock.ended || !identical(player,session.active)) return;
+    if (!mounted || leaving || clock==null || !clock.episodeEnded || !identical(player,session.active)) return;
+    final chapter=session.info?.annotations?.chapter;
+    if (chapter!=null) widget.onVideoEnded?.call(chapter);
     _attachEpisodes();
     final revision=++_episodeIntent,seekRevision=clock.intent;
     setState(()=>_finished=true);
@@ -572,10 +584,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         await _retry();
         return;
       }
-      final moved=await clock.seekChapter(0);
+      final moved=await session.restartFinishedReplay(clock);
       if (!mounted || leaving || !identical(clock,session.replay)) return;
       if (!moved) {
-        if (!clock.seeking && clock.ended) await _retry();
+        if (!clock.seeking && clock.episodeEnded && !session.systemPausing && !session.pausedByWindow) {
+          await _retry();
+        }
       } else if (session.stage==Stage.paused) {
         await session.toggle();
       }
@@ -719,6 +733,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
 
   StreamSubscription<WindowMode>? _windowEvents;
+  _OverlayRelay? _overlayRelay;
   bool floating = false, systemFull=false;
   void _updateWindow() {
     if (!leaving) widget.s.desktop?.caption(this,room.link?.scheme=='file' || room.id.source=='direct'?'':room.name);
@@ -753,23 +768,42 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       notice(context,'等待媒体地址加载');
       return;
     }
-    if (_casting==null && info!=null && info.lines[session.selected.clamp(0,info.lines.length-1)].fragmentsOnly) {
+    if (_casting==null && info!=null && (info.videoFiles!=null ||
+        info.lines[session.selected.clamp(0,info.lines.length-1)].fragmentsOnly)) {
       notice(context,ClientWords.of(context,'此画质仅支持应用内播放'));
       return;
     }
     _hide?.cancel();
     final id=room.id;
-    final account=session.catalog.profileRevision?.call(id.source);
+    final account=session.viewerRevision(id);
     final codec=session.preferredCodec;
     bool current()=>mounted && !leaving && _front && !floating && !_inApp && !locked &&
         identical(session.info,info) && room.id==id && session.preferredCodec==codec &&
-        session.catalog.profileRevision?.call(id.source)==account;
+        session.viewerRevision(id)==account;
     try {
       if (!await widget.s.localDevices(context,'投屏') || !current() ||
           ModalRoute.of(context)?.isCurrent!=true) return;
       final epoch=++_receiverEpoch;
-      final plan=info==null || info.lines.isEmpty?null:CastPlan(info,session.selected.clamp(0,info.lines.length-1),
-          codec,widget.s.publicSource);
+      CastPlan? plan;
+      if (info!=null && info.lines.isNotEmpty) {
+        final index=session.selected.clamp(0,info.lines.length-1).toInt();
+        final split=info.lines[index].audioFile!=null;
+        try {
+          final output=split?await info.independentVideo():info;
+          if (!current() || epoch!=_receiverEpoch || index!=session.selected ||
+              !mounted || ModalRoute.isCurrentOf(context)!=true) return;
+          plan=CastPlan(output,split?0:index,codec,widget.s.publicSource);
+        } catch (_) {
+          if (!current() || epoch!=_receiverEpoch || !mounted || index!=session.selected) return;
+          if (_casting==null) {
+            notice(context,ClientWords.of(context,'此画质仅支持应用内播放'));
+            return;
+          }
+          // Keep controls for an existing receiver even when the new
+          // video has no complete, independently playable rendition.
+        }
+      }
+      if (!mounted || !current() || epoch!=_receiverEpoch) return;
       await showModalBottomSheet<void>(context:context,useSafeArea:true,isScrollControlled:true,
         constraints:BoxConstraints(maxWidth:600,maxHeight:MediaQuery.sizeOf(context).height*.86),
         builder:(_)=>_ReceiverSheet(plan:plan,stream:widget.s.receivers,current:_casting,
@@ -903,6 +937,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       floating=mode==WindowMode.floating;
       systemFull=mode==WindowMode.fullscreen;
     });
+    _overlayRelay?.close();
+    _overlayRelay=floating?_OverlayRelay.connect(this):null;
     this._syncVideoText();
     _countTime();
     _rotation?.observe();
@@ -920,6 +956,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     } else if (_mobileHost) {
       _policyChanged();
     }
+    if (mode==WindowMode.fullscreen && !locked) _reveal();
     if (mode == WindowMode.normal && !locked) {
       if (full) _applyRotation();
       _reveal();
@@ -935,11 +972,28 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   final _replayFocus=FocusNode(debugLabel:'播放控制栏');
   bool get _backToPicture=>widget.s.televisionLayout && controls &&
       !locked && !floating && _replayFocus.hasFocus;
+  final _mouseButtons=<int>{};
+  bool _mouseInput=false;
+
+  // Desktop focus highlights are traditional for both mouse and keyboard.
+  // Observe keys before a focused slider or button consumes them. Never
+  // steal keyboard/remote focus while the user navigates the controls.
+  KeyEventResult _watchPlayerKeys(KeyEvent event) {
+    if (_mouseInput && mounted && !leaving && !event.synthesized &&
+        (event is KeyDownEvent || event is KeyRepeatEvent) &&
+        _cinemaFocus.hasFocus && ModalRoute.isCurrentOf(context)==true) {
+      _mouseInput=false;
+      _armHide();
+    }
+    return KeyEventResult.ignored;
+  }
+
+  bool get _mouseDriving=>widget.s.desktop!=null && !widget.s.televisionLayout && _mouseInput;
   bool get _focusedControls=>_cinemaFocus.hasFocus && !_cinemaFocus.hasPrimaryFocus &&
-      (widget.s.televisionLayout || FocusManager.instance.highlightMode==FocusHighlightMode.traditional);
+      (widget.s.televisionLayout || !_mouseDriving && FocusManager.instance.highlightMode==FocusHighlightMode.traditional);
   void _armHide() {
     _hide?.cancel();
-    if (!mounted ||
+    if (!mounted || leaving || !_front || _mouseButtons.isNotEmpty ||
         !controls ||
         _finished || _episodeMenuBusy || _episodeLoading || _textPanel || _composingLocal || _focusedControls ||
         locked ||
@@ -947,11 +1001,13 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         session.stage != Stage.playing)
       return;
     _hide = Timer(const Duration(seconds: 4), () {
-      if (!mounted || locked || _finished || _episodeMenuBusy || _volumeDrag!=null || dragging || session.stage != Stage.playing || !controls)
+      if (!mounted || leaving || !_front || locked || _finished || _episodeMenuBusy ||
+          _mouseButtons.isNotEmpty || _volumeDrag!=null || dragging || session.stage!=Stage.playing || !controls)
         return;
       if (ModalRoute.of(context)?.isCurrent != true || _focusedControls || _composingLocal ||
           _episodeLoading || _rewindInput!=null || _rewindOpen || MediaQuery.accessibleNavigationOf(context)) return;
-      if (timeline.currentState?.hovering==true) {
+      final track=timeline.currentState;
+      if (track?.previewing==true || track?.hovering==true && !(_mouseDriving && (systemFull || full))) {
         _armHide();
         return;
       }
@@ -1275,6 +1331,31 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
   BoxFit fit = BoxFit.contain;
   bool mirror = false;
+  int _mirrorIntent=0;
+  late final bool _observeDesktopKeys=widget.s.desktop!=null;
+
+  Future<bool> _prepareMirror(BuildContext panel) async {
+    final intent=++_mirrorIntent;
+    final owner=room.id;
+    bool current()=>mounted && panel.mounted && !leaving && intent==_mirrorIntent &&
+        owner==room.id && !_onlySound && ModalRoute.isCurrentOf(panel)!=false;
+    // A quality change can replace the decoder while the platform is
+    // attaching the texture. Never mark a still-direct output as mirrored.
+    for (var attempt=0;attempt<3 && current();attempt++) {
+      final output=session.active;
+      if (output is! DirectVideoOutput) return true;
+      try {
+        await output.useTexture();
+      } catch (_) {
+        if (!current()) return false;
+        if (!identical(session.active,output)) continue;
+        break;
+      }
+      if (current() && identical(session.active,output)) return true;
+    }
+    if (current()) notice(panel,ClientWords.of(panel,'切换视频输出失败，请稍后重试'));
+    return false;
+  }
   @override
   void initState() {
     super.initState();
@@ -1282,6 +1363,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     fit=_savedFit(widget.s.library);
     _readLook();
     FocusManager.instance.addListener(_armHide);
+    if (_observeDesktopKeys) FocusManager.instance.addEarlyKeyEventHandler(_watchPlayerKeys);
     _restoreAudio(widget.initial.id);
     _windowEvents = widget.s.window.modes.listen(_windowChanged);
     final desktop=widget.s.desktop;
@@ -1310,11 +1392,16 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         _dropPress();
         _contacts.clear();
         _seekContacts.clear();
-        _input.reset(brightness:true);
+        _mouseButtons.clear();
+        _hide?.cancel();
+        _input.background();
+      } else {
+        _input.foreground();
       }
       _onVisibility(state);
       this._syncVideoText();
       if (_front) {
+        _armHide();
         if (!_mobileHost && session.stage==Stage.buffering) scheduleMicrotask(bindChat);
         scheduleMicrotask(_resumeMirrorWhenVisible);
         if (mounted && !leaving && session.stage==Stage.failed) _advance.observe(session);
@@ -1351,6 +1438,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _sleepTimer?.cancel();
     _entryTimer?.cancel();
     _advance.dispose();
+    _overlayRelay?.close();
+    _overlayRelay=null;
     _windowEvents?.cancel();
     _systemClock.clear();
     final desktop=widget.s.desktop;
@@ -1367,6 +1456,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     if (controls is PhonePlayback) controls.playback(this,null);
     widget.s.window.active(this, on: false, auto: false, awake: false);
     FocusManager.instance.removeListener(_armHide);
+    if (_observeDesktopKeys) FocusManager.instance.removeEarlyKeyEventHandler(_watchPlayerKeys);
     _hide?.cancel();
     _livePlay.dispose();
     _tvShelfFocus.dispose();
@@ -1382,6 +1472,20 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     revision.dispose();
     input.close();
     super.dispose();
+  }
+
+  void _acceptRoomMix(int trim,{required double? level,required bool silent}) {
+    setState(() {
+      _trim=trim;
+      if(level!=null) {
+        _volumeWrite?.cancel();
+        _volumeWrite=null;
+        volume=level;
+        muted=silent;
+        _audioIntent++;
+      }
+    });
+    _publishPlayback();
   }
 
   int _audioIntent=0;
@@ -1406,9 +1510,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     unawaited(applyVolume());
   }
   Future<void> _enterLevel() async {
-    final id=room.id;
+    final visit=remoteGeneration;
     final value=await enterVolume(context);
-    if(!mounted || leaving || id!=room.id || value==null) return;
+    if(!mounted || leaving || locked || visit!=remoteGeneration || value==null) return;
     _setFader(value.toDouble());
     rememberVolume();
     _reveal();
@@ -1421,11 +1525,11 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       builder: (ctx) {
         void submit(String text) {
           final v = int.tryParse(text);
-          if (v != null) Navigator.pop(ctx, v.clamp(0, 100));
+          if (v != null && ModalRoute.isCurrentOf(ctx)==true) Navigator.pop(ctx, v.clamp(0, 100));
         }
 
         return AlertDialog(
-          title: const Text('播放器音量'),
+          title: const AstraText('播放器音量'),
           content: TextFormField(
             autofocus: true,
             initialValue: value,
@@ -1435,8 +1539,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(3),
             ],
-            decoration: const InputDecoration(
-              helperText: '0–100，更高响度请调整房间增益',
+            decoration: InputDecoration(
+              helperText: ClientWords.of(ctx,'0–100，更高响度请调整房间增益'),
+              helperMaxLines: 3,
               suffixText: '%',
             ),
             onFieldSubmitted: submit,
@@ -1494,7 +1599,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     leaving = true;
     remoteGeneration++;
   }
-  void changeRemoteVolume(double? value,bool toggle) {
+  Future<void> changeRemoteVolume(double? value,bool toggle) async {
+    if(!mounted || leaving || (!toggle && (value==null || !value.isFinite))) return;
     setState(() {
       if (toggle) {
         muted = !muted;
@@ -1503,7 +1609,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       }
     });
     rememberVolume();
-    _indicateSound();
+    if(!_inApp) _indicateSound();
+    await applyVolume();
   }
   Room? _interruptedFrom;
   bool get interruptible => mounted && _front && !locked && !floating && !leaving && !_needsSilence &&
@@ -1560,7 +1667,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _reportedTrim=null;
     _appliedSound=null;
     _videoW = _videoH = 0;
-    _input.reset();
+    _input.reset(brightness:!_front);
     _chatShare=null;
     _forgetMirrorReturn();
     remoteGeneration++;
@@ -1957,7 +2064,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
           await this._tvTools(danmaku:local);
           return;
         }
+        final panelVisit=remoteGeneration;
+        bool volumeAvailable()=>mounted && !leaving && !locked && panelVisit==remoteGeneration;
         var panelTab=0;
+        var switchingMirror=false;
         final useTabs=local && !widget.s.televisionLayout;
         final body=StatefulBuilder(builder:(ctx,redraw) {
               void update(VoidCallback op) {
@@ -2022,7 +2132,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         _applyFlights('enableDanmakuStroke',v);
                       }),
                     ListTile(title:const AstraText('弹幕样式模板'),
-                      subtitle:const Text('精简、舒适、密集或我的模板'),
+                      subtitle:const AstraText('精简、舒适、密集或我的模板'),
                       trailing:const Icon(Icons.chevron_right),
                       onTap:() async {
                         if (!await _chooseLook(ctx,widget.s) || !mounted || !ctx.mounted) return;
@@ -2174,7 +2284,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                           onTap:() { Navigator.pop(ctx); unawaited(_showMetrics()); }),
                     if (widget.s.televisionLayout && widget.s.library is RoomJournal &&
                         !const {'direct','file'}.contains(room.id.source))
-                      ListTile(leading:const Icon(AstraIcons.recent),title:const Text('本房间观看日志'),
+                      ListTile(leading:const Icon(AstraIcons.recent),title:const AstraText('本房间观看日志'),
                         onTap:()=>_tvRoomJournal(ctx,widget.s.library,room))
                     else if (_canReadRoomJournal(widget.s.library,room))
                       ListTile(leading:const Icon(AstraIcons.recent),title:const AstraText('本房间观看日志'),
@@ -2345,19 +2455,20 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         tooltip: ClientWords.of(context,muted ? '取消静音' : '静音'),
                         icon: Icon(muted ? AstraIcons.sound : AstraIcons.soundActive),
                         onPressed: () {
+                          if(!volumeAvailable()) return;
                           _toggleSilence();
                           redraw((){});
                         },
                       ),
-                      title: const Text('播放器音量'),
+                      title: const AstraText('播放器音量'),
                       trailing: TextButton(
                         onPressed: () async {
+                          if(!volumeAvailable()) return;
                           final v = await enterVolume(ctx);
-                          if (v == null || !ctx.mounted || !mounted) return;
+                          if (v == null || !ctx.mounted || !volumeAvailable()) return;
                           update(()=>_changeLevel(v.toDouble()));
+                          rememberVolume();
                           await applyVolume();
-                          if (mounted) rememberVolume();
-                          if (ctx.mounted) redraw(() {});
                         },
                         child: Text(_effectiveLevel.round().toString() + '%'),
                       ),
@@ -2365,12 +2476,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                     Slider(
                       value: _effectiveLevel,
                       max: 100,
-                      onChangeEnd: (_) => rememberVolume(),
+                      onChangeEnd: (_) { if(volumeAvailable()) rememberVolume(); },
                       onChanged: (v) {
+                        if(!volumeAvailable()) return;
                         update(()=>_changeLevel(v));
-                        applyVolume().whenComplete(() {
-                          if (ctx.mounted) redraw(() {});
-                        });
+                        queueVolume();
+                        unawaited(applyVolume());
                       },
                     ),
                     ListTile(
@@ -2378,6 +2489,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       title:const AstraText('本房间音量增益'),
                       trailing:Text(_decibels(_trim)),
                       onTap:() async {
+                        if(!volumeAvailable()) return;
                         await _editTrim();
                         if(ctx.mounted) redraw((){});
                       },
@@ -2385,17 +2497,18 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                     if (!_onlySound) SwitchListTile(
                       title: const AstraText('水平镜像'),
                       value: mirror,
-                      onChanged: (v) async {
-                        final current = session.active;
-                        if (v && current is DirectVideoOutput) {
-                          try { await current.useTexture(); } catch (_) {
-                            if (ctx.mounted) notice(ctx,'切换视频输出失败，请稍后重试');
-                            return;
-                          }
-                        }
-                        if (mounted && ctx.mounted) {
+                      onChanged:switchingMirror?null:(v) async {
+                        if (switchingMirror || v==mirror) return;
+                        redraw(()=>switchingMirror=true);
+                        try {
+                          if (v && !await _prepareMirror(ctx)) return;
+                          if (!mounted || !ctx.mounted || leaving || ModalRoute.isCurrentOf(ctx)==false) return;
                           widget.s.library.setPreference('mirror',v);
-                          update(() => mirror=v);
+                          update(()=>mirror=v);
+                        } catch (_) {
+                          if (ctx.mounted) notice(ctx,ClientWords.of(ctx,'操作未完成，请稍后重试'));
+                        } finally {
+                          if (ctx.mounted) redraw(()=>switchingMirror=false);
                         }
                       },
                     ),
@@ -2458,6 +2571,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final (:quality,:line,:ready)=_streamLabels;
     final buttons=LiveControlBar(
       pickersEnabled:ready,activeAction:_activeTool,
+      onMenuOpen:()=>_hide?.cancel(),onMenuCancel:_armHide,
       mergedPicker:_splitPickers?null:_mergedStream(quality,line,onVideo:true),
       showPickers:cinema || _pickInVideo,
       quality:quality,line:line,
@@ -2468,7 +2582,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     );
     if (widget.s.desktop==null) return buttons;
     return LayoutBuilder(builder:(ctx,box)=>box.maxWidth<796?buttons:
-      Row(children:[Expanded(child:buttons),_DesktopFader(this,key:ValueKey(room.id))]));
+      Row(children:[Expanded(child:buttons),_DesktopFader(this,key:ValueKey((room.id,remoteGeneration)))]));
   }
 
   Widget video(bool cinema) => Focus(
@@ -2482,8 +2596,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       }
     },
     child: MouseRegion(
-      onHover: (_) => _reveal(),
-      cursor: controls || locked ? MouseCursor.defer : SystemMouseCursors.none,
+      onHover:(event) {
+        if (event.kind==ui.PointerDeviceKind.mouse) _mouseInput=true;
+        _reveal();
+      },
+      cursor: controls || locked || session.stage!=Stage.playing || _finished
+          ? MouseCursor.defer : SystemMouseCursors.none,
       child: Listener(
         onPointerDown:_watchSeekTouches,onPointerUp:_forgetSeekTouch,onPointerCancel:_forgetSeekTouch,
         child:_picture(cinema),
@@ -2591,7 +2709,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final player = session.active;
     final portraitFull = cinema && !floating && MediaQuery.orientationOf(context) == Orientation.portrait;
     final portraitMode = _upright && !floating ? _portraitChat : 'followGlobal';
-    final showChat = chat && session.stage!=Stage.resolving && session.stage!=Stage.failed && portraitMode != 'hidden' && (!floating || widget.s.library.preference('pipChat') != false);
+    final showChat = _overlayRelay==null && chat && session.stage!=Stage.resolving && session.stage!=Stage.failed && portraitMode != 'hidden' && (!floating || widget.s.library.preference('pipChat') != false);
     final stacked = portraitFull && _stacked;
     final running=_videoText!=null ? session.stage==Stage.playing && !_finished :
         session.stage==Stage.playing || (!_pauseFlights && session.stage==Stage.paused);
@@ -2654,7 +2772,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             },
             onTertiaryTapUp:widget.s.desktop==null || locked ? null : (_)=>_systemVideo(),
             onTap: () {
-              if (locked || _handleMessage(_tapFlights)) return;
+              if (locked || _input.suppressTap || _handleMessage(_tapFlights)) return;
               if (timeline.currentState?.cancel()==true) { _reveal();return; }
               if (controls) {
                 setState(() => controls = false);
@@ -2663,10 +2781,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
               }
             },
             onLongPressStart:locked || (!(_pressFlights && chat) && !_longPick)?null:(_) {
-              if(_handleMessage(_pressFlights)) return;
+              if(_input.suppressTap || _handleMessage(_pressFlights)) return;
               if(_longPick && _contacts.length==1) unawaited(_switchPanel());
             },
-            onDoubleTap: locked ? null : _toggleMedia,
+            onDoubleTap: locked ? null : () { if (!_input.suppressTap) _toggleMedia(); },
             onScaleStart:locked || floating?null:_input.start,
             onScaleUpdate:locked || floating?null:_input.change,
             onScaleEnd:locked || floating?null:_input.finish,
@@ -2732,6 +2850,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                     ),
                   Expanded(
                     child: room.timeshift!=null ? _programmeHeading(room.timeshift!)
+                        : cinema && _videoText?.hasCaptions==true
+                        ? _PartHeading(session.info?.room??room,_videoText!,tv:widget.s.televisionLayout)
                         : cinema && widget.s.televisionLayout
                         ? Text(room.name.isEmpty ? room.title : room.name,
                             maxLines:1,overflow:TextOverflow.ellipsis,
@@ -2921,6 +3041,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     clearScreen:() {
       if (!mounted || leaving) return;
       _dropPress();
+      _overlayRelay?.clear();
       _flight.currentState?._resetFlights();
       _portraits.currentState?.clear();
     },
@@ -2959,6 +3080,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       _invalidateActions(remove);
       _rewindComments.removeWhere(remove);
       _portraits.currentState?.removeWhere(remove);
+      _overlayRelay?.removeWhere(remove);
       _flight.currentState?.refilter(remove);
       _videoTranscript.removeWhere(remove);
       _videoRows.removeWhere((row)=>remove(row.$2));
@@ -2986,7 +3108,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   ChatSession? _bufferingChat;
 
   void _attachLiveChat(Room current,LiveChat source) {
-    conversation.attach(current.chatRoom,source,started:current.started,
+    conversation.attach(current.chatRoom,source,started:current.started,occurrence:current.streamOccurrence,
         carousel:current.listingNotice==ListingNotice.carousel,target:source.addressFor(current));
   }
 
@@ -3264,11 +3386,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                             label:Text(ClientWords.of(context,
                                 conversation.bulletin(room.chatRoom,BulletinField.schedule).isNotEmpty ||
                                 room.facts?.scheduledFor!=null ? '开播预告' : '主播动态'))),
-                        if (MediaQuery.sizeOf(context).width<780 && _pickInVideo &&
-                            (room.started!=null || room.online!=null || room.popularity!=null ||
-                              room.facts?.totalViewers!=null || room.facts?.displayedViews.isNotEmpty==true ||
-                              room.listingNotice==ListingNotice.carousel ||
-                              conversation.audienceFor(room.chatRoom).isNotEmpty))
+                        // The first count may arrive well after the last
+                        // message. Keep its own zero-width observer mounted.
+                        if (MediaQuery.sizeOf(context).width<780 && _pickInVideo)
                           _AudienceLine(conversation,room),
                         if (online)
                           TextButton(
@@ -3484,12 +3604,17 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       onPopInvokedWithResult: (popped, _) {
         if (!popped) back();
       },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(
-            LogicalKeyboardKey.escape,
-            includeRepeats: false,
-          ): back,
+      child: Focus(
+        canRequestFocus:false,skipTraversal:true,
+        onKeyEvent:(_,event) {
+          const escape=SingleActivator(LogicalKeyboardKey.escape,includeRepeats:false);
+          if (!escape.accepts(event,HardwareKeyboard.instance)) return KeyEventResult.ignored;
+          // Focus restoration can synthesize a Down for an already held
+          // Escape. It must never close the player behind a dismissed sheet.
+          if (event.synthesized) return KeyEventResult.handled;
+          if (ModalRoute.isCurrentOf(context)!=true) return KeyEventResult.ignored;
+          back();
+          return KeyEventResult.handled;
         },
         child: Scaffold(
           appBar: cinema
@@ -3505,12 +3630,15 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      Text(
-                        room.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                      if (_videoText case final text? when text.hasCaptions)
+                        _PartHeading(session.info?.room??room,text,byline:true)
+                      else
+                        Text(
+                          room.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                     ],
                   ),
                   actions: [

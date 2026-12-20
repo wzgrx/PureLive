@@ -16,10 +16,18 @@ class _DavPage extends StatefulWidget {
 class _DavPageState extends State<_DavPage> {
   Host get host => widget.host;
   final keyFocus=_BackupFocus();
+  late int _connection;
+  bool get _currentConnection=>mounted && _connection==profiles.connectionVersion;
+  bool _checkConnection() {
+    if (_currentConnection) return true;
+    if (mounted) setState(reset);
+    return false;
+  }
   late final StreamSubscription<void> _receiptChanges;
   @override
   void initState() {
     super.initState();
+    _connection=profiles.connectionVersion;
     _receiptChanges=backups.receiptChanges.listen((_) {
       if (mounted) setState((){});
     });
@@ -41,6 +49,7 @@ class _DavPageState extends State<_DavPage> {
   int version = 0;
 
   void reset() {
+    _connection=profiles.connectionVersion;
     version++;
     path.clear();
     files = const [];
@@ -50,25 +59,29 @@ class _DavPageState extends State<_DavPage> {
   }
 
   Future<void> run(Future<void> Function(DavRemote remote) task) async {
+    if (!_checkConnection()) return;
     final server = selected;
     if (server == null || loading) return;
     final epoch = version;
     setState(() { loading = true; error = null; });
     try {
       final login = await profiles.login(server);
-      if (mounted && epoch == version && selected?.id == server.id) {
+      if (_currentConnection && epoch == version && selected?.id == server.id) {
         await task(DavRemote(server,login));
       }
     } catch (e) {
       if (mounted && epoch == version) setState(() => error = _cloudError(e));
     } finally {
-      if (mounted && epoch == version) setState(() => loading = false);
+      if (mounted && epoch == version && _checkConnection()) setState(() => loading = false);
     }
   }
 
   Future<void> _load(DavRemote remote,List<String> next) async {
+    final epoch=version;
+    bool valid()=>_currentConnection && epoch==version && selected?.id==remote.server.id;
+    if (!valid()) return;
     final list = await remote.list(next);
-    if (!mounted || selected?.id != remote.server.id) return;
+    if (!valid()) return;
     setState(() {
       path..clear()..addAll(next);
       files = list;
@@ -79,12 +92,15 @@ class _DavPageState extends State<_DavPage> {
     run((remote) => _load(remote,next ?? List.of(path)));
 
   Future<void> edit([DavEndpoint? server]) async {
+    if (!_checkConnection()) return;
     final added = await showDialog<bool>(context:context,
       builder:(_) => _DavEditor(profiles,server));
     if (mounted && added == true) setState(reset);
   }
 
   Future<void> choose() async {
+    if (!_checkConnection()) return;
+    final policy=profiles.policyVersion;
     final result = await showDialog<DavEndpoint>(context:context,builder:(ctx) => SimpleDialog(
       title:const Text('切换服务器'),children:[
         for (final item in profiles.entries) ListTile(
@@ -95,26 +111,38 @@ class _DavPageState extends State<_DavPage> {
         const Padding(padding:EdgeInsets.all(16),child:Text('切换后需要重新启用自动备份。')),
       ]));
     if (!mounted || result == null || result.id == selected?.id) return;
-    profiles.select(result);
-    setState(reset);
+    try {
+      profiles.select(result,expectedPolicy:policy);
+      setState(reset);
+    } catch (e) {
+      if (_checkConnection()) notice(context,_cloudError(e));
+    }
   }
 
   Future<void> removeProfile() async {
+    if (!_checkConnection()) return;
+    final policy=profiles.policyVersion;
     final current = selected;
     if (current == null || !await host.confirm(context,'移除本机服务器配置？',
         '移除 ' + current.label + ' 和本机保存的登录信息，保留所有远端文件。') || !mounted) return;
-    profiles.delete(current);
-    setState(reset);
+    try {
+      profiles.delete(current,expectedPolicy:policy);
+      setState(reset);
+    } catch (e) {
+      if (_checkConnection()) notice(context,_cloudError(e));
+    }
   }
 
   Future<void> upload(bool onlyFollows) async {
+    if (!_checkConnection()) return;
     final server=selected;
     if (server==null || loading) return;
     final original=location,ticket=version,policyAtOpen=profiles.policyVersion,folder=List<String>.of(path);
     bool current()=>mounted && ticket==version && policyAtOpen==profiles.policyVersion && selected?.id==server.id &&
         selected?.base==server.base && location==original;
     var include=host.store.preference('backupContents')!='data';
-    var includeTv=false,includeWall=false,secure=false;
+    var includeTv=false,includeWall=false,includeInteractions=false,secure=false;
+    final hasInteractions=!onlyFollows && host.store.hasInteractionBackup;
     final available=!onlyFollows && host.store.hasTvBackup;
     final hasWall=!onlyFollows && host.store.hasWallBackup;
     final accepted=await showDialog<bool>(context:context,builder:(dialog)=>StatefulBuilder(
@@ -132,6 +160,10 @@ class _DavPageState extends State<_DavPage> {
                 include=value;
                 if (!value) {includeTv=false;includeWall=false;}
               })),
+            if (hasInteractions && server.base.scheme=='https')
+              _InteractionBackupChoice(includeInteractions,(v)=>draw(()=>includeInteractions=v)),
+            if (hasInteractions && server.base.scheme!='https')
+              const AstraText('手动上传本地互动记录需要 HTTPS 连接。'),
             if (include && hasWall && server.base.scheme=='https')
               _WallLayoutChoice(includeWall,(v)=>draw(()=>includeWall=v)),
             if (include && hasWall && server.base.scheme!='https')
@@ -145,8 +177,8 @@ class _DavPageState extends State<_DavPage> {
           ],
         ]),
         actions:[
-          TextButton(autofocus:true,onPressed:()=>Navigator.pop(dialog,false),child:const AstraText('取消')),
-          FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:Text(secure?'设置口令并上传':'上传压缩备份')),
+          TextButton(autofocus:true,onPressed:()=>_closeBackupDialog<bool>(dialog,false),child:const AstraText('取消')),
+          FilledButton(onPressed:()=>_closeBackupDialog<bool>(dialog,true),child:Text(secure?'设置口令并上传':'上传压缩备份')),
         ])));
     if (!current() || accepted!=true) return;
     await run((remote) async {
@@ -157,7 +189,8 @@ class _DavPageState extends State<_DavPage> {
       try {
         if (!active() || secure && lock==null) return;
         await backups.manual(remote,folder,onlyFollows:onlyFollows,includeSettings:include,
-            includeTv:includeTv,includeWall:includeWall,current:active,lock:lock);
+            includeTv:includeTv,includeWall:includeWall,includeInteractions:includeInteractions,
+            current:active,lock:lock);
       } finally {
         lock?.dispose();
       }
@@ -173,16 +206,21 @@ class _DavPageState extends State<_DavPage> {
   }
 
   Future<void> create() async {
+    if (loading || !_checkConnection()) return;
+    final at=version,folder=List<String>.of(path),original=location;
+    bool valid()=>_currentConnection && version==at && location==original;
     final name = await ask(context,'新建目录','单层目录名称');
-    if (!mounted || name == null || name.isEmpty) return;
+    if (!valid() || name == null || name.isEmpty) return;
     if (!DavEndpoint.validSegment(name)) { notice(context,'请输入有效的单层目录名称'); return; }
     await run((remote) async {
-      await remote.create([...path,name]);
-      if (mounted) await _load(remote,List.of(path));
+      if (!valid()) return;
+      await remote.create([...folder,name]);
+      if (valid()) await _load(remote,folder);
     });
   }
 
   Future<void> fileMenu(DavFile file,{bool direct=false}) async {
+    if (!_checkConnection()) return;
     final server=selected;
     final at=version,locationAtOpen=location,policyAtOpen=profiles.policyVersion,folder=List<String>.of(path);
     if (server==null || file.folder || loading) return;
@@ -219,7 +257,7 @@ class _DavPageState extends State<_DavPage> {
           if (latest!=file) throw const Failure(Problem.cancelled,'远端文件已发生变化，请刷新目录再确认');
         }
         await remote.remove(folder,file);
-        if (mounted) await _load(remote,folder);
+        if (current()) await _load(remote,folder);
         return;
       }
       final data = await remote.load(folder,file);
@@ -237,6 +275,7 @@ class _DavPageState extends State<_DavPage> {
   }
 
   Future<void> policy() async {
+    if (!_checkConnection()) return;
     final current = selected;
     if (current == null) return;
     await showDialog<void>(context:context,builder:(_) => _BackupOptions(backups,current,host));
@@ -251,6 +290,10 @@ class _DavPageState extends State<_DavPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_currentConnection) {
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _checkConnection(); });
+      return const SizedBox.shrink();
+    }
     final server = selected;
     final configured = server != null && profiles.ready(server);
     final choices = profiles.entries;
@@ -352,14 +395,14 @@ class _DavPageState extends State<_DavPage> {
                 if (server != null) Wrap(spacing:6,children:[
                   TextButton(onPressed:loading ? null : () => edit(server),
                     child:Text(configured ? '编辑登录信息' : '填写登录信息')),
-                  TextButton(onPressed:loading ? null : removeProfile,child:const Text('移除配置')),
+                  TextButton(onPressed:loading ? null : removeProfile,child:const AstraText('移除配置')),
                 ]),
                 if (server != null && configured) ...[
                   if (server.base.scheme == 'http')
                     Text('此服务器使用明文 HTTP，网络中的其他人可能读取登录信息和备份。',
                       style:TextStyle(color:Theme.of(context).colorScheme.error)),
                   FilledButton.icon(onPressed:loading ? null : () => upload(false),
-                    icon:const Icon(Icons.cloud_upload_outlined),label:const Text('上传当前资料')),
+                    icon:const Icon(Icons.cloud_upload_outlined),label:const AstraText('上传当前资料')),
                   ListTile(title:const AstraText('自动备份'),leading:const Icon(Icons.schedule),
                     subtitle:Text((backups.active ? '每 ' + backups.hours.toString() + ' 小时' : '未开启') +
                       (backups.includesAccounts?' · 加密':'') +
@@ -373,8 +416,8 @@ class _DavPageState extends State<_DavPage> {
                     trailing:IconButton(tooltip:'刷新目录',onPressed:loading ? null : () => refresh(),icon:const Icon(AstraIcons.refresh))),
                   Wrap(spacing:6,children:[
                     if (!loaded) TextButton(onPressed:loading ? null : () => refresh(),child:const Text('浏览目录')),
-                    TextButton(onPressed:loading ? null : () => upload(true),child:const Text('仅上传关注')),
-                    TextButton(onPressed:loading ? null : create,child:const Text('新建目录')),
+                    TextButton(onPressed:loading ? null : () => upload(true),child:const AstraText('仅上传关注')),
+                    TextButton(onPressed:loading ? null : create,child:const AstraText('新建目录')),
                   ]),
                   if (loading) const LinearProgressIndicator(),
                   if (loaded && !loading && visible.isEmpty) const Text('当前目录没有备份文件'),
@@ -418,6 +461,12 @@ class _DavEditor extends StatefulWidget {
 }
 
 class _DavEditorState extends State<_DavEditor> {
+  late final int _expectedPolicy;
+  @override
+  void initState() {
+    super.initState();
+    _expectedPolicy=widget.profiles.policyVersion;
+  }
   late String name = widget.server?.label ?? '';
   late String address = widget.server?.base.toString() ?? '';
   String user = '',password = '';
@@ -450,8 +499,10 @@ class _DavEditorState extends State<_DavEditor> {
           ]));
         if (!mounted || replace != true) return;
       }
-      await widget.profiles.save(endpoint,creds);
-      if (mounted) Navigator.pop(context,true);
+      bool current()=>mounted && ModalRoute.isCurrentOf(context)==true;
+      if (!current()) return;
+      await widget.profiles.save(endpoint,creds,expectedPolicy:_expectedPolicy,current:current);
+      if (current()) Navigator.pop(context,true);
     } catch (e) {
       if (mounted) setState(() => error = _cloudError(e));
     } finally {

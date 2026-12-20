@@ -42,7 +42,8 @@ extension _TelevisionTools on _Playing {
             _TvRow('直播回退',()=>pick(_RoomTool.rewind),translate:true,icon:_rewindMark),
           if (_linkAvailable) _TvRow('获取播放直链',()=>pick(_RoomTool.mediaLink),translate:true,icon:AstraIcons.line),
           if (!seekable) _TvRow('房间列表',()=>pick(_RoomTool.switchRoom),translate:true,icon:AstraIcons.grid),
-          _TvRow('本房间音量增益',()=>pick(_RoomTool.gain),translate:true,value:_decibels(_trim),icon:AstraIcons.sound),
+          _TvRow('本房间音量增益',()=>pick(_RoomTool.gain),translate:true,value:(muted?ui('静音'):volume.round().toString()+'%')+' · '+_decibels(_trim),
+              icon:muted?AstraIcons.sound:AstraIcons.soundActive),
           _TvRow('截取视频帧',()=>pick(_RoomTool.shot),translate:true,icon:AstraIcons.snapshot,enabled:session.active is VideoFrameReader,
               value:session.active is VideoFrameReader?null:ui('当前输出不支持')),
           if (!seekable && s.recorder.owner && room.link?.scheme!='file')
@@ -336,6 +337,9 @@ class _RoomTranscriptState extends State<_RoomTranscript> {
               final giftText=visible?_chatPresentationText(ctx,event,player.room,player.showNames):null;
               final price=visible?event.gift?.displayValue(asYuan:player._gifts.yuan)??'':'';
               final badge=visible && player.showNames && event.badge.isNotEmpty;
+              final rank=visible && player.showNames ? event.userLevel??0 : 0;
+              final medal=badge && (event.fansLevel??0)>0
+                  ? event.badge+' '+event.fansLevel.toString():event.badge;
               return Padding(key:key,padding:const EdgeInsets.symmetric(vertical:3),
                 child:Material(color:const Color(0xff242e40),borderRadius:BorderRadius.circular(10),
                 child:InkWell(focusColor:_tvActiveColor(ctx),borderRadius:BorderRadius.circular(10),
@@ -343,12 +347,15 @@ class _RoomTranscriptState extends State<_RoomTranscript> {
                   onTap:visible?(){
                     _pause();
                     if (!player._visibleMessage(event) || frozen?.remaining.contains(event)!=true) return;
-                    final details=[if (badge) event.badge,giftText??event.text,if (price.isNotEmpty) price];
+                    final details=[if (rank>0) 'Lv.'+rank.toString(),if (badge) medal,
+                        giftText??event.text,if (price.isNotEmpty) price];
                     _systemChoice(ctx,true,name.isEmpty?ClientWords.of(ctx,'弹幕'):name,
                         [ClientWords.of(ctx,'关闭')],info:details.join(' · '));
                   }:null,
                   child:Padding(padding:const EdgeInsets.symmetric(vertical:13,horizontal:14),
                     child:Text.rich(TextSpan(children:[
+                      if (rank>0) TextSpan(text:'Lv.'+rank.toString()+'  ',
+                        style:const TextStyle(fontSize:16,fontWeight:FontWeight.w700,color:Color(0xffb8d8ff))),
                       if (badge) WidgetSpan(alignment:ui.PlaceholderAlignment.middle,
                         child:_ChatMedal(player.room.id.source,event)),
                       if (name.isNotEmpty) TextSpan(text:name+'  ',style:const TextStyle(
@@ -420,6 +427,7 @@ extension _TvPlaybackBar on _Playing {
               item(quality,AstraIcons.quality,ready?()=>menu(RoomAction.quality):null),
               item(line,AstraIcons.line,ready?()=>menu(RoomAction.lines):null),
               item('弹幕',chat?AstraIcons.danActive:AstraIcons.dan,()=>menu(RoomAction.toggleChat),selected:chat),
+              item('翻译',Icons.subtitles_outlined,()=>menu(RoomAction.translateMenu),selected:_tr.activeListenable.value),
               item(saved?'已关注':'关注',saved?AstraIcons.heartActive:AstraIcons.heart,follow,selected:saved),
               if (_offerRewind) item(ClientWords.of(context,'直播回退'),_rewindMark,_openRewind,
                   selected:_rewindComments.delayed),

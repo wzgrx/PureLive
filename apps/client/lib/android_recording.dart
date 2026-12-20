@@ -29,7 +29,9 @@ class _AndroidRecording with WidgetsBindingObserver {
   Stream<void> get visits=>_visits.stream;
   late final StreamSubscription<void> _subscription;
   (int,int,String)? _last;
-  bool _closed=false,_blocked=false,_available=false;
+  bool _closed=false,_blocked=false,_available=false,_connecting=false;
+  int _noticeCheck=0;
+  int? _unpublished;
   int _version=DateTime.now().microsecondsSinceEpoch,_reportedFailures=0;
   Set<Object> _owners={};
 
@@ -43,13 +45,15 @@ class _AndroidRecording with WidgetsBindingObserver {
     catch (_) {return false;}
   }
   Future<void> _checkNotifications() async {
-    final revision=_version;
-    final visible=await notifications();
-    if(_closed || _blocked || revision!=_version || (_last?.$1??0)==0) return;
+    final revision=_version,check=++_noticeCheck;
+    final visible=_unpublished!=revision && await notifications();
+    if(_closed || _blocked || revision!=_version || check!=_noticeCheck || (_last?.$1??0)==0) return;
     jobs.reportBackground(visible?null:'系统未显示录制通知，可在录制设置中检查通知权限');
   }
 
   Future<void> _ready() async {
+    if (_connecting || _available || _closed) return;
+    _connecting=true;
     try {
       final open=await _port.invokeMethod<bool>('ready');
       if(_closed) return;
@@ -58,6 +62,8 @@ class _AndroidRecording with WidgetsBindingObserver {
       _sync();
     } catch (_) {
       if(!_closed) jobs.reportBackground('录制服务尚未连接，请保持应用在前台');
+    } finally {
+      _connecting=false;
     }
   }
 
@@ -110,9 +116,11 @@ class _AndroidRecording with WidgetsBindingObserver {
         _blocked=true;
         _version++;
         jobs.reportBackground('系统未启动录制服务，请保持应用在前台');
+      case 'noticeUnavailable':
       case 'running':
         if (call.arguments!=_version || (_last?.$1??0)==0) return;
         _blocked=false;
+        _unpublished=call.method=='noticeUnavailable'?_version:null;
         unawaited(_checkNotifications());
     }
   }
@@ -125,17 +133,26 @@ class _AndroidRecording with WidgetsBindingObserver {
     }
     // Keep one continuous service across a short reconnect and the
     // transition from writer flush to MP4 packaging. No idle polling.
-    final tasks=jobs.tasks.toList();
-    final active=tasks.where((t)=>t.phase==RecordPhase.recording).toList();
-    final waiting=tasks.where((t)=>t.reconnecting).length;
-    final opening=tasks.where((t)=>t.startingCapture).length;
-    final saving=tasks.where((t)=>t.phase==RecordPhase.stopping && !t.exporting).length;
+    var active=0,waiting=0,opening=0,saving=0;
+    int? earliest;
+    for (final t in jobs.tasks) {
+      if (t.phase==RecordPhase.recording) {
+        active++;
+        final start=t.started?.millisecondsSinceEpoch;
+        if (start!=null && start>0 && (earliest==null || start<earliest)) earliest=start;
+      } else if (t.reconnecting) {
+        waiting++;
+      } else if (t.startingCapture) {
+        opening++;
+      } else if (t.phase==RecordPhase.stopping && !t.exporting) {
+        saving++;
+      }
+    }
     final packing=jobs.converting.length;
-    final phase=active.isNotEmpty?'writing':waiting>0?'retry':opening>0?'starting':
+    final phase=active>0?'writing':waiting>0?'retry':opening>0?'starting':
         saving>0?'saving':packing>0?'packing':'idle';
-    final count=active.isNotEmpty?active.length:waiting+opening+saving+packing;
-    final clock=active.map((t)=>t.started?.millisecondsSinceEpoch??0).where((n)=>n>0).toList()..sort();
-    final since=count==0?0:clock.firstOrNull??((_last?.$2??0)>0?_last!.$2:DateTime.now().millisecondsSinceEpoch);
+    final count=active>0?active:waiting+opening+saving+packing;
+    final since=count==0?0:earliest??((_last?.$2??0)>0?_last!.$2:DateTime.now().millisecondsSinceEpoch);
     final state=(count,since,phase);
     final owners=jobs.notificationCaptures;
     if (_last==state && _owners.length==owners.length && _owners.containsAll(owners)) return;

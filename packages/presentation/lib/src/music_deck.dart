@@ -28,7 +28,7 @@ class _MusicDeck extends ChangeNotifier {
   late final AppLifecycleListener _life;
   late final session=WatchSession(s.catalog,s.library,s.player,_changed,
     software:s.software,singleRoom:true,recordHistory:false,retireDecoder:_handoff(s).retire,
-    musicStart:()=>_anchor,replayFinished:_finished);
+    musicStart:()=>_anchor,musicStartCid:()=>_anchorCid,replayFinished:_finished);
   bool get audio=>s.library.preference('musicAudioOnly')!=false;
   bool get playing=>session.stage==Stage.playing && session.replay?.ended!=true;
   bool get busy=>session.stage==Stage.resolving || session.stage==Stage.buffering;
@@ -40,6 +40,36 @@ class _MusicDeck extends ChangeNotifier {
   int _turn=0,_skipped=0;
   bool _dead=false,_pending=false;
   int _opened=-1,_attachedTurn=-1;
+  Decoder? _cachedDecoder;
+  Line? _cachedLine;
+  void _cancelCache() {
+    _cachedDecoder=null;
+    _cachedLine=null;
+    cache?.cancel();
+  }
+
+  void _cachePlayingTrack(Decoder decoder,int revision) {
+    final data=session.info,index=session.selected;
+    if (data==null || index<0 || index>=data.lines.length) return;
+    final line=data.lines[index];
+    if (identical(_cachedDecoder,decoder) && identical(_cachedLine,line)) return;
+    // When a corrupt local file fails after playback began, a confirmed
+    // fallback can replace it without replaying the history side effect.
+    _cancelCache();
+    _cachedDecoder=decoder;
+    _cachedLine=line;
+    data.cacheAudio?.call(line,()=>!_dead && _turn==revision &&
+        _item==book.current?.id && identical(session.active,decoder) &&
+        identical(session.info,data) && session.selected==index &&
+        (playing || session.stage==Stage.paused));
+  }
+
+  void resumeCache() {
+    final decoder=session.active;
+    if (_dead || !started || !playing || decoder==null || _attachedTurn!=_turn) return;
+    _cachedLine=null;
+    _cachePlayingTrack(decoder,_turn);
+  }
   String? error;
   Timer? _advance;
   Future<void>? _holding;
@@ -49,26 +79,45 @@ class _MusicDeck extends ChangeNotifier {
   StreamSubscription<void>? _updates;
   int _savedSecond=-1;
   Duration _anchor=Duration.zero,restartPosition=Duration.zero;
-  RoomId? _item;
-  bool _tried=false;
-  static const _last='media.lastSong.v1';
+  RoomId? _item,_restartItem;
+  String? _anchorCid;
+  bool _tried=false,_confirmedTime=false;
+  MusicResume? _resume;
+
+  MusicResume? _positionStore() {
+    try {
+      if (s.library.preference(MusicResume.setting)==true) return MusicResume(s.library);
+    } catch (_) {
+      // A damaged preference cannot prevent starting a song.
+    }
+    return null;
+  }
+
+  void resumeSettingChanged() {
+    _savedSecond=-1;
+    _resume=_positionStore();
+    _saveTime();
+  }
 
   void resumeOnEntry() {
     if (_dead || _tried || _yielded || _hidden) return;
     _tried=true;
-    if (started || book.current==null || s.library.preference('musicResumeOnOpen')!=true) return;
-    final raw=s.library.preference(_last);
-    final time=raw is Map && raw['song']==book.current?.id.value?raw['time']:null;
-    unawaited(play(from:time is int && time>0 && time<604800000?
-        Duration(milliseconds:time):Duration.zero));
+    final chosen=book.current;
+    if (started || chosen==null) return;
+    final resume=_positionStore();
+    if (resume==null) return;
+    final saved=resume.forSong(chosen.id);
+    unawaited(play(from:saved?.time??Duration.zero,fromCid:saved?.cid,resume:resume));
   }
 
   void _saveTime({bool complete=false}) {
-    if (_item==null || _item!=book.current?.id || s.library.preference('musicResumeOnOpen')!=true) return;
+    final resume=_resume,item=_item;
+    if (resume==null || item==null || item!=book.current?.id) return;
+    if (!complete && (!_confirmedTime || session.replay?.files?.timed==false)) return;
     final now=complete?Duration.zero:_anchor;
     if (!complete && (now.inSeconds==_savedSecond || clock.value.length<=Duration.zero)) return;
     try {
-      s.library.setPreference(_last,{'song':_item!.value,'time':now.inMilliseconds});
+      resume.save(item,now,_anchorCid);
       _savedSecond=now.inSeconds;
     } catch (_) { error='播放位置保存失败'; }
   }
@@ -90,12 +139,17 @@ class _MusicDeck extends ChangeNotifier {
     void sample() {
       if (_dead || revision!=_turn || !identical(progress,_bound) ||
           !identical(session.replay,progress) || progress.closed || _item!=book.current?.id) return;
-      if (progress.length<=0 || progress.ended) return;
-      final length=Duration(milliseconds:progress.length);
-      clock.value=(position:Duration(milliseconds:progress.target),length:length);
-      if (!progress.sampled) return;
-      _anchor=Duration(milliseconds:progress.position);
-      if (_savedSecond<0 || (_anchor.inSeconds-_savedSecond).abs()>=10) _saveTime();
+      if (progress.length<=0 || progress.episodeEnded) return;
+      final length=Duration(milliseconds:progress.chapterLength);
+      final target=progress.wholePosition??progress.chapterTarget;
+      clock.value=(position:Duration(milliseconds:target),length:length);
+      // A decoder accepting a seek is not yet a confirmed playback sample.
+      // Unknown cuts are usable inside the file only, never for a restart.
+      if (!progress.sampled || progress.files?.timed==false) return;
+      _anchor=Duration(milliseconds:progress.chapterTarget);
+      _confirmedTime=true;
+      _anchorCid=session.info?.songContentId;
+      if (_resume!=null && (_savedSecond<0 || (_anchor.inSeconds-_savedSecond).abs()>=10)) _saveTime();
       _syncPlayer();
     }
     _updates=progress.changes.listen((_)=>sample());
@@ -106,20 +160,28 @@ class _MusicDeck extends ChangeNotifier {
     final progress=session.replay;
     if (_dead || !started || _attachedTurn!=_turn || progress==null || progress.length<=0 || _item!=book.current?.id) return false;
     final turn=_turn;
-    final moved=progress.seek(stamp.inMilliseconds);
+    final files=progress.files;
+    final target=stamp.inMilliseconds.clamp(0,progress.chapterLength).toInt();
+    final file=files!=null && files.timed?files.locate(target):null;
+    final moved=progress.seekChapter(target);
     final request=progress.intent;
     final ok=await moved;
-    if (_dead || turn!=_turn || !identical(progress,session.replay) ||
-        request!=progress.intent || progress.closed) return false;
+    if (_dead || turn!=_turn || _item!=book.current?.id) return false;
+    if (file!=null && files!=null && file!=files.index && ok) {
+      // A cross-file move replaces the clock. Only the new clock may
+      // confirm the offset or publish it to the system transport.
+      final next=session.replay?.files;
+      return next!=null && next.cid==files.cid && next.index==file;
+    }
+    if (!identical(progress,session.replay) || request!=progress.intent || progress.closed) return false;
     if (!ok) {
       error='进度调整失败';
       changed();
       return false;
     }
-    _anchor=Duration(milliseconds:progress.position);
-    clock.value=(position:_anchor,length:Duration(milliseconds:progress.length));
+    clock.value=(position:Duration(milliseconds:progress.chapterTarget),
+        length:Duration(milliseconds:progress.chapterLength));
     if (error=='进度调整失败') { error=null;changed(); }
-    _saveTime();
     _syncPlayer(force:true);
     return true;
   }
@@ -128,22 +190,27 @@ class _MusicDeck extends ChangeNotifier {
   void nudge(int direction) {
     final progress=session.replay;
     if (_dead || progress==null || progress.length<=0 || _yielded) return;
-    final ms=progress.target+_nudge.by(direction)*1000;
+    final ms=progress.chapterTarget+_nudge.by(direction)*1000;
     unawaited(seek(Duration(milliseconds:ms)));
   }
 
-  Future<void> play({bool skipFailure=false,Duration from=Duration.zero}) async {
+  Future<void> play({bool skipFailure=false,Duration from=Duration.zero,String? fromCid,
+      MusicResume? resume}) async {
     final chosen=book.current;
     if (_dead || _yielded || chosen==null || _hidden && !_background) return;
     final item=TrackId.convert(chosen,audio:audio);
     if (item==null) return;
     final turn=++_turn;
     if (!_hidden && !skipFailure) _unavailable=false;
-    cache?.cancel();
+    _cancelCache();
     _detachClock();
     _savedSecond=-1;
+    _resume=resume??_positionStore();
+    _confirmedTime=false;
     _anchor=from;
+    _anchorCid=from==Duration.zero?null:fromCid;
     restartPosition=Duration.zero;
+    _restartItem=null;
     _item=chosen.id;
     clock.value=(position:from,length:Duration.zero);
     if (!skipFailure) _skipped=0;
@@ -179,15 +246,12 @@ class _MusicDeck extends ChangeNotifier {
     if (playing && decoder!=null && started) {
       _skipped=0;
       error=null;
-      if (_opened!=revision && book.current!=null && book.current!.id==_item) {
-        _opened=revision;
-        final data=session.info;
-        final index=session.selected;
-        if (data!=null && index>=0 && index<data.lines.length) {
-          data.cacheAudio?.call(data.lines[index],()=>!_dead && _turn==revision &&
-              session.active==decoder && (playing || session.stage==Stage.paused));
+      if (book.current!=null && book.current!.id==_item) {
+        _cachePlayingTrack(decoder,revision);
+        if (_opened!=revision) {
+          _opened=revision;
+          try { book.opened(book.current!); } catch (_) { error='最近播放保存失败'; }
         }
-        try { book.opened(book.current!); } catch (_) { error='最近播放保存失败'; }
       }
     } else if (started && session.stage==Stage.failed && _advance==null) {
       final issue=session.problem;
@@ -209,17 +273,19 @@ class _MusicDeck extends ChangeNotifier {
   void _finished(Decoder owner) {
     if (_dead || !started || _attachedTurn!=_turn || _item!=book.current?.id || !identical(session.active,owner)) return;
     _anchor=Duration.zero;
+    _confirmedTime=false;
     _saveTime(complete:true);
     final progress=session.replay;
     if (progress!=null && progress.length>0) {
-      final duration=Duration(milliseconds:progress.length);
+      final duration=Duration(milliseconds:progress.chapterLength);
       clock.value=(position:duration,length:duration);
     }
     if (!session.canAutoAdvance || _yielded || _hidden && !_background) {
       _changed();
       return;
     }
-    if (book.mode==MusicOrder.repeatOne && progress!=null && progress.length>0) {
+    if (book.mode==MusicOrder.repeatOne && progress!=null && progress.length>0 &&
+        progress.files?.timed!=false) {
       unawaited(_restart(progress));
     } else {
       step(auto:true);
@@ -245,9 +311,36 @@ class _MusicDeck extends ChangeNotifier {
     }
   }
 
+  bool addToQueue(Room room,{required bool next}) {
+    if (_dead) return false;
+    final empty=book.current==null;
+    if (!book.enqueue(room,next:next)) return false;
+    if (empty) unawaited(play());
+    return true;
+  }
+
+  Future<void> removeFromQueue(Room room) async {
+    if (_dead) return;
+    final active=playing || busy;
+    if (!book.remove(room)) return;
+    if (book.current!=null && active && !_yielded && (!_hidden || _background)) {
+      unawaited(play());
+    } else {
+      // A paused or background-suspended queue must not start making sound.
+      await stop();
+    }
+  }
+
   void step({bool auto=false,bool previous=false,bool failed=false}) {
     if (_dead || _yielded || _hidden && !_background) return;
-    if (previous && started && (session.replay?.target??0)>5000 && !busy) {
+    final clock=session.replay;
+    final files=clock?.files;
+    if (previous && started && !busy && files!=null && !files.timed && files.index>0) {
+      // A local zero in a later untimed file is never the song's beginning.
+      unawaited(play());
+      return;
+    }
+    if (previous && started && (clock?.chapterTarget??0)>5000 && !busy) {
       unawaited(_previousFromStart());
       return;
     }
@@ -261,18 +354,19 @@ class _MusicDeck extends ChangeNotifier {
 
   void toggle() {
     if (_dead || _yielded || busy) return;
-    if (session.replay?.ended==true || !started) {
-      unawaited(play(from:restartPosition));
+    if (session.replay?.episodeEnded==true || !started) {
+      final restart=_restartItem==book.current?.id?restartPosition:Duration.zero;
+      unawaited(play(from:restart,fromCid:_anchorCid));
     } else if (session.stage==Stage.paused || playing) {
       unawaited(session.toggle());
     } else {
-      unawaited(play(from:_anchor));
+      unawaited(play(from:_anchor,fromCid:_anchorCid));
     }
   }
   Future<void> changeOutput() async {
     if (_dead) return;
     if (playing || busy) {
-      unawaited(play(from:_anchor));
+      unawaited(play(from:_anchor,fromCid:_anchorCid));
     } else if (started) {
       await stop(remember:true);
     }
@@ -280,7 +374,7 @@ class _MusicDeck extends ChangeNotifier {
   }
 
   bool _mediaKey(KeyEvent event) {
-    if (_dead || _yielded || event is KeyUpEvent || book.current==null) return false;
+    if (_dead || _yielded || event.synthesized || event is KeyUpEvent || book.current==null) return false;
     if (!started && event.logicalKey!=LogicalKeyboardKey.mediaPlay &&
         event.logicalKey!=LogicalKeyboardKey.mediaPlayPause) return false;
     final key=event.logicalKey;
@@ -339,7 +433,9 @@ class _MusicDeck extends ChangeNotifier {
     }
     final stamp=clock.value;
     final previous=_reported;
-    final SystemTrack state=(positionMs:stamp.position.inMilliseconds,lengthMs:stamp.length.inMilliseconds,
+    final timed=session.replay?.files?.timed!=false;
+    final SystemTrack state=(positionMs:timed?stamp.position.inMilliseconds:0,
+        lengthMs:timed?stamp.length.inMilliseconds:0,
         rate:1.0,music:true,previous:true,next:true);
     // System players advance their own display between checkpoints. Re-send
     // immediately on a seek, track change or pause, otherwise only every 10 s.
@@ -353,7 +449,7 @@ class _MusicDeck extends ChangeNotifier {
       mixing:s.library.preference('allowAudioMixing')==true,
       media:systemMediaFor(track,'哔哩哔哩'),track:state,
       skip:(direction){ if (current()) step(previous:direction<0); },
-      seek:(target){ if (current()) unawaited(seek(target)); },
+      seek:(target){ if (timed && current()) unawaited(seek(target)); },
       control:(event){
         if (!current()) return;
         switch(event) {
@@ -413,7 +509,8 @@ class _MusicDeck extends ChangeNotifier {
     if (_dead) return;
     _saveTime();
     _detachClock();
-    restartPosition=remember && _item!=null && _item==book.current?.id?_anchor:Duration.zero;
+    _restartItem=remember && _item==book.current?.id?_item:null;
+    restartPosition=_restartItem==null?Duration.zero:_anchor;
     if (!remember || _item!=book.current?.id) {
       clock.value=(position:Duration.zero,length:Duration.zero);
       _anchor=Duration.zero;
@@ -421,7 +518,7 @@ class _MusicDeck extends ChangeNotifier {
     _item=null;
     _attachedTurn=-1;
     _turn++;
-    cache?.cancel();
+    _cancelCache();
     _advance?.cancel();
     _advance=null;
     final held=_holding;
@@ -444,7 +541,7 @@ class _MusicDeck extends ChangeNotifier {
     clock.dispose();
     _turn++;
     _life.dispose();
-    cache?.cancel();
+    _cancelCache();
     _advance?.cancel();
     _detachPlayer();
     final held=_holding;

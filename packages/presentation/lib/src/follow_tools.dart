@@ -4,6 +4,75 @@ String _refreshCounts(BuildContext context,int updated,int kept)=>ClientWords.of
     kept==0?'已更新 {count} 个房间':'更新 {count} 个，保留 {kept} 个原状态',
     args:{'count':updated.toString(),'kept':kept.toString()});
 
+/// One snapshot for the currently mounted follow page. It contains no
+/// widgets, BuildContexts, covers or per-frame elapsed-time labels.
+typedef _FollowListData=({
+  List<Room> rooms,Map<String,Room> byKey,List<FollowRoom> rows,
+  RoomNotes? annotations,RoomOrdering order,
+});
+
+final class _FollowListCache {
+  (Services,Library,Object?)? _stamp;
+  _FollowListData? _data;
+  (FollowScope?,bool,KeywordScope,String)? _filter;
+  Set<String>? _keys;
+
+  void clear() {
+    _stamp=null;
+    _data=null;
+    _filter=null;
+    _keys=null;
+  }
+
+  _FollowListData read(Services services,
+      FollowRoom Function(Room,Map<String,String>) row) {
+    final store=services.library;
+    final version=store is FollowListRevision?(store as FollowListRevision).followListRevision:null;
+    final stamp=(services,store,version);
+    final cached=_data;
+    if (version!=null && cached!=null && stamp==_stamp) return cached;
+    clear();
+    final order=RoomOrdering.read(store);
+    final all=store.favorites;
+    final annotations=store is FollowNotes && all.isNotEmpty?
+        (store as FollowNotes).loadFollowNotes():null;
+    final rooms=order.sorted(store,'favorites',all,followNotes:annotations);
+    final platforms={for (final site in services.catalog.all) site.id:site.title};
+    final data=(
+      rooms:rooms,byKey:{for (final room in rooms) room.id.key:room},
+      rows:List<FollowRoom>.generate(rooms.length,(i)=>row(rooms[i],platforms),growable:false),
+      annotations:annotations,order:order,
+    );
+    // A second window can commit while the SQL rows are being decoded.
+    // Do not cache across that boundary or cache an unversioned store.
+    if (version!=null && version==(store as FollowListRevision).followListRevision) {
+      _stamp=stamp;
+      _data=data;
+    }
+    return data;
+  }
+
+  Set<String>? filter(_FollowListData data,FollowScope? scope,bool specialOnly,
+      KeywordScope field,String query) {
+    final next=(scope,specialOnly,field,query);
+    if (_filter==next) return _keys;
+    final group=scope?.resolveFrom(data.rooms,data.annotations);
+    final tags=data.annotations?.labels;
+    bool matches(Room room) {
+      if (group!=null && !group.contains(room.id)) return false;
+      final key=room.id.key;
+      final labels=tags?[key]??const <String>[];
+      if (specialOnly && !labels.contains(data.order.special)) return false;
+      return query.isEmpty || field.text(room,extra:[...labels,data.annotations?.notes[key]??'']).contains(query);
+    }
+    final result=group==null && !specialOnly && query.isEmpty?null:
+        {for (final room in data.rooms) if (matches(room)) room.id.key};
+    _keys=result;
+    _filter=next;
+    return result;
+  }
+}
+
 const _desktopCardWidths={
   'smaller':136.0,'small':160.0,'standard':200.0,'large':235.0,'xlarge':280.0,'xxlarge':340.0,
 };
@@ -16,11 +85,15 @@ double? _targetCardWidth(BuildContext context,Services services) {
   return _desktopCardWidths[library.preference('room_card_size')]??200.0;
 }
 
-List<int> _pageOptions(Library store) {
+bool _desktopPages(BuildContext context,Services s)=>s.desktop!=null &&
+    !s.televisionLayout && MediaQuery.sizeOf(context).width>680;
+
+List<int> _pageOptions(Library store,BuildContext context) {
   final text=store.preference('page_size_options_raw')?.toString()??'';
   final values=text.split(RegExp(r'[,，\s]+')).map(int.tryParse).whereType<int>()
       .where((v)=>v>=1 && v<=100).toSet().take(10).toList()..sort();
-  return values.isEmpty?const [20,40,60,80]:values;
+  if(values.isNotEmpty) return values;
+  return MediaQuery.sizeOf(context).width>960?const [20,40,60,80]:const [12,24,36,48];
 }
 
 // Preserve the legacy defaults until the user chooses an explicit rule.
@@ -80,12 +153,15 @@ extension _FollowTools on _ClientState {
     title:const AstraText('房间卡片'),subtitle:const Text('大小、布局、主播名、已播时长与文字滚动'),
     onTap:()=>_cardSettings(ctx));
   Future<void> _cardSettings(BuildContext ctx) async {
-    if (await _editCards(ctx,s) && mounted) setState((){});
+    if (await _editCards(ctx,s) && mounted) _updateView((){});
   }
 
-  RoomDivision _followPages() =>
-      _PagePolicy.read(store,'favorite').division(store,defaultOn:true,
-          automatic:s.desktop!=null && !tv ? -1 : 40);
+  RoomDivision _followPages(BuildContext context) {
+    final policy=_PagePolicy.read(store,'favorite');
+    // Legacy mobile and TV profiles use one scrolling list. An explicit
+    // fixed count or size remains effective on every client.
+    return policy.division(store,defaultOn:_desktopPages(context,s),automatic:tv?20:-1);
+  }
 
   Future<void> _followSettings(BuildContext context) async {
     await Navigator.push(context,MaterialPageRoute<void>(builder:(ctx)=>StatefulBuilder(
@@ -100,7 +176,7 @@ extension _FollowTools on _ClientState {
           if (key==FollowWork.automaticKey || key=='autoRefreshFavorite' ||
               key=='autoRefreshInterval' || key.startsWith('refreshFavoriteOn')) work.configure();
           if (key=='autoRefreshThumbnails' || key=='thumbnailRefreshInterval') _scheduleCovers();
-          if (mounted) setState((){});
+          if (mounted) _updateView((){});
           if (ctx.mounted) redraw((){});
         }
         Widget flag(String key,String title){
@@ -145,7 +221,7 @@ extension _FollowTools on _ClientState {
               if (option != 1) '${area}PageSize':option == 4 ? amount : 0,
             };
             savePreferenceGroup(store,changes);
-            if (mounted) setState(() {});
+            if (mounted) _updateView(() {});
             if (ctx.mounted) redraw(() {});
           },value:label);
         }
@@ -164,7 +240,7 @@ extension _FollowTools on _ClientState {
           flag('page_show_goto_button','允许点击页码跳转'),
           _systemLine(tv,'每页数量选项',() async {
             final text=await _TvEditor.of(s).askFor(ctx,s,'每页数量选项','输入 1 至 100，用逗号分隔',
-                initial:_pageOptions(store).join(','));
+                initial:_pageOptions(store,ctx).join(','));
             if(text==null || !ctx.mounted) return;
             final items=text.trim().split(RegExp(r'[,，\s]+')).map(int.tryParse).toList();
             if(text.trim().isNotEmpty && (items.length>10 || items.any((n)=>n==null || n<1 || n>100))) {
@@ -172,7 +248,7 @@ extension _FollowTools on _ClientState {
               return;
             }
             save('page_size_options_raw',text.trim().isEmpty?'':items.toSet().join(','));
-          },value:_pageOptions(store).join('、')),
+          },value:_pageOptions(store,ctx).join('、')),
           if (s.covers case final RefreshableCovers pool)
             _systemLine(tv,'立即更新直播封面',(){
               pool.refreshVisible(manual:true);
@@ -207,13 +283,14 @@ extension _FollowTools on _ClientState {
       '当前页（固定房间）','当前列表（固定房间）','全部关注','按标签','按搜索条件','按平台','勾选房间',
     ]);
     if (choice==null || !ctx.mounted) return null;
+    late final data=_followList.read(s,_followItem);
     switch (choice) {
       case 0:return page.isEmpty?null:FollowScope(keys:page);
       case 1:return current.isEmpty?null:FollowScope(keys:current);
       case 2:return const FollowScope(every:true);
       case 3:
-        final map=RoomOrdering.labels(store);
-        final totals=_tagCounts(store.favorites,map);
+        final map=data.annotations?.labels??RoomOrdering.labels(store);
+        final totals=_tagCounts(data.rooms,map);
         final labels=_knownTags(store,map).keys.where(totals.containsKey);
         if (labels.isEmpty) {notice(ctx,'请先在整理中添加标签');return null;}
         final tags=await _chooseKeys(ctx,'选择一个或多个标签',{
@@ -224,12 +301,12 @@ extension _FollowTools on _ClientState {
         final text=await _TvEditor.of(s).askFor(ctx,s,'搜索条件','主播昵称、房号、标题、标签或备注');
         return text==null || text.isEmpty?null:FollowScope(query:text);
       case 5:
-        final ids=store.favorites.map((r)=>r.id.source).toSet().toList();
+        final ids=data.rooms.map((r)=>r.id.source).toSet().toList();
         final i=await _systemChoice(ctx,tv,ClientWords.of(ctx,'选择平台'),[for(final id in ids)_siteTitle(s,id)]);
         return i==null?null:FollowScope(platform:ids[i]);
       case 6:
         final ids=await _chooseKeys(ctx,'指定房间',{
-          for(final room in store.favorites)room.id.key:room.name+' · '+room.id.key,
+          for(final room in data.rooms)room.id.key:room.name+' · '+room.id.key,
         });
         return ids==null?null:FollowScope(keys:ids);
     }
@@ -238,11 +315,21 @@ extension _FollowTools on _ClientState {
 
   Future<Set<String>?> _chooseKeys(BuildContext ctx,String title,Map<String,String> options) async {
     final selected=<String>{};
+    final all=options.entries.toList(growable:false);
+    var rows=all;
+    final folded=<String,String>{};
     String filter='';
+    void narrow(String input) {
+      final next=input.trim().toLowerCase();
+      if (next==filter) return;
+      final base=next.startsWith(filter)?rows:all;
+      filter=next;
+      rows=filter.isEmpty?all:base.where((row)=>
+          folded.putIfAbsent(row.key,()=>row.value.toLowerCase()).contains(filter)).toList(growable:false);
+    }
     return showDialog<Set<String>>(context:ctx,builder:(d)=>StatefulBuilder(builder:(d,redraw){
-      final rows=options.entries.where((r)=>r.value.toLowerCase().contains(filter)).toList();
       return AlertDialog(title:Text(title),content:SizedBox(width:470,height:380,child:Column(children:[
-        TextField(autofocus:!tv,decoration:const InputDecoration(hintText:'搜索'),onChanged:(q)=>redraw(()=>filter=q.toLowerCase())),
+        TextField(autofocus:!tv,decoration:InputDecoration(hintText:ClientWords.of(d,'搜索')),onChanged:(q)=>redraw(()=>narrow(q))),
         Wrap(spacing:8,children:[
           TextButton(onPressed:rows.isEmpty?null:()=>redraw(()=>selected.addAll(rows.map((r)=>r.key))),
               child:const AstraText('全选')),
@@ -254,7 +341,7 @@ extension _FollowTools on _ClientState {
         ]),
         Expanded(child:ListView.builder(itemCount:rows.length,itemBuilder:(_,i){
           final row=rows[i];
-          return CheckboxListTile(autofocus:tv && i==0,title:Text(row.value,maxLines:2,overflow:TextOverflow.ellipsis),
+          return CheckboxListTile(key:ValueKey(row.key),autofocus:tv && i==0,title:Text(row.value,maxLines:2,overflow:TextOverflow.ellipsis),
             value:selected.contains(row.key),onChanged:(checked)=>redraw((){
               if (checked==true){selected.add(row.key);} else { selected.remove(row.key); }
             }));
@@ -387,7 +474,7 @@ extension _FollowTools on _ClientState {
       ]);
       if (choice==null || !ctx.mounted) return;
       if (choice==8) {await _followSettings(ctx);return;}
-      if (choice==9) { setState(()=>_activeView='');return; }
+      if (choice==9) { _updateView(()=>_activeView='');return; }
       if (choice==7) {await _manageRefresh(ctx,page,current);return;}
       work.synchronize();
       final revision=work.viewRevision;
@@ -419,22 +506,22 @@ extension _FollowTools on _ClientState {
         }
         if (action==6) {
           work.saveView(name,scope.withDisabled(!scope.disabled),expected:revision);
-          if (mounted && !scope.disabled && _activeView==name) setState(()=>_activeView='');
+          if (mounted && !scope.disabled && _activeView==name) _updateView(()=>_activeView='');
           notice(ctx,ClientWords.of(ctx,scope.disabled?'已启用':'已暂停'));
         }
-        if (action==0 && mounted) setState(()=>_activeView=name);
+        if (action==0 && mounted) _updateView(()=>_activeView=name);
         if (action==1) await work.request(only:scope.resolve(store));
         if (action==2 && ctx.mounted) await _newPlan(ctx,scope,name,view:revision);
         if (action==4 && ctx.mounted) {
           final updated=await _roomListName(ctx,s,initial:name);
           if (!mounted || updated==null || updated==name) return;
           work.renameView(name,updated,expected:revision);
-          setState(() { if (_activeView==name) _activeView=updated; });
+          _updateView(() { if (_activeView==name) _activeView=updated; });
         }
         if (action==3 && ctx.mounted &&
             await _systemChoice(ctx,tv,'删除此视图？已建计划保留其原范围。',['取消','删除'])==1) {
           work.removeView(name,expected:revision);
-          if (mounted && _activeView==name) setState(()=>_activeView='');
+          if (mounted && _activeView==name) _updateView(()=>_activeView='');
         }
         return;
       }
@@ -454,7 +541,7 @@ extension _FollowTools on _ClientState {
         if (work.views.containsKey(name) &&
             await _systemChoice(ctx,tv,'替换同名视图？',['取消','替换'])!=1) return;
         work.saveView(name,scope,expected:revision);
-        if (mounted) setState(()=>_activeView=name);
+        if (mounted) _updateView(()=>_activeView=name);
       } else if (ctx.mounted) {
         await _newPlan(ctx,scope,name);
       }
@@ -492,7 +579,7 @@ extension _QuickSourceFilter on _ClientState {
               _systemLine(tv,'隐藏当前分类为空的平台',(){
                 store.setPreference('hideEmptyFavoritePlatforms',!hide);
                 update(()=>hide=!hide);
-                if (mounted) setState((){});
+                if (mounted) _updateView((){});
               },toggle:hide),
               Flexible(child:LayoutBuilder(builder:(context,bounds){
                 final scale=MediaQuery.textScalerOf(context).scale(16)/16;

@@ -7,6 +7,7 @@ import android.os.Looper
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -68,8 +69,9 @@ internal class VideoSessions(private val context: Context, private val engine: F
         sessions[id]?.player?.pause()
     }
 
-    fun borrowVideo(id: Long, view: android.view.TextureView, lost: ()->Unit): (() -> Unit)? =
-        if (television) null else sessions[id]?.borrow(view,lost)
+    fun borrowVideo(id: Long, view: android.view.TextureView, geometry: (Double)->Unit,
+                    lost: ()->Unit): (() -> Unit)? =
+        if (television) null else sessions[id]?.borrow(view,geometry,lost)
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         val id = call.argument<Number>("id")?.toLong()
@@ -399,6 +401,8 @@ internal class VideoSessions(private val context: Context, private val engine: F
         private var first = false
         private var outputReady = false
         private var audioOnly = false
+        private var pairedAudio = false
+        private var audioSelected = false
         private var detectVoice = false
         private var sourceVoice = false
         private var voiceStart = C.TIME_UNSET
@@ -467,7 +471,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             player.playbackState == Player.STATE_BUFFERING
         private val stall = Runnable {
             stallArmed = false
-            if (waitingForMedia()) emit("failure", PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)
+            if (waitingForMedia()) emit("failure", PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,"bufferingStall")
         }
 
         private fun updateStallDeadline(restart: Boolean = false) {
@@ -678,10 +682,10 @@ internal class VideoSessions(private val context: Context, private val engine: F
                     previousPosition = position
                     val limit = if (rate != null && rate >= 45f) 4 else 6
                     if (frozenSamples >= 8) {
-                        emit("failure", PlaybackException.ERROR_CODE_TIMEOUT)
+                        emit("failure", PlaybackException.ERROR_CODE_TIMEOUT,"playbackStall")
                     } else if (stableSamples >= limit) {
                         // The application owns the bounded decoder and line retries.
-                        if (direct) useTexture() else emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED)
+                        if (direct) useTexture() else emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED,"videoStall")
                     }
                 } else resetProgress()
                 if (!failed && !ended && player.isPlaying) timer.postDelayed(this, 1500L)
@@ -716,7 +720,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 // Give its replacement texture a fresh deadline, including
                 // on phones that don't run the continuous TV watchdog.
                 if (direct) useTexture()
-                else emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED)
+                else emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED,"videoOutput")
             }
             surfaceTimeout = check
             timer.postDelayed(check, delay)
@@ -790,35 +794,52 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 // Before create returns there is no Dart session to receive
                 // a failure event. Let the creator release this core instead.
                 if (creating) throw error
-                emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED)
+                emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED,"videoOutput")
             } finally {
                 resizingTexture = false
             }
         }
 
         private var borrowed: android.view.TextureView? = null
+        private var overlayGeometry: ((Double)->Unit)? = null
         private var onRetired: (() -> Unit)? = null
         private var hasTexture = true
 
-        fun borrow(view: android.view.TextureView,lost: () -> Unit): (() -> Unit)? {
-            if (ended || failed || audioOnly || !first || borrowed != null || !player.playWhenReady) return null
+        fun borrow(view: android.view.TextureView, geometry: (Double)->Unit, lost: () -> Unit): (() -> Unit)? {
+            if (ended || failed || audioOnly || !first || !outputReady || !hasOutput() ||
+                borrowed != null || !player.playWhenReady) return null
             // After a transfer, use the producer for inline playback too.
             // The old PlatformView may have been detached in the background.
             if (direct) useTexture()
             if (failed) return null
-            player.setVideoTextureView(view)
             textureTarget = null
             borrowed=view
             invalidateOutput()
+            try {
+                geometry(aspect)
+                player.setVideoTextureView(view)
+            } catch (_: RuntimeException) {
+                // setVideoTextureView can fail after detaching the producer.
+                // Always rebind even if its Surface object was reused.
+                returnVideo(view)
+                return null
+            }
+            overlayGeometry=geometry
             onRetired=lost
-            return {
-                if (!ended && borrowed===view) {
-                    borrowed=null
-                    onRetired=null
-                    invalidateOutput()
-                    player.clearVideoTextureView(view)
-                    bindTexture()
-                }
+            return { returnVideo(view) }
+        }
+
+        private fun returnVideo(view: android.view.TextureView) {
+            if (ended || borrowed !== view) return
+            borrowed=null
+            overlayGeometry=null
+            onRetired=null
+            invalidateOutput()
+            try {
+                player.clearVideoTextureView(view)
+                bindTexture()
+            } catch (_: RuntimeException) {
+                emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED,"videoOutput")
             }
         }
 
@@ -928,7 +949,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 detachPlane()
                 bindTexture()
             } catch (_: RuntimeException) {
-                emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED)
+                emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED,"videoOutput")
             }
         }
 
@@ -1019,7 +1040,21 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 uri.pathSegments.size == 2 && uri.lastPathSegment == "master.m3u8") archiveBase = uri
             val media = MediaItem.Builder().setUri(uri)
             if (call.argument<Boolean>("hls") == true) media.setMimeType(MimeTypes.APPLICATION_M3U8)
-            if (uri.scheme in setOf("rtp", "udp", "srt")) {
+            val sound = call.argument<String>("audioFile")?.let { Uri.parse(it) }
+            if (sound != null) {
+                require(!audioOnly && !detectVoice && sound != uri && listOf(uri, sound).all {
+                    it.scheme == "https" && !it.host.isNullOrEmpty() && it.userInfo == null &&
+                        it.fragment == null && it.port == -1
+                })
+                // Both URLs are complete fMP4 resources for this same part.
+                // Merge their timelines in one player. Keep the video duration
+                // even when the AAC track is shorter by a fraction of a second.
+                pairedAudio = true
+                val video = media.setMimeType(MimeTypes.VIDEO_MP4).build()
+                val audio = MediaItem.Builder().setUri(sound).setMimeType(MimeTypes.AUDIO_MP4).build()
+                player.setMediaSource(MergingMediaSource(true, false,
+                    sourceFactory.createMediaSource(video), sourceFactory.createMediaSource(audio)))
+            } else if (uri.scheme in setOf("rtp", "udp", "srt")) {
                 media.setMimeType(MimeTypes.VIDEO_MP2T)
                 val source = ProgressiveMediaSource.Factory {
                     val transport: androidx.media3.datasource.DataSource =
@@ -1041,7 +1076,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             setPlaying(true)
         }
 
-        private fun emit(method: String, code: Int = 0) {
+        private fun emit(method: String, code: Int = 0, fault: String? = null) {
             if (ended || failed) return
             if (method == "failure") {
                 failed = true
@@ -1050,20 +1085,38 @@ internal class VideoSessions(private val context: Context, private val engine: F
                     leaveWallAudio()
                 }
             }
-            channel.invokeMethod(method, mapOf("id" to texture.id(), "width" to width, "height" to height,
-                "code" to code, "voice" to sourceVoice))
+            val data=mutableMapOf<String,Any>("id" to texture.id(), "width" to width, "height" to height,
+                "code" to code, "voice" to sourceVoice, "aspect" to aspect)
+            if (method=="failure") {
+                // Send fixed categories only. Media3 exceptions can include
+                // URLs, device details or parts of the original request.
+                data["fault"]=fault ?: "native"
+                data["audioOnly"]=audioOnly || sourceVoice
+                data["overlay"]=borrowed!=null
+                data["direct"]=direct
+            }
+            channel.invokeMethod(method,data)
         }
 
         override fun onVideoSizeChanged(size: VideoSize) {
             if (ended || failed || size.width <= 1 || size.height <= 1) return
-            if (width != size.width || height != size.height) {
-                outputRevision++
-                armSurfaceTimeout()
-            }
+            val pixelRatio = size.pixelWidthHeightRatio.takeIf { it.isFinite() && it in 0.01f..100f } ?: 1f
+            val nextAspect = size.width.toDouble() * pixelRatio / size.height
+            val changed = width != size.width || height != size.height || aspect != nextAspect
             width = size.width
             height = size.height
-            aspect = (width.toDouble() * size.pixelWidthHeightRatio / height).let {
-                if (it.isFinite() && it > 0) it else width.toDouble()/height
+            aspect = nextAspect
+            if (changed) {
+                outputRevision++
+                resetProgress()
+                armSurfaceTimeout()
+            }
+            if (borrowed != null) {
+                if (changed && !audioOnly) {
+                    overlayGeometry?.invoke(aspect)
+                    emit("overlayGeometry")
+                }
+                return
             }
             if (direct) {
                 try {
@@ -1078,6 +1131,14 @@ internal class VideoSessions(private val context: Context, private val engine: F
             publishVideoFrame()
         }
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (pairedAudio && playbackState == Player.STATE_READY && !ended && !failed && !audioSelected) {
+                if (!player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) {
+                    emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED, "decoderRuntime")
+                    return
+                }
+                audioSelected = true
+                publishVideoFrame()
+            }
             if (wall && !ended && playbackState == Player.STATE_ENDED) leaveWallAudio()
             if (awaitingLiveReset && playbackState == Player.STATE_READY && !ended && !failed) {
                 awaitingLiveReset = false
@@ -1096,6 +1157,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         }
 
         private fun publishVideoFrame() {
+            if (pairedAudio && !audioSelected) return
             if (!outputReady || ended || failed || audioOnly || !hasOutput() || width <= 1 || height <= 1) return
             first = true
             // Media3 can render the first image while still buffering. Dart's
@@ -1107,14 +1169,36 @@ internal class VideoSessions(private val context: Context, private val engine: F
             if (ended || failed) return
             // A sliding live playlist may lose a segment while the network stalls.
             // Stay in this session, return to the live edge, and cap recovery.
-            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && resyncCount < 2) {
-                resyncCount++
-                awaitingLiveReset = true
-                player.seekToDefaultPosition()
-                player.prepare()
-            } else {
-                emit("failure", error.errorCode)
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                if (resyncCount < 2) {
+                    resyncCount++
+                    awaitingLiveReset = true
+                    resetProgress()
+                    try {
+                        player.seekToDefaultPosition()
+                        if (!ended && !failed) {
+                            player.prepare()
+                            updateStallDeadline(restart = true)
+                        }
+                        return
+                    } catch (_: RuntimeException) {
+                        // A retiring timeline can reject the seek or prepare.
+                        // Surface one failure to the owner, not another retry.
+                    }
+                }
+                awaitingLiveReset = false
+                emit("failure", error.errorCode, "liveWindow")
+                return
             }
+            val fault=when (error.errorCode) {
+                in 2000..2999 -> "transport"
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> "decoderInit"
+                PlaybackException.ERROR_CODE_DECODING_FAILED -> "decoderRuntime"
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> "audioOutput"
+                else -> "native"
+            }
+            emit("failure", error.errorCode, fault)
         }
         override fun onSurfaceAvailable() {
             hasTexture = true
@@ -1130,7 +1214,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
             } catch (_: RuntimeException) {
                 // A failed detach belongs to this decoder. Do not let the
                 // SurfaceProducer callback terminate the activity.
-                emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED)
+                emit("failure", PlaybackException.ERROR_CODE_DECODING_FAILED,"videoOutput")
             }
         }
         fun close(keep: Boolean=false) {
@@ -1152,6 +1236,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 val retired = onRetired
                 val view = borrowed
                 onRetired = null
+                overlayGeometry = null
                 borrowed = null
                 timer.removeCallbacks(progressCheck)
                 cancelSurfaceTimeout()

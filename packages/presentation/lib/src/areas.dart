@@ -3,8 +3,8 @@ part of '../astra_presentation.dart';
 /// Source identity and the platform's opaque category ID are both required.
 /// The same title can appear under different providers or parent categories.
 class _AreaLink {
-  _AreaLink(this.site,String code,this.label,{String areaType='',this.gameId='',this.picture})
-      : address=DirectoryArea(site.id,code,areaType);
+  _AreaLink(AreaSource site,String code,String label,{String areaType=''})
+      : this._(site,DirectoryArea(site.id,code,areaType),label);
   _AreaLink._(this.site,this.address,this.label,{this.gameId='',this.picture});
   final DirectoryArea address;
   final Uri? picture;
@@ -498,7 +498,8 @@ final class _AreaPages {
 
   Future<void> more({bool notifyStart=true}) async {
     final run=_active,fetch=_active.next;
-    if (_disposed || pending || fetch==null) return;
+    if (_disposed || pending || fetch==null || changed==null ||
+        _profile!=shelf?.services.catalog.profileRevision?.call(site.id)) return;
     run.loading=true;
     run.error=null;
     if (notifyStart) changed?.call();
@@ -580,13 +581,14 @@ final class _AreaVisits {
   })>{};
 }
 
-class _CategoryState extends State<_Categories> {
+class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
   late final _visits=_AreaVisits.of(widget.s);
   bool _loaded=false;
   int? _profile;
   _AreaPages? _pages;
-  late final _sites = _SiteOrder(widget.s).visible
+  List<Source> _visibleAreas()=>_SiteOrder(widget.s).visible
       .where((site)=>site is AreaSource || site.id=='iptv').toList();
+  late List<Source> _sites=_visibleAreas();
   final _grid=ScrollController();
   @override
   void dispose() {
@@ -609,6 +611,7 @@ class _CategoryState extends State<_Categories> {
   String? _error;
 
   void _leave() {
+    _clearPath();
     _generation++;
     _searchGeneration++;
     if (_favorites) {
@@ -672,6 +675,7 @@ class _CategoryState extends State<_Categories> {
   @override
   void initState() {
     super.initState();
+    _observeAccounts(widget.s.catalog,_accountChanged);
     _saved = _shelf.read();
     _favorites=widget.startSaved;
     if (_sites.isEmpty) {
@@ -688,8 +692,41 @@ class _CategoryState extends State<_Categories> {
   @override
   void didUpdateWidget(_Categories old) {
     super.didUpdateWidget(old);
-    if (widget.startSaved==old.startSaved) return;
-    _switchSaved(widget.startSaved || _sites.isEmpty);
+    final wasEmpty=_sites.isEmpty;
+    final previous=wasEmpty?null:_source;
+    _sites=_visibleAreas();
+    final changed=widget.startSaved!=old.startSaved;
+    final saved=_sites.isEmpty || (changed || wasEmpty ? widget.startSaved : _favorites);
+    final moved=!saved && !_sites.contains(previous);
+    if (saved!=_favorites || moved) _leave();
+    if (_sites.isNotEmpty && !_sites.contains(previous)) {
+      final preferred=widget.s.library.preference('areaSource')??widget.s.library.preference('defaultSource');
+      _source=_sites.where((site)=>site.id==preferred).firstOrNull??_sites.first;
+    }
+    if (saved!=_favorites || moved) {
+      _manage=false;
+      _selected.clear();
+      _favorites=saved;
+      _enter();
+    } else if (changed) {
+      _switchSaved(saved);
+    }
+  }
+
+  void _accountChanged(String site) {
+    _visits.entries.remove(site)?.pages?.dispose();
+    if (_favorites || _sites.isEmpty || _source.id!=site || site=='iptv') return;
+    final revision=++_generation;
+    _searchGeneration++;
+    _clearPath();
+    setState(() {
+      _discardCatalog();
+      _loading=_searching=false;
+      _error='账号已更改，请刷新列表';
+    });
+    _whenVisible(() {
+      if (revision==_generation && !_favorites && !_loading) unawaited(_load());
+    });
   }
 
   void _discardCatalog() {
@@ -715,9 +752,13 @@ class _CategoryState extends State<_Categories> {
     });
     if (site is! AreaSource) return;
     try {
-      final path=await widget.s.catalog.network();
+      final path=await _checkPath(widget.s.catalog);
       if (!mounted || token!=_generation) return;
       if (path==DataPath.offline) {
+        _retryOnline=(){
+          if (mounted && token==_generation && !_favorites && !_loading &&
+              revision==widget.s.catalog.profileRevision?.call(site.id)) unawaited(_load());
+        };
         throw const Failure(Problem.transport,'设备当前离线，恢复连接后请重试');
       }
       final paged=site is PagedAreas?await site.openAreas():null;
@@ -1035,10 +1076,12 @@ class _CategoryState extends State<_Categories> {
   }
 
   Widget _platformStrip(Widget controls)=>_SiteStrip(_sites,_source.id,(id) {
-    if (!mounted || id==_source.id || _favorites) return;
-    _leave();
-    _source=_sites.firstWhere((e)=>e.id==id);
+    if (!mounted || _favorites || id==_source.id) return;
+    final site=_visibleAreas().where((e)=>e.id==id).firstOrNull;
+    if (site==null) return;
     widget.s.library.setPreference('areaSource',id);
+    _leave();
+    _source=site;
     setState(_enter);
   },tv:widget.s.televisionLayout,before:IconButton(tooltip:'关注的分区',onPressed:()=>_switchSaved(true),
     icon:const Icon(AstraIcons.heart)),after:controls);
@@ -1111,6 +1154,7 @@ class _CategoryState extends State<_Categories> {
           ])
         else
           AstraHomeHeader(child:_platformStrip(controls)),
+        if (!_favorites) _mobileNotice(widget.s.library),
         if (_keyword.isNotEmpty)
           Align(alignment:Alignment.centerLeft,child:Padding(padding:const EdgeInsets.symmetric(horizontal:12),
             child:InputChip(label:Text(_keyword,maxLines:1,overflow:TextOverflow.ellipsis),

@@ -108,7 +108,7 @@ class _ShareInbox {
     ready();
   }
 
-  Future<void> _read() async {
+  Future<void> _read({bool receiptOnly=false}) async {
     _readHost=false;
     try {
       if (_pendingAck case final id?) {
@@ -123,7 +123,11 @@ class _ShareInbox {
         }
         _pendingAck=null;
       }
-      if (_disposed || !_foreground) return;
+      if (_disposed) return;
+      if (receiptOnly || !_foreground) {
+        _readHost=true;
+        return;
+      }
       final raw=await _channel.invokeMapMethod<String,String>('peek')
           .timeout(const Duration(seconds:8));
       if (_disposed || raw==null) return;
@@ -134,8 +138,18 @@ class _ShareInbox {
         return;
       }
       final now=DateTime.now(),created=int.tryParse(raw['created']??'');
-      final at=created==null?now:DateTime.fromMillisecondsSinceEpoch(created);
       final file=raw.containsKey('name') || raw.containsKey('error');
+      // A broken host timestamp must not pin every later share behind it.
+      // Keep legacy envelopes without a creation time, but never extend
+      // the normal ten-minute window for a clock ahead of this client.
+      final nowMs=now.millisecondsSinceEpoch;
+      if (raw.containsKey('created') && (created==null || created<0 || created>nowMs+30000)) {
+        if (file) _documentNotice('分享文件已过期，请重新分享');
+        _pendingAck=id;
+        _readHost=true;
+        return;
+      }
+      final at=created==null || created>nowMs?now:DateTime.fromMillisecondsSinceEpoch(created);
       if (!file && (text==null || text.isEmpty || text.length>SharedText.maxLength)) {
         _pendingAck=id;
         _readHost=true;
@@ -167,7 +181,9 @@ class _ShareInbox {
         _clipboard=false;
         if (action.key=='search') { await client._appleOpen(true); }
         else if (action.key=='records') { await client._recordingCenter(); }
-        else if (action.room case final room?) {client._interrupt(room);}
+        else if (action.room case final room?) {
+          await client._interrupt(room,(present)=>_foreground && client._available() && present());
+        }
         else {client._backupNotice('这条最近观看已失效，请从观看历史重新选择');}
         return;
       }
@@ -197,6 +213,10 @@ class _ShareInbox {
       if(item.receipt!=null) {
         _pendingAck=item.receipt;
         _readHost=true;
+        // Retire the exact import now. A subsequent local dialog, launcher
+        // action or background transition can otherwise delay the receipt
+        // for minutes and cause a completed import to reappear on restart.
+        if (_foreground) await _read(receiptOnly:true);
       }
     } finally {
       _busy=false;
@@ -229,7 +249,13 @@ extension _SharePresenter on _ClientState {
       scrollable:true,title:AstraText(title),
       content:room==null || direct?
         AstraText(room==null?'解析直播短链接并查看房间？':'打开分享的媒体直链？'):
-        Row(children:[
+        room.id.source=='replay'?Row(children:[
+          const Icon(Icons.movie_outlined),const SizedBox(width:12),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+            const AstraText('视频',style:TextStyle(fontWeight:FontWeight.bold)),
+            Text(_sharedVideoLabel(c,room),maxLines:2,overflow:TextOverflow.ellipsis),
+          ])),
+        ]):Row(children:[
           _ProfileMark(s,room),const SizedBox(width:12),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
             Text(room.name,maxLines:2,overflow:TextOverflow.ellipsis,

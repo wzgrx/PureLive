@@ -8,7 +8,7 @@ typedef _WallAction=(_WallCommand,String,IconData);
 extension _TvWallTools on _WallState {
   void _returnToGrid() {
     if(!mounted) return;
-    setState(()=>_focusRevision++);
+    _updateView(()=>_focusRevision++);
     wake();
   }
 
@@ -17,7 +17,7 @@ extension _TvWallTools on _WallState {
     final layout=_WallEditorState.modes[selection.layout]!;
     final rail=Focus(skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,event) {
       if(event.logicalKey!=LogicalKeyboardKey.arrowLeft) return KeyEventResult.ignored;
-      if(event is KeyDownEvent) _returnToGrid();
+      if(event is KeyDownEvent && !event.synthesized) _returnToGrid();
       return KeyEventResult.handled;
     },child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       _TvRow('画面布局',_tvLayout,translate:true,value:ClientWords.of(context,layout),focus:_tools,icon:AstraIcons.grid),
@@ -274,7 +274,7 @@ extension _TvWallTools on _WallState {
   Future<void> _tvOptions(int slot,String key,Room room,bool Function() current) async {
     final supported=s.chat.containsKey(room.chatRoom.source);
     final title=ClientWords.of(context,'第 {index} 格',args:{'index':slot+1})+' · '+ClientWords.of(context,'设置');
-    final fit=_fitModes[_fits[slot]]??'跟随全局';
+    final fit=_fitModes[_slotFits[slot]]??'跟随全局';
     final chat=_onPicture(store) && _cellChatEnabled(key);
     final action=await _roomSheet<String>(context,Builder(builder:(ctx) {
       void pick(String value)=>Navigator.pop(ctx,value);
@@ -294,12 +294,12 @@ extension _TvWallTools on _WallState {
     switch(action) {
       case 'labels':
         store.setPreference('wallLabels',!labels);
-        setState(()=>labels=!labels);
+        _updateView(()=>labels=!labels);
       case 'fit':
         await _chooseFit(context,slot);
       case 'chat':
         if(!_onPicture(store)) { notice(context,ClientWords.of(context,'请先在弹幕设置中开启画面弹幕')); return; }
-        setState(()=>_setSlotChat(key,!chat));
+        _updateView(()=>_setSlotChat(key,!chat));
         _updateComments(visible.toSet());
         _rememberWall();
       case 'volume':
@@ -307,7 +307,7 @@ extension _TvWallTools on _WallState {
         final index=await _systemChoice(context,true,ClientWords.of(context,'本格音量'),[for(final n in levels) '$n%'],
             selected:levels.indexOf(mixer.level(key).round()));
         if(index==null || !current()) return;
-        setState(()=>_adjustLevel(key,levels[index].toDouble()));
+        _updateView(()=>_adjustLevel(key,levels[index].toDouble()));
         _commitLevels();
         sync();
       case 'overlay':

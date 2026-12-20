@@ -1,6 +1,7 @@
 import CryptoKit
 import Security
 import Cocoa
+import Darwin
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
@@ -142,7 +143,7 @@ private final class DesktopDocumentInbox: NSObject, FlutterAppLifecycleDelegate 
     let scoped: Bool
     var size = 0
     var issue: String?
-    var stamp: Date?
+    var stamp: stat?
     var handle: FileHandle?
     init(_ url: URL) {
       file = url
@@ -160,19 +161,41 @@ private final class DesktopDocumentInbox: NSObject, FlutterAppLifecycleDelegate 
               let length = info.fileSize, length > 0 else { issue = "invalid"; return }
         guard length <= limit * 1024 * 1024 else { issue = "tooLarge"; return }
         size = length
-        stamp = info.contentModificationDate
-        handle = try FileHandle(forReadingFrom: file)
+        let fd = Darwin.open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { issue = "unavailable"; return }
+        let opened = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var identity = stat()
+        guard fstat(fd, &identity) == 0, (identity.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              identity.st_size == Int64(length) else { issue = "unavailable"; return }
+        stamp = identity
+        guard unchanged(opened) else { issue = "unavailable"; return }
+        handle = opened
       } catch { issue = "unavailable" }
+    }
+    // The Finder URL can be replaced while the old descriptor remains
+    // readable. Check both identities around every chunk, including the last.
+    private func unchanged(_ stream: FileHandle) -> Bool {
+      guard let stamp else { return false }
+      var opened = stat(), current = stat()
+      guard fstat(stream.fileDescriptor, &opened) == 0, lstat(file.path, &current) == 0 else { return false }
+      return [opened, current].allSatisfy { value in
+        value.st_dev == stamp.st_dev && value.st_ino == stamp.st_ino &&
+        value.st_size == stamp.st_size &&
+        value.st_mtimespec.tv_sec == stamp.st_mtimespec.tv_sec &&
+        value.st_mtimespec.tv_nsec == stamp.st_mtimespec.tv_nsec
+      }
     }
     func bytes(offset: Int, count: Int) throws -> Data? {
       guard issue == nil, let stream = handle, offset >= 0, count > 0,
             count <= 1024 * 1024, offset <= size - count else { return nil }
-      let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
-      guard (attributes[.size] as? NSNumber)?.intValue == size,
-            (attributes[.modificationDate] as? Date) == stamp else { return nil }
+      guard unchanged(stream) else { return nil }
       try stream.seek(toOffset: UInt64(offset))
-      let data = try stream.read(upToCount: count)
-      return data?.count == count ? data : nil
+      var data = Data(capacity: count)
+      while data.count < count {
+        guard let part = try stream.read(upToCount: count - data.count), !part.isEmpty else { return nil }
+        data.append(part)
+      }
+      return unchanged(stream) ? data : nil
     }
   }
 

@@ -22,6 +22,38 @@ final class MusicSeekSteps {
   }
 }
 
+/// One opt-in music position shared across windows. Only the owner of the
+/// last observed value can advance it. Never restore a video bookmark here.
+final class MusicResume {
+  MusicResume(this.store):_expected=store.preference(key);
+  static const key='media.lastSong.v1';
+  static const setting='musicResumeOnOpen';
+  final Library store;
+  Object? _expected;
+  bool _retired=false;
+
+  ({Duration time,String? cid})? forSong(RoomId song) {
+    final raw=_expected;
+    if (raw is! Json || raw['song']!=song.value) return null;
+    final ms=raw['time'],cid=raw['cid'];
+    if (ms is! int || ms<=0 || ms>=604800000) return null;
+    // Older local imports contain only the song id and elapsed time.
+    if (cid!=null && (cid is! String || !RegExp(r'^[1-9]\d{0,19}$').hasMatch(cid))) return null;
+    return (time:Duration(milliseconds:ms),cid:cid as String?);
+  }
+
+  void save(RoomId song,Duration time,String? cid) {
+    if (_retired || time.isNegative || time.inMilliseconds>604800000) return;
+    final next=<String,Object?>{'song':song.value,'time':time.inMilliseconds,
+        if (cid!=null && cid.isNotEmpty) 'cid':cid};
+    if (replacePreferenceGroup(store,{setting:true,key:_expected},{key:next})) {
+      _expected=next;
+    } else {
+      _retired=true;
+    }
+  }
+}
+
 enum MusicOrder {
   sequence('顺序循环'),repeatOne('单曲循环'),shuffle('随机播放');
   const MusicOrder(this.title);
@@ -128,6 +160,7 @@ class PlaylistBook {
   MusicOrder get mode=>MusicOrder.values.where((e)=>e.name==store.preference('musicPlayMode')).firstOrNull??
       MusicOrder.sequence;
   void modeTo(MusicOrder value) {
+    if (mode==value) return;
     store.setPreference('musicPlayMode',value.name);
     _restartOrder();
   }
@@ -174,16 +207,36 @@ class PlaylistBook {
   bool rename(String name,String next) {
     next=next.trim();
     if (!_validName(next) || _playlists.containsKey(next) || !_playlists.containsKey(name)) return false;
-    _playlists[next]=_playlists.remove(name)!;
+    // Renaming a pinned playlist must preserve its position.
+    final renamed={for (final e in _playlists.entries) (e.key==name?next:e.key):e.value};
+    _playlists..clear()..addAll(renamed);
     return _save();
   }
-  void delete(String name) {
-    if (_playlists.remove(name)!=null) _save();
+
+  /// An edit sheet can outlive a backup restore or a new list with the same
+  /// name. Ignore unrelated edits and automatic changes of playing track.
+  bool Function() playlistGuard(String name) {
+    final source=_playlists[name];
+    if (source==null) return ()=>false;
+    final original=source.toList(growable:false);
+    return () {
+      if (!identical(source,_playlists[name]) || source.length!=original.length) return false;
+      for (var i=0;i<original.length;i++) {
+        if (original[i]!=source[i]) return false;
+      }
+      return true;
+    };
   }
-  void pin(String name) {
-    final order={if (_playlists.containsKey(name)) name:_playlists[name]!,..._playlists};
+
+  bool delete(String name)=>_playlists.remove(name)!=null && _save();
+
+  bool pin(String name) {
+    final tracks=_playlists[name];
+    if (tracks==null) return false;
+    if (_playlists.keys.first==name) return true;
+    final order={name:tracks,..._playlists};
     _playlists..clear()..addAll(order);
-    _save();
+    return _save();
   }
   /// Preflight the complete import before creating or modifying a playlist.
   /// Preserve queue order and existing titles on duplicate tracks.
@@ -213,18 +266,10 @@ class PlaylistBook {
   }
 
   int add(String name,Iterable<Room> items) {
-    final list=_playlists[name];
-    if (list==null) return 0;
-    final count=list.length;
-    for (final key in _insert(items)) {
-      if (list.length>=1000) break;
-      if (!list.contains(key)) list.add(key);
-    }
-    return _save()?list.length-count:0;
+    if (!_playlists.containsKey(name)) return 0;
+    return importSongs(name,items);
   }
-  void forget(String name,Room track) {
-    if (_playlists[name]?.remove(track.id.value)==true) _save();
-  }
+  bool forget(String name,Room track)=>_playlists[name]?.remove(track.id.value)==true && _save();
 
   void start(List<Room> items,Room selected) {
     final value=TrackId.convert(selected,audio:true);
@@ -262,9 +307,13 @@ class PlaylistBook {
     return _save();
   }
 
-  void clearRecent() {
+  bool clearRecent(List<RoomId> expected) {
+    if (_recent.length!=expected.length) return false;
+    for (var i=0;i<expected.length;i++) {
+      if (_recent[i]!=expected[i].value) return false;
+    }
     _recent.clear();
-    _save();
+    return _save();
   }
   void opened(Room track) {
     if (track.id.value!=_now) return;
@@ -300,11 +349,15 @@ class PlaylistBook {
     if (chosen) _now=_queue.isEmpty?null:_queue[min(i,_queue.length-1)];
     return _save() && chosen;
   }
-  void move(int from,int to,{String? playlist}) {
+  bool moveAdjacent(RoomId item,RoomId neighbor,{required bool down,String? playlist}) {
     final list=playlist==null?_queue:_playlists[playlist];
-    if (list==null || from<0 || to<0 || from>=list.length || to>=list.length || from==to) return;
-    list.insert(to,list.removeAt(from));
-    _save();
+    if (list==null) return false;
+    final from=list.indexOf(item.value);
+    final to=from+(down?1:-1);
+    if (from<0 || to<0 || to>=list.length || list[to]!=neighbor.value) return false;
+    list[from]=neighbor.value;
+    list[to]=item.value;
+    return _save();
   }
 
   Room? advance({bool automatic=false,bool previous=false}) {

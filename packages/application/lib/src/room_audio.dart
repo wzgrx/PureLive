@@ -11,8 +11,8 @@ final class RoomAudio {
   int get globalTrim => preferenceRules['volumeBoostDb']!
       .normalize(store.preference('volumeBoostDb')) as int;
   String _key(RoomId id) => 'room_vol_' + id.source + '_' + id.value;
-  Map<String,Object?> _map(String key) {
-    final raw=store.preference(key);
+  Map<String,Object?> _map(String key)=>_entries(store.preference(key));
+  Map<String,Object?> _entries(Object? raw) {
     if (raw is! Map) return {};
     return {for (final entry in raw.entries)
       if (entry.key is String) entry.key as String:entry.value};
@@ -47,28 +47,49 @@ final class RoomAudio {
     return null;
   }
   int trim(RoomId id)=>overrideFor(id)??globalTrim;
-  void setTrim(RoomId id,int? value) {
-    final entries=_map('roomVolumeGains');
-    if (value==null) {
-      entries.remove(id.key);
-      final old=_old(id);
-      if (old!=null && old>100 && !_map('roomVolumes').containsKey(_key(id))) {
-        store.setPreference('roomVolumes',_map('roomVolumes')..[_key(id)]=1.0);
-      }
-    } else {
-      entries[id.key]=value.clamp(-12,12);
-    }
-    store.setPreference('roomVolumeGains',entries);
-  }
+  void setTrim(RoomId id,int? value,{double? level}) =>
+      _write(id,writeTrim:true,trim:value,level:level);
+
   void save(RoomId id,double percent) {
-    if (!percent.isFinite) return;
-    final legacy=_old(id);
-    if(legacy!=null && legacy>100 && !_map('roomVolumeGains').containsKey(id.key)
-        && !_map('roomVolumes').containsKey(_key(id))) {
-      setTrim(id,overrideFor(id));
+    if (percent.isFinite) _write(id,level:percent);
+  }
+
+  void _write(RoomId id,{bool writeTrim=false,int? trim,double? level}) {
+    // A second window can change another room in either map. Retry the
+    // read/merge once, keeping a legacy boost and its level in one commit.
+    for(var attempt=0;attempt<2;attempt++) {
+      final before=<String,Object?>{
+        for(final key in ['roomVolumes','roomVolumeGains','volume.'+id.key])
+          key:store.preference(key),
+      };
+      final volumes=_entries(before['roomVolumes']);
+      final gains=_entries(before['roomVolumeGains']);
+      final legacy=before['volume.'+id.key];
+      final boost=legacy is num && legacy.isFinite && legacy>100 && !volumes.containsKey(_key(id))
+          ?legacy.clamp(100,150):null;
+      final updates=<String,Object?>{};
+      if(writeTrim) {
+        if(trim==null) {
+          gains.remove(id.key);
+          if(boost!=null) {
+            volumes[_key(id)]=1.0;
+            updates['roomVolumes']=volumes;
+          }
+        } else {
+          gains[id.key]=trim.clamp(-12,12);
+        }
+        updates['roomVolumeGains']=gains;
+      } else if(boost!=null && !gains.containsKey(id.key)) {
+        gains[id.key]=(20*math.log(boost/100)/math.ln10).round().clamp(0,12);
+        updates['roomVolumeGains']=gains;
+      }
+      if(level!=null) {
+        volumes[_key(id)]=level.clamp(0,100).round()/100;
+        updates['roomVolumes']=volumes;
+      }
+      if(replacePreferenceGroup(store,before,updates)) return;
     }
-    store.setPreference('roomVolumes',_map('roomVolumes')
-        ..[_key(id)]=percent.clamp(0,100).round()/100);
+    throw StateError('Room audio was updated by another window');
   }
 }
 

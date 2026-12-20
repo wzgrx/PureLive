@@ -1,3 +1,4 @@
+import 'words.dart' show AstraText;
 import 'package:material_ui/material_ui.dart';
 
 /// Studio scene only. The real library reads a user-selected directory.
@@ -8,7 +9,7 @@ Future<void> previewOlderRecordings(BuildContext context) async {
     StatefulBuilder(builder:(ctx,draw) {
       final bytes=selected.fold<int>(0,(sum,i)=>sum+rows[i].$2);
       return AlertDialog(
-        title:const Text('导入旧版录制'),
+        title:const AstraText('导入旧版录制'),
         scrollable:true,
         content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,children:[
           const Text('仅演示文件选择和容量计算。来源文件会保留，同名 XML 一起复制。'),
@@ -21,7 +22,7 @@ Future<void> previewOlderRecordings(BuildContext context) async {
           Text('共 '+selected.length.toString()+' 份 · '+bytes.toString()+' MB'),
         ])),
         actions:[
-          TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('取消')),
+          TextButton(onPressed:()=>Navigator.pop(dialog),child:const AstraText('取消')),
           FilledButton(onPressed:selected.isEmpty?null:()=>Navigator.pop(dialog,selected.length),
             child:const Text('确认选择')),
         ],

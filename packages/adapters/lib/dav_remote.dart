@@ -36,7 +36,7 @@ final class DavRemote {
       if (!accept.contains(status)) {
         if (status == 401 || status == 403) throw const Failure(Problem.login,'登录失败或目录权限不足');
         if (status == 409 || status == 412) throw const Failure(Problem.unavailable,'目录或文件已变化，请刷新后重试');
-        if (status == 404) throw const Failure(Problem.unavailable,'远端路径不存在');
+        if (status == 404) throw const Failure(Problem.unavailable,'远端路径不存在',httpStatus:404);
         if (status >= 300 && status < 400) throw const Failure(Problem.transport,'服务器要求跳转，请直接填写最终地址');
         if (status == 507) throw const Failure(Problem.unavailable,'远端存储空间不足');
         throw Failure(Problem.transport,'WebDAV 响应异常（HTTP ' + status.toString() + '）');
@@ -75,6 +75,7 @@ final class DavRemote {
       if (RegExp(r'<!DOCTYPE|<!ENTITY',caseSensitive:false).hasMatch(text)) throw _bad;
       final document = XmlDocument.parse(text);
       final files = <String,DavFile>{};
+      final ambiguous=<String>{};
       if (document.rootElement.name.local != 'multistatus') throw _bad;
       final base = root.pathSegments.where((e) => e.isNotEmpty).toList();
       Iterable<XmlElement> children(XmlElement e,String name) => e.childElements.where((c) => c.name.local == name);
@@ -92,9 +93,9 @@ final class DavRemote {
         final flags = children(row,'propstat').where((e) =>
           RegExp(r'^HTTP/\S+\s+2\d\d\b').hasMatch(field(e,'status')));
         final props = flags.expand((stat) => children(stat,'prop')).toList();
-        if (props.isEmpty) continue;
+        if (props.isEmpty || check && parts.length!=base.length) continue;
         success = true;
-        if (parts.length == base.length || check) continue;
+        if (parts.length == base.length) continue;
         final name = parts.last;
         if (!DavEndpoint.validSegment(name)) continue;
         String read(String key) => props.map((e) => field(e,key)).where((v) => v.isNotEmpty).firstOrNull ?? '';
@@ -104,12 +105,22 @@ final class DavRemote {
         try { modified = HttpDate.parse(read('getlastmodified')).toLocal(); } catch (_) {
           modified = DateTime.tryParse(read('getlastmodified'))?.toLocal();
         }
-        final tag = read('getetag');
-        files[name] = (name:name,folder:collection,modified:modified,
+        if (ambiguous.contains(name)) continue;
+        final tags=props.expand((p)=>children(p,'getetag')).map((e)=>e.innerText.trim()).toSet();
+        final tag=tags.length==1?tags.single:'';
+        final DavFile entry=(name:name,folder:collection,modified:modified,
           size:int.tryParse(read('getcontentlength')) ?? -1,
           tag:RegExp(r'^"[\x21\x23-\x7e]{1,200}"$').hasMatch(tag) ? tag : null);
+        // Two conflicting depth-one rows cannot identify a file for
+        // selection or retention, regardless of server response order.
+        if (files.containsKey(name) && files[name]!=entry) {
+          files.remove(name);
+          ambiguous.add(name);
+        } else {
+          files[name]=entry;
+        }
       }
-      if (check && !success) throw _bad;
+      if (!success && (check || children(document.rootElement,'response').isNotEmpty)) throw _bad;
       final sorted = files.values.toList()..sort((a,b) {
         if (a.folder != b.folder) return a.folder ? -1 : 1;
         final time = (b.modified?.millisecondsSinceEpoch ?? 0).compareTo(a.modified?.millisecondsSinceEpoch ?? 0);
@@ -129,6 +140,23 @@ final class DavRemote {
     if (data.isEmpty || data.length > maxBytes) throw const Failure(Problem.unavailable,'备份过大，请选择仅关注');
     await _request('PUT',[...folder,name],accept:{200,201,204},body:data,captureTag:captureTag,
       headers:{'Content-Type':'application/octet-stream','If-None-Match':'*'});
+  }
+
+  // Only a byte-for-byte match counts as an acknowledged upload. A name,
+  // modification time or length alone is not proof of ownership. No archive
+  // is decompressed or opened while reconciling an interrupted PUT.
+  Future<({String? tag})?> _uploaded(List<String> folder,_DavAttempt attempt) async {
+    String? tag;
+    final Uint8List data;
+    try {
+      data=await _request('GET',[...folder,attempt.name],accept:{200},max:maxBytes,
+          headers:const {'Cache-Control':'no-cache'},captureTag:(value)=>tag=value);
+    } on Failure catch (error) {
+      if (error.httpStatus==404) return null;
+      rethrow;
+    }
+    if (data.length!=attempt.size || await _DavAttempt.digestOf(data)!=attempt.digest) return null;
+    return (tag:tag);
   }
 
   Future<Uint8List> load(List<String> folder,DavFile file) async {

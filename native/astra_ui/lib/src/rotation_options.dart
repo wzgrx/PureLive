@@ -42,7 +42,7 @@ Future<({int seconds,bool shuffled})?> showRoomRotationOptions(BuildContext cont
               errorText:valid?null:label(range),helperText:valid?label(range):null,
               helperMaxLines:2,errorMaxLines:2),
             onChanged:(text)=>draw(()=>seconds=int.tryParse(text)??0),
-            onSubmitted:(_){if(seconds>=5 && seconds<=86400) Navigator.pop(page,true);}),
+            onFieldSubmitted:(_){if(seconds>=5 && seconds<=86400) Navigator.pop(page,true);}),
           const SizedBox(height:6),
           Wrap(spacing:6,children:[
             for(final n in [15,30,60,120]) ChoiceChip(

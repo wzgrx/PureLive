@@ -55,7 +55,7 @@ final class AstraRemotePad extends StatelessWidget {
       'next':replay?'下一集':music?'下一首':'下一台',
       'seekBack':'后退 10 秒','speed':'播放速度','seekForward':'快进 10 秒',
       'episodes':'分集','stations':'换台','fullscreen':'全屏','danmaku':'弹幕',
-      'mute':'静音','refresh':'刷新','menu':'菜单','back':'返回','home':'首页',
+      'mute':'静音','refresh':'刷新','menu':music && !commands.contains('refresh')?'播放队列':'菜单','back':'返回','home':'首页',
     };
     final available=items.entries.where((e)=>commands.contains(e.key) ||
         replay && media && (e.key=='previous' || e.key=='next')).toList();
@@ -76,7 +76,7 @@ final class AstraRemotePad extends StatelessWidget {
       return FilledButton.tonal(key:ValueKey(action),onPressed:_tap(action),style:style,child:text);
     }
     return Column(mainAxisSize:MainAxisSize.min,children:[
-      if (replay && lengthMs>0) _RemoteClock(key:ValueKey(playbackKey),
+      if ((replay || music) && lengthMs>0) _RemoteClock(key:ValueKey(playbackKey),music:music,
           position:positionMs,length:lengthMs,enabled:!busy && commands.contains('seekTo'),seek:seek),
       Wrap(alignment:WrapAlignment.center,spacing:8,runSpacing:8,children:[
         for (final entry in available) SizedBox(width:cell,child:button(entry)),
@@ -101,8 +101,8 @@ final class AstraRemotePad extends StatelessWidget {
 /// discrete keyboard/accessibility action) crosses the device boundary.
 class _RemoteClock extends StatefulWidget {
   const _RemoteClock({required super.key,required this.length,required this.position,
-      required this.enabled,this.seek});
-  final bool enabled;
+      required this.enabled,required this.music,this.seek});
+  final bool enabled,music;
   final int length,position;
   final ValueChanged<double>? seek;
 
@@ -144,7 +144,7 @@ class _RemoteClockState extends State<_RemoteClock> {
   Widget build(BuildContext context) {
     final pos=(_draft?.round()??widget.position).clamp(0,widget.length).toInt();
     final current=_stamp(pos),end=_stamp(widget.length);
-    final label=ClientWords.of(context,'回放进度');
+    final label=ClientWords.of(context,widget.music?'播放进度':'回放进度');
     final style=Theme.of(context).textTheme.bodySmall;
     final track=widget.seek==null
         ? LinearProgressIndicator(value:pos/widget.length,minHeight:5,

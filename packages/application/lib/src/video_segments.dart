@@ -24,9 +24,10 @@ extension _ChapterFiles on WatchSession {
   bool _atFileEnd() {
     final media=info,clock=_replay;
     final plan=media?.videoFiles;
-    if (media==null || clock==null || plan==null || plan.last) return false;
+    if (media==null || clock==null || plan==null || plan.last || !identical(clock.files,plan)) return false;
     if (!clock.ended || _disposed) return false;
-    if (_stage==Stage.playing && _pausing==null && !_windowSilent && _windowOwner==null) {
+    if (_stage==Stage.playing && _pausing==null && !_pauseRequested &&
+        !_windowSilent && _windowOwner==null && !clock.seeking) {
       unawaited(_jumpFile(media,clock,plan.index+1,0,continuing:true));
     }
     // A pause concurrent with EOF holds at this cut until a real resume.
@@ -34,9 +35,10 @@ extension _ChapterFiles on WatchSession {
   }
 
   Future<bool> _jumpFile(StreamInfo media,ReplayProgress clock,int index,int local,
-      {bool continuing=false}) async {
+      {bool continuing=false,int? preferredLine}) async {
     final files=media.videoFiles;
     if (_disposed || files==null || clock.closed || !identical(clock,_replay) ||
+        !identical(clock.files,files) || continuing && (!clock.ended || clock.seeking || _pauseRequested) ||
         !identical(media,info) || _pausing!=null || _windowSilent || _windowOwner!=null ||
         _stage!=Stage.playing && _stage!=Stage.paused ||
         index<0 || index>=files.count || index==files.index || local<0) return false;
@@ -45,7 +47,8 @@ extension _ChapterFiles on WatchSession {
       final next=files.open(index);
       if (next.room.id!=media.room.id || next.videoFiles?.cid!=files.cid ||
           next.videoFiles?.index!=index || !_owns(before)) return false;
-      final line=selected<next.lines.length?selected:0;
+      final desired=preferredLine??selected;
+      final line=desired>=0 && desired<next.lines.length?desired:0;
       ++_request;
       _fileStartMs=local;
       _filePaused=!continuing && _stage==Stage.paused;
@@ -53,7 +56,10 @@ extension _ChapterFiles on WatchSession {
       _openingMark=null;
       info=next;
       room=next.room;
-      await choose(line);
+      // An explicit Play from a paused cut resumes on the next file.
+      // A timeline drag across the same cut must remain paused instead.
+      _trial=null;
+      await _chooseLine(line,resumeFile:continuing);
       return !_disposed && identical(info,next) && (_stage==Stage.playing || _stage==Stage.paused);
     } catch (error) {
       if (continuing && _owns(before)) {
@@ -108,6 +114,16 @@ extension _ChapterFiles on WatchSession {
   StreamInfo _openChapter(StreamInfo resolved,Room requested) {
     final files=resolved.videoFiles;
     if (files==null) return resolved;
+    // The video rendition of a song shares the ordinary VOD resolver, but
+    // never its resume keys. Song time is absolute, decoder time is local.
+    final song=_songPosition(resolved);
+    if (song!=null) {
+      final ms=song.inMilliseconds;
+      final at=files.timed && ms>0 && ms<files.total?ms:0;
+      final chosen=_locateChapter(resolved,at);
+      _fileStartMs=at-chosen.videoFiles!.start;
+      return chosen;
+    }
     if (_fromBeginning) {
       _fileStartMs=0;
       return _locateChapter(resolved,0);
@@ -119,6 +135,7 @@ extension _ChapterFiles on WatchSession {
     final chapter=resolved.annotations?.chapter;
     if (chapter==null || !files.timed) return resolved;
     var saved=_openingMark;
+    if (saved==null && _videoVisit?.current==false) return resolved;
     if (saved==null) {
       try {
         final raw=store.preference(VideoBookmark.key);

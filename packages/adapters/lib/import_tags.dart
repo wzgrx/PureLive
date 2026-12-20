@@ -40,6 +40,19 @@ final class _ImportTagIndex {
 
   String? resolve(Object? raw)=>_names[_id(raw)];
 
+  // Neon refresh settings refer to this file's tag IDs. The independent
+  // Astra settings section stores names, including for settings-only sync.
+  // Never interpret an unmapped numeric ID as a local tag of the same name.
+  List<String>? alertLabels(List input,{required bool byName}) {
+    final labels=<String>{};
+    for(final entry in input) {
+      final name=byName && entry is String?entry.trim():resolve(entry);
+      if(name==null || name.isEmpty || name.length>80 || name.contains('\u0000')) return null;
+      labels.add(name);
+    }
+    return labels.toList();
+  }
+
   String? ruleName(Object? raw,Object? inline) {
     final id=_id(raw);
     if (id==null || _conflicts.contains(id)) return null;

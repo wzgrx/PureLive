@@ -216,8 +216,8 @@ class _PeerPanelState extends State<PeerPanel> {
       group([
         line(
           control ? Icons.tv : AstraIcons.cast,
-          control ? '允许其他设备遥控' : '开启局域网同步',
-          control ? '接收同一网络内的遥控请求' : '让同一网络内的设备发现本机',
+          control ? '允许其他设备遥控' : '允许本机接收连接',
+          control ? '接收同一网络内的遥控请求' : '仅限可信局域网。每次请求都需确认，十分钟后自动关闭。',
           end: switchFor(widget.local, PeerCommand.enable, PeerCommand.disable),
         ),
         if (widget.local)
@@ -279,13 +279,8 @@ class _PeerPanelState extends State<PeerPanel> {
         else
           line(
             Icons.lock_outline,
-            '同步平台登录状态',
-            '仅在信任的设备间使用',
-            end: switchFor(
-              widget.accounts,
-              PeerCommand.requestAccounts,
-              PeerCommand.omitAccounts,
-            ),
+            '不传输登录信息',
+            '本地互动记录需要单独选择。',
           ),
       ]),
     ],
@@ -361,7 +356,7 @@ class _PeerPanelState extends State<PeerPanel> {
               const SizedBox(height: 6),
               FilledButton(
                 onPressed: widget.busy ? null : submit,
-                child: const Text('下一步'),
+                child: const AstraText('下一步'),
               ),
             ],
           ),
@@ -394,7 +389,7 @@ class _PeerPanelState extends State<PeerPanel> {
             end: paired
                 ? TextButton(
                     onPressed: send(PeerCommand.disconnect),
-                    child: const Text('断开'),
+                    child: const AstraText('断开'),
                   )
                 : error
                 ? const SizedBox.shrink()

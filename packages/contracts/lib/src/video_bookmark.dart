@@ -19,6 +19,11 @@ final class VideoBookmark {
       positionMs*100>=durationMs*98;
   bool get resumable=>positionMs>5000 && !finished;
 
+  // The catalog may have reordered its pages since this bookmark was read.
+  bool samePosition(VideoBookmark? other)=>other!=null && series==other.series &&
+      cid==other.cid && episode==other.episode && updated==other.updated &&
+      positionMs==other.positionMs && durationMs==other.durationMs;
+
   static VideoBookmark? parse(String key,Object? data,{bool seconds=false}) {
     if (data is! Json || !_bv.hasMatch(key)&&!_season.hasMatch(key)) return null;
     final cid=data['cid']?.toString()??'';
@@ -50,6 +55,11 @@ final class VideoBookmark {
   VideoBookmark atPage(int current)=>current==page?this:VideoBookmark(series:series,cid:cid,
       page:current,episode:episode,positionMs:positionMs,durationMs:durationMs,updated:updated);
 
+  // Restart is an opening intent. Keep the verified episode identity for
+  // the resolver, but never consume the previous time or mutate storage.
+  VideoBookmark atStart()=>positionMs==0?this:VideoBookmark(series:series,cid:cid,
+      page:page,episode:episode,positionMs:0,durationMs:durationMs,updated:updated);
+
   Json encode()=>{'cid':cid,'page':page,if (season) 'epId':episode,
     'positionMs':positionMs,'durationMs':durationMs,'updatedAt':updated};
 
@@ -59,7 +69,8 @@ final class VideoBookmark {
     // A part chosen from the current list has priority over an older
     // bookmark for its former position in the list.
     final related=!season && ReplayParts.of(original.id)?.recording==series;
-    if (original.episodeCid.isNotEmpty && (!related || original.episodeCid!=cid)) {
+    final samePart=season?original.id==RoomId('replay','episode:'+episode):related;
+    if (original.episodeCid.isNotEmpty && (!samePart || original.episodeCid!=cid)) {
       return original;
     }
     final code=season?'episode:'+episode:

@@ -984,6 +984,7 @@ class _TvSettingsState extends State<_TvSettings> {
             onKeyEvent:(_,e) {
             final i = rail.indexWhere((node) => node.hasFocus);
             if (i < 0 || e is KeyUpEvent) return KeyEventResult.ignored;
+            if (e.synthesized) return KeyEventResult.handled;
             if (e.logicalKey==LogicalKeyboardKey.arrowLeft && _entering!=null) {
               _returnToGroup();
               return KeyEventResult.handled;
@@ -995,7 +996,10 @@ class _TvSettingsState extends State<_TvSettings> {
             final key=e.logicalKey;
             if (key==LogicalKeyboardKey.arrowUp || key==LogicalKeyboardKey.arrowDown) {
               final next=i+(key==LogicalKeyboardKey.arrowDown?1:-1);
-              if (next>=0 && next<rail.length) rail[next].requestFocus();
+              if (next>=0 && next<rail.length) {
+                if (_entering!=null) _releasePane();
+                rail[next].requestFocus();
+              }
               return KeyEventResult.handled;
             }
             return KeyEventResult.ignored;
@@ -1228,10 +1232,10 @@ class _TvSourcePickerState extends State<_TvSourcePicker> {
 
   KeyEventResult _move(FocusNode _,KeyEvent event) {
     final key=event.logicalKey;
-    if (event is KeyUpEvent || !const {
+    if (event is KeyUpEvent || !const [
       LogicalKeyboardKey.arrowLeft,LogicalKeyboardKey.arrowRight,
       LogicalKeyboardKey.arrowUp,LogicalKeyboardKey.arrowDown,
-    }.contains(key)) return KeyEventResult.ignored;
+    ].contains(key)) return KeyEventResult.ignored;
     final i=_stops.indexWhere((node)=>node.hasFocus);
     if (i<0 || _columns<1) return KeyEventResult.ignored;
     int target=i;

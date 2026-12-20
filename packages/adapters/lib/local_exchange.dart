@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
@@ -25,14 +26,39 @@ class DeviceData {
     final result=<String,Object?>{};
     for (final row in source.entries) {
       if (forbidden.contains(row.key)) continue;
-      final section=row.value;
-      final omit=switch(row.key) {'search'=>'history','multiview'=>'session',_=>null};
-      if (omit!=null && section is Json) {
-        final filtered=Map<String,Object?>.of(section)..remove(omit);
-        if (filtered.isNotEmpty) result[row.key]=filtered;
-      } else {
-        result[row.key]=section;
+      final key=row.key, section=row.value;
+      if (_meta.contains(key)) {
+        result[key]=key=='sensitiveDataIncluded'?false:section;
+        continue;
       }
+      if (section is! Json) continue;
+      final only=source['backupScope']=='favorites';
+      if (only && key!='favorite' && key!='roomListPreferences') continue;
+      if (key=='roomListPreferences') {
+        if (section['version']!=1) continue;
+        final parts=<String,Object?>{
+          'version':1,
+          if (section['followAddedAt'] is Json) 'followAddedAt':section['followAddedAt'],
+          if (!only && source['settingsIncluded']!=false && section['preferences'] is Json)
+            for (final field in _orderKeys)
+              if (section.containsKey(field)) field:section[field],
+        };
+        if (parts.length>1) result[key]=parts;
+        continue;
+      }
+      final filtered=<String,Object?>{};
+      for (final item in section.entries) {
+        final field=item.key;
+        if ((key=='search' && field=='history') || (key=='multiview' && field=='session') ||
+            _duplicates.contains(field)) continue;
+        final part=_part(key,field);
+        if (only && part!=DataPart.follows && part!=DataPart.areas) continue;
+        if (part==DataPart.settings && source['settingsIncluded']==false) continue;
+        if (key=='localInteraction' && part==DataPart.localEvents &&
+            (source['localEvents']!=null || (field=='history' && section['localInteraction.history']!=null))) continue;
+        filtered[field]=item.value;
+      }
+      if (filtered.isNotEmpty) result[key]=filtered;
     }
     return result;
   }
@@ -50,17 +76,35 @@ class DeviceData {
   };
   static const forbidden = {'cookie','webdav','accounts','iptvPlaylists','iptvLibrary','secrets','multiView',WallLayoutBackup.section};
   List<String> get sections => data.keys.where((e) => !_meta.contains(e)).toList();
-  DataPart _part(String section,String key) => _special[section] ?? _collections[key] ?? DataPart.settings;
+  static const _duplicates={'savedAreas','savedRoomQueue','watchAgenda','markedChatUsers'};
+  static const _orderKeys=['preferences','astraOrders','astraVideoOrder'];
+  static DataPart _part(String section,String key) {
+    if ((section=='localInteraction' && key=='history') || key=='localInteraction.history') {
+      return DataPart.localEvents;
+    }
+    return _special[section] ?? _collections[key] ?? DataPart.settings;
+  }
 
   Map<DataPart,int> get counts {
     final out = <DataPart,int>{};
+    int visits=0;
     for (final pair in data.entries) {
       if (_meta.contains(pair.key) || forbidden.contains(pair.key)) continue;
       final section = pair.value;
       if (section is! Json) continue;
+      if (pair.key=='roomListPreferences') {
+        if (section['preferences'] is Json) out[DataPart.settings]=1;
+        continue;
+      }
       if (_special.containsKey(pair.key)) {
         final field = section['items'] ?? section['events'] ?? section['tags'];
-        if (field is List && field.isNotEmpty && pair.key != 'astraVisits') out[_special[pair.key]!] = field.length;
+        if (field is List && field.isNotEmpty) {
+          if (pair.key=='astraVisits') {
+            visits=field.length;
+          } else {
+            out[_special[pair.key]!]=field.length;
+          }
+        }
         continue;
       }
       for (final entry in section.entries) {
@@ -73,11 +117,15 @@ class DeviceData {
         }
       }
     }
+    if (visits>0) out.putIfAbsent(DataPart.history,()=>visits);
     return out;
   }
 
   DeviceData select(Set<DataPart> chosen) {
+    final available=counts;
+    chosen=chosen.intersection(available.keys.toSet());
     final selected = <String,Object?>{
+      if (data['backupScope']=='favorites') 'backupScope':'favorites',
       'backupVersion':data['backupVersion'] ?? 4,'settingsIncluded':chosen.contains(DataPart.settings),
       'sensitiveDataIncluded':false,
     };
@@ -91,7 +139,7 @@ class DeviceData {
           selected[pair.key]=<String,Object?>{
             'version':1,
             if (chosen.contains(DataPart.settings))
-              for (final key in ['preferences','astraOrders','astraVideoOrder'])
+              for (final key in _orderKeys)
                 if (section.containsKey(key)) key:section[key],
             if (chosen.contains(DataPart.follows) && dates is Json) 'followAddedAt':dates,
           };
@@ -100,8 +148,7 @@ class DeviceData {
       }
       final kept = <String,Object?>{
         for (final item in section.entries)
-          if (chosen.contains(_part(pair.key,item.key)) &&
-              !const {'savedAreas','savedRoomQueue','watchAgenda','markedChatUsers'}.contains(item.key))
+          if (chosen.contains(_part(pair.key,item.key)))
             item.key:item.value,
       };
       if (kept.isNotEmpty) selected[pair.key] = kept;
@@ -151,7 +198,17 @@ class LocalExchange {
   }
 
   LocalExchange({required this.changed,required this.onReceive,required this.onSend,
-      required this.store});
+      required this.store,this.onStopped,this.onReviewExpired});
+  final void Function()? onStopped,onReviewExpired;
+  // The peer waits three minutes for a response. Leave time for serialization
+  // and delivery, and include upload time in the recipient's decision window.
+  static const _peerWait=Duration(minutes:3);
+  static const reviewWindow=Duration(seconds:150);
+  Stopwatch? _review;
+  bool get reviewing {
+    final review=_review;
+    return review!=null && accepting && review.elapsed<reviewWindow;
+  }
   final Library store;
   final void Function() changed;
   final SyncAccept onReceive;
@@ -220,11 +277,15 @@ class LocalExchange {
     if (ticket != _generation) { await server.close(force:true); return; }
     _server = server;
     server.idleTimeout = const Duration(seconds:15);
-    server.listen((r) => unawaited(_serve(r,ticket)),onError:(Object _) {
-      if (ticket == _generation) { stop(); changed(); }
-    });
+    void ended() {
+      if (ticket!=_generation || !identical(_server,server)) return;
+      stop();
+      onStopped?.call();
+      changed();
+    }
+    server.listen((r) => unawaited(_serve(r,ticket)),onError:(Object _) => ended(),onDone:ended);
     rotate();
-    _expiration = Timer(const Duration(minutes:10),() { stop(); changed(); });
+    _expiration = Timer(const Duration(minutes:10),ended);
     try {
       await discover();
       if (ticket == _generation) _announce();
@@ -289,19 +350,55 @@ class LocalExchange {
     return result == 0;
   }
 
-  static Future<Json> _json(Stream<List<int>> stream) async {
+  static Future<Json> _json(Stream<List<int>> stream,{Stopwatch? upload}) async {
     final body = BytesBuilder(copy:false);
     await for (final b in stream.timeout(const Duration(seconds:12))) {
+      if (upload!=null && upload.elapsed>=reviewWindow) throw TimeoutException('同步请求已过期');
       if (body.length + b.length > _limit) throw const FormatException('资料超出 32 MB');
       body.add(b);
     }
-    final obj = jsonDecode(utf8.decode(body.takeBytes()));
+    final bytes=body.takeBytes();
+    if (bytes.length<65536) return _decode(bytes);
+    return _decodeLarge(TransferableTypedData.fromList([bytes]));
+  }
+
+  static Future<Json> _decodeLarge(TransferableTypedData data) =>
+      Isolate.run(()=>_decode(data.materialize().asUint8List()));
+
+  static Future<List<int>> _encode(Json document) =>
+      Isolate.run(()=>JsonUtf8Encoder().convert(document));
+
+  static Json _decode(Uint8List bytes) {
+    final obj = jsonDecode(utf8.decode(bytes));
     if (obj is! Json) throw const FormatException('资料格式有误');
     return obj;
   }
 
   Future<void> _serve(HttpRequest request,int ticket) async {
     final response = request.response;
+    final elapsed=Stopwatch()..start();
+    // The page can stay open for ten minutes and handle several requests.
+    // Only the owner of this exact prompt can withdraw it on disconnect.
+    Future<T?> review<T>(Future<T?> Function() open) async {
+      final left=reviewWindow-elapsed.elapsed;
+      if (ticket!=_generation || left<=Duration.zero) return null;
+      _review=elapsed;
+      void expire() {
+        if (!identical(_review,elapsed) || ticket!=_generation) return;
+        _review=null;
+        onReviewExpired?.call();
+      }
+      final timer=Timer(left,expire);
+      unawaited(response.done.then<void>((_)=>expire(),onError:(Object _)=>expire()));
+      try {
+        final choice=await open();
+        if (!identical(_review,elapsed) || !reviewing) return null;
+        return choice;
+      } finally {
+        timer.cancel();
+        if (identical(_review,elapsed)) _review=null;
+      }
+    }
     void reply(int status,[Object value = false]) {
       response.statusCode = status;
       response.headers.contentType = ContentType.json;
@@ -327,14 +424,23 @@ class LocalExchange {
         reserved = _busy = true;
         rotate();
         if (request.method == 'GET') {
-          final outgoing = await onSend(peer.address);
+          final outgoing = await review<DeviceData>(()=>onSend(peer.address));
           if (ticket != _generation || outgoing == null) {
             reply(403);
           } else {
-            reply(200,outgoing.data);
+            final body=await _encode({'code':200,'data':outgoing.data,'msg':'ok'});
+            if (ticket!=_generation) return;
+            if (body.length>_limit) {
+              reply(413);
+            } else {
+              response.headers.contentType=ContentType.json;
+              response.headers.set('Cache-Control','no-store');
+              response.contentLength=body.length;
+              response.add(body);
+            }
           }
         } else {
-          final packet = await _json(request);
+          final packet = await _json(request,upload:elapsed);
           final data = packet['settings'],keys = packet['sections'];
           if (ticket != _generation || packet['type'] != _kind || data is! Json ||
               keys != null && (keys is! List || keys.length > 128 || keys.any((k) => k is! String))) {
@@ -345,7 +451,8 @@ class LocalExchange {
                 if ((keys == null || DeviceData._meta.contains(row.key) || (keys as List).contains(row.key)) &&
                     !DeviceData.forbidden.contains(row.key)) row.key:row.value,
             };
-            final ok = await onReceive(peer.address,DeviceData(selected));
+            final incoming=DeviceData(selected);
+            final ok = (await review<bool>(()=>onReceive(peer.address,incoming))) ?? false;
             reply(ok && ticket == _generation ? 200 : 403,ok);
           }
         }
@@ -359,6 +466,7 @@ class LocalExchange {
   }
 
   Future<Json> _call(Uri endpoint,String route,{String? pin,Json? document}) async {
+    final epoch=_generation;
     final parsed = endpoint;
     final ip = InternetAddress.tryParse(endpoint.host);
     if (ip == null || !private(ip) || endpoint.userInfo.isNotEmpty || endpoint.scheme != 'http' ||
@@ -366,23 +474,28 @@ class LocalExchange {
     final client = HttpClient()..connectionTimeout = const Duration(seconds:8);
     _clients.add(client);
     try {
+      final bytes=document==null ? null : await _encode(document);
+      if (epoch!=_generation) throw const Failure(Problem.cancelled,'已取消');
+      if (bytes!=null && bytes.length>_limit) throw const Failure(Problem.unavailable,'同步内容超过 32 MB，请减少选择项');
       final request = await client.openUrl(document == null ? 'GET' : 'POST',parsed.replace(path:route));
       request.followRedirects = false;
       if (pin != null) {
         if (!RegExp(r'^\d{6}$').hasMatch(pin)) throw const Failure(Problem.malformed,'请输入六位配对码');
         request.headers.set(_pair,pin);
       }
-      if (document != null) {
-        final bytes = utf8.encode(jsonEncode(document));
-        if (bytes.length > _limit) throw const Failure(Problem.unavailable,'同步内容超过 32 MB，请减少选择项');
+      if (epoch!=_generation) throw const Failure(Problem.cancelled,'已取消');
+      if (bytes != null) {
         request.headers.contentType = ContentType.json;
         request.contentLength = bytes.length;
         request.add(bytes);
       }
-      final res = await request.close().timeout(const Duration(minutes:3));
+      final res = await request.close().timeout(_peerWait);
+      if (res.statusCode == 413) throw const Failure(Problem.unavailable,'同步内容超过 32 MB，请减少选择项');
       if (res.statusCode == 403) throw const Failure(Problem.login,'配对码已变化或对方取消了本次同步');
       if (res.statusCode != 200) throw const Failure(Problem.transport,'对方尚未准备好，请在两端打开设备同步');
-      return await _json(res);
+      final payload=await _json(res);
+      if (epoch!=_generation) throw const Failure(Problem.cancelled,'已取消');
+      return payload;
     } on Failure {
       rethrow;
     } catch (_) {
@@ -430,6 +543,7 @@ class LocalExchange {
 
   void stop() {
     _generation++;
+    _review=null;
     _beacon?.cancel();
     _expiration?.cancel();
     _discoverySocket?.close();

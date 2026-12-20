@@ -342,8 +342,11 @@ class MainActivity : FlutterActivity() {
     private var pipRatio = 1778
     private var useSystemPip = true
     private var pipScale = 1.0
+    private var pipPreset = 1.0
+    private var pipPlacement = ""
     private var currentOutput: Long? = null
     private var panel: VideoOverlay? = null
+    private var overlayId = 0L
     private var activePlayback = 0
     private var keepPlayback = false
     private var mediaPlaying = false
@@ -360,7 +363,9 @@ class MainActivity : FlutterActivity() {
         id>0 && activePlayback==id && (panel!=null || inSystemPicture(id))
 
     private fun sendWindow(id: Int, mode: String) {
-        if (id>0) floating?.invokeMethod("androidPicture",mapOf("id" to id,"mode" to mode))
+        if (id>0) floating?.invokeMethod("androidPicture",mapOf("id" to id,"mode" to mode,
+            "tucked" to (panel?.tucked==true),
+            "window" to if (mode=="floating" && panel!=null && activePlayback==id) overlayId else null))
     }
 
     internal fun lostPlaybackService(channel: MethodChannel, id: Int, removed: Boolean) {
@@ -433,15 +438,26 @@ class MainActivity : FlutterActivity() {
         val target=currentOutput ?: return false
         val sessions=videos ?: return false
         val playback=activePlayback
+        val token=android.os.SystemClock.elapsedRealtimeNanos()
         lateinit var window: VideoOverlay
         window=VideoOverlay(this,target,{ command ->
             if (activePlayback==playback && panel===window) {
                 floating?.invokeMethod("media",mapOf("id" to playback,"command" to command))
             }
-        },{ if (panel===window) endPanel(true) })
-        if (!window.show(pipRatio,pipScale) { view ->
-            sessions.borrowVideo(target,view) { if (panel===window) endPanel(true) }
+        },{ if (panel===window) endPanel(true) },{ ratio,anchor,factor ->
+            if (panel===window && activePlayback==playback && currentOutput==target &&
+                !playbackTaskRemoved && ratio==pipRatio) {
+                pipPlacement=anchor
+                pipScale=factor*pipPreset
+                floating?.invokeMethod("overlayPlaced",mapOf(
+                    "id" to playback, "output" to target, "ratio" to ratio,"window" to token,
+                    "position" to anchor, "factor" to factor))
+            }
+        })
+        if (!window.show(pipRatio,pipScale,pipPreset,pipPlacement) { view ->
+            sessions.borrowVideo(target,view,window::videoAspect) { if (panel===window) endPanel(true) }
         }) return false
+        overlayId=token
         panel=window
         if (!reportPlayback()) {
             endPanel(false)
@@ -470,7 +486,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        panel?.layout(pipRatio,pipScale)
+        panel?.configurationChanged()
     }
 
     private var appeared = false
@@ -544,6 +560,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onTrimMemory(level: Int) {
         videos?.discardStandby()
+        // UI_HIDDEN is a normal transition when the overlay takes over.
+        if (level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+            level!=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) panel?.trimComments()
         super.onTrimMemory(level)
     }
 
@@ -852,6 +871,21 @@ class MainActivity : FlutterActivity() {
                     "overlayAllowed" -> result.success(Build.VERSION.SDK_INT>=26 &&
                         android.provider.Settings.canDrawOverlays(this@MainActivity))
                     "overlaySettings" -> result.success(overlaySettings())
+                    "overlayChat" -> {
+                        val view=panel
+                        val data=call.argument<Map<*,*>>("paint")
+                        val owns=floating===this && !isDestroyed && !playbackTaskRemoved &&
+                            call.argument<Int>("id")==activePlayback && activePlayback>0 &&
+                            call.argument<Number>("window")?.toLong()==overlayId &&
+                            call.argument<Number>("output")?.toLong()==currentOutput
+                        if (!owns || view==null || view.output!=currentOutput || data==null) {
+                            result.success(null)
+                        } else {
+                            val font=data["typeface"] as? String
+                            if (font==null) result.success(view.comments(data))
+                            else view.selectFont(font) { result.success(emptyList<Int>()) }
+                        }
+                    }
                     "artwork" -> {
                         val id=call.argument<Int>("id") ?: 0
                         val revision=call.argument<Number>("revision")?.toLong()
@@ -891,6 +925,8 @@ class MainActivity : FlutterActivity() {
                         autoPip=id>0 && call.argument<Boolean>("auto")==true
                         pipRatio=(call.argument<Int>("ratio") ?: 1778).coerceIn(430,2320)
                         pipScale=call.argument<Double>("scale") ?: 1.0
+                        pipPreset=call.argument<Double>("preset") ?: 1.0
+                        pipPlacement=call.argument<String>("placement").orEmpty()
                         useSystemPip=call.argument<Boolean>("system")!=false
                         currentOutput=call.argument<Number>("output")?.toLong()
                         mediaMuted=call.argument<Boolean>("muted")
@@ -917,7 +953,7 @@ class MainActivity : FlutterActivity() {
                                 previous.close()
                                 sendWindow(id,"normal")
                             } else {
-                                previous.layout(pipRatio,pipScale)
+                                previous.layout(pipRatio,pipScale,pipPreset)
                                 previous.state(mediaPlaying)
                             }
                         }

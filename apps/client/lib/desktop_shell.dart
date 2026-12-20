@@ -222,7 +222,7 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
       final key=RoomId(tuple.first as String,tuple.last as String);
       if (!_shareable(key)) return null;
       catalog.lookup(key.source,Capability.playback);
-      return Room(key,name:key.value,status:key.source=='replay'?Broadcast.replay:Broadcast.unknown);
+      return Room(key,name:key.value,title:'',status:key.source=='replay'?Broadcast.replay:Broadcast.unknown);
     } catch (_) {
       return null;
     }
@@ -285,7 +285,7 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
   @override
   Future<String?> chooseMediaProgram() async {
     final picked=await FilePicker.pickFiles(dialogTitle:'选择 mpv 或 VLC 可执行文件');
-    var path=picked?.firstOrNull?.path;
+    var path=picked.firstOrNull?.path;
     if (path==null) return null;
     if (Platform.isMacOS && path.endsWith('.app')) {
       path+='/Contents/MacOS/'+(path.endsWith('VLC.app')?'VLC':'mpv');
@@ -301,7 +301,7 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
     final kind=_program(path);
     if (kind==null || !await File(path).exists()) throw const Failure(Problem.unavailable,'播放器已移除，请重新选择');
     final address=line.uri;
-    if (line.fragmentsOnly || address.userInfo.isNotEmpty || line.lease!=null ||
+    if (line.needsAssembly || address.userInfo.isNotEmpty || line.lease!=null ||
         (address.scheme!='file' && !Station.isMediaUri(address)) ||
         line.headers.keys.any((k)=>const {'cookie','authorization','proxy-authorization'}.contains(k.toLowerCase()))) {
       throw const Failure(Problem.unsupported,'当前线路依赖客户端会话，请使用内置播放');
@@ -918,6 +918,7 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
 
   void _hideToTray({void Function(CloseChoice)? applied}) {
     if (_closing || _released || secondary || _macHidePending) return;
+    _hideEpoch++;
     _clearMinimize();
     if (applied!=null) {
       // Some compositors finish minimizing after the original request.
@@ -1317,10 +1318,7 @@ class _Tray with WidgetsBindingObserver {
       return item;
     }
     showItem=row(host._labels.show,host.show);
-    centre=row(host._labels.recordings,(){
-      host.show();
-      if (!host._asking) host.records?.call();
-    });
+    centre=row(host._labels.recordings,()=>unawaited(_openRecordings()));
     if (!Platform.isLinux) hideItem=row(host._labels.hide,(){
       if (!host._asking) host._hideToTray();
     });
@@ -1338,6 +1336,17 @@ class _Tray with WidgetsBindingObserver {
     // nativeapi registers Windows icons as hidden, independently of setting
     // their bitmap. Do not expose an entry until its actions are ready.
     if (!ensureVisible()) throw StateError('Desktop tray unavailable');
+  }
+
+  Future<void> _openRecordings() async {
+    host.show();
+    final epoch=host._hideEpoch;
+    bool retired()=>host._retired() || host._asking || epoch!=host._hideEpoch ||
+        !identical(host._tray,this) || icon==null;
+    bool visible()=>!host._isMinimized() && host._isVisible();
+    if(await waitForDesktopWindow(visible,retired:retired) && !retired() && visible()) {
+      host.records?.call();
+    }
   }
 
   bool ensureVisible() {

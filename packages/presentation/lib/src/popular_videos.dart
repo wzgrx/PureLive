@@ -3,7 +3,7 @@ part of '../astra_presentation.dart';
 class _PopularVideos extends StatefulWidget {
   const _PopularVideos(this.services,this.open);
   final Services services;
-  final _RoomOpen open;
+  final Future<void> Function(Room,{required bool Function() stillSelected}) open;
   @override
   State<_PopularVideos> createState() => _PopularVideosState();
 }
@@ -12,6 +12,7 @@ class _PopularVideosState extends State<_PopularVideos> {
   late final VideoList _feed;
   final _filter = TextEditingController();
   final _cards = <VideoListing,ArchiveItem>{};
+  final _bookmarks=<VideoListing,ArchiveStart?>{};
   bool get _tv => widget.services.televisionLayout;
   int _reset = 0;
   bool _opening = false;
@@ -64,12 +65,18 @@ class _PopularVideosState extends State<_PopularVideos> {
   Future<void> _open(ArchiveItem item) async {
     final selected = _feed[item.id];
     if (_opening || selected==null || !identical(_cards[selected],item)) return;
+    final route=ModalRoute.of(context);
+    final admitted=_feed.admission(selected);
+    bool current()=>mounted && route?.isCurrent!=false && admitted();
+    if (!current()) return;
     _opening=true;
     try {
-      await widget.open(selected.media);
+      final media=selected.media;
+      final resume=ArchiveStart.read(widget.services.library,media);
+      await widget.open(resume?.apply(media)??media,stillSelected:current);
     } finally {
       _opening=false;
-      if (mounted) setState(() => _cards.remove(selected));
+      if (mounted) setState(_bookmarks.clear);
     }
   }
 
@@ -177,12 +184,13 @@ class _PopularVideosState extends State<_PopularVideos> {
   }
 
   Future<void> _website() async {
-    final target = publicVideoPage(_feed.site,'');
+    final site=_feed.site,origin=_reset;
+    final target = publicVideoPage(site,'');
     if (target==null) return;
     try {
-      if (await widget.services.visitVideos?.call(_feed.site) == true) return;
+      if (await widget.services.visitVideos?.call(site) == true) return;
     } catch (_) {}
-    if (!mounted) return;
+    if (!mounted || _feed.site!=site || _reset!=origin || ModalRoute.isCurrentOf(context)==false) return;
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
       scrollable:true,title:const AstraText('平台视频页'),content:SelectableText(target.toString()),
       actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('返回'))]));
@@ -238,11 +246,19 @@ class _PopularVideosState extends State<_PopularVideos> {
     ]);
   });
 
+  // A long catalogue may contain hundreds of items. Read progress only
+  // for cards the viewport asks for, once per visit to the player.
+  ({Duration watched,int? part})? _bookmark(ArchiveItem item) {
+    final row=_feed[item.id];
+    if (row==null || !identical(_cards[row],item)) return null;
+    final mark=_bookmarks.putIfAbsent(row,()=>ArchiveStart.read(widget.services.library,row.media));
+    if (mark==null || mark.ms<=0) return null;
+    return (watched:Duration(milliseconds:mark.ms),part:mark.page);
+  }
+
   ArchiveItem _card(VideoListing v) {
-    final offset = widget.services.library.preference('resume.'+v.media.id.key);
     return ArchiveItem(id:v.key,title:v.title,author:[videoSites[v.site]!,if (v.author.isNotEmpty && v.author!=videoSites[v.site]) v.author].join(' · '),
-        date:v.published??DateTime.fromMillisecondsSinceEpoch(0),duration:v.length,
-        watched:offset is int && offset>0 ? Duration(milliseconds:offset) : Duration.zero);
+        date:v.published??DateTime.fromMillisecondsSinceEpoch(0),duration:v.length);
   }
 
   @override
@@ -250,7 +266,8 @@ class _PopularVideosState extends State<_PopularVideos> {
     final loading = _feed.busy && _feed.count==0;
     final firstError = _feed.error!=null && _feed.count==0;
     _cards.removeWhere((row,_) => !identical(_feed[row.key],row));
-    return Scaffold(body:SafeArea(child:ArchiveShelf(
+    _bookmarks.removeWhere((row,_)=>!_cards.containsKey(row));
+    return Scaffold(body:SafeArea(child:ArchiveShelf(bookmark:_bookmark,
       key:ValueKey(_reset),collection:ArchiveCollection.videos,
       items:[for (final v in _feed.results()) _cards.putIfAbsent(v,()=>_card(v))],sources:const [],
       loadedCount:_feed.count,catalogTools:_toolbar(),orderLabel:ClientWords.of(context,_feed.order.title),errorText:_feed.error==null?null:ClientWords.of(context,_feed.error!),

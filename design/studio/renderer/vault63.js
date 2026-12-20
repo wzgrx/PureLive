@@ -14,7 +14,7 @@ function vaultPage(state=vaultModel()){
   link('cast','设备同步','在同一局域网内收发数据','toNearby')+
   link('tv','同步到电视',desktop?'输入电视上的同步地址':'扫描电视上的二维码','toTv'));
  const local=label('本地备份')+list(
-  link('file_add','创建备份','可另选多画面布局和网络电视','saveBackup')+
+  link('file_add','创建备份','可另选互动记录、多画面布局和网络电视','saveBackup')+
   link('history','恢复备份','先预览文件，再选择恢复范围','loadBackup')+
   (desktop?link('folder_open','选择旧版资料目录','从安装目录或资料目录中选择要预览的文件。','openLegacyDir'):'')+
   link('heart_3','仅导出关注','保存关注的房间和分组','sendFollowing')+

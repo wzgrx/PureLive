@@ -67,7 +67,7 @@ function pastAction(n){
    const aliases=new Map();
    const data=items.map(e=>{
     if(!aliases.has(e.i))aliases.set(e.i,aliases.size+1);
-    const projected=Object.fromEntries(keys.flatMap((k,j)=>keep.has(k)&&e[k]?[[names[j],e[k]]]:[]));
+    const projected=Object.fromEntries(keys.flatMap((k,j)=>keep.has(k)&&e[k]&&(!e.video||j===0)?[[names[j],e[k]]]:[]));
     if(!plain)return {at:new Date(e.local).toISOString(),kind:e.end?'stopped':'started',platform:e.source,
       ...(e.end?{reason:'closed'}:{}),...projected};
     return [e.local.replace('T',' '),e.site,'直播间 #'+aliases.get(e.i),e.end?'停止观看':'开始观看',
@@ -77,7 +77,7 @@ function pastAction(n){
    modal('导出本地观看记录 · '+items.length,E('p','',keep.size?'已选择可识别房间的信息。示例仅预览，不写文件。':
       (plain?'房间序号仅在本文件内有效。':'仅包含时间、平台、事件及原因。')),
     ...[true,false].map(mode=>B(mode?'TXT':'JSON',()=>{plain=mode;closeModal();show()},mode===plain?'solid':'')),
-    ...fields.flatMap((label,j)=>items.some(e=>e[keys[j]])?[B((keep.has(keys[j])?'☑ ':'☐ ')+label,()=>{
+    ...fields.flatMap((label,j)=>items.some(e=>e[keys[j]]&&(!e.video||j===0))?[B((keep.has(keys[j])?'☑ ':'☐ ')+label,()=>{
       if(keep.has(keys[j]))keep.delete(keys[j]);else keep.add(keys[j]);closeModal();show()
     },'wide')]:[]),E('pre','readRelease',text),B('关闭',closeModal))
   };
@@ -118,6 +118,19 @@ function pastAction(n){
   if(s.marked){
    if(s.marked.has(event.id))s.marked.delete(event.id);else s.marked.add(event.id);
    draw();return true
+  }
+  if(event.video){
+   modal(event.end?'本地停止观看':'本地开始观看',E('p','',event.stamp+' · '+event.site+' · '+event.name),
+    E('p','',event.title),B('关闭',closeModal),
+    action('仅看此视频',()=>{s.roomOnly=event.i;s.marked=null;draw(true)}),
+    action('继续观看',()=>{
+     s.videoMarks??={};
+     const entry=s.videoMarks[event.i]??={video:true,multi:false,marks:{0:18},scene:0,
+       name:event.title,seconds:90,shelf:event.site};
+     pendingArchive={entry,site:event.video,cover:event.i};
+     previewTo('route.ArchivePlayer')
+    }));
+   return true
   }
   modal(event.end?'本地停止观看':'本地开始观看',E('p','',event.stamp+' · '+event.site+' · '+event.name),
    E('p','',event.title+' · 房间号 '+event.number+(event.handle?' · 抖音号 '+event.handle:'')),

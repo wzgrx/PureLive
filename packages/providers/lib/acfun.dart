@@ -258,7 +258,7 @@ class AcFun extends _DirectorySite with _PagedDirectory
         final key=type.isNotEmpty?type:number==null?'':'id:'+number.toString();
         if (key.isEmpty || key.length>96 || seen.containsKey(url)) continue;
         final level=int.tryParse(_str(t['level'])),rate=_number(t['bitrate']);
-        final rank=level!=null && level>=0?1000000+min(999999,level):max(0,min(999999,rate));
+        final int rank=level!=null && level>=0?1000000+min<int>(999999,level):rate.clamp(0,999999);
         final group=groups[key];
         final values=group?.urls??<Uri,int>{};
         values[url]=rate;

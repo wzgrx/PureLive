@@ -22,7 +22,7 @@ extension _RotationPlayback on _Playing {
     _rotation=null;
     _advance.reset();
     if(!mounted || leaving) return;
-    setState(() {});
+    _updateView(() {});
     if(reason!=null) {
       notice(context,ClientWords.of(context,switch(reason) {
         RotationEnd.insufficient=>'轮播至少需要两个直播间',
@@ -56,7 +56,7 @@ extension _RotationPlayback on _Playing {
     }
     _advance.reset();
     _rotation?.cancel();
-    setState(() {
+    _updateView(() {
       _rotation=sessionRotation;
       _relatedOrder=plan.linked?queue:null;
     });

@@ -66,9 +66,12 @@ final class RewindComments {
     if (source==null || paused==(_pausedAt!=null)) return;
     if (paused) {
       _pausedAt=_now;
-      if (_resuming) {
+      // A read issued before pause can complete after the next resume.
+      // Discard it without cancelling an explicit seek still in flight.
+      if (_resuming || _reading) {
         _generation++;
         _resuming=false;
+        _reading=false;
       }
       // Initial buffering has no prior playhead. A deliberate pause can
       // retain its actual frame even while the live edge keeps advancing.
@@ -238,8 +241,14 @@ final class RewindComments {
   int _onClock(LiveWindow sample, int at) {
     final media = sample.mediaTime?.inMilliseconds;
     final origin = _origin;
-    if (media != null && origin != null) return origin + media;
-    return at - sample.delay.inMilliseconds + _liveDelay;
+    final relative=at-sample.delay.inMilliseconds+_liveDelay;
+    if (media==null || origin==null) return relative;
+    final absolute=origin+media;
+    // HLS can gain or lose an absolute start time mid-stream. A timestamp
+    // measured from the first period cannot be subtracted from Unix time.
+    // Keep the rolling delay when the two clocks disagree by a whole window.
+    if ((absolute-relative).abs()>sample.span.inMilliseconds+2000) return relative;
+    return absolute;
   }
 
   Future<void> _poll(LiveBuffer source, int ticket) async {
@@ -263,6 +272,8 @@ final class RewindComments {
       final drift = current - projected;
       if (drift.abs() < 6500) current = projected + drift.clamp(-100, 100).toInt();
     }
+    // Anchor a newly available clock only to an accepted sample.
+    _origin=media==null?null:current-media;
     if (current>=now-200) {
       _stopPulse();
       clearScreen();

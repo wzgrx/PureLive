@@ -82,7 +82,11 @@ class _PipAppearanceState extends State<_PipAppearance> {
         slider('pipDanmakuArea','弹幕区域',18,percent:true),
         slider('pipDanmakuMaxVisibleCount','同时显示上限',19,unit:' 条'),
         slider('pipDanmakuEmitInterval','发送间隔',39,unit:' 秒'),
-        toggle('pipDanmakuAutoFps','跟随屏幕刷新率'),
+        SwitchListTile(title:const AstraText('弹幕帧率跟随界面刷新率'),
+          value:values['pipDanmakuAutoFps']==true,
+          subtitle:_frameHint(context,widget.storage,compact:true,
+            automatic:values['pipDanmakuAutoFps']==true,configured:values['pipDanmakuFps'] as int),
+          onChanged:(v)=>change('pipDanmakuAutoFps',v)),
         if (values['pipDanmakuAutoFps'] == false)
           slider('pipDanmakuFps','帧率上限',15,unit:' fps'),
       ],

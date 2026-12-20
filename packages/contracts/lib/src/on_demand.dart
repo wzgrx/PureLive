@@ -56,14 +56,28 @@ final class CloudWatch {
     'position':finished?durationSeconds:positionSeconds,
     'duration':durationSeconds,'updatedAt':viewedSeconds,
   },seconds:true);
+
+  /// When history lacks a usable clock, preserve only the identity. The
+  /// resolver must still find the CID in the current episode list. This
+  /// opening hint cannot be parsed as a persisted position or seek target.
+  VideoBookmark? get opening {
+    final point=bookmark;
+    if (point!=null) return point.resumable?point:point.atStart();
+    if (!VideoBookmark._number.hasMatch(cid) || page<1 || page>10000) return null;
+    if (season ? !VideoBookmark._season.hasMatch(series) || !VideoBookmark._number.hasMatch(episode)
+        : !VideoBookmark._bv.hasMatch(series) || episode.isNotEmpty) return null;
+    return VideoBookmark(series:series,cid:cid,episode:episode,page:page,
+        positionMs:0,durationMs:0,updated:0);
+  }
 }
 
 final class ShelfEntry {
   const ShelfEntry(this.room,{this.caption='',this.target,this.argument='',this.artistId='',this.contentId='',this.cloud,
-    this.durationSeconds=0,this.categoryId=0,this.reportedCount});
+    this.durationSeconds=0,this.categoryId=0,this.categoryName='',this.views=0,this.reportedCount});
   final CloudWatch? cloud;
   final int? reportedCount;
-  final int durationSeconds,categoryId;
+  final int durationSeconds,categoryId,views;
+  final String categoryName;
   final Room room;
   final String caption,argument,artistId,contentId;
   final MediaSection? target;
@@ -88,6 +102,12 @@ final class MediaSlice {
 /// network request. A guest or unconfirmed profile has no private shelves.
 abstract interface class MusicFolderIdentity {
   Future<String?> musicOwner();
+}
+
+/// Optional, read-only inventory. Reading it must not interrupt an in-flight write.
+abstract interface class SongCacheInventory {
+  Future<({int files,int bytes})> usage();
+  Future<int> trimKeeping(Uri? Function() active);
 }
 
 abstract interface class SongCache {
@@ -116,6 +136,14 @@ abstract interface class CursorComments implements VideoTextSource {
   Future<CommentWindow> readFrom(int startMs);
 }
 
+/// Metadata for the part being played, never the cumulative view count of
+/// its archive. Loading this description does not download a subtitle file.
+typedef VideoPartInfo=({int? online,List<CaptionTrack> tracks});
+abstract interface class VideoPartSource {
+  String get archiveTitle;
+  Future<VideoPartInfo> partInfo();
+}
+
 abstract interface class VideoAnnotations implements VideoTextSource {
   static const segmentMs=360000;
   int get offsetMs;
@@ -133,10 +161,21 @@ enum UploadSort {
 }
 
 final class FilmInfo {
-  const FilmInfo(this.bvid,this.aid,this.clip,this.summary,this.figures,this.parts);
+  const FilmInfo(this.bvid,this.aid,this.clip,this.summary,this.figures,this.parts,{this.partIds});
   final String bvid,aid,summary,figures;
   final Room clip;
   final int parts;
+  final Map<int,String>? partIds;
+
+  /// Only a unique content id establishes the part's current page number.
+  /// A missing index is distinct from a confirmed removal.
+  VideoBookmark? reconcile(VideoBookmark? mark) {
+    if (mark==null || mark.series!=bvid || mark.season) return null;
+    final pages=partIds;
+    if (pages==null) return mark;
+    final matches=pages.entries.where((entry)=>entry.value==mark.cid).take(2).toList();
+    return matches.length==1?mark.atPage(matches.single.key):null;
+  }
 }
 
 typedef FilmRelation=({bool liked,bool saved,int coins});
@@ -200,8 +239,11 @@ abstract interface class OnDemandSource {
 abstract final class TrackId {
   static final _video=RegExp(r'^(?:bilibili|music):(BV[a-zA-Z0-9]{10})(?:~p([1-9]\d{0,4}))?(?:~s[1-9]\d{0,3})?$');
   static (String,int)? parse(Room item) {
-    if (item.id.source!='replay') return null;
-    final result=_video.firstMatch(item.id.value);
+    return parseId(item.id);
+  }
+  static (String,int)? parseId(RoomId id) {
+    if (id.source!='replay') return null;
+    final result=_video.firstMatch(id.value);
     if (result==null) return null;
     final page=int.parse(result[2]??'1');
     return page>10000?null:(result[1]!,page);
@@ -213,6 +255,6 @@ abstract final class TrackId {
     final source=audio?'music:':'bilibili:';
     final key=source+value.$1+(value.$2==1?'':'~p'+value.$2.toString());
     return Room(RoomId('replay',key),name:item.name,title:item.title,cover:item.cover,group:item.group,
-        started:item.started,status:Broadcast.replay,userId:item.userId);
+        started:item.started,status:Broadcast.replay,userId:item.userId,episodeCid:item.episodeCid);
   }
 }

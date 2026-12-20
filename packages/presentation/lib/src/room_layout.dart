@@ -143,7 +143,7 @@ extension _ResponsiveRoom on _Playing {
           notice(ctx,e is Failure?e.description:'房间设置保存失败');
           return;
         }
-        setState((){ _chatShare=null; });
+        _updateView((){ _chatShare=null; });
         this._syncVideoText();
         _publishPlayback();
         if (full) _applyRotation();
@@ -178,7 +178,7 @@ extension _ResponsiveRoom on _Playing {
     if (!mounted || full==next) return;
     if (next) _wasWide=MediaQuery.orientationOf(context)==Orientation.landscape;
     _portraitHint(next);
-    setState((){full=next;controls=true;});
+    _updateView((){full=next;controls=true;});
     _input.resetLens();
     if (next) {
       _applyRotation();
@@ -335,7 +335,7 @@ extension _ResponsiveRoom on _Playing {
     final middle=(c.maxHeight*.44).clamp(low,high).toDouble();
     final opened=_chatShare==null?(mode=='immersive'?low:middle):
         (c.maxHeight*_chatShare!).clamp(low,high).toDouble();
-    void move(double next)=>setState(()=>_chatShare=next.clamp(low,high)/c.maxHeight);
+    void move(double next)=>_updateView(()=>_chatShare=next.clamp(low,high)/c.maxHeight);
     void snap(double v) {
       final positions=[low,middle,high];
       final actual=(_chatShare??(opened/c.maxHeight))*c.maxHeight;
@@ -379,12 +379,12 @@ extension _ResponsiveRoom on _Playing {
     final defaultWidth=(bounds.maxWidth*.3).clamp(306.0,448.0).toDouble();
     final chatWidth=dual?bounds.maxWidth-hinge.right:
         (_chatPanelWidth??defaultWidth).clamp(288.0,maxWidth).toDouble();
-    void resize(double delta)=>setState(()=>_chatPanelWidth=
+    void resize(double delta)=>_updateView(()=>_chatPanelWidth=
         ((_chatPanelWidth??chatWidth).clamp(288.0,maxWidth)+delta).clamp(288.0,maxWidth).toDouble());
     final handle=Semantics(label:'聊天区宽度',value:chatWidth.round().toString(),
       onIncrease:()=>resize(32),onDecrease:()=>resize(-32),
       child:MouseRegion(cursor:SystemMouseCursors.resizeColumn,child:GestureDetector(
-        behavior:HitTestBehavior.opaque,onDoubleTap:()=>setState(()=>_chatPanelWidth=null),
+        behavior:HitTestBehavior.opaque,onDoubleTap:()=>_updateView(()=>_chatPanelWidth=null),
         onHorizontalDragUpdate:(e)=>resize(-e.delta.dx),
         child:SizedBox(width:16,child:Center(child:Container(height:52,width:4,
           decoration:BoxDecoration(color:Theme.of(context).colorScheme.outlineVariant,
@@ -398,7 +398,7 @@ extension _ResponsiveRoom on _Playing {
             child:IconButton(color:Colors.white,tooltip:collapsed?'展开聊天':'收起聊天',
               icon:Icon(collapsed?Icons.chevron_left:Icons.chevron_right),
               onPressed:() {
-                setState(()=>_collapsed=!_collapsed);
+                _updateView(()=>_collapsed=!_collapsed);
                 widget.s.library.setPreference('livePlayChatCollapsed',_collapsed);
               }))),
         ])),
@@ -442,10 +442,10 @@ class _AudienceLineState extends State<_AudienceLine> {
     // value would show an even older number for the rest of this visit.
     bool expired(String key)=>widget.chat?.metricExpired(room.chatRoom,key)==true;
     final live=current['在线观众']??current['在线听众']??current['在线']??
-        (expired('在线观众')?null:room.online);
-    final heat=current['热度']??room.popularity;
+        (expired('在线观众') || expired('在线听众') || expired('在线')?null:room.online);
+    final heat=current['热度']??(expired('热度')?null:room.popularity);
     final total=current['累计看过']??current['累计观看'];
-    final shown=total?.toString()??(expired('累计看过')?'':
+    final shown=total?.toString()??(expired('累计看过') || expired('累计观看')?'':
         room.facts?.totalViewers?.toString()??room.facts?.displayedViews??'');
     final preview=widget.chat?.bulletin(room.chatRoom,BulletinField.schedule)??'';
     return [
@@ -460,18 +460,17 @@ class _AudienceLineState extends State<_AudienceLine> {
     ].join('   ');
   }
   String text='';
+  bool _onstage=false;
   @override
   void didChangeDependencies(){
     super.didChangeDependencies();
+    _onstage=TickerMode.valuesOf(context).enabled;
     text=_value();
-  }
-  @override
-  void initState(){
-    super.initState();
     _syncTimer();
   }
   void _syncTimer() {
-    if (widget.room.finitePlayback) {
+    if (!_onstage || widget.room.finitePlayback ||
+        (widget.room.started==null && widget.chat==null)) {
       timer?.cancel();
       timer=null;
       return;
@@ -485,6 +484,8 @@ class _AudienceLineState extends State<_AudienceLine> {
   @override
   void didUpdateWidget(_AudienceLine old){
     super.didUpdateWidget(old);
+    if(identical(widget.chat,old.chat) && identical(widget.room,old.room) &&
+        widget.showFollowers==old.showFollowers) return;
     _syncTimer();
     text=_value();
   }

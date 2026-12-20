@@ -3,10 +3,11 @@ part of 'astra_providers.dart';
 /// The application supplies network and native resources. Keep a single
 /// instance of each provider for lists, favorites, playback and chat.
 final class SourceRegistry {
-  SourceRegistry(Transport web, CompressedSockets sockets, PlaylistRelay relay,
+  SourceRegistry(Transport web, CompressedSockets controlSockets, PlaylistRelay relay,
       DateTime Function(String) readDate, {required List<Room> Function() channels,
       required PublicLivePages visitors,
       Future<String> Function(String)? chatIndex,
+      CompressedSockets? chatSockets,
       Transport Function(String)? forSite,
       String Function()? language,
       List<String> Function()? twitchLanguages,
@@ -38,10 +39,10 @@ final class SourceRegistry {
     final baidu = BaiduLive(web,visitor:visitors is BaiduDirectory ? visitors as BaiduDirectory : null);
     final seventeen = SeventeenLive(web);
     final fm = MissEvan(web);
-    final nico = Niconico(web,sockets,relay,readDate);
+    final nico = Niconico(web,controlSockets,relay,readDate);
     final youtube = YouTubeLive(web);
     final chzzk = Chzzk(web);
-    final fc = Fc2Live(web,sockets), steam = SteamBroadcast(web);
+    final fc = Fc2Live(web,controlSockets), steam = SteamBroadcast(web);
     final soop = Soop(forSite?.call('soop') ?? web,language:language), panda = PandaLive(web), kila = Kilakila(web);
     final kick = Kick(web),picarto = Picarto(web),showroom = Showroom(web),twit = TwitCasting(web);
     final red = Xiaohongshu(forSite?.call('xiaohongshu') ?? web, visitor:visitors);
@@ -61,6 +62,9 @@ final class SourceRegistry {
       seventeen, PlaylistSource(channels,defaults:channelHeaders),
       const DirectSource(),
     ]);
+    // Generic room chat can opt into its own HTTP handshake settings.
+    // Keep playback control, FC2, SOOP and YY on their existing transport.
+    final sockets=chatSockets??controlSockets;
     final chats = <String,LiveChat>{
       bili.id: BiliChat(bili, sockets),
       douyu.id: DouyuChat(sockets,web:web,roomGifts:douyu.roomGifts),
@@ -71,7 +75,7 @@ final class SourceRegistry {
       red.id: RedChat(visitors,presence:redPresence),
       kick.id: KickChat(kick,sockets),
       chzzk.id: ChzzkChat(chzzk,sockets),
-      soop.id: SoopChat(soop,sockets),
+      soop.id: SoopChat(soop,controlSockets),
       panda.id: PandaRoomChat(panda,sockets),
       steam.id: SteamMessages(steam),
       fc.id: FcComments(fc),
@@ -80,7 +84,7 @@ final class SourceRegistry {
       tiktok.id: PageComments(tiktok,visitors),
       bigo.id: BigoMessages(bigo,sockets),
       ac.id: AcMessages(ac,sockets,unzip),
-      yy.id: YyChat(yy,sockets),
+      yy.id: YyChat(yy,controlSockets),
       kugou.id: KugouChat(kugou,sockets,unzip),
       six.id: SixComments(six,sockets),
       look.id: LookChat(look,sockets),

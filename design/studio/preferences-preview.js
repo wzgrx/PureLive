@@ -186,11 +186,57 @@ function preferencesAction(n){
    paintPreferences(id);say(x.reset?'已恢复预览值':'已确认演示，未更改本地文件')
   }),'solid'));break;
  case 'action':{
-  const more={'setting.live_alert_tags':'route.SettingsTags','setting.audience_platforms':'ui.settings.audience-data','search.rec_directory':'route.RecordSettings','setting.room_switch_preferences':'ui.room.switch'};
+  if(id==='setting.live_alert_tags'){
+   previewAlertScope63(x,s.read(id),keys=>accept(()=>set(keys))());break
+  }
+  const more={'setting.audience_platforms':'ui.settings.audience-data','search.rec_directory':'route.RecordSettings','setting.room_switch_preferences':'ui.room.switch'};
   if(more[id])previewTo(more[id]);
   else modal(x.title,E('p','',x.help+'。这一步由客户端调用本机服务。'),B('返回',closeModal));break
  }
  case 'slider':if(!n.matches('input'))row.querySelector('input')?.focus();break
  }
  return true
+}
+
+// Keep the editor's real tag library untouched. The simulated alert scope
+// belongs to this device draft and is committed only by Save.
+function previewAlertScope63(spec,value,commit){
+ const text=label=>frame.uiText63(label);
+ const draft=new Set(Array.isArray(value)?value:[]);
+ const before=frame.alertCoverage63(spec,value),choices=[];
+ const tags=[...new Set(spec.sampleRooms.flatMap(row=>row.slice(1)))];
+ const count=E('p');count.setAttribute('aria-live','polite');
+ function refresh(){
+  const covered=frame.alertCoverage63(spec,[...draft]);
+  count.textContent=(draft.size?text('共 {count} 个房间').replace('{count}',covered.length):text('全部关注'))+
+    ' · '+covered.join('、');
+  for(const [key,item] of choices){
+   item.setAttribute('aria-pressed',String(draft.has(key)));
+   item.classList.toggle('solid',draft.has(key))
+  }
+ }
+ function option(key,label){
+  const item=B(label,()=>{
+   if(draft.has(key))draft.delete(key);else draft.add(key);
+   refresh()
+  });
+  item.type='button';choices.push([key,item]);return item
+ }
+ const items=[count,E('h4','',text('按标签选择')),
+  ...tags.map(tag=>option('tag:'+tag,tag)),
+  E('h4','',text('单独选择房间')),
+  ...spec.sampleRooms.map(([name,...labels])=>option('room:'+name,name+' · '+labels.join(' / '))),
+  B(text('清空'),()=>{draft.clear();refresh()}),B(text('取消'),closeModal),
+  B(text('保存'),save,'solid')];
+ function show(){modal(text('开播提醒'),...items);refresh();choices[0]?.[1].focus()}
+ function save(){
+  const keys=[...draft],after=frame.alertCoverage63(spec,keys);
+  if(before.some(name=>!after.includes(name))||(!keys.length&&before.length!==after.length)){
+   const message=text('当前 {before} 位，保存后 {after} 位。').replace('{before}',before.length).replace('{after}',after.length);
+   const cancel=B(text('取消'),show);
+   modal(text('开播提醒'),E('p','',message),cancel,B(text('保存选择'),()=>commit(keys),'solid'));
+   cancel.focus()
+  }else commit(keys)
+ }
+ show()
 }

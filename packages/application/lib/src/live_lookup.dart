@@ -74,6 +74,18 @@ final class LiveLookup {
   Map<String,Failure> get failures=>{
     for(final slot in _cursors.values) if(slot.error case final error?) slot.site.id:error,
   };
+  // Drop the reader itself so an outstanding request cannot publish rows
+  // after an account switch. Other providers keep their results and cursors.
+  bool invalidateSite(String site) {
+    final old=_cursors[site];
+    if (old==null) return false;
+    _cursors[site]=_Cursor(old.site,_profile(site))
+      ..error=const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+    _matches.removeWhere((key,_)=>key.source==site);
+    _hints.removeWhere((key,_)=>key.source==site);
+    return true;
+  }
+
   int get sources=>_cursors.length;
   int get size=>_matches.length;
   int? followers(RoomId id)=>_matches[id]?.followers;
@@ -118,13 +130,18 @@ final class LiveLookup {
       while(ticket==_revision && index<jobs.length) {
         final slot=jobs[index++];
         final site=slot.site;
+        if (!identical(slot,_cursors[site.id])) {
+          pending--;
+          changed();
+          continue;
+        }
         if (slot.account!=_profile(site.id)) _restart(slot);
         final page=slot.page+1;
         try {
           final result=await _fetch(slot,query,page,searchingHosts)
               .timeout(const Duration(seconds:12));
           if(ticket!=_revision) return;
-          if (slot.account!=_profile(site.id)) {
+          if (!identical(slot,_cursors[site.id]) || slot.account!=_profile(site.id)) {
             throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
           }
           final pageItems=result.rows;
@@ -161,12 +178,14 @@ final class LiveLookup {
               (site.id!='iptv' || pageItems.length==50));
         } catch(error) {
           if(ticket!=_revision) return;
-          if (slot.account!=_profile(site.id) || error is Failure && error.kind==Problem.cancelled) {
-            _restart(slot);
+          if (identical(slot,_cursors[site.id])) {
+            if (slot.account!=_profile(site.id) || error is Failure && error.kind==Problem.cancelled) {
+              _restart(slot);
+            }
+            slot.error=error is Failure?error:error is FormatException?
+                const Failure(Problem.malformed,'平台结果格式发生变化'):
+                Failure(Problem.transport,error is TimeoutException?'搜索超时':'未能连接该平台');
           }
-          slot.error=error is Failure?error:error is FormatException?
-              const Failure(Problem.malformed,'平台结果格式发生变化'):
-              Failure(Problem.transport,error is TimeoutException?'搜索超时':'未能连接该平台');
         }
         if(ticket!=_revision) return;
         pending--;

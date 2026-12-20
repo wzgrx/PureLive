@@ -45,6 +45,7 @@ String _qualityText(BuildContext context,String value) {
 }
 
 String _lineContainer(Line line) {
+  if (line.audioFile!=null) return 'DASH';
   if (line.vodSequence!=null) return line.fragmentsOnly?'HLS · TS':'HLS · TS / MP4';
   final value=line.label.trim().toLowerCase();
   if (value=='fmp4') return 'HLS · fMP4';
@@ -89,19 +90,23 @@ class _VideoPicker extends StatelessWidget {
   final bool tv,quality,reset;
   @override
   Widget build(BuildContext context) {
-    final title=prefix+(quality?'画质':'播放线路');
+    final title=prefix+ClientWords.of(context,quality?'画质':'播放线路');
     final restore=quality?'恢复默认画质':'恢复自动选线';
     final colors=Theme.of(context).colorScheme;
-    final index=options.indexWhere((item)=>item.current);
+    final picked=options.indexWhere((item)=>item.current && item.enabled);
+    final index=picked<0?options.indexWhere((item)=>item.enabled):picked;
     Widget entry(int i) {
       final item=options[i];
-      final first=i==(index<0?0:index);
+      final first=i==index;
       void accept() {
         if (item.enabled) Navigator.pop(context,i);
       }
       final icon=!item.enabled?AstraIcons.lock:item.current?Icons.check:null;
-      if(tv) return _TvRow(item.name,accept,value:item.details.isEmpty?null:item.details,
-        autofocus:first,selected:item.current,enabled:item.enabled,icon:icon);
+      // Busy TV actions normally keep their traversal node. These rows are
+      // unavailable for this entire menu, but must remain readable.
+      if(tv) return ExcludeFocus(excluding:!item.enabled,child:_TvRow(item.name,accept,
+          value:item.details.isEmpty?null:item.details,wrapTitle:true,
+          autofocus:first,selected:item.current,enabled:item.enabled,icon:icon));
       return ListTile(
         autofocus:first,selected:item.current,enabled:item.enabled,onTap:item.enabled?accept:null,
         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
@@ -116,7 +121,7 @@ class _VideoPicker extends StatelessWidget {
           Padding(padding:const EdgeInsets.only(left:12),child:Row(children:[
             Expanded(child:Text(title,maxLines:2,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.titleMedium
                 ?.copyWith(color:tv?_tvInk:null))),
-            IconButton(tooltip:'关闭',color:tv?_tvInk:null,onPressed:()=>Navigator.pop(context),
+            IconButton(tooltip:ClientWords.of(context,'关闭'),autofocus:index<0,color:tv?_tvInk:null,onPressed:()=>Navigator.pop(context),
                 icon:const Icon(Icons.close)),
           ])),
           for(int i=0;i<options.length;i++) entry(i),
@@ -244,7 +249,7 @@ Future<void> _choosePlayback(BuildContext context,Services s,WatchSession sessio
         videoEnd:videoEnd,label:quality?'关闭画质选择':'关闭线路选择');
     if(!context.mounted || !current() || picked==null) return;
     if(!identical(session.info,info) || session.selected!=selected) {
-      notice(context,'播放来源已更新，请重新选择');
+      notice(context,ClientWords.of(context,'播放来源已更新，请重新选择'));
       return;
     }
     if(picked==-1) {

@@ -91,6 +91,7 @@ class _TvPackageActions extends StatefulWidget {
 }
 
 class _TvPackageActionsState extends State<_TvPackageActions> {
+  bool _answered=false;
   late final nodes=List.generate(widget.actions.length,(i)=>FocusNode(debugLabel:'package action '+i.toString()));
   @override
   void initState() {
@@ -98,6 +99,10 @@ class _TvPackageActionsState extends State<_TvPackageActions> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || ModalRoute.isCurrentOf(context)!=true || nodes.isEmpty ||
           nodes.any((node)=>node.hasFocus)) return;
+      final route=ModalRoute.of(context);
+      final focus=FocusManager.instance.primaryFocus;
+      final other=focus?.context;
+      if(focus is! FocusScopeNode && other!=null && other.mounted && ModalRoute.of(other)==route) return;
       nodes[widget.preferred].requestFocus();
     });
   }
@@ -119,7 +124,11 @@ class _TvPackageActionsState extends State<_TvPackageActions> {
       },
       child:Column(mainAxisSize:MainAxisSize.min,children:[
         for (final (i,entry) in widget.actions.indexed)
-          _TvRow(ClientWords.of(context,entry.$1),()=>Navigator.pop(context,i),icon:entry.$2,
+          _TvRow(entry.$1,(){
+            if(_answered || !mounted || ModalRoute.isCurrentOf(context)!=true) return;
+            _answered=true;
+            Navigator.pop(context,i);
+          },icon:entry.$2,translate:true,wrapTitle:true,
               focus:nodes[i],autofocus:i==widget.preferred,firstInPane:i==0),
       ]));
 }

@@ -15,7 +15,7 @@ Future<void> _musicSettings(BuildContext context,_MusicDeck player) async {
       for(final entry in flags.entries) entry.value.$1+' · '+(active(entry.key)?'开':'关'),
       '播放顺序 · '+player.book.mode.title,
       '外部歌单和歌词服务',
-      if (player.cache!=null) '音频缓存 · '+_cacheSize(store),
+      if (player.cache!=null) ClientWords.of(context,'音频缓存')+' · '+_cacheSize(store),
     ]);
     if (choice==null || !context.mounted || player._dead) return;
     if (choice==flags.length) {
@@ -31,14 +31,12 @@ Future<void> _musicSettings(BuildContext context,_MusicDeck player) async {
       continue;
     }
     final key=flags.keys.elementAt(choice);
-    store.setPreference(key,!active(key));
-    if (key=='musicResumeOnOpen') {
-      player._savedSecond=-1;
-      if (active(key)) {
-        player._saveTime();
-      } else {
-        store.setPreference(_MusicDeck._last,null);
-      }
+    final enabled=!active(key);
+    if (key==MusicResume.setting) {
+      savePreferenceGroup(store,{key:enabled,if (!enabled) MusicResume.key:null});
+      player.resumeSettingChanged();
+    } else {
+      store.setPreference(key,enabled);
     }
     if (key=='musicAudioOnly' || key=='musicLossless' && player.audio) {
       await player.changeOutput();
@@ -57,19 +55,51 @@ Future<void> _cacheSettings(BuildContext context,_MusicDeck player) async {
   final cache=player.cache;
   if (cache==null) return;
   const limits=[0,256,512,1024,2048,4096,8192,20480];
-  final pick=await _systemChoice(context,true,'音频缓存',[
-    for(final n in limits) n==0?'关闭并清空缓存':n.toString()+' MB',
-    '仅清空缓存',
-  ],info:'仅缓存允许下载的公开音轨。超出上限时优先清理最久未使用的文件。');
+  String size(int bytes)=>(bytes/1048576).toStringAsFixed(1)+' MB';
+  var summary='';
+  if (cache is SongCacheInventory) {
+    try {
+      final usage=await (cache as SongCacheInventory).usage();
+      if (!context.mounted || player._dead) return;
+      summary=ClientWords.of(context,'已缓存 {count} 首 · {size}',
+          args:{'count':usage.files,'size':size(usage.bytes)})+'\n';
+    } catch (_) {
+      summary='暂时无法读取缓存大小。';
+    }
+    if (!context.mounted || player._dead) return;
+  }
+  String label(String key)=>ClientWords.of(context,key);
+  final pick=await _systemChoice(context,true,label('音频缓存'),[
+    for(final n in limits) n==0?label('关闭并清空缓存'):n.toString()+' MB',
+    label('仅清空缓存'),
+  ],info:summary+label('仅缓存允许下载的公开音轨。调整上限时保留正在播放的文件，优先清理最久未使用的文件。'));
   if (!context.mounted || player._dead || pick==null) return;
   if (pick==0 || pick==limits.length) {
-    final ok=await _systemChoice(context,true,'清空本机音频缓存？',['取消','清空']);
+    final ok=await _systemChoice(context,true,label('清空本机音频缓存？'),[label('取消'),label('清空')]);
     if (ok!=1 || !context.mounted || player._dead) return;
   }
   try {
-    if (pick<limits.length) player.s.library.setPreference('musicCacheLimitMb',limits[pick]);
-    final left=await cache.trim(clear:pick==limits.length || pick==0);
-    if (context.mounted) notice(context,'当前缓存 '+(left/1048576).toStringAsFixed(1)+' MB');
+    final store=player.s.library;
+    final previous=preferenceRules['musicCacheLimitMb']!.normalize(store.preference('musicCacheLimitMb')) as int;
+    if (pick<limits.length && previous!=limits[pick]) store.setPreference('musicCacheLimitMb',limits[pick]);
+    // A larger capacity should not interrupt a live download. If caching was
+    // previously off, opt the currently playing eligible stream in as well.
+    if (pick>0 && pick<limits.length && limits[pick]>=previous) {
+      if (previous==0) player.resumeCache();
+      return;
+    }
+    Uri? playingFile() {
+      if (player._dead || !player.started) return null;
+      final info=player.session.info,index=player.session.selected;
+      if (info==null || index<0 || index>=info.lines.length) return null;
+      final uri=info.lines[index].uri;
+      return uri.scheme=='file'?uri:null;
+    }
+    final clear=pick==limits.length || pick==0;
+    final left=!clear && cache is SongCacheInventory
+        ?await (cache as SongCacheInventory).trimKeeping(playingFile)
+        :await cache.trim(clear:clear);
+    if (context.mounted) notice(context,'当前缓存 '+size(left)+(clear && left>0?'，仍有文件正在使用':''));
   } catch (_) {
     if (context.mounted) notice(context,'缓存目录暂不可用');
   }
@@ -80,7 +110,12 @@ Future<void> _musicOrder(BuildContext context,_MusicDeck player) async {
     for(final value in MusicOrder.values) value.title+(player.book.mode==value?' · 当前':''),
   ]);
   if (pick==null || !context.mounted || player._dead) return;
-  player.book.modeTo(MusicOrder.values[pick]);
+  try {
+    player.book.modeTo(MusicOrder.values[pick]);
+  } catch (_) {
+    notice(context,ClientWords.of(context,'保存失败'));
+    return;
+  }
   player.changed();
 }
 
@@ -166,10 +201,13 @@ class _MusicScreenState extends State<_MusicScreen> {
   void _refresh() {
     if (!mounted) return;
     if (book.current==null) {
-      if (ModalRoute.of(context)?.isCurrent==true) Navigator.maybePop(context);
-      return;
+      _request++;
+      _drag=null;
+      _source=null;
+      _sheet=LyricSheet.empty;
+      _loading=false;
     }
-    setState(_loadLyrics);
+    setState(() { if (book.current!=null) _loadLyrics(); });
   }
   void _loadLyrics() {
     final info=player.session.info;
@@ -178,7 +216,9 @@ class _MusicScreenState extends State<_MusicScreen> {
       _drag=null;
     }
     if (identical(info,_source)) return;
+    final sameLyrics=info?.lyrics!=null && identical(info?.lyrics,_source?.lyrics);
     _source=info;
+    if (sameLyrics) return;
     _sheet=LyricSheet.empty;
     _drag=null;
     final tick=++_request;
@@ -195,15 +235,36 @@ class _MusicScreenState extends State<_MusicScreen> {
     }));
   }
 
-  bool remote(String key) {
+  ReplayProgress? get remoteClock {
+    final clock=player.session.replay;
+    if (!player.started || player.busy || player._dead || player._yielded ||
+        player._item!=book.current?.id || clock==null || clock.closed ||
+        clock.length<=0 || clock.files?.timed==false) return null;
+    return clock;
+  }
+
+  bool get remoteSeekable=>remoteClock!=null && _drag==null;
+
+  bool remote(String key,{double? amount}) {
     if (ModalRoute.of(context)?.isCurrent!=true) return false;
     switch(key) {
+      case 'seekBack' || 'seekForward' || 'seekTo':
+        final clock=remoteClock;
+        if (clock==null || _drag!=null) return false;
+        final int ms;
+        if (key=='seekTo') {
+          if (amount==null || !amount.isFinite || amount<0 || amount>1) return false;
+          ms=(amount*clock.chapterLength).round();
+        } else {
+          ms=clock.chapterTarget+(key=='seekBack'?-10000:10000);
+        }
+        unawaited(player.seek(Duration(milliseconds:ms)));
       case 'back': unawaited(Navigator.maybePop(context));
       case 'next' || 'previous': player.step(previous:key=='previous');
       case 'pause' || 'play':
         if (player.playing!=(key=='play')) player.toggle();
       case 'left' || 'right':
-        if (!timeline.hasFocus) return false;
+        if (!timeline.hasFocus || !remoteSeekable) return false;
         player.nudge(key=='left'?-1:1);
       case 'menu': unawaited(_openQueue());
       default: return false;
@@ -237,28 +298,45 @@ class _MusicScreenState extends State<_MusicScreen> {
   }
 
   Future<void> _openQueue() async {
-    final rows=book.queue;
-    if (rows.isEmpty) return;
-    final index=math.max(0,rows.indexWhere((e)=>e.id==book.current?.id));
-    final chosen=await showDialog<Room>(context:context,useSafeArea:true,builder:(ctx){
-      return Align(alignment:Alignment.centerRight,child:Material(color:const Color(0xff111926),
-        child:SizedBox(width:math.min(460.0,MediaQuery.sizeOf(ctx).width*.9),
-          child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[
-            Row(children:[
-              Expanded(child:Text('播放队列 · '+rows.length.toString(),maxLines:1,overflow:TextOverflow.ellipsis,
-                style:const TextStyle(color:_tvInk,fontWeight:FontWeight.bold,fontSize:20))),
-              IconButton(tooltip:'关闭',onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:_tvSoft)),
-            ]),
-            Expanded(child:_SongQueue(rows,index)),
-          ])))));
-    });
-    if (!mounted || player._dead) return;
+    if (widget.player.book.current==null || ModalRoute.isCurrentOf(context)!=true) return;
+    final player=widget.player;
+    final book=player.book;
+    final chosen=await showDialog<Room>(context:context,useSafeArea:true,builder:(ctx) =>
+      ListenableBuilder(listenable:player,builder:(dialog,_) {
+        final rows=book.queue;
+        if (rows.isEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (dialog.mounted && book.current==null && ModalRoute.isCurrentOf(dialog)==true) {
+              Navigator.of(dialog).pop();
+            }
+          });
+          return const SizedBox.shrink();
+        }
+        final index=math.max(0,rows.indexWhere((e)=>e.id==book.current?.id));
+        final width=MediaQuery.sizeOf(dialog).width;
+        final panel=math.min(width,math.max(400.0,_tvMenuUnit(dialog)*18));
+        return Align(alignment:Alignment.centerRight,child:Material(color:_tvPanel,
+          borderRadius:const BorderRadius.horizontal(left:Radius.circular(20)),
+          child:SizedBox(width:panel,
+            child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[
+              Row(children:[
+                Expanded(child:Text(ClientWords.of(dialog,'播放队列')+' · '+rows.length.toString(),
+                  maxLines:1,overflow:TextOverflow.ellipsis,style:_tvMenuHeading(dialog))),
+                ExcludeFocus(child:IconButton(tooltip:ClientWords.of(dialog,'关闭'),onPressed:(){
+                  if (ModalRoute.isCurrentOf(dialog)==true) Navigator.pop(dialog);
+                },icon:const Icon(Icons.close,color:_tvSoft))),
+              ]),
+              const SizedBox(height:8),
+              Expanded(child:_SongQueue(rows,index,player)),
+            ])))));
+      }));
+    if (!mounted || player._dead || book.current==null) return;
     queue.requestFocus();
     if (chosen==null || book.queue.every((e)=>e.id!=chosen.id)) return;
     try {
-      if (!book.jump(chosen)) { notice(context,'音乐资料已更新，请重新选择');return; }
+      if (!book.jump(chosen)) { notice(context,ClientWords.of(context,'音乐资料已更新，请重新选择'));return; }
     } catch (_) {
-      notice(context,'保存播放队列失败');
+      notice(context,ClientWords.of(context,'保存播放队列失败'));
       return;
     }
     unawaited(player.play());
@@ -266,6 +344,8 @@ class _MusicScreenState extends State<_MusicScreen> {
 
   Widget _lyricPanel(bool compact) {
     if (!_showText) return const SizedBox.shrink();
+    final files=player.session.replay?.files;
+    if (files!=null && !files.timed && files.index>0) return const SizedBox.shrink();
     if (_sheet.lines.isEmpty) {
       return Text(_loading?'正在读取歌词…':'暂无歌词',style:const TextStyle(color:_tvSoft));
     }
@@ -302,7 +382,7 @@ class _MusicScreenState extends State<_MusicScreen> {
     return Focus(focusNode:timeline,canRequestFocus:enabled,
       onFocusChange:(_){if(mounted)setState((){});},
       onKeyEvent:(_,e) {
-        if (!enabled || !identical(player.session.replay,owner) || e is KeyUpEvent) {
+        if (!enabled || !identical(player.session.replay,owner) || e is KeyUpEvent || e.synthesized) {
           return KeyEventResult.ignored;
         }
         final key=e.logicalKey;
@@ -361,10 +441,14 @@ class _MusicScreenState extends State<_MusicScreen> {
         });
       },selected:_showText),
       button(liked?'已喜欢':'喜欢',liked?AstraIcons.heartActive:AstraIcons.heart,(){
-        if (book.current!=null && !book.like(book.current!)) notice(context,'喜欢列表或音乐资料库已满');
+        try {
+          if (book.current!=null && !book.like(book.current!)) notice(context,ClientWords.of(context,'喜欢列表或音乐资料库已满'));
+        } catch (_) {
+          notice(context,ClientWords.of(context,'保存失败'));
+        }
         player.changed();
       },selected:liked),
-      button('播放队列',AstraIcons.episodes,_openQueue,node:queue),
+      button(ClientWords.of(context,'播放队列'),AstraIcons.episodes,_openQueue,node:queue),
       button('查找歌词',Icons.manage_search,_externalLyrics),
       button('播放设置',AstraIcons.adjust,()=>_musicSettings(context,player)),
     ]));
@@ -373,17 +457,30 @@ class _MusicScreenState extends State<_MusicScreen> {
   @override
   Widget build(BuildContext context) {
     final item=book.current;
-    if (item==null) return const SizedBox.shrink();
+    if (item==null) {
+      // Restoring a library with an empty queue can occur under a modal.
+      // Wait for this route to be current before closing the player itself.
+      if (ModalRoute.isCurrentOf(context)==true) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && book.current==null && ModalRoute.isCurrentOf(context)==true) {
+            unawaited(Navigator.maybePop(context));
+          }
+        });
+      }
+      return const SizedBox.shrink();
+    }
     final decoder=player.session.active;
     final video=!player.audio && decoder!=null;
     final lines=player.session.info?.lines;
     final index=player.session.selected;
     final quality=lines!=null && index>=0 && index<lines.length
         ? lines[index].quality+(lines[index].uri.scheme=='file'?' · 本机缓存':''):'';
-    final status=player.error??(player.busy?'正在准备播放…':quality);
+    final files=player.session.replay?.files;
+    final suffix=files!=null && !files.timed?' · '+(files.index+1).toString()+' / '+files.count.toString():'';
+    final status=player.error??(player.busy?'正在准备播放…':quality+suffix);
     return Scaffold(backgroundColor:const Color(0xff0b1019),body:SafeArea(
       child:Focus(skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,event){
-        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event is! KeyDownEvent || event.synthesized) return KeyEventResult.ignored;
         switch(event.logicalKey) {
           case LogicalKeyboardKey.contextMenu: unawaited(_openQueue());
           default: return KeyEventResult.ignored;
@@ -429,49 +526,111 @@ class _MusicScreenState extends State<_MusicScreen> {
 }
 
 class _SongQueue extends StatefulWidget {
-  const _SongQueue(this.tracks,this.start);
+  const _SongQueue(this.tracks,this.start,this.player);
+  final _MusicDeck player;
   final List<Room> tracks;
   final int start;
   @override
   State<_SongQueue> createState()=>_SongQueueState();
 }
 
-class _SongQueueState extends State<_SongQueue> {
-  static const height=70.0;
+class _SongQueueState extends State<_SongQueue> with _PlaybackPanel<_SongQueue> {
+  double height=76;
+  void _revealSelection() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && panelVisible) _revealQueueEntry(scroll,index,height);
+    });
+  }
+
+  @override
+  void didUpdateWidget(_SongQueue old) {
+    super.didUpdateWidget(old);
+    if (listEquals(old.tracks,widget.tracks)) return;
+    final id=old.tracks[index].id;
+    final next=widget.tracks.indexWhere((e)=>e.id==id);
+    index=next<0?widget.start:next;
+    panelChanged();
+    _revealSelection();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _revealSelection();
+  }
+  final _list=FocusNode(debugLabel:'播放队列列表');
+  @override
+  String get panelTitle=>ClientWords.of(context,'播放队列');
+  @override
+  List<String> get panelCommands=>const ['up','down','left','ok','back'];
+
+  @override
+  Future<bool> panelPress(String action) async {
+    if (!panelVisible || !panelCommands.contains(action)) return false;
+    if (action=='left') return Navigator.of(context).maybePop();
+    if (!_list.hasFocus || action=='back') return super.panelPress(action);
+    if (action=='ok') { _choose(index);return true; }
+    _move(action=='up'?-1:1);
+    return true;
+  }
   late int index=widget.start;
   late final scroll=ScrollController(initialScrollOffset:index*height,keepScrollOffset:false);
   @override
   void dispose() {
+    _list.dispose();
     scroll.dispose();
     super.dispose();
   }
-  void _choose(int i)=>Navigator.of(context).pop(widget.tracks[i]);
+  void _choose(int i) {
+    if (!panelVisible) return;
+    final song=widget.tracks[i];
+    final current=widget.player.book.queue;
+    if (i>=current.length || current[i].id!=song.id) return;
+    Navigator.of(context).pop(song);
+  }
+
+  void _move(int direction) {
+    final next=(index+direction).clamp(0,widget.tracks.length-1).toInt();
+    if (next!=index) setState(()=>index=next);
+    _revealQueueEntry(scroll,index,height);
+  }
+
   @override
-  Widget build(BuildContext context) => Focus(autofocus:true,onKeyEvent:(_,event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final key=event.logicalKey;
-    if (key==LogicalKeyboardKey.select || key==LogicalKeyboardKey.enter || key==LogicalKeyboardKey.space) {
-      if (event is KeyDownEvent) _choose(index);
+  Widget build(BuildContext context) => LayoutBuilder(builder:(context,box) {
+    final menu=_tvMenuText(context),detail=_tvMenuDetail(context);
+    final unit=_tvMenuUnit(context);
+    final twoLines=math.max(76.0,30+unit*2.9);
+    final subtitle=box.maxHeight>=twoLines;
+    final step=subtitle?twoLines:math.max(56.0,20+unit*1.45);
+    if (step!=height) {
+      height=step;
+      _revealSelection();
+    }
+    final activePage=ModalRoute.isCurrentOf(context)==true && TickerMode.valuesOf(context).enabled;
+    return Focus(focusNode:_list,autofocus:true,onKeyEvent:(_,event) {
+      if (event is KeyUpEvent) return KeyEventResult.ignored;
+      if (!panelVisible || event.synthesized) return KeyEventResult.handled;
+      final key=event.logicalKey;
+      if (key==LogicalKeyboardKey.select || key==LogicalKeyboardKey.enter || key==LogicalKeyboardKey.space) {
+        if (event is KeyDownEvent) _choose(index);
+      } else if (key==LogicalKeyboardKey.arrowLeft || key==LogicalKeyboardKey.escape) {
+        if (event is KeyDownEvent) Navigator.maybePop(context);
+      } else if (key==LogicalKeyboardKey.arrowUp || key==LogicalKeyboardKey.arrowDown) {
+        _move(key==LogicalKeyboardKey.arrowUp?-1:1);
+      } else if (key==LogicalKeyboardKey.pageUp || key==LogicalKeyboardKey.pageDown) {
+        final count=math.max(1,(box.maxHeight/height).floor());
+        _move(key==LogicalKeyboardKey.pageUp?-count:count);
+      } else if (key==LogicalKeyboardKey.home || key==LogicalKeyboardKey.end) {
+        _move(key==LogicalKeyboardKey.home?-index:widget.tracks.length);
+      } else { return KeyEventResult.ignored; }
       return KeyEventResult.handled;
-    }
-    if (key==LogicalKeyboardKey.arrowLeft) {
-      if (event is KeyDownEvent) Navigator.pop(context);
-      return KeyEventResult.handled;
-    }
-    if (key!=LogicalKeyboardKey.arrowUp && key!=LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
-    final next=index+(key==LogicalKeyboardKey.arrowUp?-1:1);
-    if (next<0) return KeyEventResult.ignored;
-    if (next<widget.tracks.length) {
-      setState(()=>index=next);
-      if (scroll.hasClients) {
-        final top=index*height;
-        final low=top+height-scroll.position.viewportDimension;
-        final target=scroll.offset>top?top:math.max(scroll.offset,low);
-        scroll.jumpTo(target.clamp(0.0,scroll.position.maxScrollExtent).toDouble());
-      }
-    }
-    return KeyEventResult.handled;
-  },child:ListView.builder(controller:scroll,itemExtent:height,itemCount:widget.tracks.length,
-    itemBuilder:(_,i)=>ExcludeFocus(child:_TvRow(widget.tracks[i].title,()=>_choose(i),
-      selected:i==index,icon:i==widget.start?Icons.graphic_eq:Icons.music_note_outlined))));
+    },child:ListView.builder(
+      controller:scroll,itemExtent:height,itemCount:widget.tracks.length,
+      itemBuilder:(_,i) {
+        final song=widget.tracks[i];
+        return _tvQueueEntry(context,title:song.title,subtitle:song.name,showSubtitle:subtitle,
+            active:song.id==widget.player.book.current?.id,focused:i==index,
+            paused:!widget.player.playing,activePage:activePage,menu:menu,detail:detail,onTap:()=>_choose(i));
+      }));
+  });
 }

@@ -28,13 +28,16 @@ class ToolsPanel extends StatelessWidget {
     this.image,
     this.avatar,
     this.marks,
+    this.reaction,
+    this.roomOpen=false,
   });
+  final bool roomOpen;
   final String target, stage, profile;
   final VoidCallback onBack;
   final ValueChanged<String> onOpen;
   final PanelIntent? onAccept;
   final ImageProvider Function(int)? image, avatar;
-  final ImageProvider? Function(String)? marks;
+  final ImageProvider? Function(String)? marks,reaction;
   @override
   Widget build(BuildContext context) {
     final key = '$target@$stage';
@@ -50,7 +53,7 @@ class ToolsPanel extends StatelessWidget {
       onOpen: onOpen,
       onBack: onBack,
       onAccept: onAccept,
-      builder: (s) => _View(s).build(),
+      builder: (s) => _View(s,reaction,roomOpen).build(),
     );
   }
 }
@@ -103,7 +106,9 @@ final _danger = RegExp('删除|清空|清除|覆盖|退出|替换|恢复默认|�
 final _private = RegExp('密码|登录信息|LTP0|dy_did');
 
 class _View {
-  _View(this.s);
+  _View(this.s,this.reaction,this.roomOpen);
+  final bool roomOpen;
+  final ImageProvider? Function(String)? reaction;
   final SceneState s;
   String get l => s.layout;
   String local(String source)=>ClientWords.of(s.context,source);
@@ -119,7 +124,7 @@ class _View {
     s.tab = _kit['tabs']['$i'] ?? 0;
     s.picked.clear();
     if (['restore', 'parts'].contains(l))
-      s.picked.addAll(List.generate(v.length, (n) => n));
+      s.picked.addAll(List.generate(v.length, (n) => n).where((k)=>!v[k].startsWith('本地互动记录=')));
     if (i == 178)
       s.fields['文件路径'] = switch (s.widget.profile) {
         'windows' || 'miniwin' => r'C:\Users\Demo\Downloads\家庭电视.m3u',
@@ -217,7 +222,7 @@ class _View {
         if (!s.hide) {
           s.fields['浮窗X'] = s.level.toString();
           s.level = s.level < .5 ? 0 : 1;
-        } else {
+        } else if (i!=84) {
           s.level = double.tryParse(value('浮窗X')) ?? .94;
         }
         s.hide = !s.hide;
@@ -274,6 +279,10 @@ class _View {
     }
     if (word == '重置' && l == 'templates') {
       s.refresh(() => s.selected = 0);
+      return;
+    }
+    if (l=='tray' && word=='录制中心') {
+      s.open('route.RecordPage');
       return;
     }
     if (l == 'mac' || l == 'tray') {
@@ -1344,6 +1353,20 @@ class _View {
     final a = x.split(RegExp('[=:]')),
         name = a.first,
         enabled = i != 110 || k == v.length - 1;
+    if (i==91) {
+      const routes=['route.Search','ui.search.link','route.Settings','route.Favorite',
+        'route.Popular','route.Areas','route.RecordPage','route.History'];
+      final caption=ClientWords.of(s.context,name,role:'menu');
+      return s.touch(caption+' · '+a.last,(){
+        if(k<routes.length) {s.open(routes[k]);return;}
+        if(k==8) {s.back();return;}
+        if(roomOpen) s.open('route.LivePlay');
+      },Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:12),
+        child:Row(children:[
+          Expanded(child:s.text(caption,lines:null)),const SizedBox(width:16),
+          s.text(a.last,size:13,color:s.dim),
+        ])));
+    }
     if (i==111) {
       final caption=k<2?name:local(name);
       final detail=a.length>1?local(a.last):'';
@@ -1494,7 +1517,94 @@ class _View {
     );
   }
 
+  // The Android overlay preview shares the scene state with the simulated
+  // transport controls. No platform channel or device placement is used.
+  Widget _overlaySample() {
+    final limit=math.max(1.0,math.min(s.w-16,(s.h-16)*16/9));
+    final minimum=math.min(160.0,limit);
+    final unit=(math.min(s.w,s.h)*.56).clamp(220.0,360.0).toDouble();
+    double normalized(double n)=>n.clamp(0.0,1.0).toDouble();
+    double width(double v)=>v.clamp(minimum,math.min(limit,unit*4)).toDouble();
+    double startWidth=unit;
+    Offset start=Offset.zero,origin=Offset.zero;
+    bool scaled=false;
+    return StatefulBuilder(builder:(context,update){
+      final w=s.hide?math.min(56.0,s.w):width(unit*(double.tryParse(value('浮窗比例'))??1.0));
+      final h=s.hide?math.min(60.0,s.h):w*9/16;
+      final x=s.level*(s.w-w);
+      final y=(double.tryParse(value('浮窗Y'))??.86)*(s.h-h);
+      final left=s.level<.5;
+      void position(double dx,double dy,double span) {
+        s.level=normalized(dx/math.max(1.0,s.w-span));
+        s.fields['浮窗Y']=normalized(dy/math.max(1.0,s.h-(s.hide?h:span*9/16))).toString();
+        if (!s.hide) s.fields['浮窗比例']=(span/unit).toString();
+      }
+      void snap()=>update(()=>s.level=s.level<.5?0.0:1.0);
+      void step() {
+        final n=w>=math.min(limit,unit*4)-1?minimum:width(w*1.25);
+        update(()=>position(left?0:s.w-n,y,n));
+      }
+      return Stack(fit:StackFit.expand,children:[
+        feed(),
+        Positioned(left:x,top:y,width:w,height:h,child:Material(
+          color:const Color(0xff101621),clipBehavior:Clip.antiAlias,
+          borderRadius:BorderRadius.circular(14),elevation:8,
+          child:s.hide?GestureDetector(
+            onVerticalDragUpdate:(d)=>update(()=>position(x,y+d.delta.dy,w)),
+            child:playerButton('展开'),
+          ):GestureDetector(
+            behavior:HitTestBehavior.opaque,
+            onScaleStart:(d){
+              startWidth=w;
+              origin=Offset(x,y);
+              start=d.focalPoint;
+              scaled=false;
+            },
+            onScaleUpdate:(d){
+              if (!d.scale.isFinite) return;
+              scaled=scaled || d.pointerCount>1;
+              final n=width(startWidth*d.scale);
+              final point=origin+(d.focalPoint-start)+Offset((startWidth-n)/2,(startWidth-n)*9/32);
+              update(()=>position(point.dx,point.dy,n));
+            },
+            onScaleEnd:(d){
+              final velocity=d.velocity.pixelsPerSecond.dx;
+              final end=x+w/2+velocity*.18;
+              if (!scaled && velocity.abs()>740 && (end<0 || end>s.w)) {
+                s.refresh(() {s.level=end<0?0.0:1.0;s.hide=true;});
+              } else {snap();}
+            },
+            child:Stack(fit:StackFit.expand,children:[
+              s.photo(0),
+              if (!flag('播放暂停') && flag('小窗显示弹幕',true))
+                Positioned(top:8,left:38,right:38,child:IgnorePointer(child:FittedBox(
+                  fit:BoxFit.scaleDown,child:Row(mainAxisSize:MainAxisSize.min,children:[
+                    const Text('风景真好 ',maxLines:1,style:TextStyle(color:Colors.white,fontSize:12,
+                      fontWeight:FontWeight.w500,shadows:[Shadow(color:Colors.black,blurRadius:3,offset:Offset(0,1))])),
+                    StudioReaction(reaction,'like','👍'),StudioReaction(reaction,'playful','😜'),
+                  ])))),
+              Positioned(top:0,left:left?null:0,right:left?0:null,
+                child:Semantics(label:local('小窗大小'),button:true,onTap:step,
+                  child:GestureDetector(onTap:step,onPanUpdate:(d){
+                    final across=left?d.delta.dx:-d.delta.dx,down=d.delta.dy*16/9;
+                    final n=width(w+(across.abs()>down.abs()?across:down));
+                    update(()=>position(left?x:x+w-n,y,n));
+                  },onPanEnd:(_)=>snap(),
+                  child:Container(width:36,height:36,alignment:Alignment.center,
+                    decoration:const BoxDecoration(shape:BoxShape.circle,color:Colors.black54),
+                    child:Transform.flip(flipX:!left,child:const Icon(Icons.open_in_full_rounded,size:21,color:Colors.white)))))),
+              Positioned(bottom:0,left:0,right:0,child:ColoredBox(
+                color:const Color(0xc4151922),
+                child:Row(children:[for(final label in v) Expanded(child:playerButton(label))]))),
+            ]),
+          ),
+        )),
+      ]);
+    });
+  }
+
   Widget floating() {
+    if (i==84) return _overlaySample();
     final profile = s.widget.profile;
     final apple = profile.startsWith('ios') || profile == 'ipad' || profile == 'mac';
     final controls = s.hide ? ['展开'] : v.where((x) => !(i == 83 && apple && x == '静音'));
@@ -2068,22 +2178,32 @@ class _View {
   }
 
   Widget remote() {
-    final replay=flag('回放示例');
+    final replay=flag('回放示例'),music=flag('音乐示例');
+    const lengths=[263,252,228,196,248,231];
+    final song=(int.tryParse(value('示例歌曲'))??0).clamp(0,lengths.length-1).toInt();
+    final length=music?lengths[song]:2700;
+    final keyTime=music?'歌曲秒数':'回放秒数';
     final picker=value('接收端面板');
     final part=(int.tryParse(value('当前集'))??1).clamp(0,3).toInt();
-    final seconds=(int.tryParse(value('回放秒数'))??1112).clamp(0,2700).toInt();
+    final seconds=(int.tryParse(value(keyTime))??(music?73:1112)).clamp(0,length).toInt();
     final selected=int.tryParse(value('面板选项'))??0;
     const speeds=['0.5','1','1.5','2','3','4'];
     void press(String key) {
       s.refresh((){
-        if (key=='sampleLive' || key=='sampleReplay') {
+        if (key=='sampleLive' || key=='sampleReplay' || key=='sampleMusic') {
+          s.flags['音乐示例']=key=='sampleMusic';
           s.flags['回放示例']=key=='sampleReplay';
           s.flags['暂停']=false;
           s.fields.remove('接收端面板');
           return;
         }
         if (picker.isNotEmpty) {
-          if (key=='back' || key=='ok') {
+          if (key=='back' || key=='ok' || picker=='queue' && key=='left') {
+            if (key=='ok' && picker=='queue') {
+              s.fields['示例歌曲']=selected.toString();
+              s.fields[keyTime]='0';
+              s.flags['暂停']=false;
+            }
             if (key=='ok' && picker=='episodes' && part!=selected) {
               s.fields['当前集']=selected.toString();
               s.fields['回放秒数']='0';
@@ -2094,27 +2214,33 @@ class _View {
             s.fields.remove('接收端面板');
           } else {
             final step=const {'left':-5,'right':5,'up':-1,'down':1}[key]??0;
-            final max=picker=='episodes'?3:picker=='speed'?speeds.length-1:10;
+            final max=picker=='queue'?lengths.length-1:picker=='episodes'?3:picker=='speed'?speeds.length-1:10;
             s.fields['面板选项']=(selected+step).clamp(0,max).toString();
           }
           return;
         }
         final action=switch(key) {
-          'left'=>replay?'seekBack':'stations',
-          'right'=>replay?'seekForward':'next',
+          'left'=>replay || music?'seekBack':'stations',
+          'right'=>replay || music?'seekForward':'next',
+          'menu' when music=>'queue',
+          'ok' when music=>flag('暂停')?'play':'pause',
           'up' when replay=>'episodes',
           _=>key,
         };
-        if (const {'episodes','stations','speed'}.contains(action)) {
+        if (const {'episodes','stations','speed','queue'}.contains(action)) {
           s.fields['接收端面板']=action;
-          final start=action=='episodes'?part:action=='speed'?speeds.indexOf(value('倍速','1')):
+          final start=action=='queue'?song:action=='episodes'?part:action=='speed'?speeds.indexOf(value('倍速','1')):
               int.tryParse(value('示例频道'))??0;
           s.fields['面板选项']=math.max(0,start).toString();
         } else if (action=='seekBack' || action=='seekForward') {
-          s.fields['回放秒数']=(seconds+(action=='seekBack'?-10:10)).clamp(0,2700).toString();
+          s.fields[keyTime]=(seconds+(action=='seekBack'?-10:10)).clamp(0,length).toString();
         } else if (action=='next' || action=='previous') {
           final delta=action=='next'?1:-1;
-          if(replay) {
+          if(music) {
+            if(delta>0 || seconds<=5) s.fields['示例歌曲']=((song+delta)%lengths.length).toString();
+            s.fields[keyTime]='0';
+            s.flags['暂停']=false;
+          } else if(replay) {
             s.fields['当前集']=(part+delta).clamp(0,3).toString();
             s.fields['回放秒数']='0';
             s.flags['暂停']=false;
@@ -2131,20 +2257,26 @@ class _View {
       report(key);
     }
     final title=switch(picker) {
+      'queue'=>'播放队列 · '+(selected+1).toString()+' / 6',
       'episodes'=>'分集 · 第 '+(selected+1).toString()+' 集',
       'speed'=>'播放速度 · '+speeds[selected]+'×',
       'stations'=>'房间列表 · '+(selected+1).toString(),
-      _=>replay?'第 '+(part+1).toString()+' 集 · '+value('倍速','1')+'×':u,
+      _=>music?'正在播放 · '+(song+1).toString()+' / 6':
+          replay?'第 '+(part+1).toString()+' 集 · '+value('倍速','1')+'×':u,
     };
     return page([
       card(demo(title,t,after:btn('断开连接'))),
-      wrap([btn('直播',active:!replay,tap:()=>press('sampleLive')),
-            btn('回放',active:replay,tap:()=>press('sampleReplay'))]),
-      AstraRemotePad(kind:picker.isNotEmpty?'panel':replay?'replay':'live',
-        paused:flag('暂停'),lengthMs:2700000,positionMs:seconds*1000,send:press,
-        playbackKey:part.toString(),seek:(v)=>set('回放秒数',(v*2700).round().toString()),commands:{
-          'up','down','left','right','ok','back',
-          if(picker.isEmpty)...{
+      wrap([btn('直播',active:!replay && !music,tap:()=>press('sampleLive')),
+            btn('回放',active:replay,tap:()=>press('sampleReplay')),
+            btn('音乐',active:music,tap:()=>press('sampleMusic'))]),
+      AstraRemotePad(kind:picker.isNotEmpty?'panel':music?'music':replay?'replay':'live',
+        paused:flag('暂停'),lengthMs:length*1000,positionMs:seconds*1000,send:press,
+        playbackKey:music?'song-'+song.toString():part.toString(),
+        seek:(v)=>set(keyTime,(v*length).round().toString()),commands:{
+          'up','down','left',if (picker!='queue') 'right','ok','back',
+          if (picker.isEmpty && music) ...{
+            'play','pause','home','previous','next','menu','seekBack','seekForward','seekTo',
+          } else if(picker.isEmpty)...{
             'play','pause','refresh','home','fullscreen','mute','danmaku',
             if (!replay || part>0) 'previous',
             if (!replay || part<3) 'next',
@@ -2152,7 +2284,7 @@ class _View {
           },
         }),
       if(picker.isEmpty)...[
-        range('音量','50'),
+        if (!music) range('音量','50'),
         if(i==170)
           card(group([
             s.input('链接',''),
@@ -2219,7 +2351,8 @@ class _View {
         : x;
     final icon = l != 'float' ? null : switch (word) {
       '返回'=>AstraIcons.full, '暂停'=>Icons.pause_rounded, '播放'=>AstraIcons.play,
-      '收起'=>Icons.chevron_right, '展开'=>Icons.chevron_left, '关闭'=>Icons.close,
+      '收起'=>i==84 && s.level<.5?Icons.chevron_left:Icons.chevron_right,
+      '展开'=>i==84 && s.level<.5?Icons.chevron_right:Icons.chevron_left, '关闭'=>Icons.close,
       '静音'=>Icons.volume_up_rounded, '有声'=>Icons.volume_off_rounded, _=>null,
     };
     return s.touch(
@@ -2722,6 +2855,14 @@ class _View {
           s.hint(_kit['permissions']),
         ], compact: true);
       case 'shortcuts':
+        if (i==91) {
+          return page([
+            for(final (first,end) in [(0,3),(3,8),(8,9),if(roomOpen)(9,10)])
+              if(first<v.length) card(group([
+                for(var j=first;j<end && j<v.length;j++) command(v[j],j),
+              ])),
+          ],compact:true);
+        }
         return page([
           if (u != '') strip(u),
           card(group([for (final (j, x) in v.indexed) command(x, j)])),

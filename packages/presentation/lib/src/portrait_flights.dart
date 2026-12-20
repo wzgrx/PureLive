@@ -74,7 +74,7 @@ class _PortraitFlightsState extends State<_PortraitFlights>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _ticking = TickerMode.of(context);
+    _ticking = TickerMode.valuesOf(context).enabled;
     _reduce = MediaQuery.disableAnimationsOf(context);
     _sync();
   }

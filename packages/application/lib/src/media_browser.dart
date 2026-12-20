@@ -12,6 +12,14 @@ class MediaFolder {
   CloudWatch? _history;
   CloudWatch? get history=>_history;
   void consumeHistory() { _history=null; }
+
+  // Finishing a cloud-only episode may leave the local library empty
+  // both before and after playback. Consume only this folder's entry.
+  void completedEpisode(VideoChapter chapter) {
+    final point=_history;
+    if (point!=null && point.series==chapter.series && point.episode==chapter.episode &&
+        point.cid==chapter.cid) consumeHistory();
+  }
   final UploadSort sort;
   final MediaSection view;
   final String query,title;
@@ -41,8 +49,11 @@ class MediaFolder {
       return mark.season && mark.series=='ss'+query &&
           row.room.id.value=='episode:'+mark.episode;
     }
-    return view==MediaSection.parts && !mark.season && mark.series==query &&
-        TrackId.parse(row.room)?.$1==query;
+    if (view!=MediaSection.parts || mark.season || mark.series!=query ||
+        TrackId.parse(row.room)?.$1!=query) return false;
+    // Reused media files are selectable by hand, but are not unique
+    // destinations for a saved time. Match the provider's lookup rule.
+    return !_rows.values.any((item)=>item.room.id!=row.room.id && item.contentId==mark.cid);
   }
 
   int? totalTracks;

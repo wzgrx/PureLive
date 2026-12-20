@@ -132,7 +132,8 @@ class BaiduMessages extends _ProgrammeChat {
             continue;
           }
           if (entries==null) continue;
-          list.errors.removeWhere((k,_)=>!entries.containsKey(k));
+          final snapshot=entries;
+          list.errors.removeWhere((k,_)=>!snapshot.containsKey(k));
           for (final part in entries.entries) {
             if (!list.seen.contains(part.key)) list.pending[part.key]=part.value;
           }

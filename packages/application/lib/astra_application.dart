@@ -5,6 +5,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'src/room_audio.dart';
 import 'src/fresh_line.dart';
 import 'src/replay_progress.dart';
+import 'src/video_progress.dart' show VideoProgressVisit;
 import 'src/replay_marks.dart';
 import 'src/cloud_progress.dart';
 import 'src/status_checks.dart';
@@ -64,7 +65,7 @@ part 'src/video_segments.dart';
 enum DataPath { other,mobile,offline }
 
 final class Catalog {
-  Catalog(Iterable<Source> providers, {this.profileRevision,this.profileChanges,this.expand,this.expandWhile,this.connection,this.connectivity,this.livePlaylist,this.bufferedPlaylist,this.archivePlaylist,this.streamDecoder}) {
+  Catalog(Iterable<Source> providers, {this.profileRevision,this.profileChanges,this.expand,this.expandWhile,this.connection,this.connectivity,this.dataPaths,this.livePlaylist,this.bufferedPlaylist,this.archivePlaylist,this.streamDecoder}) {
     for (final source in providers) {
       if (_sources.containsKey(source.id))
         throw ArgumentError('来源重复 ' + source.id);
@@ -76,6 +77,8 @@ final class Catalog {
   final Stream<String>? profileChanges;
   final Future<DataPath> Function()? connection;
   final Stream<bool>? connectivity;
+  // Online/offline alone loses handovers between Wi-Fi and mobile data.
+  final Stream<DataPath>? dataPaths;
   final Future<ArchivePlaylist?> Function(Line line)? archivePlaylist;
   /// Only transports requiring a second engine return a preparation
   /// future. The allocation itself stays behind the current visit check.
@@ -220,7 +223,7 @@ final class WatchSession {
     this.initialTrim,
     this.singleRoom=false,
     this.recordHistory=true,
-    this.replayFinished,this.replayResumed,this.musicStart,
+    this.replayFinished,this.replayResumed,this.musicStart,this.musicStartCid,
     this.canReopenPausedReplay,
     this.retireDecoder,this.decoderWait,
     this.firstFrameTimeout = const Duration(seconds: 22),
@@ -236,6 +239,8 @@ final class WatchSession {
     final origin=id.value.split(':').first;
     return origin=='episode' || origin=='music'?'bilibili':origin;
   }
+
+  int? viewerRevision(RoomId target)=>catalog.profileRevision?.call(_viewerSite(target));
 
   void _viewerChanged(String site) {
     final current=room;
@@ -268,14 +273,23 @@ final class WatchSession {
   final int Function()? initialTrim;
   SessionAudio? _sound;
   bool _startingMuted=false;
-  Future<bool> adjustAudio({int? previewTrim}) async {
+  Future<bool> adjustAudio({int? previewTrim,double? previewLevel}) async {
     final commands=_sound;
     if (commands==null || initialVolume==null) return true;
     if (_startingMuted) return commands.apply(0,0);
-    return commands.apply(initialVolume!(),previewTrim??initialTrim?.call()??0);
+    return commands.apply(previewLevel??initialVolume!(),previewTrim??initialTrim?.call()??0);
   }
   final bool singleRoom,recordHistory;
   final Duration Function()? musicStart;
+  final String? Function()? musicStartCid;
+
+  Duration? _songPosition(StreamInfo media) {
+    final start=musicStart?.call();
+    if (start==null) return null;
+    final bound=musicStartCid?.call();
+    if (bound!=null && bound!=media.songContentId) return Duration.zero;
+    return start;
+  }
   final void Function(Decoder player)? replayFinished,replayResumed;
   // Only the foreground player may authorize a muted replacement during
   // an explicit paused seek. Background controls never opt themselves in.
@@ -315,6 +329,7 @@ final class WatchSession {
   }
   ReplayProgress? _replay;
   CloudPlayback? _cloudPlayback;
+  VideoProgressVisit? _videoVisit;
   int? _timelineVisit;
   // Playback preferences are shared between windows. A replacement decoder
   // in this visit must keep the current player's rate, even after a failed
@@ -327,7 +342,7 @@ final class WatchSession {
   bool _filePaused=false;
   ReplayProgress? get replay=>_replay;
   bool get canAutoAdvance=>!_disposed && _stage==Stage.playing && _pausing==null &&
-      _windowOwner==null && !_windowSilent && _replay?.ended==true;
+      _windowOwner==null && !_windowSilent && _replay?.episodeEnded==true;
   final void Function(Future<void> actual)? retireDecoder;
   /// A null result permits allocation in this same event-loop turn.
   /// After a wake or a cancelled request, callers must recheck ownership.
@@ -624,7 +639,7 @@ final class WatchSession {
   int selected = 0;
   Failure? problem;
   bool _disposed = false;
-  void _set(Stage next) {
+  void _set(Stage next,{PlaybackReport? playback,int? httpStatus}) {
     if (!_disposed && next!=_stage) {
       _liveSeekVersion++;
       final event=switch (next) {
@@ -635,7 +650,7 @@ final class WatchSession {
         Stage.failed=>SystemEvent.stopped,
         _=>null,
       };
-      if (event!=null) store.recordEvent(event);
+      if (event!=null) store.recordEvent(event,status:httpStatus,playback:playback);
     }
     final entered = _stage != Stage.playing && next == Stage.playing;
     _stage = next;
@@ -664,6 +679,7 @@ final class WatchSession {
   LocalPlaylist? _playlist;
   bool _original = false;
   bool _retriedPair=false;
+  bool _retriedAudioOutput=false;
   AudioIdentity? _interruptedAudio;
   bool get automaticAudio=>_interruptedAudio!=null;
 
@@ -875,7 +891,7 @@ final class WatchSession {
     } else if (progress!=null) {
       // More than one release can occur while trying backup lines. Only
       // a real clock may update a rate held through a failed first frame.
-      _retiredRate=(visit:_visit,id:progress.id,speed:progress.speed);
+      _retiredRate=(visit:_visit,id:progress.rateIdentity,speed:progress.speed);
     }
     if (!exiting && !_disposed && _timelineVisit==_visit &&
         playbackRoom!=null && (playbackRoom.id.source=='replay' || playbackRoom.roomRecording) &&
@@ -1043,6 +1059,18 @@ final class WatchSession {
         unawaited(_renew(info!,error));
         return;
       }
+      // Media3's software switch filters video codecs only. If AudioTrack
+      // failed, rebuild the output once on the same line, retaining the
+      // selected language and the current decoder request.
+      final audioFault=error is Failure && error.playbackCode==PlaybackCode.audioOutput;
+      if (audioFault && !_retriedAudioOutput) {
+        _retriedAudioOutput=true;
+        final keepSoftware=software!=null && owner is ConfiguredDecoder &&
+            !(owner as ConfiguredDecoder).requestedHardware;
+        recovery='正在重新连接';
+        unawaited(_play(selected,soft:keepSoftware));
+        return;
+      }
       // A paired relay is also the user's language selector. Rebuild it
       // once before falling back to the adaptive master.
       if (_playlist!=null && !_original && activeLine.hlsPair!=null && !_retriedPair) {
@@ -1060,7 +1088,7 @@ final class WatchSession {
       }
       // One software attempt and at most two distinct alternatives per explicit choice.
       final decoder = _active;
-      if (kind == Problem.decoder &&
+      if (kind == Problem.decoder && !audioFault && !sourceAudioOnly &&
           (decoder is! ConfiguredDecoder || (decoder as ConfiguredDecoder).requestedHardware) &&
           !_usedSoftware &&
           software != null &&
@@ -1074,6 +1102,11 @@ final class WatchSession {
       if (next != null) {
         recovery = '正在尝试线路 ' + QualityOrder.lineNumber(info!,next).toString();
         unawaited(_play(next));
+        return;
+      }
+      if (activeLine.audioFile!=null && !_renewedLines && info?.progressive!=null) {
+        _renewedLines=true;
+        unawaited(_renew(info!,error));
         return;
       }
       if (backupLevel!=null && info!=null && catalog._sources[info!.room.id.source] is VariantSource) {
@@ -1095,9 +1128,17 @@ final class WatchSession {
     problem = error is Failure
         ? error
         : const Failure(Problem.transport, '播放失败，请检查网络或切换线路');
+    // Only a terminal transition is reported. Automatic recovery attempts
+    // return above. The current output is detached synchronously by _release.
+    final fault=problem!;
+    final code=error is! Failure || fault.playbackCode!=PlaybackCode.unknown?fault.playbackCode:
+        kind==Problem.transport?PlaybackCode.transport:
+        kind==Problem.offline?PlaybackCode.noSource:PlaybackCode.unknown;
+    final detail=PlaybackReport.capture(fault.kind,code,owner,
+        audioOnly:lines!=null && selected>=0 && selected<lines.length && lines[selected].audioOnly);
     unawaited(_release());
     _hold(null);
-    _set(Stage.failed);
+    _set(Stage.failed,playback:detail,httpStatus:fault.httpStatus);
   }
 
   Future<void> _renew(StreamInfo prior,Object problem,{String? replayLevel}) async {
@@ -1110,7 +1151,7 @@ final class WatchSession {
     final prepared = timed && !tierRecovery ? _prepared.ready(this,prior,previous,exact:false,failed:attempted) : null;
     final carry = this._chapterPosition(prior);
     final provider = prior.room.id.source;
-    final account = catalog.profileRevision?.call(provider);
+    final account = viewerRevision(prior.room.id);
     final turn = ++_epoch;
     ++_request;
     recovery = replayLevel==null?'正在重新获取当前画质的播放地址':
@@ -1122,7 +1163,21 @@ final class WatchSession {
       StreamInfo fresh;
       int next;
       var restarted=false;
-      if (previous.lease is DedicatedInput) {
+      final whole=prior.progressive;
+      if (previous.audioFile!=null && whole!=null && replayLevel==null) {
+        // The old DASH audio and video are one failed attempt. Resolve a
+        // new, permitted progressive response for this exact part and tier.
+        // Its file boundaries may differ, so carry the episode clock.
+        fresh=await whole().timeout(const Duration(seconds:10));
+        dedicated=fresh;
+        if (!_owns(turn)) return;
+        if (!prior.room.sameEpisode(fresh.room) || fresh.currentLevel!=prior.currentLevel ||
+            fresh.lines.any((line)=>line.audioFile!=null || line.audioOnly)) {
+          throw const Failure(Problem.unavailable,'原视频分集已变化');
+        }
+        fresh=this._keepChapter(prior,fresh,carry);
+        next=_initial(fresh);
+      } else if (previous.lease is DedicatedInput) {
         final reopened=await FreshLine.reopenDedicated(site,prior.room,previous);
         fresh=reopened.media;
         dedicated=fresh;
@@ -1184,7 +1239,7 @@ final class WatchSession {
       }
       await released;
       if (!_owns(turn)) return;
-      if (account != catalog.profileRevision?.call(provider)) {
+      if (account != viewerRevision(prior.room.id)) {
         throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
       }
       if (restarted) {
@@ -1193,6 +1248,7 @@ final class WatchSession {
         _sequence.clear();
         _original=false;
         _usedSoftware=false;
+        _retriedAudioOutput=false;
         _interruptedAudio=null;
       }
       if (replayLevel!=null) _original=false;
@@ -1211,7 +1267,7 @@ final class WatchSession {
       if (!_owns(turn)) return;
       // If only the optional lookup failed, a different unexpired CDN in
       // the original answer is still a valid last resort for this show.
-      if (timed && account == catalog.profileRevision?.call(provider) &&
+      if (timed && account == viewerRevision(prior.room.id) &&
           (e is! Failure || e.kind == Problem.transport || e.kind == Problem.throttled)) {
         final backup = _alternative(prior.lines,keepTier:tierRecovery);
         if (backup != null) {
@@ -1220,7 +1276,7 @@ final class WatchSession {
         }
       }
       if (previous.hlsPair!=null && !_original && identical(info,prior) &&
-          account==catalog.profileRevision?.call(provider) &&
+          account==viewerRevision(prior.room.id) &&
           previous.validity?.expired(clock())!=true &&
           (e is TimeoutException || e is Failure &&
               (e.kind==Problem.transport || e.kind==Problem.throttled))) {
@@ -1270,6 +1326,9 @@ final class WatchSession {
     _visit++;
     if (room?.id!=target.id) _wallQuality?._manual=false;
     _cloudPlayback=null;
+    _videoVisit=singleRoom && musicStart==null && target.id.source=='replay' &&
+        (target.id.value.startsWith('bilibili:') || target.id.value.startsWith('episode:'))
+        ?VideoProgressVisit(store):null;
     _fileStartMs=null;
     _filePaused=keepPaused && target.finitePlayback;
     // A shared SOOP link names the entire recording. Explicit ~f numbers
@@ -1413,24 +1472,48 @@ final class WatchSession {
     }
   }
 
+  /// Replay is a play command even when the last file ended while paused.
+  /// A slider release at zero, by contrast, only changes the position.
+  Future<bool> restartFinishedReplay(ReplayProgress clock) {
+    if (_disposed || !identical(_replay,clock) || clock.closed || !clock.episodeEnded ||
+        clock.seeking || _pausing!=null || _pauseRequested || _windowSilent) return Future.value(false);
+    final media=info;
+    if (media!=null && clock.files!=null) {
+      _forgetInterruption();
+      _windowOwner=null;
+      return this._jumpFile(media,clock,0,0,continuing:true);
+    }
+    return clock.seekChapter(0);
+  }
+
   Future<void> choose(int index,{String? restoreLevel}) {
     _trial=null;
+    final media=info,clock=_replay;
+    final plan=media?.videoFiles;
+    // Only a direct line change of the current file enters here. A new
+    // rendition has already been located on its own episode clock.
+    if (media!=null && plan!=null && !plan.last && clock!=null && clock.ended &&
+        !clock.seeking && identical(clock.files,plan) && stage==Stage.paused &&
+        index>=0 && index<media.lines.length) {
+      return this._jumpFile(media,clock,plan.index+1,0,preferredLine:index).then<void>((_) {});
+    }
     return _chooseLine(index,restoreLevel:restoreLevel);
   }
 
-  Future<void> _chooseLine(int index,{String? restoreLevel}) {
+  Future<void> _chooseLine(int index,{String? restoreLevel,bool resumeFile=false}) {
     recovery = null;
     _replayReturnLevel=restoreLevel;
     _attempted.clear();
     _retriedPair=false;
+    _retriedAudioOutput=false;
     _interruptedAudio=null;
     _usedSoftware = false;
     _renewedLines=false;
     _original=false;
-    return _play(index);
+    return _play(index,resumeFile:resumeFile);
   }
 
-  Future<void> _play(int index, {bool soft = false}) async {
+  Future<void> _play(int index, {bool soft = false,bool resumeFile=false}) async {
     final result = info;
     if (_disposed ||
         result == null ||
@@ -1443,7 +1526,7 @@ final class WatchSession {
     problem = null;
     // Direct line switches do not go through changeVariant. Respect a
     // deliberate pause on either path without pausing a later new visit.
-    if (singleRoom && result.room.finitePlayback && _timelineVisit==visit &&
+    if (!resumeFile && singleRoom && result.room.finitePlayback && _timelineVisit==visit &&
         _deliberatelyPaused) {
       _filePaused=true;
     }
@@ -1506,7 +1589,8 @@ final class WatchSession {
           (store.preference('useSystemPip') ?? store.preference('autoPip')) == true) {
         (device as PictureOutput).enablePicture();
       }
-      if (!useSoftware && _allowStandby && !result.lines[index].mayBeVoice && device is StandbyOutput) {
+      if (!useSoftware && _allowStandby && !result.lines[index].mayBeVoice &&
+          result.lines[index].uri.scheme!='file' && device is StandbyOutput) {
         (device as StandbyOutput).allowReuse();
       }
       if ((singleRoom || _playbackCells>0) && device is AudioFocusOutput) {
@@ -1558,7 +1642,8 @@ final class WatchSession {
         _end=(device as MediaCompletion).completed.listen((_)=>finiteEnd(),
             onError:(Object error)=>_onFault(device,const Failure(Problem.decoder,'回放完成状态读取失败')));
       } else if (device is MediaCompletion && !result.room.finitePlayback) {
-        void eof() => _onFault(device,const Failure(Problem.transport,'直播信号已中断，请重试或切换线路'));
+        void eof() => _onFault(device,const Failure(Problem.transport,'直播信号已中断，请重试或切换线路',
+            playbackCode:PlaybackCode.liveEnded));
         _end = (device as MediaCompletion).completed.listen((_) => eof(),onError:(Object _) => eof());
       }
       changed();
@@ -1599,11 +1684,11 @@ final class WatchSession {
         }
         final savedRate=_retiredRate;
         final retainedSpeed=savedRate!=null && savedRate.visit==visit &&
-            savedRate.id==ReplayProgress.identity(result.room)?savedRate.speed:null;
+            savedRate.id==ReplayProgress.rateKey(result.room)?savedRate.speed:null;
         _replay=ReplayProgress(device as Timeline,result.room,store,
-          archive:window is ArchivePlaylist?window:null,musicStart:musicStart?.call(),
+          archive:window is ArchivePlaylist?window:null,musicStart:_songPosition(result),
           chapter:result.annotations?.chapter,
-          opening:_openingMark,fromBeginning:_fromBeginning,
+          opening:_openingMark,fromBeginning:_fromBeginning,videoVisit:_videoVisit,
           files:result.videoFiles,localStartMs:_fileStartMs,retainedSpeed:retainedSpeed,
           onPausedWindowFailure:_canRefreshArchive(result.room)?(){
             if (activeOwner()) unawaited(_refreshPausedArchive(device,result));
@@ -1649,7 +1734,8 @@ final class WatchSession {
         _replay?.start();
       }
     } catch (e) {
-      _fail(token, e is Failure ? e : const Failure(Problem.decoder,'播放器初始化失败，请重试或切换解码方式'));
+      _fail(token, e is Failure ? e : const Failure(Problem.decoder,'播放器初始化失败，请重试或切换解码方式',
+          playbackCode:PlaybackCode.decoderInit));
     }
   }
 
@@ -1733,6 +1819,9 @@ final class WatchSession {
       } else {
         if (room != null) _beginObservation(room!);
         _set(Stage.playing);
+        // EOF may have arrived during the native resume call. The first
+        // notification deliberately held the cut while pause was in flight.
+        if (_owns(token) && identical(clock,_replay) && clock?.ended==true) this._atFileEnd();
       }
     } catch (_) {
       if (!_owns(token)) return;

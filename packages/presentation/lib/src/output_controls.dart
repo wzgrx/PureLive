@@ -18,7 +18,7 @@ extension _PlaybackControls on _ClientState {
           entries.forEach(db.setPreference);
         }
         s.discardStandby();
-        setState(() {});
+        _updateView(() {});
       } catch (_) {
         notice(ctx,'播放设置保存失败，请检查本地存储');
       }

@@ -41,7 +41,10 @@ final class _RoomDock extends NavigatorObserver {
       if (!_disposed && _top==topRoute) {
         blocked.value=topRoute is PopupRoute;
         client._appleKeys.currentState?._afterFocus();
-        if (topRoute.isFirst) client._showDeferredFollows();
+        if (topRoute.isFirst && client.mounted) {
+          client._showDeferredFollows();
+          client._scheduleUpdate();
+        }
         if(!blocked.value && client.mounted) client._inbox.ready();
       }
     });
@@ -107,7 +110,7 @@ final class _RoomDock extends NavigatorObserver {
     });
   }
 
-  Future<void> restore({Room? next,Iterable<Room>? origin}) async {
+  Future<void> restore({Room? next,Iterable<Room>? origin,ValueChanged<VideoChapter>? onVideoEnded}) async {
     final current=client.playback.currentState;
     final nav=navigator;
     if (!ready || current==null || !current.mounted || current.leaving ||
@@ -123,7 +126,7 @@ final class _RoomDock extends NavigatorObserver {
       final target=next??current.room;
       if(next!=null) current._relatedOrder=origin is _RelatedOrigin?origin.rooms:null;
       final restored=different?_RoomScreen(client.s,target,origin:List<Room>.unmodifiable(origin??const <Room>[]),
-          related:origin is _RelatedOrigin,
+          related:origin is _RelatedOrigin,onVideoEnded:onVideoEnded,
           refreshFollows:client.refresh,dock:this,key:client.playback):screen;
       final route=client._playerRoute(restored);
       final finished=nav.push<void>(route);
@@ -208,7 +211,7 @@ extension _DockPage on _ClientState {
     if (_deferredFollows && !_libraryCovered) {
       _showDeferredFollows();
     } else {
-      setState((){});
+      _updateView((){});
     }
   }
   MaterialPageRoute<void> _playerRoute(_RoomScreen screen)=>_PlayerRoute(
@@ -230,7 +233,7 @@ extension _DockRoom on _Playing {
   void _syncDock() {
     final host=widget.dock;
     if (host==null || !host.active || leaving || !mounted) return;
-    setState((){host.preferencesRevision++;});
+    _updateView((){host.preferencesRevision++;});
     _updateWindow();
     _flight.currentState?.configure();
   }
@@ -266,7 +269,7 @@ extension _DockRoom on _Playing {
       if (display!=null)
         mirror ? Transform.flip(flipX:true,child:display) : display,
       if (_onlySound) _audioPoster(),
-      if (chat && !failed && session.stage!=Stage.resolving && widget.s.library.preference('pipChat')!=false)
+      if (_overlayRelay==null && chat && !failed && session.stage!=Stage.resolving && widget.s.library.preference('pipChat')!=false)
         _FlightCanvas(key:_flight,family:widget.s.activeFont(true),covers:widget.s.covers,
           streamer:room.name,showNames:showNames,showGifts:_gifts.fly,
               localWhenPaused:session.stage==Stage.paused,
@@ -278,11 +281,11 @@ extension _DockRoom on _Playing {
     ]));
     if (floating) return IgnorePointer(child:surface);
     return _MiniPlayer(
-      revision:_dockRevision,library:widget.s.library,ratio:_roomPicture.pipRatio(_videoW,_videoH)/1000,
+      revision:_dockRevision,placed:this._publishPlayback,library:widget.s.library,ratio:_roomPicture.pipRatio(_videoW,_videoH)/1000,
       label:room.name.isEmpty?room.title:room.name,playing:playing && !_finished,
       muted:muted,failed:failed,
       play:()=>unawaited(failed?_retry():_toggleMedia()),
-      volume:()=>changeRemoteVolume(null,true),
+      volume:()=>unawaited(changeRemoteVolume(null,true)),
       close:dock.close,restore:()=>unawaited(dock.restore()),child:IgnorePointer(child:surface),
     );
   }

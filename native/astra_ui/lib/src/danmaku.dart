@@ -478,6 +478,7 @@ class _DmState extends State<DanmakuPreferences> {
     'gifts': true,
     'textSize': 11,
     'auto': true,
+    'fps': 60,
     'scroll': true,
     'top': true,
     'bottom': true,
@@ -504,6 +505,11 @@ class _DmState extends State<DanmakuPreferences> {
         ? '不透明度为零'
         : '';
     String numText(String k) => (v[k] as num).toStringAsFixed(0);
+    final ceiling=v['auto']==true?60:(v['fps'] as num).clamp(30,240);
+    String sample(int hz) {
+      final steps=(hz/ceiling-.02).ceil().clamp(1,32);
+      return hz.toString()+' Hz → '+(hz/steps).round().toString()+' fps';
+    }
     Widget toggle(String k, String title) =>
         _toggle(title, v[k] == true, (value) => change({k: value}));
     Widget track(
@@ -597,7 +603,7 @@ class _DmState extends State<DanmakuPreferences> {
               TextButton(
                 onPressed: () => change({
                   'saved': {
-                    for (final k in [...fields, 'stroke', 'auto']) k: v[k]!,
+                    for (final k in [...fields, 'stroke', 'auto', 'fps']) k: v[k]!,
                   },
                 }),
                 child: const Text('保存我的预设'),
@@ -672,7 +678,9 @@ class _DmState extends State<DanmakuPreferences> {
                 info: advanced ? '收起' : '展开',
               ),
               if (advanced) ...[
-                toggle('auto', '跟随屏幕刷新率'),
+                _toggle(ClientWords.of(c,'弹幕帧率跟随界面刷新率'),v['auto']==true,
+                    (value)=>change({'auto':value}),hint:sample(90)+' · '+sample(144)),
+                if (v['auto']!=true) track('fps',ClientWords.of(c,'弹幕帧率'),30,240,' fps',step:15),
                 toggle('scroll', '滚动弹幕'),
                 if (v['scroll'] == true) toggle('reverse', '反向滚动'),
                 toggle('top', '顶部固定弹幕'),
@@ -750,7 +758,7 @@ class _OrderState extends State<PlatformOrderPanel> {
   void toggle(String id) {
     if (order.contains(id) && order.length == 1) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('至少保留一个平台')));
+          .showSnackBar(const SnackBar(content: AstraText('至少保留一个平台')));
       return;
     }
     if (!order.remove(id)) order.add(id);
@@ -839,7 +847,7 @@ class _OrderState extends State<PlatformOrderPanel> {
           const SizedBox(width: 9),
           Expanded(child: Text(o.name, style: const TextStyle(fontSize: 14))),
           if (id == preferred)
-            Text(
+            AstraText(
               '首选',
               style: TextStyle(
                 fontSize: 12,

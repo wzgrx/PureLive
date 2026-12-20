@@ -7,7 +7,9 @@ final class CastPlan {
   factory CastPlan(StreamInfo media,int index,String codec,Source Function(String)? publicSource) {
     // Keep existing receiver controls available for stopping a previous
     // programme, without making a new single-fragment transfer available.
-    if (media.lines[index].fragmentsOnly) return CastPlan._(media,index,codec,null);
+    if (media.videoFiles!=null || media.lines[index].needsAssembly) {
+      return CastPlan._(media,index,codec,null);
+    }
     final (direct,slot)=media.forExternal(index);
     return CastPlan._(direct,slot,codec,publicSource);
   }
@@ -24,16 +26,15 @@ final class CastPlan {
   }
 
   static bool sameProgramme(Room sent,Room current) {
-    if (sent.id!=current.id) return false;
     if (sent.finitePlayback || current.finitePlayback) {
-      return sent.finitePlayback && current.finitePlayback &&
-          sent.sameEpisode(current) && sent.timeshift?.start==current.timeshift?.start;
+      return FreshLine.sameVariant(sent,current) &&
+          sent.timeshift?.start==current.timeshift?.start;
     }
     return FreshLine.sameShow(sent,current);
   }
   static bool _usable(Line item) => item.carousel==null &&
       MediaLink._usable(item) && CastTarget.accepts(item.uri);
-  bool get available => _usable(line);
+  bool get available => media.videoFiles==null && _usable(line);
   bool get _live => publicSource!=null && !media.room.finitePlayback &&
       MediaLink.supported(media.room) && media.carousel==null && line.lease==null;
   bool get remoteLevels => _live && media.levels.isNotEmpty;

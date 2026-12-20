@@ -25,7 +25,7 @@ extension _ChatSwitches on _Playing {
     if (!mounted || leaving) return;
     final store=widget.s.library;
     final wasConnected=_masterChat;
-    setState(() {
+    _updateView(() {
       _readLook();
       _masterChat=_chatEnabled(store);
       chat=_onPicture(store);
@@ -34,6 +34,10 @@ extension _ChatSwitches on _Playing {
       _listChat=store.preference('danmakuListEnabled')==true;
       _stacked=store.preference('portraitFullscreenDanmakuLayout')=='stacked';
     });
+    if (floating) {
+      _overlayRelay?.close(reset:true);
+      _overlayRelay=_OverlayRelay.connect(this);
+    }
     if (!chat || !_gifts.fly) conversation.clearFlyingGifts();
     if (!chat) _dropPress();
     if (!_masterChat) {
@@ -220,7 +224,7 @@ class _ChatSampleState extends State<_ChatSample> {
     final area=widget.sampleArea??DanmakuLook.readMetric(store,'danmakuArea');
     final listPreview=_onPicture(store) && area>0 && opacity>0 && active('danmakuListEnabled');
     final shown=enabled && area>0 && opacity>0;
-    final visible=TickerMode.of(context) && shown && !MediaQuery.disableAnimationsOf(context);
+    final visible=TickerMode.valuesOf(context).enabled && shown && !MediaQuery.disableAnimationsOf(context);
     final config=(visible,size,speed,area,opacity,Localizations.localeOf(context),
         store.preference('danmakuScrollEnabled'),store.preference('danmakuTopEnabled'),
         store.preference('danmakuBottomEnabled'),store.preference('danmakuFixedSeconds'),

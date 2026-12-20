@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:astra_adapters/astra_adapters.dart';
@@ -39,6 +38,7 @@ class Provider extends WebTransport {
     Map<String, String> headers = const {},
     Map<String, String>? form,
     int maxBytes = 0,
+    RequestDeadline? deadline,
   }) async {
     singles++;
     if (!uri.path.endsWith('get_info'))

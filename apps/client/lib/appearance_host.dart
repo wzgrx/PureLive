@@ -40,6 +40,33 @@ class _FontShelf implements LocalFonts {
     return _registered[_slot(key,pinned(key,overlay))];
   }
 
+  /// Only an installed, registered face may be reused by the Android window.
+  /// Return a shelf-relative identifier, never the user's import location.
+  Future<String?> overlayFace() async {
+    final key=selected(true);
+    if (key==null || active(true)==null) return null;
+    if (_localNames.contains(key)) return key;
+    final entry=_source.entries[key];
+    if (entry==null) return null;
+    final pin=pinned(key,true);
+    var file=pin??entry.files.first.name;
+    if (pin==null && entry.files.length>1) {
+      final pref=host.store.preference('pipDanmakuFontWeight');
+      final weight=pref is int?pref.clamp(100,900).toInt():500;
+      var distance=1001;
+      for (final face in await faces(key)) {
+        if (face.weight<=0) continue;
+        final delta=(face.weight-weight).abs();
+        if (delta<distance || delta==distance && weight>=500) {
+          distance=delta;
+          file=face.file;
+        }
+      }
+      if (selected(true)!=key || pinned(key,true)!=pin || active(true)==null) return null;
+    }
+    return 'catalogue/'+_source.revision+'/'+key+'/'+file;
+  }
+
   Future<void> restore() async {
     try {
       await _source.readIndex();

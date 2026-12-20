@@ -20,25 +20,44 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
   @override
   Future<Map<RoomId,Room>> statusBatch(List<Room> rooms) async {
     final auth=http;
-    if (auth is! AccountContext || !await auth.hasLogin()) return {};
+    if (auth is! AccountContext) return {};
     final ids={for(final card in rooms)
       if(card.id.source==id && valid(card.id.value)) card.id:card};
     if (ids.length<2) return {};
     final generation=auth.generation;
     final lang=_locale;
-    final raw=await auth.read(Uri.https('myapi.sooplive.com','/api/favorite'),
-        headers:{...headers,'Origin':'https://www.sooplive.com','Referer':'https://www.sooplive.com/'},
-        maxBytes:8*1024*1024);
-    if (generation!=auth.generation || lang!=_locale) {
-      throw const Failure(Problem.cancelled,'关注列表已切换，请重新刷新');
+    final deadline=RequestDeadline(const Duration(seconds:5));
+    void verify() {
+      if (generation!=auth.generation || lang!=_locale) {
+        throw const Failure(Problem.cancelled,'关注列表已切换，请重新刷新');
+      }
+      if (deadline.expired) throw const Failure(Problem.transport,'连接超时，请检查网络后重试');
     }
+    final loggedIn=await auth.hasLogin().timeout(deadline.remaining);
+    verify();
+    if (!loggedIn) return {};
+    final url=Uri.https('myapi.sooplive.com','/api/favorite');
+    final fields={...headers,'Origin':'https://www.sooplive.com','Referer':'https://www.sooplive.com/'};
+    const limit=8*1024*1024;
+    final request=switch(auth) {
+      final DeadlineTransport timed=>timed.read(url,headers:fields,maxBytes:limit,deadline:deadline),
+      _=>auth.read(url,headers:fields,maxBytes:limit),
+    };
+    final raw=await request.timeout(deadline.remaining);
+    verify();
     final payload=_map(jsonDecode(raw));
+    if (const {'-10000','-6'}.contains(_str(payload['code']))) {
+      throw const Failure(Problem.login,'登录已过期');
+    }
     final groups=payload['data'];
     if (groups is! List || (payload['code']!=null &&
         !const {'0','1'}.contains(_str(payload['code'])))) return {};
     final result=<RoomId,Room>{};
-    final versions=<RoomId,String>{};
     final conflict=<RoomId>{};
+    void reject(RoomId key) {
+      conflict.add(key);
+      result.remove(key);
+    }
     int count=0;
     for (final group in groups) {
       for (final item in group is List?group:[group]) {
@@ -51,30 +70,42 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
         if (old==null || conflict.contains(key)) continue;
         final live=row['is_live']==true;
         final info=row['broad_info'];
-        final data=_map(info is List ? info.firstOrNull:info);
-        final bno=live?_str(data['broad_no']).trim():'';
-        final owner=_str(data['user_id']).trim().toLowerCase();
-        if (live && !RegExp(r'^[1-9]\d{0,23}$').hasMatch(bno) ||
-            owner.isNotEmpty && owner!=code) continue;
-        if (versions.containsKey(key)) {
-          if (versions[key]!=bno) {conflict.add(key);result.remove(key);}
+        // An array is a single programme wrapper, not a ranked list.
+        // A contradictory duplicate must also retract an earlier good row.
+        final data=_map(info is List?info.singleOrNull:info);
+        final bno=live?_occurrenceNumber(data['broad_no']):'';
+        final owner=_str(data['user_id']).toLowerCase();
+        if (info is List && info.length>1 || live && (bno.isEmpty || bno.length>24) ||
+            owner.isNotEmpty && owner!=code || !live && old.listingNotice==ListingNotice.restricted) {
+          reject(key);
           continue;
         }
-        versions[key]=bno;
-        final date=_started(data['broad_start']);
-        final area=_areaCode(data['broad_cate_no']??data['category_no']);
-        result[key]=Room(old.id,name:_firstLabel([row['user_nick'],old.name,code]),
-          title:live?_title(data,'broad_title',old.title):old.title,
-          cover:live?(_webUrl(data['broad_img'])??old.cover):old.cover,
+        final date=live?_started(data['broad_start']):null;
+        final notice=live?_notice(data):null;
+        final prior=result[key];
+        if (prior!=null) {
+          if (prior.broadcastId!=bno || prior.listingNotice!=notice ||
+              prior.started!=null && date!=null && prior.started!=date) reject(key);
+          continue;
+        }
+        final same=live && old.liveOccurrence==bno;
+        final area=live?_areaCode(data['broad_cate_no']??data['category_no']):'';
+        final name=_hostName(row['user_nick'],old.name.isEmpty?code:old.name);
+        result[key]=Room(old.id,name:name,
+          title:live?_hostName(_title(data,'broad_title',''),same?old.title:name):old.title,
+          cover:live?(_webUrl(data['broad_img'])??(same?old.cover:null)??
+              Uri.https('liveimg.sooplive.co.kr','/m/'+bno)):old.cover,
           avatar:_webUrl(row['profile_image'])??old.avatar??thumb(code),
-          online:live?_viewers(data):null,broadcastId:bno,
-          userId:code,listingNotice:live?_notice(data):null,group:_hostName(data['broad_cate_name']??data['category_name'],
-              area.isEmpty || area==old.areaId?old.group:''),
-          areaId:area.isEmpty?old.areaId:area,link:old.link,
-          started:live?date:null,
+          online:live?(_viewers(data)??(same?old.online:null)):null,broadcastId:bno,
+          userId:code,listingNotice:notice,group:live?_hostName(data['broad_cate_name']??data['category_name'],
+              area.isEmpty || area==old.areaId?old.group:''):old.group,
+          areaId:area.isEmpty?old.areaId:area,link:old.link??Uri.https(home,'/'+code),
+          facts:LiveRoomFacts(channel:code,anchorId:code,introduction:old.facts?.introduction??''),
+          started:date??(same?old.started:null),
           status:live?Broadcast.live:Broadcast.offline);
       }
     }
+    verify();
     return result;
   }
   @override bool valid(String value)=>SoopLink.valid(value);

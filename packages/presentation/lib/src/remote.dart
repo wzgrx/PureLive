@@ -114,17 +114,36 @@ extension _RemotePage on _ClientState {
       final screen=media.full.currentState;
       const transport=['play','pause','previous','next'];
       if (screen!=null && ModalRoute.of(screen.context)?.isCurrent==true) {
-        return ('music-'+identityHashCode(screen).toString(),<String,Object?>{
+        final clock=screen.remoteClock;
+        // A queued drag must expire when a track or decoder changes, even
+        // when its successor has exactly the same duration.
+        final id='music-'+identityHashCode(screen).toString()+'-'+screen.player._turn.toString()+
+            (clock==null?'':'-'+identityHashCode(clock).toString());
+        return (id,<String,Object?>{
           'title':'正在播放','kind':'music','paused':!screen.player.playing,
-          'commands':[...navigation,...transport,'menu'],
+          if (clock!=null) ...{
+            'positionMs':clock.chapterTarget.clamp(0,clock.chapterLength),'lengthMs':clock.chapterLength,
+          },
+          'commands':[...navigation,...transport,'menu',
+            if (screen.remoteSeekable) ...['seekBack','seekForward','seekTo']],
         });
       }
       if (nav.canPop() || ModalRoute.of(media.context)?.isCurrent!=true) return null;
-      return ('media-'+tab.toString()+'-'+identityHashCode(media.folder).toString(),<String,Object?>{
+      final target='media-'+tab.toString()+'-'+identityHashCode(media.folder).toString();
+      if (media._typing) {
+        // Text, OK and Back belong to this opening of the editor. Queued
+        // transport presses from its parent must never reach the new view.
+        return (target+'-edit-'+media._editId.toString(),<String,Object?>{
+          'title':ClientWords.of(media.context,media._importing?'导入外部歌单':'输入关键词'),
+          'commands':const ['ok','back'],'canPush':false,
+          if (media.input.hasFocus) 'inputId':media._editId,
+          'inputLimit':media._inputLimit,'inputKind':media._importing?'playlist':'search',
+        });
+      }
+      return (target,<String,Object?>{
         'title':media.widget.pane.title,'commands':[...navigation,'refresh','menu',if (media.music) ...transport],
         if (media.music) 'kind':'music',
         if (media.music) 'paused':media.deck?.playing!=true,
-        if (media._typing && media.input.hasFocus) 'inputId':identityHashCode(media.input),
       });
     }
     if (pushing || nav.canPop() || !const {0,1,2,5}.contains(tab)) return null;
@@ -183,6 +202,10 @@ extension _RemotePage on _ClientState {
     final p = playback.currentState;
     final focus = FocusManager.instance.primaryFocus;
     final media=_mediaPane.currentState;
+    if (tv && p==null && _searching==null && media!=null && media._typing &&
+        navigator.currentState?.canPop()==false && ModalRoute.of(media.context)?.isCurrent==true) {
+      return media.remote(action);
+    }
     if (action=='back') {
       if (p!=null) { p.back();return true; }
       final nav=navigator.currentState;
@@ -195,7 +218,7 @@ extension _RemotePage on _ClientState {
     if (tv && p==null && _searching==null && media!=null) {
       final screen=media.full.currentState;
       if (screen!=null && ModalRoute.of(screen.context)?.isCurrent==true) {
-        if (screen.remote(action)) return true;
+        if (screen.remote(action,amount:amount)) return true;
       } else if (navigator.currentState?.canPop()==false) {
         final rail=_tvPlan.shown.where((pane)=>_tvRail[pane.id].hasFocus).firstOrNull;
         if (rail!=null && (action=='right' || action=='ok')) {
@@ -444,9 +467,8 @@ extension _RoomCommands on _Playing {
         return true;
       case 'volume':
       case 'mute':
-        if (action == 'volume' && amount == null) return false;
-        changeRemoteVolume(amount,action == 'mute');
-        await applyVolume();
+        if (action == 'volume' && (amount == null || !amount.isFinite)) return false;
+        await changeRemoteVolume(amount,action == 'mute');
         return true;
       case 'previous':
       case 'next':
@@ -582,7 +604,7 @@ class _LinkDialogState extends State<_LinkDialog> {
           keyboardType:TextInputType.multiline,onChanged:(_) { if(error!=null)setState(()=>error=null); }),
         const SizedBox(height:12),
         OutlinedButton.icon(autofocus:widget.s.televisionLayout,icon:const Icon(Icons.qr_code),
-          onPressed:busy?null:_receive,label:const Text('手机输入')),
+          onPressed:busy?null:_receive,label:const AstraText('手机输入')),
         const SizedBox(height:8),
         FilledButton(focusNode:confirm,onPressed:busy?null:_submit,
           child:Text(busy?'正在识别…':widget.queue || widget.plan?'预览房间':widget.slot==null?'打开链接':'识别并添加')),

@@ -46,11 +46,11 @@ extension _DesktopStreamChoice on _Playing {
     final data=session.info;
     final i=session.selected;
     if (data==null || i<0 || i>=data.lines.length) {
-      return (quality:'画质',line:'线路',ready:false);
+      return (quality:ClientWords.of(context,'画质'),line:ClientWords.of(context,'线路'),ready:false);
     }
     final number=QualityOrder.lineNumber(data,i);
     final quality=_qualityText(context,QualityOrder.caption(data.lines,i).trim());
-    return (quality:quality.isEmpty?'画质':quality,
+    return (quality:quality.isEmpty?ClientWords.of(context,'画质'):quality,
         line:ClientWords.of(context,'线路 {index}',args:{'index':number}),ready:true);
   }
 

@@ -1,5 +1,18 @@
 import 'package:astra_contracts/astra_contracts.dart';
 
+/// Count only explicit rejections. A heartbeat, a replayed message or a
+/// socket opening is not a confirmed channel join. Each player and recording
+/// owns its own counter across retries, even when they share a provider.
+final class ChatJoinBudget {
+  int _refused=0;
+  void reset()=>_refused=0;
+  bool exhausted(Failure failure) {
+    final limit=failure.joinRetryLimit;
+    if (limit==null) return false;
+    return ++_refused>limit;
+  }
+}
+
 typedef _GiftReceipt=({_Series series,int quantity,String batch,String sender});
 
 /// One room or recording owns a window across its reconnects. Do not use a

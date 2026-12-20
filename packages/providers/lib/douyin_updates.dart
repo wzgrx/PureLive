@@ -84,7 +84,9 @@ abstract final class _DouyinUpdates {
     final initial=_Packet(raw,limit:2097152);
     for (final entry in initial.all(1).take(256)) {
       try {
-        yield* read(_Packet(entry),room,initial:true);
+        for (final event in read(_Packet(entry),room,initial:true)) {
+          yield event;
+        }
       } on FormatException {
         continue;
       }

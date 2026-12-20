@@ -20,10 +20,13 @@ Map<RoomId,RoomVisitSpan> latestWatchSpans(RoomJournalKeys index,
   for (final visit in visits) {
     final id=visit.room.id;
     final hash=index.observationKey(id);
-    final event=latest[(id.source,hash)];
+    final legacy=latest[(id.source,hash)];
+    final origin=WatchObservation.origin(id);
+    final bySite=origin==null || origin==id.source?null:latest[(origin,hash)];
+    final event=bySite!=null && (legacy==null || !bySite.at.isBefore(legacy.at))?bySite:legacy;
     if (event==null) continue;
     final stop=event.stopped?event.at.toLocal():null;
-    final start=starts[(id.source,hash,event.session)]?.toLocal();
+    final start=starts[(event.platform,hash,event.session)]?.toLocal();
     if (start!=null && stop!=null && (stop.isBefore(start) ||
         stop.difference(start)>const Duration(days:366))) continue;
     final seen=visit.seen;

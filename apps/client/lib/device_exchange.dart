@@ -11,14 +11,13 @@ class _SyncPageState extends State<_SyncPage> {
   late final _exchange = LocalExchange(
     store:host.store,
     changed:() { if (mounted) setState(() {}); },
-    onReceive:_receive,onSend:_offer,
+    onReceive:_receive,onSend:_offer,onStopped:_reset,onReviewExpired:_expireIncoming,
   );
-  bool reveal = false, working = false;
+  bool reveal = false, working = false, answering = false;
   String hint = '';
   int revision = 0;
   late final AppLifecycleListener lifecycle;
-  Route<dynamic>? _prompt;
-  bool _receiving = false;
+  final _prompts=<Route<dynamic>>{};
   Host get host => widget.host;
 
   @override
@@ -27,12 +26,26 @@ class _SyncPageState extends State<_SyncPage> {
     lifecycle = AppLifecycleListener(onHide:_close,onPause:_close,onDetach:_close);
   }
   void _close() {
-    revision++;
     _exchange.stop();
-    final prompt = _prompt;
-    _prompt = null;
-    if (prompt != null && prompt.isActive) prompt.navigator?.removeRoute(prompt);
-    if (mounted) setState(() { reveal = false; working = false; hint = '接收已关闭'; });
+    _reset();
+  }
+
+  void _reset() => _dismissTransfer('接收已关闭');
+
+  void _expireIncoming() {
+    if (!mounted || !answering) return;
+    _dismissTransfer(ClientWords.of(context,'同步请求已结束，请使用新配对码重试。'));
+  }
+
+  void _dismissTransfer(String message) {
+    answering=false;
+    revision++;
+    final pending=_prompts.toList().reversed;
+    _prompts.clear();
+    for (final prompt in pending) {
+      if (prompt.isActive) prompt.navigator?.removeRoute(prompt);
+    }
+    if (mounted) setState(() { reveal=false; working=false; hint=message; });
   }
   @override
   void dispose() {
@@ -43,19 +56,16 @@ class _SyncPageState extends State<_SyncPage> {
   }
 
   bool current(int stamp) => mounted && stamp == revision;
-  bool get ready => mounted && !working && !_receiving && ModalRoute.of(context)?.isCurrent == true &&
+  bool get ready => mounted && !working && _prompts.isEmpty && ModalRoute.of(context)?.isCurrent == true &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   Future<T?> _dialog<T>(WidgetBuilder builder) async {
-    if (!mounted || _prompt != null) return null;
-    final route = DialogRoute<T>(context:context,builder:builder);
-    _prompt = route;
-    try { return await Navigator.of(context).push(route); }
-    finally { if (_prompt == route) _prompt = null; }
+    if (!mounted || _prompts.isNotEmpty) return null;
+    return _transferDialog<T>(context:context,routes:_prompts,builder:builder);
   }
 
   Future<void> _busy(Future<void> Function(int stamp) operation) async {
-    if (!ready || !await _allowLocalDevices(context,'局域网设备同步') || !ready) return;
-    final stamp = revision;
+    final stamp=revision;
+    if (!ready || !await _allowLocalDevices(context,'局域网设备同步') || !current(stamp) || !ready) return;
     setState(() { working = true; hint = ''; });
     try {
       await operation(stamp);
@@ -66,61 +76,89 @@ class _SyncPageState extends State<_SyncPage> {
     }
   }
 
-  DeviceData _mine() {
-    final data = jsonDecode(host.store.exportProfile()) as Json;
-    final events = host.store.records();
-    if (events.isNotEmpty) data['localEvents'] = {'events':[for (final item in events) item.data]};
-    return DeviceData(data);
-  }
+  DeviceData _mine() => host.store.deviceSnapshot();
 
   Future<DeviceData?> _pick(String peer,DeviceData data,bool incoming) async {
     final totals = data.counts;
-    final enabled = {for (final key in totals.keys) if (key != DataPart.localEvents) key};
+    final ordinary = totals.keys.where((key)=>key!=DataPart.localEvents).toSet();
+    final enabled = {...ordinary};
     if (totals.isEmpty) throw const Failure(Problem.unavailable,'没有可以同步的资料');
-    return _dialog<DeviceData>((ctx) => StatefulBuilder(builder:(ctx,refresh) => AlertDialog(
-      scrollable:true,title:Text((incoming ? '接收自 ' : '发送给 ') + peer),
-      content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-        const Text('仅在可信局域网中使用。资料通过 HTTP 传输，排除登录信息。'),
-        TextButton(onPressed:() => refresh(() {
-          if (enabled.length == totals.length) { enabled.clear(); } else { enabled.addAll(totals.keys); }
-        }),child:Text(enabled.length == totals.length ? '取消全选' : '全选')),
-        for (final part in DataPart.values)
-          if (totals.containsKey(part)) CheckboxListTile(
-            contentPadding:EdgeInsets.zero,title:Text(part.title),
-            subtitle:part == DataPart.localEvents ? const Text('包含本机互动文字') : null,
-            secondary:part == DataPart.settings ? null : Text(totals[part].toString()),
-            value:enabled.contains(part),onChanged:(v) => refresh(() {
-              if (v == true) { enabled.add(part); } else { enabled.remove(part); }
-            })),
-      ])),
-      actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
-        FilledButton(onPressed:enabled.isEmpty ? null : () => Navigator.pop(ctx,data.select(enabled)),
-          child:Text(incoming ? '查看导入预览' : '允许发送')),
-      ],
-    )));
+    return _dialog<DeviceData>((ctx) => StatefulBuilder(builder:(ctx,refresh) {
+      final all=enabled.containsAll(ordinary);
+      final tv=TelevisionSettings.active(ctx);
+      void select(DataPart part,bool checked) => refresh(() {
+        if (checked) { enabled.add(part); } else { enabled.remove(part); }
+      });
+      Widget choice(DataPart part) {
+        final title=ClientWords.of(ctx,part.title);
+        final selected=enabled.contains(part);
+        final count=part==DataPart.settings?null:totals[part];
+        final details=part==DataPart.localEvents
+            ?ClientWords.of(ctx,'包含本地弹幕正文和模拟礼物，请单独选择。'):null;
+        if (tv) return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          TelevisionSettings.row(count==null?title:'$title · $count',()=>select(part,!selected),checked:selected),
+          if (details!=null) Padding(padding:const EdgeInsets.fromLTRB(14,0,14,10),child:Text(details)),
+        ]);
+        return CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(title),
+            subtitle:details==null?null:Text(details),secondary:count==null?null:Text(count.toString()),
+            value:selected,onChanged:(v)=>select(part,v==true));
+      }
+      return AlertDialog(scrollable:true,
+        title:Text(ClientWords.of(ctx,incoming?'接收自 {peer}':'发送给 {peer}',args:{'peer':peer})),
+        content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const AstraText('仅在可信局域网中使用。资料通过 HTTP 传输，排除登录信息。'),
+          if (answering) Text(ClientWords.of(ctx,'本次请求最多保留 {seconds} 秒，超时后请重新配对。',
+              args:{'seconds':LocalExchange.reviewWindow.inSeconds})),
+          if (ordinary.isNotEmpty) TextButton(onPressed:()=>refresh(() {
+            if (all) { enabled.removeAll(ordinary); } else { enabled.addAll(ordinary); }
+          }),child:AstraText(all?'取消常规项':'全选常规项')),
+          for (final part in DataPart.values) if (ordinary.contains(part)) choice(part),
+          if (totals.containsKey(DataPart.localEvents)) ...[
+            if (ordinary.isNotEmpty) const Divider(),
+            choice(DataPart.localEvents),
+          ],
+        ])),
+        actions:[
+          TextButton(onPressed:()=>_closeBackupDialog(ctx),child:const AstraText('取消')),
+          FilledButton(onPressed:enabled.isEmpty?null:()=>_closeBackupDialog(ctx,data.select(enabled)),
+              child:AstraText(incoming?'查看导入预览':'允许发送')),
+        ]);
+    }));
   }
 
-  Future<bool> _receive(String peer,DeviceData data) async {
-    if (!ready) return false;
-    final stamp = revision;
-    _receiving = true;
+  // Both push and pull must pass through this device's own explicit selection.
+  Future<bool> _reviewIncoming(String peer,DeviceData data,bool Function() live) async {
+    final kept=await _pick(peer,data,true);
+    if (!live() || kept==null) return false;
+    final plan=await host.store.readTransfer(kept.data);
+    if (!live()) return false;
+    return host.preview(context,plan,valid:live,routes:_prompts,
+        interactionsSelected:kept.counts.containsKey(DataPart.localEvents));
+  }
+
+  Future<T> _respond<T>(T rejected,Future<T> Function(int stamp) respond) async {
+    if (!ready || !_exchange.reviewing) return rejected;
+    final stamp=revision;
+    setState(() { working=true; answering=true; hint=''; });
     try {
-      final kept = await _pick(peer,data,true);
-      if (!current(stamp) || kept == null || !_exchange.accepting) return false;
-      final plan=await host.store.readTransfer(kept.data);
-      if (!current(stamp) || !_exchange.accepting) return false;
-      return await host.preview(context,plan,valid:() => current(stamp) && _exchange.accepting);
+      return await respond(stamp);
+    } catch (error) {
+      if (current(stamp)) setState(()=>hint=_cloudError(error));
+      return rejected;
     } finally {
-      _receiving = false;
+      if (current(stamp)) setState(() { working=false; answering=false; });
     }
   }
-  Future<DeviceData?> _offer(String peer) async {
-    if (!ready) return null;
-    final stamp = revision;
-    final kept = await _pick(peer,_mine(),false);
-    return current(stamp) && _exchange.accepting ? kept : null;
-  }
+
+  Future<bool> _receive(String peer,DeviceData data) => _respond<bool>(false,(stamp) async {
+    bool live()=>current(stamp) && _exchange.reviewing;
+    return _reviewIncoming(peer,data,live);
+  });
+
+  Future<DeviceData?> _offer(String peer) => _respond<DeviceData?>(null,(stamp) async {
+    final kept=await _pick(peer,_mine(),false);
+    return current(stamp) && _exchange.reviewing ? kept : null;
+  });
 
   Future<void> _listen(int stamp) async {
     final addresses = await LocalExchange.interfaces();
@@ -129,7 +167,7 @@ class _SyncPageState extends State<_SyncPage> {
     final address = addresses.length == 1 ? addresses.single :
         await _dialog<InternetAddress>((ctx) => SimpleDialog(title:const Text('选择接收地址'),children:[
           for (final ip in addresses)
-            SimpleDialogOption(onPressed:() => Navigator.pop(ctx,ip),child:Text(ip.address)),
+            SimpleDialogOption(onPressed:() => _closeBackupDialog(ctx,ip),child:Text(ip.address)),
         ]));
     if (current(stamp) && address != null) {
       reveal = false;
@@ -149,15 +187,16 @@ class _SyncPageState extends State<_SyncPage> {
           const Divider(),
           ListTile(leading:const Icon(Icons.file_download_outlined),title:const Text('从对方接收'),
             subtitle:const Text('对方同意后，在本机预览并选择要导入的内容'),
-            onTap:()=>Navigator.pop(ctx,true)),
+            onTap:()=>_closeBackupDialog(ctx,true)),
           ListTile(leading:const Icon(Icons.file_upload_outlined),title:const Text('发送给对方'),
             subtitle:const Text('下一步选择本机资料，接收方可拒绝'),
-            onTap:()=>Navigator.pop(ctx,false)),
+            onTap:()=>_closeBackupDialog(ctx,false)),
         ])),
-      actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消'))]));
+      actions:[TextButton(autofocus:true,onPressed:()=>_closeBackupDialog(ctx),child:const AstraText('取消'))]));
   }
 
   Future<void> _connect({String address = '',String pin = '',bool legacy = false}) async {
+    if (!ready) return;
     final stampBefore=revision;
     final result = await _dialog<({String address,String pin})>((ctx) => AlertDialog(
       scrollable:true,title:Text(legacy ? '发送到旧版电视' : '连接局域网设备'),
@@ -171,8 +210,8 @@ class _SyncPageState extends State<_SyncPage> {
         else const Text('旧电视使用独立协议，不使用配对码。将发送关注、分区、历史和弹幕设置，可能替换电视端原有资料。'),
       ]),
       actions:[
-        TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('取消')),
-        FilledButton(onPressed:() => Navigator.pop(ctx,(address:address,pin:pin)),
+        TextButton(onPressed:() => _closeBackupDialog(ctx),child:const AstraText('取消')),
+        FilledButton(onPressed:() => _closeBackupDialog(ctx,(address:address,pin:pin)),
           child:Text(legacy?'下一步':'核对设备')),
       ],
     ));
@@ -193,16 +232,13 @@ class _SyncPageState extends State<_SyncPage> {
     if (!current(stampBefore) || fetch==null || !ready) return;
     await _busy((stamp) async {
       if (legacy) {
-        final confirmed = await host.confirm(context,'发送至旧电视？','确认目标为 ' + label + '，且电视已打开同步页面。');
+        final confirmed = await host.confirm(context,'发送至旧电视？','确认目标为 ' + label + '，且电视已打开同步页面。',routes:_prompts);
         if (!confirmed || !current(stamp)) return;
         await _exchange.sendLegacyTv(remote,_mine());
       } else if (fetch) {
         final snapshot = await _exchange.get(remote,code);
         if (!current(stamp)) return;
-        final kept = await _pick(label,snapshot,true);
-        if (!current(stamp) || kept == null) return;
-        final plan=await host.store.readTransfer(kept.data);
-        if (current(stamp)) await host.preview(context,plan,valid:() => current(stamp));
+        await _reviewIncoming(label,snapshot,()=>current(stamp));
         return;
       } else {
         final packet = await _pick(label,_mine(),false);
@@ -214,13 +250,15 @@ class _SyncPageState extends State<_SyncPage> {
   }
 
   Future<void> _scan() async {
+    if (!ready) return;
+    final stamp=revision;
     final raw = await Navigator.push<String>(context,_scannerPage());
-    if (!mounted || raw == null) return;
+    if (!current(stamp) || !ready || raw == null) return;
     try {
       final result = LocalExchange.parse(raw);
       await _connect(address:result.origin.authority,pin:result.code);
     } catch (_) {
-      setState(() => hint = '此二维码没有可用的设备地址');
+      if (current(stamp)) setState(() => hint = '此二维码没有可用的设备地址');
     }
   }
 
@@ -274,7 +312,7 @@ class _SyncPageState extends State<_SyncPage> {
       appBar:AppBar(title:const AstraText('局域网设备同步')),
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:690),
         child:ListView(padding:const EdgeInsets.fromLTRB(16,8,16,28),children:[
-          SwitchListTile(autofocus:true,title:const Text('允许本机接收连接'),
+          SwitchListTile(autofocus:true,title:const AstraText('允许本机接收连接'),
             subtitle:const Text('仅限可信局域网。每次请求都需确认，十分钟后自动关闭'),
             value:_exchange.accepting,onChanged:working ? null : receive),
           if (_exchange.accepting) ...[
@@ -285,26 +323,26 @@ class _SyncPageState extends State<_SyncPage> {
             if (reveal) ...[
               Center(child:Semantics(label:'设备同步二维码',child:CustomPaint(
                 size:const Size.square(180),painter:_PairImage(_exchange.qr)))),
-              Center(child:TextButton.icon(onPressed:_exchange.rotate,icon:const Icon(AstraIcons.refresh),label:const Text('更换配对码'))),
+              Center(child:TextButton.icon(onPressed:_exchange.rotate,icon:const Icon(AstraIcons.refresh),label:const AstraText('更换配对码'))),
             ],
           ],
           const Divider(),
-          ListTile(title:const Text('查找附近的设备'),leading:const Icon(Icons.wifi_find),
+          ListTile(title:const AstraText('查找附近的设备'),leading:const Icon(Icons.wifi_find),
             onTap:working ? null : discover),
           for (final peer in peers)
             ListTile(leading:const Icon(Icons.devices_other),title:Text(peer.name),subtitle:Text(peer.origin.authority),
               trailing:const Icon(Icons.chevron_right),
               onTap:working ? null : () => _connect(address:peer.origin.authority)),
           if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)
-            ListTile(leading:const Icon(Icons.qr_code_scanner),title:const Text('扫码连接'),onTap:working ? null : _scan),
+            ListTile(leading:const Icon(Icons.qr_code_scanner),title:const AstraText('扫码连接'),onTap:working ? null : _scan),
           ListTile(leading:const Icon(Icons.keyboard_outlined),title:const AstraText('手动输入地址'),
             onTap:working ? null : () => _connect()),
-          ListTile(leading:const Icon(Icons.tv),title:const Text('发送到旧版电视'),
+          ListTile(leading:const Icon(Icons.tv),title:const AstraText('发送到旧版电视'),
             subtitle:const Text('仅用于接收旧版整包设置的独立电视客户端'),
             onTap:working ? null : () => _connect(legacy:true)),
           if (working) ...[
             const LinearProgressIndicator(),
-            TextButton(onPressed:_close,child:const Text('取消本次连接')),
+            TextButton(onPressed:_close,child:const AstraText('取消本次连接')),
           ],
           if (hint.isNotEmpty) Padding(padding:const EdgeInsets.all(14),child:Text(hint)),
         ]),

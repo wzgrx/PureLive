@@ -389,7 +389,7 @@ class HistorySurfaceState extends State<HistorySurface> {
               ),
             TextButton(
               onPressed: () => setState(() => picked = <String>{}),
-              child:widget.onDeleteVisits==null?const AstraText('批量管理关注'):const Text('批量管理'),
+              child:widget.onDeleteVisits==null?const AstraText('批量管理关注'):const AstraText('批量管理'),
             ),
           ] else ...[
             Text('已选 ${picked!.length} 个'),
@@ -707,7 +707,7 @@ class HistorySurfaceState extends State<HistorySurface> {
       },
     );
     return PopScope<Object?>(
-      canPop:!canStepBack || !TickerMode.of(context),
+      canPop:!canStepBack || !TickerMode.valuesOf(context).enabled,
       onPopInvokedWithResult:widget.backFromHost?null:(popped,_) {
         if (!popped) stepBack();
       },
@@ -1028,14 +1028,14 @@ class HistorySurfaceState extends State<HistorySurface> {
                 TextButton(onPressed:()=>setState(()=>oldestEvents=!oldestEvents),
                     child:Text(oldestEvents?'最早在前':'最近在前')),
                 if (selected==null && widget.onDeleteEvents!=null && visible.isNotEmpty)
-                  TextButton(onPressed:()=>setState(()=>eventSelection=<int>{}),child:const Text('批量选择')),
+                  TextButton(onPressed:()=>setState(()=>eventSelection=<int>{}),child:const AstraText('批量选择')),
                 if (selected!=null) ...[
                   TextButton(onPressed:()=>setState((){
                     if (selected.length==visible.length) {selected.clear();} else {selected.addAll(visible);}
                   }),child:Text(selected.length==visible.length?'取消全选':'全选筛选结果')),
                   TextButton(onPressed:()=>setState((){
                     for (final i in visible) {if (!selected.add(i)) selected.remove(i);}
-                  }),child:const Text('反选')),
+                  }),child:const AstraText('反选')),
                   TextButton(onPressed:target.isEmpty || editing?null:() async {
                     setState(()=>editing=true);
                     try {

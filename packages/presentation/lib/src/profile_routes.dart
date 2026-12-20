@@ -54,7 +54,7 @@ extension _ProfileRoutes on _ClientState {
       target=s.dataPage?.call(path);
     }
     target??=switch(path) {
-      '/video_catalog'=>_PopularVideos(s,open),
+      '/video_catalog'=>_PopularVideos(s,_openRoom),
       '/shield'=>_Shield(s),
       '/logs'=>_Reports(s,false),
       '/local_interaction'=>Scaffold(body:SafeArea(child:_LocalTools(s,LocalInteraction(store),null,null))),
@@ -88,7 +88,7 @@ extension _ProfileRoutes on _ClientState {
   });
 
   void _refreshProfile() {
-    if (mounted) setState(() {
+    if (mounted) _updateView(() {
       _loadInterface();
       background=s.wallpapers.current();
     });
@@ -114,7 +114,7 @@ extension _ProfileRoutes on _ClientState {
 
   Future<void> _migration(BuildContext context,{bool signIn=false}) async {
     await Navigator.of(context,rootNavigator:true).pushNamed<void>(signIn?'/sign_in':'/mine');
-    if (mounted) setState((){});
+    if (mounted) _updateView((){});
   }
 }
 

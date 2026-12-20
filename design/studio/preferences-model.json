@@ -1156,7 +1156,26 @@
       "help": "可按标签或单独指定关注的主播",
       "needs": {
         "setting.live_alert": true
-      }
+      },
+      "sampleRooms": [
+        [
+          "山野阿澈",
+          "游戏"
+        ],
+        [
+          "晴空电台",
+          "音乐"
+        ],
+        [
+          "风铃",
+          "游戏",
+          "音乐"
+        ],
+        [
+          "星河漫游",
+          "户外"
+        ]
+      ]
     },
     "setting.live_alert_background": {
       "kind": "toggle",

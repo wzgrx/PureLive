@@ -325,7 +325,142 @@ class _Browser extends StatefulWidget {
   State<_Browser> createState() => _BrowserState();
 }
 
-class _BrowserState extends State<_Browser> {
+// All visible directories observe the same persisted opt-out. A temporary
+// dismissal is scoped to this list and survives automatic page appends.
+final _noticeVersions=Expando<ValueNotifier<int>>();
+ValueNotifier<int> _noticeVersion(Library store)=>_noticeVersions[store]??=ValueNotifier(0);
+
+mixin _MobilePath<T extends StatefulWidget> on State<T> {
+  StreamSubscription<DataPath>? _pathEvents;
+  AppLifecycleListener? _pathLifecycle;
+  StreamSubscription<String>? _accountEvents;
+  VoidCallback? _onReturn;
+  bool _visibleRoute=false,_postedReturn=false;
+
+  void _observeAccounts(Catalog catalog,void Function(String) changed) {
+    _accountEvents=catalog.profileChanges?.listen((site) {
+      if (mounted) changed(site);
+    });
+    _pathLifecycle=AppLifecycleListener(onResume:() async {
+      _resumeDirectory();
+      if (_pathEvents==null) return;
+      final before=_events,stamp=_check;
+      final path=await catalog.network();
+      if (mounted && before==_events && stamp==_check) _onPath(path);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visibleRoute=ModalRoute.isCurrentOf(context)!=false && TickerMode.valuesOf(context).enabled;
+    _resumeDirectory();
+  }
+
+  void _whenVisible(VoidCallback action) {
+    _onReturn=action;
+    _resumeDirectory();
+  }
+
+  void _resumeDirectory() {
+    if (!_visibleRoute || _onReturn==null || _postedReturn) return;
+    _postedReturn=true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _postedReturn=false;
+      if (!mounted || !_visibleRoute || ModalRoute.isCurrentOf(context)==false ||
+          !TickerMode.valuesOf(context).enabled || WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
+      final action=_onReturn;
+      _onReturn=null;
+      action?.call();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+  DataPath? _path;
+  int _check=0,_events=0;
+  bool _dismissed=false;
+  VoidCallback? _retryOnline;
+
+  void _clearPath() {
+    _onReturn=null;
+    _check++;
+    _path=null;
+    _dismissed=false;
+    _retryOnline=null;
+  }
+
+  void _onPath(DataPath next) {
+    if (!mounted) return;
+    _events++;
+    _latestEvent=next;
+    final previous=_path;
+    if (previous==null || previous==next) return;
+    setState((){
+      _path=next;
+      _dismissed=false;
+    });
+    if (previous==DataPath.offline) {
+      final retry=_retryOnline;
+      _retryOnline=null;
+      if (retry!=null) _whenVisible(retry);
+    }
+  }
+
+  Future<DataPath> _checkPath(Catalog catalog,{bool reset=true}) async {
+    if (reset) _dismissed=false;
+    _onReturn=null;
+    _retryOnline=null;
+    final ticket=++_check;
+    final events=_events;
+    final stream=catalog.dataPaths;
+    if (stream!=null && _pathEvents==null) {
+      _pathEvents=stream.listen(_onPath,onError:(Object _) {});
+    }
+    final detected=await catalog.network();
+    if (!mounted || ticket!=_check) return detected;
+    final path=_events==events ? detected : _latestEvent??detected;
+    if (path!=_path || reset) setState((){
+      if (path!=_path) _dismissed=false;
+      _path=path;
+    });
+    return path;
+  }
+
+  DataPath? _latestEvent;
+  Widget _mobileNotice(Library store)=>ValueListenableBuilder<int>(
+    valueListenable:_noticeVersion(store),
+    builder:(context,_,child) {
+      if (_path!=DataPath.mobile || _dismissed || store.preference('showCellularWarning')==false) {
+        return const SizedBox.shrink();
+      }
+      return Semantics(liveRegion:true,child:Material(key:const ValueKey('mobile-data-notice'),
+        color:Theme.of(context).colorScheme.secondaryContainer,child:Row(children:[
+          const SizedBox(width:12),
+          const Expanded(child:AstraText('正在使用移动数据',maxLines:2,overflow:TextOverflow.ellipsis)),
+          Flexible(child:TextButton(key:const ValueKey('mobile-data-never'),onPressed:(){
+            try {
+              store.setPreference('showCellularWarning',false);
+              _noticeVersion(store).value++;
+            } catch (_) {
+              notice(context,ClientWords.of(context,'操作未完成，请稍后重试'));
+            }
+          },child:const AstraText('不再显示',maxLines:2,overflow:TextOverflow.ellipsis))),
+          IconButton(tooltip:ClientWords.of(context,'仅关闭本次提醒'),
+            onPressed:()=>setState(()=>_dismissed=true),icon:const Icon(Icons.close)),
+        ])));
+    });
+
+  @override
+  void dispose() {
+    _check++;
+    _pathLifecycle?.dispose();
+    _onReturn=null;
+    unawaited(_accountEvents?.cancel());
+    unawaited(_pathEvents?.cancel());
+    super.dispose();
+  }
+}
+
+class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
   var source = 'bilibili';
   String _filter = '';
   KeywordScope _field=KeywordScope.all;
@@ -334,9 +469,21 @@ class _BrowserState extends State<_Browser> {
     final sites=order.visible.where(available).toList();
     return sites.isEmpty ? widget.s.catalog.all.where(available).toList() : sites;
   }
+  @override
+  void didUpdateWidget(_Browser oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.area!=null || widget.channelHeader!=null) return;
+    final order=_SiteOrder(widget.s);
+    if (!order.shown.contains(source) && order.preferred.isNotEmpty) {
+      switchSource(order.preferred);
+    }
+  }
+
   void switchSource(String id) {
-    if (!mounted || id==source || widget.area!=null || widget.channelHeader!=null) return;
+    if (!mounted || id==source || widget.area!=null || widget.channelHeader!=null ||
+        !_SiteOrder(widget.s).shown.contains(id)) return;
     _rememberFeed();
+    _clearPath();
     epoch++;
     busy=false;
     _pendingPlaylist=false;
@@ -388,12 +535,7 @@ class _BrowserState extends State<_Browser> {
       _previous=saved.previous;
       _statsPage=saved.range;
     }
-    final token=epoch;
-    unawaited(widget.s.catalog.network().then((path) {
-      if (mounted && token==epoch && _cellular!=(path==DataPath.mobile)) {
-        setState(()=>_cellular=path==DataPath.mobile);
-      }
-    }));
+    unawaited(_checkPath(widget.s.catalog));
     return true;
   }
 
@@ -486,12 +628,11 @@ class _BrowserState extends State<_Browser> {
   int? _account;
   bool _pageWithoutCards=false;
   bool busy = false, more = true;
-  bool _cellular=false;
-  bool _dismissed=false;
   @override
   void initState() {
     super.initState();
     final order=_SiteOrder(widget.s);
+    _observeAccounts(widget.s.catalog,_accountChanged);
     final candidates=_availableSites(order);
     source=candidates.any((v)=>v.id==order.preferred) ? order.preferred :
         (candidates.firstOrNull?.id??source);
@@ -518,6 +659,21 @@ class _BrowserState extends State<_Browser> {
     unawaited(_playlistUpdates?.cancel());
     epoch++;
     super.dispose();
+  }
+
+  void _accountChanged(String site) {
+    _visits.entries.remove(site);
+    if (site!=source || source=='iptv') return;
+    final revision=++epoch;
+    _clearPath();
+    setState(() {
+      busy=false;
+      _clearFeed();
+      error='账号已更改，请刷新列表';
+    });
+    _whenVisible(() {
+      if (revision==epoch && source==site && !busy) unawaited(load());
+    });
   }
 
   Future<void> _openLogin() async {
@@ -561,13 +717,14 @@ class _BrowserState extends State<_Browser> {
     });
     final requested = append?page+1:1;
     try {
-      final route=await widget.s.catalog.network();
+      final route=await _checkPath(widget.s.catalog,reset:!append);
       if (!mounted || token!=epoch) return;
-      setState((){
-        _cellular=route==DataPath.mobile;
-        _dismissed=false;
-      });
       if (route==DataPath.offline && source!='iptv') {
+        _retryOnline=(){
+          if (mounted && token==epoch && !busy && widget.s.catalog.profileRevision?.call(source)==account) {
+            unawaited(load(append:_retryAppend,retry:true));
+          }
+        };
         throw const Failure(Problem.transport,'设备当前离线，恢复连接后请重试');
       }
       if (source == 'iptv' && widget.area == null) {
@@ -711,17 +868,7 @@ class _BrowserState extends State<_Browser> {
             _availableSites(_SiteOrder(widget.s)), source, switchSource,
             tv:widget.s.televisionLayout,after:actions,
           )),
-        if (_cellular && !_dismissed && widget.s.library.preference('showCellularWarning')!=false)
-          Material(color:Theme.of(context).colorScheme.secondaryContainer,child:Row(children:[
-            const SizedBox(width:14),
-            const Expanded(child:Text('正在使用移动数据',maxLines:2,overflow:TextOverflow.ellipsis)),
-            TextButton(onPressed:(){
-              widget.s.library.setPreference('showCellularWarning',false);
-              setState(()=>_dismissed=true);
-            },child:const AstraText('不再显示')),
-            IconButton(tooltip:'仅关闭本次提醒',onPressed:()=>setState(()=>_dismissed=true),
-              icon:const Icon(Icons.close)),
-          ])),
+        _mobileNotice(widget.s.library),
         if (source == 'iptv' && widget.s.guide.playlists.length > 1)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -952,12 +1099,9 @@ class _VisibleCoverState extends State<_VisibleCover> {
     _updates=null;
     final pool=widget.pool;
     if (_enabled!=true || widget.address==null || pool is! RefreshableCovers) return;
-    if (_coverRevision>=0 && pool.refreshRevision!=_coverRevision && _bytes!=null) {
-      _load(renew:true);
-    }
     _updates=pool.refreshes.listen((_){
       if (!mounted || _enabled!=true || ModalRoute.isCurrentOf(context)==false) return;
-      if (!widget.refreshable && _coverRevision==pool.refreshRevision) return;
+      if (_coverRevision==pool.refreshRevision && (!widget.refreshable || requesting)) return;
       final view=context.findRenderObject();
       if (view is! RenderBox || !view.attached || !view.hasSize || view.size.isEmpty) return;
       final bounds=view.localToGlobal(Offset.zero)&view.size;
@@ -969,7 +1113,7 @@ class _VisibleCoverState extends State<_VisibleCover> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final enabled=TickerMode.of(context) && ModalRoute.isCurrentOf(context)!=false;
+    final enabled=TickerMode.valuesOf(context).enabled && ModalRoute.isCurrentOf(context)!=false;
     if(_enabled==enabled) return;
     _enabled=enabled;
     _subscribe();
@@ -977,8 +1121,10 @@ class _VisibleCoverState extends State<_VisibleCover> {
       _request?.release();
       _request=null;
       requesting=false;
-    } else if(_bytes==null) {
-      _load();
+    } else {
+      final pool=widget.pool;
+      final stale=pool is RefreshableCovers && _coverRevision>=0 && _coverRevision!=pool.refreshRevision;
+      if(_bytes==null || stale) _load(renew:stale);
     }
   }
 
@@ -996,6 +1142,13 @@ class _VisibleCoverState extends State<_VisibleCover> {
     requesting=true;
     void complete(Uint8List? data) {
       if (!mounted || !identical(_request?.image,job.image)) return;
+      _request=null;
+      job.release();
+      if (source is RefreshableCovers && source.refreshRevision!=_coverRevision) {
+        requesting=false;
+        if(_enabled==true && ModalRoute.isCurrentOf(context)!=false) _load(renew:true);
+        return;
+      }
       setState(() {
         requesting=false;
         failed=data==null || data.isEmpty;
@@ -1015,7 +1168,10 @@ class _VisibleCoverState extends State<_VisibleCover> {
     super.didUpdateWidget(old);
     final change=old.address!=widget.address || old.pool!=widget.pool;
     if (change || old.refreshable!=widget.refreshable) _subscribe();
-    if (change) _load();
+    if (change) {
+      _coverRevision=-1;
+      _load();
+    }
   }
 
   @override
@@ -1089,21 +1245,30 @@ class _DirectoryPages extends StatefulWidget {
 
 class _DirectoryPagesState extends State<_DirectoryPages> {
   int _localAnchor=0;
+  int _searchSize=0;
   int get _anchor=>widget.statsPage?.anchor??_localAnchor;
   set _anchor(int value) {
     _localAnchor=value;
     widget.statsPage?.anchor=value;
   }
   int? _requested;
+  int? _fillTarget;
+  bool _foreground=false;
   Library get store=>widget.services.library;
 
 
   void _fill(int end) {
     final count=widget.rooms.length;
-    if(end<=count || widget.busy || widget.next==null || _requested==count) return;
+    _fillTarget=end;
+    if(!_foreground || end<=count || widget.busy || widget.next==null || _requested==count) return;
     _requested=count;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.busy || _requested!=count || widget.rooms.length!=count) return;
+      if (!mounted || _requested!=count) return;
+      if (!_foreground || ModalRoute.isCurrentOf(context)==false || !TickerMode.valuesOf(context).enabled ||
+          widget.busy || widget.next==null || widget.rooms.length!=count || (_fillTarget??0)<=count) {
+        _requested=null;
+        return;
+      }
       widget.next?.call();
     });
   }
@@ -1111,9 +1276,12 @@ class _DirectoryPagesState extends State<_DirectoryPages> {
   @override
   Widget build(BuildContext context) {
     final desktop = widget.services.desktop != null && !widget.services.televisionLayout;
+    _foreground=TickerMode.valuesOf(context).enabled && ModalRoute.isCurrentOf(context)!=false;
+    _fillTarget=null;
+    final byDefault=_desktopPages(context,widget.services);
     final area = widget.area;
-    final policy = area == null ? const _PagePolicy('auto',0,0) : _PagePolicy.read(store,area);
-    if (!policy.enabled(desktop)) {
+    final policy = area == null ? _PagePolicy('auto',0,_searchSize) : _PagePolicy.read(store,area);
+    if (store.preference('roomPagingEnabled')==false || !policy.enabled(byDefault)) {
       widget.statsPage?.rooms=null;
       final grid=_RoomList(widget.rooms,widget.open,order:widget.order,searchResults:widget.searchResults,
           scrollKey:widget.statsPage==null?null:const PageStorageKey('directory-grid'),
@@ -1123,8 +1291,9 @@ class _DirectoryPagesState extends State<_DirectoryPages> {
       return RefreshIndicator(onRefresh:refresh,child:grid);
     }
     return LayoutBuilder(builder:(ctx,c) {
+      _fillTarget=null;
       final spec = _directoryGrid(ctx,widget.services,c.maxWidth);
-      final division = policy.division(store,defaultOn:desktop,
+      final division = policy.division(store,defaultOn:byDefault,
           automatic:spec.capacity(c.maxHeight-48));
       final loaded = widget.rooms.length;
       final pages = division.pages(loaded);
@@ -1148,7 +1317,7 @@ class _DirectoryPagesState extends State<_DirectoryPages> {
         RoomPager(page:page,pages:pages,more:widget.next!=null,busy:widget.busy,
           pickPage:_remotePage(widget.services),
           label: balanced ? '已加载 $loaded' : '',
-          size:preferred,choices:_pageOptions(store),jump:store.preference('page_show_goto_button')!=false,
+          size:preferred,choices:_pageOptions(store,ctx),jump:store.preference('page_show_goto_button')!=false,
           onMove:(n) {
             if(n<0 || n>pages || n==pages && widget.next==null) return;
             setState((){
@@ -1160,12 +1329,18 @@ class _DirectoryPagesState extends State<_DirectoryPages> {
             });
           },
           onSize:balanced || store.preference('page_show_size_selector')==false?null:(n) {
-            if (area == null || policy.mode == 'auto' && policy.size == 0) {
-              store.setPreference('page_default_size',n);
+            if (!mounted || ModalRoute.isCurrentOf(context)!=true) return;
+            // The selector belongs to this list. Only the settings screen
+            // may change the inherited default for unrelated directories.
+            if (area==null) {
+              _searchSize=n;
             } else {
               store.setPreference(area+'PageSize',n);
             }
-            setState(()=>_anchor=division.start(loaded,page));
+            setState((){
+              _requested=null;
+              _anchor=division.start(loaded,page);
+            });
           }),
         Expanded(child:_RoomList(division.slice(widget.rooms,page),
           widget.open,key:ValueKey((page,division.size,division.count)),

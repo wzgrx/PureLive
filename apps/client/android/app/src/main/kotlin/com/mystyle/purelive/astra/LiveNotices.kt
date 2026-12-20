@@ -9,6 +9,7 @@ import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -114,7 +115,7 @@ internal object LiveNotices {
         val previous = prefs.getStringSet("members", emptySet()).orEmpty()
         // A live-first resort or a page switch must not starve the tail of a
         // >20-room list or cancel a worker checking exactly the same owners.
-        val savedOrder = runCatching {
+        val savedOrder = if (members.isEmpty()) emptyList() else runCatching {
             keys(JSONArray(prefs.getString(selected,"[]"))).toList()
         }.getOrDefault(emptyList())
         val order = savedOrder.filter { it in members } + (members - savedOrder.toSet())
@@ -138,7 +139,7 @@ internal object LiveNotices {
         }
         for (key in (previous - members) + replaced) {
             changes.remove("state:$key").remove("open:$key").remove("uid:$key").remove("joined:$key")
-            runCatching { manager(context).cancel(key,job) }
+            if (prefs.contains("open:$key")) runCatching { manager(context).cancel(key,job) }
         }
         for (key in (members - previous) + replaced) changes.putLong("joined:$key",selectedAt)
         for ((key,owner) in owners) changes.putString("uid:$key",owner)
@@ -150,9 +151,19 @@ internal object LiveNotices {
         }
         changes.putBoolean("enabled",enabled).putBoolean("background",background)
             .putStringSet("members",members).putString(selected,snapshot).apply()
-        (values["baseline"] as? List<*>)?.filterIsInstance<Map<*,*>>()?.forEach { sample ->
-            val key = sample["key"] as? String
-            if (key != null && key in members && !prefs.contains("state:$key")) observe(context,sample,0L)
+        // A first sync can seed thousands of rooms. Applying an editor per
+        // room repeatedly copies the preferences map while disk I/O is pending.
+        if (members.isNotEmpty()) {
+            val seeds=prefs.edit()
+            val seen=mutableSetOf<String>()
+            for (sample in (values["baseline"] as? List<*>).orEmpty()) {
+                if (sample !is Map<*,*>) continue
+                val key=sample["key"] as? String ?: continue
+                if (key in members && seen.add(key) && !prefs.contains("state:$key")) {
+                    record(context,sample,0L,seeds)
+                }
+            }
+            seeds.apply()
         }
         if (!background || members.isEmpty() || !allowed(context)) {
             scheduler.cancel(job)
@@ -206,7 +217,11 @@ internal object LiveNotices {
         state(context).edit().putInt("offset",next).apply()
     }
 
-    fun observe(context: Context, row: Map<*, *>, oldest: Long = Long.MAX_VALUE): Boolean {
+    fun observe(context: Context, row: Map<*, *>, oldest: Long = Long.MAX_VALUE): Boolean =
+        record(context,row,oldest,null)
+
+    private fun record(context: Context, row: Map<*, *>, oldest: Long,
+                       seeds: SharedPreferences.Editor?): Boolean {
         val key = row["key"] as? String ?: return false
         val status = row["state"] as? String ?: return false
         if (status !in setOf("live","replay","offline")) return false
@@ -276,8 +291,9 @@ internal object LiveNotices {
             .put("ended",if(live) 0L else if(prior) observed else ended)
             .put("session",if (live && (id.isNotEmpty() || report)) id else previousId)
             .put("recent",JSONArray(known.toList().takeLast(16)))
-        val update=prefs.edit().putString("state:$key",baseline.toString())
+        val update=(seeds ?: prefs.edit()).putString("state:$key",baseline.toString())
         if (owner!=null && expected==null) update.putString("uid:$key",owner)
+        if (seeds!=null) return false // Initial data never posts or retires a live alert.
         update.apply()
         // A quiet pass may discover a new broadcast. Invalidate the old
         // notification in that case too, even though no new one is posted.

@@ -131,6 +131,8 @@ class PreferenceDraft extends ChangeNotifier {
           !result.toSet().containsAll(meta['initial'] as List))
         throw ArgumentError.value(value);
       _values[id] = List<String>.unmodifiable(result);
+    } else if (id=='setting.live_alert_tags' && value is List<String>) {
+      _values[id]=List<String>.unmodifiable(value);
     } else if (meta['kind'] == 'toggle' && value is bool ||
         meta['options'] != null && (meta['options'] as List).contains(value)) {
       _values[id] = value;
@@ -444,6 +446,67 @@ class _PreferencesViewState extends State<PreferencesView> {
 
   bool get _mobileApple=>widget.profile.startsWith('ios') || widget.profile=='ipad';
 
+  Set<String> _covered(_Map c,Set<String> selected) {
+    final result=<String>{};
+    for(final row in c['sampleRooms'] as List) {
+      final sample=List<String>.from(row as List);
+      if(selected.isEmpty || selected.contains('room:'+sample.first) ||
+          sample.skip(1).any((tag)=>selected.contains('tag:'+tag))) result.add(sample.first);
+    }
+    return result;
+  }
+
+  Future<void> _alertScope(_Map c) async {
+    final id=c['id'] as String;
+    final owner=draft,profile=widget.profile;
+    final value=owner.read(id);
+    final selected=value is List?value.whereType<String>().toSet():<String>{};
+    final before=_covered(c,selected);
+    final examples=[for(final row in c['sampleRooms'] as List) List<String>.from(row as List)];
+    final tags={for(final sample in examples) ...sample.skip(1)};
+    final ok=await showDialog<bool>(context:context,builder:(outer)=>
+      _inDraftLanguage(outer,StatefulBuilder(builder:(ctx,change) {
+        Widget choice(String key,String name)=>CheckboxListTile(
+          value:selected.contains(key),title:Text(name),
+          onChanged:(on)=>change(() {
+            if(on==true) { selected.add(key); } else { selected.remove(key); }
+          }));
+        final covered=_covered(c,selected);
+        return AlertDialog(scrollable:true,title:const AstraText('开播提醒'),
+          content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+            if(selected.isEmpty) const AstraText('全部关注')
+            else AstraText('共 {count} 个房间',args:{'count':covered.length}),
+            Text(covered.join('、')),
+            const Divider(),
+            const AstraText('按标签选择'),
+            for(final tag in tags) choice('tag:'+tag,tag),
+            const Divider(),
+            const AstraText('单独选择房间'),
+            for(final sample in examples)
+              choice('room:'+sample.first,sample.first+' · '+sample.skip(1).join(' / ')),
+          ]),actions:[
+            TextButton(onPressed:()=>change(selected.clear),child:const AstraText('清空')),
+            TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('保存')),
+          ]);
+      })));
+    bool current()=>mounted && identical(owner,draft) && profile==widget.profile &&
+        owner.read(id)==value && owner.blockedBy(id,profile)==null;
+    if(!mounted || ok!=true || !current()) return;
+    final after=_covered(c,selected);
+    if(!after.containsAll(before) || selected.isEmpty && after.length!=before.length) {
+      final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>_inDraftLanguage(ctx,
+        AlertDialog(scrollable:true,title:const AstraText('开播提醒'),
+          content:AstraText('当前 {before} 位，保存后 {after} 位。',args:{'before':before.length,'after':after.length}),
+          actions:[
+            TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('保存选择')),
+          ])));
+      if(confirmed!=true || !current()) return;
+    }
+    owner.update(id,selected.toList());
+  }
+
   Future<void> invoke(_Map c) async {
     final id = c['id'] as String;
     if (draft.blockedBy(id, widget.profile) != null) return;
@@ -461,6 +524,10 @@ class _PreferencesViewState extends State<PreferencesView> {
         widget.onOpen(c['to']);
         return;
       case 'action':
+        if(id=='setting.live_alert_tags') {
+          await _alertScope(c);
+          return;
+        }
         widget.onOpen(id);
         return;
       case 'choice':
@@ -631,7 +698,10 @@ class _PreferencesViewState extends State<PreferencesView> {
           if (v != '')
             Flexible(
               child: AstraText(
-                display(c, v),
+                id=='setting.live_alert_tags' && v is List
+                    ? (v.isEmpty?'全部关注':'共 {count} 个房间'):display(c, v),
+                args:id=='setting.live_alert_tags' && v is List
+                    ? {'count':_covered(c,v.whereType<String>().toSet()).length}:const {},
                 textAlign: TextAlign.end,
                 style: TextStyle(
                   fontSize: television ? 17 : 13,

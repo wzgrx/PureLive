@@ -79,7 +79,7 @@ final class _DisplayRate {
       if (_closed || ticket!=_epoch) return;
       double? rate;
       try {
-        final info=await (player as MediaMetrics).metrics().timeout(const Duration(seconds:2));
+        final info=await player.metrics().timeout(const Duration(seconds:2));
         rate=info?.rate;
       } catch (_) {}
       if (_closed || ticket!=_epoch || revised) return;

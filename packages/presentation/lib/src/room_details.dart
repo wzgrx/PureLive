@@ -193,7 +193,7 @@ class _DetailsState extends State<_RoomDetails> {
                     Padding(padding:const EdgeInsets.symmetric(horizontal:8),
                       child:_AudienceLine(widget.chat,room,showFollowers:true)),
                   if(RelatedChange.supports(room.id) || room.shareId.sharePage!=null)
-                    ListTile(leading:const Icon(Icons.share_outlined),title:const Text('分享直播间'),
+                    ListTile(leading:const Icon(Icons.share_outlined),title:const AstraText('分享直播间'),
                       onTap:()=>_shareCard(context,widget.s,room)),
                   if (widget.chat!=null || room.facts!=null)
                     _RoomNotices(widget.chat,room,tv:widget.s.televisionLayout),

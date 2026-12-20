@@ -98,6 +98,23 @@ final class Appointment {
   }
 }
 
+// One saved tag can refer to the entire imported library. The editor's
+// limit on explicit rules must not truncate its membership or receipts.
+const _agendaReceiptLimit=100000;
+
+/// Short-lived read view for a scan or dispatch. Never hold a second full
+/// library in memory while the requests are in flight.
+final class _AgendaDirectory {
+  _AgendaDirectory(this.library);
+  final Library library;
+  Object? get _revision=>library is FollowListRevision
+      ? (library as FollowListRevision).followListRevision:null;
+  late final Object? version=_revision;
+  late final rooms=library.favorites;
+  late final labels=RoomOrdering.labels(library);
+  bool get current=>version==null || version==_revision;
+}
+
 /// A foreground-only dispatcher. Persisted deadlines survive a restart,
 /// while in-flight network responses are valid only for the same rules.
 class WatchAgenda {
@@ -116,13 +133,15 @@ class WatchAgenda {
 
   /// A single active subscription per room, including rooms selected by
   /// several tags and individual rules. Never expand tags into saved rules.
-  void _refreshMembership() {
+  Object? _membershipVersion;
+  bool _refreshMembership(_AgendaDirectory directory) {
+    final version=directory.version;
+    if(version!=null && _membershipVersion==version) return true;
     final active={for(final e in _tags.entries) if(e.value) e.key};
     final next=<String,Appointment>{};
     if(active.isNotEmpty) {
-      final labels=RoomOrdering.labels(library);
-      for(final room in library.favorites) {
-        if(next.length>=10000) break;
+      final labels=directory.labels;
+      for(final room in directory.rooms) {
         if(!supports(room) ||
             labels[room.id.key]?.any(active.contains)!=true) continue;
         final id='live/'+room.id.key;
@@ -133,6 +152,9 @@ class WatchAgenda {
             broadcasts:saved?.broadcasts??const []));
       }
     }
+    // A second window edited the list between the labels and room reads.
+    // Keep the previous generation intact and retry on the next tick.
+    if(!directory.current) return false;
     for(final old in _derived.values) {
       if(next.containsKey(old.id) || _rules[old.id]?.enabled==true) continue;
       _pending.remove(old.id);
@@ -140,6 +162,8 @@ class WatchAgenda {
       _checked.remove(old.room.id);
     }
     _derived..clear()..addAll(next);
+    _membershipVersion=version;
+    return true;
   }
 
   Appointment _withLastEvent(Appointment rule) {
@@ -178,7 +202,7 @@ class WatchAgenda {
     };
     if (!replacePreferenceGroup(library,{..._saved,...conditions},updates)) {
       // Do not dispatch or overwrite another window's more recent edit.
-      _change++;
+      _invalidateWork();
       scheduleMicrotask(() { if (!_disposed) reload(); });
       throw const Failure(Problem.cancelled,'观看计划已在其他窗口更新，请重新选择');
     }
@@ -197,7 +221,7 @@ class WatchAgenda {
     _offline.load(_saved[_versionKey]);
     final seen=_saved['watchTagClaims'];
     if(seen is Json) {
-      for(final item in seen.entries.take(10000)) {
+      for(final item in seen.entries.take(_agendaReceiptLimit)) {
         final times=item.value;
         if(item.key.startsWith('live/') && item.key.length<=256 && times is List &&
             (times.length==2 || times.length==3) && times[0] is int && times[1] is int) {
@@ -221,7 +245,7 @@ class WatchAgenda {
   }
   void reload() {
     if (_disposed) return;
-    _change++;
+    _invalidateWork();
     catalog.statusChecks.detach();
     _firstObservation=null;
     _pending.clear();
@@ -272,7 +296,16 @@ class WatchAgenda {
   List<Appointment> get entries => List.unmodifiable(_rules.values);
   int _change = 0;
   int get revision => _change;
-  bool _active = false, _disposed = false, _polling = false;
+  bool _active = false, _disposed = false;
+  int? _scanning;
+  bool get _polling=>_scanning==_change;
+
+  void _invalidateWork() {
+    _membershipVersion=null;
+    _change++;
+    _preparing=null;
+    _scanning=null;
+  }
   Timer? _alarm, _poll, _windowPoll;
 
   /// Other desktop windows can change the very first plan while this
@@ -445,10 +478,10 @@ class WatchAgenda {
             (receipts[task.id]?.claimed??0)>=task.claimed) continue;
         receipts[task.id]=(claimed:task.claimed,started:task.at,broadcasts:task.broadcasts);
       }
-      if(receipts.length>10000) {
+      if(receipts.length>_agendaReceiptLimit) {
         final oldest=receipts.keys.toList()..sort((a,b)=>
             receipts[a]!.claimed.compareTo(receipts[b]!.claimed));
-        for(final key in oldest.take(receipts.length-10000)) { receipts.remove(key); }
+        for(final key in oldest.take(receipts.length-_agendaReceiptLimit)) { receipts.remove(key); }
       }
     } else if(_claims.isNotEmpty) {
       next.updateAll((_,rule)=>_withLastEvent(rule));
@@ -464,7 +497,7 @@ class WatchAgenda {
       _checked.remove(item.room.id);
     }
     _rules..clear()..addAll(next);
-    _change++;
+    _invalidateWork();
     catalog.statusChecks.detach();
     if(!_disposed) _changes.add(null);
     _arm();
@@ -481,7 +514,7 @@ class WatchAgenda {
     }
     if (!active) {
       _offline.flush();
-      _change++;
+      _invalidateWork();
       catalog.statusChecks.detach();
       _firstObservation=null;
       _pending.clear();
@@ -494,9 +527,9 @@ class WatchAgenda {
     _alarm?.cancel();
     _poll?.cancel();
     if (!_active || _disposed) return;
-    _refreshMembership();
     final tagsActive=_tags.containsValue(true);
-    final enabled=_effective.where((r)=>r.enabled);
+    if(!tagsActive && _derived.isNotEmpty) _refreshMembership(_AgendaDirectory(library));
+    final enabled=_rules.values.where((r)=>r.enabled);
     if(enabled.isEmpty && !tagsActive) return;
     _alarm = Timer.periodic(const Duration(seconds:3),(_) => _due());
     if (tagsActive || enabled.any((v) => v.kind == AppointmentKind.live)) {
@@ -558,8 +591,14 @@ class WatchAgenda {
     if(waiting!=null) {
       final before=waiting.room.liveOccurrence;
       final priorStart=_startOf(waiting.room,now);
-      if (known || before.isNotEmpty && code.isEmpty ||
+      if (before.isNotEmpty && code.isEmpty ||
           stamp>0 && priorStart>stamp && before!=code) return;
+      // A more recent definitive sample of an already delivered show
+      // withdraws a superseded offer, even while the player is releasing.
+      if (known) {
+        _pending.remove(id);
+        return;
+      }
     } else if(!newEvent) {
       // A provider can expose the ID only on its second reply. Remember
       // that ID without interrupting, or the NEXT genuine ID is lost too.
@@ -568,7 +607,9 @@ class WatchAgenda {
       }
       return;
     }
-    if (_pending.isEmpty) _firstObservation = now;
+    if (_pending.isEmpty || _firstObservation==null || _firstObservation!.isAfter(now)) {
+      _firstObservation = now;
+    }
     _pending[id] = (checked:now,room:room,profile:profile);
   }
 
@@ -577,7 +618,7 @@ class WatchAgenda {
     if(job.kind==AppointmentKind.live && _tags.isNotEmpty) {
       claims.remove(job.id);
       claims[job.id]=(claimed:job.claimed,started:job.at,broadcasts:job.broadcasts);
-      if(claims.length>10000) claims.remove(claims.keys.first);
+      if(claims.length>_agendaReceiptLimit) claims.remove(claims.keys.first);
     }
     return claims;
   }
@@ -609,10 +650,10 @@ class WatchAgenda {
   // Use identical stable tiers for scheduling and final selection. A tag
   // outranks a keyword, including when several platforms answer out of order.
   List<List<Appointment>> _ordered(
-      List<Appointment> jobs,Json policy,Room Function(Appointment) resolve) {
+      List<Appointment> jobs,Json policy,Room Function(Appointment) resolve,_AgendaDirectory directory) {
     final needle=(policy['keyword']??'').toString().trim().toLowerCase();
     final tag=(policy['priorityTag']??'').toString().trim();
-    final labels=tag.isNotEmpty && jobs.isNotEmpty ? RoomOrdering.labels(library) : null;
+    final labels=tag.isNotEmpty && jobs.isNotEmpty ? directory.labels : null;
     final tiers=List.generate(4,(_)=><Appointment>[]);
     for(final task in policy['order']=='reverse'?jobs.reversed:jobs) {
       final room=resolve(task);
@@ -628,23 +669,29 @@ class WatchAgenda {
     final ticket = _change;
     _checkProfiles();
     final now = DateTime.now();
-    _refreshMembership();
+    final directory=_AgendaDirectory(library);
+    if(!_refreshMembership(directory)) return;
     final due = _effective.where((r) {
       final at = _checked[r.room.id]?.at;
       return r.enabled && r.kind == AppointmentKind.live &&
           (at == null || at.isAfter(now) || now.difference(at) >= const Duration(seconds:35));
     }).toList();
     if (due.isEmpty) return;
-    _polling = true;
+    _scanning=ticket;
     try {
       // Use the current card, including the provider's host identity. A tag
       // rule and a manual refresh can then join the same in-flight check.
-      final latest={for(final room in library.favorites) room.id:room};
+      final explicit={for(final job in due) if(!_derived.containsKey(job.id)) job.room.id};
+      final latest=<RoomId,Room>{
+        if(explicit.isNotEmpty)
+          for(final room in directory.rooms) if(explicit.contains(room.id)) room.id:room,
+      };
       final previous={for(final job in due) job.room.id:_checked[job.room.id]};
       final limit=preferenceRules['maxConcurrentRefresh']!.normalize(
           library.preference('maxConcurrentRefresh')) as int;
       Room card(Appointment job)=>latest[job.room.id]??job.room;
-      final tiers=_ordered(due,_policy(),card);
+      final tiers=_ordered(due,_policy(),card,directory);
+      if(!directory.current) return;
       final stopped=<String>{};
       for(final group in tiers) {
         if(group.isEmpty || _disposed || !_active || ticket!=_change) continue;
@@ -662,21 +709,22 @@ class WatchAgenda {
           },
         );
       }
-      if (ticket == _change) { _polling = false; _due(); }
     } finally {
-      _polling = false;
-      if (!_disposed && _active && ticket != _change) unawaited(_scan());
+      // A resumed window or edited plan may already own a newer scan.
+      // Its priority window must survive completion of the retired one.
+      if (_scanning==ticket) _scanning=null;
     }
+    if (ticket==_change) _due();
   }
 
   _Proposal? _choose(DateTime now,Map<String,Appointment> expired) {
     const tolerance = Duration(minutes:2);
+    final directory=_AgendaDirectory(library);
     if(_pending.isNotEmpty) {
       _checkProfiles();
       _pending.removeWhere((_,event)=>event.checked.isAfter(now) ||
           now.difference(event.checked)>tolerance ||
           event.profile!=catalog.profileRevision?.call(event.room.id.source));
-      if(_tags.containsValue(true)) _refreshMembership();
     }
     if(_pending.isEmpty) _firstObservation=null;
     if(_pending.isEmpty && !_rules.values.any((r)=>r.enabled && r.kind!=AppointmentKind.live)) return null;
@@ -705,9 +753,12 @@ class WatchAgenda {
     final elapsed=last is int?now.millisecondsSinceEpoch-last:null;
     final held=hold>0 && elapsed!=null && elapsed>=-60000 && elapsed<hold*1000;
     if(held) return null;
+    if(_tags.containsValue(true) && !_refreshMembership(directory)) return null;
     final live=_effective.where((job)=>job.enabled && job.kind==AppointmentKind.live &&
         _pending.containsKey(job.id)).toList();
-    for(final group in _ordered(live,policy,(job)=>_pending[job.id]!.room)) {
+    final tiers=_ordered(live,policy,(job)=>_pending[job.id]!.room,directory);
+    if(!directory.current) return null;
+    for(final group in tiers) {
       if(group.isEmpty) continue;
       final job=group.first;
       return (job:job,room:_pending[job.id]!.room,deadline:null,policy:raw);
@@ -808,7 +859,7 @@ class WatchAgenda {
 
   void dispose() {
     _offline.flush();
-    _change++;
+    _invalidateWork();
     _dispatch = null;
     _preparing=null;
     _canOpen = null;

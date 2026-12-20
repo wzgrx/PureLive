@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:cryptography/cryptography.dart';

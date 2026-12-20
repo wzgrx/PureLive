@@ -154,7 +154,7 @@ class _FilmDiscussionState extends State<_FilmDiscussion> {
       ]);
     if (widget.panel) return ColoredBox(color:_tvPanel,child:Padding(padding:const EdgeInsets.all(12),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Padding(padding:EdgeInsets.all(12),child:Text('视频评论',
+        const Padding(padding:EdgeInsets.all(12),child:AstraText('视频评论',
           style:TextStyle(color:_tvInk,fontSize:20,fontWeight:FontWeight.w600))),
         Expanded(child:body),
       ])));

@@ -129,6 +129,13 @@ class LookChat extends _ProgrammeChat {
     if (risk != null && risk != false && risk != 0 && risk != '') return null;
     final author = _map(body['user'] ?? body['u']);
     final club = _map(author['fanClubInfo']);
+    int? positive(List<Object?> fields) {
+      for(final field in fields) {
+        final level=_number(field);
+        if(level>0) return level;
+      }
+      return null;
+    }
     final nickname = _firstLabel([author['nickname'],author['nickName'],author['n']]);
     final name = anonymous && nickname.isNotEmpty ? String.fromCharCode(nickname.runes.first) + '***' : nickname;
     final sender = anonymous ? '' : _firstLabel([author['userId'],author['i'],raw['21']]);
@@ -151,7 +158,8 @@ class LookChat extends _ProgrammeChat {
     return ChatEvent(gift == null ? ChatKind.text : ChatKind.gift,text,
       author:name,senderId:sender,id:_str(raw['1']),gift:gift,
       badge:_firstLabel([author['fanClubName'],author['fcn'],club['fanClubName']]),
-      userLevel:int.tryParse(_str(author['liveLevel'] ?? author['l'])),
-      fansLevel:int.tryParse(_str(author['fanClubLevel'] ?? author['fcl'] ?? club['fanClubLevel'])));
+      sentAt:_time(raw['20']),
+      userLevel:positive([author['liveLevel'],author['l']]),
+      fansLevel:positive([author['fanClubLevel'],author['fcl'],club['fanClubLevel']]));
   }
 }

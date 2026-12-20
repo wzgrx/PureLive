@@ -25,12 +25,13 @@ _BiliText? _videoText(_OnDemand api,int viewer,Json info,String cid,
   final VideoChapter? place=series.isEmpty || files.length>1 && total==0?null:(
     series:series,cid:cid,episode:episode,page:page,durationMs:total,offsetMs:offset,fileCount:files.length);
   return _BiliText(api,viewer,cid,offset,validVideo?bvid:'',
-      _OnDemand._id.hasMatch(aid)?aid:'',place);
+      _OnDemand._id.hasMatch(aid)?aid:'',place,episode.isEmpty?api.label(info['title']):'');
 }
 
 int _resumeFile(VideoBookmark mark,List<Json> files) {
   if (files.length==1) return 1;
   if (files.isEmpty || files.length>1000) throw const Failure(Problem.unavailable,'原视频分段已变化');
+  if (mark.positionMs==0) return 1;
   var elapsed=0;
   for (final (index,file) in files.indexed) {
     final ms=_number(file['length']);
@@ -41,8 +42,9 @@ int _resumeFile(VideoBookmark mark,List<Json> files) {
   throw const Failure(Problem.unavailable,'原视频时长已变化，请重新选择分集');
 }
 
-final class _BiliText implements VideoAnnotations {
-  _BiliText(this.api,this.viewer,this.cid,this.offsetMs,this.bvid,this.aid,this.chapter);
+final class _BiliText implements VideoAnnotations,VideoPartSource {
+  _BiliText(this.api,this.viewer,this.cid,this.offsetMs,this.bvid,this.aid,this.chapter,this.archiveTitle);
+  @override final String archiveTitle;
   @override final VideoChapter? chapter;
   final _OnDemand api;
   final int viewer;
@@ -77,14 +79,27 @@ final class _BiliText implements VideoAnnotations {
   }
 
   @override
-  Future<List<CaptionTrack>> captions() async {
+  Future<List<CaptionTrack>> captions() async=>(await partInfo()).tracks;
+
+  @override
+  Future<VideoPartInfo> partInfo() async {
     _check();
-    if (bvid.isEmpty && aid.isEmpty) return const [];
+    if (bvid.isEmpty && aid.isEmpty) return (online:null,tracks:const <CaptionTrack>[]);
     final raw=_map(await api.response('/x/player/v2',{
       if (bvid.isNotEmpty) 'bvid':bvid,if (aid.isNotEmpty) 'aid':aid,'cid':cid,
     }));
     _check();
-    if (_str(raw['cid']).isNotEmpty && _str(raw['cid'])!=cid) return const [];
+    bool different(String key,String expected) {
+      final value=_str(raw[key]);
+      return expected.isNotEmpty && value.isNotEmpty && value!=expected;
+    }
+    if (different('cid',cid) || different('bvid',bvid) || different('aid',aid)) {
+      throw const Failure(Problem.unavailable,'原视频分集已变化');
+    }
+    // Only the platform's explicit concurrent count is meaningful here.
+    // It can be missing for an episode even when its subtitles are public.
+    final value=_str(raw['online_count']).trim();
+    final online=RegExp(r'^[1-9]\d{0,8}$').hasMatch(value)?int.tryParse(value):null;
     final result=<CaptionTrack>[],seen=<String>{};
     for (final row in _rows(_map(raw['subtitle'])['subtitles']).take(64)) {
       final url=_subtitleFile(row['subtitle_url']);
@@ -95,7 +110,7 @@ final class _BiliText implements VideoAnnotations {
       result.add((language:lang,label:title.isNotEmpty?title:lang.isNotEmpty?lang:'字幕 '+(result.length+1).toString(),
         automatic:lang.startsWith('ai-') || _number(row['ai_type'])>0,load:()=>_captions(url)));
     }
-    return result;
+    return (online:online,tracks:List<CaptionTrack>.unmodifiable(result));
   }
 
   Future<List<VideoCue>> _captions(Uri url) async {

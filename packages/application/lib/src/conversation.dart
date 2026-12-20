@@ -35,7 +35,7 @@ class ChatSession {
   int get attempts => _attempts;
   Timer? _silence;
   bool _terminal=false;
-  int _refusedJoins=0;
+  final _joins=ChatJoinBudget();
   final _opening=Stopwatch(),_quiet=Stopwatch();
   bool get _readyToReplace=>!_opening.isRunning || _opening.elapsed>=const Duration(seconds:30);
   late final _maintenance=_ChatSchedule(this);
@@ -100,6 +100,7 @@ class ChatSession {
   /// A feed can hide gifts without disabling flight or transcript capture.
   final bool Function(ChatEvent)? listGift;
   final _newGifts=ListQueue<int>();
+  final _historyGifts=ListQueue<int>();
   final _listClock=Stopwatch()..start();
   int get _giftCapacity=>(capacity~/2).clamp(1,150).toInt();
 
@@ -116,18 +117,22 @@ class ChatSession {
     final gift=event.gift;
     if (gift!=null && gift.tier!=GiftTier.regular) return true;
     final now=_listClock.elapsedMilliseconds;
-    while (_newGifts.isNotEmpty && now-_newGifts.first>=1000) { _newGifts.removeFirst(); }
+    // A catch-up page must not spend the quota for the first live gifts.
+    final arrivals=event.replayed?_historyGifts:_newGifts;
+    while (arrivals.isNotEmpty && now-arrivals.first>=1000) { arrivals.removeFirst(); }
     final key=_giftKey(event);
     if (key!=null) {
       bool same(ChatEvent previous)=>_giftKey(previous)==key;
       if (_buffer.any((v)=>same(v.event)) || messages.any(same)) return true;
     }
-    if (_newGifts.length>=10) {
-      sessionCount.giftLimited(event,at);
-      measuring?.giftLimited(event,at);
+    if (arrivals.length>=10) {
+      if (!event.replayed) {
+        sessionCount.giftLimited(event,at);
+        measuring?.giftLimited(event,at);
+      }
       return false;
     }
-    _newGifts.add(now);
+    arrivals.add(now);
     return true;
   }
 
@@ -150,9 +155,25 @@ class ChatSession {
     return queue.length>=capacity?queue.removeFirst():null;
   }
 
+  void _removeBlockedRun(ChatEvent event) {
+    final removal=event.rejectedGiftRun;
+    if (removal==null) return;
+    final remove=removal.withdraws;
+    retract?.call(removal);
+    for (final reader in _readers) { reader._remove(remove); }
+    messages.removeWhere(remove);
+    _buffer.removeWhere((row)=>remove(row.event));
+    _summaries.remove(_giftKey(event));
+    _drain??=Timer(const Duration(milliseconds:85),_flush);
+  }
+
   void _supplement(ChatEvent update) {
     final key=_giftKey(update);
-    if (key==null || filter?.existing(update)==false) return;
+    if (key==null) return;
+    if (filter?.existing(update)==false) {
+      _removeBlockedRun(update);
+      return;
+    }
     var changed=false;
     ChatEvent fill(ChatEvent prior) {
       // A newer total can still be queued while the old one remains on
@@ -228,7 +249,10 @@ class ChatSession {
       for (final id in due) {
         final pending=_summaries.remove(id);
         if (pending==null || pending.last.gift!.count<=pending.shown) continue;
-        _sendGift(pending.last,time);
+        // The intentional five-second merge is not transport latency.
+        // A suspended event loop must not replay an old summary on resume.
+        final lateBy=time-pending.at-const Duration(seconds:5);
+        if (lateBy<=flightQueueLifetime) _sendGift(pending.last,time);
       }
       if (_summaries.isEmpty) { _giftTimer?.cancel(); _giftTimer=null; }
     });
@@ -256,7 +280,8 @@ class ChatSession {
   bool metricExpired(RoomId room,String label)=>_room==room && _expiredMetrics.contains(label);
 
   void _expirePublicMetrics() {
-    if (_room?.source!='jdlive' && _room?.source!='tiktok') return;
+    // These values were observed on the retired connection. Do not keep
+    // a stale VIP count or substitute the older directory snapshot.
     _expiredMetrics.addAll(audience.keys);
     audience.clear();
   }
@@ -294,6 +319,18 @@ class ChatSession {
 
   final highlights = <String, ChatEvent>{};
   final readHighlights = <String>{};
+  // A sheet can outlive a withdrawal, the 500-row eviction window, or
+  // even a new programme that reuses the same provider message id.
+  void markCards(Iterable<(String,ChatEvent)> cards,{required bool read}) {
+    if (_closed) return;
+    var changed=false;
+    for (final (key,event) in cards) {
+      if (!identical(highlights[key],event)) continue;
+      final updated=read?readHighlights.add(key):readHighlights.remove(key);
+      changed=updated || changed;
+    }
+    if (changed) refresh();
+  }
   // #294: current cards and this viewing session's older cards partition
   // the same bounded map. A reconnect does not create a second archive.
   static const highlightLimit = 500;
@@ -393,6 +430,7 @@ class ChatSession {
   String? reason;
 
   DateTime? _streamStarted;
+  String _occurrence='';
   bool _carousel=false;
 
   ChatBroadcast? _target;
@@ -411,6 +449,7 @@ class ChatSession {
     measuring=null;
     _receipts=ChatReceipts.forSession(source,capacity);
     _newGifts.clear();
+    _historyGifts.clear();
     audience.clear();
     _expiredMetrics.clear();
     filter?.counts.clear();
@@ -425,26 +464,30 @@ class ChatSession {
     // Retire the old reader synchronously, including pending retries, queued
     // batches and rewind overlays. Do not wake a previously suspended room.
     suspend();
-    _refusedJoins=0;
+    _joins.reset();
     _resetRemote(site,retractVisible:true);
     if (room!=null && source!=null) {
-      attach(room,source,started:started,carousel:carousel,target:target);
+      attach(room,source,started:started,carousel:carousel,target:target,occurrence:_occurrence);
     } else if (!_closed) {
       refresh();
     }
   }
 
-  void attach(RoomId room, LiveChat service,{DateTime? started,bool carousel=false,ChatBroadcast? target}) {
+  void attach(RoomId room, LiveChat service,{DateTime? started,bool carousel=false,
+      ChatBroadcast? target,String occurrence=''}) {
     if (_closed) return;
-    final replacement=_retained==room && _target!=target;
+    // A room-only chat provider does not bind a ChatBroadcast. Prefer two
+    // explicit programme IDs over catalogue times. A missing value alone is
+    // never a reason to erase history on a line change or reconnect.
+    final haveIds=_occurrence.isNotEmpty && occurrence.isNotEmpty;
+    final newProgramme=haveIds?_occurrence!=occurrence:
+        _streamStarted!=null && started!=null && !_streamStarted!.isAtSameMomentAs(started);
+    final replacement=_retained==room && (_target!=target || _carousel!=carousel ||
+        target==null && newProgramme);
     final freshSession=_retained!=room || replacement;
-    if (_retained==room && (_carousel!=carousel ||
-        (_streamStarted!=null && started!=null && started!=_streamStarted))) {
-      audience.clear();
-      _expiredMetrics.clear();
-    }
-    if (freshSession) _refusedJoins=0;
-    if (freshSession || started!=null || carousel) _streamStarted=started;
+    if (freshSession) _joins.reset();
+    if (freshSession || occurrence.isNotEmpty) _occurrence=occurrence;
+    if (freshSession || started!=null) _streamStarted=started;
     _carousel=carousel;
     if (!freshSession && _room==room && identical(_service,service)) return;
     _target=target;
@@ -462,7 +505,7 @@ class ChatSession {
       // Also retire already rendered text and any delayed rewind queue when
       // a new broadcast starts without changing the public room number.
       discardHistory?.call();
-      _resetRemote(room.source,retractVisible:replacement);
+      _resetRemote(room.source,retractVisible:_retained!=null);
       _retained = room;
     }
     _connect(false);
@@ -513,9 +556,8 @@ class ChatSession {
       // A manual retry after a terminal response must actually reconnect
       // before any automatic actions may be resumed.
       if (error is Failure) {
-        final limit=error.joinRetryLimit;
-        if (limit!=null) _refusedJoins++;
-        _terminal=_terminal || limit!=null && _refusedJoins>limit ||
+        final exhausted=_joins.exhausted(error);
+        _terminal=_terminal || exhausted ||
             {Problem.login,Problem.throttled,Problem.unsupported,Problem.offline}.contains(error.kind);
       }
       _maintenance.failed();
@@ -560,18 +602,18 @@ class ChatSession {
                   return;
                 case ChatKind.audience:
                   if (e.text.isEmpty) return;
+                  // The audience strip and the statistics page sample once
+                  // per second. A counter is not an incoming transcript row.
                   if (e.clearAudience) {
                     audience.remove(e.text);
-                    if (!_expiredMetrics.add(e.text)) return;
-                    _drain ??= Timer(const Duration(milliseconds:85),_flush);
+                    _expiredMetrics.add(e.text);
                   } else if (e.amount >= 0 && audience[e.text] != e.amount) {
                     _expiredMetrics.remove(e.text);
                     audience[e.text] = e.amount;
-                    _drain ??= Timer(const Duration(milliseconds:85),_flush);
                   }
                   return;
                 case ChatKind.connected:
-                  _refusedJoins=0;
+                  _joins.reset();
                   ready();
                   refresh();
                   return;
@@ -626,6 +668,7 @@ class ChatSession {
                 if (!policy.managed) _attempts=0;
               }
               if (filter?.accepts(e) == false) {
+                if (e.kind==ChatKind.gift) _removeBlockedRun(e);
                 _count(e,true,received);
                 _drain ??= Timer(const Duration(milliseconds: 125),_flush);
                 return;
@@ -766,6 +809,7 @@ class ChatSession {
     _retireListener();
     _buffer.clear();
     clearFlyingGifts();
+    _expirePublicMetrics();
     _service = null;
     _room = null;
     _clearNews();
@@ -786,6 +830,7 @@ class ChatSession {
     _endNow = null;
     _drain?.cancel();
     _retireListener();
+    _expirePublicMetrics();
     _room=null;
     _service=null;
     _target=null;
@@ -793,6 +838,7 @@ class ChatSession {
     _releaseReaders();
     messages.clear();
     _newGifts.clear();
+    _historyGifts.clear();
     _listClock.stop();
     _receipts.clear();
     _clearNews();

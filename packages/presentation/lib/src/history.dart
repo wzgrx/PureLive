@@ -26,7 +26,7 @@ class _WatchHistory extends StatefulWidget {
 class _WatchHistoryState extends State<_WatchHistory> with WidgetsBindingObserver {
   Library get library => widget.s.library;
   WatchJournal get journal => library as WatchJournal;
-  late final _names = {for (final site in widget.s.catalog.all) site.id:site.title};
+  late final _names = {...videoSites,for (final site in widget.s.catalog.all) site.id:site.title};
   late List<RecentVisit> _recent;
   late List<WatchObservation> _events;
   Map<String,Room> _links=const {};
@@ -272,7 +272,7 @@ class _WatchHistoryState extends State<_WatchHistory> with WidgetsBindingObserve
       final key=index.observationKey(scoped.id);
       final records=index is RoomObservationReader?index.observationsFor(scoped.id):journal.observations();
       _events=[for (final event in records)
-          if (event.platform==scoped.id.source && event.roomHash==key) event];
+          if (event.refersTo(scoped.id) && event.roomHash==key) event];
       _links={key:scoped};
       _spans=const {};
       _recent=const [];
@@ -362,11 +362,11 @@ class _WatchHistoryState extends State<_WatchHistory> with WidgetsBindingObserve
     }
     final events = <LocalWatchEvent>[];
     for (final event in _events) {
-      final site = _names[event.platform] ?? event.platform;
-      final room=_links[event.roomHash];
+      final room=_linkedRoom(event);
+      final site=_eventSite(event,room);
       events.add((
         room:FollowRoom(id:event.roomHash,host:event.label.isEmpty ? site : event.label,
-          title:room==null?'':[room.title,room.id.value,room.publicHandle].join(' '),
+          title:room==null?'':room.id.source=='replay'?room.title:[room.title,room.id.value,room.publicHandle].join(' '),
           platform:site,lane:FollowLane.offline),
         time:_date(event.at,now) + ' ' + _clock(event.at),
         stopped:event.stopped,daysAgo:_days(event.at,now),

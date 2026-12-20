@@ -79,7 +79,7 @@ extension _FirstTelevisionUse on _ClientState {
       if (ctx!=null) notice(ctx,'设置未保存，请检查可用空间');
       return;
     }
-    setState(() {
+    _updateView(() {
       _pendingWelcome=false;
       if (!accepted) _loadInterface();
     });

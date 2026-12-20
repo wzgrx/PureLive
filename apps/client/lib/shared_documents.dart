@@ -54,9 +54,11 @@ Future<SharedDocument> _launchDocument(File file) async {
         final count=await handle.readInto(bytes,offset,stop);
         if (count<=0) throw const Failure(Problem.unavailable,'无法打开所选文件');
         offset+=count;
-        if (active()) progress(offset);
+        if (!active()) throw const Failure(Problem.cancelled,'操作已取消');
+        progress(offset);
       }
       if (!await unchanged()) throw const Failure(Problem.cancelled,'文件已变化，请重新打开');
+      if (!active()) throw const Failure(Problem.cancelled,'操作已取消');
       return bytes;
     } finally {
       await handle.close();

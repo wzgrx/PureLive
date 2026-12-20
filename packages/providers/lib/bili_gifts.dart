@@ -27,17 +27,17 @@ final class _BiliBatches {
         now-previous.last<=(gift.summary?15000:5000) &&
         (incoming.senderId.isEmpty || prior.senderId.isEmpty || incoming.senderId==prior.senderId) &&
         (gift.receiver.isEmpty || detail.receiver.isEmpty || gift.receiver==detail.receiver);
-    if (join && gift.summary && gift.count<=(detail?.count??0)) return;
-    final total=join && !gift.summary?(detail?.count??0)+gift.count:gift.count;
+    if (join && gift.summary && gift.count<=detail.count) return;
+    final total=join && !gift.summary?detail.count+gift.count:gift.count;
     if (total>0x7fffffff) return;
-    final seq=join && previous!=null?previous.serial:++_serial;
-    final base=join && prior!=null && (gift.summary || incoming.author.isEmpty)?prior:incoming;
+    final seq=join?previous.serial:++_serial;
+    final base=join && (gift.summary || incoming.author.isEmpty)?prior:incoming;
     final value=GiftDetail(name:gift.name,count:total,
       combo:'bili/'+gift.batch+'/'+seq.toString(),summary:gift.summary,
-      receiver:gift.receiver.isNotEmpty?gift.receiver:join?detail?.receiver??'':'',
-      icon:gift.icon??(join?detail?.icon:null),
-      currency:gift.currency.isNotEmpty?gift.currency:join?detail?.currency??'':'',
-      unitPrice:gift.unitPrice??(join?detail?.unitPrice:null));
+      receiver:gift.receiver.isNotEmpty?gift.receiver:join?detail.receiver:'',
+      icon:gift.icon??(join?detail.icon:null),
+      currency:gift.currency.isNotEmpty?gift.currency:join?detail.currency:'',
+      unitPrice:gift.unitPrice??(join?detail.unitPrice:null));
     // A late summary with an increased count is its own delivery. Do not
     // reuse the send's transaction id, or the delta would be discarded.
     final event=base.withGift(value,'送出 '+gift.name+' ×'+total.toString(),id:incoming.id);

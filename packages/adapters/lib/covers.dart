@@ -14,17 +14,13 @@ part 'cover_files.dart';
 
 /// Delays short-lived cards for one scroll frame. A request belongs to
 /// the set of mounted cards asking for it, not to the entire application.
-final class CoverPool implements ManagedCovers {
+final class CoverPool implements ManagedCovers,ReclaimableCovers {
   CoverPool({this.settings,this.parallel = 6,this.maxBytes = 12582912,Future<Directory> Function()? directory})
       : _disk=directory==null?null:_CoverFiles(directory),assert(parallel > 0),assert(maxBytes > 0);
   final _CoverFiles? _disk;
   @override
   Future<ImageStorage> usage({bool clear=false}) async {
-    if (clear) {
-      _revision++;
-      _cache.clear();
-      _used=0;
-    }
+    if (clear && !_closed) _retireImages();
     ({int bytes,int entries})? info;
     try {
       info=await _disk?.measure(clear);
@@ -36,6 +32,23 @@ final class CoverPool implements ManagedCovers {
     return (memory:_used,count:_cache.length,bytes:info?.bytes??0,files:info?.entries??0,available:info!=null);
   }
   final int parallel, maxBytes;
+  Timer? _pressure;
+  int get _lanes=>_pressure!=null && parallel>2?2:parallel;
+  @override
+  void trimMemory() {
+    if(_closed) return;
+    _pressure?.cancel();
+    _pressure=Timer(const Duration(seconds:45),() {
+      _pressure=null;
+      _pump();
+    });
+    _cache.clear();
+    _used=0;
+    for(final client in _idle) { client.close(); }
+    _idle.clear();
+    // Do not bump the cover revision, clear the disk cache, or cancel active
+    // visible loads. A queued replacement must not blank the existing card.
+  }
   final Library? settings;
   // One reusable connection pool per occupied lane. A cancelled connect
   // must be interruptible even before IOClient receives its HttpClientRequest.
@@ -52,12 +65,20 @@ final class CoverPool implements ManagedCovers {
   @override int get refreshRevision=>_revision;
   @override void refreshVisible({bool manual=false}) {
     if (_closed) return;
-    if (manual) {
-      _cache.clear();
-      _used=0;
-      _revision++;
-    }
+    if (manual) _retireImages();
     if (!_closed && _refreshes.hasListener) _refreshes.add(null);
+  }
+
+  void _retireImages() {
+    _revision++;
+    _cache.clear();
+    _used=0;
+    // Drop waiting work first. Cancelling one active request normally starts
+    // the next item immediately, which would reconnect an obsolete page.
+    _queue.clear();
+    for(final load in _jobs.values.toList()) {
+      _cancel(load);
+    }
   }
 
   @override
@@ -113,7 +134,7 @@ final class CoverPool implements ManagedCovers {
   }
 
   void _pump() {
-    while (!_closed && _active.length<parallel && _queue.isNotEmpty) {
+    while (!_closed && _active.length<_lanes && _queue.isNotEmpty) {
       final job=_queue.removeFirst();
       if(job.cancelled) continue;
       if(job.watchers==0) {
@@ -130,7 +151,7 @@ final class CoverPool implements ManagedCovers {
   }
 
   void _remember(_Load job,Uint8List image,DateTime expiry) {
-    if (job.epoch!=_revision || image.length>maxBytes || job.cancelled || _closed) return;
+    if (_pressure!=null || job.epoch!=_revision || image.length>maxBytes || job.cancelled || _closed) return;
     final old=_cache.remove(job.uri);
     if (old!=null) _used-=old.$2.length;
     while (_cache.isNotEmpty && (_cache.length>=140 || _used+image.length>maxBytes)) {
@@ -160,7 +181,12 @@ final class CoverPool implements ManagedCovers {
     Uint8List? image;
     try {
       if (!job.force && _disk!=null && _CoverFiles.eligible(uri)) {
-        final saved=await _disk.read(uri).timeout(const Duration(milliseconds:140),onTimeout:()=>null);
+        var expired=false;
+        final saved=await _disk.read(uri,abandoned:()=>expired || job.cancelled ||
+            job.force || job.epoch!=_revision).timeout(const Duration(milliseconds:140),onTimeout:(){
+          expired=true;
+          return null;
+        });
         if (job.cancelled || _closed) return;
         if (saved!=null && !job.force && job.epoch==_revision) {
           image=saved.$1;
@@ -192,12 +218,21 @@ final class CoverPool implements ManagedCovers {
       image = buffer.takeBytes();
       final lifetime=_lifetime(response.headers);
       final policy=response.headers['cache-control']?.toLowerCase()??'';
-      if (lifetime!=null || policy.isEmpty && !response.headers.containsKey('set-cookie')) {
+      final vary=response.headers['vary']?.trim().toLowerCase();
+      if (lifetime!=null || policy.isEmpty && !response.headers.containsKey('set-cookie') &&
+          (vary==null || vary=='accept-encoding')) {
         _remember(job,image,DateTime.now().add(lifetime??const Duration(seconds:50)));
       }
       if (job.epoch==_revision && lifetime!=null && type!=null &&
           const {'image/png','image/jpeg','image/webp','image/gif','image/avif'}.contains(type)) {
-        _disk?.store(uri,image,lifetime);
+        if(_pressure==null) {
+          _disk?.store(uri,image,lifetime);
+        } else if(job.force) {
+          _disk?.forget(uri);
+        }
+      } else if (job.force && _disk!=null && _CoverFiles.eligible(uri)) {
+        // A once cacheable cover can switch to a private or no-store reply.
+        _disk.forget(uri);
       }
     } catch (_) {
       image = null;
@@ -208,7 +243,7 @@ final class CoverPool implements ManagedCovers {
       // A cancellation has already closed and retired its lane. A late
       // response cannot decrement or replace a successor's active request.
       if(_active.remove(job)!=null) {
-        if(!_closed && !job.cancelled && image!=null) {
+        if(!_closed && _pressure==null && !job.cancelled && image!=null) {
           _idle.add(client);
         } else {
           client.close();
@@ -222,6 +257,8 @@ final class CoverPool implements ManagedCovers {
   void dispose() {
     if (_closed) return;
     _closed = true;
+    _pressure?.cancel();
+    _pressure=null;
     _disk?.closed=true;
     unawaited(_refreshes.close());
     for(final job in _jobs.values.toList()) { _cancel(job); }

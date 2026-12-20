@@ -14,6 +14,29 @@ final class _ChatPaint {
       event.kind==ChatKind.gift && event.gift?.tier==GiftTier.premium
       ?flightQueueLifetime*2:flightQueueLifetime;
 }
+/// Both display surfaces use the same gift wording, name visibility and
+/// image-free fallback. No room address or message metadata is forwarded.
+(String,String)? _flightWords(BuildContext context,_ChatPaint data,
+    {required bool plain,required bool showNames,required String? streamer}) {
+  final event=data.event,mark=data.tint;
+  final gift=event.kind==ChatKind.gift?event.gift:null;
+  final raw = plain ? event.withoutPictures.trim() : event.text;
+  if (raw.isEmpty) return null;
+  var prefix=mark==null?'':'★ ';
+  var message=raw;
+  if (gift!=null) {
+    final sender=showNames?event.author.trim():'';
+    final name=sender.isEmpty?'':_FlightText.single(sender.characters.take(48).toString());
+    prefix=name.isEmpty?'':name+' ';
+    message=_giftSentence(context,event,raw,streamer,showNames);
+    if (gift.count>0 && (gift.count>1 || raw.startsWith('送出 ')) &&
+        !raw.contains('×') && !raw.contains('x'+gift.count.toString())) {
+      message+=' ×'+gift.count.toString();
+    }
+  }
+  return (prefix,message);
+}
+
 typedef _PaintedMessage = ({_FlightText painter,ChatEvent event});
 
 const _moveMode=1,_upperMode=2,_lowerMode=4,_prizeMode=8,_localMode=16;
@@ -68,7 +91,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
   bool get _parked=>_model.lanes.allHeld && _model.lanes.waitingCount==0 &&
       _model._fixed.isEmpty && _incoming.isEmpty && _urgent.isEmpty && _local.isEmpty;
   bool get _animate=>_running?_busy && !_parked:_localOnly && (_local.isNotEmpty || _model.localWork);
-  int _fps = 60;
+  late FlightCadence _cadence;
+  int get _fps=>_cadence.fps;
   double _displayRate = 60;
   double _pipFont = 12, _pipSpeed = 90, _strokeWidth = 1.5;
   bool _scalePip = true;
@@ -76,7 +100,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
   Duration _spacing = Duration.zero;
   Stopwatch get _emitClock=>_ChatPaint.clock;
   Duration _nextMessage = Duration.zero;
-  int _paintAge=0,_phase=0;
+  int _paintAge=0;
   int _lastPeriod=0;
   bool _repeated=false;
   int _rateFrames=0;
@@ -124,17 +148,26 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _sync();
   }
 
-  int? _manualRate;
+  int _frameLimit=60;
   void _applyCadence() {
-    _fps=math.min(_manualRate??240,_displayRate.round().clamp(15,240).toInt());
-    _phase=0;
+    _cadence=FlightCadence(_displayRate,_frameLimit);
+    _lastPeriod=0;
+    _repeated=false;
+  }
+
+  void _readFrameLimit() {
+    final group=widget.floating?'pipDanmaku':'danmaku';
+    Object read(String key)=>preferenceRules[key]!.normalize(widget.preferences.preference(key));
+    _frameLimit=FlightCadence.limit(compact:widget.floating,
+        automatic:read(group+'AutoFps')==true,configured:read(group+'Fps') as int,
+        mode:read('refreshRateMode') as String);
+    _applyCadence();
   }
 
   void _configure() {
     Object option(String name) => preferenceRules[name]!.normalize(widget.preferences.preference(name));
     Object visual(String name) => option((widget.floating ? 'pipDanmaku' : 'danmaku') + name);
-    _manualRate=visual('AutoFps')==true?null:visual('Fps') as int;
-    _applyCadence();
+    _readFrameLimit();
     _weight = FontWeight.values[((visual('FontWeight') as int) ~/ 100 - 1).clamp(0,8)];
     _opacity = widget.opacityOverride??(visual('Opacity') as num).toDouble();
     _strokeWidth = (option('danmakuFontBorder') as num).toDouble();
@@ -193,7 +226,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
       // A local message can keep the ticker active across both playback
       // states. Never apply an old partial frame to the new clock.
       _previous=null;
-      _phase=_paintAge=0;
+      _lastPeriod=_paintAge=0;
+      _repeated=false;
       _sync();
     }
   }
@@ -202,7 +236,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final wasVisible=_visible;
-    _visible = TickerMode.of(context);
+    _visible = TickerMode.valuesOf(context).enabled;
     final hz = View.of(context).display.refreshRate;
     if (hz.isFinite && hz > 0 && hz != _displayRate) {
       _displayRate = hz;
@@ -212,7 +246,10 @@ class _FlightCanvasState extends State<_FlightCanvas>
     if (motion != _motion) _resetFlights();
     _motion = motion;
     _sync();
-    if (!wasVisible && _drawable) _model.repaintVisible();
+    if (!wasVisible && _drawable) {
+      _readFrameLimit();
+      _model.repaintVisible();
+    }
   }
 
   @override
@@ -250,8 +287,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
     }
     if (!_animate || !ticker.isActive) {
       _previous=null;
-      _paintAge=0;
-      _phase=0;
+      _lastPeriod=_paintAge=0;
+      _repeated=false;
     }
     if (_animate) {
       _wakeCanvas();
@@ -279,7 +316,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
   }
 
   static Future<void> _posterReady(WeakReference<_FlightCanvasState> ref,_Clip clip) async {
-    await clip.ready.future;
+    await clip.poster;
     final state=ref.target;
     if (state==null || !state.mounted || !state._drawable || state._running && !state._parked ||
         !clip.alive || clip.frames.isEmpty) return;
@@ -339,7 +376,10 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _nextTicketExpiry=null;
     for (final queue in _queues) {
       queue.removeWhere((ticket) {
-        if (now>ticket.deadline) return true;
+        if (now>ticket.deadline) {
+          if (FrameDiagnostics.enabled) _model._trace._skipped++;
+          return true;
+        }
         _rememberTicket(ticket.deadline);
         return false;
       });
@@ -360,7 +400,10 @@ class _FlightCanvasState extends State<_FlightCanvas>
     final premium=!widget.floating && gift && event.gift?.tier==GiftTier.premium;
     final urgent=local || event.kind==ChatKind.highlight || premium;
     final deadline=data.arrival+_model.lanes.maxAge*(urgent?2:1);
-    if (now>deadline) return;
+    if (now>deadline) {
+      if (FrameDiagnostics.enabled) _model._trace._skipped++;
+      return;
+    }
     if (widget.floating && !urgent) {
       if (now<_nextMessage) return;
       _nextMessage=now+_spacing;
@@ -384,12 +427,16 @@ class _FlightCanvasState extends State<_FlightCanvas>
     }
     (local?_local:urgent?_urgent:_incoming).addLast(_FlightTicket(data,deadline,modes));
     _rememberTicket(deadline);
+    // Do not restart vsync for every arrival during a burst of the same
+    // blocked kind. A different placement or a local post still wakes now.
+    if (_idle!=null && !local && (_model.remoteFull ||
+        (modes & ~_blockedModes)==0)) return;
     if (!ticker.isActive || _idle!=null) _wakeCanvas();
   }
 
-  bool _blockedByPins=false;
+  int _blockedModes=0;
   void _prepareFrame() {
-    _blockedByPins=false;
+    _blockedModes=0;
     if (_incoming.isEmpty && _urgent.isEmpty && _local.isEmpty) return;
     final start=_emitClock.elapsed;
     _expireTickets(start);
@@ -452,28 +499,29 @@ class _FlightCanvasState extends State<_FlightCanvas>
     // If every candidate is waiting for a standing row, scanning the same
     // queue on every vsync cannot admit anything. Keep the normal expiry
     // wakeup. New arrivals, retractions and configuration still wake early.
-    _blockedByPins=count==0 && (blocked!=0 || _model.remoteFull);
+    if(count==0) _blockedModes=blocked;
+    if (FrameDiagnostics.enabled) {
+      final trace=_model._trace;
+      trace._work=math.max(trace._work,_emitClock.elapsedMicroseconds-start.inMicroseconds);
+    }
   }
 
   void _layoutMessage(_FlightTicket ticket,{required int? slot,required bool priority}) {
-    if (_emitClock.elapsed>ticket.deadline) return;
+    final now=_emitClock.elapsed;
+    if (now>ticket.deadline) {
+      if (FrameDiagnostics.enabled) _model._trace._skipped++;
+      return;
+    }
+    if (FrameDiagnostics.enabled) {
+      final trace=_model._trace;
+      trace._age=math.max(trace._age,(now-ticket.data.arrival).inMicroseconds);
+    }
     final data=ticket.data;
     final event=data.event,mark=data.tint;
     final gift=event.kind==ChatKind.gift?event.gift:null;
-    final raw = _plain ? event.withoutPictures.trim() : event.text;
-    if (raw.isEmpty) return;
-    var prefix=mark==null?'':'★ ';
-    var message=raw;
-    if (gift!=null) {
-      final sender=widget.showNames?event.author.trim():'';
-      final name=sender.isEmpty?'':_FlightText.single(sender.characters.take(48).toString());
-      prefix=name.isEmpty?'':name+' ';
-      message=_giftSentence(context,event,raw,widget.streamer,widget.showNames);
-      if (gift.count>0 && (gift.count>1 || raw.startsWith('送出 ')) &&
-          !raw.contains('×') && !raw.contains('x'+gift.count.toString())) {
-        message+=' ×'+gift.count.toString();
-      }
-    }
+    final words=_flightWords(context,data,plain:_plain,showNames:widget.showNames,streamer:widget.streamer);
+    if (words==null) return;
+    final (prefix,message)=words;
     final scale = _scalePip && _model.size.width > 0 ? (_model.size.width/350).clamp(.65,2.0) : 1.0;
     final font = widget.floating ? math.max(math.min(10.0,_pipFont),_pipFont*scale) : widget.size;
     final speed = widget.floating ? _pipSpeed*scale : widget.speed;
@@ -541,29 +589,30 @@ class _FlightCanvasState extends State<_FlightCanvas>
     // not paint. Avoid a double step only on this cadence, never on a slow
     // visible window, a ticker wakeup or an ordinary delayed frame.
     if (last!=null && _repeated && _lastPeriod>0 &&
-        (_lastPeriod*_fps-1000000).abs()<=_fps*250 &&
+        ((_lastPeriod-_cadence.periodUs).abs()<=250 ||
+            (_lastPeriod*_fps-1000000).abs()<=_fps*250) &&
         (delta-2*_lastPeriod).abs()<=250) {
       delta=_lastPeriod;
     }
     _lastPeriod=delta;
     _repeated=false;
     _paintAge+=delta;
-    // The residual only schedules paints. Movement consumes the elapsed
-    // periods once, so carrying a residual cannot cause extra movement.
-    if (last!=null) {
-      _phase+=delta*_fps;
-      if (_phase+_fps*250<1000000) return;
-      _phase=_phase<1000000?0:_phase%1000000;
-    }
+    if (last!=null && !_cadence.due(_paintAge,delta)) return;
     final advance=Duration(microseconds:_paintAge);
     _paintAge=0;
+    if (FrameDiagnostics.enabled) {
+      final waiting=_local.length+_urgent.length+_incoming.length+_model.lanes.waitingCount;
+      // A standing label can intentionally sleep for 250 ms. Do not
+      // misreport that as a skipped rolling frame.
+      _model._trace.tick(_model.lanes.visible.isEmpty?0:advance.inMicroseconds,waiting,_fps);
+    }
     _model.step(advance,localOnly:_localOnly,prepare:_prepareFrame);
     if (!_animate) {
       _sync();
-    } else if ((_blockedByPins || _local.isEmpty && _urgent.isEmpty && _incoming.isEmpty) &&
-        _model.onlyStaticLabels) {
-      // Retain the ticker's elapsed time while static labels are visible.
-      // An arrival wakes immediately. Only moving pictures need every tick.
+    } else if (_local.isEmpty && (_model.remoteFull || _blockedModes!=0 ||
+        _urgent.isEmpty && _incoming.isEmpty) && _model.canIdle) {
+      // Keep ageing the queue even if the only usable row is being held.
+      // Elapsed time advances on wake; the held items keep their own clock.
       ticker.muted=true;
       _idle??=Timer(const Duration(milliseconds:250),_wakeCanvas);
     }
@@ -583,7 +632,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _model.release();
     if (resume && mounted) {
       _sync();
-    } else if (_idle!=null && !_model.onlyStaticLabels) {
+    } else if (_idle!=null) {
       _wakeCanvas();
     }
   }
@@ -612,6 +661,7 @@ class _FlightModel extends ChangeNotifier {
     lanes=Lanes<_PaintedMessage>(limit:64,gap:40,waitClock:waitClock,onRetired:_retireFlight);
   }
   late final Lanes<_PaintedMessage> lanes;
+  late final _trace=_FlightTrace();
   EdgeInsets giftClearance=EdgeInsets.zero;
   Rect? transcript;
 
@@ -716,8 +766,16 @@ class _FlightModel extends ChangeNotifier {
   void repaintVisible() {
     if (_fixed.isNotEmpty || lanes.visible.isNotEmpty) notifyListeners();
   }
-  bool get onlyStaticLabels=>!lanes.busy && _fixed.isNotEmpty &&
+  bool get onlyStaticLabels=>_fixed.isNotEmpty &&
       _fixed.entries.every((row)=>row.key==_heldBand?.slot || !row.value.$1.painter.animated);
+
+  bool get canIdle {
+    if (_fixed.isNotEmpty && !onlyStaticLabels) return false;
+    if (!lanes.busy) return _fixed.isNotEmpty;
+    // An existing flight in a second row may still be moving. Also wake at
+    // full cadence whenever another lane is free to take a waiting message.
+    return lanes.allHeld && capacity<=1;
+  }
   bool get localWork=>lanes.localWork || _fixed.values.any((row)=>row.$1.event.kind==ChatKind.local);
   Duration _mediaTime=Duration.zero,_localTime=Duration.zero;
   Duration _timeFor(_PaintedMessage entry)=>entry.event.kind==ChatKind.local?_localTime:_mediaTime;
@@ -967,10 +1025,11 @@ class _FlightModel extends ChangeNotifier {
   final _rowEnds=List<double>.filled(_maxRows,double.negativeInfinity);
   void beginPositions(int rows)=>_rowEnds.fillRange(0,rows,double.negativeInfinity);
 
-  Offset origin(Flight<_PaintedMessage> item,double first) {
+  Offset origin(Flight<_PaintedMessage> item,double first,{bool painting=false}) {
     final lane=item.lane;
     final raw=item.x(size.width,lanes.clockOf(item));
     final x=math.max(raw,_rowEnds[lane]+lanes.gap);
+    if (FrameDiagnostics.enabled && painting) _trace.spacing(x,raw,_rowEnds[lane]);
     final painter=item.value.painter;
     final extent=math.max(item.width,painter.width);
     _rowEnds[lane]=x+extent;
@@ -1052,6 +1111,7 @@ class _FlightModel extends ChangeNotifier {
   }
 
   void clear() {
+    if (FrameDiagnostics.enabled) _trace.flush();
     _mediaTime=_localTime=Duration.zero;
     _clearPinned();
     lanes.clear();
@@ -1059,6 +1119,7 @@ class _FlightModel extends ChangeNotifier {
   }
   @override
   void dispose() {
+    if (FrameDiagnostics.enabled) _trace.flush();
     _clearPinned();
     lanes.clear();
     super.dispose();
@@ -1088,9 +1149,15 @@ class _PaintFlights extends CustomPainter {
     // the current pinned bands even before the next placement pass.
     final rows=model.capacity,first=model.firstRow;
     model.beginPositions(rows);
+    if (FrameDiagnostics.enabled) {
+      final trace=model._trace;
+      trace._paints++;
+      trace._fixed=math.max(trace._fixed,model._fixed.length);
+      trace._visible=math.max(trace._visible,model.lanes.visible.length);
+    }
     for (final item in model.lanes.visible) {
       if (item.lane>=rows) continue;
-      final at=model.origin(item,first);
+      final at=model.origin(item,first,painting:true);
       final painter=item.value.painter;
       final pad=_flightBleed(painter.inkPad);
       if (at.dx-pad>=size.width || at.dx+painter.width+pad<=0) continue;
@@ -1112,6 +1179,17 @@ class _PaintFlights extends CustomPainter {
   @override
   bool shouldRepaint(_PaintFlights old) => old.model != model || old.clearance!=clearance ||
       old.transcript!=transcript || old.rowHint!=rowHint;
+}
+
+// This is a cadence target for the current display, not a measured rate.
+Widget _frameHint(BuildContext context,Library store,{required bool compact,
+    required bool automatic,required int configured}) {
+  final hz=View.of(context).display.refreshRate;
+  if (!hz.isFinite || hz<1 || hz>1000) return const SizedBox.shrink();
+  final mode=preferenceRules['refreshRateMode']!.normalize(store.preference('refreshRateMode')) as String;
+  final cap=FlightCadence.limit(compact:compact,automatic:automatic,configured:configured,mode:mode);
+  final pacing=FlightCadence(hz,cap);
+  return Text(hz.round().toString()+' Hz → '+pacing.fps.toString()+' fps',textDirection:TextDirection.ltr);
 }
 
 class _OverlayMetrics extends StatefulWidget {
@@ -1149,7 +1227,9 @@ class _OverlayMetricsState extends State<_OverlayMetrics> {
       bar('danmakuFontWeight','文字粗细',8),
       bar('danmakuFontBorder','描边宽度',16,decimal:true,unit:' px'),
       bar('danmakuMaxVisibleCount','同时显示上限',110,unit:' 条'),
-      SwitchListTile(title:const Text('跟随屏幕刷新率'),value:read('danmakuAutoFps') == true,
+      SwitchListTile(title:const AstraText('弹幕帧率跟随界面刷新率'),value:read('danmakuAutoFps') == true,
+        subtitle:_frameHint(context,widget.library,compact:false,automatic:read('danmakuAutoFps')==true,
+          configured:read('danmakuFps') as int),
         onChanged:(v) => set('danmakuAutoFps',v)),
       if (read('danmakuAutoFps') == false) bar('danmakuFps','弹幕帧率上限',14,unit:' fps'),
     ]);

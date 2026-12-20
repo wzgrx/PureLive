@@ -318,7 +318,7 @@ class _ManageRelatedState extends State<_ManageRelated> {
         if(!done && mounted) _reset(busy?null:_RelatedPool.saved);
       },child:ColoredBox(color:tv?_tvPanel:Theme.of(context).colorScheme.surface,
         child:ListView.builder(controller:scroll,padding:const EdgeInsets.fromLTRB(14,8,14,24),
-          itemCount:1+math.max(1,choices.length)+(saved && linked.isNotEmpty?1:0),
+          itemCount:1+math.max<int>(1,choices.length)+(saved && linked.isNotEmpty?1:0),
           itemBuilder:(ctx,i) {
             if(i==0) return _header(linked.length);
             if(choices.isEmpty) return Padding(padding:const EdgeInsets.all(16),
@@ -410,7 +410,7 @@ Future<bool> _editRoomNote(BuildContext context,Services s,Room room) async {
             decoration:InputDecoration(labelText:'备注内容',border:const OutlineInputBorder(),errorText:error),
             onChanged:(v){ draft=v; if(error!=null) draw(()=>error=null); })),
           actions:[
-            TextButton(onPressed:clear,child:const Text('清空备注')),
+            TextButton(onPressed:clear,child:const AstraText('清空备注')),
             TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
             FilledButton(onPressed:save,child:const AstraText('保存')),
           ]);

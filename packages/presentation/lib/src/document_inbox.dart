@@ -8,6 +8,7 @@ SharedDocument _hostDocument(MethodChannel channel,String id,Map<String,String> 
     if (size<=0 || size>limit || !SharedDocument.validName(name)) {
       throw const Failure(Problem.malformed,'无法打开所选文件');
     }
+    if (!active()) throw const Failure(Problem.cancelled,'操作已取消');
     final result=Uint8List(size);
     for (var offset=0;offset<size;) {
       if (!active()) throw const Failure(Problem.cancelled,'操作已取消');
@@ -15,12 +16,13 @@ SharedDocument _hostDocument(MethodChannel channel,String id,Map<String,String> 
       final data=await channel.invokeMethod<Uint8List>('readDocument',{
         'id':id,'offset':offset,'length':length,
       }).timeout(const Duration(seconds:12));
+      if (!active()) throw const Failure(Problem.cancelled,'操作已取消');
       if (data==null || data.length!=length) {
         throw const Failure(Problem.unavailable,'无法打开所选文件');
       }
       result.setRange(offset,offset+length,data);
       offset+=length;
-      if (active()) progress(offset);
+      progress(offset);
     }
     return result;
   },error:row['error']);
@@ -63,11 +65,25 @@ class _DocumentDialogState extends State<_DocumentDialog> {
   bool _busy=false;
   int _bytes=0,_generation=0;
   String? _error;
-  bool get _expired=>DateTime.now().difference(widget.received)>=SharedDocument.lifetime;
+  Timer? _expiry;
+  bool _timedOut=false;
+  bool get _expired=>_timedOut || DateTime.now().difference(widget.received)>=SharedDocument.lifetime;
+  @override void initState() {
+    super.initState();
+    final remaining=SharedDocument.lifetime-DateTime.now().difference(widget.received);
+    if (remaining<=Duration.zero) {
+      _timedOut=true;
+      return;
+    }
+    _expiry=Timer(remaining>SharedDocument.lifetime?SharedDocument.lifetime:remaining,(){
+      if (mounted) setState(() { _timedOut=true; });
+    });
+  }
   bool get _guide=>widget.item.kind==LinkResource.schedule;
 
   @override void dispose() {
     _generation++;
+    _expiry?.cancel();
     _label.dispose();
     super.dispose();
   }
@@ -78,16 +94,16 @@ class _DocumentDialogState extends State<_DocumentDialog> {
   }
 
   Future<void> _rename() async {
-    if (_busy) return;
+    if (_busy || _expired) return;
     final text=await _TvEditor.of(widget.s).askFor(context,widget.s,
         ClientWords.of(context,_guide?'节目源名称':'播放列表名称'),
         ClientWords.of(context,'输入名称'),initial:_label.text,limit:120);
-    if (mounted && !_busy && text!=null) setState(() { _label.text=text;_error=null; });
+    if (mounted && !_busy && !_expired && text!=null) setState(() { _label.text=text;_error=null; });
   }
 
   Future<void> _start() async {
     final load=widget.s.importDocument;
-    if (_busy || load==null || widget.item.problem!=null) return;
+    if (_busy || _expired || load==null || widget.item.problem!=null) return;
     final name=_label.text.trim();
     if (name.isEmpty || name.length>120 ||
         name.contains(RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]'))) {
@@ -162,7 +178,7 @@ class _DocumentDialogState extends State<_DocumentDialog> {
           if (error!=null) Padding(padding:const EdgeInsets.symmetric(vertical:10),
             child:Semantics(liveRegion:true,child:Text(ClientWords.of(context,error),
               style:tv?_tvMenuDetail(context):TextStyle(color:colors.error)))),
-          if (_busy) ...[
+          if (_busy && problem==null) ...[
             LinearProgressIndicator(value:_bytes==file.size?null:_bytes/file.size),
             const SizedBox(height:8),
             Semantics(liveRegion:true,child:Text(ClientWords.of(context,busyLabel),

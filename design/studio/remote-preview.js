@@ -24,16 +24,37 @@ function peerSetup(){
  bindPeerForm(s)
 }
 function bindSampleSeek63(root,s){
- const track=root.querySelector('.r63scrub');
- if(!track)return;
- track.oninput=()=>{
-  if(!track.isConnected||!s.deck?.replay||s.deck.picker)return;
+ const track=root.querySelector('.r63scrub'),deck=s.deck;
+ if(!track||!deck)return;
+ const music=!!deck.music,owner=music?deck.song:deck.part,length=Number(track.max);
+ const current=()=>track.isConnected&&deck===s.deck&&!deck.picker&&
+   (music?deck.music&&deck.song===owner:deck.replay&&deck.part===owner);
+ const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+ const paint=()=>{
+  const stamp=clock(Number(track.value)),label=root.querySelector('.r63at');
+  if(label)label.textContent=stamp;
+  track.setAttribute('aria-valuetext',stamp+' / '+clock(length))
+ };
+ let cancelled=false;
+ const cancel=()=>{
+  cancelled=true;
+  if(!current())return;
+  track.value=String(music?deck.songTime:deck.pos);paint()
+ };
+ track.onpointerdown=()=>{cancelled=false};
+ track.onpointercancel=cancel;
+ track.onkeydown=e=>{
+  if(e.key==='Escape'){e.preventDefault();cancel()}
+  else cancelled=false
+ };
+ track.oninput=()=>{if(current()&&!cancelled)paint()};
+ track.onchange=()=>{
+  if(!current()||cancelled)return;
   const value=Number(track.value);
-  s.deck.pos=value;
-  const stamp=Math.floor(value/60)+':'+String(value%60).padStart(2,'0');
-  const label=root.querySelector('.r63at');if(label)label.textContent=stamp;
-  track.setAttribute('aria-valuetext',stamp+' / 45:00')
- }
+  if(music)deck.songTime=value;else deck.pos=value;
+  paint()
+ };
+ paint()
 }
 function bindPeerForm(s){
  bindSampleSeek63(iframeDoc,s);
@@ -71,8 +92,25 @@ function previewReceiverKey63(s,code){
  const d=s.deck??={replay:false,part:1,pos:1112,rate:1,station:0};
  const clamp=(x,hi)=>Math.max(0,Math.min(x,hi));
  const rates=[.5,1,1.5,2,3,4];
- if(code==='sampleLive'||code==='sampleReplay'){
+ if(['sampleLive','sampleReplay','sampleMusic'].includes(code)){
+  d.music=code==='sampleMusic';d.song??=0;d.songTime??=73;
   d.replay=code==='sampleReplay';d.picker='';s.pause=false;d.full=false;return
+ }
+ if(d.music){
+  const lengths=[263,252,228,196,248,231],count=lengths.length;
+  if(d.picker==='queue'){
+   if(code==='up'||code==='down')d.index=clamp(d.index+(code==='up'?-1:1),count-1);
+   if(code==='ok'){d.song=d.index;d.songTime=0;s.pause=false}
+   if(['ok','left','back'].includes(code))d.picker='';
+  }else if(code==='menu'){d.picker='queue';d.index=d.song}
+  else if(code==='previous'||code==='next'){
+   if(code==='next'||d.songTime<=5)d.song=(d.song+(code==='next'?1:-1)+count)%count;
+   d.songTime=0;s.pause=false
+  }else if(['seekBack','seekForward','left','right'].includes(code)){
+   d.songTime=clamp(d.songTime+(['seekForward','right'].includes(code)?10:-10),lengths[d.song])
+  }else if(code==='toggle'||code==='ok')s.pause=!s.pause;
+  else say(({back:'返回音乐列表',home:'首页'})[code]||'移动焦点');
+  return
  }
  if(d.picker){
   if(code==='back'){d.picker='';return}
@@ -102,11 +140,26 @@ function previewReceiverKey63(s,code){
  else if(code==='back'&&d.full)d.full=false;
  else say(({up:'向上',down:'进入控制栏',ok:'显示播放控件',refresh:'重新加载示例',back:'返回',home:'首页'})[code]||'已选中')
 }
+function previewPlaylistInput63(){
+   const owner=current.key,field=E('input'),help=E('p','','电视端已打开歌单输入框。此处只演示填写，确认由电视端完成。');
+   field.maxLength=512;field.placeholder='歌单链接或编号';field.setAttribute('aria-label',field.placeholder);
+   const submit=()=>{
+    const text=field.value.trim();if(!text){field.focus();return}
+    closeModal();if(!present||owner!==current.key)return;
+    demoRoom.pendingListInput=text;
+    previewTo('ui.tv.music-import-url','main','tv');
+    if(current.id!=='ui.tv.music-import-url')delete demoRoom.pendingListInput
+   };
+   field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit()}};
+   modal('手机输入 · 本地示例',field,help,B('取消',closeModal),B('填写',submit,'solid'));field.focus()
+}
 function peerClick(n){
  if(!n.closest('.remote63'))return false;
  const s=peerSessions.get(current.key);if(!s)return false;
  if(s.phase==='connected'&&n.dataset.rkey){
-  const pressed=n.dataset.rkey;previewReceiverKey63(s,pressed);paintPeer(s);
+  const pressed=n.dataset.rkey;
+  if(pressed==='enterList'){previewPlaylistInput63();return true}
+  previewReceiverKey63(s,pressed);paintPeer(s);
   iframeDoc.querySelector('[data-rkey="'+pressed+'"]')?.focus({preventScroll:true});
   return true
  }
@@ -132,9 +185,6 @@ function peerClick(n){
   s.big=!s.big;rr()
  }else if(n.matches('.localReceiver')){
   s.local=!s.local;if(!s.local){s.allow=false;s.code=false}paintPeer(s)
- }else if(n.matches('.shareLogin')){
-  if(s.cookies){s.cookies=false;paintPeer(s)}
-  else modal('包含平台登录状态？',E('p','','仅在受信任的设备之间同步。预览中不会读取账号。'),halt(),open('本次包含',()=>{s.cookies=true;paintPeer(s)}))
  }else if(n.matches('.allowMirror')){
   if(s.local){s.allow=!s.allow;paintPeer(s)}
  }else if(n.matches('.revealCode')){s.code=!s.code;paintPeer(s)}

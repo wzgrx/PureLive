@@ -32,7 +32,9 @@ Future<bool> _confirmFilm(BuildContext context,FilmLibrary api,int viewer,FilmAc
 }
 
 class _FilmPage extends StatefulWidget {
-  const _FilmPage(this.services,this.api,this.viewer,this.room,{this.progress,required this.inLater,required this.onChanged});
+  const _FilmPage(this.services,this.api,this.viewer,this.room,{this.progress,
+      this.choosePart=false,required this.inLater,required this.onChanged});
+  final bool choosePart;
   final ValueChanged<FilmAction> onChanged;
   final Services services;
   final FilmLibrary api;
@@ -168,17 +170,26 @@ class _FilmPageState extends State<_FilmPage> {
   }
 
   Widget _controls() {
-    final state=relation,meta=info,resume=widget.progress;
+    final state=relation,meta=info;
+    final resume=meta==null?widget.progress:meta.reconcile(widget.progress);
+    final missing=widget.choosePart || widget.progress!=null && resume==null;
+    final start=resume?.resume(widget.room);
     return Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      if (resume!=null && resume.resumable) _TvRow('继续播放',(){
+      if (!missing && resume!=null && resume.resumable) _TvRow('继续播放',(){
         if (!busy && current) Navigator.pop<_FilmResult>(context,
-            (destination:_FilmDestination.play,clip:resume.resume(clip)));
-      },value:'第 '+resume.page.toString()+' 集 · '+_duration(Duration(milliseconds:resume.positionMs)),
+            (destination:_FilmDestination.play,clip:resume.resume(widget.room)));
+      },value:(meta?.partIds==null?'':'P'+resume.page.toString()+' · ')+
+          _duration(Duration(milliseconds:resume.positionMs)),
           icon:AstraIcons.play,autofocus:true,enabled:!busy,translate:true),
-      _TvRow(resume?.resumable==true?'从头播放':'播放',()=>_leave(_FilmDestination.play),translate:true,icon:AstraIcons.play,
-          autofocus:resume?.resumable!=true,enabled:!busy),
-      if (meta!=null && meta.parts>1) _TvRow('选择分集',()=>_leave(_FilmDestination.parts),
-          icon:AstraIcons.grid,value:'共 '+meta.parts.toString()+' 集',enabled:!busy,translate:true),
+      if (!missing) _TvRow(resume?.resumable==true?'从头播放':'播放',(){
+        if (busy || !current) return;
+        Navigator.pop<_FilmResult>(context,(destination:_FilmDestination.play,
+            clip:start==null?widget.room:start.videoAtStart()));
+      },translate:true,icon:AstraIcons.play,autofocus:resume?.resumable!=true,enabled:!busy),
+      if (missing || meta!=null && meta.parts>1) _TvRow('选择分集',()=>_leave(_FilmDestination.parts),
+          icon:AstraIcons.grid,autofocus:missing,wrapTitle:true,
+          value:missing?'上次观看的分集已变化，请重新选择':'共 '+meta!.parts.toString()+' 集',
+          enabled:!busy,translate:true),
       if (meta!=null) ...[
         _TvRow('评论',_comments,translate:true,icon:AstraIcons.discussion,enabled:!busy),
         _TvRow(state?.liked==true?'取消点赞':'点赞',

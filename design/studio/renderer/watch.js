@@ -1,7 +1,7 @@
 // The player, caption list and composer share no absolute hit areas.
 function danIcon(settings=false,off=false){
  const name=settings?'tune':off?'dan':'danActive';
- return '<span class="act '+(settings?'chatTune':'chatSwitch')+'" title="'+(settings?'弹幕设置':'弹幕开关')+'">'+mediaGlyph(name,24)+'</span>'
+ return '<span class="act '+(settings?'chatTune':'chatSwitch')+'" title="'+(settings?'弹幕设置':off?'显示弹幕':'隐藏弹幕')+'">'+mediaGlyph(name,24)+'</span>'
 }
 function headerRoom(p=0){
  let s=show(p),name=data.platforms[p].name;

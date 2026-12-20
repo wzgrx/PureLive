@@ -28,7 +28,7 @@ final class _RecordRefresh {
     clear();
     if (item==null || at==null || profile!=item.revision || !jobs.policy.retry ||
         item.codec!=jobs.policy.codec || item.quality!=(task.quality??jobs.policy.quality) ||
-        item.line.fragmentsOnly || item.line.hlsPair!=null && jobs.archive is! PairedHlsArchive ||
+        item.line.needsAssembly || item.line.hlsPair!=null && jobs.archive is! PairedHlsArchive ||
         !FreshLine.sameShow(task.room,item.room)) return null;
     final now=DateTime.now();
     if (at.isAfter(now) || item.line.validity?.expired(now)==true ||

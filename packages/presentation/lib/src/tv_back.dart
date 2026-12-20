@@ -1,14 +1,14 @@
 part of '../astra_presentation.dart';
 
-/// The TV settings rail and its detail pane share a single Material route.
-/// Register once, then change disposition synchronously with the intent.
-/// A second physical key need not wait for Focus or PopScope to rebuild.
+/// The settings detail pane and the full-screen wall each consume one
+/// local Back before their enclosing route can close. Update disposition
+/// with the state transition, even if two presses arrive before a frame.
 final class _TvPaneBack extends PopEntry<Object?> {
-  _TvPaneBack(this.returnToRail);
-  final VoidCallback returnToRail;
+  _TvPaneBack(this.onLocalBack);
+  final VoidCallback onLocalBack;
   ModalRoute<dynamic>? _page;
   @override
-  final canPopNotifier=ValueNotifier<bool>(true);
+  final ValueNotifier<bool> canPopNotifier=ValueNotifier<bool>(true);
 
   void bind(ModalRoute<dynamic>? page) {
     if (identical(page,_page)) return;
@@ -19,7 +19,7 @@ final class _TvPaneBack extends PopEntry<Object?> {
 
   @override
   void onPopInvokedWithResult(bool didPop,Object? result) {
-    if (!didPop && !canPopNotifier.value && _page?.isCurrent==true) returnToRail();
+    if (!didPop && !canPopNotifier.value && _page?.isCurrent==true) onLocalBack();
   }
 
   void dispose() {

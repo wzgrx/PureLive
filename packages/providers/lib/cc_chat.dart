@@ -220,7 +220,9 @@ class CcChat implements BroadcastChat {
     late final _CcWatch watch;
     bool finishIfChanged(EventSink<ChatEvent> sink) {
       if (!watch.stale) return false;
-      sink.addError(const Failure(Problem.offline,'网易 CC 直播场次已变更，请刷新房间'));
+      sink.addError(watch.currentProfile()
+          ?const Failure(Problem.offline,'网易 CC 直播场次已变更，请刷新房间')
+          :const Failure(Problem.cancelled,'账号已更改，请刷新房间'));
       sink.close();
       return true;
     }

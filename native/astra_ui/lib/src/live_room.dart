@@ -535,12 +535,14 @@ class LiveControlBar extends StatelessWidget {
     this.showPickers = true,
     this.mergedPicker,
     this.pickersEnabled=true,
+    this.onMenuOpen,this.onMenuCancel,
     this.activeAction,
   });
   final String quality, line;
   final bool paused, full, showChat,showPickers,pickersEnabled;
   final RoomAction? activeAction;
   final Widget? mergedPicker;
+  final VoidCallback? onMenuOpen,onMenuCancel;
   final ValueChanged<RoomAction> onAction;
   Widget control(BuildContext context,IconData icon,RoomAction action,String hint) =>
       SizedBox.square(
@@ -551,11 +553,14 @@ class LiveControlBar extends StatelessWidget {
           onPressed: () => onAction(action),
         ),
       );
+  static const _caption=TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w600);
+  static final _resolution=RegExp(r'(?:\d{3,4}[pPiI](?:\s?\d{2,3})?|[248][kK])');
+  static final _original=RegExp(r'^原画\s*(?=\d)');
   Widget picker(String label,String value,RoomAction action,IconData fallback) =>
-    Expanded(child:LayoutBuilder(builder:(context,box) {
+    LayoutBuilder(builder:(context,box) {
       final title=ClientWords.of(context,label)+' · '+(action==RoomAction.quality?quality:line);
       final scale=MediaQuery.textScalerOf(context).scale(13);
-      final glyph=box.maxWidth<58 || box.maxWidth<scale*3.4+10 || scale>26;
+      final glyph=box.maxWidth<54 || box.maxWidth<scale*3+10 || scale>26;
       return Tooltip(message:title,child:Semantics(
         label:title,button:true,enabled:pickersEnabled,expanded:activeAction==action,
         child:Material(
@@ -572,32 +577,40 @@ class LiveControlBar extends StatelessWidget {
                 Icon(fallback,color:Colors.white,size:20) :
                 Row(mainAxisAlignment:MainAxisAlignment.center,children:[
                   Flexible(child:Text(value,maxLines:1,overflow:TextOverflow.ellipsis,
-                      style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w600))),
-                  if(box.maxWidth>=90) const Icon(Icons.expand_more,color:Colors.white,size:16),
+                      style:_caption)),
+                  if(box.maxWidth>=106) const Icon(Icons.expand_more,color:Colors.white,size:16),
                 ]))),
             ),
           ),
         ),
       ));
-    }));
+    });
 
-  Widget _selectors() => LayoutBuilder(builder:(ctx,space) {
-    if (mergedPicker!=null) return mergedPicker!;
+  Widget _selectors({required bool overflowRefresh,required bool overflowChat}) =>
+      LayoutBuilder(builder:(ctx,space) {
+    final extra=overflowRefresh || overflowChat;
+    if (mergedPicker!=null && !extra) return mergedPicker!;
     // Do not shrink the two tap targets below 44 logical pixels. In a
     // narrow full-screen player the extra send action has its own slot.
-    if (space.maxWidth<2*44+5) {
-      final title=ClientWords.of(ctx,'画质与线路')+' · '+quality+' · '+line;
+    if (extra || space.maxWidth<2*44+5) {
+      final toggle=showChat?'隐藏弹幕':'显示弹幕';
+      final title=[ClientWords.of(ctx,'画质与线路'),quality,line,
+          if (overflowRefresh) ClientWords.of(ctx,'刷新'),
+          if (overflowChat) ClientWords.of(ctx,toggle)].join(' · ');
       final active=activeAction==RoomAction.quality || activeAction==RoomAction.lines;
       return PopupMenuButton<RoomAction>(
-        key:const ValueKey('live-compact-stream'),tooltip:title,enabled:pickersEnabled,
-        onSelected:onAction,itemBuilder:(menu)=>[
+        key:const ValueKey('live-compact-stream'),tooltip:title,enabled:pickersEnabled || extra,
+        onOpened:onMenuOpen,onCanceled:onMenuCancel,onSelected:onAction,itemBuilder:(menu)=>[
           for (final choice in [
             (RoomAction.quality,'画质',quality,AstraIcons.quality),
             (RoomAction.lines,'线路',line,AstraIcons.line),
+            if (overflowRefresh) (RoomAction.refresh,'刷新','',AstraIcons.refresh),
+            if (overflowChat) (RoomAction.toggleChat,toggle,'',showChat?AstraIcons.danActive:AstraIcons.dan),
           ]) PopupMenuItem<RoomAction>(value:choice.$1,
+            enabled:pickersEnabled || choice.$1==RoomAction.refresh || choice.$1==RoomAction.toggleChat,
             child:Row(children:[
               Icon(choice.$4,size:20),const SizedBox(width:10),
-              Flexible(child:Text(ClientWords.of(menu,choice.$2)+' · '+choice.$3,
+              Flexible(child:Text(ClientWords.of(menu,choice.$2)+(choice.$3.isEmpty?'':' · '+choice.$3),
                   maxLines:2,overflow:TextOverflow.ellipsis)),
             ])),
         ],
@@ -614,13 +627,31 @@ class LiveControlBar extends StatelessWidget {
           ])),
       );
     }
-    final short=space.maxWidth<145?quality.replaceFirst(RegExp(r'^原画\s*(?=\d)'),''):quality;
+    // Keep a full resolution and frame rate before spending space on a
+    // long marketing label. The line still gets its own 44px target.
+    final available=space.maxWidth-5;
+    final short=space.maxWidth<145?quality.replaceFirst(_original,''):quality;
+    final resolution=_resolution.firstMatch(short)?.group(0);
+    final scale=MediaQuery.textScalerOf(ctx);
+    var displayed=short;
+    var width=available/2;
+    if (resolution!=null && scale.scale(13)<=26) {
+      final painter=TextPainter(
+          text:TextSpan(text:resolution,style:DefaultTextStyle.of(ctx).style.merge(_caption)),
+          textDirection:Directionality.of(ctx),textScaler:scale,maxLines:1)..layout();
+      final requiredWidth=painter.width.ceilToDouble()+12;
+      painter.dispose();
+      if (requiredWidth>width || width<106 && short!=resolution) {
+        displayed=resolution;
+        width=requiredWidth.clamp(width,available-44).toDouble();
+      }
+    }
     return Row(children:[
-      picker('画质',short,RoomAction.quality,
-          activeAction==RoomAction.quality?AstraIcons.qualityActive:AstraIcons.quality),
+      SizedBox(width:width,child:picker('画质',displayed,RoomAction.quality,
+          activeAction==RoomAction.quality?AstraIcons.qualityActive:AstraIcons.quality)),
       const SizedBox(width:5),
-      picker('线路',line,RoomAction.lines,
-          activeAction==RoomAction.lines?AstraIcons.lineActive:AstraIcons.line),
+      Expanded(child:picker('线路',line,RoomAction.lines,
+          activeAction==RoomAction.lines?AstraIcons.lineActive:AstraIcons.line)),
     ]);
   });
 
@@ -630,13 +661,16 @@ class LiveControlBar extends StatelessWidget {
     if(width<240) {
       return SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(width:240,
         child:LiveControlBar(quality:quality,line:line,paused:paused,full:full,
-            activeAction:activeAction,onAction:onAction,showChat:showChat,showPickers:showPickers,pickersEnabled:pickersEnabled,mergedPicker:mergedPicker)));
+            activeAction:activeAction,onAction:onAction,showChat:showChat,showPickers:showPickers,pickersEnabled:pickersEnabled,mergedPicker:mergedPicker,onMenuOpen:onMenuOpen,onMenuCancel:onMenuCancel)));
     }
     final pick=showPickers || full;
     final quick=full && width>=650 && MediaQuery.textScalerOf(context).scale(14)<=21;
     final showAudio=width>=540;
-    final showRefresh=!pick || width>=340;
-    final toggle=!pick || width>=286;
+    // Four fixed controls, plus local compose in full screen. Only fold
+    // actions into the menu when the last target would fall below 44px.
+    final minimum=8+4+44*(full?7:6);
+    final showRefresh=!pick || width>=minimum;
+    final toggle=!pick || width>=minimum-44;
     return DecoratedBox(decoration:const BoxDecoration(gradient:LinearGradient(
         begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Colors.transparent,Colors.black87])),
       child:Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:4),child:Row(children:[
@@ -655,7 +689,8 @@ class LiveControlBar extends StatelessWidget {
         if(showAudio) control(context,AstraIcons.soundActive,RoomAction.volume,'音量'),
         if(pick) Expanded(flex:2,child:Align(alignment:Alignment.centerRight,
           child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:264),
-            child:Padding(padding:const EdgeInsets.only(left:4),child:_selectors()),
+            child:Padding(padding:const EdgeInsets.only(left:4),child:_selectors(
+                overflowRefresh:!showRefresh,overflowChat:!toggle)),
           ),
         )) else const Spacer(),
         control(context,full?AstraIcons.fullActive:AstraIcons.full,RoomAction.full,full?'收起全屏':'全屏'),

@@ -25,9 +25,10 @@ final class FollowRefresh {
     final store=library;
     final guards=<RoomId,bool Function(Room)>{};
     final Iterable<Room> selection;
-    if (store is FollowReader) {
+    final guarded=store is FollowReader;
+    if (guarded) {
       selection=(store as FollowReader).readForRefresh(only).map((entry) {
-        guards[entry.room.id]=entry.apply;
+        if (!const {'iptv','direct'}.contains(entry.room.id.source)) guards[entry.room.id]=entry.apply;
         return entry.room;
       });
     } else {
@@ -65,12 +66,52 @@ final class FollowRefresh {
     if(total>0) report(force:true);
     final parallel=preferenceRules['maxConcurrentRefresh']!.normalize(
         library.preference('maxConcurrentRefresh')) as int;
+    final writer=store is FollowCommit?store as FollowCommit:null;
+    final staged=<({Room fresh,DateTime? requested,bool Function(Room) apply})>[];
+    void publish(Room room,DateTime? requested) {
+      _retry.remove(room.id);
+      updated++;
+      settled?.call(room.id,true);
+      observed?.call(room);
+      if (requested!=null) sample?.call(room,requested);
+    }
+    void flush() {
+      if(staged.isEmpty) return;
+      final accepted=<(Room,DateTime?)>[];
+      void apply() {
+        for(final row in staged) {
+          if(row.apply(row.fresh)) {
+            accepted.add((row.fresh,row.requested));
+          } else {
+            skipped++;
+          }
+        }
+      }
+      try {
+        if(ticket!=_epoch) return;
+        if(staged.length==1 || writer==null) {
+          apply();
+        } else {
+          writer.commitRefresh(apply);
+        }
+      } finally {
+        staged.clear();
+      }
+      for(final (fresh,requested) in accepted) {
+        if(ticket!=_epoch) return;
+        publish(fresh,requested);
+      }
+      report();
+    }
     await catalog.statusChecks.refresh(targets,
+      flushResults:flush,
       parallel:parallel,
       current:()=>ticket==_epoch,
       wanted:(room)=>library.follows(room.id) && (wanted?.call(room.id)??true),
-      skipped:(_) { skipped++;report(); },
+      skipped:(room) { guards.remove(room.id);skipped++;report(); },
       result:(original,fresh,canRetry,requested) {
+        final guard=guards.remove(original.id);
+        if (guarded && guard==null) return;
         if(fresh==null) {
           pending++;
           settled?.call(original.id,false);
@@ -80,17 +121,12 @@ final class FollowRefresh {
             _retry.remove(original.id);
           }
         } else {
-          final guard=guards[original.id];
-          if (guard!=null && !guard(fresh)) {
-            skipped++;
-          } else {
-            if (guard==null) library.refreshRoom(fresh);
-            _retry.remove(original.id);
-            updated++;
-            settled?.call(original.id,true);
-            observed?.call(fresh);
-            if (requested!=null) sample?.call(fresh,requested);
+          if (guard!=null) {
+            staged.add((fresh:fresh,requested:requested,apply:guard));
+            return;
           }
+          library.refreshRoom(fresh);
+          publish(fresh,requested);
         }
         report();
       },

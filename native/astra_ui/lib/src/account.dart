@@ -635,7 +635,7 @@ class _FollowImportPanelState extends State<FollowImportPanel> {
                                   const Text('没有匹配的房间'),
                                   TextButton(
                                     onPressed: clear,
-                                    child: const Text('清空筛选'),
+                                    child: const AstraText('清空筛选'),
                                   ),
                                 ],
                               );

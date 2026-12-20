@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:io';
 import 'dart:ffi';
 import 'package:ffi/ffi.dart';
@@ -10,7 +9,7 @@ import 'package:media_kit/src/player/native/core/native_library.dart' show Nativ
 import 'package:flutter/foundation.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show MethodChannel, StandardMessageCodec;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -53,6 +52,20 @@ Set<String>? _linuxDeviceTypes() {
   return null;
 }
 
+/// Values are read once per isolate. An invalid override must not discard
+/// the other control or turn a new source into an unbounded probe.
+final Map<String,String> _networkInputProperties=() {
+  const bytes=String.fromEnvironment('MPV_PROBESIZE');
+  const seconds=String.fromEnvironment('MPV_ANALYZEDURATION');
+  final size=int.tryParse(bytes.trim());
+  final duration=double.tryParse(seconds.trim());
+  return <String,String>{
+    'demuxer-lavf-probesize':size!=null && size>=32 && size<=0x7fffffff?size.toString():'1048576',
+    'demuxer-lavf-analyzeduration':duration!=null && duration>0 && duration<=3600?seconds.trim():'1',
+    'network-timeout':'15',
+  };
+}();
+
 final class _IdleMpv {
   _IdleMpv(this.player,this.controller,this.config);
   final Player player;
@@ -60,7 +73,7 @@ final class _IdleMpv {
   final Object config;
 }
 
-class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ArchiveDecoder, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
+class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ArchiveDecoder, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -132,6 +145,15 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
   bool _userPaused = false;
   bool _started = false;
 
+  @override
+  DecoderSummary get decoderSummary {
+    // A reused controller can still report its previous file's dimensions
+    // before the new input presents a frame.
+    final current=_started && !_closed?_owner?.state:null;
+    return (output:standalone?ReportedOutput.mpvWindow:ReportedOutput.mpvEmbedded,
+        audioOnly:_audio || _output.videoDisabled,width:current?.width,height:current?.height);
+  }
+
   void _bufferState(bool buffering) {
     if (buffering) _resetEstimate();
     if (_closed || !_started || _userPaused || !buffering) {
@@ -149,7 +171,8 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
         _bufferState(true);
         return;
       }
-      _faults.add(const Failure(Problem.transport,'长时间没有收到播放数据，请重试或切换线路'));
+      _faults.add(const Failure(Problem.transport,'长时间没有收到播放数据，请重试或切换线路',
+          playbackCode:PlaybackCode.bufferingStall));
     });
   }
 
@@ -303,7 +326,10 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
   @override
   bool get videoDisabled=>_output.videoDisabled;
   MpvDecoder({this.hardware=true,this.settings,this.standalone=false,this.pictureSupported=false,
-      this.memoryMiB});
+      this.memoryMiB,this.silentDisplay=false});
+  // The projection process only paints pixels. Its audio track must not
+  // compete with the main player for an output device or a second URL.
+  final bool silentDisplay;
   final int? memoryMiB;
   int _cells=0;
   PlaybackCapacity get _capacity=>PlaybackCapacity.select(memoryMiB,_cells,rewind:_packets!=null);
@@ -318,6 +344,43 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
     final backend=_owner?.platform;
     if (_canResizeCache && backend is NativePlayer) {
       _configureCapacity(backend).ignore();
+    }
+  }
+
+  Future<void> _configureWindow(NativePlayer backend) async {
+    final graphics=_output.windowGraphics(Platform.environment);
+    if (graphics==null || _closed) return;
+    // Set both before force-window creates a surface. An older bundled
+    // libmpv may reject either option. Do not leave a partial Vulkan
+    // request behind or persist a workaround into the user's settings.
+    try {
+      await backend.setProperty('gpu-context',graphics.context);
+      if (!_closed && graphics.api!=null) {
+        await backend.setProperty('gpu-api',graphics.api!);
+      }
+    } catch (_) {
+      for (final key in ['gpu-context',if(graphics.api!=null)'gpu-api']) {
+        if (_closed) return;
+        try { await backend.setProperty(key,'auto'); } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> _configureInput(NativePlayer backend,Line line) async {
+    // Keep local recordings on the demuxer's file defaults. The session
+    // excludes them from the shared network player pool.
+    if (line.uri.scheme=='file') return;
+    final properties=<String,String>{
+      ..._networkInputProperties,
+      'cache':'yes','force-seekable':'yes','demuxer-donate-buffer':'no',
+    };
+    for (final option in properties.entries) {
+      if (_closed) return;
+      try {
+        await backend.setProperty(option.key,option.value);
+      } catch (_) {
+        // Some embedded builds omit individual optional demuxer controls.
+      }
     }
   }
 
@@ -403,7 +466,7 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
   }
   @override
   void allowReuse() {
-    if (!standalone && !_picture && !_output.videoDisabled && _owner==null) _ticket=++_generation;
+    if (!silentDisplay && !standalone && !_picture && !_output.videoDisabled && _owner==null) _ticket=++_generation;
   }
 
   Player get player=>_owner??_create();
@@ -429,6 +492,7 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
         title:'PureLive Astra',vo:standalone ? _output.vo : 'null',
         bufferSize:_capacity.forwardBytes,
         protocolWhitelist: const [
+          'httpproxy',
           'udp',
           'rtp',
           'mms',
@@ -463,6 +527,7 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
   }
   bool _closed = false;
   bool _audio = false;
+  bool _separateSound=false;
   ValueNotifier<int?>? _windowTexture;
 
   void _watchWindowTexture() {
@@ -470,7 +535,7 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
     // from a failed GPU to software. Only a terminal failure publishes -1.
     if (_closed || (_windowTexture?.value ?? 0)>=0) return;
     _clean=false;
-    if (!_audio) _faults.add(const Failure(Problem.decoder,'视频输出初始化失败'));
+    if (!_audio) _faults.add(const Failure(Problem.decoder,'视频输出初始化失败',playbackCode:PlaybackCode.videoOutput));
   }
   @override
   Future<void> open(Line line) async {
@@ -478,20 +543,28 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
     if (line.fragmentsOnly) throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
     if (_closed) return;
     final api=player.platform;
+    final sound=silentDisplay?null:line.audioFile;
+    if (sound!=null && api is! NativePlayer) {
+      throw const Failure(Problem.decoder,'当前播放器不支持独立音轨');
+    }
     if (api is NativePlayer) {
       if (!standalone && !_output.videoDisabled) {
         final output=await controller.platform.future;
         if (_closed) return;
         if (Platform.isWindows && !line.audioOnly) {
           if ((output.id.value??-1)<0) {
-            throw const Failure(Problem.decoder,'视频输出初始化失败');
+            throw const Failure(Problem.decoder,'视频输出初始化失败',playbackCode:PlaybackCode.videoOutput);
           }
           _windowTexture=output.id;
           output.id.addListener(_watchWindowTexture);
         }
       }
       if (_closed) return;
-      final audio = _output.ao;
+      if (silentDisplay) {
+        await api.setProperty('aid','no');
+        if (_closed) return;
+      }
+      final audio = silentDisplay?'null':_output.ao;
       if (audio != null) await api.setProperty('ao',audio);
       if (_closed) return;
       if (_output.hardware) await api.setProperty('hwdec-software-fallback','1');
@@ -503,6 +576,10 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
         // media_kit 1.2.6 starts with vid=no. Only an attached controller
         // normally enables video, and a standalone player never gets one.
         if (_output.canDetach && !line.audioOnly && !_closed) {
+          if (Platform.isLinux) {
+            await _configureWindow(api);
+            if (_closed) return;
+          }
           await api.setProperty('vid','auto');
         }
         if (_closed) return;
@@ -512,6 +589,20 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
       }
     }
     if (api is NativePlayer && !_closed) {
+      if (_separateSound || sound!=null) {
+        // mpv treats audio-files as a path list. Send the URL as a single
+        // list element, including on Windows and when the URL has a colon.
+        _clean=false;
+        await api.setProperty('audio-files','');
+        if (_closed) return;
+        _separateSound=sound!=null;
+        if (sound!=null) {
+          await api.command(['change-list','audio-files','append',sound.toString()]);
+          if (_closed) return;
+        }
+      }
+      await _configureInput(api,line);
+      if (_closed) return;
       final cache=_packets;
       if (cache!=null) {
         await cache.configure(api,_capacity);
@@ -525,7 +616,7 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
     final proxy=settings?.route(RouteScope.video,line.uri);
     // Avoid retaining sources with per-room credentials or a proxy. A disk
     // rewind reader owns a separate native cleanup sequence.
-    _clean=proxy==null && !line.audioOnly && line.uri.scheme!='file' &&
+    _clean=proxy==null && !_separateSound && !line.audioOnly && line.uri.scheme!='file' &&
         !line.headers.keys.any((key)=>!const {'accept','user-agent','referer','origin'}.contains(key.toLowerCase()));
     if (proxy!=null) {
       final core=player.platform;
@@ -618,6 +709,14 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
         await Future<void>.delayed(const Duration(milliseconds: 80));
       }
       throw const Failure(Problem.cancelled, '播放已结束');
+    }
+    if (_separateSound) {
+      // The same first-frame deadline covers both tracks. A silent video
+      // cannot win a race with the failure of its audio connection.
+      while (!_closed && (await property('audio-codec')).isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds:80));
+      }
+      if (_closed) throw const Failure(Problem.cancelled,'播放已结束');
     }
     if (standalone) {
       // mpv owns this HWND/Wayland surface. No Flutter texture exists here.
@@ -728,7 +827,8 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
               caseSensitive:false).hasMatch(error);
           _faults.add(network
               ? const Failure(Problem.transport,'播放连接失败，请检查网络或切换线路')
-              : const Failure(Problem.decoder,'解码器未能播放此线路，试试其他线路或关闭硬解'));
+              : Failure(Problem.decoder,'解码器未能播放此线路，试试其他线路或关闭硬解',
+                  playbackCode:_started?PlaybackCode.decoderRuntime:PlaybackCode.decoderInit));
         }
       });
     }
@@ -745,7 +845,7 @@ class MpvDecoder implements Decoder, DetectedVoiceInput, FixedAudioOutput, CellA
   }
   @override
   Future<void> volume(double percent) async {
-    if (!_closed) await player.setVolume(percent.clamp(0,150).toDouble());
+    if (!_closed) await player.setVolume(silentDisplay?0.0:percent.clamp(0,150).toDouble());
   }
   int _trim=0;
   @override

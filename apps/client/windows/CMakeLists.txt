@@ -45,6 +45,11 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
 endfunction()
 
+# Sources, including plugin translations, are UTF-8 even on a GBK desktop.
+if(MSVC)
+  add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8>")
+endif()
+
 # Flutter library and tool build rules.
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
@@ -56,6 +61,14 @@ add_subdirectory("runner")
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+
+# C++/WinRT must select standard coroutines with the VS 2026 STL.
+# Keep the choice local to WebView2 and its generated WinRT headers.
+if(MSVC AND TARGET flutter_inappwebview_windows_plugin)
+  target_compile_features(flutter_inappwebview_windows_plugin PRIVATE cxx_std_20)
+  # This plugin still uses MSVC's delayed template lookup and qualified declarations.
+  target_compile_options(flutter_inappwebview_windows_plugin PRIVATE /permissive)
+endif()
 include(video/astra_video.cmake)
 
 

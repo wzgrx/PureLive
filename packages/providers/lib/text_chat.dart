@@ -14,6 +14,9 @@ Stream<ChatEvent> _textEvents({
   // Sources pairing multiple frames can deliver a bounded, delayed event.
   // Their timers belong to this subscription and must be disposed in ended.
   void Function(void Function(ChatEvent))? bindEmitter,
+  // A provider may observe the end of this exact programme on a second
+  // request, even while the handshake is waiting or the wire is silent.
+  void Function(void Function(Failure))? bindTerminal,
   void Function()? ended,
   bool Function()? replaceAfterFrame,
   Duration silent = const Duration(minutes:7),
@@ -29,7 +32,7 @@ Stream<ChatEvent> _textEvents({
   Future<void> finish([Object? error]) async {
     if (done) return;
     done = true;
-    ended?.call();
+    try { ended?.call(); } catch (_) {}
     replacement?.cancel();
     timer?.cancel();
     delayed?.cancel();
@@ -37,15 +40,17 @@ Stream<ChatEvent> _textEvents({
       output.addError(error is Failure ? error : const Failure(Problem.transport,'弹幕连接已中断'));
     }
     unawaited(output.close());
-    try { await subscription?.cancel(); } catch (_) {}
-    try { await socket?.close(); } catch (_) {}
+    final input=subscription, wire=socket;
+    subscription=null;
+    socket=null;
+    await _retireChatSocket(input,wire);
   }
   Future<void> begin() async {
     try {
       final wire = await connect(() {
         if (done) throw const Failure(Problem.cancelled,'已取消');
       });
-      if (done) { await wire.close(); return; }
+      if (done) { await _retireChatSocket(null,wire); return; }
       socket = wire;
       if (wire is! TextDuplex) throw const Failure(Problem.unsupported,'当前连接不支持文字消息');
       bindEmitter?.call((event) {
@@ -78,8 +83,7 @@ Stream<ChatEvent> _textEvents({
             timer?.cancel();
             delayed?.cancel();
             unawaited(() async {
-              try { await old?.cancel().timeout(const Duration(seconds:2)); } catch (_) {}
-              try { await wire.close().timeout(const Duration(seconds:2)); } catch (_) {}
+              await _retireChatSocket(old,wire);
               if (done) return;
               replacement=Timer(Duration.zero,(){
                 if (done) return;
@@ -94,23 +98,33 @@ Stream<ChatEvent> _textEvents({
       },onError:(Object e) {
         if (identical(socket,wire)) unawaited(finish(e));
       },cancelOnError:true);
+      if (done || !identical(socket,wire)) {
+        final stale=subscription;
+        subscription=null;
+        await _retireChatSocket(stale,null);
+        return;
+      }
       if (output.isPaused) subscription?.pause();
       start(wire);
+      if (done || !identical(socket,wire)) return;
       if (join != null && after != null) {
         delayed = Timer(after, () {
-          try { if (!done) join(wire); } catch (e) { unawaited(finish(e)); }
+          try { if (!done && identical(socket,wire)) join(wire); } catch (e) { unawaited(finish(e)); }
         });
       }
       if (connectedOnOpen) output.add(const ChatEvent(ChatKind.connected,'已连接'));
       if (interval != null && tick != null) {
         timer = Timer.periodic(interval, (_) {
-          try { if (!done) tick(wire); } catch (e) { unawaited(finish(e)); }
+          try { if (!done && identical(socket,wire)) tick(wire); } catch (e) { unawaited(finish(e)); }
         });
       }
     } catch (e) { await finish(e); }
   }
   output = StreamController<ChatEvent>(
-    onListen:() => unawaited(begin()),onCancel:() => finish(),
+    onListen:() {
+      bindTerminal?.call((error)=>unawaited(finish(error)));
+      if (!done) unawaited(begin());
+    },onCancel:() => finish(),
     onPause:() => subscription?.pause(),onResume:() => subscription?.resume(),
   );
   return output.stream;

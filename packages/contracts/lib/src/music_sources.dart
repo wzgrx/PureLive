@@ -58,16 +58,43 @@ final class PlaylistRef {
     final url=Uri.tryParse(link);
     if (url==null || url.userInfo.isNotEmpty || url.hasPort) return null;
     bool host(String name)=>url.host==name || url.host.endsWith('.'+name);
-    if (host('music.163.com') && link.contains('playlist')) {
-      return ref(MusicService.neteasePlaylist,RegExp(r'[?&]id=(\d+)').firstMatch(link)?[1]);
+    // Hash routes are common in shared NetEase links. Only the playlist
+    // route owns its ID. Reject ambiguous IDs, song detail pages and partial
+    // numeric prefixes instead of showing a different list for confirmation.
+    final hash=url.fragment;
+    final route=hash.startsWith('/')?Uri.tryParse(hash):null;
+    if (route!=null && (route.hasAuthority || route.hasScheme)) return null;
+    final ids=<String>{};
+    void take(Uri page,String key) {
+      ids.addAll(page.queryParametersAll[key]??const <String>[]);
     }
-    if (host('y.qq.com')) {
-      return ref(MusicService.tencentPlaylist,
-        RegExp(r'/playlist/(\d+)').firstMatch(url.path)?[1]??url.queryParameters['id']??url.queryParameters['disstid']);
+    if (host('music.163.com') || host('y.qq.com')) {
+      final netease=host('music.163.com');
+      final pattern=RegExp(r'(?:^|/)(?:playlist|songlist)(?:/(\d+))?(?:\.html?)?/?$',caseSensitive:false);
+      for (final page in [url,?route]) {
+        final path=pattern.firstMatch(page.path);
+        if (path!=null) {
+          if (path[1]!=null) ids.add(path[1]!);
+          take(page,'id');
+          if (!netease) take(page,'disstid');
+        } else if (!netease && page.path.endsWith('/taoge.html')) {
+          take(page,'id');
+          take(page,'disstid');
+        }
+      }
+      return ref(netease?MusicService.neteasePlaylist:MusicService.tencentPlaylist,ids.singleOrNull);
     }
     if (host('kugou.com')) {
-      return ref(MusicService.kugouPlaylist,
-        RegExp(r'gcid_[a-z0-9]+|collection_\d+_\d+_\d+_\d+',caseSensitive:false).firstMatch(link)?[0]);
+      for (final page in [url,?route]) {
+        for (final segment in page.pathSegments) {
+          final id=segment.replaceFirst(RegExp(r'\.html?$'),'');
+          if (_kugou.hasMatch(id)) ids.add(id);
+        }
+        for (final group in page.queryParametersAll.values) {
+          ids.addAll(group.where(_kugou.hasMatch));
+        }
+      }
+      return ref(MusicService.kugouPlaylist,ids.singleOrNull);
     }
     return null;
   }

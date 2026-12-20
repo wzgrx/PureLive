@@ -22,7 +22,7 @@ extension _TvReplayWindow on _Playing {
     final fromShelf=_tvShelfFocus.hasFocus;
     final fromButton=timeline.currentState?.fullscreenFocused==true;
     final owner=session.active,command=++_focusCommand;
-    setState(() {
+    _updateView(() {
       _tvWindowed=!_tvWindowed;
       controls=true;
     });
@@ -97,7 +97,7 @@ extension _TvReplayWindow on _Playing {
         } else {
           _tvEpisodes.currentState?.cancelPendingFocus();
         }
-        setState((){});
+        _updateView((){});
       },
       onKeyEvent:(_,event) {
         if (event is KeyUpEvent || event.synthesized) return KeyEventResult.ignored;

@@ -84,6 +84,18 @@ final class _Packet {
 /// in progress is closed by its owning controller as soon as it returns.
 typedef _ChatConnect=Future<Duplex> Function(void Function() ensureSubscribed);
 
+// Cancelling a transformed stream can itself wait for the socket's done
+// event. Start both operations before waiting, with one shared time budget.
+Future<void> _retireChatSocket(StreamSubscription<dynamic>? input,Duplex? socket) async {
+  Future<void> release(Future<void> Function() action) async {
+    try { await action().timeout(const Duration(seconds:2)); } catch (_) {}
+  }
+  await Future.wait<void>([
+    if (input!=null) release(input.cancel),
+    if (socket!=null) release(socket.close),
+  ]);
+}
+
 Stream<ChatEvent> _byteEvents({
   required _ChatConnect connect,
   required void Function(Duplex) start,
@@ -113,19 +125,21 @@ Stream<ChatEvent> _byteEvents({
     lane?.close();
     unawaited(notices?.cancel().catchError((Object _) {}));
     if (error != null) {
-      ended?.call();
+      try { ended?.call(); } catch (_) {}
       out.addError(error is Failure ? error : const Failure(Problem.transport,'消息连接已断开'));
     }
     unawaited(out.close());
-    try { await listener?.cancel(); } catch (_) {}
-    try { await wire?.close(); } catch (_) {}
+    final old=listener, socket=wire;
+    listener=null;
+    wire=null;
+    await _retireChatSocket(old,socket);
   }
   Future<void> begin() async {
     try {
       final socket = await connect(() {
         if (stopped) throw const Failure(Problem.cancelled,'已取消');
       });
-      if (stopped) { await socket.close(); return; }
+      if (stopped) { await _retireChatSocket(null,socket); return; }
       wire = socket;
       void heartbeat() {
         timer ??= Timer.periodic(interval, (_) {
@@ -151,6 +165,12 @@ Stream<ChatEvent> _byteEvents({
         } catch (e) { unawaited(stop(e)); }
       },onDone:() => unawaited(stop(const Failure(Problem.transport,'弹幕已断开'))),
         onError:(Object e) => unawaited(stop(e)),cancelOnError:true);
+      if (stopped) {
+        final stale=listener;
+        listener=null;
+        await _retireChatSocket(stale,null);
+        return;
+      }
       if (out.isPaused) listener?.pause();
       if (readyWithin != null) {
         deadline = Timer(readyWithin,() => unawaited(stop(const Failure(Problem.transport,'弹幕连接超时'))));
@@ -158,7 +178,7 @@ Stream<ChatEvent> _byteEvents({
         heartbeat();
       }
       start(socket);
-      if (connectedOnOpen) out.add(const ChatEvent(ChatKind.connected,'已连接'));
+      if (connectedOnOpen && !stopped) out.add(const ChatEvent(ChatKind.connected,'已连接'));
       if (initialNotices!=null && !stopped) {
         try {
           notices=initialNotices().listen((event) {

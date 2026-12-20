@@ -258,7 +258,7 @@ class _HomeFrostState extends State<_HomeFrost> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final route=ModalRoute.of(context);
-    _visible=TickerMode.of(context) && (route?.isCurrent??true);
+    _visible=TickerMode.valuesOf(context).enabled && (route?.isCurrent??true);
     final next=route?.secondaryAnimation;
     if (!identical(_next,next)) {
       _next?.removeStatusListener(_transition);

@@ -19,6 +19,28 @@ abstract final class SharedText {
   static bool envelope(String value)=>_wrapper.hasMatch(value);
   static bool explicit(String value)=>_scheme.hasMatch(value) || value.contains('://');
 
+  // A URI parser alone treats titles such as Re:Zero and JD:春日直播
+  // as absolute URIs. Only admit a bare title here, never a host, path,
+  // argument, app envelope or an opaque system/media scheme. Initial text
+  // from another page still uses explicit() and awaits manual submission.
+  static final _title=RegExp(
+    r'^([A-Za-z][A-Za-z0-9]{0,31}):[ \u3000]*\p{L}[\p{L}\p{M}\p{N}\p{Zs}_-]*$',
+    unicode:true,
+  );
+  static const _reserved={
+    ...Station.mediaSchemes,'file','content','blob','data','intent','about','javascript',
+    'ftp','ftps','sftp','ssh','ws','wss','mailto','tel','sms','geo','urn','magnet',
+    'ipfs','market','otpauth','auth','oauth','token','password','key','sync',
+    'direct','replay','iptv','xhsdiscover','sooplive',
+  };
+
+  static bool searchAddress(String value) {
+    if (value.startsWith('//') || value.contains('://') || envelope(value)) return true;
+    if (!_scheme.hasMatch(value)) return false;
+    final prefix=_title.firstMatch(value)?[1];
+    return prefix==null || _reserved.contains(prefix.toLowerCase());
+  }
+
   static String? unwrap(String raw) {
     if (raw.length>maxLength) return null;
     var text=raw.trim();

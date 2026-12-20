@@ -5,8 +5,12 @@ extension _WallRotation on _WallState {
     switch(name) {
       case '热门':
         final provider=s.catalog.lookup(source??filter??'bilibili',Capability.directory);
+        final revision=s.catalog.profileRevision?.call(provider.id);
         final list=await provider.browse();
-        if(!mounted) return const [];
+        if (!mounted || _closingWall) return const [];
+        if (revision!=s.catalog.profileRevision?.call(provider.id)) {
+          throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+        }
         return store.preference('showUnplayableInDiscover')==true?list:
             list.where((room)=>room.listingNotice==null).toList();
       case '网络电视':
@@ -149,7 +153,7 @@ extension _WallRotation on _WallState {
       if (levels[i] case final level?) mixer.setLevel(id,level);
     }
     transfer?.call();
-    setState(()=>selection=before.copy(slots:slots,sound:audio));
+    _updateView(()=>selection=before.copy(slots:slots,sound:audio));
     sync();
   }
 
@@ -190,7 +194,7 @@ extension _WallRotation on _WallState {
     final saved=WallRule.read(store.preference(_rotationKey));
     _rotationRules..clear()..addAll(saved);
     if (!saved.values.any((rule)=>rule.enabled)) {
-      setState(()=>rotating=false);
+      _updateView(()=>rotating=false);
       configureRotation();
       return;
     }
@@ -310,7 +314,7 @@ extension _WallRotation on _WallState {
       return ColoredBox(color:_tv?_tvPanel:Theme.of(ctx).colorScheme.surface,
         child:SingleChildScrollView(padding:const EdgeInsets.all(16),child:Column(
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Text('播放失败自动换台',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold,
+            AstraText('播放失败自动换台',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold,
                 color:_tv?_tvInk:Theme.of(ctx).colorScheme.onSurface)),
             _systemLine(_tv,'多画面自动换台',()=>draw((){
               follow=false;
@@ -359,7 +363,7 @@ extension _WallRotation on _WallState {
     // slots retain their attempt history after the dialog is dismissed.
     group('轮播列表',RoomQueue(store).read());
     _observe();
-    setState(() {});
+    _updateView(() {});
   }
 
   Future<void> _editRotation() async {
@@ -441,7 +445,7 @@ extension _WallRotation on _WallState {
       return ColoredBox(color:_tv?_tvPanel:Theme.of(ctx).colorScheme.surface,
         child:SingleChildScrollView(padding:const EdgeInsets.all(16),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text('定时轮播',style:TextStyle(color:ink,fontSize:22,fontWeight:FontWeight.bold)),
+          AstraText('定时轮播',style:TextStyle(color:ink,fontSize:22,fontWeight:FontWeight.bold)),
           if (busy) ...[
             const SizedBox(height:12),const LinearProgressIndicator(),
             Text('正在读取轮播来源…',style:TextStyle(color:ink)),
@@ -488,7 +492,7 @@ extension _WallRotation on _WallState {
       period=interval;
     }
     _turnWarned=false;
-    setState(()=>rotating=apply);
+    _updateView(()=>rotating=apply);
     configureRotation();
     _observe();
   }

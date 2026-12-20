@@ -24,6 +24,19 @@
 .t63float .t63dock .s63btn{height:46px;flex:1;min-width:0;color:inherit}
 .t63float .t63dock .s63btn:focus-visible{outline:2px solid #bfdbfe;outline-offset:-3px}
 .t63float .t63dock .s63btn:is(:hover,:active){background:#ffffff20}
+.t63overlay{aspect-ratio:16/9;max-width:100%;touch-action:none;user-select:none;cursor:move}
+.t63overlay .t63dock{position:absolute;bottom:0;left:0;right:0;background:#121722c9}
+.t63overlay .t63dock .s63btn{height:40px;padding:0}
+.t63overlay.t63min{aspect-ratio:56/60}
+.t63overlay.t63min .t63dock{top:0}
+.t63overlay.t63min .t63dock .s63btn{height:100%;cursor:ns-resize}
+.t63overlay .t63overlayComment{position:absolute;top:8px;right:38px;left:38px;display:flex;justify-content:center;align-items:center;gap:2px;white-space:nowrap;color:white;font-size:12px;font-weight:500;text-shadow:0 1px 3px black;pointer-events:none}
+.t63overlay .t63overlayComment span:first-child{overflow:hidden;text-overflow:ellipsis}
+.t63overlay .t63overlayComment img.t63reaction{position:static;display:block;width:18px;height:18px;flex:none;object-fit:contain;border-radius:0}
+.t63overlay .t63grip{position:absolute;left:0;top:0;width:36px;min-width:36px;height:36px;min-height:0;padding:7px;border-radius:50%;color:white;background:#11151e99;cursor:nwse-resize;touch-action:none}
+.t63overlay .t63grip svg{width:22px;height:22px;pointer-events:none}
+.t63overlay.t63left .t63grip{left:auto;right:0;cursor:nesw-resize}
+.t63overlay:not(.t63left) .t63grip svg{transform:scaleX(-1)}
 .t63focus{padding:24px 12px;display:flex;align-items:center;flex-direction:column;gap:14px;text-align:center}.t63focus .s63hint{text-align:center}.t63focus>i{color:var(--brand)}.t63scanner,.t63qrBox{position:relative;display:grid;place-items:center;width:200px;height:200px;border-radius:18px;background:var(--canvas);border:2px solid var(--line)}.t63qr{width:100%;height:100%;background:white;border-radius:15px}.t63qrBox.expired svg{opacity:.1}.t63coverQr{position:absolute}
 .t63diagram,.t63step{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--brand)}.t63step{flex-direction:column;padding:22px 8px;background:var(--canvas);flex:1;border-radius:16px}.t63diagram .lead63{font-size:14px;white-space:normal}
 .t63controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center;margin-top:20px}.t63pad{width:224px}.t63pad button{min-height:64px;min-width:0;padding:0;border-radius:23px}.t63media{max-width:460px;min-width:240px;flex:1}.t63media button{padding:0 4px}

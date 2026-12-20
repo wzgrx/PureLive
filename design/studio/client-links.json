@@ -8,7 +8,7 @@
       "route.DanmakuSettings",
       "setting.danmaku_speed"
     ],
-    "note": "已在直播间设置面板接入礼物开关、价格单位和弹幕速度。独立设置页与平台验收待补。",
+    "note": "直播间、独立设置和电视设置共用礼物显示、价格单位和弹幕反馈。各平台实际礼物与速度待验。",
     "links": [
       [
         "礼物显示与过滤",
@@ -29,6 +29,11 @@
         "迁移白名单",
         "packages/adapters/lib/legacy.dart",
         "'showChatGifts',"
+      ],
+      [
+        "独立设置的礼物显示",
+        "packages/presentation/lib/astra_presentation.dart",
+        "..._giftRows(ctx,store,()"
       ]
     ]
   },
@@ -94,7 +99,7 @@
       "route.Popular",
       "route.Search"
     ],
-    "note": "来源浏览、按站搜索、分享文本识别。各来源支持范围独立维护。已加载数量与当前筛选分别统计，搜索区分主播和房间。",
+    "note": "来源浏览、按站搜索、分享文本识别。手动提交 Re:Zero、JD:春日直播等普通标题时进入关键词检索，分享码与媒体链接保留原来的确认方式。各来源支持范围独立维护。已加载数量与当前筛选分别统计，搜索区分主播和房间。",
     "links": [
       [
         "来源选择",
@@ -105,6 +110,21 @@
         "解析分享链接",
         "packages/presentation/lib/src/live_finder.dart",
         "Future<void> submit()"
+      ],
+      [
+        "手动提交区分标题和地址",
+        "packages/contracts/lib/src/text_address.dart",
+        "static bool searchAddress(String value)"
+      ],
+      [
+        "各来源共用关键词判断",
+        "packages/providers/lib/search_pages.dart",
+        "!SharedText.searchAddress(value);"
+      ],
+      [
+        "近期搜索排除地址",
+        "packages/contracts/lib/src/search_memory.dart",
+        "!SharedText.searchAddress(item) &&"
       ],
       [
         "来源装配",
@@ -190,7 +210,7 @@
     "screens": [
       "route.ArchivePlayer"
     ],
-    "note": "共享播放器和进度控制，分段续播和预览待补。",
+    "note": "回放共享进度和倍速控制，按整集时间切换分段。预览按图片网格取帧，无可用图片时保留时间。跨段续播与实播预览待验。",
     "links": [
       [
         "进度与倍速",
@@ -251,6 +271,11 @@
         "上下集与播完保护",
         "packages/presentation/lib/src/room.dart",
         "bool _mayAdvance("
+      ],
+      [
+        "预览分格绘制",
+        "packages/presentation/lib/src/timeline.dart",
+        "class _ReplayCellPainter extends"
       ]
     ]
   },
@@ -379,6 +404,11 @@
         "换台分区",
         "packages/application/lib/src/automatic.dart",
         "return site.area(step.address!.route,1)"
+      ],
+      [
+        "账号变更撤销分区列表",
+        "packages/presentation/lib/src/areas.dart",
+        "void _accountChanged(String site)"
       ]
     ]
   },
@@ -406,6 +436,11 @@
         "关注资料",
         "packages/adapters/lib/astra_adapters.dart",
         "RoomNotes loadFollowNotes()"
+      ],
+      [
+        "停用卡片丢弃过期结果",
+        "packages/presentation/lib/src/directory.dart",
+        "source.refreshRevision!=_coverRevision"
       ]
     ]
   },
@@ -597,6 +632,16 @@
         "公开抖音号",
         "packages/providers/lib/guest.dart",
         "publicHandle:Room.displayHandle(user['display_id'])"
+      ],
+      [
+        "日志允许视频来源且保留原回放标识",
+        "packages/contracts/lib/astra_contracts.dart",
+        "static String? origin(RoomId room)"
+      ],
+      [
+        "同一分集的新旧平台记录按时间选取",
+        "packages/application/lib/src/watch_span.dart",
+        "final bySite=origin==null"
       ]
     ]
   },
@@ -638,7 +683,7 @@
       "setting.danmaku_font_weight",
       "setting.danmaku_scroll_enabled"
     ],
-    "note": "#355 同一帧到达的消息先排队，再按帧预算测量。轨道计入描边和阴影，暂停期间按呈现时钟冻结。K90 重连、密集消息和逆向滚动待验。",
+    "note": "#355 同一批弹幕按帧预算排版，进入轨道前复查时限。自动和手动上限都按刷新周期分配，设置项显示当前屏幕的目标帧率。Studio 对照 90 Hz 和 144 Hz，真机仍需验证。",
     "links": [
       [
         "弹幕绘制",
@@ -664,6 +709,31 @@
         "字形与描边尺寸",
         "packages/presentation/lib/src/chat_pictures.dart",
         "class _FlightText {"
+      ],
+      [
+        "自动与手动弹幕帧率上限",
+        "packages/application/lib/src/lanes.dart",
+        "static int limit({required bool compact,required bool automatic,"
+      ],
+      [
+        "整次刷新间隔",
+        "packages/application/lib/src/lanes.dart",
+        "factory FlightCadence(double displayHz,int ceiling)"
+      ],
+      [
+        "低频回调按实际时间推进",
+        "packages/presentation/lib/src/flight.dart",
+        "if (last!=null && !_cadence.due("
+      ],
+      [
+        "当前屏幕的目标值",
+        "packages/presentation/lib/src/flight.dart",
+        "Widget _frameHint(BuildContext context,Library store,"
+      ],
+      [
+        "Studio 两种刷新率预览",
+        "native/astra_ui/lib/src/danmaku.dart",
+        "hint:sample(90)"
       ]
     ]
   },
@@ -717,6 +787,11 @@
         "保留原房间",
         "packages/presentation/lib/src/room.dart",
         "if ((!interrupting && !automatic)"
+      ],
+      [
+        "恢复前台接续换台",
+        "packages/application/lib/src/automatic.dart",
+        "void viewRestored()"
       ]
     ]
   },
@@ -835,6 +910,21 @@
         "播放器入口",
         "packages/presentation/lib/src/room.dart",
         "Future<void> _interact()"
+      ],
+      [
+        "旧互动文字只补剩余位置",
+        "packages/adapters/lib/interactions.dart",
+        "bool _restoreInteractions(List<InteractionRecord> incoming)"
+      ],
+      [
+        "已采用的旧文字不重复恢复",
+        "packages/adapters/lib/legacy.dart",
+        "old.select(\"SELECT 1 FROM meta WHERE key='localEvents.legacyAdopted'"
+      ],
+      [
+        "多次导入后有日期记录优先",
+        "packages/adapters/lib/interactions.dart",
+        "final firstLegacy=current.indexWhere("
       ]
     ]
   },
@@ -1019,6 +1109,31 @@
         "手动 HTTPS 传输",
         "packages/adapters/lib/dav_backups.dart",
         "Future<void> manual(DavRemote"
+      ],
+      [
+        "切换连接后丢弃旧目录响应",
+        "apps/client/lib/cloud.dart",
+        "bool get _currentConnection=>"
+      ],
+      [
+        "服务器变更事务核对",
+        "packages/adapters/lib/device_store.dart",
+        "void _checkPolicy(int? expected)"
+      ],
+      [
+        "相互冲突的同名目录项",
+        "packages/adapters/lib/dav_remote.dart",
+        "final ambiguous=<String>{};"
+      ],
+      [
+        "手动云端备份单独选择互动记录",
+        "apps/client/lib/cloud.dart",
+        "_InteractionBackupChoice(includeInteractions,(v)=>draw("
+      ],
+      [
+        "仅 HTTPS 手动完整备份接受互动正文",
+        "packages/adapters/lib/dav_backups.dart",
+        "if (includeInteractions && (onlyFollows || remote.server.base.scheme!='https'))"
       ]
     ]
   },
@@ -1032,7 +1147,7 @@
       "ui.remote.receive-preview",
       "ui.remote.allow"
     ],
-    "note": "同一局域网内手动开启配对，接收有时限。双方先勾选资料，接收后再次确认合并或替换。旧电视整包单独确认。扫码、电视焦点和局域网权限待集中验收。",
+    "note": "接收服务最长开放十分钟，每个请求最多保留 150 秒。互动记录在两端都需单独勾选。接收方的选择带入导入预览，可在确认前撤销。旧电视整包单独确认。扫码、电视焦点和局域网权限待集中验收。",
     "links": [
       [
         "同步页面",
@@ -1058,6 +1173,71 @@
         "导入计划",
         "packages/adapters/lib/room_automation.dart",
         "final class RoomAutomation {"
+      ],
+      [
+        "设备同步 · 接收状态与中断",
+        "apps/client/lib/device_exchange.dart",
+        "Future<T> _respond<T>"
+      ],
+      [
+        "设备同步 · 仅回收本次的多级弹窗",
+        "apps/client/lib/transfer_views.dart",
+        "Future<T?> _transferDialog<T>"
+      ],
+      [
+        "设备同步 · 直接构造资料快照",
+        "packages/adapters/lib/legacy.dart",
+        "DeviceData deviceSnapshot()"
+      ],
+      [
+        "设备同步 · 互动记录和设置分组",
+        "packages/adapters/lib/local_exchange.dart",
+        "static DataPart _part("
+      ],
+      [
+        "设备同步 · 大包解码",
+        "packages/adapters/lib/local_exchange.dart",
+        "static Future<Json> _decodeLarge("
+      ],
+      [
+        "设备同步 · 到期关闭服务",
+        "packages/adapters/lib/local_exchange.dart",
+        "void ended()"
+      ],
+      [
+        "设备同步 · 无卡片的观看时间",
+        "apps/client/lib/main.dart",
+        "另有 {count} 条观看时间记录"
+      ],
+      [
+        "同步分组与默认状态数据",
+        "native/astra_ui/lib/src/tools_index.dart",
+        "const toolsScenes = "
+      ],
+      [
+        "常规资料和互动记录分开选择",
+        "apps/client/lib/device_exchange.dart",
+        "final ordinary = totals.keys.where("
+      ],
+      [
+        "推送和拉取共用接收预览",
+        "apps/client/lib/device_exchange.dart",
+        "Future<bool> _reviewIncoming("
+      ],
+      [
+        "保留接收方单独选择的互动记录",
+        "apps/client/lib/main.dart",
+        "var withInteractions=interactionsSelected &&"
+      ],
+      [
+        "请求过期撤回本次选择与预览",
+        "apps/client/lib/device_exchange.dart",
+        "void _expireIncoming()"
+      ],
+      [
+        "接收窗口与单次请求分别计时",
+        "packages/adapters/lib/local_exchange.dart",
+        "Future<T?> review<T>(Future<T?> Function() open)"
       ]
     ]
   },
@@ -1245,6 +1425,21 @@
         "定位确认与撤销",
         "packages/application/lib/src/replay_scrub.dart",
         "int? take()"
+      ],
+      [
+        "以真实图片尺寸计算分镜行列",
+        "packages/presentation/lib/src/timeline.dart",
+        "final columns=w~/board.width,rows=h~/board.height;"
+      ],
+      [
+        "缺少对应画格时保留时间",
+        "packages/presentation/lib/src/timeline.dart",
+        "frame.column>=_columns || frame.row>=_rows"
+      ],
+      [
+        "单张分镜绘制与释放",
+        "packages/presentation/lib/src/timeline.dart",
+        "class _SeekThumbnailState extends"
       ]
     ]
   },
@@ -1378,12 +1573,12 @@
       "setting.pip_fps",
       "setting.pip_reset"
     ],
-    "note": "竖屏全屏可选左下角堆叠。竖屏视频方向由解码器回报。小窗独立字号、速度、限流、颜色和预览。待设备和窗口验收。",
+    "note": "竖屏全屏可选左下角堆叠。小窗字号、速度、限流和帧率独立保存，省电模式下自动上限为 30 fps。Android 悬浮窗按所在屏幕安排刷新。切换屏幕和真机帧率待验。",
     "links": [
       [
         "竖屏布局与方向",
         "packages/presentation/lib/src/room.dart",
-        "final portraitFull ="
+        "final portraitFull = cinema && !floating && MediaQuery.orientationOf(context)"
       ],
       [
         "画中画设置",
@@ -1394,6 +1589,21 @@
         "小窗缩放",
         "packages/presentation/lib/src/flight.dart",
         "final scale = _scalePip"
+      ],
+      [
+        "小窗独立帧率提示",
+        "packages/presentation/lib/src/pip_appearance.dart",
+        "subtitle:_frameHint(context,widget.storage,"
+      ],
+      [
+        "向安卓悬浮窗传递帧率上限",
+        "packages/presentation/lib/src/overlay_comments.dart",
+        "'frameLimit':FlightCadence.limit("
+      ],
+      [
+        "悬浮窗按当前屏幕重新取样",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/OverlayComments.kt",
+        "private fun sampleCadence(now: Long)"
       ]
     ]
   },
@@ -1451,6 +1661,16 @@
         "付费留言",
         "packages/providers/lib/youtube_messages.dart",
         "case 'liveChatPaidMessageRenderer' ||"
+      ],
+      [
+        "单房间保留已知场次",
+        "packages/presentation/lib/src/room.dart",
+        "occurrence:current.streamOccurrence"
+      ],
+      [
+        "多画面更新同一房号的场次",
+        "packages/presentation/lib/src/wall.dart",
+        "occurrence:current.streamOccurrence"
       ]
     ]
   },
@@ -1566,6 +1786,11 @@
         "播放控制",
         "packages/presentation/lib/src/room.dart",
         "KeyEventResult _wake"
+      ],
+      [
+        "房间列表按可用高度安排主副标题",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "final showSubtitle=bodyHeight>=twoLines;"
       ]
     ]
   },
@@ -1637,6 +1862,16 @@
         "清单重试提示",
         "packages/presentation/lib/src/versions.dart",
         "child:Semantics(liveRegion:true,child:AstraText(result.listingUnavailable"
+      ],
+      [
+        "自动提示沿用电视下载操作",
+        "packages/presentation/lib/src/versions.dart",
+        "const _TvPackageActions(["
+      ],
+      [
+        "版本检查后恢复丢失的焦点",
+        "packages/presentation/lib/src/versions.dart",
+        "void _restoreMenuFocus()"
       ]
     ]
   },
@@ -1758,7 +1993,7 @@
       "ui.data.logs-clear",
       "ui.data.log-level"
     ],
-    "note": "本机自愿开启，导出字段仅限时间、预置事件与 HTTP 状态码。电视对完整记录和筛选分别提供手机扫码，不依赖系统分享器。",
+    "note": "本地日志须手动启用。播放最终失败时仅记录预定义类别、解码请求、输出方式、听播状态和有效尺寸。列表显示摘要，点开查看技术字段。电视可按完整或筛选范围扫码。Studio 示例不读取设备日志。",
     "links": [
       [
         "日志管理",
@@ -1774,6 +2009,66 @@
         "隔离临时服务",
         "packages/adapters/lib/report_share.dart",
         "class LocalReport"
+      ],
+      [
+        "播放失败字段与取值范围",
+        "packages/contracts/lib/src/diagnostics.dart",
+        "final class PlaybackReport {"
+      ],
+      [
+        "终止前读取本次输出",
+        "packages/application/lib/astra_application.dart",
+        "final detail=PlaybackReport.capture("
+      ],
+      [
+        "本地记录与旧日志兼容",
+        "packages/adapters/lib/diagnostics.dart",
+        "final prefix=SystemEvent.stopped.name+"
+      ],
+      [
+        "一行摘要与完整导出",
+        "packages/presentation/lib/src/diagnostics.dart",
+        "_captions[line]=title+engine+size;"
+      ],
+      [
+        "播放错误样例详情",
+        "native/astra_ui/lib/src/utilities.dart",
+        "Future<void> previewLogDetail("
+      ],
+      [
+        "电视刷新查看播放错误",
+        "native/astra_ui/lib/src/television.dart",
+        "previewLogDetail(context,0,tv:true)"
+      ],
+      [
+        "本地故障示例数据",
+        "native/astra_ui/lib/src/utilities_index.dart",
+        "\"faults\":[{\"title\":"
+      ],
+      [
+        "读取已启用日志期间的退出类别",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/DeviceControls.kt",
+        "private fun previousExit("
+      ],
+      [
+        "上次运行日志时间范围",
+        "packages/adapters/lib/diagnostics.dart",
+        "Future<void> previousAndroidExit("
+      ],
+      [
+        "启动时读取退出类别",
+        "apps/client/lib/main.dart",
+        "unawaited(store.previousAndroidExit("
+      ],
+      [
+        "系统退出分类",
+        "packages/contracts/lib/src/diagnostics.dart",
+        "androidNativeCrash('Android"
+      ],
+      [
+        "七天退出日志示例",
+        "native/astra_ui/lib/src/utilities.dart",
+        "int level(int i)=>i<24"
       ]
     ]
   },
@@ -1924,7 +2219,7 @@
       "setting.app_font",
       "category.danmaku"
     ],
-    "note": "本机共享字体库，应用与弹幕各自选择。TTF/OTF 按内容去重，载入时复核，移除回退。云端字体未接入。",
+    "note": "本机共享字体库，应用与弹幕各自选择。TTF/OTF 按内容去重，载入时复核，移除回退。已接入字体目录。下载、重启与跨应用小窗字形待验。",
     "links": [
       [
         "字体库",
@@ -2002,6 +2297,11 @@
         "事务",
         "packages/adapters/lib/astra_adapters.dart",
         "int writeFollowing("
+      ],
+      [
+        "批量关注 · 单次确认",
+        "packages/presentation/lib/src/batch.dart",
+        "Future<void> _confirmSelection()"
       ]
     ]
   },
@@ -2067,6 +2367,11 @@
         "范围与队列",
         "packages/application/lib/src/follow_work.dart",
         "class FollowWork"
+      ],
+      [
+        "分页仅解析所选关注",
+        "packages/application/lib/src/follow_work.dart",
+        "final all=keys.isNotEmpty && store is FollowSubset?"
       ]
     ]
   },
@@ -2123,6 +2428,21 @@
         "播放页层次",
         "packages/presentation/lib/src/room.dart",
         "_input.transform("
+      ],
+      [
+        "缩放取消时还原手势之前的画面",
+        "packages/presentation/lib/src/video_input.dart",
+        "final before=_beforeLens;"
+      ],
+      [
+        "多指期间屏蔽点击和意外换台",
+        "packages/presentation/lib/src/room.dart",
+        "if (locked || _input.suppressTap || _handleMessage(_tapFlights))"
+      ],
+      [
+        "旧播放器退出后忽略纹理回执",
+        "packages/presentation/lib/src/video_input.dart",
+        "request!=_textureRequest || !identical(output"
       ]
     ]
   },
@@ -2223,12 +2543,57 @@
       [
         "网络状态",
         "apps/client/lib/main.dart",
-        "Connectivity().checkConnectivity()"
+        "classify(await network.checkConnectivity())"
       ],
       [
         "首选画质",
         "packages/application/lib/src/quality_order.dart",
         "int? _preferred("
+      ],
+      [
+        "流量提醒 · 按网络类型去重",
+        "apps/client/lib/main.dart",
+        "DataPath classify(List<ConnectivityResult> routes)"
+      ],
+      [
+        "流量提醒 · 监听切换与回到前台",
+        "packages/presentation/lib/src/directory.dart",
+        "Future<DataPath> _checkPath("
+      ],
+      [
+        "流量提醒 · 临时关闭和持久设置",
+        "packages/presentation/lib/src/directory.dart",
+        "Widget _mobileNotice("
+      ],
+      [
+        "流量提醒 · 搜索范围",
+        "packages/presentation/lib/src/live_finder.dart",
+        "_mobileNotice(store),"
+      ],
+      [
+        "流量提醒 · 分区目录恢复",
+        "packages/presentation/lib/src/areas.dart",
+        "_retryOnline=(){"
+      ],
+      [
+        "流量提醒 · 设置恢复",
+        "packages/presentation/lib/astra_presentation.dart",
+        "if(key=='showCellularWarning')"
+      ],
+      [
+        "流量提醒 · Studio 列表状态",
+        "native/astra_ui/lib/src/shelves_index.dart",
+        "const shelvesScenes ="
+      ],
+      [
+        "流量提醒 · 网络路径独立事件",
+        "packages/application/lib/astra_application.dart",
+        "final Stream<DataPath>? dataPaths;"
+      ],
+      [
+        "目录回到前台再加载",
+        "packages/presentation/lib/src/directory.dart",
+        "void _resumeDirectory()"
       ]
     ]
   },
@@ -2337,6 +2702,16 @@
         "斗鱼事件",
         "packages/providers/lib/douyu_chat.dart",
         "static Iterable<ChatEvent> parse("
+      ],
+      [
+        "同时释放订阅与连接",
+        "packages/providers/lib/wire.dart",
+        "Future<void> _retireChatSocket("
+      ],
+      [
+        "关闭超时后才到达的连接",
+        "packages/adapters/lib/astra_adapters.dart",
+        "dial.then<void>((lateSocket)"
       ]
     ]
   },
@@ -2388,6 +2763,21 @@
         "副屏播放器",
         "apps/client/lib/projection.dart",
         "class _ProjectionState"
+      ],
+      [
+        "连接与偏好保存分离",
+        "packages/presentation/lib/src/wall.dart",
+        "if (_projecting && _linkedScreen==key) return;"
+      ],
+      [
+        "预览中禁选当前显示器",
+        "native/astra_ui/lib/src/theater.dart",
+        "i==129 && j==1?null:() {"
+      ],
+      [
+        "断屏长提示和主屏操作",
+        "packages/presentation/lib/src/wall.dart",
+        "warning=='副屏连接已断开'?'扩展屏幕已断开':warning"
       ]
     ]
   },
@@ -2549,6 +2939,11 @@
         "微博清晰度",
         "packages/providers/lib/web_channels.dart",
         "final variants=await _readRenditions(http,master,allowed:(uri)=>uri.origin==master.uri.origin)"
+      ],
+      [
+        "抖音固定搜索来源",
+        "packages/providers/lib/douyin_search.dart",
+        "final class _DouyinSearch {"
       ]
     ]
   },
@@ -2781,6 +3176,16 @@
         "mpv 采样",
         "packages/media/lib/astra_media.dart",
         "Future<VideoMetrics?> metrics()"
+      ],
+      [
+        "断线撤下失效观众数",
+        "packages/application/lib/src/conversation.dart",
+        "void _expirePublicMetrics()"
+      ],
+      [
+        "热度过期不回填旧值",
+        "packages/presentation/lib/src/room_layout.dart",
+        "final heat=current['热度']??(expired('热度')"
       ]
     ]
   },
@@ -2802,6 +3207,21 @@
         "定位与替换",
         "packages/presentation/lib/src/wall.dart",
         "void _tuneSlot("
+      ],
+      [
+        "失败格长按重试核对",
+        "packages/presentation/lib/src/wall.dart",
+        "VoidCallback? _retryTile(int slot,String key)"
+      ],
+      [
+        "按下后换台取消旧操作",
+        "native/astra_ui/lib/src/multiview.dart",
+        "void hold(Size size,VoidCallback? fallback)"
+      ],
+      [
+        "手机与电视选台复用当前筛选结果",
+        "packages/presentation/lib/src/wall_switch.dart",
+        "final list=_filter.filter(_visible,search);"
       ]
     ]
   },
@@ -2829,6 +3249,16 @@
         "目录分页",
         "packages/presentation/lib/src/directory.dart",
         "class _DirectoryPagesState "
+      ],
+      [
+        "目录和搜索每页大小相互隔离",
+        "packages/presentation/lib/src/directory.dart",
+        "_searchSize=n;"
+      ],
+      [
+        "账号变更撤销热门缓存",
+        "packages/presentation/lib/src/directory.dart",
+        "void _accountChanged(String site)"
       ]
     ]
   },
@@ -2862,6 +3292,16 @@
         "设置继承及旧值读取",
         "packages/application/lib/src/room_audio.dart",
         "final class RoomAudio {"
+      ],
+      [
+        "小窗和遥控音量",
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> changeRemoteVolume("
+      ],
+      [
+        "保留旧增益并合并音量",
+        "packages/application/lib/src/room_audio.dart",
+        "void _write(RoomId id,{bool writeTrim="
       ]
     ]
   },
@@ -2897,6 +3337,11 @@
         "房间列表与网格",
         "packages/presentation/lib/src/room_switch.dart",
         "grid?AstraIcons.rows:AstraIcons.area"
+      ],
+      [
+        "换台仅收窄连续输入的查询",
+        "packages/application/lib/src/room_book.dart",
+        "final base=previous!=null && previous.$1==shelf"
       ]
     ]
   },
@@ -2992,6 +3437,11 @@
         "头像",
         "packages/presentation/lib/src/directory.dart",
         "Widget _portraitImage("
+      ],
+      [
+        "手动刷新取消旧页面下载",
+        "packages/adapters/lib/covers.dart",
+        "void _retireImages()"
       ]
     ]
   },
@@ -3166,6 +3616,21 @@
         "宽屏聊天栏",
         "packages/presentation/lib/src/room_layout.dart",
         "Widget _wideLayout("
+      ],
+      [
+        "水平镜像 · 核对当前视频输出",
+        "packages/presentation/lib/src/room.dart",
+        "Future<bool> _prepareMirror("
+      ],
+      [
+        "水平镜像 · 复用纹理切换请求",
+        "packages/media/lib/android_decoder.dart",
+        "Future<void> _bindTexture("
+      ],
+      [
+        "水平镜像 · 接管创建中的原生表面",
+        "packages/media/lib/android_decoder.dart",
+        "if (!_preferSurface) await useTexture();"
       ]
     ]
   },
@@ -3216,7 +3681,7 @@
       "route.LivePlay",
       "ui.room.info"
     ],
-    "note": "请求的解码方式与实际硬解分列，旧房间的释放不占用新房首帧的等待时间。待跨房切换与实机验收。",
+    "note": "请求的解码方式与实际硬解分列。安卓音频输出异常先保留当前解码请求和线路重开一次，之后仍可按原策略选线。切房、同音轨恢复和实际声音待验。",
     "links": [
       [
         "播放信息",
@@ -3237,6 +3702,31 @@
         "副屏",
         "apps/client/lib/projection.dart",
         "final ready = await start.run("
+      ],
+      [
+        "准备输入与开播超时分流",
+        "packages/application/lib/src/decoder_start.dart",
+        "kind=Problem.transport;"
+      ],
+      [
+        "网络输入探测与超时",
+        "packages/media/lib/astra_media.dart",
+        "const bytes=String.fromEnvironment('MPV_PROBESIZE')"
+      ],
+      [
+        "本地录像隔离网络播放器池",
+        "packages/application/lib/astra_application.dart",
+        "result.lines[index].uri.scheme!='file' && device is StandbyOutput"
+      ],
+      [
+        "mpv 实际呈现后的尺寸",
+        "packages/media/lib/astra_media.dart",
+        "final current=_started && !_closed?"
+      ],
+      [
+        "音频输出失败单独恢复",
+        "packages/application/lib/astra_application.dart",
+        "if (audioFault && !_retriedAudioOutput)"
       ]
     ]
   },
@@ -3342,6 +3832,26 @@
         "视频计数栏",
         "native/astra_ui/lib/src/archives.dart",
         "widget.loadedCount??widget.items.length"
+      ],
+      [
+        "按卡片可见范围读取分集和进度",
+        "packages/presentation/lib/src/popular_videos.dart",
+        "_bookmark(ArchiveItem item)"
+      ],
+      [
+        "目录续看时间与总时长合并排版",
+        "native/astra_ui/lib/src/archives.dart",
+        "final caption=resume && total?"
+      ],
+      [
+        "筛选变化后撤销旧点播",
+        "packages/application/lib/src/video_list.dart",
+        "admission(VideoListing item)"
+      ],
+      [
+        "进入播放器前最后确认选中项",
+        "packages/presentation/lib/astra_presentation.dart",
+        "stillSelected?.call()!=false && identical(nav"
       ]
     ]
   },
@@ -3480,7 +3990,7 @@
       "ui.chat.filter",
       "ui.chat.conversation"
     ],
-    "note": "七个平台的离线表情码共用列表、飘屏与小窗解码器，房间专属表情优先。动图和纯文字过滤待验。",
+    "note": "七个平台的列表、飘屏与小窗共用图片缓存，普通表情优先使用本地包，SOOP 主播签名表情优先。动图和纯文字过滤待验。",
     "links": [
       [
         "表情定位",
@@ -3600,6 +4110,26 @@
         "全屏方向",
         "packages/presentation/lib/src/room_layout.dart",
         "String _fullDirection(Library store)"
+      ],
+      [
+        "返回播放器时恢复亮度",
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "abs(target.brightness - saved.baseline)"
+      ],
+      [
+        "播放界面亮度回到前台",
+        "packages/presentation/lib/src/video_input.dart",
+        "void foreground()"
+      ],
+      [
+        "iOS 临时归还亮度",
+        "apps/client/lib/device_playback.dart",
+        "Future<void> suspendBrightness()=>"
+      ],
+      [
+        "独立屏幕亮度接口",
+        "packages/contracts/lib/astra_contracts.dart",
+        "abstract interface class SceneBrightness"
       ]
     ]
   },
@@ -3684,6 +4214,11 @@
         "动态与预告",
         "packages/presentation/lib/src/room_details.dart",
         "class _RoomNotices extends StatelessWidget"
+      ],
+      [
+        "观众栏在后台停止刷新",
+        "packages/presentation/lib/src/room_layout.dart",
+        "if (!_onstage || widget.room.finitePlayback ||"
       ]
     ]
   },
@@ -4023,6 +4558,21 @@
         "导入后同步歌单",
         "packages/presentation/lib/src/music_deck.dart",
         "void reloadLibrary()"
+      ],
+      [
+        "空队列第一首入队后开始播放",
+        "packages/presentation/lib/src/music_deck.dart",
+        "bool addToQueue(Room room,"
+      ],
+      [
+        "移除当前歌曲时尊重后台与暂停状态",
+        "packages/presentation/lib/src/music_deck.dart",
+        "Future<void> removeFromQueue(Room room)"
+      ],
+      [
+        "专辑校验原始分曲总数",
+        "packages/providers/lib/on_demand.dart",
+        "rawCount=raw is List && raw.isNotEmpty?raw.length:pages.length;"
       ]
     ]
   },
@@ -4034,7 +4584,7 @@
       "ui.tv.music-quality",
       "ui.tv.music-queue"
     ],
-    "note": "封面或画面、歌词、播放顺序、进度、收藏与侧滑队列共用播放会话。音源可用性和键盘焦点待验。",
+    "note": "音乐使用独立续播位置。视频模式的多文件歌曲按整曲计时，歌词跨文件延续，时长不完整时仅在本段内定位。音源可用性、跨文件单曲循环、跨窗口清除与遥控焦点等待集中验收。",
     "links": [
       [
         "播放会话",
@@ -4145,6 +4695,56 @@
         "iOS 歌曲进度",
         "apps/client/ios/Runner/AppDelegate.swift",
         "private func installScrubber("
+      ],
+      [
+        "音乐独立续播与跨窗口冲突保护",
+        "packages/application/lib/src/music_library.dart",
+        "final class MusicResume {"
+      ],
+      [
+        "已保存的歌曲编号仅用于核对当前音源",
+        "packages/application/lib/astra_application.dart",
+        "Duration? _songPosition(StreamInfo media)"
+      ],
+      [
+        "按整首歌曲定位文件",
+        "packages/application/lib/src/video_segments.dart",
+        "final song=_songPosition(resolved);"
+      ],
+      [
+        "歌曲跨文件定位与本段切换",
+        "packages/presentation/lib/src/music_deck.dart",
+        "final moved=progress.seekChapter(target);"
+      ],
+      [
+        "保留同首歌的歌词与手动选择",
+        "packages/presentation/lib/src/music_screen.dart",
+        "final sameLyrics=info?.lyrics!=null"
+      ],
+      [
+        "同一分集共用歌词读取器",
+        "packages/providers/lib/on_demand.dart",
+        "final loadLyrics=video==null"
+      ],
+      [
+        "音频播放确认分集编号",
+        "packages/providers/lib/on_demand.dart",
+        "final selectedCid=room.episodeCid;"
+      ],
+      [
+        "时间不完整时不向系统上报整曲时长",
+        "packages/presentation/lib/src/music_deck.dart",
+        "final timed=session.replay?.files?.timed!=false;"
+      ],
+      [
+        "播放队列与房间列表共用焦点行",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "Widget _tvQueueEntry("
+      ],
+      [
+        "恢复歌单后重新定位选中的曲目",
+        "packages/presentation/lib/src/music_screen.dart",
+        "void didUpdateWidget(_SongQueue old)"
       ]
     ]
   },
@@ -4179,6 +4779,41 @@
         "自选服务",
         "packages/providers/lib/music_sources.dart",
         "final class _MusicSources {"
+      ],
+      [
+        "分区和播放量",
+        "packages/providers/lib/on_demand.dart",
+        "categoryName:label(row['typename']"
+      ],
+      [
+        "候选排序",
+        "packages/application/lib/src/song_import.dart",
+        "void compare(List<ShelfEntry> results"
+      ],
+      [
+        "分页完整性",
+        "packages/providers/lib/music_sources.dart",
+        "final signature=jsonEncode([for (final song in songs)"
+      ],
+      [
+        "整批保存",
+        "packages/application/lib/src/music_library.dart",
+        "int importSongs(String label"
+      ],
+      [
+        "号码属于当前歌单路径",
+        "packages/contracts/lib/src/music_sources.dart",
+        "final pattern=RegExp("
+      ],
+      [
+        "服务切换后丢弃迟到结果",
+        "packages/presentation/lib/src/music_sources.dart",
+        "bool active()=>current() && source.endpoint"
+      ],
+      [
+        "短屏和大字共用滚动区",
+        "packages/presentation/lib/src/music_sources.dart",
+        "if (box.maxWidth<math.max(520.0,unit*27+12)"
       ]
     ]
   },
@@ -4203,6 +4838,21 @@
         "额外歌词",
         "packages/presentation/lib/src/music_sources.dart",
         "Future<LyricSheet?> _chooseLyrics("
+      ],
+      [
+        "只读统计",
+        "packages/adapters/lib/music_files.dart",
+        "> usage() async {"
+      ],
+      [
+        "保留当前音轨",
+        "packages/presentation/lib/src/music_screen.dart",
+        "Uri? playingFile() {"
+      ],
+      [
+        "切线后按当前解码器缓存",
+        "packages/presentation/lib/src/music_deck.dart",
+        "void _cachePlayingTrack(Decoder decoder,int revision)"
       ]
     ]
   },
@@ -4396,6 +5046,11 @@
         "目录分页",
         "packages/presentation/lib/src/directory.dart",
         "class _DirectoryPages extends StatefulWidget"
+      ],
+      [
+        "按窗口宽度选默认分页",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "bool _desktopPages(BuildContext context,Services s)"
       ]
     ]
   },
@@ -4436,7 +5091,7 @@
       "setting.live_alert_background",
       "setting.live_alert_tags"
     ],
-    "note": "按主播或标签筛选，Android 权限、后台调度以及标签变更待验。",
+    "note": "预览支持合并标签和主播、按房间去重和清空恢复全部。实际保存前核对范围与现存标识。Android 权限、后台调度以及标签变更待验。",
     "links": [
       [
         "提醒开关",
@@ -4452,6 +5107,21 @@
         "系统通知",
         "apps/client/lib/live_alerts.dart",
         "class _AndroidAlerts"
+      ],
+      [
+        "提醒范围交互草稿",
+        "native/astra_ui/lib/src/preferences.dart",
+        "Future<void> _alertScope("
+      ],
+      [
+        "删除及改名后二次确认",
+        "packages/presentation/lib/src/live_alerts.dart",
+        "final available=groups?_knownTags("
+      ],
+      [
+        "设置预览共用模型",
+        "native/astra_ui/lib/src/preferences_index.dart",
+        "const preferencesData ="
       ]
     ]
   },
@@ -4520,7 +5190,7 @@
       "setting.refresh_rate",
       "setting.match_video_frame_rate"
     ],
-    "note": "前台活动窗口内合并刷新率请求，默认不要求高刷。弹幕帧间隔保留时间余量，屏幕真实模式与卡顿待验。",
+    "note": "前台活动窗口内合并刷新率请求，默认不要求高刷。弹幕帧间隔保留时间余量，屏幕真实模式与卡顿待验。可在专用构建中使用 PL_FRAME_LOG 对照构建、光栅耗时和弹幕排队情况。",
     "links": [
       [
         "切换与采样",
@@ -4536,6 +5206,16 @@
         "弹幕帧间隔",
         "packages/presentation/lib/src/flight.dart",
         "void _applyCadence()"
+      ],
+      [
+        "专用构建的帧耗时采样",
+        "packages/presentation/lib/src/frame_diagnostics.dart",
+        "static void _accept(List<ui.FrameTiming> batch)"
+      ],
+      [
+        "启动时按编译选项启用采样",
+        "apps/client/lib/main.dart",
+        "if (FrameDiagnostics.enabled) FrameDiagnostics.install();"
       ]
     ]
   },
@@ -4566,9 +5246,29 @@
         "final class _MiniBounds {"
       ],
       [
+        "小窗位置与横竖缩放格式",
+        "packages/contracts/lib/astra_contracts.dart",
+        "abstract final class MiniPlacement"
+      ],
+      [
+        "应用内手势完成后更新宿主",
+        "packages/presentation/lib/src/mini_player.dart",
+        "widget.placed();"
+      ],
+      [
+        "跨应用手势只写对应方向",
+        "packages/presentation/lib/src/room_listening.dart",
+        "void place(String anchor,double factor)"
+      ],
+      [
         "控制与吸附",
         "packages/presentation/lib/src/mini_player.dart",
         "class _MiniPlayerState extends State<_MiniPlayer>"
+      ],
+      [
+        "小窗静音直达解码器",
+        "packages/presentation/lib/src/docked_room.dart",
+        "volume:()=>unawaited(changeRemoteVolume(null,true))"
       ]
     ]
   },
@@ -4582,7 +5282,7 @@
       "ui.system.android-float",
       "ui.room.float-tip"
     ],
-    "note": "Android 使用系统画中画或单独授权的跨应用悬浮窗。iPhone 和 iPad 按设备能力显示系统选项。真机后台、抢占和关闭待验。",
+    "note": "Android 系统画中画与已获权限的悬浮窗分开处理。后者可拖动、缩放、贴边和恢复，复用过滤后的弹幕。iPhone 和 iPad 按设备能力显示系统选项。真机后台、抢占和关闭待验。",
     "links": [
       [
         "小窗选择",
@@ -4634,6 +5334,26 @@
         "来源同步",
         "apps/client/lib/guide.dart",
         "Future<void> _sweep(bool manual)"
+      ],
+      [
+        "列表管理 · 确认时对照展示行",
+        "apps/client/lib/main.dart",
+        "void selectList(String key)"
+      ],
+      [
+        "列表管理 · 移除前重读选择",
+        "packages/adapters/lib/tv_sources.dart",
+        "bool Function() sourceGuard("
+      ],
+      [
+        "播放列表 · 更新后保留识别到的文件格式",
+        "apps/client/lib/guide.dart",
+        "inputFormat:decoded.format.isEmpty"
+      ],
+      [
+        "首次加载中移除内置频道",
+        "apps/client/lib/guide.dart",
+        "final pendingBuiltin=key==builtin && _loading!=null;"
       ]
     ]
   },
@@ -4703,6 +5423,36 @@
         "查找指定节目",
         "packages/adapters/lib/tv_bindings.dart",
         "String? _boundData("
+      ],
+      [
+        "频道索引 · 同库其他连接写入失效",
+        "packages/adapters/lib/tv_bindings.dart",
+        "_db.select('PRAGMA data_version')"
+      ],
+      [
+        "节目单 · 缓存与移除版本",
+        "packages/adapters/lib/tv_sources.dart",
+        "guideCacheRevision(String scope)"
+      ],
+      [
+        "节目单 · 默认源提交前核对",
+        "apps/client/lib/guide.dart",
+        "final before=store.guideCacheRevision('shared')"
+      ],
+      [
+        "节目单 · 文件选择前锁定列表",
+        "apps/client/lib/main.dart",
+        "await guide.loadGuide(data,scope:scope,active:active);"
+      ],
+      [
+        "节目单 · 独立订阅重读",
+        "apps/client/lib/guide.dart",
+        "final original=store.guideRevision(scope);"
+      ],
+      [
+        "节目单 · 提交后递增时间",
+        "packages/adapters/lib/astra_adapters.dart",
+        "RoomStore._nextSourceTime(previous,"
       ]
     ]
   },
@@ -4738,6 +5488,16 @@
         "网络电视备份格式",
         "packages/adapters/lib/tv_archive.dart",
         "static Json encode(RoomStore store)"
+      ],
+      [
+        "互动正文只按本次选择读取",
+        "packages/adapters/lib/legacy.dart",
+        "final events=includeInteractions?records():const <InteractionRecord>[];"
+      ],
+      [
+        "手动备份的互动选择",
+        "apps/client/lib/main.dart",
+        "_InteractionBackupChoice(includeInteractions,choosing?null:"
       ]
     ]
   },
@@ -4782,6 +5542,16 @@
         "事务内替换",
         "packages/adapters/lib/replace_selection.dart",
         "void _replaceSections("
+      ],
+      [
+        "恢复范围变化后退回合并",
+        "apps/client/lib/transfer_views.dart",
+        "if (replace) resetToMerge=true;"
+      ],
+      [
+        "允许单独恢复预览页附件",
+        "apps/client/lib/transfer_views.dart",
+        "final canPreview=chosen.isNotEmpty || full.hasAttachments;"
       ]
     ]
   },
@@ -4803,6 +5573,11 @@
         "当日设备别名",
         "packages/adapters/lib/local_exchange.dart",
         "String _alias()"
+      ],
+      [
+        "保存增益与播放器音量",
+        "packages/presentation/lib/src/room.dart",
+        "void _acceptRoomMix("
       ]
     ]
   },
@@ -4849,6 +5624,11 @@
         "手动和自动检查",
         "packages/presentation/lib/src/versions.dart",
         "row('自动检查更新',Icons.update"
+      ],
+      [
+        "电视下载来源只提交一次",
+        "packages/presentation/lib/src/release_files.dart",
+        "if(_answered || !mounted || ModalRoute.isCurrentOf(context)!=true) return;"
       ]
     ]
   },
@@ -4874,6 +5654,16 @@
         "打开前复核",
         "packages/adapters/lib/releases.dart",
         "Future<File> _verified("
+      ],
+      [
+        "大文件后台校验",
+        "packages/adapters/lib/releases.dart",
+        "static Future<void> _hashPackage("
+      ],
+      [
+        "下载回调去重",
+        "packages/presentation/lib/src/versions.dart",
+        "count!=received) setState("
       ]
     ]
   },
@@ -5300,6 +6090,36 @@
         "可见卡片",
         "packages/presentation/lib/src/directory.dart",
         "class _VisibleCoverState "
+      ],
+      [
+        "过期图片仅读固定长度头部",
+        "packages/adapters/lib/cover_files.dart",
+        "final header=await input.read(8)"
+      ],
+      [
+        "封面缓存策略变化后移除旧文件",
+        "packages/adapters/lib/cover_files.dart",
+        "void forget(Uri uri)"
+      ],
+      [
+        "内存压力下释放可回收封面",
+        "packages/adapters/lib/covers.dart",
+        "void trimMemory() {"
+      ],
+      [
+        "客户端内存压力回调",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void didHaveMemoryPressure() {"
+      ],
+      [
+        "按平台内存级别设置封面上限",
+        "apps/client/lib/main.dart",
+        "final lowMemory=memoryMiB!=null"
+      ],
+      [
+        "读取 Android 低内存级别",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/DeviceControls.kt",
+        "\"playbackMemoryMiB\" ->"
       ]
     ]
   },
@@ -5445,6 +6265,16 @@
         "操作提示",
         "packages/presentation/lib/src/tv_wall.dart",
         "Future<void> _tvHelp("
+      ],
+      [
+        "多画面工具栏忽略合成的左移",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "if(event is KeyDownEvent && !event.synthesized) _returnToGrid();"
+      ],
+      [
+        "多画面方向键忽略系统合成事件",
+        "native/astra_ui/lib/src/multiview.dart",
+        "if(event.synthesized) return KeyEventResult.handled;"
       ]
     ]
   },
@@ -5475,6 +6305,11 @@
         "搜索与手机输入",
         "packages/presentation/lib/src/wall_switch.dart",
         "class _WallChooserState extends"
+      ],
+      [
+        "工具隐藏后保留菜单目标",
+        "packages/presentation/lib/src/wall.dart",
+        "if (i!=null || !_tv || !hidden) _focusedSlot=i;"
       ]
     ]
   },
@@ -5542,6 +6377,16 @@
         "分格轮播",
         "packages/presentation/lib/src/wall_rotation.dart",
         "Future<void> _editRotation("
+      ],
+      [
+        "全屏状态同步切换返回行为",
+        "packages/presentation/lib/src/wall.dart",
+        "_wallBack.canPopNotifier.value=!value.full;"
+      ],
+      [
+        "多画面离开时注销返回入口",
+        "packages/presentation/lib/src/wall.dart",
+        "_wallBack.dispose();"
       ]
     ]
   },
@@ -5571,6 +6416,11 @@
         "定时打开",
         "packages/presentation/lib/src/auto_settings.dart",
         "Future<void> _scheduleRoom("
+      ],
+      [
+        "轮播返回仅关闭当前房间列表",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "if(!mounted || _leaving || result==null || ModalRoute.isCurrentOf(context)!=true)"
       ]
     ]
   },
@@ -5623,6 +6473,26 @@
         "多画面恢复范围",
         "packages/adapters/lib/legacy.dart",
         "bool canRestoreWall(RoomStore store,"
+      ],
+      [
+        "跨容量保留原房间位置",
+        "packages/presentation/lib/src/wall_restore.dart",
+        "final extent=_parkedSlots.keys.fold<int>"
+      ],
+      [
+        "跨窗口保存核对",
+        "packages/presentation/lib/src/wall_restore.dart",
+        "bool _commitWall(Json data)"
+      ],
+      [
+        "恢复房间清单预览",
+        "native/astra_ui/lib/src/theater.dart",
+        "final rooms=s.order.take(4).toList();"
+      ],
+      [
+        "剧场预览场景数据",
+        "native/astra_ui/lib/src/theater_index.dart",
+        "const theaterScenes ="
       ]
     ]
   },
@@ -5705,6 +6575,11 @@
         "搜索与列表",
         "native/astra_ui/lib/src/multiview.dart",
         "Widget picker(double available)"
+      ],
+      [
+        "只为可见候选项创建封面",
+        "packages/presentation/lib/src/wall.dart",
+        "at:(int index)=>_channel(directory.byKey[keys[index]]!,thumbnail:true)"
       ]
     ]
   },
@@ -5729,6 +6604,11 @@
         "当前画面设置",
         "packages/presentation/lib/src/wall.dart",
         "Future<void> _slotSettings("
+      ],
+      [
+        "按宽度和字体缩放排列选择器",
+        "packages/presentation/lib/src/wall.dart",
+        "Widget picker(String title,DropdownButton<String> menu)"
       ]
     ]
   },
@@ -5767,7 +6647,7 @@
       "ui.tv.automation",
       "ui.tv.automation-tags"
     ],
-    "note": "开播按当前标签成员去重，标签增减随关注变化。录播频道可加入检查范围，须重新确认直播才切入。导入新增的计划默认暂停。跨设备标签和成员变更待验。",
+    "note": "开播按当前标签成员去重，标签增减随关注变化。录播频道可加入检查范围，须重新确认直播才切入。导入新增的计划默认暂停。跨设备标签和成员变更待验。标签展开按实际关注范围读取，显式计划的数量上限单独计算。",
     "links": [
       [
         "电视预设入口",
@@ -5782,7 +6662,7 @@
       [
         "当前关注成员",
         "packages/application/lib/src/agenda.dart",
-        "void _refreshMembership("
+        "bool _refreshMembership(_AgendaDirectory"
       ],
       [
         "导入与导出",
@@ -5803,6 +6683,11 @@
         "开启条件",
         "packages/application/lib/src/agenda.dart",
         "bool supports(Room room)"
+      ],
+      [
+        "插播与标签共享读取",
+        "packages/application/lib/src/agenda.dart",
+        "final class _AgendaDirectory {"
       ]
     ]
   },
@@ -6489,6 +7374,16 @@
         "按编号尝试",
         "packages/presentation/lib/src/live_finder.dart",
         "Future<void> _addresses()"
+      ],
+      [
+        "搜索登录返回只重试当前平台",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Future<void> _searchAccount() async"
+      ],
+      [
+        "单站搜索失败显示具体原因",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Text(!hidden && problem!=null?"
       ]
     ]
   },
@@ -6924,6 +7819,11 @@
         "电视扫码下载",
         "packages/presentation/lib/src/diagnostics.dart",
         "class _LogTicketState extends"
+      ],
+      [
+        "批量关注 · 事务内检查完整选择",
+        "packages/adapters/lib/astra_adapters.dart",
+        "if (requireAll && changes.length"
       ]
     ]
   },
@@ -7092,6 +7992,16 @@
         "平台标价与正文分离",
         "packages/providers/lib/youtube_messages.dart",
         "priceLabel:amount.length<=64"
+      ],
+      [
+        "已读操作核对当次留言对象",
+        "packages/application/lib/src/conversation.dart",
+        "void markCards(Iterable<(String,ChatEvent)> cards"
+      ],
+      [
+        "新留言插入保留电视焦点",
+        "packages/presentation/lib/src/highlight_summary.dart",
+        "findChildIndexCallback:(key)=>key is ValueKey<String>"
       ]
     ]
   },
@@ -7134,6 +8044,21 @@
         "电视观看历史",
         "packages/presentation/lib/src/history.dart",
         "Widget _shelf(DateTime now,FocusNode focus)"
+      ],
+      [
+        "关注沿用设备默认分页规则",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "RoomDivision _followPages(BuildContext context)"
+      ],
+      [
+        "跳页仅提交当前对话框",
+        "native/astra_ui/lib/src/room_paging.dart",
+        "if (number>=1 && number<=pages && ModalRoute.isCurrentOf(ctx)==true)"
+      ],
+      [
+        "跳页使用当前布局",
+        "native/astra_ui/lib/src/room_paging.dart",
+        "void _moveFromPicker("
       ]
     ]
   },
@@ -7194,6 +8119,21 @@
         "关注刷新进度",
         "packages/application/lib/src/follows.dart",
         "await catalog.statusChecks.refresh("
+      ],
+      [
+        "大范围查询保留关注顺序",
+        "packages/adapters/lib/astra_adapters.dart",
+        "ResultSet _largeSelection("
+      ],
+      [
+        "按间释放已返回的快照",
+        "packages/application/lib/src/follows.dart",
+        "final guard=guards.remove(original.id);"
+      ],
+      [
+        "目录与批量状态复核当前用户",
+        "packages/providers/lib/bilibili.dart",
+        "final body = jsonDecode(raw);"
       ]
     ]
   },
@@ -7431,6 +8371,11 @@
         "访客弹幕",
         "packages/providers/lib/cc_chat.dart",
         "class CcChat implements"
+      ],
+      [
+        "切换账号后终止未开始的分区批次",
+        "packages/providers/lib/cc.dart",
+        "void _checkDirectory(int profile)"
       ]
     ]
   },
@@ -7740,6 +8685,16 @@
         "弹幕与消息",
         "packages/providers/lib/douyin_chat.dart",
         "class DouyinChat "
+      ],
+      [
+        "公开分区逐项续页",
+        "packages/providers/lib/douyin_search.dart",
+        "Future<RoomSearchPage> _partitions("
+      ],
+      [
+        "抖音登录变化清空场次",
+        "packages/providers/lib/guest.dart",
+        "_shows=_Broadcasts();"
       ]
     ]
   },
@@ -7758,6 +8713,26 @@
         "弹幕与消息",
         "packages/providers/lib/kuaishou_chat.dart",
         "class KuaishouChat "
+      ],
+      [
+        "快手同一主播场次顺序",
+        "packages/providers/lib/cn_streams.dart",
+        "bool _accept(RoomId room,int ticket,String occurrence)"
+      ],
+      [
+        "快手双结构画质解析",
+        "packages/providers/lib/cn_streams.dart",
+        "Iterable<Json> packets(Object? data)"
+      ],
+      [
+        "快手主播分页与手动编号",
+        "packages/providers/lib/cn_streams.dart",
+        "Future<RoomSearchPage> _authorPage("
+      ],
+      [
+        "快手消息绑定账号",
+        "packages/providers/lib/kuaishou_chat.dart",
+        "final profile=site._profileVersion;"
       ]
     ]
   },
@@ -7958,6 +8933,11 @@
         "弹幕与消息",
         "packages/providers/lib/session_chats.dart",
         "class KilaRoomChat "
+      ],
+      [
+        "主播分区切换账号后重建页码历史",
+        "packages/providers/lib/room_shares.dart",
+        "if (_timelineProfile!=version)"
       ]
     ]
   },
@@ -8071,6 +9051,11 @@
         "Kick 订阅与赠送",
         "packages/providers/lib/visitor_channels.dart",
         "event=='SubscriptionEvent' || event=='GiftedSubscriptionsEvent'"
+      ],
+      [
+        "Kick 双版本等级徽章",
+        "packages/providers/lib/visitor_channels.dart",
+        "static int? _memberLevel("
       ]
     ]
   },
@@ -8230,6 +9215,16 @@
         "弹幕与消息",
         "packages/providers/lib/page_comments.dart",
         "class PageComments "
+      ],
+      [
+        "京东目录与店铺资料按账号隔离",
+        "packages/providers/lib/cn_catalog.dart",
+        "int _selectCatalogue()"
+      ],
+      [
+        "京东并行播放检查按账号和场次分别释放",
+        "packages/providers/lib/cn_catalog.dart",
+        "final active=_checkingMedia[slot];"
       ]
     ]
   },
@@ -8302,6 +9297,11 @@
         "弹幕与消息",
         "packages/providers/lib/look_chat.dart",
         "class LookChat "
+      ],
+      [
+        "LOOK 等级与团牌分离",
+        "packages/providers/lib/look_chat.dart",
+        "fansLevel:positive([author['fanClubLevel']"
       ]
     ]
   },
@@ -8385,6 +9385,11 @@
         "多画面",
         "packages/presentation/lib/src/wall.dart",
         "AutoAdvance _makeAdvance"
+      ],
+      [
+        "账号切换撤销旧分区选择",
+        "packages/presentation/lib/src/fallback.dart",
+        "void _accountChanged(String id)"
       ]
     ]
   },
@@ -8459,6 +9464,11 @@
         "同房间时间冲突",
         "packages/application/lib/src/agenda.dart",
         "if(!busy.add(item.room.id))"
+      ],
+      [
+        "编辑与后台撤销旧调度",
+        "packages/application/lib/src/agenda.dart",
+        "void _invalidateWork()"
       ]
     ]
   },
@@ -8582,6 +9592,11 @@
         "复用标签触发历史",
         "packages/application/lib/src/agenda.dart",
         "Appointment _withLastEvent("
+      ],
+      [
+        "按当前批次等待优先结果",
+        "packages/application/lib/src/agenda.dart",
+        "if (_scanning==ticket) _scanning=null;"
       ]
     ]
   },
@@ -8620,7 +9635,7 @@
       "ui.tv.rewind-position",
       "ui.room.rewind"
     ],
-    "note": "示例缓存共 100 秒，已播到第 60 秒。拖动或后退时保留选中的媒体时间，电视可从缓存起点输入秒数。实际客户端在定位前复核片段，旧片段过期会提示重选。只回放近期画面弹幕。列表和醒目留言仍显示实时消息。",
+    "note": "示例缓存共 100 秒，已播到第 60 秒。拖动或后退时保留选中的媒体时间，电视可从缓存起点输入秒数。实际客户端在定位前复核片段，旧片段过期会提示重选。只回放近期画面弹幕。列表和醒目留言仍显示实时消息。安卓追赶直播边缘最多两次，仍过期时按播放源失效恢复。",
     "links": [
       [
         "缓存窗口",
@@ -8696,6 +9711,16 @@
         "回退状态图形",
         "native/astra_ui/lib/src/media_icons.dart",
         "static const rewindActive ="
+      ],
+      [
+        "滑动窗口丢失后重定位",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW)"
+      ],
+      [
+        "过期分片交给线路恢复",
+        "packages/media/lib/android_decoder.dart",
+        "final kind=phase==PlaybackCode.liveWindow"
       ]
     ]
   },
@@ -9281,6 +10306,21 @@
         "首次启动与取消退出后恢复托盘",
         "apps/client/lib/desktop_shell.dart",
         "void _restoreTray()"
+      ],
+      [
+        "托盘等候窗口显示",
+        "apps/client/lib/desktop_shell.dart",
+        "Future<void> _openRecordings()"
+      ],
+      [
+        "播放中打开托盘录制中心",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void _trayRecordings()"
+      ],
+      [
+        "桌面托盘预览打开录制页",
+        "native/astra_ui/lib/src/tools.dart",
+        "if (l=='tray' && word=='录制中心')"
       ]
     ]
   },
@@ -9533,7 +10573,7 @@
     "screens": [
       "ui.system.ios-keys"
     ],
-    "note": "iPad 按当前界面重建系统快捷键菜单，宿主缺失时回退到 Flutter 按键。外接键盘与输入焦点待验。",
+    "note": "iPad 分组展示跳转、页面、返回和房间命令。Studio 可切换主页与直播间。系统通道缺失时回退到 Flutter 按键。外接键盘、窗口重建与输入焦点待验。",
     "links": [
       [
         "命令集合",
@@ -9554,6 +10594,26 @@
         "执行时复查",
         "apps/client/ios/Runner/AppDelegate.swift",
         "private func activateAstraCommand("
+      ],
+      [
+        "快捷菜单分组",
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "private let keyboardSections = ["
+      ],
+      [
+        "当前窗口的快捷指令",
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "override func canPerformAction("
+      ],
+      [
+        "预览房间命令",
+        "native/astra_ui/lib/src/tools.dart",
+        "if(roomOpen)(9,10)"
+      ],
+      [
+        "快捷键执行去重",
+        "packages/presentation/lib/src/apple_commands.dart",
+        "if(!_running.add(action)) {"
       ]
     ]
   },
@@ -9856,6 +10916,21 @@
         "安装包副本",
         "apps/client/lib/update_host.dart",
         "Future<String?> save(File file,ReleaseAsset asset)"
+      ],
+      [
+        "更新包以最终保存回执为准",
+        "apps/client/lib/update_host.dart",
+        "if (saved==null) throw const Failure("
+      ],
+      [
+        "iOS 更新包和录制共用导出面板",
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "recordings.present(file, registrar: registrar"
+      ],
+      [
+        "桌面副本单独检查",
+        "apps/client/lib/update_host.dart",
+        "Future<bool> _matchSavedPackage("
       ]
     ]
   },
@@ -9975,7 +11050,7 @@
       "ui.tv.video-detail",
       "ui.tv.video-favorite"
     ],
-    "note": "点按播放，长按查看详情。收藏夹逐项确认，投币每次一枚。平台互动与电视焦点待验。",
+    "note": "点按播放，长按查看详情。收藏夹逐项确认，投币每次一枚。平台互动与电视焦点待验。示例中分集重排后，续播定位 P3 的 03:17，从头播放定位同一集的 00:00。",
     "links": [
       [
         "播放器与列表",
@@ -9996,6 +11071,21 @@
         "平台状态",
         "packages/providers/lib/video_library.dart",
         "Future<List<FilmCollection>> collections("
+      ],
+      [
+        "按详情页实际目录核对分集",
+        "packages/providers/lib/video_library.dart",
+        "final parts=_ReplayCollections._biliParts(data);"
+      ],
+      [
+        "目录中按唯一内容编号恢复页码",
+        "packages/contracts/lib/src/on_demand.dart",
+        "VideoBookmark? reconcile(VideoBookmark? mark)"
+      ],
+      [
+        "续播项失效时转选集",
+        "packages/presentation/lib/src/tv_video.dart",
+        "final missing=widget.choosePart || widget.progress!=null && resume==null;"
       ]
     ]
   },
@@ -10081,7 +11171,7 @@
       "ui.tv.video-player",
       "ui.tv.video-quality"
     ],
-    "note": "下键到播放或暂停。评论与弹幕设置分开，按平台返回的权限标记画质。待验证分段、切换进度和可用档位。",
+    "note": "下键到播放或暂停。评论与弹幕设置分开，按平台返回的权限标记画质。待验证分段、切换进度和可用档位。遥控器略过受限项，切换画质后仍保留限制说明。",
     "links": [
       [
         "切换分集",
@@ -10107,6 +11197,31 @@
         "重新取流",
         "packages/providers/lib/replay.dart",
         "Future<StreamInfo> variant("
+      ],
+      [
+        "按分集可用轨道提供画质",
+        "packages/providers/lib/bili_vod_tracks.dart",
+        "_BiliTracks? _dashTracks("
+      ],
+      [
+        "缺少轨道时保留画质限制说明",
+        "packages/providers/lib/bili_vod_tracks.dart",
+        "for (final k in names.keys) if (!choices.containsKey(k))"
+      ],
+      [
+        "禁用未开放的画质",
+        "packages/providers/lib/on_demand.dart",
+        "unavailableLevels:locked.keys.toSet()"
+      ],
+      [
+        "电视预览跳过受限档位",
+        "native/astra_ui/lib/src/television.dart",
+        "if (n['lockedTier']==true)"
+      ],
+      [
+        "遥控器跳过受限项并保留读屏说明",
+        "packages/presentation/lib/src/room_quality.dart",
+        "if(tv) return ExcludeFocus(excluding:!item.enabled,child:_TvRow("
       ]
     ]
   },
@@ -10282,6 +11397,11 @@
         "直播切房",
         "packages/presentation/lib/src/tv_stations.dart",
         "Future<void> _chooseStation()"
+      ],
+      [
+        "播放器忽略系统合成的退出按键",
+        "packages/presentation/lib/src/room.dart",
+        "if (!escape.accepts(event,HardwareKeyboard.instance))"
       ]
     ]
   },
@@ -10322,6 +11442,21 @@
         "电视截图入口",
         "packages/presentation/lib/src/tv_room_tools.dart",
         "pick(_RoomTool.shot),translate:true,icon:AstraIcons.snapshot"
+      ],
+      [
+        "电视音量预览",
+        "packages/presentation/lib/src/room_sound.dart",
+        "double? preview()=>hasLevel()"
+      ],
+      [
+        "调整播放器音量和增益",
+        "packages/application/lib/astra_application.dart",
+        "Future<bool> adjustAudio({int? previewTrim,double? previewLevel})"
+      ],
+      [
+        "电视预览静音恢复",
+        "native/astra_ui/lib/src/television.dart",
+        "if(seq==144 && unit=='%')"
       ]
     ]
   },
@@ -10348,12 +11483,27 @@
       "ui.tv.chat",
       "ui.tv.room-danmaku"
     ],
-    "note": "弹幕列表可以暂停跟随，滚动与接收隔离。电视字号、速度与模板复用已有设置。遥控步进、长列表与遮罩待验。",
+    "note": "弹幕列表可以暂停跟随，滚动与接收隔离。电视示例用同一组点赞和鼓掌素材展示列表与画面弹幕，详情保留原文。电视字号、速度与模板复用已有设置。遥控步进、长列表与遮罩待验。",
     "links": [
       [
         "暂停与继续",
         "packages/presentation/lib/src/tv_room_tools.dart",
         "class _RoomTranscriptState"
+      ],
+      [
+        "电视弹幕阅读示例",
+        "native/astra_ui/lib/src/television.dart",
+        "void _prepareChatSample()"
+      ],
+      [
+        "暂停时查看原文与模拟撤回",
+        "native/astra_ui/lib/src/television.dart",
+        "Future<void> _chatSampleDetail("
+      ],
+      [
+        "电视与小窗共用表情示例",
+        "native/astra_ui/lib/src/visual_elements.dart",
+        "class StudioReaction extends StatelessWidget"
       ],
       [
         "显示选项",
@@ -10364,6 +11514,11 @@
         "更新弹幕会话",
         "packages/presentation/lib/src/chat_controls.dart",
         "void _syncChatOptions()"
+      ],
+      [
+        "电视弹幕用户等级与粉丝牌",
+        "packages/presentation/lib/src/tv_room_tools.dart",
+        "final rank=visible && player.showNames"
       ]
     ]
   },
@@ -10577,6 +11732,11 @@
         "计划调度",
         "packages/adapters/lib/dav_backups.dart",
         "void reschedule()"
+      ],
+      [
+        "只统计仍在云端的同版本副本",
+        "packages/adapters/lib/dav_backups.dart",
+        "if (++confirmed<=retain) continue;"
       ]
     ]
   },
@@ -10692,6 +11852,36 @@
         "导入音乐选择",
         "apps/client/lib/main.dart",
         "title:Text('合并音乐资料"
+      ],
+      [
+        "旧队列按选中分集恢复",
+        "packages/adapters/lib/music_transfer.dart",
+        "final part=item['part'] as Json;"
+      ],
+      [
+        "关注合并 · 身份冲突计数",
+        "packages/adapters/lib/restore_review.dart",
+        "int get ambiguousFollows"
+      ],
+      [
+        "关注合并 · 复用本机确认的场次",
+        "packages/adapters/lib/legacy.dart",
+        "void _mergePlatformRooms("
+      ],
+      [
+        "关注合并 · 冲突标签隔离",
+        "packages/adapters/lib/legacy.dart",
+        "void _mergeLabels("
+      ],
+      [
+        "备份数据窄屏自动分行",
+        "apps/client/lib/transfer_views.dart",
+        "Wrap(spacing:12,runSpacing:4,alignment:WrapAlignment.spaceBetween,children:["
+      ],
+      [
+        "恢复互动不重放或结算",
+        "apps/client/lib/main.dart",
+        "restoreCount:plan.interactions.length"
       ]
     ]
   },
@@ -10938,7 +12128,7 @@
       "ui.home.direct-quality",
       "ui.room.direct"
     ],
-    "note": "粘贴整段文字后选择目标。直链独立解析公开线路，选择结果只作用于当前面板。各来源档位与地址时效待验。",
+    "note": "粘贴整段文字后选择目标。直链独立解析公开线路，选择结果只作用于当前面板。各来源档位与地址时效待验。播放直链沿用播放器的画质选择器，显示受限原因并跳过不可选的档位。",
     "links": [
       [
         "工具箱",
@@ -10964,6 +12154,21 @@
         "复制地址",
         "packages/presentation/lib/src/link_tools.dart",
         "Future<void> _copy()"
+      ],
+      [
+        "播放地址与播放器共用画质和线路选择器",
+        "packages/presentation/lib/src/link_tools.dart",
+        "child:_VideoPicker(options,quality:quality,tv:tv,reset:false)"
+      ],
+      [
+        "隐藏直链无法使用的档位操作",
+        "packages/application/lib/src/media_link.dart",
+        "String? restriction(String key)"
+      ],
+      [
+        "复制地址换档时复核限制",
+        "packages/application/lib/src/media_link.dart",
+        "final reason=quality?restriction(key):null;"
       ]
     ]
   },
@@ -11186,6 +12391,16 @@
         "弹幕连接",
         "packages/application/lib/src/conversation.dart",
         "void _connect(bool retrying)"
+      ],
+      [
+        "通用弹幕与平台专用连接分开",
+        "packages/providers/lib/registry.dart",
+        "final sockets=chatSockets??controlSockets;"
+      ],
+      [
+        "弹幕握手独立控制客户端标识",
+        "packages/adapters/lib/astra_adapters.dart",
+        "if (plainUserAgent) client.userAgent=null;"
       ]
     ]
   },
@@ -12000,6 +13215,16 @@
         "电视卡片",
         "packages/presentation/lib/src/tv_shelf.dart",
         "child:AstraFocusedTitle("
+      ],
+      [
+        "隐藏平台后更新热门",
+        "packages/presentation/lib/src/directory.dart",
+        "if (!order.shown.contains(source)"
+      ],
+      [
+        "分区重选可见平台",
+        "packages/presentation/lib/src/areas.dart",
+        "final moved=!saved && !_sites.contains(previous);"
       ]
     ]
   },
@@ -12113,6 +13338,11 @@
         "Apple 分享",
         "apps/client/ios/Runner/AppDelegate.swift",
         "call.method == \"shareFrame\""
+      ],
+      [
+        "iPad 分享与文件窗口归属",
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "private func activePresenter("
       ]
     ]
   },
@@ -12258,6 +13488,21 @@
         "音频与视频切换",
         "packages/presentation/lib/src/room.dart",
         "_onlySound?AstraIcons.videoMode:AstraIcons.listen"
+      ],
+      [
+        "桌面播放器 · 鼠标和键盘输入切换",
+        "packages/presentation/lib/src/room.dart",
+        "KeyEventResult _watchPlayerKeys("
+      ],
+      [
+        "桌面播放器 · 全屏回放指针闲置",
+        "packages/presentation/lib/src/room.dart",
+        "track?.hovering==true && !(_mouseDriving"
+      ],
+      [
+        "桌面播放器 · 暂停与失败保留指针",
+        "packages/presentation/lib/src/room.dart",
+        "cursor: controls || locked || session.stage"
       ]
     ]
   },
@@ -12498,6 +13743,16 @@
         "iOS 系统控制",
         "apps/client/ios/Runner/AppDelegate.swift",
         "private final class ScreenControls:"
+      ],
+      [
+        "iOS 绑定当前播放器窗口",
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "guard let host = registrar.viewController?.viewIfLoaded?.window"
+      ],
+      [
+        "iOS 音频输出切换终止旧手势",
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "self.volumeRevision == revision"
       ]
     ]
   },
@@ -12550,6 +13805,11 @@
         "录制文件与回退共用范围检查",
         "packages/adapters/lib/record_hls.dart",
         "final body=HlsReferences.part("
+      ],
+      [
+        "开播检查取消后恢复监控",
+        "packages/application/lib/src/recorder.dart",
+        "if (t._checkingLive) _waitForLive(t);"
       ]
     ]
   },
@@ -12597,6 +13857,11 @@
         "预览重试状态",
         "native/astra_ui/lib/src/utilities.dart",
         "Future<void> _retryExport()"
+      ],
+      [
+        "系统打断后等待写入或转封装结束",
+        "packages/application/lib/src/recorder.dart",
+        "t._monitorAfterFlush=!userPause && t.automatic"
       ]
     ]
   },
@@ -12746,7 +14011,7 @@
       [
         "SOOP 场次",
         "packages/providers/lib/soop.dart",
-        "online:live?_viewers(data):null,broadcastId:bno,"
+        "online:live?(_viewers(data)??(same?old.online:null)):null,broadcastId:bno,"
       ],
       [
         "小红书同主播场次",
@@ -12787,7 +14052,7 @@
       "ui.replay.seek",
       "detail.seek"
     ],
-    "note": "哔哩哔哩普通视频和平台开放的剧集按分集时钟显示字幕和弹幕。手机竖屏从底部选择，宽屏、横屏和电视使用侧栏。Studio 仅使用本地演示内容。",
+    "note": "哔哩哔哩普通视频和平台开放的剧集按分集时钟显示字幕和弹幕。手机竖屏从底部选择，宽屏、横屏和电视使用侧栏。Studio 仅使用本地演示内容。分轨视频由同一播放器同步音画，分轨与普通文件切换后按本集时间定位。实际音画同步待验。播放器优先显示本集标题，有足够宽度时显示平台返回的在线人数。电视示例第 2 集不显示人数，第 3 集恢复显示。",
     "links": [
       [
         "字幕与弹幕选项",
@@ -12878,6 +14143,111 @@
         "竖屏隐藏规则",
         "packages/presentation/lib/src/video_captions.dart",
         "portraitHidden:!floating && _upright"
+      ],
+      [
+        "单集分轨和完整文件",
+        "packages/providers/lib/bili_vod_tracks.dart",
+        "Future<_BiliPartMedia> _videoMedia("
+      ],
+      [
+        "投稿画质与旧分段链接",
+        "packages/providers/lib/replay.dart",
+        "await _library._videoMedia("
+      ],
+      [
+        "开放剧集选取文件",
+        "packages/providers/lib/on_demand.dart",
+        "final media=await this._videoMedia("
+      ],
+      [
+        "同一响应的独立音轨",
+        "packages/contracts/lib/astra_contracts.dart",
+        "final Uri? audioFile;"
+      ],
+      [
+        "分轨失败后保留本集时间换回同档文件",
+        "packages/application/lib/astra_application.dart",
+        "if (previous.audioFile!=null && whole!=null"
+      ],
+      [
+        "要求同档的完整视频",
+        "packages/providers/lib/on_demand.dart",
+        "final replacement=await this._videoMedia("
+      ],
+      [
+        "mpv 单独附加音频地址",
+        "packages/media/lib/astra_media.dart",
+        "await api.command(['change-list','audio-files','append',sound.toString()]);"
+      ],
+      [
+        "分轨出画前等待音频",
+        "packages/media/lib/astra_media.dart",
+        "while (!_closed && (await property('audio-codec')).isEmpty)"
+      ],
+      [
+        "向 Android 同时交付两轨",
+        "packages/media/lib/android_decoder.dart",
+        "'audioFile':audio.toString()"
+      ],
+      [
+        "Media3 使用同一播放器合并音视频",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "player.setMediaSource(MergingMediaSource(true, false,"
+      ],
+      [
+        "确认已选音轨才报告首帧",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "if (pairedAudio && !audioSelected) return"
+      ],
+      [
+        "未指定画质时按平台实际档位选择",
+        "packages/providers/lib/bili_vod_tracks.dart",
+        "final preferred=quality.hasMatch(current)?int.parse(current):80;"
+      ],
+      [
+        "当前分集观看人数与字幕轨道",
+        "packages/contracts/lib/src/on_demand.dart",
+        "typedef VideoPartInfo="
+      ],
+      [
+        "只读取平台明确返回的在线人数",
+        "packages/providers/lib/timed_video.dart",
+        "final value=_str(raw['online_count']).trim();"
+      ],
+      [
+        "核对视频及分集归属",
+        "packages/providers/lib/timed_video.dart",
+        "if (different('cid',cid) || different('bvid',bvid)"
+      ],
+      [
+        "标题与字幕共享单次资料请求",
+        "packages/application/lib/src/video_annotations.dart",
+        "void _requestHeader()"
+      ],
+      [
+        "切换账号和分集后丢弃旧人数",
+        "packages/application/lib/src/video_annotations.dart",
+        "int? get online=>current?_online:null;"
+      ],
+      [
+        "优先分集标题并按可用宽度放置人数",
+        "packages/presentation/lib/src/video_captions.dart",
+        "class _PartHeading extends StatelessWidget"
+      ],
+      [
+        "横屏与电视播放器标题",
+        "packages/presentation/lib/src/room.dart",
+        "? _PartHeading(session.info?.room??room,_videoText!,tv:"
+      ],
+      [
+        "普通窗口与竖屏副标题",
+        "packages/presentation/lib/src/room.dart",
+        "_PartHeading(session.info?.room??room,text,byline:true)"
+      ],
+      [
+        "电视示例含未返回人数的分集",
+        "native/astra_ui/lib/src/television.dart",
+        "void _partHeading(int episode)"
       ]
     ]
   },
@@ -12926,7 +14296,7 @@
       [
         "进度写入",
         "packages/application/lib/src/video_progress.dart",
-        "final class VideoProgress"
+        "final class VideoProgress {"
       ],
       [
         "分段定位",
@@ -12957,6 +14327,41 @@
         "解码器进度",
         "packages/application/lib/astra_application.dart",
         "chapter:result.annotations?.chapter"
+      ],
+      [
+        "从已选分集的第一帧播放",
+        "packages/contracts/lib/src/video_bookmark.dart",
+        "VideoBookmark atStart()=>"
+      ],
+      [
+        "重播保留集号与分集内容编号",
+        "packages/contracts/lib/astra_contracts.dart",
+        "videoResume:videoResume?.atStart()"
+      ],
+      [
+        "首段重播不依赖其余片段的时长",
+        "packages/providers/lib/timed_video.dart",
+        "if (mark.positionMs==0) return 1;"
+      ],
+      [
+        "切换画质和分段沿用本次播放的进度保护",
+        "packages/application/lib/src/video_progress.dart",
+        "final class VideoProgressVisit {"
+      ],
+      [
+        "进入视频时记录清除状态",
+        "packages/application/lib/astra_application.dart",
+        "?VideoProgressVisit(store):null;"
+      ],
+      [
+        "未提供完整时间轴的旧记录也响应清除",
+        "packages/application/lib/src/replay_marks.dart",
+        "_epochKey=VideoBookmark.epoch;"
+      ],
+      [
+        "本机续播前核对跨窗口变动",
+        "packages/presentation/lib/src/tv_media.dart",
+        "if (!mark.samePosition(_marks[mark.series]))"
       ]
     ]
   },
@@ -13042,6 +14447,11 @@
         "同事务写入",
         "packages/adapters/lib/legacy.dart",
         "applied=video._commit(this,plan.video"
+      ],
+      [
+        "确认导入视频进度时也核对是否已清除",
+        "packages/adapters/lib/video_transfer.dart",
+        "if (parts.contains(VideoImportPart.progress)) VideoBookmark.epoch,"
       ]
     ]
   },
@@ -13239,6 +14649,21 @@
         "清理预览",
         "packages/adapters/lib/recordings.dart",
         "final log=await this._inspectTranscript(key,tag);"
+      ],
+      [
+        "导出面板避免重入",
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "guard pending == nil, let host = activePresenter(registrar)"
+      ],
+      [
+        "容量按当前目录统计",
+        "packages/application/lib/src/recorder.dart",
+        "get folderUsage {"
+      ],
+      [
+        "仅扫描选中目录",
+        "packages/adapters/lib/record_storage.dart",
+        "if (only!=null && only!=path) continue;"
       ]
     ]
   },
@@ -13309,7 +14734,7 @@
       "search.rec_directory",
       "search.rec_used_space"
     ],
-    "note": "主动扫描旧版默认目录，按需另选可读目录。逐份勾选，复制前核对来源和目标容量，完成后同时显示旧节目与同名 XML。示例不读取或写入设备文件。",
+    "note": "主动扫描旧版默认目录，按需另选可读目录。逐份勾选，复制前核对来源和目标容量，支持独立 TS，跳过已知分段与未完成任务。完成后显示旧节目与同名 XML。可选旧库匹配续播时间，默认关闭，保留已有进度。Studio 用内置示例演示匹配、选择、复制和续播，不读写设备文件。",
     "links": [
       [
         "旧录制选择页",
@@ -13347,6 +14772,66 @@
         "final class _OlderClips"
       ],
       [
+        "原路径哈希冲突时排除候选",
+        "packages/adapters/lib/record_library.dart",
+        "for (final key in ambiguous) { positionKeys.remove(key); }"
+      ],
+      [
+        "系统与电视选择旧版数据库",
+        "apps/client/lib/transfer_views.dart",
+        "Future<Map<int,int>?> _matchRecordingPositions("
+      ],
+      [
+        "只读匹配录制进度",
+        "packages/adapters/lib/record_import.dart",
+        "static Future<Map<int,int>> matchPositions("
+      ],
+      [
+        "匹配预览、取消与重新选择",
+        "packages/presentation/lib/src/record_library.dart",
+        "Future<void> _match(RecordingSelection plan)"
+      ],
+      [
+        "只带入勾选项目的续播点",
+        "packages/presentation/lib/src/record_library.dart",
+        "if (keepPositions) for (final entry in positions.entries)"
+      ],
+      [
+        "使用含扩展名的播放标识",
+        "packages/contracts/lib/astra_contracts.dart",
+        "static String positionKey(String fileId)"
+      ],
+      [
+        "文件就绪后仅补缺失位置",
+        "packages/adapters/lib/record_library.dart",
+        "written=store!=null && replacePreferenceGroup(store,{key:null},{key:ms});"
+      ],
+      [
+        "独立 TS 首尾包边界",
+        "packages/adapters/lib/record_library.dart",
+        "Future<bool> _standaloneTs(_ClipStamp source)"
+      ],
+      [
+        "旧目录日期与时间",
+        "packages/adapters/lib/record_library.dart",
+        "static DateTime? _recordedAt(String date,String time)"
+      ],
+      [
+        "只保留原录制分组内的相对排序",
+        "packages/adapters/lib/record_library.dart",
+        "static String checkedOrder(Object? raw)"
+      ],
+      [
+        "原文件名展示",
+        "packages/presentation/lib/src/record.dart",
+        "subtitle:[if(item.importedName.isNotEmpty) item.importedName,"
+      ],
+      [
+        "旧录制副本读取顺序",
+        "packages/adapters/lib/recordings.dart",
+        "importOrder=_OlderClips.checkedOrder(data['originalOrder']);"
+      ],
+      [
         "复核来源与容量",
         "packages/adapters/lib/record_library.dart",
         "Future<RecordingSelection?> _planOlder("
@@ -13354,7 +14839,7 @@
       [
         "单份复制",
         "packages/adapters/lib/record_library.dart",
-        "Future<void> _copyTake("
+        "Future<String> _copyTake("
       ],
       [
         "同目录移交",
@@ -13589,7 +15074,7 @@
       [
         "同房换场",
         "packages/application/lib/src/conversation.dart",
-        "if (_retained==room && (_carousel!=carousel"
+        "final newProgramme=haveIds?"
       ],
       [
         "播放绑定频道",
@@ -14387,6 +15872,11 @@
         "人数格式",
         "packages/contracts/lib/astra_contracts.dart",
         "static int? count(Object? raw)"
+      ],
+      [
+        "观众统计独立于聊天队列",
+        "packages/application/lib/src/conversation.dart",
+        "case ChatKind.audience:"
       ]
     ]
   },
@@ -14645,6 +16135,11 @@
         "云端手动备份",
         "apps/client/lib/cloud.dart",
         "Future<void> upload(bool onlyFollows)"
+      ],
+      [
+        "本地与电视互动附件控件",
+        "apps/client/lib/backup_controls.dart",
+        "class _InteractionBackupChoice extends StatelessWidget"
       ]
     ]
   },
@@ -14748,7 +16243,7 @@
       "ui.tv.room-danmaku",
       "ui.multi.danmaku"
     ],
-    "note": "优先空轨，其次选择剩余空间最大的轨道。两条弹幕之间预留 40 个逻辑像素，限制更快的后发弹幕。固定和滚动共用每帧最多 4 条的新入场额度。",
+    "note": "优先空轨，其次选择剩余空间最大的轨道。两条弹幕之间预留 40 个逻辑像素，限制更快的后发弹幕。固定和滚动共用每帧最多 4 条的新入场额度。弹幕布局完成后先清理等待过程中已过期的消息，按实际绘制顺序测量同轨间隔。",
     "links": [
       [
         "分配轨道",
@@ -14764,6 +16259,21 @@
         "固定区避让",
         "packages/presentation/lib/src/flight.dart",
         "double get margin =>"
+      ],
+      [
+        "入场前第二次核对消息期限",
+        "packages/application/lib/src/lanes.dart",
+        "if (waitClock!=null && waitingCount>0) _expireWaiting();"
+      ],
+      [
+        "仅绘制时核对间隔",
+        "packages/presentation/lib/src/flight.dart",
+        "_trace.spacing(x,raw,_rowEnds[lane])"
+      ],
+      [
+        "逐画布排队与排版统计",
+        "packages/presentation/lib/src/frame_diagnostics.dart",
+        "debugPrint('flight-stats surface="
       ]
     ]
   },
@@ -14997,7 +16507,7 @@
       "detail.seek",
       "ui.tv.video-player"
     ],
-    "note": "同一次定位只能由发起操作的画面、滑块或遥控器提交。横滑再上滑取消，双指缩放、系统打断或返回也会撤销。普通视频和开放剧集共用分段时间，平台没有可用分镜时只显示时间。",
+    "note": "同一次定位只能由发起操作的画面、滑块或遥控器提交。横滑再上滑取消，双指缩放、系统打断或返回也会撤销。普通视频和开放剧集共用分段时间，平台没有可用分镜时只显示时间。 Studio 回放播放器首集提供离线示例分镜。开头 8 秒、末段和其他集可对照只显示时间的情况。",
     "links": [
       [
         "手势起点与系统边缘",
@@ -15037,7 +16547,7 @@
       [
         "分镜解码上限",
         "packages/presentation/lib/src/timeline.dart",
-        "final decodeScale="
+        "final scale=math.min(1.0,2048/math.max(w,h));"
       ],
       [
         "分段分镜时钟",
@@ -15053,6 +16563,21 @@
         "回退后的片尾复核",
         "packages/application/lib/src/replay_progress.dart",
         "bool _settling(int now)"
+      ],
+      [
+        "分镜仅供当前分集读取",
+        "packages/providers/lib/replay.dart",
+        "if (!images.contains(url)) throw"
+      ],
+      [
+        "受限的公开分镜读取",
+        "packages/contracts/lib/astra_contracts.dart",
+        "final Future<Uint8List> Function(Uri)? readSheet;"
+      ],
+      [
+        "更换分镜来源后丢弃旧图",
+        "packages/presentation/lib/src/timeline.dart",
+        "if (old.frames!=widget.frames) {"
       ]
     ]
   },
@@ -15252,6 +16777,16 @@
         "变更后保留解码器",
         "packages/application/lib/src/mixer.dart",
         "Future<void> reconcile("
+      ],
+      [
+        "轮播保留隐藏格并清理离场项",
+        "packages/presentation/lib/src/wall.dart",
+        "mixer.retainLevels(placed);"
+      ],
+      [
+        "轮播热门来源复核账号",
+        "packages/presentation/lib/src/wall_rotation.dart",
+        "if (revision!=s.catalog.profileRevision?.call(provider.id))"
       ]
     ]
   },
@@ -15853,6 +17388,11 @@
         "剪贴板和系统入站",
         "packages/presentation/lib/src/share_inbox.dart",
         "final lookup=await _locateChosenShare(ctx,s,selected,"
+      ],
+      [
+        "抖音搜索独立页码",
+        "packages/providers/lib/guest.dart",
+        "final query=_DouyinSearch(this,keyword.trim());"
       ]
     ]
   },
@@ -15868,7 +17408,7 @@
       "setting.float_play",
       "setting.float_window_size"
     ],
-    "note": "返回列表、进入系统画中画、跨应用悬浮与划走应用分开处理。暂停和静音只发送至当前安卓画中画。苹果使用系统视频控制。Studio 的小窗为本地交互示意。",
+    "note": "返回列表、进入系统画中画、跨应用悬浮与划走应用分开处理。暂停和静音只发送至当前安卓画中画。苹果使用系统视频控制。悬浮窗按可见位置接收本地解码后的图片，复用弹幕字体并按小窗字重匹配。Studio 通过内置的点赞及调皮表情演示手柄、双指缩放、贴边和收起。",
     "links": [
       [
         "视频绑定与自动进入",
@@ -15896,6 +17436,106 @@
         "action(shrink,"
       ],
       [
+        "悬浮窗归属与位置回传",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MainActivity.kt",
+        "floating?.invokeMethod(\"overlayPlaced\""
+      ],
+      [
+        "拒绝过期窗口位置",
+        "apps/client/lib/device_playback.dart",
+        "if (Platform.isAndroid && call.method=='overlayPlaced'"
+      ],
+      [
+        "拖动、双指缩放和抬指衔接",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/OverlayMotion.kt",
+        "internal class OverlayMotion("
+      ],
+      [
+        "调整大小手柄",
+        "apps/client/android/app/src/main/res/drawable/astra_window_resize.xml",
+        "android:pathData=\"M4,14"
+      ],
+      [
+        "手柄调整与贴边",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoOverlay.kt",
+        "private fun settle()"
+      ],
+      [
+        "旋转后按可用区域重排",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoOverlay.kt",
+        "fun configurationChanged()"
+      ],
+      [
+        "异形画面居中显示",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoOverlay.kt",
+        "private fun fitVideo()"
+      ],
+      [
+        "画面交接时沿用已过滤的弹幕",
+        "packages/presentation/lib/src/overlay_comments.dart",
+        "static _OverlayRelay? connect("
+      ],
+      [
+        "表情索引与显示占位",
+        "packages/presentation/lib/src/overlay_art.dart",
+        "({String text,List<Json> slots}) describe("
+      ],
+      [
+        "仅按屏幕实际需要读取图像",
+        "packages/presentation/lib/src/overlay_art.dart",
+        "void request(List<int> wanted)"
+      ],
+      [
+        "首帧优先分批传送像素",
+        "packages/presentation/lib/src/overlay_art.dart",
+        "Future<void> _write() async"
+      ],
+      [
+        "Android 画面与弹幕窗口归属",
+        "apps/client/lib/device_playback.dart",
+        "OverlayPaint? bindOverlayChat(Object owner)"
+      ],
+      [
+        "同步已显示表情与撤回",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/OverlayComments.kt",
+        "private fun retainArt()"
+      ],
+      [
+        "明确限制小窗图片内存",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/OverlayArt.kt",
+        "const val MAX_BYTES=8*1024*1024"
+      ],
+      [
+        "图片与文字共用行内占位",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/OverlayArt.kt",
+        "private inner class Picture("
+      ],
+      [
+        "完整图片序列的播放时钟",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/OverlayArt.kt",
+        "fun advance(now: Long)"
+      ],
+      [
+        "内存压力下保留首帧",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MainActivity.kt",
+        "panel?.trimComments()"
+      ],
+      [
+        "悬浮窗独立显示与撤回",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/OverlayComments.kt",
+        "fun receive(data: Map<*,*>)"
+      ],
+      [
+        "飞行与固定弹幕共用行距",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/OverlayComments.kt",
+        "val row=range.firstOrNull"
+      ],
+      [
+        "跨应用小窗交互预览",
+        "native/astra_ui/lib/src/tools.dart",
+        "Widget _overlaySample()"
+      ],
+      [
         "关闭时暂停",
         "packages/presentation/lib/src/room.dart",
         "if (mode==WindowMode.dismissed &&"
@@ -15919,6 +17559,21 @@
         "小窗样式示意",
         "native/astra_ui/lib/src/tools.dart",
         "final controls = s.hide ?"
+      ],
+      [
+        "按小窗字重选取已安装的弹幕字体",
+        "apps/client/lib/appearance_host.dart",
+        "Future<String?> overlayFace()"
+      ],
+      [
+        "窗口切换与旧消息失效",
+        "apps/client/lib/device_playback.dart",
+        "if (current!=revision || !overlayVisible(owner))"
+      ],
+      [
+        "本地字形与行距初始化",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/OverlayComments.kt",
+        "fun selectFont(key: String,done: ()->Unit)"
       ]
     ]
   },
@@ -15948,7 +17603,7 @@
       [
         "移动网络变化",
         "apps/client/lib/main.dart",
-        "connectivity:Platform.isIOS"
+        "dataPaths:paths,"
       ],
       [
         "等待期间停止",
@@ -16098,6 +17753,16 @@
         "搜索与标题",
         "native/astra_ui/lib/src/theater.dart",
         "terms = (f['标题或作者']"
+      ],
+      [
+        "回放目录可取消的分页读取",
+        "packages/contracts/lib/src/archive_catalog.dart",
+        "abstract interface class ScopedReplayBatches"
+      ],
+      [
+        "旧目录与可取消目录共享翻页",
+        "packages/application/lib/src/archive_catalog.dart",
+        "batch=source is ScopedReplayBatches"
       ]
     ]
   },
@@ -16160,6 +17825,11 @@
         "返回主播目录",
         "packages/presentation/lib/src/room.dart",
         "Room? get _archiveCreator"
+      ],
+      [
+        "切换账号后丢弃合集旧分页",
+        "packages/providers/lib/replay.dart",
+        "if (shelf.creator.id.source=='bilibili' && shelf.revision!=viewerGeneration)"
       ]
     ]
   },
@@ -16249,7 +17919,7 @@
       "ui.remote.web-remote",
       "ui.remote.sender"
     ],
-    "note": "发送端按接收端提供的操作显示直播、回放和音乐控制。回放可查看时间，拖动时本地预览，松开后只提交一次。接收端切集、切页面、关闭或换播放器后旧按钮失效。Studio 切换的是本地示例设备。",
+    "note": "手机与浏览器遥控按接收端状态显示操作。回放和音乐支持定位，音乐队列可上下选曲。接收端本地拖动时不接收定位，换曲、切集、关闭或换播放器后旧操作失效。Studio 切换的是本地示例。",
     "links": [
       [
         "共享遥控面板",
@@ -16320,6 +17990,56 @@
         "设备页方向盘",
         "native/astra_ui/lib/src/peer.dart",
         "AstraRemotePad(commands:const"
+      ],
+      [
+        "换曲或更换解码器令旧定位请求失效",
+        "packages/presentation/lib/src/remote.dart",
+        "final id='music-'+identityHashCode(screen)"
+      ],
+      [
+        "本地拖动期间暂停遥控定位",
+        "packages/presentation/lib/src/music_screen.dart",
+        "bool get remoteSeekable=>"
+      ],
+      [
+        "电视播放队列上下选曲和返回",
+        "packages/presentation/lib/src/music_screen.dart",
+        "class _SongQueueState extends State<_SongQueue> with _PlaybackPanel"
+      ],
+      [
+        "手机端按来源显示歌曲进度",
+        "native/astra_ui/lib/src/remote_pad.dart",
+        "if ((replay || music) && lengthMs>0)"
+      ],
+      [
+        "网页端提供整曲控制",
+        "apps/client/assets/remote.html",
+        "const ready=(replay||music)"
+      ],
+      [
+        "本机示例队列与分曲时长",
+        "native/astra_ui/lib/src/tools.dart",
+        "final song=(int.tryParse(value('示例歌曲'))"
+      ],
+      [
+        "只对本轮输入框确认或返回",
+        "packages/presentation/lib/src/remote.dart",
+        "return (target+'-edit-'"
+      ],
+      [
+        "电视打开新输入框后废弃旧目标",
+        "packages/presentation/lib/src/tv_media.dart",
+        "_editId=++_nextEditor;"
+      ],
+      [
+        "手持端核对输入上下文",
+        "apps/client/lib/handset.dart",
+        "if (input && (state['inputId']!=field || target!=view))"
+      ],
+      [
+        "浏览器切换填写目标",
+        "apps/client/assets/remote.html",
+        "const playlist=state.inputKind==='playlist'"
       ]
     ]
   },
@@ -16628,6 +18348,16 @@
         "取消搜索与保留输入",
         "packages/presentation/lib/src/live_finder.dart",
         "void _cancelSearch()"
+      ],
+      [
+        "关闭跨账号的搜索操作",
+        "packages/presentation/lib/src/live_finder.dart",
+        "if (!run.invalidateSite(site)) return;"
+      ],
+      [
+        "并行关键词独立续页",
+        "packages/providers/lib/search_pages.dart",
+        "final _legacyQueries=<String,RoomQuery>{};"
       ]
     ]
   },
@@ -16889,6 +18619,11 @@
         "LiveMe 编号查询",
         "packages/providers/lib/liveme.dart",
         "final hit=await _inspect(room,media:false,guard:check);"
+      ],
+      [
+        "同一主播状态冲突保留未知",
+        "packages/providers/lib/liveme.dart",
+        "final state=hints.update(key,"
       ]
     ]
   },
@@ -17116,6 +18851,21 @@
         "迁移预览专辑数量",
         "apps/client/lib/main.dart",
         "music.albums.toString()+' 张收藏专辑"
+      ],
+      [
+        "按曲目和相邻项确认顺序",
+        "packages/application/lib/src/music_library.dart",
+        "bool moveAdjacent("
+      ],
+      [
+        "编辑期间核实同名歌单",
+        "packages/application/lib/src/music_library.dart",
+        "bool Function() playlistGuard("
+      ],
+      [
+        "清空前保留新增播放记录",
+        "packages/application/lib/src/music_library.dart",
+        "bool clearRecent(List<RoomId> expected)"
       ]
     ]
   },
@@ -17309,7 +19059,7 @@
       "ui.tv.video-detail",
       "ui.tv.video-player"
     ],
-    "note": "内容编号匹配后按新位置显示上次观看的分集。季、集和内容编号要同时符合。上次分集下架时隐藏续播操作，长按匹配项可从头播放。",
+    "note": "内容编号匹配后按新位置显示上次观看的分集。季、集和内容编号要同时符合。上次分集下架时隐藏续播操作，长按匹配项可从头播放。从头播放仅清零这次打开的时间，保留原分集的身份。",
     "links": [
       [
         "目录中的内容编号",
@@ -17334,12 +19084,27 @@
       [
         "单集从头播放",
         "packages/presentation/lib/src/tv_media.dart",
-        "case '从头播放': await _showVideo(room.videoAtStart());"
+        "case '从头播放': await _showVideo(_restartVideo(row,resume));"
       ],
       [
         "精确恢复焦点",
         "packages/presentation/lib/src/tv_media.dart",
         "restore:current.last??match?.$2.room.id"
+      ],
+      [
+        "显式从头播放沿用已选分集",
+        "packages/presentation/lib/src/tv_media.dart",
+        "Room _restartVideo(ShelfEntry row,VideoBookmark? mark)"
+      ],
+      [
+        "详情续播与从头播放使用同一分集",
+        "packages/presentation/lib/src/tv_video.dart",
+        "clip:start==null?widget.room:start.videoAtStart()"
+      ],
+      [
+        "电视示例分别恢复三分十七秒和零秒",
+        "native/astra_ui/lib/src/television.dart",
+        "sampleSecond=num==200 && name=='播放'?0:197;"
       ]
     ]
   },
@@ -17408,7 +19173,7 @@
       "ui.tv.music-cloud",
       "ui.tv.music-mine"
     ],
-    "note": "视频云历史区分投稿和剧集，音乐仅展示投稿。分段位置绑定内容编号，云记录与本机历史独立。切换账号后原页面的操作失效。",
+    "note": "视频云历史区分投稿和剧集，音乐仅展示投稿。分段位置绑定内容编号，云记录与本机历史独立。切换账号后原页面的操作失效。 缺少编号时重新选集，缺少时长时核对编号后从头播放。播完只撤下当前选集的续播提示。",
     "links": [
       [
         "云端记录与进度",
@@ -17449,6 +19214,36 @@
         "按季度删除历史",
         "packages/adapters/lib/accounts.dart",
         "FilmAction.forgetSeason=>('/x/v2/history/delete'"
+      ],
+      [
+        "云历史时长缺失时仅使用内容编号",
+        "packages/contracts/lib/src/on_demand.dart",
+        "VideoBookmark? get opening {"
+      ],
+      [
+        "云历史编号缺失时展示选集",
+        "packages/presentation/lib/src/tv_media.dart",
+        "bool _needsPartChoice(ShelfEntry entry)"
+      ],
+      [
+        "详情页保留重新选集入口",
+        "packages/presentation/lib/src/tv_video.dart",
+        "if (missing || meta!=null && meta.parts>1)"
+      ],
+      [
+        "整集播完后撤下本次选集的云进度",
+        "packages/application/lib/src/media_browser.dart",
+        "void completedEpisode(VideoChapter chapter)"
+      ],
+      [
+        "结束事件只在最后一个文件完成时送达",
+        "packages/presentation/lib/src/room.dart",
+        "widget.onVideoEnded?.call(chapter)"
+      ],
+      [
+        "小窗恢复重选时更新结束事件接收方",
+        "packages/presentation/lib/src/docked_room.dart",
+        "onVideoEnded:onVideoEnded"
       ]
     ]
   },
@@ -17571,7 +19366,7 @@
       "ui.replay.seek",
       "detail.seek"
     ],
-    "note": "普通投稿与剧集均按真实分集展示。同一集的媒体文件连续衔接，只有跨集时应用自动连播偏好。时长齐全时以整集时间在文件间定位。",
+    "note": "普通投稿与剧集均按真实分集展示。同一集的媒体文件连续衔接，只有跨集时应用自动连播偏好。时长齐全时以整集时间在文件间定位。暂停拖动跨段仍保持暂停。在分界处点播放继续下一段，播完整集后点重播才回到开头。",
     "links": [
       [
         "单集多文件与切分点",
@@ -17632,6 +19427,36 @@
         "换线保留目标时间",
         "packages/application/lib/astra_application.dart",
         "fresh = this._keepChapter(prior,fresh,carry);"
+      ],
+      [
+        "整集与文件结束分开",
+        "packages/application/lib/src/replay_progress.dart",
+        "bool get episodeEnded=>"
+      ],
+      [
+        "暂停在文件分界处时使用整集时间",
+        "packages/application/lib/src/replay_progress.dart",
+        "if (_ended && !seeking) return plan.end;"
+      ],
+      [
+        "播完最后一段后从第一段重播",
+        "packages/application/lib/astra_application.dart",
+        "Future<bool> restartFinishedReplay("
+      ],
+      [
+        "跨段区分继续播与拖动",
+        "packages/application/lib/src/video_segments.dart",
+        "await _chooseLine(line,resumeFile:continuing);"
+      ],
+      [
+        "主动播放不沿用上一段暂停状态",
+        "packages/application/lib/astra_application.dart",
+        "if (!resumeFile && singleRoom"
+      ],
+      [
+        "本集重播按键",
+        "packages/presentation/lib/src/room.dart",
+        "await session.restartFinishedReplay(clock)"
       ]
     ]
   },
@@ -17784,7 +19609,7 @@
       [
         "复用客户端封面池",
         "apps/client/lib/main.dart",
-        "DevicePlayback(desktop,iosPicture:iosPicture,covers:covers)"
+        "DevicePlayback(desktop,iosPicture:iosPicture,covers:covers,"
       ],
       [
         "绑定播放与图片版本",
@@ -18272,6 +20097,16 @@
         "按订阅隔离残包",
         "packages/providers/lib/frame_lane.dart",
         "?socket.frames.expand<List<int>>(_DouyuPackets().add)"
+      ],
+      [
+        "统计起止临界点按实际操作时间",
+        "packages/presentation/lib/src/insights.dart",
+        "if (now.isBefore(row.start)!=at.isBefore(row.start))"
+      ],
+      [
+        "本场统计只收实时消息",
+        "packages/application/lib/src/chat_stats.dart",
+        "bool _match(ChatEvent item) => !item.replayed"
       ]
     ]
   },
@@ -18406,6 +20241,26 @@
         "电视来源管理离线示例",
         "native/astra_ui/lib/src/television.dart",
         "Future<void> _feedMenu("
+      ],
+      [
+        "电视直播 · 直接切换播放列表",
+        "packages/presentation/lib/src/tv_shelf.dart",
+        "Future<void> _pickPlaylist()"
+      ],
+      [
+        "电视直播 · 新列表清除旧筛选",
+        "packages/presentation/lib/src/tv_shelf.dart",
+        "if (_list!=next)"
+      ],
+      [
+        "电视设计稿 · 列表切换与方向键",
+        "native/astra_ui/lib/src/television.dart",
+        "Future<void> _chooseTvPlaylist()"
+      ],
+      [
+        "电视普通与宽屏频道布局数据",
+        "native/astra_ui/lib/src/television_index.dart",
+        "const tvAtlasData = "
       ]
     ]
   },
@@ -18900,6 +20755,16 @@
         "电视版本与历史演示状态",
         "native/astra_ui/lib/src/television.dart",
         "bool _releasePreview(String command)"
+      ],
+      [
+        "首页稳定后再提示更新",
+        "packages/presentation/lib/astra_presentation.dart",
+        "bool get _canAnnounce=>"
+      ],
+      [
+        "版本页接管检查结果",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void _manualUpdateOpened()"
       ]
     ]
   },
@@ -19036,6 +20901,11 @@
         "安装请求与普通关闭分开",
         "apps/client/lib/desktop_shell.dart",
         "Future<bool> installerLaunched()"
+      ],
+      [
+        "暂停时中断校验并等待文件释放",
+        "packages/adapters/lib/releases.dart",
+        "verifier?.kill(priority:Isolate.immediate)"
       ]
     ]
   },
@@ -19129,6 +20999,16 @@
         "接收器命令",
         "packages/presentation/lib/src/receivers.dart",
         "Future<void> _control(CastCommand action)"
+      ],
+      [
+        "外部播放核对完整文件与实际档位",
+        "packages/contracts/lib/astra_contracts.dart",
+        "Future<StreamInfo> independentVideo()"
+      ],
+      [
+        "投屏读取完整文件",
+        "packages/presentation/lib/src/room.dart",
+        "final output=split?await info.independentVideo():info;"
       ]
     ]
   },
@@ -19392,7 +21272,7 @@
       "detail.refreshStop",
       "ui.home.live-policy"
     ],
-    "note": "关注刷新与开播检查按来源轮转。哔哩哔哩、斗鱼、Twitch 和 SOOP 支持批量，其余来源直接单查。批量缺项回到同一队列，账号变化、取消关注或更新过的卡片拒绝旧写入。",
+    "note": "关注刷新与开播检查按来源轮转。哔哩哔哩、斗鱼、Twitch 和 SOOP 支持批量，其余来源直接单查。批量缺项回到同一队列，账号变化、取消关注或更新过的卡片拒绝旧写入。多条返回合并写入，提交完成后再触发提醒与进度。",
     "links": [
       [
         "批量来源契约",
@@ -19412,12 +21292,12 @@
       [
         "账号与请求代次",
         "packages/application/lib/src/status_checks.dart",
-        "final obsolete=key.account!=_revision"
+        "if(key.account!=_revision(key.id.source))"
       ],
       [
         "过滤过期结果",
         "packages/application/lib/src/follows.dart",
-        "if (guard!=null && !guard(fresh))"
+        "if(row.apply(row.fresh))"
       ],
       [
         "关注行原值核对",
@@ -19428,6 +21308,16 @@
         "哔哩哔哩热度占位保护",
         "packages/providers/lib/bilibili.dart",
         "final placeholder=continued"
+      ],
+      [
+        "多间关注合并写入",
+        "packages/adapters/lib/astra_adapters.dart",
+        "void commitRefresh(void Function() apply)"
+      ],
+      [
+        "写入后分发刷新回执",
+        "packages/application/lib/src/follows.dart",
+        "void flush() {"
       ]
     ]
   },
@@ -19472,6 +21362,16 @@
         "独立场次的请求隔离",
         "packages/providers/lib/guest.dart",
         "final target=(room.id,room.chatRoom,room.userId,occurrence,showing)"
+      ],
+      [
+        "切换账号撤回单站结果",
+        "packages/application/lib/src/live_lookup.dart",
+        "bool invalidateSite(String site)"
+      ],
+      [
+        "分区续页的账号归属",
+        "packages/providers/lib/search_pages.dart",
+        "if (_directoryProfile!=profile)"
       ]
     ]
   },
@@ -19860,7 +21760,7 @@
       [
         "安卓通知状态选择",
         "apps/client/lib/android_recording.dart",
-        "final phase=active.isNotEmpty?"
+        "final phase=active>0?"
       ],
       [
         "系统录制标题",
@@ -19932,7 +21832,7 @@
       [
         "确认后核对覆盖范围",
         "packages/presentation/lib/src/live_alerts.dart",
-        "final latest=recipients();"
+        "final latest=verified.select(roomIds:own,tagIds:tags)"
       ],
       [
         "标签覆盖与单独开关",
@@ -20092,7 +21992,7 @@
       [
         "关注列表按所选编号查询",
         "packages/adapters/lib/astra_adapters.dart",
-        "final rows=keys!=null && keys.length<=400"
+        "} else if (keys.length<=400) {"
       ],
       [
         "同一页面复用筛选结果",
@@ -20103,6 +22003,26 @@
         "合并遥控器连续翻页",
         "native/astra_ui/lib/src/following.dart",
         "_pageTimer=Timer(const Duration(milliseconds:240)"
+      ],
+      [
+        "调整分页保持原页首位置",
+        "native/astra_ui/lib/src/following.dart",
+        "final lead=previous.start(visible.length,page);"
+      ],
+      [
+        "刷新时按房间标识保留已挂载卡片",
+        "native/astra_ui/lib/src/following.dart",
+        "findChildIndexCallback:waiting?null:"
+      ],
+      [
+        "关注列表读版本",
+        "packages/adapters/lib/astra_adapters.dart",
+        "Object? get followListRevision"
+      ],
+      [
+        "复用排序和筛选结果",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "final class _FollowListCache"
       ]
     ]
   },
@@ -20408,6 +22328,11 @@
         "换台前复查优先级",
         "packages/application/lib/src/automatic.dart",
         "ranking==priorities(RoomOrdering.read(library))"
+      ],
+      [
+        "换台前核对候选平台账号",
+        "packages/application/lib/src/automatic.dart",
+        "bool changedProfile() {"
       ]
     ]
   },
@@ -20958,6 +22883,16 @@
         "电视预览按原分类返回",
         "native/astra_ui/lib/src/television.dart",
         "_lastMenuRow=index;"
+      ],
+      [
+        "返回时立即把焦点交给可用侧栏",
+        "packages/presentation/lib/astra_presentation.dart",
+        "final node=_tvRail[target];"
+      ],
+      [
+        "多画面隐藏工具栏时保留电视返回",
+        "packages/presentation/lib/src/wall.dart",
+        "if (_tv && (key==LogicalKeyboardKey.gameButtonB"
       ]
     ]
   },
@@ -21250,6 +23185,16 @@
         "Flutter 再次导入示例",
         "native/astra_ui/lib/src/tools.dart",
         "btn('模拟再次导入'"
+      ],
+      [
+        "旧库加密记录和配置数量",
+        "apps/client/lib/main.dart",
+        "args:{'secrets':previous.protectedCount,'settings':previous.unknown}"
+      ],
+      [
+        "附件选择与普通分组分离",
+        "packages/adapters/lib/legacy.dart",
+        "bool get hasAttachments=>observations.isNotEmpty"
       ]
     ]
   },
@@ -21306,6 +23251,51 @@
         "Flutter 替换后标签示例",
         "native/astra_ui/lib/src/tools.dart",
         "s.hint('仍在本机使用的 2 个标签"
+      ],
+      [
+        "旧版开播提醒标签编号解析",
+        "packages/adapters/lib/import_tags.dart",
+        "List<String>? alertLabels("
+      ],
+      [
+        "开播提醒导入范围",
+        "packages/adapters/lib/legacy.dart",
+        "static void _decodeAlertScope("
+      ],
+      [
+        "导出旧版标签编号",
+        "packages/adapters/lib/legacy.dart",
+        "sections['refresh']!['liveAlertTagIds']"
+      ],
+      [
+        "替换关注前核对本机与备份数量",
+        "apps/client/lib/main.dart",
+        "args:{'lost':lost,'count':incoming.length}"
+      ],
+      [
+        "自建列表替换前展示受影响节目单",
+        "apps/client/lib/main.dart",
+        "args:{'guides':replacement.localGuides}"
+      ],
+      [
+        "重新选择替换时提示范围",
+        "apps/client/lib/transfer_views.dart",
+        "void setReplacement(bool value)=>redraw(() {"
+      ],
+      [
+        "提交前重查小红书标签目标",
+        "packages/adapters/lib/restore_review.dart",
+        "checkTargets(_tagMatches,before._tagMatches);"
+      ],
+      [
+        "归属冲突时保留本机标签",
+        "packages/adapters/lib/legacy.dart",
+        "if (parts.contains(DataPart.tags) && live.hasTagConflicts)"
+      ],
+      [
+        "标签冲突先返回分组选择",
+        "apps/client/lib/main.dart",
+        "autofocus:tagConflict && TelevisionSettings.active(c),"
       ]
     ]
   },
@@ -21651,7 +23641,7 @@
       "ui.multi.projection",
       "category.remoteCast"
     ],
-    "note": "仅提供分片的清晰度在画质菜单标记仅限应用内播放。存在完整文件时投屏使用同档的完整地址，独立分片不交给其他播放器。",
+    "note": "仅提供分片的清晰度在画质菜单标记仅限应用内播放。存在完整文件时投屏使用同档的完整地址，独立分片不交给其他播放器。分轨视频另取同档完整文件，未取得时保留接收端控制。",
     "links": [
       [
         "识别没有完整文件的分片档",
@@ -21671,17 +23661,17 @@
       [
         "不发送单片并保留已连接设备的控制",
         "packages/application/lib/src/cast_plan.dart",
-        "if (media.lines[index].fragmentsOnly)"
+        "if (media.videoFiles!=null || media.lines[index].needsAssembly)"
       ],
       [
         "投屏前检查当前录像",
         "packages/presentation/lib/src/room.dart",
-        "if (_casting==null && info!=null && info.lines[session.selected.clamp("
+        "if (_casting==null && info!=null && (info.videoFiles!=null ||"
       ],
       [
         "外部播放器仅接收完整录像",
         "apps/client/lib/desktop_shell.dart",
-        "if (line.fragmentsOnly || address.userInfo.isNotEmpty"
+        "if (line.needsAssembly || address.userInfo.isNotEmpty"
       ],
       [
         "副屏排除独立分片",
@@ -21697,6 +23687,21 @@
         "桌面与 Apple 解码前核对入口",
         "packages/media/lib/astra_media.dart",
         "if (line.fragmentsOnly)"
+      ],
+      [
+        "副屏独立关闭音频输出",
+        "apps/client/lib/projection.dart",
+        "MpvDecoder(silentDisplay:true)"
+      ],
+      [
+        "桌面外部应用只接收独立文件",
+        "packages/presentation/lib/src/desktop.dart",
+        "final external=line.audioFile==null"
+      ],
+      [
+        "复制播放地址前请求完整文件",
+        "packages/application/lib/src/media_link.dart",
+        "return _from(source,await info.independentVideo(),codec);"
       ]
     ]
   },
@@ -21834,6 +23839,31 @@
         "切换前检查档位",
         "packages/application/lib/astra_application.dart",
         "if (level!=null && current.unavailableLevels"
+      ],
+      [
+        "区分分轨线路",
+        "packages/presentation/lib/src/room_quality.dart",
+        "if (line.audioFile!=null) return 'DASH';"
+      ],
+      [
+        "按音画组合去重线路",
+        "packages/providers/lib/bili_vod_tracks.dart",
+        "if (!seen.add((picture,audio)))"
+      ],
+      [
+        "可用项优先获得焦点",
+        "packages/presentation/lib/src/room_quality.dart",
+        "final picked=options.indexWhere((item)=>item.current && item.enabled);"
+      ],
+      [
+        "区分同分辨率的帧率和码率",
+        "packages/providers/lib/on_demand.dart",
+        "static const _qualityNames=<String,String>{"
+      ],
+      [
+        "切换普通文件后沿用已确认的受限档位",
+        "packages/providers/lib/on_demand.dart",
+        "final locked=tracks?.unavailable??{"
       ]
     ]
   },
@@ -22130,7 +24160,7 @@
       [
         "播放输出初始化异常",
         "packages/media/lib/astra_media.dart",
-        "throw const Failure(Problem.decoder,'视频输出初始化失败')"
+        "throw const Failure(Problem.decoder,'视频输出初始化失败',playbackCode:"
       ]
     ]
   },
@@ -23105,7 +25135,7 @@
       [
         "克拉克拉弹幕场次",
         "packages/providers/lib/session_chats.dart",
-        "final (room,_)=await site.publicRoom"
+        "final (room,_)=await site._confirmedRoom"
       ],
       [
         "AcFun 弹幕场次",
@@ -23737,7 +25767,7 @@
       [
         "京东按返回位置续页",
         "packages/providers/lib/cn_catalog.dart",
-        "next:shown.length>before && after>seen?after:null"
+        "next:advanced && after>seen?after:null"
       ],
       [
         "京东卡片累计观看",
@@ -23755,7 +25785,7 @@
       "ui.tv.room-danmaku",
       "ui.replay.controls"
     ],
-    "note": "京东直播与回放按接口当前状态选择。直播主清单指向同一节目，FLV 仅作同节目候选。录像不启用实时聊天，直播公屏仍依赖访客页。",
+    "note": "京东直播与回放按接口当前状态选择。直播主清单指向同一节目，FLV 仅作同节目候选。清单结束或已转为点播时重新确认场次，缺失片段不计入可播数量。录像不启用实时聊天。直播公屏默认使用访客页，独立通道需发行方配置与实测。",
     "links": [
       [
         "京东场次准入",
@@ -24545,6 +26575,11 @@
         "备用分区关键词",
         "packages/presentation/lib/src/fallback.dart",
         "_pages?.select(group,filter,debounce:debounce)"
+      ],
+      [
+        "备用分区过滤直达及外部页面",
+        "packages/presentation/lib/src/fallback.dart",
+        "bool _allowed(_AreaLink link)"
       ]
     ]
   },
@@ -25015,6 +27050,16 @@
         "队列已满时优先撤回",
         "packages/adapters/lib/record_transcript.dart",
         "if (rows.full && e.kind!=ChatKind.deletion && e.gift?.detailsOnly!=true)"
+      ],
+      [
+        "录制移除被屏蔽的匿名连击",
+        "packages/application/lib/src/record_chat.dart",
+        "final removal=e.rejectedGiftRun;"
+      ],
+      [
+        "已撤回投递释放待写入重量",
+        "packages/adapters/lib/record_messages.dart",
+        "weight-=command.id.length+48;"
       ]
     ]
   },
@@ -25669,7 +27714,7 @@
       [
         "同房间备用线路",
         "packages/providers/lib/cc.dart",
-        "final match=_matchesChannel(station,more,previous:identity);"
+        "final match=_matchesChannel(station,more.data,previous:identity);"
       ],
       [
         "分享确认主播",
@@ -25765,6 +27810,16 @@
         "礼物资料补充不添行",
         "packages/adapters/lib/record_messages.dart",
         "if (detail.detailsOnly)"
+      ],
+      [
+        "屏蔽后仅移除同一连击",
+        "packages/contracts/lib/astra_contracts.dart",
+        "ChatEvent? get rejectedGiftRun"
+      ],
+      [
+        "同步移除列表和画面中的被屏蔽连击",
+        "packages/application/lib/src/conversation.dart",
+        "void _removeBlockedRun(ChatEvent event)"
       ]
     ]
   },
@@ -25800,7 +27855,7 @@
       [
         "每秒新礼物行",
         "packages/application/lib/src/conversation.dart",
-        "if (_newGifts.length>=10)"
+        "if (arrivals.length>=10)"
       ],
       [
         "保留文字弹幕",
@@ -25826,6 +27881,16 @@
         "连接诊断礼物限流",
         "packages/presentation/lib/src/connection_controls.dart",
         "if(row.giftLimited>0) field("
+      ],
+      [
+        "回补与新到礼物分别限流",
+        "packages/application/lib/src/conversation.dart",
+        "final arrivals=event.replayed?_historyGifts:_newGifts;"
+      ],
+      [
+        "后台恢复丢弃过时礼物汇总",
+        "packages/application/lib/src/conversation.dart",
+        "if (lateBy<=flightQueueLifetime)"
       ]
     ]
   },
@@ -26064,7 +28129,7 @@
       [
         "准备期通知计数",
         "apps/client/lib/android_recording.dart",
-        "final opening=tasks.where((t)=>t.startingCapture).length;"
+        "} else if (t.startingCapture) {"
       ]
     ]
   },
@@ -26090,7 +28155,7 @@
       [
         "保留冒号昵称",
         "packages/providers/lib/room_shares.dart",
-        "if (candidate?.hasAuthority==true || text.contains('://') || _shareAddress.hasMatch(text))"
+        "if (SharedText.searchAddress(text) || _shareAddress.hasMatch(text))"
       ],
       [
         "按指定页开时间线",
@@ -26359,6 +28424,11 @@
         "重新选择主播 UID",
         "packages/presentation/lib/src/archives.dart",
         "if (site=='jdlive' && error=='未取得主播的回放标识')"
+      ],
+      [
+        "京东回放写入前复核窗口",
+        "packages/providers/lib/cn_catalog.dart",
+        "if (shelf.revision!=_profileVersion || current?.call()==false)"
       ]
     ]
   },
@@ -26823,12 +28893,12 @@
       [
         "按可用宽度分配画质和线路",
         "native/astra_ui/lib/src/live_room.dart",
-        "Widget _selectors()"
+        "Widget _selectors({required bool overflowRefresh"
       ],
       [
         "双按钮和间距下限",
         "native/astra_ui/lib/src/live_room.dart",
-        "if (space.maxWidth<2*44+5)"
+        "if (extra || space.maxWidth<2*44+5)"
       ],
       [
         "窄全屏线路菜单",
@@ -26838,7 +28908,7 @@
       [
         "字号较大时使用图标",
         "native/astra_ui/lib/src/live_room.dart",
-        "final glyph=box.maxWidth<58"
+        "final glyph=box.maxWidth<54"
       ],
       [
         "窄全屏独立发送热区",
@@ -26874,6 +28944,11 @@
         "回放发送入口所需宽度",
         "packages/presentation/lib/src/timeline.dart",
         "final compose=widget.full && !widget.television &&"
+      ],
+      [
+        "窄屏入口保留刷新和弹幕开关",
+        "native/astra_ui/lib/src/live_room.dart",
+        "final extra=overflowRefresh || overflowChat;"
       ]
     ]
   },
@@ -26996,7 +29071,7 @@
       [
         "只在没有前置动作时退出路由",
         "packages/presentation/lib/src/room.dart",
-        "canPop: !_episodeLoading && !this._onReplayShelf && !_backToPicture"
+        "canPop: !_transcriptPane && !_editingCaption && !_episodeLoading && !this._onReplayShelf && !_backToPicture"
       ],
       [
         "持焦控件保留显示",
@@ -27234,6 +29309,11 @@
         "定位复核原生代次",
         "packages/media/lib/android_decoder.dart",
         "'id':texture,'epoch':revision,'ms':behind.inMilliseconds"
+      ],
+      [
+        "电视输入时核对媒体时钟类型",
+        "packages/presentation/lib/src/rewind.dart",
+        "if ((previousClock==null)!=(currentClock==null))"
       ]
     ]
   },
@@ -27303,6 +29383,16 @@
         "暂停方式传给画面弹幕",
         "packages/presentation/lib/src/room.dart",
         "viewerPause:session.stage==Stage.paused"
+      ],
+      [
+        "暂停时作废上次取样",
+        "packages/application/lib/src/rewind_comments.dart",
+        "if (_resuming || _reading)"
+      ],
+      [
+        "切换时间基准时保留真实延迟",
+        "packages/application/lib/src/rewind_comments.dart",
+        "if ((absolute-relative).abs()>sample.span.inMilliseconds+2000)"
       ]
     ]
   },
@@ -27515,6 +29605,16 @@
         "大关键帧直接写盘",
         "packages/adapters/lib/record_boxes.dart",
         "if (data is Uint8List && data.length>=65536)"
+      ],
+      [
+        "录制成员变化再次确认通知投递",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/RecordingService.kt",
+        "val posted = service.update(next)"
+      ],
+      [
+        "按当前录制版本接收通知状态",
+        "apps/client/lib/android_recording.dart",
+        "_unpublished=call.method=='noticeUnavailable'?_version:null;"
       ]
     ]
   },
@@ -27541,7 +29641,7 @@
       [
         "备用线路不报推测码率",
         "packages/providers/lib/cc.dart",
-        "redirects[cdn]=_line("
+        "redirects[cdn]=redirect;"
       ],
       [
         "同一频道重播请求隔离",
@@ -27784,6 +29884,11 @@
         "电视预览转入频道页",
         "native/astra_ui/lib/src/television.dart",
         "if (name=='网络电视') {"
+      ],
+      [
+        "换页及切后台时撤销过期补页请求",
+        "packages/presentation/lib/src/directory.dart",
+        "(_fillTarget??0)<=count"
       ]
     ]
   },
@@ -27812,6 +29917,11 @@
         "哔哩哔哩 分区图片",
         "packages/providers/lib/bilibili.dart",
         "_areaPicture(pictures,text(child['id'])"
+      ],
+      [
+        "保留已调整尺寸或带参数的图片地址",
+        "packages/providers/lib/bilibili.dart",
+        "static Uri? _thumbnail(Object? raw)"
       ]
     ]
   },
@@ -28167,6 +30277,11 @@
         "重新应用过滤同步删除会员卡",
         "packages/application/lib/src/conversation.dart",
         "if (!event.attributedNotice ||"
+      ],
+      [
+        "移交前释放旧连接",
+        "packages/providers/lib/text_chat.dart",
+        "await _retireChatSocket(old,wire);"
       ]
     ]
   },
@@ -28190,7 +30305,7 @@
       [
         "已写回的关注结果交给提醒",
         "packages/application/lib/src/follows.dart",
-        "sample?.call(fresh,requested)"
+        "sample?.call(room,requested)"
       ],
       [
         "手动和后台刷新沿用请求起点",
@@ -28231,6 +30346,16 @@
         "逐条校对后台作业时限",
         "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/LiveNotices.kt",
         "if (issued !in lower..latest) return false"
+      ],
+      [
+        "开播提醒范围对照",
+        "packages/application/lib/src/live_alerts.dart",
+        "final class AlertSelectionView {"
+      ],
+      [
+        "第一次静默同步",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/LiveNotices.kt",
+        "val seeds=prefs.edit()"
       ]
     ]
   },
@@ -28531,6 +30656,16 @@
         "换场清除旧弹幕",
         "packages/presentation/lib/src/wall.dart",
         "bool _rebind(Room candidate)"
+      ],
+      [
+        "选台账号切换清空旧结果",
+        "packages/presentation/lib/src/wall_switch.dart",
+        "void _invalidateSource(String site)"
+      ],
+      [
+        "多画面热门随账号失效",
+        "packages/presentation/lib/src/wall.dart",
+        "void _wallProfileChanged(String site)"
       ]
     ]
   },
@@ -28598,12 +30733,12 @@
       [
         "拒绝恢复仅移除访问项",
         "packages/presentation/lib/src/wall_restore.dart",
-        "final cleared=Map<String,Object?>.of(data)"
+        "final cleared=Map<String,Object?>.of(WallMemory.normalize(_wallSnapshot,tv:_tv)??data)"
       ],
       [
         "取消后保留旧房间",
         "packages/presentation/lib/src/wall_restore.dart",
-        "final pending=_pendingWall?_loadMemory():null;"
+        "final pending=_pendingWall?WallMemory.normalize(_wallSnapshot,tv:_tv):null;"
       ],
       [
         "兼容无绑定的旧布局",
@@ -28699,6 +30834,11 @@
         "单房与多画面中断回调",
         "packages/application/lib/astra_application.dart",
         "if ((singleRoom || _playbackCells>0) && device is AudioFocusOutput)"
+      ],
+      [
+        "分批静音后交接声音",
+        "packages/application/lib/src/mixer.dart",
+        "for (final silent in const [true,false])"
       ]
     ]
   },
@@ -28966,7 +31106,7 @@
       [
         "按原关注开播提醒",
         "packages/presentation/lib/src/live_alerts.dart",
-        "if (FollowIdentity.followKey(store,widget.room)!=id"
+        "FollowIdentity.followKey(store,widget.room)!=id"
       ],
       [
         "批量操作与导出区分原键",
@@ -28982,6 +31122,16 @@
         "状态查询隔离核对结果",
         "packages/application/lib/src/status_checks.dart",
         "checkedHost:item.redHostVerified"
+      ],
+      [
+        "仅恢复标签时保留备份内的归属冲突",
+        "packages/adapters/lib/legacy.dart",
+        "final Map<String,String?> _tagPresenters;"
+      ],
+      [
+        "旧场次标签仅归入本机已核对的唯一关注",
+        "packages/adapters/lib/restore_review.dart",
+        "tagMatches[key]=target.id.key;"
       ]
     ]
   },
@@ -29074,6 +31224,11 @@
         "失败页回焦重试",
         "packages/presentation/lib/src/archives.dart",
         "key:const ValueKey('replay-retry')"
+      ],
+      [
+        "暂停自动查找与单页取消分开",
+        "packages/presentation/lib/src/archives.dart",
+        "_automatic=_paused;"
       ]
     ]
   },
@@ -29210,6 +31365,21 @@
         "片尾早于首帧时恢复采样",
         "packages/application/lib/src/replay_progress.dart",
         "if (!_closed && !_ended && _timer==null) start();"
+      ],
+      [
+        "恢复播放时复核文件是否已结束",
+        "packages/application/lib/astra_application.dart",
+        "if (_owns(token) && identical(clock,_replay) && clock?.ended==true)"
+      ],
+      [
+        "暂停在分界处换线",
+        "packages/application/lib/astra_application.dart",
+        "this._jumpFile(media,clock,plan.index+1,0,preferredLine:index)"
+      ],
+      [
+        "重排后按本集保留临时倍速",
+        "packages/application/lib/src/replay_progress.dart",
+        "static RoomId rateKey(Room room)"
       ]
     ]
   },
@@ -29593,7 +31763,7 @@
       [
         "录制预取复核音画条件",
         "packages/application/lib/src/record_refresh.dart",
-        "item.line.fragmentsOnly || item.line.hlsPair"
+        "item.line.needsAssembly || item.line.hlsPair"
       ],
       [
         "监控恢复时重新排队",
@@ -29689,6 +31859,16 @@
         "清理前最后检查",
         "packages/adapters/lib/recordings.dart",
         "if (permitted!=null && !permitted())"
+      ],
+      [
+        "清理后逐文件核对",
+        "packages/application/lib/src/recorder.dart",
+        "Future<void> _reconcileFiles(Set<String> removed)"
+      ],
+      [
+        "只登记成功删除的文件",
+        "packages/adapters/lib/recordings.dart",
+        "removed?.call(file.id);"
       ]
     ]
   },
@@ -29699,12 +31879,37 @@
       "route.RecordPage",
       "ui.record.filters"
     ],
-    "note": "播放器按同房间时间排序，显示当前序号。首末段禁用越界操作。仅本地录制忽略首尾五秒续播点。",
+    "note": "同房间录制按原日期、时间和文件名排序，旧副本缺少顺序时按录制时间排列。首末段禁用越界操作。暂停切段保持暂停。已播和剩余时间都至少五秒时，允许恢复上次位置。",
     "links": [
       [
         "同场位置缓存",
         "packages/presentation/lib/src/record_playback.dart",
         "_ClipOrder _orderForClip("
+      ],
+      [
+        "导入录像分组排序",
+        "packages/application/lib/src/recorder.dart",
+        "final originalOrder=ordered.every((file)=>file.importOrder.isNotEmpty);"
+      ],
+      [
+        "系统媒体键核对原分段",
+        "packages/presentation/lib/src/room_listening.dart",
+        "unawaited(_navigateRecording(direction,published:clips));"
+      ],
+      [
+        "重扫后防止跳错片段",
+        "packages/presentation/lib/src/record_playback.dart",
+        "if (expected!=null && !_sameRecording(next,expected))"
+      ],
+      [
+        "选片保持暂停意图",
+        "packages/presentation/lib/src/record_playback.dart",
+        "switchTo(target,keepPaused:session.stage==Stage.paused)"
+      ],
+      [
+        "本地录制续播边界",
+        "packages/application/lib/src/replay_progress.dart",
+        "ms>=5000 && (duration==null || duration<=0 || ms<=duration-5000);"
       ],
       [
         "本地分段编号",
@@ -29724,7 +31929,7 @@
       [
         "本地续播起点",
         "packages/application/lib/src/replay_progress.dart",
-        "previous>(_localRecording?5000:0)"
+        "static bool canResumeRecording(int ms,{int? duration})"
       ],
       [
         "本地尾部重播",
@@ -29913,7 +32118,7 @@
       [
         "频道收藏状态来源",
         "packages/adapters/lib/astra_adapters.dart",
-        "final room=_localRoom(data,libraryTimeMs:added is int?added:0);"
+        "final room=_indexedRoom(identity,data,added);"
       ],
       [
         "关注刷新与单场状态分开",
@@ -30080,6 +32285,11 @@
         "多画面保留未变更格子",
         "packages/presentation/lib/src/wall_rotation.dart",
         "_wallAutoOverride=follow?null:enabled;"
+      ],
+      [
+        "临时离开保留新增候选",
+        "packages/application/lib/src/automatic.dart",
+        "if (additions!=null && !_policyChanged)"
       ]
     ]
   },
@@ -30180,6 +32390,11 @@
         "关闭后拒收礼物帧",
         "packages/presentation/lib/src/flight.dart",
         "if (gift && !widget.showGifts) return;"
+      ],
+      [
+        "多画面尚未取得主播名称时的礼物文案",
+        "packages/presentation/lib/src/flight.dart",
+        "required bool showNames,required String? streamer"
       ]
     ]
   },
@@ -30472,17 +32687,22 @@
       [
         "超限后停止自动重试",
         "packages/application/lib/src/conversation.dart",
-        "limit!=null && _refusedJoins>limit"
+        "final exhausted=_joins.exhausted(error);"
       ],
       [
         "换场清除入场拒绝记录",
         "packages/application/lib/src/conversation.dart",
-        "if (freshSession) _refusedJoins=0;"
+        "if (freshSession) _joins.reset();"
       ],
       [
         "用户重试开关与上限",
         "packages/application/lib/src/chat_connection.dart",
         "policy.auto && chat.attempts<policy.tries"
+      ],
+      [
+        "按平台限制连续拒绝次数",
+        "packages/application/lib/src/chat_receipts.dart",
+        "final class ChatJoinBudget {"
       ]
     ]
   },
@@ -30601,7 +32821,7 @@
       [
         "重复整页停止加载",
         "packages/providers/lib/cn_catalog.dart",
-        "shown.length>before && after>seen"
+        "final advanced=shown.length>before || teasers.length>priorTeasers;"
       ],
       [
         "京东场次和主播一致性",
@@ -31191,6 +33411,21 @@
         "视频首屏错误与重试",
         "native/astra_ui/lib/src/archives.dart",
         "? (catalog ? '视频列表加载失败' : '回放加载失败')"
+      ],
+      [
+        "换源与换分类的续页隔离",
+        "packages/providers/lib/video_pages.dart",
+        "Future<VideoBatch> _numbered"
+      ],
+      [
+        "公开短视频的当前条目选择",
+        "packages/providers/lib/video_sources.dart",
+        "final selected=feeds.rows.where"
+      ],
+      [
+        "首部验证和关闭视频探测请求",
+        "packages/adapters/lib/public_streams.dart",
+        "Future<bool> publicMp4Header"
       ]
     ]
   },
@@ -31228,6 +33463,11 @@
         "未列分类时展示推荐",
         "packages/providers/lib/video_sources.dart",
         "Future<_VideoSections> _douyuPopular()"
+      ],
+      [
+        "刷新失效分类回到默认选择",
+        "packages/providers/lib/douyu_catalog.dart",
+        "(!refresh && !_labels.containsKey(section))"
       ]
     ]
   },
@@ -31560,6 +33800,16 @@
         "直播清单过滤完结标志",
         "packages/providers/lib/cn_catalog.dart",
         "line.trim()=='#EXT-X-ENDLIST'"
+      ],
+      [
+        "京东清单已转为点播时复查场次",
+        "packages/providers/lib/cn_catalog.dart",
+        "if (lines.any(_finitePlaylist)) return null;"
+      ],
+      [
+        "京东只计可用片段",
+        "packages/providers/lib/cn_catalog.dart",
+        "if (!gap) segments++;"
       ],
       [
         "备用线路与直播清单共用时限",
@@ -32255,7 +34505,7 @@
       [
         "点播目录保留选中项",
         "packages/providers/lib/on_demand.dart",
-        "episodeCid:mode==MediaSection.parts?cid:''"
+        "episodeCid:cid,"
       ],
       [
         "换质时校对实际分集",
@@ -32270,7 +34520,7 @@
       [
         "点播与回放采用同一分集列表",
         "packages/providers/lib/on_demand.dart",
-        "final videoParts=mode==MediaSection.parts?_ReplayCollections._biliParts(info):null;"
+        "final videoParts=_ReplayCollections._biliParts(info);"
       ],
       [
         "高亮已选分集",
@@ -32281,6 +34531,26 @@
         "记录对应真实分集",
         "packages/presentation/lib/src/episodes.dart",
         "final cid=item.episodeCid.isNotEmpty?item.episodeCid:"
+      ],
+      [
+        "换画质保留已核实的分集编号",
+        "packages/application/lib/src/fresh_line.dart",
+        "(before.episodeCid.isEmpty || after.episodeCid.isNotEmpty)"
+      ],
+      [
+        "剧集菜单绑定内容编号",
+        "packages/providers/lib/on_demand.dart",
+        "episodeCid:_id.hasMatch(cid)?cid:'',"
+      ],
+      [
+        "已选剧集更换内容时提示重选",
+        "packages/providers/lib/on_demand.dart",
+        "if (room.episodeCid.isNotEmpty && room.episodeCid!=cid)"
+      ],
+      [
+        "恢复剧集时核对分集与观看记录",
+        "packages/contracts/lib/src/video_bookmark.dart",
+        "final samePart=season?original.id=="
       ]
     ]
   },
@@ -32336,7 +34606,7 @@
       [
         "系统上一集与下一集",
         "packages/presentation/lib/src/room_listening.dart",
-        "final index=timed?chapters.indexWhere(room.sameEpisode):-1;"
+        "final index=clips?.index??(timed?chapters.indexWhere(room.sameEpisode):-1);"
       ]
     ]
   },
@@ -32587,6 +34857,11 @@
         "整页与计划共用前台调度",
         "packages/presentation/lib/astra_presentation.dart",
         "describeCounts:(updated,kept)=>mounted?_refreshCounts"
+      ],
+      [
+        "同期固定范围计划仅读取合并范围",
+        "packages/application/lib/src/follow_work.dart",
+        "late final members=metadata is FollowSubset"
       ]
     ]
   },
@@ -32637,7 +34912,17 @@
       [
         "逐个房间单独报告结果",
         "packages/application/lib/src/follows.dart",
-        "settled?.call(original.id,true);"
+        "settled?.call(room.id,true);"
+      ],
+      [
+        "刷新计划核对有效期",
+        "packages/application/lib/src/follow_work.dart",
+        "var bookRead=false;"
+      ],
+      [
+        "选择房间时复用当前筛选",
+        "packages/presentation/lib/src/follow_tools.dart",
+        "final base=next.startsWith(filter)?rows:all;"
       ]
     ]
   },
@@ -33207,6 +35492,41 @@
         "链接弹窗与计划共用入口",
         "packages/presentation/lib/src/remote.dart",
         "confirmCode:!widget.queue,resources:standalone"
+      ],
+      [
+        "作品分享仅提取站点与稳定编号",
+        "packages/contracts/lib/src/videos.dart",
+        "publicVideoTarget(Uri url)"
+      ],
+      [
+        "作品链接复用目录点播",
+        "packages/providers/lib/replay.dart",
+        "final target=publicVideoTarget(uri);"
+      ],
+      [
+        "多链接选择显示作品编号",
+        "packages/presentation/lib/src/live_finder.dart",
+        "String _sharedVideoLabel("
+      ],
+      [
+        "分享时保留 B 站分 P，隐藏内部段号",
+        "packages/contracts/lib/astra_contracts.dart",
+        "final track=TrackId.parseId(this);"
+      ],
+      [
+        "SOOP 回放仅分享节目页",
+        "packages/contracts/lib/astra_contracts.dart",
+        "return recording==null?null:Uri.https('vod.sooplive.com'"
+      ],
+      [
+        "CHZZK 回放网页交接",
+        "packages/contracts/lib/astra_contracts.dart",
+        "return Uri.https('chzzk.naver.com','/video/'+key)"
+      ],
+      [
+        "粘贴回放链接辨别分 P",
+        "packages/providers/lib/replay.dart",
+        "final values=uri.queryParametersAll['p'];"
       ]
     ]
   },
@@ -33540,7 +35860,12 @@
       [
         "多画面逐格更新账号",
         "packages/presentation/lib/src/wall.dart",
-        "_RoomComments(id,source,store,target,s.catalog.profileChanges)"
+        "_RoomComments(id,store,target,s.catalog.profileChanges)"
+      ],
+      [
+        "回放换线和外部播放核对所属平台账号",
+        "packages/application/lib/astra_application.dart",
+        "int? viewerRevision(RoomId target)"
       ]
     ]
   },
@@ -33578,7 +35903,27 @@
       [
         "录制结束撤销账号监听",
         "packages/application/lib/src/record_chat.dart",
-        "await watch?.cancel();"
+        "if (watch!=null) cancel(watch)"
+      ],
+      [
+        "录制确认入房后重置计数",
+        "packages/application/lib/src/record_chat.dart",
+        "if (e.kind==ChatKind.connected)"
+      ],
+      [
+        "任务清单与转封装清单分别恢复",
+        "packages/application/lib/src/recorder.dart",
+        "List<Object?> _readList(String key)"
+      ],
+      [
+        "区分写入与转封装",
+        "packages/application/lib/src/recorder.dart",
+        "'writing':t._handle!=null"
+      ],
+      [
+        "清单恢复受限提示",
+        "packages/presentation/lib/src/record.dart",
+        "if(jobs.recoveryWarning case final message?)"
       ]
     ]
   },
@@ -33966,6 +36311,11 @@
         "访客留言按场次读取",
         "packages/providers/lib/page_comments.dart",
         "final event=PublicComment.read(programme,item);"
+      ],
+      [
+        "观众数与弹幕共用投递入口",
+        "packages/providers/lib/page_comments.dart",
+        "for (final event in project(page,newView,replacing)) {"
       ]
     ]
   },
@@ -34210,6 +36560,11 @@
         "场次反查主播后再看现状",
         "packages/providers/lib/room_shares.dart",
         "final owner=await _anchorOf(code)"
+      ],
+      [
+        "短链解析复核请求与账号",
+        "packages/providers/lib/room_shares.dart",
+        "void checkShare() {"
       ]
     ]
   },
@@ -34951,7 +37306,12 @@
       [
         "只关停录制的弹幕通道",
         "packages/application/lib/src/record_chat.dart",
-        "if (reason is Failure && (reason.joinRetryLimit==0"
+        "if (reason is Failure && (joins.exhausted(reason)"
+      ],
+      [
+        "暂停与结束分开处理",
+        "packages/application/lib/src/record_chat.dart",
+        "reason.roomDetails?.facts?.paused!=true"
       ]
     ]
   },
@@ -35009,6 +37369,11 @@
         "固定图片按帧判断",
         "packages/presentation/lib/src/chat_pictures.dart",
         "bool needsFrame(Duration now)"
+      ],
+      [
+        "同类消息受阻时合并画布唤醒",
+        "packages/presentation/lib/src/flight.dart",
+        "(modes & ~_blockedModes)==0"
       ]
     ]
   },
@@ -35195,6 +37560,16 @@
         "避免向克拉克拉传递无协议地址",
         "packages/providers/lib/room_shares.dart",
         "_shareAddress.hasMatch(text)) return _noHits;"
+      ],
+      [
+        "混合搜索首页追加未列出的主播",
+        "packages/providers/lib/bilibili.dart",
+        "List<Room> _results(Object? raw,int page)"
+      ],
+      [
+        "仅在开播时优先取关键帧",
+        "packages/providers/lib/bilibili.dart",
+        "final frame=live?_thumbnail(row['keyframe']):null;"
       ]
     ]
   },
@@ -35929,7 +38304,7 @@
       [
         "京东关键词与地址区分",
         "packages/providers/lib/cn_catalog.dart",
-        "bool _keyword(String term)=>term.isNotEmpty && term.length<=200"
+        "bool _keyword(String term)=>_searchWords(term,limit:200)"
       ],
       [
         "京东录像仅请求首批",
@@ -36136,6 +38511,11 @@
         "已确认分享才能访问网页",
         "packages/presentation/lib/src/live_finder.dart",
         "final chosen=await _systemChoice(context,tv,site.title,["
+      ],
+      [
+        "剪贴板点播确认不显示跟踪参数",
+        "packages/presentation/lib/src/share_inbox.dart",
+        "room.id.source=='replay'?Row(children:["
       ]
     ]
   },
@@ -36217,7 +38597,7 @@
       [
         "重连时核对主播开播时间",
         "packages/providers/lib/session_chats.dart",
-        "final before=expected?.started,now=room.started;"
+        "final before=expected?.started,now=room.started??opening.newerStart;"
       ],
       [
         "克拉克拉普通单与连击分开",
@@ -36890,6 +39270,16 @@
         "独立窗口启用视频轨",
         "packages/media/lib/astra_media.dart",
         "await api.setProperty('vid','auto');"
+      ],
+      [
+        "Linux 独立窗口与图形会话",
+        "packages/contracts/lib/src/playback_output.dart",
+        "windowGraphics(Map<String,String> environment)"
+      ],
+      [
+        "创建独立窗口前选择图形上下文",
+        "packages/media/lib/astra_media.dart",
+        "Future<void> _configureWindow(NativePlayer backend)"
       ]
     ]
   },
@@ -37126,7 +39516,7 @@
       [
         "改选时清理旧竖排设置",
         "packages/presentation/lib/src/wall.dart",
-        "if (vertical) store.setPreference('wallVertical',false)"
+        "if (vertical) 'wallVertical':false"
       ],
       [
         "多画面竖排标签",
@@ -37162,6 +39552,11 @@
         "按场次获取主播归属",
         "packages/providers/lib/room_shares.dart",
         "final (owner,_)=await _roomInfo(key.substring(5))"
+      ],
+      [
+        "分享页分别收集主播与场次",
+        "packages/providers/lib/kila_metadata.dart",
+        "} else if (!author || canonical) {"
       ]
     ]
   },
@@ -37372,6 +39767,11 @@
         "选台移除已撤回的房间",
         "packages/presentation/lib/src/wall_directory.dart",
         "if (remaining.remove(old.id) case final updated?)"
+      ],
+      [
+        "新增与撤回同页保持续页",
+        "packages/presentation/lib/src/wall_directory.dart",
+        "more=continuation??inserted;"
       ]
     ]
   },
@@ -37430,7 +39830,7 @@
       "ui.room.info",
       "route.ArchivePlayer"
     ],
-    "note": "京东同一场直播和回放可能共用编号。直搜、查播、留言检查和播放共用并发结果核对。清单明确结束时同一时限内复查一次，原线路不复用。按店铺复查回放，区分分页位置与关键词首次命中。",
+    "note": "京东同一场直播和回放可能共用编号。直搜、查播、留言检查和播放共用并发结果核对。清单明确结束时同一时限内复查一次，原线路不复用。按店铺复查回放，区分分页位置与关键词首次命中。同编号换流时核对未完成的播放请求，直播转回放时结束旧公屏。",
     "links": [
       [
         "回放前后核对店铺",
@@ -37471,6 +39871,31 @@
         "拒绝回落至失效的同名线路",
         "packages/providers/lib/cn_catalog.dart",
         "final retired=ended!=null && fallback!=null"
+      ],
+      [
+        "同编号直播的媒体变更",
+        "packages/providers/lib/cn_catalog.dart",
+        "bool switched(String? other)=>"
+      ],
+      [
+        "新状态通知本房间公屏",
+        "packages/providers/lib/cn_catalog.dart",
+        "final watchers=_chatObservers[key];"
+      ],
+      [
+        "京东二次查询复核账号与原时限",
+        "packages/providers/lib/cn_catalog.dart",
+        "void checkPlayback() {"
+      ],
+      [
+        "公开公屏不转交旧账号的迟到错误",
+        "packages/providers/lib/page_comments.dart",
+        "void verifyProfile() {"
+      ],
+      [
+        "弹幕与录制独立复核暂停后的场次",
+        "packages/providers/lib/page_comments.dart",
+        "resumedAfterGap=bound && delivery.elapsedMilliseconds>=45000;"
       ]
     ]
   },
@@ -37869,6 +40294,11 @@
         "分离场次、资料与视图复查",
         "packages/providers/lib/page_comments.dart",
         "final key=(id,site is JdLive?null:expected,profile,view);"
+      ],
+      [
+        "公屏逐条投递前后的账号核对",
+        "packages/providers/lib/page_comments.dart",
+        "void checkReader() {"
       ]
     ]
   },
@@ -37918,7 +40348,7 @@
       [
         "隐藏讨论区暂停监听",
         "packages/presentation/lib/src/chat_list.dart",
-        "_onstage=TickerMode.of(context);"
+        "_onstage=TickerMode.valuesOf(context).enabled;"
       ],
       [
         "离开底端锁定旧消息",
@@ -38034,7 +40464,7 @@
       [
         "绘制与点击共用原点",
         "packages/presentation/lib/src/flight.dart",
-        "Offset origin(Flight<_PaintedMessage> item,double first)"
+        "Offset origin(Flight<_PaintedMessage> item,double first,"
       ],
       [
         "字形边界限制",
@@ -38299,7 +40729,7 @@
       [
         "主播和场次一致后再查目录",
         "packages/providers/lib/liveme.dart",
-        "final listed=await _matchingMedia(hit.room,minimum,version,retry:retry)"
+        "final listed=await _matchingMedia(hit.room,minimum,version,retry:retry,guard:guard)"
       ]
     ]
   },
@@ -38312,7 +40742,7 @@
       "ui.room.audio-only",
       "ui.room.failure"
     ],
-    "note": "分享页同时声明场次与作者时核实两者归属。换场和下播时丢弃迟到的旧线路。直达翻页按成功顺序去重。无可核实公开声明的分享保留主动网页确认入口。",
+    "note": "分享页同时声明场次与作者时核实两者归属。换场和下播时丢弃迟到的旧线路。直达翻页按成功顺序去重。无可核实公开声明的分享保留主动网页确认入口。公屏在换场后丢弃此前暂停积压的消息。",
     "links": [
       [
         "分别核对场次和作者",
@@ -38347,12 +40777,27 @@
       [
         "场次更新作废旧访问",
         "packages/providers/lib/room_shares.dart",
-        "pending.newerShow=show;"
+        "pending.observe(order,show,started,restricted:restricted);"
       ],
       [
         "核对音频房开播信息",
         "packages/providers/lib/room_shares.dart",
         "result=await _advertisedRoom(host);"
+      ],
+      [
+        "主播换场及限制更新",
+        "packages/providers/lib/room_shares.dart",
+        "void observe(int revision,String show,DateTime? start"
+      ],
+      [
+        "公屏订阅期间持续核对场次",
+        "packages/providers/lib/room_shares.dart",
+        "if (opening.retire!=null) opening.listenTo(result.$1);"
+      ],
+      [
+        "主播归属返回后丢弃失效请求",
+        "packages/providers/lib/room_shares.dart",
+        "if (scope!=_profileVersion || current?.call()==false) {"
       ]
     ]
   },
@@ -38369,7 +40814,7 @@
       "ui.system.mac-file",
       "ui.tv.iptv"
     ],
-    "note": "系统分享逐项确认。播放列表最多 16 MiB，节目单最多 48 MiB。Studio 搜索页的粘贴示例可演练重名、取消、错误重试和继续下一项。",
+    "note": "系统分享逐项确认。播放列表最多 16 MiB，节目单最多 48 MiB。Studio 搜索页的粘贴示例可演练分块读取、到期、重名、取消、错误重试和继续下一项。",
     "links": [
       [
         "分享文件类型和容量",
@@ -38420,6 +40865,21 @@
         "分流本地播放列表与节目单",
         "apps/client/lib/main.dart",
         "Future<bool> importDocument(BuildContext ctx,SharedDocument item,String label,"
+      ],
+      [
+        "分享文件到期停用",
+        "packages/presentation/lib/src/document_inbox.dart",
+        "_expiry=Timer(remaining>"
+      ],
+      [
+        "完成导入后确认本项",
+        "packages/presentation/lib/src/share_inbox.dart",
+        "await _read(receiptOnly:true)"
+      ],
+      [
+        "Finder 文件身份和短读",
+        "apps/client/macos/Runner/MainFlutterWindow.swift",
+        "private func unchanged(_ stream: FileHandle)"
       ]
     ]
   },
@@ -38525,6 +40985,11 @@
         "主程序读取共享收件箱",
         "apps/client/ios/Runner/AppDelegate.swift",
         "let bytes = try SharedRoomInbox.readDocument("
+      ],
+      [
+        "引擎切换时回执保持先后顺序",
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "private let inboxQueue = DispatchQueue("
       ]
     ]
   },
@@ -38663,7 +41128,7 @@
       [
         "节目源版本快照",
         "packages/adapters/lib/tv_sources.dart",
-        "List<GuideRevision> guideRevisions()=>"
+        "List<GuideRevision> guideRevisions({"
       ],
       [
         "按地址与名称确认同一节目源",
@@ -38848,7 +41313,7 @@
       "ui.tv.room-settings",
       "ui.multi.projection"
     ],
-    "note": "显示表面更换后再次确认有效首帧。多画面共享焦点，切换主声道时先静音旧画面。",
+    "note": "显示表面更换后再次确认有效首帧。纹理和原生显示按像素比例适配。多画面共享焦点，切换主声道时先静音旧画面。",
     "links": [
       [
         "首帧接收表面与时钟",
@@ -38863,7 +41328,22 @@
       [
         "小窗交还显示表面",
         "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
-        "if (!ended && borrowed===view)"
+        "if (ended || borrowed !== view) return"
+      ],
+      [
+        "输出交还与当前窗口绑定",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "private fun returnVideo(view: android.view.TextureView)"
+      ],
+      [
+        "分开报告画幅与首帧",
+        "packages/media/lib/android_decoder.dart",
+        "if ((call.method=='rendered' || call.method=='overlayGeometry')"
+      ],
+      [
+        "像素比例变化后重置计数",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "val nextAspect = size.width.toDouble()"
       ],
       [
         "兼容输出音量串行处理",
@@ -38879,6 +41359,21 @@
         "内核间切换主声道",
         "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/WallAudioFocus.kt",
         "fun leave(cell: Cell, switching: Boolean"
+      ],
+      [
+        "Android 输出异常按阶段归类",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "val fault=when (error.errorCode)"
+      ],
+      [
+        "记录播放进度停滞与视频停帧",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "if (frozenSamples >= 8)"
+      ],
+      [
+        "区分安卓覆盖层与普通输出",
+        "packages/media/lib/android_decoder.dart",
+        "instance._faultOutput=data['overlay']==true?"
       ]
     ]
   },
@@ -39005,12 +41500,12 @@
       [
         "主体与作者分别核对",
         "packages/providers/lib/kila_metadata.dart",
-        "void _entity(Json entity)"
+        "void _entity(Json entity,{bool primary=false})"
       ],
       [
         "资料页限定主播声明",
         "packages/providers/lib/kila_metadata.dart",
-        "if (_type(item,'ProfilePage'))"
+        "final profile=_type(item,'ProfilePage');"
       ],
       [
         "静态网页声明读取上限",
@@ -39173,6 +41668,11 @@
         "菜单与平台顺序兼容",
         "packages/contracts/lib/src/preference_rules.dart",
         "final class _OrderedIds extends PreferenceRule"
+      ],
+      [
+        "受损提醒配置整体保留",
+        "packages/contracts/lib/src/preferences.dart",
+        "if (malformedAlerts) {"
       ]
     ]
   },
@@ -39386,6 +41886,11 @@
         "过滤已关闭的小窗事件",
         "apps/client/lib/device_playback.dart",
         "if(fields['id']!=_playId || _owner==null || _removedAndroid==_playId) return;"
+      ],
+      [
+        "移除后的媒体消息过滤",
+        "apps/client/lib/device_playback.dart",
+        "value['id']!=_playId || _removedAndroid==_playId"
       ]
     ]
   },
@@ -39553,6 +42058,16 @@
         "macOS 副屏隔离文档收件箱",
         "apps/client/macos/Runner/MainFlutterWindow.swift",
         "if role != \"playback\" && role != \"display\" {"
+      ],
+      [
+        "副屏中断释放旧播放器",
+        "apps/client/lib/projection.dart",
+        "Future<void> _detachPlayer() async"
+      ],
+      [
+        "副屏不打开独立音轨",
+        "packages/media/lib/astra_media.dart",
+        "final sound=silentDisplay?null:line.audioFile;"
       ]
     ]
   },
@@ -39608,7 +42123,7 @@
       [
         "页面确认保留主体指向",
         "apps/client/lib/search_web.dart",
-        "const page=p=>({...subject(p),mainEntity:typeof p?.mainEntity"
+        "return {...subject(p),mainEntity:typeof main==='string'"
       ]
     ]
   },
@@ -39855,6 +42370,11 @@
         "松手恢复绘制时钟",
         "packages/presentation/lib/src/flight.dart",
         "final resume=_parked;"
+      ],
+      [
+        "按住唯一轨道时保留队列过期计时",
+        "packages/presentation/lib/src/flight.dart",
+        "return lanes.allHeld && capacity<=1;"
       ]
     ]
   },
@@ -39968,9 +42488,9 @@
     "note": "导入静图时复用相同文件和缩放参数的首帧，调整遮罩保持绘制层。旋转期间只沿用同图，合成完成后才清理闲置的原图。",
     "links": [
       [
-        "复用静图解码的图像缓存类型",
-        "apps/client/lib/main.dart",
-        "show PaintingBinding, ImageConfiguration, ImageInfo, OneFrameImageStreamCompleter;"
+        "复用静图解码的图像缓存",
+        "apps/client/lib/background_store.dart",
+        "final cache=PaintingBinding.instance.imageCache;"
       ],
       [
         "校验同一静图与缩放参数",
@@ -40210,7 +42730,7 @@
       [
         "通知中成品队列只计一次",
         "apps/client/lib/android_recording.dart",
-        "final saving=tasks.where((t)=>t.phase==RecordPhase.stopping && !t.exporting)"
+        "} else if (t.phase==RecordPhase.stopping && !t.exporting) {"
       ]
     ]
   },
@@ -40328,7 +42848,7 @@
       [
         "克拉克拉公屏按场次取消",
         "packages/providers/lib/session_chats.dart",
-        "site.publicRoom(site.stub(id.value),ensureSubscribed:ensureSubscribed)"
+        "site._confirmedRoom(site.stub(id.value),opening)"
       ],
       [
         "网易 CC 旧查询不得替换新场次",
@@ -40359,6 +42879,21 @@
         "小红书闲时信号不算入场",
         "apps/client/assets/guest/xhs.js",
         "if (!pending) return room?"
+      ],
+      [
+        "换场主动关闭聊天连接",
+        "packages/providers/lib/session_chats.dart",
+        "bindTerminal:(close)=>stop=close,"
+      ],
+      [
+        "丢弃暂停期间的旧场次消息",
+        "packages/providers/lib/session_chats.dart",
+        ".where((_)=>active?.obsolete!=true && scope==site._profileVersion);"
+      ],
+      [
+        "终止拨号并释放订阅",
+        "packages/providers/lib/text_chat.dart",
+        "bindTerminal?.call((error)=>unawaited(finish(error)));"
       ]
     ]
   },
@@ -40455,6 +42990,26 @@
         "本机保存文本日志",
         "apps/client/lib/main.dart",
         "saveJournalReport:(text) async {"
+      ],
+      [
+        "视频日志与直播操作分离",
+        "packages/presentation/lib/src/history_actions.dart",
+        "final video=room?.id.source=="
+      ],
+      [
+        "回放事件显示所属平台",
+        "packages/presentation/lib/src/history.dart",
+        "final site=_eventSite(event,room);"
+      ],
+      [
+        "旧日志按已登记平台导入",
+        "packages/adapters/lib/legacy.dart",
+        "platform is! String || !WatchObservation.supported(platform)"
+      ],
+      [
+        "按事件标识加载关联关注",
+        "packages/adapters/lib/astra_adapters.dart",
+        "Iterable<Room> followsForEvents(Set<String> hashes) sync*"
       ]
     ]
   },
@@ -40715,6 +43270,21 @@
         "电视云端重试提示",
         "apps/client/lib/cloud.dart",
         "if (retryNote!=null) Text(retryNote,"
+      ],
+      [
+        "上次上传的本机回执核对",
+        "packages/adapters/lib/dav_backups.dart",
+        "static _DavAttempt? pending("
+      ],
+      [
+        "按长度和摘要核对远端文件",
+        "packages/adapters/lib/dav_remote.dart",
+        "_uploaded(List<String> folder,_DavAttempt attempt)"
+      ],
+      [
+        "确认上传后同步写入记录",
+        "packages/adapters/lib/dav_backups.dart",
+        "store.setPreference(receiptKey,null);"
       ]
     ]
   },
@@ -40760,7 +43330,7 @@
       [
         "正文按当前文档核实主播",
         "packages/providers/lib/kila_metadata.dart",
-        "if (!_thisDocument(item['mainEntityOfPage'])) return;"
+        "if (!_pageClaim(item['mainEntityOfPage'])) return;"
       ],
       [
         "网页脚本与静态页面区分正文",
@@ -40780,7 +43350,7 @@
       "route.Search",
       "route.LivePlay"
     ],
-    "note": "视频分享只交接同一房间的公开线路，六秒内再核对场次。无视频资料时只接收本次查询独立核实的目录卡片。",
+    "note": "视频分享只交接同一房间的公开线路，六秒内再核对场次。无视频资料时只接收本次查询独立核实的目录卡片。独立核实主播和在播状态后，缺少可用原画线路时才补查公开页面。",
     "links": [
       [
         "同一视频共用进行中的读取",
@@ -40806,6 +43376,21 @@
         "关键词读取超时核对现有场次",
         "packages/providers/lib/liveme.dart",
         "final delivered=currentListing();"
+      ],
+      [
+        "核实主播后补查缺失的原画线路",
+        "packages/providers/lib/liveme.dart",
+        "Future<_LiveMeDelivery> deliver("
+      ],
+      [
+        "首页同场空线路也可补查",
+        "packages/providers/lib/liveme.dart",
+        "return deliver(detail.delivery,detail.profile);"
+      ],
+      [
+        "优先同场新目录中的可用线路",
+        "packages/providers/lib/liveme.dart",
+        "return arrived()??"
       ]
     ]
   },
@@ -40817,12 +43402,12 @@
       "ui.multi.chat",
       "detail.chatMixed"
     ],
-    "note": "单线路失效时补查同档线路。多画面缩短列表不再同步缩短 CC 大批消息的去重窗口。",
+    "note": "补查同档线路时优先原线路，已过期的地址不占用备用位置。多画面缩短列表不再同步缩短 CC 大批消息的去重窗口。",
     "links": [
       [
         "CC 单线路恢复补查备选",
         "packages/providers/lib/cc.dart",
-        "final discover=!recovering || routes.length<2;"
+        "if (missing.remove(requested)) requested,"
       ],
       [
         "CC 矛盾频道拒绝入房",
@@ -40843,6 +43428,21 @@
         "切换场次重新计算去重容量",
         "packages/application/lib/src/conversation.dart",
         "_receipts=ChatReceipts.forSession(source,capacity);"
+      ],
+      [
+        "补查完成再剔除过期线路",
+        "packages/providers/lib/cc.dart",
+        "void removeExpired() {"
+      ],
+      [
+        "过期地址不占用同名线路",
+        "packages/providers/lib/cc.dart",
+        "if (line.validity?.expired(now)==true) continue;"
+      ],
+      [
+        "主线路读取计入总时限",
+        "packages/providers/lib/cc.dart",
+        "window.remaining<primaryLimit?window"
       ]
     ]
   },
@@ -41025,6 +43625,11 @@
         "设置还原焦点时保留新选择",
         "packages/presentation/lib/src/television.dart",
         "if (_actions.hasFocus && target!=null && !target.hasFocus) return;"
+      ],
+      [
+        "侧栏换组选中取消旧的内容转焦",
+        "packages/presentation/lib/src/television.dart",
+        "if (_entering!=null) _releasePane();"
       ]
     ]
   },
@@ -41206,7 +43811,7 @@
       [
         "关注标签读音",
         "packages/application/lib/src/room_book.dart",
-        "List<String> get tags=>DisplayOrder.labels"
+        "List<String> get tags=>_tags??=DisplayOrder.labels"
       ],
       [
         "已选标签与可用标签",
@@ -41274,7 +43879,7 @@
       "ui.replay.controls",
       "ui.replay.scenes"
     ],
-    "note": "#159、#163、#311。倍速可手输或以 0.05 调整，确认后应用。换档只延续同次观看的同一录像。拖动在松手时读取末次值，末张分镜少行时仍从顶部显示。",
+    "note": "#159、#163、#311。倍速可手输或以 0.05 调整，确认后应用。换档只延续同次观看的同一录像。拖动在松手时读取末次值，按实际图片行列裁切分镜，目标格缺失时只显示时间。",
     "links": [
       [
         "倍速小数及步长",
@@ -41294,17 +43899,17 @@
       [
         "不拉伸末张分镜",
         "packages/presentation/lib/src/timeline.dart",
-        "fit:BoxFit.fitWidth,alignment:Alignment.topLeft,filterQuality:FilterQuality.none"
+        "canvas.drawImageRect(image,cell,Offset.zero&size"
       ],
       [
         "释放前保存本次确认倍速",
         "packages/application/lib/astra_application.dart",
-        "_retiredRate=(visit:_visit,id:progress.id,speed:progress.speed)"
+        "_retiredRate=(visit:_visit,id:progress.rateIdentity,speed:progress.speed)"
       ],
       [
         "同一录像延续播放倍速",
         "packages/application/lib/astra_application.dart",
-        "savedRate.id==ReplayProgress.identity(result.room)"
+        "savedRate.id==ReplayProgress.rateKey(result.room)"
       ],
       [
         "暂停刷新保留用户选择",
@@ -41315,6 +43920,16 @@
         "清除前同时匹配剧集和媒体编号",
         "packages/application/lib/src/video_progress.dart",
         "final sameEntry=old!=null && old.cid==chapter.cid"
+      ],
+      [
+        "分镜读图和短时复用",
+        "packages/providers/lib/replay.dart",
+        "final bytes=reader.readPublicBytes(url,headers:context,maxBytes:8388608);"
+      ],
+      [
+        "拖动期间合并跨图请求",
+        "packages/presentation/lib/src/timeline.dart",
+        "_settle=Timer(const Duration(milliseconds:48)"
       ]
     ]
   },
@@ -41354,6 +43969,11 @@
         "搜索和投稿作者接续",
         "packages/presentation/lib/src/douyu_archives.dart",
         "final view=_view==_DouyuView.query && _uploads?"
+      ],
+      [
+        "本地日历跨日重新标注",
+        "packages/presentation/lib/src/archives.dart",
+        "void _observeCalendar()"
       ]
     ]
   },
@@ -41505,9 +44125,9 @@
         "final restoreFocus=fromList && widget.services.televisionLayout"
       ],
       [
-        "虎牙专属目录手动续页",
+        "虎牙专属目录输入识别",
         "packages/presentation/lib/src/archives.dart",
-        "bool get _manualHuya=>widget.initialSite=='huya'"
+        "bool get _dedicatedHuya=>widget.initialSite=='huya'"
       ],
       [
         "斗鱼关键词与视频共用提交",
@@ -41538,6 +44158,11 @@
         "播放器命名区分直播与回放",
         "packages/presentation/lib/src/docked_room.dart",
         "settings:RouteSettings(name:screen.initial.finitePlayback?'/archive_player':'/live_play')"
+      ],
+      [
+        "虎牙与通用目录连续滚动",
+        "packages/presentation/lib/src/archives.dart",
+        "if (manual) _paused=!_automatic;"
       ]
     ]
   },
@@ -41633,7 +44258,7 @@
       [
         "按房间标识查询本地事件",
         "packages/adapters/lib/history_store.dart",
-        "SELECT * FROM local_watch WHERE room_hash=? AND platform=? AND at>=?"
+        "SELECT * FROM local_watch WHERE room_hash=? AND platform IN (?,?) AND at>=?"
       ],
       [
         "兼容旧读取接口",
@@ -41643,7 +44268,7 @@
       [
         "平台和房间标识同时一致",
         "packages/presentation/lib/src/history.dart",
-        "if (event.platform==scoped.id.source && event.roomHash==key)"
+        "if (event.refersTo(scoped.id) && event.roomHash==key)"
       ],
       [
         "房间日志屏蔽全库动作",
@@ -41972,7 +44597,7 @@
       [
         "切片重新核对文件与修改时间",
         "packages/presentation/lib/src/record_playback.dart",
-        "final latest=jobs.files.where((file)=>_sameRecording(file,next))"
+        "final latest=jobs.files.where((file)=>_sameRecording(file,chosen))"
       ],
       [
         "旧库导入核对目标和原授权",
@@ -42226,6 +44851,16 @@
         "横竖布局共用搜索框",
         "native/astra_ui/lib/src/multiview.dart",
         "key:const ValueKey('multiview-picker-search')"
+      ],
+      [
+        "同一来源内按搜索词增量筛选",
+        "packages/presentation/lib/src/wall.dart",
+        "List<String> matching(String query) => _search.filter(keys,query);"
+      ],
+      [
+        "防止旧分组点击落在新画面",
+        "native/astra_ui/lib/src/multiview.dart",
+        "if (list!=null && (!list.current()"
       ]
     ]
   },
@@ -42363,6 +44998,16 @@
         "CC 双层收件人复核",
         "packages/providers/lib/cc_chat.dart",
         "final recipient=packet['toid'];"
+      ],
+      [
+        "访客页和独立公屏共用场次变更通知",
+        "packages/providers/lib/jd_chat.dart",
+        "source._chatObservers.putIfAbsent(key"
+      ],
+      [
+        "转回放时停止派发旧消息",
+        "packages/providers/lib/jd_chat.dart",
+        "return output.stream.where((_)=>!retired && source._profileVersion==profile);"
       ]
     ]
   },
@@ -42375,7 +45020,7 @@
       "ui.search.rooms",
       "route.LivePlay"
     ],
-    "note": "先核实页面主体，再把主播与当前场次对照。LiveMe 在推荐目录外只接收明确免费、在播、作者一致且属于当前视频的公开媒体。克拉克拉与 LiveMe 共用公开元数据读取，未声明目标的链接仍需确认。",
+    "note": "先核实页面主体，再把主播与当前场次对照。LiveMe 在推荐目录外只接收明确免费、在播、作者一致且属于当前视频的公开媒体。克拉克拉与 LiveMe 共用公开元数据读取，未声明目标的链接仍需确认。同一页双向引用的视频只计一次。显式声明的结束时间和媒体过期时间取较早者。",
     "links": [
       [
         "公开页面的声明与正文分开处理",
@@ -42410,7 +45055,7 @@
       [
         "公开直播内容与访问条件",
         "packages/providers/lib/liveme_page.dart",
-        "Uri? publicMedia(Room room,DateTime now)"
+        "publicMedia(Room room,DateTime now)"
       ],
       [
         "目录外显式播放的独立确认",
@@ -42421,6 +45066,81 @@
         "场次禁止标识优先",
         "packages/providers/lib/liveme.dart",
         "final row=data['is_forbid']==true"
+      ],
+      [
+        "浏览器保留内嵌主体的页面归属",
+        "apps/client/lib/search_web.dart",
+        "mainEntityOfPage:owner"
+      ],
+      [
+        "文档与图中页面声明一致",
+        "packages/providers/lib/kila_metadata.dart",
+        "bool _pageClaim(Object? declaration)"
+      ],
+      [
+        "同一视频的双向引用",
+        "packages/providers/lib/liveme_page.dart",
+        "if (identical(_live,entity))"
+      ],
+      [
+        "按本页声明定位直播事件",
+        "packages/providers/lib/liveme_page.dart",
+        "final linked=_subject(node);"
+      ],
+      [
+        "执行公开媒体有效期",
+        "packages/providers/lib/liveme_page.dart",
+        "MediaValidity(end,invalidAt:end)"
+      ],
+      [
+        "同一脚本内解析页面、视频和作者",
+        "packages/providers/lib/kila_metadata.dart",
+        "final nodes=<Json>[];"
+      ],
+      [
+        "网页单项主体与多项歧义",
+        "apps/client/lib/search_web.dart",
+        "const main=Array.isArray(raw)?raw[0]:raw;"
+      ],
+      [
+        "公开页单个地址引用",
+        "packages/providers/lib/kila_metadata.dart",
+        "static String? _identityUrl(Object? raw)"
+      ],
+      [
+        "浏览器声明保留歧义",
+        "apps/client/lib/search_web.dart",
+        "const identityUrl=value=>"
+      ],
+      [
+        "分享页离开或超时停止确认",
+        "apps/client/lib/search_web.dart",
+        "current:()=>!expired && active()"
+      ],
+      [
+        "同一视频的公开媒体声明",
+        "packages/providers/lib/liveme_page.dart",
+        "void _readEncodings(Json video) {"
+      ],
+      [
+        "起止日期和时区检查",
+        "packages/providers/lib/liveme_page.dart",
+        "static DateTime? _instant(Object? value) {"
+      ],
+      [
+        "逐条地址取较早期限",
+        "packages/providers/lib/liveme_page.dart",
+        "final known=deadlines[uri];"
+      ],
+      [
+        "目录外媒体按地址选择失效时间",
+        "packages/providers/lib/liveme.dart",
+        "headers:mediaHeaders,validity:validityFor?.call(url)));"
+      ],
+      [
+        "剔除失效地址的重复声明",
+        "packages/providers/lib/liveme_page.dart",
+        "if (unavailable.contains(uri)) continue;"
       ]
     ]
   },
@@ -42500,7 +45220,7 @@
       [
         "返回首页恢复最近一次刷新进度",
         "packages/presentation/lib/src/docked_room.dart",
-        "if (topRoute.isFirst) client._showDeferredFollows();"
+        "client._showDeferredFollows();"
       ],
       [
         "准备大量房间时保留取消机会",
@@ -42510,12 +45230,17 @@
       [
         "完整账号快照分批更新",
         "packages/application/lib/src/status_checks.dart",
-        "if (i>0 && i%16==0 && slice.elapsedMilliseconds>=8)"
+        "if (i>0 && i%16==0)"
       ],
       [
         "开播提醒范围独立",
         "packages/presentation/lib/src/live_alerts.dart",
         "!FollowWork.automaticAllowed(store)"
+      ],
+      [
+        "同次计划共享关注快照",
+        "packages/application/lib/src/follow_work.dart",
+        "selection.resolveFrom(members,needsNotes?notes:null)"
       ]
     ]
   },
@@ -42625,12 +45350,47 @@
       "site.douyin",
       "route.LivePlay"
     ],
-    "note": "#332。房间表情优先，失败再用本平台相同编码的图片。高负载为静态首帧预留空间。安卓电视播放工具可单次切到软件解码，不改变全局设置。快手连麦花屏与换台闪退仍需设备日志。",
+    "note": "#332。优先确定房间标注的位置，同码时先用本平台图片，SOOP 主播签名表情优先。独立预留首帧空间。安卓电视播放工具可单次切到软件解码，不改变全局设置。快手连麦花屏与换台闪退仍需设备日志。",
     "links": [
       [
         "房间表情绑定同平台本地图",
         "packages/providers/lib/chat_art.dart",
         "final fallback=item.asset==null && item.end-i<=64?"
+      ],
+      [
+        "保留未知的括号词",
+        "packages/providers/lib/chat_art.dart",
+        "final unknown=text.codeUnitAt(i)==0x5b?"
+      ],
+      [
+        "连接后预读表情索引",
+        "packages/providers/lib/chat_art.dart",
+        "_ready==null && _loading==null"
+      ],
+      [
+        "优先读取本平台图片与主播专属例外",
+        "packages/presentation/lib/src/chat_pictures.dart",
+        "static bool _localFirst("
+      ],
+      [
+        "首帧可见时通知持有者",
+        "packages/presentation/lib/src/chat_pictures.dart",
+        "Future<void> get poster"
+      ],
+      [
+        "同一动图共用计时器",
+        "packages/presentation/lib/src/chat_pictures.dart",
+        "final class _InlineClock extends ChangeNotifier"
+      ],
+      [
+        "动画换帧只重绘图片",
+        "packages/presentation/lib/src/chat_pictures.dart",
+        "final class _InlinePicture extends CustomPainter"
+      ],
+      [
+        "暂停期间显示新到首帧",
+        "packages/presentation/lib/src/flight.dart",
+        "await clip.poster;"
       ],
       [
         "表情索引失败后重新读取",

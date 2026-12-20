@@ -144,13 +144,6 @@ mixin _SingleFeed on _DirectorySite implements AreaSource {
   Room _linked(Room room)=>room.inArea(_section.code,_section.label);
 }
 
-mixin _HostDirectory on _DirectorySite implements HostSearch {
-  @override
-  Future<List<HostMatch>> findHosts(String query,{required int page}) async => [
-    for(final room in await search(query,page)) HostMatch.fromRoom(room),
-  ];
-}
-
 // Session counters never become part of the persisted room identity.
 LiveRoomFacts? _sessionTotals(String channel,Object? raw) {
   final total=Room.count(raw);
@@ -398,7 +391,16 @@ abstract class _DirectorySite implements FreshPlaybackSource, StatusSource {
   }
 }
 
-class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPlayback, SharedRoomSource {
+class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPlayback, SharedRoomSource, PagedRoomSearch {
+  @override
+  void _refreshProfile() {
+    if (_generationAtRead==_profileVersion) return;
+    super._refreshProfile();
+    _mediaNames.clear();
+    _shows=_Broadcasts();
+    _visitor=null;
+  }
+
   final _mediaNames=<RoomId,(String,int)>{};
 
   Json _streamObject(Object? value) {
@@ -572,7 +574,11 @@ class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPla
   }
 
   @override
-  Future<List<Room>> area(String area,int page) async {
+  Future<List<Room>> area(String area,int page) async =>
+      (await _partitionPage(area,page)).rooms;
+
+  Future<RoomSearchPage> _partitionPage(String area,int page,{void Function()? current}) async {
+    final generation=_profileVersion;
     if (!RegExp(r'^\d{1,24},\d{1,5}$').hasMatch(area)) throw const Failure(Problem.malformed,'请填写分区号和类型');
     final parts = area.split(',');
     final response = await data('webcast.amemv.com','/webcast/web/partition/detail/room/v2/',{
@@ -582,13 +588,19 @@ class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPla
       'screen_width':'1920','screen_height':'1080','partition':parts.first,
       'partition_type':parts.last,'count':'15','offset':((page-1)*15).toString(),
     });
-    return _roomCards(response['data']);
+    current?.call();
+    if (generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+    final content=response['data'];
+    final items=content is Json?content['data']:content;
+    final more=_DouyinSearch.continuation(_map(content))??_DouyinSearch.continuation(response);
+    return (rooms:_roomCards(content),more:more??(items is List && items.length>=15));
   }
 
-  final _shows = _Broadcasts();
+  _Broadcasts _shows = _Broadcasts();
   String? _visitor;
 
   Future<String> broadcast(RoomId room) async {
+    _refreshProfile();
     if (room.source != id || !valid(room.value)) throw const Failure(Problem.malformed,'抖音房号无效');
     if (_shows.recent(room) == null) await resolve(stub(room.value));
     return _shows.recent(room) ?? (throw const Failure(Problem.unavailable,'未取得抖音场次'));
@@ -647,20 +659,22 @@ class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPla
   }
 
   Room? _result(Json item) {
-    final author=_map(item['aweme_info']);
-    final keys=[item['lives'],item['live'],item['live_info'],author['live_info'],item['data'],item];
+    final author=_streamObject(item['aweme_info']);
+    final keys=[item['lives'],item['live'],item['live_info'],author['live_info'],
+        item['data'],item,author];
     for(final key in keys) {
       final envelope=_streamObject(key);
       final raw=_streamObject(envelope['rawdata']??envelope['raw_data']??envelope);
       final inner=_streamObject(raw['room']);
-      final owner={..._map(inner['owner']),..._map(raw['owner'])};
+      final owner={..._streamObject(inner['owner']),..._streamObject(raw['owner'])};
       final broadcast=[raw['id_str'],raw['room_id_str'],inner['id_str'],inner['id'],
           raw['room_id'],raw['roomId']].map(_str).where(_digits.hasMatch).firstOrNull;
       if(broadcast==null || raw['status']==null && inner['status']==null) continue;
       final number=[owner['web_rid'],raw['web_rid'],inner['web_rid']]
           .map(_str).where(valid).firstOrNull??broadcast;
       final name=_firstLabel([owner['nickname'],raw['nickname'],item['nickname']]);
-      final (area,group)=_partition(inner.isNotEmpty?inner:raw);
+      final (area,group)=_partition({...raw,...inner});
+      final label=_firstLabel([group,raw['video_feed_tag'],_map(raw['partition'])['title'],item['search_keyword']]);
       final live=_number(raw['status']??inner['status'])==2;
       final counts=_audienceCounts({...raw,...inner});
       return Room(RoomId(id,number),name:name.isEmpty?number:name,
@@ -671,91 +685,35 @@ class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPla
           title:_firstLabel([raw['title'],inner['title'],item['title'],item['desc'],name]),
           cover:_picture([owner['avatar_large'],raw['cover'],inner['cover'],raw['cover_url']]),
           avatar:_picture([owner['avatar_thumb'],owner['avatar_large']]),
-          status:live?Broadcast.live:Broadcast.offline,areaId:area,group:group);
+          broadcastId:live && _eventId.hasMatch(broadcast)?_occurrenceNumber(broadcast):'',
+          started:live?_time(inner['start_time']??raw['start_time']):null,
+          status:live?Broadcast.live:Broadcast.offline,areaId:area,group:label);
     }
     return null;
   }
 
   @override
+  RoomQuery openRoomSearch(String keyword) {
+    final query=_DouyinSearch(this,keyword.trim());
+    return _presenterPages(this,null,query.load,limit:200);
+  }
+
+  @override
   Future<List<Room>> search(String text,int page) async {
-    final q=text.trim();
-    if (q.isEmpty || page<1) return [];
-    final direct=recognize(q);
-    if(direct!=null || _digits.hasMatch(q)) {
-      if (page!=1) return [];
-      return [await resolveSharedRoom(direct??stub(q))];
-    }
+    if (page<1 || page>200) return const [];
     final generation=_profileVersion;
     void current() {
-      if(generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已切换，请重新搜索');
+      if (generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已切换，请重新搜索');
     }
-    const login=Failure(Problem.login,'抖音要求登录后直搜。可粘贴直播分享链接或输入房间号');
-    Failure? reason;
-    bool answered=false;
-    for(final path in ['/aweme/v1/web/live/search/','/aweme/v1/web/general/search/stream/']) {
-      try {
-        final body=await http.read(Uri.https('www.douyin.com',path,{
-          'aid':'6383','device_platform':'webapp','channel':'channel_pc_web',
-          'search_channel':'aweme_live','keyword':q,'offset':((page-1)*30).toString(),
-          'count':'30','os_version':'10',
-          if (path.contains('/live/')) ...{
-            'list_type':'single','search_source':'switch_tab',
-            'need_filter_settings':'1','query_correct_type':'1',
-          },
-        }),headers:{...headers,'Referer':'https://www.douyin.com/search/'+
-            Uri.encodeComponent(q)+'?source=switch_tab&type=live'},maxBytes:4194304);
-        current();
-        final result=<RoomId,Room>{};
-        bool hasList=false;
-        for(final doc in _documents(body)) {
-          final code=_number(doc['status_code']);
-          if(code==2483 || code==20003) throw login;
-          if(code!=0) throw const Failure(Problem.unavailable,'抖音搜索暂时不可用，请粘贴房间链接');
-          if(doc['data'] is! List) continue;
-          hasList=true;
-          for (final row in _rows(doc['data']).take(100)) {
-            final room=_result(row);
-            if(room!=null) result[room.id]=room;
-          }
-        }
-        if(result.isNotEmpty) return result.values.toList();
-        if(hasList) {answered=true;} else {reason??=const Failure(Problem.malformed,'抖音未返回有效的搜索列表');}
-      } on Failure catch(e) {
-        current();
-        if(e.kind==Problem.login) {reason=e;break;}
-        reason??=e;
-      } catch (_) {
-        current();
-        reason??=const Failure(Problem.transport,'抖音搜索连接或响应异常，可粘贴房间链接');
-      }
-    }
-    // A public category matches a topic, not necessarily a user name.
-    final alternate=<RoomId,Room>{};
-    try {
-      final categories=await searchAreas(q);
-      current();
-      for(final entry in categories.entries.where((e)=>e.value.toLowerCase().contains(q.toLowerCase())).take(3)) {
-        try {
-          final batch=await area(entry.key,page);
-          current();
-          for(final room in batch) {alternate[room.id]=room;}
-        } catch (_) {
-          current();
-          reason??=const Failure(Problem.unavailable,'抖音分区暂时不可用');
-        }
-      }
-    } catch (_) {
-      current();
-      reason??=const Failure(Problem.unavailable,'抖音分区搜索未响应');
-    }
-    if (alternate.isNotEmpty) return alternate.values.toList();
-    if (!answered && reason!=null) throw reason;
-    return [];
+    return (await _DouyinSearch(this,text.trim()).load(page,current)).rooms;
   }
 
   @override
   Future<Map<String,String>> searchAreas(String keyword) async {
     final body = await data(home,'/webcast/web/partition/search/',{'keyword':keyword,'aid':'6383'});
+    if (const {2483,20003}.contains(_number(body['status_code']))) {
+      throw const Failure(Problem.login,'抖音要求登录后直搜。可粘贴直播分享链接或输入房间号');
+    }
     final items=_map(body['data'])['SearchResult'];
     if (items is! List) throw const Failure(Problem.malformed,'抖音分区搜索暂不可用');
     final rows=_rows(items);
@@ -859,6 +817,7 @@ class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPla
   }
 
   Room card(Json data,String number,{Json envelope=const {}}) {
+    _refreshProfile();
     final (area,group)=_partition({
       if (envelope['partition_road_map']!=null) 'partition_road_map':envelope['partition_road_map'],
       ...data,
@@ -896,6 +855,7 @@ class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPla
 
   @override
   Future<List<Room>> directory(int page) async {
+    final generation=_profileVersion;
     final response = await data(home, '/webcast/feed/', {
       'aid': '6383',
       'app_name': 'douyin_web',
@@ -905,6 +865,7 @@ class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPla
       'enter_source': 'web_homepage_hot_web_live_card',
       'source_key': 'web_homepage_hot_web_live_card',
     });
+    if (generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
     return _roomCards(response['data']);
   }
 
@@ -916,6 +877,7 @@ class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPla
   }
 
   Future<Json> _roomData(Room room,{bool refresh=false}) async {
+    _refreshProfile();
     final number=room.id.value;
     final direct=_eventId.hasMatch(number);
     final cached=direct || refresh?null:_shows.recent(room.id);
@@ -928,6 +890,7 @@ class Douyin extends _DirectorySite implements RoomPartitionSource, PreferredPla
         headers: headers,
         maxBytes: 8388608,
       );
+      if (generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
       final page=_DouyinPage(html);
       final text=page.text;
       _visitor = RegExp(r'"user_unique_id"\s*:\s*"?(\d{19})"?').firstMatch(text)?[1] ?? _visitor;

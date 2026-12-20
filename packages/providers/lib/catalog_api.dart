@@ -1,5 +1,6 @@
 part of 'astra_providers.dart';
 
+final _kwaiId=RegExp(r'^[1-9]\d{0,19}$');
 const _kwaiTopics = {'Film&TV':'影视','Comedy':'喜剧','Liferecord':'生活记录','Sports':'体育'};
 const _kwaiVideoHosts = {'aws-br-cdn.kwai.net','ak-br-cdn.kwai.net'};
 
@@ -11,7 +12,7 @@ extension _CatalogPages on ReplayArchive {
     }
     final page = cursor == null ? 1 : int.parse(cursor);
     if (page < 1 || page > (site == 'kwai'?1000000:500)) {
-      throw const Failure(Problem.malformed,'当前页码已失效');
+      throw const Failure(Problem.malformed,'当前分类已变化，请刷新');
     }
     return switch (site) {
       'bilibili' => _biliVideos(section,page),
@@ -54,15 +55,18 @@ extension _CatalogPages on ReplayArchive {
 
   Future<VideoBatch> _biliVideos(String section,int page) async {
     if (section.isNotEmpty && !RegExp(r'^[1-9]\d{0,7}$').hasMatch(section)) {
-      throw const Failure(Problem.malformed,'无效的 B 站分区');
+      throw const Failure(Problem.malformed,'视频分类或页码无效');
     }
     final hot = section.isEmpty;
     final info = await payload('bilibili','api.bilibili.com',
         hot ? '/x/web-interface/popular' : '/x/web-interface/ranking/v2',
         hot ? {'pn':'$page','ps':'20'} : {'rid':section,'type':'all'});
-    if (info['list'] is! List) throw const Failure(Problem.unavailable,'未获得 B 站公开视频列表');
+    final raw=info['list'];
+    if (raw is! List || raw.length>150 || raw.isNotEmpty && raw.whereType<Json>().isEmpty) {
+      throw const Failure(Problem.unavailable,'未获得 B 站公开视频列表');
+    }
     final items = <VideoListing>[];
-    for (final row in _rows(info['list']).take(150)) {
+    for (final row in raw.whereType<Json>()) {
       final key = _str(row['bvid']), name = _cleanTitle(row['title']);
       if (!_valid('bilibili',key) || name.isEmpty || row['is_live'] == true ||
           _number(_map(row['rights'])['pay']) == 1) continue;
@@ -70,12 +74,13 @@ extension _CatalogPages on ReplayArchive {
           cover:_webUrl(row['pic']),length:_duration(row['duration']),published:_time(row['pubdate'])));
     }
     return VideoBatch(items,sections:hot && page == 1 ? await _biliTopics() : const {},
-        next:hot && page < 500 && items.isNotEmpty && info['no_more'] != true ? (page+1).toString() : null);
+        next:hot && page<500 && raw.isNotEmpty && info['no_more']!=true && info['no_more']!=1
+            ? (page+1).toString():null);
   }
 
   Future<VideoBatch> _huyaVideos(String section,int page) async {
     final parts = RegExp(r'^([0-9]{1,6})\.([A-Za-z0-9][\w:-]{0,127})$').firstMatch(section);
-    if (section.isNotEmpty && parts == null) throw const Failure(Problem.malformed,'无效的虎牙分区');
+    if (section.isNotEmpty && parts == null) throw const Failure(Problem.malformed,'视频分类或页码无效');
     final html = await get('huya','www.huya.com','/video/g/'+(parts?[2]??'all'),
         {'set_id':parts?[1]??'0','order':'hot','page':'$page'});
     final hit = RegExp(r'window\.HNF_GLOBAL_INIT\s*=\s*\{').firstMatch(html);
@@ -112,6 +117,6 @@ extension _CatalogPages on ReplayArchive {
           cover:_webUrl(covers['cover320']??covers['cover'])));
     }
     return VideoBatch(items,sections:topics,next:page < 500 && page*20 < _number(result['total']) &&
-        items.isNotEmpty ? (page+1).toString() : null);
+        entries.isNotEmpty ? (page+1).toString() : null);
   }
 }

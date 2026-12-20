@@ -8,21 +8,24 @@ class _TransferComparison extends StatelessWidget {
 
   @override Widget build(BuildContext context) {
     final colors=Theme.of(context).colorScheme;
-    Widget column(String from,int count,int events) => Expanded(child:Padding(
+    String label(String key)=>ClientWords.of(context,key);
+    Widget column(String from,int count,int events) => Padding(
       padding:const EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(from,style:Theme.of(context).textTheme.titleMedium),
+        Text(label(from),style:Theme.of(context).textTheme.titleMedium),
         const SizedBox(height:8),
-        Text('平台关注 '+count.toString()),
-        Text('观看历史 '+events.toString()),
-      ])));
+        Text(label('平台关注')+' · '+count.toString()),
+        Text(label('观看历史')+' · '+events.toString()),
+      ]));
     return Container(margin:const EdgeInsets.only(bottom:14),padding:const EdgeInsets.all(6),
       decoration:BoxDecoration(color:colors.surfaceContainer,borderRadius:BorderRadius.circular(14)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        // Intrinsic dialog sizing must work before the final width is known.
+        Wrap(spacing:12,runSpacing:4,alignment:WrapAlignment.spaceBetween,children:[
           column('本机',local,history),column('备份',incoming,importedHistory),
         ]),
         const Divider(),
-        Padding(padding:const EdgeInsets.all(8),child:Text((replacing?'恢复后':'合并后')+' · '+combined.toString()+' 个平台关注',
+        Padding(padding:const EdgeInsets.all(8),child:Text(
+          label(replacing?'恢复后':'合并后')+' · '+label('平台关注')+' '+combined.toString(),
           style:TextStyle(color:colors.primary,fontWeight:FontWeight.w600))),
       ]));
   }
@@ -38,26 +41,50 @@ void _closeBackupDialog<T>(BuildContext context,[T? result]) {
   }
 }
 
+// A device connection owns its confirmation, preview and any nested picker.
+// A timeout removes those exact routes, including a picker above its preview.
+Future<T?> _transferDialog<T>({required BuildContext context,required WidgetBuilder builder,
+    Set<Route<dynamic>>? routes}) async {
+  if (routes==null) return showDialog<T>(context:context,builder:builder);
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent==false) return null;
+  final navigator=Navigator.of(context,rootNavigator:true);
+  final route=DialogRoute<T>(context:context,builder:builder,
+      themes:InheritedTheme.capture(from:context,to:navigator.context));
+  routes.add(route);
+  try {
+    return await navigator.push<T>(route);
+  } finally {
+    routes.remove(route);
+  }
+}
+
 Future<_RestoreSelection?> _chooseRestore(BuildContext context,TransferPlan full,
-    Set<DataPart> selected,bool replace) {
+    Set<DataPart> selected,bool replace,{Set<Route<dynamic>>? routes}) {
   final counts=full.sections;
   if (counts.isEmpty || !context.mounted || ModalRoute.of(context)?.isCurrent==false) {
     return Future<_RestoreSelection?>.value();
   }
   final chosen=selected.intersection(counts.keys.toSet());
   final previousReplace=replace;
+  var resetToMerge=false;
   if (chosen.isEmpty || chosen.any(full.incomplete.contains)) replace=false;
   final tv=TelevisionSettings.active(context);
-  return showDialog<_RestoreSelection>(context:context,builder:(dialog)=>StatefulBuilder(
+  return _transferDialog<_RestoreSelection>(context:context,routes:routes,builder:(dialog)=>StatefulBuilder(
     builder:(ctx,redraw) {
       final all=chosen.length==counts.length;
       final affected=chosen.intersection(full.incomplete);
       final replaceable=chosen.isNotEmpty && affected.isEmpty;
+      final canPreview=chosen.isNotEmpty || full.hasAttachments;
       void select(VoidCallback change)=>redraw((){
         change();
-        // An incomplete or empty selection never carries a previous destructive
-        // choice into a later, different set of groups.
-        if (chosen.isEmpty || chosen.any(full.incomplete.contains)) replace=false;
+        // Replacement is scoped to the exact groups the user saw.
+        // Changing the scope requires choosing replacement again.
+        if (replace) resetToMerge=true;
+        replace=false;
+      });
+      void setReplacement(bool value)=>redraw(() {
+        resetToMerge=false;
+        replace=value && replaceable;
       });
       void toggle(DataPart part)=>select((){
         if (!chosen.remove(part)) chosen.add(part);
@@ -66,7 +93,7 @@ Future<_RestoreSelection?> _chooseRestore(BuildContext context,TransferPlan full
         if (all) { chosen.clear(); } else { chosen.addAll(counts.keys); }
       });
       void preview() {
-        if (chosen.isEmpty || replace && chosen.any(full.incomplete.contains)) return;
+        if (!canPreview || replace && !replaceable) return;
         // Stay in the existing preview when nothing changed. Rebuilding
         // the plan would discard pending note, history and attachment picks.
         final same=chosen.length==selected.length && chosen.containsAll(selected) && replace==previousReplace;
@@ -80,31 +107,47 @@ Future<_RestoreSelection?> _chooseRestore(BuildContext context,TransferPlan full
             controlAffinity:ListTileControlAffinity.leading,tristate:first,
             value:first && !all && chosen.isNotEmpty?null:value,onChanged:(_)=>act());
       }
-      return AlertDialog(scrollable:true,title:const Text('选择恢复内容'),
+      String label(String key)=>ClientWords.of(ctx,key);
+      return AlertDialog(scrollable:true,title:const AstraText('选择恢复内容'),
         content:SizedBox(width:480,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,
           children:[
-            check('全选 · 已选 '+chosen.length.toString()+' 项',all,toggleAll,first:true),
+            check(label('全选')+' · '+ClientWords.of(ctx,'已选择 {count} 项',
+              args:{'count':chosen.length}),all,toggleAll,first:true),
             const Divider(),
             for (final item in DataPart.values)
               if (counts.containsKey(item))
-                check(item.title+'（'+counts[item].toString()+'）',chosen.contains(item),()=>toggle(item)),
+                check(label(item.title)+' · '+counts[item].toString(),chosen.contains(item),()=>toggle(item)),
             const Divider(),
             if (affected.isNotEmpty)
-              Text('以下分组含重复或不兼容的记录，仅可合并。'+affected.map((p)=>p.title).join('、'),
+              Text(label('仅可合并')+' · '+affected.map((p)=>label(p.title)).join(' / '),
                   style:TextStyle(color:color.error)),
-            if (chosen.isEmpty) Text('未选择要导入的记录',style:TextStyle(color:color.error)),
-            if (tv) TelevisionSettings.row('替换所选内容',()=>redraw(()=>replace=!replace),
+            if (chosen.isEmpty && canPreview) const AstraText('仅合并在预览页单独勾选的内容。')
+            else if (chosen.isEmpty) AstraText('未选择要导入的记录',style:TextStyle(color:color.error)),
+            if (tv) TelevisionSettings.row('替换所选内容',()=>setReplacement(!replace),
                 busy:!replaceable,checked:replace,translate:true)
-            else SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('替换所选内容'),
-                value:replace,onChanged:replaceable?(v)=>redraw(()=>replace=v):null),
-            Text(replace?'替换会移除所选分组的本机旧记录。下一步还需要确认。':'默认合并，重复内容优先保留本机资料。',
+            else SwitchListTile(contentPadding:EdgeInsets.zero,title:const AstraText('替换所选内容'),
+                value:replace,onChanged:replaceable?setReplacement:null),
+            if (resetToMerge) Semantics(
+              liveRegion:true,child:const AstraText('选择已更改，已切回合并。')),
+            AstraText(replace?'替换将删除所选分组中仅本机有的记录。其他分组不变，另选的设备资料仅合并。':'默认合并，重复项优先保留本机资料。',
               style:TextStyle(color:replace?color.error:color.onSurfaceVariant)),
             const SizedBox(height:8),
-            const Text('服务器地址、电视列表、录制任务和本机事件在预览页单独选择，只支持合并。'),
+            if (full.hasAttachments && chosen.isNotEmpty)
+              Text(label('仅可合并')+' · '+[
+                if (full.serverAddresses.isNotEmpty) label('WebDAV'),
+                if (full.television?.empty==false) label('网络电视'),
+                if (!full.recording.empty) label('录制任务'),
+                if (full.interactions.isNotEmpty) label('本地互动记录'),
+                if (!full.video.empty) label('视频'),
+                if (!full.music.empty) label('音乐'),
+                if (full.observations.isNotEmpty) label('观看记录'),
+                if (full.activity.words.isNotEmpty) label('搜索记录'),
+                if (full.activity.hasWall() || full.activity.hasWall(tv:true)) label('多画面'),
+              ].join(' / ')),
           ])),
         actions:[
           TextButton(onPressed:()=>_closeBackupDialog<_RestoreSelection>(dialog),child:const AstraText('取消')),
-          FilledButton(onPressed:chosen.isEmpty || replace && !replaceable?null:preview,child:const Text('查看预览')),
+          FilledButton(onPressed:!canPreview || replace && !replaceable?null:preview,child:const AstraText('查看预览')),
         ]);
     }));
 }
@@ -118,7 +161,8 @@ final class _RestoreChoices {
 }
 
 class _RestoreOptions extends StatefulWidget {
-  const _RestoreOptions(this.review,this.choices);
+  const _RestoreOptions(this.review,this.choices,{this.routes});
+  final Set<Route<dynamic>>? routes;
   final TransferReview review;
   final _RestoreChoices choices;
   @override
@@ -142,7 +186,7 @@ class _RestoreOptionsState extends State<_RestoreOptions> {
     };
     final count=notes?review.notes.length:review.associations.length;
     final tv=TelevisionSettings.active(context);
-    final apply=await showDialog<bool>(context:context,builder:(dialog)=>StatefulBuilder(
+    final apply=await _transferDialog<bool>(context:context,routes:widget.routes,builder:(dialog)=>StatefulBuilder(
       builder:(ctx,redraw) {
         final colors=Theme.of(ctx).colorScheme;
         final material=MaterialLocalizations.of(ctx);
@@ -338,7 +382,16 @@ extension _BackupFileSource on Host {
       if (!context.mounted) return null;
       return _decodeBackup(context,bytes,name);
     }
-    Future<TransferPlan?> system()=>document<TransferPlan?>(limit,decode,rememberDirectory:'backupDirectory');
+    return _selectBackup<TransferPlan>(context,legacy,limit,decode);
+  }
+
+  Future<Map<int,int>?> _matchRecordingPositions(BuildContext context,RecordingSelection plan) =>
+      _selectBackup<Map<int,int>>(context,true,512*1024*1024,
+          (source,_)=>RecordingImport.matchPositions(source,plan.positionKeys),rememberDirectory:null);
+
+  Future<T?> _selectBackup<T>(BuildContext context,bool legacy,int limit,
+      Future<T?> Function(File,String) decode,{String? rememberDirectory='backupDirectory'}) async {
+    Future<T?> system()=>document<T?>(limit,decode,rememberDirectory:rememberDirectory);
     if (!TelevisionSettings.active(context)) {
       try {
         return await system();
@@ -363,9 +416,9 @@ extension _BackupFileSource on Host {
     Directory? directory;
     if (source==2) {
       final chosen=await FilePicker.pickDirectory(dialogTitle:'选择备份所在文件夹',
-        initialDirectory:await _lastDirectory('backupDirectory'));
-      if (chosen==null || chosen.isEmpty) return null;
-      directory=Directory(chosen);
+        initialDirectory:await _lastDirectory(rememberDirectory));
+      if (chosen==null) return null;
+      if (chosen.scheme=='file' && chosen.path.isNotEmpty) directory=Directory.fromUri(chosen);
     } else {
       directory=await getDownloadsDirectory();
     }
@@ -499,8 +552,8 @@ class _BackupBrowserState extends State<_BackupBrowser> {
     return PopScope<File>(
     canPop:stack.length==1,onPopInvokedWithResult:(didPop,_) { if(!didPop) _up(); },
     child:Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:(_,event) {
-      if (event is KeyRepeatEvent && const {LogicalKeyboardKey.select,LogicalKeyboardKey.enter,
-          LogicalKeyboardKey.numpadEnter,LogicalKeyboardKey.space,LogicalKeyboardKey.gameButtonA}.contains(event.logicalKey)) {
+      if (event is KeyRepeatEvent && const [LogicalKeyboardKey.select,LogicalKeyboardKey.enter,
+          LogicalKeyboardKey.numpadEnter,LogicalKeyboardKey.space,LogicalKeyboardKey.gameButtonA].contains(event.logicalKey)) {
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -729,9 +782,9 @@ class _LocalBackupsState extends State<_LocalBackups> {
             TelevisionSettings.row('刷新备份列表',()=>_refresh(),busy:busy,icon:AstraIcons.refresh,translate:true),
           ] else Wrap(spacing:10,runSpacing:6,children:[
             FilledButton(focusNode:keyFocus.header,onPressed:busy?null:()=>_refresh(()=>host._saveBackup(context,4,managed:true)),
-              child:const Text('创建压缩备份')),
+              child:const AstraText('创建压缩备份')),
             TextButton(onPressed:busy?null:()=>_refresh(()=>host._saveBackup(context,2,managed:true)),
-              child:const Text('仅备份关注')),
+              child:const AstraText('仅备份关注')),
             IconButton(tooltip:'刷新备份列表',onPressed:busy?null:()=>_refresh(),icon:const Icon(AstraIcons.refresh)),
           ]),
           if (busy) const LinearProgressIndicator(),

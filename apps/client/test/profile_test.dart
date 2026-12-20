@@ -8,6 +8,37 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('device transfer requires explicit text selection and timed records outrank old lines', () async {
+    final sender=RoomStore.open(':memory:'), receiver=RoomStore.open(':memory:');
+    addTearDown(sender.close);
+    addTearDown(receiver.close);
+    sender.commitInteraction(const {},[
+      InteractionRecord('dated',DateTime.utc(2020),InteractionType.chat,text:'private message'),
+    ]);
+    final packet=sender.deviceSnapshot();
+    final regular=packet.counts.keys.toSet()..remove(DataPart.localEvents);
+    expect(jsonEncode(packet.select(regular).data),isNot(contains('private message')));
+    expect(sender.exportProfile(),isNot(contains('private message')));
+    final selected=packet.select({DataPart.localEvents});
+    final incoming=await receiver.readTransfer(selected.data);
+    expect(incoming.interactions.single.text,'private message');
+    expect(receiver.merge(incoming),isFalse);
+    expect(receiver.records(),isEmpty);
+
+    final old=await receiver.readTransfer({
+      'backupVersion':4,'settingsIncluded':false,
+      'localInteraction':{'history':List.generate(2000,(i)=>'legacy-$i')},
+    });
+    expect(receiver.merge(old,withInteractions:true),isTrue);
+    expect(receiver.merge(incoming,withInteractions:true),isTrue);
+    final rows=receiver.records();
+    expect(rows.length,2000);
+    expect(rows.first.key,'dated');
+    expect(rows[1].text,'legacy-0');
+    expect(rows.last.text,'legacy-1998');
+    expect(receiver.merge(incoming,withInteractions:true),isFalse);
+  });
+
   test('compressed profile restores durable data, respects local notes, and excludes local paths and subscriptions', () {
     final old = RoomStore.open(':memory:'), db = RoomStore.open(':memory:');
     addTearDown(old.close);

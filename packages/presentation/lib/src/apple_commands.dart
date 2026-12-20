@@ -218,11 +218,24 @@ class _AppleKeysState extends State<_AppleKeys> {
     return true;
   }
 
+  final _running=<_AppleAction>{};
   Future<void> _run(_AppleAction action) async {
     if(!mounted || !client.mounted || !_enabled(action)) return;
+    if(!_running.add(action)) {
+      // An open search route owns the first command until it pops.
+      // A second Cmd-F should focus that field, not push another finder.
+      if(action==_AppleAction.find) {
+        final finder=client._remoteQuery.currentState;
+        if(finder!=null && finder.current) finder.remoteInput.requestFocus();
+      }
+      return;
+    }
     try { await client._appleInvoke(action); }
     catch (_) { if(mounted) client._backupNotice('操作未完成，请返回当前页面重试'); }
-    finally { if(mounted) _afterFocus(); }
+    finally {
+      _running.remove(action);
+      if(mounted) _afterFocus();
+    }
   }
 
   Future<void> _onKey(MethodCall call) async {

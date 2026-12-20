@@ -25,8 +25,12 @@ final class _FilmLibrary implements FilmLibrary {
         if (stats[field] is int && _number(stats[field])>=0) _str(stats[field])+unit,
     ];
     final description=_str(data['desc']).trim().replaceAll(RegExp(r'[\x00-\x09\x0b-\x1f]'),'');
+    final parts=_ReplayCollections._biliParts(data);
     return FilmInfo(bvid,_key(data['aid']),entry.room,
-      String.fromCharCodes(description.runes.take(4000)),metrics.join('   ·   '),_rows(data['pages']).length);
+      String.fromCharCodes(description.runes.take(4000)),metrics.join('   ·   '),parts.length,
+      partIds:parts.isEmpty && data['pages']==null?null:Map<int,String>.unmodifiable({
+        for (final part in parts.entries) part.key:part.value.cid,
+      }));
   }
 
   @override

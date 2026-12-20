@@ -19,6 +19,9 @@ function activitySample63(index){
 }
 // The two presentation layers share the scene catalogue. System windows are
 // always local previews. Host operations are routed by the parent editor.
+function ordinaryParts63(options){
+ return options.map((_,k)=>k).filter(k=>!options[k].startsWith('本地互动记录='))
+}
 function toolsState63(){
  const s=newScene63(toolsAtlas63),{seq:i,layout:l,options:v}=s.p,m=toolKit63;
  const host=key.split('--')[1]||'';
@@ -36,19 +39,22 @@ function toolsState63(){
   s.fields['文件路径']=/windows|miniwin/.test(profile)?'C:\\Users\\Demo\\Downloads\\家庭电视.m3u':profile==='mac'?'/Users/demo/Downloads/家庭电视.m3u':profile==='linux'?'/home/demo/Downloads/家庭电视.m3u':/^i(os|pad)/.test(profile)?'Documents/家庭电视.m3u':'/storage/emulated/0/Download/家庭电视.m3u';
  }
  s.kind='tools';s.kit=m;s.index=m.chosen[i]??0;s.tab=m.tabs[i]??0;
+ if(l==='tasks')s.oldFiles=['录制_01.flv','录制_02.mp4','录制_03.aac','录制_04.ts'];
  if(l==='channels'){
   s.guideHidden=new Set([1]);s.guideLocked=new Set([2]);s.guideEnabled=i!==191;
   s.channelSnapshot={hidden:new Set(s.guideHidden),locked:new Set(s.guideLocked)}
  }
  if(i===189)s.catchupRow={day:1,slot:2};
- s.picked=new Set(l==='restore'||l==='parts'?v.map((_,k)=>k):[]);
- s.sizes=l==='presets'?[...v]:[];s.page=0;s.z=1;s.xy=[.94,.86];
+ s.picked=new Set(l==='restore'||l==='parts'?ordinaryParts63(v):[]);
+ s.sizes=l==='presets'?(W>960?['20','40','60','80']:['12','24','36','48']):[];s.page=0;s.z=1;s.xy=[.94,.86];
  return s
 }
 function tools63(s=toolsState63()){
  const m=toolKit63,{seq:i,title:t,layout:l,options:v,note:u}=s.p,f=s.fields;
  const {b,label,stripe,glyph,tabs,image,person,title,textInput,line,rows,tip,info,frame,surface}=surfaceParts63(s);
  const labelFor=x=>x.split(/[=>:]/)[0].replace(/[+-]$/,'');
+ const recClock=secs=>String(Math.floor(secs/60)).padStart(2,'0')+':'+String(secs%60).padStart(2,'0');
+ const recMark=secs=>secs?uiText63('上次看到 {time}').replace('{time}',recClock(secs)):'';
  const get=(key,def='')=>f[key]??def;
  const card=x=>'<div class="t63card">'+x+'</div>';
  const wrap=(x,c='')=>'<div class="t63wrap '+c+'">'+x+'</div>';
@@ -110,7 +116,13 @@ function tools63(s=toolsState63()){
  const view=(idx,overlay='',cls='')=>slab(image(idx)+overlay,'t63view '+cls);
  const pills=(a,pre='chip',on=s.index)=>wrap(a.map((x,j)=>chip(x,pre+j,on===j)).join(''));
  const progress=x=>'<div class="t63progress"><div style="width:'+x+'%"></div></div>';
- const selection=()=>stripe(label('已选 '+s.picked.size+' 项','quiet')+free(s.picked.size===v.length?'取消全选':'全选','pickAll'))+list(v,'check');
+ const selection=()=>{
+  const regular=ordinaryParts63(v),all=regular.every(k=>s.picked.has(k));
+  const toggle=l==='parts'?(all?'取消常规项':'全选常规项'):(all?'取消全选':'全选');
+  return stripe(label('已选 '+s.picked.size+' 项','quiet')+(regular.length?free(toggle,'pickAll'):''))+
+   regular.map(k=>line(v[k],k,'check')).join('')+
+   v.map((x,k)=>regular.includes(k)?'':card(line(x,k,'check')+tip('包含本地弹幕正文和模拟礼物，请单独选择。'))).join('')
+ };
  const qr=()=>'<svg viewBox="-4 -4 37 37" class="t63qr" shape-rendering="crispEdges">'+m.qr.map((r,y)=>[...r].map((v,x)=>v==='1'?'<rect x="'+x+'" y="'+y+'" width="1" height="1"/>':'').join('')).join('')+'</svg>';
  const colors=()=>{
   const selected=get('颜色码',u),valid=/^#[a-f0-9]{6}$/i.test(selected),hex=valid?selected:'#295FBE',c=m.colors;
@@ -174,14 +186,16 @@ function tools63(s=toolsState63()){
     card(line('哔哩哔哩-',716,'menu')+title('斗鱼','本机已有，保留原账号')+title('虎牙','设备密钥不匹配，换机请重新登录')),
     active('哔哩哔哩')?'仅恢复所选账号':'预览应用资料');
  if(i===132)return pop(tip(u)+list(v)+free('预览加密备份示例','plbExample'));
+ const interactionAttachment=()=>line('本次包含本地互动记录-',719,'menu')+
+    tip('仅本次包含最近 2000 条记录，含本地弹幕正文和模拟礼物。请妥善保管备份。');
  const tvAttachment=remote=>line('本次包含多画面布局-',717,'menu')+
    tip('含格子样式、轮播顺序与标签名。布局不含房间记录或设备标识。')+
    line('本次包含网络电视-',710,'menu')+
    tip('频道、收藏、节目源和匹配关系可能含私人地址。'+(remote?'请确认 HTTPS 云盘可信。':active(lockName)?'请妥善保存独立口令。':'文件未加密，请妥善保管。'));
- if(i===118)return pop(tip(u)+pick(v)+(s.index===1?tvAttachment(false):'')+attachment(false),active(lockName)?'设置口令并保存 .plb':'保存备份');
+ if(i===118)return pop(tip(u)+pick(v)+interactionAttachment()+(s.index===1?tvAttachment(false):'')+attachment(false),active(lockName)?'设置口令并保存 .plb':'保存备份');
  if(i===133&&s.uploadReview)return pop(tip('个人云盘 · HTTPS')+line('包含可迁移设置+',711,'menu')+
-    (active('包含可迁移设置',true)?tvAttachment(true):'')+attachment(false)+
-    tip('自动备份排除多画面布局和网络电视地址。'),active(lockName)?'设置口令并上传':'上传压缩备份');
+    interactionAttachment()+(active('包含可迁移设置',true)?tvAttachment(true):'')+attachment(false)+
+    tip('自动备份排除本地互动记录、多画面布局和网络电视地址。'),active(lockName)?'设置口令并上传':'上传压缩备份');
  if(l==='choice')return pop((u?tip(u):'')+pick(v),null,'取消',false,skip||undefined);
  if(l==='notice')return pop(label(u,'s63message')+wrap(free(v[0],'back',true),'t63right'));
  if(l==='menu')return pop((u?tip(u):'')+list(v));
@@ -278,11 +292,30 @@ function tools63(s=toolsState63()){
  if(l==='float'){
   // The system owns iOS controls. Mute is a PureLive Android PiP action.
   const names=s.hide?['展开']:v.filter(x=>!(i===83&&apple&&x==='静音'));
-  const icons={'返回':'fullscreen','关闭':'close','暂停':s.off?'play_fill':'pause_fill','静音':s.mute?'volume_mute':'volume_up','收起':'arrow_right','展开':'arrow_left'};
+  const overlay=i===84,left=s.xy[0]<.5;
+  const icons={'返回':'fullscreen','关闭':'close','暂停':s.off?'play_fill':'pause_fill','静音':s.mute?'volume_mute':'volume_up','收起':left?'arrow_left':'arrow_right','展开':left?'arrow_right':'arrow_left'};
   const labelFor=x=>x==='暂停'&&s.off?'继续播放':x==='静音'&&s.mute?'取消静音':x;
   const actions=names.map(x=>glyph(labelFor(x),'floatOp'+(s.hide?4:v.indexOf(x)),icons[x])).join('');
   const style='--z:'+s.z+';--left:'+(100*s.xy[0])+'%;--top:'+(100*s.xy[1])+'%';
   const still=s.hide?'':view(0,slab(s.off?'已暂停':'山野阿澈','t63hud'));
+  if(overlay){
+   const limit=Math.max(1,Math.min(W-16,(H-16)*16/9)),minimum=Math.min(160,limit);
+   const base=Math.max(220,Math.min(360,Math.min(W,H)*.56));
+   const width=s.hide?56:Math.max(minimum,Math.min(limit,base*s.z));
+   const reaction=(name,alt)=>{
+    const file='reaction_'+name+'.webp';
+    const reduced=name==='playful'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    return !reduced&&data.sampleReactions?.includes(file)
+      ?'<img class="t63reaction" data-media="'+file+'" alt="'+alt+'">':'<span>'+alt+'</span>'
+   };
+   const comment=s.hide||s.off||!active('小窗显示弹幕',true)?'':
+     '<div class="t63overlayComment"><span>风景真好</span>'+reaction('like','👍')+reaction('playful','😜')+'</div>';
+   const grip=s.hide?'':b(uiText63('小窗大小'),'floatSize','t63grip',
+     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14V20H10M4 20L20 4M14 4H20V10"/></svg>');
+   return frame(feed()+'<div class="t63float t63overlay'+(left?' t63left':'')+(s.hide?' t63min':'')+
+     '" data-unit="'+base+'" data-limit="'+limit+'" style="'+style+';width:'+width+'px">'+
+     (s.hide?'':view(0,comment))+grip+stripe(actions,'t63dock')+'</div>')
+  }
   return frame(feed()+'<div class="t63float'+(s.hide?' t63min':'')+'" style="'+style+'">'+still+stripe(actions,'t63dock')+'</div>')
  }
  if(l==='roomlink')return pop(demo(i===92?'小北的厨房':'山野阿澈',i===92?'深夜窑炉':'雪山之巅','',i===92?1:0)+tip(u),v[1],v[0]);
@@ -291,6 +324,13 @@ function tools63(s=toolsState63()){
   return screen(slab(symbol+large(l==='scan'?'等待相机权限':l==='web'?'网页暂未加载':l==='weblogin'?'请在平台页面登录':t)+tip(u)+(i===141?msg('离线预览 · 此处不会打开真实登录页。'):'')+wrap(v.map((x,j)=>action(x,j===0)).join(''),'t63middle'),'t63focus'),i===75?'纯粹直播':t,{center:true,small:true})
  }
  if(l==='system')return screen(slab(mark('纯粹直播',56)+large('纯粹直播'),'t63focus')+card(setting(v[0],0)+tip(u))+tip(m.permissions),t,{small:true});
+ if(i===91){
+  const sections=[[0,3],[3,8],[8,9],...(s.roomOpen?[[9,10]]:[])];
+  return screen(sections.map(([start,end])=>card(v.slice(start,end).map((item,k)=>{
+   const [name,key]=item.split('='),caption=uiText63(name,'menu');
+   return b(caption+' · '+key,'appleKey'+(start+k),'t63item',title(caption)+label(key,'quiet'))
+  }).join(''))).join(''),t,{small:true})
+ }
  if(l==='shortcuts')return screen((u?msg(u):'')+card(menuRows(v)),t,{small:true});
  if(l==='install')return pop(tip(u)+line('界面语言>'+get('界面语言','简体中文'),0,'menu')+v.slice(1).map((x,j)=>setting(x,j+1)).join(''),'下一步');
  if(l==='read')return screen(card('<pre class="t63read">'+safe(u.split(' / ').join('\n'))+'</pre>'+action('复制全文')));
@@ -319,7 +359,8 @@ function tools63(s=toolsState63()){
    s.picked.has(5)?card(intro('山野阿澈 · 备注不同')+tip('本机 · 周六户外直播')+tip('备份 · 周末雪山直播')+chip(active('noteChoice')?'已选备份备注':'使用备份备注','noteChoice',active('noteChoice'))):'',
    s.picked.has(6)?card(intro('关联组交叉 · 合并后 4 间')+tip('保留本机 3 间的顺序，追加小北的厨房。')+chip(active('linkChoice')?'已选合并关联组':'合并这些关联组','linkChoice',active('linkChoice'))):''
   ].join(''):'';
-  const help=s.tab?'本机独有的选中记录将被移除，下一步再次确认。':'保留本机资料，重复项目可单独对照。';
+  const help=s.tab?'本机独有的选中记录将被移除，下一步再次确认。':
+    (s.restoreReset?'选择已更改，已切回合并。':'')+'保留本机资料，重复项目可单独对照。';
   const localGuideHelp=i===134?tip('本地节目源 1 个。若本机缺少节目，请按节目源列表中的名称重新导入 XMLTV 文件。'):'';
   if(i===134&&s.onlyTv)return pop(
     intro('仅恢复网络电视')+tip('2 个列表，36 个频道，收藏 5 个，匹配 12 条。1 个节目源需手动刷新。')+
@@ -328,7 +369,9 @@ function tools63(s=toolsState63()){
   const extras=i===134?card(line('恢复 8 条搜索记录-',713,'menu')+line('恢复手机、平板与电脑布局-',714,'menu')+
     tip('旧布局有 3 个房间，打开多画面时再确认播放。')+
     line('恢复电视多画面布局-',718,'menu')+
-    tip('只补齐尚未设置的布局。跳过缺失标签，恢复后手动启动轮播。')):'';
+    tip('只补齐尚未设置的布局。跳过缺失标签，恢复后手动启动轮播。')+
+    line('恢复 18 条本地互动记录-',720,'menu')+
+    tip('只合并记录，保留最近 2000 条，不重放、不重复结算。')):'';
   const tv=i===134?card(line('导入网络电视-',712,'menu')+
     tip('2 个列表，36 个频道，收藏 5 个，匹配 12 条。1 个节目源需手动刷新。')+
     localGuideHelp+tip('仅合并新增内容，保留本机已有列表。订阅默认暂停。')+
@@ -369,7 +412,7 @@ function tools63(s=toolsState63()){
   const picking=s.deck?.picker;
   const pad=receiverDeck63(s,true);
   const extras=picking?'':i===170?card(input('链接')+action('推送并播放')+input('文字')+action('输入到接收端')):action('推送链接');
-  return screen(card(demo(u,t,action('断开连接')))+slab(pad+(picking?'':range('音量',50)),'t63controls')+extras)
+  return screen(card(demo(u,t,action('断开连接')))+slab(pad+(picking||s.deck?.music?'':range('音量',50)),'t63controls')+extras)
  }
  if(l==='mirror'){
   const files=s.savedMirror||[];
@@ -444,26 +487,31 @@ function tools63(s=toolsState63()){
  }
  function recordPlayer(){
   const playing=i===200||i===201;
-  const title=playing?'旅行记录_0'+(s.page+2)+'.mp4':t;
+  const clips=s.recordChoices||['旅行记录_01.mp4','旅行记录_02.mp4','旅行记录_03.mp4'];
+  const title=playing?clips[s.page+1]:t;
   if(playing){
    const position=s.page+2;
-   const caption=uiText63('第 {current} / {total} 段').replace('{current}',position).replace('{total}',3);
-   const mark=d=>uiText63('上次看到 {time}').replace('{time}',d);
+   const total=clips.length;
+   const caption=uiText63('第 {current} / {total} 段').replace('{current}',position).replace('{total}',total);
+   const starts=s.recordChoices?s.recordStarts||[]:[729,496,0];
    const button=(x,a,name,disabled=false)=>muted(b(uiText63(x),a,'t63playBtn',mediaGlyph(name,22)),disabled);
    const segments=b(uiText63('选择录制文件')+' · '+caption,'clipMenu','t63playBtn t63clipPos',
-      mediaGlyph('episodes',18)+label(position+' / 3'));
+      mediaGlyph('episodes',18)+label(position+' / '+total));
    const actions=(W>=324?button('上一段','clipStep0','previous',position<=1):'')+
      button(s.off?'播放':'暂停','play',s.off?'play':'playActive')+
-     (W>=324?button('下一段','clipStep1','next',position>=3):'')+segments+
+     (W>=324?button('下一段','clipStep1','next',position>=total):'')+segments+
      b('1×','clipRate','t63playBtn')+button('全屏','cmd','full');
-   const controls=slab(stripe(label('08:16')+progress(26)+label('32:00'))+
+   const elapsed=starts[position-1]||0;
+   const clock=recClock(elapsed);
+   const controls=slab(stripe(label(clock)+progress(elapsed*100/1920)+label('32:00'))+
        stripe(actions,'t63clipBar'),'t63bottom');
    const player=view(3,stripe(glyph('返回','back','arrow_left')+label(title,'t63title'),'t63top')+
        controls,'t63full');
    if(!s.clipOptions)return player;
-   const picker=[1,2,3].map(k=>{
-    const name='旅行记录_0'+k+'.mp4';
-    const detail=[k===2?mark('08:16'):k===1?mark('12:09'):'',k===3?uiText63('来自中断录制，尾部可能不完整'):''].filter(Boolean).join(' · ');
+   const picker=clips.map((name,index)=>{
+    const k=index+1;
+    const detail=[recMark(starts[index]),s.recordChoices?name.split('.').at(-1).toUpperCase():
+      k===3?uiText63('来自中断录制，尾部可能不完整'):''].filter(Boolean).join(' · ');
     return b(name,'clipChoose'+k,'s63row'+(position===k?' s63pick':''),
       mediaGlyph(position===k?'playActive':'play',20)+slab(label(name)+(detail?label(detail,'quiet'):''),'t63clipName'))
    }).join('');
@@ -504,16 +552,22 @@ function tools63(s=toolsState63()){
   const recordingTabs=wrap(chip(uiText63('任务'),'recTab0',!s.showFiles)+chip(uiText63('已保存文件'),'recTab1',s.showFiles)+
     (s.showFiles?glyph('刷新','recRefresh','refresh')+free(uiText63('导入旧版录制'),'recImport'):''));
   if(s.showFiles){
-   const legacy=['录制_01.flv','录制_02.mp4','录制_03.aac'];
+   const legacy=s.oldFiles;
    const marked=n=>uiText63('已选择 {count} 份').replace('{count}',n);
    if(s.importSet){
     const selection=s.importSet;
-    const all=selection.size===legacy.length;
-    const names=legacy.map((name,k)=>b(name,'recPick'+k,'s63row'+(selection.has(k)?' s63pick':''),
-      (selection.has(k)?ic('check',19):mediaGlyph('record',19))+label(name))).join('');
+    const all=selection.size===s.importable.length&&selection.size>0;
+    const found=s.recCandidates?.size||0;
+    const match=wrap(free(uiText63('从旧版数据库匹配续播点'),'recMatch')+
+      (found?chip(uiText63('复制时带入匹配的续播点'),'recPositions',s.recPositions):''))+
+      (found?msg(uiText63('按原路径匹配到 {count} 条，请先核对时间。不会覆盖已有进度。').replace('{count}',found)):
+       s.recCandidates?msg(uiText63('没有匹配到旧录制进度')):'');
+    const names=s.importable.map(k=>b(legacy[k],'recPick'+k,'s63row'+(selection.has(k)?' s63pick':''),
+      (selection.has(k)?ic('check',19):mediaGlyph('record',19))+title(legacy[k],recMark(s.recCandidates?.get(k))))).join('');
     const status=s.importDone?uiText63('已处理 {current} / {total} 份').replace('{current}',selection.size).replace('{total}',selection.size):marked(selection.size);
-    const body=s.importDone?msg(status)+free(uiText63('已保存文件'),'recTab1'):
-      wrap(chip(uiText63(all?'取消全选':'全选'),'recPickAll',all)+label(status))+
+    const saved=s.recSaved?uiText63('已保存 {count} 个续播点').replace('{count}',s.recSaved):'';
+    const body=s.importDone?msg([status,saved].filter(Boolean).join(' · '))+free(uiText63('已保存文件'),'recTab1'):
+      match+wrap(chip(uiText63(all?'取消全选':'全选'),'recPickAll',all)+label(status))+
       card(names)+wrap(free(uiText63('取消'),'recTab1')+muted(free(uiText63('导入所选录制'),'recCopy',true),!selection.size));
     return screen(body,uiText63('导入旧版录制'))
    }
@@ -525,7 +579,9 @@ function tools63(s=toolsState63()){
    ];
    if(s.recPublished)items.push([3,'清晨电台.mp4','MP4 · '+uiText63('已保存')]);
    if(s.recRecovered)items.push([4,'旅行记录_03.mp4',uiText63('来自中断录制，尾部可能不完整')]);
-   if(s.imported)for(const k of s.imported)items.push([5+k,legacy[k],uiText63('已保存')]);
+   if(s.imported)for(const k of [...s.imported].sort((a,b)=>a-b)){
+    items.push([5+k,legacy[k],[uiText63('旧版录制副本'),recMark(s.importedMarks?.get(k))].filter(Boolean).join(' · ')])
+   }
    const files=items.map(([j,name,note])=>{
     if(s.removedFiles?.has(j))return '';
     const retry=j===1&&!s.recPublished,recover=j===2&&!s.recRecovered;
@@ -534,7 +590,7 @@ function tools63(s=toolsState63()){
       (recover?msg(uiText63('仅恢复完整片段，原片保留')):'')+
       wrap((retry?free(uiText63('重试转封装'),'recRetry'):'')+
         (recover?free(uiText63('另存为 MP4'),'recRecover'):'')+
-        (j===0||j===3||j===4?free(uiText63('播放'),'recPlay'+j):'')+
+        (j===0||j>=3?free(uiText63('播放'),'recPlay'+j):'')+
         b(uiText63('删除'),'recDelete'+j,'s63delete'),'t63right'))
    }).join('');
    return screen(recordingTabs+(s.recNotice?msg(uiText63(s.recNotice)):'')+

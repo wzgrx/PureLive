@@ -41,8 +41,9 @@ final class MessageCount {
   }
   final Map<ChatKind,int> byKind = {};
   bool within(DateTime now) => !now.isBefore(start) && (end == null || now.isBefore(end!));
-  bool _match(ChatEvent item) => filter.isEmpty || item.text.toLowerCase().contains(filter) ||
-      item.author.toLowerCase().contains(filter);
+  bool _match(ChatEvent item) => !item.replayed &&
+      (item.kind==ChatKind.text || item.kind==ChatKind.gift || item.kind==ChatKind.highlight) &&
+      (filter.isEmpty || item.text.toLowerCase().contains(filter) || item.author.toLowerCase().contains(filter));
 
   void received(ChatEvent item,DateTime now,{required bool filtered}) {
     if (!within(now) || !_match(item)) return;

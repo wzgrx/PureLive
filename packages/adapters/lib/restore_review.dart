@@ -18,7 +18,18 @@ final class AssociationProposal {
 
 final class TransferReview {
   TransferReview._(this._signature,this._snapshotAtPreview,this.notes,this.associations,this._newGroups,
-      this._history,this._historyAdditions,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported);
+      this._history,this._historyAdditions,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported,
+      this._followMatches,this._tagMatches);
+
+  // Non-exact aliases only. A null target means several local hosts claim a
+  // broadcast, or the host information disagrees. Never move a label there.
+  final Map<String,String?> _followMatches;
+  int get matchedFollows=>_followMatches.values.whereType<String>().length;
+  int get ambiguousFollows=>_followMatches.length-matchedFollows;
+  // Tag-only restores must neither inflate the follow counts nor lose a
+  // verified alias when the corresponding follow section is deselected.
+  final Map<String,String?> _tagMatches;
+  bool get hasTagConflicts=>_tagMatches.containsValue(null);
   final String _signature, _snapshotAtPreview;
   final List<NoteDifference> notes;
   final List<AssociationProposal> associations, _newGroups;
@@ -43,6 +54,12 @@ final class TransferReview {
     }
     if (omitted!=before.omitted) throw const TransferChanged();
     if (replaceFollows && _favorites!=before._favorites) throw const TransferChanged();
+    void checkTargets(Map<String,String?> current,Map<String,String?> seen) {
+      if (current.length!=seen.length || current.entries.any((entry)=>
+          !seen.containsKey(entry.key) || entry.value!=seen[entry.key])) throw const TransferChanged();
+    }
+    checkTargets(_followMatches,before._followMatches);
+    checkTargets(_tagMatches,before._tagMatches);
     if (increase && (before.historyLimit!=historyLimit ||
         !_same(before._history.keys,_history.keys))) throw const TransferChanged();
     if (notesToReplace.isNotEmpty) {
@@ -110,11 +127,45 @@ extension RestoreReview on RoomStore {
     final favorites=!replacing && plan.favorites.isNotEmpty
         ?_snapshot(plan,const {DataPart.follows}):'';
     final parts=replacing?plan.sections.keys.toSet():const <DataPart>{};
+    final matches=<String,String?>{},tagMatches=<String,String?>{};
+    RedFollowIndex? index;
+    if (!parts.contains(DataPart.follows)) {
+      for (final room in plan.favorites) {
+        if (room.id.source!='xiaohongshu') continue;
+        final local=index??=_readRedFollows();
+        if (!local.contains(room)) continue;
+        final existing=local.match(room);
+        if (existing?.id!=room.id) matches[room.id.key]=existing?.id.key;
+      }
+    }
+    for (final key in plan.tags.keys) {
+      const prefix='xiaohongshu:';
+      if (!key.startsWith(prefix)) continue;
+      final host=plan._tagPresenters[key];
+      if (host==null && plan._tagPresenters.containsKey(key)) {
+        tagMatches[key]=null;
+        continue;
+      }
+      // A follow replacement deliberately installs the original identities.
+      if (parts.contains(DataPart.follows)) continue;
+      final room=Room(RoomId('xiaohongshu',key.substring(prefix.length)),
+          userId:host??'',name:'',title:'');
+      final local=index??=_readRedFollows();
+      if (!local.contains(room)) continue;
+      final target=local.match(room);
+      if (target==null || host!=null && target.userId.isNotEmpty &&
+          RedLiveLink.presenter(target.userId)!=host) {
+        tagMatches[key]=null;
+      } else if (target.id!=room.id) {
+        tagMatches[key]=target.id.key;
+      }
+    }
     final retained=_retainedTagInfo(plan,parts);
     final snapshot=replacing?_snapshot(plan,parts,retainedTags:retained):'';
     return TransferReview._(plan.signature,snapshot,List.unmodifiable(differences),List.unmodifiable(links),
         fresh,existing,additions,limit,favorites,Map.unmodifiable(retained),
-        _db.select('SELECT 1 FROM imports WHERE hash=?',[plan.signature]).isNotEmpty);
+        _db.select('SELECT 1 FROM imports WHERE hash=?',[plan.signature]).isNotEmpty,
+        Map.unmodifiable(matches),Map.unmodifiable(tagMatches));
   }
 
   Iterable<AssociationProposal> _linkComponents(List<List<Room>> input) sync* {

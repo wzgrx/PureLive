@@ -86,6 +86,7 @@ final class KuaishouChat extends _ProgrammeChat {
 
   @override
   Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
+    final profile=site._profileVersion;
     late final StreamController<ChatEvent> output;
     Timer? timer;
     final seen = <String>{};
@@ -96,13 +97,17 @@ final class KuaishouChat extends _ProgrammeChat {
       fetching = true;
       try {
         if (key.isEmpty) {
+          site._requireProfile(profile);
           final current=await site.broadcast(id);
+          site._requireProfile(profile);
           _matchShow(expected,current);
           key=current;
         }
         if (done) return;
+        site._requireProfile(profile);
         final payload = await _pull(key,cursor);
         if (done) return;
+        site._requireProfile(profile);
         final matches = _str(payload['liveStreamId']);
         if (matches.isNotEmpty && matches!=key) {
           _matchShow(expected,matches);
@@ -126,7 +131,7 @@ final class KuaishouChat extends _ProgrammeChat {
         timer = Timer(Duration(seconds:delay.clamp(1,10)),() => unawaited(pull()));
       } catch (error) {
         if (done) return;
-        site._shows.forget(id,key);
+        if(profile==site._profileVersion) site._shows.forget(id,key);
         output.addError(error is Failure ? error : const Failure(Problem.transport,'快手消息连接已断开'));
         unawaited(output.close());
       } finally {

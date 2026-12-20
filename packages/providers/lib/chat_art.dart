@@ -68,6 +68,10 @@ final class _ArtCodes {
     return node.range;
   }
 
+  // Match the complete bracket before considering bare names. In
+  // particular, Bilibili has both a bare 赞 and a distinct [赞] sticker.
+  static final _bracket=RegExp(r'\[[^\[\]\n]{1,16}\]');
+
   ChatEvent decorate(ChatEvent e) {
     final text = e.text;
     if (text.isEmpty || text.length > 8192 || root.next.isEmpty) return e;
@@ -83,9 +87,9 @@ final class _ArtCodes {
         if (fallback==null) {
           pictures.add(item);
         } else {
-          // Keep the host's image first. Only a complete code from this
-          // platform's own pack is eligible as an offline poster.
-          pictures.add(ChatEmote(i,item.end,item.url,asset:file,range:fallback));
+          // Keep both candidates only for an exact code in this platform's
+          // pack. A symbol-only mark can now acquire its bundled image.
+          pictures.add(ChatEmote(i,item.end,item.symbolOnly?local:item.url,asset:file,range:fallback));
           added=true;
         }
         i = item.end;
@@ -106,7 +110,9 @@ final class _ArtCodes {
         }
       }
       if (end==i) {
-        i++;
+        final unknown=text.codeUnitAt(i)==0x5b?_bracket.matchAsPrefix(text,i):null;
+        // An explicit platform span inside the token still has precedence.
+        i=unknown==null?i+1:(unknown.end<=limit?unknown.end:limit);
       } else {
         pictures.add(match==null ? ChatEmote.symbol(i,end) :
             ChatEmote(i,end,local,asset:file,range:match));
@@ -157,6 +163,12 @@ final class _IllustratedChat implements BroadcastChat {
     // Subscribe immediately. Only the first message with text waits for the
     // small index. asyncMap preserves deletion and reconnect order.
     return source.openChat(id,target).asyncMap<ChatEvent>((event) {
+      if (event.kind==ChatKind.connected && _ready==null && _loading==null &&
+          (!_retry.isRunning || _retry.elapsed>=const Duration(seconds:20))) {
+        // Load the small table in the gap before the first message. Never
+        // delay a connection, withdrawal or metadata event for this read.
+        _loading=_readIndex();
+      }
       if (event.kind != ChatKind.text && event.kind != ChatKind.highlight) return event;
       final loaded = _ready;
       if (loaded != null) return loaded.decorate(event);

@@ -13,11 +13,16 @@ Stream<ChatEvent> _recordChat(LiveChat? source,RoomId room,Library store,bool pa
   Timer? retry;
   bool ended=false;
   int generation=0,misses=0;
+  final joins=ChatJoinBudget();
   final receipts=ChatReceipts(capacity:4096,maxSeries:256);
   final cards=<ChatEvent>[];
   ChatFilter? filter;
   void deliver(ChatEvent e) {
     if (ended) return;
+    if (e.kind==ChatKind.connected) {
+      joins.reset();
+      return;
+    }
     if (e.kind==ChatKind.deletion) {
       receipts.withdraw(e);
       // Forward the control event even for a text-only recording. The
@@ -37,7 +42,13 @@ Stream<ChatEvent> _recordChat(LiveChat? source,RoomId room,Library store,bool pa
       cards.add(e);
       if (cards.length>256) cards.removeAt(0);
     }
-    if (filter?.recordable(e)!=true) return;
+    if (filter?.recordable(e)!=true) {
+      // A second copy can reveal an excluded sender after the first
+      // delivery has entered the XML queue. Never rewrite committed bytes.
+      final removal=e.rejectedGiftRun;
+      if (removal!=null) out.add(removal);
+      return;
+    }
     if (e.gift?.detailsOnly==true) {
       out.add(e);
       return;
@@ -52,12 +63,16 @@ Stream<ChatEvent> _recordChat(LiveChat? source,RoomId room,Library store,bool pa
     final old=incoming;
     incoming=null;
     old?.cancel().ignore();
-    final fatal=reason is Failure && const {
-      Problem.login,Problem.unsupported,Problem.cancelled,Problem.unavailable,
-    }.contains(reason.kind);
+    // A temporary refusal can be retried up to the provider's limit.
+    // Unavailability with no retry policy remains terminal, except when
+    // this same programme explicitly paused and can still resume.
+    final fatal=reason is Failure && (
+        const {Problem.login,Problem.unsupported,Problem.cancelled}.contains(reason.kind) ||
+        reason.kind==Problem.unavailable && reason.joinRetryLimit==null &&
+            reason.roomDetails?.facts?.paused!=true);
     // A provider can explicitly retire just the chat. Close only the
     // sidecar, preserving the reason and every already delivered row.
-    if (reason is Failure && (reason.joinRetryLimit==0 ||
+    if (reason is Failure && (joins.exhausted(reason) ||
         target!=null && reason.kind==Problem.offline)) {
       out.addError(reason);
       unawaited(out.close());
@@ -117,6 +132,7 @@ Stream<ChatEvent> _recordChat(LiveChat? source,RoomId room,Library store,bool pa
       profileEvents=profileChanges?.listen((site) {
         if (site!=room.source || ended || out.isClosed) return;
         misses=0;
+        joins.reset();
         requestReader();
       });
       requestReader();
@@ -131,11 +147,16 @@ Stream<ChatEvent> _recordChat(LiveChat? source,RoomId room,Library store,bool pa
       retry?.cancel();
       final watch=profileEvents;
       profileEvents=null;
-      await watch?.cancel();
-      await incoming?.cancel();
+      final reader=incoming;
       incoming=null;
       receipts.clear();
       cards.clear();
+      // Cancel both immediately. Waiting for the profile stream must
+      // not keep the old reader alive past the XML writer's close budget.
+      Future<void> cancel(StreamSubscription<dynamic> sub) async {
+        try { await sub.cancel().timeout(const Duration(seconds:2)); } catch (_) {}
+      }
+      await Future.wait<void>([if (watch!=null) cancel(watch),if (reader!=null) cancel(reader)]);
     },
   );
   return out.stream;

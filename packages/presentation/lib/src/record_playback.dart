@@ -4,8 +4,8 @@ part of '../astra_presentation.dart';
 // A remux can have its own seek position and must not inherit the original's.
 String? _recordingMark(BuildContext context,Library store,CapturedFile file) {
   try {
-    final ms=ReplayParts.milliseconds(store.preference('resume.direct:clip-'+file.id));
-    if (ms==null || ms<=5000) return null;
+    final ms=ReplayParts.milliseconds(store.preference(CapturedFile.positionKey(file.id)));
+    if (ms==null || !ReplayProgress.canResumeRecording(ms)) return null;
     return ClientWords.of(context,'上次看到 {time}',args:{'time':_duration(Duration(milliseconds:ms))});
   } catch (_) { return null; }
 }
@@ -13,7 +13,7 @@ String? _recordingMark(BuildContext context,Library store,CapturedFile file) {
 bool _sameRecording(CapturedFile a,CapturedFile b)=>a.id==b.id && a.roomKey==b.roomKey &&
     a.created==b.created && a.modified==b.modified && a.size==b.size && a.importIdentity==b.importIdentity &&
     a.incomplete==b.incomplete && a.recovered==b.recovered && a.recoveryBytes==b.recoveryBytes &&
-    a.probeAudio==b.probeAudio;
+    a.probeAudio==b.probeAudio && a.importOrder==b.importOrder;
 
 typedef _ClipOrder=({String id,List<CapturedFile> files,List<CapturedFile> items,int index});
 final _clipOrders=Expando<_ClipOrder>('recording order');
@@ -39,10 +39,29 @@ extension _LocalRecordNavigation on _Playing {
     return order.index<0?null:(current:order.index+1,total:order.items.length);
   }
 
-  Future<void> _recordNavigation([int step=0]) async {
+  Future<void> _recordNavigation([int step=0])=>_navigateRecording(step);
+
+  // A system shortcut is valid only for its published source and neighbour.
+  // Never allow a rescan to turn a skip into an unrelated file selection.
+  Future<void> _navigateRecording(int step,{_ClipOrder? published}) async {
     final id=_clipId;
-    if(id==null || !mounted || leaving || _choosing || locked || floating ||
-        ModalRoute.of(context)?.isCurrent!=true) return;
+    final system=published!=null;
+    bool allowed()=>mounted && !leaving && !locked && !floating && !_inApp &&
+        !dragging && !_needsSilence && !_systemCommandBlocked &&
+        (_front || system && _outside && _keepAudio) && ModalRoute.of(context)?.isCurrent==true;
+    if (id==null || _choosing || !allowed()) return;
+    final revision=++_episodeIntent;
+    final generation=remoteGeneration;
+    final player=session.active;
+    final snapshot=published??_orderForClip(id);
+    if (snapshot.id!=id || system && (step.abs()!=1 || snapshot.index<0)) return;
+    final wanted=snapshot.index+step;
+    final expected=step!=0 && snapshot.index>=0 && wanted>=0 && wanted<snapshot.items.length
+        ?snapshot.items[wanted]:null;
+    if (system && expected==null) return;
+    void report(String message) {
+      if (mounted && _front) notice(context,ClientWords.of(context,message));
+    }
     _choosing=true;
     _hide?.cancel();
     final jobs=widget.s.recorder;
@@ -50,29 +69,34 @@ extension _LocalRecordNavigation on _Playing {
     final folder=jobs.storage?.folderPath;
     final prior=jobs.files.where((file)=>file.id==id).firstOrNull;
     Room? opened;
-    bool current()=>mounted && !leaving && !floating && !locked && room.id==before.id &&
-        room.link==before.link && _clipId==id && ModalRoute.of(context)?.isCurrent==true;
+    bool current()=>allowed() && _episodeIntent==revision && remoteGeneration==generation &&
+        identical(session.active,player) && room.id==before.id && room.link==before.link && _clipId==id;
     try {
       final read=await jobs.refreshFiles();
       if (!current()) return;
-      if (!read) {notice(context,ClientWords.of(context,'录制文件列表读取失败，请重试'));return;}
+      if (!read) {report('录制文件列表读取失败，请重试');return;}
       final order=_orderForClip(id);
       final list=order.items,index=order.index;
-      if(index<0) { notice(context,'当前录制已移动，请重新打开录制中心'); return; }
+      if (index<0) { report('录制文件已变化，请刷新后再试'); return; }
       if (jobs.storage?.folderPath!=folder || prior!=null && !_sameRecording(prior,list[index]) ||
+          snapshot.index>=0 && !_sameRecording(snapshot.items[snapshot.index],list[index]) ||
           jobs.archive.open(list[index]).link!=room.link) {
-        notice(context,ClientWords.of(context,'录制文件已变化，请刷新后再试'));
+        report('录制文件已变化，请刷新后再试');
         return;
       }
-      setState((){});
+      _updateView((){});
       final CapturedFile? next;
       if(step!=0) {
         final position=index+step;
         if(position<0 || position>=list.length) {
-          notice(context,step<0?'已是第一段录制':'已是最后一段录制');
+          report(step<0?'已是第一段录制':'已是最后一段录制');
           return;
         }
         next=list[position];
+        if (expected!=null && !_sameRecording(next,expected)) {
+          report('录制文件已变化，请刷新后再试');
+          return;
+        }
       } else {
         next=await _roomSheet<CapturedFile>(context,
             _ClipPicker(list,index,widget.s.televisionLayout,widget.s.library),width:476,
@@ -82,32 +106,34 @@ extension _LocalRecordNavigation on _Playing {
       if (step==0) {
         final valid=await jobs.refreshFiles();
         if (!current()) return;
-        if (!valid) { notice(context,ClientWords.of(context,'录制文件列表读取失败，请重试'));return; }
+        if (!valid) { report('录制文件列表读取失败，请重试');return; }
         // The picker can outlive a rescan or folder switch. A still-valid
         // neighbour alone does not establish which room is currently open.
         final source=jobs.files.where((file)=>_sameRecording(file,list[index])).firstOrNull;
         if (source==null || jobs.storage?.folderPath!=folder ||
             jobs.archive.open(source).link!=before.link) {
-          notice(context,ClientWords.of(context,'录制文件已变化，请刷新后再试'));
+          report('录制文件已变化，请刷新后再试');
           return;
         }
       }
-      final latest=jobs.files.where((file)=>_sameRecording(file,next)).firstOrNull;
-      if(latest==null || jobs.storage?.folderPath!=folder) {
-        notice(context,'所选录制已变化，请刷新后重试');
+      final chosen=next;
+      final latest=jobs.files.where((file)=>_sameRecording(file,chosen)).firstOrNull;
+      if (latest==null || jobs.storage?.folderPath!=folder || jobs.changingTake(latest.id)) {
+        report('录制文件已变化，请刷新后再试');
         return;
       }
       final target=jobs.archive.open(latest);
       opened=target;
-      await jobs.hold(latest,()=>switchTo(target));
+      await jobs.hold(latest,()=>switchTo(target,keepPaused:session.stage==Stage.paused));
     } on Failure catch(error) {
-      if(current()) notice(context,error.description);
+      if (current()) report(error.description);
     } catch (_) {
-      if(current()) notice(context,'录制文件暂不可用，请检查保存目录');
+      if (current()) report('录制文件暂不可用，请检查保存目录');
     } finally {
       _choosing=false;
-      if(current() || mounted && !leaving && !locked && !floating && opened!=null &&
-          room.id==opened.id && room.link==opened.link && ModalRoute.isCurrentOf(context)==true) {
+      if (mounted && !leaving && _mobileHost && _clipId!=null) _publishPlayback();
+      if (!system && _front && (current() || mounted && !leaving && !locked && !floating && opened!=null &&
+          room.id==opened.id && room.link==opened.link && ModalRoute.isCurrentOf(context)==true)) {
         _cinemaFocus.requestFocus();
         _reveal();
       }
@@ -209,8 +235,10 @@ class _ClipPickerState extends State<_ClipPicker> {
           itemCount:widget.files.length,itemBuilder:(ctx,i) {
         final item=widget.files[i];
         final active=widget.index==i;
-        final title=item.created.toLocal().toString().split('.').first;
-        final info=[item.id.split('.')[1].toUpperCase(),_bytes(item.size),
+        final date=item.created.toLocal().toString().split('.').first;
+        final title=item.importedName.isEmpty?date:item.importedName;
+        final info=[if (item.importedName.isNotEmpty) date,
+          item.id.split('.')[1].toUpperCase(),_bytes(item.size),
           if(item.incomplete) ClientWords.of(ctx,'中断原片'),?_recordingMark(ctx,widget.store,item),
         ].join(' · ');
         void choose() {

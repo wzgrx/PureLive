@@ -96,11 +96,37 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
   String _term='',_lastDouyuSearch='';
   String? _initial;
   bool _opening=false;
-  bool get _manualHuya=>widget.initialSite=='huya' && site=='huya';
+  bool get _dedicatedHuya=>widget.initialSite=='huya' && site=='huya';
   bool _uploads=false;
   DateTimeRange? dates;
   int? _datePreset;
   bool newest=true,_paused=false,_fillQueued=false,_routeVisible=true;
+  // Keep an intentional pause separate from a cancelled in-flight page.
+  // Loading one page by hand is never a request to disable infinite scroll.
+  bool _automatic=true;
+  Timer? _dayBoundary;
+  DateTime? _calendarDay;
+  Duration? _calendarOffset;
+
+  void _observeCalendar() {
+    final front=WidgetsBinding.instance.lifecycleState;
+    if (!_routeVisible || dates==null || front!=null && front!=AppLifecycleState.resumed) {
+      _dayBoundary?.cancel();
+      _dayBoundary=null;
+      return;
+    }
+    final now=DateTime.now();
+    final day=DateUtils.dateOnly(now);
+    if (_dayBoundary?.isActive==true && _calendarDay==day && _calendarOffset==now.timeZoneOffset) return;
+    _dayBoundary?.cancel();
+    _calendarDay=day;
+    _calendarOffset=now.timeZoneOffset;
+    final midnight=DateTime(day.year,day.month,day.day+1);
+    _dayBoundary=Timer(midnight.difference(now)+const Duration(seconds:1),(){
+      _dayBoundary=null;
+      if(mounted && _routeVisible && dates!=null) setState((){});
+    });
+  }
   int _request=0,_visibleCount=0,_filterRevision=0;
   int? _automaticRequest;
   StreamSubscription<String>? _profile;
@@ -129,12 +155,15 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
     _filterFocus.addListener(panelChanged);
     _lifecycle=AppLifecycleListener(onStateChange:(state){
       _cancelScan();
-      if (mounted && dates!=null && state==AppLifecycleState.resumed) setState((){});
+      _observeCalendar();
+      if (mounted && state==AppLifecycleState.resumed) {
+        _gridItems=null;
+        setState((){});
+      }
       _fill();
     });
     _profile=widget.services.catalog.profileChanges?.listen(_profileChanged);
     scroll.addListener(_fill);
-    _paused=_manualHuya;
     final initial=widget.initialQuery?.trim()??'';
     if (owner==null && initial.isNotEmpty && widget.initialSite==site &&
         (site=='huya' || site=='douyu' && api is DouyuVideos)) {
@@ -174,6 +203,7 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
     _entryFocus.dispose();
     _pageFocus.dispose();
     _chooseFocus.dispose();
+    _dayBoundary?.cancel();
     _lifecycle.dispose();
     _cancelScan();
     _catalog?.dispose();
@@ -309,7 +339,7 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
       panelChanged();
       _request++;
       _initial=null;
-      _paused=_manualHuya;
+      _paused=!_automatic;
       _entry=null;
       error=null;
       if (site!='douyu' && owner!=null && identical(_catalog?.owner,owner)) {
@@ -333,7 +363,7 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
     }
     if (manual) book.continueScan();
     if (book.busy || !book.more) return;
-    if (manual) _paused=true;
+    if (manual) _paused=!_automatic;
     final job=++_request;
     _automaticRequest=automatic?job:null;
     final pending=book.next();
@@ -387,7 +417,7 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
     _cancelScan();
     _request++;
     book.select(next);
-    _paused=false;
+    _paused=!_automatic;
     _entry=null;
     keyword.clear();
     dates=null;
@@ -439,12 +469,13 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
 
   Widget _automaticAction()=>TextButton.icon(key:const ValueKey('replay-auto-scan'),
       onPressed:(){
-        if (!_paused && busy && _automaticRequest==_request) {
+        _automatic=_paused;
+        if (!_automatic && busy && _automaticRequest==_request) {
           _pauseRead();
           return;
         }
         _cancelScan();
-        setState(()=>_paused=!_paused);
+        setState(()=>_paused=!_automatic);
         if (!_paused) _fill();
       },icon:Icon(_paused?Icons.play_arrow_rounded:Icons.pause_rounded),
       label:AstraText(_paused?'恢复自动查找':'暂停自动查找'));
@@ -730,7 +761,7 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
     // A channel/station was checked above. The dedicated Huya entry
     // accepts a numeric room, a presenter UID or an official link.
     if (site=='soop' || site=='chzzk' ||
-        _manualHuya && !RegExp(r'^[1-9]\d{0,18}$').hasMatch(text) ||
+        _dedicatedHuya && !RegExp(r'^[1-9]\d{0,18}$').hasMatch(text) ||
         site=='jdlive' && !RegExp(r'^[1-9]\d{4,17}$').hasMatch(text) ||
         !RegExp(r'^[a-zA-Z0-9_-]{1,64}$').hasMatch(text)) return null;
     return Room(RoomId(site,text),name:text,title:'直播回放');
@@ -859,6 +890,7 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
   Widget build(BuildContext context) {
     final s = widget.services;
     _routeVisible=ModalRoute.isCurrentOf(context)!=false;
+    _observeCalendar();
     final results=_catalog?.visible(_query,newest:newest)??const <Room>[];
     _visibleCount=results.length;
     if (_routeVisible) {

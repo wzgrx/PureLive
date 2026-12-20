@@ -203,6 +203,36 @@ class _TvBackupEntryState extends State<_TvBackupEntry> {
     }));
 }
 
+// Deliberately session-local. Never derive this choice from backupContents
+// or a previous protected upload. Restoring entries does not issue gifts.
+class _InteractionBackupChoice extends StatelessWidget {
+  const _InteractionBackupChoice(this.selected,this.change,{this.restoreCount});
+  final bool selected;
+  final ValueChanged<bool>? change;
+  final int? restoreCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final count=restoreCount;
+    final title=ClientWords.of(context,'本地互动记录')+(count==null?'':' · '+count.toString());
+    final details=ClientWords.of(context,count==null
+        ?'仅本次包含最近 2000 条记录，含本地弹幕正文和模拟礼物。请妥善保管备份。'
+        :'只合并记录，保留最近 2000 条，不重放、不重复结算。');
+    final callback=change;
+    if (TelevisionSettings.active(context)) {
+      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        TelevisionSettings.row(title,()=>callback?.call(!selected),checked:selected,busy:callback==null),
+        Padding(padding:const EdgeInsets.fromLTRB(14,0,14,10),child:Text(details)),
+      ]);
+    }
+    if (count==null) return SwitchListTile.adaptive(
+      contentPadding:EdgeInsets.zero,title:Text(title),subtitle:Text(details),
+      value:selected,onChanged:callback);
+    return CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(title),subtitle:Text(details),
+        value:selected,onChanged:callback==null?null:(v)=>callback(v==true));
+  }
+}
+
 /// Room identities are available only when reading an older device archive.
 /// A new export describes positions, appearance and rules, never the room list.
 class _WallLayoutChoice extends StatelessWidget {
@@ -269,7 +299,7 @@ class _TvAttachmentSwitch extends StatelessWidget {
       ]);
     }
     return SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,value:enabled,
-        title:const Text('本次包含网络电视'),subtitle:Text(description),onChanged:select);
+        title:const AstraText('本次包含网络电视'),subtitle:Text(description),onChanged:select);
   }
 }
 

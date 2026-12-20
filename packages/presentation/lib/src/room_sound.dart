@@ -5,21 +5,40 @@ String _decibels(int value)=> (value>0?'+':'')+value.toString()+' dB';
 /// The dialog owns a draft. Preview changes affect this session only, and
 /// dismissal always reapplies the persisted gain to the active decoder.
 Future<void> _roomTrim(BuildContext context,Library store,RoomId id,WatchSession session,
-    {double? videoEnd}) async {
+    {double? videoEnd,_Playing? player}) async {
   final audio=RoomAudio(store);
+  final visit=player?.remoteGeneration;
+  final mixer=player?.widget.s.televisionLayout==true;
+  var level=player?.volume??100.0;
+  var silent=player?.muted??false;
+  var adjusted=false;
+  var intent=player?._audioIntent;
   final global=audio.globalTrim;
   var draft=audio.overrideFor(id);
   var supported=true,serial=0;
   final owner=session.room?.id;
-  bool current()=>context.mounted && owner==session.room?.id;
+  bool current()=>context.mounted && owner==session.room?.id &&
+      (player==null || (player.mounted && !player.leaving && player.remoteGeneration==visit));
+  bool hasLevel()=>adjusted && player?._audioIntent==intent;
+  double? preview()=>hasLevel()?(silent?0.0:level):null;
   try {
     final save=await _roomSheet<bool>(context,StatefulBuilder(builder:(ctx,draw) {
-      Future<void> choose(int? value) async {
-        if(!current()) return;
+      Future<void> choose(int? value,{double? percent,bool? mute}) async {
+        if(!current() || ModalRoute.isCurrentOf(ctx)!=true) return;
         final version=++serial;
-        draw(() {draft=value; supported=true;});
+        draw(() {
+          draft=value;
+          supported=true;
+          if(percent!=null || mute!=null) {
+            if(intent!=player?._audioIntent) level=player?.volume??level;
+            intent=player?._audioIntent;
+            adjusted=true;
+            if(percent!=null && percent>0) level=percent;
+            silent=mute??(percent==0);
+          }
+        });
         bool applied;
-        try {applied=await session.adjustAudio(previewTrim:value??global);}
+        try {applied=await session.adjustAudio(previewTrim:value??global,previewLevel:preview());}
         catch (_) {applied=false;}
         if(!ctx.mounted || version!=serial || !current()) return;
         if(!applied) draw(()=>supported=false);
@@ -32,20 +51,32 @@ Future<void> _roomTrim(BuildContext context,Library store,RoomId id,WatchSession
             IconButton(tooltip:'取消',onPressed:()=>Navigator.pop(ctx,false),icon:const Icon(Icons.close)),
           ]),
           const SizedBox(height:12),
-          const Text('只影响这个房间。增益过高可能导致失真。'),
+          const AstraText('只影响这个房间。增益过高可能导致失真。'),
+          if(mixer)...[
+            const SizedBox(height:16),
+            Row(children:[
+              const Expanded(child:AstraText('播放器音量')),
+              Text((silent?0:level.round()).toString()+'%'),
+            ]),
+            Slider(autofocus:true,max:100,divisions:20,value:silent?0.0:level,
+                semanticFormatterCallback:(v)=>v.round().toString()+'%',
+                onChanged:(v)=>choose(draft,percent:v)),
+            SwitchListTile(contentPadding:EdgeInsets.zero,title:const AstraText('静音'),
+                value:silent,onChanged:(v)=>choose(draft,mute:v)),
+          ],
           const SizedBox(height:24),
           Row(children:[
-            Expanded(child:Text(draft==null?'跟随全局':'独立增益')),
+            Expanded(child:AstraText(draft==null?'跟随全局':'独立增益')),
             Text(_decibels(effective),style:TextStyle(color:Theme.of(ctx).colorScheme.primary,
                 fontWeight:FontWeight.w700)),
           ]),
-          Slider(autofocus:true,min:-12,max:12,divisions:24,value:effective.toDouble(),
+          Slider(autofocus:!mixer,min:-12,max:12,divisions:24,value:effective.toDouble(),
               semanticFormatterCallback:(v)=>v.round().toString()+' 分贝',
               onChanged:(v)=>choose(v.round())),
           ListTile(contentPadding:EdgeInsets.zero,title:const AstraText('恢复全局默认'),
             subtitle:Text(_decibels(global)),trailing:Icon(draft==null?Icons.check:Icons.restart_alt),
             onTap:draft==null?null:()=>choose(null)),
-          if(!supported) const Text('当前输出未应用增益，仍可保存设置。'),
+          if(!supported) const AstraText('当前输出未完整应用音量设置'),
         ])),
         Padding(padding:const EdgeInsets.all(12),child:OverflowBar(spacing:12,children:[
           TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
@@ -54,12 +85,18 @@ Future<void> _roomTrim(BuildContext context,Library store,RoomId id,WatchSession
       ]);
     }),videoEnd:videoEnd,label:'取消增益调整');
     if(save==true && current()) {
-      try { audio.setTrim(id,draft); }
-      catch (_) {if(context.mounted) notice(context,'房间增益保存失败');}
+      try {
+        final percent=preview();
+        audio.setTrim(id,draft,level:percent);
+        if(player!=null && current()) {
+          player._acceptRoomMix(audio.trim(id),level:percent==null?null:level,silent:silent);
+          if(adjusted && percent==null) notice(context,'音量已由其他控制端更新');
+        }
+      } catch (_) {if(context.mounted) notice(context,'音量未保存');}
     }
   } finally {
     serial++;
-    if (session.room?.id==owner) {
+    if (session.room?.id==owner && player?.remoteGeneration==visit) {
       try { await session.adjustAudio(previewTrim:audio.trim(id)); } catch (_) {}
     }
   }
@@ -82,7 +119,7 @@ extension _RoomLevel on _Playing {
   }
   void _toggleSilence() {
     if(!mounted || locked || leaving) return;
-    setState(()=>muted=!muted);
+    _updateView(()=>muted=!muted);
     rememberVolume();
     unawaited(applyVolume());
     _indicateSound();
@@ -96,11 +133,7 @@ extension _RoomLevel on _Playing {
   Future<void> _editTrim() async {
     final id=room.id;
     _hide?.cancel();
-    await _roomTrim(context,widget.s.library,id,session,videoEnd:_videoBottom());
-    if(!mounted || leaving) return;
-    if(room.id==id) {
-      setState(()=>_trim=_audio.trim(id));
-    }
+    await _roomTrim(context,widget.s.library,id,session,videoEnd:_videoBottom(),player:this);
     if(mounted && !leaving) _reveal();
   }
   double? _videoBottom() {
@@ -121,6 +154,7 @@ class _DesktopFader extends StatefulWidget {
 }
 class _DesktopFaderState extends State<_DesktopFader> {
   _Playing get owner=>widget.room;
+  late final int _visit;
   void _finish() {
     if(!identical(owner._volumeDrag,this)) return;
     owner._volumeDrag=null;
@@ -134,13 +168,26 @@ class _DesktopFaderState extends State<_DesktopFader> {
     super.dispose();
   }
   @override
+  void initState() {
+    super.initState();
+    _visit=owner.remoteGeneration;
+  }
+  @override
   Widget build(BuildContext context)=>SizedBox(width:248,child:Row(children:[
     IconButton(icon:Icon(owner.muted?AstraIcons.sound:AstraIcons.soundActive,color:Colors.white),
       tooltip:owner.muted?'取消静音 (M)':'静音 (M)',onPressed:owner._toggleSilence),
     Expanded(child:Slider(value:owner._effectiveLevel,max:100,activeColor:Colors.white,
       inactiveColor:Colors.white38,semanticFormatterCallback:(v)=>v.round().toString()+'%',
-      onChangeStart:(_){owner._volumeDrag=this;owner._hide?.cancel();},
-      onChanged:(v)=>owner._setFader(v),
+      onChangeStart:(_){
+        if(_visit!=owner.remoteGeneration) return;
+        owner._volumeDrag=this;
+        owner._hide?.cancel();
+      },
+      onChanged:(v){
+        if(_visit!=owner.remoteGeneration) return;
+        owner._setFader(v);
+        if(owner._volumeDrag==null) owner.queueVolume();
+      },
       onChangeEnd:(_)=>_finish())),
     SizedBox(width:48,child:TextButton(style:TextButton.styleFrom(
         foregroundColor:Colors.white,padding:EdgeInsets.zero),onPressed:owner._enterLevel,

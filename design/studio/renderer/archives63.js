@@ -1,7 +1,7 @@
 // Replay and public video have different sources and search scopes.
 function arData63(){
  const catalog=part==='VideoCatalog',player=part==='ArchivePlayer',site=part==='DouyuVod'?1:2;
- return {catalog,player,site:catalog||player?0:site,cue:1,bullet:true,stage:mode,seed:0,range:0,sort:false,order:0,ordering:false,date:false,custom:false,from:'',to:'',batch:0,series:1,duView:0,duUploads:false,manualHuya:part==='HuyaArchives',remoteTerm:'',pageSize:12,scanOff:part==='HuyaArchives',keyword:'',lookup:'',scene:0,marks:{0:1112},auto:true,menu:'',initial:mode,paused:mode==='paused',full:land||mode==='full'||mode==='clean',clean:mode==='clean',pos:mode==='seek'?1620:1112,speed:1,quality:'1080P',follow:true,comments:false,folded:false,lines:[],overlay:true,copy:false,header:part==='ReplayArchives'}
+ return {catalog,player,site:catalog||player?0:site,cue:1,bullet:true,stage:mode,seed:0,range:0,sort:false,order:0,ordering:false,date:false,custom:false,from:'',to:'',batch:0,series:1,duView:0,duUploads:false,remoteTerm:'',pageSize:12,scanOff:false,keyword:'',lookup:'',scene:0,marks:{0:1112},auto:true,menu:'',initial:mode,paused:mode==='paused',full:land||mode==='full'||mode==='clean',clean:mode==='clean',pos:mode==='seek'?1620:1112,speed:1,quality:'1080P',follow:true,comments:false,folded:false,lines:[],overlay:true,copy:false,header:part==='ReplayArchives'}
 }
 const arDays63=['全部日期','今天','昨天','近 3 天','近 7 天','近 30 天','近 90 天','近 365 天','今年','去年全年','自定义日期'];
 const arOrder63=['平台顺序','最新发布','最早发布','时长从长到短','时长从短到长','作者名称升序','作者名称降序'];
@@ -46,7 +46,11 @@ function arCategories63(s){
   default:return ['热门','#旅行','#生活']
  }
 }
+function arVideoCount63(s){
+ return arVodSite63(s.site)==='youtube'&&s.seed===2?8:36-s.batch*12
+}
 function arVideoSeconds63(s,i){
+ i+=s.batch*12;
  if(arVodSite63(s.site)==='youtube')return s.seed===2?22+i%8*4:i===0?45:198+i*37;
  return 192+i*43
 }
@@ -72,7 +76,7 @@ function arNextPart63(entry,scene){
 }
 function arRecord63(s,i){
  const local=s.site===1&&s.duView===1;
- const key=s.catalog?JSON.stringify(['videos',s.site,s.seed,s.batch,i]):JSON.stringify([s.site,s.catalog,s.site===0?s.series:s.site===1?s.duView:s.batch,
+ const key=s.catalog?JSON.stringify(['videos',s.site,s.seed,s.batch*12+i]):JSON.stringify([s.site,s.catalog,s.site===0?s.series:s.site===1?s.duView:s.batch,
   s.site===1&&s.duView===2?s.remoteTerm:s.creatorKey||'',s.site===1&&s.duUploads,i]);
  s.journal??=Object.create(null);
  if(!s.journal[key]){
@@ -90,7 +94,7 @@ function arCards63(s){
  const c=s.catalog,cols=W<560?2:W<885?3:W<1120?4:W<1380?5:6,loading=s.stage==='loading',bad=s.stage==='error',q=s.keyword.trim().toLowerCase();
  const local=!c&&s.site===1&&s.duView===1;
  const jd=!c&&arVodSite63(s.site)==='jdlive';
- const total=c?(arVodSite63(s.site)==='youtube'&&s.seed===2?8:12):jd?10:local?(s.cleared?0:3):s.site===1&&s.duView===0?12:36;
+ const total=c?arVideoCount63(s):jd?10:local?(s.cleared?0:3):s.site===1&&s.duView===0?12:36;
  const count=Math.min(total,s.pageSize);
  const further=!loading&&s.stage==='main'&&count<total;
  const offset=!c&&s.site===0?s.series*3:!c&&s.site===1?s.duView*2+(s.duUploads?1:0):c?s.seed*4:s.batch*4;
@@ -107,8 +111,8 @@ function arCards63(s){
   const remote=!c&&s.site===1&&s.duView===2?s.remoteTerm:'';
   return ok&&(q+' '+remote).trim().toLowerCase().split(/\s+/).every(term=>label.includes(term))
  });
- const scan=further&&!!(q||s.range)&&rows.length<30&&!s.scanOff;
- const footer=further?row(btn('加载下一页','arrow_down_s','plain arScan')+
+ const scan=!c&&further&&!!(q||s.range)&&rows.length<30&&!s.scanOff;
+ const footer=further?row(btn(c?uiText63(rows.length?'加载更多':'在下一批中继续筛选'):'加载下一页','arrow_down_s','plain arScan')+
   '<span data-ar-page="'+(scan?'scan':'scroll')+'"></span>','arFooter'):'';
  if(c&&s.order)rows.sort((a,b)=>s.order>=5?compareNames63(presenters(a),presenters(b),s.order===6):
     (s.order===1||s.order===4?a-b:b-a));
@@ -124,8 +128,12 @@ function arCards63(s){
   const time=c?arClock63(arVideoSeconds63(s,i)):i?arClock63(3681+i*112):'45:00';
   const entry=arRecord63(s,i),seen=entry.marks[entry.scene]||0;
   const note=entry.multi?'上次看到第 '+arStepNumber63(entry,entry.scene)+' 段 · ':'上次看到 ';
-  const stamp=seen>0?txt(note+arClock63(seen),'arLastSeen'):'';
-  const thumb=box(media(file+'.jpg','film')+stamp+(jd?'':txt(time,'arStamp')),'arPhoto');
+  const known=!jd&&(!c||arVodSite63(s.site)!=='kwai');
+  const resume=seen>0?note+arClock63(seen):'';
+  const caption=[c?resume:'',known?time:''].filter(Boolean).join(' / ');
+  const stamp=!c&&resume?txt(resume,'arLastSeen'):'';
+  const bar=c&&known&&seen>0?'<span class="arWatched" style="width:'+Math.min(100,100*seen/entry.seconds)+'%"></span>':'';
+  const thumb=box(media(file+'.jpg','film')+stamp+(caption?txt(caption,'arStamp'):'')+bar,'arPhoto');
   return '<div class="card arCard" data-ar-i="'+i+'" data-ar-cover="'+ref(i)+'">'+thumb+txt(name,'arName')+txt(c?arPlatform63(s.site).name+' · '+nick:arIso63(i)+' · '+nick,'arBy')+'</div>'
  }).join('');
  return (loading?row(ic('loader_4',17)+txt(c?uiText63('正在加载视频'):'正在加载回放'),'arRead'):row(txt(c?arCount63(count,rows.length):'已加载 '+count+' 条 · 符合 '+rows.length+' 条')+spacer+txt(c?uiText63(arOrder63[s.order]):(s.sort?'最早在前':'最近在前')),'arRead'))+
@@ -164,7 +172,7 @@ function arShelf63(s=arData63()){
  const contents=arCards63(s);
  const tools=row(actions+(c||!contents.includes('data-ar-page=')?'':btn(s.scanOff?'恢复自动查找':'暂停自动查找',s.scanOff?'play_fill':'pause_fill','plain arScanMode'))+spacer+(c?act('refresh','换一批','arShuffle'):'')+act(s.sort?'sort_asc':'sort_desc','排序','arSort'),'arActions');
  const dates=s.custom&&tv?arTvCalendar63(s):s.custom?'<div class="arCalendar"><label>开始<input type="date" max="'+arIso63(0)+'" min="2000-01-01" value="'+safe(s.from||arIso63(0))+'"></label><label>结束<input type="date" min="2000-01-01" max="'+arIso63(0)+'" value="'+safe(s.to||arIso63(0))+'"></label>'+btn('取消','','plain arDateClose')+btn('应用','','pale arDateApply')+'</div>':'';
- const visible=s.ordering?box(txt(uiText63('只排序已加载的 {count} 个视频。缺少日期、作者或时长的条目排在末尾。').replace('{count}',Math.min(s.pageSize,arVodSite63(s.site)==='youtube'&&s.seed===2?8:12)),'words muted')+chips(arLabels63(),s.order,'arPeriods arOrders'),'arSubmenu'):s.date?box(chips(arDays63,s.range,'arPeriods')+dates,'arSubmenu'):s.lookup?row(txt(s.hostInput||'','arHostInput')+btn('查看示例','','pale arLookup'),'arSubmenu'):'';
+ const visible=s.ordering?box(txt(uiText63('只排序已加载的 {count} 个视频。缺少日期、作者或时长的条目排在末尾。').replace('{count}',Math.min(s.pageSize,arVideoCount63(s))),'words muted')+chips(arLabels63(),s.order,'arPeriods arOrders'),'arSubmenu'):s.date?box(chips(arDays63,s.range,'arPeriods')+dates,'arSubmenu'):s.lookup?row(txt(s.hostInput||'','arHostInput')+btn('查看示例','','pale arLookup'),'arSubmenu'):'';
  const duSearch=s.duAsk?row(txt(s.duDraft||'','arHostInput arDuInput')+btn('搜索斗鱼','','pale arDuSubmit'),'arSubmenu'):'';
  const confirm=s.clearAsk?box(txt('清空本机斗鱼回放记录与进度？','strong')+txt('仅清除演示数据，保留其他平台和直播记录。','muted')+row(btn('取消','','plain arKeepVisits')+btn('清空记录与进度','','pale arDropVisits')),'arSubmenu'):'';
  const top=box(tabs+arCatalogOptions63(s)+duSearch+confirm+box(field+tools,'arFilters')+visible,'arControls');
@@ -235,11 +243,15 @@ function arMenu63(s){
  let rate=s.menu==='speed',showEpisodes=s.menu==='scenes';
  const platform=arVodSite63(s.site);
  const options=rate?arSpeed63.map(x=>x+'×'):s.entry?.video&&platform==='youtube'?['720p','360p']:s.site===1?['原画','1080P','720P','480P']:s.site===2?['原画','720P','360P']:
-  platform==='jdlive'?['原画']:platform==='chzzk'?['144P','720P','1080P']:platform==='soop'?['原画','720P','540P']:['原画 1080P60','1080P','720P','自动'];
+  platform==='bilibili'?['4K','1080P','720P','480P']:platform==='jdlive'?['原画']:platform==='chzzk'?['144P','720P','1080P']:platform==='soop'?['原画','720P','540P']:['原画 1080P60','1080P','720P','自动'];
  const list=showEpisodes?arEpisodes63({...s,comments:false}):!rate&&s.site===1?
   row(options.map(q=>'<div role="button" data-quality="'+q+'" class="opt'+(s.quality===q?' on':'')+'"'+
     (q==='原画'?' aria-disabled="true"':'')+'>'+txt(q)+
     (q==='原画'?txt('平台未开放此画质','arInternal'):'')+'</div>').join(''),'arOptions arVodOptions'):
+  !rate&&platform==='bilibili'?
+  row(options.map(q=>'<div role="button" data-quality="'+q+'" class="opt'+(s.quality===q?' on':'')+'"'+
+    (q==='4K'?' aria-disabled="true"':'')+'>'+txt(q)+
+    (q==='4K'?txt('需大会员','arInternal'):'')+'</div>').join(''),'arOptions arVodOptions'):
   !rate&&platform==='chzzk'?
   row(options.map(q=>'<div role="button" data-quality="'+q+'" class="opt'+(s.quality===q?' on':'')+'">'+
     txt(q)+(q==='1080P'?txt('此画质仅支持应用内播放','arInternal'):'')+'</div>').join(''),'arOptions arVodOptions'):
@@ -251,6 +263,24 @@ function arMenu63(s){
   row(btn('−0.05','','plain arRateLess')+btn('+0.05','','plain arRateMore')+
    btn('恢复默认','','plain arRateDefault')+btn('应用','','pale arRateApply'),'arRateButtons'),'arRateEdit'):'';
  return box(row(txt(showEpisodes?'分集 · '+arPartOrder63(s.entry).length:rate?'播放倍速':'播放画质','strong')+spacer+act('close','关闭','arDismiss'))+(showEpisodes?btn('连续播放下一集',s.auto?'check':'',s.auto?'pale arAuto':'plain arAuto'):'')+list+edit,'arPopup')
+}
+// Authored, offline example for the first Studio episode only. Other
+// episodes and missing time ranges have no substitute image.
+function arSampleSheet63(s,seconds){
+ if(!s.player||s.entry||s.site!==0||s.scene!==0||seconds<8||seconds>=2630)return '';
+ return seconds<610?'fly_0.jpg':seconds<1395?'fly_3.jpg':seconds<2070?'fly_2.jpg':'fly_9.jpg'
+}
+function arSeekContents63(s,at,label){
+ const file=arSampleSheet63(s,at);
+ const shot=file?'<span aria-hidden="true" class="arShot">'+media(file,'arCell')+txt('示例分镜')+'</span>':'';
+ return shot+txt(label,'arBubble arSeekLabel')+txt(arClock63(at),'arBubble arSeekTime')
+}
+// The count is part-specific. Do not reuse the previous part's value
+// while loading or where the sample has no player metadata.
+function arPartWatching63(s){
+ if(arVodSite63(s.site)!=='bilibili'||s.stage==='loading'||s.stage==='error')return '';
+ const count=[1248,0,372][s.scene];
+ return count?'在线 '+count:''
 }
 function arPlayer63(s){
  const full=s.full,loading=s.stage==='loading',error=s.stage==='error',seek=s.stage==='seek';
@@ -265,14 +295,17 @@ function arPlayer63(s){
   '<span class="act arCaptionKey arCommentKey" title="视频弹幕" aria-label="视频弹幕">'+
    ic('tune')+ic(s.bullet?'danActive':'dan')+'</span>';
  const bulletKey=timed?act(s.bullet?'danActive':'dan',s.bullet?'关闭视频弹幕':'开启视频弹幕','arBulletKey'):'';
- const top=row((full?act('arrow_left','退出全屏','arExit')+txt(s.entry?.name??show(s.cover??s.scene)[1]):txt(s.entry?.video?'视频':'回放','arMark'))+spacer+(s.tvPlayer?'':act('picture_in_picture_2','小窗','arMini'))+(s.tvPlayer||s.entry?.video?'':s.readingParts?act('close','正在读取分集，点击取消','arScenes arWaitingParts'):
+ const watching=full||s.tvPlayer?arPartWatching63(s):'';
+ const partName=s.entry?.video?s.entry.name:show(s.scene)[1];
+ const heading=s.entry?.multi&&s.entry.name!==partName?s.entry.name+' · '+partName:partName;
+ const top=row((full?act('arrow_left','退出全屏','arExit')+txt(heading,'cut'):txt(s.entry?.video?'视频':'回放','arMark'))+spacer+(watching?txt(watching,'arOnline'):'')+(s.tvPlayer?'':act('picture_in_picture_2','小窗','arMini'))+(s.tvPlayer||s.entry?.video?'':s.readingParts?act('close','正在读取分集，点击取消','arScenes arWaitingParts'):
    act('episodes',arSingle63(s.site)||s.entry?.multi===false?'主播回放':'选集','arScenes')),'arTop');
  const compose=full&&!tv&&!s.tvPlayer?act('send_plane_2_fill','发送本地弹幕','arQuick'):'';
  const controls=row(act(s.paused?'play_fill':'pause_fill',s.paused?'继续播放':'暂停','arPlay',24)+
   act('rewind','后退 10 秒','arPrev')+act('seekAhead','快进 10 秒','arNext')+spacer+
   (s.tvPlayer?act('episodes','选择分集','arScenes'):'')+btn(s.speed+'×','','plain arRate')+btn(s.quality,'','plain arQuality')+bulletKey+captionKey+compose+act(full?'fullscreen_exit':'fullscreen',full?'退出全屏':'全屏','arFull'),'arTransport');
  const progress=row(txt(arClock63(s.pos),'arClock')+'<input class="arTrack" type="range" min="0" max="'+(s.entry?.seconds??2700)+'" value="'+s.pos+'" aria-label="回放进度">'+txt(arClock63(s.entry?.seconds??2700),'arClock'),'arProgressBar');
- const middle=loading?row(ic('loader_4',22)+txt('正在缓冲回放'),'arLoad'):error?box(txt('回放播放失败','strong')+btn('重试','refresh','primary arRetry'),'arFail'):seek?box(txt('定位至 '+arClock63(s.pos)+' · +0:30 · 上滑取消','strong'),'arBubble'):s.paused?act('play_fill','继续播放','arPlay arMiddle',32):'';
+ const middle=loading?row(ic('loader_4',22)+txt('正在缓冲回放'),'arLoad'):error?box(txt('回放播放失败','strong')+btn('重试','refresh','primary arRetry'),'arFail'):seek?box(arSeekContents63(s,s.pos,'定位至 '+arClock63(s.pos)+' · +00:30 · 上滑取消'),'arSeekDisplay'):s.paused?act('play_fill','继续播放','arPlay arMiddle',32):'';
  const display=error||loading?(full?act('arrow_left','返回','arExit arRecovery'):''):top+box(progress+controls,'arBottom');
  const contents=s.menu?arMenu63(s):display+(middle?box(middle,'arMiddleArea'):'');
  return box(pic+captions+box('','act arTap')+(s.clean?'':contents),'arPlayer'+(error||loading?' arProblem':''))
@@ -285,8 +318,10 @@ function archiveViewer63(s=arData63()){
  }
  if(s.full)return box(player,'shell arWatch arFullMode');
  const [file,title,nick]=show(s.cover??s.scene);
- const header=s.entry?.video?row(act('arrow_left','返回','arVideoBack')+col(s.entry.name,nick+' · '+arPlatform63(s.site).name),'arHeader'):
-  row(act('arrow_left','返回','back')+avatar((s.scene+6)%11)+col(title,nick+' · 直播回放')+btn(s.follow?'已关注':'关注','heart_3','pale arFollow'),'arHeader');
+ const watching=arPartWatching63(s);
+ const extra=watching?' · '+watching:'';
+ const header=s.entry?.video?row(act('arrow_left','返回','arVideoBack')+col(s.entry.name,nick+extra+(extra?'':' · '+arPlatform63(s.site).name)),'arHeader'):
+  row(act('arrow_left','返回','back')+avatar((s.scene+6)%11)+col(title,nick+(extra||' · 直播回放'))+btn(s.follow?'已关注':'关注','heart_3','pale arFollow'),'arHeader');
  return box(status()+header+box(player+arEpisodes63(s),'arRoom'),'shell arWatch')
 }
 

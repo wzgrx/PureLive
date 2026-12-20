@@ -168,6 +168,10 @@ function bindDm(s){
    line.querySelector('.dmValue').textContent=key==='textSize'&&s[key]===11?'跟随系统':(key==='size'?s[key].toFixed(1):s[key])+unit;
    const sample=q('.dmPreview');if(sample){sample.outerHTML=frame.dmSample63(s);animateSample()}
    if(q('.dmPresets')){const active=frame.dmPresetIndex63(s);qa('.dmPresets .opt',d).forEach((v,i)=>v.classList.toggle('on',i===active))}
+   if(key==='fps'){
+     const hint=q('[data-dm-switch="auto"] .meta');
+     if(hint)hint.textContent=frame.dmFrameGuide63(s)
+    }
    if(key==='length')q('[data-dm-switch="long"] .meta').textContent='超过 '+s.length+' 字时屏蔽'
   };
   line.onkeydown=e=>{
@@ -241,7 +245,7 @@ function dmClick(n){
  if(n.matches('.dmAdvance'))s.advanced=!s.advanced;
  else if(n.matches('.dmStyle .opt'))s.style=[...n.parentNode.children].indexOf(n);
  else if(n.matches('.dmPresets .opt'))Object.assign(s,frame.dmPick63([...n.parentNode.children].indexOf(n)));
- else if(n.matches('.dmSave')){s.custom=Object.fromEntries(['area','speed','size','opacity','border','stroke','auto'].map(k=>[k,s[k]]));say('已保存当前外观。')}
+ else if(n.matches('.dmSave')){s.custom=Object.fromEntries(['area','speed','size','opacity','border','stroke','auto','fps'].map(k=>[k,s[k]]));say('已保存当前外观。')}
  else if(n.matches('.dmUse')&&s.custom)Object.assign(s,s.custom);
  else return false;
  refreshDm(s);return true

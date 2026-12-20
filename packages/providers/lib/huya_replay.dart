@@ -179,7 +179,7 @@ extension _HuyaRoomRecording on Huya {
     // If the optional detail page disappears, the profile may still supply
     // one public stream. Never downgrade an explicit, different selection.
     final transport=net;
-    final library=ReplayArchive(transport is AccountContext?(transport as AccountContext).anonymous:transport);
+    final library=ReplayArchive(transport is AccountContext?transport.anonymous:transport);
     if (!statusOnly && video.isNotEmpty) {
       try {
         return await library._huyaRecording(target,video,level.isEmpty?null:level)

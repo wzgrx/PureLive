@@ -11,8 +11,11 @@ enum VideoOrder {
 /// loaded, deduplicated rows, with unknown metadata last in either direction.
 final class VideoList {
   VideoList(VideoDirectory source,this.changed)
-      :directory=source is ScopedVideoDirectory?source.openVideoDirectory():source;
-  final VideoDirectory directory;
+      :_factory=source is ScopedVideoDirectory?source:null,
+       _directory=source is ScopedVideoDirectory?source.openVideoDirectory():source;
+  final ScopedVideoDirectory? _factory;
+  VideoDirectory _directory;
+  VideoDirectory get directory=>_directory;
   final void Function() changed;
   final _loaded = <String,VideoListing>{};
   final _visited = <String>{};
@@ -23,16 +26,30 @@ final class VideoList {
   String? error, cursor;
   bool busy = false, _closed = false;
   int _request = 0;
+  int _selectionEpoch=0;
+  bool _replacing=false;
+
+  /// The player may wait for music or a video wallpaper to release its
+  /// decoder. Appending a page keeps existing selections valid. Starting a
+  /// refresh invalidates them even if it later returns the same public ID.
+  bool Function() admission(VideoListing item) {
+    final epoch=_selectionEpoch;
+    return ()=>!_closed && !_replacing && epoch==_selectionEpoch &&
+        identical(_loaded[item.key],item) && _matches(item,_terms());
+  }
+
+  List<String> _terms()=>query.trim().toLowerCase().split(RegExp(r'\s+')).where((v)=>v.isNotEmpty).toList();
+  bool _matches(VideoListing item,List<String> terms) {
+    if (terms.isEmpty) return true;
+    final content=(item.title+' '+item.author).toLowerCase();
+    return terms.every(content.contains);
+  }
   int get count => _loaded.length;
   VideoListing? operator [](String key) => _loaded[key];
 
   List<VideoListing> results() {
-    final terms = query.trim().toLowerCase().split(RegExp(r'\s+')).where((v)=>v.isNotEmpty).toList();
-    final rows = _loaded.values.indexed.where((entry) {
-      final record = entry.$2;
-      final content = (record.title+' '+record.author).toLowerCase();
-      return terms.every(content.contains);
-    }).toList();
+    final terms=_terms();
+    final rows=_loaded.values.indexed.where((entry)=>_matches(entry.$2,terms)).toList();
     if (order==VideoOrder.author || order==VideoOrder.authorReverse) {
       return DisplayOrder.sorted<VideoListing>(rows.map((row)=>row.$2),(v)=>v.author,
           descending:order==VideoOrder.authorReverse);
@@ -95,11 +112,17 @@ final class VideoList {
     busy=true;
     error=null;
     final ticket=++_request;
+    _replacing=next==null || replace;
+    if (_replacing) _selectionEpoch++;
     final platform=site,topic=section;
     changed();
     try {
       if (_closed || ticket!=_request) return false;
       final first=next==null;
+      // A duplicate-only first page can require two more reads. Do not
+      // invalidate the displayed shelf’s cursors if those reads fail.
+      final directory=refresh && first && _loaded.isNotEmpty?
+          (_factory?.openVideoDirectory()??_directory):_directory;
       final rows=<String,VideoListing>{};
       final scanned=<String>{};
       var following=next;
@@ -147,6 +170,7 @@ final class VideoList {
       } else if (replace && rows.isNotEmpty) {
         _loaded.clear();
       }
+      _directory=directory;
       section=selected;
       sections=labels;
       _visited.addAll(scanned);
@@ -162,6 +186,7 @@ final class VideoList {
     } finally {
       if (!_closed && ticket==_request) {
         busy=false;
+        _replacing=false;
         changed();
       }
     }

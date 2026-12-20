@@ -1,6 +1,6 @@
 // Local editing demo. No clipboard, file, network, pairing or OS side effects.
 function restoredExtras63(s){
- return ['导入网络电视','恢复 8 条搜索记录','恢复手机、平板与电脑布局','恢复电视多画面布局'].some(k=>s.flags[k]===true)
+ return ['导入网络电视','恢复 8 条搜索记录','恢复手机、平板与电脑布局','恢复电视多画面布局','恢复 18 条本地互动记录'].some(k=>s.flags[k]===true)
 }
 function toolsGuard63(el,s){
  const {seq:i,layout:l,note:u}=s.p;
@@ -63,6 +63,18 @@ function desktopCloseSample63(el,s){
  el.append(panel)
 }
 function bindTools63(el,s){
+ if(s.p.seq===91){
+  const panel=el.ownerDocument.createElement('button');
+  panel.className='t63RecorderSample s63btn';panel.type='button';
+  panel.textContent=s.roomOpen?'Studio · 直播间':'Studio · 主页';
+  panel.setAttribute('aria-pressed',String(!!s.roomOpen));
+  panel.setAttribute('aria-label','切换主页与直播间快捷键');
+  panel.onclick=event=>{
+   event.stopPropagation();s.roomOpen=!s.roomOpen;paintScene63(s);
+   iframeDoc.querySelector('.t63RecorderSample')?.focus({preventScroll:true})
+  };
+  el.append(panel)
+ }
  if(s.p.seq===18){
   const panel=el.ownerDocument.createElement('details');
   panel.className='t63RecorderSample';panel.open=!!s.wallEvents;
@@ -141,7 +153,8 @@ function bindTools63(el,s){
   if(name){s.fields[name]=e.target.value;paintScene63(s);iframeDoc.querySelector('[data-slide="'+name+'"]')?.focus({preventScroll:true})}
  });
  const w=el.querySelector('.t63float');
- if(w){
+ if(w?.classList.contains('t63overlay'))bindOverlay63(w,s);
+ else if(w){
   let at;
   w.onpointerdown=e=>{if(e.target.closest('button'))return;at=[e.clientX,e.clientY,...s.xy];w.setPointerCapture(e.pointerId)};
   w.onpointermove=e=>{
@@ -152,6 +165,72 @@ function bindTools63(el,s){
   };w.onpointerup=w.onpointercancel=()=>{at=null}
  }
 }
+// Studio owns only this preview's local state. Pointer coordinates are in
+// the iframe's CSS pixels, independently of Studio's outer zoom level.
+function bindOverlay63(w,s){
+ const points=new Map(),container=w.parentElement,unit=+w.dataset.unit,limit=+w.dataset.limit;
+ const clamp=x=>Math.min(1,Math.max(0,x)),span=()=>{
+  const [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)
+ };
+ let origin,previous,base,grip,dragged=false,scaled=false,blockClick=false;
+ function begin(e){
+  origin={x:e.x,y:e.y,width:w.offsetWidth,height:w.offsetHeight,dx:w.offsetLeft-w.offsetWidth*s.xy[0],
+    dy:w.offsetTop-w.offsetHeight*s.xy[1],left:s.xy[0]<.5,span:points.size===2?Math.max(1,span()):0};
+  previous={x:e.x,at:e.timeStamp,speed:0}
+ }
+ function position(x,y){
+  s.xy=[clamp(x/Math.max(1,container.clientWidth-w.offsetWidth)),clamp(y/Math.max(1,container.clientHeight-w.offsetHeight))];
+  w.style.setProperty('--left',s.xy[0]*100+'%');w.style.setProperty('--top',s.xy[1]*100+'%')
+ }
+ w.addEventListener('click',e=>{
+  if(blockClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();blockClick=false}
+ },true);
+ w.onpointerdown=e=>{
+  if(e.button!==0||points.size>=2||s.hide&&points.size)return;
+  const button=e.target.closest('button');
+  if(!points.size){
+   if(button&&!s.hide&&!button.classList.contains('t63grip'))return;
+   base={z:s.z,xy:[...s.xy]};grip=!!button&&!s.hide;dragged=scaled=blockClick=false
+  }
+  points.set(e.pointerId,e);
+  (button||w).setPointerCapture(e.pointerId);
+  if(points.size===2)scaled=dragged=true;
+  begin(e)
+ };
+ w.onpointermove=e=>{
+  if(!points.has(e.pointerId))return;
+  points.set(e.pointerId,e);
+  const dx=e.x-origin.x,dy=e.y-origin.y,dt=e.timeStamp-previous.at;
+  if(!dragged&&Math.hypot(dx,dy)<4)return;
+  dragged=true;
+  if(dt>=10)previous={x:e.x,at:e.timeStamp,speed:1000*(e.x-previous.x)/dt};
+  if(s.hide){position(origin.dx,origin.dy+dy);return}
+  if(grip||points.size===2){
+   const across=origin.left?dx:-dx,down=dy*16/9,pinching=points.size===2;
+   const next=pinching?origin.width*span()/origin.span:origin.width+(Math.abs(across)>Math.abs(down)?across:down);
+   const width=Math.min(limit,unit*4,Math.max(160,next));
+   s.z=width/unit;w.style.width=width+'px';
+   position(origin.dx+(origin.width-width)*(pinching?0.5:origin.left?0:1),origin.dy+(pinching?(origin.height-w.offsetHeight)/2:0))
+  }else position(origin.dx+dx,origin.dy+dy)
+ };
+ function end(e,cancelled){
+  if(!points.delete(e.pointerId))return;
+  if(cancelled){
+   points.clear();s.xy=base.xy;s.z=base.z;paintScene63(s);return
+  }
+  if(points.size){begin(points.values().next().value);return}
+  if(!dragged)return;
+  blockClick=true;
+  const speed=e.timeStamp-previous.at<=80?previous.speed:0;
+  const center=(container.clientWidth-w.offsetWidth)*s.xy[0]+w.offsetWidth/2,projected=center+speed*.18;
+  if(!grip&&!scaled&&!s.hide&&Math.abs(speed)>740&&(projected<0||projected>container.clientWidth)){
+   s.hide=true;s.xy[0]=projected<0?0:1
+  }else s.xy[0]=s.xy[0]<.5?0:1;
+  paintScene63(s)
+ }
+ w.onpointerup=e=>end(e,false);
+ w.onlostpointercapture=w.onpointercancel=e=>end(e,true)
+}
 function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  const {seq:i,layout:l,options:v,note:u}=s.p,m=s.kit,f=s.fields;
  const open=k=>go(m.target[k]),done=()=>{close();say(word+' · 仅为本地预览')};
@@ -161,8 +240,9 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   if(act==='clipMenu')s.clipOptions=true;
   if(act==='clipDismiss')s.clipOptions=false;
   if(act==='clipStep'||act==='clipChoose'){
-   s.page=Math.max(-1,Math.min(1,act==='clipChoose'?j-2:s.page+(j===0?-1:1)));
-   s.off=false;s.clipOptions=false
+   const end=(s.recordChoices?.length??3)-2;
+   s.page=Math.max(-1,Math.min(end,act==='clipChoose'?j-2:s.page+(j===0?-1:1)));
+   s.clipOptions=false
   }
   paint();
   const focus=s.clipOptions?'clipChoose'+(s.page+2):act==='clipStep'&&s.page===0?a:'clipMenu';
@@ -170,22 +250,51 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   return true
  }
  if(l==='tasks'&&act.startsWith('rec')){
-  if(act==='recPlay'){go('ui.record.player');return true}
+  if(act==='recPlay'){
+   const imported=j>=5?[...s.imported].filter(k=>!s.removedFiles?.has(k+5)).sort((a,b)=>a-b):null;
+   if(imported&&!imported.includes(j-5))return true;
+   demoRoom.recordingVisit={from:current.key,files:imported?.map(k=>s.oldFiles[k]),
+     starts:imported?.map(k=>s.importedMarks?.get(k)||0),
+     position:imported?imported.indexOf(j-5):j===4?2:1};
+   go('ui.record.player');return true
+  }
   if(act==='recDelete'){
    const warning=j===2?'中断原片可能仍可恢复，删除后无法找回。':j===1&&!s.recPublished?
     '这份录制尚未完成转封装，删除后将失去原片。':'同场最后一份录制删除后，配套弹幕也会删除。';
    pending(frame.uiText63('删除这份录制？'),frame.uiText63(warning),()=>{
-    (s.removedFiles??=new Set()).add(j);s.recNotice='';paint()
+    (s.removedFiles??=new Set()).add(j);
+    if(j>=5)s.importedMarks?.delete(j-5);
+    s.recNotice='';paint()
    });return true
   }
   s.recNotice='';
   if(act==='recTab'){s.showFiles=!!j;s.importSet=null}
-  else if(act==='recImport'){s.importSet=new Set();s.importDone=false}
-  else if(act==='recPickAll')s.importSet=s.importSet.size===3?new Set():new Set([0,1,2]);
+  else if(act==='recImport'){
+   s.importable=s.oldFiles.map((_,k)=>k).filter(k=>!s.imported?.has(k)||s.removedFiles?.has(k+5));
+   if(!s.importable.length){say(frame.uiText63('没有发现待导入的录制'));return true}
+   s.importSet=new Set();s.importDone=false;
+   s.recCandidates=null;s.recPositions=false;s.recSaved=0
+  }
+  else if(act==='recMatch'){
+   // Fixed sample positions in seconds. Studio never opens a local database.
+   s.recCandidates=new Map([[0,374],[3,817]].filter(([k])=>s.importable.includes(k)));
+   s.recPositions=false
+  }
+  else if(act==='recPositions'&&s.recCandidates?.size)s.recPositions=!s.recPositions;
+  else if(act==='recPickAll')s.importSet=s.importSet.size===s.importable.length?new Set():new Set(s.importable);
   else if(act==='recPick')toggle(s.importSet,j);
   else if(act==='recCopy'&&s.importSet.size){
-   pending(frame.uiText63('复制到当前录制库？'),frame.uiText63('已选择 {count} 份').replace('{count}',s.importSet.size),()=>{
-    s.importDone=true;s.imported=new Set([...(s.imported||[]),...s.importSet]);paint();
+   const picked=[...s.importSet];
+   const marks=s.recPositions?picked.filter(k=>s.recCandidates?.has(k)):[];
+   const summary=[frame.uiText63('已选择 {count} 份').replace('{count}',picked.length)];
+   if(marks.length)summary.push(frame.uiText63('带入 {count} 个续播点').replace('{count}',marks.length));
+   summary.push(frame.uiText63('保留来源文件。同名 XML 可能包含昵称和消息。'));
+   pending(frame.uiText63('复制到当前录制库？'),summary.join(' · '),()=>{
+    s.importDone=true;s.imported=new Set([...(s.imported||[]),...picked]);
+    s.recSaved=marks.length;s.importedMarks??=new Map();
+    for(const k of picked)s.removedFiles?.delete(k+5);
+    for(const k of marks)s.importedMarks.set(k,s.recCandidates.get(k));
+    paint();
     iframeDoc.querySelector('[data-sc="recTab1"]')?.focus({preventScroll:true})
    });return true
   }else if(act==='recRetry'&&!s.recPublished&&!s.removedFiles?.has(1)){
@@ -196,7 +305,7 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   }
   else if(act==='recRefresh')s.recNotice='已刷新';
   paint();
-  const focus=act==='recImport'?'recPickAll':act==='recRetry'?'recPlay3':act==='recRecover'?'recPlay4':a;
+  const focus=act==='recImport'?'recPickAll':act==='recMatch'&&s.recCandidates?.size?'recPositions':act==='recRetry'?'recPlay3':act==='recRecover'?'recPlay4':a;
   iframeDoc.querySelector('[data-sc="'+focus+'"]')?.focus({preventScroll:true});
   return true
  }
@@ -309,9 +418,14 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   paint();return true
  }
  if(i===133&&word==='上传资料备份'){
-  s.uploadReview=true;clearExtras();delete s.flags['加密备份并包含平台账号'];paint();return true
+  s.uploadReview=true;clearExtras();delete s.flags['本次包含本地互动记录'];
+  delete s.flags['加密备份并包含平台账号'];paint();return true
  }
  if(i===133&&act==='flag'&&j===711&&s.flags['包含可迁移设置']!==false)clearExtras();
+ if(i===134&&act==='tab')s.restoreReset=false;
+ if(i===134&&s.tab===1&&(act==='check'||act==='pickAll')){
+  s.tab=0;s.restoreReset=true
+ }
  if(i===134&&act==='onlyTv'){
   s.onlyTv=true;s.tab=0;s.flags['导入网络电视']=true;paint();return true
  }
@@ -326,6 +440,15 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  }
  if(l==='guide'&&act==='manualGuide'){
   modal('匹配节目单频道',...['自动匹配','旅行频道 · 线路一','旅行频道 · 线路二'].map(name=>B(name,()=>{closeModal();if(i===190)open(187);else say('已选择 '+name)},'wide')),B('取消',closeModal,'wide'));
+  return true
+ }
+ if(l==='parts'&&act==='accept'){
+  if(!s.picked.size)return true;
+  const selected=v.filter((_,k)=>s.picked.has(k)).map(x=>x.split('=')[0]);
+  const message=selected.join('、')+(i===153?'。等待对方确认。':'。合并后保留本机独有的项目。')+
+    (!selected.includes('本地互动记录')?'':i===153?'本次将发送本地弹幕正文和模拟礼物。':'只合并记录，保留最近 2000 条，不重放、不重复结算。');
+  modal(i===153?'确认发送给客厅电视？':'导入预览',E('p','',message),
+    B(i===153?'允许发送':'合并并保留本机资料',()=>{closeModal();done()},'wide'),B('返回选择',closeModal,'wide'));
   return true
  }
  if(i===134&&act==='accept'&&!s.picked.size&&(!restoredExtras63(s)||s.tab))return true;
@@ -366,6 +489,14 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  if(i===209&&act==='saveRecording'){
   s.recordPhase=3;paint();iframeDoc.querySelector('[data-sc="openRecording"]')?.focus({preventScroll:true});return true
  }
+ if(i===91&&act==='appleKey'){
+  const targets=['route.Search','ui.search.link','route.Settings','route.Favorite',
+   'route.Popular','route.Areas','route.RecordPage','route.History'];
+  if(targets[j])go(targets[j]);
+  else if(j===8)close();
+  else if(j===9&&s.roomOpen)go('route.LivePlay');
+  return true
+ }
  if(i===111&&act==='quick'){
   if(j<2){demoRoom.name=word;go('route.LivePlay')}else go(j===2?'route.Search':'ui.record.filters');
   return true
@@ -403,6 +534,7 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   close();say(result+' · 本地演示');return true
  }
  if(i===65&&word==='隐藏窗口'){demoRoom.trayHidden=true;close();say('预览窗口已隐藏，可从托盘菜单恢复');return true}
+ if(i===65&&word==='录制中心'){demoRoom.trayHidden=false;go('route.RecordPage');return true}
  if(i===65&&word==='显示 PureLive'){demoRoom.trayHidden=false;close();say('预览窗口已恢复');return true}
  if(i===65&&word==='退出 PureLive'){open(62);return true}
  if(act==='accept'){
@@ -461,12 +593,20 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'stop':s.hide=true;break;
   case 'badge':open(194);return true;
   case 'osMenu':open(67+j);return true;
+  case 'floatSize':{
+   const panel=n.closest('.t63overlay');
+   if(!panel||s.hide)return true;
+   const unit=+panel.dataset.unit,limit=+panel.dataset.limit;
+   s.z=(panel.offsetWidth>=limit-1?Math.min(160,limit):Math.min(limit,panel.offsetWidth*1.25))/unit;
+   break
+  }
   case 'floatOp':{
    const op=j===4?'展开':v[j];
    if(op==='返回'){previewTo('route.LivePlay');return true}
    if(op==='关闭'){close();return true}
    if(op==='收起'||op==='展开'){
     if(!s.hide){s.expandedAt=[...s.xy];s.xy=[s.xy[0]<.5?0:1,s.xy[1]]}
+    else if(i===84)s.xy=[s.xy[0]<.5?0:1,s.xy[1]];
     else if(s.expandedAt)s.xy=s.expandedAt;
     s.hide=!s.hide
    }else if(op==='静音')s.mute=!s.mute;
@@ -481,7 +621,8 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'insert':{
    const x=f['每页数量']?.trim()||'';
    if(!/^\d{1,3}$/.test(x)||+x<1||+x>100||s.sizes.includes(String(+x))){say('请输入 1 至 100 之间未用过的数量');return true}
-   s.sizes.push(String(+x));f['每页数量']='';break
+   if(s.sizes.length>=10){say('最多保留 10 个选项');return true}
+   s.sizes.push(String(+x));s.sizes.sort((a,b)=>Number(a)-Number(b));f['每页数量']='';break
   }
   case 'remove':if(s.sizes.length>1)s.sizes.splice(j,1);else say('至少保留一个选项');break;
   case 'site':if(l==='sites')done();return true;
@@ -490,7 +631,11 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'parent':s.folder=(s.folder||u).split('/').slice(0,-1).join('/')||'本地存储';s.fileName='';break;
   case 'file':if(word.endsWith('.json')){s.fileName=word;if(i===100)f['文件名']=word}else{s.folder=(s.folder||u)+'/'+word;s.fileName=''}break;
   case 'noteChoice':case 'linkChoice':case 'repeatImport':s.flags[act]=!s.flags[act];break;
-  case 'pickAll':s.picked=s.picked.size===v.length?new Set():new Set(v.map((_,k)=>k));break;
+  case 'pickAll':{
+   const ordinary=ordinaryParts63(v),clear=ordinary.every(k=>s.picked.has(k));
+   for(const k of ordinary)if(clear)s.picked.delete(k);else s.picked.add(k);
+   break
+  }
   case 'preset':s.tab=j;break;
   case 'zoom':s.z=s.z===1?2:1;break;
   case 'acc':s.index=j;break;
@@ -499,6 +644,7 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'receiverKey':{
    const pressed=n.closest('[data-rkey]')?.dataset.rkey;
    if(!pressed)return true;
+   if(pressed==='enterList'){previewPlaylistInput63();return true}
    previewReceiverKey63(s,pressed);paint();
    iframeDoc.querySelector('[data-rkey="'+pressed+'"]')?.focus({preventScroll:true});
    return true

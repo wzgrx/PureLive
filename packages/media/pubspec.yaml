@@ -5,6 +5,7 @@ environment:
   sdk: ^3.14.3
 dependencies:
   flutter: {sdk: flutter}
+  material_ui: 1.14.0
   astra_contracts: {path: ../contracts}
   ffi: ^2.2.0
   media_kit: 1.2.6

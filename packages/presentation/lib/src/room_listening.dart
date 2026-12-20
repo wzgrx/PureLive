@@ -33,6 +33,7 @@ extension _ListenInRoom on _Playing {
     if (!_mobileHost || host is! PhonePlayback || !mounted || leaving) return;
     final running=session.stage==Stage.playing;
     final playing=running && !_finished;
+    if (!playing || _onlySound) _overlayRelay?.suspend();
     final player=session.active;
     final progress=session.replay;
     final mixing=widget.s.library.preference('allowAudioMixing')==true;
@@ -65,16 +66,36 @@ extension _ListenInRoom on _Playing {
       return;
     }
     final library=widget.s.library;
-    final size=switch(library.preference('floatWindowSize')) {
-      'small'=>.8,'large'=>1.25,_=>1.0,
-    };
+    final preset=library.preference('floatWindowSize');
+    final size=MiniPlacement.preset(preset);
     final ratio=_roomPicture.pipRatio(_videoW,_videoH);
-    final field=ratio<1000?'floatWindowPortraitScale':'floatWindowLandscapeScale';
-    final scale=preferenceRules[field]!.normalize(library.preference(field)) as num;
+    final field=MiniPlacement.scaleKey(ratio<1000);
+    final previousScale=library.preference(field);
+    final scale=preferenceRules[field]!.normalize(previousScale) as num;
     final roomId=room.id;
+    final overlay=widget.s.operatingSystem=='android' && !_onlySound &&
+        !widget.s.televisionLayout && !_usesSystemPip(library) && player is VideoSurfaceIdentity;
+    final position=overlay?library.preference('floatWindowPosition'):null;
+    void place(String anchor,double factor) {
+      if (!mounted || leaving || !identical(player,session.active) || roomId!=room.id ||
+          _roomPicture.pipRatio(_videoW,_videoH)!=ratio || _usesSystemPip(library)) return;
+      if (MiniPlacement.parse(anchor)?.edge!=null) _overlayRelay?.suspend();
+      try {
+        // An intervening reset or a change made in the app wins over a
+        // delayed gesture from the old native window.
+        final saved=replacePreferenceGroup(library,{
+          'floatWindowPosition':position,'floatWindowSize':preset,field:previousScale,
+        },{'floatWindowPosition':anchor,field:factor});
+        if (saved && _inApp && !floating) this._syncDock();
+        _publishPlayback();
+      } catch (_) { /* Keep the native window usable on a read-only store. */ }
+    }
     final chapters=_loadedParts;
-    final index=timed?chapters.indexWhere(room.sameEpisode):-1;
-    final track=_systemClock.read(previous:index>0,next:index>=0 && index+1<chapters.length);
+    final clipId=_clipId;
+    final clips=timed && clipId!=null && !floating && !locked?_orderForClip(clipId):null;
+    final index=clips?.index??(timed?chapters.indexWhere(room.sameEpisode):-1);
+    final count=clips?.items.length??chapters.length;
+    final track=_systemClock.read(previous:index>0,next:index>=0 && index+1<count);
     bool acceptsPosition()=>mounted && !leaving && !_needsSilence && !dragging &&
         !_episodeMenuBusy && !_choosing && !_textPanel && session.room?.id==roomId &&
         identical(session.active,player) && identical(session.replay,progress) &&
@@ -88,15 +109,22 @@ extension _ListenInRoom on _Playing {
           unawaited(progress.seekChapter(ms));
         },
         skip:track==null || index<0?null:(direction){
-          if (!acceptsPosition() || !identical(chapters,_loadedParts) || direction.abs()!=1) return;
+          if (!acceptsPosition() || direction.abs()!=1) return;
           final dest=index+direction;
-          if (dest<0 || dest>=chapters.length) return;
+          if (dest<0 || dest>=count) return;
+          if (clips!=null) {
+            unawaited(_navigateRecording(direction,published:clips));
+            return;
+          }
+          if (!identical(chapters,_loadedParts)) return;
           unawaited(switchTo(chapters[dest],keepPaused:session.stage==Stage.paused));
         },
         muted:_onlySound || widget.s.televisionLayout?null:muted,
         systemPip:_usesSystemPip(library) &&
             (widget.s.operatingSystem!='ios' || !_onlySound && !_inApp),
         windowScale:(scale*size).toDouble(),
+        placement:overlay?(anchor:position is String && MiniPlacement.parse(position)!=null?position:'',preset:size):null,
+        placed:overlay?place:null,
         pipRatio:ratio,media:systemMediaFor(room,_siteTitle(widget.s,room.id.source)),
         mixing:mixing,control:(event) {
       if (!mounted || leaving || room.id!=roomId) return;
@@ -129,7 +157,7 @@ extension _ListenInRoom on _Playing {
         case TransportAction.unmute:
           final silence=event==TransportAction.mute;
           if (muted==silence || _onlySound) return;
-          setState(()=>muted=silence);
+          _updateView(()=>muted=silence);
           rememberVolume();
           unawaited(applyVolume());
         case TransportAction.removed:
@@ -271,7 +299,7 @@ extension _ListenInRoom on _Playing {
         }
         _updateWindow();
         _syncVideoText();
-        setState(() {});
+        _updateView(() {});
       } else {
         _audioFailed=(output,wanted,background);
         if (!background && wanted==_manualListening) {

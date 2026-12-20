@@ -6,12 +6,12 @@ final class _OnDemand {
   _OnDemand(this.source):_client=source.biliClient??source.http;
   final ReplayArchive source;
   final Transport _client;
-  int get generation=>_client is AccountContext?(_client as AccountContext).generation:0;
+  int get generation=>_client is AccountContext?_client.generation:0;
   static final _id=RegExp(r'^[1-9]\d{0,19}$');
 
   Future<Object?> response(String path,Map<String,String> query,{bool personal=false}) async {
     final before=generation;
-    if (personal && (_client is! AccountContext || !await (_client as AccountContext).hasLogin())) {
+    if (personal && (_client is! AccountContext || !await _client.hasLogin())) {
       throw const Failure(Problem.login,'请先登录哔哩哔哩账号');
     }
     final raw=await _client.read(Uri.https('api.bilibili.com',path,query),
@@ -49,7 +49,9 @@ final class _OnDemand {
       started:_time(row['pubdate']??row['pub_time']??row['created']),status:Broadcast.replay);
     return ShelfEntry(room,caption:caption,artistId:room.userId,
       categoryId:_number(row['tid']??row['typeid']??row['t_id']),
-      durationSeconds:source._duration(row['duration']??row['length']).inSeconds);
+      categoryName:label(row['typename']??row['tname']??row['type_name']),
+      views:_number(row['play']??_map(row['stat'])['view']??row['view']),
+      durationSeconds:source._duration(row['duration']??row['duration_text']??row['length']).inSeconds);
   }
 
   ShelfEntry? _group(MediaSection page, Object? raw, Object? title, Object? cover,{String detail='',int? count}) {
@@ -452,28 +454,30 @@ final class _OnDemand {
         final author=_map(info['owner']);
         // Keep public video selection and playback on the same validated
         // page list, including single-part responses without a pages array.
-        final videoParts=mode==MediaSection.parts?_ReplayCollections._biliParts(info):null;
-        final pages=videoParts==null?_rows(info['pages']):[
+        final videoParts=_ReplayCollections._biliParts(info);
+        final pages=[
           for (final number in (videoParts.keys.toList()..sort()))
             <String,Object?>{...videoParts[number]!.data,'page':number,'cid':videoParts[number]!.cid},
         ];
         if (mode==MediaSection.partsMusic) {
           final original=_clip(info)?.room;
           if (original!=null) album=TrackId.convert(original,audio:true);
-          rawCount=pages.length;
+          // Reject incomplete album imports even if invalid or conflicting
+          // pages were omitted from the playable list.
+          final raw=info['pages'];
+          rawCount=raw is List && raw.isNotEmpty?raw.length:pages.length;
         }
         for (final row in pages.take(10000)) {
           final n=_number(row['page']);
           if (n<1 || n>10000) continue;
           final caption=_timeLabel(row['duration']);
-          final cid=_occurrenceNumber(row['cid']);
-          if (mode==MediaSection.parts && (cid.isEmpty || cid.length>20)) continue;
+          final cid=videoParts[n]!.cid;
           final key=(mode==MediaSection.partsMusic?'music:':'bilibili:')+argument+(n==1?'':'~p'+n.toString());
           final part=label(row['part']);
           add(ShelfEntry(Room(RoomId('replay',key),name:label(author['name']),
             title:pages.length>1 && part.isNotEmpty?part:label(info['title']),
             group:caption,cover:_webUrl(info['pic']),userId:_str(author['mid']),
-            episodeCid:mode==MediaSection.parts?cid:'',
+            episodeCid:cid,
             status:Broadcast.replay),caption:caption,artistId:_str(author['mid']),
             contentId:cid));
         }
@@ -523,12 +527,22 @@ final class _OnDemand {
       final badge=label(_firstLabel([ep['badge'],_map(ep['badge_info'])['text']]));
       final caption=[badge,_timeLabel(seconds)].where((s)=>s.isNotEmpty).join(' · ');
       final title=label(_firstLabel([data['season_title'],data['title']]));
+      final cid=_str(ep['cid']);
       yield ShelfEntry(Room(RoomId('replay','episode:'+id),name:title,
+          episodeCid:_id.hasMatch(cid)?cid:'',
           title:name.isEmpty?title:name,cover:_webUrl(ep['cover'])??_webUrl(data['cover']),
-          status:Broadcast.replay,group:caption),contentId:_str(ep['cid']),
+          status:Broadcast.replay,group:caption),contentId:cid,
           caption:caption,durationSeconds:seconds);
     }
   }
+
+  // The same height may be offered at different frame rates or bitrates.
+  // Only use these names for ids actually returned by the platform.
+  static const _qualityNames=<String,String>{
+    '127':'8K 超高清','126':'杜比视界','125':'HDR 真彩色','120':'4K 超清',
+    '116':'1080P 60帧','112':'1080P 高码率','80':'1080P 高清',
+    '74':'720P 60帧','64':'720P 高清','32':'480P 清晰','16':'360P 流畅','6':'240P 极速',
+  };
 
   // Include only qualities actually advertised by this response. Entitlement
   // labels describe the platform rule, never infer the user's membership.
@@ -541,11 +555,12 @@ final class _OnDemand {
     final numeric=RegExp(r'^[1-9]\d{0,3}$');
     if (numeric.hasMatch(current)) {
       final labels=data['accept_description'],ids=data['accept_quality'];
-      if (ids is List && labels is List) {
+      if (ids is List) {
         for (final (i,value) in ids.take(40).indexed) {
-          if (i>=labels.length) break;
-          final key=_str(value),title=label(labels[i]);
-          if (numeric.hasMatch(key) && title.isNotEmpty) names[key]=title;
+          final key=_str(value);
+          if (!numeric.hasMatch(key)) continue;
+          final title=labels is List && i<labels.length?label(labels[i]):'';
+          names[key]=title.isNotEmpty?title:_qualityNames[key]??'QN '+key;
         }
       }
       bool flag(Object? raw)=>raw==true || raw==1 || raw=='1';
@@ -554,13 +569,14 @@ final class _OnDemand {
         if (!numeric.hasMatch(id)) continue;
         final title=label(_firstLabel([row['new_description'],row['display_desc'],row['description']]));
         if (title.isNotEmpty) names[id]=title;
+        names.putIfAbsent(id,()=>_qualityNames[id]??'QN '+id);
         if (flag(row['need_vip'])) {
           notes[id]='需大会员';
         } else if (flag(row['need_login'])) {
           notes[id]='需登录';
         }
       }
-      names.putIfAbsent(current,()=>'当前画质');
+      names.putIfAbsent(current,()=>_qualityNames[current]??'当前画质');
     }
     return (current:current,names:names,notes:notes);
   }
@@ -575,6 +591,9 @@ final class _OnDemand {
     final record=_rowsOfSeason(show).where((e)=>_str(e['id']??e['ep_id'])==id).firstOrNull;
     final cid=_str(record?['cid']);
     if (record==null || !_id.hasMatch(cid)) throw const Failure(Problem.unavailable,'当前剧集已下架');
+    if (room.episodeCid.isNotEmpty && room.episodeCid!=cid) {
+      throw const Failure(Problem.unavailable,'原剧集内容已变化，请重新选择');
+    }
     final resume=room.videoResume;
     final seasonId=_str(show['season_id']);
     if (resume!=null && (resume.episode!=id || resume.cid!=cid || resume.series!='ss'+seasonId)) {
@@ -584,15 +603,9 @@ final class _OnDemand {
     if (_number(rights['area_limit'])==1 || _number(rights['allow_play'])==0 && rights.containsKey('allow_play')) {
       throw const Failure(Problem.unavailable,'该剧集未开放播放，请在哔哩哔哩确认');
     }
-    final data=_map(await response('/pgc/player/web/playurl',{
-      'ep_id':id,'cid':cid,'qn':requested??'80','fnval':'0','fnver':'0',
-    }));
-    if (generation!=revision) throw const Failure(Problem.cancelled,'账号已更换，请重新选择');
-    if (data['is_preview']==1 || data['is_preview']==true) {
-      throw const Failure(Problem.login,'该剧集当前只提供试看，请在哔哩哔哩确认观看资格');
-    }
-    final files=_rows(data['durl']);
-    if (files.isEmpty) throw const Failure(Problem.unavailable,'平台未提供可直接播放的剧集线路');
+    final media=await this._videoMedia(viewer:revision,cid:cid,episode:id,requested:requested,
+        progressive:key.length>1);
+    final data=media.player,files=media.files;
     if (resume!=null) segment=_resumeFile(resume,files);
     if (segment<1 || segment>files.length || files.length>1000) {
       throw const Failure(Problem.unavailable,'当前剧集分段已变化');
@@ -601,7 +614,7 @@ final class _OnDemand {
     final pos=entries.indexWhere((e)=>e.room.id.value=='episode:'+id && e.contentId==cid);
     if (pos<0) throw const Failure(Problem.unavailable,'原剧集分段已变化，请重新选择');
     return _partStream(item:entries[pos].room,viewer:revision,metadata:record,player:data,cid:cid,
-        files:files,file:segment,page:pos+1,season:seasonId,episode:id,requested:requested,
+        files:files,file:segment,page:pos+1,season:seasonId,episode:id,requested:requested,tracks:media.tracks,
         episodes:entries.map((e)=>e.room).toList(),
         contents:{for (final e in entries) if (_id.hasMatch(e.contentId)) e.room.id:e.contentId});
   }
@@ -614,18 +627,29 @@ final class _OnDemand {
     required Json player,required String cid,required List<Json> files,
     required int file,required int page,required List<Room> episodes,
     required Map<RoomId,String> contents,required String? requested,
-    String? video,String season='',String episode='',
+    String? video,String season='',String episode='',_BiliTracks? tracks,
+    Map<String,String> restricted=const {},
   }) {
-    final options=formats(player,requested);
-    final quality=options.current;
-    final text=options.names[quality]??'自动';
+    final options=tracks==null?formats(player,requested):null;
+    final levels=tracks?.names??options!.names;
+    // A progressive reply may list every quality but supply just one
+    // file. Retain known restrictions from the same viewer and part.
+    final locked=tracks?.unavailable??{
+      for (final entry in restricted.entries)
+        if (levels.containsKey(entry.key) && entry.key!=options!.current) entry.key:entry.value,
+    };
+    final notes=tracks==null?{...options!.notes,...locked}:locked;
     final points=VideoFiles.offsets(files.map((row)=>_number(row['length'])));
     final parts=List<Room>.unmodifiable(episodes);
     final ids=Map<RoomId,String>.unmodifiable(contents);
-    StreamInfo select(int index) {
+    final age=Stopwatch()..start();
+    // All files and quality variants in this response share one lyric sheet.
+    final loadLyrics=video==null?null:()=>lyrics(video,cid,viewer);
+    StreamInfo select(int index,String quality) {
       if (viewer!=generation) throw const Failure(Problem.cancelled,'账号已更换，请重新打开');
       if (index<0 || index>=files.length) throw const Failure(Problem.unavailable,'当前剧集分段已变化');
-      final choices=[
+      final text=levels[quality]??'自动';
+      final choices=tracks?.choices[quality]??<Line>[
         for (final uri in _candidates(files[index]))
           Line(uri,quality:text.isEmpty?'自动':text,qualityId:quality,headers:source.headers('bilibili'),
               label:uri.path.endsWith('.m3u8')?'hls':''),
@@ -633,15 +657,30 @@ final class _OnDemand {
       final annotations=_videoText(this,viewer,metadata,cid,files,index+1,
           bv:video,page:page,season:season,episode:episode);
       final plan=files.length>1?VideoFiles(cid:cid,index:index,count:files.length,
-          boundaries:points,open:select):null;
-      return StreamInfo(item,choices,levels:options.names,currentLevel:quality,levelNotes:options.notes,
+          boundaries:points,open:(i)=>select(i,quality)):null;
+      return StreamInfo(item,choices,levels:levels,currentLevel:quality,levelNotes:notes,
+        unavailableLevels:locked.keys.toSet(),
+        levelCodecs:tracks==null?const {}:{
+          for (final e in tracks.choices.entries) e.key:{for (final line in e.value) line.codec},
+        },
+        initialLevel:tracks==null?null:(key) {
+          if (!tracks.choices.containsKey(key) || age.elapsed>const Duration(seconds:10)) return null;
+          return select(0,key);
+        },
+        progressive:tracks==null?null:() async {
+          final replacement=await this._videoMedia(viewer:viewer,cid:cid,requested:quality,video:video,
+              episode:episode,progressive:true);
+          return _partStream(item:item,viewer:viewer,metadata:metadata,player:replacement.player,
+              cid:cid,files:replacement.files,file:1,page:page,episodes:parts,contents:ids,
+              requested:quality,video:video,season:season,episode:episode,restricted:locked);
+        },
         videoFiles:plan,episodeContentIds:ids,annotations:annotations,previewFrames:annotations?.previewFrames,
         cloudProgress:item.fromArchive || annotations?.chapter==null?null:
             progressTarget(viewer,_str(metadata['aid']),cid,episode:episode,season:season),
-        lyrics:video!=null && index==0?()=>lyrics(video,cid,viewer):null,
+        lyrics:loadLyrics,
         episodes:parts.length>1?()async=>parts:null);
     }
-    return select(file-1);
+    return select(file-1,tracks?.selected??options!.current);
   }
 
   Iterable<Uri> _candidates(Json row) sync* {
@@ -680,10 +719,15 @@ final class _OnDemand {
     final (bv,page)=track;
     final revision=generation;
     final info=await detail(bv);
-    final rows=_rows(info['pages']);
-    final part=rows.where((r)=>_number(r['page'])==page).firstOrNull;
-    final cid=_str(part?['cid']??(page==1 && rows.isEmpty?info['cid']:null));
-    if (!_id.hasMatch(cid)) throw const Failure(Problem.unavailable,'音轨所属的分集已变化');
+    if (revision!=generation) throw const Failure(Problem.cancelled,'账号已更换，请重试');
+    final pages=_ReplayCollections._biliParts(info);
+    final selectedCid=room.episodeCid;
+    final matches=selectedCid.isEmpty?null:
+        pages.values.where((part)=>part.cid==selectedCid).take(2).toList();
+    final cid=matches!=null && matches.length==1?matches.single.cid:pages[page]?.cid;
+    if (cid==null || selectedCid.isNotEmpty && selectedCid!=cid) {
+      throw const Failure(Problem.unavailable,'音轨所属的分集已变化');
+    }
     final data=_map(await response('/x/player/playurl',{
       'bvid':bv,'cid':cid,'fnval':'4048','fnver':'0','qn':'16',
     }));
@@ -718,7 +762,7 @@ final class _OnDemand {
         Line(cached,quality:selected.quality,codec:selected.codec,audioOnly:true,
             qualityId:selected.qualityId,routeId:'local'),
       ...lines.values,
-    ],lyrics:()=>lyrics(bv,cid,revision),
+    ],episodeContentIds:{room.id:cid},lyrics:()=>lyrics(bv,cid,revision),
     cloudProgress:progressTarget(revision,_str(info['aid']),cid),cacheAudio:!canStore || cache==null?null:(line,current) {
       if (line.uri.scheme!='https' || line.qualityId!=selected.qualityId ||
           line.codec!=selected.codec || line.quality!=selected.quality) return;

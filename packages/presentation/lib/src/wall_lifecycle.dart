@@ -167,7 +167,7 @@ extension _WallLifecycle on _WallState {
     if (event==TransportAction.stop || event==TransportAction.removed) {
       _stoppingWall=true;
       _forgetWallMedia();
-      setState(()=>rotating=false);
+      _updateView(()=>rotating=false);
       configureRotation();
       for (final advance in _advances.values) {advance.reset();}
       for (final chat in _chat.values) {chat.dispose();}

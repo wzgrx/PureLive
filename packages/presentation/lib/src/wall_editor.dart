@@ -196,7 +196,7 @@ class _WallEditorState extends State<_WallEditor> {
     int? percent=(look.size*100).round();
     int revision=0;
     final result=await showDialog<int>(context:context,builder:(ctx)=>StatefulBuilder(
-      builder:(ctx,draw)=>AlertDialog(scrollable:true,title:const Text('辅助画面大小'),
+      builder:(ctx,draw)=>AlertDialog(scrollable:true,title:const AstraText('辅助画面大小'),
         content:SizedBox(width:380,child:Column(mainAxisSize:MainAxisSize.min,
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Wrap(spacing:8,runSpacing:6,children:[

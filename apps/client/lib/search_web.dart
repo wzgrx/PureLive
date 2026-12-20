@@ -151,8 +151,18 @@ class _SearchBrowserState extends State<_SearchBrowser> {
       // messages are passed to the client. Keep only identity links on
       // the declared subject, with the same caps as the HTTP reader.
       let blocks=0,total=0,invalid=false;
+      const identityUrl=value=>{
+        if(value==null)return null;
+        const ref=Array.isArray(value)&&value.length===1?value[0]:value;
+        if(typeof ref==='string')return ref;
+        if(ref&&typeof ref==='object'&&!Array.isArray(ref)&&Object.keys(ref).length===1&&
+          typeof ref['@id']==='string')return ref['@id'];
+        // Preserve a malformed or ambiguous declaration as invalid. Dropping
+        // it would allow another, conflicting @id to win on the browser path.
+        return []
+      };
       const refs=p=>typeof p==='string'?p:(!p||typeof p!=='object'?null:{
-        '@type':p['@type'],url:typeof p.url==='string'?p.url:null,
+        '@type':p['@type'],url:identityUrl(p.url),
         '@id':typeof p['@id']==='string'?p['@id']:null
       });
       const authors=by=>{
@@ -162,18 +172,35 @@ class _SearchBrowserState extends State<_SearchBrowser> {
       };
       const subject=p=>{
         if (!p||typeof p!=='object'||Array.isArray(p))return null;
-        return {...refs(p),author:authors(p.author),creator:authors(p.creator)}
+        const parent=p.mainEntityOfPage;
+        const owner=Array.isArray(parent)
+          ?(parent.length===1?[refs(parent[0])]:[]):refs(parent);
+        return {...refs(p),author:authors(p.author),creator:authors(p.creator),
+          mainEntityOfPage:owner}
       };
       // Keep a same-page reference as a reference. Dart selects only a
       // page's explicit main entity and its author from the bounded graph.
-      const page=p=>({...subject(p),mainEntity:typeof p?.mainEntity==='string'
-        ?p.mainEntity:subject(p?.mainEntity),mainEntityOfPage:refs(p?.mainEntityOfPage)});
+      const schema=p=>{
+        const raw=p?.['@context'];
+        const name=Array.isArray(raw)&&raw.length===1?raw[0]:raw;
+        return typeof name==='string'&&/^https?:\/\/schema\.org\/?$/.test(name)?name:null
+      };
+      const page=p=>{
+        if(!p||typeof p!=='object'||Array.isArray(p))return null;
+        if('@context' in p&&!schema(p))return null;
+        const raw=p.mainEntity;
+        if(Array.isArray(raw)&&raw.length>1)return {...subject(p),mainEntity:[null,null]};
+        const main=Array.isArray(raw)?raw[0]:raw;
+        return {...subject(p),mainEntity:typeof main==='string'?main:subject(main)}
+      };
       const project=value=>{
-        if(!value||typeof value['@context']!=='string'||Array.isArray(value))return null;
-        const graph=value['@graph'];
+        const context=schema(value);
+        if(!context||Array.isArray(value))return null;
+        const nodes=value['@graph'];
+        const graph=nodes && typeof nodes==='object' && !Array.isArray(nodes)?[nodes]:nodes;
         if(Array.isArray(graph)&&graph.length>64){invalid=true;return null}
-        return {'@context':value['@context'],...page(value),
-          ...(Array.isArray(graph)?{'@graph':graph.map(page)}:{})}
+        return {'@context':context,...page(value),
+          ...(Array.isArray(graph)?{'@graph':graph.map(page).filter(Boolean)}:{})}
       };
       for (const node of document.querySelectorAll('script[type]')) {
         if(node.getAttribute('type').split(';',1)[0].trim().toLowerCase()!=='application/ld+json')continue;
@@ -210,8 +237,13 @@ class _SearchBrowserState extends State<_SearchBrowser> {
     if (!active() || share.destination(target)==null) return null;
     final site=widget.site;
     if (site is LiveMe) {
-      return site.confirmPublicShare(share.uri,target,declaredByVideo:declared)
-          .timeout(const Duration(seconds:8));
+      var expired=false;
+      try {
+        return await site.confirmPublicShare(share.uri,target,declaredByVideo:declared,
+            current:()=>!expired && active()).timeout(const Duration(seconds:8));
+      } finally {
+        expired=true;
+      }
     }
     if (site is Kilakila) {
       final room=site.recognize(target.toString());

@@ -32,18 +32,23 @@ class _PicturePool {
     if (url==null || url.scheme!='https' || url.host.isEmpty || url.userInfo.isNotEmpty) return null;
     return _acquire((url,null,null));
   }
+  // SOOP's signature table is scoped to a presenter. A room-specific
+  // image for such a code outranks the platform-wide pack.
+  static bool _localFirst(_ClipKey key)=>key.$2!=null &&
+      !(key.$2=='assets/chat/soop.pack' && key.$1.scheme=='https');
+
   _Clip? _acquire(_ClipKey key) {
     final old = _live[key];
     if (old != null) {
       old.users++;
       return old;
     }
-    final local=key.$1.scheme=='asset' && key.$2!=null;
+    final local=_localFirst(key);
     if (_live.length >= 72 || _queue.length >= (local?48:32)) return null;
     final clip = _Clip(this,key);
     _live[key] = clip;
     if (local) {
-      final remote=_queue.indexWhere((item)=>item.key.$1.scheme!='asset');
+      final remote=_queue.indexWhere((item)=>!_localFirst(item.key));
       _queue.insert(remote<0?_queue.length:remote,clip);
     } else {
       _queue.add(clip);
@@ -53,8 +58,12 @@ class _PicturePool {
   }
 
   void _schedule() {
-    while (_workers < 2 && _queue.isNotEmpty) {
-      final item = _queue.removeAt(0);
+    while (_workers<3 && _queue.isNotEmpty) {
+      // Don't strand local reactions behind two pending network requests.
+      // This extra slot can never fall through to a network download.
+      final index=_workers<2?0:_queue.indexWhere((item)=>item.key.$1.scheme=='asset');
+      if (index<0) break;
+      final item = _queue.removeAt(index);
       _workers++;
       unawaited(item.load().whenComplete(() {
         _workers--;
@@ -65,7 +74,8 @@ class _PicturePool {
 
   void drop(_Clip item) {
     _live.remove(item.key);
-    if (_queue.remove(item)) item.ready.complete();
+    item._inline?.dispose();
+    if (_queue.remove(item)) item.finish();
     item.job?.release();
     item.job=null;
     for (final f in item.frames) {
@@ -82,6 +92,23 @@ class _Clip {
   final _PicturePool owner;
   final _ClipKey key;
   final ready = Completer<void>();
+  Completer<void>? _poster;
+
+  // A full animation can take several frames to decode. The poster is
+  // usable immediately, but never advance its clock until ready completes.
+  Future<void> get poster {
+    if (frames.isNotEmpty || ready.isCompleted) return Future<void>.value();
+    return (_poster??=Completer<void>()).future;
+  }
+  void _signalPoster() {
+    _poster?.complete();
+    _poster=null;
+  }
+  void finish() {
+    _signalPoster();
+    ready.complete();
+  }
+
   final frames = <(ui.Image,int)>[];
   int users = 1, duration = 0;
   CoverRequest? job;
@@ -90,38 +117,40 @@ class _Clip {
     if (--users == 0) owner.drop(this);
   }
 
+  Future<void> _fromPack() async {
+    final asset=key.$2;
+    if (!alive || asset==null || !asset.startsWith('assets/') || asset.contains('..')) return;
+    try {
+      final bin=await owner.open(asset);
+      final (start,size)=key.$3??(0,bin.lengthInBytes);
+      if (alive && start>=0 && size>0 && size<=4194304 && start+size<=bin.lengthInBytes) {
+        await _decode(Uint8List.sublistView(bin,start,start+size));
+      }
+    } catch (_) { /* A missing or incompatible pack leaves the URL available. */ }
+  }
+
   Future<void> load() async {
     try {
-      final asset = key.$2;
-      if (alive && key.$1.scheme=='https') {
+      final local=_PicturePool._localFirst(key);
+      if (local) await _fromPack();
+      if (alive && frames.isEmpty && key.$1.scheme=='https') {
         try {
           final request=owner.covers.watch(key.$1);
           job=request;
-          final bytes=await request.image.timeout(Duration(milliseconds:asset==null?3500:1250));
+          final bytes=await request.image.timeout(Duration(milliseconds:key.$2==null?3500:1250));
           if (alive && bytes!=null && bytes.isNotEmpty && bytes.length<=4194304) await _decode(bytes);
         } catch (_) {
-          // A missing room image can still use its exact local equivalent.
+          // A failed signature may still have an exact generic equivalent.
         } finally {
           job?.release();
           job=null;
         }
       }
-      if (!alive || frames.isNotEmpty) return;
-      if (asset != null && asset.startsWith('assets/') && !asset.contains('..')) {
-        try {
-          final bin = await owner.open(asset);
-          final (start,size) = key.$3 ?? (0,bin.lengthInBytes);
-          if (alive && start >= 0 && size > 0 && size <= 4194304 && start+size <= bin.lengthInBytes) {
-            await _decode(Uint8List.sublistView(bin,start,start+size));
-          }
-        } catch (_) { /* Fall back to the code if this pack is unavailable. */ }
-      }
-    } catch (_) {
-      // The sender's original text stays legible even when a codec fails.
+      if (!local && frames.isEmpty) await _fromPack();
     } finally {
       job?.release();
-      job = null;
-      ready.complete();
+      job=null;
+      finish();
     }
   }
 
@@ -166,6 +195,7 @@ class _Clip {
         owner._frames++;
         duration += next.duration.inMilliseconds.clamp(24,10000);
         frames.add((image,duration));
+        if (i==0) _signalPoster();
       }
     } finally {
       // A partially decoded animation must never loop the first few frames.
@@ -185,16 +215,20 @@ class _Clip {
     }
   }
 
-  ui.Image? at(int milliseconds) {
-    if (frames.isEmpty) return null;
-    if (frames.length == 1 || !ready.isCompleted) return frames.first.$1;
+  _InlineClock? _inline;
+  _InlineClock get inlineClock=>_inline??=_InlineClock(this);
+
+  ui.Image? at(int milliseconds)=>frames.isEmpty?null:frames[indexAt(milliseconds)].$1;
+
+  int indexAt(int milliseconds) {
+    if (frames.length<=1 || !ready.isCompleted) return 0;
     final t = milliseconds % duration;
     int a = 0,b = frames.length-1;
     while (a < b) {
       final m = (a+b) ~/ 2;
       if (t < frames[m].$2) { b = m; } else { a = m+1; }
     }
-    return frames[a].$1;
+    return a;
   }
 }
 
@@ -217,29 +251,95 @@ String _pictureFallback(String code)=>switch (code) {
   _=>code,
 };
 
-class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderStateMixin {
-  _Clip? _clip;
-  late final AnimationController _time = AnimationController(vsync:this);
-  bool _reduceMotion = false;
+/// All transcript occurrences of one animation share a single frame timer.
+/// The video layer uses its own media clock so pausing or seeking a replay
+/// never advances a flight through this timer.
+final class _InlineClock extends ChangeNotifier with WidgetsBindingObserver {
+  _InlineClock(this.clip);
+  final _Clip clip;
+  final _time=Stopwatch();
+  Timer? _alarm;
+  bool _observing=false;
+  int frame=0;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
-    _syncMotion();
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    if (_observing) return;
+    _observing=true;
+    WidgetsBinding.instance.addObserver(this);
+    _sync(WidgetsBinding.instance.lifecycleState);
   }
 
-  void _syncMotion() {
-    final clip = _clip;
-    if (_reduceMotion || clip == null || !clip.ready.isCompleted || clip.frames.length < 2) {
-      if (_time.isAnimating) _time.stop();
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) _detach();
+  }
+
+  void _detach() {
+    if (!_observing) return;
+    _observing=false;
+    WidgetsBinding.instance.removeObserver(this);
+    _time.stop();
+    _alarm?.cancel();
+    _alarm=null;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state)=>_sync(state);
+
+  void _sync(AppLifecycleState? state) {
+    if (!_observing) return;
+    if (state==AppLifecycleState.hidden || state==AppLifecycleState.paused ||
+        state==AppLifecycleState.detached) {
+      _time.stop();
+      _alarm?.cancel();
+      _alarm=null;
       return;
     }
-    if (!_time.isAnimating) {
-      _time.duration = Duration(milliseconds:clip.duration);
-      _time.repeat();
-    }
+    if (_time.isRunning) return;
+    _time.start();
+    _step(notify:false);
   }
+
+  void _step({bool notify=true}) {
+    _alarm=null;
+    if (!_observing || !_time.isRunning || !clip.alive || clip.frames.length<2) return;
+    final now=_time.elapsedMilliseconds;
+    final next=clip.indexAt(now);
+    final changed=frame!=next;
+    frame=next;
+    final remaining=clip.frames[next].$2-now%clip.duration;
+    _alarm=Timer(Duration(milliseconds:remaining),_step);
+    if (notify && changed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _detach();
+    super.dispose();
+  }
+}
+
+final class _InlinePicture extends CustomPainter {
+  _InlinePicture(this.clip,this.clock):super(repaint:clock);
+  final _Clip clip;
+  final _InlineClock? clock;
+
+  @override
+  void paint(Canvas canvas,Size size) {
+    if (!clip.alive || clip.frames.isEmpty || size.isEmpty) return;
+    paintImage(canvas:canvas,rect:Offset.zero & size,
+        image:clip.frames[clock?.frame??0].$1,fit:BoxFit.contain);
+  }
+
+  @override
+  bool shouldRepaint(_InlinePicture old)=>!identical(old.clip,clip) || !identical(old.clock,clock);
+}
+
+class _ChatPictureState extends State<_ChatPicture> {
+  _Clip? _clip;
 
   @override
   void initState() {
@@ -249,10 +349,14 @@ class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderSta
   void _watch() {
     final clip = widget.pool.acquire(widget.picture);
     _clip = clip;
-    if (clip == null) return;
+    if (clip==null || clip.ready.isCompleted) return;
+    unawaited(clip.poster.then<void>((_) {
+      if (mounted && identical(clip,_clip) && clip.frames.isNotEmpty && !clip.ready.isCompleted) {
+        setState(() {});
+      }
+    }));
     unawaited(clip.ready.future.then<void>((_) {
       if (!mounted || !identical(clip,_clip)) return;
-      _syncMotion();
       setState(() {});
     }));
   }
@@ -261,7 +365,6 @@ class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderSta
     super.didUpdateWidget(old);
     if (old.picture.url != widget.picture.url || old.picture.asset != widget.picture.asset ||
         old.picture.range != widget.picture.range || old.pool != widget.pool) {
-      _time.stop();
       _clip?.release();
       _watch();
     }
@@ -269,16 +372,22 @@ class _ChatPictureState extends State<_ChatPicture> with SingleTickerProviderSta
   @override
   Widget build(BuildContext context) {
     final clip = _clip;
-    if (clip == null || clip.frames.isEmpty) return Text(_pictureFallback(widget.code),semanticsLabel:widget.code,style:widget.style,maxLines:1,overflow:TextOverflow.ellipsis);
     final size = MediaQuery.textScalerOf(context).scale(widget.size);
-    final still = _reduceMotion || clip.frames.length == 1;
-    Widget picture(int ms) => RawImage(image:clip.at(ms),width:size,height:size,fit:BoxFit.contain);
-    return Semantics(label:widget.code,image:true,child:RepaintBoundary(child:still ? picture(0) :
-        AnimatedBuilder(animation:_time,builder:(_,_) => picture((_time.value*clip.duration).floor()))));
+    if (clip==null || clip.frames.isEmpty) {
+      final label=_pictureFallback(widget.code);
+      final value=Text(label,semanticsLabel:widget.code,style:widget.style,maxLines:1,overflow:TextOverflow.ellipsis);
+      // Keep a recognized emoji in the same square as its eventual bitmap.
+      // Unknown codes retain their full readable label.
+      return label==widget.code?value:SizedBox.square(dimension:size,
+        child:FittedBox(fit:BoxFit.scaleDown,child:value));
+    }
+    final animate=clip.ready.isCompleted && clip.frames.length>1 &&
+        !MediaQuery.disableAnimationsOf(context) && TickerMode.valuesOf(context).enabled;
+    return Semantics(label:widget.code,image:true,child:RepaintBoundary(
+      child:CustomPaint(size:Size.square(size),painter:_InlinePicture(clip,animate?clip.inlineClock:null))));
   }
   @override
   void dispose() {
-    _time.dispose();
     _clip?.release();
     super.dispose();
   }

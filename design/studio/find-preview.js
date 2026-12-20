@@ -378,6 +378,59 @@ function streamBackendDemo63(open){
  modal('媒体直链',E('p','wide','选择示例，查看客户端的播放方式。'),
   ...examples.map(item=>B(item[0],()=>pick(item),'wide')),B('取消',closeModal))
 }
+// Match SharedText.searchAddress when a user submits a title by hand.
+function studioSearchAddress63(value){
+ if(value.startsWith('//')||value.includes('://')||/^(?:purelive-share|purelive|mystyle):/i.test(value))return true;
+ if(!/^[a-z][a-z0-9+.-]*:/i.test(value))return false;
+ const title=/^([A-Za-z][A-Za-z0-9]{0,31}):[ \u3000]*\p{L}[\p{L}\p{M}\p{N}\p{Zs}_-]*$/u.exec(value);
+ return !title||/^(?:https?|rtmps?|rtsps?|srt|udp|rtp|mms|file|content|blob|data|intent|about|javascript|ftps?|sftp|ssh|wss?|mailto|tel|sms|geo|urn|magnet|ipfs|market|otpauth|auth|oauth|token|password|key|sync|direct|replay|iptv|xhsdiscover|sooplive)$/i.test(title[1])
+}
+function findVideoTarget63(url){
+ if(url.port||url.username||url.password||!/^https?:$/.test(url.protocol))return null;
+ const archive=(code,id)=>{
+  const site=lib.inventory.platforms.findIndex(p=>p.source_id===code);
+  return site<0?null:{site,label:lib.inventory.platforms[site].name+' · '+id}
+ };
+ const host=url.hostname,path=url.pathname;
+ if(/^(?:(?:www|m)\.)?bilibili\.com$/.test(host)){
+  const episode=/^\/bangumi\/play\/ep([1-9]\d{0,19})\/?$/.exec(path);
+  if(episode)return archive('bilibili','ep'+episode[1]);
+  const film=/^\/video\/(BV[0-9a-zA-Z]{10})\/?$/.exec(path);
+  const pages=url.searchParams.getAll('p'),page=pages[0]??'1';
+  if(!film||pages.length>1||!/^[1-9]\d{0,4}$/.test(page)||Number(page)>10000)return null;
+  return archive('bilibili',film[1]+(page==='1'?'':' · P'+page))
+ }
+ if(host==='vod.sooplive.com'&&url.protocol==='https:'){
+  const m=/^\/(?:player|PLAYER\/STATION)\/([1-9]\d{0,18})\/?$/.exec(path);
+  return m?archive('soop',m[1]):null
+ }
+ if(host==='chzzk.naver.com'||host==='v.douyu.com'){
+  const chzzk=host==='chzzk.naver.com';
+  const m=(chzzk?/^\/video\/([1-9]\d{0,18})\/?$/:/^\/show\/([a-zA-Z0-9]{1,64})\/?$/).exec(path);
+  return m?archive(chzzk?'chzzk':'douyu',m[1]):null
+ }
+ if(host==='www.huya.com'||host==='huya.com'){
+  const m=/^\/video\/play\/([1-9]\d{0,18})(?:\.html)?\/?$/.exec(path);
+  return m?archive('huya',m[1]):null
+ }
+ const table={
+  'douyin.com':['douyin',/^\/video\/([1-9]\d{0,22})\/?$/],
+  'kuaishou.com':['kuaishou',/^\/short-video\/([\w-]{1,96})\/?$/],
+  'xiaohongshu.com':['xiaohongshu',/^\/explore\/([a-fA-F0-9]{24})\/?$/],
+  'instagram.com':['instagram',/^\/reel\/([\w-]{1,96})\/?$/],
+  'tiktok.com':['tiktok',/^\/@([\w][a-zA-Z0-9._]{0,23})\/video\/([1-9]\d{0,21})\/?$/],
+  'youtube.com':['youtube',/^\/shorts\/([\w-]{11})\/?$/]
+ };
+ const domain=url.hostname.replace(/^(?:www\.|m\.(?=(?:youtube|tiktok)\.com$))/,'');
+ if(!Object.hasOwn(table,domain))return null;
+ const [code,pattern]=table[domain],m=pattern.exec(url.pathname);
+ if(!m||m[1].endsWith('.'))return null;
+ const site=code==='instagram'?102:lib.inventory.platforms.findIndex(p=>p.source_id===code);
+ if(site<0)return null;
+ const id=m[2]?m[1]+'~'+m[2]:m[1];
+ const name=code==='instagram'?'Instagram':lib.inventory.platforms[site].name;
+ return {label:name+' · '+id,site}
+}
 function studioAddresses63(raw,owner,choose,search){
  const text=studioUnwrap63(raw),origin=current.key;
  const active=()=>present&&origin===current.key&&owner();
@@ -393,7 +446,17 @@ function studioAddresses63(raw,owner,choose,search){
    const transport=part===text&&/^(?:rtmps?|rtsps?|srt|udp|rtp|mms):\/\//i.test(part);
    if(!transport&&(part!==text||!part.includes('?')||part.endsWith('?')))part=part.replace(/[\])}!,;:?]+$/,'');
    const u=new URL(part.includes('://')?part:'https://'+part);
-   if(!u.hostname||u.username||u.password||(findRoomLinks(part)||[]).length)continue;
+   if(!u.hostname||u.username||u.password)continue;
+   const video=findVideoTarget63(u);
+   if(video){
+    const {label,site}=video;
+    items.set(label,{label,run:()=>{
+      pendingArchive={entry:{video:true,multi:false,marks:{},scene:0,seconds:90,name:label,shelf:'视频'},site,cover:0};
+      previewTo('route.ArchivePlayer')
+    }});
+    continue
+   }
+   if((findRoomLinks(part)||[]).length)continue;
    const path=u.pathname.toLowerCase().replace(/\.+$/,'');
    const retired=/(^|\.)(huajiao\.com|openrec\.tv|flextv\.co\.kr|ttinglive\.com|popkontv\.com|goodgame\.ru|vkvideo\.ru|vkplay\.live|dailymotion\.com|dai\.ly|rumble\.com|nimo\.tv|shopee\.co\.id|taobao\.com|m\.tb\.cn)$/i.test(u.hostname);
    if(retired){other.set(u.href,{label:'该平台已停止支持',run:()=>say('该平台已停止支持')});continue}
@@ -429,11 +492,11 @@ function studioAddresses63(raw,owner,choose,search){
  }
  const options=[...(items.size?items:other).values()];
  if(!options.length){
-  if(rooms!==null||matches.length||/^[a-z][a-z+.-]*:/i.test(raw)){say('未识别直播间链接，请检查原始地址或分享内容');return true}
+  if(rooms!==null||matches.length||studioSearchAddress63(raw.trim())){say('未识别直播间链接，请检查原始地址或分享内容');return true}
   return false
  }
  if(options.length===1)options[0].run();
- else modal('选择要打开的直播间',...options.map((v,i)=>row((i+1)+'  '+v.label,v.run)),B('取消',closeModal));
+ else modal('选择要打开的链接',...options.map((v,i)=>row((i+1)+'  '+v.label,v.run)),B('取消',closeModal));
  return true
 }
 function findSubmit(s){
@@ -444,7 +507,10 @@ function findSubmit(s){
  if(studioAddresses63(raw,valid,
     label=>{s.phase='link';s.link=label;paintFind(s)},
     text=>{s.phase='results';s.query=s.submitted=text;paintFind(s)}))return;
- s.recents=[s.query,...s.recents.filter(t=>t!==s.query)].slice(0,8);
+ if(s.query.length>200){say('关键词最多 200 字');return}
+ if(!/[\x00-\x1f\x7f]|www\.|https?%3a|[?&]\w+=/i.test(s.query)){
+  s.recents=[s.query,...s.recents.filter(t=>t.toLowerCase()!==s.query.toLowerCase())].slice(0,20)
+ }
  s.phase='results';paintFind(s)
 }
 function findScopeModal(s){
@@ -493,6 +559,9 @@ function searchClick(n){
    modal('粘贴直播链接',E('p','wide','可在搜索框手动粘贴。以下为离线示例，不读取系统剪贴板。'),
      sample('播放或导入 M3U8','https://stream.example/list.m3u8?lang=zh'),
      sample('导入 XMLTV 节目单','https://tv.example/guide.xml.gz'),
+     sample('分集视频 · 直接打开 P3','https://www.bilibili.com/video/BV1234567890?p=3'),
+     sample('回放 · SOOP','https://vod.sooplive.com/player/123456'),
+     sample('短视频 · 继续到播放器','https://www.instagram.com/reel/StudioDemo/'),
      sample('普通网址','https://media.example/watch'),
      sample('旧版应用分享','purelive-share://share?text=https%3A%2F%2Flive.bilibili.com%2F123'),
      B('媒体直链 · 播放方式',()=>{

@@ -6,6 +6,9 @@ function utilitySession63(){
   first:is('scroll1','scroll2','scroll3','scroll4')?Number(mode.at(-1)):0,
   tags:[...utilitiesSpec63.tags],pinned:'户外',draft:'',messages:[],done:{},removed:new Set(),more:false}
 }
+function utilityFault63(index){
+ return utilitiesSpec63.faults[index]
+}
 function utilityCommand63(action,html){
  return html.replace(/^<(\w+) /,'<$1 data-utility="'+safe(action)+'" ')
 }
@@ -106,11 +109,22 @@ function utilityPage63(s=utilitySession63()){
   tail=list(s.tags.map((t,i)=>'<div class="row uTag" data-u-part="'+Math.floor(i/3)+'" data-tag-index="'+i+'" draggable="true">'+ic('menu',19)+'<span class="uDot" style="--h:'+((i*43+217)%360)+'"></span>'+col(t,(s.pinned===t?'已置顶 · ':'')+(s.counts?.[t]??Math.max(0,18-utilitiesSpec63.tags.indexOf(t)))+' 个直播间')+op('pin'+i,s.pinned===t?'pushpin_2_fill':'pushpin_2','置顶')+op('edit'+i,'edit','编辑')+op('remove'+i,'delete_bin','移除')+'</div>').join(''))
  }
  if(has('Logs')){
-  const logs=utilitiesSpec63.lines.flatMap((t,i)=>[i,i+12]).sort((a,b)=>a-b).map(i=>({i,t:utilitiesSpec63.lines[i%12],level:[1,1,1,3,2,1,1,1,2,1,0,1][i%12]}));
+  const logs=utilitiesSpec63.lines.flatMap((t,i)=>[i,i+12]).sort((a,b)=>a-b).map(i=>{
+   const sample=i%12===3?utilityFault63(Math.floor(i/12)):null;
+   return {i,t:sample?.title||utilitiesSpec63.lines[i%12],level:[1,1,1,3,2,1,1,1,2,1,0,1][i%12]}
+  });
   const levels=['调试','信息','警告','错误'];
+  if(s.tab===1&&!desktop&&!apple){
+   logs.push({i:24,t:'Android · 系统因内存不足回收应用',level:2},
+     {i:25,t:'Android · 原生进程崩溃',level:3})
+  }
   const visible=s.cleared?[]:logs.filter(x=>(!s.filter||x.level===s.filter-1)&&x.t.includes(s.query));
-  tail=label('本次运行日志',visible.length+' 条')+sub(['全部',...levels],s.filter,'filter')+
-    (visible.length?list(visible.map(({i,t,level},j)=>cue(Math.floor(j/5),row(txt('12:28:'+String(59-i).padStart(2,'0'),'uTime')+txt(levels[level],'uLevel level'+level)+txt(t,'words'),'uLog'))).join('')):note('没有匹配的日志'))
+  tail=label(s.tab?'最近 7 天':'本次运行日志',visible.length+' 条')+
+    sub(['本次运行','最近 7 天'],s.tab,'tab')+sub(['全部',...levels],s.filter,'filter')+
+    (visible.length?list(visible.map(({i,t,level},j)=>{
+      const item=row(txt(i>=24?(i===24?'昨天':'前天'):'12:28:'+String(59-i).padStart(2,'0'),'uTime')+txt(levels[level],'uLevel level'+level)+txt(t,'words'),'uLog');
+      return cue(Math.floor(j/5),level===3&&i<24?doIt('fault'+Math.floor(i/12),item):item)
+    }).join('')):note('没有匹配的日志'))
  }
  if(has('type'))tail=hero('palette','PureLive',v.accent,'<span class="uSample" style="background:'+({'海蓝':'#3866b4','紫藤':'#9064b7','薄荷':'#299980','珊瑚':'#c85650'}[v.accent])+'"></span>')+label('界面文字')+list(['直播间标题','房间正文','主播与来源','状态和时间'].map((n,i)=>row('<span style="font-size:'+([20,16,14,12][i]+(tv?5:0))+'px">'+n+'</span>'+spacer+txt(([20,16,14,12][i]+(tv?5:0))+' sp','meta'),'item')).join(''));
  if(has('control'))intro=box(media(show(2)[0]+'.jpg','uVideo')+row(op('play',s.paused?'play':'pause',s.paused?'播放':'暂停')+op('danmu','chat_3','弹幕')+op('openDm','settings_3','弹幕设置')+spacer+tap('quality',v.quality,'','pale')+op('expand','fullscreen','全屏'),'uControls'),'uPlayer');

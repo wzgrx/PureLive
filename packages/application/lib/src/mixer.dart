@@ -50,6 +50,7 @@ final class Mixer {
   }
   WatchSession? operator [](String key) => _playing[key];
   bool hasLevel(String id)=>_levels.containsKey(id);
+  void retainLevels(Set<String> placed)=>_levels.removeWhere((id,_)=>!placed.contains(id));
   double level(String id) => _levels[id] ?? 100;
   /// The key identifies the channel, not necessarily the selected stream.
   /// Only an explicit selection can move an occupied cell to a new show.
@@ -169,41 +170,52 @@ final class Mixer {
     _retirement = Future.wait([_retirement, ...obsolete]).then((_) {});
     await _retirement;
     if (_closed || ticket != _ticket) return;
-    final order = wanted.entries.toList()
-      ..sort((a, b) => (_volumes[a.key] ?? 0).compareTo(_volumes[b.key] ?? 0));
-    for (final entry in order) {
-      final id = entry.key;
-      final active = _playing[id];
-      if (active != null) {
-        if (active.active != null) await _adjust(active);
-      } else {
-        late final WatchSession fresh;
-        fresh = WatchSession(
-          catalog,
-          library,
-          create,
-          () {
-            if (_closed || !identical(_playing[id],fresh)) return;
-            if (fresh.stage!=Stage.paused) {
-              // An explicit retry supersedes an earlier suspended open.
-              _pendingPause.remove(id);
-              _resumeOnShow.remove(id);
-            }
-            changed();
-          },
-          software: software,retireDecoder:_trackRelease,decoderWait:_waitForDecoder,
-          initialVolume: () => _hidden?0:_volumes[id]??0,
-          initialTrim: () => RoomAudio(library).trim(entry.value.id),
-        );
-        fresh.setWindowPaused(_hidden);
-        fresh.setSmallCell(lowQuality.contains(id),cells:wanted.length);
-        _playing[id] = fresh;
-        final stopped=_stoppedBeforeOpen.remove(id) || _pendingPause.containsKey(id);
-        if (_hidden && !stopped) _resumeOnShow[id]=fresh;
-        unawaited(fresh.enter(entry.value,startHeld:stopped || _hidden));
+    // Hand sound off in two phases. Muted cells share one timeout window
+    // even on nine-way layouts. Do not unmute a replacement before the
+    // previous audible cell has been asked to yield.
+    for (final silent in const [true,false]) {
+      final pending=<Future<void>>[];
+      for (final entry in wanted.entries) {
+        if (((_volumes[entry.key]??0)<=0)!=silent) continue;
+        final active=_playing[entry.key];
+        if (active==null) {
+          _startCell(entry,lowQuality,wanted.length);
+        } else if (active.active!=null) {
+          pending.add(_adjust(active));
+        }
+        if (_closed || ticket!=_ticket) return;
       }
-      if (ticket != _ticket || _closed) return;
+      if (pending.isNotEmpty) await Future.wait(pending);
+      if (_closed || ticket!=_ticket) return;
     }
+  }
+
+  void _startCell(MapEntry<String,Room> entry,Set<String> lowQuality,int count) {
+    final id=entry.key;
+    late final WatchSession fresh;
+    fresh = WatchSession(
+      catalog,
+      library,
+      create,
+      () {
+        if (_closed || !identical(_playing[id],fresh)) return;
+        if (fresh.stage!=Stage.paused) {
+          // An explicit retry supersedes an earlier suspended open.
+          _pendingPause.remove(id);
+          _resumeOnShow.remove(id);
+        }
+        changed();
+      },
+      software: software,retireDecoder:_trackRelease,decoderWait:_waitForDecoder,
+      initialVolume: () => _hidden?0:_volumes[id]??0,
+      initialTrim: () => RoomAudio(library).trim(entry.value.id),
+    );
+    fresh.setWindowPaused(_hidden);
+    fresh.setSmallCell(lowQuality.contains(id),cells:count);
+    _playing[id] = fresh;
+    final stopped=_stoppedBeforeOpen.remove(id) || _pendingPause.containsKey(id);
+    if (_hidden && !stopped) _resumeOnShow[id]=fresh;
+    unawaited(fresh.enter(entry.value,startHeld:stopped || _hidden));
   }
 
   Future<void> _adjust(WatchSession session) async {

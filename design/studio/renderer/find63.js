@@ -59,12 +59,16 @@ function findMatches(s){
   if(!s.offline&&['未开播','开播预告'].includes(findState(s,i)))return false;
   const [,name,host]=show(i),fields=[name,host,tags[i]||'',String(10001+i)];
   const site=data.platforms[findPlatform(s,i)].source_id;
+  if(site==='bilibili'){
+   if(i===8)fields.splice(0,1);
+   fields.push('哔哩哔哩','B站','bilibili')
+  }
   if(site==='cc')fields.push('网易 CC','网易CC');
   if(site==='baidulive'&&i===0)fields.push('家居饰品','家居日用','新中式玄关挂画');
   if(site==='baidulive'&&i===5)fields.push('新闻','社会','预告');
   if(site==='tiktok'&&i===0)fields.push('demo_trail','@demo_trail');
   if(q&&!fields.some(w=>w.toLowerCase().includes(q)))return false;
-  const subject=s.scope===1?name:s.scope===2?host:[...fields,data.platforms[findPlatform(s,i)].name].join(' ');
+  const subject=s.scope===1?(site==='bilibili'&&i===8?'':name):s.scope===2?host:[...fields,data.platforms[findPlatform(s,i)].name].join(' ');
   return !filter||subject.toLowerCase().includes(filter)
  });
  const rank=i=>({'直播中':0,'回放':1,'重播':1,'状态未知':2})[findState(s,i)]??3;
@@ -98,7 +102,9 @@ function findResults(s){
   const cc=data.platforms[site].source_id==='cc';
   const alternate=cc&&findHeat63(s,i)==null&&followers!=null;
   const caption=(status==='直播中'?'':status+' · ')+(alternate?'粉丝 '+followers+' · ':'')+host+' · '+platform;
-  const video=media(show(i)[0]+'.jpg','thumb')+col(name,alternate?caption:host+' · '+platform+(status==='直播中'?'':' · '+status))+ic('arrow_right_s',17);
+  const hostOnly=data.platforms[site].source_id==='bilibili'&&i===8;
+  const video=(hostOnly?avatar((i+6)%11)+col(host,platform+' · '+status):
+    media(show(i)[0]+'.jpg','thumb')+col(name,alternate?caption:host+' · '+platform+(status==='直播中'?'':' · '+status)))+ic('arrow_right_s',17);
   return '<div class="row item found" data-result="'+i+'" data-site="'+site+'">'+(s.people?user:video)+'</div>'
  });
  return title+box(items.join(''),'foundGrid')+next

@@ -119,9 +119,16 @@ class _TimelineControlsState extends State<_TimelineControls> {
     }
   }
 
+  void _clearFrames() {
+    _media++;
+    _frames=null;
+    _fetching=false;
+    _nextPreview=null;
+  }
+
   void _retire() {
     _releaseControls(afterFrame:true);
-    _media++;
+    _clearFrames();
     _rateRequest++;
     _command++;
     _remoteEnd?.cancel();
@@ -133,9 +140,6 @@ class _TimelineControlsState extends State<_TimelineControls> {
     _updates?.cancel().ignore();
     _optionUpdates?.cancel().ignore();
     _optionUpdates=null;
-    _frames=null;
-    _fetching=false;
-    _nextPreview=null;
     _hover=null;
   }
 
@@ -145,9 +149,15 @@ class _TimelineControlsState extends State<_TimelineControls> {
     if (!identical(old.progress,clock)) {
       _retire();
       _observe();
-    } else if (!identical(old.annotations,widget.annotations)) {
-      // Late subtitle metadata must not discard an active seek.
-      _observeOptions();
+    } else {
+      // A rendition change can replace the part metadata while keeping the
+      // same seek controller. Retire the sheet, not the user's current drag.
+      if (!widget.visible) _hover=null;
+      if (old.frames!=widget.frames) {
+        _clearFrames();
+        if (previewing || hovering) unawaited(_preview());
+      }
+      if (!identical(old.annotations,widget.annotations)) _observeOptions();
     }
   }
 
@@ -169,12 +179,13 @@ class _TimelineControlsState extends State<_TimelineControls> {
 
   Future<void> _preview() async {
     final load=widget.frames,owner=clock;
-    if (_fetching || _frames!=null || load==null || _nextPreview?.isAfter(DateTime.now())==true) return;
+    if (owner.closed || _fetching || _frames!=null || load==null ||
+        _nextPreview?.isAfter(DateTime.now())==true) return;
     final media=_media;
     _fetching=true;
     try {
       final frames=await load().timeout(const Duration(seconds:8));
-      if (mounted && media==_media && identical(clock,owner)) {
+      if (mounted && media==_media && identical(clock,owner) && !owner.closed) {
         setState(()=>_frames=frames);
       }
     } catch (_) {
@@ -502,7 +513,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
     String label(String key)=>ClientWords.of(context,key);
     final progress=(_scrub.target??clock.chapterTarget).toDouble();
     final time = _duration(Duration(milliseconds: progress.round()));
-    final preview=_scrub.target??_hover;
+    final preview=clock.closed || duration<=0?null:_scrub.target??_hover;
     final clip=widget.clipPosition;
     final clipLabel=clip==null?null:ClientWords.of(context,'第 {current} / {total} 段',
         args:{'current':clip.current,'total':clip.total});
@@ -538,7 +549,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
                         child:LayoutBuilder(builder:(context,box) => MouseRegion(
                           onExit:(_) { if (mounted && _hover != null) setState(() => _hover = null); },
                           onHover:(event) {
-                            if (previewing || duration<=0 || box.maxWidth<=0) return;
+                            if (!widget.visible || clock.closed || previewing || duration<=0 || box.maxWidth<=0) return;
                             unawaited(_preview());
                             final ratio=((event.localPosition.dx-12)/math.max(1,box.maxWidth-24)).clamp(0.0,1.0);
                             final fraction=Directionality.of(context)==ui.TextDirection.rtl ? 1-ratio : ratio;
@@ -823,34 +834,133 @@ class _SeekCard extends StatelessWidget {
       final ratio=board.width/board.height;
       final height=math.min(math.min(92.0,available),math.min(165.0,box.maxWidth)/ratio);
       final width=height*ratio;
-      final x = board.columns == 1 ? 0.0 : 2*frame.column/(board.columns-1)-1;
-      final y = board.rows == 1 ? 0.0 : 2*frame.row/(board.rows-1)-1;
-      final pixelsWide=board.width*board.columns,pixelsHigh=board.height*board.rows;
-      final decodeScale=math.min(1.0,2048/math.max(pixelsWide,pixelsHigh));
-      final sheetWidth=width*board.columns,sheetHeight=height*board.rows;
       return Column(mainAxisSize:MainAxisSize.min,children:[
-        // rows is the sheet capacity. The final sprite can have fewer
-        // rows. Preserve its aspect ratio during both decoding and paint,
-        // with the first row at the top of the full-size clipping grid.
-        Image(key:ValueKey(frame.url),excludeFromSemantics:true,
-          image:ResizeImage(NetworkImage(frame.url.toString(),headers:board.headers),
-            width:math.max(1,(pixelsWide*decodeScale).round()),
-            height:math.max(1,(pixelsHigh*decodeScale).round()),policy:ResizeImagePolicy.fit),
-          fit:BoxFit.fitWidth,alignment:Alignment.topLeft,filterQuality:FilterQuality.none,
-          // Leave the time label in place without a blank tile while loading
-          // or when this particular CDN sheet is inaccessible.
-          errorBuilder:(_,_,_)=>const SizedBox.shrink(),
-          frameBuilder:(_,image,number,_) {
-            if (number==null) return const SizedBox.shrink();
-            return Padding(padding:const EdgeInsets.only(bottom:4),
-              child:ClipRRect(borderRadius:BorderRadius.circular(9),child:SizedBox(
-                width:width,height:height,
-                child:OverflowBox(alignment:Alignment(x,y),
-                  minWidth:sheetWidth,maxWidth:sheetWidth,
-                  minHeight:sheetHeight,maxHeight:sheetHeight,child:image))));
-          }),
+        if (board.readSheet!=null)
+          _SeekThumbnail(board,frame,Size(width,height),key:ObjectKey(board)),
         Flexible(child:time),
       ]);
     });
   }
+}
+
+/// One public sprite at a time. A sheet may be shorter or narrower than
+/// its declared capacity. Its missing cells never change the time index.
+class _SeekThumbnail extends StatefulWidget {
+  const _SeekThumbnail(this.board,this.frame,this.size,{super.key});
+  final FrameIndex board;
+  final ({Uri url,int row,int column,int time}) frame;
+  final Size size;
+  @override
+  State<_SeekThumbnail> createState()=>_SeekThumbnailState();
+}
+
+class _SeekThumbnailState extends State<_SeekThumbnail> {
+  ui.Image? _image;
+  Uri? _shown;
+  int _columns=0,_rows=0;
+  bool _busy=false;
+  Timer? _settle;
+  Uri get _target=>widget.frame.url;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(_SeekThumbnail old) {
+    super.didUpdateWidget(old);
+    if (old.frame.url!=_target) _schedule();
+  }
+
+  void _schedule() {
+    _settle?.cancel();
+    if (_busy || _shown==_target) return;
+    // Fast drags can cross dozens of sheets in a single second. Skip the
+    // intermediate requests, including those queued behind a slow download.
+    _settle=Timer(const Duration(milliseconds:48),()=>unawaited(_read()));
+  }
+
+  Future<void> _read() async {
+    if (!mounted || _busy || _shown==_target) return;
+    final target=_target,board=widget.board;
+    bool current()=>mounted && identical(widget.board,board) && _target==target;
+    _busy=true;
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? info;
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      final data=await board.readSheet!(target).timeout(const Duration(seconds:6));
+      if (!current() || data.isEmpty || data.length>8388608) return;
+      buffer=await ui.ImmutableBuffer.fromUint8List(data);
+      if (!current()) return;
+      info=await ui.ImageDescriptor.encoded(buffer);
+      final w=info.width,h=info.height;
+      if (!current() || w<board.width || h<board.height ||
+          w>board.width*board.columns || h>board.height*board.rows ||
+          w%board.width!=0 || h%board.height!=0 || w*h>16777216) return;
+      final columns=w~/board.width,rows=h~/board.height;
+      final scale=math.min(1.0,2048/math.max(w,h));
+      // Decode to whole cells so a sample never borrows a neighbour's
+      // pixels. Calculate the grid before downsampling, not from the cap.
+      final cellWidth=math.max(1,(board.width*scale).floor());
+      final cellHeight=math.max(1,(board.height*scale).floor());
+      codec=await info.instantiateCodec(targetWidth:columns*cellWidth,targetHeight:rows*cellHeight);
+      if (!current() || codec.frameCount!=1) return;
+      image=(await codec.getNextFrame()).image;
+      if (!current() || image.width!=columns*cellWidth || image.height!=rows*cellHeight) return;
+      final old=_image;
+      setState(() {
+        _image=image;
+        _shown=target;
+        _columns=columns;
+        _rows=rows;
+      });
+      image=null;
+      old?.dispose();
+    } catch (_) {
+      // Optional preview failures never interrupt playback or commit a seek.
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+      info?.dispose();
+      buffer?.dispose();
+      _busy=false;
+      if (mounted && target!=_target) _schedule();
+    }
+  }
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    _image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final frame=widget.frame,image=_image;
+    if (image==null || frame.url!=_shown || frame.column>=_columns || frame.row>=_rows) {
+      return const SizedBox.shrink();
+    }
+    final w=image.width~/_columns,h=image.height~/_rows;
+    final cell=Rect.fromLTWH((frame.column*w).toDouble(),(frame.row*h).toDouble(),w.toDouble(),h.toDouble());
+    return Padding(padding:const EdgeInsets.only(bottom:4),
+      child:ClipRRect(borderRadius:BorderRadius.circular(9),
+        child:CustomPaint(size:widget.size,painter:_ReplayCellPainter(image,cell))));
+  }
+}
+
+class _ReplayCellPainter extends CustomPainter {
+  const _ReplayCellPainter(this.image,this.cell);
+  final ui.Image image;
+  final Rect cell;
+  @override
+  void paint(Canvas canvas,Size size) {
+    canvas.drawImageRect(image,cell,Offset.zero&size,Paint()..filterQuality=FilterQuality.none);
+  }
+  @override
+  bool shouldRepaint(_ReplayCellPainter old)=>image!=old.image || cell!=old.cell;
 }

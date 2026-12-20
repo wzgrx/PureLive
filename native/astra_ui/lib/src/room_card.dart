@@ -168,7 +168,7 @@ class _ElapsedLabel extends StatelessWidget {
     final at=start;
     Widget label(Duration value)=>_HostName(
         text:'已播 '+FollowRoomCard.elapsed(value),scroll:scroll,numeric:true);
-    if (at==null || !TickerMode.of(context) || ModalRoute.isCurrentOf(context)==false) return label(elapsed);
+    if (at==null || !TickerMode.valuesOf(context).enabled || ModalRoute.isCurrentOf(context)==false) return label(elapsed);
     return StreamBuilder<DateTime>(stream:_seconds,builder:(_,current)=>
         label((current.data??DateTime.now()).difference(at)));
   }

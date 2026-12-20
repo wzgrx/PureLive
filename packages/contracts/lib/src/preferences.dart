@@ -65,7 +65,7 @@ final class PreferenceRule {
         if (input is! List) return null;
         final seen = <String>{};
         final items = <String>[];
-        for (final value in input.take(16384)) {
+        for (final value in input.take(limit>16384?limit:16384)) {
           if (value is! String && value is! num) continue;
           final item = distinct ? value.toString().trim() : value.toString();
           if (item.length > 4096 || item.contains('\u0000')) continue;
@@ -219,6 +219,7 @@ final class PortablePreferences {
     if (!raw.containsKey('refreshRateMode') && raw['enableHighRefreshRate'] is bool) {
       result['refreshRateMode']=raw['enableHighRefreshRate']==true?'balanced':'powerSaving';
     }
+    var malformedAlerts=false;
     for (final entry in _rules.entries) {
       final rule = entry.value;
       if (!rule.canTransfer) continue;
@@ -238,6 +239,18 @@ final class PortablePreferences {
           value = parsed.join(',');
         }
         final decoded=rule.read(value);
+        if (key=='liveAlertRoomKeys' || key=='liveAlertTagIds') {
+          // Alert lists are a union. Losing one list or truncating it may
+          // invert an explicit subscription into notifications for everyone.
+          final width=key=='liveAlertRoomKeys'?512:256;
+          if (value is! List || decoded is! List<String> || value.length!=decoded.length ||
+              decoded.any((v)=>v.trim().isEmpty || v.length>width || !_allowed(v))) {
+            malformedAlerts=true;
+          } else {
+            result[dest]=decoded.toSet().toList();
+          }
+          break;
+        }
         if (decoded==null) {
           if (roomMaps.contains(key) || key=='preferredVideoCodec' || key=='refreshRateMode') incomplete?.call();
           continue;
@@ -254,6 +267,12 @@ final class PortablePreferences {
         result[dest] = normalized;
         break;
       }
+    }
+    if (malformedAlerts) {
+      result.remove('liveAlertEnabled');
+      result.remove('liveAlertTagIds');
+      result.remove('liveAlertRoomKeys');
+      incomplete?.call();
     }
     return result;
   }

@@ -82,7 +82,7 @@ class _LocalToolsState extends State<_LocalTools> {
     }
     var selected=500;
     final value=await showDialog<int>(context:context,builder:(ctx)=>StatefulBuilder(
-      builder:(ctx,draw)=>AlertDialog(title:const Text('增加本地余额'),scrollable:true,
+      builder:(ctx,draw)=>AlertDialog(title:const AstraText('增加本地余额'),scrollable:true,
         content:SizedBox(width:390,child:Column(mainAxisSize:MainAxisSize.min,
           crossAxisAlignment:CrossAxisAlignment.start,children:[
             const Text('仅用于本机模拟礼物，无需支付。'),
@@ -189,8 +189,8 @@ class _LocalToolsState extends State<_LocalTools> {
         Wrap(spacing:6,children:[for (final value in const ['全部','弹幕','礼物','其他'])
           ChoiceChip(selected:category == value,label:Text(value),onSelected:(_) => setState(() => category = value))]),
         Wrap(spacing:8,children:[
-          TextButton(onPressed:records.isEmpty ? null : clear,child:const Text('清空全部')),
-          TextButton(onPressed:records.isEmpty ? null : _exportRecords,child:const Text('导出全部记录')),
+          TextButton(onPressed:records.isEmpty ? null : clear,child:const AstraText('清空全部')),
+          TextButton(onPressed:records.isEmpty ? null : _exportRecords,child:const AstraText('导出全部记录')),
         ]),
         if (filtered.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Text('暂无记录')),
       ]);
@@ -363,7 +363,7 @@ class _LocalToolsState extends State<_LocalTools> {
 
   Widget gifts() => ListView(padding:const EdgeInsets.only(bottom:12),children:[
     if (room == null)
-      ListTile(contentPadding:EdgeInsets.zero,title:const Text('礼物预览平台'),
+      ListTile(contentPadding:EdgeInsets.zero,title:const AstraText('礼物预览平台'),
         subtitle:Text(widget.s.catalog.all.where((p) => p.id == source).firstOrNull?.title ?? '通用'),
         trailing:const Icon(Icons.expand_more),onTap:() async {
           final result = await showDialog<String>(context:context,builder:(ctx) => SimpleDialog(
@@ -521,7 +521,7 @@ Future<String?> _newPhrase(BuildContext context) {
   return showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,draw) {
     final trimmed=text.trim();
     void save(){ if (trimmed.isNotEmpty) Navigator.pop(ctx,trimmed); }
-    return AlertDialog(title:const Text('新增常用语'),scrollable:true,content:TextField(
+    return AlertDialog(title:const AstraText('新增常用语'),scrollable:true,content:TextField(
       autofocus:true,maxLength:120,maxLines:1,textInputAction:TextInputAction.done,
       onChanged:(value)=>draw(()=>text=value),onSubmitted:(_)=>save(),
       decoration:InputDecoration(hintText:'输入一条本地弹幕',counterText:'还可输入 '+(120-text.characters.length).toString()+' 字')),

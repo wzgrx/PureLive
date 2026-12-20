@@ -1,23 +1,24 @@
 import 'dart:async';
 import 'dart:collection' show Queue;
+import 'dart:convert' show jsonEncode;
 import 'dart:ui' as ui;
-import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/painting.dart' show PaintingBinding;
+import 'package:flutter/foundation.dart' show debugPrint, listEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/gestures.dart' show PointerScrollEvent,PointerSignalEvent,kBackMouseButton;
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
-import 'package:purelive_astra_ui/purelive_astra_ui.dart';
+import 'package:purelive_astra_ui/purelive_astra_ui.dart' hide RoomOrder;
 export 'package:purelive_astra_ui/purelive_astra_ui.dart' show ClientLanguage,ClientWords,AstraText,AstraIcons,AstraStateMark,AstraSiteMark,AstraActivity,AstraRemotePad,IncomingMirror;
 
 part 'src/flight.dart';
+part 'src/frame_diagnostics.dart';
+part 'src/overlay_comments.dart';
+part 'src/overlay_art.dart';
 part 'src/flight_ink.dart';
 part 'src/portrait_flights.dart';
 part 'src/gift_display.dart';
@@ -179,7 +180,7 @@ class Services {
     required this.player,
     required this.discardStandby,
     required this.recorder,
-    this.recordingVisits,
+    this.recordingVisits,this.matchRecordingPositions,
     this.recordingPermission,
     required this.exportFile,
     required this.exportJournal,
@@ -252,6 +253,7 @@ class Services {
   final Future<({String key,Room? room})?> Function(bool take)? launcher;
   final Recorder recorder;
   final Stream<void>? recordingVisits;
+  final Future<Map<int,int>?> Function(BuildContext,RecordingSelection)? matchRecordingPositions;
   final Future<bool> Function()? recordingPermission;
   final Future<String?> Function(Uri) exportFile;
   final Future<bool> Function() exportJournal;
@@ -344,7 +346,15 @@ class PureClient extends StatefulWidget {
   State<PureClient> createState() => _ClientState();
 }
 
-class _ClientState extends State<PureClient> {
+// Feature extensions belong to the owning view, but only the State itself
+// can notify Flutter. A late modal or platform callback cannot revive it.
+mixin _ViewUpdates<T extends StatefulWidget> on State<T> {
+  void _updateView(VoidCallback update) {
+    if (mounted) setState(update);
+  }
+}
+
+class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUpdates<PureClient> {
   Services get s => widget.services;
   Library get store => s.library;
   int tab = 0;
@@ -521,7 +531,12 @@ class _ClientState extends State<PureClient> {
     if (!mounted || !tv) return;
     _pendingContentFocus=null;
     final target=_tvRail[tab].context==null ? _landing : tab;
-    _tvRail[target].requestFocus();
+    final node=_tvRail[target];
+    if (node.context?.mounted!=true || !node.canRequestFocus) return;
+    // A second real press may arrive before the focus notification.
+    // Give the rail ownership as soon as this transfer is requested.
+    if (_inContent) setState(()=>_inContent=false);
+    node.requestFocus();
   }
   void _intoPage(int next) {
     select(next);
@@ -559,16 +574,26 @@ class _ClientState extends State<PureClient> {
             final slot = visible.indexWhere((e)=>_tvRail[e.id].hasFocus);
             if (slot < 0) return KeyEventResult.ignored;
             final key = e.logicalKey;
+            if (e.synthesized) return KeyEventResult.ignored;
             if (key == LogicalKeyboardKey.arrowRight) {
               if (e is KeyDownEvent) _intoPage(visible[slot].id);
               return KeyEventResult.handled;
             }
             if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
               final next = slot + (key == LogicalKeyboardKey.arrowUp ? -1 : 1);
-              if (next >= 0 && next < visible.length) _tvRail[visible[next].id].requestFocus();
+              if (next >= 0 && next < visible.length) {
+                // A newer rail command supersedes the previous page's
+                // pending post-frame focus request, even within one frame.
+                _pendingContentFocus=null;
+                _tvRail[visible[next].id].requestFocus();
+              }
               return KeyEventResult.handled;
             }
-            return key == LogicalKeyboardKey.arrowLeft ? KeyEventResult.handled : KeyEventResult.ignored;
+            if (key==LogicalKeyboardKey.arrowLeft) {
+              _pendingContentFocus=null;
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
           },child:SingleChildScrollView(
             padding:const EdgeInsets.symmetric(vertical:4),
             child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -629,21 +654,51 @@ class _ClientState extends State<PureClient> {
 
   bool _updateChecked=false;
   Timer? _updateTimer;
+  ReleaseSnapshot? _waitingUpdate;
+  int _checkVisit=0;
+
+  void _manualUpdateOpened() {
+    _updateTimer?.cancel();
+    _updateTimer=null;
+    _updateChecked=true;
+    _waitingUpdate=null;
+    _checkVisit++;
+  }
+
+  bool get _canAnnounce=>mounted && _homeStarted && !_pendingWelcome && s.recorder.owner &&
+      !pushing && !_openingWall && !_dock.active && !_retiringRoute &&
+      WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed &&
+      _dock._top?.isFirst==true && _available();
+
   void _scheduleUpdate() {
-    if (_updateChecked || _updateTimer!=null || store.preference('enableAutoCheckUpdate')==false) return;
+    if(!mounted || !_homeStarted || !s.recorder.owner || _updateTimer!=null ||
+        _updateChecked && _waitingUpdate==null ||
+        WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
+    if(store.preference('enableAutoCheckUpdate')==false) {
+      _waitingUpdate=null;
+      return;
+    }
     _updateTimer=Timer(const Duration(seconds:8),() async {
       _updateTimer=null;
-      if (!mounted || !_available() || pushing || store.preference('enableAutoCheckUpdate')==false ||
-          WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
+      if(!mounted || !_canAnnounce || store.preference('enableAutoCheckUpdate')==false) return;
+      final visit=_checkVisit;
+      final revision=_dock._routeRevision;
       _updateChecked=true;
       try {
-        final result=await s.releases.check();
-        if (!mounted || !_available() || pushing || !result.canInstall ||
-            WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed ||
-            store.preference('enableAutoCheckUpdate')==false ||
+        final result=_waitingUpdate??await s.releases.check();
+        if(!mounted || visit!=_checkVisit) return;
+        _waitingUpdate=null;
+        if(!result.canInstall || store.preference('enableAutoCheckUpdate')==false ||
             result.remote.number.skippedBy(store.preference('skippedUpdateVersion'))) return;
+        // The user can start playback, open a menu or leave the app during
+        // the network request. Resume the prompt only after a quiet home visit.
+        if(!_canAnnounce || _dock._routeRevision!=revision) {
+          _waitingUpdate=result;
+          if(_canAnnounce) _scheduleUpdate();
+          return;
+        }
         final ctx=navigator.currentState?.overlay?.context;
-        if (ctx!=null && ctx.mounted) await _announce(ctx,s,result);
+        if(ctx!=null && ctx.mounted) await _announce(ctx,s,result);
       } catch (_) {
         // A failed background check must not interrupt playback or imply currency.
       }
@@ -654,6 +709,34 @@ class _ClientState extends State<PureClient> {
   StreamSubscription<void>? _scopeChange;
   StreamSubscription<void>? _openRecordings;
   bool _showingRecords=false;
+  bool _trayRecordsPending=false;
+
+  void _trayRecordings() {
+    final desktop=s.desktop;
+    if(!mounted || desktop==null || _trayRecordsPending || _showingRecords ||
+        _pendingWelcome || _exitInProgress || !s.recorder.owner) return;
+    _trayRecordsPending=true;
+    final revision=_dock._routeRevision;
+    if(desktop.miniature) desktop.restoreVideo();
+    // The native menu can run while the window is still restoring. Let
+    // Flutter reattach the player before pushing a page over it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _trayRecordsPending=false;
+      if(!mounted || revision!=_dock._routeRevision || _exitInProgress ||
+          _pendingWelcome || _showingRecords || desktop.miniature) return;
+      final player=playback.currentState;
+      if(_dock._top is PopupRoute || _openingWall || _retiringRoute ||
+          pushing && (player==null || player.leaving || player.locked || player.floating ||
+              ModalRoute.isCurrentOf(player.context)!=true)) {
+        final ctx=navigator.currentState?.overlay?.context;
+        if(ctx!=null && ctx.mounted) notice(ctx,ClientWords.of(ctx,'请先完成当前操作，再打开录制中心'));
+        return;
+      }
+      unawaited(_recordingCenter());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   Future<void> _recordingCenter() async {
     final nav=navigator.currentState;
     if(!mounted || nav==null || _showingRecords) return;
@@ -669,7 +752,7 @@ class _ClientState extends State<PureClient> {
       } else if(!pushing) {
         await open(selected);
       } else if(nav.overlay?.context case final context?) {
-        notice(context,'请先关闭当前播放器面板，再打开录制');
+        notice(context,ClientWords.of(context,'请先完成当前操作，再打开录制中心'));
       }
     } finally {_showingRecords=false;}
   }
@@ -756,8 +839,16 @@ class _ClientState extends State<PureClient> {
   }
 
   @override
+  void didHaveMemoryPressure() {
+    _followList.clear();
+    final pool=s.covers;
+    if(pool is ReclaimableCovers) (pool as ReclaimableCovers).trimMemory();
+  }
+
+  @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     tab=_landing;
     if (!_pendingWelcome && s.recorder.owner) _exitTimer.configure();
     s.control
@@ -767,10 +858,7 @@ class _ClientState extends State<PureClient> {
       ..share = this._pushRoom
       ..enter = this._insertSearch;
     s.desktop?.confirm=_closeDesktop;
-    s.desktop?.records=(){
-      if (!mounted || _pendingWelcome || pushing || navigator.currentState?.canPop()!=false) return;
-      select(3);
-    };
+    s.desktop?.records=_trayRecordings;
     s.agenda.attachGuarded(canOpen:_available,dispatch:_interrupt);
     lifecycle = AppLifecycleListener(
       onResume: resume,
@@ -834,10 +922,12 @@ class _ClientState extends State<PureClient> {
   }
   Future<void> open(Room room,{Iterable<Room>? origin}) => _openRoom(room,origin:origin);
 
-  Future<void> _openRoom(Room room,{Iterable<Room>? origin,AgendaDelivery? deliver}) async {
-    if (pushing || _openingWall || !mounted || _pendingWelcome || _dock._moving) return;
+  Future<void> _openRoom(Room room,{Iterable<Room>? origin,AgendaDelivery? deliver,
+      ValueChanged<VideoChapter>? onVideoEnded,bool Function()? stillSelected}) async {
+    if (pushing || _openingWall || !mounted || _pendingWelcome || _dock._moving ||
+        stillSelected?.call()==false) return;
     if (_dock.active) {
-      if(deliver==null) await _dock.restore(next:room,origin:origin);
+      if(deliver==null) await _dock.restore(next:room,origin:origin,onVideoEnded:onVideoEnded);
       return;
     }
     final intent=++_roomIntent;
@@ -853,7 +943,7 @@ class _ClientState extends State<PureClient> {
     // route. A scheduled delivery must obey the stricter home guard.
     // Recheck after both music and wallpaper give up their decoders.
     bool ready()=>mounted && nav.mounted && intent==_roomIntent &&
-        identical(nav,navigator.currentState) && identical(music,_deck) &&
+        stillSelected?.call()!=false && identical(nav,navigator.currentState) && identical(music,_deck) &&
         playback.currentState==null && !_dock.active && !_dock._moving &&
         !_openingWall && !_exitInProgress && !_pendingWelcome &&
         (launchingPage is! PageRoute || launchingPage.isCurrent) &&
@@ -862,7 +952,7 @@ class _ClientState extends State<PureClient> {
       if (music!=null) await music.yieldToRoom();
       if (!ready()) return;
       final screen=_RoomScreen(s,room,origin:source,related:origin is _RelatedOrigin,refreshFollows:refresh,key:playback,
-          rotation:origin is _RelatedOrigin?origin.plan:null,
+          rotation:origin is _RelatedOrigin?origin.plan:null,onVideoEnded:onVideoEnded,
           dock:_dock.available?_dock:null);
       await _handoff(s).present(nav,_playerRoute(screen),onPopped:_playerPopped,deliver:(push) {
         if (!ready()) return false;
@@ -1044,6 +1134,7 @@ class _ClientState extends State<PureClient> {
     }
   }
 
+  final _followList=_FollowListCache();
   FollowRoom _followItem(Room r,Map<String,String> platforms) => FollowRoom(
     id:r.id.key,title:r.title,host:r.name,platform:platforms[r.id.source]??r.id.source,
     statusKnown:r.status!=Broadcast.unknown,
@@ -1151,6 +1242,7 @@ class _ClientState extends State<PureClient> {
       message:(value){ if (mounted) _backupNotice(ClientWords.of(context,value)); });
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _deck?.dispose();
     for (final node in _tvRail) { node.dispose(); }
     _shelfFocus.dispose();
@@ -1269,6 +1361,7 @@ class _ClientState extends State<PureClient> {
           if (s.operatingSystem=='ios' && key=='autoPip' && b) store.setPreference('useSystemPip',true);
           store.setPreference(key,b);
         });
+        if(key=='showCellularWarning') _noticeVersion(store).value++;
         if(key=='autoPip' || key=='pipChat' || key=='enableBackgroundPlay') _refreshMini();
         if(key=='enableBackgroundPlay' && b) unawaited(_offerBackgroundCheck(ctx,s));
       },
@@ -1721,9 +1814,10 @@ class _ClientState extends State<PureClient> {
     ],
   );
   Widget body(BuildContext ctx, ValueChanged<bool> bulk) {
+    if (tab!=0) _followList.clear();
     if (tv && tab>=13 && tab<=22) {
       final pane=_TvPane.values.firstWhere((e)=>e.id==tab);
-      return _TvMedia(s,pane,open,_toMenu,_shelfFocus,
+      return _TvMedia(s,pane,_openRoom,_toMenu,_shelfFocus,
           key:_mediaPane,deck:pane.section==_TvMode.music?_music:null);
     }
     switch (tab) {
@@ -1763,30 +1857,20 @@ class _ClientState extends State<PureClient> {
       case 6:
         return _SettingsWorkspace(key:_settingsPage,sections:_settingsSections,find:_findSettings,exit:()=>select(_landing));
       default:
-        final order = RoomOrdering.read(store);
-        final audience = AudienceDisplay(store);
-        final rooms = order.sorted(store,'favorites',store.favorites);
-        final metadata = store;
-        final annotations = metadata is FollowNotes && rooms.isNotEmpty
-            ? (metadata as FollowNotes).loadFollowNotes() : null;
-        final byKey = {for (final r in rooms) r.id.key: r};
-        final scope = work.views[_activeView]?.resolve(store).map((id)=>id.key).toSet();
-        final query = _followSearch.toLowerCase();
-        bool matches(Room r) {
-          if (scope!=null && !scope.contains(r.id.key)) return false;
-          final labels = annotations?.labels[r.id.key] ?? const <String>[];
-          if (_specialOnly && !labels.contains(order.special)) return false;
-          return query.isEmpty || _followField.text(r,extra:[...labels,annotations?.notes[r.id.key]??'']).contains(query);
-        }
+        final data=_followList.read(s,_followItem);
+        final order=data.order,rooms=data.rooms,byKey=data.byKey;
+        final annotations=data.annotations;
+        final audience=AudienceDisplay(store);
+        final query=_followSearch.toLowerCase();
+        final keys=_followList.filter(data,work.views[_activeView],_specialOnly,_followField,query);
         final watches=s.alerts!=null && store.preference('liveAlertEnabled')==true?
             alertNames(store,'liveAlertRoomKeys'):const <String>{};
-        final division = _followPages();
-        final platforms={for (final site in s.catalog.all) site.id:site.title};
+        final division = _followPages(ctx);
         final ordering=order.order('favorites');
         return FollowingView(
           key:_tvFollow,backFromHost:true,
           onGoLeft:tv ? _toMenu : null,
-          rooms:[for (final r in rooms) _followItem(r,platforms)],
+          rooms:data.rows,
           resolveCard:(row) {
             final r=byKey[row.id]!;
             return _visibleFollowCard(row,r,annotations,audience.caption(r,order:ordering),watches);
@@ -1806,7 +1890,7 @@ class _ClientState extends State<PureClient> {
           onRefresh: refresh,
           refreshStatus:_refreshStatus(ctx),
           pageSize:division.size,pageCount:division.count,pickPage:_remotePage(s),
-          sizeOptions:_pageOptions(store),
+          sizeOptions:_pageOptions(store,ctx),
           onSize:division.count>0 || division.size==0 || store.preference('page_show_size_selector')==false?null:
               (n)=>setState(()=>store.setPreference('favoritePageSize',n)),
           jump:store.preference('page_show_goto_button')!=false,
@@ -1825,8 +1909,7 @@ class _ClientState extends State<PureClient> {
           pickSite:_favoritePlatforms,
           group:[if (_activeView.isNotEmpty) _activeView,if (_specialOnly) order.special,
             if (query.isNotEmpty) _followSearch].join(' · '),
-          groupKeys:scope==null && !_specialOnly && query.isEmpty ? null :
-              {for (final r in rooms) if (matches(r)) r.id.key},
+          groupKeys:keys,
           exitFilter:()=>setState((){_activeView='';_specialOnly=false;_followSearch='';}),
           targetWidth:_cardWidth(ctx),
           cardOptions:()=>_cardSettings(ctx),

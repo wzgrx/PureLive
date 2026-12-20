@@ -3,16 +3,16 @@ part of '../astra_presentation.dart';
 extension _SavedWall on _WallState {
   String get _memoryKey=>_tv?WallMemory.television:WallMemory.session;
 
-  BoxFit _fitFor(int slot)=>_fits[slot]??(fill?BoxFit.cover:_savedFit(store));
+  BoxFit _fitFor(int slot)=>_slotFits[slot]??(fill?BoxFit.cover:_savedFit(store));
 
   Future<void> _chooseFit(BuildContext ctx,int slot) async {
     final key=selection.slots[slot];
     final modes=<BoxFit?>[null,..._fitModes.keys];
     final n=await _systemChoice(ctx,_tv,'画面 '+(slot+1).toString()+' · 本格画面比例',
-        ['跟随全局',..._fitModes.values],selected:modes.indexOf(_fits[slot]));
+        ['跟随全局',..._fitModes.values],selected:modes.indexOf(_slotFits[slot]));
     if(!mounted || !ctx.mounted || n==null || slot>=selection.count || selection.slots[slot]!=key) return;
-    setState(() {
-      if(n==0) { _fits.remove(slot); } else { _fits[slot]=modes[n]!; }
+    _updateView(() {
+      if(n==0) { _slotFits.remove(slot); } else { _slotFits[slot]=modes[n]!; }
     });
     _sendSelection();
     _rememberWall();
@@ -20,13 +20,28 @@ extension _SavedWall on _WallState {
 
   Json? _loadMemory() {
     try {
-      return WallMemory.normalize(store.preference(_memoryKey),tv:_tv);
+      _wallSnapshot=store.preference(_memoryKey);
+      final data=WallMemory.normalize(_wallSnapshot,tv:_tv);
+      _wallLoaded=true;
+      return data;
     } catch (_) { return null; }
+  }
+
+  // A second playback window or an import can commit while this prompt
+  // is visible. A late dismiss or debounce must never delete that layout.
+  bool _commitWall(Json data) {
+    if (!_wallLoaded) return false;
+    if (!replacePreferenceGroup(store,{_memoryKey:_wallSnapshot},{_memoryKey:data})) {
+      _wallLoaded=false;
+      return false;
+    }
+    _wallSnapshot=data;
+    return true;
   }
 
   void _readCellOptions(Json data) {
     final cells=data['cellOptions'];
-    _fits.clear();
+    _slotFits.clear();
     _mutedChatSlots.clear();
     _wallChatEnabled=data['danmaku']==true;
     _chatRange=switch(data['danmakuScope']) {
@@ -43,7 +58,7 @@ extension _SavedWall on _WallState {
       if(raw is! Json) continue;
       if(raw['danmaku']==false) _mutedChatSlots.add(slot);
       final index=raw['fit'];
-      if(index is int && index>=0 && index<_fitModes.length) _fits[slot]=_fitModes.keys.elementAt(index);
+      if(index is int && index>=0 && index<_fitModes.length) _slotFits[slot]=_fitModes.keys.elementAt(index);
     }
   }
 
@@ -57,43 +72,67 @@ extension _SavedWall on _WallState {
       if(site.capabilities.contains(Capability.playback)) site.id};
     final available=<int,Room>{};
     final unique=<RoomId>{};
-    for(final (index,raw) in saved.take(_limit).indexed) {
+    for(final (index,raw) in saved.take(9).indexed) {
       if(raw is! Json) continue;
       final room=Room.read(raw);
-      if(!sources.contains(room.id.source) || !unique.add(room.chatRoom)) continue;
-      final known=rooms[room.id.key];
+      if(!unique.add(room.chatRoom)) continue;
+      if(index>=_limit || !sources.contains(room.id.source)) {
+        // Retain normalized references only. Do not allocate decoders for
+        // slots that this device cannot display or sources it lacks.
+        _parkedSlots[index]=room;
+        continue;
+      }
+      final known=_knownChannel(room.id.key);
       available[index]=known!=null && WallMemory.reference(known)!=null?known:room;
     }
+    // With no eligible slots there is no prompt to abandon. Keep parked
+    // rooms even if this device starts an unrelated stream in an empty cell.
     if(available.isEmpty) return;
     _pendingWall=true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if(!mounted || !_pendingWall || ModalRoute.of(context)?.isCurrent!=true) return;
       final answer=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-        scrollable:true,title:const Text('恢复上次多画面？'),
+        scrollable:true,title:const AstraText('恢复上次多画面？'),
         content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('上次有 '+available.length.toString()+' 个直播间可恢复，确认后将重新获取直播。'),
+          Text(ClientWords.of(ctx,'可恢复 {count} 个直播间，确认后重新获取直播。',args:{'count':available.length})),
           const SizedBox(height:12),
           for(final entry in available.entries)
-            Text('画面 '+(entry.key+1).toString()+' · '+entry.value.name,
+            Text(ClientWords.of(ctx,'画面 {slot}',args:{'slot':entry.key+1})+' · '+entry.value.name,
                 maxLines:1,overflow:TextOverflow.ellipsis),
           if(available.keys.any((slot)=>slot>=selection.count))
-            const Text('布局外的画面保留位置，展开后才会播放。'),
-          if(available.length<saved.whereType<Json>().length)
-            const Text('已跳过超出本机容量或缺少播放来源的房间。'),
+            const AstraText('隐藏的画面会在展开布局后播放。'),
+          if(_parkedSlots.isNotEmpty)
+            const AstraText('本机暂时打不开的直播间会保留原位置。'),
         ]),
         actions:[
-          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('不恢复')),
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('不恢复')),
           FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('恢复')),
         ]));
       if(!mounted || !_pendingWall || visible.isNotEmpty) return;
       // Back or tapping outside leaves the visit available next time.
-      if(answer==null) return;
+      if(answer==null) { wake(); return; }
+      try {
+        if (!_wallLoaded || jsonEncode(store.preference(_memoryKey))!=jsonEncode(_wallSnapshot)) {
+          _wallLoaded=false;
+          notice(context,ClientWords.of(context,'多画面记录已更改，请重新打开'));
+          wake();
+          return;
+        }
+      } catch (_) {
+        notice(context,ClientWords.of(context,'加载失败'));
+        wake();
+        return;
+      }
       _pendingWall=false;
       if(!answer) {
-        final cleared=Map<String,Object?>.of(data)
+        _parkedSlots.clear();
+        _savedWideLayout=null;
+        final cleared=Map<String,Object?>.of(WallMemory.normalize(_wallSnapshot,tv:_tv)??data)
           ..remove('rooms')..remove('active')..remove('sound');
-        try { store.setPreference(_memoryKey,cleared); }
-        catch (_) { notice(context,'上次多画面记录未清除'); }
+        try {
+          if (!_commitWall(cleared)) notice(context,ClientWords.of(context,'保存失败'));
+        } catch (_) { notice(context,ClientWords.of(context,'保存失败')); }
+        wake();
         return;
       }
       _resumeLastWall(data,available);
@@ -118,13 +157,19 @@ extension _SavedWall on _WallState {
         ?focusSlot:available.keys.first;
     final sound=RoomAudio(store).silent || audio==-1 ? -1 :
         audio is int && audio<next.count && available.containsKey(audio)?audio:active;
-    setState(()=>selection=next.copy(active:active,sound:sound));
+    _updateView(()=>selection=next.copy(active:active,sound:sound));
     sync();
     wake();
   }
 
   void _rememberWall() {
-    if(!_tv && selection.slots.any((key)=>key!=null)) _pendingWall=false;
+    if(!_tv && selection.slots.any((key)=>key!=null)) {
+      if (_pendingWall) { _parkedSlots.clear(); _savedWideLayout=null; }
+      _pendingWall=false;
+      final occupied={for(final id in selection.slots) if(rooms[id]!=null) rooms[id]!.chatRoom};
+      _parkedSlots.removeWhere((slot,room)=>
+          slot<selection.slots.length && selection.slots[slot]!=null || occupied.contains(room.chatRoom));
+    }
     _memoryWrite?.cancel();
     _memoryWrite=Timer(const Duration(milliseconds:350),_saveWall);
   }
@@ -134,40 +179,42 @@ extension _SavedWall on _WallState {
     _memoryWrite=null;
     // After cancelling the dialog, presentation edits still need saving.
     // Keep the old bindings until the first actual assignment replaces them.
-    final pending=_pendingWall?_loadMemory():null;
+    final pending=_pendingWall?WallMemory.normalize(_wallSnapshot,tv:_tv):null;
     if(_pendingWall && pending==null) return;
     final keys=selection.slots;
+    final extent=_parkedSlots.keys.fold<int>(keys.length,(n,i)=>i>=n?i+1:n);
     final optionCount=_chatRange==_CommentScope.custom ||
-        _fits.keys.any((i)=>i>=keys.length) || _mutedChatSlots.any((i)=>i>=keys.length)
+        _slotFits.keys.any((i)=>i>=keys.length) || _mutedChatSlots.any((i)=>i>=keys.length)
         ?9:keys.length;
     final data=<String,Object?>{
       'fillAvailable':_plan.fillAvailable,
       'smallCellsLowQuality':_plan.smallCellsLowQuality,
       'cellOptions':[
         for(var i=0;i<optionCount;i++) <String,Object?>{
-          if(_fits[i]!=null) 'fit':_fitModes.keys.toList().indexOf(_fits[i]!),
+          if(_slotFits[i]!=null) 'fit':_fitModes.keys.toList().indexOf(_slotFits[i]!),
           if(_mutedChatSlots.contains(i))
             'danmaku':false,
         },
       ],
       if(!_tv)...{
-        'layout':selection.layout.name,
+        'layout':_savedWideLayout??selection.layout.name,
         if (pending!=null) ...{
           for(final field in const ['rooms','active','sound'])
             if(pending.containsKey(field)) field:pending[field],
-        } else if (keys.any((key)=>key!=null)) ...{
-          'rooms':[for(final key in keys) WallMemory.reference(rooms[key])],
+        } else if (_parkedSlots.isNotEmpty || keys.any((key)=>key!=null)) ...{
+          'rooms':[for(var i=0;i<extent;i++) WallMemory.reference(
+              i<keys.length && keys[i]!=null?rooms[keys[i]]:_parkedSlots[i])],
           'active':selection.active,'sound':selection.sound,
         },
       },
       'danmaku':_wallChatEnabled,'danmakuScope':_chatRange.name,
     };
     try {
-      store.setPreference(_memoryKey,data);
+      if (!_commitWall(data)) throw const FormatException('多画面记录保存失败');
     } catch (_) {
       if(mounted && !_warnedMemory && !_closingWall) {
         _warnedMemory=true;
-        notice(context,'多画面记录保存失败');
+        notice(context,ClientWords.of(context,'多画面记录保存失败'));
       }
     }
   }

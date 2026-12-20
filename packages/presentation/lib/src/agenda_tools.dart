@@ -112,7 +112,7 @@ extension _PlanTools on _PlansState {
     }
     try {
       agenda.edit(jobs,remove:remove,tagChanges:changes,expectedVersion:version);
-      setState(selected.clear);
+      _updateView(selected.clear);
     } on Failure catch(error) { notice(context,error.description); }
     catch (_) { notice(context,'计划未保存，请检查本地存储'); }
   }
@@ -140,14 +140,14 @@ extension _PlanTools on _PlansState {
     if(!mounted || next==null) return;
     final text=await _TvEditor.of(widget.s).askFor(context,widget.s,'筛选预设目标','主播、标题、房间号或标签',initial:query);
     if(!mounted || text==null) return;
-    setState(() { type=kinds[next]; query=text.trim().toLowerCase(); selected.clear(); });
+    _updateView(() { type=kinds[next]; query=text.trim().toLowerCase(); selected.clear(); });
   }
 
   Widget _televisionPlans(List<Appointment> visible) {
     final rows=_rows(visible);
     final chosen=rows.where((item)=>selected.contains(item.id)).toList();
     final filtered=query.isNotEmpty || type!=null;
-    void mark(_PlanEntry row)=>setState(() {
+    void mark(_PlanEntry row)=>_updateView(() {
       if(!selected.add(row.id)) selected.remove(row.id);
     });
     final controls=<Widget>[
@@ -157,13 +157,13 @@ extension _PlanTools on _PlansState {
         _TvRow('倒计时打开',()=>_addRooms(AppointmentKind.countdown),icon:Icons.timer,translate:true),
         _TvRow('按标签预设',_chooseTag,translate:true,icon:Icons.label_outline),
         _TvRow('从直播间链接添加',_fromLink,icon:Icons.link,translate:true),
-        _TvRow('批量操作',()=>setState(()=>batch=true),icon:Icons.checklist,translate:true),
+        _TvRow('批量操作',()=>_updateView(()=>batch=true),icon:Icons.checklist,translate:true),
         _TvRow('插播设置',()=>_planPolicy(context,widget.s),translate:true,icon:AstraIcons.adjust),
       ] else ...[
-        _TvRow('完成批量操作',()=>setState(() { batch=false; selected.clear(); }),
+        _TvRow('完成批量操作',()=>_updateView(() { batch=false; selected.clear(); }),
             value:'已选 '+chosen.length.toString()+' 项',autofocus:true,firstInPane:true,icon:Icons.done,translate:true),
-        _TvRow('全选当前结果',()=>setState(()=>selected.addAll(rows.map((item)=>item.id))),translate:true),
-        _TvRow('反选',()=>setState(() {
+        _TvRow('全选当前结果',()=>_updateView(()=>selected.addAll(rows.map((item)=>item.id))),translate:true),
+        _TvRow('反选',()=>_updateView(() {
           for(final item in rows) { if(!selected.add(item.id)) selected.remove(item.id); }
         }),translate:true),
         if(chosen.isNotEmpty)...[
@@ -175,12 +175,12 @@ extension _PlanTools on _PlansState {
       ],
       _TvRow('筛选',_filterPlans,translate:true,icon:AstraIcons.search,
           value:[_planKinds[type]??'全部类型',if(query.isNotEmpty)query].join(' · ')),
-      if(filtered) _TvRow('清空筛选',()=>setState(() { type=null; query=''; selected.clear(); }),translate:true),
+      if(filtered) _TvRow('清空筛选',()=>_updateView(() { type=null; query=''; selected.clear(); }),translate:true),
       if(rows.isEmpty) Padding(padding:const EdgeInsets.all(16),
           child:Text(filtered?'没有匹配的计划':'暂无观看计划')),
     ];
     return PopScope(canPop:!batch,onPopInvokedWithResult:(popped,_) {
-      if(!popped && mounted && batch) setState(() { batch=false; selected.clear(); });
+      if(!popped && mounted && batch) _updateView(() { batch=false; selected.clear(); });
     },child:_TvLayout(batch?'批量管理预设':'直播间预设',ListView.builder(
       key:ValueKey(batch),itemCount:controls.length+rows.length,itemBuilder:(ctx,index) {
         if(index<controls.length) return controls[index];
@@ -204,14 +204,14 @@ extension _TelevisionPlanTargets on _PlanPickerState {
         child:Text(_explanation,style:const TextStyle(color:_tvSoft))),
       _TvRow('筛选房间',() async {
         final text=await _TvEditor.of(widget.s).askFor(context,widget.s,'筛选房间','主播、标题、房间号或标签',initial:query);
-        if(mounted && text!=null) setState(()=>query=text.trim().toLowerCase());
+        if(mounted && text!=null) _updateView(()=>query=text.trim().toLowerCase());
       },autofocus:true,value:query.isEmpty?ClientWords.of(context,'全部房间'):query,icon:AstraIcons.search,translate:true),
-      _TvRow('全选当前结果',()=>setState(()=>selected.addAll(allowed)),translate:true),
-      _TvRow('反选当前结果',()=>setState(() {
+      _TvRow('全选当前结果',()=>_updateView(()=>selected.addAll(allowed)),translate:true),
+      _TvRow('反选当前结果',()=>_updateView(() {
         for(final id in allowed) { if(!selected.add(id)) selected.remove(id); }
       }),translate:true),
       if(selected.isNotEmpty) ...[
-        _TvRow('清空选择',()=>setState(selected.clear),translate:true),
+        _TvRow('清空选择',()=>_updateView(selected.clear),translate:true),
         _TvRow('确认目标',save,value:'共 '+selected.length.toString()+' 间，含筛选外已选项',icon:Icons.done,translate:true),
       ],
       if(rooms.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Text('暂无匹配的房间')),
@@ -223,7 +223,7 @@ extension _TelevisionPlanTargets on _PlanPickerState {
         final checked=selected.contains(room.id.key);
         return _TvRow(room.name,() {
           if(!checked && !supports(room)) { notice(context,_availability(room));return; }
-          setState(() { if(!selected.add(room.id.key)) selected.remove(room.id.key); });
+          _updateView(() { if(!selected.add(room.id.key)) selected.remove(room.id.key); });
         },key:ValueKey(room.id.key),selected:checked,
           icon:checked?Icons.check_circle:Icons.radio_button_unchecked,
           value:supports(room) && room.status!=Broadcast.replay

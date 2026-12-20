@@ -1,5 +1,58 @@
 part of '../astra_presentation.dart';
 
+/// Shares the room's title slot. A part is more useful than an uploader
+/// name on TV. The portrait app bar keeps its existing two text lines.
+class _PartHeading extends StatelessWidget {
+  const _PartHeading(this.room,this.clock,{this.byline=false,this.tv=false});
+  final Room room;
+  final VideoTextClock clock;
+  final bool byline,tv;
+
+  @override
+  Widget build(BuildContext context)=>StreamBuilder<void>(
+    stream:clock.changes,
+    builder:(ctx,_)=>LayoutBuilder(builder:(ctx,box) {
+      final show=room.id.value.startsWith('episode:')?room.name.trim():clock.archiveTitle.trim();
+      final part=room.title.trim();
+      final title=byline?room.name:part.isNotEmpty?part:show.isNotEmpty?show:room.name;
+      final nameStyle=byline?Theme.of(ctx).textTheme.bodySmall:
+          TextStyle(color:Colors.white,fontSize:tv?(box.maxWidth>=800?23:19):16,
+              fontWeight:tv?FontWeight.w700:FontWeight.w500);
+      final metricStyle=byline?Theme.of(ctx).textTheme.bodySmall:
+          TextStyle(color:Colors.white70,fontSize:tv?17:13,fontFeatures:const [ui.FontFeature.tabularFigures()]);
+      final scaler=MediaQuery.textScalerOf(ctx);
+      final count=clock.online;
+      final watching=count==null?'':ClientWords.of(ctx,'在线')+' '+count.toString();
+      // Reserve space for the whole number or omit it visually. Never
+      // truncate a count or shrink the adjacent player buttons.
+      var countWidth=0.0;
+      if (watching.isNotEmpty) {
+        final painter=TextPainter(text:TextSpan(text:watching,
+            style:DefaultTextStyle.of(ctx).style.merge(metricStyle)),maxLines:1,
+            textScaler:scaler,textDirection:Directionality.of(ctx))..layout();
+        countWidth=painter.width.ceilToDouble()+12;
+        painter.dispose();
+      }
+      final showCount=countWidth>0 && countWidth+scaler.scale(byline?54:96)<=box.maxWidth;
+      final remaining=box.maxWidth-(showCount?countWidth:0.0);
+      final series=!byline && show.isNotEmpty && show!=title && !title.startsWith(show);
+      final prefix=series && remaining>=scaler.scale(tv?350:270);
+      final spoken=[if (series) show,title,if (watching.isNotEmpty) watching]
+          .where((item)=>item.isNotEmpty).join(' · ');
+      return Semantics(label:spoken,excludeSemantics:true,child:Row(children:[
+        if (prefix) ...[
+          ConstrainedBox(constraints:BoxConstraints(maxWidth:remaining*.38),
+            child:Text(show,maxLines:1,overflow:TextOverflow.ellipsis,style:nameStyle)),
+          Text(' · ',style:nameStyle),
+        ],
+        Expanded(child:Text(title,maxLines:1,overflow:TextOverflow.ellipsis,style:nameStyle)),
+        if (showCount) Padding(padding:const EdgeInsetsDirectional.only(start:10),
+          child:Text(watching,style:metricStyle,maxLines:1,softWrap:false)),
+      ]));
+    }),
+  );
+}
+
 extension _VideoTextControls on _Playing {
   // This ephemeral list never enters live statistics, storage or gift queues.
   // When a seek resets it, the independent local history remains intact.
@@ -19,6 +72,7 @@ extension _VideoTextControls on _Playing {
 
   void _dropVideoText() {
     if (_videoText!=null && mounted && !leaving) {
+      _overlayRelay?.clear();
       _flight.currentState?._resetFlights();
       _portraits.currentState?.clear();
     }
@@ -62,6 +116,7 @@ extension _VideoTextControls on _Playing {
         resetScreen:(){
           if (!mounted || leaving || !identical(session.replay,clock)) return;
           _dropPress();
+          _overlayRelay?.clear();
           _flight.currentState?._resetFlights();
           _portraits.currentState?.clear();
           conversation.filter?.resetDuplicates();

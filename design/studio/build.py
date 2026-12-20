@@ -62,6 +62,11 @@ else:
  for i in range(4):photos['emoji_'+str(i)+'.png']=badge(['笑','赞','好','哇'][i])
 # Reference screenshots remain in the archive. Use current client marks in editable boards.
 client_icons = d.parent/'apps/client/assets'
+from runtime.picture_samples import reactions
+samples=reactions(client_icons)
+inv['sampleReactions']=list(samples)
+for name,body in samples.items():
+ photos[name]='data:image/webp;base64,'+base64.b64encode(body).decode('ascii')
 data['badgeKeys']=[]
 for file in sorted((client_icons/'platforms').glob('*.webp')):
  photos['mark_'+file.name]=asset(file)

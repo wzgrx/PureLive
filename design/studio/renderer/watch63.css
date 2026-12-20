@@ -91,7 +91,7 @@
 .transport:has(>.plControls){padding-inline:4px}
 .vbot.plControls{container:controlbar / inline-size;gap:0!important;min-width:0;overflow-x:auto;scrollbar-width:none}
 .vbot.plControls>.act,.vbot.plControls>.plSend.liveQuickSend{box-sizing:border-box;flex:0 0 44px;min-width:44px;height:44px;padding:0;margin:0;justify-content:center;align-items:center;display:flex}
-.vbot.plControls .plSelect{box-sizing:border-box;container:selector / inline-size;margin-inline-start:auto;max-width:264px;flex:1 1 264px;min-width:52px;display:flex;gap:5px;padding-inline-start:4px}
+.vbot.plControls .plSelect{box-sizing:border-box;container:selector / inline-size;margin-inline-start:auto;max-width:264px;flex:1 1 264px;min-width:48px;display:flex;gap:5px;padding-inline-start:4px}
 .vbot.plControls .plSelect>.act{box-sizing:border-box;display:flex;flex:1 1 0;min-width:0;max-width:none;height:44px;min-height:44px;align-items:center;justify-content:center;gap:0;padding:0 5px;margin:0;border-radius:10px;background:#0007;border:1px solid #ffffff59;color:white;font-size:13px;font-weight:600}
 .vbot.plControls .plSelect>.quality:before,.vbot.plControls .plSelect>.plMerged,.vbot.plControls .plSelect>.act>.cut,.vbot.plControls>.plSend .cut,.vbot.plControls>.plSend:before{display:none}
 .vbot.plControls .plSelect>.plMerged:after{content:"";width:6px;height:6px;margin:-3px 0 0 5px;border:solid white;border-width:0 2px 2px 0;transform:rotate(45deg)}
@@ -104,8 +104,19 @@
  .vbot.plControls .plSelect>.act>.cut{display:block;font-variant-numeric:tabular-nums}
 }
 @container controlbar (max-width:531.99px){.vbot.plControls>.act.plSound{display:none}}
-@container controlbar (max-width:331.99px){.vbot.plControls>.act.refresh,.vbot.plControls>.act.stRefresh{display:none}}
-@container controlbar (max-width:277.99px){.vbot.plControls>.act.chatSwitch{display:none}}
+@container selector (min-width:121px) and (max-width:144.99px){
+ .vbot.plControls .plSelect>.act.plQuality{flex:1 1 auto;min-width:54px}
+ .vbot.plControls .plSelect>.act.plLine{flex:0 0 44px}
+ .vbot.plControls .plSelect>.act.plLine>.cut{display:none}
+ .vbot.plControls .plSelect>.act.plLine>:not(.cut){display:inline-flex}
+}
+@container controlbar (max-width:311.99px){
+ .vbot.plControls:has(>.plSend)>.act:is(.refresh,.stRefresh){display:none}
+}
+@container controlbar (max-width:267.99px){
+ .vbot.plControls>.act:is(.refresh,.stRefresh),.vbot.plControls:has(>.plSend)>.act.chatSwitch{display:none}
+}
+@container controlbar (max-width:223.99px){.vbot.plControls>.act.chatSwitch{display:none}}
 @container controlbar (min-width:642px){
  .vbot.plControls>.act.plSend.liveQuickSend{flex:0 1 156px;padding-inline:10px;gap:6px;background:#0007;border-radius:22px;font-size:14px}
  .vbot.plControls>.act.plSend .cut{display:block}

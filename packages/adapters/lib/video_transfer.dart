@@ -6,6 +6,8 @@ enum VideoImportPart { progress, search, preferences, replays }
 final class VideoTransfer {
   const VideoTransfer._(this.marks,this.searches,this.options,this.ignored,this.replays,this.recent);
   static const none=VideoTransfer._([],[],{},0,{},{});
+  static const _bili='resume.replay:bilibili:';
+  static const _douyu='resume.replay:douyu:';
   final Map<String,int> replays;
   final Map<String,String> recent;
   final List<VideoBookmark> marks;
@@ -43,6 +45,7 @@ final class VideoTransfer {
     } else if (positions!=null) {skipped++;}
     final words=<String>{};
     if (history is List) {
+      if (history.length>100) skipped+=history.length-100;
       for (final entry in history.take(100)) {
         if (entry is! String || entry.trim().isEmpty || entry.length>128 ||
             entry.contains('://') || RegExp(r'[\x00-\x1f\x7f]').hasMatch(entry)) {
@@ -125,16 +128,23 @@ final class VideoTransfer {
     final counts=<VideoImportPart,int>{};
     final expected=<String,Object?>{};
     var skipped=ignored;
+    // Read reset markers before positions, once for the entire preview.
+    // A clear may remove only legacy rows and leave the catalog null.
+    final bili=marks.isNotEmpty || replays.keys.any((k)=>k.startsWith(_bili));
+    if (bili) expected[VideoBookmark.epoch]=store.preference(VideoBookmark.epoch);
+    if (replays.keys.any((k)=>k.startsWith(_douyu))) {
+      expected[ReplayParts.douyuEpoch]=store.preference(ReplayParts.douyuEpoch);
+    }
+    final current=bili?store.preference(VideoBookmark.key):null;
     if (marks.isNotEmpty) {
-      final previous=store.preference(VideoBookmark.key);
-      if (previous==null || previous is Json) {
-        final local=previous==null?<String,Object?>{}:previous as Json;
+      if (current==null || current is Json) {
+        final local=current==null?<String,Object?>{}:current as Json;
         final missing=marks.where((row)=>!local.containsKey(row.series)).toList();
         final room=(VideoBookmark.limit-local.length).clamp(0,VideoBookmark.limit);
         final keep=missing.reversed.take(room).toList().reversed;
         skipped+=missing.length-keep.length;
         if (keep.isNotEmpty) {
-          expected[VideoBookmark.key]=previous;
+          expected[VideoBookmark.key]=current;
           counts[VideoImportPart.progress]=keep.length;
           changes[VideoImportPart.progress]={
             VideoBookmark.key:{for(final mark in keep) mark.series:mark.encode(),...local},
@@ -171,10 +181,9 @@ final class VideoTransfer {
     }
     if (replays.isNotEmpty) {
       final updates=<String,Object?>{};
-      final current=store.preference(VideoBookmark.key);
       final active=current is Json?current:const <String,Object?>{};
       final localParts=<String>{};
-      const prefix='resume.replay:bilibili:';
+      const prefix=_bili;
       for (final row in replays.entries) {
         final key=row.key;
         final stem=key.split('~').first;
@@ -185,6 +194,7 @@ final class VideoTransfer {
           continue;
         }
         expected[key]=null;
+        if (series!=null) expected[stem]=null;
         updates[key]=row.value;
       }
       if (updates.isNotEmpty) {
@@ -197,10 +207,7 @@ final class VideoTransfer {
           expected[item.key]=null;
           updates[item.key]=item.value;
         }
-        // A clear or new local save during the confirmation must win.
-        expected[VideoBookmark.key]=current;
-        expected[VideoBookmark.epoch]=store.preference(VideoBookmark.epoch);
-        expected[ReplayParts.douyuEpoch]=store.preference(ReplayParts.douyuEpoch);
+        if (updates.keys.any((k)=>k.startsWith(_bili))) expected[VideoBookmark.key]=current;
         changes[VideoImportPart.replays]=updates;
       }
     }
@@ -222,9 +229,19 @@ final class VideoMerge {
     }
     final keys=<String>{
       for (final part in parts) ..._changes[part]!.keys,
-      if (parts.contains(VideoImportPart.replays))
-        ...[VideoBookmark.key,VideoBookmark.epoch,ReplayParts.douyuEpoch],
+      if (parts.contains(VideoImportPart.progress)) VideoBookmark.epoch,
     };
+    // Guard only sources in the chosen payload. An unrelated replay
+    // playing in another window must not invalidate the import.
+    if (parts.contains(VideoImportPart.replays)) {
+      for (final key in _changes[VideoImportPart.replays]!.keys) {
+        if (key.startsWith(VideoTransfer._bili)) {
+          keys.addAll([VideoBookmark.key,VideoBookmark.epoch,key.split('~').first]);
+        } else if (key.startsWith(VideoTransfer._douyu)) {
+          keys.add(ReplayParts.douyuEpoch);
+        }
+      }
+    }
     for (final key in keys) {
       if (jsonEncode(store.preference(key))!=jsonEncode(_before[key])) {
         throw const TransferChanged();

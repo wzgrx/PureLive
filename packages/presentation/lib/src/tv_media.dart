@@ -6,7 +6,7 @@ class _TvMedia extends StatefulWidget {
   const _TvMedia(this.s,this.pane,this.open,this.onMenu,this.focus,{super.key,this.deck});
   final Services s;
   final _TvPane pane;
-  final _RoomOpen open;
+  final Future<void> Function(Room room,{Iterable<Room>? origin,ValueChanged<VideoChapter>? onVideoEnded}) open;
   final VoidCallback onMenu;
   final FocusNode focus;
   final _MusicDeck? deck;
@@ -27,6 +27,10 @@ class _TvMediaState extends State<_TvMedia> {
   late MediaBrowser feed;
   MediaFolder get folder=>feed.folder;
   int _generation=0;
+  // The focus node lives across many searches. Each editor opening must
+  // have a separate remote destination, even on the same media shelf.
+  static int _nextEditor=0;
+  int _editId=0;
   bool _typing=false,_importing=false;
   int get _inputLimit=>_importing?512:128;
   String get _recentKey=>music?'tv.music.queries':'tv.video.queries';
@@ -43,9 +47,10 @@ class _TvMediaState extends State<_TvMedia> {
     final time=record.viewedSeconds>0?
         DateTime.fromMillisecondsSinceEpoch(record.viewedSeconds*1000).toLocal():null;
     final badge=record.finished?ClientWords.of(context,'已看完'):
-        record.positionSeconds>0 && record.positionSeconds<=604800?
+        record.positionSeconds>0 && record.bookmark!=null?
           ClientWords.of(context,'看到 {time}',args:{'time':_duration(Duration(seconds:record.positionSeconds))}):
-        record.season?ClientWords.of(context,'剧集'):'P'+record.page.toString();
+        record.season?ClientWords.of(context,'剧集'):
+        !music && _needsPartChoice(entry)?ClientWords.of(context,'选择分集'):'P'+record.page.toString();
     final byline=[
       if (time!=null) time.toString().substring(0,16),
       if (room.name.isNotEmpty) record.season && room.name=='剧集'?
@@ -74,7 +79,8 @@ class _TvMediaState extends State<_TvMedia> {
         return season!=null && folder.matchesProgress(row,season)?season:null;
       }
       final index=_byEpisode??={for (final mark in _marks.values) if (mark.season) mark.episode:mark};
-      return index[key];
+      final found=index[key];
+      return found!=null && (row.contentId.isEmpty || row.contentId==found.cid)?found:null;
     }
     final track=TrackId.parse(room);
     if (track==null) return null;
@@ -180,8 +186,8 @@ class _TvMediaState extends State<_TvMedia> {
   @override
   void didUpdateWidget(_TvMedia old) {
     super.didUpdateWidget(old);
-    if (!music && old.s.library!=store) _forgetVideoMarks();
-    if (widget.pane!=old.pane || widget.deck!=old.deck) {
+    if (widget.pane!=old.pane || widget.deck!=old.deck || !identical(old.s.library,store) ||
+        !identical(old.s.catalog,widget.s.catalog)) {
       old.deck?.removeListener(_musicChanged);
       feed.dispose();
       _reset();
@@ -317,6 +323,7 @@ class _TvMediaState extends State<_TvMedia> {
       if(word!=null && word.isNotEmpty) _submit(word);
       return;
     }
+    _editId=++_nextEditor;
     _importing=importing;
     if (importing) query.clear();
     if (initial!=null) query.text=initial;
@@ -327,7 +334,7 @@ class _TvMediaState extends State<_TvMedia> {
   }
 
   bool receive(int id,String value) {
-    if (!(search || _importing) || !_typing || !input.hasFocus || identityHashCode(input)!=id ||
+    if (!(search || _importing) || !_typing || !input.hasFocus || _editId!=id ||
         value.length>_inputLimit || value.contains(RegExp(r'[\r\n]'))) return false;
     query.value=TextEditingValue(text:value,selection:TextSelection.collapsed(offset:value.length));
     return true;
@@ -335,7 +342,9 @@ class _TvMediaState extends State<_TvMedia> {
 
   void _submit([String? selected]) {
     final word=(selected??query.text).trim();
-    if (_importing && word.isNotEmpty && word.length<=_inputLimit && music) {
+    if (_importing) {
+      if (!music || word.isEmpty || deck==null) return;
+      if (word.length>_inputLimit) { notice(context,'分享文字过长，请仅粘贴链接');return; }
       back();
       unawaited(_externalList(context,deck!,word));
       return;
@@ -369,6 +378,20 @@ class _TvMediaState extends State<_TvMedia> {
     return mark;
   }
 
+  Room _restartVideo(ShelfEntry row,VideoBookmark? mark) {
+    // An explicit part has precedence over an older archive-wide position.
+    // A cloud history row may also be complete or shorter than five seconds.
+    final source=mark??row.cloud?.opening;
+    return (source?.resume(row.room)??row.room).videoAtStart();
+  }
+
+  // An archive with no usable content id can still be browsed or removed.
+  // Do not silently play whatever now occupies its old page number.
+  bool _needsPartChoice(ShelfEntry entry) {
+    final history=entry.cloud;
+    return history!=null && !history.season && history.opening==null;
+  }
+
   void _openRoom(Room room) {
     if (folder.generation!=feed.api.viewerGeneration) { _choose(tabs.first);return; }
     if (_home) { _submit(room.title);return; }
@@ -384,7 +407,7 @@ class _TvMediaState extends State<_TvMedia> {
       if (TrackId.parse(room)==null) { notice(context,'此条目没有可播放的音乐分集');return; }
       try {
         if (folder.view==MediaSection.queue) {
-          if (!book.jump(room)) { notice(context,'音乐资料已更新，请重新选择');return; }
+          if (!book.jump(room)) { notice(context,ClientWords.of(context,'音乐资料已更新，请重新选择'));return; }
         } else {
           final visible=folder.entries.where((e)=>e.playable).map((e)=>e.room).toList();
           book.start(visible,room);
@@ -396,23 +419,44 @@ class _TvMediaState extends State<_TvMedia> {
       unawaited(deck!.play());
       unawaited(_player());
     } else {
+      if (_needsPartChoice(row)) {
+        _push(MediaSection.parts,row.cloud!.series,room.title,history:row.cloud);
+        return;
+      }
       final progress=room.id.value.contains('~s')?null:_resumeFor(row);
       final cloud=row.cloud!=null || folder.history!=null;
-      unawaited(_showVideo(progress?.resume(room)??(cloud?room.videoAtStart():room)));
+      unawaited(_showVideo(progress?.resume(room)??(cloud?_restartVideo(row,null):room)));
     }
   }
 
   Future<void> _showVideo(Room room) async {
     final item=folder;
     final series=item.history?.series;
-    final before=series==null?null:_marks[series]?.updated;
-    await widget.open(room,origin:item.entries.where((e)=>e.playable).map((e)=>e.room));
+    if (item.generation!=feed.api.viewerGeneration) { _choose(tabs.first);return; }
+    final mark=room.videoResume;
+    // A detail sheet or remote focus can remain open while another window
+    // advances or clears the library. Recheck only on a local resume action.
+    if (mark!=null && mark.resumable && series==null && item.view!=MediaSection.onlineHistory) {
+      _forgetVideoMarks();
+      if (!mark.samePosition(_marks[mark.series])) {
+        setState((){});
+        notice(context,'本机视频进度已变化，请重新确认');
+        return;
+      }
+    }
+    if (series!=null) _forgetVideoMarks();
+    final before=series==null?null:_marks[series];
+    await widget.open(room,origin:item.entries.where((e)=>e.playable).map((e)=>e.room),
+        onVideoEnded:series==null?null:item.completedEpisode);
     if (!mounted || item!=folder) return;
     setState((){
       _forgetVideoMarks();
       // The cloud mark selects an initial episode. Once playback has written
       // a new bookmark, returning to this folder must show the new position.
-      if (series!=null && before!=_marks[series]?.updated) item.consumeHistory();
+      if (series!=null) {
+        final after=_marks[series];
+        if (before==null?after!=null:!before.samePosition(after)) item.consumeHistory();
+      }
     });
     if (item.view==MediaSection.local || item.generation!=feed.api.viewerGeneration) feed.refresh();
     widget.focus.requestFocus();
@@ -433,9 +477,16 @@ class _TvMediaState extends State<_TvMedia> {
     final generation=_generation;
     final title=await _TvEditor.of(widget.s).askFor(context,widget.s,'新建歌单','歌单名称，最多 64 个字',limit:64);
     if (!mounted || generation!=_generation || title==null) return;
-    if (!book.create(title)) { notice(context,'检查名称是否为空、过长或重复');return; }
-    if (item!=null) book.add(title.trim(),[item]);
-    _musicChanged();
+    try {
+      if (book.lists.contains(title.trim()) ||
+          !(item==null?book.create(title):book.importSongs(title,[item])>0)) {
+        notice(context,'检查名称是否为空、过长或重复');
+        return;
+      }
+      _musicChanged();
+    } catch (error) {
+      notice(context,error is Failure?error.description:'歌单保存失败，请稍后重试');
+    }
   }
 
   Future<void> _addToPlaylist(Room item) async {
@@ -445,8 +496,15 @@ class _TvMediaState extends State<_TvMedia> {
     if (choice==0) {
       await _create(item:item);
     } else {
-      final count=book.add(lists[choice-1],[item]);
-      notice(context,count==0?'已在歌单中或已达到容量上限':'已添加到 '+lists[choice-1]);
+      try {
+        final target=lists[choice-1];
+        if (!book.lists.contains(target)) {notice(context,'歌单已更新，请重新选择');return;}
+        final count=book.add(target,[item]);
+        notice(context,count==0?'曲目已在歌单中':'已添加到 '+target);
+        if (count>0) _musicChanged();
+      } catch (error) {
+        notice(context,error is Failure?error.description:'歌单保存失败，请稍后重试');
+      }
     }
   }
 
@@ -516,15 +574,16 @@ class _TvMediaState extends State<_TvMedia> {
       }
     }
     final result=await Navigator.push<_FilmResult>(context,MaterialPageRoute<_FilmResult>(
-      builder:(_)=>_FilmPage(widget.s,source,at.generation,room,
-        progress:_resumeFor(entry),inLater:at.view==MediaSection.later,onChanged:changed)));
+      builder:(_)=>_FilmPage(widget.s,source,at.generation,entry.room,
+        progress:_resumeFor(entry)??entry.cloud?.opening,choosePart:_needsPartChoice(entry),
+        inLater:at.view==MediaSection.later,onChanged:changed)));
     if (!mounted || folder!=at) return;
     widget.focus.requestFocus();
     if (at.generation!=feed.api.viewerGeneration) { _choose(tabs.first);return; }
     if (result?.destination==_FilmDestination.play) {
       final chosen=result!.clip;
-      final reset=entry.cloud!=null || at.history!=null || _resumeFor(entry)!=null;
-      await _showVideo(chosen.videoResume!=null?chosen:reset?room.videoAtStart():room);
+      final cloud=entry.cloud!=null || at.history!=null;
+      await _showVideo(chosen.hasVideoPosition?chosen:cloud?_restartVideo(entry,null):entry.room);
       if (mounted && folder==at && affected.isNotEmpty) feed.edited(at,affected);
       return;
     }
@@ -628,11 +687,14 @@ class _TvMediaState extends State<_TvMedia> {
     final artistSaved=music && book.artists.containsKey(artist);
     final list=page.view==MediaSection.playlist;
     final queue=page.view==MediaSection.queue;
+    final owner=deck;
+    final validList=music && (list || row.target==MediaSection.playlist)?
+        book.playlistGuard(list?page.query:row.argument):null;
     final all=page.entries.toList();
     final index=all.indexOf(row);
     final resume=row.playable && !room.id.value.contains('~s')?_resumeFor(row):null;
     final actions=[
-      if (row.target!=null) '打开' else if (resume!=null) ...['继续播放','从头播放'] else '播放',
+      if (row.target!=null || !music && _needsPartChoice(row)) '打开' else if (resume!=null) ...['继续播放','从头播放'] else '播放',
       if (!music && clip!=null) ...[
         '视频详情',if (page.view!=MediaSection.later) '加入稍后再看',
       ],
@@ -662,10 +724,23 @@ class _TvMediaState extends State<_TvMedia> {
     final picked=await _shelfOptions(context,room,
         [for (final label in actions) ClientWords.of(context,label)]);
     if (picked==null || !mounted || page!=folder || page.generation!=feed.api.viewerGeneration) return;
+    if (owner!=deck) return;
+    void edit(bool Function() commit,{String failure='音乐资料已更新，请重新选择'}) {
+      if (!mounted || owner!=deck || page!=folder || page.generation!=feed.api.viewerGeneration) return;
+      try {
+        if (validList?.call()==false) {
+          notice(context,ClientWords.of(context,'音乐资料已更新，请重新选择'));
+        } else if (!commit()) {
+          notice(context,ClientWords.of(context,failure));
+        }
+      } catch (_) {
+        notice(context,ClientWords.of(context,'保存失败'));
+      }
+    }
     final action=actions[picked];
     switch(action) {
       case '打开' || '播放' || '继续播放': _openRoom(room);return;
-      case '从头播放': await _showVideo(room.videoAtStart());return;
+      case '从头播放': await _showVideo(_restartVideo(row,resume));return;
       case '视频详情': await _details(room);return;
       case '从本机历史移除' || '从云历史移除' || '移出此收藏夹' ||
            '加入稍后再看' || '移出稍后再看' || '关注创作者' || '取消关注创作者' ||
@@ -705,19 +780,29 @@ class _TvMediaState extends State<_TvMedia> {
       case '导入本机歌单': await _importMusicFolder(row);return;
       case '添加到歌单': await _addToPlaylist(room);return;
       case '喜欢' || '取消喜欢':
-        if (!book.like(room)) notice(context,'喜欢列表或音乐资料库已满');
+        if (book.likes(room)!=liked) {
+          notice(context,ClientWords.of(context,'音乐资料已更新，请重新选择'));
+        } else {
+          edit(()=>book.like(room),failure:'喜欢列表或音乐资料库已满');
+        }
       case '下一首播放' || '加入队列':
-        final ok=book.enqueue(room,next:action=='下一首播放');
-        notice(context,ok?'已更新队列':'曲目已在队列中或队列已满');
+        try {
+          final ok=deck!.addToQueue(room,next:action=='下一首播放');
+          notice(context,ok?'已更新队列':'曲目已在队列中或队列已满');
+        } catch (_) {
+          notice(context,ClientWords.of(context,'保存播放队列失败'));
+        }
       case '移出队列':
-        if (book.remove(room)) {
-          if (book.current==null) { await deck!.stop(); }
-          else if (deck!.playing) { unawaited(deck!.play()); }
-          else { await deck!.stop(); }
+        try {
+          await deck!.removeFromQueue(room);
+        } catch (_) {
+          if (mounted) notice(context,ClientWords.of(context,'保存播放队列失败'));
         }
       case '上移' || '下移':
-        book.move(index,index+(action=='下移'?1:-1),playlist:list?page.query:null);
-      case '移出歌单': book.forget(page.query,room);
+        final down=action=='下移';
+        final neighbor=all[index+(down?1:-1)].room.id;
+        edit(()=>book.moveAdjacent(room.id,neighbor,down:down,playlist:list?page.query:null));
+      case '移出歌单': edit(()=>book.forget(page.query,room));
       case '关注歌手' || '取消关注歌手':
         try {
           if (book.artists.containsKey(artist)!=artistSaved ||
@@ -728,15 +813,15 @@ class _TvMediaState extends State<_TvMedia> {
           notice(context,ClientWords.of(context,'关注列表未更新'));
         }
         feed.artistsChanged();
-      case '置顶': book.pin(row.argument);
+      case '置顶': edit(()=>book.pin(row.argument));
       case '重命名':
         final label=await _TvEditor.of(widget.s).askFor(context,widget.s,'重命名歌单','新的歌单名称',initial:row.argument,limit:64);
         if (!mounted || page!=folder || label==null) return;
-        if (!book.rename(row.argument,label)) notice(context,'名称无效或已存在');
+        edit(()=>book.rename(row.argument,label),failure:'名称无效或已存在');
       case '删除歌单':
         final result=await _systemChoice(context,true,'删除歌单“'+room.title+'”？',['取消','仅删除本机歌单']);
         if (!mounted || page!=folder || result!=1) return;
-        book.delete(row.argument);
+        edit(()=>book.delete(row.argument));
     }
     if (mounted && music) _musicChanged();
   }
@@ -767,11 +852,17 @@ class _TvMediaState extends State<_TvMedia> {
   }
 
   Future<void> _clearRecent() async {
-    final current=folder;
+    final current=folder,owner=deck;
+    if (owner==null) return;
+    final expected=book.recent.map((e)=>e.id).toList(growable:false);
     final choice=await _systemChoice(context,true,'清空本机的最近播放记录？',
         ['取消','清空最近播放'],info:'保留已保存的歌单、喜欢和当前队列。');
-    if (choice==1 && mounted && current==folder && music) {
-      book.clearRecent();
+    if (choice==1 && mounted && current==folder && music && owner==deck) {
+      try {
+        if (!book.clearRecent(expected)) notice(context,ClientWords.of(context,'音乐资料已更新，请重新选择'));
+      } catch (_) {
+        notice(context,ClientWords.of(context,'保存失败'));
+      }
       _musicChanged();
     }
   }
@@ -828,6 +919,10 @@ class _TvMediaState extends State<_TvMedia> {
   bool remote(String action) {
     if (_typing) {
       if (action=='ok') {
+        if (!input.hasFocus) {
+          input.requestFocus();
+          return true;
+        }
         _submit();
         return true;
       }
@@ -876,16 +971,16 @@ class _TvMediaState extends State<_TvMedia> {
           TrackId.convert(row.room,audio:true)?.id==selected)
     ];
     final marks=<RoomId,VideoBookmark>{
-      if (!music) for(final row in current.entries)
+      if (!music && !stale) for(final row in current.entries)
         if (_progressFor(row) case final value?) row.room.id:value,
     };
     final series=current.view==MediaSection.season?'ss'+current.query:
         current.view==MediaSection.parts?current.query:null;
     final savedMark=series==null || music || stale?null:
         current.history==null?_marks[series]:current.history!.bookmark;
-    final cloudEpisode=current.history?.episode;
-    final episodeFocus=stale || cloudEpisode==null || cloudEpisode.isEmpty?null:
-        items.where((v)=>v.room.id.value=='episode:'+cloudEpisode).firstOrNull?.room.id;
+    final opening=stale?null:current.history?.opening;
+    final episodeFocus=opening==null?null:current.entries
+        .where((row)=>current.matchesProgress(row,opening)).firstOrNull?.room.id;
     final match=savedMark==null?null:items.indexed.where((pair)=>
         marks[pair.$2.room.id]?.cid==savedMark.cid).firstOrNull;
     final resume=match==null || savedMark==null || !savedMark.resumable?null:
@@ -964,8 +1059,8 @@ class _TvMediaState extends State<_TvMedia> {
           _action(ClientWords.of(context,'更新本机副本'),()=>this._syncCopies(current.query)),
         ],
         if (widget.pane==_TvPane.musicPlaylists && !feed.nested && current.view==MediaSection.playlists) ...[
-          _action('新建歌单',()=>_create()),
-          _action('导入外部歌单',()=>_keyboard(importing:true)),
+          _action(ClientWords.of(context,'新建歌单'),()=>_create()),
+          _action(ClientWords.of(context,'导入外部歌单'),()=>_keyboard(importing:true)),
         ],
         if (songs && items.isNotEmpty) _action(ClientWords.of(context,
             items.length>1000?'播放前 1000 首':'播放全部'),()=>_openRoom(items.first.room)),
@@ -999,16 +1094,24 @@ class _TvMediaState extends State<_TvMedia> {
           Expanded(child:TextField(controller:query,focusNode:input,
             style:const TextStyle(color:_tvInk),
             maxLength:_inputLimit,textInputAction:TextInputAction.search,onSubmitted:_submit,
-            decoration:InputDecoration(labelText:_importing?'歌单链接、编号或已配对手机输入':'输入关键词或使用已配对手机输入',
+            decoration:InputDecoration(labelText:ClientWords.of(context,_importing?'歌单链接、编号或已配对手机输入':'输入关键词或使用已配对手机输入'),
               counterText:'',border:const OutlineInputBorder(),isDense:true))),
-          if (_importing) IconButton(tooltip:'粘贴分享内容',onPressed:() async {
-            final value=(await Clipboard.getData(Clipboard.kTextPlain))?.text;
-            if (!mounted || !_typing || !_importing || value==null) return;
+          if (_importing) IconButton(tooltip:ClientWords.of(context,'粘贴分享内容'),onPressed:() async {
+            final revision=_editId,before=query.value;
+            String? value;
+            try {
+              value=(await Clipboard.getData(Clipboard.kTextPlain))?.text;
+            } catch (_) {
+              if (mounted && _importing && revision==_editId) notice(context,'读取剪贴板失败');
+              return;
+            }
+            if (!mounted || revision!=_editId || !_typing || !_importing ||
+                query.value!=before || value==null || ModalRoute.of(context)?.isCurrent!=true) return;
             if (value.length>_inputLimit) { notice(context,'分享文字过长，请仅粘贴链接');return; }
             query.text=value.replaceAll(RegExp(r'[\r\n]+'),' ');
             input.requestFocus();
           },icon:const Icon(Icons.content_paste)),
-          IconButton(tooltip:_importing?'识别歌单':'搜索',onPressed:()=>_submit(),icon:const Icon(AstraIcons.search)),
+          IconButton(tooltip:ClientWords.of(context,_importing?'识别歌单':'搜索'),onPressed:()=>_submit(),icon:const Icon(AstraIcons.search)),
           IconButton(tooltip:'取消',onPressed:back,icon:const Icon(Icons.close)),
         ])),
       if (feed.busy) const LinearProgressIndicator(minHeight:2),

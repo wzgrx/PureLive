@@ -86,8 +86,12 @@ final class _PriorFile {
 extension _LocalMigration on Host {
   Future<void> _openLegacyDirectory(BuildContext context) async {
     final folder=await FilePicker.pickDirectory(dialogTitle:ClientWords.of(context,'选择旧版资料目录'));
-    if (folder==null || folder.isEmpty || !context.mounted) return;
-    final source=Directory(folder);
+    if (folder==null || !context.mounted) return;
+    if (folder.scheme!='file' || folder.path.isEmpty) {
+      notice(context,ClientWords.of(context,'未找到旧版资料。也可直接选择数据库或 Hive 文件。'));
+      return;
+    }
+    final source=Directory.fromUri(folder);
     if (!source.isAbsolute) throw const FormatException('目录无效');
     final root=Directory(await source.resolveSymbolicLinks());
     final candidates=await _PriorFile.find(root);

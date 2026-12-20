@@ -269,6 +269,13 @@ function enterScene63(){
    if([97,98,106,108].includes(s.p.seq)&&demoRoom.shelfQuery)s.fields['搜索']=demoRoom.shelfQuery;
   }
  }
+ if(demoRoom.recordingVisit){
+  const source=demoRoom.recordingVisit;
+  if(s.kind==='tools'&&s.p.seq===200&&trail.at(-1)?.key===source.from){
+   s.recordChoices=source.files;s.recordStarts=source.starts;s.page=source.position-1;s.off=false;s.clipOptions=false;s.recordVisit=true
+  }
+  delete demoRoom.recordingVisit
+ }
  if(demoRoom.biliMetrics){
   if(s.kind==='theater'&&s.p.seq===32&&trail.at(-1)?.key===demoRoom.biliMetrics.key){
    s.biliMetrics=demoRoom.biliMetrics;s.decoderSample='bilibili';s.metricEvents=false
@@ -290,7 +297,7 @@ function enterScene63(){
  if(s.kind==='shelves')s.noticeRule=demoRoom.noticeRule||'all';
  enterAppointment63(s);
  refreshModel63(s,prior);
- if(prior||s.closePreferences||s.refreshModel||s.decoderSample||s.p.seq===56||s.noticeRule==='one'||s.p.seq===36||s.planReady||s.areaHeading||s.steps||s.p.seq===53||s.fast||s.fields.scroll||!s.banner||s.fields['搜索'])paintScene63(s);
+ if(prior||s.recordVisit||s.closePreferences||s.refreshModel||s.decoderSample||s.p.seq===56||s.noticeRule==='one'||s.p.seq===36||s.planReady||s.areaHeading||s.steps||s.p.seq===53||s.fast||s.fields.scroll||!s.banner||s.fields['搜索'])paintScene63(s);
  bindScene63(s)
 }
 function paintScene63(s,focus){
@@ -504,6 +511,9 @@ function sceneAction63(n){
   else if(word==='清空备注')s.fields['备注内容']='';
   else if(word==='文字滚动'){
    const all=['不滚动','仅主播名','仅时长'];s.fields.scroll=all[(all.indexOf(s.fields.scroll||all[0])+1)%3]
+  }else if(i===70&&(word==='关闭'||word==='不再显示')){
+   s.banner=false;
+   say(word==='关闭'?'已收起，刷新或重新切到移动数据时提醒。':'移动数据提醒已关闭，可在设置中重新开启。')
   }else if(word==='关闭'||word==='本次不再显示'){s.banner=false;if(i===108)demoRoom.clipSkipped=true}
   else if(word==='取消关注分区'){pending('取消关注分区？','保留本地名称和其他分区。',close);return}
   else if(word.includes('重试失败')||word==='仅重试失败项'){s.banner=false;say('已重试未返回的来源，保留当前列表。')}

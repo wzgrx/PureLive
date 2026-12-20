@@ -74,7 +74,7 @@ extension ChannelManagement on Host {
     String? issue;
     final data = await showDialog<String>(context:context,builder:(ctx) => StatefulBuilder(
       builder:(ctx,update)=>AlertDialog(
-      scrollable:true,title:const Text('粘贴播放列表'),
+      scrollable:true,title:const AstraText('粘贴播放列表'),
       content:SizedBox(width:560,child:TextField(key:const ValueKey('iptv-import-text'),
         minLines:3,maxLines:10,autofocus:true,autocorrect:false,enableSuggestions:false,
         onChanged:(value) {
@@ -90,7 +90,7 @@ extension ChannelManagement on Host {
             return;
           }
           Navigator.pop(ctx,text);
-        },child:const Text('下一步')),
+        },child:const AstraText('下一步')),
       ],
     )));
     if (data == null || data.isEmpty || !context.mounted) return;
@@ -299,17 +299,22 @@ extension ChannelManagement on Host {
       }
       Future<void> remove(MapEntry<String,String> pair) async {
         if (busy!=null || !ctx.mounted) return;
-        final stamp=store.preference('guideTime.'+pair.key);
+        final current=store.sourceGuard(pair.key,guide:true);
         final source=store.defaultGuide;
         if (await confirm(ctx,'移除此节目源？','仅移除本机节目单和关联的频道匹配，保留播放列表。') && ctx.mounted) {
           if (store.defaultGuide!=source || store.preference('selectedGuide.'+key)!=saved ||
               store.importedGuides[pair.key]!=pair.value ||
-              store.preference('guideTime.'+pair.key)!=stamp || guide.current!=key) {
+              !current() || guide.current!=key) {
             notice(ctx,ClientWords.of(ctx,'同步设置已更改，请重新打开'));
             update((){});
             return;
           }
-          update(() => guide.removeGuide(pair.key));
+          try {
+            guide.removeGuide(pair.key,current:current);
+          } catch (e) {
+            notice(ctx,ClientWords.of(ctx,e is Failure?e.description:'操作未完成，请稍后重试'));
+          }
+          if (ctx.mounted) update((){});
         }
       }
       if (TelevisionSettings.active(ctx)) {

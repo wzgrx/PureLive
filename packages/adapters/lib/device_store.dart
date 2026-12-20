@@ -179,8 +179,22 @@ class DavProfiles {
 
   void _advance() => store.setPreference('dav.policyRevision',policyVersion+1);
 
+  // Browsing a folder survives changes of schedule, but not selecting,
+  // replacing or removing the active connection in another window.
+  int get connectionVersion {
+    final revision=store.preference('dav.connectionRevision');
+    return revision is int && revision>=0?revision:0;
+  }
+
+  void _checkPolicy(int? expected) {
+    if (expected!=null && policyVersion!=expected) {
+      throw const Failure(Problem.cancelled,'备份位置已更改，请重新选择');
+    }
+  }
+
   void _disableAuto() {
     _advance();
+    store.setPreference('dav.connectionRevision',policyVersion);
     store.setPreference('webdavAutoBackupEnabled',false);
     store.setPreference('webdavAutoBackupIncludeAccounts',false);
     store.setPreference('dav.protection',null);
@@ -188,8 +202,12 @@ class DavProfiles {
   }
   static const _autoPurpose='dav-backup/v1/schedule';
 
-  void select(DavEndpoint? server) {
+  void select(DavEndpoint? server,{int? expectedPolicy}) {
     store._write(() {
+      _checkPolicy(expectedPolicy);
+      if (server!=null && !entries.any((e)=>e.id==server.id)) {
+        throw const Failure(Problem.cancelled,'备份位置已更改，请重新选择');
+      }
       if (store.preference('dav.active') != server?.id) {
         _disableAuto();
         store.setPreference('dav.active',server?.id);
@@ -197,9 +215,13 @@ class DavProfiles {
     });
   }
 
-  Future<void> save(DavEndpoint server,DavLogin login) async {
+  Future<void> save(DavEndpoint server,DavLogin login,{int? expectedPolicy,bool Function()? current}) async {
+    final policy=expectedPolicy??policyVersion;
+    _checkPolicy(policy);
     login.validate();
     await vault.put('dav/' + server.id,jsonEncode({'user':login.user,'password':login.password}),persist:() {
+      _checkPolicy(policy);
+      if (current?.call()==false) throw const Failure(Problem.cancelled,'已取消备份');
       store._db.execute('INSERT OR IGNORE INTO dav_endpoints(id,label,base) VALUES(?,?,?)',
         [server.id,server.label,server.base.toString()]);
       store.setPreference('dav.active',server.id);
@@ -215,8 +237,9 @@ class DavProfiles {
     final map = jsonDecode(raw) as Json;
     return DavLogin(map['user'] as String,map['password'] as String)..validate();
   }
-  void delete(DavEndpoint server) {
+  void delete(DavEndpoint server,{int? expectedPolicy}) {
     vault.remove('dav/' + server.id,persist:() {
+      _checkPolicy(expectedPolicy);
       store._db.execute('DELETE FROM dav_endpoints WHERE id=?',[server.id]);
       if (store.preference('dav.active') == server.id) {
         store.setPreference('dav.active',null);

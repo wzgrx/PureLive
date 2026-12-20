@@ -79,15 +79,17 @@ final class ReplayProgress {
   ReplayProgress(this.owner,Room room,this.store,{this.archive,this.onWindowFailure,this.onPausedWindowFailure,
       required this.wantsPlayback,
       required this.onResume,required this.onFinish,Duration? musicStart,VideoChapter? chapter,
-      VideoBookmark? opening,bool fromBeginning=false,this.cloud,this.files,this.changeFile,
+      VideoBookmark? opening,bool fromBeginning=false,VideoProgressVisit? videoVisit,
+      this.cloud,this.files,this.changeFile,
       int? localStartMs,double? retainedSpeed})
-      : _song=musicStart!=null,id=identity(room),
+      : _song=musicStart!=null,id=identity(room),rateIdentity=rateKey(room),
         speedKey=room.id.source=='direct' && room.link?.scheme=='file' &&
             room.id.value.startsWith('clip-')?'recordingRate':'replayRate' {
     // Queue playback has its own opt-in bookmark. A video of the same
     // track opened in the regular player keeps its own position and speed.
     if (musicStart!=null) {
-      _previous=musicStart.inMilliseconds;
+      _previous=localStartMs??musicStart.inMilliseconds;
+      _exactStart=localStartMs!=null;
       return;
     }
     // Resolution may have changed the page or the media file. Apply an
@@ -103,14 +105,16 @@ final class ReplayProgress {
           (!room.baiduReplay || room.hasBaiduRecording);
     try {
       if (chapter!=null) {
-        _catalog=VideoProgress(store,chapter,fromArchive:room.fromArchive);
-      } else if (persist) {
+        _catalog=VideoProgress(store,chapter,fromArchive:room.fromArchive,visit:videoVisit);
+      } else if (persist && videoVisit?.current!=false) {
         _local=ReplayMarkWriter(store,id,saved);
       }
       if (persist && !fromBeginning && opening==null) {
         final previous=_catalog==null?_local?.initial:
             _catalog!.localStart??ReplayParts.milliseconds(store.preference(saved));
-        if (previous!=null && previous>(_localRecording?5000:0)) _previous=previous;
+        if (previous!=null && (_localRecording?canResumeRecording(previous):previous>0)) {
+          _previous=previous;
+        }
       }
       _freshStart=fromBeginning;
       final rate=store.preference(speedKey);
@@ -132,6 +136,20 @@ final class ReplayProgress {
       r.timeshift==null?r.id:RoomId('iptv',
       r.id.value+'@'+r.timeshift!.start.millisecondsSinceEpoch.toString());
 
+  // Only for same-visit decoder handoff. Keep the persisted RoomId and
+  // preference keys unchanged when a creator reorders the video pages.
+  static RoomId rateKey(Room room) {
+    final parts=ReplayParts.of(room.id);
+    if (parts!=null && !parts.soop && parts.valid(room.episodeCid)) {
+      return RoomId('replay',parts.root+'~c'+room.episodeCid);
+    }
+    if (room.id.source=='replay' && room.id.value.startsWith('episode:') && room.episodeCid.isNotEmpty) {
+      return RoomId('replay',room.id.value+'~c'+room.episodeCid);
+    }
+    return identity(room);
+  }
+
+  final RoomId rateIdentity;
   final bool _song;
   final CloudPlayback? cloud;
   final VideoFiles? files;
@@ -143,7 +161,10 @@ final class ReplayProgress {
   // Used by a replacement decoder, never as evidence of watched progress.
   // A quality change can arrive before the destination file's first poll.
   int? get wholePosition {
-    if (_closed || files?.timed==false || _ended && !seeking) return null;
+    if (_closed || files?.timed==false || episodeEnded && !seeking) return null;
+    // A pause can hold the decoder on the very last frame of a file. A
+    // replacement with different cuts still owns that exact episode time.
+    if (_ended && !seeking) return files?.end;
     if (sampled || seeking || _arrival!=null) return chapterTarget;
     final local=_windowFailed?_windowTarget:
         (!_restored || _restoring)?_previous:null;
@@ -154,7 +175,7 @@ final class ReplayProgress {
   // Direct replacement uses a file-relative time. A change of file or
   // encoding must first be resolved by the episode clock in _keepChapter.
   int? sameFilePosition(VideoFiles? next,VideoChapter? chapter) {
-    if (_closed || _song || _ended && !seeking) return null;
+    if (_closed || _ended && !seeking) return null;
     final prior=files;
     if (prior!=null || next!=null) {
       if (prior==null || next==null || !prior.timed || !next.timed ||
@@ -163,6 +184,7 @@ final class ReplayProgress {
       final at=wholePosition;
       return at==null?null:at-next.start;
     }
+    if (_song) return wholePosition;
     final saved=_catalog?.chapter;
     if (saved==null && chapter==null) return replacementPosition;
     if (saved==null || chapter==null || saved.series!=chapter.series ||
@@ -175,6 +197,7 @@ final class ReplayProgress {
   int get chapterTarget {
     final plan=files;
     if (plan==null || !plan.timed) return target;
+    if (_ended && !seeking) return plan.end;
     return (plan.start+target).clamp(plan.start,plan.end).toInt();
   }
   Future<bool> seekChapter(int ms) {
@@ -271,7 +294,7 @@ final class ReplayProgress {
         // A timed-out native seek may land after the next request. Do not
         // allow that decoder to overwrite a later position or bookmark.
         final pausedSeek=_manualIntent==_intent && onPausedWindowFailure!=null && !wantsPlayback();
-        if (!_song && (onWindowFailure!=null || pausedSeek)) _rejectWindow(target,pausedSeek:pausedSeek);
+        if (onWindowFailure!=null || pausedSeek) _rejectWindow(target,pausedSeek:pausedSeek);
         rethrow;
       }
       return;
@@ -315,6 +338,7 @@ final class ReplayProgress {
   Timer? _timer;
   bool _closed=false,_readBusy=false,_restored=false,_ended=false,_writing=false;
   bool get ended=>_ended;
+  bool get episodeEnded=>_ended && files?.last!=false;
   bool get closed=>_closed;
   bool get seeking=>_writing || _pending!=null;
   bool get sampled=>!_closed && !_windowFailed && _arrival==null && _restored && !_restoring && !seeking &&
@@ -403,13 +427,22 @@ final class ReplayProgress {
     if (_freshStart && position<=5000) return;
     _freshStart=false;
     if (position<_preserveUntil || position<0 || length-position<0) return;
-    _save(length-position<=_tail || _localRecording && position<=5000?0:position);
+    _save(_canResume(position)?position:0);
     if (flush && !_song) _report(flush:true);
   }
 
   // Even a short clip needs a usable resume region.
   // VideoBookmark already applies its own end-of-episode policy. A file
   // boundary within a multipart episode is not an end-of-episode margin.
+  // Neon keeps both endpoints: five seconds played, five seconds left.
+  // The library can apply the first bound before a decoder knows duration.
+  static bool canResumeRecording(int ms,{int? duration})=>
+      ms>=5000 && (duration==null || duration<=0 || ms<=duration-5000);
+
+  bool _canResume(int ms)=>_localRecording
+      ?canResumeRecording(ms,duration:length)
+      :ms<length-_tail;
+
   bool get _localRecording=>speedKey=='recordingRate';
   int get _tail=>_localRecording?5000:_catalog!=null?0:(length~/10).clamp(0,_song?3000:8000).toInt();
   bool _restoring=false;
@@ -459,7 +492,7 @@ final class ReplayProgress {
         // A paused handoff to the beginning is an explicit target too. The
         // decoder may have advanced during startup before pause took effect.
         final returnToStart=_exactStart && _previous==0 && !wantsPlayback();
-        if ((_previous>0 || returnToStart) && (_exactStart?_previous<=length:_previous<length-_tail) &&
+        if ((_previous>0 || returnToStart) && (_exactStart?_previous<=length:_canResume(_previous)) &&
             (_previous-position).abs()>=(_exactStart?80:1000)) {
           final old=_previous;
           _previous=0;
@@ -472,7 +505,9 @@ final class ReplayProgress {
           return;
         }
       }
-      if (!_song && (arriving || (position-_written).abs()>=10000)) _checkpoint(flush:false);
+      if (!_song && (arriving || (position-_written).abs()>=(_localRecording?5000:10000))) {
+        _checkpoint(flush:false);
+      }
       if (cloud!=null && sampled && wantsPlayback()) _report();
       _notify();
     } catch (_) {
@@ -543,7 +578,7 @@ final class ReplayProgress {
           applied=true;
           // Native players can acknowledge a seek while still reporting the
           // previous clock. Keep the last confirmed mark through close/pause.
-          if (!_song && !_ended) {
+          if (!_ended) {
             _arrival=_ArchiveArrival(position,_acceptedAt,wantsPlayback(),_lastObserved,
                 checkPaused:_manualIntent==ticket && onPausedWindowFailure!=null);
           }

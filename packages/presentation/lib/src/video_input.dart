@@ -24,6 +24,15 @@ class _VideoInput {
   int? _writeFrame;
   (int,Offset)? _down;
   bool _seekOrigin=true;
+  // A scale recognizer can end one drag, start another and then restart
+  // one-finger movement before all contacts have left the glass.
+  bool _multi=false,_blocked=false;
+  (double,Offset)? _beforeLens;
+  int _textureRequest=0;
+  bool get _available=>!disposed && owner.mounted && owner._front && !owner.locked &&
+      !owner.floating && !owner.leaving;
+  bool get suppressTap=>_multi || _blocked;
+
 
   // The route's system-gesture bands are in screen coordinates. Keep the
   // checks local to seeking: vertical volume, zoom and room tools still work.
@@ -70,7 +79,18 @@ class _VideoInput {
     cancelEdge();
     // ScaleGestureRecognizer may end its one-finger gesture before the
     // first two-finger update. Retire its preview at raw pointer-down.
-    if (contacts!=1) _abortSeek();
+    if (contacts==1) {
+      _multi=false;
+      _blocked=false;
+    } else {
+      final interrupted=_blocked || _multi || contacts!=2;
+      _multi=true;
+      _abortSeek();
+      // Drop pending brightness/volume writes, room swipes and panel actions
+      // before Flutter sends onScaleEnd for the former single-pointer drag.
+      cancelDrag();
+      _blocked=interrupted;
+    }
     _seekOrigin=contacts==1 && !disposed && owner.mounted && _insideSeekArea(event);
     _down=contacts==1 ? (event.pointer,event.localPosition) : null;
     _edge=VideoSystemEdge.none;
@@ -91,11 +111,22 @@ class _VideoInput {
   }
 
   void resetLens() {
+    if (disposed) return;
+    _textureRequest++;
+    _beforeLens=null;
+    if (drag==_SurfaceDrag.zoom || drag==_SurfaceDrag.pan) cancelDrag();
     scale=1;
     delta=Offset.zero;
     lens.value=(1,Offset.zero);
   }
   void cancelDrag() {
+    _blocked=true;
+    final before=_beforeLens;
+    _beforeLens=null;
+    if (before!=null && !disposed) {
+      _textureRequest++;
+      lens.value=before;
+    }
     if (_updated && !_acknowledged) _trace(SystemEvent.gestureCancel);
     _updated=false;
     _acknowledged=false;
@@ -113,6 +144,25 @@ class _VideoInput {
     drag=_SurfaceDrag.ignore;
     clear?.cancel();
     if (!disposed) feedback.value='';
+  }
+  void background() {
+    reset();
+    final device=screen;
+    if(device is SceneBrightness && !owner.floating && !owner._inApp && !owner.leaving) {
+      unawaited((device as SceneBrightness).suspendBrightness());
+    } else {
+      unawaited(device?.reset());
+    }
+  }
+  void foreground() {
+    if (disposed || !owner.mounted || owner.leaving || owner.widget.s.operatingSystem!='ios') return;
+    final device=screen;
+    if(device is! SceneBrightness) return;
+    if(owner.floating || owner._inApp || !owner._rotationVisible) {
+      unawaited(screen?.reset());
+      return;
+    }
+    unawaited((device as SceneBrightness).resumeBrightness());
   }
   void reset({bool brightness=false}) {
     cancelDrag();
@@ -135,7 +185,8 @@ class _VideoInput {
     });
   }
   void start(ScaleStartDetails info) {
-    if (disposed || owner.locked || owner.floating) return;
+    if (!_available || _blocked || _multi && info.pointerCount!=2 ||
+        !info.localFocalPoint.isFinite) return;
     gesture++;
     _updated=false;
     _acknowledged=false;
@@ -152,21 +203,31 @@ class _VideoInput {
     owner._hide?.cancel();
   }
   void change(ScaleUpdateDetails info) {
-    if (disposed || owner.locked || owner.floating || size.isEmpty || drag==_SurfaceDrag.ignore && info.pointerCount<2) return;
+    if (!_available || size.isEmpty || !size.isFinite || _blocked ||
+        _multi && info.pointerCount!=2 || drag==_SurfaceDrag.ignore && info.pointerCount<2) return;
     final position=info.localFocalPoint;
+    if (!position.isFinite || !info.scale.isFinite || info.scale<=0 || info.pointerCount>2) {
+      _abortSeek();
+      cancelDrag();
+      return;
+    }
     final shift=position-begin;
     if (info.pointerCount>1 && drag!=_SurfaceDrag.zoom) {
       _abortSeek();
       gesture++;
       latest=null;
       cancelEdge();
+      _beforeLens=lens.value;
       drag=_SurfaceDrag.zoom;
       begin=position;
       scale=lens.value.$1;
       delta=lens.value.$2;
       final output=owner.session.active;
-      if (output is DirectVideoOutput) unawaited(output.useTexture().catchError((Object _){
-        if (!disposed) { resetLens();_tell('当前输出不支持缩放'); }
+      final request=++_textureRequest;
+      if (output is DirectVideoOutput) unawaited(output.useTexture().catchError((Object _) {
+        if (!_available || request!=_textureRequest || !identical(output,owner.session.active)) return;
+        resetLens();
+        _tell(ClientWords.of(owner.context,'当前输出不支持缩放'));
       }));
     }
     if (drag==_SurfaceDrag.undecided) {
@@ -174,6 +235,7 @@ class _VideoInput {
       if (axis==VideoSwipeAxis.pending && (scale<=1.01 || shift.distanceSquared<36)) return;
       final center=begin.dx>size.width/3 && begin.dx<size.width*2/3;
       if (scale>1.01) {
+        _beforeLens=lens.value;
         drag=_SurfaceDrag.pan;
       } else if (axis==VideoSwipeAxis.horizontal) {
         _trace(SystemEvent.gestureHorizontal);
@@ -223,10 +285,10 @@ class _VideoInput {
         _edgeReady=offset.dx<=-56 && offset.dy.abs()<=-offset.dx*.65;
       case _SurfaceDrag.restoreChat:
         movement=-shift.dy;
-        if (movement>64) _tell('松开恢复弹幕栏');
+        if (movement>64) _tell(ClientWords.of(owner.context,'松开恢复弹幕栏'));
       case _SurfaceDrag.switchRoom:
         movement=-shift.dy/size.height;
-        if (movement.abs()>.15) _tell(movement>0?'松开切换下一间':'松开切换上一间');
+        if (movement.abs()>.15) _tell(ClientWords.of(owner.context,movement>0?'松开切换下一间':'松开切换上一间'));
       case _SurfaceDrag.seek:
         final timeline=owner.timeline.currentState;
         if (timeline==null || !timeline.pictureActive) {
@@ -251,7 +313,15 @@ class _VideoInput {
     }
   }
   void finish(ScaleEndDetails info) {
-    final open=drag==_SurfaceDrag.panel && _edgeReady && !disposed && owner._edgePick;
+    if (disposed || !owner.mounted || owner.leaving) return;
+    if (!_available || _blocked || _multi && drag!=_SurfaceDrag.zoom ||
+        info.pointerCount>0 && drag!=_SurfaceDrag.zoom) {
+      _abortSeek();
+      if (!_multi && !_blocked) cancelDrag();
+      if (owner._contacts.isEmpty) owner._armHide();
+      return;
+    }
+    final open=drag==_SurfaceDrag.panel && _edgeReady && owner._edgePick;
     cancelEdge();
     if (drag==_SurfaceDrag.seek) {
       if (disposed || !owner.mounted || info.pointerCount>0 ||
@@ -266,7 +336,11 @@ class _VideoInput {
     if(open) unawaited(owner._switchPanel());
     if (drag==_SurfaceDrag.restoreChat && movement>64 && !disposed) owner._restoreChat();
     if (drag==_SurfaceDrag.switchRoom && movement.abs()>.15) owner._moveRoom(movement>0);
-    if (lens.value.$1<1.02) resetLens();
+    if (drag==_SurfaceDrag.zoom || drag==_SurfaceDrag.pan) {
+      _beforeLens=null;
+      drag=_SurfaceDrag.ignore;
+      if (lens.value.$1<1.02) resetLens();
+    }
     owner._armHide();
   }
   Future<void> _initial(int id,_SurfaceDrag type) async {
@@ -276,7 +350,7 @@ class _VideoInput {
     if (v==null || !v.isFinite) {
       _trace(SystemEvent.gestureReadFailed);
       drag=_SurfaceDrag.ignore;
-      _tell('当前系统不支持调整');
+      _tell(ClientWords.of(owner.context,'当前系统不支持调整'));
       return;
     }
     _trace(SystemEvent.gestureBaseline);
@@ -312,7 +386,7 @@ class _VideoInput {
       if (actual==null || !actual.isFinite) {
         _trace(SystemEvent.gestureWriteFailed);
         drag=_SurfaceDrag.ignore;
-        _tell('当前系统不支持调整');
+        _tell(ClientWords.of(owner.context,'当前系统不支持调整'));
         latest=null;
         return;
       }
@@ -320,7 +394,7 @@ class _VideoInput {
         _acknowledged=true;
         _trace(SystemEvent.gestureApplied);
       }
-      _tell((light?'亮度  ':'音量  ')+(actual*100).round().toString()+'%');
+      _tell(ClientWords.of(owner.context,light?'亮度':'音量')+'  '+(actual*100).round().toString()+'%');
     } finally {
       sending=false;
       _queueWrite();

@@ -63,7 +63,7 @@ class _LinkToolboxState extends State<_LinkToolbox> {
     final colors=Theme.of(context).colorScheme;
     final client=widget.client;
     final body=ListView(padding:const EdgeInsets.all(18),children:[
-      Text('直播间链接',style:Theme.of(context).textTheme.titleLarge),
+      AstraText('直播间链接',style:Theme.of(context).textTheme.titleLarge),
       const SizedBox(height:10),
       TextField(controller:field,minLines:2,maxLines:5,maxLength:SharedText.maxLength,
         textInputAction:TextInputAction.go,enableSuggestions:false,autocorrect:false,
@@ -94,7 +94,7 @@ class _LinkToolboxState extends State<_LinkToolbox> {
       Text('支持整段分享文字。识别到多个房间时再选择目标。播放地址有时效，外部播放器的支持情况由平台决定。',
           style:Theme.of(context).textTheme.bodySmall),
       const Divider(height:32),
-      ListTile(leading:const Icon(AstraIcons.search),title:const Text('搜索直播间'),onTap:client.search),
+      ListTile(leading:const Icon(AstraIcons.search),title:const AstraText('搜索直播间'),onTap:client.search),
       ListTile(leading:const Icon(Icons.folder_open),title:const AstraText('打开本地视频'),onTap:()=>client.pick(context)),
       ListTile(leading:const Icon(AstraIcons.recent),title:const AstraText('直播回放'),onTap:client.archives),
       ListTile(leading:const Icon(Icons.movie_outlined),title:const AstraText('热门视频'),onTap:client._popularVideos),
@@ -110,7 +110,7 @@ Future<void> _mediaLinkSheet(BuildContext context,Services s,Room room,{bool Fun
     notice(context,'此来源仅支持在应用内播放');
     return;
   }
-  await _roomSheet<void>(context,_MediaLinkPicker(s,room,current),width:460,videoEnd:current==null?0:null,label:'关闭播放直链');
+  await _roomSheet<void>(context,_MediaLinkPicker(s,room,current),width:460,videoEnd:current==null?0:null,label:ClientWords.of(context,'播放直链'));
 }
 
 class _MediaLinkPicker extends StatefulWidget {
@@ -160,25 +160,21 @@ class _MediaLinkPickerState extends State<_MediaLinkPicker> {
     final keys=items.keys.toList();
     final selected=keys.indexOf(quality?active.level:active.route);
     final detailed=widget.services.library.preference('detailedLines')==true;
+    final options=<_VideoItem>[];
+    for (final (i,key) in keys.indexed) {
+      final locked=quality?active.restriction(key):null;
+      final detail=quality?locked??active.stream.levelNotes[key]:detailed?items[key]:null;
+      options.add((
+        name:quality?_qualityText(context,items[key]!):
+            ClientWords.of(context,'线路 {index}',args:{'index':i+1}),
+        details:detail==null?'':quality?ClientWords.of(context,detail):detail,
+        current:i==selected,enabled:locked==null,
+      ));
+    }
     final index=await showDialog<int>(context:context,builder:(ctx)=>Dialog(
-      backgroundColor:tv?_tvPanel:null,
+      clipBehavior:Clip.antiAlias,
       child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),
-        child:SingleChildScrollView(padding:const EdgeInsets.all(14),
-          child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Padding(padding:const EdgeInsets.all(12),child:Text(quality?'选择画质':'选择线路',
-                style:TextStyle(fontWeight:FontWeight.bold,fontSize:20,color:tv?_tvInk:null))),
-            for(final (i,k) in keys.indexed) Builder(builder:(_) {
-              final title=quality?items[k]!:'线路 '+(i+1).toString();
-              final detail=quality?active.stream.levelNotes[k]:detailed?items[k]:null;
-              final current=i==selected;
-              void choose()=>Navigator.pop(ctx,i);
-              if (tv) return _TvRow(title,choose,value:detail,selected:current,
-                  autofocus:current || selected<0 && i==0,icon:current?Icons.check:null);
-              return ListTile(title:Text(title),selected:current,onTap:choose,
-                autofocus:current || selected<0 && i==0,subtitle:detail==null?null:Text(detail),
-                trailing:current?const Icon(Icons.check):null);
-            }),
-          ])))));
+        child:_VideoPicker(options,quality:quality,tv:tv,reset:false))));
     if (!mounted || index==null || value!=active || index==selected) return;
     await _load(key:keys[index],quality:quality);
   }
@@ -198,10 +194,10 @@ class _MediaLinkPickerState extends State<_MediaLinkPicker> {
         await Clipboard.setData(ClipboardData(text:text));
         if (mounted) {
           _ShareInbox.copiedMedia(widget.services,text);
-          notice(context,'已复制所选线路的播放地址');
+          notice(context,ClientWords.of(context,'已复制所选线路的播放地址'));
         }
       } catch (_) {
-        if (mounted) notice(context,'复制失败，请检查剪贴板权限');
+        if (mounted) notice(context,ClientWords.of(context,'复制失败，请检查剪贴板权限'));
       }
     } catch (e) {
       if (mounted && revision == request) {
@@ -216,7 +212,7 @@ class _MediaLinkPickerState extends State<_MediaLinkPicker> {
     final data=value,colors=Theme.of(context).colorScheme;
     final current=data==null?-1:data.routes.keys.toList().indexOf(data.route);
     Widget option(bool quality,String info) {
-      final label=quality?'画质':'线路';
+      final label=ClientWords.of(context,quality?'画质':'线路');
       final icon=quality?AstraIcons.quality:AstraIcons.line;
       if (tv) return _TvRow(label,()=>_pick(quality),value:info,enabled:!busy,icon:icon,autofocus:quality);
       return ListTile(leading:Icon(icon),title:Text(label),subtitle:Text(info),enabled:!busy,
@@ -226,27 +222,28 @@ class _MediaLinkPickerState extends State<_MediaLinkPicker> {
       Flexible(child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(18,12,18,4),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Row(children:[
-            Expanded(child:Text('播放直链',style:Theme.of(context).textTheme.titleLarge)),
-            IconButton(tooltip:'关闭',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
+            Expanded(child:Text(ClientWords.of(context,'播放直链'),style:Theme.of(context).textTheme.titleLarge)),
+            IconButton(tooltip:ClientWords.of(context,'关闭'),onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
           ]),
           Text(_siteTitle(widget.services,widget.room.id.source)+' · '+_primaryRoomLabel(widget.room),
             maxLines:2,overflow:TextOverflow.ellipsis),
           if (busy) const Padding(padding:EdgeInsets.symmetric(vertical:14),child:LinearProgressIndicator()),
           if (data!=null) ...[
-            option(true,data.qualityLabel),
-            option(false,current<0?'当前线路':'线路 '+(current+1).toString()),
+            option(true,_qualityText(context,data.qualityLabel)),
+            option(false,current<0?ClientWords.of(context,'当前线路'):
+                ClientWords.of(context,'线路 {index}',args:{'index':current+1})),
             Text(data.url.host,maxLines:2,overflow:TextOverflow.ellipsis),
             const SizedBox(height:8),
-            Text(data.requiresHeaders?'部分播放器可能需要额外请求信息。只复制公开播放地址，链接可能过期。':
+            AstraText(data.requiresHeaders?'部分播放器可能需要额外请求信息。只复制公开播放地址，链接可能过期。':
                 '仅获取公开线路，链接可能过期。'),
           ],
-          if (error!=null) Semantics(liveRegion:true,child:Text(error!,style:TextStyle(color:colors.error))),
+          if (error!=null) Semantics(liveRegion:true,child:Text(ClientWords.of(context,error!),style:TextStyle(color:colors.error))),
         ]))),
       const Divider(),
       Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:10),child:OverflowBar(spacing:10,children:[
-        TextButton(onPressed:busy?null:()=>_load(),child:const Text('重新获取')),
+        TextButton(onPressed:busy?null:()=>_load(),child:const AstraText('刷新')),
         FilledButton.icon(onPressed:busy || data==null?null:_copy,icon:const Icon(Icons.copy,size:19),
-          label:const Text('复制播放地址')),
+          label:const AstraText('复制地址')),
       ])),
     ]));
   }

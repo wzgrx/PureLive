@@ -201,14 +201,17 @@ function multiClick(n){
   modal('声音来源',...options.map(([r,i])=>B((i+1)+' 号 · '+frame.wallLabels63(r,s),()=>{closeModal();s.sound=i;s.mixed=false;redrawMulti(s,'.pickAudio')},!s.mixed&&s.sound===i?'wide solid':'wide')),B('全部静音',()=>{closeModal();muteAll();redrawMulti(s,'.pickAudio')},'wide'))
  }else if(n.matches('.searchbox')){
   const input=E('input');input.type='search';input.value=s.query;input.placeholder='主播、标题、房间号或链接';
-  const key=current.key,slot=s.active;
+  const key=current.key,slot=s.active,source=s.source,oldLayout=s.layout,oldRooms=s.rooms.slice();
+  const sameSelection=()=>current.key===key&&multiStates.get(key)===s&&s.active===slot&&
+   s.source===source&&s.layout===oldLayout&&oldRooms.every((id,i)=>s.rooms[i]===id);
   const filter=()=>{
+   if(!sameSelection()){closeModal();return}
    const raw=input.value.trim(),links=findRoomLinks(raw);
    if(links===null){s.query=raw;closeModal();redrawMulti(s,'.searchbox',true);return}
    if(!links.length){say('未识别直播间链接，请检查原始地址或分享内容');return}
    const choose=label=>{
     closeModal();
-    if(current.key!==key||multiStates.get(key)!==s||s.active!==slot)return;
+    if(!sameSelection())return;
     if(label.includes('需在客户端')){say(label);return}
     const labels=s.linkLabels??={};
     for(const id of Object.keys(labels))if(!s.rooms.includes(+id))delete labels[id];

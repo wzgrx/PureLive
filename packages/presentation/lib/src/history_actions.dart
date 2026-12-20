@@ -1,12 +1,25 @@
 part of '../astra_presentation.dart';
 
 extension _JournalTools on _WatchHistoryState {
+  Room? _linkedRoom(WatchObservation event) {
+    final room=_links[event.roomHash];
+    return room!=null && event.refersTo(room.id)?room:null;
+  }
+
+  String _eventSite(WatchObservation event,Room? room) {
+    final site=event.platform=='replay' && room!=null?WatchObservation.origin(room.id):event.platform;
+    if (site==null || site=='replay') return ClientWords.of(context,'视频');
+    return _names[site]??site;
+  }
+
   Map<String,Room> _findRooms(RoomJournalKeys store) {
     if (_events.isEmpty) return const {};
     final keys={for (final item in _events) item.roomHash};
     final out=<String,Room>{};
-    for (final room in [...library.favorites,..._recent.map((e)=>e.room)]) {
-      if (const {'file','direct','iptv','replay'}.contains(room.id.source)) continue;
+    final db=library;
+    final follows=db is JournalFollows?(db as JournalFollows).followsForEvents(keys):db.favorites;
+    for (final room in follows.followedBy(_recent.map((e)=>e.room))) {
+      if (const {'file','direct','iptv'}.contains(room.id.source) || WatchObservation.origin(room.id)==null) continue;
       final key=store.observationKey(room.id);
       if (!keys.contains(key)) continue;
       final previous=out[key];
@@ -72,36 +85,39 @@ extension _JournalTools on _WatchHistoryState {
 
   Future<void> _inspectEvent(int index,VoidCallback filterRoom) async {
     if (index<0 || index>=_events.length) return;
-    final entry=_events[index],room=_links[entry.roomHash];
+    final entry=_events[index],room=_linkedRoom(entry);
+    final video=room?.id.source=='replay' || entry.platform=='replay' ||
+        const {'instagram','kwai'}.contains(entry.platform);
     final time=entry.at.toLocal().toString().split('.').first;
     final reason=_journalLabels(context)[entry.reason];
-    final following=room!=null && library.follows(room.id);
+    final following=!video && room!=null && library.follows(room.id);
     final answer=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(
       scrollable:true,title:Text(entry.stopped?'本地停止观看':'本地开始观看'),
       content:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
         Text(time),
-        Text(_names[entry.platform]??entry.platform),
+        Text(_eventSite(entry,room)),
         if (entry.label.isNotEmpty) Text(entry.label),
         if (reason!=null) Text(reason),
         const SizedBox(height:12),
-        if (room==null) const Text('本机未找到可关联的房间，保留原始事件。') else ...[
+        if (room==null && !video) const Text('本机未找到可关联的房间，保留原始事件。'),
+        if (room!=null) ...[
           if (room.title.isNotEmpty) Text('本机最近保存的标题 · '+room.title),
-          SelectableText('房间号 · '+room.id.value),
+          if (!video) SelectableText('房间号 · '+room.id.value),
           if (room.id.source=='douyin' && room.publicHandle.isNotEmpty)
             SelectableText('抖音号 · '+room.publicHandle),
         ],
         const SizedBox(height:8),
-        const Text('时间来自本机观看记录，主播实际开播和关播时间以平台为准。'),
+        if (!video) const Text('时间来自本机观看记录，主播实际开播和关播时间以平台为准。'),
       ]),actions:[
         TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('关闭')),
         if (widget.journalRoom==null)
-          TextButton(onPressed:()=>Navigator.pop(ctx,3),child:const AstraText('仅看此房间')),
-        if (widget.journalRoom==null && room!=null && _canReadRoomJournal(library,room))
+          TextButton(onPressed:()=>Navigator.pop(ctx,3),child:AstraText(video?'仅看此视频':'仅看此房间')),
+        if (!video && widget.journalRoom==null && room!=null && _canReadRoomJournal(library,room))
           TextButton(onPressed:()=>Navigator.pop(ctx,4),child:const AstraText('本房间观看日志')),
-        if (room!=null && !following)
+        if (!video && room!=null && !following)
           TextButton(onPressed:()=>Navigator.pop(ctx,1),child:const AstraText('关注')),
         if (room!=null && widget.journalRoom==null)
-          FilledButton(onPressed:()=>Navigator.pop(ctx,2),child:const Text('重新打开房间')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,2),child:video?const AstraText('继续观看'):const Text('重新打开房间')),
       ]));
     if (!mounted || answer==null) return;
     if (answer==3) { filterRoom();return; }
@@ -136,7 +152,8 @@ extension _JournalTools on _WatchHistoryState {
     final include=<String>{};
     final canChoose=custom && projector!=null && report!=null;
     var text=canChoose;
-    final related=selected.map((event)=>links[event.roomHash]).whereType<Room>().toList();
+    final related=selected.map(_linkedRoom).whereType<Room>()
+        .where((room)=>room.id.source!='replay').toList();
     final available={
       'name':selected.any((e)=>e.label.isNotEmpty),
       'title':related.any((r)=>r.title.isNotEmpty),
@@ -197,9 +214,9 @@ extension _JournalTools on _WatchHistoryState {
       if (projector!=null && custom) {
         final payload=await document(selected).write(text:text);
         if (!mounted || revision!=_revision || ModalRoute.isCurrentOf(context)==false) return;
-        ok=await (text?report!:save!)(payload);
+        ok=await (text?report!:save)(payload);
       } else if (custom) {
-        ok=await save!((archive as JournalEditing).exportEvents(selected,links,
+        ok=await save((archive as JournalEditing).exportEvents(selected,links,
             showNames:include.contains('name'),showTitles:include.contains('title'),
             showRoomIds:include.contains('roomId'),showHandles:include.contains('douyinId')));
       } else {

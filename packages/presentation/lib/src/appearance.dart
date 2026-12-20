@@ -84,7 +84,7 @@ extension _Appearance on _ClientState {
     _readingAccent=true;
     try {
       final result=await s.accent();
-      if (mounted && result!=_accent) setState(()=>_accent=result);
+      if (mounted && result!=_accent) _updateView(()=>_accent=result);
     } finally {
       _readingAccent=false;
     }
@@ -136,7 +136,7 @@ extension _Appearance on _ClientState {
       subtitle:Text(s.fonts.choices[s.fonts.selected(overlay)]??'系统默认'),
       trailing:const Icon(Icons.chevron_right),
       onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_FontManager(
-        s,overlay,(){if (mounted) setState((){});}))));
+        s,overlay,(){if (mounted) _updateView((){});}))));
   }
   Future<void> _pickTheme(BuildContext ctx,{bool loading=false}) async {
     final seed=_tint(store.preference('themeColorSwitch'),const Color(0xff2e6fe0)).toARGB32();
@@ -150,7 +150,7 @@ extension _Appearance on _ClientState {
         savePreferenceGroup(store,{'themeColorMigration':1,'enableDynamicTheme':false,
           'themeColorSwitch':_argb(value)});
       }
-      setState((){});
+      _updateView((){});
     } catch (_) { notice(ctx,'颜色保存失败，已保留原设置'); }
   }
 
@@ -161,25 +161,25 @@ extension _Appearance on _ClientState {
     try {
       savePreferenceGroup(store,{for(final key in ['textScaleFactor','fontSizeBodySmall',
         'fontSizeBodyMedium','fontSizeBodyLarge','fontSizeTitleMedium','fontSizeTitleLarge']) key:null});
-      setState((){});
+      _updateView((){});
     } catch (_) { notice(ctx,'字号重置失败，请重试'); }
   }
 
   Widget _switch(String key,String label,IconData icon,{bool initial=false})=>SwitchListTile(
     secondary:Icon(icon),title:Text(label),value:store.preference(key) as bool? ?? initial,
     onChanged:(v) {
-      setState(()=>store.setPreference(key,v));
+      _updateView(()=>store.setPreference(key,v));
       if (key=='enableDynamicTheme' && v) unawaited(_refreshAccent());
     });
   Widget _range(String key,String title,{double step=1,bool percent=false}) =>
       _SettingRange(key:ValueKey(key),title:title,step:step,percent:percent,rule:preferenceRules[key]!,
-        current:_metric(store,key),save:(v)=>setState(()=>store.setPreference(key,v)));
+        current:_metric(store,key),save:(v)=>_updateView(()=>store.setPreference(key,v)));
 
   List<Widget> _appearanceControls(BuildContext ctx)=>[
     _switch('showSplashPage','显示启动画面',Icons.waving_hand_outlined,initial:true),
     ListTile(leading:const AstraActivity(size:22),title:const AstraText('加载样式'),
       subtitle:Text(AstraActivityStyle.labels[AstraActivityStyle.resolve(store.preference('loadingStyle'))]!),
-      onTap:() async { if (await _activityPicker(ctx,s) && mounted) setState((){}); }),
+      onTap:() async { if (await _activityPicker(ctx,s) && mounted) _updateView((){}); }),
     ListTile(leading:Icon(Icons.palette_outlined,color:Theme.of(ctx).progressIndicatorTheme.color),
       title:const AstraText('加载颜色'),
       subtitle:Text((store.preference('loadingStyleColorSwitch')??'')==''?'跟随主题':'自定义颜色'),
@@ -190,7 +190,7 @@ extension _Appearance on _ClientState {
         final selected=await _systemChoice(ctx,false,ClientWords.of(ctx,'主题模式'),_modes.values.toList(),
              selected:_modes.keys.toList().indexOf(_themeChoice(store)));
         if (selected==null || !mounted) return;
-        setState(()=>store.setPreference('themeMode',_modes.keys.elementAt(selected)));
+        _updateView(()=>store.setPreference('themeMode',_modes.keys.elementAt(selected)));
       }),
     _switch('pureBlackTheme','深色模式使用纯黑背景',Icons.contrast),
     ListTile(leading:Icon(Icons.circle,color:Theme.of(ctx).colorScheme.primary),title:const AstraText('主题色'),

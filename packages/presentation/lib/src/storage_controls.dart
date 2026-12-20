@@ -86,7 +86,7 @@ extension _ManageImages on _ClientState {
         trailing:_DiskSize(pool,key:ValueKey(_sizeVersion)),
         onTap:() async {
           await _cachePage(ctx,s,_scheduleCovers);
-          if (mounted) setState(()=>_sizeVersion++);
+          if (mounted) _updateView(()=>_sizeVersion++);
         }),
       ListTile(leading:const Icon(AstraIcons.refresh),title:const AstraText('刷新直播缩略图'),
         subtitle:const Text('重新获取可见直播封面'),
@@ -100,7 +100,7 @@ extension _ManageImages on _ClientState {
         enabled:!_removingImages,
         onTap:() async {
           if (_removingImages || !await _askClearImages(ctx) || !mounted || !ctx.mounted) return;
-          setState(()=>_removingImages=true);
+          _updateView(()=>_removingImages=true);
           try {
             PaintingBinding.instance.imageCache.clear();
             final result=await pool.usage(clear:true);
@@ -109,7 +109,7 @@ extension _ManageImages on _ClientState {
           } catch (_) {
             if (ctx.mounted) notice(ctx,'清理失败，请检查缓存目录');
           } finally {
-            if (mounted) setState((){_removingImages=false;_sizeVersion++;});
+            if (mounted) _updateView((){_removingImages=false;_sizeVersion++;});
           }
         }),
     ];

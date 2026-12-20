@@ -229,8 +229,10 @@ class _TvShelfState extends State<_TvShelf> {
                 widget.focus.requestFocus();
                 _activate();
               },Padding(padding:const EdgeInsets.symmetric(horizontal:15),
-                child:Center(child:Text(pair.$2.label,style:TextStyle(
-                  fontSize:height<45?14:17,color:_tvInk,fontWeight:FontWeight.w600)))))),
+                child:Center(child:ConstrainedBox(
+                  constraints:BoxConstraints(maxWidth:math.max(100.0,MediaQuery.sizeOf(context).width*.54)),
+                  child:Text(pair.$2.label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(
+                    fontSize:height<45?14:17,color:_tvInk,fontWeight:FontWeight.w600))))))),
       ])));
   }
   Widget _tile(bool hot,bool selected,VoidCallback tap,Widget content,{VoidCallback? options}) {
@@ -427,6 +429,9 @@ class _TvChannels extends StatefulWidget {
 class _TvChannelsState extends State<_TvChannels> {
   Guide get guide=>widget.s.guide;
   StreamSubscription<void>? _catalogUpdates;
+  String _list='';
+  int _readVersion=0;
+  bool _selecting=false;
   List<Room> channels=[];
   String group='',query='';
   bool favorites=false,plan=false,loading=false;
@@ -434,11 +439,15 @@ class _TvChannelsState extends State<_TvChannels> {
   @override
   void initState(){
     super.initState();
-    channels=guide.channels;
+    _readLocal();
     final source=guide;
     if (source is PlaylistEvents) {
       _catalogUpdates=(source as PlaylistEvents).playlistChanges.listen((_) {
-        if (mounted && !loading) setState(_readLocal);
+        if (!mounted) return;
+        // A local switch must remain usable during a slow subscription
+        // refresh. An import can also change the choices without changing
+        // the currently selected list.
+        setState(_readLocal);
       });
     }
     unawaited(_read());
@@ -451,14 +460,53 @@ class _TvChannelsState extends State<_TvChannels> {
 
   void _readLocal() {
     try {
+      final next=guide.current;
+      if (_list!=next) {
+        _list=next;
+        _readVersion++;
+        loading=false;
+        group='';
+        query='';
+        favorites=false;
+        issue=null;
+        channels=[];
+      }
       channels=guide.channels;
       if (!channels.any((room)=>room.group==group)) group='';
     } catch (_) {
       issue='频道列表暂时不可用，请检查播放列表';
     }
   }
+
+  Future<void> _pickPlaylist() async {
+    if (_selecting || !mounted) return;
+    _selecting=true;
+    try {
+      final previous=guide.current;
+      final options=guide.playlists.entries.toList();
+      if (options.length<2) { setState(_readLocal); return; }
+      final picked=await _systemChoice(context,true,ClientWords.of(context,'IPTV 播放列表'),
+          [for(final entry in options) entry.value],selected:options.indexWhere((e)=>e.key==previous));
+      if (!mounted || picked==null || picked<0 || picked>=options.length) return;
+      final entry=options[picked];
+      if (guide.current!=previous || guide.playlists[entry.key]!=entry.value) {
+        setState(_readLocal);
+        notice(context,ClientWords.of(context,'同步设置已更改，请重新打开'));
+        return;
+      }
+      if (entry.key==previous) return;
+      guide.select(entry.key);
+      setState(_readLocal);
+    } catch (_) {
+      if (mounted) notice(context,ClientWords.of(context,'频道列表暂时不可用，请检查播放列表'));
+    } finally {
+      _selecting=false;
+      if (mounted && ModalRoute.of(context)?.isCurrent==true) widget.focus.requestFocus();
+    }
+  }
   Future<void> _read({bool refresh=false}) async {
     if (loading) return;
+    final ticket=++_readVersion;
     setState((){loading=true; issue=null;});
     try {
       if (refresh && guide.current.isNotEmpty) {
@@ -466,11 +514,11 @@ class _TvChannelsState extends State<_TvChannels> {
       } else {
         await guide.ensureChannels();
       }
-      issue=guide.error;
+      if (mounted && ticket==_readVersion) issue=guide.error;
     } catch (_) {
-      issue='频道列表暂时不可用，请检查播放列表';
+      if (mounted && ticket==_readVersion) issue='频道列表暂时不可用，请检查播放列表';
     } finally {
-      if (mounted) setState((){
+      if (mounted && ticket==_readVersion) setState((){
         _readLocal();
         loading=false;
       });
@@ -495,6 +543,7 @@ class _TvChannelsState extends State<_TvChannels> {
   @override
   Widget build(BuildContext context) {
     final library=widget.s.library;
+    final lists=guide.playlists;
     final names={for (final room in channels) if (room.group.isNotEmpty) room.group};
     final items=<_ShelfRoom>[];
     final term=query.toLowerCase();
@@ -508,7 +557,7 @@ class _TvChannelsState extends State<_TvChannels> {
     }
     return _TvShelf(s:widget.s,title:'网络电视  ·  '+items.length.toString()+
         (loading?'  ·  加载中':issue==null?'':'  ·  刷新未完成'),
-      focus:widget.focus,revision:(favorites,group,query,guide.current),
+      focus:widget.focus,revision:(favorites,group,query,_list),
       items:items,onMenu:widget.menu,onOptions:_options,
       onOpen:(room) async {
         if (plan) { await _programme(room); return; }
@@ -522,6 +571,8 @@ class _TvChannelsState extends State<_TvChannels> {
             active:!favorites && !plan),
         _action('我的收藏',()=>setState((){favorites=!favorites;group='';}),active:favorites),
         _action('节目单',()=>setState(()=>plan=!plan),active:plan),
+        if (lists.length>1) _action(ClientWords.of(context,'播放列表')+' · '+(lists[_list]??''),
+            _pickPlaylist,id:'iptv.playlist'),
         _action('频道统计',()=>_roomBreakdown(context,widget.s,'频道统计',items.map((r)=>r.room),
             unit:'个',all:channels,allLabel:'全部频道')),
         _action('IPTV 设置',() async {

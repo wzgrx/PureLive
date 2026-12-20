@@ -3,14 +3,19 @@ const dmPresets63=[
  ['清爽',20,92,118,16,1.5],['舒适',35,90,105,17,1.5],['密集',55,88,138,15,1.2],['默认',100,100,120,16,1.5]
 ];
 const dmRanges63={
+ fps:['弹幕帧率',30,240,15,' fps'],
  fixed:['固定弹幕停留时间',3,15,1,' 秒'],area:['顶部显示范围',0,100,1,'%'],opacity:['不透明度',0,100,1,'%'],speed:['滚动速度',20,400,1,' px/s'],size:['画面字号',10,60,.5,' px'],
  textSize:['列表字号',11,22,1,' px'],threshold:['相似度阈值',50,100,1,'%'],cache:['缓存时长',1,60,1,' 秒'],max:['缓存条数',20,1000,10,' 条'],length:['长度上限',10,100,1,' 字']
 };
 function dmState63(){
  return {enabled:true,onVideo:true,stroke:true,collapse:false,style:0,gifts:true,area:100,opacity:100,speed:120,size:16,border:1.5,textSize:11,
-  custom:null,advanced:mode.startsWith('scroll'),auto:true,scroll:true,reverse:false,top:false,bottom:false,fixed:6,listOverlay:false,
+  custom:null,advanced:mode.startsWith('scroll'),auto:true,fps:60,scroll:true,reverse:false,top:false,bottom:false,fixed:6,listOverlay:false,
   words:['签到','打卡'],marked:[],blocked:[],draft:'',color:false,user:0,fans:0,emoji:false,long:false,bot:false,similar:false,threshold:85,cache:3,max:100,length:30,
   query:'',find:false,ordered:Array.from({length:data.platforms.length},(_,i)=>i),preferred:0}
+}
+function dmFrameGuide63(s){
+ const cap=s.auto?60:s.fps;
+ return [90,144].map(hz=>hz+' Hz → '+Math.round(hz/Math.max(1,Math.ceil(hz/cap-.02)))+' fps').join(' · ')
 }
 function dmRange63(key,s){
  const [name,min,max,,unit]=dmRanges63[key],value=s[key];
@@ -53,7 +58,7 @@ function danmuView63(s=dmState63()){
  const chat=label('弹幕列表')+list(dmSwitch63('listOverlay','全屏右侧弹幕列表',s)+row(txt('列表样式','name')+spacer+chips('紧凑|卡片',s.style,'dmStyle'),'dmStyleLine')+dmRange63('textSize',s)+dmSwitch63('gifts','显示礼物消息',s));
  const links=label('字体与其他设置')+list([['弹幕字体','ui.settings.danmaku-fonts'],['弹幕屏蔽','route.SettingsDanmuShield'],['小窗弹幕','setting.pip_danmaku'],['本地互动','route.LocalInteraction']].map(([lab,to])=>item('',lab,'',ic('arrow_right_s',18),'dmDestination').replace('<div ','<div data-dm-to="'+to+'" ')).join(''));
  const adv=list(item('','高级设置','',ic(s.advanced?'arrow_up_s':'arrow_down_s',18),'dmAdvance')+(s.advanced?
-   dmSwitch63('auto','跟随屏幕刷新率',s)+dmSwitch63('scroll','滚动弹幕',s)+(s.scroll?dmSwitch63('reverse','反向滚动',s):'')+dmSwitch63('top','顶部固定弹幕',s)+dmSwitch63('bottom','底部固定弹幕',s)+((s.top||s.bottom)?dmRange63('fixed',s):''):''),'dmAdvanced');
+   dmSwitch63('auto','弹幕帧率跟随界面刷新率',s,dmFrameGuide63(s))+(s.auto?'':dmRange63('fps',s))+dmSwitch63('scroll','滚动弹幕',s)+(s.scroll?dmSwitch63('reverse','反向滚动',s):'')+dmSwitch63('top','顶部固定弹幕',s)+dmSwitch63('bottom','底部固定弹幕',s)+((s.top||s.bottom)?dmRange63('fixed',s):''):''),'dmAdvanced');
  return shell(head('弹幕设置')+box(box(box(intro+preset,'dmIntro')+box(styles+chat+links+adv,'dmStyleBody'),'dmBody'),'pageInner dmScroll'),-1,'dm63')
 }
 function shieldView63(s=dmState63()){

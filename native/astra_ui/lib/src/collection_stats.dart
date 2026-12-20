@@ -1,3 +1,4 @@
+import 'words.dart' show AstraText;
 import 'package:material_ui/material_ui.dart';
 
 typedef AstraCountEntry=({String platform,String group});
@@ -80,7 +81,7 @@ Future<void> showAstraCounts(BuildContext context,String title,List<AstraCountSc
         if (sites.isEmpty) const Text('当前范围没有记录'),
         for (final name in sites) distribution(name),
       ])),actions:[
-        TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('关闭')),
+        TextButton(onPressed:()=>Navigator.pop(dialog),child:const AstraText('关闭')),
       ]);
   }));
 }

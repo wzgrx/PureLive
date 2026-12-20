@@ -4,12 +4,12 @@ enum _Edge { left,right }
 
 final class _MiniBounds {
   _MiniBounds(this.area,this.ratio,String size) {
-    final scale=switch(size) {'small'=>.8,'large'=>1.25,_=>1.0};
+    final scale=MiniPlacement.preset(size);
     final base=area.shortestSide*.56;
     final nominal=base.clamp(220.0,360.0)*scale;
     unit=ratio>=1?nominal:math.max(120.0,nominal*1.2*ratio);
     maxWidth=math.max(0.0,math.min(area.width-16,(area.height-16)*ratio));
-    minWidth=math.min(maxWidth,ratio>=1?160.0:120.0);
+    minWidth=math.min(maxWidth,ratio>=1?math.max(160.0,80*ratio):120.0);
   }
   final Size area;
   final double ratio;
@@ -27,13 +27,13 @@ class _MiniPlayer extends StatefulWidget {
   const _MiniPlayer({required this.revision,required this.library,required this.ratio,required this.label,
     required this.playing,required this.muted,required this.failed,
     required this.play,required this.volume,required this.close,required this.restore,
-    required this.child});
+    required this.placed,required this.child});
   final Library library;
   final int revision;
   final double ratio;
   final String label;
   final bool playing,muted,failed;
-  final VoidCallback play,volume,close,restore;
+  final VoidCallback play,volume,close,restore,placed;
   final Widget child;
   @override
   State<_MiniPlayer> createState()=>_MiniPlayerState();
@@ -49,7 +49,7 @@ class _MiniPlayerState extends State<_MiniPlayer> {
   _Edge? _edge;
   bool _controls=true;
   Timer? _hide;
-  String get _scaleKey=>widget.ratio<1?'floatWindowPortraitScale':'floatWindowLandscapeScale';
+  String get _scaleKey=>MiniPlacement.scaleKey(widget.ratio<1);
   double _readFactor()=>(preferenceRules[_scaleKey]!.normalize(widget.library.preference(_scaleKey)) as num).toDouble();
 
   @override
@@ -64,17 +64,10 @@ class _MiniPlayerState extends State<_MiniPlayer> {
     _saved=null;
     _factor=_readFactor();
     _preset=preferenceRules['floatWindowSize']!.normalize(widget.library.preference('floatWindowSize')) as String;
-    final value=widget.library.preference('floatWindowPosition');
-    if (value is String && value.length<80) {
-      final parts=value.split(',');
-      if (parts.length==2) {
-        final x=double.tryParse(parts.first),y=double.tryParse(parts.last);
-        final side=_Edge.values.asNameMap()[parts.first];
-        if (y!=null && y.isFinite && (side!=null || x!=null && x.isFinite)) {
-          _edge=side;
-          _saved=Offset(x??(side==_Edge.left?0:1),y);
-        }
-      }
+    final saved=MiniPlacement.parse(widget.library.preference('floatWindowPosition'));
+    if (saved!=null) {
+      _edge=_Edge.values.asNameMap()[saved.edge];
+      _saved=Offset(saved.x,saved.y);
     }
   }
   @override
@@ -104,16 +97,12 @@ class _MiniPlayerState extends State<_MiniPlayer> {
     if (value==null) return;
     final data=<String,Object>{
       _scaleKey:_factor,
-      'floatWindowPosition':(_edge?.name??value.dx.toStringAsFixed(4))+','+value.dy.toStringAsFixed(4),
+      'floatWindowPosition':MiniPlacement.encode(value.dx,value.dy,_edge?.name),
     };
     try {
-      final store=widget.library;
-      if (store is PreferenceBatch) {
-        (store as PreferenceBatch).setPreferences(data);
-      } else {
-        data.forEach(store.setPreference);
-      }
-    } catch (_) { /* Keep the current placement for this room. */ }
+      savePreferenceGroup(widget.library,data);
+    } catch (_) { return; }
+    widget.placed();
   }
   void _place(Offset point,Size area){
     if (!area.isEmpty) _saved=Offset(point.dx/area.width,point.dy/area.height);
@@ -156,7 +145,7 @@ class _MiniPlayerState extends State<_MiniPlayer> {
     final side=_edge;
     final collapsed=side!=null || size.width<112 || size.height<76;
     final left=(side??_Edge.right)==_Edge.left;
-    final handle=math.min(44.0,area.width);
+    final handle=math.min(56.0,area.width);
     final handleTop=position.dy.clamp(0.0,math.max(0.0,area.height-58)).toDouble();
     // Keep the platform view attached while tucked against an edge. Ticker
     // suspension alone is safe for the decoder, offstaging a SurfaceView is not.

@@ -43,7 +43,7 @@ python -X utf8 design/studio/build.py
 | 目标平台 | 5,410 张有对应平台预览，含 Linux 目标 959 张。其余 3,483 张仅在 Linux 上按目标尺寸渲染 |
 | 自动验证 | 增量累计 8,893 条画布用例和 79 条行为用例。逐图审阅记录独立维护 |
 
-这里交付的是界面、状态、操作回调和离线预览。生产播放器、登录、真实数据、系统权限与各端原生工程尚待接入。Apple 设备及其他仅模拟尺寸的页面仍需目标平台验收。未发布客户端版本。
+上表仅统计已交付的 Studio 离线版。当前分支另有[客户端入口](apps/client/lib/main.dart)、[播放器与平台接入](packages/media/)、[来源适配](packages/providers/)和各端原生工程。可从 [Studio 代码映射](design/studio/client-links.json) 查找实现。当前源码尚待集中编译和各端验收，未发布 6.3 客户端。
 
 ## 日常开发
 

@@ -79,7 +79,7 @@ final class _BackgroundStore implements WallpaperShelf {
     final legacy=own?null:store.preference('wallpaper');
     String read(String key) {
       final field=key[0].toLowerCase()+key.substring(1);
-      final result=own ? (custom as Map)[field] : store.preference('tvWallpaper'+key);
+      final result=own ? custom[field] : store.preference('tvWallpaper'+key);
       return result?.toString().trim()??'';
     }
     double number(String key,double fallback,double max) {

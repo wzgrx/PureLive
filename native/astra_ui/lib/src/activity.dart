@@ -31,7 +31,7 @@ class AstraActivityStyle extends InheritedWidget {
   };
   static String resolve(Object? raw) {
     final value=raw is String ? raw.trim() : '';
-    if (value is String && labels.containsKey(value)) return value;
+    if (labels.containsKey(value)) return value;
     for (final entry in _groups.entries) {
       if (entry.value.contains(value)) return entry.key;
     }
@@ -54,7 +54,7 @@ class _ActivityState extends State<AstraActivity> with SingleTickerProviderState
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context) || !TickerMode.of(context)) {
+    if (MediaQuery.disableAnimationsOf(context) || !TickerMode.valuesOf(context).enabled) {
       loop.stop();
     } else if (!loop.isAnimating) {
       loop.repeat();

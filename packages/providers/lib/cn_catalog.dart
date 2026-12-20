@@ -16,8 +16,24 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
   // never for playability, current state, restrictions or stream URLs.
   int _observation=0;
   final _broadcastCards=<String,({Room card,int order,DateTime? recordingStart})>{};
-  final _checkingMedia=<String,({int readers,int order,int boundary,Room? latest})>{};
+  final _checkingMedia=<(int,String),({int readers,int order,int boundary,Room? latest,String? stream})>{};
+  // Only active subscriptions register here. A direct programme answer can
+  // end the old chat even when neither guest surface is currently emitting.
+  final _chatObservers=<String,Set<void Function(int,Room)>>{};
   final _keywordPages=<String,RoomQuery>{};
+  int? _catalogueProfile;
+
+  int _selectCatalogue() {
+    final scope=_profileVersion;
+    if (_catalogueProfile!=scope) {
+      _catalogueProfile=scope;
+      _broadcastCards.clear();
+      _keywordPages.clear();
+      // In-flight _inspect calls release their own reader counts in
+      // finally. They must never release or seed the next profile's slot.
+    }
+    return scope;
+  }
   static final _shop=RegExp(r'^[1-9]\d{0,18}$');
 
   // Dart VM decodes an 18-digit integer losslessly. A floating-point
@@ -58,6 +74,7 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
     }
     final state=_state(card['status']);
     final author=_identifier(card['authorId']);
+    if (card['authorId']!=null && !_shop.hasMatch(author)) return null;
     final saved=_broadcastCards[key];
     final known=saved?.card;
     if (known!=null && known.userId.isNotEmpty && author.isNotEmpty && known.userId!=author) return null;
@@ -116,10 +133,18 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
   }
 
   Future<ReplayShelf> _replayOwner(Room room,bool Function()? current) async {
+    final scope=_selectCatalogue();
+    void checkVisit() {
+      if (scope!=_profileVersion || current?.call()==false) {
+        throw const Failure(Problem.cancelled,'回放目录已关闭');
+      }
+    }
+    checkVisit();
+    ReplayShelf shelf(Room host,String uid)=>ReplayShelf(host,uid,revision:scope);
     if (room.id.source!=id) throw const Failure(Problem.malformed,'未取得主播的回放标识');
     final key=room.id.value;
     if (room.lookupHint && key=='author-'+room.userId && _shop.hasMatch(room.userId)) {
-      return ReplayShelf(room,room.userId);
+      return shelf(room,room.userId);
     }
     if (!valid(key)) throw const Failure(Problem.malformed,'房间标识无效');
     _checkProgramme(room);
@@ -130,8 +155,12 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
       if (owner.isNotEmpty && expected.isNotEmpty && owner!=expected) {
         throw const Failure(Problem.malformed,'返回的京东场次不一致');
       }
-      if (_shop.hasMatch(owner)) return ReplayShelf(card!,owner);
-      if (_shop.hasMatch(room.userId)) return ReplayShelf(room,room.userId);
+      if (_shop.hasMatch(owner)) return shelf(card!,owner);
+      if (_shop.hasMatch(expected)) {
+        final host=room.userId==expected?room:_withShop(room,
+            Room(room.id,name:room.name,title:room.title,userId:expected));
+        return shelf(host,expected);
+      }
       return null;
     }
     final known=resolveCard();
@@ -140,13 +169,29 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
     // finite public directory on an explicit archive request. Never guess
     // an author by shop name, by list position, or by the broadcast ID.
     final deadline=RequestDeadline(const Duration(seconds:8));
+    // A deep link or an old history entry may no longer occur in the
+    // directory. Ask for its exact programme first. Missing or slow data
+    // leaves the bulk of the original deadline for the listing fallback.
+    if (room.status==Broadcast.unknown || room.lookupHint) {
+      try {
+        final exact=await _inspect<Room?>(room,(show,_)=>show,
+            missing:()=>null,deadline:RequestDeadline(const Duration(seconds:2)),current:current);
+        checkVisit();
+        if (exact!=null && _shop.hasMatch(exact.userId)) return shelf(exact,exact.userId);
+      } on Failure catch (failure) {
+        checkVisit();
+        if (failure.kind!=Problem.transport && failure.kind!=Problem.unavailable) rethrow;
+      }
+      final concurrent=resolveCard();
+      if (concurrent!=null) return concurrent;
+    }
     final query=_reader('',current:current,deadline:deadline);
     // S05 reached an empty eighth page. That sample is not a fixed limit.
     for (int page=1;page<=10000;page++) {
-      if (current!=null && !current()) throw const Failure(Problem.cancelled,'回放目录已关闭');
+      checkVisit();
       if (deadline.expired) throw const Failure(Problem.transport,'京东直播暂未返回场次');
       final result=await query(page);
-      if (current!=null && !current()) throw const Failure(Problem.cancelled,'回放目录已关闭');
+      checkVisit();
       final resolved=resolveCard();
       if (resolved!=null) return resolved;
       if (!result.more) break;
@@ -154,8 +199,9 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
     throw const Failure(Problem.unavailable,'未取得主播的回放标识');
   }
 
-  Future<ReplayBatch> _recordings(ReplayShelf shelf,int page) async {
+  Future<ReplayBatch> _recordings(ReplayShelf shelf,int page,{bool Function()? current}) async {
     if (page!=1) return (items:<Room>[],more:false);
+    _selectCatalogue();
     final owner=shelf.uid,creator=shelf.creator;
     final explicit=creator.lookupHint && creator.id.value=='author-'+owner;
     if (creator.id.source!=id || !_shop.hasMatch(owner) || creator.userId!=owner ||
@@ -164,9 +210,12 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
     }
     _checkProgramme(creator);
     void verifyOwner() {
+      if (shelf.revision!=_profileVersion || current?.call()==false) {
+        throw const Failure(Problem.cancelled,'回放目录已关闭');
+      }
       if (explicit) return;
-      final current=_broadcastCards[creator.id.value]?.card.userId??'';
-      if (current.isNotEmpty && current!=owner) {
+      final observed=_broadcastCards[creator.id.value]?.card.userId??'';
+      if (observed.isNotEmpty && observed!=owner) {
         throw const Failure(Problem.malformed,'返回的京东场次不一致');
       }
     }
@@ -310,10 +359,7 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
   // reader returned by openRoomSearch owns its cursor separately.
   // This is a local substring filter. A colon in a title (e.g. "JD:…")
   // does not make it a link; a foreign room or share must not open a feed.
-  bool _keyword(String term)=>term.isNotEmpty && term.length<=200 &&
-      !RegExp(r'[\x00-\x1f\x7f]').hasMatch(term) && !SharedText.envelope(term) &&
-      !_shareAddress.hasMatch(term) && !term.contains('://') &&
-      Uri.tryParse(term)?.hasAuthority!=true;
+  bool _keyword(String term)=>_searchWords(term,limit:200) && !_shareAddress.hasMatch(term);
 
   @override
   Future<List<Room>> search(String text,int page) async {
@@ -323,6 +369,7 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
       return page==1?(await openRoomSearch(term)(1)).rooms:const [];
     }
     if (!_keyword(term)) return const [];
+    final profile=_selectCatalogue();
     final lower=term.toLowerCase();
     if (page==1) {
       _keywordPages.remove(lower);
@@ -332,6 +379,7 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
     final read=_keywordPages[lower];
     if (read==null) return const [];
     final result=await read(page);
+    if (profile!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
     return identical(read,_keywordPages[lower])?result.rooms:const [];
   }
 
@@ -353,7 +401,9 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
   RoomQuery _reader(String lower,{bool Function()? current,RequestDeadline? deadline}) {
     final shown=<RoomId>{};
     final matched=<RoomId>{};
+    final teasers=<RoomId>{};
     final order=++_observation;
+    final profile=_selectCatalogue();
     final stamp=_stamp=max(_stamp+1,DateTime.now().millisecondsSinceEpoch);
     return _roomCursor<int>(this,(page,previous) async {
       final seen=previous??0;
@@ -361,7 +411,9 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
         'tabId':1,'currentCount':seen.toString(),'page':page,'timestamp':stamp,
       },deadline:deadline);
       // A late response after closing the shelf must not replace cards.
-      if (current!=null && !current()) throw const Failure(Problem.cancelled,'回放目录已关闭');
+      if (profile!=_profileVersion || current?.call()==false) {
+        throw const Failure(Problem.cancelled,'回放目录已关闭');
+      }
       final after=_whole(reply['currentCount']);
       final list=reply['list'];
       if (after==null || after<0 || list is! List || list.length>1000) {
@@ -391,12 +443,16 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
         // Template 3 is an archive card. It can identify the shop for an
         // explicit replay lookup but does not belong in the live feed.
         if (kind==3) {
-          if (room.status==Broadcast.replay) archiveHints.putIfAbsent(room.id,()=>room);
+          if (room.status==Broadcast.replay) {
+            archiveHints.update(room.id,(first)=>_withShop(first,room),ifAbsent:()=>room);
+          }
         } else {
           unique.update(room.id,(first)=>_withShop(first,room),ifAbsent:()=>room);
         }
       }
-      if (malformed>0 && unique.isEmpty) throw const Failure(Problem.malformed,'京东直播列表格式异常');
+      if (malformed>0 && unique.isEmpty && archiveHints.isEmpty) {
+        throw const Failure(Problem.malformed,'京东直播列表格式异常');
+      }
       // Commit the same first usable row that was selected for display.
       // A duplicate or a type-3 teaser must not replace it behind the scenes.
       for (final hint in archiveHints.values) {
@@ -425,9 +481,12 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
           results.add(room);
         }
       }
-      // Only a new programme advances the feed. A keyword can still
-      // filter out every new card on a genuinely advancing page.
-      return (rooms:results,next:shown.length>before && after>seen?after:null);
+      // A page of replay teasers can sit between two pages of live cards.
+      // It advances only once and never suppresses a subsequent live card.
+      final priorTeasers=teasers.length;
+      teasers.addAll(archiveHints.keys);
+      final advanced=shown.length>before || teasers.length>priorTeasers;
+      return (rooms:results,next:advanced && after>seen?after:null);
     },limit:10000);
   }
 
@@ -453,24 +512,36 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
   // newest player answer until every overlapping direct search, live check,
   // chat check and playlist read has returned. A directory is not a probe.
   Future<T> _inspect<T>(Room room,FutureOr<T> Function(Room,Json) use,
-      {RequestDeadline? deadline,T Function()? missing}) async {
+      {RequestDeadline? deadline,T Function()? missing,bool Function()? current}) async {
     if (room.id.source!=id || !valid(room.id.value)) throw const Failure(Problem.malformed,'房间标识无效');
     _checkProgramme(room);
     final key=room.id.value;
     final order=++_observation;
-    final active=_checkingMedia[key];
-    _checkingMedia[key]=(readers:(active?.readers??0)+1,order:active?.order??0,
-        boundary:active?.boundary??0,latest:active?.latest);
+    final scope=_selectCatalogue();
+    final slot=(scope,key);
+    void ensureActive() {
+      if (scope!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+      if (current!=null && !current()) throw const Failure(Problem.cancelled,'回放目录已关闭');
+    }
+    ensureActive();
+    final active=_checkingMedia[slot];
+    _checkingMedia[slot]=(readers:(active?.readers??0)+1,order:active?.order??0,
+        boundary:active?.boundary??0,latest:active?.latest,stream:active?.stream);
     try {
       Object? raw;
       try {
         raw=await _response('getImmediatePlayToM',{'liveId':key},
             lookup:missing!=null,deadline:deadline);
       } on Failure catch (failure) {
+        ensureActive();
         if (missing==null || failure.httpStatus!=404 || failure.kind==Problem.cancelled) rethrow;
+      } on Exception {
+        ensureActive();
+        rethrow;
       }
+      ensureActive();
       if (raw==null && missing!=null) {
-        final newer=_checkingMedia[key]!;
+        final newer=_checkingMedia[slot]!;
         if (newer.order>order) {
           throw Failure(Problem.unavailable,'直播场次已变化，请刷新房间',roomDetails:newer.latest);
         }
@@ -478,17 +549,29 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
       }
       if (raw is! Json) throw const Failure(Problem.malformed,'未识别平台响应');
       final show=_fromAnswer(room,raw);
-      final observed=_checkingMedia[key]!;
+      // A programme may switch upstream while still reported live. Compare
+      // the same stream key used to pair HLS and FLV, never a rotating CDN,
+      // query string or a full media URL. Discard it with the final reader.
+      final live=show.status==Broadcast.live && show.listingNotice==null?_liveAddresses(raw):null;
+      final route=live?.hls??live?.flv;
+      final stream=route==null?null:_name(route);
+      bool switched(String? other)=>stream!=null && other!=null && stream!=other;
+      final observed=_checkingMedia[slot]!;
       if (order>observed.order) {
         final prior=observed.latest;
-        final changed=prior!=null && !_sameAnswer(prior,show);
-        _checkingMedia[key]=(readers:observed.readers,order:order,
-            boundary:changed?order:observed.boundary,latest:show);
+        final changed=prior!=null && (!_sameAnswer(prior,show) || switched(observed.stream));
+        _checkingMedia[slot]=(readers:observed.readers,order:order,
+            boundary:changed?order:observed.boundary,latest:show,stream:stream);
+        final watchers=_chatObservers[key];
+        if (watchers!=null) {
+          for (final observe in watchers.toList(growable:false)) { observe(order,show); }
+        }
       }
       void verify() {
-        final item=_checkingMedia[key]!;
+        ensureActive();
+        final item=_checkingMedia[slot]!;
         final latest=item.latest;
-        if (latest!=null && (order<item.boundary || !_sameAnswer(latest,show))) {
+        if (latest!=null && (order<item.boundary || !_sameAnswer(latest,show) || switched(item.stream))) {
           throw Failure(Problem.unavailable,'直播场次已变化，请刷新房间',roomDetails:latest);
         }
       }
@@ -510,11 +593,12 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
       if (deadline?.expired==true) throw const Failure(Problem.transport,'京东直播暂未返回场次');
       return value;
     } finally {
-      final item=_checkingMedia[key]!;
+      final item=_checkingMedia[slot]!;
       if (item.readers==1) {
-        _checkingMedia.remove(key);
+        _checkingMedia.remove(slot);
       } else {
-        _checkingMedia[key]=(readers:item.readers-1,order:item.order,boundary:item.boundary,latest:item.latest);
+        _checkingMedia[slot]=(readers:item.readers-1,order:item.order,
+            boundary:item.boundary,latest:item.latest,stream:item.stream);
       }
     }
   }
@@ -613,16 +697,29 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
 
   static String _name(Uri url)=>url.pathSegments.last.replaceFirst(RegExp(r'\.(flv|m3u8)$',caseSensitive:false),'');
 
-  // Null marks an explicit playlist end, not a failed request or a malformed
-  // page. Only a fresh player answer can then settle the broadcast state.
+  // A finite playlist can survive a live-to-replay transition on the CDN.
+  // Return null to re-check the programme once, without trying the old FLV.
+  static bool _finitePlaylist(String line) {
+    if (line.trim()=='#EXT-X-ENDLIST') return true;
+    const tag='#EXT-X-PLAYLIST-TYPE:';
+    final field=line.trimLeft();
+    return field.startsWith(tag) && field.substring(tag.length).trim()=='VOD';
+  }
+
   Future<bool?> _livePlaylist(Uri parent,Map<String,String> mediaHeaders,RequestDeadline deadline) async {
     final client=http is AccountContext?(http as AccountContext).anonymous:http;
     final text=await _readJd(client,parent,mediaHeaders,1048576,deadline);
-    if (text.length>1048576 || !RegExp(r'^#EXTM3U\s').hasMatch(text.trimLeft())) return false;
+    if (text.length>1048576 || text.length*3>1048576 && utf8.encode(text).length>1048576) return false;
+    final lines=const LineSplitter().convert(text.trimLeft());
+    if (lines.isEmpty || lines.first.trim()!='#EXTM3U') return false;
+    // Even an incomplete last object must not turn a known ending into
+    // a fallback to the same live programme via a different transport.
+    if (lines.any(_finitePlaylist)) return null;
     final stem=_name(parent);
     if (stem.isEmpty) return false;
     int references=0,segments=0;
     bool matches(String value) {
+      if (value.isEmpty || value.length>8192 || RegExp(r'[\s\\\x00-\x1f]').hasMatch(value)) return false;
       final next=parent.resolve(value);
       if (next.scheme!='https' || next.origin!=parent.origin || next.hasFragment ||
           next.userInfo.isNotEmpty || !next.path.startsWith('/live/') ||
@@ -633,24 +730,30 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
       return file.startsWith(stem) && file.length>stem.length &&
           const {'-','_','.'}.contains(file[stem.length]);
     }
-    // A final segment can be malformed or point to a retired CDN.
-    // Check for the terminal marker before rejecting a segment reference.
-    final lines=const LineSplitter().convert(text);
-    if (lines.any((line)=>line.trim()=='#EXT-X-ENDLIST')) return null;
-    for (final raw in lines) {
+    final uriAttribute=RegExp(r'(?:[:,])\s*(?:[a-z0-9-]+-)?URI\s*=',caseSensitive:false);
+    var gap=false;
+    for (final raw in lines.skip(1)) {
       final line=raw.trim();
       if (line.isEmpty) continue;
+      if (line=='#EXTM3U') return false;
+      if (line=='#EXT-X-GAP') {gap=true;continue;}
       if (line.startsWith('#')) {
-        for (final field in RegExp(r'URI="([^"]+)"').allMatches(line)) {
-          if (++references>1000 || !matches(field[1]!)) return false;
+        // Parse attributes as a list. A comma inside a quoted name is
+        // not a separator, and free-form EXTINF titles are not attributes.
+        if (!line.startsWith('#EXT-X-') || !uriAttribute.hasMatch(line)) continue;
+        final fields=_hlsFields(line);
+        if (fields.isEmpty) return false;
+        for (final field in fields.entries) {
+          if (field.key!='URI' && !field.key.endsWith('-URI')) continue;
+          if (++references>1000 || !matches(field.value)) return false;
         }
-      } else {
-        if (++references>1000 || !matches(line)) return false;
-        segments++;
+        continue;
       }
+      if (++references>1000 || !matches(line)) return false;
+      if (!gap) segments++;
+      gap=false;
     }
-    // Metadata alone, such as a key or an initialization segment, is not
-    // a playable sequence.
+    // Initialization objects and unavailable segments cannot start playback.
     return segments>0;
   }
 
@@ -670,18 +773,38 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
 
   Future<StreamInfo> _playback(Room room,{String? requiredLevel}) async {
     final deadline=RequestDeadline(Duration(seconds:requiredLevel==null?20:12));
+    // Both requests belong to the same play action. A second lookup must
+    // never take ownership under a profile selected during the first await.
+    final profile=_selectCatalogue();
+    void checkPlayback() {
+      if (profile!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+      if (deadline.expired) throw const Failure(Problem.transport,'京东直播暂未返回场次');
+    }
     Uri? ended;
+    Room? firstShow;
     Future<StreamInfo?> select(Room show,Json raw) async {
+      checkPlayback();
+      final previous=firstShow;
+      if (previous!=null && previous.userId.isNotEmpty && show.userId.isNotEmpty &&
+          previous.userId!=show.userId) {
+        throw const Failure(Problem.malformed,'返回的京东场次不一致');
+      }
       final media=await _playLines(room,show,raw,requiredLevel,deadline,ended);
-      if (media==null) ended=_liveAddresses(raw).hls;
+      checkPlayback();
+      if (media==null) {
+        firstShow=show;
+        ended=_liveAddresses(raw).hls;
+      }
       return media;
     }
     final initial=await _inspect<StreamInfo?>(room,select,deadline:deadline);
+    checkPlayback();
     if (initial!=null) return initial;
     // S05-play-ended still publishes the old FLV. Discard the whole first
     // answer, ask once under the original deadline, and never retry a switch
     // to another timeline as though it were a live quality change.
     final checked=await _inspect<StreamInfo?>(room,select,deadline:deadline);
+    checkPlayback();
     return checked??(throw const Failure(Problem.unavailable,'未取得公开线路'));
   }
 
@@ -721,7 +844,7 @@ class JdLive extends _DirectorySite with _SingleFeed,_PagedDirectory implements 
       final probe=!requiredHls && deadline.remaining>ceiling?RequestDeadline(ceiling):deadline;
       try {
         final ready=playlist==ended?null:await _livePlaylist(playlist,mediaHeaders,probe);
-        // A second affirmative end is terminal too. Do not turn it into
+        // A second finite playlist is terminal too. Do not turn it into
         // an optional HLS error and then play the ended broadcast as FLV.
         if (ready==null) return null;
         if (!ready) throw const Failure(Problem.malformed,'未取得公开线路');

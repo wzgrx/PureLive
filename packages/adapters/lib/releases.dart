@@ -2,6 +2,7 @@ import 'dart:async';
 import 'routes.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:astra_contracts/astra_contracts.dart';
@@ -25,7 +26,7 @@ final class GithubReleases implements ReleaseChannel {
   static const _repo = '/wzgrx/PureLive';
   static const _bad = Failure(Problem.malformed,'更新数据格式异常，请稍后重试');
   static const _cancelled = Failure(Problem.cancelled,'下载已暂停，可继续下载');
-  static const _corrupt = Failure(Problem.malformed,'安装包校验未通过，已丢弃，请重新下载');
+  static const _corrupt = Failure(Problem.malformed,'安装包校验未通过，请重新下载');
   static const _network = Failure(Problem.transport,'连接 GitHub 失败，请检查网络后重试');
 
   ReleaseNumber? _local;
@@ -317,9 +318,50 @@ final class GithubReleases implements ReleaseChannel {
     throw const Failure(Problem.unavailable,'发布记录已更新，请重新检查版本');
   }
   File _target(ReleaseAsset asset) => File(directory.path+'/'+asset.digest+'/'+asset.name);
-  Future<bool> _valid(File file,ReleaseAsset asset) async =>
-      await file.exists() && await file.length()==asset.bytes &&
-      (await sha256.bind(file.openRead()).first).toString()==asset.digest;
+  Future<bool> _valid(File file,ReleaseAsset asset,[_ReleaseTransfer? job]) async {
+    if (await FileSystemEntity.type(file.path,followLinks:false)!=FileSystemEntityType.file) return false;
+    final before=await file.stat();
+    if (before.type!=FileSystemEntityType.file || before.size!=asset.bytes) return false;
+    if (job?.paused==true) throw _cancelled;
+    // A full APK/IPA can be hundreds of MB. Pass only the path to the
+    // worker, and wait for it to release the file before resuming a transfer.
+    final inbox=ReceivePort();
+    Isolate? worker;
+    try {
+      final task=await Isolate.spawn<(SendPort,String,String)>(_hashPackage,
+          (inbox.sendPort,file.path,asset.digest),debugName:'PureLive update SHA-256',
+          onError:inbox.sendPort,onExit:inbox.sendPort);
+      worker=task;
+      job?.verifier=task;
+      if(job?.paused==true) task.kill(priority:Isolate.immediate);
+      bool? matches;
+      await for(final event in inbox) {
+        if(event==null) break;
+        if(event is bool) matches=event;
+      }
+      if(job?.paused==true) throw _cancelled;
+      if(matches==null) throw const FileSystemException('Update file not readable');
+      final after=await file.stat();
+      if(after.type!=FileSystemEntityType.file || after.size!=before.size ||
+          after.modified!=before.modified || after.changed!=before.changed) {
+        throw const FileSystemException('Update file changed');
+      }
+      return matches;
+    } finally {
+      if(job!=null && identical(job.verifier,worker)) job.verifier=null;
+      inbox.close();
+    }
+  }
+
+  static Future<void> _hashPackage((SendPort,String,String) input) async {
+    final (reply,path,expected)=input;
+    try {
+      final hash=await sha256.bind(File(path).openRead()).first;
+      reply.send(hash.toString()==expected);
+    } on FileSystemException {
+      // Exit without a verdict. A transient read error is not corruption.
+    }
+  }
 
   @override
   void cancel() {
@@ -345,7 +387,9 @@ final class GithubReleases implements ReleaseChannel {
     _allow(asset);
     final file=_target(asset);
     if (!await _valid(file,asset)) {
-      if (await file.exists()) await file.delete();
+      _allow(asset);
+      // This is a reader. Only the transfer owns replacement of this path;
+      // it may already have published a new verified file after our read.
       throw _corrupt;
     }
     _allow(asset);
@@ -368,10 +412,15 @@ final class GithubReleases implements ReleaseChannel {
       current();
       final target=_target(asset);
       await target.parent.create(recursive:true);
-      if (await _valid(target,asset)) {
+      if (await target.exists() && await target.length()==asset.bytes) {
         current();
         progress(asset.bytes);
-        return;
+        if (await _valid(target,asset,job)) {
+          current();
+          return;
+        }
+        current();
+        progress(0);
       }
       current();
       // The digest directory and full versioned name bind this partial to
@@ -388,7 +437,9 @@ final class GithubReleases implements ReleaseChannel {
         },job);
       }
       current();
-      if (!await _valid(part,asset)) {
+      progress(asset.bytes);
+      if (!await _valid(part,asset,job)) {
+        current();
         settings?.recordEvent(SystemEvent.invalid);
         if (await part.exists()) await part.delete();
         throw _corrupt;
@@ -488,8 +539,11 @@ final class _ReleaseTransfer {
   final done = Completer<void>();
   bool paused = false;
   HttpClient? client;
+  Isolate? verifier;
   void pause() {
+    if (paused) return;
     paused = true;
+    verifier?.kill(priority:Isolate.immediate);
     client?.close(force:true);
   }
 }

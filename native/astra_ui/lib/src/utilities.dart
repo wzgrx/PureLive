@@ -54,6 +54,18 @@ const _symbols = {
 IconData _glyph(String key) => _symbols[key] ?? Icons.chevron_right;
 String _field(String key, int i) => _catalog[key][i];
 
+Future<void> previewLogDetail(BuildContext context,int index,{bool tv=false}) async {
+  final demo=_catalog['faults'][index] as _Data;
+  final fields=(demo['detail'] as String).split(' ');
+  await showDialog<void>(context:context,builder:(dialog)=>AlertDialog(
+    scrollable:true,
+    title:Text(demo['title'] as String,style:TextStyle(fontSize:tv?24:19)),
+    content:Text('Studio · 日志示例\n\n'+fields.join('\n'),
+        style:TextStyle(fontSize:tv?20:15,height:1.5)),
+    actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(dialog),child:const AstraText('返回'))],
+  ));
+}
+
 /// Utility and player component previews. The host owns I/O and navigation.
 /// A preview never reads the camera, removes a file, or sends a public message.
 class WorkspacePanel extends StatefulWidget {
@@ -1018,7 +1030,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
         if (tab==1)
           Align(alignment:Alignment.centerLeft,child:TextButton.icon(
             onPressed:()=>previewOlderRecordings(context),icon:const Icon(Icons.drive_file_move_outlined),
-            label:const Text('导入旧版录制'))),
+            label:const AstraText('导入旧版录制'))),
         if (visible.isEmpty)
           blank(
             Icons.video_library_outlined,
@@ -1173,38 +1185,47 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
   List<Widget> logs() {
     const levels = [1, 1, 1, 3, 2, 1, 1, 1, 2, 1, 0, 1],
         labels = ['调试', '信息', '警告', '错误'];
+    final android=!widget.profile.startsWith('ios') &&
+        !const {'ipad','mac','windows','linux','miniwin'}.contains(widget.profile);
+    int level(int i)=>i<24?levels[i%12]:i==24?2:3;
     final rows = [
       if (!cleared)
-        for (int i = 0; i < 24; i++)
-          if (filter == 0 || levels[i % 12] == filter - 1) i,
+        for (int i = 0; i < (tab==1 && android?26:24); i++)
+          if (filter == 0 || level(i) == filter - 1) i,
     ];
     return [
-      heading('本次运行日志 · ' + rows.length.toString() + ' 条'),
+      heading((tab==1?'最近 7 天 · ':'本次运行日志 · ') + rows.length.toString() + ' 条'),
+      strip(['本次运行','最近 7 天'],tab,(i)=>setState(()=>tab=i)),
       strip(['全部', ...labels], filter, (i) => setState(() => filter = i)),
       if (rows.isEmpty) const Text('没有匹配的日志'),
       for (final (j, i) in rows.indexed)
         mark(
           j % 5 == 0 ? j ~/ 5 : -1,
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-            child: Row(
-              children: [
-                Text(
-                  '12:28:' + (59 - i).toString(),
-                  style: TextStyle(color: palette.onSurfaceVariant),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  labels[levels[i % 12]],
-                  style: TextStyle(
-                    color: levels[i % 12] == 3
-                        ? palette.error
-                        : palette.primary,
+          InkWell(
+            onTap:i % 12==3?()=>previewLogDetail(context,i ~/ 12):null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              child: Row(
+                children: [
+                  Text(
+                    i>=24?(i==24?'昨天':'前天'):'12:28:' + (59 - i).toString(),
+                    style: TextStyle(color: palette.onSurfaceVariant),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: Text(_field('lines', i % 12))),
-              ],
+                  const SizedBox(width: 12),
+                  Text(
+                    labels[level(i)],
+                    style: TextStyle(
+                      color: level(i) == 3
+                          ? palette.error
+                          : palette.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(i==24?'Android · 系统因内存不足回收应用':
+                        i==25?'Android · 原生进程崩溃':i % 12==3
+                        ?_catalog['faults'][i ~/ 12]['title'] as String:_field('lines', i % 12))),
+                ],
+              ),
             ),
           ),
         ),

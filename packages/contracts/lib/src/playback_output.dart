@@ -108,6 +108,20 @@ final class PlaybackOutput {
     return decoder;
   }
 
+  // Only a stand-alone window owns the display connection. Embedded
+  // output inherits GTK's actual display, which can be XWayland even on
+  // a Wayland desktop. Select from the effective decoder after fallback.
+  ({String context,String? api})? windowGraphics(Map<String,String> environment) {
+    if (!linux || !detached) return null;
+    final display=environment['WAYLAND_DISPLAY']?.trim();
+    final session=environment['XDG_SESSION_TYPE']?.trim().toLowerCase();
+    if ((display==null || display.isEmpty) && session!='wayland') return null;
+    if (const {'vulkan','vulkan-copy'}.contains(hwdec)) {
+      return (context:'waylandvk',api:'vulkan');
+    }
+    return (context:'wayland',api:null);
+  }
+
   String get vo => videoDisabled?'null':
       detached && canDetach ? (custom ? videoDriver : videoDrivers.first) : 'libmpv';
   String? get ao => custom && audioDriver != 'auto' ? audioDriver : null;

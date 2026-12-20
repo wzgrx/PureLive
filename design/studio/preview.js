@@ -58,14 +58,16 @@ function afterPreview(){
    const slot=iframeDoc.querySelector(selector);
    if(!slot||!value)continue;
    const label=slot.querySelector('.cut');
-   if(label)label.textContent=value;
+   if(label)label.textContent=selector==='.plQuality'&&slot.closest('.plControls')
+     ?value.replace(/^原画\s*(?=\d)/,''):value;
    slot.title=prefix+value;slot.setAttribute('aria-label',slot.title)
   }
  }
  if(demoRoom.name&&current.id==='route.LivePlay'){const head=iframeDoc.querySelector('.rhead .feedtitle');if(head)head.textContent=demoRoom.name}
  if(quality&&!quality.closest(".station63")&&demoRoom.quality&&!iframeDoc.querySelector('.shade')){
   const txt=quality.querySelector('.contentText');if(txt)txt.textContent=prof.w<=335?'画质':prof.w<376?demoRoom.quality.replace('原画','').replace('高清',''):demoRoom.quality;
-  quality.title=demoRoom.quality+(demoRoom.line?' · '+demoRoom.line:'')
+  quality.title=demoRoom.quality+(demoRoom.line?' · '+demoRoom.line:'');
+  quality.setAttribute('aria-label','画质与线路 · '+quality.title)
  }
  const input=iframeDoc.querySelector('.composer .input .single');
  if(input){
@@ -110,7 +112,7 @@ function demoClick(e){
  const doc=iframeDoc,n=e.target.closest(previewTargets),at=current.id;
  if(!n){if(e.target.matches('.shade'))backPreview();return}
  if(n.matches('.disabled,.disabled *'))return;
- if(collectionStatsPreview(n)||sceneAction63(n)||tvAction63(n)||utilityAction(n)||preferencesAction(n)||lookupAction(n)||stationAction(n)||archiveAction(n)||plClick(n)||dmClick(n)||accountAction(n)||pastAction(n)||infoClick(n)||peerClick(n)||vaultClick(n)||optionClick(n)||searchClick(n)||multiClick(n)||playerClick(n)||followingClick(n)||browseClick(n))return;
+ if(collectionStatsPreview(n)||sceneAction63(n)||tvAction63(n)||utilityAction(n)||preferencesAction(n)||lookupAction(n)||compactCommands63(n)||stationAction(n)||archiveAction(n)||plClick(n)||dmClick(n)||accountAction(n)||pastAction(n)||infoClick(n)||peerClick(n)||vaultClick(n)||optionClick(n)||searchClick(n)||multiClick(n)||playerClick(n)||followingClick(n)||browseClick(n))return;
  const text=n=>n?.textContent.replace(/[\ue000-\uf8ff]/g,'').trim()||'';
  const s=text(n.querySelector('.name,.contentText')||n),tv=doc.body.classList.contains('tv');
  const jump=(id,stage='main')=>previewTo(id,stage);
@@ -119,7 +121,12 @@ function demoClick(e){
  if(n.matches('.input')&&n.closest('.composer'))return n.querySelector('.single')?.focus();
  if(n.matches('.dismiss')||s==='取消'||s==='稍后'||s==='关闭'||n.matches('.actions .btn'))return backPreview();
  if(n.matches('.chatTune'))return jump('ui.chat.look');
- if(n.matches('.chatSwitch')){const v=doc.querySelector('.onAir');if(v)v.hidden=!v.hidden;n.style.opacity=v?.hidden?'.5':'1';return}
+ if(n.matches('.chatSwitch')){
+  const v=doc.querySelector('.onAir');if(!v)return;
+  v.hidden=!v.hidden;
+  n.innerHTML=frame.mediaGlyph(v.hidden?'dan':'danActive',24);
+  n.title=v.hidden?'显示弹幕':'隐藏弹幕';n.setAttribute('aria-label',n.title);return
+ }
  if(n.matches('.plQuality'))return jump('ui.room.quality-menu');
  if(n.matches('.plLine'))return jump('ui.room.line-menu');
  if(n.matches('.plSend'))return quickMessage63(demoRoom,value=>say('本地弹幕 · '+value));

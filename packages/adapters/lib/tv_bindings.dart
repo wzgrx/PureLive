@@ -5,6 +5,7 @@ typedef _GuideRef = ({String scope,String channel,String origin,bool locked});
 // One index per loaded source, containing channel names only. The programme
 // JSON for a whole week can be large, so fetch only the winning row.
 final _guideLookups=Expando<Map<String,_StationIndex>>();
+final _guideConnectionVersion=Expando<int>();
 
 final class _StationIndex {
   final _ids=<String,String>{};
@@ -143,6 +144,14 @@ extension _StationMapping on RoomStore {
       final bound=_boundData(ref);
       if (bound!=null) return decode(bound);
       if (ref.locked || ref.origin=='manual') return const [];
+    }
+    // Local writes evict exactly one scope. SQLite's data_version changes
+    // only for commits on a different connection, including another window
+    // replacing a guide with a backup that retained the original timestamp.
+    final version=_db.select('PRAGMA data_version').single['data_version'] as int;
+    if (_guideConnectionVersion[this]!=version) {
+      _guideLookups[this]?.clear();
+      _guideConnectionVersion[this]=version;
     }
     final buckets=scopes(playlist).toSet();
     final mapped=_db.select('SELECT name FROM guide_map WHERE room=?',

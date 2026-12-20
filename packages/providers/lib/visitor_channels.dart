@@ -44,6 +44,23 @@ class KickChat extends _ProgrammeChat {
   KickChat(this.site,this.socket);
   final Kick site;
   final Sockets socket;
+
+  static int? _memberLevel(Json identity) {
+    // New badges carry a level in metadata. Subscriber counts and
+    // subscription months belong to other badges.
+    for(final item in _rows(identity['badges_v2'])) {
+      if(item['name']!='level') continue;
+      final level=_number(_map(item['metadata'])['level']);
+      if(level>0) return level;
+    }
+    for(final item in _rows(identity['badges'])) {
+      if(item['type']!='level') continue;
+      final level=_number(item['count']);
+      if(level>0) return level;
+    }
+    return null;
+  }
+
   @override
   Stream<ChatEvent> _listenBound(RoomId id,ChatBroadcast? expected) {
     late String chat,stream,gifts;
@@ -146,19 +163,21 @@ class KickChat extends _ProgrammeChat {
           final message = _str(row['message']);
           yield ChatEvent(message.isNotEmpty ? ChatKind.highlight : ChatKind.gift,'送出 ' + (label.isEmpty ? 'Kicks' : label) +
               (message.isEmpty ? '' : ' · ' + message),author:username,senderId:uid,
-              id:_str(row['gift_transaction_id']),
+              id:_str(row['gift_transaction_id']),sentAt:_time(row['created_at']),
+              userLevel:_memberLevel(_map(author['identity'])),
               gift:GiftDetail(name:label.isEmpty?'Kicks':label,count:1,unitPrice:amount > 0 ? amount : null,currency:'Kicks'));
         } else if ((event=='ChatMessageEvent' || event=='ChatMessageSentEvent') && channel==chat) {
           final line = inner.isEmpty ? row : inner;
           if (!{'','message','reply'}.contains(_str(line['type']))) return;
           if (line['chatroom_id'] != null && 'chatrooms.' + _str(line['chatroom_id']) + '.v2' != chat) return;
-          final body = _str(line['content'] ?? line['message']).replaceAllMapped(
+          final rawText=inner.isEmpty?line['content']:line['message']??line['content'];
+          if(rawText is! String || rawText.length>16000 || username.length>256) return;
+          final body = rawText.trim().replaceAllMapped(
             RegExp(r'\[emote:\d+:([^\]]{1,96})\]'),(m) => '[' + m[1]! + ']');
           if (body.isEmpty) return;
           final face = _map(author['identity']);
-          final badge = _rows(face['badges']).where((r) => r['type'] == 'level').firstOrNull;
           yield ChatEvent(ChatKind.text,body,id:_str(line['id']),author:username,senderId:uid,
-            userLevel:int.tryParse(_str(badge?['count'])),color:_chatTint(face['color']));
+            userLevel:_memberLevel(face),sentAt:_time(line['created_at']),color:_chatTint(face['color']));
         }
       },
     );

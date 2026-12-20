@@ -11,7 +11,7 @@ Widget? _questionPortrait(Covers? covers,ChatEvent event,double size) {
 }
 
 class _HighlightPanel extends StatefulWidget {
-  const _HighlightPanel(this.chat,{required this.history,required this.showNames,this.questionCovers});
+  const _HighlightPanel(this.chat,{super.key,required this.history,required this.showNames,this.questionCovers});
   final bool showNames;
   final Covers? questionCovers;
   final ChatSession chat;
@@ -30,6 +30,7 @@ class _HighlightPanelState extends State<_HighlightPanel> {
   bool expanded=true;
   List<HighlightRow> rows=[];
   List<HighlightRow> matches=[];
+  Map<String,int> positions={};
   Map<HighlightTier,int> tiers={};
   late HighlightReport report;
   Object? _selection;
@@ -68,6 +69,7 @@ class _HighlightPanelState extends State<_HighlightPanel> {
     _selection=next;
     tiers={};
     matches=[];
+    positions={};
     for (final row in rows) {
       final event=row.event;
       if (scope==1 && !row.current || scope==2 && row.current || scope==3 && row.read) continue;
@@ -76,6 +78,7 @@ class _HighlightPanelState extends State<_HighlightPanel> {
           !event.text.toLowerCase().contains(query)) continue;
       if (!event.membership) tiers.update(row.tier,(n)=>n+1,ifAbsent:()=>1);
       if (tier!=null && (event.membership || row.tier!=tier)) continue;
+      positions[row.key]=matches.length+1;
       matches.add(row);
     }
     report=HighlightReport(matches);
@@ -155,7 +158,7 @@ class _HighlightPanelState extends State<_HighlightPanel> {
 
   Widget _controls() => Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(AstraIcons.search),
-        hintText:_word(widget.showNames?'昵称或留言关键词':'输入关键词'),suffixIcon:query.isEmpty?null:IconButton(
+        hintText:_word(widget.showNames?'昵称或留言关键词':'输入关键词'),suffixIcon:search.text.isEmpty?null:IconButton(
           onPressed:(){search.clear();setState(()=>query='');},tooltip:_word('清空搜索'),icon:const Icon(Icons.close))),
       onChanged:(v)=>setState(()=>query=v.trim().toLowerCase())),
     const SizedBox(height:8),
@@ -172,10 +175,11 @@ class _HighlightPanelState extends State<_HighlightPanel> {
       AstraText('本场保留 {n} / {limit} 条，离开房间清空。',args:{'n':rows.length,'limit':ChatSession.highlightLimit},
           style:Theme.of(context).textTheme.bodySmall),
       if (report.unread>0)
-        TextButton(onPressed:()=>setState((){
-          widget.chat.readHighlights.addAll(matches.map((e)=>e.key));
-        }),child:const AstraText('所选标为已读')),
-      if (scope!=0 || category!=0 || tier!=null || query.isNotEmpty)
+        TextButton(onPressed:(){
+          widget.chat.markCards(matches.map((e)=>(e.key,e.event)),read:true);
+          if (mounted) setState((){});
+        },child:const AstraText('所选标为已读')),
+      if (scope!=0 || category!=0 || tier!=null || search.text.isNotEmpty)
         TextButton(onPressed:()=>setState((){
           scope=0;category=0;tier=null;query='';search.clear();
         }),child:const AstraText('清除筛选')),
@@ -190,6 +194,9 @@ class _HighlightPanelState extends State<_HighlightPanel> {
   Widget build(BuildContext context) {
     _sync();
     return ListView.builder(padding:const EdgeInsets.only(bottom:28),
+      // Preserve TV and keyboard focus when the newest row is inserted
+      // above the current selection or another message expires.
+      findChildIndexCallback:(key)=>key is ValueKey<String>?positions[key.value]:null,
       itemCount:matches.length+1,itemBuilder:(ctx,index){
         if (index==0) return _controls();
         final row=matches[index-1],event=row.event;
@@ -206,13 +213,10 @@ class _HighlightPanelState extends State<_HighlightPanel> {
                 else if (row.price!=null) row.caption].join(' · '),
                 style:Theme.of(ctx).textTheme.labelMedium),
             ]),
-            onTap:()=>setState((){
-              if (row.read) {
-                widget.chat.readHighlights.remove(row.key);
-              } else {
-                widget.chat.readHighlights.add(row.key);
-              }
-            })));
+            onTap:(){
+              widget.chat.markCards([(row.key,event)],read:!row.read);
+              if (mounted) setState((){});
+            }));
       });
   }
 }

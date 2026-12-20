@@ -21,13 +21,18 @@ final class DecoderStart {
     Future<Line> Function()? prepare,
   }) async {
     var reason = '播放器音量初始化超时';
+    var kind=Problem.decoder;
     Future<void> open() async {
       if (cancelled) return;
       if (audio != null) await audio();
       if (cancelled) return;
       reason = '播放输入准备超时';
+      // A playlist lookup has not yet touched the decoder. Retrying a
+      // software decoder against the same stalled request spends a retry.
+      kind=Problem.transport;
       final input = prepare == null ? line : await prepare();
       if (cancelled) return;
+      kind=Problem.decoder;
       reason = '播放器打开超时';
       await decoder.open(input);
       if (cancelled) return;
@@ -41,7 +46,7 @@ final class DecoderStart {
       if (_failure != null) throw _failure!;
       return !cancelled;
     } on TimeoutException {
-      throw Failure(Problem.decoder,reason + '，请重试或换线');
+      throw Failure(kind,reason + '，请重试或换线',playbackCode:PlaybackCode.openTimeout);
     } finally {
       cancel();
     }

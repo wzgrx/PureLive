@@ -74,6 +74,83 @@ final class JdLiveMessages extends PageComments {
         expected.occurrence.isNotEmpty && expected.occurrence!=id.value)) {
       return Stream.error(const Failure(Problem.offline,'直播场次已变化，请刷新房间'));
     }
+    final source=site as JdLive;
+    final key=id.value;
+    // The site can be read by a player, a recorder or a follow refresh.
+    // Observe only confirmed changes for this liveId, never list cards,
+    // playlist errors, transport failures or the status of a different shop.
+    late final StreamController<ChatEvent> output;
+    StreamSubscription<ChatEvent>? subscription;
+    late int seen;
+    var owner=expected?.anchor??'';
+    bool retired=false;
+    final profile=source._profileVersion;
+    late final void Function(int,Room) observe;
+    Future<void> release() async {
+      final watchers=source._chatObservers[key];
+      watchers?.remove(observe);
+      if (watchers?.isEmpty==true) source._chatObservers.remove(key);
+      final closing=subscription;
+      subscription=null;
+      try { await closing?.cancel(); } catch (_) {}
+    }
+    void retire(Failure reason) {
+      if (retired || output.isClosed) return;
+      retired=true;
+      output.addError(reason);
+      unawaited(output.close());
+      unawaited(release());
+    }
+    bool current() {
+      if (source._profileVersion==profile) return !retired && !output.isClosed;
+      retire(const Failure(Problem.cancelled,'账号已更改，请刷新房间'));
+      return false;
+    }
+    observe=(order,room) {
+      if (!current() || order<=seen || room.id!=id) return;
+      seen=order;
+      final changed=owner.isNotEmpty && room.userId.isNotEmpty && owner!=room.userId;
+      final restricted=room.listingNotice==ListingNotice.restricted;
+      if (restricted) {
+        retire(const Failure(Problem.unsupported,'回放和专属直播没有公开聊天'));
+      } else if (changed || room.status==Broadcast.offline || room.status==Broadcast.replay) {
+        retire(const Failure(Problem.offline,'直播场次已变化，请刷新房间'));
+      } else if (room.facts?.paused==true) {
+        // Match the initial connection rule. A pause is retryable and
+        // must not be announced as the end of the shop's programme.
+        retire(Failure(Problem.unavailable,'主播已暂停直播',roomDetails:room));
+      } else if (owner.isEmpty && room.status==Broadcast.live) {
+        owner=room.userId;
+      }
+    };
+    output=StreamController<ChatEvent>(
+      onListen:(){
+        if (!current()) return;
+        seen=source._observation;
+        source._chatObservers.putIfAbsent(key,()=> <void Function(int,Room)>{}).add(observe);
+        try {
+          subscription=_feed(id,expected).listen((event) {
+            if (current()) output.add(event);
+          },onError:(Object error,StackTrace stack) {
+            if (current()) output.addError(error,stack);
+          },onDone:(){
+            if (!output.isClosed) unawaited(output.close());
+            unawaited(release());
+          });
+        } catch (error,stack) {
+          output.addError(error,stack);
+          unawaited(output.close());
+          unawaited(release());
+        }
+      },
+      onCancel:release,
+      onPause:()=>subscription?.pause(),onResume:(){ if (current()) subscription?.resume(); },
+    );
+    // A paused consumer may already have old messages in its dispatch queue.
+    return output.stream.where((_)=>!retired && source._profileVersion==profile);
+  }
+
+  Stream<ChatEvent> _feed(RoomId id,ChatBroadcast? expected) {
     final Object web=site.http;
     if (!_registration.configured || web is! PublicBinaryPoster) {
       return super._listenBound(id,expected);

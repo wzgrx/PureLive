@@ -13,7 +13,7 @@ import 'package:cryptography/cryptography.dart' as crypt;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'routes.dart';
-import 'local_exchange.dart' show DataPart;
+import 'local_exchange.dart' show DataPart, DeviceData;
 import 'package:sqlite3/sqlite3.dart';
 part 'native_requests.dart';
 part 'legacy.dart';
@@ -336,7 +336,7 @@ class WebTransport with _PublicStreams, _DouyuCatalogueTransport implements Dead
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowWriter, FollowReader, LibraryIndex, RedFollowSource, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, RedFollowSource, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
   @override
   void arrange(List<String> expected,List<String> ordered) {
     final keys = ordered.toSet();
@@ -521,6 +521,27 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
       }
     }
     db.execute(_schemaSql);
+  }
+
+  // data_version advances only for other connections. total_changes()
+  // also observes local updates to a title, cover, note or watch time that
+  // do not change membership. Never publish a partially applied import.
+  int? _lastFollowVersion;
+  int _observeFollowWrites() {
+    final version=_db.select('PRAGMA data_version').single['data_version'] as int;
+    if (version!=_lastFollowVersion) {
+      _followKeys=null; // Also drop cross-window presenter aliases.
+      _lastFollowVersion=version;
+    }
+    return version;
+  }
+
+  @override
+  Object? get followListRevision {
+    if (_switchBatch!=null) return null;
+    final external=_observeFollowWrites();
+    final local=_db.select('SELECT total_changes() AS n').single['n'] as int;
+    return (external,local);
   }
 
   RoomStore._(this._db);
@@ -802,7 +823,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
   }
 
   @override
-  int writeFollowing(Iterable<Room> rooms,{required bool remove}) {
+  int writeFollowing(Iterable<Room> rooms,{required bool remove,bool requireAll=false}) {
     final wanted={for(final room in rooms) room.id.key:room};
     int count=0;
     try {
@@ -811,19 +832,25 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
           .map((r)=>r['identity'] as String).toSet();
         // Removal always names an exact key selected by the caller.
         final selected=wanted.values.where((r)=>existing.contains(r.id.key)==remove);
-        final changes=remove?selected:_newFollows(selected);
-        for(final room in changes.toList().reversed) {
+        final changes=(remove?selected:_newFollows(selected)).toList();
+        if (requireAll && changes.length!=wanted.length) throw const FollowSelectionChanged();
+        final timestamp=DateTime.now().millisecondsSinceEpoch;
+        for(final room in changes.reversed) {
           if(remove) {
             _db.execute("DELETE FROM library WHERE kind='follow' AND identity=?",[room.id.key]);
           } else {
-            _save('follow',room,keep:true,at:DateTime.now().millisecondsSinceEpoch);
+            _save('follow',room,keep:true,at:timestamp);
           }
           count++;
         }
         if (remove && count>0) _trimAlertSelection(removed:wanted.keys.toSet());
       });
       _followKeys=null;
-      if(count>0) _selectionUpdated();
+      if (count>0) {
+        // A failing UI listener must not turn an already committed batch
+        // into "rolled back" in the confirmation page.
+        try { _selectionUpdated(); } catch (_) { /* Reload on next read. */ }
+      }
       return count;
     } finally {
       _followKeys=null;
@@ -831,31 +858,83 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
   }
 
   @override
-  Iterable<FollowRead> readForRefresh(Set<RoomId>? only) sync* {
-    final keys=only?.map((id)=>id.key).toSet();
+  void commitRefresh(void Function() apply)=>_write(apply);
+
+  Iterable<({Room room,String data,Object? added})> _followSnapshot(Set<String>? keys) sync* {
     if (keys!=null && keys.isEmpty) return;
     const select="SELECT identity,data,at FROM library WHERE kind='follow'";
     const order=' ORDER BY seq DESC';
-    // Stay below the smallest supported SQLite bind limit. A large or full
-    // pass keeps the ordered scan, without splitting the read into snapshots.
-    final rows=keys!=null && keys.length<=400
-        ?_db.select(select+' AND identity IN ('+List.filled(keys.length,'?').join(',')+')'+order,keys.toList())
-        :_db.select(select+order);
+    // Keep a single ordered snapshot even for a page above SQLite's bind
+    // limit. Only a full request needs every serialized room on the Dart heap.
+    final ResultSet rows;
+    if (keys==null) {
+      rows=_db.select(select+order);
+    } else if (keys.length<=400) {
+      rows=_db.select(select+' AND identity IN ('+List.filled(keys.length,'?').join(',')+')'+order,keys.toList());
+    } else {
+      rows=_largeSelection(select,order,keys);
+    }
     for (final row in rows) {
-      final identity=row['identity'] as String;
-      if (keys!=null && !keys.contains(identity)) continue;
-      final data=row['data'] as String,added=row['at'];
-      // Keep the same trusted local origin as favorites, including for
-      // imports without a date. Selected cards do not carry this marker.
-      final room=_localRoom(data,libraryTimeMs:added is int?added:0);
-      if (room.id.key!=identity) continue;
+      final identity=row['identity'],data=row['data'],added=row['at'];
+      if (identity is! String || data is! String || keys!=null && !keys.contains(identity)) continue;
+      final room=_indexedRoom(identity,data,added);
+      if (room!=null) yield (room:room,data:data,added:added);
+    }
+  }
+
+  bool _jsonRows=true;
+  ResultSet _largeSelection(String select,String order,Set<String> keys) {
+    if (_jsonRows) {
+      try {
+        return _db.select(select+' AND identity IN (SELECT value FROM json_each(?))'+order,
+            [jsonEncode(keys.toList(growable:false))]);
+      } on SqliteException catch (error) {
+        final cause=error.message.toLowerCase();
+        if (!cause.contains('no such table: json_each') && !cause.contains('no such function: json_each')) rethrow;
+        _jsonRows=false;
+      }
+    }
+    // Compatibility for SQLite builds without JSON1. The iterator still
+    // checks membership before reading a single room's metadata.
+    return _db.select(select+order);
+  }
+
+  @override
+  Iterable<Room> selectedFollows(Set<String> keys)=>_followSnapshot(keys).map((entry)=>entry.room);
+
+  @override
+  Iterable<Room> followsForEvents(Set<String> hashes) sync* {
+    if (hashes.isEmpty) return;
+    final keys=<String>{};
+    for (final id in orderedKeys(StoredShelf.follow)) {
+      if (hashes.contains(sha256.convert(utf8.encode(id)).toString())) keys.add(id);
+      if (keys.length==hashes.length) break;
+    }
+    yield* selectedFollows(keys);
+  }
+
+  @override
+  Iterable<FollowRead> readForRefresh(Set<RoomId>? only) sync* {
+    // A new scan may run without a mounted follow tab. Refresh membership
+    // once for the pass, not once for each scheduling predicate.
+    _observeFollowWrites();
+    final keys=only?.map((id)=>id.key).toSet();
+    for (final entry in _followSnapshot(keys)) {
+      final room=entry.room,identity=room.id.key,data=entry.data,added=entry.added;
       bool apply(Room fresh) {
         if (fresh.id!=room.id || fresh.lookupHint || fresh.status==Broadcast.unknown) return false;
         if (!_acceptRedUpdate(room,fresh)) return false;
         // A now-unfollowed room, new subscription or newer observation wins.
         // Do not compare seq: dragging a card shouldn't lose its update.
+        final replacement=_localRoomData(fresh,previous:room);
+        if (replacement==data) {
+          // An unchanged observation is useful for schedules and alerts.
+          // Verify its origin without invalidating all list projections.
+          return _db.select("SELECT 1 FROM library WHERE kind='follow' AND identity=? AND at IS ? AND data=?",
+              [identity,added,data]).isNotEmpty;
+        }
         _db.execute("UPDATE library SET data=? WHERE kind='follow' AND identity=? AND at IS ? AND data=?",
-            [_localRoomData(fresh,previous:room),identity,added,data]);
+            [replacement,identity,added,data]);
         final applied=_db.select('SELECT changes() AS changed').single['changed']==1;
         if (applied && room.id.source=='xiaohongshu') _redIndex=null;
         if (applied && (room.status!=fresh.status || room.liveOccurrence!=fresh.liveOccurrence ||
@@ -936,6 +1015,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
   @override
   void setPreference(String key, Object? value) {
     _db.execute('INSERT OR REPLACE INTO preferences VALUES(?,?)',[key,jsonEncode(value)]);
+    if(key=='enableLocalLog') _resetDiagnosticWindow(value==true);
     if (key=='savedRoomQueue') {
       _markInput(SwitchInput.queue);
     } else if (const {'autoSwitchFallback','autoSwitchLiveFollows','autoSwitchCandidateLimit',
@@ -954,10 +1034,10 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
   void assignTags(Set<String> ids,{required Set<String> add,required Set<String> remove,
       required Map<String,String> created,Iterable<Room> follow=const []}) {
     if(ids.isEmpty || add.intersection(remove).isNotEmpty) throw const FormatException('标签选择无效');
-    final existing=TagDirectory.read(preference(TagDirectory.key));
-    for(final entry in created.entries) { existing.putIfAbsent(entry.key,()=>entry.value); }
-    if(existing.length>10000) throw const FormatException('标签数量超过上限');
     _write(() {
+      final existing=TagDirectory.read(preference(TagDirectory.key));
+      for(final entry in created.entries) { existing.putIfAbsent(entry.key,()=>entry.value); }
+      if(existing.length>10000) throw const FormatException('标签数量超过上限');
       final timestamp=DateTime.now().millisecondsSinceEpoch;
       final aliases=<String,String>{};
       final selected=follow.where((r)=>ids.contains(r.id.key));
@@ -974,7 +1054,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
         }
       }
     });
-    _selectionUpdated();
+    try { _selectionUpdated(); } catch (_) { /* Tags have committed. */ }
   }
 
   @override
@@ -1243,6 +1323,11 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
     return retained;
   }
 
+  // Two updates in one millisecond still need distinct revisions. Avoid
+  // propagating an arbitrary future timestamp from an old imported archive.
+  static int _nextSourceTime(Object? previous,int now)=>
+      previous is int && previous>=now && previous-now<60000 ? previous+1 : now;
+
   bool savePlaylist(
     String id,
     String label,
@@ -1272,7 +1357,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
       setPreference('feed.' + id, subscription?.toString());
       if (inputFormat!=null) setPreference('feedFormat.'+id,inputFormat);
       final stamp=DateTime.now().millisecondsSinceEpoch;
-      setPreference('feedTime.'+id,before is int && before==stamp?stamp+1:stamp);
+      setPreference('feedTime.'+id,_nextSourceTime(before,stamp));
       if (automatic!=null) setPreference('sync.'+id,automatic);
       if (id=='builtin-cn') setPreference('builtinRemoved',false);
       if (selected!=id && (activate || !playlists.containsKey(selected))) {
@@ -1283,7 +1368,10 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
     return changed;
   }
 
-  void deletePlaylist(String id)=>_write(()=>_removePlaylist(id));
+  void deletePlaylist(String id,{bool Function()? current})=>_write((){
+    if (current!=null && !current()) throw const Failure(Problem.cancelled,'同步设置已更改，请重新打开');
+    _removePlaylist(id);
+  });
 
   void _removePlaylist(String id) {
     _dropGuideRefs(id);
@@ -1370,9 +1458,10 @@ extension ProgrammeStore on RoomStore {
     return [if (chosen!=null) chosen,playlist,...sources.keys.where((key)=>key!=chosen),'shared'];
   }
 
-  void removeGuide(String scope) {
-    if (!importedGuides.containsKey(scope)) return;
+  void removeGuide(String scope,{bool Function()? current}) {
     _write(() {
+      if (current!=null && !current()) throw const Failure(Problem.cancelled,'同步设置已更改，请重新打开');
+      if (!importedGuides.containsKey(scope)) return;
       _db.execute('DELETE FROM guide_map WHERE name IN (SELECT name FROM guide WHERE scope=?)',[scope]);
       _db.execute('DELETE FROM guide WHERE scope=?',[scope]);
       _db.execute('DELETE FROM guide_names WHERE scope=?',[scope]);
@@ -1411,18 +1500,18 @@ extension ProgrammeStore on RoomStore {
     }
     replaceGuide(scope,{for (final e in schedules.entries) ids[e.key]!:e.value},
         {for(final n in names.entries) if (ids.containsKey(n.value)) n.key:ids[n.value]!,...ids},count,
-        canonical:ids,external:(){
-          if (current!=null && !current()) throw const Failure(Problem.cancelled,'同步设置已更改，请重新打开');
+        canonical:ids,current:current,external:(){
           for (final entry in ids.entries) {
             final old=existing[entry.key];
             if (old!=null && old!=entry.value) {
               _db.execute('UPDATE guide_map SET name=? WHERE name=?',[entry.value,old]);
             }
           }
+          final updated=RoomStore._nextSourceTime(guideRevision(scope)?.updated,DateTime.now().millisecondsSinceEpoch);
           _db.execute('INSERT INTO imported_guides(scope,name,feed,updated) VALUES(?,?,?,?) '
               'ON CONFLICT(scope) DO UPDATE SET name=excluded.name,updated=excluded.updated,'
               'feed=CASE WHEN ?=1 THEN NULL ELSE COALESCE(excluded.feed,imported_guides.feed) END',
-              [scope,label,feed?.toString(),DateTime.now().millisecondsSinceEpoch,local?1:0]);
+              [scope,label,feed?.toString(),updated,local?1:0]);
           if (local) setPreference('guideSync.'+scope,false);
           final all=importedGuides;
           _setSource(_defaultSource(all),all);
@@ -1433,10 +1522,12 @@ extension ProgrammeStore on RoomStore {
     String scope,
     Map<String, String> schedules,
     Map<String, String> names,
-    int count,{Map<String,String> canonical=const {},void Function()? external}
+    int count,{Map<String,String> canonical=const {},void Function()? external,bool Function()? current}
   ) {
     if (count < 1 || schedules.isEmpty) throw const FormatException('节目单为空');
     _write(() {
+      if (current!=null && !current()) throw const Failure(Problem.cancelled,'同步设置已更改，请重新打开');
+      final previous=preference('guideTime.'+scope);
       external?.call();
       _indexGuide(scope,canonical);
       _db.execute('DELETE FROM guide WHERE scope=?', [scope]);
@@ -1454,7 +1545,7 @@ extension ProgrammeStore on RoomStore {
       setPreference('guideCount.' + scope, count);
       setPreference(
         'guideTime.' + scope,
-        DateTime.now().millisecondsSinceEpoch,
+        RoomStore._nextSourceTime(previous,DateTime.now().millisecondsSinceEpoch),
       );
     });
   }
@@ -1482,7 +1573,8 @@ extension ProgrammeStore on RoomStore {
 }
 
 final class WebSockets with _GuestMessaging implements Sockets, ProtocolSockets {
-  WebSockets({this.settings});
+  WebSockets({this.settings,this.plainUserAgent=false});
+  final bool plainUserAgent;
   @override
   final Library? settings;
   @override
@@ -1493,16 +1585,27 @@ final class WebSockets with _GuestMessaging implements Sockets, ProtocolSockets 
     if (url.scheme != 'wss' || url.userInfo.isNotEmpty || url.host.isEmpty)
       throw const Failure(Problem.malformed, '弹幕服务地址不合法');
     final client=routed(settings);
+    // A dedicated dart:io client can prepend its own UA to the site's
+    // supplied value. The optional chat profile changes only this client.
+    if (plainUserAgent) client.userAgent=null;
+    WebSocket? acquired;
     try {
-      final socket = await WebSocket.connect(
+      final dial=WebSocket.connect(
         url.toString(),customClient:client,
         protocols:protocols.isEmpty ? null : protocols,
         headers:headers,
-      ).timeout(const Duration(seconds:10));
+      );
+      final socket=await dial.timeout(const Duration(seconds:10),onTimeout:() {
+        // The upgrade may detach just as the HTTP client is closed.
+        dial.then<void>((lateSocket) async { await lateSocket.close(); }).ignore();
+        throw TimeoutException('弹幕连接超时');
+      });
+      acquired=socket;
       socket.pingInterval=const Duration(seconds:35);
       settings?.recordEvent(SystemEvent.chat);
       return _Connection(socket,url==Uri.parse('wss://irc-ws.chat.twitch.tv/'));
     } catch (_) {
+      if (acquired!=null) acquired.close().ignore();
       settings?.recordEvent(SystemEvent.chatError);
       rethrow;
     } finally {

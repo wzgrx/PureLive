@@ -64,7 +64,7 @@ class _RecordAction extends StatelessWidget {
         final active=t!=null && t.cancellable;
         final saving=t?.phase==RecordPhase.stopping;
         final text=ClientWords.of(ctx,saving?_savingLabel(recorder,t):t?.queued==true?'取消排队':
-            active && t?.running!=true?'取消重试':active?'停止录制':'开始录制');
+            active && t.running!=true?'取消重试':active?'停止录制':'开始录制');
         bool matches()=>current?.call()!=false && session.stage!=Stage.closing &&
             Recorder.matchesPlayerRoom(room,session.room);
         bool currentRoom() {
@@ -306,6 +306,7 @@ Widget _recordOptions(Services s,{String? target}) {
         child:Text(label,style:Theme.of(context).textTheme.titleSmall?.copyWith(
           color:tv?_tvSoft:Theme.of(context).colorScheme.primary)));
     final storage=jobs.storage;
+    final usage=jobs.folderUsage;
     Future<void> directory() async {
       if(storage==null) return;
       String label(String key)=>ClientWords.of(context,key);
@@ -387,7 +388,7 @@ Widget _recordOptions(Services s,{String? target}) {
         builder:(ctx,update) {
           final next=int.tryParse(value.trim());
           final valid=next!=null && next>0 && next<=1048576;
-          return AlertDialog(scrollable:true,title:const Text('录制总容量上限'),
+          return AlertDialog(scrollable:true,title:const AstraText('录制总容量上限'),
             content:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,
               children:[
                 Wrap(spacing:8,children:[for(final n in [1,5,20,50,100])
@@ -444,10 +445,10 @@ Widget _recordOptions(Services s,{String? target}) {
             toggle('使用拼音命名主播文件夹','recorder_folder_naming_strategy'),
             mark('maxCacheMB',_systemLine(tv,'录制总容量上限',budget,value:rules.number('maxCacheMB').toString()+' MiB')),
             mark('enableCacheLimit',_systemLine(tv,'超过上限时自动清理旧录制',retention,toggle:jobs.cleanupAllowed)),
-            mark('used',_systemLine(tv,'已发现的录制文件',() async {
+            mark('used',_systemLine(tv,ClientWords.of(context,'当前目录占用'),() async {
               await jobs.refresh();
               if(context.mounted) draw((){});
-            },value:jobs.files.length.toString()+' 份 · '+_bytes(jobs.usedBytes))),
+            },value:usage.count.toString()+' · '+_bytes(usage.bytes))),
             mark('clear',_systemLine(tv,cleaning?'正在核对录制文件…':'清理已完成的录制',() async {
               if(cleaning) return;
               draw(()=>cleaning=true);
@@ -537,10 +538,12 @@ Future<void> _taskOptions(BuildContext context,Services s,Room room,{bool Functi
 Future<Room?> _browseRecordings(NavigatorState nav,Services s)=>
     nav.push<Room>(MaterialPageRoute<Room>(builder:(ctx)=>Scaffold(
           appBar:AppBar(title:const AstraText('录制中心'),actions:[
-            IconButton(tooltip:'录制设置',onPressed:()=>_recordSettings(ctx,s),icon:const Icon(AstraIcons.prefs)),
+            IconButton(tooltip:ClientWords.of(ctx,'录制设置'),onPressed:()=>_recordSettings(ctx,s),icon:const Icon(AstraIcons.prefs)),
           ]),body:SafeArea(child:_Records(s,(room) async {
-            if(ctx.mounted) Navigator.pop(ctx,room);
-          },()=>Navigator.pop(ctx))))));
+            if(ctx.mounted && ModalRoute.isCurrentOf(ctx)==true) Navigator.pop(ctx,room);
+          },(){
+            if(ctx.mounted && ModalRoute.isCurrentOf(ctx)==true) Navigator.pop(ctx);
+          })))));
 
 // All ways of invoking a card's menu go through the same anchored button.
 // The parent keys this header by the exact task attempt or file snapshot.
@@ -625,6 +628,7 @@ class _RecordsState extends State<_Records> {
   List<CapturedFile>? _indexed;
   final _byId=<String,CapturedFile>{};
   int _usedBytes=0;
+  String? _indexedFolder;
   @override
   void initState() {
     super.initState();
@@ -795,7 +799,7 @@ class _RecordsState extends State<_Records> {
                 const PopupMenuItem(value:'open',key:ValueKey('recorder-menu-open'),child:AstraText('进入直播间')),
                 if(t.note!=null || t.lastFailure!=null || t.phase==RecordPhase.failed)
                   const PopupMenuItem(value:'reason',child:Text('查看完整原因')),
-                const PopupMenuItem(value:'settings',child:Text('本房间录制参数')),
+                const PopupMenuItem(value:'settings',child:AstraText('本房间录制参数')),
                 if(waiting && !t.suspended)
                   const PopupMenuItem(value:'pause',child:Text('暂停等待开播')),
                 if(retryExport || waiting && t.suspended)
@@ -1049,7 +1053,8 @@ class _RecordsState extends State<_Records> {
             tv:widget.s.televisionLayout,
             leading: Icon(video?Icons.movie_outlined:AstraIcons.listen),
             title:item.name,
-            subtitle:item.created.toLocal().toString().split('.').first+' · '+_bytes(item.size),
+            subtitle:[if(item.importedName.isNotEmpty) item.importedName,
+              item.created.toLocal().toString().split('.').first,_bytes(item.size)].join(' · '),
             open:()=>_fileAction('play',item),
             onSelected:(v)=>_fileAction(v,item),
             items:[
@@ -1073,7 +1078,7 @@ class _RecordsState extends State<_Records> {
                   child:AstraText(item.recovered?'来自中断录制，尾部可能不完整':'仅恢复完整片段，原片保留',
                     style:Theme.of(context).textTheme.bodySmall)),
               if (item.importIdentity!=null)
-                Padding(padding:const EdgeInsets.only(bottom:4),child:Text('旧版录制副本',
+                Padding(padding:const EdgeInsets.only(bottom:4),child:AstraText('旧版录制副本',
                     style:Theme.of(context).textTheme.bodySmall)),
               if (item.transcript case final log?) _transcriptRow(item,log),
               if (error!=null && !busy)
@@ -1110,7 +1115,9 @@ class _RecordsState extends State<_Records> {
     stream: jobs.changes,
     builder: (ctx, _) {
       final files=jobs.files;
-      if (!identical(files,_indexed)) {
+      final folder=jobs.storage?.folderPath;
+      if (!identical(files,_indexed) || _indexedFolder!=folder) {
+        _indexedFolder=folder;
         _indexed=files;
         _byId..clear()..addEntries(files.map((file)=>MapEntry(file.id,file)));
         _usedBytes=jobs.usedBytes;
@@ -1178,20 +1185,25 @@ class _RecordsState extends State<_Records> {
               InkWell(onTap:()=>_openRecordOptions(context,widget.s,target:'used'),child:Padding(
                 padding:const EdgeInsets.symmetric(vertical:6),child:Column(
                   crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                    Text('已发现 '+_bytes(used)+(jobs.cleanupAllowed?' / '+_bytes(limit):' · 自动清理已关闭'),
-                      maxLines:1,overflow:TextOverflow.ellipsis),
+                    Wrap(spacing:6,runSpacing:2,children:[
+                      Text(ClientWords.of(ctx,'当前目录占用')),
+                      Text(_bytes(used)+(jobs.cleanupAllowed?' / '+_bytes(limit):'')),
+                      if (!jobs.cleanupAllowed) const AstraText('自动清理已关闭'),
+                    ]),
                     if (jobs.cleanupAllowed && limit>0) ...[
                       const SizedBox(height:5),
                       LinearProgressIndicator(value:(used/limit).clamp(0.0,1.0).toDouble(),
-                        semanticsLabel:'录制文件占用'),
-                      Text('超出上限后优先清理最早完成的录像',style:Theme.of(ctx).textTheme.bodySmall),
+                        semanticsLabel:ClientWords.of(ctx,'当前目录占用')),
+                      AstraText('超过上限后优先清理当前目录中最早完成的录制',style:Theme.of(ctx).textTheme.bodySmall),
                     ],
                   ]))),
             if(jobs.backgroundWarning case final warning?)
               Text(warning,maxLines:2,overflow:TextOverflow.ellipsis,
                 style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
+            if(jobs.recoveryWarning case final message?)
+              AstraText(message,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
             if(jobs.storageWarning case final alert?)
-              Text(alert,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
+              AstraText(alert,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
             if(!saved && !jobs.policy.polling && cards.any((t)=>t.automatic))
               ListTile(leading:const Icon(Icons.notifications_paused_outlined),
                 title:const Text('开播检测已暂停'),

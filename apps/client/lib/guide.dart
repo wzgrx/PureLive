@@ -66,11 +66,11 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
   int _generation = 0;
   final _guideVersions=<String,int>{};
   int _nextGuide(String id)=>_guideVersions[id]=(_guideVersions[id]??0)+1;
-  void removeGuide(String scope) {
+  void removeGuide(String scope,{bool Function()? current}) {
     if (store.importedGuides.containsKey(scope)) {
-      store.removeGuide(scope);
+      store.removeGuide(scope,current:current);
     } else if (scope=='shared' || store.playlists.containsKey(scope)) {
-      store.removeCachedGuide(scope);
+      store.removeCachedGuide(scope,current:current);
     } else { return; }
     _resetMessages();
     _nextGuide(scope);
@@ -137,7 +137,8 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
   String? _sourceForList(String id) {
     final source=store.selectedGuide(id);
     if (source!=null) return source;
-    if (store.preference('selectedGuide.'+id)!='') return null;
+    // Without an external default, scopes() tries a list's own XMLTV
+    // before the shared guide. The refresh action must follow that order.
     final local=store.preference('guideCount.'+id);
     return local is int && local>0?id:null;
   }
@@ -206,9 +207,12 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
     _changes.add(room.id);
   }
 
-  void remove(String key) {
-    if (!playlists.containsKey(key)) return;
-    store.deletePlaylist(key);
+  void remove(String key,{bool Function()? current}) {
+    // During first use the built-in request can be in flight before its
+    // playlist exists. Persist removal and invalidate that request together.
+    final pendingBuiltin=key==builtin && _loading!=null;
+    if (!pendingBuiltin && !playlists.containsKey(key)) return;
+    store.deletePlaylist(key,current:current);
     if (key == builtin) {
       _generation++;
       _loading = null;
@@ -454,9 +458,10 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
     try {
       final raw=await playlistText(uri);
       if (!current()) return;
-      final rooms=await parsePlaylist(raw,key,uri);
+      final decoded=await PlaylistSource.inspectImport(raw,key,base:uri);
       if (!current()) return;
-      final changed=store.savePlaylist(key,snapshot.label,rooms,activate:false,subscription:uri,current:current);
+      final changed=store.savePlaylist(key,snapshot.label,decoded.rooms,activate:false,subscription:uri,
+          inputFormat:decoded.format.isEmpty?null:decoded.format,current:current);
       _playlistChanged(changed:changed);
       if (selection==_selectionVersion) error=null;
     } catch (_) {
@@ -494,33 +499,40 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
 
   Future<void> _refreshGuide(String scope) async {
     final selection=_selectionVersion;
-    final url = store.guideFeed(scope);
-    if (url == null) return;
-    final revision = _nextGuide(scope);
+    final original=store.guideRevision(scope);
+    final url=original?.feed;
+    if (url==null) return;
+    final cache=store.guideCacheRevision(scope);
+    final revision=_nextGuide(scope);
+    bool current()=>revision==_guideVersions[scope] && store.guideRevision(scope)==original &&
+        store.guideCacheRevision(scope)==cache;
     try {
       final bytes = await web.bytes(url,headers:headers,maxBytes:48 * 1024 * 1024);
-      if (_guideVersions[scope] != revision) return;
+      if (!current()) return;
       final result = await _decode(bytes);
-      if (revision == _guideVersions[scope] && store.guideFeed(scope) == url) {
-        store.updateExternalGuide(scope,result.programmes,result.names,result.count);
+      if (current()) {
+        store.updateExternalGuide(scope,result.programmes,result.names,result.count,current:current);
         _changes.add(null);
         if (selection==_selectionVersion) error=null;
       }
     } catch (_) {
-      if (selection==_selectionVersion && revision==_guideVersions[scope]) error='节目源更新失败，原有节目已保留';
+      if (selection==_selectionVersion && current()) error='节目源更新失败，原有节目已保留';
     }
   }
 
-  Future<void> loadGuide(Uint8List bytes, {required String scope}) async {
+  Future<void> loadGuide(Uint8List bytes, {required String scope,bool Function()? active}) async {
     final before=store.playlistRevision(scope);
-    final revision = _nextGuide(scope);
-    final result = await _decode(bytes);
-    if (revision != _guideVersions[scope] ||
-        scope != 'shared' && (before==null || before!=store.playlistRevision(scope)))
-      return;
-    store.replaceGuide(scope, result.programmes, result.names, result.count);
+    final cache=store.guideCacheRevision(scope);
+    if (active?.call()==false) throw const Failure(Problem.cancelled,'同步设置已更改，请重新打开');
+    final revision=_nextGuide(scope);
+    final selection=_selectionVersion;
+    bool valid()=>revision==_guideVersions[scope] && active?.call()!=false &&
+        (scope=='shared' || before!=null && before==store.playlistRevision(scope)) &&
+        cache==store.guideCacheRevision(scope);
+    final result=await _decode(bytes);
+    store.replaceGuide(scope,result.programmes,result.names,result.count,current:valid);
     _changes.add(null);
-    error = null;
+    if (selection==_selectionVersion) error=null;
   }
 
   static Future<ByteData>? _charset;
@@ -630,16 +642,18 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
   Future<void> _fetch() async {
     final selection=_selectionVersion;
     final revision=_nextGuide('shared');
+    final before=store.guideCacheRevision('shared');
+    bool current()=>revision==_guideVersions['shared'] && before==store.guideCacheRevision('shared');
     try {
       final data=await web.bytes(xml,headers:headers,maxBytes:16777216);
-      if(revision!=_guideVersions['shared'])return;
+      if (!current()) return;
       final result=await _decode(data);
-      if(revision!=_guideVersions['shared'])return;
-      store.replaceGuide('shared',result.programmes,result.names,result.count);
+      if (!current()) return;
+      store.replaceGuide('shared',result.programmes,result.names,result.count,current:current);
       _changes.add(null);
       if (selection==_selectionVersion) error=null;
     } catch (_) {
-      if(selection==_selectionVersion && revision==_guideVersions['shared'])error='节目单更新失败，已保留原数据';
+      if(selection==_selectionVersion && current())error='节目单更新失败，已保留原数据';
     }
   }
 }

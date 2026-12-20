@@ -124,7 +124,7 @@ extension _WallChatSettings on _WallState {
           return;
         }
         store.setPreference(_inkKey,custom?look.data:null);
-        setState(() {
+        _updateView(() {
           _ink=custom?look:null;
           if (bySlot) {
             // Preserve hidden slots when editing a smaller layout.

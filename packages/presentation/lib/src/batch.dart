@@ -206,7 +206,7 @@ class _BatchPageState extends State<_BatchPage> {
   }
 
   Future<void> _preview() async {
-    if(busy) return;
+    if(busy || loading) return;
     if(_input.trim().isEmpty) {setState(()=>warning='请粘贴内容或选择文件');return;}
     final stamp=++revision;
     if(draft!=null && previousRaw==_input && previousSite==source && previousPrefix==prefix.text) {
@@ -237,14 +237,23 @@ class _BatchPageState extends State<_BatchPage> {
   }
 
   Future<void> _commit() async {
-    if (picks.isEmpty || rooms==null || writing) return;
+    if (picks.isEmpty || rooms==null || writing || ModalRoute.of(context)?.isCurrent!=true) return;
+    setState(()=>writing=true);
+    try {
+      await _confirmSelection();
+    } finally {
+      if (mounted) setState(()=>writing=false);
+    }
+  }
+
+  Future<void> _confirmSelection() async {
     final snapshot=_sorted().where((r)=>picks.contains(r.id)).toList();
     if(widget.exporting) { await _saveFile(snapshot); return; }
     final verb=widget.remove?'取消关注':'关注';
     final answer=await _systemChoice(context,tv,'$verb '+snapshot.length.toString()+' 个房间？',
       ['返回检查','确定$verb',if(!widget.remove && s.library is TagLibrary) '关注并设置标签'],info:widget.remove?'按已勾选的房间移除，保留观看历史、标签和备注。':
         '只写入勾选的房间，保留已有关注和排序。');
-    if(!mounted || answer==null || answer==0) return;
+    if(!mounted || answer==null || answer==0 || ModalRoute.of(context)?.isCurrent!=true) return;
     if (snapshot.any((r)=>FollowIdentity.followKey(s.library,r)!=r.id ||
         s.library.follows(r.id)!=widget.remove)) {
       setState(()=>_showCurrentSelection());
@@ -254,21 +263,27 @@ class _BatchPageState extends State<_BatchPage> {
     if(answer==2) {
       final applied=await _assignTags(context,s,{for(final room in snapshot) room.id.key},
           remove:false,follow:snapshot);
-      if(mounted && applied) {
+      if(mounted && applied && ModalRoute.of(context)?.isCurrent==true) {
         notice(context,'已保存所选关注和标签');
         Navigator.pop(context,true);
       }
       return;
     }
-    setState(()=>writing=true);
+    final int changed;
     try {
-      final changed=(s.library as FollowWriter).writeFollowing(snapshot,remove:widget.remove);
+      changed=(s.library as FollowWriter).writeFollowing(snapshot,remove:widget.remove,requireAll:true);
+    } on FollowSelectionChanged {
       if (!mounted) return;
-      notice(context,'已$verb $changed 个房间');
-      Navigator.pop(context,true);
+      setState(()=>_showCurrentSelection());
+      notice(context,ClientWords.of(context,'记录已变化，请重新确认'));
+      return;
     } catch (_) {
-      if (mounted) setState((){writing=false;warning='保存失败，已回滚这次操作';});
+      if (mounted) setState(()=>warning='保存失败，已回滚这次操作');
+      return;
     }
+    if (!mounted || ModalRoute.of(context)?.isCurrent!=true) return;
+    notice(context,'已$verb $changed 个房间');
+    Navigator.pop(context,true);
   }
 
   _BatchOrder order=_BatchOrder.original;
@@ -370,12 +385,12 @@ class _BatchPageState extends State<_BatchPage> {
   }
 
   Future<void> _saveFile(List<Room> chosen) async {
-    if(chosen.isEmpty || writing) return;
+    if(chosen.isEmpty) return;
     final options=['取消','保存 JSON 文件',if(tv)'用手机扫码下载'];
     final choice=await _systemChoice(context,tv,'导出 '+chosen.length.toString()+' 个房间？',options,
         info:'文件只包含平台、房间号、主播名和房间标题。导出不会修改当前关注。');
     if(!mounted || choice==null || choice==0) return;
-    setState(() { writing=true; warning=null; });
+    setState(()=>warning=null);
     try {
       final text=await FollowImport.exportSelection(chosen);
       if(!mounted || ModalRoute.of(context)?.isCurrent!=true) return;
@@ -396,8 +411,6 @@ class _BatchPageState extends State<_BatchPage> {
       if(mounted) setState(()=>warning=e.message);
     } catch (_) {
       if(mounted) setState(()=>warning=choice==1?'文件未保存，请检查目录或换一个位置':'请连接同一局域网，或保存到本地文件');
-    } finally {
-      if(mounted) setState(()=>writing=false);
     }
   }
 
@@ -550,13 +563,13 @@ class _BatchPageState extends State<_BatchPage> {
           const SizedBox(height:14),
           Wrap(spacing:12,runSpacing:8,children:[
             if(tv) OutlinedButton.icon(onPressed:busy || loading?null:_receive,icon:const Icon(Icons.qr_code),
-                label:const Text('手机输入')),
+                label:const AstraText('手机输入')),
             OutlinedButton.icon(key:const ValueKey('follow-batch-file'),
               onPressed:busy || loading?null:_load,icon:const Icon(Icons.file_open),
               label:AstraText(wrongFile || _document!=null?'重新选择':'选择文件')),
             if (busy)
               FilledButton(onPressed:_cancel,child:const Text('取消解析'))
-            else FilledButton(onPressed:busy?null:_preview,child:Text(draft==null?'解析并预览':'下一步 · 返回预览')),
+            else FilledButton(onPressed:busy || loading?null:_preview,child:Text(draft==null?'解析并预览':'下一步 · 返回预览')),
           ]),
           if (busy || loading) Padding(padding:const EdgeInsets.only(top:12),
             child:LinearProgressIndicator(value:!busy || value==null || value.total==0?null:value.seen/value.total)),

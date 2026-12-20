@@ -157,7 +157,7 @@ final class _DouyuVideoCatalog {
       if (_pending!=ticket) throw _expired;
     }
     if (section.isNotEmpty && !labels.containsKey(section)) {
-      if (!reload || !_labels.containsKey(section)) throw _expired;
+      if (!reload || (!refresh && !_labels.containsKey(section))) throw _expired;
       section='';
     }
 

@@ -49,6 +49,36 @@ final class _VideoBrowser implements VideoDirectory {
   static int _serial=0;
   final _pending=<String,int>{};
   final _snapshots=<String,_VideoSnapshot>{};
+  final _sequences=<String,({String topic,int epoch,Map<String,String> issued})>{};
+
+  // Ordinary numbered APIs and Kwai return short numeric cursors shared
+  // across unrelated categories. Expose only continuations issued by this
+  // browser, and retain intermediate cursors for a failed multi-page read.
+  Future<VideoBatch> _numbered(String site,String topic,String? cursor,Duration timeout) async {
+    const stale=Failure(Problem.unavailable,'当前分类已变化，请刷新');
+    final previous=_sequences[site];
+    final position=cursor==null?null:previous?.issued[cursor];
+    if (cursor!=null && (previous?.topic!=topic || position==null || _pending.containsKey(site))) {
+      throw stale;
+    }
+    final ticket=++_serial;
+    _pending[site]=ticket;
+    try {
+      final data=await archive._catalog(site,topic,position).timeout(timeout);
+      if (_pending[site]!=ticket) throw stale;
+      final active=cursor==null?(topic:topic,epoch:ticket,issued:<String,String>{}):previous!;
+      final raw=data.next;
+      String? next;
+      if (raw!=null && raw!=position && active.issued.length<500) {
+        next='page:'+active.epoch.toString()+':'+raw;
+        active.issued[next]=raw;
+      }
+      _sequences[site]=active;
+      return VideoBatch(data.items,section:data.section,sections:data.sections,next:next);
+    } finally {
+      if (_pending[site]==ticket) _pending.remove(site);
+    }
+  }
 
   @override
   Future<VideoBatch> videos(String site,String section,{String? cursor,bool refresh=false}) async {
@@ -60,7 +90,7 @@ final class _VideoBrowser implements VideoDirectory {
       return _douyu.videos(section,cursor:cursor,refresh:refresh).timeout(timeout);
     }
     if (site!='youtube' && !_publicHosts.containsKey(site)) {
-      return archive._catalog(site,section,cursor).timeout(timeout);
+      return _numbered(site,section,cursor,timeout);
     }
     final previous=_snapshots[site];
     // Reading the remainder of a shelf never issues a fresh page request.

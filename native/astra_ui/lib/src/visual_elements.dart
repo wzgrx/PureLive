@@ -2,6 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 import 'media_icons.dart';
 
+/// Local Studio samples are supplied by the preview host. The label stays
+/// visible when a standalone checkout has no matching client image.
+class StudioReaction extends StatelessWidget {
+  const StudioReaction(this.lookup,this.name,this.fallback,{super.key,this.size=18});
+  final ImageProvider? Function(String)? lookup;
+  final String name,fallback;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced=name=='playful' && MediaQuery.disableAnimationsOf(context);
+    final art=reduced?null:lookup?.call(name);
+    final label=FittedBox(child:Text(fallback,style:TextStyle(fontSize:size*.8)));
+    return SizedBox.square(dimension:size,child:Center(child:art==null?label:
+        Image(image:art,width:size,height:size,fit:BoxFit.contain,semanticLabel:fallback,
+            errorBuilder:(_,_,_)=>label)));
+  }
+}
+
 /// The surrounding message provides the accessible name.
 class AstraStateMark extends StatelessWidget {
   const AstraStateMark(this.icon, {super.key, this.size = 50, this.color});

@@ -294,7 +294,7 @@ class _View {
   }
   void use(String label) {
     if(i==41 && label=='关联房间轮播') { previewRelatedRotation();return; }
-    if (label == '关闭' ||
+    if (i==70 && label=='不再显示' || label == '关闭' ||
         label == '本次不再显示' ||
         label.contains('重试失败') ||
         label == '仅重试失败项') {
@@ -1082,7 +1082,7 @@ class _View {
       }
       Future<void> choose() async {
         final index=await showDialog<int>(context:s.context,builder:(ctx)=>SimpleDialog(
-          title:const Text('添加备用来源'),children:[
+          title:const AstraText('添加备用来源'),children:[
             for (final e in v.indexed) SimpleDialogOption(
               onPressed:()=>Navigator.pop(ctx,e.$1),child:Text(e.$2)),
           ]));

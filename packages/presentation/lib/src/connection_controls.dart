@@ -130,7 +130,7 @@ class _ConnectionCardsState extends State<_ConnectionCards> {
   @override void didChangeDependencies(){
     super.didChangeDependencies();
     timer?.cancel();
-    if(TickerMode.of(context)) {
+    if(TickerMode.valuesOf(context).enabled) {
       timer=Timer.periodic(const Duration(seconds:1),(_){if(mounted)setState((){});});
     }
   }

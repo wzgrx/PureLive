@@ -62,6 +62,11 @@ function audienceRows63(scope,state=null){
   }).join(''))
  }).join('')
 }
+function alertCoverage63(x,keys){
+ const selected=new Set(Array.isArray(keys)?keys:[]);
+ return x.sampleRooms.filter(([name,...tags])=>!selected.size||selected.has('room:'+name)||
+   tags.some(tag=>selected.has('tag:'+tag))).map(([name])=>name)
+}
 function prefsLine63(x,s,g){
  const {controls,read,focus}=s,k=x.id,v=read(k),chosen=k===focus?.id||!focus&&mode==='scroll1'&&g.i===s.panel.second&&g.items[0]===x;
  const blocked=Object.entries(x.needs||{}).find(([u,on])=>optionAllowed(controls[u])&&read(u)!==on);
@@ -83,7 +88,9 @@ function prefsLine63(x,s,g){
    '<button aria-label="上移'+z+'" data-pf-step="-1" '+(i?'':'disabled')+'>'+ic('arrow_up_s',20)+'</button><button aria-label="下移'+z+'" data-pf-step="1" '+(i+1<v.length?'':'disabled')+'>'+ic('arrow_down_s',20)+'</button></div>').join(''),'pfSort')
  }else {
   if(x.colors)side+='<b class="pfSwatch" style="background:'+x.colors[x.options.indexOf(v)]+'"></b>';
-  if(v)side+=txt(k==='setting.language'&&v!=='跟随系统'?v:uiText63(v),'pfValue');
+  if(x.sampleRooms&&Array.isArray(v)){
+   side+=txt(v.length?uiText63('共 {count} 个房间').replace('{count}',alertCoverage63(x,v).length):uiText63('全部关注'),'pfValue')
+  }else if(v)side+=txt(k==='setting.language'&&v!=='跟随系统'?v:uiText63(v),'pfValue');
   if(x.kind!=='status')side+=ic(x.kind==='choice'?'arrow_down_s':'arrow_right_s',18)
  }
  const picture=k==='setting.system_pip'||k==='setting.auto_pip';

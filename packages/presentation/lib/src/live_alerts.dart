@@ -27,10 +27,10 @@ class _RoomAlertSwitchState extends State<_RoomAlertSwitch> {
     final own=alertNames(store,'liveAlertRoomKeys');
     final tags=alertNames(store,'liveAlertTagIds');
     if ((enabled && own.contains(id.key))==value) return;
-    final before=enabled?alertSelection(store).map((r)=>r.id).toSet():<RoomId>{};
+    final view=AlertSelectionView(store);
+    final before=enabled?view.select(roomIds:own,tagIds:tags).map((r)=>r.id).toSet():<RoomId>{};
     if (value) {own.add(id.key);} else {own.remove(id.key);}
-    Set<RoomId> recipients()=>alertSelection(store,roomIds:own,tagIds:tags).map((r)=>r.id).toSet();
-    final after=recipients();
+    final after=view.select(roomIds:own,tagIds:tags).map((r)=>r.id).toSet();
     final last=!value && own.isEmpty && tags.isEmpty;
     final lost=before.difference(after).length;
     var nextEnabled=true;
@@ -53,8 +53,11 @@ class _RoomAlertSwitchState extends State<_RoomAlertSwitch> {
       }
       if (!mounted) return;
       // A permission sheet or TV prompt can outlive its originating room.
-      final latest=recipients();
-      if (FollowIdentity.followKey(store,widget.room)!=id || !store.follows(id) || after.length!=latest.length ||
+      final verified=AlertSelectionView(store);
+      final latest=verified.select(roomIds:own,tagIds:tags).map((r)=>r.id).toSet();
+      final previous=enabled?verified.select().map((r)=>r.id).toSet():<RoomId>{};
+      if (before.length!=previous.length || !before.containsAll(previous) ||
+          FollowIdentity.followKey(store,widget.room)!=id || !store.follows(id) || after.length!=latest.length ||
           !after.containsAll(latest) || !replacePreferenceGroup(store,expected,{
             'liveAlertEnabled':nextEnabled,'liveAlertRoomKeys':own.toList(),
           })) {
@@ -105,6 +108,7 @@ class _AlertsPage extends StatefulWidget {
 }
 
 class _AlertsPageState extends State<_AlertsPage> {
+  static const _scopeExplanation='提醒所选标签与单独选择的房间。两项都留空时覆盖全部支持的关注。';
   Library get store=>widget.s.library;
   LiveAlerts get delivery=>widget.s.alerts!;
   bool busy=false, granted=false;
@@ -174,22 +178,25 @@ class _AlertsPageState extends State<_AlertsPage> {
   Future<void> _choose({required bool groups}) async {
     final key=groups?'liveAlertTagIds':'liveAlertRoomKeys';
     final expected=_alertSnapshot(store);
-    final candidates=store.favorites.where(alertEligible);
-    final labels=groups?RoomOrdering.labels(store):const <String,List<String>>{};
-    final totals=_tagCounts(candidates,labels);
+    final preview=AlertSelectionView(store);
+    final candidates=preview.rooms;
+    final labels=groups?preview.labels:const <String,List<String>>{};
+    final totals=groups?_tagCounts(candidates,labels):const <String,int>{};
+    final before=preview.select().map((r)=>r.id.key).toSet();
+    final other=alertNames(store,groups?'liveAlertRoomKeys':'liveAlertTagIds');
     final entries=groups
         ? {for(final tag in _knownTags(store,labels).keys)
-            tag:tag+' · '+(totals[tag]??0).toString()+' 间'}
+            tag:tag+' · '+ClientWords.of(context,'共 {count} 个房间',args:{'count':totals[tag]??0})}
         : {for(final room in candidates) room.id.key:room.name};
     final keys=entries.keys.toList();
     final chosen=alertNames(store,key).intersection(keys.toSet());
     if(entries.isEmpty) {
-      notice(context,groups?'请先为关注的主播添加标签':'还没有可提醒的直播间');
+      notice(context,ClientWords.of(context,groups?'请先为关注的主播添加标签':'还没有可提醒的直播间'));
       return;
     }
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(
       builder:(ctx,change)=>AlertDialog(
-        title:Text(groups?'选择提醒标签':'选择提醒房间'),
+        title:AstraText(groups?'按标签选择':'单独选择房间'),
         content:SizedBox(width:420,height:360,child:ListView.builder(
           itemCount:entries.length,itemBuilder:(_,i) {
             final id=keys[i];
@@ -203,30 +210,33 @@ class _AlertsPageState extends State<_AlertsPage> {
         actions:[
           TextButton(onPressed:()=>change(chosen.clear),child:const AstraText('清空')),
           TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text('保存（'+chosen.length.toString()+'）')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(ClientWords.of(context,'保存')+' ('+chosen.length.toString()+')')),
         ],
       )));
     if (!mounted || ok!=true) return;
-    final before=alertSelection(store).map((r)=>r.id.key).toSet();
-    final next=alertSelection(store,roomIds:groups?null:chosen,tagIds:groups?chosen:null)
+    final next=preview.select(roomIds:groups?other:chosen,tagIds:groups?chosen:other)
         .map((r)=>r.id.key).toSet();
     final lost=before.difference(next).length;
-    final other=alertNames(store,groups?'liveAlertRoomKeys':'liveAlertTagIds');
     final all=chosen.isEmpty && other.isEmpty;
     if (lost>0 || all && next.difference(before).isNotEmpty) {
       final answer=await _systemChoice(context,widget.s.televisionLayout,
-          all?'恢复全部关注提醒？':next.isEmpty?'当前选择没有可提醒的主播。':'调整开播提醒范围？',
-          ['保持原范围',all?'提醒全部':next.isEmpty?'保存当前范围':'仅提醒选中的 ${next.length} 位'],
-          selected:0,info:'当前 ${before.length} 位，保存后 ${next.length} 位。'+
-            (lost==0?'房间和标签均为空时，所有支持的关注都会提醒。':'其中 $lost 位将不再提醒。标签与单独选择的房间会合并计算。'));
+          ClientWords.of(context,'开播提醒'),
+          [ClientWords.of(context,'取消'),ClientWords.of(context,all?'全部关注':'保存选择')],
+          selected:0,info:ClientWords.of(context,'当前 {before} 位，保存后 {after} 位。',
+              args:{'before':before.length,'after':next.length})+'\n'+
+            (lost==0?ClientWords.of(context,_scopeExplanation):
+              ClientWords.of(context,'其他 {count} 位主播将不再提醒。',args:{'count':lost})));
       if (!mounted || answer!=1) return;
     }
     // Tag changes or unfollows while the dialog was open invalidate
     // the scope preview even when the two preference keys are unchanged.
-    final latest=alertSelection(store,roomIds:groups?null:chosen,tagIds:groups?chosen:null)
+    final verification=AlertSelectionView(store);
+    final latest=verification.select(roomIds:groups?null:chosen,tagIds:groups?chosen:null)
         .map((r)=>r.id.key).toSet();
-    final existing=alertSelection(store).map((r)=>r.id.key).toSet();
-    if (latest.length!=next.length || !latest.containsAll(next) ||
+    final existing=verification.select().map((r)=>r.id.key).toSet();
+    final available=groups?_knownTags(store,verification.labels).keys.toSet():
+        verification.rooms.map((r)=>r.id.key).toSet();
+    if (!available.containsAll(chosen) || latest.length!=next.length || !latest.containsAll(next) ||
         existing.length!=before.length || !existing.containsAll(before)) {
       setState(()=>error='提醒范围已变化，请重新选择');
       return;
@@ -255,11 +265,11 @@ class _AlertsPageState extends State<_AlertsPage> {
       if(error!=null) Padding(padding:const EdgeInsets.all(16),
           child:AstraText(error!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
       SwitchListTile(title:const AstraText('后台检查'),value:store.preference('liveAlertBackground')!=false,
-        subtitle:const Text('由 Android 安排，间隔至少 15 分钟。每次轮换检查最多 20 个房间，只读取公开状态，可能延迟。'),
+        subtitle:const AstraText('由 Android 安排，间隔至少 15 分钟。每次轮换检查最多 20 个房间，只读取公开状态，可能延迟。'),
         onChanged:!enabled || busy?null:(v)=>_write('liveAlertBackground',v)),
       const Divider(),
       ListTile(title:AstraText('共 {count} 个房间',args:{'count':selection.length}),
-        subtitle:const Text('提醒所选标签与单独选择的房间。两项都留空时覆盖全部支持的关注。')),
+        subtitle:const AstraText(_scopeExplanation)),
       for (final entry in const [('liveAlertTagIds','按标签选择'),('liveAlertRoomKeys','单独选择房间')])
         ListTile(title:AstraText(entry.$2),subtitle:AstraText('已选择 {count} 项',args:{'count':alertNames(store,entry.$1).length}),
           trailing:const Icon(Icons.chevron_right),onTap:busy?null:()=>_choose(groups:entry.$1=='liveAlertTagIds')),

@@ -99,16 +99,27 @@ function sharedDocumentDemo63(single=false){
   const status=E('p','wide','Studio 示例 · 不读取或保存真实文件');
   status.setAttribute('role','status');
   const cancel=B('取消',()=>finish(false));
+  const expire=B('模拟到期',()=>{
+   if(!active()||ticket!==turn)return;
+   ++turn;
+   status.textContent='分享文件已过期，请重新分享';
+   modal('分享文件',file,status,B('关闭',()=>finish(false),'solid'))
+  });
   const work=()=>{
    if(!active()||ticket!==turn)return;
    const progress=E('progress','wide');progress.max=4;progress.value=0;
    progress.setAttribute('aria-label','读取文件');
-   status.textContent='正在读取…';modal(title,file,progress,status,cancel);
+   status.textContent='正在读取…';modal(title,file,progress,status,expire,cancel);
    function readChunk(){
     if(!active()||ticket!==turn||!progress.isConnected||!$('modal').open)return;
     if(progress.value<4){
      progress.value++;if(progress.value===4)status.textContent='正在处理…';
      setTimeout(readChunk,360);return
+    }
+    // Only a successfully parsed list can ask to replace a subscription.
+    if(item.remote&&name.value.trim().toLowerCase()==='home'){
+      modal('替换同名的播放列表？',E('p','wide','Home · 可导入 8 个频道。替换为本地文件后，将停止同步原订阅。'),
+       B('取消',()=>finish(false)),B('确认替换',()=>{if(ticket===turn)finish(true)},'solid'));return
     }
     if(!item.error){finish(true);return}
     status.textContent='节目单更新失败，原数据已保留';
@@ -118,16 +129,17 @@ function sharedDocumentDemo63(single=false){
   };
   const next=()=>{
    if(!name.value.trim()){status.textContent='名称需在 1 至 120 字内';name.focus();return}
-   if(item.remote&&name.value.trim().toLowerCase()==='home'){
-    modal('替换同名的播放列表？',E('p','wide','Home · 替换为本地文件后，将停止同步原订阅。'),
-      B('取消',()=>finish(false)),B('确认替换',work,'solid'));return
-   }
    work()
   };
   name.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();next()}};
-  modal(title,file,name,status,cancel,B('导入',next,'solid'))
+  modal(title,file,name,status,expire,cancel,B('导入',next,'solid'))
  }
  show()
+}
+function playbackLogSample63(index){
+ const sample=frame.utilityFault63(index),body=E('p','wide','Studio · 日志示例\n\n'+sample.detail.split(' ').join('\n'));
+ body.style.whiteSpace='pre-wrap';body.style.overflowWrap='anywhere';
+ modal(sample.title,body,B('返回',closeModal,'solid'))
 }
 function utilityAction(n){
  const s=utilitySessions.get(current.key);
@@ -184,6 +196,7 @@ function utilityAction(n){
  let blocker=x?.needs,reason='';
  while(blocker){if(!v[blocker])reason=blocker;blocker=all[blocker]?.needs}
  if(reason){refresh(reason);say('先开启「'+all[reason].title+'」');return true}
+ if(id==='route.Logs'&&(a==='fault0'||a==='fault1')){playbackLogSample63(i);return true}
  if(a==='oldClips'){previewOldClips63();return true}
  if(x?.kind==='toggle'){v[a]=!v[a];refresh()}
  else if(x?.kind==='pick'){

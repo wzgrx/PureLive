@@ -1,6 +1,36 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+/// Keep the paint interval an integral number of refreshes. For example,
+/// a 60 fps ceiling on 90 Hz is a steady 45 fps. The lane clock itself
+/// always advances by the actual elapsed time since the previous paint.
+final class FlightCadence {
+  static int limit({required bool compact,required bool automatic,
+      required int configured,required String mode}) {
+    if (!automatic) return configured.clamp(compact?15:30,240).toInt();
+    if (mode=='performance') return 240;
+    return compact && mode!='balanced'?30:60;
+  }
+
+  factory FlightCadence(double displayHz,int ceiling) {
+    final hz=displayHz.isFinite && displayHz>=1 && displayHz<=1000?displayHz:60.0;
+    final cap=ceiling.clamp(1,240).toInt();
+    // 120.3 Hz is still a two-refresh step for a 60 fps cap.
+    final stride=math.max(1,(hz/cap-.02).ceil());
+    final period=1000000/hz;
+    return FlightCadence._(stride,math.max(1,(hz/stride).round()),period,
+        ((stride-.5)*period).ceil(),1000000~/cap-250);
+  }
+
+  const FlightCadence._(this.stride,this.fps,this.periodUs,this._dueUs,this._deliveredUs);
+  final int stride,fps,_dueUs,_deliveredUs;
+  final double periodUs;
+
+  // A compositor can deliver 60 callbacks on a nominal 144 Hz display,
+  // or just one callback a second in a visible but unfocused window.
+  bool due(int ageUs,int deltaUs)=>stride==1 || deltaUs>=_deliveredUs || ageUs>=_dueUs;
+}
+
 final class Flight<T> {
   const Flight(this.value, this.width, this.lane, this.speed, this.start,{this.local=false})
       : _entry=null;
@@ -298,6 +328,10 @@ final class Lanes<T> {
     bool Function(T value,int lane)? preferLane,
   }) {
     if (!_sized) return;
+    // A font lookup or a stalled frame may have consumed the remainder
+    // of a packet's lifetime since advanceClock. Age the pending queue
+    // once more without advancing the motion clock or existing flights.
+    if (waitClock!=null && waitingCount>0) _expireWaiting();
     final width=_width,localOnly=_frozenAt!=null;
     // Pinned messages can temporarily cover a lane. Keep its exit clock
     // and last reservation, but never admit new messages into a covered row.

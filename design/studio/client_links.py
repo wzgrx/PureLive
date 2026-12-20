@@ -30,6 +30,7 @@ def attach(root: Path, trace: dict, plans: dict):
             # Never walk the asset folder or run visitor code inside Studio.
             projected = {
                 'apps/client/android/app/src/main/AndroidManifest.xml',
+                'apps/client/android/app/src/main/res/drawable/astra_window_resize.xml',
                 'apps/client/android/app/build.gradle.kts',
                 'apps/client/android/app/src/main/java/com/alexmercerind/mediakitandroidhelper/MediaKitAndroidHelper.java',
                 'apps/client/assets/licenses/android-streams.txt',

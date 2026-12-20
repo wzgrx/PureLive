@@ -130,7 +130,9 @@ LiveRoomFacts _biliFacts(Json row,String room,{required bool live,LiveRoomFacts?
     return _htmlChatText(text).replaceAll(RegExp(r'\n{3,}'),'\n\n').trim();
   }
   final notice=plain(_map(row['news_info'])['content']??row['notice']);
-  return LiveRoomFacts(channel:room,totalViewers:total??
+  return LiveRoomFacts(channel:room,
+      followers:Room.count(row['attentions'])??Room.count(row['attention'])??previous?.followers,
+      totalViewers:total??
       (live && !row.containsKey('watched_show')?previous?.totalViewers:null),
       introduction:row.containsKey('description')?plain(row['description']):previous?.introduction??'',
       notice:row.containsKey('news_info')||row.containsKey('notice')?notice:previous?.notice??'');

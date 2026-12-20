@@ -56,7 +56,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
     }
     tick=Timer(next.difference(now)+const Duration(milliseconds:40),(){
       if (!mounted) return;
-      if (TickerMode.of(context)) {
+      if (TickerMode.valuesOf(context).enabled) {
         if (!loading && _stale(entries) && (_requested==null ||
             DateTime.now().difference(_requested!)>=const Duration(minutes:15))) {
           unawaited(_read());

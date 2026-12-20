@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +9,7 @@ import 'package:flutter/widgets.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDecoder, StandbyOutput, VideoSurfaceIdentity, ConfiguredDecoder, ArchiveDecoder, ReplayFrameMonitor, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, ClockedLiveBuffer, LiveWindowRecovery, FrameRateUpdates, AudioTrim, ListeningOutput, AudioFocusOutput {
+final class AndroidDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInput, CellAwareDecoder, StandbyOutput, VideoSurfaceIdentity, ConfiguredDecoder, ArchiveDecoder, ReplayFrameMonitor, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, ClockedLiveBuffer, LiveWindowRecovery, FrameRateUpdates, AudioTrim, ListeningOutput, AudioFocusOutput {
   bool _focus = false;
   bool _watchReplayFrames=false;
   @override
@@ -111,13 +110,26 @@ final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDeco
   void preferSurface(bool enabled) {
     if (_texture == null && !_closed) _preferSurface = enabled && hardware;
   }
+  Future<void>? _switchingToTexture;
+
+  Future<void> _bindTexture(int id) async {
+    await _port.invokeMethod<void>('texture',{'id':id});
+    if (!_closed && _direct.value==id) _direct.value=null;
+  }
+
   @override
   Future<void> useTexture() async {
-    _preferSurface = false;
-    final id = _direct.value;
-    if (_closed || id == null) return;
-    await _port.invokeMethod<void>('texture',{'id':id});
-    if (!_closed) _direct.value = null;
+    _preferSurface=false;
+    if (_closed) return;
+    // A transform can be requested between create() and its platform reply.
+    // In that interval _direct has not been published yet. The opening path
+    // observes the new preference and shares this same transition.
+    final pending=_creation;
+    if (_texture==null && pending!=null) await pending;
+    if (_closed) return;
+    final id=_direct.value;
+    if (id==null) return;
+    await (_switchingToTexture??=_bindTexture(id).whenComplete(() { _switchingToTexture=null; }));
   }
   Future<void> _fit(int output,BoxFit value) async {
     if (_closed || _direct.value != output) return;
@@ -129,10 +141,10 @@ final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDeco
   }
   @override
   void Function() watchSize(void Function(int width,int height) changed) {
-    final value = _size;
+    final value = _geometry;
     void update() {
       if (_closed) return;
-      final size = _size.value;
+      final size = value.value;
       if (!size.isEmpty) changed(size.width.round(),size.height.round());
     }
     value.addListener(update);
@@ -223,12 +235,20 @@ final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDeco
       }
       final w = data['width'] as int, h = data['height'] as int;
       if (call.method == 'surfaceLost' || call.method == 'textureFallback') {
+        instance._lastDimensions=null;
         instance._size.value = Size.zero;
         if (call.method == 'textureFallback') instance._direct.value = null;
       }
       // Size metadata arrives before a valid first buffer on some codecs.
-      if (call.method == 'rendered' && w > 1 && h > 1) {
-        instance._size.value = Size(w.toDouble(),h.toDouble());
+      if ((call.method=='rendered' || call.method=='overlayGeometry') && w>1 && h>1) {
+        // Report display dimensions to layout and PiP. The native surface
+        // and decoder metrics keep the actual buffer dimensions.
+        instance._lastDimensions=(w,h);
+        final aspect=data['aspect'];
+        final displayWidth=aspect is num && aspect.isFinite && aspect>0?aspect.toDouble()*h:w.toDouble();
+        final size=Size(displayWidth,h.toDouble());
+        if (call.method=='rendered') instance._size.value=size;
+        if (!instance._closed) instance._geometry.value=size;
       }
       if (call.method == 'rendered' && !instance._ready.isCompleted) {
         instance._voice=data['voice']==true;
@@ -245,10 +265,16 @@ final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDeco
       if (call.method == 'completed') instance._done.add(null);
       if (call.method == 'failure') {
         final code = data['code'] as int;
-        final kind = code >= 2000 && code < 3000
-            ? Problem.transport
-            : Problem.decoder;
-        instance._failed.add(Failure(kind, '播放失败（$code），请重试或切换线路'));
+        final phase=PlaybackCode.values.where((item)=>item.name==data['fault']).firstOrNull;
+        // Expired HLS segments are a source problem even though Media3's
+        // behind-live-window code is outside the 2xxx transport range.
+        final kind=phase==PlaybackCode.liveWindow || (code>=2000 && code<3000)
+            ?Problem.transport:Problem.decoder;
+        instance._faultOutput=data['overlay']==true?ReportedOutput.media3Overlay:
+            data['direct']==true?ReportedOutput.media3Surface:ReportedOutput.media3Texture;
+        if (data['audioOnly'] is bool) instance._listening=data['audioOnly']==true;
+        instance._failed.add(Failure(kind, '播放失败（$code），请重试或切换线路',
+            playbackCode:phase??PlaybackCode.native));
       }
     });
   }
@@ -259,9 +285,22 @@ final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDeco
   @override int? get outputId=>_closed?null:_texture;
   bool _closed = false;
   final _ready = Completer<void>();
-  bool _voice=false;
+  bool _voice=false,_listening=false;
+  ReportedOutput? _faultOutput;
+  (int,int)? _lastDimensions;
+  @override
+  DecoderSummary get decoderSummary {
+    final shape=_lastDimensions;
+    final mode=_texture==null?ReportedOutput.unknown:
+        _direct.value!=null?ReportedOutput.media3Surface:ReportedOutput.media3Texture;
+    return (output:_faultOutput??mode,audioOnly:_listening || _voice,
+        width:shape?.$1,height:shape?.$2);
+  }
   @override
   bool get audioOnlyInput=>_voice;
+  // While Android owns the output, geometry can change without a Flutter
+  // frame. A size update alone must never make the old texture visible.
+  final _geometry = ValueNotifier<Size>(Size.zero);
   final _size = ValueNotifier<Size>(Size.zero);
   final _failed = StreamController<Failure>.broadcast();
   @override
@@ -274,6 +313,7 @@ final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDeco
     if (_closed) return;
     if (_creation!=null) throw StateError('Android output already requested');
     if (line.fragmentsOnly) throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
+    _listening=line.audioOnly;
     final direct = _preferSurface && hardware && !line.audioOnly && !line.mayBeVoice;
     final proxy=settings?.route(RouteScope.video,line.uri);
     final cells=_cells;
@@ -285,17 +325,22 @@ final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDeco
     // The retiring owner alone returns a late texture. Its close future
     // remains part of the mixer's output budget until Android confirms it.
     if (_closed) return;
-    if (id == null) throw const Failure(Problem.decoder, '输出表面创建失败');
+    if (id == null) throw const Failure(Problem.decoder, '输出表面创建失败',playbackCode:PlaybackCode.videoOutput);
     _texture = id;
     _sessions[id] = this;
     if (_cells!=cells) _resizeCache(id);
-    if (direct) _direct.value = id;
+    if (direct) {
+      _direct.value=id;
+      if (!_preferSurface) await useTexture();
+      if (_closed) return;
+    }
     if (_volume!=100 || _trim!=0) await output(_volume,_trim);
     if (_closed) return;
     await _port.invokeMethod<void>('open', {
       'id': id,
-      'direct':direct,
+      'direct':_direct.value==id,
       'uri': line.uri.toString(),
+      if (line.audioFile case final audio?) 'audioFile':audio.toString(),
       'headers': line.headers,
       'audioOnly': line.audioOnly,
       if (line.mayBeVoice) 'detectVoice':true,
@@ -313,7 +358,9 @@ final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDeco
   Future<bool> listenOnly(bool enabled) async {
     final id = _texture;
     if (_closed || id == null) return false;
-    return await _port.invokeMethod<bool>('listenOnly',{'id':id,'enabled':enabled}) ?? false;
+    final changed=await _port.invokeMethod<bool>('listenOnly',{'id':id,'enabled':enabled}) ?? false;
+    if (changed && !_closed && _texture==id && _faultOutput==null) _listening=enabled;
+    return changed;
   }
 
   @override
@@ -363,6 +410,7 @@ final class AndroidDecoder implements Decoder, DetectedVoiceInput, CellAwareDeco
         await _port.invokeMethod<void>('close', {'id':output,'standby':keep && id!=null});
       }
     } finally {
+      _geometry.dispose();
       _size.dispose();
       _direct.dispose();
     }

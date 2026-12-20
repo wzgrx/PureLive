@@ -111,6 +111,24 @@ function quickMessage63(owner,publish){
  };
  modal('发送本地弹幕',field,B('发送',send,'solid'));field.focus()
 }
+// Share the actual command handlers with the full-size toolbar. A
+// visible line selector on a wide player never opens this overflow.
+function compactCommands63(node){
+ if(!node.matches('.plMerged'))return false;
+ const bar=node.closest('.plControls');
+ if(!bar)return false;
+ const hidden=Array.from(bar.querySelectorAll(':scope > .refresh,:scope > .stRefresh,:scope > .chatSwitch'))
+   .filter(item=>item.ownerDocument.defaultView.getComputedStyle(item).display==='none');
+ if(!hidden.length)return false;
+ const key=current.key;
+ const choices=[bar.querySelector('.plQuality'),bar.querySelector('.plLine'),...hidden].filter(Boolean);
+ modal('画质与线路',...choices.map(item=>B(item.title||item.getAttribute('aria-label'),()=>{
+   closeModal();
+   if(!present||key!==current.key||!bar.isConnected)return;
+   demoClick({target:item})
+ })));
+ return true
+}
 function playerClick(node){
  if(current.id!=='route.LivePlay'||!node.closest('.livePage'))return false;
  const stage=current.stage,screen=iframeDoc.querySelector('.livePage .picture');

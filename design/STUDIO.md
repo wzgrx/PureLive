@@ -44,14 +44,16 @@ python -X utf8 design/studio/build.py --evidence "../astra-6.3-max/design" --out
 
 ## 截图与离线交互
 
-在已有 Flutter 环境中，用新的空目录创建一次性桌面预览宿主。先前验证使用 Flutter 3.50.3、Dart 3.14.3。复现原图时需本机交付目录中的保留标识。宿主只使用本地样例。
+在已有 Flutter 环境中，用新的空目录创建一次性桌面预览宿主。先前验证使用 Flutter 3.50.3、Dart 3.14.3。完整仓库默认使用客户端的 35 枚平台徽标和 Astra 的品牌图、字体及语言包。需要对照旧徽标时，在准备命令末尾加 `--evidence ../astra-6.3-max/design`，指向保留旧图的本机设计目录。
 
 ~~~sh
-python -X utf8 design/studio/runtime/prepare_host.py ../studio-run --platform linux --evidence ../astra-6.3-max/design
+python -X utf8 design/studio/runtime/prepare_host.py ../studio-run --platform linux
 cd ../studio-run/preview_host
 flutter pub get
 STUDIO_OUTPUT="$PWD/captures" STUDIO_KEYS="detail.qualityTight--narrow" flutter run -d linux --release
 ~~~
+
+网页导出和 Flutter 预览宿主从本地表情包读取斗鱼的「点赞」「调皮」和快手的「赞」「鼓掌」。在悬浮窗和电视聊天画布中可对照文案、图片与连续表情。预览只使用本地样例，缺少表情包时保留文字。
 
 Windows 可选 `--platform windows`，用 PowerShell 设置 `$env:STUDIO_OUTPUT` 和 `$env:STUDIO_KEYS`，运行 `flutter run -d windows --release`。键名以英文逗号分隔，留空会导出全部画布。Android 使用独立的系统截图流程，桌面渲染不会标为手机或电视系统截图。
 
@@ -61,6 +63,12 @@ Windows 可选 `--platform windows`，用 PowerShell 设置 `$env:STUDIO_OUTPUT`
 node design/studio/smoke.cjs
 node design/studio/smoke.cjs design/Compare.html
 ~~~
+
+## 弹幕帧率与播放失败示例
+
+打开“弹幕设置”的高级设置，关闭自动帧率后拖动上限。Studio 用 90 Hz、144 Hz 两个屏幕示例展示整次刷新后的目标帧率。实际设备的系统调度和绘制速度需要运行客户端测量。
+
+在“日志管理”筛选错误并选择一条播放失败记录，可查看画面停滞或音频缓冲超时示例。电视网页预览需先开启示例日志并刷新，调试级别仍用于遥控器返回示例。预览不会读写设备日志。
 
 ## 预览观看计划
 

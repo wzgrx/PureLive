@@ -37,7 +37,7 @@ function theater63(s=theaterState63()){
  const knobs=(word,val,min,max,unit,step=1)=>css('Knob',stripe(label(word)+label(val+unit,'s63link'))+'<input aria-label="'+safe(word)+'" type="range" data-slider="'+safe(word)+'" min="'+min+'" max="'+max+'" value="'+val+'" step="'+step+'">');
  const range=(n,x=m.knobs[n])=>knobs(n,g['静音']&&n==='音量'?0:f[n]??x[0],...x.slice(1));
  const pre=(k=0)=>css('Photo',image(k));
- const onAir=()=>css('Photo',image(i===59?3:i===21?1:0),i===22?'transform:scale('+s.scale+')':'');
+ const onAir=()=>css('Photo',image(i===59?3:i===21?1:0),i===22?'transform:translate('+(s.panX||0)+'px,'+(s.panY||0)+'px) scale('+s.scale+')':'');
  const draft=f['弹幕']||'';
  const header=()=>stripe(ico('返回','back','arrow_left')+b('直播间详情','dest9','v63Who',person(i===59?3:i===58?4:0)+title(i===58?show(4)[1]:i===57||i===59?t:show(0)[1],i===58?'耳朵电台 · 语音':i===110||i===115?'山野阿澈 · 哔哩哔哩':i===59?'日落放映社 · 京东':'山野阿澈 · 斗鱼'+(i===57?'':' · 户外旅行')))+(wide?go('直播回放',167):'')+b(s.off?'关注':'已关注','followRoom','v63Heart',ic(s.off?'heart':'heart_fill',17)+(W<360?'':safe(s.off?'关注':'已关注')))+go('直播间菜单',27,'roomMenu'),'s63head v63Head');
  const backToLive=()=>W<400?ico('返回直播','dest12','liveEdge'):b('返回直播','dest12','v63Dim');
@@ -75,13 +75,13 @@ function theater63(s=theaterState63()){
   }else{
    top=go('切换直播间',40,'switchRoom')+spacer+go('仅音频',15,'headphone')+ico('投屏','jump','cast')+go('小窗',25,'picture_in_picture_2')
   }
-  if(i===22&&s.scale!==1)middle=css('Center',b('还原画面','unzoom','v63Dim','1.5× · 还原画面'));
+  if(i===22)middle=css('ZoomReset',b('还原画面','unzoom','v63Dim',ic('fullscreen_exit',20)),s.scale<1.02?'display:none':'');
   if(i===21)middle=css('Center v63Plate',person(1)+label(t)+label(note)+label(v[0]));
   if(i===19||i===20)bottom=label(i===19?'从中间上滑恢复弹幕栏':t+' · 竖屏 · 解码器');
   if(i===16)top=b('节目单','jump','v63Dim',safe(t)+' · 节目单')+spacer+backToLive();
   if(i===63)middle=css('Gain',range('增益')+b('恢复默认','reset'));
   if(i===107)middle=css('Gift',ic('rocket_2_fill',42)+label('小梨 · 送出火箭'));
-  if(i===109||i===117)middle=css('Gift',b('礼物连击 ×'+s.count,'combo','v63Combo',
+  if((i===109||i===117)&&!s.ccExcluded)middle=css('Gift',b('礼物连击 ×'+s.count,'combo','v63Combo',
     person(1)+title(i===117?'想去旅行的小梨':'小梨','送出'+(s.ccComboName||'小电视'))+label('×'+s.count)));
   if(l==='portraitChat'&&!s.chatOff){
    const h=full?H:Math.min(H*.48,W*9/16),fraction=Math.min(.36,(s.stackArea??100)/100);
@@ -202,8 +202,15 @@ function theater63(s=theaterState63()){
   return css('Wall '+(type?'v63Stack v63Preset'+s.index:'')+(isSmall?' v63Sample'+(f['setting位置']?.startsWith('左')?' v63Left':'')+(f['setting位置']?.includes('下')?' v63Reverse':'')+(f['setting形状']==='圆形'?' v63Round':'')+(f['setting形状']==='矩形'?' v63Sharp':''):''),body,'--gap:'+(f['边距']??8)+'px;--radius:'+(f['圆角']??10)+'px;--aux:'+(f['辅画面大小']??25)+'%;--edge:'+m.colors[s.color||0]+';--alpha:'+((f['辅画面透明度']??88)/100))
  }
  function multi(){
-  let top=stripe(ico('返回','back','arrow_left')+title('多画面',s.sound===-1?'全部静音':'第 '+(s.sound+1)+' 格出声')+go('显示模式',125,'layout_grid')+go('多画面弹幕',131,'subtitles_off')+ico(s.noSide?'展开侧栏':'收起侧栏','hideSide','menu'),'s63head');
-  if(i===155&&s.banner)top+=stripe(title(note)+b('留在主屏','dismiss','s63link')+go('重新选择',129),'v63Alert');
+  if(l==='restoreWall'){
+   const empty=s.wall.slice(0,4).map((_,j)=>css('Cell',css('Clip','')+
+    label(uiText63('画面 {slot}').replace('{slot}',j+1),'quiet'))).join('');
+   return itemCol(css('Wall',empty)+stripe(ico(uiText63('返回'),'back','arrow_left')+
+    b(uiText63('选择直播间'),'dest136','s63primary'),'s63head'),'Main v63Multi')
+  }
+  let top=stripe(ico('返回','back','arrow_left')+title('多画面',s.sound===-1?'全部静音':'第 '+(s.sound+1)+' 格出声')+go(uiText63('显示模式'),125,'layout_grid')+go('多画面弹幕',131,'subtitles_off')+ico(s.noSide?'展开侧栏':'收起侧栏','hideSide','menu'),'s63head');
+  if(i===155&&s.banner)top+=stripe(title(note.split(' · ').map(x=>uiText63(x)).join(' · '))+
+    b(uiText63('留在主屏'),'dismiss','s63link')+go(uiText63('重新选择'),129),'v63Alert v63Reconnect');
   const clicked=s.recordMenu!=null&&s.wall[s.recordSlot]===s.recordMenu;
   const room=clicked?s.recordMenu:s.wall[s.slot],name=show(room)[2],recording=s.recordings?.has(room);
   const recText=uiText63(recording?'停止录制':'开始录制')+' · '+name;
@@ -312,8 +319,8 @@ function theater63(s=theaterState63()){
  const footer=(word='保存',alt='取消',valid=true,danger=false,act='save',cancel='back')=>b(alt,cancel)+lock(b(word,act,danger?'s63delete':'s63primary'),valid);
  const palette=()=>stripe(m.colors.map((c,j)=>pick(['主题色','暖色','冷色','紫色'][j],'color'+j,(s.color||0)===j,'<span style="background:'+c+'">'+((s.color||0)===j?ic('check',16):'')+'</span>'+label(['主题色','暖色','冷色','紫色'][j]))).join(''),'v63Palette');
  const opt=(a,prefix='option',active=s.index)=>a.map((x,j)=>{
-  const name=i===34?(j===0?'frameScan':'orientation'):i===129?'displays':'';
-  const symbol=name?mediaGlyph(name+(j===active&&(i!==129||j!==0)?'Active':''),20):'';
+  const name=i===34?(j===0?'frameScan':'orientation'):'';
+  const symbol=name?mediaGlyph(name+(j===active?'Active':''),20):'';
   const lead=i===34&&j===2?'<span style="display:flex;transform:rotate(90deg)">'+symbol+'</span>':symbol;
   return b(x,prefix+j,'s63row '+(j===active?'s63pick':''),lead+title(x)+(j===active?ic('check',19):''))
  }).join('');
@@ -325,7 +332,29 @@ function theater63(s=theaterState63()){
  }).join('');
  const group=k=>draw(m.group[k].split(' '));
  const numeric=(name,z,min,max)=>{const value=f[name]??z;return /^\d+$/.test(value)&&+value>=min&&+value<=max};
- if(['prompt','confirm','restoreWall','wipe'].includes(l)){
+ if(l==='multiMode'){
+  const hints=['同时显示选台区和画面','操作结束 3 秒后收起控件，轻触画面唤醒','全屏播放，保留工具栏'];
+  content=grid(v.map(x=>uiText63(x)),'option',s.index,W<360?1:3)+tip(uiText63(hints[s.index]||hints[0]));
+  return surface(bg,content,footer(uiText63('应用'),uiText63('取消')),'',uiText63(t),uiText63('关闭'))
+ }
+ if(i===129){
+  content=v.map((x,j)=>{
+   const caption=j===0?uiText63('结束多屏联动'):j===1?uiText63('当前窗口所在屏幕'):x;
+   const selected=j!==1&&s.index===j;
+   return lock(b(caption,'option'+j,'s63row '+(selected?'s63pick':''),
+    mediaGlyph(selected&&j!==0?'displaysActive':'displays',20)+title(caption)+(selected?ic('check',19):'')),j!==1)
+  }).join('')+tip(uiText63('播放选中画面，声音保留在本窗口'));
+  return surface(bg,content,footer(uiText63('应用'),uiText63('取消'),s.index!==1),'',uiText63(t),uiText63('关闭'))
+ }
+ if(l==='restoreWall'){
+  if(s.skipRestore)return frame(bg);
+  const names=s.wall.slice(0,4);
+  content=label(uiText63(note).replace('{count}',names.length),'s63message')+
+    names.map((room,j)=>stripe(label(uiText63('画面 {slot}').replace('{slot}',j+1)+' · '+show(room)[2]))).join('');
+  buttons=footer(uiText63(v[1]),uiText63(v[0]),true,false,'restoreGrid','skipGrid');
+  return surface(bg,content,buttons,'',uiText63(t),uiText63('关闭'))
+ }
+ if(['prompt','confirm','wipe'].includes(l)){
   aside=false;content=(l==='prompt'?stripe(person(0)+title(show(0)[2],show(0)[1]))+rule():'')+label(note,'s63message');buttons=footer(v[1],v[0],true,l==='wipe','save',i===70?'dest31':'back')
  }else if(l==='rotation'){
   content=grid(v.slice(0,2),'option',s.index,2)+entry('每间播放秒数','60','5 ～ 86400',false)+tip('每间可停留 5 至 86400 秒');
@@ -497,7 +526,7 @@ function theater63(s=theaterState63()){
   const start=new Date(s.year,s.month-1,1),end=new Date(s.year,s.month,0);
   content=tip(s.start+'  至  '+(s.end||'选择结束日'))+stripe(ico('上月','prev','arrow_left_s')+label(s.year+' 年 '+s.month+' 月')+ico('下月','next','arrow_right_s'))+box([...'一二三四五六日'].map(x=>label(x,'quiet')).join('')+many((start.getDay()+6)%7,()=>'<span></span>')+many(end.getDate(),j=>{const d=s.year+'-'+pad(s.month)+'-'+pad(j+1);return b(j+1,'date'+(j+1),d===s.start||d===s.end?'v63Date':d>s.start&&d<s.end?'s63pick':'')}),'s63dates');buttons=footer('应用','取消',s.end)
  }else{
-  content=(note?tip(note):'')+(['multiMode','datePick'].includes(l)?grid(v):opt(v));
+  content=(note?tip(note):'')+(l==='datePick'?grid(v):opt(v));
   if(!['quality','line','collection'].includes(l))buttons=footer('应用')
  }
  return withKeys(surface(bg,content,buttons,aside?'v63Aside':''))

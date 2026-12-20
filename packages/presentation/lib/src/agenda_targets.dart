@@ -57,7 +57,7 @@ extension _EditPlanTargets on _PlansState {
       agenda.replaceLiveTargets(selected:original.keys.toSet(),keep:keep,
           addRooms:[for(final row in added) if(row.appointment!=null) row.appointment!.room],
           addTags:{for(final row in added) if(row.tag!=null) row.tag!},expectedVersion:version);
-      setState(selected.clear);
+      _updateView(selected.clear);
       notice(context,'开播插播目标已更新');
     } on Failure catch (e) {
       notice(context,e.description);

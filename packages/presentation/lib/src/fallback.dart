@@ -60,7 +60,7 @@ class _FallbackEditorState extends State<_FallbackEditor> {
     if (kind<2) {
       target=kind==0?FallbackTarget.queue:FallbackTarget.history;
     } else {
-      final saved=_AreaShelf(s).read().where((entry)=>entry.target==null).toList();
+      final saved=_AreaShelf(s).read().where((entry)=>entry.target==null && entry.address.officialPage==null).toList();
       final scope=kind==2?1:await _systemChoice(context,tv,'选择备用分区来源',
           ['已关注分区 · '+saved.length.toString()+' 个','浏览平台分区']);
       if (!mounted || scope==null) return;
@@ -190,9 +190,28 @@ class _FallbackPickerState extends State<_FallbackPicker> {
   bool loading=false;
   List<_AreaLink> areas=const [];
   _AreaPages? _pages;
+  StreamSubscription<String>? _changes;
+  int _request=0;
+  int? _profile;
+  bool _allowed(_AreaLink link)=>link.address.officialPage==null && (widget.forWall || link.target==null);
+
+  void _accountChanged(String id) {
+    if (!mounted || id!=widget.site?.id) return;
+    _request++;
+    _pages?.dispose();
+    setState(() {
+      _pages=null;
+      loading=false;
+      group='';
+      areas=const [];
+      error='账号已更改，请刷新列表';
+    });
+  }
 
   @override
   void dispose() {
+    _request++;
+    unawaited(_changes?.cancel());
     _pages?.dispose();
     super.dispose();
   }
@@ -200,6 +219,7 @@ class _FallbackPickerState extends State<_FallbackPicker> {
   void initState() {
     super.initState();
     if (widget.site!=null) {
+      _changes=widget.s.catalog.profileChanges?.listen(_accountChanged);
       loading=true;
       unawaited(_fetch());
     } else {
@@ -209,20 +229,27 @@ class _FallbackPickerState extends State<_FallbackPicker> {
 
   Future<void> _fetch() async {
     final site=widget.site!;
+    final ticket=++_request;
+    final profile=widget.s.catalog.profileRevision?.call(site.id);
     try {
       final catalog=site is PagedAreas?await site.openAreas().timeout(const Duration(seconds:20)):null;
       // A TikTok drawer may follow a separate homepage read. Each
       // document has a bounded host timeout; allow both to finish.
       final entries=catalog?.first.index.categories??await site.categories()
           .timeout(Duration(seconds:site.id=='tiktok'?60:20));
-      if (!mounted) return;
+      if (!mounted || _request!=ticket) return;
+      if (profile!=widget.s.catalog.profileRevision?.call(site.id)) {
+        _accountChanged(site.id);
+        return;
+      }
       final allowed=<_AreaLink>[
         for (final row in entries.entries)
           if (DirectoryArea(site.id,row.key).valid &&
               row.value.isNotEmpty && row.value.length<=150) _AreaLink.entry(site,entries,row),
       ];
       setState(() {
-        areas=allowed.where((area)=>widget.forWall?area.address.officialPage==null:area.target==null).toList();
+        _profile=profile;
+        areas=allowed.where(_allowed).toList();
         if (catalog!=null) {
           _pages?.dispose();
           _pages=_AreaPages(site,catalog,(){
@@ -233,7 +260,7 @@ class _FallbackPickerState extends State<_FallbackPicker> {
         loading=false;
       });
     } catch (e) {
-      if (mounted) setState(() {
+      if (mounted && ticket==_request) setState(() {
         error=e is Failure?e.description:'读取分区失败，请重试';
         loading=false;
       });
@@ -241,6 +268,10 @@ class _FallbackPickerState extends State<_FallbackPicker> {
   }
 
   void _pick(_AreaLink link) {
+    if (widget.site!=null && _profile!=widget.s.catalog.profileRevision?.call(link.site.id)) {
+      _accountChanged(link.site.id);
+      return;
+    }
     if (link.missingSlug) {
       notice(context,ClientWords.of(context,'旧分区缺少链接，请重新搜索并关注'));
       return;
@@ -283,13 +314,14 @@ class _FallbackPickerState extends State<_FallbackPicker> {
     final list=providers?sites.where((v)=>(v.title+' '+v.id).toLowerCase().contains(q)).toList():null;
     final choices=pages?.visible()??areas.where((v)=>(q.isNotEmpty || group.isEmpty || group==v.section) &&
         (v.site.title+' '+v.label+' '+v.code+' '+v.gameId).toLowerCase().contains(q)).toList();
-    final hits=widget.forWall?choices.where((v)=>v.address.officialPage==null).toList():choices;
+    final hits=choices.where(_allowed).toList();
+    final revision=_request;
     final count=list?.length??hits.length;
 
     Future<void> chooseGroup() async {
       final names=[ClientWords.of(context,'全部分区'),...grouped.values];
       final choice=await _systemChoice(context,tv,'按分类筛选',names,selected:groups.indexOf(group)+1);
-      if (choice!=null && mounted) setState(() {
+      if (choice!=null && mounted && revision==_request && ModalRoute.isCurrentOf(context)==true) setState(() {
         group=choice==0?'':groups[choice-1];
         pages?.select(group,filter);
       });
@@ -324,6 +356,7 @@ class _FallbackPickerState extends State<_FallbackPicker> {
             final name=list!=null?site.title:widget.site==null?
                 site.title+' · '+hits[i].title:hits[i].label;
             void pick() {
+              if (!mounted || revision!=_request || ModalRoute.isCurrentOf(context)!=true) return;
               if (list==null) { _pick(hits[i]); } else { Navigator.pop(context,site); }
             }
             if (tv) return _TvRow(name,pick,leading:_SiteBadge(site));

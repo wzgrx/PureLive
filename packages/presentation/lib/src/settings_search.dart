@@ -258,13 +258,13 @@ extension _DeepSettings on _ClientState {
           if(s.accountSites.containsKey('douyu')) link(_SettingsArea.accounts,()=>s.manageSite(ctx,'douyu'));
         case 'search.video_danmaku_font':
           link(_SettingsArea.chat,()=>Navigator.push(ctx,MaterialPageRoute<void>(
-              builder:(_)=>_FontManager(s.fonts,true,(){if(mounted) setState((){});}))));
+              builder:(_)=>_FontManager(s,true,(){if(mounted) _updateView((){});}))));
         case 'search.video_block_list':
           link(_SettingsArea.chat,()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_Shield(s))));
         case 'search.pip_danmaku_entry':
           if(s.window.canFloat || _dock.available) link(_SettingsArea.playback,() async {
             await _openPipAppearance(ctx,store);
-            if(mounted) { _refreshMini(); setState((){}); }
+            if(mounted) { _refreshMini(); _updateView((){}); }
           });
         case 'search.playback_remote':
           link(_SettingsArea.remote,()=>s.showRemote(ctx));
@@ -281,7 +281,7 @@ extension _DeepSettings on _ClientState {
   Future<void> _wallpaperSettings(BuildContext ctx,{String? target}) async {
     final saved=await Navigator.of(ctx,rootNavigator:true).push<bool>(
         MaterialPageRoute(builder:(_)=>_BackgroundPage(s,target:target)));
-    if(saved==true && mounted) setState(()=>background=s.wallpapers.current());
+    if(saved==true && mounted) _updateView(()=>background=s.wallpapers.current());
   }
 }
 

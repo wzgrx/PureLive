@@ -53,6 +53,8 @@ extension SourceActions on Host {
     final id=row.scope;
     final title=_sourceLabel(context,row);
     final selected=guide.current;
+    final stillCurrent=store.sourceGuard(id,guide:row.guide);
+    final selection=_selection;
     String word(String name)=>ClientWords.of(context,name);
 
     // Do not expose a subscription URL in a title, a toast or an exception.
@@ -60,7 +62,7 @@ extension SourceActions on Host {
     bool current() {
       if(!context.mounted || busy())return false;
       final latest=store.televisionSources().where((r)=>r.scope==id && r.guide==row.guide).firstOrNull;
-      if(latest==null || latest!=row || guide.sourceAddress(latest)!=address) {
+      if(!stillCurrent() || latest==null || latest!=row || guide.sourceAddress(latest)!=address) {
         refresh((){});
         notice(context,word('同步设置已更改，请重新打开'));
         return false;
@@ -88,6 +90,11 @@ extension SourceActions on Host {
       ]);
     if(action==null || !current())return;
     try {
+      if (const {'activate','popular','link','default','automatic'}.contains(action) && selection!=_selection) {
+        refresh((){});
+        notice(context,word('同步设置已更改，请重新打开'));
+        return;
+      }
       switch(action){
         case 'activate':refresh(()=>guide.select(id));
         case 'popular':refresh(()=>guide.showPopular(id));
@@ -116,13 +123,13 @@ extension SourceActions on Host {
           final allowed=await confirm(context,word('移除')+' · '+title,word(warning),replacing:true);
           if(!allowed || !current())return;
           refresh((){
-            if(row.guide){guide.removeGuide(id);}else{guide.remove(id);}
+            if(row.guide){guide.removeGuide(id,current:stillCurrent);}else{guide.remove(id,current:stillCurrent);}
             guide.error=null;
             guide.syncReport=null;
           });
       }
-    } catch (_) {
-      if(context.mounted)notice(context,word('操作未完成，请稍后重试'));
+    } catch (e) {
+      if(context.mounted)notice(context,word(e is Failure?e.description:'操作未完成，请稍后重试'));
     }
   }
 }

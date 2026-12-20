@@ -151,7 +151,7 @@ mixin _GuestMessaging implements CompressedSockets {
           value.contains(RegExp(r'[\s;,\x00-\x1f\x7f]'))) {
         throw const Failure(Problem.unavailable,'直播间暂未提供访客会话');
       }
-      return dial(target,headers:{...request,'Cookie':'$name=$value'});
+      return await dial(target,headers:{...request,'Cookie':'$name=$value'});
     } finally {
       client.close(force:true);
     }

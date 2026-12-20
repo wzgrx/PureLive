@@ -91,6 +91,7 @@ class ArchiveShelf extends StatefulWidget {
     this.onNext,
     this.cursor,
     this.catalogTools,
+    this.bookmark,
     this.artwork,
     this.orderLabel,
     this.errorText,
@@ -110,6 +111,7 @@ class ArchiveShelf extends StatefulWidget {
   final Future<void> Function(String cursor)? onNext;
   final String? cursor;
   final Widget? catalogTools;
+  final ({Duration watched,int? part})? Function(ArchiveItem item)? bookmark;
   final Widget Function(ArchiveItem)? artwork;
   final String? orderLabel,errorText;
   final VoidCallback? onClear;
@@ -327,7 +329,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
         lookup = !lookup;
         dates = false;
       }),
-      label: const Text('更换主播'),
+      label: const AstraText('更换主播'),
       icon: const Icon(AstraIcons.search, size: 16),
     );
     final actions = Wrap(
@@ -425,7 +427,15 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
 
   String? _focusedItem;
   Widget card(BuildContext c, ArchiveItem item) {
-    final progress = item.watched > Duration.zero && (!catalog || widget.catalogTools != null);
+    final mark=widget.bookmark?.call(item);
+    final watched=mark?.watched??item.watched;
+    final progress=watched>Duration.zero && (!catalog || widget.catalogTools!=null);
+    final part=mark?.part;
+    final resume=catalog && progress;
+    final total=item.duration>Duration.zero;
+    final stamp=resume?ClientWords.of(c,part==null?'上次看到 {time}':'上次看到第 {part} 段 · {time}',
+        args:{'time':_clock(watched),if (part!=null) 'part':part}):'';
+    final caption=resume && total?stamp+' / '+_clock(item.duration):resume?stamp:_clock(item.duration);
     return InkWell(
       key:ValueKey(item.id),
       onTap: () => widget.onOpen(item),
@@ -445,35 +455,21 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
           Stack(
             children: [
               widget.artwork?.call(item) ?? _art(item),
-              if (item.duration > Duration.zero)
-                Positioned(
-                right: 5,
-                bottom: 5,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.black87,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 2,
-                    ),
-                    child: _text(
-                      _clock(item.duration),
-                      size: 12,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
+              if (total || resume)
+                Positioned(left:5,right:5,bottom:5,
+                  child:Align(alignment:Alignment.bottomRight,
+                    child:DecoratedBox(decoration:BoxDecoration(color:Colors.black87,
+                        borderRadius:BorderRadius.circular(5)),
+                      child:Padding(padding:const EdgeInsets.symmetric(horizontal:5,vertical:2),
+                        child:Text(caption,maxLines:1,overflow:TextOverflow.ellipsis,
+                          style:const TextStyle(fontSize:12,color:Colors.white)))))),
               if (progress && item.duration.inSeconds > 0)
                 Positioned(
                   left: 0,
                   right: 0,
                   bottom: 0,
                   child: LinearProgressIndicator(
-                    value: (item.watched.inSeconds / item.duration.inSeconds)
+                    value: (watched.inMilliseconds / item.duration.inMilliseconds)
                         .clamp(0.0, 1.0),
                     minHeight: 3,
                   ),
@@ -488,7 +484,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                 : _day(item) +
                       ' · ' +
                       (progress
-                          ? '已看 ' + _clock(item.watched)
+                          ? '已看 ' + _clock(watched)
                           : '${item.date.hour}:${item.date.minute.toString().padLeft(2, '0')}'),
             size: 12,
             color: Theme.of(c).colorScheme.onSurfaceVariant,
@@ -510,6 +506,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
         loading = widget.phase == ArchivePhase.loading,
         bad = widget.phase == ArchivePhase.error;
     final no = items.isEmpty || widget.phase == ArchivePhase.empty;
+    final indices={if (!loading) for (var i=0;i<items.length;i++) items[i].id:i};
     final w = MediaQuery.sizeOf(c).width;
     final cols = w < 290 ? 1 : w < 560
         ? 2
@@ -638,6 +635,7 @@ class _ArchiveShelfState extends State<ArchiveShelf> {
                                 mainAxisSpacing: 10,
                               ),
                           itemCount: loading ? cols * 2 : items.length,
+                          findChildIndexCallback:(key)=>key is ValueKey<String>?indices[key.value]:null,
                           itemBuilder: (c, i) => loading
                               ? Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,

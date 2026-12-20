@@ -3,7 +3,7 @@ part of 'astra_providers.dart';
 /// Only the explicitly selected service receives the public list ID or
 /// the song being looked up. Browsing a collection never contacts a mirror.
 final class _MusicSources {
-  _MusicSources(Transport web,Uri url):_web=web is AccountContext?(web as AccountContext).anonymous:web,
+  _MusicSources(Transport web,Uri url):_web=web is AccountContext?web.anonymous:web,
       _base=MusicService.address(url.toString())??(throw const Failure(Problem.malformed,'音乐服务地址无效'));
   final Transport _web;
   final Uri _base;
@@ -40,26 +40,48 @@ final class _MusicSources {
           }
         }
       case MusicService.kugouPlaylist:
-        if (id.startsWith('gcid_')) {
+        if (id.toLowerCase().startsWith('gcid_')) {
           final page=await _web.read(Uri.https('www.kugou.com','/songlist/'+id+'/'),
               maxBytes:2097152).timeout(const Duration(seconds:10));
           final key=RegExp(r'"list_create_gid"\s*:\s*"([a-zA-Z0-9_]{1,96})"').firstMatch(page)?[1];
           if (key==null) throw const Failure(Problem.unavailable,'请使用歌单编号或完整的酷狗歌单链接');
           id=key;
         }
-        for (var page=1;page<=4 && result.length<1000;page++) {
+        const incomplete=Failure(Problem.unavailable,'歌单读取不完整，请重试');
+        var received=0,total=0;
+        final visited=<String>{};
+        for (var page=1;received<1000;page++) {
+          if (page>20) throw incomplete;
           final root=await _fetch('playlist/track/all',{'id':id,'pagesize':'300','page':page.toString()});
-          if (_number(root['status'])!=1) break;
+          if (_number(root['status'])!=1) throw incomplete;
           final data=_map(root['data']);
-          final start=result.length;
-          for (final song in _rows(data['info']).take(300)) {
+          final count=_number(data['count']);
+          if (count>0) {
+            if (total>0 && total!=count) throw incomplete;
+            total=count;
+          }
+          if (data['info'] is! List) throw incomplete;
+          final songs=_rows(data['info']).toList();
+          if (songs.length!=(data['info'] as List).length) throw incomplete;
+          if (songs.isEmpty) {
+            if (received<total) throw incomplete;
+            break;
+          }
+          if (songs.length>300 || total>0 && received+songs.length>total) throw incomplete;
+          final signature=jsonEncode([for (final song in songs)
+            [song['hash'],song['name'],song['timelen']]]);
+          final fingerprint=_identity(signature);
+          if (!visited.add(fingerprint)) throw incomplete;
+          for (final song in songs.take(1000-received)) {
             final label=_short(song['name']);
             final split=label.indexOf(' - ');
             final artists=_artists(song['singerinfo']);
             insert(split<0?label:label.substring(split+3),
                 artists.isNotEmpty || split<0?artists:label.substring(0,split),_number(song['timelen'])~/1000);
           }
-          if (result.length==start || result.length>=_number(data['count'])) break;
+          // Count source rows before de-duplication, including unavailable tracks.
+          received+=songs.length;
+          if (total>0?received>=total:songs.length<300) break;
         }
       default: throw const Failure(Problem.malformed,'请选择歌单来源');
     }

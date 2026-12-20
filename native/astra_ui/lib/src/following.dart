@@ -184,11 +184,20 @@ final class _FollowProjection {
   List<FollowRoom> _view=[];
   (int,int,int)? _last;
   List<FollowRoom> _page=const [];
+  Map<String,int>? _positions;
+  // The grid asks only when existing keyed children must be reconciled.
+  // Resolve positions once per page instead of scanning all follows for
+  // every focused or visible card on each refresh.
+  int? position(String id) {
+    final map=_positions??={for (var i=0;i<_page.length;i++) _page[i].id:i};
+    return map[id];
+  }
 
   List<FollowRoom> slice(RoomDivision division,int page) {
     final next=(division.size,division.count,page);
     if (_last!=next) {
-      _page=division.slice(_view,page);
+      _page=division.pages(_view.length)==1?_view:division.slice(_view,page);
+      _positions=null;
       _last=next;
     }
     return _page;
@@ -311,7 +320,9 @@ class FollowingViewState extends State<FollowingView> {
         widget.phase!=FollowPhase.ready || ModalRoute.isCurrentOf(context)!=true ||
         WidgetsBinding.instance.lifecycleState!=null &&
             WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return null;
-    return current.where((row)=>row.id==id).firstOrNull;
+    final list=current;
+    final index=_rows.position(id);
+    return index==null?null:list[index];
   }
 
   Widget _remoteCard(FollowRoom room,int index,int columns,Widget card) {
@@ -392,7 +403,7 @@ class FollowingViewState extends State<FollowingView> {
     // intermediate page. Explicit refresh remains immediate.
     _pageTimer=Timer(const Duration(milliseconds:240),() {
       if (!mounted || bulk || widget.phase!=FollowPhase.ready ||
-          ModalRoute.of(context)?.isCurrent==false ||
+          !TickerMode.valuesOf(context).enabled || ModalRoute.of(context)?.isCurrent==false ||
           WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
       final keys=current.map((r)=>r.id).toSet();
       if (keys.isNotEmpty) widget.pageChanged?.call(keys,category);
@@ -433,14 +444,16 @@ class FollowingViewState extends State<FollowingView> {
   @override
   void initState() {
     super.initState();
-    selected.retainAll(current.map((e) => e.id));
+    if(selected.isNotEmpty) selected.retainAll(current.map((e) => e.id));
     bulk = selected.isNotEmpty && widget.phase == FollowPhase.ready;
   }
 
   @override
   void didUpdateWidget(FollowingView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _projection=null;
+    final changed=!identical(widget.rooms,oldWidget.rooms) ||
+        !identical(widget.groupKeys,oldWidget.groupKeys);
+    if (changed) _projection=null;
     final wasEmpty=oldWidget.onGoLeft!=null && oldWidget.rooms.isEmpty && oldWidget.phase==FollowPhase.ready;
     if (_remote && wasEmpty!=_remoteEmpty) {
       final inside=_grid.hasFocus || _pager.hasFocus || _lanes.values.any((n)=>n.hasFocus) ||
@@ -450,18 +463,28 @@ class FollowingViewState extends State<FollowingView> {
         if (mounted && ModalRoute.of(context)?.isCurrent==true) focusFilters();
       });
     }
-    if (!widget.rooms.any((e) => e.platform == site)) site = null;
-    if (oldWidget.group!=widget.group || oldWidget.pageSize!=widget.pageSize || oldWidget.pageCount!=widget.pageCount ||
-        oldWidget.orderName!=widget.orderName) {
+    if (changed && site!=null && !widget.rooms.any((e)=>e.platform==site)) site=null;
+    if (oldWidget.group!=widget.group || oldWidget.orderName!=widget.orderName) {
       _pageTimer?.cancel();
       page=0;
       _pageAnchor=0;
+    } else if (oldWidget.pageSize!=widget.pageSize || oldWidget.pageCount!=widget.pageCount) {
+      _pageTimer?.cancel();
+      final previous=RoomDivision(size:oldWidget.pageSize<0?_measured:oldWidget.pageSize,
+          count:oldWidget.pageCount);
+      final lead=previous.start(visible.length,page);
+      _pageAnchor=widget.pageSize==0 && widget.pageCount==0?0:lead;
+      if (widget.pageSize<0 && !bulk) _measured=0;
+      page=_division.pageOf(visible.length,_pageAnchor);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if(mounted && scroll.hasClients && !bulk) scroll.jumpTo(0);
+      });
     }
     if (page>=pages) {
       page=pages-1;
       _pageAnchor=_division.start(visible.length,page);
     }
-    selected.retainAll(current.map((e) => e.id));
+    if(selected.isNotEmpty) selected.retainAll(current.map((e) => e.id));
     if (bulk && (widget.rooms.isEmpty || widget.phase != FollowPhase.ready)) {
       bulk = false;
       selected.clear();
@@ -862,6 +885,7 @@ class FollowingViewState extends State<FollowingView> {
           padding:spec.padding,
           gridDelegate:spec.layout,
           itemCount: waiting ? columns * 3 : rooms.length,
+          findChildIndexCallback:waiting?null:(key)=>key is ValueKey<String>?_rows.position(key.value):null,
           itemBuilder: (context, i) {
             if (waiting) return _RoomSkeleton(compact:widget.style.compact);
             final room = rooms[i];
@@ -889,7 +913,7 @@ class FollowingViewState extends State<FollowingView> {
   Widget build(BuildContext context) {
     final ready = widget.phase == FollowPhase.ready && widget.rooms.isNotEmpty;
     return PopScope<Object?>(
-      canPop: !bulk || !TickerMode.of(context),
+      canPop: !bulk || !TickerMode.valuesOf(context).enabled,
       onPopInvokedWithResult:widget.backFromHost?null:(popped,_) {
         if (!popped && mounted && bulk && !saving) setBulk(false);
       },

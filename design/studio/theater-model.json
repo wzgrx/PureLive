@@ -1977,12 +1977,12 @@
   "id": "ui.multi.restore",
   "stage": "main",
   "layout": "restoreWall",
-  "title": "恢复上次的多画面？",
+  "title": "恢复上次多画面？",
   "options": [
-   "不用了",
+   "不恢复",
    "恢复"
   ],
-  "note": "上次共保存4个房间，恢复后将按原顺序排列。"
+  "note": "可恢复 {count} 个直播间，确认后重新获取直播。"
  },
  {
   "seq": 133,

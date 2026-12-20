@@ -184,7 +184,7 @@ final class ArchiveCatalog {
         if (creator!=null && listing.uploads && listing.query.isEmpty && source is PagedReplays) {
           // Do not resolve the room again on every page or switch authors
           // in the middle of an upload list. Refresh clears this binding.
-          final resolved=_shelf??await (source as PagedReplays).replayShelf(creator,current:current);
+          final resolved=_shelf??await source.replayShelf(creator,current:current);
           if (!current()) return;
           _shelf=resolved;
           query=DouyuListing.uploadsFor(resolved);
@@ -208,8 +208,10 @@ final class ArchiveCatalog {
           _startRounds();
         }
         final turn=_rounds.firstOrNull;
-        batch=await source.replayBatch(snapshot,turn?.page??(_page+1),
-            collection:turn?.group??_collection);
+        final page=turn?.page??(_page+1),group=turn?.group??_collection;
+        batch=source is ScopedReplayBatches
+            ?await source.replayBatch(snapshot,page,collection:group,current:current)
+            :await source.replayBatch(snapshot,page,collection:group);
       } else {
         final items=await source.archives(owner!,_page+1);
         batch=(items:items,more:items.isNotEmpty);

@@ -145,10 +145,15 @@ final class _RecordRow {
 
   bool withdraw(ChatEvent command) {
     if (command.clearRoom) return true;
+    if (command.gift?.seriesKey!=null) {
+      final pending=_gift;
+      return pending!=null && command.withdraws(pending);
+    }
     if (command.id.isEmpty) return command.senderId.isNotEmpty && command.senderId==sender;
     if (_gift==null) return command.id==delivery;
     final units=_pieces?.remove(command.id);
     if (units==null) return false;
+    weight-=command.id.length+48;
     _units-=units;
     if (_units<=0) return true;
     // This row may already have settled while an earlier combo kept the
@@ -188,9 +193,11 @@ final class _TranscriptRows {
   void _withdraw(ChatEvent command) {
     final removed=<_RecordRow>{};
     _queue.removeWhere((row) {
-      if (!row.withdraw(command)) return false;
+      final before=row.weight;
+      final drop=row.withdraw(command);
+      _weight-=before-(drop?0:row.weight);
+      if (!drop) return false;
       removed.add(row);
-      _weight-=row.weight;
       return true;
     });
     if (removed.isEmpty) return;

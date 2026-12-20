@@ -85,15 +85,29 @@ bool isShortRoomLink(Uri uri)=>TikTokLiveLink.short(uri) || WeiboLink.short(uri)
 extension GuestRoomPage on RoomId {
   Uri? get publicPage {
     if (source == 'replay') {
-      final pair = value.split(':');
-      if (pair.length==2 && pair[1].isNotEmpty) {
-        final media=pair[1].split('~s').first;
-        if (pair.first=='episode' && RegExp(r'^[1-9]\d{0,19}$').hasMatch(media)) {
-          return Uri.https('www.bilibili.com','/bangumi/play/ep'+media);
-        }
-        final id=media.split('~p').first;
-        return publicVideoPage(pair[0]=='music'?'bilibili':pair[0],id);
+      final pair=value.split(':');
+      if (pair.length!=2 || pair.last.isEmpty) return null;
+      final site=pair.first, key=pair.last;
+      // Share the public part, never the decoder's internal file number,
+      // local playhead, or original tracking parameters.
+      if (site=='bilibili' || site=='music') {
+        final track=TrackId.parseId(this);
+        if (track==null) return null;
+        final page=publicVideoPage('bilibili',track.$1);
+        return track.$2==1?page:page?.replace(queryParameters:{'p':track.$2.toString()});
       }
+      if (site=='episode') {
+        final episode=RegExp(r'^([1-9]\d{0,19})(?:~s[1-9]\d{0,3})?$').firstMatch(key);
+        return episode==null?null:Uri.https('www.bilibili.com','/bangumi/play/ep'+episode[1]!);
+      }
+      if (site=='soop') {
+        final recording=RegExp(r'^([1-9]\d{0,18})(?:~f[1-9]\d{0,5})?$').firstMatch(key);
+        return recording==null?null:Uri.https('vod.sooplive.com','/player/'+recording[1]!);
+      }
+      if (site=='chzzk' && RegExp(r'^[1-9]\d{0,18}$').hasMatch(key)) {
+        return Uri.https('chzzk.naver.com','/video/'+key);
+      }
+      return publicVideoPage(site,key);
     }
     if (source=='acfun' && RegExp(r'^[1-9]\d{0,19}$').hasMatch(value)) {
       return Uri.https('live.acfun.cn','/live/'+value);
@@ -268,7 +282,7 @@ final class Room {
         id.value.startsWith('bilibili:'))) return this;
     return Room(id,name:name,title:title,cover:cover,avatar:avatar,link:link,userId:userId,
         group:group,status:status,started:started,fromArchive:fromArchive,
-        episodeCid:episodeCid,startVideoOver:request);
+        episodeCid:episodeCid,videoResume:videoResume?.atStart(),startVideoOver:request);
   }
   final RoomId id;
   /// A syntactically valid address has not necessarily returned a room.
@@ -286,9 +300,10 @@ final class Room {
 
   bool sameEpisode(Room other) {
     if (episodeCid.isEmpty || other.episodeCid.isEmpty) return id==other.id;
+    if (episodeCid!=other.episodeCid) return false;
     final series=ReplayParts.of(id);
     if (series==null || series.soop) return id==other.id;
-    return series.root==ReplayParts.of(other.id)?.root && episodeCid==other.episodeCid;
+    return series.root==ReplayParts.of(other.id)?.root;
   }
   final String name, title, group, areaId, programmeId, playlist, userId;
   /// The public Douyin display id, distinct from the room number and uid.
@@ -613,7 +628,8 @@ enum Problem {
 
 final class Failure implements Exception {
   const Failure(this.kind, this.description,{this.httpStatus,this.roomDetails,this.joinRetryLimit,
-      this.unresolvedShare=false});
+      this.unresolvedShare=false,this.playbackCode=PlaybackCode.unknown});
+  final PlaybackCode playbackCode;
   /// The site recognized a public share but has not identified its owner.
   /// Only the interactive caller may offer an explicit visit to that page.
   final bool unresolvedShare;
@@ -772,6 +788,7 @@ final class Line {
     this.routeId,
     this.formatId,
     this.hlsPair,
+    this.audioFile,
     this.vodSequence,
     this.audioOnly = false,
     this.mayBeVoice = false,
@@ -784,7 +801,20 @@ final class Line {
     this.label = '',
     Map<String, String> headers = const {},
   }) : headers = Map.unmodifiable(headers),
-       qualityAliases=List.unmodifiable(qualityAliases);
+       qualityAliases=List.unmodifiable(qualityAliases) {
+    final audio=audioFile;
+    if (audio!=null && (audioOnly || mayBeVoice || hlsPair!=null || vodSequence!=null ||
+        carousel!=null || lease!=null || uri==audio || !validTrack(uri) || !validTrack(audio) ||
+        headers.keys.any((k)=>!const {'user-agent','referer','accept','origin'}.contains(k.toLowerCase())))) {
+      throw const Failure(Problem.malformed,'视频与音轨不匹配');
+    }
+  }
+
+  static bool validTrack(Uri url)=>url.scheme=='https' && url.userInfo.isEmpty &&
+      url.host.isNotEmpty && !url.hasPort && !url.hasFragment && url.toString().length<=8192 &&
+      !url.path.toLowerCase().endsWith('.m3u8') && !url.path.toLowerCase().endsWith('.mpd') &&
+      const ['bilivideo.com','bilivideo.cn','bilibili.com','hdslb.com','akamaized.net'].any(
+        (zone)=>url.host==zone || url.host.endsWith('.'+zone));
   final Uri uri;
   final String quality, codec, label,requestedCodec;
   final CarouselSlot? carousel;
@@ -792,6 +822,10 @@ final class Line {
   // Stable, provider-declared identifiers only. The media URI remains transient.
   final String? qualityId,routeId,formatId;
   final HlsPair? hlsPair;
+  /// A separate, complete audio file from the same on-demand response.
+  /// Both tracks share one player clock. Never export the video by itself.
+  final Uri? audioFile;
+  bool get needsAssembly=>fragmentsOnly || audioFile!=null;
   // A track is independent of the video codec, child playlist addresses
   // and display order. A delivery attempt, in contrast, uses all three URLs.
   AudioIdentity? get audioIdentity {
@@ -799,6 +833,7 @@ final class Line {
     return pair==null?null:(language:pair.language.toLowerCase(),name:pair.name.trim());
   }
   Object get deliveryKey {
+    if (audioFile case final sound?) return (uri,sound);
     final pair=hlsPair;
     return pair==null?uri:(uri,pair.video,pair.audio,audioIdentity);
   }
@@ -817,6 +852,7 @@ final class Line {
   /// Refresh a live manifest only within the selected transport. A different
   /// origin, codec, route, or set of headers requires a separate connection.
   bool canContinue(Line original)=>
+      audioFile==null && original.audioFile==null &&
       vodSequence==null && original.vodSequence==null &&
       hlsPair==null && original.hlsPair==null && _sameTransport(original);
 
@@ -886,6 +922,7 @@ final class StreamInfo {
     this.cloudProgress,
     this.initialLevel,
     this.externalSelection,
+    this.progressive,
   }) : levels = Map.unmodifiable(levels),
        levelNotes = Map.unmodifiable(levelNotes),
        levelAliases=Map.unmodifiable({
@@ -943,16 +980,16 @@ final class StreamInfo {
     // fragment of a recording or a decoder-local audio/video selection.
     final internal=<String>{
       for (final e in candidates.entries)
-        if (e.value.every((line)=>line.fragmentsOnly)) e.key,
+        if (e.value.every((line)=>line.needsAssembly)) e.key,
     };
     final privateInputs=candidates.values.any((items)=>
-        items.any((line)=>line.hlsPair!=null || line.fragmentsOnly));
+        items.any((line)=>line.hlsPair!=null || line.needsAssembly));
     (StreamInfo,int) external(Line selected) {
       final usable=<String,List<Line>>{};
       String? key;
       int index=0;
       for(final entry in candidates.entries) {
-        final direct=entry.value.where((line)=>line.hlsPair==null && !line.fragmentsOnly).toList();
+        final direct=entry.value.where((line)=>line.hlsPair==null && !line.needsAssembly).toList();
         if(direct.isEmpty) continue;
         usable[entry.key]=direct;
         final slot=direct.indexWhere((line)=>selected.hlsPair==null
@@ -981,8 +1018,29 @@ final class StreamInfo {
   }
   final StreamInfo? Function(String key)? initialLevel;
   final (StreamInfo,int) Function(Line line)? externalSelection;
+  /// Optional, on-demand request for a complete file at this same quality.
+  /// The result is never added to the original set of separate tracks.
+  final Future<StreamInfo> Function()? progressive;
+  Future<StreamInfo> independentVideo() async {
+    final fetch=progressive;
+    if (fetch==null) {
+      if (videoFiles!=null || lines.any((line)=>line.audioFile!=null)) {
+        throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
+      }
+      return this;
+    }
+    final result=await fetch().timeout(const Duration(seconds:12));
+    if (!room.sameEpisode(result.room) || currentLevel!=result.currentLevel ||
+        result.videoFiles!=null || result.lines.any((line)=>line.needsAssembly || line.audioOnly)) {
+      throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
+    }
+    return result;
+  }
+
   (StreamInfo,int) forExternal(int index) {
-    if (lines[index].fragmentsOnly) throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
+    if (videoFiles!=null || lines[index].needsAssembly) {
+      throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
+    }
     return externalSelection?.call(lines[index])??(this,index);
   }
   // Prefer the exact delivery when multiple CDNs carry the same track.
@@ -1016,6 +1074,10 @@ final class StreamInfo {
   final Future<List<Room>> Function()? episodes;
   final VideoFiles? videoFiles;
   final Map<RoomId,String> episodeContentIds;
+  /// Current provider response only. Never resolve a page from a stored
+  /// music position or use the queue's page number as a content id.
+  String? get songContentId=>videoFiles?.cid??annotations?.chapter?.cid??
+      episodeContentIds[room.id]??cloudProgress?.cid;
   final Future<FrameIndex?> Function()? previewFrames;
   final VideoAnnotations? annotations;
   final CloudProgressTarget? cloudProgress;
@@ -1632,6 +1694,12 @@ abstract interface class RoomPartitionSource implements SearchableAreas {
 typedef CoverRequest = ({Future<Uint8List?> image, void Function() release});
 typedef ImageStorage=({int memory,int count,int bytes,int files,bool available});
 
+/// Release only disposable memory. Mounted views keep their current images
+/// and must not schedule another fetch in response to a pressure signal.
+abstract interface class ReclaimableCovers {
+  void trimMemory();
+}
+
 abstract interface class ManagedCovers implements RefreshableCovers {
   CoverRequest renew(Uri uri);
   Future<ImageStorage> usage({bool clear=false});
@@ -1649,6 +1717,12 @@ abstract interface class Covers {
 }
 
 typedef RoomNotes = ({Map<String,String> notes, Map<String,List<String>> labels});
+/// A read stamp covers every input to a follow listing, including notes,
+/// sort preferences and watch lengths. Null means do not reuse a projection.
+abstract interface class FollowListRevision {
+  Object? get followListRevision;
+}
+
 abstract interface class FollowNotes {
   RoomNotes loadFollowNotes();
 }
@@ -1656,6 +1730,29 @@ abstract interface class FollowNotes {
 typedef RecentVisit = ({Room room,DateTime? seen});
 
 final class WatchObservation {
+  // Keep the local event namespace separate from the live provider registry.
+  // The room hash still includes the replay prefix and exact part identifier.
+  static const _live={
+    'bilibili','douyu','huya','douyin','kuaishou','cc','twitch',
+    'soop','yy','acfun','picarto','twitcasting','missevan','inke',
+    'kilakila','xiaohongshu','niconico','weibo','showroom','chzzk','kick',
+    'liveme','tiktok','youtube','bigo','pandalive','fc2live','steambroadcast',
+    'jdlive','kugoulive','baidulive','sixroom','looklive','17live','iptv',
+  };
+
+  static bool supported(String site)=>_live.contains(site) || videoSites.containsKey(site) || site=='replay';
+
+  static String? origin(RoomId room) {
+    if (room.source!='replay') return _live.contains(room.source)?room.source:null;
+    final separator=room.value.indexOf(':');
+    if (separator<1 || separator==room.value.length-1) return null;
+    final site=room.value.substring(0,separator);
+    if (site=='episode' || site=='music') return 'bilibili';
+    return videoSites.containsKey(site) || const {'chzzk','soop','jdlive'}.contains(site)?site:null;
+  }
+
+  bool refersTo(RoomId room)=>platform==room.source || platform==origin(room);
+
   const WatchObservation({required this.at,required this.stopped,required this.platform,
       required this.roomHash,required this.label,required this.session,this.reason = ''});
   final DateTime at;
@@ -1691,6 +1788,12 @@ abstract interface class JournalDocuments implements JournalEditing {
       bool showRoomIds=false,bool showHandles=false});
 }
 
+/// Resolve journal links locally, without exporting or storing a reverse
+/// lookup table of room hashes. The recent visit list is already in memory.
+abstract interface class JournalFollows {
+  Iterable<Room> followsForEvents(Set<String> hashes);
+}
+
 abstract interface class RoomJournalKeys {
   String observationKey(RoomId room);
 }
@@ -1719,8 +1822,20 @@ abstract interface class WatchJournal {
 /// follow still being the same selection with the same room data.
 typedef FollowRead=({Room room,bool Function(Room) apply});
 
+/// Apply a synchronous slice of guarded follow updates. Observers and
+/// navigation must run only after this call returns successfully.
+abstract interface class FollowCommit {
+  void commitRefresh(void Function() apply);
+}
+
 abstract interface class FollowReader {
   Iterable<FollowRead> readForRefresh(Set<RoomId>? only);
+}
+
+/// Read selected follows in library order. Keys are opaque, not room IDs:
+/// retain the saved casing, aliases and metadata from the current snapshot.
+abstract interface class FollowSubset {
+  Iterable<Room> selectedFollows(Set<String> keys);
 }
 
 enum StoredShelf { follow, history }
@@ -1753,8 +1868,14 @@ extension LibrarySummary on Library {
   }
 }
 
+final class FollowSelectionChanged implements Exception {
+  const FollowSelectionChanged();
+}
+
 abstract interface class FollowWriter {
-  int writeFollowing(Iterable<Room> rooms,{required bool remove});
+  // A confirmed batch must still match every requested addition or removal
+  // under the same lock as the write. Background merges stay idempotent.
+  int writeFollowing(Iterable<Room> rooms,{required bool remove,bool requireAll=false});
 }
 
 abstract interface class PreferenceBatch {
@@ -2050,6 +2171,7 @@ final class GiftDetail {
     seriesKey:seriesKey??this.seriesKey,seriesDelta:amend?0:seriesDelta,
     summary:summary,receiver:recipient??receiver,
     productId:productId,detailsOnly:amend,hasLabel:explicitTitle??hasLabel,
+    perDelivery:perDelivery,deliveryScope:deliveryScope,
   );
   bool get unnamed=>name.isEmpty || name=='礼物' || productId.isNotEmpty && name=='礼物 '+productId;
   // Public visitor pages carry platform coins as exact integers. The
@@ -2205,6 +2327,7 @@ final class ChatEvent {
     final enriched=GiftDetail(count:item.count,icon:artwork,unitPrice:item.unitPrice,currency:item.currency,
         combo:item.combo,name:title,batch:batch,summary:item.summary,receiver:receiver,productId:item.productId,
         seriesKey:item.seriesKey,seriesDelta:item.seriesDelta,
+        perDelivery:item.perDelivery,deliveryScope:item.deliveryScope,
         hasLabel:replaceTitle?other.hasLabel:item.hasLabel);
     return _copy(emotes,expiresAt,detail:enriched,displayAuthor:sender,
         label:title==item.name?text:'送出 '+title+' ×'+item.count.toString());
@@ -2218,9 +2341,22 @@ final class ChatEvent {
     emotes:images,bulletin:bulletin,membership:membership,interfaceNotice:interfaceNotice,
     estimatedStart:estimatedStart,sentAt:sentAt);
 
+  // An initially unnamed receipt can later acquire a blocked product or
+  // sender. Only a local, previously accepted run can be invalidated. Do
+  // not interpret this as a provider deletion or a sender-wide clear.
+  ChatEvent? get rejectedGiftRun {
+    final detail=gift;
+    if (kind!=ChatKind.gift || detail==null || !detail.perDelivery ||
+        detail.seriesKey==null || !detail.detailsOnly &&
+        (detail.seriesDelta==null || detail.seriesDelta!>=detail.count)) return null;
+    return ChatEvent(ChatKind.deletion,'',gift:detail);
+  }
+
   bool withdraws(ChatEvent previous) {
     if (kind != ChatKind.deletion || previous.kind == ChatKind.local) return false;
     if (clearRoom) return true;
+    final run=gift?.seriesKey;
+    if (run!=null) return previous.kind==ChatKind.gift && identical(previous.gift?.seriesKey,run);
     if (id.isNotEmpty) return previous.id == id;
     return senderId.isNotEmpty && previous.senderId == senderId;
   }
@@ -2508,6 +2644,7 @@ final class CapturedFile {
     this.recovered = false,
     this.transcript,
     this.importIdentity,
+    this.importOrder='',
   });
   /// True only for the original identified by a private, durable export notice.
   final bool pendingRemux;
@@ -2522,6 +2659,16 @@ final class CapturedFile {
   final TranscriptInfo? transcript;
   /// Local digest of a legacy source stamp, never the path to that file.
   final String? importIdentity;
+  /// Original date/time and basename within the recording group. Never
+  /// use this display order to open a file or persist an absolute path.
+  final String importOrder;
+
+  // Keep the full filename, including the extension. A new container may
+  // have a different timeline, even when its take and transcript are shared.
+  static RoomId playbackId(String fileId)=>RoomId('direct','clip-'+fileId);
+  static String positionKey(String fileId)=>'resume.'+playbackId(fileId).key;
+
+  String get importedName=>importIdentity==null || importOrder.isEmpty?'':importOrder.split('/').last;
   final String id, roomKey, name;
   final DateTime created;
   final int size;
@@ -2559,10 +2706,18 @@ abstract interface class CaptureOutcome {
 }
 
 final class ArchiveCleanup {
-  const ArchiveCleanup(this.folder,this.count,this.bytes,this.apply);
+  const ArchiveCleanup(this.folder,this.count,this.bytes,this.apply,{this.removedIds=const {}});
+  /// Only successful deletions, including partial batches. A missing volume
+  /// or an incomplete directory listing is never a deletion receipt.
+  final Set<String> removedIds;
   final String folder;
   final int count,bytes;
   final Future<int> Function() apply;
+}
+
+abstract interface class ArchiveRetention implements ArchiveStorage {
+  bool inFolder(String take,String folder);
+  Future<ArchiveCleanup> prepareRetention(int targetBytes,bool Function(String id) protect);
 }
 
 abstract interface class ArchiveStorage {
@@ -2685,6 +2840,13 @@ abstract interface class RefreshHints {
   Future<void> refresh({required bool high,double? frameRate});
 }
 
+/// Hosts which can temporarily release a player brightness override while
+/// the owning scene is inactive. Explicit reset always forgets that override.
+abstract interface class SceneBrightness {
+  Future<void> suspendBrightness();
+  Future<void> resumeBrightness();
+}
+
 abstract interface class ScreenControls {
   Future<double?> volume([double? level]);
   Future<double?> brightness([double? level]);
@@ -2695,6 +2857,18 @@ abstract interface class ScreenControls {
 }
 
 enum TransportAction { play, pause, stop, mute, unmute, interrupt, resume, removed, unavailable }
+
+/// Ephemeral presentation only. The callback belongs to one already visible
+/// application overlay. OS-managed PiP never receives this data.
+/// A paint returns the picture numbers still needed by visible lines. A
+/// frame returns its own number only while a further frame is wanted.
+/// Null retires the binding, including any asynchronous picture work.
+typedef OverlayPaint = Future<List<int>?> Function(Json);
+
+abstract interface class OverlayChatSink {
+  OverlayPaint? bindOverlayChat(Object owner);
+  bool overlayVisible(Object owner);
+}
 
 abstract interface class OverlayOptions {
   Future<bool> allowed();
@@ -2755,10 +2929,36 @@ SystemMedia systemMediaFor(Room room,String platform) {
 typedef SystemTrack=({int positionMs,int lengthMs,double rate,bool music,
     bool previous,bool next});
 
+/// Store a fraction of the usable window, never pixels from a previous
+/// display. A tucked position keeps its edge instead of the hidden x value.
+abstract final class MiniPlacement {
+  static String scaleKey(bool vertical)=>vertical?'floatWindowPortraitScale':'floatWindowLandscapeScale';
+  static double preset(Object? name)=>switch(name) {'small'=>.8,'large'=>1.25,_=>1.0};
+
+  static ({String? edge,double x,double y})? parse(Object? raw) {
+    if (raw is! String || raw.length>=80) return null;
+    final pair=raw.split(',');
+    if (pair.length!=2) return null;
+    final edge=switch(pair.first){'left'||'right'=>pair.first,_=>null};
+    final x=edge==null?double.tryParse(pair.first):(edge=='left'?0.0:1.0);
+    final y=double.tryParse(pair.last);
+    if (x==null || y==null || !x.isFinite || !y.isFinite) return null;
+    return (edge:edge,x:x.clamp(0.0,1.0).toDouble(),y:y.clamp(0.0,1.0).toDouble());
+  }
+
+  static String encode(double x,double y,String? edge) {
+    String fraction(double value)=>value.clamp(0.0,1.0).toStringAsFixed(4);
+    return (edge=='left'||edge=='right'?edge!:fraction(x))+','+fraction(y);
+  }
+}
+
+typedef OverlayPlacement=({String anchor,double preset});
+
 abstract interface class PhonePlayback implements PlaybackWindow {
   void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,int pipRatio=1778,bool systemPip=true,double windowScale=1,
       bool mixing=false,bool waiting=false,Object? waitingFor,bool? muted,SystemMedia? media,void Function(TransportAction)? control,
-      SystemTrack? track,void Function(int direction)? skip,void Function(Duration value)? seek});
+      SystemTrack? track,void Function(int direction)? skip,void Function(Duration value)? seek,
+      OverlayPlacement? placement,void Function(String anchor,double factor)? placed});
 }
 
 abstract interface class PlaybackWindow {
@@ -2825,11 +3025,16 @@ final class MediaControls {
 }
 
 final class FrameIndex {
-  const FrameIndex(this.images,this.milliseconds,this.columns,this.rows,this.width,this.height,this.headers);
+  const FrameIndex(this.images,this.milliseconds,this.columns,this.rows,this.width,this.height,this.headers,
+      {this.readSheet});
   final List<Uri> images;
   final List<int> milliseconds;
   final int columns,rows,width,height;
   final Map<String,String> headers;
+
+  /// The provider accepts only sheets explicitly listed for this part.
+  /// Timelines without a public reader can still display the target time.
+  final Future<Uint8List> Function(Uri)? readSheet;
 
   ({Uri url,int row,int column,int time})? find(int target) {
     int low = 0, high = milliseconds.length;

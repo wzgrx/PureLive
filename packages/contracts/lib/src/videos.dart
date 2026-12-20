@@ -2,15 +2,15 @@ part of '../astra_contracts.dart';
 
 /// A catalogue card stores only ordinary metadata, never temporary playback URLs.
 final class VideoListing {
-  VideoListing(this.site,this.id,{required this.title,this.author='',this.cover,
+  VideoListing(this.site,this.id,{required this.title,this.author='',this.authorId='',this.cover,
       this.published,this.length=Duration.zero});
-  final String site,id,title,author;
+  final String site,id,title,author,authorId;
   final Uri? cover;
   final DateTime? published;
   final Duration length;
   String get key => site+':'+id;
   Room get media => Room(RoomId('replay',key),name:author.isEmpty?videoSites[site]!:author,
-      title:title,cover:cover,started:published,status:Broadcast.replay);
+      title:title,userId:authorId,cover:cover,started:published,status:Broadcast.replay);
 }
 
 const videoSites = {
@@ -46,6 +46,42 @@ abstract interface class DouyuVideoPages {
 
 abstract interface class GuestVideos {
   Future<Json> videoPage(String site,String identity);
+}
+
+/// Match a public item route, not an account page, feed, CDN URL or an
+/// embedded link in a tracking parameter. Rebuild the page from the pair
+/// for playback. Never attach the original query to a visit or favourite.
+({String site,String id})? publicVideoTarget(Uri url) {
+  if (url.userInfo.isNotEmpty || url.hasPort ||
+      !const {'http','https'}.contains(url.scheme) || url.path.length>240) return null;
+  final site=switch(url.host) {
+    'douyin.com' || 'www.douyin.com'=>'douyin',
+    'kuaishou.com' || 'www.kuaishou.com'=>'kuaishou',
+    'xiaohongshu.com' || 'www.xiaohongshu.com'=>'xiaohongshu',
+    'instagram.com' || 'www.instagram.com'=>'instagram',
+    'tiktok.com' || 'm.tiktok.com' || 'www.tiktok.com'=>'tiktok',
+    'youtube.com' || 'm.youtube.com' || 'www.youtube.com'=>'youtube',
+    _=>'',
+  };
+  if (site.isEmpty) return null;
+  final path=url.path.endsWith('/')?url.path.substring(0,url.path.length-1):url.path;
+  final parts=path.split('/');
+  if (parts.first.isNotEmpty || parts.last.isEmpty) return null;
+  final String id;
+  if (site=='tiktok') {
+    if (parts.length!=4 || !parts[1].startsWith('@') || parts[2]!='video') return null;
+    id=parts[1].substring(1)+'~'+parts[3];
+  } else {
+    if (parts.length!=3) return null;
+    id=parts[2];
+  }
+  final canonical=publicVideoPage(site,id);
+  if (canonical==null) return null;
+  // YouTube /watch is also a live entry point. Only explicit Shorts go
+  // straight to the archive player.
+  final expected=site=='youtube'?'/shorts/'+id:canonical.path;
+  if (path!=(expected.endsWith('/')?expected.substring(0,expected.length-1):expected)) return null;
+  return (site:site,id:id);
 }
 
 Uri? publicVideoPage(String site,String id) {

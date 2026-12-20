@@ -63,6 +63,33 @@ final class VideoTextClock {
     VideoAnnotations _=>null,
   };
   bool get hasCaptions=>_annotations!=null;
+  VideoPartSource? get _partSource=>source is VideoPartSource?source as VideoPartSource:null;
+  String get archiveTitle=>current?(_partSource?.archiveTitle??''):'';
+  int? get online=>current?_online:null;
+  int? _online;
+  Future<VideoPartInfo>? _info;
+
+  // Each decoder clock belongs to one resolved part and account. Share the
+  // metadata with subtitles even if the controls open while a read is pending.
+  Future<VideoPartInfo> _readInfo(VideoPartSource provider) async {
+    final result=await provider.partInfo().timeout(const Duration(seconds:12));
+    if (current && _online!=result.online) {
+      _online=result.online;
+      _notify();
+    }
+    return result;
+  }
+
+  void _requestHeader() {
+    if (_info!=null) return;
+    final provider=_partSource;
+    if (provider==null) return;
+    // A missing optional count must not fail playback or start a poll loop.
+    // A subsequent subtitle request can still observe the same failure.
+    final pending=_readInfo(provider);
+    _info=pending;
+    pending.ignore();
+  }
   final Library store;
   final void Function(VideoComment item) present;
   final void Function() resetScreen;
@@ -170,6 +197,8 @@ final class VideoTextClock {
     if (!current) return;
     if (subtitleState==VideoTextStatus.failed || subtitleState==VideoTextStatus.absent) {
       subtitleState=VideoTextStatus.idle;
+      _online=null;
+      _info=null;
       tracks=const [];
       selected=-1;
     }
@@ -203,7 +232,10 @@ final class VideoTextClock {
     _notify();
     try {
       if (tracks.isEmpty) {
-        final list=await _annotations!.captions().timeout(const Duration(seconds:12));
+        final pending=_info;
+        final list=pending==null
+            ?await _annotations!.captions().timeout(const Duration(seconds:12))
+            :(await pending).tracks;
         if (!valid()) return;
         tracks=List.unmodifiable(list);
       }
@@ -313,6 +345,7 @@ final class VideoTextClock {
       _line('');
       return;
     }
+    _requestHeader();
     if (_showCaptions && subtitleState==VideoTextStatus.idle) unawaited(_loadCaptions());
     if (clock.intent!=_intent || clock.seeking) {
       _intent=clock.intent;
@@ -353,6 +386,8 @@ final class VideoTextClock {
   void close() {
     if (_dead) return;
     _dead=true;
+    _info=null;
+    _online=null;
     _captionTicket++;
     _commentTicket++;
     clock.precise(false);

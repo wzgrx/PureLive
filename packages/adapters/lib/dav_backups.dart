@@ -1,5 +1,30 @@
 part of 'astra_adapters.dart';
 
+/// Local receipt for a single scheduled PUT. The slot already partitions the
+/// server, directory and selected sections. Never retain the payload itself.
+final class _DavAttempt {
+  const _DavAttempt(this.name,this.size,this.digest,this.policy);
+  final String name,digest;
+  final int size,policy;
+  static final _filename=RegExp(r'^PureLive-auto-(\d{13})-[0-9a-f]{24}\.(plb|json\.gz)$');
+  static Future<String> digestOf(Uint8List data)=>Isolate.run(()=>sha256.convert(data).toString());
+  Json toJson()=>{'name':name,'size':size,'digest':digest,'policy':policy};
+  DateTime get started=>DateTime.fromMillisecondsSinceEpoch(int.parse(_filename.firstMatch(name)![1]!));
+
+  static _DavAttempt? pending(Object? raw,int policy,{required bool locked,required int hours}) {
+    if (raw is! Json || raw['policy']!=policy) return null;
+    final name=raw['name'],size=raw['size'],digest=raw['digest'];
+    if (name is! String || name.length>80 || !_filename.hasMatch(name) ||
+        name.endsWith('.plb')!=locked || size is! int || size<1 || size>DavRemote.maxBytes ||
+        digest is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(digest)) return null;
+    final result=_DavAttempt(name,size,digest,policy);
+    final age=DateTime.now().difference(result.started);
+    // A failed receipt lookup must never hold up the next full interval,
+    // including on upload-only servers without read access.
+    return age.isNegative || age>=Duration(hours:hours)?null:result;
+  }
+}
+
 /// A server selection and a backup policy belong to one installation.
 /// Automatic uploads are disabled until explicitly enabled for that server.
 final class DavBackups implements ForegroundBackup {
@@ -132,16 +157,17 @@ final class DavBackups implements ForegroundBackup {
   }
 
   Future<Uint8List> snapshot({required bool onlyFollows,bool includeSettings=true,
-      bool includeTv=false,bool includeWall=false}) {
+      bool includeTv=false,bool includeWall=false,bool includeInteractions=false}) {
     final data=onlyFollows ? store.exportFavorites() : store.exportProfile(
-        includeSettings:includeSettings,includeTv:includeTv,includeWall:includeWall);
+        includeSettings:includeSettings,includeTv:includeTv,includeWall:includeWall,
+        includeInteractions:includeInteractions);
     return _compress(data);
   }
 
   Future<Uint8List> localArchive(BackupLock lock,{required bool includeSettings,required bool includeTv,
-      bool includeWall=false}) async {
+      bool includeWall=false,bool includeInteractions=false}) async {
     final content=await snapshot(onlyFollows:false,includeSettings:includeSettings,
-        includeTv:includeTv,includeWall:includeWall);
+        includeTv:includeTv,includeWall:includeWall,includeInteractions:includeInteractions);
     return lock._pack(content,_accountRecords());
   }
 
@@ -158,8 +184,11 @@ final class DavBackups implements ForegroundBackup {
       (locked?'.plb':'.json.gz');
 
   Future<void> manual(DavRemote remote,List<String> folder,{required bool onlyFollows,
-      bool includeSettings=true,bool includeTv=false,bool includeWall=false,
+      bool includeSettings=true,bool includeTv=false,bool includeWall=false,bool includeInteractions=false,
       bool Function()? current,BackupLock? lock}) async {
+    if (includeInteractions && (onlyFollows || remote.server.base.scheme!='https')) {
+      throw const FormatException('手动上传本地互动记录需要 HTTPS 连接。');
+    }
     if (lock!=null && (onlyFollows || remote.server.base.scheme!='https')) {
       throw const FormatException('加密账号备份需要 HTTPS 和完整资料');
     }
@@ -170,7 +199,7 @@ final class DavBackups implements ForegroundBackup {
       throw const FormatException('多画面布局需要使用 HTTPS 手动备份');
     }
     final raw=await snapshot(onlyFollows:onlyFollows,includeSettings:includeSettings,
-        includeTv:includeTv,includeWall:includeWall);
+        includeTv:includeTv,includeWall:includeWall,includeInteractions:includeInteractions);
     if (current?.call()==false) throw const Failure(Problem.cancelled,'已取消备份');
     final bytes=lock==null?raw:await lock._pack(raw,_accountRecords());
     if (current?.call()==false || profiles.selected?.id!=remote.server.id) {
@@ -211,9 +240,13 @@ final class DavBackups implements ForegroundBackup {
   // Changing the target does not inherit an unrelated server's backoff.
   DateTime? _due(String slot) {
     final interval=Duration(hours:hours);
-    final last=_lastSuccess(slot);
+    // A restored clock must not suppress scheduled uploads indefinitely.
+    // Tolerate small corrections within one foreground polling period.
+    final ceiling=DateTime.now().add(_poll);
+    DateTime? valid(DateTime? time)=>time!=null && !time.isAfter(ceiling)?time:null;
+    final last=valid(_lastSuccess(slot));
     final failures=_failures(slot);
-    final attempt=failures==0?null:_storedTime(slot+'.attempt');
+    final attempt=failures==0?null:valid(_storedTime(slot+'.attempt'));
     var due=last==null?null:last.millisecondsSinceEpoch+interval.inMilliseconds;
     if (attempt!=null) {
       final delay=Duration(minutes:_delays[failures-1]);
@@ -324,26 +357,53 @@ final class DavBackups implements ForegroundBackup {
         await remote.create(folder.take(i).toList());
       }
       if (!allowed()) return;
-      final filename = _stamp('auto',locked:locked);
-      String? revision;
-      final lock=locked?await _scheduledLock(_scope(profile,directory)):null;
-      final Uint8List bytes;
-      try {
-        if (!allowed()) return;
-        final raw=await snapshot(onlyFollows:follows);
-        if (!allowed()) return;
-        bytes=lock==null?raw:await lock._pack(raw,_accountRecords());
-      } finally {
-        lock?.dispose();
-      }
+      final receiptKey=slot+'.pendingUpload';
+      final pending=_DavAttempt.pending(store.preference(receiptKey),policy,locked:locked,hours:hours);
+      final priorUpload=pending==null?null:await remote._uploaded(folder,pending);
       if (!allowed()) return;
-      await remote.save(folder,filename,bytes,captureTag:(tag) => revision = tag);
+      final String filename;
+      final int expectedSize;
+      final DateTime completed;
+      String? revision;
+      if (pending!=null && priorUpload!=null) {
+        filename=pending.name;
+        expectedSize=pending.size;
+        revision=priorUpload.tag;
+        // Recovery time is not the snapshot time. A late confirmation
+        // must not defer the next scheduled backup by another interval.
+        completed=pending.started;
+      } else {
+        final lock=locked?await _scheduledLock(_scope(profile,directory)):null;
+        final Uint8List bytes;
+        try {
+          if (!allowed()) return;
+          final raw=await snapshot(onlyFollows:follows);
+          if (!allowed()) return;
+          bytes=lock==null?raw:await lock._pack(raw,_accountRecords());
+        } finally {
+          lock?.dispose();
+        }
+        if (!allowed()) return;
+        if (bytes.isEmpty || bytes.length>DavRemote.maxBytes) {
+          throw const Failure(Problem.unavailable,'备份过大，请选择仅关注');
+        }
+        filename=_stamp('auto',locked:locked);
+        expectedSize=bytes.length;
+        final attempt=_DavAttempt(filename,bytes.length,await _DavAttempt.digestOf(bytes),policy);
+        if (!allowed()) return;
+        store._write(() {
+          if (!allowed()) throw const Failure(Problem.cancelled,'已取消备份');
+          store.setPreference(receiptKey,attempt.toJson());
+        });
+        if (!allowed()) return;
+        await remote.save(folder,filename,bytes,captureTag:(tag)=>revision=tag);
+        completed=DateTime.now();
+      }
       uploaded=true;
       // A pause can race a successful upload. Record the receipt in its
       // original slot, but never continue pruning or notify a stale view.
-      final completed=DateTime.now();
+      if (!owns() || !current()) return;
       _unrecorded[slot]=completed;
-      if (!owns()) return;
       final history = store.preference(slot + '.created');
       final owned = <String>{
         filename,
@@ -359,16 +419,17 @@ final class DavBackups implements ForegroundBackup {
       };
       var written=false;
       store._write(() {
-        if (!owns()) return;
+        if (!owns() || !current()) return;
         store.setPreference(slot + '.versions',versions);
         store.setPreference(slot + '.created',owned);
         store.setPreference(slot + '.attempt',attemptedAt);
         store.setPreference(slot + '.failures',0);
         store.setPreference(slot + '.last',completed.millisecondsSinceEpoch);
+        store.setPreference(receiptKey,null);
         written=true;
       });
-      if (!written) return;
       _unrecorded.remove(slot);
+      if (!written) return;
       recorded=true;
       if (_reportedSlot==slot) _reportedSlot=null;
       if (!allowed()) return;
@@ -376,17 +437,27 @@ final class DavBackups implements ForegroundBackup {
       if (owned.length<=keep || !allowed()) return;
       final rows = await remote.list(folder);
       final files = {for (final row in rows) if (!row.folder) row.name:row};
-      if (revision == null || files[filename]?.tag != revision) return;
-      for (final name in owned.skip(keep).toList()) {
-        if (!allowed()) return;
-        final previous = files[name];
-        // If the server lacks a strong ETag, prefer keeping an extra copy.
-        if (previous != null && (previous.tag == null || versions[name] != previous.tag)) continue;
-        if (previous != null) await remote.remove(folder,previous);
+      final latest=files[filename];
+      if (revision==null || latest==null || latest.tag!=revision ||
+          latest.size>=0 && latest.size!=expectedSize) return;
+      // Count only still-present copies of our uploads. A missing row,
+      // an overwritten file or a weak validator cannot consume a retention
+      // slot. A partial listing may keep extra files, never prune more.
+      final retain=keep;
+      var confirmed=0;
+      final removed=<String>{};
+      for (final name in owned) {
+        final previous=files[name];
+        if (previous==null || previous.tag==null || previous.tag!=versions[name] ||
+            previous.size==0 || previous.size>DavRemote.maxBytes) continue;
+        if (++confirmed<=retain) continue;
+        if (!allowed() || keep!=retain) return;
+        await remote.remove(folder,previous);
+        removed.add(name);
         versions.remove(name);
-        owned.remove(name);
       }
-      if (allowed()) {
+      if (removed.isNotEmpty && allowed()) {
+        owned.removeWhere(removed.contains);
         store._write(() {
           if (!allowed()) return;
           store.setPreference(slot + '.versions',versions);

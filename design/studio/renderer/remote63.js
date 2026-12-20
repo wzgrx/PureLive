@@ -1,7 +1,7 @@
 // Sync exchanges selected data. A controller instead operates a receiver.
 // Both use local samples. No listener or network is created in the browser.
 function remoteState63(stage=mode){
- return {phase:stage,local:stage!=='error'&&id==='route.RemoteSync',allow:false,cookies:false,code:false,pause:false,level:55,pending:false,manual:stage==='scroll1',choice:null,peer:'客厅电视',last:''}
+ return {phase:stage,local:stage!=='error'&&id==='route.RemoteSync',allow:false,code:false,pause:false,level:55,pending:false,manual:stage==='scroll1',choice:null,peer:'客厅电视',last:''}
 }
 function remoteTitle(title,right=''){
  return head(title,right)
@@ -19,12 +19,12 @@ function nearbyState(s,control){
    box(txt('接收前可预览变化，发送前可选择内容。','words muted'),'pairHint'));
 }
 function localReceiver(s,control){
- const name=control?'允许其他设备遥控':'开启局域网同步',hint=control?'接收同一网络内的遥控请求':'让同一网络内的设备发现本机';
+ const name=control?'允许其他设备遥控':'允许本机接收连接',hint=control?'接收同一网络内的遥控请求':'仅限可信局域网。每次请求都需确认，十分钟后自动关闭。';
  const row1=item(control?'tv':'cast',name,hint,toggle(s.local),'localReceiver');
  const token=box(row(txt('本机配对码','meta')+spacer+btn(s.code?'收起':'显示','','plain revealCode'),'pairHead')+
   row(txt(s.code?'000 000':'••• •••','pairCode')+spacer+act('qr_scan','显示配对二维码','pairQR'))+
   txt('配对前，请先核对对方的设备名称。','words muted'),'pairInfo');
- const extra=control?item(s.local&&s.allow?'shareScreenActive':'shareScreen','允许接收屏幕镜像',s.local?'收到请求后单独确认':'先允许其他设备遥控',toggle(s.local&&s.allow),'allowMirror'+(s.local?'':' disabled')):item('lock','同步平台登录状态','仅在信任的设备间使用',toggle(s.cookies),'shareLogin');
+ const extra=control?item(s.local&&s.allow?'shareScreenActive':'shareScreen','允许接收屏幕镜像',s.local?'收到请求后单独确认':'先允许其他设备遥控',toggle(s.local&&s.allow),'allowMirror'+(s.local?'':' disabled')):item('lock','不传输登录信息','本地互动记录需要单独选择。','','disabled');
  return label('本机')+list(row1+(s.local?token:'')+extra)
 }
 function manualWays(control,s){
@@ -39,7 +39,8 @@ function manualWays(control,s){
 // switch chooses a sample receiver; it never changes an actual player.
 function receiverDeck63(s,tools=false){
  const d=s.deck||{},playback=!!d.replay,part=d.part??1,picker=d.picker||'';
- const pos=d.pos??1112,duration=2700;
+ const music=!!d.music,song=d.song??0;
+ const pos=music?(d.songTime??73):(d.pos??1112),duration=music?[263,252,228,196,248,231][song]:2700;
  const clock=x=>Math.floor(x/60)+':'+String(x%60).padStart(2,'0');
  const press=(name,key,options={})=>{
   const {icon='',main=false,off=false,selected=false}=options;
@@ -47,17 +48,24 @@ function receiverDeck63(s,tools=false){
   return '<button type="button" class="'+cls+'" data-rkey="'+key+'"'+(tools?' data-sc="receiverKey"':'')+
     (off?' disabled':'')+' aria-label="'+safe(name)+'" title="'+safe(name)+'">'+(icon?ic(icon,24):safe(name))+'</button>'
  };
- const choose=row(txt('演示','muted')+press('直播','sampleLive',{selected:!playback})+
-   press('回放','sampleReplay',{selected:playback}),'r63demo');
+ const choose=row(txt('演示','muted')+press('直播','sampleLive',{selected:!playback&&!music})+
+   press('回放','sampleReplay',{selected:playback})+press('音乐','sampleMusic',{selected:music})+
+   press('歌单输入','enterList'),'r63demo');
  const pad=box(press('上','up',{icon:'arrow_up_s'})+press('左','left',{icon:'arrow_left_s'})+
-   press('确定','ok',{main:true})+press('右','right',{icon:'arrow_right_s'})+
+   press('确定','ok',{main:true})+press('右','right',{icon:'arrow_right_s',off:picker==='queue'})+
    press('下','down',{icon:'arrow_down_s'}),'r63pad');
- const shown=picker==='episodes'?'分集 · 第 '+((d.index??part)+1)+' 集':
+ const shown=music?(picker==='queue'?'播放队列 · '+(d.index+1)+' / 6':'正在播放 · '+(song+1)+' / 6'):
+   picker==='episodes'?'分集 · 第 '+((d.index??part)+1)+' 集':
    picker==='speed'?'播放速度 · '+[.5,1,1.5,2,3,4][d.index]+'×':
    picker==='stations'?'房间列表 · '+(d.index+1):playback?'第 '+(part+1)+' 集 · '+(d.rate||1)+'×':'';
  const status=shown?row(txt(shown,'strong'),'r63now'):'';
- const meter=playback&&!picker?row(txt(clock(pos),'r63at')+'<input class="r63scrub" type="range" min="0" max="2700" value="'+pos+'" aria-label="回放进度">'+txt(clock(duration)),'r63time'):'';
- const keys=picker?press('返回','back'):
+ const meter=(playback||music)&&!picker?row(txt(clock(pos),'r63at')+
+   '<input class="r63scrub" type="range" min="0" max="'+duration+'" value="'+pos+'" aria-label="'+
+   (music?'播放进度':'回放进度')+'">'+txt(clock(duration)),'r63time'):'';
+ const keys=picker?press('返回','back'):music?
+   press('上一首','previous')+press(s.pause?'播放':'暂停','toggle',{main:true})+press('下一首','next')+
+   press('后退 10 秒','seekBack')+press('播放队列','menu')+press('快进 10 秒','seekForward')+
+   press('返回','back')+press('首页','home'):
    press(playback?'上一集':'上一台','previous',{off:playback&&part===0})+
    press(s.pause?'播放':'暂停','toggle',{main:true})+
    press(playback?'下一集':'下一台','next',{off:playback&&part===3})+
@@ -69,7 +77,7 @@ function receiverDeck63(s,tools=false){
 }
 function controlFace(s){
  const volume=row(act('subtract','减小音量','peerMinus',17)+box(slider('电视音量',s.level,s.level+'%'),'levelTrack')+act('add','增大音量','peerPlus',17),'levelRow');
- return label('遥控器')+box(receiverDeck63(s)+(s.deck?.picker?'':volume),'controllerCard');
+ return label('遥控器')+box(receiverDeck63(s)+(s.deck?.picker||s.deck?.music?'':volume),'controllerCard');
 }
 function mirrorStage63(s){
  const picture=box(media('fly_2.jpg','receiveFrame')+(s.big?act('fullscreen_exit',uiText63('还原画面'),'mirrorExpand mirrorRestore'):''),'frameArea');

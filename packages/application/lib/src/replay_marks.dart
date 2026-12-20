@@ -63,8 +63,11 @@ final class ReplayMarkWriter {
       }
       if (id.source=='replay' && id.value.startsWith('douyu:')) {
         _epochKey=ReplayParts.douyuEpoch;
-        _epoch=store.preference(_epochKey!);
+      } else if (id.source=='replay' &&
+          (id.value.startsWith('bilibili:') || id.value.startsWith('episode:'))) {
+        _epochKey=VideoBookmark.epoch;
       }
+      if (_epochKey!=null) _epoch=store.preference(_epochKey!);
     } catch (_) {
       _retired=true;
     }

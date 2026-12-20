@@ -12,6 +12,13 @@ part 'fixtures.dart';
 
 const platforms = ['哔哩哔哩', '斗鱼', '虎牙', '抖音', '快手'];
 late final List<ReleaseEntry> releases;
+late final AssetImage sampleBrand;
+late final Set<String> bundledAssets;
+AssetImage sampleMark(String name)=>name=='app'?sampleBrand:AssetImage('samples/mark_$name.webp');
+AssetImage? sampleReaction(String name) {
+  final path='samples/reaction_'+name+'.webp';
+  return bundledAssets.contains(path)?AssetImage(path):null;
+}
 const sampleBackups = [
   BackupRecord('a', '周末看播', '11 月 27 日 · 268 KB'),
   BackupRecord('b', '我的关注', '11 月 26 日 · 32 KB', followingOnly: true),
@@ -1231,6 +1238,7 @@ class CanvasSample extends StatelessWidget {
       case 'tv63':
         screen = page(
           TelevisionWalkthrough(
+            reaction:sampleReaction,
             target: (info['key'] as String).split('--').first,
             stage: stage,
             profile: profile,
@@ -1243,7 +1251,7 @@ class CanvasSample extends StatelessWidget {
       case 'shelves63':
         screen = page(
           ShelvesPanel(
-            marks: (name) => AssetImage('samples/mark_$name.webp'),
+            marks: sampleMark,
             target: (info['key'] as String).split('--').first,
             stage: stage,
             profile: profile,
@@ -1257,7 +1265,8 @@ class CanvasSample extends StatelessWidget {
       case 'tools63':
         screen = page(
           ToolsPanel(
-            marks: (name) => AssetImage('samples/mark_$name.webp'),
+            marks: sampleMark,
+            reaction:sampleReaction,
             target: (info['key'] as String).split('--').first,
             stage: stage,
             profile: profile,
@@ -1334,7 +1343,7 @@ class CanvasSample extends StatelessWidget {
           ProductInfoPanel(
             name: '纯粹直播',
             buildLabel: 'PureLive · Astra 6.3',
-            logo: Image.asset('samples/mark_app.webp'),
+            logo: Image(image:sampleBrand),
             preview: true,
             automatic: true,
             onAutomatic: (_) {},
@@ -1502,7 +1511,13 @@ Future<void> frame(Map spec, Directory dir, bool android) async {
         ),
       if (spec['view'] == 'prefDetail' &&
           (spec['key'] as String).startsWith('category.about--'))
-        const AssetImage('samples/mark_app.webp'),
+        sampleBrand,
+      if ((spec['key'] as String).startsWith('ui.system.android-float--')) ...[
+        ?sampleReaction('like'),?sampleReaction('playful'),
+      ],
+      if ((spec['key'] as String).startsWith('ui.tv.chat--')) ...[
+        ?sampleReaction('thumb'),?sampleReaction('applause'),
+      ],
       if (spec['view'] == 'prefDetail' &&
               ((spec['key'] as String).startsWith('category.accounts--') ||
                   (spec['key'] as String).startsWith('category.platforms--') ||
@@ -1629,6 +1644,10 @@ Future<void> main(List<String> args) async {
   try {
     if (android)
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    bundledAssets=(await AssetManifest.loadFromAssetBundle(rootBundle)).listAssets().toSet();
+    sampleBrand=bundledAssets.contains('samples/mark_app.webp')
+        ?const AssetImage('samples/mark_app.webp')
+        :const AssetImage('assets/brand.png',package:'purelive_astra_ui');
     final data = jsonDecode(
       await rootBundle.loadString('samples/releases.json'),
     ) as List;

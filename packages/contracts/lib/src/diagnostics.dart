@@ -7,10 +7,14 @@ enum ReportLevel {
   static ReportLevel read(Object? v)=>values.where((l)=>l.name==v).firstOrNull??info;
 }
 
-/// Only enumerated events and status codes cross the diagnostic boundary.
+/// Events, HTTP status codes and bounded playback summaries only.
 /// No payload, throwable text, room identifier, network address or path.
 enum SystemEvent {
   start('启动应用',ReportLevel.info),
+  androidAnr('Android · 应用无响应并退出',ReportLevel.error),
+  androidCrash('Android · 应用崩溃',ReportLevel.error),
+  androidNativeCrash('Android · 原生进程崩溃',ReportLevel.error),
+  androidLowMemory('Android · 系统因内存不足回收应用',ReportLevel.warning),
   request('数据请求完成',ReportLevel.debug),
   network('数据请求失败',ReportLevel.warning),
   tls('HTTPS 握手失败',ReportLevel.warning),
@@ -60,9 +64,93 @@ enum SystemEvent {
   final ReportLevel level;
 }
 
-typedef SystemRow=({DateTime at,SystemEvent event,int? status});
+/// Fixed categories only. Native messages, exception strings, arbitrary
+/// response codes and room data never become part of the diagnostic record.
+enum PlaybackCode {
+  unknown('unknown'),
+  noSource('no_source'),
+  openTimeout('source_open_timeout'),
+  liveEnded('live_source_completed'),
+  liveWindow('behind_live_window'),
+  bufferingStall('buffering_stall_timeout'),
+  videoStall('video_frame_stall_timeout'),
+  playbackStall('playback_stall_timeout'),
+  transport('transport'),
+  decoderInit('decoder_init'),
+  decoderRuntime('decoder_runtime'),
+  videoOutput('video_output'),
+  audioOutput('audio_output'),
+  native('native_diagnostic');
+
+  const PlaybackCode(this.tag);
+  final String tag;
+}
+
+enum ReportedOutput { unknown, media3Texture, media3Surface, media3Overlay, mpvWindow, mpvEmbedded }
+enum DecoderRequest { unknown, hardware, software }
+
+/// Last known state of this instance only. Reading it must never open a
+/// player, wait for a platform message or copy a frame.
+typedef DecoderSummary=({ReportedOutput output,bool audioOnly,int? width,int? height});
+abstract interface class PlaybackDiagnosticSource {
+  DecoderSummary get decoderSummary;
+}
+
+final class PlaybackReport {
+  const PlaybackReport._(this.type,this.code,this.request,this.output,this.audioOnly,this.width,this.height);
+  final Problem type;
+  final PlaybackCode code;
+  final DecoderRequest request;
+  final ReportedOutput output;
+  final bool audioOnly;
+  final int width,height;
+
+  static bool _valid(int size)=>size>1 && size<=32768;
+  static PlaybackReport capture(Problem type,PlaybackCode code,Decoder? owner,{required bool audioOnly}) {
+    DecoderSummary? sample;
+    var request=DecoderRequest.unknown;
+    try {
+      if (owner is ConfiguredDecoder) {
+        request=(owner as ConfiguredDecoder).requestedHardware?DecoderRequest.hardware:DecoderRequest.software;
+      }
+      if (owner is PlaybackDiagnosticSource) sample=(owner as PlaybackDiagnosticSource).decoderSummary;
+    } catch (_) {
+      // A disposed device can no longer supply its last dimensions.
+    }
+    final audio=audioOnly || sample?.audioOnly==true;
+    final w=sample?.width??0,h=sample?.height??0;
+    final known=!audio && _valid(w) && _valid(h);
+    return PlaybackReport._(type,code,request,sample?.output??ReportedOutput.unknown,
+        audio,known?w:0,known?h:0);
+  }
+
+  // Use stable enum names, not ordinals. Keep the existing journal schema
+  // and retention limits. Older rows contain only the event name.
+  String get encoded=>[type.name,code.tag,request.name,output.name,
+      audioOnly?'1':'0',width.toString(),height.toString()].join('|');
+
+  static PlaybackReport? decode(String value) {
+    if (value.length>160) return null;
+    final parts=value.split('|');
+    if (parts.length!=7 || (parts[4]!='0' && parts[4]!='1')) return null;
+    final type=Problem.values.where((x)=>x.name==parts[0]).firstOrNull;
+    final code=PlaybackCode.values.where((x)=>x.tag==parts[1]).firstOrNull;
+    final request=DecoderRequest.values.where((x)=>x.name==parts[2]).firstOrNull;
+    final output=ReportedOutput.values.where((x)=>x.name==parts[3]).firstOrNull;
+    final w=int.tryParse(parts[5]),h=int.tryParse(parts[6]);
+    if (type==null || code==null || request==null || output==null || w==null || h==null) return null;
+    if ((w!=0 || h!=0) && (parts[4]=='1' || !_valid(w) || !_valid(h))) return null;
+    return PlaybackReport._(type,code,request,output,parts[4]=='1',w,h);
+  }
+
+  String get summary=>'type='+type.name+' code='+code.tag+' requested='+request.name+
+      ' output='+output.name+' audioOnly='+audioOnly.toString()+
+      ' video='+(width==0?'none':width.toString()+'x'+height.toString());
+}
+
+typedef SystemRow=({DateTime at,SystemEvent event,int? status,PlaybackReport? playback});
 abstract interface class LocalDiagnostics {
-  void report(SystemEvent event,{int? status});
+  void report(SystemEvent event,{int? status,PlaybackReport? playback});
   List<SystemRow> entries({required bool session});
   void erase();
   void setEndpoint(RouteScope scope,ProxyEndpoint? value,{required bool enabled});
@@ -70,10 +158,10 @@ abstract interface class LocalDiagnostics {
 }
 
 extension RecordSystemEvent on Library {
-  void recordEvent(SystemEvent event,{int? status}) {
+  void recordEvent(SystemEvent event,{int? status,PlaybackReport? playback}) {
     final target=this;
     if (target is LocalDiagnostics) {
-      (target as LocalDiagnostics).report(event,status:status);
+      (target as LocalDiagnostics).report(event,status:status,playback:playback);
     }
   }
 }

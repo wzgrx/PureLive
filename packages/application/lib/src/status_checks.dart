@@ -76,12 +76,23 @@ final class RoomStatusChecks {
     }
     for(final entry in reservations.entries) {
       final key=entry.key,slot=entry.value;
-      final room=values[key.id];
-      final obsolete=key.account!=_revision(key.id.source);
-      final verified=!obsolete && room!=null && room.id==key.id && room.status!=Broadcast.unknown &&
-          !room.lookupHint;
       if(identical(_pending[key]?.read,slot.future)) _pending.remove(key);
-      slot.complete((room:verified?room:null,error:obsolete?Problem.cancelled:error,batch:batch,requested:requested));
+      // A provider may be disposed while its last page is in flight. A bad
+      // row or unavailable profile must not strand the other waiters.
+      Room? verified;
+      var problem=error;
+      try {
+        if(key.account!=_revision(key.id.source)) {
+          problem=Problem.cancelled;
+        } else {
+          final room=values[key.id];
+          if(room!=null && room.id==key.id && room.status!=Broadcast.unknown &&
+              !room.lookupHint) verified=room;
+        }
+      } catch (_) {
+        problem=Problem.cancelled;
+      }
+      slot.complete((room:verified,error:problem,batch:batch,requested:requested));
     }
   }
 
@@ -130,7 +141,7 @@ final class RoomStatusChecks {
     required Set<String> blocked,
     void Function(RoomId)? checked,
   }) async* {
-    final replies=<RoomId,(_Reply,DateTime)>{};
+    final replies=<RoomId,_Reply>{};
     // Per switch attempt only. A healthy direct answer clears the streak;
     // an empty batch does not count as a malformed individual response.
     final broken=<String,int>{};
@@ -158,35 +169,35 @@ final class RoomStatusChecks {
         if(batch.isNotEmpty) {
           final all=await Future.wait(_request(site,batch,group:batch.length>1,monitor:true));
           if(!current()) return;
-          final now=DateTime.now();
           for(var i=0;i<batch.length;i++) {
             final response=all[i];
             if(response.error==Problem.cancelled) throw const Failure(Problem.cancelled,'来源已切换');
             if(response.error==Problem.throttled) blocked.add(source);
-            replies[batch[i].id]=(response,now);
+            replies[batch[i].id]=response;
           }
         }
       }
       if(!current() || !eligible(room)) continue;
-      final cached=replies.remove(room.id);
-      _Reply? answer=cached?.$1;
-      // Never promote a stale snapshot after checking a slow earlier room.
-      if(cached==null || DateTime.now().difference(cached.$2)>const Duration(seconds:12) ||
-          answer!=null && answer.batch && answer.room==null && !_terminal(answer.error)) {
+      var answer=replies.remove(room.id);
+      // A shared read might have started well before this worker joined.
+      // Waiting for the rest of a batch must not renew that answer's age.
+      final age=answer==null?null:DateTime.now().difference(answer.requested);
+      if(answer==null || age==null || age.isNegative || age>const Duration(seconds:12) ||
+          answer.batch && answer.room==null && !_terminal(answer.error)) {
         answer=await _direct(site,room,monitor:true);
       }
       if(!current()) return;
-      if(accounts[source]!=_revision(source) || answer?.error==Problem.cancelled) throw const Failure(Problem.cancelled,'来源已切换');
-      if(answer?.error==Problem.throttled) blocked.add(source);
-      if (answer?.batch==false && answer?.error==Problem.malformed) {
+      if(accounts[source]!=_revision(source) || answer.error==Problem.cancelled) throw const Failure(Problem.cancelled,'来源已切换');
+      if(answer.error==Problem.throttled) blocked.add(source);
+      if (!answer.batch && answer.error==Problem.malformed) {
         if (broken.update(source,(n)=>n+1,ifAbsent:()=>1)>=2) blocked.add(source);
-      } else if (answer?.room!=null) {
+      } else if (answer.room!=null) {
         broken.remove(source);
       }
       // Only a candidate actually reached in rank order counts. A later
       // entry merely prefetched in the same provider batch remains eligible.
       if (wanted(room)) checked?.call(room.id);
-      final verified=answer?.room;
+      final verified=answer.room;
       if(verified!=null && eligible(room)) yield verified;
     }
   }
@@ -215,6 +226,9 @@ final class RoomStatusChecks {
     required bool Function() current,
     required bool Function(Room) wanted,
     required _Result result,
+    // Never suspend between staging verified responses and the corresponding
+    // commit. Every worker runs one synchronous slice on the same isolate.
+    void Function()? flushResults,
     bool Function(Room)? needsRead,
     void Function(Room)? skipped,
     Set<String>? blockedSources,
@@ -279,19 +293,21 @@ final class RoomStatusChecks {
       return true;
     }
 
-    Future<void> worker() async {
+    var aborted=false;
+    bool running()=>!aborted && current();
+    Future<void> drain() async {
       final slice=Stopwatch()..start();
       int visited=0;
       Future<void> yieldFrame() async {
         await Future<void>.delayed(Duration.zero);
         slice.reset();
       }
-      while (current()) {
+      while (running()) {
         // Throttled sources can have thousands of queued single-room
         // requests. Draining them has no network await to return to the UI.
         if (++visited%32==0 && slice.elapsedMilliseconds>=8) {
           await yieldFrame();
-          if (!current()) return;
+          if (!running()) return;
         }
         final page=take();
         if (page==null) {
@@ -301,7 +317,7 @@ final class RoomStatusChecks {
         }
         final id=page.rooms.first.id.source,queue=queues[id]!;
         final items=page.rooms.where(needed).toList();
-        if (!current()) { wake(); return; }
+        if (!running()) { wake(); return; }
         if (items.isEmpty) {
           if (queue.isNotEmpty) turns.addLast(id);
           continue;
@@ -315,14 +331,16 @@ final class RoomStatusChecks {
         active++;
         try {
           final replies=await Future.wait(_request(page.provider,items,group:group,monitor:monitor));
-          if (!current()) return;
+          if (!running()) return;
           final missing=<Room>[];
-          for (var i=0;i<items.length && current();i++) {
-            if (i>0 && i%16==0 && slice.elapsedMilliseconds>=8) {
-              // A complete account snapshot can be a single large reply.
-              // Allow the progress value to paint during its SQLite writes.
-              await yieldFrame();
-              if (!current()) return;
+          for (var i=0;i<items.length && running();i++) {
+            if (i>0 && i%16==0) {
+              flushResults?.call();
+              if (!running()) return;
+              if (slice.elapsedMilliseconds>=8) {
+                await yieldFrame();
+                if (!running()) return;
+              }
             }
             final room=items[i];
             var answer=replies[i];
@@ -331,7 +349,7 @@ final class RoomStatusChecks {
               // Never turn an omission into a negative or keep joining batches.
               if (!needed(room)) continue;
               answer=await _direct(page.provider,room,monitor:monitor);
-              if (!current()) return;
+              if (!running()) return;
             }
             final obsolete=accounts[id]!=_revision(id);
             if (obsolete || answer.error==Problem.throttled || answer.error==Problem.cancelled ||
@@ -346,6 +364,7 @@ final class RoomStatusChecks {
               result(room,answer.room,answer.room==null && _retry(answer.error),answer.requested);
             }
           }
+          flushResults?.call();
           for (final room in missing.reversed) {
             queue.addFirst((provider:page.provider,rooms:[room]));
           }
@@ -357,6 +376,18 @@ final class RoomStatusChecks {
           }
           wake();
         }
+      }
+    }
+
+    Future<void> worker() async {
+      try {
+        await drain();
+      } catch (_) {
+        // A consumer or storage failure retires the entire pass. No other
+        // worker may publish a partially staged slice from this pass.
+        aborted=true;
+        wake();
+        rethrow;
       }
     }
 

@@ -14,11 +14,36 @@ typedef StationOptions=({bool hidden,bool automatic});
 extension TvSources on RoomStore {
   // Compare the source itself, not just its display name. A refresh or
   // a restore can leave the visible title unchanged during a long import.
-  List<GuideRevision> guideRevisions()=>[
-    for (final row in _db.select('SELECT rowid AS seq,scope,name,feed,updated FROM imported_guides'))
+  List<GuideRevision> guideRevisions({String? only})=>[
+    for (final row in _db.select('SELECT rowid AS seq,scope,name,feed,updated FROM imported_guides'+
+        (only==null?'':' WHERE scope=?'),[if (only!=null) only]))
       (id:row['scope'] as String,label:row['name'] as String,row:row['seq'] as int,
         updated:row['updated'] as int? ?? 0,feed:TvTransfer._url(row['feed'])),
   ];
+  GuideRevision? guideRevision(String scope)=>guideRevisions(only:scope).firstOrNull;
+
+  // Captured before opening a file chooser or starting a network request.
+  // Include an explicit removal even if the guide previously had no rows.
+  ({Object? time,Object? count,bool removed}) guideCacheRevision(String scope)=>(
+    time:preference('guideTime.'+scope),count:preference('guideCount.'+scope),
+    removed:scope=='shared' && sharedGuideRemoved,
+  );
+
+  // Recheck the same visible source when confirming a destructive action.
+  // Apply inside the write lock too, so an intervening refresh cannot swap
+  // in another list or programme source with the same name.
+  bool Function() sourceGuard(String scope,{required bool guide}) {
+    final original=guide?guideRevision(scope):null;
+    final playlist=guide && (original!=null || scope=='shared')?null:playlistRevision(scope);
+    final cache=guideCacheRevision(scope);
+    final automatic=preference('guideSync.'+scope);
+    final linked=preference('selectedGuide.'+scope);
+    return ()=>guideCacheRevision(scope)==cache && preference('guideSync.'+scope)==automatic &&
+        preference('selectedGuide.'+scope)==linked &&
+        (!guide || guideRevision(scope)==original) &&
+        (playlist==null?guide:playlistRevision(scope)==playlist);
+  }
+
   /// A read-only guard which can also run inside savePlaylist's transaction.
   PlaylistRevision? playlistRevision(String id)=>playlistRevisions(only:id).firstOrNull;
 
@@ -169,8 +194,9 @@ extension TvSources on RoomStore {
 
   /// A local XMLTV file belongs to a list but removing the file must not
   /// change that list's rooms, other XMLTV sources or corresponding bindings.
-  void removeCachedGuide(String scope) {
+  void removeCachedGuide(String scope,{bool Function()? current}) {
     _write((){
+      if (current!=null && !current()) throw const Failure(Problem.cancelled,'同步设置已更改，请重新打开');
       if(scope!='shared' && !playlists.containsKey(scope))return;
       if(importedGuides.containsKey(scope))return;
       _dropGuideRefs(scope);

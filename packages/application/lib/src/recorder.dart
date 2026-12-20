@@ -338,7 +338,7 @@ final class Recorder {
   }
   Completer<void>? _copyFinished;
   Future<ClipImportResult> importRecordings(RecordingSelection snapshot,Set<int> selected,
-      ClipImportProgress update,bool Function() stop) async {
+      ClipImportProgress update,bool Function() stop,{Map<int,int> positions=const {}}) async {
     if (importing || _disposed || _draining || _cleaning || !owner ||
         snapshot.destination!=storage?.folderPath || selected.isEmpty) {
       throw const Failure(Problem.unavailable,'录制库正在使用或位置有变，请重新预览');
@@ -347,7 +347,8 @@ final class Recorder {
     _copyFinished=done;
     _changed();
     try {
-      return await snapshot.copy(Set.unmodifiable(selected),update,()=>_draining || _disposed || stop());
+      return await snapshot.copy(Set.unmodifiable(selected),update,()=>_draining || _disposed || stop(),
+          Map<int,int>.unmodifiable(positions));
     } finally {
       _copyFinished=null;
       done.complete();
@@ -358,16 +359,22 @@ final class Recorder {
     }
   }
 
-  int get usedBytes {
+  int get usedBytes=>folderUsage.bytes;
+  ({int count,int bytes}) get folderUsage {
+    final disk=storage;
+    final folder=disk?.folderPath;
     final counted=<String>{};
-    var total=0;
+    var total=0,count=0;
     for (final file in files) {
+      final take=file.id.split('.').first;
+      if (disk is ArchiveRetention && folder!=null && !disk.inFolder(take,folder)) continue;
+      count++;
       total+=file.size;
-      if (file.transcript!=null && counted.add(file.id.split('.').first)) {
+      if (file.transcript!=null && counted.add(take)) {
         total+=file.transcript!.bytes;
       }
     }
-    return total;
+    return (count:count,bytes:total);
   }
 
   Future<String?> exportTranscript(CapturedFile file,Future<String?> Function(Uri) save) {
@@ -395,13 +402,45 @@ final class Recorder {
         byTake[take]=item;
       }
     }
-    return byTake.values.toList()..sort((a,b)=>a.created.compareTo(b.created));
+    final ordered=byTake.values.toList();
+    // Older copies predate originalOrder. Use one ordering rule per group
+    // so mixing an older library with a new import remains transitive.
+    final originalOrder=ordered.every((file)=>file.importOrder.isNotEmpty);
+    ordered.sort((a,b) {
+      final order=originalOrder?a.importOrder.compareTo(b.importOrder):a.created.compareTo(b.created);
+      return order!=0?order:a.id.compareTo(b.id);
+    });
+    return ordered;
   }
 
   final converting=<String>{};
   String? _encoding;
   bool processing(CapturedFile item)=>_encoding==item.id;
   bool processingTask(RecordTask t)=>t.exporting && _encoding==t.lastFile;
+  // Failure to read a list must not turn it into an empty list on the
+  // next timer tick. Isolate the two stores so a bad job cannot prevent
+  // recovery of an already sealed video (or vice versa).
+  final _unreadableLists=<String>{};
+  final _unknownJobs=<Object?>[];
+  final _unknownExports=<Object?>[];
+  String? get recoveryWarning {
+    if (_unreadableLists.isNotEmpty) return '部分录制清单读取失败，原数据已保留，对应更改仅本次有效';
+    if (_unknownJobs.isNotEmpty || _unknownExports.isNotEmpty) return '已跳过异常录制记录，保留原数据，暂停自动清理';
+    return null;
+  }
+
+  List<Object?> _readList(String key) {
+    try {
+      final value=library.preference(key);
+      if (value==null) return const [];
+      if (value is List<Object?>) return value;
+    } catch (_) {
+      // In particular, malformed JSON must not block the first window.
+    }
+    _unreadableLists.add(key);
+    return const [];
+  }
+
   final _pendingMp4=<String>{};
   bool _pendingListDirty=false;
   static const _pendingWarning='待转封装清单未保存，原片保留';
@@ -426,7 +465,7 @@ final class Recorder {
   ArchiveStorage? get storage=>archive is ArchiveStorage?archive as ArchiveStorage:null;
   bool get cleanupAllowed {
     final path=storage?.folderPath;
-    return owner && path!=null && path.isNotEmpty && library.preference('enableCacheLimit')==true &&
+    return owner && recoveryWarning==null && path!=null && path.isNotEmpty && library.preference('enableCacheLimit')==true &&
         library.preference('recordCleanupConsent')==path;
   }
 
@@ -463,24 +502,27 @@ final class Recorder {
       _cleaning=true;
       try {
         final removed=await plan.apply();
-        if(removed>0 && !_disposed) await _reconcileFiles();
+        if(removed>0 && !_disposed) await _reconcileFiles(plan.removedIds);
         return removed;
       } finally { _cleaning=false; }
-    });
+    },removedIds:plan.removedIds);
   }
 
-  Future<void> _reconcileFiles() async {
-    if(!await _scanFiles()) return;
-    final available=files.map((f)=>f.id).toSet();
+  Future<void> _reconcileFiles(Set<String> removed) async {
+    // Inspect the operation receipt before refreshing. Other libraries
+    // can be offline and a concurrent refresh can supersede this scan.
+    var changed=false;
     for(final task in tasks) {
-      if(task.lastFile!=null && task._packing==null && !task.exportFailed &&
-          !available.contains(task.lastFile)) {
-        task.lastFile=null;
-        if(task.phase==RecordPhase.saved) task.phase=task.automatic?RecordPhase.waiting:RecordPhase.idle;
-      }
+      final id=task.lastFile;
+      if(id==null || !removed.contains(id) || task._packing!=null || task.exportFailed) continue;
+      if(task._take==id.split('.').first) task._take=null;
+      task.lastFile=null;
+      if(task.phase==RecordPhase.saved) task.phase=task.automatic?RecordPhase.waiting:RecordPhase.idle;
+      changed=true;
     }
-    _save();
-    _changed();
+    _attemptedExports.removeAll(removed);
+    if (changed) _save();
+    await _scanFiles();
   }
 
   void _scheduleRetention() {
@@ -496,11 +538,13 @@ final class Recorder {
     final ceiling=policy.number('maxCacheMB');
     final root=plan.folderPath;
     try {
-      final removed=await plan.prune(ceiling*1024*1024,(id)=>
-          _protect(id) || !cleanupAllowed || plan.folderPath!=root ||
-          policy.number('maxCacheMB')!=ceiling);
+      bool protect(String id)=>_protect(id) || !cleanupAllowed || plan.folderPath!=root ||
+          policy.number('maxCacheMB')!=ceiling;
+      final batch=plan is ArchiveRetention
+          ?await plan.prepareRetention(ceiling*1024*1024,protect):null;
+      final removed=batch==null?await plan.prune(ceiling*1024*1024,protect):await batch.apply();
       if(removed==0 || _disposed) return;
-      await _reconcileFiles();
+      await _reconcileFiles(batch?.removedIds??const <String>{});
     } catch (_) {
       storageWarning='录制空间整理暂未完成，请检查目录状态';
       _changed();
@@ -582,7 +626,7 @@ final class Recorder {
   void _save() {
     if (!owner) return;
     try {
-      library.setPreference('recordJobs', [
+      if (!_unreadableLists.contains('recordJobs')) library.setPreference('recordJobs', [
       for (final t in tasks)
         {
           'room': t.room.toJson(),
@@ -599,7 +643,9 @@ final class Recorder {
             if (t._tierDigest!=null) 'tierDigest':t._tierDigest,
             if (t._levelDigest!=null) 'levelDigest':t._levelDigest,
           },
-          'writing':t.phase==RecordPhase.recording || t.phase==RecordPhase.stopping,
+          // A queued MP4 job also uses stopping in the UI. Only a writer
+          // still owns unflushed media. Export recovery uses its own receipt.
+          'writing':t._handle!=null,
           'paused':t._pausedByUser,
           if (t._take!=null) 'take':t._take,
           if (t._takeRoom!=null) 'takeRoom':t._takeRoom,
@@ -609,12 +655,13 @@ final class Recorder {
           if(t.quality!=null) 'quality':t.quality,
           if(t.recordMessages!=null) 'recordChat':t.recordMessages,
         },
+        ..._unknownJobs,
       ]);
       storageWarning=null;
-      _savePendingExports();
     } catch (_) {
       storageWarning='任务状态保存失败，请检查剩余磁盘空间';
     }
+    _savePendingExports();
     _changed();
   }
 
@@ -624,8 +671,7 @@ final class Recorder {
   void attachImported() {
     if (!owner) return;
     if(_disposed) return;
-    final all=library.preference('recordJobs');
-    if(all is! List) return;
+    final all=_readList('recordJobs');
     for(final item in all.whereType<Json>()) {
       if(item['paused']!=true || item['open']==true || item['room'] is! Json) continue;
       try {
@@ -645,67 +691,75 @@ final class Recorder {
 
   void restore() {
     if (!owner || _disposed || _draining) return;
-    _scheduleRetention();
     final interrupted=<RecordTask>{};
     final restored=<RecordTask>[];
-    final unfinished=library.preference('recordPendingMP4');
-    if(unfinished is List) _pendingMp4.addAll(unfinished.whereType<String>());
-    final all = library.preference('recordJobs');
-    if (all is List) {
-      for (final item in all.whereType<Json>()) {
-        try {
-          final room = Room.read(item['room'] as Json);
-          if (_tasks.containsKey(room.id)) continue;
-          final task = RecordTask(room);
-          task.lastFile = item['file'] as String?;
-          final take=item['take'];
-          if (take is String && RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(take)) task._take=take;
-          final takeRoom=item['takeRoom'];
-          if (takeRoom is String && takeRoom.startsWith(room.id.source+':') &&
-              takeRoom.length>room.id.source.length+1 &&
-              (task._take!=null || task.lastFile!=null)) task._takeRoom=takeRoom;
-          task._exportFailed=item['exportFailed']==true && task.lastFile!=null;
-          task.automatic=item['auto']==true;
-          task.suspended=item['paused']==true;
-          task.lastFailure=Problem.values.asNameMap()[item['lastFailure']];
-          final stamp=item['failedAt'];
-          if(stamp is int && stamp>0 && stamp<=8640000000000000) {
-            task.failedAt=DateTime.fromMillisecondsSinceEpoch(stamp);
-          }
-          if(RecordingPolicy.qualities.contains(item['quality'])) task.quality=item['quality'] as String;
-          if(item['recordChat'] is bool) task.recordMessages=item['recordChat'] as bool;
-          _tasks[room.id] = task;
-          restored.add(task);
-          if (item['open']==true && !task.suspended) {
-            // Keep the show constraint through a restart without persisting
-            // a stream address or injecting occurrence ids into room records.
-            if (item['boundShow']==true) {
-              task._capturedShow=room;
-              task._occurrenceDigest=RecordTask._readDigest(item['occurrenceDigest']);
-              task._aliasDigest=RecordTask._readDigest(item['resolvedShowDigest']);
-            }
-            task._audioDigest=RecordTask._readDigest(item['audioDigest']);
-            task._tierDigest=RecordTask._readDigest(item['tierDigest']);
-            task._levelDigest=RecordTask._readDigest(item['levelDigest']);
-            interrupted.add(task);
-            task.phase=RecordPhase.failed;
-            task.note=item['writing']==true?'上次录制中断，请查看录制文件':'已恢复任务，等待手动继续';
-          } else if (task.automatic && !task.suspended) {
-            task.phase = RecordPhase.waiting;
-          } else if (item['writing']==true || task.lastFile?.endsWith('.part')==true) {
-            task.phase=RecordPhase.failed;
-            task.note='上次录制中断，请查看录制文件';
-          } else if(task.exportFailed || task.lastFailure!=null && !task.suspended) {
-            task.phase=RecordPhase.failed;
-            task.note=task.exportFailed?'MP4 转封装未完成，已保留原片':'上次录制未完成，可查看原因';
-          } else if (task.lastFile != null) {
-            task.phase = RecordPhase.saved;
-          }
-        } catch (_) {
-          continue;
-        }
+    _unknownExports.clear();
+    _unknownJobs.clear();
+    for (final id in _readList('recordPendingMP4')) {
+      if (id is String && id.isNotEmpty) {
+        _pendingMp4.add(id);
+      } else {
+        _unknownExports.add(id);
       }
     }
+    for (final item in _readList('recordJobs')) {
+      if (item is! Json) {
+        _unknownJobs.add(item);
+        continue;
+      }
+      try {
+        final room = Room.read(item['room'] as Json);
+        if (_tasks.containsKey(room.id)) continue;
+        final task = RecordTask(room);
+        task.lastFile = item['file'] as String?;
+        final take=item['take'];
+        if (take is String && RegExp(r'^[1-9][0-9]{0,17}$').hasMatch(take)) task._take=take;
+        final takeRoom=item['takeRoom'];
+        if (takeRoom is String && takeRoom.startsWith(room.id.source+':') &&
+            takeRoom.length>room.id.source.length+1 &&
+            (task._take!=null || task.lastFile!=null)) task._takeRoom=takeRoom;
+        task._exportFailed=item['exportFailed']==true && task.lastFile!=null;
+        task.automatic=item['auto']==true;
+        task.suspended=item['paused']==true;
+        task.lastFailure=Problem.values.asNameMap()[item['lastFailure']];
+        final stamp=item['failedAt'];
+        if(stamp is int && stamp>0 && stamp<=8640000000000000) {
+          task.failedAt=DateTime.fromMillisecondsSinceEpoch(stamp);
+        }
+        if(RecordingPolicy.qualities.contains(item['quality'])) task.quality=item['quality'] as String;
+        if(item['recordChat'] is bool) task.recordMessages=item['recordChat'] as bool;
+        if (item['open']==true && !task.suspended) {
+          // Keep the show constraint through a restart without persisting
+          // a stream address or injecting occurrence ids into room records.
+          if (item['boundShow']==true) {
+            task._capturedShow=room;
+            task._occurrenceDigest=RecordTask._readDigest(item['occurrenceDigest']);
+            task._aliasDigest=RecordTask._readDigest(item['resolvedShowDigest']);
+          }
+          task._audioDigest=RecordTask._readDigest(item['audioDigest']);
+          task._tierDigest=RecordTask._readDigest(item['tierDigest']);
+          task._levelDigest=RecordTask._readDigest(item['levelDigest']);
+          interrupted.add(task);
+          task.phase=RecordPhase.failed;
+          task.note=item['writing']==true?'上次录制中断，请查看录制文件':'已恢复任务，等待手动继续';
+        } else if (task.automatic && !task.suspended) {
+          task.phase = RecordPhase.waiting;
+        } else if (item['writing']==true || task.lastFile?.endsWith('.part')==true) {
+          task.phase=RecordPhase.failed;
+          task.note='上次录制中断，请查看录制文件';
+        } else if(task.exportFailed || task.lastFailure!=null && !task.suspended) {
+          task.phase=RecordPhase.failed;
+          task.note=task.exportFailed?'MP4 转封装未完成，已保留原片':'上次录制未完成，可查看原因';
+        } else if (task.lastFile != null) {
+          task.phase = RecordPhase.saved;
+        }
+        _tasks[room.id] = task;
+        restored.add(task);
+      } catch (_) {
+        _unknownJobs.add(item);
+      }
+    }
+    _scheduleRetention();
     unawaited(_recoverExports());
     for(final t in restored) {
       if(t.suspended) continue;
@@ -766,9 +820,9 @@ final class Recorder {
   // A failed preference write must not be hidden by the next task save.
   // Keep the exact pending set in memory and retry it with that checkpoint.
   void _savePendingExports() {
-    if (!_pendingListDirty) return;
+    if (!_pendingListDirty || _unreadableLists.contains('recordPendingMP4')) return;
     try {
-      library.setPreference('recordPendingMP4',_pendingMp4.toList());
+      library.setPreference('recordPendingMP4',[..._pendingMp4,..._unknownExports]);
       _pendingListDirty=false;
       if (storageWarning==_pendingWarning) storageWarning=null;
     } catch (_) {storageWarning=_pendingWarning;}
@@ -1155,7 +1209,7 @@ final class Recorder {
           (checked?.status!=Broadcast.live || checked?.id!=owner.id)) {
         throw const Failure(Problem.offline,'等待主播开播');
       }
-      if (line.fragmentsOnly) throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
+      if (line.needsAssembly) throw const Failure(Problem.unsupported,'此画质仅支持应用内播放');
       current();
       // A newly resolved short number can be canonicalised. A supplied
       // playback, however, must belong to the room for which it was offered.
@@ -1223,7 +1277,7 @@ final class Recorder {
         task.quality==null) return openLine(playback?.room??room,selected,playback);
     final resolvedAt=DateTime.now();
     var media=playback??await FreshLine.bounded(site is PreferredPlayback
-        ?(site as PreferredPlayback).resolveWith(room,codec):site.resolve(room),wait);
+        ?site.resolveWith(room,codec):site.resolve(room),wait);
     try {
       current();
     } catch (_) {
@@ -1302,7 +1356,16 @@ final class Recorder {
     t.note=reason is Failure?reason.description:
         problem==Problem.transport?'取流超时，请检查网络':'录制失败，请检查空间和网络';
     if(_draining || _disposed || t.suspended) return;
-    if(problem==Problem.cancelled) { t.phase=RecordPhase.idle; t.retries=0; return; }
+    if (problem==Problem.cancelled) {
+      // A profile change can invalidate a live check without changing
+      // the room's schedule. User stops already revoked their ticket.
+      // Never repeat a manual capture or a bound reconnect as a poll.
+      t.retries=0;
+      t._refresh.clear();
+      _restingPhase(t);
+      if (t._checkingLive) _waitForLive(t);
+      return;
+    }
     if(problem==Problem.offline) {
       t.retries=0;
       if (t._cleanEnd && t.lastFile!=null) {
@@ -1607,7 +1670,10 @@ final class Recorder {
     _drop(t);
     t._refresh.clear();
     t.suspended=userPause && t.automatic;
-    t._monitorAfterFlush=!userPause && t.automatic && t._handle!=null;
+    // A system interruption can cancel a reconnect or poll while the
+    // previous take waits for the MP4 queue. In that case _restingPhase
+    // leaves the task stopping and the encoder must rearm its monitor.
+    t._monitorAfterFlush=!userPause && t.automatic && (t._handle!=null || t._packing!=null);
     t.retries=t._misses=0;
     t._opening=null;
     if(t._handle==null) {

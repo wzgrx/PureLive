@@ -184,7 +184,7 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
 
   /// Preserve the advertised kind. A secondary host is still a route of
   /// the same quality. Its position, not the transient CDN name, is stable.
-  List<Line> _lines(Json video,RoomId room) {
+  List<Line> _lines(Json video,RoomId room,{MediaValidity? Function(Uri)? validityFor}) {
     if (_access(video)!=null) return const [];
     final page=room.publicPage;
     if (room.source!=id || !_short.hasMatch(room.value) || page==null) return const [];
@@ -221,7 +221,7 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
         lines.add(Line(url,quality:tier=='source'?'原画':'流畅',qualityId:tier,
             qualityAliases:tier=='source'?const ['source-flv','hls']:const ['smooth-flv'],
             routeId:n==1?format:format+'#'+n.toString(),formatId:format,label:format,
-            headers:mediaHeaders));
+            headers:mediaHeaders,validity:validityFor?.call(url)));
       }
     }
     for (final field in const ['videosource','videosourcemore','hlsvideosource','smallsource','smallsourcemore']) {
@@ -251,6 +251,30 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
   final _inspections=<int>{};
   final _assignments=<String,({int version,String owner,String show,bool blocked})>{};
   int _order=0;
+  int? _catalogueScope;
+
+  // Requests can overlap a profile switch even on a public directory.
+  // Keep sequence numbers monotonic so older finally blocks cannot
+  // remove pending work registered for the next profile.
+  void Function() _catalogueGuard([void Function()? current]) {
+    current?.call();
+    final scope=_profileVersion;
+    if (_catalogueScope!=scope) {
+      _catalogueScope=scope;
+      _pendingPages.clear();
+      _profiles.clear();
+      _pendingVideos.clear();
+      _assignments.clear();
+      _inspections.clear();
+      _cards.clear();
+      _versions.clear();
+      _locations.clear();
+    }
+    return () {
+      current?.call();
+      if (_profileVersion!=scope) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+    };
+  }
 
   void _endInspection(int version) {
     _inspections.remove(version);
@@ -410,14 +434,17 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
   Future<RoomSearchPage> _directory(int page,{int notBefore=0}) async {
     // A retry must not join a page read begun before the delivery failed.
     // Other callers can still share the newer read for this page.
+    final check=_catalogueGuard();
     var pending=_pendingPages[page];
     if (pending==null || pending.version<notBefore) {
       final version=++_order;
-      pending=(version:version,read:_loadFeatured(page,version));
+      pending=(version:version,read:_loadFeatured(page,version,check));
       _pendingPages[page]=pending;
     }
     try {
-      return await pending.read;
+      final result=await pending.read;
+      check();
+      return result;
     } finally {
       if (_pendingPages[page]?.version==pending.version) _pendingPages.remove(page);
     }
@@ -465,9 +492,12 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
     if (area!=null) return (_) async=>_noHits;
     // A pull-to-refresh creates a new reader. Keep coalescing within it,
     // but do not join a page that was already in flight before the refresh.
+    final check=_catalogueGuard();
     final opened=_order+1;
     return _roomCursor<String>(this,(page,_) async {
+      check();
       final batch=await _directory(page,notBefore:opened);
+      check();
       // A page of the same hosts can contain new shows. A union-only page
       // has no public identity to compare. In both cases respect next_page.
       final cursor=batch.rooms.isEmpty?'union-'+page.toString():_pageIdentity(batch.rooms);
@@ -475,12 +505,13 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
     },limit:1000);
   }
 
-  Future<RoomSearchPage> _loadFeatured(int page,int version) async {
+  Future<RoomSearchPage> _loadFeatured(int page,int version,void Function() check) async {
     _inspections.add(version);
     try {
       final body=_result(await data('lvapi.liveme.com','/live/featurelist',{
         'countryCode':'GLOBAL','page_index':page.toString(),'page_size':'20','pid':'3','posid':'3002','h5':'1',
       }).timeout(_pageTimeout));
+      check();
       final rows=body['video_info'];
       if (rows is! List || rows.length>100) throw const Failure(Problem.malformed,'LiveMe 推荐数据异常');
       // The previous reader can still display its own page. Once a newer
@@ -611,7 +642,10 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
         return (rooms:[hit.room],more:false);
       }
       if (!_searchWords(text,limit:256) || _shareAddress.hasMatch(text)) return _noHits;
-      return await _people(text,page);
+      final current=_catalogueGuard(check);
+      final response=await _people(text,page);
+      current();
+      return response;
     } on _LiveMeMissing {
       return _noHits;
     } on Failure catch (failure) {
@@ -651,6 +685,7 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
     final rooms=<String,Room>{};
     final owners=<String,String>{};
     final conflicts=<String>{};
+    final hints=<String,Broadcast>{};
     for (final user in _rows(rows)) {
       final key=_str(user['short_id']),owner=_str(user['user_id']);
       if (!_short.hasMatch(key) || !_long.hasMatch(owner) || conflicts.contains(key)) continue;
@@ -662,23 +697,26 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
         conflicts.add(key);
         continue;
       }
-      final name=_name([user['nickname'],user['uname']]);
-      final followers=user['fans_num']??user['follower_count'];
-      if (name==null || _badCount(followers)) continue;
-      final state=switch (_integer(user['is_live'])) {
+      // Check identity and presence separately from presentation. A
+      // second row with a broken nickname or count may still contradict
+      // the first one. Once disputed, a third copy cannot settle the state.
+      final hint=switch (_integer(user['is_live'])) {
         1=>Broadcast.live,0=>Broadcast.offline,_=>Broadcast.unknown,
       };
+      final state=hints.update(key,(before)=>before==hint?before:Broadcast.unknown,
+          ifAbsent:()=>hint);
       final previous=rooms[key];
       if (previous!=null) {
-        if (previous.status!=Broadcast.unknown && previous.status!=state) {
-          // Keep the first valid presenter, but a contradictory pair of
-          // search hints cannot decide a follow's live/offline transition.
+        if (previous.status!=state) {
           rooms[key]=Room(previous.id,name:previous.name,title:previous.title,
               userId:owner,link:previous.link,avatar:previous.avatar,
               group:previous.group,facts:previous.facts,status:Broadcast.unknown);
         }
         continue;
       }
+      final name=_name([user['nickname'],user['uname']]);
+      final followers=user['fans_num']??user['follower_count'];
+      if (name==null || _badCount(followers)) continue;
       // Union projects can have valid presenter rows without a playable
       // featured card. Their explicit status is a search hint like any other.
       final identity=RoomId(id,key);
@@ -687,6 +725,11 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
           group:_country([user['countryCode']]),
           facts:LiveRoomFacts(channel:key,anchorId:owner,notice:_localChat,
               followers:Room.count(followers)));
+    }
+    if (expectedOwner!=null && owners.containsKey(text) && !rooms.containsKey(text)) {
+      // An exact but unusable result is not a reason to advance to another
+      // ranked page and trust a potentially different snapshot.
+      return _noHits;
     }
     if (rows.isNotEmpty && rooms.isEmpty) throw const Failure(Problem.malformed,'LiveMe 搜索结果异常');
     return (rooms:rooms.values.toList(),more:rows.length>=size);
@@ -714,6 +757,7 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
         if (e.httpStatus==404) return presenter;
         rethrow;
       }
+      guard?.call();
       for (final person in page.rooms) {
         if (person.id!=presenter.id) continue;
         if (person.userId!=presenter.userId || person.status==Broadcast.unknown) return presenter;
@@ -860,11 +904,15 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
 
   /// Confirm a presenter declared on a user-opened official video page.
   /// The browser supplies no live status, media or durable association.
-  Future<Room?> confirmPublicShare(Uri source,Uri target,{bool declaredByVideo=false}) async {
+  Future<Room?> confirmPublicShare(Uri source,Uri target,
+      {bool declaredByVideo=false,bool Function()? current}) async {
     final origin=LiveMeLink.parse(source,published:true);
     final declared=LiveMeLink.parse(target,published:true);
     if (origin==null || !origin.key.startsWith('v-') ||
         declared==null || declared.key.startsWith('v-')) return null;
+    final check=_catalogueGuard(() {
+      if (current?.call()==false) throw const Failure(Problem.cancelled,'已取消');
+    });
     final vid=origin.key.substring(2);
     final prior=_shareOwner(vid);
     final owner=prior?.owner??'';
@@ -872,7 +920,8 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
     // stronger evidence than arriving at a profile while browsing. On a
     // new device a standalone profile has to be showing this exact video.
     final answer=await _publishedPresenter(stub(origin.key),vid,owner,declared:declared.page,prior:prior,
-        requireCurrent:!declaredByVideo && owner.isEmpty);
+        requireCurrent:!declaredByVideo && owner.isEmpty,guard:check);
+    check();
     if (answer==null) return null;
     final presenter=answer.presenter;
     _confirmShareOwner(vid,prior,presenter);
@@ -1014,31 +1063,35 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
     return null;
   }
 
-  Future<({Room room,List<Line> lines})?> _featuredDetail(
+  Future<({_LiveMeDelivery delivery,Room? profile})?> _featuredDetail(
       String vid,String short,String owner,Room? profile,
       {Room? fallback,int notBefore=0,bool playing=false}) async {
     // S01 always supplies facts for the presenter and total views, even
     // when it has neither a bio nor a follower count. On a status refresh
     // only a profile fetched in this lookup can stand in for S04.
-    profile??=await _optionalProfile(owner,allowMissing:playing)??fallback;
+    profile??=await _optionalProfile(owner,allowMissing:playing);
+    final presenter=profile??fallback;
     // Re-read after the await. A page refresh may have removed the room,
     // changed its current show or replaced its public listing by a paid one.
     final fresh=_cached(vid,short:short,owner:owner,notBefore:notBefore);
-    if (fresh==null || profile==null || fresh.room.listingNotice!=null) return fresh;
-    return (room:_withPresenter(fresh.room,profile),lines:fresh.lines);
+    if (fresh==null) return null;
+    final delivery=presenter==null || fresh.room.listingNotice!=null?fresh:
+        (room:_withPresenter(fresh.room,presenter),lines:fresh.lines);
+    return (delivery:delivery,profile:profile);
   }
 
   // S01 and S05 can describe the same live video with different deliveries.
   // Select a single S01 response when S05 has no media or a player exhausted
   // the chosen tier. Do not append routes from one response to the other.
-  Future<List<Line>> _matchingMedia(Room live,int minimum,int inspection,{_LiveMeRetry? retry}) async {
+  Future<List<Line>> _matchingMedia(Room live,int minimum,int inspection,{_LiveMeRetry? retry,void Function()? guard}) async {
     final vid=live.liveOccurrence,short=live.id.value,owner=live.userId;
     if (live.status!=Broadcast.live || live.listingNotice!=null || !_long.hasMatch(vid)) return const [];
     var entry=_cached(vid,short:short,owner:owner,notBefore:minimum);
     if (entry==null || entry.room.listingNotice==null &&
         (entry.lines.isEmpty || retry!=null && !retry.available(vid,entry.lines))) {
       entry=await _findFeatured(vid,short:short,owner:owner,media:true,notBefore:minimum,
-          inspection:inspection,retry:retry,budget:const Duration(seconds:2));
+          inspection:inspection,retry:retry,budget:const Duration(seconds:2),check:guard);
+      guard?.call();
     }
     if (entry==null || entry.room.listingNotice!=null) return const [];
     final seen=_locations[vid];
@@ -1083,12 +1136,12 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
   Future<({Room room,List<Line> lines})> _inspect(Room room,
       {required bool media,bool refresh=false,bool identityOnly=false,_LiveMeRetry? retry,
       void Function()? guard}) async {
-    guard?.call();
+    final currentProfile=_catalogueGuard(guard);
     final version=++_order;
     _inspections.add(version);
     void Function()? confirm;
     void observe(String short,String owner,String show) {
-      guard?.call();
+      currentProfile();
       void check()=>_checkAssignment(version,short,owner,show);
       check();
       confirm=check;
@@ -1098,8 +1151,8 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
     }
     try {
       final hit=await _resolveProgramme(room,version,observe,media:media,refresh:refresh,
-          identityOnly:identityOnly,retry:retry,guard:guard);
-      guard?.call();
+          identityOnly:identityOnly,retry:retry,guard:currentProfile);
+      currentProfile();
       confirm?.call();
       final key=hit.room.id.value;
       if (!identityOnly && hit.room.listingNotice==null &&
@@ -1180,8 +1233,8 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
         final lookup=Stopwatch()..start();
         Duration left()=>const Duration(seconds:6)-lookup.elapsed;
         if (cached==null) known=await _pastPresenter(viaVideo,expected,prior);
+        guard?.call();
         if (cached==null && known==null && !hadLocation) {
-          guard?.call();
           final published=await _publishedPresenter(room,viaVideo,expected,prior:prior,guard:guard);
           known=published?.presenter;
           verifiedMapping=published?.mapping;
@@ -1292,6 +1345,7 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
       }
       if (current()) {
         known??=await _optionalProfile(uid,allowMissing:true);
+        guard?.call();
         _checkAssignment(version,short,uid,vid);
         if (current()) {
           _confirmShareOwner(vid,null,handoff.delivery.room);
@@ -1300,15 +1354,65 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
         }
       }
     }
+    // The same live show can be confirmed by the catalogue or an exact
+    // search result. A listing without playable lines must not suppress
+    // the public page check. Never guess a missing quality from that page.
+    Future<_LiveMeDelivery> deliver(_LiveMeDelivery hit,Room? profile) async {
+      final status=hit.room;
+      if (!media || signingSuffix.isNotEmpty || status.status!=Broadcast.live ||
+          status.id.value!=short || status.userId!=uid || status.liveOccurrence!=vid ||
+          status.listingNotice!=null ||
+          room.liveOccurrence==vid && room.listingNotice!=null ||
+          advertised?.liveOccurrence==vid && advertised?.listingNotice!=null) return hit;
+      bool usable(List<Line> lines)=>lines.isNotEmpty &&
+          (retry==null || retry.available(vid,lines));
+      if (usable(hit.lines)) return hit;
+      if (retry!=null && (retry.audio || retry.tier!='source' ||
+          hit.lines.isNotEmpty && !hit.lines.any(retry.matches))) return hit;
+      void check() {
+        guard?.call();
+        if (scope!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+        _checkAssignment(version,short,uid,vid);
+      }
+      check();
+      // A recovery can carry the previous room's name. Only a current
+      // profile may independently confirm a web declaration.
+      if (refresh) profile=await _optionalProfile(uid,allowMissing:true);
+      check();
+      if (profile==null) return hit;
+      final confirmed=_withPresenter(status,profile);
+      _LiveMeDelivery? arrived() {
+        final latest=_newerListing(version,short,uid,vid,delivered:confirmed);
+        return latest!=null && usable(latest.lines)
+            ?(room:_withPresenter(latest.room,confirmed),lines:latest.lines):null;
+      }
+      final existing=arrived();
+      if (existing!=null) return existing;
+      final lines=await this._pageMedia(status,version,guard:guard);
+      check();
+      // Prefer one complete, newer catalogue response. A blank update
+      // cannot displace a usable public delivery for the same broadcast.
+      return arrived()??(usable(lines)?(room:confirmed,lines:lines):hit);
+    }
+
     if (vid.isNotEmpty && signingSuffix.isEmpty) {
       var listed=_cached(vid,short:short,owner:uid,notBefore:minimum);
       // Only explicit playback may look beyond the current page. Resolve
       // the exact programme before waiting for optional profile metadata.
       if (media && (listed==null || listed.room.listingNotice==null &&
           (listed.lines.isEmpty || retry!=null && !retry.available(vid,listed.lines)))) {
-        listed=await _findFeatured(vid,short:short,owner:uid,media:true,notBefore:minimum,
-            inspection:version,retry:retry) ??
-            _cached(vid,short:short,owner:uid,notBefore:minimum);
+        // A directory outage does not invalidate the independent presenter
+        // lookup. Continue only on transport failure, never on access denial
+        // or ambiguous identity. Keep a restriction that arrived meanwhile.
+        try {
+          listed=await _findFeatured(vid,short:short,owner:uid,media:true,notBefore:minimum,
+              inspection:version,retry:retry,check:guard);
+        } on Failure catch (error) {
+          if (_terminalLookup(error) || error.kind!=Problem.transport) rethrow;
+          listed=null;
+        }
+        guard?.call();
+        listed??=_cached(vid,short:short,owner:uid,notBefore:minimum);
       }
       if (listed!=null) {
         if (listed.room.listingNotice!=null) return listed;
@@ -1319,10 +1423,8 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
             fallback:fallback,notBefore:minimum,playing:media);
         guard?.call();
         if (detail!=null) {
-          if (!media) return (room:detail.room,lines:const <Line>[]);
-          // An exact live recommendation may simply lack a usable URL.
-          // A keyword search cannot supply media or improve that evidence.
-          return detail;
+          if (!media) return (room:detail.delivery.room,lines:const <Line>[]);
+          return deliver(detail.delivery,detail.profile);
         }
       }
     }
@@ -1387,7 +1489,7 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
           !retry.available(vid,hit.lines);
       if (media && (hit.lines.isEmpty || exhausted) &&
           hit.room.status==Broadcast.live && hit.room.listingNotice==null) {
-        final listed=await _matchingMedia(hit.room,minimum,version,retry:retry);
+        final listed=await _matchingMedia(hit.room,minimum,version,retry:retry,guard:guard);
         final lines=exhausted?listed.where((line)=>hit.lines.any(line.sameTier)).toList():listed;
         if (lines.isNotEmpty) return (room:hit.room,lines:lines);
       }
@@ -1415,7 +1517,7 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
           lines:media && recent.room.listingNotice==null?recent.lines:const <Line>[]);
     }
     final afterProfile=currentListing();
-    if (afterProfile!=null) return afterProfile;
+    if (afterProfile!=null) return deliver(afterProfile,presenter);
     // The mapping names a video and the profile confirms both presenter
     // identifiers. This is a future lookup hint, never a live-state cache.
     _rememberShow(vid,short,uid);
@@ -1432,12 +1534,12 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
       // An optional keyword lookup can time out after the directory has
       // independently delivered the exact current programme.
       final delivered=currentListing();
-      if (delivered!=null) return delivered;
+      if (delivered!=null) return deliver(delivered,presenter);
       rethrow;
     }
     guard?.call();
     final afterSearch=currentListing();
-    if (afterSearch!=null) return afterSearch;
+    if (afterSearch!=null) return deliver(afterSearch,presenter);
     if (status.status==Broadcast.offline) {
       observe(short,uid,'');
       // The media scan may itself have just seen a card without lines.
@@ -1447,18 +1549,7 @@ class LiveMe extends _DirectorySite with _PresenterSearch implements PagedRoomDi
     } else if (media && status.status==Broadcast.unknown) {
       throw Failure(Problem.unavailable,'平台未确认当前直播状态',roomDetails:status);
     } else if (media) {
-      if (signingSuffix.isEmpty && status.status==Broadcast.live &&
-          status.liveOccurrence==vid && status.listingNotice==null &&
-          (room.liveOccurrence!=vid || room.listingNotice==null) &&
-          (advertised?.liveOccurrence!=vid || advertised?.listingNotice==null)) {
-        final lines=await this._pageMedia(status,version,guard:guard);
-        final updated=currentListing();
-        if (updated!=null) return updated;
-        if (lines.isNotEmpty && (retry==null || retry.available(vid,lines))) {
-          return (room:status,lines:lines);
-        }
-      }
-      throw Failure(Problem.unavailable,'暂无可播放线路',roomDetails:status);
+      return deliver((room:status,lines:const <Line>[]),presenter);
     }
     return (room:status,lines:const <Line>[]);
   }

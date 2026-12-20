@@ -49,10 +49,10 @@ final class _WallDirectory {
   bool more=true;
   String get title=>area==null?site.title:site.title+' · '+area!.title;
   bool get current=>account==s.catalog.profileRevision?.call(site.id);
-  List<Room> get rooms=>[
-    for (final room in _rooms.values)
-      if (room.listingNotice==null || s.library.preference('showUnplayableInDiscover')==true) room,
-  ];
+  List<Room> get rooms {
+    final include=s.library.preference('showUnplayableInDiscover')==true;
+    return [for (final room in _rooms.values) if (include || room.listingNotice==null) room];
+  }
 
   Future<void> next() async {
     if (!current) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
@@ -71,7 +71,7 @@ final class _WallDirectory {
           await segment.site.area(segment.route,number);
     }
     if (!current) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
-    final before=_rooms.length;
+    var inserted=false;
     for (final room in received) {
       if (room.id.source!=site.id || room.lookupHint) continue;
       final entry=segment!=null && room.areaId.isEmpty
@@ -81,14 +81,22 @@ final class _WallDirectory {
         if (update==null) {
           _rooms.remove(room.id);
         } else {
+          if (!_rooms.containsKey(room.id)) inserted=true;
           _rooms[room.id]=update;
         }
       } else {
-        _rooms.putIfAbsent(room.id,()=>entry);
+        final prior=_rooms[room.id];
+        if (prior==null) {
+          inserted=true;
+          _rooms[room.id]=entry;
+        } else if (entry.userId.isNotEmpty && entry.userId==prior.userId &&
+            entry.liveOccurrence.isNotEmpty && entry.liveOccurrence==prior.liveOccurrence) {
+          _rooms[room.id]=entry;
+        }
       }
     }
     _page=number;
-    more=continuation??_rooms.length>before;
+    more=continuation??inserted;
   }
 }
 
@@ -129,7 +137,8 @@ extension _WallDirectoryPick on _WallChooserState {
     final direct=area?.target;
     if (direct!=null) {_return(direct,fromDirectory:false);return;}
     final source=_WallDirectory(service,site,area);
-    setState(() {
+    _updateView(() {
+      if (directory!=null) entries.remove(category);
       directory=source;
       category=name;
       query.clear();
@@ -146,7 +155,7 @@ extension _WallDirectoryPick on _WallChooserState {
     final source=refresh || !previous.current || _needsFreshPage
         ?_WallDirectory(widget.s,previous.site,previous.area):previous;
     bool current()=>mounted && generation==ticket && identical(directory,source);
-    setState(() {
+    _updateView(() {
       directory=source;
       _failedLink=null;
       _pendingLink=null;
@@ -183,7 +192,7 @@ extension _WallDirectoryPick on _WallChooserState {
       }
       error=e is Failure?e.description:'暂时无法读取直播列表，请检查网络';
     } finally {
-      if (mounted && generation==ticket) setState(()=>waiting=false);
+      if (mounted && generation==ticket) _updateView(()=>waiting=false);
     }
   }
 }

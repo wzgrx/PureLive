@@ -10,17 +10,16 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
       return [HostMatch.fromRoom(await status(direct))];
     }
     if (_shareAddress.hasMatch(query)) return const [];
-    final raw=await data('/x/web-interface/search/type',{
-      'search_type':'live_user','keyword':query,'page':page.toString(),
-    },host:'api.bilibili.com');
+    final raw=await _search(query.trim(),page,hosts:true);
     final result=<HostMatch>[];
     for(final entry in rows(_map(raw)['result'])) {
       final code=text(entry['roomid']);
       if(!RegExp(r'^[1-9]\d{0,19}$').hasMatch(code)) continue;
       result.add(HostMatch(Room(RoomId(id,code),
         name:_hostName(entry['uname'],code),title:text(entry['roomname']),
-        avatar:picture(entry['uface']),userId:text(entry['uid']),status:_hostState(entry['is_live'])),
-        followers:Room.count(entry['fans'])));
+        avatar:_thumbnail(entry['uface'])??picture(entry['face']),
+        userId:text(entry['uid']),status:_hostState(entry['is_live'])),
+        followers:Room.count(entry['fans'])??Room.count(entry['attentions'])));
     }
     return result;
   }
@@ -60,8 +59,11 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
   static Uri? picture(Object? v) {
     var raw = text(v);
     if (raw.startsWith('//')) raw = 'https:$raw';
+    if (raw.isEmpty || raw.length>8192) return null;
     final uri = Uri.tryParse(raw);
-    return uri != null && ['http', 'https'].contains(uri.scheme) ? uri : null;
+    if (uri==null || !const {'http','https'}.contains(uri.scheme) ||
+        uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.toString().length>8192) return null;
+    return uri;
   }
 
   static final _roomDigits=RegExp(r'^\d{1,18}$');
@@ -110,6 +112,7 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
     RequestDeadline? deadline,
   }) async {
     final client=http;
+    final viewer=_playViewer;
     final uri=Uri.https(host,path,args);
     if (deadline?.expired==true) throw TimeoutException('Bilibili');
     final pending=deadline!=null && client is DeadlineTransport
@@ -117,6 +120,7 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
         :client.read(uri,headers:_headers);
     final body=deadline==null?await pending:await pending.timeout(deadline.remaining);
     if (deadline?.expired==true) throw TimeoutException('Bilibili');
+    _sameViewer(viewer);
     final root = jsonDecode(body);
     if (root is! Json) throw const Failure(Problem.malformed, '直播数据格式异常');
     if (root['code'] != 0) {
@@ -131,33 +135,70 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
 
   static List<Json> rows(Object? input) =>
       input is List ? input.whereType<Json>().toList() : [];
-  List<Room> rooms(Object? input) {
+  Future<dynamic> _search(String query,int page,{bool hosts=false}) =>
+      data('/x/web-interface/search/type',{
+        'context':'','search_type':hosts?'live_user':'live','cover_type':'user_cover',
+        'order':'','keyword':query,'category_id':'','__refresh__':'','_extra':'',
+        'highlight':'0','single_column':'0','page':page.toString(),
+        if (!hosts) 'page_size':'30',
+      },host:'api.bilibili.com');
+
+  // Live search returns a ranked room list and a repeated user list.
+  // Keep the richer room card when the same host appears in both.
+  List<Room> _results(Object? raw,int page) {
+    if (raw is List) return rooms(raw,search:true);
+    if (raw is! Json) return const [];
+    final ranked=rooms(raw['live_room'],search:true);
+    if (page!=1) return ranked;
+    final ids=ranked.map((r)=>r.id).toSet();
+    return [
+      ...ranked,
+      for (final room in rooms(raw['live_user'],search:true,hostOnly:true))
+        if (ids.add(room.id)) room,
+    ];
+  }
+
+  static final _sized=RegExp(r'@[0-9]+[wh](?:_|[.]|$)');
+  static Uri? _thumbnail(Object? raw) {
+    final uri=picture(raw);
+    if (uri==null || uri.hasQuery || uri.hasFragment || _sized.hasMatch(uri.path) ||
+        !uri.host.endsWith('.hdslb.com') || uri.path.contains('@') ||
+        !const ['.jpg','.jpeg','.png','.webp'].any(uri.path.toLowerCase().endsWith) ||
+        uri.toString().length>8183) return uri;
+    return Uri.parse(uri.toString()+'@400w.jpg');
+  }
+
+  List<Room> rooms(Object? input,{bool search=false,bool hostOnly=false}) {
     final out = <RoomId, Room>{};
     for (final row in rows(input)) {
       final code = text(row['roomid'] ?? row['room_id']);
-      if (!RegExp(r'^[1-9]\d*$').hasMatch(code) || row['is_ad'] == 1) continue;
+      if (!RegExp(r'^[1-9]\d{0,17}$').hasMatch(code) || row['is_ad'] == 1) continue;
       final key = RoomId(id, code);
       final user = _htmlChatText(row['uname']);
-      final live=!const {'0','2'}.contains(text(row['live_status']));
+      final state=switch(text(row['live_status'])) {
+        '1'=>Broadcast.live,'2'=>Broadcast.replay,'0'=>Broadcast.offline,
+        _ when hostOnly=>_hostState(row['is_live']),
+        _ when search=>Broadcast.unknown,
+        _=>Broadcast.live,
+      };
+      final live=state==Broadcast.live;
+      final poster=_thumbnail(row['user_cover'])??_thumbnail(row['cover_from_user']);
+      final frame=live?_thumbnail(row['keyframe']):null;
+      final cover=_thumbnail(row['cover']);
       out[key] = Room(
         key,
-        userId:text(row['uid']),popularity:live?Room.count(row['online']):null,
-        online:live?Room.count(row['online_count']):null,
-        started:live?_liveStart(row['live_start_time']??row['live_time']):null,
+        userId:text(row['uid']),popularity:live && !hostOnly?Room.count(row['online']):null,
+        online:live && !hostOnly?Room.count(row['online_count']):null,
+        started:live?_startFrom(row):null,
         facts:_biliFacts(row,code,live:live),
         listingNotice:text(row['live_status'])=='2' ? ListingNotice.carousel : null,
         name: user.isEmpty ? '房间 $code' : user,
-        title: _htmlChatText(row['title']),
-        cover:
-            picture(row['keyframe']) ??
-            picture(row['cover']) ??
-            picture(row['user_cover']),
-        avatar: picture(row['face']),
-        status: switch (text(row['live_status'])) {
-          '2'=>Broadcast.replay,'0'=>Broadcast.offline,_=>Broadcast.live,
-        },
-        group: text(row['area_v2_name'] ?? row['area_name']),
-        areaId: text(row['area_v2_id'] ?? row['area_id']),
+        title:hostOnly?'':_htmlChatText(row['title']),
+        cover:hostOnly?null:(live?frame??cover??poster:poster??cover),
+        avatar:_thumbnail(row['uface'])??picture(row['face']),
+        status:state,
+        group:_htmlChatText(row['area_v2_name']??row['area_name']??row['cate_name']??row['areaName']),
+        areaId:text(row['area_v2_id']??row['area_id']??row['cate_id']),
       );
     }
     return out.values.toList();
@@ -180,12 +221,9 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
       final code=_roomNumber(query);
       return code!=null && page==1?[_roomHint(code)]:const [];
     }
-    final v = await data('/x/web-interface/search/type', {
-      'search_type': 'live_room',
-      'keyword': keyword,
-      'page': '$page',
-    }, host: 'api.bilibili.com');
-    return rooms(v?['result']);
+    if (page<1) return const [];
+    final result=await _search(query,page);
+    return _results(_map(result)['result'],page);
   }
 
   @override
@@ -255,10 +293,21 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
       if (seconds <= 0 || seconds >= 10000000000) return null;
       return DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
     }
-    final wall = value.replaceFirst(' ', 'T');
-    final zone = RegExp(r'(?:[Zz]|[+-]\d{2}:?\d{2})$').hasMatch(wall);
-    return DateTime.tryParse(zone ? wall : wall + '+08:00')?.toLocal();
+    // DateTime.tryParse otherwise normalizes 02-30 or 24:60 into a
+    // different broadcast. Validate the local components before the zone.
+    final match=_wallTime.firstMatch(value);
+    if (match==null) return null;
+    final year=int.parse(match[1]!),month=int.parse(match[2]!),day=int.parse(match[3]!);
+    if (year<2000 || month<1 || month>12 || day<1 || day>DateTime.utc(year,month+1,0).day) return null;
+    final wall=value.replaceFirst(' ','T');
+    return DateTime.tryParse(match[4]==null?wall+'+08:00':wall)?.toLocal();
   }
+
+  static final _wallTime=RegExp(
+      r'^(\d{4})-(\d\d)-(\d\d)[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?'
+      r'([Zz]|[+-](?:0\d|1[0-4]):?[0-5]\d)?$');
+  static DateTime? _startFrom(Json row)=>
+      _liveStart(row['live_start_time'])??_liveStart(row['live_time']);
 
   @override
   Future<Map<RoomId, Room>> statusBatch(List<Room> cards) async {
@@ -272,11 +321,13 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
         .toSet();
     final client = http;
     if (uids.length < 2 || uids.length > 20 || client is! JsonPoster) return {};
+    final viewer=_playViewer;
     final raw = await (client as JsonPoster).postJson(
       Uri.https(_api, '/room/v1/Room/get_status_info_by_uids'),
       {'uids': uids.toList()},
       headers: _headers,
     );
+    _sameViewer(viewer);
     final body = jsonDecode(raw);
     if (body is! Json) return {};
     final code = int.tryParse(text(body['code']));
@@ -292,18 +343,27 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
           text(row['uid']) != before.userId ||
           before.userId.isEmpty)
         continue;
-      if (![
-        text(row['room_id']),
-        text(row['short_id']),
-      ].contains(before.id.value))
-        continue;
+      final channel=_roomNumber(text(row['room_id']));
+      final alias=_roomNumber(text(row['short_id']));
+      if (channel==null || before.id.value!=channel && before.id.value!=alias) continue;
+      // A short number can be reassigned. Require a separate lookup if
+      // the previously established long number changed under that alias.
+      final previous=before.chatRoom.value;
+      if (previous!=before.id.value && previous!=channel) continue;
       if ([
         row['lock_till'],
         row['hidden_till'],
       ].any((v) => v != '0000-00-00 00:00:00'))
         continue;
       if (!const {'0','1','2'}.contains(text(row['live_status']))) continue;
-      result[before.id] = _card(before, row);
+      try {
+        result[before.id]=_card(before,row);
+      } on Failure {
+        // Only the affected row needs a direct status lookup.
+        continue;
+      } on FormatException {
+        continue;
+      }
     }
     return result;
   }
@@ -322,7 +382,7 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
       throw const Failure(Problem.unavailable,'房号与主播信息不匹配，请重新打开');
     }
     final image = picture(row['cover_from_user']) ?? picture(row['user_cover']) ?? picture(row['cover']);
-    final time = _liveStart(row['live_start_time']??row['live_time']);
+    final time = _startFrom(row);
     final sameChannel=before.chatRoom.value==channel ||
         short==before.id.value && code.isNotEmpty && code==before.userId;
     final continued=state==1 && before.status==Broadcast.live && sameChannel &&
@@ -344,7 +404,9 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
       cover:
           (state == 1 ? picture(row['keyframe']) : null) ??
           image ??
-          before.cover,
+          // Only retain a live frame within the same programme. Neither a
+          // new broadcast nor a carousel should display yesterday's frame.
+          (continued || before.status!=Broadcast.live && sameChannel ? before.cover : null),
       group: _firstLabel([row['area_name'],before.group]),
       areaId: _firstLabel([row['area_id'],before.areaId]),
       started: state == 1 ? (time ?? (continued ? before.started : null)) : null,

@@ -27,7 +27,6 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
-import 'package:flutter/painting.dart' show PaintingBinding, ImageConfiguration, ImageInfo, OneFrameImageStreamCompleter;
 import 'package:flutter/foundation.dart' show LicenseRegistry,LicenseEntryWithLineBreaks;
 import 'package:mobile_scanner/mobile_scanner.dart' show MobileScanner;
 import 'package:qr/qr.dart' show QrImage, QrCode, QrPayload, QrErrorCorrectLevel;
@@ -80,6 +79,7 @@ part 'mirror_views.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (FrameDiagnostics.enabled) FrameDiagnostics.install();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(const ['直播间表情与平台标志'],await rootBundle.loadString('assets/chat/NOTICE.txt'));
     if (Platform.isAndroid) {
@@ -111,6 +111,10 @@ Future<void> main(List<String> args) async {
 
 Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
   _startupStep('准备直播服务',() async {
+    if(Platform.isAndroid) {
+      unawaited(store.previousAndroidExit((since)=>const MethodChannel('astra/controls')
+          .invokeMapMethod<String,Object?>('previousExit',since)));
+    }
     try { store.recordEvent(SystemEvent.start); } catch (_) { /* Optional event log. */ }
     final splash = store.preference('showSplashPage')!=false &&
         !ui.PlatformDispatcher.instance.accessibilityFeatures.disableAnimations;
@@ -122,8 +126,12 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
     final memoryMiB=await _physicalMemoryMiB();
     final playlists = LocalHls(settings:store,
       cacheRoot:Platform.isAndroid?getApplicationCacheDirectory:null);
+    final sockets=WebSockets(settings:store);
+    const plainChat=bool.fromEnvironment('PURE_LIVE_PLAIN_WS_UA');
+    final chatSockets=plainChat?WebSockets(settings:store,plainUserAgent:true):sockets;
     final sources = SourceRegistry(
-      transport, WebSockets(settings:store), playlists, HttpDate.parse,
+      transport, sockets, playlists, HttpDate.parse,
+      chatSockets:chatSockets,
       visitors: PublicRedPages(),
       chatIndex:(file)=>rootBundle.loadString(file,cache:false),
       twitchLanguages:()=>selectedBroadcastLanguages(store),
@@ -143,9 +151,20 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
       channels:()=>host.guide.popularChannels,
     );
     // Resolve copyable media separately from account-backed playback.
-    late final publicSources=SourceRegistry(transport,WebSockets(settings:store),playlists,HttpDate.parse,
+    late final publicSources=SourceRegistry(transport,sockets,playlists,HttpDate.parse,
+      chatSockets:chatSockets,
       visitors:PublicRedPages(),channels:()=>const <Room>[],
       unzip:(data)=>WebTransport.unpack(data,limit:4194304));
+    DataPath classify(List<ConnectivityResult> routes) {
+      if (routes.contains(ConnectivityResult.wifi) || routes.contains(ConnectivityResult.ethernet)) {
+        return DataPath.other;
+      }
+      if (routes.contains(ConnectivityResult.mobile)) return DataPath.mobile;
+      return routes.isNotEmpty && routes.every((route)=>route==ConnectivityResult.none)
+          ? DataPath.offline : DataPath.other;
+    }
+    final network=Platform.isIOS || Platform.isAndroid ? Connectivity() : null;
+    final paths=network?.onConnectivityChanged.map(classify).distinct();
     final catalog = Catalog(
       sources.all,
       profileRevision:host.accounts.loginRevision,
@@ -155,19 +174,9 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
       archivePlaylist:playlists.archive,
       livePlaylist:playlists.live,
       bufferedPlaylist:Platform.isAndroid?playlists.buffered:null,
-      connectivity:Platform.isIOS || Platform.isAndroid
-          ?Connectivity().onConnectivityChanged.map((paths)=>
-              paths.any((path)=>path!=ConnectivityResult.none)).distinct()
-          :null,
-      connection:() async {
-        if (!Platform.isIOS && !Platform.isAndroid) return DataPath.other;
-        final routes=await Connectivity().checkConnectivity();
-        if (routes.contains(ConnectivityResult.wifi) || routes.contains(ConnectivityResult.ethernet)) {
-          return DataPath.other;
-        }
-        if (routes.contains(ConnectivityResult.mobile)) return DataPath.mobile;
-        return routes.length==1 && routes.first==ConnectivityResult.none ? DataPath.offline:DataPath.other;
-      },
+      dataPaths:paths,
+      connectivity:paths?.map((path)=>path!=DataPath.offline).distinct(),
+      connection:network==null?null:() async =>classify(await network.checkConnectivity()),
       expandWhile: (text,check) async {
         for (final link in shareLinks(text).where(isShortRoomLink).take(3)) {
           check();
@@ -348,7 +357,9 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
       final fonts=_FontShelf(host);
       Future<void> present() async {
         await fonts.restore();
-        final covers=CoverPool(settings:store,directory:getApplicationCacheDirectory);
+        final lowMemory=memoryMiB!=null && memoryMiB<=2048;
+        final covers=CoverPool(settings:store,directory:getApplicationCacheDirectory,
+          parallel:lowMemory?3:6,maxBytes:(lowMemory?4:12)<<20);
         final services = Services(
           operatingSystem:Platform.operatingSystem,
           visitVideos:(site) async {
@@ -489,13 +500,14 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
           inboxSignals:inboxSignals.stream,importDocument:host.importDocument,
           launcherSignals:shortcutChanges.stream,launcher:mobile?updateLauncher:null,
           localizeSystem:(mobile || (Platform.isAndroid && !secondary))?localizeSystem:null,
-          window: DevicePlayback(desktop,iosPicture:iosPicture,covers:covers),
+          window: DevicePlayback(desktop,iosPicture:iosPicture,covers:covers,overlayFace:fonts.overlayFace),
           screen:(Platform.isAndroid || Platform.isIOS) && !tv ? MobileScreen():null,
           catalog: catalog,
           publicSource:(site)=>publicSources.all.firstWhere((source)=>source.id==site),
           chat: chats,
           recorder: recorder,
           recordingVisits:notification?.visits,
+          matchRecordingPositions:host._matchRecordingPositions,
           recordingPermission:notification==null || alerts==null?null:() async {
             await alerts.permission(request:true);
             return notification.notifications();
@@ -543,9 +555,16 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
     await _startupStep('恢复录制和窗口',attachWindow);
   });
 
-/// The limit is a ceiling. The user still explicitly chooses the number
-/// of active pictures. No decoder is created by the capacity estimate.
+/// RAM budget tier for both media buffers and the wall decoder limit.
+/// A platform classified as low RAM can have more physical memory.
 Future<int?> _physicalMemoryMiB() async {
+  if (Platform.isAndroid) {
+    try {
+      final tier=await const MethodChannel('astra/controls')
+          .invokeMethod<int>('playbackMemoryMiB').timeout(const Duration(milliseconds:350));
+      if(tier!=null && tier>0) return tier;
+    } catch (_) { /* Older hosts can still provide the physical total. */ }
+  }
   if (Platform.isAndroid || Platform.isLinux) {
     try {
       final text=await File('/proc/meminfo').readAsString();
@@ -756,6 +775,7 @@ class Host {
       } on PlatformException catch (e) {
         // Keep paths and arbitrary platform diagnostics out of status text.
         final reason=e.code=='busy'?'正在导出其他文件':
+            e.code=='presenting'?'请先关闭当前系统面板':
             e.code=='archive' && e.message=='录制位置无效'?'录制位置无效':'录制文件暂不可用';
         throw Failure(Problem.unavailable,reason);
       }
@@ -1039,6 +1059,18 @@ class Host {
         }
 
         final snapshot=_selection;
+        final shownLists={for(final row in metadata) if (!row.guide) row.scope:row};
+        void selectList(String key) {
+          if (loading || !ctx.mounted || ModalRoute.of(ctx)?.isCurrent==false) return;
+          final present=store.televisionSources().where((row)=>!row.guide && row.scope==key).firstOrNull;
+          if (snapshot.active!=guide.current || present==null || shownLists[key]!=present) {
+            refresh((){});
+            notice(ctx,text('同步设置已更改，请重新打开'));
+            return;
+          }
+          guide.select(key);
+          Navigator.pop(ctx);
+        }
         final entries=<TvSourceEntry>[
           for(final row in metadata) (
             key:row.scope,title:_sourceLabel(ctx,row),detail:_sourceDetail(ctx,row,snapshot:snapshot),
@@ -1138,10 +1170,18 @@ class Host {
           }),
           if (guide.current.isNotEmpty)
             text(text('导入节目单')): () => run(() async {
-              final scope = guide.current;
+              final scope=guide.current;
+              final original=store.playlistRevision(scope);
+              if (original==null) return;
+              final cache=store.guideCacheRevision(scope);
+              final route=ModalRoute.of(ctx);
+              bool active()=>ctx.mounted && route?.isCurrent!=false && guide.current==scope &&
+                  store.playlistRevision(scope)==original && store.guideCacheRevision(scope)==cache;
               const limit=48*1024*1024;
               final data=await document<Uint8List>(limit,(file,_)=>_readSelection(file,limit));
-              if (data!=null) await guide.loadGuide(data,scope:scope);
+              if (data==null || !ctx.mounted) return;
+              await guide.loadGuide(data,scope:scope,active:active);
+              if (ctx.mounted) notice(ctx,text('已导入节目单'));
             }),
         };
         if (wide)
@@ -1153,18 +1193,20 @@ class Host {
             busy:loading,
             counts:counts,sources:entries,progress:guide.syncProgress,
             summary:loading?'':guide.error??guide.syncReport??'',
-            current: store.preference('playlist') as String?,
+            current:snapshot.active,
             onImport: (network) => run(()=>addChannels(ctx, refresh, network)),
-            onSelect: (key) {
-              guide.select(key);
-              Navigator.pop(ctx);
-            },
-            onDelete: (key) async {
-              if (await confirm(ctx, '移除播放列表？', store.playlists[key] ?? '') &&
-                  ctx.mounted) {
-                guide.remove(key);
-                refresh(() {});
-              }
+            onSelect:selectList,
+            onDelete:(key) async {
+              final row=shownLists[key];
+              if (loading || row==null || !ctx.mounted) return;
+              final current=store.sourceGuard(key,guide:false);
+              if (!await confirm(ctx,'移除播放列表？',row.label,replacing:true) || !ctx.mounted || loading) return;
+              await run(() async {
+                if (!store.televisionSources().contains(row)) {
+                  throw const Failure(Problem.cancelled,'同步设置已更改，请重新打开');
+                }
+                guide.remove(key,current:current);
+              });
             },
           );
         return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -1175,10 +1217,7 @@ class Host {
                 leading:Icon(entry.guide?Icons.event_note:entry.current?Icons.check:Icons.playlist_play),
                 title:Text(entry.title,maxLines:2,overflow:TextOverflow.ellipsis),
                 subtitle:Text(entry.detail),onLongPress:loading?null:entry.manage,
-                onTap:loading?null:entry.guide?entry.manage:(){
-                  guide.select(entry.key);
-                  Navigator.pop(ctx);
-                },
+                onTap:loading?null:entry.guide?entry.manage:()=>selectList(entry.key),
                 trailing:IconButton(tooltip:text('更多'),onPressed:loading?null:entry.manage,
                     icon:const Icon(Icons.more_horiz))),
             const Divider(),
@@ -1213,22 +1252,22 @@ class Host {
           constraints:const BoxConstraints(maxWidth:760),child:panel))));
   }
 
-  Future<bool> confirm(BuildContext ctx, String title, String content,{bool replacing=false}) async =>
-      await showDialog<bool>(
+  Future<bool> confirm(BuildContext ctx, String title, String content,{bool replacing=false,Set<Route<dynamic>>? routes}) async =>
+      await _transferDialog<bool>(routes:routes,
         context: ctx,
         builder: (c) => AlertDialog(scrollable:true,
           title: Text(title),
           content: Text(content),
           actions: [
             TextButton(autofocus:replacing,
-              onPressed: () => Navigator.pop(c),
+              onPressed: () => _closeBackupDialog<bool>(c),
               child: const AstraText('取消'),
             ),
             FilledButton(
               style:replacing ? FilledButton.styleFrom(backgroundColor:Theme.of(c).colorScheme.error,
                   foregroundColor:Theme.of(c).colorScheme.onError) : null,
-              onPressed: () => Navigator.pop(c, true),
-              child: replacing?const Text('确认替换'):const AstraText('确认'),
+              onPressed: () => _closeBackupDialog<bool>(c, true),
+              child: replacing?const AstraText('确认替换'):const AstraText('确认'),
             ),
           ],
         ),
@@ -1242,7 +1281,8 @@ class Host {
       String? folder=await _lastDirectory('backupDirectory');
       if (!ctx.mounted) return;
       var settings=store.preference('backupContents')!='data';
-      var includeTv=false,includeWall=false,protect=false;
+      var includeTv=false,includeWall=false,includeInteractions=false,protect=false;
+      final hasInteractions=!follows && store.hasInteractionBackup;
       final available=!follows && store.hasTvBackup;
       final hasWall=!follows && store.hasWallBackup;
       if (!follows) {
@@ -1270,6 +1310,8 @@ class Host {
                     settings=mode;
                     if (!mode) {includeTv=false;includeWall=false;}
                   })),
+              if (hasInteractions)
+                _InteractionBackupChoice(includeInteractions,choosing?null:(v)=>refresh(()=>includeInteractions=v)),
               if (settings && hasWall)
                 _WallLayoutChoice(includeWall,choosing?null:(v)=>refresh(()=>includeWall=v)),
               if (settings && available)
@@ -1301,7 +1343,7 @@ class Host {
                   }
                 }),
               const SizedBox(height:16),
-              FilledButton(onPressed:choosing?null:()=>Navigator.pop(sheet,settings),
+              FilledButton(onPressed:choosing?null:()=>_closeBackupDialog<bool>(sheet,settings),
                 child:Text(protect?'设置口令并保存 .plb':compressed?'保存压缩备份':'保存 JSON 备份')),
             ]),
           )));
@@ -1318,14 +1360,15 @@ class Host {
         try {
           if (!current()) return;
           bytes=await backups.localArchive(lock,includeSettings:settings,
-              includeTv:includeTv,includeWall:includeWall);
+              includeTv:includeTv,includeWall:includeWall,includeInteractions:includeInteractions);
         } finally {
           lock.dispose();
         }
         if (!current()) return;
       } else {
         final raw=utf8.encode(follows?store.exportFavorites():store.exportProfile(
-            includeSettings:settings,includeTv:includeTv,includeWall:includeWall));
+            includeSettings:settings,includeTv:includeTv,includeWall:includeWall,
+            includeInteractions:includeInteractions));
         if (raw.length>limit) {
           notice(ctx,includeTv?'备份超过 32 MB，请取消网络电视或减少频道后再试':'备份超过 32 MB，请先单独导出关注列表');
           return;
@@ -1427,21 +1470,25 @@ class Host {
   }
 
   Future<bool> preview(BuildContext ctx,TransferPlan plan,{bool Function()? valid,
-      TransferPlan? original,bool replaceSelected=false,bool televisionOnly=false}) async {
+      Set<Route<dynamic>>? routes,TransferPlan? original,bool replaceSelected=false,bool televisionOnly=false,
+      bool interactionsSelected=false}) async {
     try {
       Set<String> platformIds(Iterable<Room> rooms)=>{for(final item in rooms)
         if(!const {'direct','file','iptv'}.contains(item.id.source)) item.id.key};
       final full=original??plan;
       // Keep optional imports when changing ordinary sections. Recompute
       // availability and request a fresh decision for destructive conflicts.
-      var withLocalEvents=false,withInteractions=false,withTv=televisionOnly;
+      var withLocalEvents=false,withTv=televisionOnly;
+      var withInteractions=interactionsSelected && plan.interactions.isNotEmpty;
       var withSearch=false,withLayout=false,withTvLayout=false;
       var withServers=false,withRecordings=false,withMusic=false;
       final videoParts=<VideoImportPart>{};
       while (true) {
         final counts=plan.sections;
-        final labels=counts.keys.map((part)=>part.title).join('、');
+        String label(String key)=>ClientWords.of(ctx,key);
+        final labels=counts.keys.map((part)=>label(part.title)).join(' / ');
         final review=store.reviewTransfer(plan,replacing:replaceSelected);
+        final tagConflict=replaceSelected && counts.containsKey(DataPart.tags) && review.hasTagConflicts;
         final retained=review.retainedTagCount==0?'':ClientWords.of(ctx,
             '仍在本机使用的 {count} 个标签会保留名称和说明。',args:{'count':review.retainedTagCount});
         // The store has already committed when these listeners run. Refresh
@@ -1461,25 +1508,36 @@ class Host {
         _RestoreSelection? selection;
         final picks=_RestoreChoices();
         final device=platformIds(store.favorites),incoming=platformIds(plan.favorites);
-        final overlap=device.intersection(incoming).length;
+        final overlap=device.intersection(incoming).length+review.matchedFollows;
+        final combined=device.length+incoming.length-overlap-review.ambiguousFollows;
         final lost=device.difference(incoming).length;
         final summary=[
           if (plan.classic==ClassicImport.settings || plan.classic==ClassicImport.partialSettings)
             ClientWords.of(ctx,'旧版普通数据可合并，登录资料留在原设备。'),
           if (plan.classic==ClassicImport.partialSettings)
             ClientWords.of(ctx,'部分旧记录损坏或不兼容，仅合并可读取的内容。'),
-          if (replaceSelected) '准备替换 '+labels+'。只修改已选择的内容。'
-          else if (incoming.isNotEmpty) '合并默认保留已有资料。平台关注有 '+overlap.toString()+' 项重复，重复项保留本机记录。',
+          if (replaceSelected) label('替换所选内容')+' · '+labels
+          else if (incoming.isNotEmpty)
+            label('重复关注')+' '+overlap.toString()+' · '+label('默认合并，重复项优先保留本机资料。'),
+          if (review.ambiguousFollows>0)
+            ClientWords.of(ctx,'合并时将跳过 {count} 个主播身份冲突的小红书房间及对应标签。',
+                args:{'count':review.ambiguousFollows}),
+          if (review.hasTagConflicts)
+            label('关注标签')+' · '+label('场次返回的主播资料有冲突')+' · '+label('仅可合并'),
           if (!replaceSelected && review.previouslyImported)
             ClientWords.of(ctx,'这份备份曾导入过。再次合并会补齐缺项，保留本机已有修改。'),
           if (retained.isNotEmpty) retained,
           if (plan.incomplete.contains(DataPart.tags))
             ClientWords.of(ctx,'标签编号缺失或冲突时，将跳过相关关联。'),
-          '兼容设置 '+plan.settings.length.toString()+' 项，备注 '+plan.notes.length.toString()+
-            ' 条，关联组 '+plan.groups.length.toString()+' 个，标签房间 '+plan.tags.length.toString()+' 间。',
+          if (!televisionOnly && counts.isNotEmpty) [
+            label('应用设置')+' '+plan.settings.length.toString(),
+            label('房间备注')+' '+plan.notes.length.toString(),
+            label('关联直播间')+' '+plan.groups.length.toString(),
+            label('带标签的房间')+' '+plan.tags.length.toString(),
+          ].join(' · '),
           if (plan.incomplete.isNotEmpty)
-            '以下分组含重复或不兼容记录，保留有效数据并仅允许合并。'+plan.incomplete.map((p)=>p.title).join('、'),
-          if (plan.untouched.isNotEmpty) '另有 '+plan.untouched.length.toString()+' 张表留在原库。',
+            label('仅可合并')+' · '+plan.incomplete.map((p)=>label(p.title)).join(' / '),
+          if (plan.untouched.isNotEmpty) label('原库保留的数据表')+' · '+plan.untouched.length.toString(),
         ].join('\n');
         final tv = plan.television;
         final known=tv?.existingLists(store)??0;
@@ -1503,8 +1561,8 @@ class Host {
           return sources.contains(room.id.source) && recorder[room.id]==null;
         }).length;
         withRecordings=withRecordings && importCount>0;
-      final serverCount=plan.serverAddresses.length;
-      withServers=withServers && serverCount>0;
+        final serverCount=plan.serverAddresses.length;
+        withServers=withServers && serverCount>0;
         var restrict=false;
         bool closing=false;
         void decide(BuildContext dialog,{bool? followReplacement,_RestoreSelection? next,
@@ -1523,27 +1581,33 @@ class Host {
           replaceTv=overwriteTv;
           _closeBackupDialog<bool>(dialog,followReplacement);
         }
-        final replace = await showDialog<bool>(
+        final replace = await _transferDialog<bool>(routes:routes,
           context: ctx,
           builder: (c) => AlertDialog(
             title: AstraText(plan.classic==ClassicImport.television?'3.x 网络电视导入预览':'导入预览'),
             scrollable: true,
             content: SizedBox(width:500,child:Column(mainAxisSize:MainAxisSize.min,children:[
-              if (!televisionOnly) _TransferComparison(local:device.length,incoming:incoming.length,
+              if (counts.containsKey(DataPart.follows) || counts.containsKey(DataPart.history))
+                _TransferComparison(local:device.length,incoming:incoming.length,
                 combined:replaceSelected && counts.containsKey(DataPart.follows)
-                    ? incoming.length : device.union(incoming).length,history:review.historyCount,
+                    ? incoming.length : combined,history:review.historyCount,
                 replacing:replaceSelected,importedHistory:plan.history.length),
+              if (plan.history.isEmpty && plan.visits.isNotEmpty)
+                Text(ClientWords.of(c,'另有 {count} 条观看时间记录，仅合并，不恢复房间卡片。',
+                    args:{'count':plan.visits.length})),
               if (full.sections.isNotEmpty) ListTile(
                 contentPadding:EdgeInsets.zero,leading:const Icon(Icons.checklist),
-                title:Text('选择恢复内容 · '+counts.length.toString()+' 项'),
-                subtitle:Text(labels,maxLines:3,overflow:TextOverflow.ellipsis),
+                title:Text(label('选择恢复内容')+' · '+ClientWords.of(c,'{count} 项',args:{'count':counts.length})),
+                subtitle:labels.isEmpty?const AstraText('仅合并在预览页单独勾选的内容。'):
+                    Text(labels,maxLines:3,overflow:TextOverflow.ellipsis),
+                autofocus:tagConflict && TelevisionSettings.active(c),
                 trailing:const Icon(Icons.chevron_right),
                 onTap:() async {
-                  final next=await _chooseRestore(c,full,counts.keys.toSet(),replaceSelected);
+                  final next=await _chooseRestore(c,full,counts.keys.toSet(),replaceSelected,routes:routes);
                   if (!c.mounted || next==null) return;
                   decide(c,next:next);
                 }),
-              if (!televisionOnly) Text(summary,style:replaceSelected?TextStyle(color:Theme.of(c).colorScheme.error):null),
+              if (summary.isNotEmpty) Text(summary,style:replaceSelected?TextStyle(color:Theme.of(c).colorScheme.error):null),
               if (!replaceSelected && plan.settings.keys.any(PortablePreferences.roomMaps.contains))
                 Text(ClientWords.of(c,'逐个房间补齐画质、线路、音量和方向，保留本机已有值。')),
               if (replaceSelected && counts.containsKey(DataPart.settings))
@@ -1551,15 +1615,15 @@ class Host {
               if (replaceSelected && counts.containsKey(DataPart.history))
                 const Text('保留本地视频和网络电视记录，必要时扩大历史上限以容纳完整列表。'),
               if (!replaceSelected && (review.notes.isNotEmpty || review.associations.isNotEmpty || review.omitted>0))
-                _RestoreOptions(review,picks),
+                _RestoreOptions(review,picks,routes:routes),
               if (!plan.automation.empty)
                 Text('轮播队列 ' + plan.automation.queue.length.toString() + ' 间，新增观看计划默认暂停，候选 ' +
                   plan.automation.plans.length.toString() + ' 项。'),
               if (plan.automation.tagRules > 0)
                 const Text('标签开播规则按名称合并，新增规则默认暂停。启用后会跟随本机同名标签下的关注变动。'),
               if (previous != null && previous.protectedCount + previous.unknown > 0)
-                Text('原库保留 ' + previous.protectedCount.toString() + ' 条密文和 ' + previous.unknown.toString() +
-                    ' 个历史配置项。新应用需重新登录。'),
+                AstraText('原库保留 {secrets} 条加密记录和 {settings} 项旧配置。请重新登录。',
+                    args:{'secrets':previous.protectedCount,'settings':previous.unknown}),
               if (serverCount>0)
                 StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
                   contentPadding:EdgeInsets.zero,title:Text(ClientWords.of(ctx,
@@ -1570,8 +1634,8 @@ class Host {
               if (activity.words.isNotEmpty)
                 StatefulBuilder(builder:(_,refresh)=>CheckboxListTile(
                   contentPadding:EdgeInsets.zero,value:withSearch,
-                  title:Text('恢复 '+activity.words.length.toString()+' 条搜索记录'),
-                  subtitle:Text(canSearch?'只保留有效搜索词，排除链接。':'已保留本机的搜索记录或清空选择。'),
+                  title:Text(label('搜索记录')+' · '+activity.words.length.toString()),
+                  subtitle:AstraText(canSearch?'只保留有效搜索词，排除链接。':'已保留本机的搜索记录或清空选择。'),
                   onChanged:canSearch?(v)=>refresh(()=>withSearch=v==true):null)),
               if (activity.hasWall())
                 StatefulBuilder(builder:(_,refresh)=>_WallLayoutChoice(withLayout,
@@ -1629,13 +1693,8 @@ class Host {
               if(plan.recording.skipped>0)
                 Text('已跳过 '+plan.recording.skipped.toString()+' 条无效或仅本机可用的录制记录'),
               if (plan.interactions.isNotEmpty)
-                StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
-                  contentPadding:EdgeInsets.zero,
-                  title:Text('导入 ' + plan.interactions.length.toString() + ' 条本地互动记录'),
-                  subtitle:const Text('包含本地文字和模拟礼物，仅合并记录，保留最近 2000 条'),
-                  value:withInteractions,
-                  onChanged:(v) => refresh(() => withInteractions = v == true),
-                )),
+                StatefulBuilder(builder:(_,refresh)=>_InteractionBackupChoice(withInteractions,
+                  (v)=>refresh(()=>withInteractions=v),restoreCount:plan.interactions.length)),
               if (plan.observations.isNotEmpty)
                 StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1651,28 +1710,28 @@ class Host {
                 child: const AstraText('取消'),
               ),
               if (!replaceSelected && !televisionOnly && tv!=null && !tv.empty)
-                TextButton(onPressed:()=>decide(c,justTv:true),child:const Text('仅恢复网络电视')),
+                TextButton(onPressed:()=>decide(c,justTv:true),child:const AstraText('仅恢复网络电视')),
               if (replacement!=null)
                 TextButton(style:TextButton.styleFrom(foregroundColor:Theme.of(c).colorScheme.error),
-                  onPressed:()=>decide(c,overwriteTv:true),child:const Text('替换自建列表')),
+                  onPressed:()=>decide(c,overwriteTv:true),child:const AstraText('替换自建列表')),
               if (!replaceSelected && plan.hasFollows && plan.hasOtherData)
                 TextButton(
                   onPressed:()=>decide(c,justFollows:true),
-                  child:const Text('仅恢复关注与分区'),
+                  child:const AstraText('仅恢复关注与分区'),
                 ),
               if (!replaceSelected && incoming.isNotEmpty && !plan.incomplete.contains(DataPart.follows))
                 TextButton(
                   style:TextButton.styleFrom(foregroundColor:Theme.of(c).colorScheme.error),
                   onPressed: () => decide(c,followReplacement:true),
-                  child: const Text('替换关注'),
+                  child: const AstraText('替换关注'),
                 ),
               FilledButton(
                 style:replaceSelected?FilledButton.styleFrom(
                     backgroundColor:Theme.of(c).colorScheme.error,
                     foregroundColor:Theme.of(c).colorScheme.onError):null,
                 autofocus:TelevisionSettings.active(ctx) && !replaceSelected,
-                onPressed: () => decide(c,followReplacement:false),
-                child: Text(replaceSelected?'继续替换':'合并并保留本机资料'),
+                onPressed: tagConflict?null:() => decide(c,followReplacement:false),
+                child: AstraText(replaceSelected?'继续替换':'合并并保留本机资料'),
               ),
             ],
           ),
@@ -1685,19 +1744,22 @@ class Host {
           continue;
         }
         if (replaceTv && replacement!=null && tv!=null) {
-          if (!await confirm(ctx,'替换全部自建列表？',
-              '本机 '+replacement.playlists.length.toString()+' 个自建列表（'+replacement.channels.toString()+
-              ' 个频道）将替换为备份的 '+tv.playlists.toString()+' 个列表（'+tv.channels.toString()+' 个频道）。'
-              '本机独有的频道配置和 '+replacement.localGuides.toString()+' 份列表专属节目单将移除。'
-              '保留内置列表、已有收藏、观看历史和独立节目源。',replacing:true)) return false;
+          String totals(String from,int lists,int channels)=>label(from)+' · '+
+              label('自建列表')+' '+lists.toString()+' / '+label('频道数')+' '+channels.toString();
+          if (!await confirm(ctx,label('替换自建列表'),[
+            totals('本机',replacement.playlists.length,replacement.channels),
+            totals('备份',tv.playlists,tv.channels),
+            ClientWords.of(ctx,'将移除本机独有的频道配置和 {guides} 份专属节目单。内置列表、收藏、历史和独立节目源保留。',
+                args:{'guides':replacement.localGuides}),
+          ].join('\n'),replacing:true,routes:routes)) return false;
           if (!ctx.mounted || valid?.call()==false) return false;
           store.replaceTvPlaylists(tv,replacement);
           return finish('已替换自建列表，新增订阅默认暂停同步',[
             ()=>guide.restored(replaced:replacement.playlists),
           ]);
         }
-        if (restrictTv) return preview(ctx,plan.televisionOnly(),valid:valid,televisionOnly:true);
-        if (restrict) return preview(ctx,plan.followsOnly(),valid:valid,original:full);
+        if (restrictTv) return await preview(ctx,plan.televisionOnly(),valid:valid,routes:routes,televisionOnly:true);
+        if (restrict) return await preview(ctx,plan.followsOnly(),valid:valid,routes:routes,original:full);
         if (replace==null) return false;
         if (videoParts.isEmpty && !withSearch && !withLayout && !withTvLayout && plan.automation.empty && !withRecordings && !withMusic && !withServers &&
             !withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
@@ -1705,24 +1767,25 @@ class Host {
           notice(ctx,ClientWords.of(ctx,'未选择要导入的记录'));
           return false;
         }
-        if (replaceSelected && !await confirm(ctx,'确认替换所选内容？',
-            '将使用备份替换本机的'+labels+'。本机独有的选中记录将被移除。'
-            '未选分组保留，另行勾选的设备资料只合并。'+
-            (retained.isEmpty?'':'\n'+retained),replacing:true)) return false;
+        if (replaceSelected && !await confirm(ctx,label('替换所选内容'),[
+          labels,
+          label('替换将删除所选分组中仅本机有的记录。其他分组不变，另选的设备资料仅合并。'),
+          if (retained.isNotEmpty) retained,
+        ].join('\n'),replacing:true,routes:routes)) return false;
         if (replace &&
             !await confirm(
               ctx,
-              '确认替换已有平台关注？',
-              '将移除本机独有的 '+lost.toString()+' 个平台关注，保留备份中的 ' +
-                  incoming.length.toString()+' 个。其他项目继续合并，本地视频和网络电视不受影响。',
-              replacing:true,
+              label('替换关注'),
+              ClientWords.of(ctx,'将删除本机独有的 {lost} 个关注，保留备份中的 {count} 个。其他内容合并，本地视频与网络电视不受影响。',
+                  args:{'lost':lost,'count':incoming.length}),
+              replacing:true,routes:routes,
             ))
           return false;
         if (!ctx.mounted || valid?.call() == false) return false;
         if (replace) {
           final latest=platformIds(store.favorites);
           if (latest.length!=device.length || !latest.containsAll(device)) {
-            notice(ctx,'本机关注已变化，请重新预览后再替换');
+            notice(ctx,label('本机资料已变化，请重新预览。'));
             return false;
           }
         }
@@ -1745,7 +1808,7 @@ class Host {
         ]);
       }
     } on TransferChanged {
-      if (ctx.mounted) notice(ctx,'本机资料已变化，请重新预览后再合并');
+      if (ctx.mounted) notice(ctx,ClientWords.of(ctx,'本机资料已变化，请重新预览。'));
       return false;
     } catch (_) {
       if (ctx.mounted) notice(ctx, '操作未完成，请核对文件内容和版本');

@@ -17,7 +17,7 @@ final class _ConfirmedEnds {
   static Map<String,_EndMark> _decode(Object? raw) {
     final result=<String,_EndMark>{};
     if (raw is! Json) return result;
-    for (final item in raw.entries.take(10000)) {
+    for (final item in raw.entries.take(_agendaReceiptLimit)) {
       if (!item.key.startsWith('live/') || item.key.length>256) continue;
       if (item.value case [int claim,int end,int? profile]) {
         if (claim>0 && end>=claim && end<=8640000000000000) {
@@ -63,7 +63,7 @@ final class _ConfirmedEnds {
     final prior=_marks[job.id];
     if (prior!=null && prior.claimed==job.claimed && prior.profile==profile &&
         prior.ended<=stamp) return;
-    if (prior==null && _marks.length>=10000) remove(_marks.keys.first);
+    if (prior==null && _marks.length>=_agendaReceiptLimit) remove(_marks.keys.first);
     _write(job.id,(claimed:job.claimed,ended:stamp,profile:profile));
   }
 
@@ -90,7 +90,7 @@ final class _ConfirmedEnds {
         if (mark==null) {
           merged.remove(id);
         } else {
-          if (!merged.containsKey(id) && merged.length>=10000) merged.remove(merged.keys.first);
+          if (!merged.containsKey(id) && merged.length>=_agendaReceiptLimit) merged.remove(merged.keys.first);
           merged[id]=mark;
         }
       }

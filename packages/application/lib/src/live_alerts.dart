@@ -29,15 +29,24 @@ Set<String> alertNames(Library library,String key) {
 }
 
 List<Room> alertSelection(Library library,{Set<String>? roomIds,Set<String>? tagIds}) {
-  final rooms=library.favorites.where(alertEligible).toList();
-  final ids=roomIds??alertNames(library,'liveAlertRoomKeys');
-  final tags=tagIds??alertNames(library,'liveAlertTagIds');
-  if(ids.isEmpty && tags.isEmpty) return rooms;
-  final groups=tags.isNotEmpty && library is FollowNotes?
-      (library as FollowNotes).loadFollowNotes().labels:null;
-  return [for(final room in rooms)
-    if(ids.contains(room.id.key) || tags.isNotEmpty &&
-        (groups==null?library.tagsFor(room.id):groups[room.id.key]??const <String>[]).any(tags.contains)) room];
+  return AlertSelectionView(library).select(roomIds:roomIds,tagIds:tagIds);
+}
+
+/// One synchronous read for comparing scopes. After a user prompt, read a
+/// fresh view so unfollows and tag edits cannot silently change the result.
+final class AlertSelectionView {
+  AlertSelectionView(this.library);
+  final Library library;
+  late final rooms=library.favorites.where(alertEligible).toList(growable:false);
+  late final labels=RoomOrdering.labels(library);
+  List<Room> select({Set<String>? roomIds,Set<String>? tagIds}) {
+    final ids=roomIds??alertNames(library,'liveAlertRoomKeys');
+    final tags=tagIds??alertNames(library,'liveAlertTagIds');
+    if(ids.isEmpty && tags.isEmpty) return rooms;
+    return [for(final room in rooms)
+      if(ids.contains(room.id.key) || tags.isNotEmpty &&
+          labels[room.id.key]?.any(tags.contains)==true) room];
+  }
 }
 
 abstract interface class BackgroundAccess {

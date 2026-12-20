@@ -48,7 +48,10 @@ class RecordingService : Service() {
                 return true
             }
             if (service != null) {
-                service.update(next)
+                val posted = service.update(next)
+                // The first onStartCommand acknowledgement may already refer
+                // to a superseded writer. Confirm the actual displayed group.
+                bridge?.invokeMethod(if (posted) "running" else "noticeUnavailable", next.revision)
                 return true
             }
             stage = Stage.Launching
@@ -219,11 +222,12 @@ class RecordingService : Service() {
         hold.update(ID, waiting = state.phase == "retry", useWifi = state.phase == "writing")
     }
 
-    private fun update(state: State) {
-        // An unavailable notification channel is not a failed writer, nor
-        // a reason to tear down an already running foreground service.
+    private fun update(state: State): Boolean {
+        // A failed notification update does not cancel a running writer.
         keep(state)
-        runCatching { getSystemService(NotificationManager::class.java).notify(ID, notification(state)) }
+        return runCatching {
+            getSystemService(NotificationManager::class.java).notify(ID, notification(state))
+        }.isSuccess
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -269,6 +273,9 @@ class RecordingService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
             else stopForeground(true)
+        } catch (_: RuntimeException) {
+            // System teardown may already have removed the foreground token.
+            // Still finish the service and deliver the interruption revision.
         } finally {
             stopSelf()
         }

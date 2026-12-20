@@ -10,7 +10,60 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 part 'playback_artwork.dart';
 
-class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
+class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions,OverlayChatSink {
+  int? _overlayId;
+  int _binding=0;
+  final Future<String?> Function()? overlayFace;
+  bool _tucked=false;
+
+  @override
+  bool overlayVisible(Object owner)=>!_tucked && _overlayId!=null && _inAndroidPicture &&
+      identical(owner,_owner) && _decoder!=null && _removedAndroid!=_playId;
+
+  @override
+  OverlayPaint? bindOverlayChat(Object owner) {
+    final token=_overlayId,id=_playId,output=_lastShape?.$2;
+    if (!Platform.isAndroid || token==null || output==null || _lastShape?.$3!=false) return null;
+    if (!identical(owner,_owner) || !_inAndroidPicture || _removedAndroid==id || _decoder==null) return null;
+    final binding=++_binding;
+    bool active()=>binding==_binding && identical(owner,_owner) && _inAndroidPicture && _overlayId==token &&
+        _playId==id && _removedAndroid!=id && _lastShape?.$2==output && _decoder!=null;
+    Future<List<int>?> paint(Json payload) async {
+      if (!active()) return null;
+      try {
+        final pending=await _channel.invokeListMethod<int>('overlayChat',{
+          'id':id,'output':output,'window':token,'paint':payload,
+        });
+        return active()?pending:null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // Resolve the selected weight once, off the per-message path. Bind the
+    // reply to this window generation even when the same output is reused.
+    Future<void> prepare() async {
+      String? face;
+      try {
+        face=await overlayFace?.call();
+      } catch (_) {
+        // A missing catalogue entry should fall back to the system face.
+      }
+      if (active()) await paint({'typeface':face??''});
+    }
+    final ready=prepare();
+    var revision=0;
+    return (Json payload) async {
+      if (payload['clear']==true) revision++;
+      if (payload.containsKey('text')) {
+        final current=revision;
+        await ready;
+        if (current!=revision || !overlayVisible(owner)) return const <int>[];
+      }
+      return paint(payload);
+    };
+  }
+
   @override
   Future<bool> allowed() async {
     if (!Platform.isAndroid) return false;
@@ -46,13 +99,13 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
   }
   final Covers? covers;
   final _artwork=_PlaybackArtwork();
-  DevicePlayback(this.desktop,{this.iosPicture=false,this.covers}) {
+  DevicePlayback(this.desktop,{this.iosPicture=false,this.covers,this.overlayFace}) {
     desktop?.modeChanged=_modes.add;
     if (Platform.isAndroid || Platform.isIOS) {
       _channel.setMethodCallHandler((call) async {
         if (call.method=='media' && call.arguments is Map) {
           final value=call.arguments as Map;
-          if (value['id']!=_playId ||
+          if (value['id']!=_playId || _removedAndroid==_playId ||
               value.containsKey('texture') && value['texture']!=_last?.$6) return;
           if (Platform.isAndroid && value['command']=='removed') {
             // A launcher may tear down the task without delivering a final
@@ -60,8 +113,10 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
             // before the stop callback can synchronously detach its owner.
             final owner=_owner;
             final stop=_handler;
-            if (owner==null || _removedAndroid==_playId) return;
+            if (owner==null) return;
             _removedAndroid=_playId;
+            _reportSerial++;
+            _overlayId=null;
             _autoOwners.remove(owner);
             if (_inAndroidPicture) {
               _inAndroidPicture=false;
@@ -112,6 +167,20 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
           _modes.add(mode);
           return;
         }
+        if (Platform.isAndroid && call.method=='overlayPlaced' && call.arguments is Map) {
+          final fields=call.arguments as Map;
+          final shape=_lastShape;
+          if (!_inAndroidPicture || _overlayId==null || fields['window']!=_overlayId ||
+              fields['id']!=_playId || _removedAndroid==_playId ||
+              _decoder==null || _owner==null || shape==null || shape.$3 || shape.$2==null ||
+              shape.$2!=fields['output'] || shape.$1!=fields['ratio'] || _placement==null) return;
+          final slot=MiniPlacement.parse(fields['position']);
+          final scale=fields['factor'];
+          if (slot==null || scale is! num || !scale.isFinite || scale<.25 || scale>4) return;
+          _tucked=slot.edge!=null;
+          _placed?.call(MiniPlacement.encode(slot.x,slot.y,slot.edge),scale.toDouble());
+          return;
+        }
         if (Platform.isAndroid && call.method=='androidPicture' && call.arguments is Map) {
           final fields=call.arguments as Map;
           if(fields['id']!=_playId || _owner==null || _removedAndroid==_playId) return;
@@ -121,6 +190,9 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
           };
           if(mode==null || mode==WindowMode.floating && _decoder==null) return;
           _inAndroidPicture=mode==WindowMode.floating;
+          final window=fields['window'];
+          _overlayId=_inAndroidPicture && window is int && window>0?window:null;
+          _tucked=fields['tucked']==true;
           _modes.add(mode);
         }
       });
@@ -139,6 +211,8 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
   void Function(int)? _skip;
   void Function(Duration)? _seek;
   bool _inAndroidPicture=false;
+  OverlayPlacement? _placement;
+  void Function(String,double)? _placed;
   int? _removedAndroid;
   PictureTextureChanges? _observed;
   void Function()? _detachPicture;
@@ -182,10 +256,15 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
   @override
   void playback(Object owner, Decoder? decoder,{bool playing=false,bool background=false,int pipRatio=1778,bool systemPip=true,double windowScale=1,
       bool mixing=false,bool waiting=false,Object? waitingFor,bool? muted,SystemMedia? media,void Function(TransportAction)? control,
-      SystemTrack? track,void Function(int direction)? skip,void Function(Duration value)? seek}) {
+      SystemTrack? track,void Function(int direction)? skip,void Function(Duration value)? seek,
+      OverlayPlacement? placement,void Function(String anchor,double factor)? placed}) {
     if (!Platform.isAndroid && !Platform.isIOS) return;
     if (decoder==null && !identical(owner,_owner)) return;
     final attached=decoder!=null || waiting;
+    // The stop callback can emit final position or volume changes before
+    // disposal. Only a new binding or an explicit detach may follow removal.
+    if (_removedAndroid==_playId && attached && identical(owner,_owner) &&
+        identical(_decoder,decoder) && (!waiting || _waitingFor==waitingFor)) return;
     // Two consecutive opens can both have a null decoder. Retire the
     // pending command target when the room or queue request has changed.
     if (!identical(_decoder,decoder) || !identical(owner,_owner) || !attached ||
@@ -193,6 +272,7 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
       _playId=(_playId+1)&0x7fffffff;
       if (_playId==0) _playId++;
       _removedAndroid=null;
+      _overlayId=null;
       if (_inAndroidPicture && (!identical(owner,_owner) || !attached)) {
         _inAndroidPicture=false;
         _modes.add(WindowMode.normal);
@@ -215,7 +295,9 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
       _inApplePicture=false;
       _modes.add(WindowMode.normal);
     }
-    if (state==_last && layout==_lastShape) return;
+    _placed=placement==null?null:placed;
+    if (state==_last && layout==_lastShape && placement==_placement) return;
+    _placement=placement;
     _last=state;
     _lastShape=layout;
     _sendReport(state,layout);
@@ -240,6 +322,7 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
         if (Platform.isAndroid) ...{
           'ratio':layout.$1,'output':layout.$2,'system':layout.$3,'scale':layout.$4,
           'muted':layout.$5,
+          if (_placement case final slot?) ...{'placement':slot.anchor,'preset':slot.preset},
         },
         if (state.$6!=null) 'texture':state.$6,
         if (state.$7 case final track?) ...{
@@ -318,14 +401,14 @@ class DevicePlayback implements PhonePlayback,RefreshHints,OverlayOptions {
       final id=_playId;
       if (_removedAndroid==id || _last?.$2!=true || _lastShape?.$5==null) return false;
       final ok=await _channel.invokeMethod<bool>('enter',{'id':id});
-      return ok==true && _playId==id;
+      return ok==true && _playId==id && _removedAndroid!=id;
     } catch (_) {
       return false;
     }
   }
 }
 
-final class MobileScreen implements ScreenControls {
+final class MobileScreen implements ScreenControls,SceneBrightness {
   static const _control=MethodChannel('astra/controls');
   final _landscape=const [DeviceOrientation.landscapeLeft,DeviceOrientation.landscapeRight];
   Object? _owner;
@@ -398,9 +481,12 @@ final class MobileScreen implements ScreenControls {
   @override Future<double?> volume([double? level])=>_value('volume',level);
   @override Future<double?> brightness([double? level])=>_value('brightness',level);
   @override Future<int?> battery() async=>(await _value('battery',null))?.toInt();
-  @override Future<void> reset() async {
-    try { await _control.invokeMethod<void>('reset'); } catch (_) {}
+  Future<void> _screenAction(String action) async {
+    try { await _control.invokeMethod<void>(action); } catch (_) {}
   }
+  @override Future<void> reset()=>_screenAction('reset');
+  @override Future<void> suspendBrightness()=>Platform.isIOS?_screenAction('suspendBrightness'):reset();
+  @override Future<void> resumeBrightness()=>Platform.isIOS?_screenAction('resumeBrightness'):Future<void>.value();
 }
 
 /// Owns a single native lock independently of the number of visible players.

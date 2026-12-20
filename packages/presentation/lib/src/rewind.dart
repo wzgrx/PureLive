@@ -80,7 +80,8 @@ class _LiveSeekState extends State<_LiveSeek> {
       if (!loaded) setState(()=>loaded=true);
       return;
     }
-    if (reading || seeking || editing || drag!=null || widget.comments.moving) return;
+    if (reading || seeking || editing || drag!=null || widget.comments.moving ||
+        loaded && ModalRoute.isCurrentOf(context)==false) return;
     reading=true;
     final version=widget.session.liveSeekVersion;
     final ticket=revision;
@@ -95,7 +96,7 @@ class _LiveSeekState extends State<_LiveSeek> {
 
   Future<void> _seek(Duration lag,{LiveWindow? snapshot}) async {
     if (seeking || !mounted) return;
-    if (!current || widget.comments.moving) {
+    if (!current || widget.comments.moving || ModalRoute.isCurrentOf(context)!=true) {
       setState(()=>drag=null);
       widget.onHold?.call(this,false);
       return;
@@ -156,6 +157,12 @@ class _LiveSeekState extends State<_LiveSeek> {
         return;
       }
       final previousClock=snapshot.mediaTime, currentClock=now.mediaTime;
+      // A relative offset from the previous manifest cannot be used as an
+      // absolute frame after the timeline type changes during number entry.
+      if ((previousClock==null)!=(currentClock==null)) {
+        setState(()=>hint='片段已过期，请重新选择。');
+        return;
+      }
       final adjusted=previousClock==null || currentClock==null ? target :
           now.position+(previousClock-currentClock)+(target-snapshot.position);
       if (adjusted<now.first || adjusted>now.edge) {
@@ -309,7 +316,7 @@ class _LiveSeekState extends State<_LiveSeek> {
   }
 
   Widget _tvPanelBody(LiveWindow? window) {
-    final ready=window!=null && valid && !seeking && !editing;
+    final ready=window!=null && current && !widget.comments.moving && !seeking && !editing;
     final canStep=window!=null && window.position-window.first>=const Duration(seconds:10);
     return SingleChildScrollView(padding:const EdgeInsets.all(20),child:Column(
       mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[

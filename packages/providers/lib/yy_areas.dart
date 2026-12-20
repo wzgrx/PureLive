@@ -5,7 +5,7 @@ typedef _YyModule = ({int id,String biz,String sub});
 
 /// YY publishes paged grids and hand-curated single-page collections.
 mixin _YyDirectory on _DirectorySite implements AreaSource,PagedRoomDirectory {
-  Room _room(Json item,String asked,{bool live=true});
+  Room _room(Json item,String asked);
   final _areas=<String,_YyArea>{};
   final _modules=<Uri,_YyModule>{};
   final _areaForBiz=<String,String>{};

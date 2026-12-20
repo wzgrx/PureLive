@@ -35,7 +35,7 @@ class _InsightsState extends State<_Insights> {
   void _syncClock() {
     tick?.cancel();
     if(tab!=2) tick=Timer.periodic(const Duration(seconds:1),(_) {
-      if(mounted && TickerMode.of(context))setState((){});
+      if(mounted && TickerMode.valuesOf(context).enabled)setState((){});
     });
   }
   @override
@@ -49,8 +49,10 @@ class _InsightsState extends State<_Insights> {
     context:context,initialTime:current,builder:(ctx,child) => MediaQuery(
       data:MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat:true),child:child!));
 
-  void measure() {
+  void measure(MessageCount scope) {
+    if (!identical(scope,chat.sessionCount)) return;
     final now = DateTime.now();
+    if (chat.measuring?.end?.isAfter(now)==true) return;
     final next=timed ? MessageCount.interval(now,
         startMinute:start.hour*60+start.minute,endMinute:end.hour*60+end.minute,keyword:text.text):
         MessageCount(now,end:now.add(Duration(seconds:seconds)),keyword:text.text);
@@ -65,8 +67,8 @@ class _InsightsState extends State<_Insights> {
   Widget _counts(MessageCount row,String label) => Card(child:Padding(
     padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text(label,style:Theme.of(context).textTheme.titleSmall),
-      if (row.filter.isNotEmpty) Text('匹配「' + row.filter + '」'),
-      Text(_rangeStamp(row.start) + ' — ' + (row.end == null ? '现在' : _rangeStamp(row.end!))),
+      if (row.filter.isNotEmpty) AstraText('匹配「{query}」',args:{'query':row.filter}),
+      Text(_rangeStamp(row.start) + ' — ' + (row.end == null ? ClientWords.of(context,'现在') : _rangeStamp(row.end!))),
       const SizedBox(height:10),
       Wrap(spacing:16,runSpacing:10,children:[
         for (final item in {
@@ -85,43 +87,54 @@ class _InsightsState extends State<_Insights> {
 
   List<Widget> stats() {
     final now = DateTime.now();
-    final row = chat.measuring;
+    final row = chat.measuring,scope=chat.sessionCount;
+    String word(String key)=>ClientWords.of(context,key);
     return [
-      _counts(chat.sessionCount,'本次观看'),
-      const Padding(padding:EdgeInsets.all(10),child:Text('统计去重后的直播消息，排除本地互动和系统提示。列表计数包含被显示选项隐藏的礼物。')),
+      _counts(scope,word('本次观看')),
+      const Padding(padding:EdgeInsets.all(10),child:AstraText('收到的消息已去重，不含历史、本地消息和系统提示。隐藏的礼物不计入列表。')),
       if (row != null) ...[
-        _counts(row,now.isBefore(row.start) ? '等待开始' : row.within(now) ?
-          '统计中 · 剩余 ' + row.end!.difference(now).inSeconds.toString() + ' 秒' : '统计已结束'),
+        _counts(row,now.isBefore(row.start) ? word('等待开始') : row.within(now) ?
+          ClientWords.of(context,'统计中 · 剩余 {seconds} 秒',
+              args:{'seconds':(row.end!.difference(now).inMicroseconds+999999)~/1000000}) : word('统计已结束')),
         if (now.isBefore(row.end!))
-          TextButton(onPressed:() => setState(() {
-            if (now.isBefore(row.start)) { chat.measuring = null; } else { row.end = now; }
-          }),child:Text(now.isBefore(row.start) ? '取消计划' : '提前结束')),
+          TextButton(onPressed:() {
+            final at=DateTime.now();
+            if (!identical(chat.measuring,row) || !at.isBefore(row.end!)) return;
+            // A tap on cancel must never stop a measurement that just began.
+            if (now.isBefore(row.start)!=at.isBefore(row.start)) {
+              setState((){});
+              return;
+            }
+            setState(() {
+              if (at.isBefore(row.start)) { chat.measuring = null; } else { row.end = at; }
+            });
+          },child:AstraText(now.isBefore(row.start) ? '取消计划' : '提前结束')),
       ],
       const Divider(),
-      TextField(controller:text,decoration:const InputDecoration(labelText:'关键词（可选）',hintText:'匹配消息或发送者')),
+      TextField(controller:text,decoration:InputDecoration(labelText:word('关键词（可选）'),hintText:word('匹配消息或发送者'))),
       Wrap(spacing:8,children:[
         ChoiceChip(label:const AstraText('倒计时'),selected:!timed,onSelected:(_) => setState(() => timed=false)),
-        ChoiceChip(label:const Text('起止时间'),selected:timed,onSelected:(_) => setState(() => timed=true)),
+        ChoiceChip(label:const AstraText('起止时间'),selected:timed,onSelected:(_) => setState(() => timed=true)),
       ]),
       if (timed) ...[
         ListTile(title:const AstraText('开始'),trailing:Text(start.format(context)),onTap:() async {
           final v = await chooseTime(start);
           if (mounted && v != null) setState(() => start = v);
         }),
-        ListTile(title:const Text('结束'),trailing:Text(end.format(context)),onTap:() async {
+        ListTile(title:const AstraText('结束'),trailing:Text(end.format(context)),onTap:() async {
           final v = await chooseTime(end);
           if (mounted && v != null) setState(() => end = v);
         }),
-        const Text('按本地时间统计，支持跨午夜。只统计设置之后实际收到的消息。'),
+        const AstraText('按本地时间统计，支持跨午夜。只统计设置之后实际收到的消息。'),
       ] else
-        ListTile(title:const Text('统计时长'),trailing:Text(seconds.toString() + ' 秒'),
-          onTap:() => _editChatNumber(context,'统计秒数',seconds,1,86400,(n) => setState(() => seconds=n))),
-      FilledButton(onPressed:row != null && now.isBefore(row.end!) ? null : measure,
-          child:Text(timed ? '安排统计' : '开始统计')),
+        ListTile(title:const AstraText('统计时长'),trailing:AstraText('{seconds} 秒',args:{'seconds':seconds}),
+          onTap:() => _editChatNumber(context,word('统计秒数'),seconds,1,86400,(n) => setState(() => seconds=n))),
+      FilledButton(onPressed:row != null && now.isBefore(row.end!) ? null : ()=>measure(scope),
+          child:AstraText(timed ? '安排统计' : '开始统计')),
     ];
   }
 
-  Widget paid()=>_HighlightPanel(chat,history:widget.history,showNames:widget.showNames,
+  Widget paid()=>_HighlightPanel(chat,key:ObjectKey(chat.sessionCount),history:widget.history,showNames:widget.showNames,
       questionCovers:widget.questionCovers);
 
   @override

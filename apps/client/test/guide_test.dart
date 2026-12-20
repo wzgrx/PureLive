@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:astra_adapters/astra_adapters.dart';
+import 'package:astra_contracts/astra_contracts.dart' show Json, RequestDeadline;
 import 'package:astra_providers/astra_providers.dart';
 import 'package:astra_providers/guide.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,14 +15,17 @@ class _Delayed extends WebTransport {
   final ready = Completer<String>();
   int calls = 0;
   @override
-  Future<String> read(
+  Future<Uint8List> bytes(
     Uri url, {
+    Json? payload,
+    bool followRedirects = true,
     Map<String, String> headers = const {},
     Map<String, String>? form,
     int maxBytes = 4194304,
+    RequestDeadline? deadline,
   }) {
     calls++;
-    return ready.future;
+    return ready.future.then((text)=>Uint8List.fromList(utf8.encode(text)));
   }
 }
 
@@ -32,13 +38,17 @@ void main() {
       final path = dir.path + '/client.db';
       final net = _Delayed();
       final db = RoomStore.open(path);
-      final guide = ChannelGuide(db, net);
-      final f = guide.ensureChannels(), duplicate = guide.ensureChannels();
-      guide.remove(ChannelGuide.builtin);
-      net.ready.complete('Test,https://example.org/channel.m3u8');
-      await Future.wait([f, duplicate]);
-      expect(db.playlists, isEmpty);
-      db.close();
+      try {
+        final guide = ChannelGuide(db, net);
+        final f = guide.ensureChannels(), duplicate = guide.ensureChannels();
+        guide.remove(ChannelGuide.builtin);
+        net.ready.complete('Test,https://example.org/channel.m3u8');
+        await Future.wait([f, duplicate]);
+        expect(db.playlists, isEmpty);
+        expect(db.preference('builtinRemoved'), isTrue);
+      } finally {
+        db.close();
+      }
       final newStore = RoomStore.open(path);
       addTearDown(newStore.close);
       final opened = ChannelGuide(newStore, net);

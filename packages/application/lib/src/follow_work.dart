@@ -37,11 +37,18 @@ final class FollowScope {
 
   Set<RoomId> resolve(Library store) {
     if(missingTag || disabled) return <RoomId>{};
-    final all=store.favorites;
-    if (every) return all.map((r)=>r.id).toSet();
-    if (!valid) return {};
+    final all=keys.isNotEmpty && store is FollowSubset?
+        (store as FollowSubset).selectedFollows(keys):store.favorites;
     final meta=(query.isNotEmpty || tags.isNotEmpty) && store is FollowNotes?
         (store as FollowNotes).loadFollowNotes():null;
+    return resolveFrom(all,meta);
+  }
+
+  /// An open follow tab already owns both reads. Do not reread SQLite
+  /// halfway through a filter or build a second collection of rooms.
+  Set<RoomId> resolveFrom(Iterable<Room> all,RoomNotes? meta) {
+    if (missingTag || disabled || !valid) return <RoomId>{};
+    if (every) return all.map((r)=>r.id).toSet();
     final needle=query.toLowerCase();
     final picked=<RoomId>{};
     for (final room in all) {
@@ -553,10 +560,24 @@ final class FollowWork {
         try {
           if (jobs.isNotEmpty) _book.sync();
           final byRoom=<RoomId,List<_RefreshPass>>{};
+          // Jobs due together must see the same follows and notes. Avoid
+          // decoding a large library per plan, and keep the common manual
+          // and page-only paths free of any extra full-library reads.
+          final metadata=store;
+          final due=<RefreshPlan>[];
           for (final entry in jobs.entries) {
-            if (!_book.owns(entry.key,entry.value,DateTime.now().millisecondsSinceEpoch)) continue;
-            final job=_book.match(entry.key)!;
-            final pass=_RefreshPass(job,job.scope.resolve(store));
+            if (_book.owns(entry.key,entry.value,DateTime.now().millisecondsSinceEpoch)) {
+              due.add(_book.match(entry.key)!);
+            }
+          }
+          late final members=metadata is FollowSubset && due.every((job)=>job.scope.keys.isNotEmpty)
+              ?(metadata as FollowSubset).selectedFollows({for (final job in due) ...job.scope.keys}).toList(growable:false)
+              :metadata.favorites;
+          late final notes=metadata is FollowNotes?(metadata as FollowNotes).loadFollowNotes():null;
+          for (final job in due) {
+            final selection=job.scope;
+            final needsNotes=selection.tags.isNotEmpty || selection.query.isNotEmpty;
+            final pass=_RefreshPass(job,selection.resolveFrom(members,needsNotes?notes:null));
             passes[job.id]=pass;
             for (final id in pass.keys) {
               (byRoom[id]??=[]).add(pass);
@@ -583,6 +604,10 @@ final class FollowWork {
               change();
             }
           }
+          // Opening a snapshot may consult the predicate thousands of times
+          // synchronously. Read the lease generation once per event turn and
+          // recheck the ticket and expiry for each individual room.
+          var bookRead=false;
           final result=await refresh.run(only:filter,changed:report,
             wanted:(id) {
               if (regular==null || regular.contains(id) || _activeTrigger!=null) return true;
@@ -592,7 +617,11 @@ final class FollowWork {
                   scope!=null && scope.selected.contains(id)) return true;
               final scheduled=byRoom[id];
               if (scheduled==null) return false;
-              _book.sync();
+              if(!bookRead) {
+                _book.sync();
+                bookRead=true;
+                scheduleMicrotask(()=>bookRead=false);
+              }
               final now=DateTime.now().millisecondsSinceEpoch;
               return scheduled.any((item)=>_owned[item.plan.id]==item.plan.ticket &&
                   _book.owns(item.plan.id,item.plan.ticket,now));

@@ -11,6 +11,7 @@
 .tel-text .telMain{white-space:pre-line;overflow-wrap:anywhere;width:100%;line-height:1.5}
 .tel-text[style*="32px;"],.tel-text[style*="28px;"],.tel-text[style*="35px;"]{font-weight:690;letter-spacing:.02em}
 .tel-right{text-align:right}
+.tel-text .telMain.telPartName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tel-tip,.tel-sub,.tel-trackHint,.telSmall{color:#b8c3d8}
 .tel-tip,.tel-center{text-align:center}
 .tel-accent,.telEnd{color:#b5ceff}
@@ -18,6 +19,8 @@
 .tel-item .telEnd{font-size:inherit;max-width:54%}
 .telLabel{flex:1;min-width:0}
 .telSmall{font-size:17px;margin-top:2px}
+.telCase131 .telReactions63{display:flex;align-items:center;gap:.08em;white-space:pre}
+.telCase131 .telReactions63 img.tvReaction63{position:static;width:1.2em;height:1.2em;object-fit:contain;flex:none;border-radius:0}
 .telEl .yes{color:#98edcf}
 .telEl.tel-danger{color:#ffadae}
 .telEl.tvfocus .telSmall,.telEl.tvfocus .telEnd{color:#e6efff}

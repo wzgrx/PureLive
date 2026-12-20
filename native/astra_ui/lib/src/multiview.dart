@@ -134,13 +134,14 @@ class MultiRoomPanel extends StatefulWidget {
     required this.video,
     required this.sources,
     required this.catalogue,
+    this.browseChannels,
     required this.onBack,
     required this.onSettings,
     this.immersive = false,
     this.mixed = false,
     this.onLink,
     this.onSource,this.onSortSource,this.onExplore,this.onPick,
-    this.onSlotMenu,
+    this.onSlotMenu,this.retryTile,
     this.obscureLabels = false,
     this.plan,
     this.onPlan,
@@ -182,11 +183,15 @@ class MultiRoomPanel extends StatefulWidget {
   final ValueChanged<ViewingSelection> onChange;
   final Widget Function(String id, bool audible) video;
   final List<Channel> catalogue;
+  // A large source may expose only the placed channels in catalogue.
+  // Bind the item builder to the same snapshot as its count.
+  final ({int count,Channel Function(int) at,bool Function() current}) Function(String group,String query)? browseChannels;
   final Map<String, List<String>> sources;
   final VoidCallback onBack, onSettings;
   final bool immersive, mixed, obscureLabels, vertical;
   final ValueChanged<String>? onLink, onSource, onSortSource, onExplore;
   final ValueChanged<int>? onSlotMenu;
+  final VoidCallback? Function(int slot,String key)? retryTile;
   final void Function(String source,String key)? onPick;
   @override
   State<MultiRoomPanel> createState() => _MultiRoomPanelState();
@@ -206,21 +211,33 @@ class _TileSlide {
 
   // Bind before the drag recognizer wins its arena. A second finger in this
   // tile cancels the whole gesture; another tile owns its own pointer set.
-  void down(int pointer,String? id,Size size) {
+  VoidCallback? _held;
+  void hold(Size size,VoidCallback? fallback) {
+    // A screen reader can invoke the action without a pointer.
+    if (_pointers.isEmpty) { fallback?.call(); return; }
+    if (_blocked || _pointers.length!=1 || _bounds!=size) return;
+    final action=_held;
+    _held=null;
+    action?.call();
+  }
+
+  void down(int pointer,String? id,Size size,{VoidCallback? action}) {
     if (!_pointers.add(pointer)) return;
     if (_pointers.length>1) { invalidate(); return; }
     _blocked=false;
+    _held=action;
     room=id;
     _bounds=size;
   }
 
   void release(int pointer) {
     _pointers.remove(pointer);
-    if (_pointers.isEmpty) clear();
+    if (_pointers.isEmpty) { _held=null; clear(); }
   }
 
   void invalidate() {
     _blocked=true;
+    _held=null;
     clear();
   }
 
@@ -425,18 +442,17 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     final group = widget.sources.containsKey(source)
         ? source
         : widget.sources.keys.firstOrNull;
-    final candidates = widget.sources[group]?.toSet() ?? <String>{};
     final query = input.text.trim().toLowerCase();
-    final items = candidates.map((key)=>catalogue[key]).whereType<Channel>()
-        .where(
-          (c) =>
-              [
-                c.host,
-                c.title,
-                c.id,
-              ].any((s) => s.toLowerCase().contains(query)),
-        )
-        .toList();
+    final list=group==null?null:widget.browseChannels?.call(group,query);
+    final items=list==null
+        ? (widget.sources[group]??const <String>[]).toSet()
+            .map((key)=>catalogue[key]).whereType<Channel>()
+            .where((c)=>query.isEmpty || c.host.toLowerCase().contains(query) ||
+                c.title.toLowerCase().contains(query) || c.id.toLowerCase().contains(query))
+            .toList()
+        : const <Channel>[];
+    final count=list?.count??items.length;
+    final placed=v.slots.take(v.count).toList();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(
@@ -517,7 +533,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                   ()=>widget.onExplore!(group=='热门'?'热门':'分区')),
           ])),
           Expanded(
-            child: items.isEmpty
+            child: count==0
                 ? Center(
                     child: TextButton(
                       onPressed: () {
@@ -529,13 +545,10 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                   )
                 : ListView.builder(
                     key: ValueKey((group, query)),
-                    itemCount: items.length,
+                    itemCount: count,
                     itemBuilder: (context, i) {
-                      final room = items[i],
-                          slot = v.slots
-                              .take(v.count)
-                              .toList()
-                              .indexOf(room.id);
+                      final room=list==null?items[i]:list.at(i);
+                      final slot=placed.indexOf(room.id);
                       return ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 4,
@@ -582,10 +595,12 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                               : Icons.swap_horiz,
                         ),
                         onTap: () {
-                        if (input.text.isNotEmpty) {
-                          setState(input.clear);
-                          widget.onEditSearch?.call();
-                        }
+                          if (list!=null && (!list.current() || group!=(source??widget.sources.keys.firstOrNull) ||
+                              input.text.trim().toLowerCase()!=query)) return;
+                          if (input.text.isNotEmpty) {
+                            setState(input.clear);
+                            widget.onEditSearch?.call();
+                          }
                           if (group!=null && widget.onPick!=null) {
                             widget.onPick!(group,room.id);
                           } else {
@@ -607,6 +622,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
 
   Widget tile(int i) {
     final id = v.slots[i];
+    final retry=id==null || widget.television?null:widget.retryTile?.call(i,id);
+    final VoidCallback? held=retry??(widget.onSlotMenu==null?null:()=>widget.onSlotMenu?.call(i));
     final isAux = v.layout==MatrixLayout.overlay && i>0;
     final style=isAux?appearance.look(i):null;
     final corners=isAux?appearance.corners(i):BorderRadius.circular(6);
@@ -618,10 +635,11 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     return Semantics(
       selected: v.active == i,
       label:_slotLabel(i),
+      hint:retry==null?null:ClientWords.of(context,'长按重试'),
       value:id==null?null:ClientWords.of(context,audible?'正在出声':'已静音'),
       button: true,
       child: LayoutBuilder(builder:(_,bounds) => Listener(
-        onPointerDown:(event)=>_slides[i].down(event.pointer,id,bounds.biggest),
+        onPointerDown:(event)=>_slides[i].down(event.pointer,id,bounds.biggest,action:held),
         onPointerUp:(event)=>_slides[i].release(event.pointer),
         onPointerCancel:(event)=>_slides[i].release(event.pointer),
         onPointerPanZoomStart:(event)=>_slides[i].down(event.pointer,id,bounds.biggest),
@@ -659,9 +677,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         onSecondaryTap: widget.onSlotMenu == null
             ? null
             : () => widget.onSlotMenu!(i),
-        onLongPress: widget.onSlotMenu == null
-            ? null
-            : () => widget.onSlotMenu!(i),
+        onLongPress: held==null?null:()=>_slides[i].hold(bounds.biggest,held),
         child: Container(
           margin: EdgeInsets.all(isAux?0:2),
           clipBehavior: Clip.antiAlias,
@@ -779,6 +795,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     final dx=key==LogicalKeyboardKey.arrowRight?1:key==LogicalKeyboardKey.arrowLeft?-1:0;
     final dy=key==LogicalKeyboardKey.arrowDown?1:key==LogicalKeyboardKey.arrowUp?-1:0;
     if(dx==0 && dy==0) return KeyEventResult.ignored;
+    if(event.synthesized) return KeyEventResult.handled;
     widget.onNavigate?.call();
     final stacked=widget.vertical || v.layout==MatrixLayout.vertical || v.layout==MatrixLayout.stacked;
     final cols=stacked || v.count==1?1:2;

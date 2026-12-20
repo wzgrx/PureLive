@@ -51,7 +51,7 @@ Future<bool> _allowLocalDevices(BuildContext context,String purpose) async {
       scrollable:true,title:const Text('尚未允许访问本地网络'),
       content:Text(purpose+'需要连接同一局域网中的设备。可在系统应用权限中开启附近设备或本地网络访问，返回后再次选择此功能。仍可继续观看公网直播。'),
       actions:[
-        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const Text('稍后')),
+        TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('稍后')),
         FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('去设置')),
       ]));
     if (settings==true && context.mounted && current()) {

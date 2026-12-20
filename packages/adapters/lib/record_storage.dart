@@ -27,6 +27,11 @@ class _ArchiveFolders {
   final Library? store;
   final Future<Directory?> Function()? picker;
   final paths=<String,Directory>{};
+  final roots=<String,String>{};
+  void register(String id,Directory target) {
+    paths[id]=target;
+    roots[id]=target.parent.parent.parent.parent.path;
+  }
   static const marker='.purelive-recordings-v1';
 
   List<String> get _previous {
@@ -99,7 +104,7 @@ class _ArchiveFolders {
     if (await FileSystemEntity.type(target.path,followLinks:false)!=FileSystemEntityType.directory) {
       throw const Failure(Problem.unsupported,'录制目录发生变化');
     }
-    paths[id]=target;
+    register(id,target);
   }
 
   Future<Directory> destination(String id,Room room,{DateTime? recorded}) async {
@@ -130,19 +135,20 @@ class _ArchiveFolders {
 
   /// Discover only original flat Astra clips or exactly four levels of
   /// structured recordings. Skip symlinks, temporary files and unrelated trees.
-  Stream<File> scan() async* {
+  Stream<File> scan({String? only}) async* {
     for(final path in {fallback.path,..._previous}) {
+      if (only!=null && only!=path) continue;
       final root=Directory(path);
       try {
         if(await FileSystemEntity.type(path,followLinks:false)!=FileSystemEntityType.directory) continue;
         if(path!=fallback.path && !await _hasMarker(root)) continue;
-        yield* _walk(root,0,path==fallback.path);
+        yield* _walk(root,0,path);
       } on FileSystemException {
         // Unmounted removable media should not hide accessible roots.
       }
     }
   }
-  Stream<File> _walk(Directory folder,int depth,bool local) async* {
+  Stream<File> _walk(Directory folder,int depth,String root) async* {
     try {
       await for(final entry in folder.list(followLinks:false)) {
         if(entry is Directory && depth<4) {
@@ -150,14 +156,16 @@ class _ArchiveFolders {
           if(depth==0 && !RegExp(r'^[a-z0-9_.-]+$').hasMatch(name)) continue;
           if(depth==2 && !RegExp(r'^\d{4}-\d\d-\d\d$').hasMatch(name)) continue;
           if(depth==3 && !RegExp(r'^\d\d-\d\d-\d\d-\d{6}$').hasMatch(name)) continue;
-          yield* _walk(entry,depth+1,local);
-        } else if(entry is File && (depth==4 || local && depth==0)) {
+          yield* _walk(entry,depth+1,root);
+        } else if(entry is File && (depth==4 || root==fallback.path && depth==0)) {
           final name=entry.uri.pathSegments.last;
           if(!DiskArchive._valid.hasMatch(name)) continue;
           final key=name.split('.').first;
           if(depth==4 && await FileSystemEntity.type(_under(folder,key+'.json'),
               followLinks:false)!=FileSystemEntityType.file) continue;
-          if(paths.putIfAbsent(key,()=>folder).path==folder.path) yield entry;
+          if(paths.putIfAbsent(key,()=>folder).path!=folder.path) continue;
+          roots[key]=root;
+          yield entry;
         }
       }
     } on FileSystemException {return;}

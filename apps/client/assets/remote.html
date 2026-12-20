@@ -150,7 +150,7 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 </div>
 <div id="roomLink"><label for="link">推送直播间</label>
 <div class="row"><input id="link" maxlength="4096" placeholder="直播间链接或分享口令" autocomplete="off"><button id="push">播放</button></div></div>
-<div id="write" hidden><br><label for="word">接收端当前搜索框</label>
+<div id="write" hidden><br><label id="wordLabel" for="word">接收端当前搜索框</label>
 <div class="row"><input id="word" maxlength="512" autocomplete="off" placeholder="主播名或房间号"><button id="type">填写</button></div></div>
 </div>
 </div>
@@ -249,12 +249,18 @@ async function update(){
     $('mirror').hidden=reply.mirror!=='view'
     $('screenStatus').textContent='对端已选择本设备，仅接收画面。'
   }
+  if(view!==reply.targetId||input!==state.inputId) $('word').value=''
   view = reply.targetId
   input = state.inputId
+  const playlist=state.inputKind==='playlist'
+  $('wordLabel').textContent=playlist?'接收端歌单导入':'接收端当前搜索框'
+  $('word').placeholder=playlist?'歌单链接或编号':state.inputKind==='search'?'关键词':'主播名或房间号'
+  $('word').maxLength=Number.isInteger(state.inputLimit)&&state.inputLimit>0&&state.inputLimit<=512?state.inputLimit:512
   $('title').textContent = call?'屏幕镜像中':reply.mirror==='view'?'对方邀请你查看画面':state.nick || state.title || '等待接收端返回首页或直播间'
   const replay = state.kind==='replay', music=state.kind==='music'
   const duration=state.lengthMs,position=state.positionMs
-  const ready=replay&&Number.isSafeInteger(duration)&&duration>0&&Number.isSafeInteger(position)
+  const ready=(replay||music)&&Number.isSafeInteger(duration)&&duration>0&&Number.isSafeInteger(position)
+  clockInput.setAttribute('aria-label',music?'播放进度':'回放进度')
   $('timeline').hidden=!ready
   clockInput.disabled=!ready||!allowed.includes('seekTo')
   if(timeEdit&&(clockInput.disabled||timeEdit.view!==view||timeEdit.length!==duration))abandonTime()
@@ -269,6 +275,7 @@ async function update(){
   let showMedia = false
   for(const b of buttons){
     const key=b.dataset.key
+    if(key==='menu')b.textContent=music&&!allowed.includes('refresh')?'播放队列':'菜单'
     if(key==='previous')b.textContent=replay?'上一集':music?'上一首':'上一台'
     if(key==='next')b.textContent=replay?'下一集':music?'下一首':'下一台'
     if(b.closest('.keys'))b.hidden=!allowed.includes(key)&&!(replay&&(key==='previous'||key==='next'))
@@ -634,7 +641,12 @@ for(const b of buttons) b.onclick = ()=>perform(async()=>{
 $('volume').oninput = ()=>{$('pct').textContent = $('volume').value+'%'}
 $('volume').onchange = ()=>perform(()=>request('command',{targetId:view,command:'volume',value:Number($('volume').value)/100}))
 $('push').onclick = ()=>perform(async()=>{await request('link',{text:$('link').value});$('link').value=''})
-$('type').onclick = ()=>perform(async()=>{await request('text',{targetId:view,inputId:input,text:$('word').value});$('word').value=''})
+$('type').onclick = ()=>perform(async()=>{
+  const field=$('word'),text=field.value,inputId=input,targetId=view
+  if(!Number.isInteger(inputId)||text.length>field.maxLength)return
+  await request('text',{targetId,inputId,text})
+  if(view===targetId&&input===inputId&&field.value===text)field.value=''
+})
 document.onkeydown = e=>{
   if(!session||e.target.closest('input,button,a')||e.repeat) return
   const action = ({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',Escape:'back',

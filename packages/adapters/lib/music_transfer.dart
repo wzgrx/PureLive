@@ -4,13 +4,13 @@ part of 'astra_adapters.dart';
 /// no network lookups, resolved streams, cache files or service endpoints.
 final class MusicTransfer {
   const MusicTransfer._(this.tracks,this.lists,this.artists,this.albums,this.likes,this.recent,
-      this.queue,this.current,this.position,this.skipped);
-  static const none=MusicTransfer._({},{},{},{},[],[],[],null,0,0);
+      this.queue,this.current,this.currentCid,this.position,this.skipped);
+  static const none=MusicTransfer._({},{},{},{},[],[],[],null,null,0,0);
   final Map<String,Json> tracks,albums;
   final Map<String,List<String>> lists;
   final Map<String,String> artists;
   final List<String> likes,recent,queue;
-  final String? current;
+  final String? current,currentCid;
   final int position,skipped;
   bool get empty=>tracks.isEmpty && lists.isEmpty && artists.isEmpty && albums.isEmpty;
   static const _records={
@@ -27,7 +27,7 @@ final class MusicTransfer {
     final end=safe.codeUnitAt(max-1);
     return safe.substring(0,end>=0xd800 && end<=0xdbff?max-1:max);
   }
-  static String? _artist(Object? v) {
+  static String? _positiveId(Object? v) {
     if (v is! String && v is! int) return null;
     return _uid.hasMatch(v.toString())?v.toString():null;
   }
@@ -81,7 +81,7 @@ final class MusicTransfer {
       if (tracks.containsKey(key)) return key;
       if (tracks.length>=5000) {skipped++;return null;}
       final creator=archive['owner'];
-      final id=creator is Json?_artist(creator['mid']):null;
+      final id=creator is Json?_positiveId(creator['mid']):null;
       final name=creator is Json?_label(creator['name'],120):'';
       final clip=_label(part?['title'],256),title=_label(archive['title'],256);
       final cover=_art(archive['cover']);
@@ -108,14 +108,15 @@ final class MusicTransfer {
     final likes=collection(records['music.library.liked'],1000);
     final recent=collection(records['music.library.recents'],200);
     for (final artist in rows(records['music.library.ups'],512)) {
-      final id=_artist(artist['mid']),name=_label(artist['name'],120);
+      final id=_positiveId(artist['mid']),name=_label(artist['name'],120);
       if (id==null || name.isEmpty) {skipped++;continue;}
       artists.putIfAbsent(id,()=>name);
     }
     final saved=records['music.session'];
     final queue=<String>[];
-    String? current;
+    String? current,currentCid;
     var position=0;
+    var positionValid=true;
     if (saved is Json && saved['tracks'] is List) {
       final raw=saved['tracks'] as List;
       final index=saved['index'];
@@ -125,12 +126,28 @@ final class MusicTransfer {
         final key=track(item);
         if (key==null) continue;
         keys.add(key);
-        if (i==index) current=key;
+        if (i==index) {
+          current=key;
+          // Use the selected occurrence's identity, not metadata from the
+          // first equal track in likes or another copy in the same queue.
+          final part=item['part'] as Json;
+          final cid=part['cid'];
+          if (cid!=null && cid!=0 && cid!='0') {
+            currentCid=_positiveId(cid);
+            positionValid=currentCid!=null;
+          }
+        }
       }
       if(raw.length>1000)skipped+=raw.length-1000;
       queue.addAll(keys);
       final ms=saved['positionMs'];
-      if(current!=null && ms is int && ms>0 && ms<604800000) position=ms;
+      if (current!=null && ms is int && ms>0 && ms<604800000 && positionValid) {
+        position=ms;
+      } else if (ms!=null && ms!=0) {
+        skipped++;
+      }
+    } else if (saved!=null) {
+      skipped++;
     }
     // Pins sort first. Other lists keep their stored order on ties.
     final named=rows(records['music.library.playlists'],200).indexed.toList();
@@ -172,7 +189,7 @@ final class MusicTransfer {
         final key='music:'+bv;
         final owner=album['owner'];
         final author=owner is Json?_label(owner['name'],120):'';
-        final uid=owner is Json?_artist(owner['mid']):null;
+        final uid=owner is Json?_positiveId(owner['mid']):null;
         final title=_label(album['title'],256),cover=_art(album['cover']);
         works.putIfAbsent(key,()=> <String,Object?>{
           'platform':'replay','roomId':key,'broadcast':'replay','nick':author,
@@ -188,7 +205,7 @@ final class MusicTransfer {
       if (title.isEmpty || v['archives'] is! List) {skipped++;continue;}
       add('收藏夹 · '+title,albums(v['archives']));
     }
-    return MusicTransfer._(tracks,lists,artists,works,likes,recent,queue,current,position,skipped);
+    return MusicTransfer._(tracks,lists,artists,works,likes,recent,queue,current,currentCid,position,skipped);
   }
 
   static const _key='media.localLibrary.v1';
@@ -271,7 +288,7 @@ final class MusicTransfer {
           store.preference('musicResumeOnOpen')==true) {
         expected[_last]=null;
         expected['musicResumeOnOpen']=true;
-        updates[_last]={'song':current,'time':position};
+        updates[_last]={'song':current,'time':position,if (currentCid!=null) 'cid':currentCid};
       }
     }
     return MusicMerge._(this,expected,updates,fresh.length,changedLists,newArtists.length,newAlbums.length,

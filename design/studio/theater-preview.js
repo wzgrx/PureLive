@@ -2,7 +2,7 @@
 // Cumulative gift notifications in the offline editor. Preserve the initial
 // quantities on both boards, including a transition from three to four digits.
 function previewGiftUpdate63(s,count,restart=false){
- if(restart){s.count=count;s.giftRound=(s.giftRound||1)+1;s.ccQuantity=null}
+ if(restart){s.ccExcluded=false;s.count=count;s.giftRound=(s.giftRound||1)+1;s.ccQuantity=null}
  else if(count>s.count){s.count=count;s.giftReason='数量已更新'}
  else s.giftReason=count===s.count?'重复投递，数量保留':'较早的计数，数量保留';
  if(restart)s.giftReason='新一轮连击'
@@ -11,7 +11,82 @@ function phraseLength63(value){
  if(typeof Intl.Segmenter==='function')return Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(value)).length;
  return Array.from(value).length
 }
+// The scale demo owns only the picture. Keep captions, toolbar and
+// hit targets in stage coordinates, including when the frame is resized.
+function bindVideoTransform63(el,s){
+ const reset=el.querySelector('.v63ZoomReset'),stage=reset?.closest('.v63Stage');
+ const photo=stage?.querySelector('.v63Photo');
+ if(!photo)return;
+ const points=new Map();
+ let origin=null,blocked=false;
+ const bounds=(n,max)=>Math.min(max,Math.max(-max,n));
+ const apply=(factor,x,y)=>{
+  const z=Math.min(5,Math.max(1,factor));
+  if(![z,x,y].every(Number.isFinite))return;
+  s.scale=z;
+  s.panX=bounds(x,stage.clientWidth*(z-1)/2);
+  s.panY=bounds(y,stage.clientHeight*(z-1)/2);
+  photo.style.transform='translate('+s.panX+'px,'+s.panY+'px) scale('+z+')';
+  reset.style.display=z<1.02?'none':'';
+  stage.setAttribute('aria-label','视频 · '+Math.round(z*100)+'% · 加减键缩放，0 还原')
+ };
+ const local=e=>{
+  const r=stage.getBoundingClientRect();
+  return [(e.clientX-r.left-r.width/2)*stage.clientWidth/r.width,
+          (e.clientY-r.top-r.height/2)*stage.clientHeight/r.height]
+ };
+ const measure=()=>{
+  const [a,b=a]=points.values();
+  return {x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,d:Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))}
+ };
+ const scaleAt=(old,x,y,z)=>{
+  z=Math.min(5,Math.max(1,z));
+  apply(z,x+(old.panX-old.x)*z/old.scale,y+(old.panY-old.y)*z/old.scale)
+ };
+ const start=()=>({scale:s.scale,panX:s.panX,panY:s.panY});
+ const cancel=()=>{
+  if(origin)apply(origin.scale,origin.panX,origin.panY);
+  origin=null;blocked=points.size>0
+ };
+ stage.tabIndex=0;
+ stage.style.touchAction='none';
+ apply(s.scale,s.panX||0,s.panY||0);
+ stage.onpointerdown=e=>{
+  if(e.button!==0||e.target.closest('button,input,a,[data-action],.v63ZoomReset'))return;
+  if(!points.size)blocked=false;
+  points.set(e.pointerId,local(e));
+  stage.setPointerCapture(e.pointerId);
+  if(points.size>2){cancel();return}
+  if(!blocked)origin={...start(),...measure()}
+ };
+ stage.onpointermove=e=>{
+  if(!origin||blocked||!points.has(e.pointerId))return;
+  points.set(e.pointerId,local(e));
+  const p=measure();
+  scaleAt(origin,p.x,p.y,origin.scale*p.d/origin.d)
+ };
+ stage.onpointerup=e=>{
+  if(!points.delete(e.pointerId))return;
+  if(!blocked&&s.scale<1.02)apply(1,0,0);
+  origin=null;blocked=points.size>0
+ };
+ stage.onpointercancel=stage.onlostpointercapture=e=>{
+  if(points.delete(e.pointerId))cancel()
+ };
+ stage.onwheel=e=>{
+  if(points.size||e.ctrlKey||e.metaKey||e.target.closest('button,input'))return;
+  e.preventDefault();
+  const [x,y]=local(e);
+  scaleAt({...start(),x,y},x,y,s.scale*(e.deltaY<0?1.12:1/1.12))
+ };
+ stage.onkeydown=e=>{
+  if(e.target!==stage||e.ctrlKey||e.metaKey||e.altKey||!['+','=','-','0'].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();cancel();
+  scaleAt({...start(),x:0,y:0},0,0,e.key==='0'?1:s.scale*(e.key==='-' ? 0.8 : 1.25))
+ }
+}
 function bindTheater63(el,s){
+ if(s.p.seq===22)bindVideoTransform63(el,s);
  const {p,kit:m}=s;
  if(p.layout==='reconnect')for(const input of el.querySelectorAll('[data-plan-value]')){
   const [id]=p.rules[Number(input.dataset.planValue)];
@@ -131,16 +206,24 @@ function bindTheater63(el,s){
      s.ccComboName='星光';s.giftReason='只更新原行和待写入记录，数量保持不变'
     }else s.giftReason='请先选择「CC 新一组缺资料」，再补全名称'
    }],
+   ['CC 补全后命中屏蔽词',()=>{
+    if(s.ccComboName!=='礼物 102'){
+     s.giftReason='先开启「CC 新一组缺资料」，再模拟名称命中屏蔽词';return
+    }
+    s.ccExcluded=true;s.ccComboName='星光';
+    s.giftReason='补全的「星光」已被屏蔽。这组从弹幕列表和待写入的录制中移除，已写入的文件保留原样。'
+   }],
    ['CC 间隔 6 秒后新送',()=>{
     previewGiftUpdate63(s,1,true);s.ccComboName='礼物 102';s.giftReason='已超过 5 秒，开始新的一组'
    }],
    ['重复投递',()=>previewGiftUpdate63(s,s.count)],
    ['迟到计数',()=>previewGiftUpdate63(s,Math.max(0,s.count-1))],
    ['间隔 16 秒后新送',()=>{s.ccComboName='';previewGiftUpdate63(s,1,true)}],
-   ['重置',()=>{s.count=p.seq===109?36:999;s.giftReason='';s.giftRound=1;s.ccComboName='';s.ccQuantity=null}],
+   ['重置',()=>{s.ccExcluded=false;s.count=p.seq===109?36:999;s.giftReason='';s.giftRound=1;s.ccComboName='';s.ccQuantity=null}],
   ]){
    const key=el.ownerDocument.createElement('button');
    key.className='s63btn';key.type='button';key.textContent=name;
+   key.disabled=!!s.ccExcluded&&!['CC 新一组缺资料','CC 间隔 6 秒后新送','间隔 16 秒后新送','重置'].includes(name);
    key.onclick=e=>{e.stopPropagation();s.giftEvents=true;run();paintScene63(s)};
    panel.append(key)
   }
@@ -423,6 +506,14 @@ function theaterAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   for(const k of Object.keys(m.knobs))delete f[k]
  };
  if(n.closest('[inert]')||n.closest('[disabled]'))return true;
+ if(l==='restoreWall'&&!s.skipRestore){
+  if(act==='skipGrid'){s.skipRestore=true;paint();return true}
+  if(act==='restoreGrid'){
+   const area=n.ownerDocument.documentElement;
+   dest(area.clientWidth>=920?128:area.clientWidth>area.clientHeight?127:126);
+   return true
+  }
+ }
  if(l==='message'&&s.revoked)return true;
  if((l==='message'&&word==='保存为常用语')||(i===104&&act==='save')){
   const value=(i===104?f['常用语']||'':s.message??note.split(' · ')[1]??'').trim();
@@ -517,7 +608,7 @@ function theaterAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'mute':s.muted=!s.muted;break;
   case 'followRoom':s.off=!s.off;break;
   case 'hideSide':s.noSide=!s.noSide;break;
-  case 'unzoom':s.scale=1;break;
+  case 'unzoom':s.scale=1;s.panX=s.panY=0;break;
   case 'combo':previewGiftUpdate63(s,s.count+1);break;
   case 'refresh':case 'retry':s.retried=true;say('已重新加载本地示例');break;
   case 'paid':s.paid=!!j;if(j)s.read=true;break;
@@ -615,6 +706,7 @@ function theaterAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'copyExample':say(v[s.index]+' · 线路 '+((s.channel||0)+1)+' · 离线演示，未写入剪贴板');return true;
   case 'preset':s.index=j;f[note]='';break;
   case 'option':
+   if(i===129&&j===1)return true;
    if(n.closest('[data-sc]').dataset.held){delete n.closest('[data-sc]').dataset.held;return true}
    if(word==='自定义日期'){dest(168);return true}
    if(p.byQuality&&j!==s.index){
@@ -648,6 +740,7 @@ function theaterAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'clearLog':s.cleared=true;break;
   case 'choose':case 'episode':done();return true;
   case 'save':
+   if(i===129&&s.index===1)return true;
    if(i===70){close();say('已保留本地播放');return true}
    if(l==='prompt'){dest(12);return true}
    for(const parent of sceneSessions.values()){

@@ -29,7 +29,10 @@ RoomQuery _roomCursor<T extends Object>(_DirectorySite site,
     next=chunk.next;
     final cursor=next;
     final more=page<limit && cursor!=null && (repeated || seen.add(cursor));
+    // Commit and release together. A continuation scheduled between the
+    // completion of load() and the caller's finally must get its own page.
     position=page;
+    pending=null;
     final result=(rooms:List<Room>.unmodifiable(chunk.rooms),more:more);
     last=result;
     return result;
@@ -44,7 +47,9 @@ RoomQuery _roomCursor<T extends Object>(_DirectorySite site,
     // page joins that read. A failed response never commits its cursor.
     final flight=pending??=load(page);
     try {
-      return await flight;
+      final result=await flight;
+      check();
+      return result;
     } finally {
       if (identical(pending,flight)) pending=null;
     }
@@ -120,8 +125,14 @@ mixin _PagedDirectory on _DirectorySite implements PagedRoomDirectory {
   }
 
   final _visits=<String,RoomQuery>{};
+  int? _directoryProfile;
   Future<List<Room>> _directoryRooms(String? area,int page) async {
     if (page<1) return const [];
+    final profile=_profileVersion;
+    if (_directoryProfile!=profile) {
+      _visits.clear();
+      _directoryProfile=profile;
+    }
     final key=area??'';
     if (page==1) {
       _visits.remove(key);
@@ -131,6 +142,7 @@ mixin _PagedDirectory on _DirectorySite implements PagedRoomDirectory {
     final reader=_visits[key];
     if (reader==null) return const [];
     final batch=await reader(page);
+    if (_profileVersion!=profile) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
     return identical(reader,_visits[key])?batch.rooms:const [];
   }
 }
@@ -138,7 +150,7 @@ mixin _PagedDirectory on _DirectorySite implements PagedRoomDirectory {
 bool _searchWords(String value,{int limit=100}) =>
     value.isNotEmpty && value.length<=limit &&
     !RegExp(r'[\x00-\x1f\x7f]').hasMatch(value) &&
-    Uri.tryParse(value)?.hasScheme!=true;
+    !SharedText.searchAddress(value);
 
 String _searchCut(String text,int limit) {
   if (text.length<=limit) return text;
@@ -154,17 +166,26 @@ bool _containsQuery(Room room,String lower,{bool owner=false,bool group=false}) 
 /// LiveLookup owns one reader per submitted search. The legacy Source entry
 /// still accepts a page number and must not consume the home page's cursor.
 mixin _PagedSearch on _DirectorySite implements PagedRoomSearch {
-  String? _legacyWord;
-  RoomQuery? _legacyRead;
+  final _legacyQueries=<String,RoomQuery>{};
+  int? _searchProfile;
 
   @override
   Future<List<Room>> search(String text,int page) async {
     if (page<1 || page>10000) return const [];
-    if (_legacyWord!=text || page==1 || _legacyRead==null) {
-      _legacyWord=text;
-      _legacyRead=openRoomSearch(text);
+    final profile=_profileVersion;
+    if (_searchProfile!=profile) {
+      _legacyQueries.clear();
+      _searchProfile=profile;
     }
-    return (await _legacyRead!(page)).rooms;
+    // Numbered searches can interleave between a picker and a directory.
+    // Do not reuse a cursor for a different keyword, even during a retry.
+    final previous=_legacyQueries.remove(text);
+    final read=page==1 || previous==null?openRoomSearch(text):previous;
+    if (_legacyQueries.length>=8) _legacyQueries.remove(_legacyQueries.keys.first);
+    _legacyQueries[text]=read;
+    final result=await read(page);
+    if (_profileVersion!=profile) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+    return identical(_legacyQueries[text],read)?result.rooms:const [];
   }
 }
 

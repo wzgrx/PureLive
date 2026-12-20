@@ -187,10 +187,11 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
   @override
   void observe(Room room, DateTime at, String session, {String? reason}) {
     if (preference('localWatchJournalEnabled') != true ||
-        preference(reason == null ? 'localWatchJournalStarts' : 'localWatchJournalStops') == false ||
-        const {'direct','file'}.contains(room.id.source)) return;
+        preference(reason == null ? 'localWatchJournalStarts' : 'localWatchJournalStops') == false) return;
+    final site=WatchObservation.origin(room.id);
+    if (site==null || at.millisecondsSinceEpoch<=0 || session.isEmpty || session.length>128) return;
     _insertObservation(WatchObservation(
-      at:at, stopped:reason != null, platform:room.id.source,
+      at:at, stopped:reason != null, platform:site,
       roomHash:observationKey(room.id),
       label:_display(room.name),session:session,
       reason:reason ?? '',
@@ -199,7 +200,7 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
   }
 
   void _insertObservation(WatchObservation record) {
-    if (!RegExp(r'^[a-z0-9_.-]{1,48}$').hasMatch(record.platform) ||
+    if (!WatchObservation.supported(record.platform) ||
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(record.roomHash) ||
         record.session.isEmpty || record.session.length > 200) return;
     _db.execute('''INSERT OR IGNORE INTO local_watch(at,ended,platform,room_hash,label,session,reason)
@@ -221,9 +222,9 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
     final id=observationKey(room);
     final since=DateTime.now().subtract(const Duration(days:366)).millisecondsSinceEpoch;
     return [for (final row in _db.select('''
-      SELECT at,ended FROM local_watch WHERE platform=? AND room_hash=? AND at>=?
+      SELECT at,ended FROM local_watch WHERE room_hash=? AND platform IN (?,?) AND at>=?
       ORDER BY at DESC,rowid DESC LIMIT 6
-    ''',[room.source,id,since]))
+    ''',[id,room.source,WatchObservation.origin(room)??room.source,since]))
       (at:DateTime.fromMillisecondsSinceEpoch(row['at'] as int),stopped:row['ended']==1)];
   }
 
@@ -232,9 +233,9 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
     final since=DateTime.now().subtract(const Duration(days:366)).millisecondsSinceEpoch;
     // room_hash is the leftmost field of the existing unique index.
     return _readObservations(_db.select('''
-      SELECT * FROM local_watch WHERE room_hash=? AND platform=? AND at>=?
+      SELECT * FROM local_watch WHERE room_hash=? AND platform IN (?,?) AND at>=?
       ORDER BY at DESC,rowid DESC LIMIT 10000
-    ''',[observationKey(room),room.source,since]));
+    ''',[observationKey(room),room.source,WatchObservation.origin(room)??room.source,since]));
   }
 
   @override

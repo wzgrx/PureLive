@@ -54,7 +54,7 @@ class RoomQueue {
     final db=library;
     if (db is! LibraryIndex) {
       final pool=library.favorites.where(eligible).toList();
-      if (pool.isEmpty) return null;
+      if (pool.isEmpty || pool.length==1 && pool.single.id==current) return null;
       final at=pool.indexWhere((room)=>room.id==current);
       return pool[at<0?(forward?0:pool.length-1):(at+(forward?1:-1))%pool.length];
     }
@@ -346,6 +346,7 @@ final class AutoAdvance {
   WatchSession? _current;
   int _epoch = 0, _refresh = 0;
   bool _closed = false, _checking = false, _done = false;
+  bool _awaitingView=false;
   final bool Function()? allowed;
   bool get enabled=>allowed?.call()??(library.preference('autoSwitchLiveFollows')==true);
   // An interrupted or cancelled request need not exhaust every candidate.
@@ -492,6 +493,7 @@ final class AutoAdvance {
     _epoch++;
     _wait?.cancel();
     _healthy?.cancel();
+    _awaitingView=false;
     _seen.clear();
     _changedInterfaces.clear();
     _probed.clear();
@@ -514,8 +516,13 @@ final class AutoAdvance {
       _epoch++;
       _wait?.cancel();
       _healthy?.cancel();
+      _awaitingView=false;
       _current = session;
       _checking = false;
+    }
+    if (session.stage != Stage.failed) {
+      _awaitingView=false;
+      if (_checking) { _epoch++; _checking=false; }
     }
     if (session.stage == Stage.playing) {
       if (_inputs!=null) _releaseInputs();
@@ -531,8 +538,11 @@ final class AutoAdvance {
       _releaseInputs();
       _done=false;
       _wait?.cancel();
-      if (_checking) { _epoch++; _checking = false; }
       return;
+    }
+    if (_awaitingView && canMove()) {
+      _wait?.cancel();
+      _awaitingView=false;
     }
     if (_done || _checking || _wait?.isActive == true || !enabled) return;
     final room = session.room;
@@ -560,13 +570,19 @@ final class AutoAdvance {
     });
   }
 
-  void _waitForView(WatchSession owner,int turn) {
+  void viewRestored() {
+    final owner=_current;
+    if (_awaitingView && owner!=null) observe(owner);
+  }
+
+  void _waitForView(WatchSession owner,int turn,{bool idle=false}) {
     if(_closed || _done || turn!=_epoch || owner!=_current ||
         owner.stage!=Stage.failed || !enabled) return;
     _wait?.cancel();
     // A modal route, a gesture or a temporary loss of focus may overlap the
     // retry. No polling of the platform until the same failed view is usable.
-    _wait=Timer.periodic(const Duration(seconds:2),(timer) {
+    _awaitingView=true;
+    _wait=Timer.periodic(Duration(seconds:idle?10:2),(timer) {
       if(_closed || turn!=_epoch || owner!=_current || owner.stage!=Stage.failed || !enabled) {
         timer.cancel();
         return;
@@ -574,8 +590,8 @@ final class AutoAdvance {
       if(canMove()) {
         timer.cancel();
         observe(owner);
-      } else if(timer.tick>=30) {
-        timer.cancel();
+      } else if(!idle && timer.tick>=30) {
+        _waitForView(owner,turn,idle:true);
       }
     });
   }
@@ -617,8 +633,33 @@ final class AutoAdvance {
     _removedDuringCheck.clear();
     _newCandidates.clear();
     _policyChanged=_onlyNew=false;
-    bool valid()=>!_closed && _epoch==turn && owner==_current &&
-        owner.stage==Stage.failed && canMove() && enabled;
+    // A modal can disappear between a provider returning and the stream
+    // closing. Keep that interruption visible to the end of this attempt.
+    var interrupted=false;
+    RoomId? inDelivery;
+    // A profile can change between returning a status and delivering the
+    // stream event, or while a fallback directory is loading. Restart only
+    // an already active round, retaining probes from unaffected sources.
+    final revisions=<String,int?>{};
+    void remember(String site) {
+      if(site.isNotEmpty) revisions.putIfAbsent(site,()=>catalog.profileRevision?.call(site));
+    }
+    bool changedProfile() {
+      if(_closed || _epoch!=turn || _current!=owner || owner.stage!=Stage.failed) return false;
+      final changed={for(final e in revisions.entries)
+        if(e.value!=catalog.profileRevision?.call(e.key)) e.key};
+      if(changed.isEmpty) return false;
+      _probed.removeWhere((id)=>changed.contains(id.source));
+      _changedInterfaces.removeWhere((site,_)=>changed.contains(site));
+      interrupted=true;
+      return true;
+    }
+    bool valid() {
+      if (_closed || _epoch!=turn || owner!=_current ||
+          owner.stage!=Stage.failed || !enabled || interrupted) return false;
+      if (!canMove()) interrupted=true;
+      return !interrupted;
+    }
     try {
       final maximum=preferenceRules['autoSwitchCandidateLimit']!.normalize(
           library.preference('autoSwitchCandidateLimit')) as int;
@@ -681,6 +722,7 @@ final class AutoAdvance {
         // Never reopen unrelated recommendation feeds on a library signal.
         if (additions!=null && step!=null && step.mode!=FallbackMode.queue) continue;
         if (step!=null && failedSites.contains(step.platform)) continue;
+        if (step!=null) remember(step.platform);
         List<Room> pool;
         try {
           pool=step==null?follows:
@@ -692,7 +734,11 @@ final class AutoAdvance {
                   step.mode==FallbackMode.category)
                   ?const Duration(seconds:32):const Duration(seconds:12));
         } on Failure catch (error) {
-          if (error.kind==Problem.cancelled) return;
+          if(changedProfile()) return;
+          if (error.kind==Problem.cancelled) {
+            if(valid()) _done=true;
+            return;
+          }
           if (step!=null && (error.kind==Problem.throttled || error.kind==Problem.login)) {
             failedSites.add(step.platform);
           }
@@ -700,7 +746,7 @@ final class AutoAdvance {
         } on Exception {
           continue;
         }
-        if (!stillCurrent()) return;
+        if (changedProfile() || !stillCurrent()) return;
         if (step?.mode==FallbackMode.popular || step?.mode==FallbackMode.category) {
           // Even if the provider ignores page size, sample at most one
           // bounded page. Priorities apply after shuffling equal-rank rooms.
@@ -735,6 +781,7 @@ final class AutoAdvance {
         for (final candidate in rank(pool)) {
           if (maximum!=0 && candidates.length>=maximum) break;
           if (!eligible(candidate) || !checked.add(candidate.id)) continue;
+          remember(candidate.id.source);
           candidates.add(candidate);
         }
         // Follow membership is indexed. Queue and history require loading
@@ -742,8 +789,12 @@ final class AutoAdvance {
         bool wanted(Room room)=>!occupied(room) && (step!=null || library.follows(room.id)) &&
             (step?.mode!=FallbackMode.queue || !_removedDuringCheck.contains(room.id));
         await for(final fresh in catalog.statusChecks.ranked(candidates,
-            current:valid,wanted:wanted,blocked:failedSites,checked:_probed.add)) {
-          if(!valid()) return;
+            current:valid,wanted:wanted,blocked:failedSites,checked:(id) {
+              if (turn==_epoch) _probed.add(id);
+            })) {
+          inDelivery=fresh.id;
+          if(changedProfile() || !valid()) return;
+          inDelivery=null;
           if(fresh.status!=Broadcast.live || fresh.listingNotice!=null || !wanted(fresh) ||
               !_stillListed(step,fresh.id)) continue;
           // Retain actual probes across immediate failures of the next
@@ -778,20 +829,33 @@ final class AutoAdvance {
           return;
         }
       }
-      if (stillCurrent()) {
+      if (!changedProfile() && stillCurrent()) {
         _done=true;
         if (additions==null && !_policyChanged && _newCandidates.isEmpty) exhausted();
       }
     } on Failure catch (error) {
-      if(error.kind!=Problem.cancelled && valid()) { _done=true;exhausted(); }
+      if(!changedProfile() && valid()) {
+        _done=true;
+        if(error.kind!=Problem.cancelled) exhausted();
+      }
     } catch (_) {
       if (valid()) { _done=true;exhausted(); }
     } finally {
       if (_epoch==turn) {
         _checking=false;
         if (_done) _wakeOnChange();
-        if(!_closed && !_done && owner==_current && owner.stage==Stage.failed && !canMove()) {
-          _waitForView(owner,turn);
+        if(!_closed && !_done && owner==_current && owner.stage==Stage.failed &&
+            (interrupted || !canMove())) {
+          if (inDelivery!=null) _probed.remove(inDelivery);
+          if (additions!=null && !_policyChanged) {
+            _onlyNew=true;
+            _newCandidates.addAll(additions.where((id)=>!_probed.contains(id)));
+          }
+          if (canMove()) {
+            observe(owner);
+          } else {
+            _waitForView(owner,turn);
+          }
         }
       }
     }

@@ -63,7 +63,7 @@ function journalSample63(s){
  const month=now.getMonth();
  const first=[0,6,(now.getDay()+6)%7,now.getDate()-1,
    (Date.UTC(now.getFullYear(),month,now.getDate())-Date.UTC(now.getFullYear(),month-month%3,1))/86400000,366][s.period];
- const dates=[0,1,6,7,8];
+ const dates=[0,1,2,3,6,7,8];
  for(const i of dates){
   const day=i===8?10:i>=6?1:0;
   const local=journalDay63(day);
@@ -73,10 +73,11 @@ function journalSample63(s){
    const id=2*i+Number(end);
    if(s.removed.has(id)||s.kind&&s.kind!==(end?2:1))continue;
    const stamp=(i===8?local:i>=6?'昨天':'今天')+' '+seenClock63(i,end);
-   const name=show(i)[2],title=show(i)[1],site=data.platforms[i%4].name;
-   const number='63'+String(2910+i),handle=i%4===3?'studio_hill':'';
+   const video=i===2?101:i===3?102:0;
+   const name=show(i)[2],title=show(i)[1],site=video===101?'Kwai':video===102?'Instagram':data.platforms[i%4].name;
+   const number=video?'':'63'+String(2910+i),handle=!video&&i%4===3?'studio_hill':'';
    if(![name,title,site,stamp,number,handle].some(x=>x.toLowerCase().includes(term)))continue;
-   events.push({id,i,end,stamp,name,title,site,number,handle,source:data.platforms[i%4].source_id,local:local+'T'+seenClock63(i,end).padStart(5,'0')+':00'})
+   events.push({id,i,end,stamp,name,title,site,number,handle,video,source:video?site.toLowerCase():data.platforms[i%4].source_id,local:local+'T'+seenClock63(i,end).padStart(5,'0')+':00'})
   }
  }
  return s.oldest?events.reverse():events

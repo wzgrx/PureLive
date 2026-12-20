@@ -17,8 +17,9 @@ class _WallChooser extends StatefulWidget {
   State<_WallChooser> createState()=>_WallChooserState();
 }
 
-class _WallChooserState extends State<_WallChooser> {
+class _WallChooserState extends State<_WallChooser> with _ViewUpdates<_WallChooser> {
   final query=TextEditingController();
+  final _filter=_WallSearch<Room>((room)=>room);
   bool get tv=>widget.s.televisionLayout;
   late final follows=widget.s.library.favorites, history=widget.s.library.history;
   late final entries=<String,List<Room>>{
@@ -47,11 +48,29 @@ class _WallChooserState extends State<_WallChooser> {
   }
   static const _remote={'热门','分区','关注的分区'};
   _WallDirectory? directory;
+  StreamSubscription<String>? _accounts;
+
+  void _invalidateSource(String site) {
+    final source=directory;
+    if (!mounted || source==null || site!=source.site.id || source.current) return;
+    setState(() {
+      // Keep the source label for retry. A pasted link has a separate
+      // lifetime and must not be cancelled by an unrelated directory.
+      _visible=entries[category]=const [];
+      directory=_WallDirectory(widget.s,source.site,source.area);
+      _needsFreshPage=true;
+      if (_pendingLink!=generation) {
+        waiting=false;
+        if (_failedLink==null) error='账号已更改，请刷新列表';
+      }
+    });
+  }
   late List<Room> _visible=widget.ordering.sorted(category,entries[category]!);
 
   @override
   void initState() {
     super.initState();
+    _accounts=widget.s.catalog.profileChanges?.listen(_invalidateSource);
     final pick=widget.initialSource;
     if (pick!=null && _remote.contains(pick)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -88,7 +107,7 @@ class _WallChooserState extends State<_WallChooser> {
   Widget _matches(List<Room> list,String search) {
     final source=directory;
     final retry=error!=null;
-    final more=source!=null && source.more;
+    final more=source!=null && (source.more || _needsFreshPage);
     final again=retry || more;
     final label=waiting?'正在加载':retry?'重试':'加载更多';
     void advance() {
@@ -130,6 +149,7 @@ class _WallChooserState extends State<_WallChooser> {
   @override
   void dispose() {
     generation++;
+    unawaited(_accounts?.cancel());
     query.dispose();
     super.dispose();
   }
@@ -153,6 +173,7 @@ class _WallChooserState extends State<_WallChooser> {
       failure=e is Failure?e.description:'读取轮播来源失败，请重试';
     }
     setState(() {
+      if (directory!=null) entries.remove(category);
       category=next;
       _pendingLink=null;
       _failedLink=null;
@@ -183,6 +204,8 @@ class _WallChooserState extends State<_WallChooser> {
       setState(()=>error='账号已更改，请刷新列表');
       return;
     }
+    if (fromDirectory && !_filter.filter(_visible,query.text.trim().toLowerCase())
+        .any((item)=>identical(item,room))) return;
     if (ModalRoute.isCurrentOf(context)==true) Navigator.pop<_SlotChoice>(context,(room:room,options:false));
   }
 
@@ -251,8 +274,7 @@ class _WallChooserState extends State<_WallChooser> {
   @override
   Widget build(BuildContext context) {
     final search=query.text.trim().toLowerCase();
-    final list=_visible.where((room)=>search.isEmpty ||
-        [room.name,room.title,room.id.value,room.id.source].any((s)=>s.toLowerCase().contains(search))).toList();
+    final list=_filter.filter(_visible,search);
     // The enclosing room sheet already reserves the keyboard insets.
     return Material(color:tv?_tvPanel:Theme.of(context).colorScheme.surface,
       child:LayoutBuilder(builder:(context,box) {

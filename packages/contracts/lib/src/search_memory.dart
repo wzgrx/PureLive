@@ -11,7 +11,8 @@ final class SearchMemory {
       for(final item in raw.whereType<String>().take(512).map((s)=>s.trim()))
         if(item.isNotEmpty && item.length<=200 &&
             (scope?RegExp(r'^[a-zA-Z0-9_-]{1,40}$').hasMatch(item):
-                !RegExp(r'://|[\x00-\x1f]|www\.|https?%3a|[?&]\w+=',caseSensitive:false).hasMatch(item)) &&
+                !SharedText.searchAddress(item) &&
+                !RegExp(r'[\x00-\x1f\x7f]|www\.|https?%3a|[?&]\w+=',caseSensitive:false).hasMatch(item)) &&
             found.add(item.toLowerCase()) && found.length<=(scope?100:20))
           scope?item.toLowerCase():item,
     ];

@@ -194,14 +194,21 @@ function tvHistorySync63(s,kind){
    B(on?'关闭同步':'开启同步',()=>{tvHistoryOpt63[kind]=!on;closeModal();paintTv63(s)},'solid'))
 }
 function tvStartHistory63(s,row,reset=false){
+ if(row.choosePart){
+  const list=frame.tvState63('ui.tv.video-parts@main');
+  list.parent=s;list.pendingArchive=row;list.partsPanel.episode=0;
+  tvDrafts.set(current.key,list);tvRefreshParts63(list,1);return
+ }
  if(row.season){
   const child=frame.tvState63('ui.tv.video-season@main');
+  child.seasonProgress={1:row.done||row.seconds<=5?null:{episode:row.episode,seconds:row.seconds}};
   child.parent=s;tvDrafts.set(current.key,child);paintTv63(child);return
  }
  const child=frame.tvState63('ui.tv.video-player@main');
  child.parent=s;child.historyTitle=row.t;
+ child.sampleEpisode=Number(/^P([1-9]\d*)$/.exec(row.part||'')?.[1]||1);
  child.nodes[2].t=row.t+(row.part?' · '+row.part:'');
- child.nodes.at(-1).t='左右选择　　 确定  操作　　 返回  历史记录';
+ child.nodes.at(-1).t='左右选择　　 确定  操作　　 返回  '+(s.pendingArchive?'选集':'历史记录');
  const bar=child.nodes.find(n=>n.k==='progress');
  bar.elapsed=reset||row.done?0:row.seconds;bar.total=726;bar.t=tvSongTime63(bar.elapsed);
  tvTextLine63(child);tvDrafts.set(current.key,child);paintTv63(child)
@@ -213,8 +220,8 @@ function tvHistoryMenu63(s){
  const index=Number(item.action.split(':')[1]),row=rows[index];
  if(!row)return false;
  const restore=()=>{tvDrafts.set(current.key,s);frame.tvHistoryBoard63(s);paintTv63(s)};
- const options=[[row.season?'打开':!row.done&&row.seconds?'继续播放':'播放',()=>tvStartHistory63(s,row)]];
- if(!row.season&&!row.done&&row.seconds)options.push(['从头播放',()=>tvStartHistory63(s,row,true)]);
+ const options=[[row.season||row.choosePart?'打开':!row.done&&row.seconds>5?'继续播放':'播放',()=>tvStartHistory63(s,row)]];
+ if(!row.season&&!row.choosePart&&!row.done&&row.seconds>5)options.push(['从头播放',()=>tvStartHistory63(s,row,true)]);
  const remove=h.cloud?'从云历史移除':'从本机历史移除';
  options.push([remove,()=>{
   tvMusicPanel63(s,remove+' · '+row.t,[['取消',restore],['移除示例记录',()=>{
@@ -239,6 +246,13 @@ function tvHistoryAction63(s,b){
  return false
 }
 const tvProfileChoices63={series:new Set(),video:true,artist:true};
+// Each visit has its own episode clock. Seeking in this preview must not
+// rewrite the cloud history sample or bring back a completed episode.
+function tvSeasonPoint63(s){
+ if(!s?.season)return null;
+ s.seasonProgress??={1:{episode:3,seconds:197}};
+ return s.seasonProgress[s.season]??null
+}
 function tvProfileState63(s){
  if(![203,204,206,207,219].includes(s.page.num))return;
  const series=!!s.season,artist=s.page.num===219;
@@ -249,11 +263,12 @@ function tvProfileState63(s){
  if(!series)return;
  const first=s.season===1;
  s.nodes[0].t=first?'穿越山海 · 第一季':'穿越山海 · 第二季';
- s.interactive[0].t=first?'继续 · 03:17':'播放第一集';
+ const point=tvSeasonPoint63(s);
+ s.interactive[0].t=point?'继续 · '+tvSongTime63(point.seconds):'播放第一集';
  for(const b of s.interactive){
   if(!b.action.startsWith('episode:'))continue;
-  const n=Number(b.action.slice(8));b.selected=first&&n===3;
-  b.hint=b.selected?'03:17 / 12:06':n%4===0?'会员 · 12:06':'12:06'
+  const n=Number(b.action.slice(8));b.selected=n===point?.episode;
+  b.hint=b.selected?tvSongTime63(point.seconds)+' / 12:06':n%4===0?'会员 · 12:06':'12:06'
  }
  if(s.page.num===203){
   s.nodes[3].t=first?'评分 9.2　·　自然　纪实　·　2026 年':'评分 9.4　·　自然　人文　·　2026 年';
@@ -266,7 +281,8 @@ function tvEpisodeOpen63(s,episode,reset=false){
  child.nodes[2].t=child.seriesName+' · 第 '+episode+' 集';
  child.nodes.at(-1).t='左右选择　　 确定  操作　　 返回  选集';
  const bar=child.nodes.find(n=>n.k==='progress');
- bar.elapsed=s.season===1&&episode===3&&!reset?197:0;bar.total=726;bar.t=tvSongTime63(bar.elapsed);
+ const point=tvSeasonPoint63(s);
+ bar.elapsed=point?.episode===episode&&!reset?point.seconds:0;bar.total=726;bar.t=tvSongTime63(bar.elapsed);
  tvTextLine63(child);tvDrafts.set(current.key,child);paintTv63(child)
 }
 function tvEpisodeMenu63(s){
@@ -292,7 +308,9 @@ function tvSelectParts63(player){
  s.parent=player;
  const p=s.partsPanel;
  p.count=player.seriesName?36:7;p.episode=player.sampleEpisode??1;
- p.mark=player.seriesName&&player.parent?.season===1?3:0;
+ const point=tvSeasonPoint63(player.parent);
+ p.mark=player.parent?.page.num===200?3:(point?.episode??0);
+ p.seconds=point?.seconds??197;p.time=tvSongTime63(p.seconds);
  tvDrafts.set(current.key,s);tvRefreshParts63(s,p.episode)
 }
 function tvMovePart63(s,direction){
@@ -357,6 +375,12 @@ function tvPreviewSeek63(s,e,sign){
 }
 function tvCommitPosition63(s,dest,pos){
  const total=s.seriesName?36:7;
+ const parent=s.parent,point=tvSeasonPoint63(parent);
+ if(parent?.season){
+  if(726-pos<=5||pos*100>=726*98){
+   if(point?.episode===dest)parent.seasonProgress[parent.season]=null
+  }else if(pos>5)parent.seasonProgress[parent.season]={episode:dest,seconds:pos}
+ }
  if(pos===726&&tvPlayNext63&&dest<total){dest++;pos=0}
  tvSetPlaybackPart63(s,dest,pos);
  if(pos===726){
@@ -367,14 +391,30 @@ function tvCommitPosition63(s,dest,pos){
 }
 function tvPartAction63(s,b){
  const a=b.action;
+ if(s.page.num===200&&['继续播放','播放','选择分集'].includes(a)){
+  const player=frame.tvState63('ui.tv.video-player@main');
+  player.parent=s;player.historyTitle='夏日海岸';
+  tvSetPlaybackPart63(player,3,a==='播放'?0:197);
+  if(a==='选择分集'){
+   const list=frame.tvState63('ui.tv.video-parts@main');
+   list.parent=s;list.detailPlayer=player;list.partsPanel.count=7;
+   list.partsPanel.mark=3;list.partsPanel.episode=3;
+   tvDrafts.set(current.key,list);tvRefreshParts63(list,3);return true
+  }
+  tvDrafts.set(current.key,player);paintTv63(player);return true
+ }
  if(s.partsPanel){
   if(a==='autoEpisode'){
    tvPlayNext63=!tvPlayNext63;
    tvRefreshParts63(s,0);return true
   }
-  const n=Number(a.split(':')[1]),player=s.parent??frame.tvState63('ui.tv.video-player@main');
-  const pos=n===s.partsPanel.mark?197:0;
-  if(!s.parent||n!==s.partsPanel.episode)tvSetPlaybackPart63(player,n,pos);
+  const n=Number(a.split(':')[1]);
+  if(s.pendingArchive){
+   tvStartHistory63(s,{...s.pendingArchive,choosePart:false,part:'P'+n},true);return true
+  }
+  const player=s.detailPlayer??s.parent??frame.tvState63('ui.tv.video-player@main');
+  const pos=n===s.partsPanel.mark?(s.partsPanel.seconds??197):0;
+  if(s.detailPlayer||!s.parent||n!==s.partsPanel.episode)tvSetPlaybackPart63(player,n,pos);
   if(!s.parent)player.parent=s;
   tvDrafts.set(current.key,player);paintTv63(player);return true
  }
@@ -420,7 +460,7 @@ function tvProfileAction63(s,b){
  if(a==='其他季度'||a==='上一页'||a==='下一页'){
   const open=(season,stage)=>{
    const child=frame.tvState63('ui.tv.video-season@'+stage);
-   child.season=season;child.parent=s.parent;
+   child.season=season;child.parent=s.parent;child.seasonProgress=s.seasonProgress;
    if(season!==1&&stage==='main')child.index=5;
    tvDrafts.set(current.key,child);paintTv63(child)
   };
@@ -430,7 +470,7 @@ function tvProfileAction63(s,b){
   }else open(s.season,a==='上一页'?'main':'scroll1');
   return true
  }
- if(a==='继续播放'){tvEpisodeOpen63(s,s.season===1?3:1);return true}
+ if(a==='继续播放'){tvEpisodeOpen63(s,tvSeasonPoint63(s)?.episode??1);return true}
  if(a.startsWith('episode:')){tvEpisodeOpen63(s,Number(a.slice(8)));return true}
  return false
 }
@@ -766,9 +806,62 @@ function tvReplaceSong63(s){
  if(next>=0){f.daily[i]=next;paintTv63(s);say('已替换第 '+(i+1)+' 首示例歌曲')}
  return true
 }
+// Only local sample rows enter the review. No address or account is contacted.
+function tvImportReview63(parent){
+ const origin=current.key,choices=[null,null,null,null],done=new Set();
+ const restore=()=>{tvDrafts.set(origin,parent);paintTv63(parent)};
+ const selected=()=>choices.filter(id=>id!=null);
+ const review=(index=0,run=false)=>{
+  const next=choices.findIndex((_,i)=>!done.has(i)),count=selected().length;
+  const save=()=>{
+   if(!count){say('先选择要加入的曲目');return}
+   const list=parent.localSongs??=new Set(),before=list.size;
+   selected().forEach(id=>list.add(id));restore();say('示例歌单已新增 '+(list.size-before)+' 首')
+  };
+  const pick=i=>{
+   const choose=id=>{choices[i]=id;done.add(i);review(i+2)};
+   const previous=tvDrafts.get(origin);
+   tvMusicPanel63(previous,tvSampleTracks63[i][0]+' · 手动选择',[
+    [tvSampleTracks63[i][0],()=>choose(i),'原曲'],
+    [tvSampleTracks63[i+4][0],()=>choose(i+4),'备选'],
+    ['调整关键词重新搜索',()=>{
+     const field=E('input'),panel=tvDrafts.get(origin);field.maxLength=200;
+     field.value=tvSampleTracks63[i][0];field.setAttribute('aria-label','歌曲和歌手');
+     modal('手动匹配 · 本地示例',field,B('取消',closeModal),B('搜索',()=>{
+      const term=field.value.trim().toLowerCase();if(!term)return;
+      closeModal();if(!present||current.key!==origin||tvDrafts.get(origin)!==panel)return;
+      const matches=tvSampleTracks63.flatMap(([name,artist],j)=>
+       (name+' '+artist).toLowerCase().includes(term)?[[name,()=>choose(j),artist]]:[]);
+      tvMusicPanel63(panel,matches.length?'选择曲目':'没有匹配结果',[
+       ...matches.slice(0,6),['取消',()=>review(i+2)]])
+     },'solid'));field.focus();field.select()
+    }],
+    ['跳过',()=>choose(null)],['取消',()=>review(i+2)]
+   ])
+  };
+  tvMusicPanel63(parent,'已处理 '+done.size+' / 4 · 已选择 '+count+' · 本地示例',[
+   [run?'暂停':next<0?'保存选择':done.size?'继续匹配':'开始匹配',()=>next<0?save():review(0,!run)],
+   [next<0?'退出':'保存选择',next<0?restore:save],
+   ...choices.map((id,i)=>[tvSampleTracks63[i][0],()=>pick(i),id==null?(done.has(i)?'已跳过':'待匹配'):tvSampleTracks63[id][0]]),
+   ...(next<0?[]:[['退出',restore]])
+  ],index);
+  const shown=tvDrafts.get(origin);
+  if(run&&next>=0)setTimeout(()=>{
+   if(!present||current.key!==origin||tvDrafts.get(origin)!==shown)return;
+   choices[next]=next;done.add(next);review(0,done.size<choices.length)
+  },1200)
+ };
+ tvMusicPanel63(parent,'外部歌单 · Studio 离线示例',[['读取歌单',()=>review()],['取消',restore]])
+}
 function tvFolderAction63(s,a,back){
  const f=tvMusicCopies63,num=s.page.num;
  if(s.copyMenu){s.copyMenu[s.index][1]();return true}
+ if(num===235&&(a==='手机输入'||a==='识别歌单')){
+  const field=s.interactive.find(n=>n.icon==='edit')??s.interactive[0];
+  if(a==='手机输入'||!field.value||field.value.startsWith('粘贴'))tvEntry63(s,field);
+  else tvImportReview63(s);
+  return true
+ }
  if(num===218){
   if(a==='收藏专辑'){
    f.favorite=!f.favorite;paintTv63(s);
@@ -910,8 +1003,8 @@ function tvMusicAction63(s,a,back){
  if(tvFolderAction63(s,a,back))return true;
  const m=tvTune63,n=s.page.num;
  if(n===242||n===236||n===241){
-  if(n===242){if(s.index!==m.at){m.at=s.index;m.sec=0}m.paused=false}
-  else if(n===236){m.mode=s.index;tvShuffle63(true)}
+  if(n===242){m.at=s.index;m.sec=0;m.paused=false;m.dir=0}
+  else if(n===236){if(m.mode!==s.index){m.mode=s.index;tvShuffle63(true)}}
   else m.quality=s.index;
   if(trail.length)back();else paintTv63(s);
   return true
@@ -927,7 +1020,18 @@ function tvMusicAction63(s,a,back){
  else if(a==='查找歌词'||a==='播放设置'){
   const setting=a==='播放设置';
   const content=E('p','',setting?'控制音乐列表底部的进度线。':'使用内置示例查看同步效果。');
-  modal(a,content,B('取消',closeModal),
+  const cache=()=>{
+   closeModal();
+   const panel=()=>tvMusicPanel63(s,'音频缓存 · '+(m.cacheEmpty?'0 首 · 0 MB':'3 首 · 24 MB')+' · 示例',[
+    ...[256,512,1024,2048].map(n=>[n+' MB',()=>{m.cacheLimit=n;panel()},n===(m.cacheLimit??512)?'✓':'']),
+    ...['关闭并清空缓存','仅清空缓存'].map((label,i)=>[label,()=>tvMusicPanel63(tvDrafts.get(current.key),'清空本机音频缓存？',[
+     ['取消',panel],['清空',()=>{m.cacheEmpty=true;if(!i)m.cacheLimit=0;panel()}]
+    ])]),
+    ['返回',()=>{tvDrafts.set(current.key,s);paintTv63(s)}]
+   ]);
+   panel()
+  };
+  modal(a,content,...(setting?[B('音频缓存',cache)]:[]),B('取消',closeModal),
     B(setting?(m.mini?'隐藏进度线':'显示进度线'):(m.sample?'移除示例':'使用本地示例'),()=>{
      if(setting)m.mini=!m.mini;else{m.words=true;m.sample=!m.sample}
      closeModal();paintTv63(s)
@@ -1093,9 +1197,22 @@ function playbackKey63(s,a){
 }
 function enterTv63(){
  if(!present||!iframeDoc.querySelector('.television63'))return;
+ if(current.id==='ui.tv.music-import-url'&&demoRoom.pendingListInput){
+  const form=frame.tvState63(),edit=form.interactive.find(item=>item.icon==='edit')??form.interactive[0];
+  edit.value=demoRoom.pendingListInput;delete demoRoom.pendingListInput;
+  tvDrafts.set(current.key,form)
+ }
  const old=tvDrafts.has(current.key);
  if(!old)tvDrafts.set(current.key,frame.tvState63(undefined,prefDraft()['setting.live_play_rewind']===true));
  const s=tvDrafts.get(current.key);
+ if(s.stations){
+  const currentHost=demoRoom.tvStation63?.host;
+  const picked=s.stations.rooms.findIndex(item=>item.host===currentHost);
+  if(picked>=0)s.stations.playing=picked;
+  else if(demoRoom.tvSelected!=null)s.stations.playing=s.stations.rooms.findIndex(r=>r.source===demoRoom.tvSelected);
+  frame.tvStations63(s,!old&&s.page.num===246?s.stations.playing:s.stations.at);
+  paintTv63(s);return
+ }
  if((s.page.num===128&&!s.parent)||s.page.num===245){
   const rewind=prefDraft()['setting.live_play_rewind']===true;
   if(s.interactive.some(n=>n.action==='缓存回看')!==rewind){
@@ -1114,7 +1231,7 @@ function enterTv63(){
    const next=frame.tvState63(undefined,enabled);
    s.nodes=next.nodes;s.interactive=next.interactive;s.index=next.index
   }
-  if(enabled||old){if(demoRoom.tvSelected!=null)frame.tvUseRoom63(s,demoRoom.tvSelected);paintTv63(s);return}
+  if(enabled||old){if(demoRoom.tvSelected!=null)frame.tvUseRoom63(s,demoRoom.tvSelected,demoRoom.tvStation63);paintTv63(s);return}
  }
  if([65,66,67,218,224,227,230,232].includes(s.page.num)){
   if(s.page.num===227&&!s.copyMenu)s.index=tvMusicCopies63.source;
@@ -1134,7 +1251,7 @@ function enterTv63(){
   s.interactive[0].value=String(demoRoom.tvCacheSecond);paintTv63(s);return
  }
  if(['tv.route.LivePlay','ui.tv.controls'].includes(current.id)&&demoRoom.tvSelected!=null){
-  frame.tvUseRoom63(s,demoRoom.tvSelected);paintTv63(s,true)
+  frame.tvUseRoom63(s,demoRoom.tvSelected,demoRoom.tvStation63);paintTv63(s,true)
  }else paintTv63(s,old)
 }
 function paintTv63(s,rebuild=true,preview=null){
@@ -1182,7 +1299,7 @@ function paintTv63(s,rebuild=true,preview=null){
    }
    if(s.page.num===232&&s.interactive[s.index]?.action.startsWith('song:'))s.historyFocus=Number(s.interactive[s.index].action.slice(5));
    app.querySelector('.tvfocus')?.classList.remove('tvfocus');n.classList.add('tvfocus')};
-  n.oncontextmenu=e=>{e.preventDefault();n.focus();tvLift63(s)}
+  n.oncontextmenu=e=>{e.preventDefault();n.focus();if(s.stations)tvStationQueue63(s);else tvLift63(s)}
  }
  if(controls[s.index])demoFocus(controls[s.index])
 }
@@ -1224,6 +1341,7 @@ function tvPressCard63(e,s,tile){
  const pending=tvCardHold63={s,tile,node,button:e.key,key:current.key,open:false};
  pending.timer=setTimeout(()=>{
   if(tvCardHold63!==pending||!tvOwnsCard63(pending))return;
+  if(s.stations){pending.open=true;tvStationQueue63(s);return}
   if(s.rail){pending.open=true;tvRailLift63(s)}else pending.open=tvReplayOptions63(s)
  },550);
  return true
@@ -1311,6 +1429,12 @@ function tvReorder63(s,d){
  }
  s.index=next;return true
 }
+function tvStationQueue63(s){
+ const index=s.interactive[s.index]?.station;
+ if(!Number.isInteger(index))return;
+ frame.tvStations63(s,index);
+ tvTo63('ui.tv.queue@main')
+}
 function tvKey63(e){
  const s=tvDrafts.get(current.key);if(!s||!iframeDoc.querySelector('.television63'))return false;
  if(tvCardHold63){
@@ -1318,6 +1442,16 @@ function tvKey63(e){
   tvCancelCard63()
  }
  const b=s.interactive[s.index],k=e.key,h=k==='ArrowLeft'||k==='ArrowRight',v=k==='ArrowDown'||k==='ArrowUp',d=k==='ArrowDown'||k==='ArrowRight'?1:-1;
+ if(s.stations&&b){
+  if(k==='Enter'||k==='Select')return tvPressCard63(e,s,b);
+  if(v||k==='PageUp'||k==='PageDown'||k==='Home'||k==='End'){
+   const index=k==='Home'?0:k==='End'?s.stations.rooms.length-1:
+    b.station+(v?d:k==='PageUp'?-5:5);
+   frame.tvStations63(s,index);paintTv63(s);return true
+  }
+  if(k==='ArrowLeft'){if(!e.repeat)backPreview();return true}
+  if(k==='ArrowRight'||k==='ContextMenu'){if(!e.repeat)tvStationQueue63(s);return true}
+ }
  if(s.rail&&b&&tvRailKey63(e,s,b))return true;
  if(s.page.num===253&&(h||v)){
   if(v){
@@ -1388,6 +1522,22 @@ function tvKey63(e){
   if(v){s.index=Math.max(0,Math.min(s.interactive.length-1,s.index+d));paintTv63(s)}
   return true
  }
+ if(s.page.num===242&&b){
+  if(v||['Home','End','PageUp','PageDown'].includes(k)){
+   const end=s.interactive.length-1;
+   const next=k==='Home'?0:k==='End'?end:s.index+(v?d:k==='PageUp'?-5:5);
+   s.index=Math.max(0,Math.min(next,end));paintTv63(s);return true
+  }
+  if(k==='ArrowLeft'){if(!e.repeat)backPreview();return true}
+  if(['MediaTrackNext','MediaTrackPrevious','MediaPlayPause'].includes(k)){
+   if(!e.repeat){
+    if(k==='MediaPlayPause')tvTune63.paused=!tvTune63.paused;
+    else tvMusicSpin63(k==='MediaTrackNext'?1:-1);
+    paintTv63(s)
+   }
+   return true
+  }
+ }
  if(s.page.num===240||s.page.num===239){
   if(s.page.num===240&&(k==='m'||k==='M'||k==='ContextMenu')){previewTo('ui.tv.music-queue');return true}
   if(b?.action==='歌曲进度'&&h||['MediaFastForward','MediaRewind'].includes(k)){
@@ -1454,7 +1604,12 @@ function tvKey63(e){
   if(h&&match&&b.icon!=='edit'){
    const unit=match[2]||'',step=match[1].includes('.')?.5:unit==='%'?5:1;
    const blur=b.action==='模糊程度',limit=blur?48:unit==='dB'?12:unit==='%'?100:240;
-   b.value=Math.max(unit==='dB'?-12:0,Math.min(limit,Number(match[1])+d*(blur?2:step)))+unit;paintTv63(s);return true
+   const next=Math.max(unit==='dB'?-12:0,Math.min(limit,Number(match[1])+d*(blur?2:step)));
+   if(s.page.num===144&&unit==='%'){
+    if(next>0)s.lastVolume=next;
+    s.interactive[1].value=next===0?'开':'关'
+   }
+   b.value=next+unit;paintTv63(s);return true
   }
   if(v&&current.id==='tv.route.LivePlay'&&current.stage!=='lock'){previewTo('ui.tv.channel');return true}
  }
@@ -1636,10 +1791,12 @@ function tvBackLog63(s,button){
   return true
  }
  if(a!=='刷新')return false;
- if(row('启用本地日志')?.value!=='开'||row('记录级别')?.value!=='调试'){
-  say('在此预览中开启本地日志并选择调试，再刷新可查看遥控器示例。');return true
+ if(row('启用本地日志')?.value!=='开'){
+  say('先开启本地日志再刷新。调试级别演示遥控器返回，其他级别演示播放失败。');return true
  }
- tvBackExample63(s,0);return true
+ if(row('记录级别')?.value==='调试')tvBackExample63(s,0);
+ else playbackLogSample63(0);
+ return true
 }
 function tvBackExample63(parent,mode){
  const child=frame.tvState63('tv.shell.Logs@main');
@@ -1687,6 +1844,30 @@ function tvAction63(n){
  }
  s.index=Number(target.dataset.tel);
  const b=items[s.index],a=b.action,stem=a.split(':')[0];
+ if(stem==='station'&&s.stations){
+  const station=s.stations.rooms[b.station];
+  s.stations.playing=b.station;frame.tvStations63(s,b.station);
+  demoRoom.softForRoom63=false;demoRoom.tvCacheSecond=60;
+  demoRoom.tvSelected=station.pic;demoRoom.tvStation63=station;
+  tvDrafts.delete('tv.route.LivePlay--'+current.profile);
+  tvTo63('tv.route.LivePlay@main');return true
+ }
+ if(type==='iptv'&&a==='播放列表'){
+  const labels=['热门频道（内置）','家庭电视','本地频道'];
+  tvGuideChoices63(s,'IPTV 播放列表',labels,s.tvPlaylist??0,index=>{
+   if(index===(s.tvPlaylist??0))return;
+   s.tvPlaylist=index;
+   s.nodes[0].t='网络电视 · '+labels[index];
+   const tiles=items.filter(item=>item.action.startsWith('channel:'));
+   tiles.forEach((item,i)=>{
+    item.t=['频道','家庭频道','本地频道'][index]+' '+(i+(num===55?45:1));
+    item.pic=(i+(num===55?6:0)+4*index)%12;
+    item.action='channel:'+item.pic
+   });
+   for(const item of items)if(item.k==='chip')item.selected=item.action==='热门频道'
+  });
+  return true
+ }
  if([124,125].includes(num)&&a==='弹幕模板'){tvChatTemplate63(s);return true}
  if(a==='读取旧版数据库或 Hive 文件'){classicImport63();return true}
  if(num===253){
@@ -1747,6 +1928,7 @@ function tvAction63(n){
   b.value=fits[(fits.indexOf(b.value)+1)%fits.length];draw();return true
  }
  if(num===86&&a==='应用背景'){say('已在本次预览中应用背景。');back();return true}
+ if(num===264&&a==='跳过这个构建'){say('已在预览中跳过本次构建');back();return true}
  if(num===265){
   say(a==='刷新'?'已刷新示例配置':a==='保存或复制当前列表'?'预览中不写入文件或剪贴板':a+' · '+b.value);
   return true
@@ -1779,6 +1961,12 @@ function tvAction63(n){
    tvRewind63(s.parent,sec);tvDrafts.set(current.key,s.parent);paintTv63(s.parent)
   }else tvTo63('ui.tv.rewind@main');
   return true
+ }
+ if(num===144){
+  if(a==='完成'){back();return true}
+  if(a==='恢复全局默认'){items[2].value='0dB';draw();return true}
+  if(a==='静音')items[0].value=(b.value==='开'?(s.lastVolume||100):0)+'%';
+  if(a==='播放器音量'||a==='音量增益'){say('按左右方向键调整。');return true}
  }
  if(num===128&&a==='获取播放直链'){previewTo('ui.room.direct');return true}
  if(type==='form'&&b.icon==='edit'){tvEntry63(s,b);return true}
@@ -1813,7 +2001,7 @@ function tvAction63(n){
   for(const r of items){r.selected=r===b;if(type==='choice')r.value=r.selected?'✓':''}
   draw()
  }
- if(stem==='room'){demoRoom.softForRoom63=false;demoRoom.tvCacheSecond=60;demoRoom.tvSelected=Number(a.split(':')[1]);tvDrafts.delete('tv.route.LivePlay--'+current.profile)}
+ if(stem==='room'){delete demoRoom.tvStation63;demoRoom.softForRoom63=false;demoRoom.tvCacheSecond=60;demoRoom.tvSelected=Number(a.split(':')[1]);tvDrafts.delete('tv.route.LivePlay--'+current.profile)}
  const route=frame.tvDestination63(num,stem);
  if(route==='tv.shell.Logs@config'){
   const detail=frame.tvState63(route);

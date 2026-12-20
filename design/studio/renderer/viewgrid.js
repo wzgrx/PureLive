@@ -42,9 +42,10 @@ function viewingTiles(model){
  return box(cells,'viewWall captionAt'+(style.place??2)+' '+(amount>4?'floating corners '+layout:layout))
 }
 function viewingList(model){
- const list=wallSources63(model);
- return list.filter(i=>!model.query||[show(i)[1],show(i)[2],String(i+10001)].some(t=>t.toLowerCase().includes(model.query.toLowerCase()))).map(i=>{
-  const slot=model.rooms.slice(0,viewCount63(model.layout)).indexOf(i);
+ const list=[...new Set(wallSources63(model))],query=(model.query||'').trim().toLowerCase();
+ const placed=model.rooms.slice(0,viewCount63(model.layout));
+ return list.filter(i=>!query||[show(i)[1],show(i)[2],String(i+10001)].some(t=>t.toLowerCase().includes(query))).map(i=>{
+  const slot=placed.indexOf(i);
   const where=slot<0?'直播中':'第 '+(slot+1)+' 格';
   return '<div data-candidate="'+i+'" class="row mediaRow'+(slot===model.active?' nowSelected':'')+'">'+media(show(i)[0]+'.jpg','thumb')+col(show(i)[1],where+' · '+(i+10001))+ic(slot<0?'add_circle':slot===model.active?'checkbox_circle_fill':'exchange',20)+'</div>'
  }).join('')||empty('search','未找到直播间','试试主播名或房间号。','清除搜索')

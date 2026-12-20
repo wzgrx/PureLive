@@ -60,6 +60,7 @@
  "日志管理": "tv.shell.Logs@main",
  "版本历史": "tv.shell.VersionHistory@main",
  "检查更新": "tv.shell.VersionPage@main",
+ "264|查看更新": "tv.shell.VersionPage@main",
  "关于": "tv.shell.About@main",
  "界面模式": "ui.tv.mode@main",
  "壁纸设置": "ui.tv.wallpaper@main",

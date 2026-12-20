@@ -54,3 +54,11 @@ abstract interface class PagedReplays implements ReplayDirectory {
   Future<ReplayShelf> replayShelf(Room creator,{bool Function()? current});
   Future<ReplayBatch> replayBatch(ReplayShelf shelf,int page,{ReplayCollection? collection});
 }
+
+/// Providers which write shared catalogue metadata must check ownership
+/// before committing a late page, even when its consumer ignores the result.
+abstract interface class ScopedReplayBatches implements PagedReplays {
+  @override
+  Future<ReplayBatch> replayBatch(ReplayShelf shelf,int page,
+      {ReplayCollection? collection,bool Function()? current});
+}

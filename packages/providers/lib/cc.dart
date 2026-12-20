@@ -4,6 +4,7 @@ part of 'astra_providers.dart';
 // are different. Only the former needs an account existence check.
 typedef _CcStation = ({int channel,Json? row,String roomId,String recipient});
 typedef _CcIdentity = ({String roomId,String recipient});
+typedef _CcReply = ({Json data,DateTime issued});
 typedef _CcProgramme=({Broadcast state,int channel,String room,String owner,DateTime? started});
 
 // Only overlapping reads and a connected chat retain this evidence. Two
@@ -15,7 +16,8 @@ final class _CcTimeline {
 }
 
 final class _CcWatch {
-  _CcWatch(this.timeline,this.release);
+  _CcWatch(this.timeline,this.currentProfile,this.release);
+  final bool Function() currentProfile;
   final _CcTimeline timeline;
   final void Function() release;
   int? _boundary;
@@ -48,9 +50,10 @@ final class _CcWatch {
     _boundary=timeline.boundary;
   }
 
-  bool get stale=>_boundary!=null && _boundary!=timeline.boundary;
+  bool get stale=>!currentProfile() || _boundary!=null && _boundary!=timeline.boundary;
 
   void check({bool chat=false}) {
+    if (!currentProfile()) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
     if (!stale) return;
     throw Failure(chat?Problem.offline:Problem.cancelled,'网易 CC 直播场次已变更，请刷新房间');
   }
@@ -287,15 +290,21 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
     return _reader((page)=>_directoryPage(area??'live',page));
   }
 
+  void _checkDirectory(int profile) {
+    if (profile!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+  }
+
   Future<RoomSearchPage> _directoryPage(String game,int page) async {
     if (page<1 || page>100000 || (game!='live' && !_game.hasMatch(game))) {
       throw const Failure(Problem.malformed,'网易 CC 分区或页码无效');
     }
+    final profile=_profileVersion;
     final size=game=='live'?_popularSize:_directorySize;
     final body=await data(home,'/api/category/'+game+'/',{
       'format':'json',if (game!='live') 'tag_id':'0',
       'start':((page-1)*size).toString(),'size':size.toString(),
     });
+    _checkDirectory(profile);
     if (game!='live' && _str(body['gametype'])!=game) {
       throw const Failure(Problem.malformed,'网易 CC 返回了其他分区');
     }
@@ -339,9 +348,11 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
         const {'cc.163.com','h5.cc.163.com','ds.163.com'}.contains(query.trim().toLowerCase())) {
       return _noHits;
     }
+    final profile=_profileVersion;
     final response=await data(home,'/search/anchor/',{
       'query':query.trim(),'page':page.toString(),'size':_searchSize.toString(),
     });
+    _checkDirectory(profile);
     final section=_map(response['webcc_anchor']);
     final rows=section['result'];
     if (rows is! List || rows.length>1000) throw const Failure(Problem.malformed,'网易 CC 未返回有效的主播列表');
@@ -375,7 +386,9 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
 
   @override
   Future<Map<String,String>> categories() async {
+    final profile=_profileVersion;
     final root=await _category('0');
+    _checkDirectory(profile);
     final groups=<String,String>{};
     for (final row in _rows(root['cate_list'])) {
       final key=_numberOf(row['cate_type']);
@@ -403,7 +416,11 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
     }
     final list=groups.entries.take(40).toList();
     for (var start=0;start<list.length;start+=4) {
-      for (final group in await Future.wait(list.skip(start).take(4).map(section))) {
+      final batch=await Future.wait(list.skip(start).take(4).map(section));
+      // A cancelled refresh must not issue the rest of the old catalogue
+      // requests with the new profile or publish a mixed set of section IDs.
+      _checkDirectory(profile);
+      for (final group in batch) {
         for (final item in group.entries) {
           if (result.containsKey(item.key)) continue;
           result[item.key]=item.value;
@@ -415,6 +432,7 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
       }
     }
     final specials=await official;
+    _checkDirectory(profile);
     result.addAll(specials);
     if (specials is AreaLabels) pictures.addAll(specials.artwork);
     return AreaLabels(result,pictures,parents:parents);
@@ -515,7 +533,7 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
     final slot=(key,_profileVersion);
     final timeline=_timelines.putIfAbsent(slot,_CcTimeline.new);
     timeline.users++;
-    return _CcWatch(timeline,() {
+    return _CcWatch(timeline,()=>_profileVersion==slot.$2,() {
       if (--timeline.users==0) _timelines.remove(slot);
     });
   }
@@ -764,7 +782,8 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
     }
   }
 
-  Future<Json> _play(String key,String quality,String cdn,RequestDeadline deadline) async {
+  Future<_CcReply> _play(String key,String quality,String cdn,RequestDeadline deadline) async {
+    final issued=DateTime.now().toUtc();
     final response=await _readWithin(Uri.https('vapi.cc.163.com','/video_play_url/'+key,{
       'src':'webcc_h5','vbrmode':'1','use_new_vbrmap':'1','secure':'1',
       if (quality.isNotEmpty) 'vbrname':quality,
@@ -778,7 +797,7 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
     if (value['code']=='Gone') {
       throw const Failure(Problem.unavailable,'网易 CC 当前场次没有可用的播放地址');
     }
-    return value;
+    return (data:value,issued:issued);
   }
 
   Map<String,String> _levels(Json source) {
@@ -789,12 +808,12 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
       choice:choice=='original'?'原画':_hostName(mapping[choice],_labels[choice]??choice)};
   }
 
-  Line _line(String key,Uri url,String cdn,String level,String label,{int advertisedKbps=0}) {
+  Line _line(String key,Uri url,String cdn,String level,String label,{int advertisedKbps=0,DateTime? issued}) {
     final path=url.path.toLowerCase();
     final type=path.endsWith('.flv')?'flv':path.endsWith('.m3u8')?'hls':null;
     return Line(url,quality:label,qualityId:level.isEmpty?null:level,
         declaredBitrate:advertisedKbps>0 && advertisedKbps<=1000000?advertisedKbps*1000:null,
-        routeId:cdn,formatId:type,label:cdn,validity:_MediaDeadlines.of('cc',url,format:type),
+        routeId:cdn,formatId:type,label:cdn,validity:_MediaDeadlines.of('cc',url,format:type,issued:issued),
         headers:{...headers,'Origin':'https://'+home,'Referer':'https://'+home+'/'+key+'/'});
   }
 
@@ -825,9 +844,10 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
         (error.kind==Problem.transport || error.kind==Problem.malformed);
   }
 
-  Future<StreamInfo> _resolveRoutes(Room card,_CcStation station,Json body,String requested,_CcWatch watch,
+  Future<StreamInfo> _resolveRoutes(Room card,_CcStation station,_CcReply reply,String requested,_CcWatch watch,
       {required bool recovering,required RequestDeadline window}) async {
     const changed=Failure(Problem.unavailable,'网易 CC 直播场次已变更，请刷新房间');
+    final body=reply.data;
     final primary=_matchesChannel(station,body);
     if (primary==null) throw changed;
     _CcIdentity identity=primary;
@@ -838,7 +858,17 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
     final label=levels[level]??'自动';
     final routes=<String,Line>{};
     final urls=<Uri>{};
-    void collect(Json answer) {
+    void removeExpired() {
+      final now=DateTime.now();
+      routes.removeWhere((_,line){
+        if (line.validity?.expired(now)!=true) return false;
+        urls.remove(line.uri);
+        return true;
+      });
+    }
+    void collect(_CcReply page) {
+      final answer=page.data;
+      final now=DateTime.now();
       // S06 reports the selected rendition in kbps. Use each answer's
       // own value, never the encoder rate or a different CDN's estimate.
       final advertisedKbps=_number(answer['vbr_sel']);
@@ -847,21 +877,28 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
         if (url==null) continue;
         final code=_code(answer[pair.$2]);
         final tag=code.isEmpty?url.host:code;
-        if (routes.containsKey(tag) || !urls.add(url)) continue;
-        routes[tag]=_line(key,url,tag,level,label,advertisedKbps:advertisedKbps);
+        if (routes.containsKey(tag) || urls.contains(url)) continue;
+        final line=_line(key,url,tag,level,label,advertisedKbps:advertisedKbps,issued:page.issued);
+        // A stale primary must not reserve a CDN slot against a usable
+        // backup in the same answer or suppress that CDN's own lookup.
+        if (line.validity?.expired(now)==true) continue;
+        urls.add(url);
+        routes[tag]=line;
       }
     }
-    collect(body);
+    collect(reply);
     final missing=_values(body['cdn_list']).toSet()..removeAll(routes.keys);
     if (!recovering) missing.remove(requested);
-    // S06 can list hs and ali but deliver only one of them. A recorder
-    // excludes its previous URL when renewing, so that single line may
-    // leave it with no candidate. Keep the fast path for a complete pair.
-    final discover=!recovering || routes.length<2;
+    // A play answer can contain two working CDNs and still omit the
+    // previously selected one. Try it first within the bounded supplement.
+    final remaining=[
+      if (missing.remove(requested)) requested,
+      ...missing,
+    ];
     // Keep the longer rescue window only when no playable URL was supplied.
     final limit=Duration(milliseconds:routes.isEmpty?2300:400);
     final budget=window.remaining<limit?window:RequestDeadline(limit);
-    Future<({Json? answer,Exception? error})> supplement(String cdn) async {
+    Future<({_CcReply? answer,Exception? error})> supplement(String cdn) async {
       try {
         return (answer:await _play(key,level,cdn,budget),error:null);
       } on Exception catch (error) {
@@ -870,9 +907,12 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
       }
     }
     // Keep provider order stable regardless of which secondary CDN is fastest.
-    if (discover && level.isNotEmpty && missing.isNotEmpty && !budget.expired) {
+    if (level.isNotEmpty && remaining.isNotEmpty && !budget.expired) {
+      final answers=await Future.wait(remaining.take(8).map(supplement),eagerError:true);
+      watch.verifyRoute(identity);
+      removeExpired();
       Exception? failed;
-      for (final extra in await Future.wait(missing.take(8).map(supplement),eagerError:true)) {
+      for (final extra in answers) {
         final more=extra.answer;
         if (more==null) {
           final error=extra.error;
@@ -881,8 +921,8 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
           }
           continue;
         }
-        if (_code(more['vbrname_sel'])!=level) continue;
-        final match=_matchesChannel(station,more,previous:identity);
+        if (_code(more.data['vbrname_sel'])!=level) continue;
+        final match=_matchesChannel(station,more.data,previous:identity);
         if (match==null) {
           if (failed==null || _mayUseEmbedded(failed)) failed=changed;
           continue;
@@ -897,6 +937,7 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
     // A newer, fuller S05 can have identified a previously missing owner
     // or internal room while a secondary CDN was still being read.
     watch.verifyRoute(identity);
+    removeExpired();
     if (routes.isEmpty) throw const Failure(Problem.malformed,'网易 CC 未返回播放线路');
     // Fully resolved alternatives are local lines. An advertised but failed
     // CDN must not appear as a working menu option or be persisted as selected.
@@ -966,12 +1007,16 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
         // The S05 redirect ignores tier signatures (REG-CC-004). Keep a
         // single usable link per CDN without claiming a transcode or rate.
         if (indirect || url==base) {
-          if (!redirects.containsKey(cdn) && redirectUrls.add(url)) {
-            redirects[cdn]=_line(card.id.value,url,cdn,'','自动');
+          if (!redirects.containsKey(cdn) && !redirectUrls.contains(url)) {
+            final redirect=_line(card.id.value,url,cdn,'','自动');
+            if (redirect.validity?.expired(DateTime.now())==true) continue;
+            redirectUrls.add(url);
+            redirects[cdn]=redirect;
           }
           continue;
         }
         final line=_line(card.id.value,url,cdn,key,name,advertisedKbps:rate);
+        if (line.validity?.expired(DateTime.now())==true) continue;
         if (route==cdn) {
           first.insert(0,line);
         } else {
@@ -1060,7 +1105,9 @@ class NeteaseCC extends _DirectorySite implements VariantSource, RecoverySource,
     try {
       // S06-play-ali returns ali twice. On a failed delivery ask for the
       // tier first, then prefer the old route among the actual answers.
-      final body=await _play(key,level,recovering?'':cdn,RequestDeadline(const Duration(seconds:5)));
+      const primaryLimit=Duration(seconds:5);
+      final body=await _play(key,level,recovering?'':cdn,
+          window.remaining<primaryLimit?window:RequestDeadline(primaryLimit));
       watch.check();
       if (version!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改');
       result=await _resolveRoutes(card,station,body,cdn,watch,recovering:recovering,window:window);

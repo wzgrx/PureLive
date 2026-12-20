@@ -73,7 +73,7 @@ class _Plans extends StatefulWidget {
   State<_Plans> createState() => _PlansState();
 }
 
-class _PlansState extends State<_Plans> {
+class _PlansState extends State<_Plans> with _ViewUpdates<_Plans> {
   final selected = <String>{};
   String query = '';
   AppointmentKind? type;
@@ -151,7 +151,7 @@ class _PlansState extends State<_Plans> {
           child:ListView.builder(padding:const EdgeInsets.fromLTRB(12,8,12,28),
             itemCount:rows.length+1,itemBuilder:(context,i) {
               if(i==0) return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                ListTile(leading:const Icon(Icons.link),title:const Text('从直播间链接添加'),
+                ListTile(leading:const Icon(Icons.link),title:const AstraText('从直播间链接添加'),
                     subtitle:const Text('解析后选择时间或开播插播'),onTap:_fromLink),
                 ListTile(leading:const Icon(Icons.label_outline),title:const AstraText('按标签预设'),
                     subtitle:const Text('开播插播跟随关注标签，定时打开保存当前成员'),onTap:_chooseTag),
@@ -200,14 +200,14 @@ Widget _planSearch(ValueChanged<String> onChanged) => TextField(
   onChanged:(v) => onChanged(v.trim().toLowerCase()));
 
 Widget _choosePlans(Iterable<String> ids,Set<String> selected,VoidCallback changed) => Wrap(children:[
-  TextButton(onPressed:() { selected.addAll(ids); changed(); },child:const Text('全选当前结果')),
+  TextButton(onPressed:() { selected.addAll(ids); changed(); },child:const AstraText('全选当前结果')),
   TextButton(onPressed:() {
     for (final key in ids) {
       if (!selected.add(key)) selected.remove(key);
     }
     changed();
   },child:const AstraText('反选')),
-  if (selected.isNotEmpty) TextButton(onPressed:() {selected.clear();changed();},child:const Text('清空选择')),
+  if (selected.isNotEmpty) TextButton(onPressed:() {selected.clear();changed();},child:const AstraText('清空选择')),
 ]);
 
 /// Work on the caller's current results. Selection does not change follows,
@@ -255,7 +255,7 @@ class _PlanPicker extends StatefulWidget {
   State<_PlanPicker> createState() => _PlanPickerState();
 }
 
-class _PlanPickerState extends State<_PlanPicker> {
+class _PlanPickerState extends State<_PlanPicker> with _ViewUpdates<_PlanPicker> {
   late AppointmentKind kind=widget.preselected??
       (widget.initial?.status==Broadcast.replay ? AppointmentKind.live : AppointmentKind.daily);
   Library get store => widget.s.library;

@@ -69,6 +69,7 @@ List<DesktopMonitor> desktopMonitors() {
 
 const _readyMarker = 'ASTRA-DISPLAY-READY';
 const _missing = 'ASTRA-DISPLAY-MISSING';
+const _retireFailed = 'ASTRA-DISPLAY-RETIRE-FAILED';
 
 /// Only the parent owns the room session. The companion receives the selected
 /// media over inherited process pipes. No listening port, temporary playlist,
@@ -130,8 +131,8 @@ final class ProjectionBridge implements DisplayLink {
         .transform(const LineSplitter()).listen((event) {
       if (_child != process) return;
       if (event == _readyMarker && !ready.isCompleted) ready.complete(true);
-      if (event == _missing) {
-        reason = '目标显示器已断开，请重新选择';
+      if (event == _missing || event == _retireFailed) {
+        reason = event==_missing?'目标显示器已断开，请重新选择':'副屏停止响应';
         finish(reason);
       }
     },onError:(Object _) => finish('副屏连接已断开'));
@@ -242,10 +243,12 @@ class _ProjectionState extends State<_Projection> {
   Line? _source,_opening;
   bool _ready = false, _closing = false, _busy = false;
   bool _paused=false;
+  bool _failed=false;
+  Future<void>? _retiring;
   BoxFit _fit=BoxFit.contain;
   _ProjectionFrame? _next;
 
-  static bool _sameInput(Line? a,Line? b)=>a!=null && b!=null && a.uri==b.uri &&
+  static bool _sameInput(Line? a,Line? b)=>a!=null && b!=null && a.deliveryKey==b.deliveryKey &&
       a.headers.length==b.headers.length && a.headers.entries.every((e)=>b.headers[e.key]==e.value);
 
   @override
@@ -349,7 +352,16 @@ class _ProjectionState extends State<_Projection> {
     } catch (_) { await _quit(missing:true); }
   }
 
-  Future<void> _release() async {
+  // Quit and source replacement may overlap the same surface retirement.
+  // Neither may start a second native disposal, or exit ahead of the first.
+  Future<void> _release() {
+    final pending=_retiring;
+    if (pending!=null) return pending;
+    return _retiring=_detachPlayer().whenComplete(() { _retiring=null; });
+  }
+
+  Future<void> _detachPlayer() async {
+    _failed=false;
     final old = _decoder;
     _decoder = null;
     _source = null;
@@ -364,13 +376,24 @@ class _ProjectionState extends State<_Projection> {
       setState(() {});
       await WidgetsBinding.instance.endOfFrame.timeout(const Duration(milliseconds:400),onTimeout:() {});
     }
-    await old.close().timeout(const Duration(seconds:2));
+    try {
+      await old.close().timeout(Duration(seconds:_closing?2:6));
+    } catch (_) {
+      // Schedule shutdown after the retirement Future unwinds. Waiting for
+      // _quit here would wait on this same Future. Do not restart while a
+      // failed surface may still own native textures.
+      if (!_closing) unawaited(_quit(failed:true));
+    }
   }
 
   Future<void> _drain() async {
     _busy = true;
     try {
-      while (!_closing && _ready && _next != null) {
+      while (!_closing && (_failed || _ready && _next!=null)) {
+        if (_failed) {
+          await _release();
+          continue;
+        }
         final data = _next!;
         _next = null;
         final source=data.source,paused=data.paused;
@@ -389,14 +412,16 @@ class _ProjectionState extends State<_Projection> {
         _status = '正在切换画面';
         await _release();
         if (_closing || _next != null) continue;
-        final player = _decoder = MpvDecoder();
+        final player = _decoder = MpvDecoder(silentDisplay:true);
         _opening=source;
         final start = _awaiting = DecoderStart();
         _failures = player.failures.listen((error) {
-          if (_closing || _decoder != player) return;
+          if (_closing || _decoder != player || _failed) return;
+          _failed=true;
           start.cancel(error);
           _source=null;
           setState(() => _status='副屏播放中断，请在主窗口切换线路');
+          if (!_busy) unawaited(_drain());
         });
         setState(() {});
         final ready = await start.run(player,source,
@@ -404,7 +429,7 @@ class _ProjectionState extends State<_Projection> {
         _awaiting = null;
         _opening=null;
         if (_closing) break;
-        if (!ready) continue;
+        if (!ready || _failed) continue;
         _source = source;
         _paused=false;
         if (_next!=null) {
@@ -422,19 +447,22 @@ class _ProjectionState extends State<_Projection> {
       }
     } finally {
       _busy = false;
-      if (!_closing && _ready && _next != null) unawaited(_drain());
+      if (!_closing && (_failed || _ready && _next!=null)) unawaited(_drain());
     }
   }
 
-  Future<void> _quit({bool missing=false}) async {
+  Future<void> _quit({bool missing=false,bool failed=false}) async {
     if (_closing) return;
     _closing = true;
     _poll?.cancel();
     _awaiting?.cancel();
     _next = null;
     unawaited(_input?.cancel());
-    if (missing) {
-      try { stdout.writeln(_missing); await stdout.flush(); } catch (_) {}
+    if (missing || failed) {
+      try {
+        stdout.writeln(missing?_missing:_retireFailed);
+        await stdout.flush().timeout(const Duration(milliseconds:500));
+      } catch (_) {}
     }
     try { await _release(); } catch (_) {}
     exit(0);
