@@ -1,4 +1,8 @@
+import 'dart:collection';
+
 import 'package:astra_contracts/astra_contracts.dart';
+
+import 'bilingual_srt_exporter.dart';
 
 /// Four-domain integer-microsecond timeline mapper and epoch fence.
 ///
@@ -180,23 +184,33 @@ final class TranslationTimeline {
 /// so 8-hour sessions never exceed memory bounds (P2-3).
 final class CaptionTranscriptStore {
   CaptionTranscriptStore({
+    this.onChanged,
     this.maxEntries = 2000,
     this.maxEstimatedBytes = 8 * 1024 * 1024,
   });
 
+  final void Function()? onChanged;
   final int maxEntries;
   final int maxEstimatedBytes;
 
   final Map<String, _RoomTranscript> _rooms = {};
 
   List<LiveCaptionEntry> entriesFor(String roomKey) =>
-      List.unmodifiable(_rooms[roomKey]?.entries ?? const []);
+      _rooms[roomKey]?.entries ?? const [];
 
   bool wasEvicted(String roomKey) => _rooms[roomKey]?.evicted ?? false;
 
   int estimatedBytesFor(String roomKey) => _rooms[roomKey]?.estimatedBytes ?? 0;
 
-  int countFor(String roomKey) => _rooms[roomKey]?.entries.length ?? 0;
+  int countFor(String roomKey) => _rooms[roomKey]?.slots.length ?? 0;
+
+  LiveCaptionEntry? entryFor(String roomKey, String utteranceId) {
+    final bucket = _rooms[roomKey];
+    if (bucket == null) return null;
+    final slot = bucket.slots[utteranceId];
+    if (slot == null) return null;
+    return bucket.pages[slot ~/ _CaptionPages.size]![slot % _CaptionPages.size];
+  }
 
   /// Idempotently upserts a committed caption by `utteranceId`.
   /// Truncates individually oversized entries so even a single caption can never
@@ -204,23 +218,44 @@ final class CaptionTranscriptStore {
   void upsertCommitted(String roomKey, LiveCaptionEntry entry) {
     if (roomKey.isEmpty || entry.phase != CaptionPhase.committed) return;
     final bounded = _clampSingleEntry(entry);
-    final bucket = _rooms.putIfAbsent(roomKey, () => _RoomTranscript());
-    final uid = bounded.identity.utteranceId;
-    final entryBytes = _estimateEntryBytes(bounded);
-    if (entryBytes > maxEstimatedBytes) return;
-
-    final existingIdx = bucket.indexByUtteranceId[uid];
-    if (existingIdx != null) {
-      final oldBytes = _estimateEntryBytes(bucket.entries[existingIdx]);
-      bucket.entries[existingIdx] = bounded;
-      bucket.estimatedBytes += entryBytes - oldBytes;
-    } else {
-      bucket.indexByUtteranceId[uid] = bucket.entries.length;
-      bucket.entries.add(bounded);
-      bucket.estimatedBytes += entryBytes;
+    if (maxEntries <= 0 || _estimateEntryBytes(bounded) > maxEstimatedBytes) return;
+    final bucket = _rooms.putIfAbsent(roomKey, _RoomTranscript.new);
+    bucket.upsert(bounded);
+    while (bucket.slots.isNotEmpty &&
+        (bucket.slots.length > maxEntries || bucket.estimatedBytes > maxEstimatedBytes)) {
+      bucket.evictFirst();
     }
+    onChanged?.call();
+  }
 
-    _enforceBounds(bucket);
+  static bool _timed(LiveCaptionEntry entry) {
+    final id = entry.identity;
+    final start = id.mediaStartUs.us;
+    final end = id.mediaEndUs?.us;
+    return entry.phase == CaptionPhase.committed && id.hasMediaTiming &&
+        start >= 0 && end != null && end ~/ 1000 > start ~/ 1000;
+  }
+
+  static bool canExportSrt(List<LiveCaptionEntry> entries) {
+    if (entries is _CaptionPages) return entries.canExport;
+    return entries.isNotEmpty && entries.every(
+      (e) => _timed(e) && e.identity.epoch == entries.first.identity.epoch,
+    );
+  }
+
+  String? exportSrt(String roomKey, {required bool targetOnTop}) {
+    final entries = entriesFor(roomKey);
+    if (!canExportSrt(entries)) return null;
+    final result = BilingualSrtExporter.formatSrt([
+      for (final entry in entries)
+        SrtCue(
+          startUs: entry.identity.mediaStartUs.us,
+          endUs: entry.identity.mediaEndUs!.us,
+          sourceText: entry.sourceText,
+          translatedText: entry.translatedText ?? '',
+        ),
+    ], SubtitleExportVariant.bilingual, targetOnTop: targetOnTop);
+    return result.cueCount == 0 ? null : result.content;
   }
 
   /// Queries committed captions active at [mediaTimeUs] for timeshift/VOD playback.
@@ -237,8 +272,9 @@ final class CaptionTranscriptStore {
     if (bucket == null || bucket.entries.isEmpty) return null;
     final subOffset = subtitleOffsetMs ?? userOffsetMs;
     final spOffset = speechOffsetMs ?? userOffsetMs;
-    for (var i = bucket.entries.length - 1; i >= 0; i--) {
-      final cue = bucket.entries[i];
+    final entries = bucket.entries;
+    for (var i = entries.length - 1; i >= 0; i--) {
+      final cue = entries[i];
       final offsetMs = cue.isFromExistingSubtitle ? subOffset : spOffset;
       final start = cue.effectiveStartUs(offsetMs).us;
       final end = cue.effectiveEndUs(offsetMs)?.us ?? (start + defaultWindowUs);
@@ -249,9 +285,15 @@ final class CaptionTranscriptStore {
     return null;
   }
 
-  void clearRoom(String roomKey) => _rooms.remove(roomKey);
+  void clearRoom(String roomKey) {
+    if (_rooms.remove(roomKey) != null) onChanged?.call();
+  }
 
-  void clearAll() => _rooms.clear();
+  void clearAll() {
+    if (_rooms.isEmpty) return;
+    _rooms.clear();
+    onChanged?.call();
+  }
 
   LiveCaptionEntry _clampSingleEntry(LiveCaptionEntry entry) {
     if (_estimateEntryBytes(entry) <= maxEstimatedBytes) return entry;
@@ -268,27 +310,6 @@ final class CaptionTranscriptStore {
     );
   }
 
-  void _enforceBounds(_RoomTranscript bucket) {
-    var removed = false;
-    while (bucket.entries.length > maxEntries ||
-        (bucket.estimatedBytes > maxEstimatedBytes &&
-            bucket.entries.isNotEmpty)) {
-      final oldest = bucket.entries.removeAt(0);
-      bucket.estimatedBytes -= _estimateEntryBytes(oldest);
-      removed = true;
-    }
-    if (bucket.estimatedBytes < 0) bucket.estimatedBytes = 0;
-    if (removed) {
-      bucket.evicted = true;
-      bucket.indexByUtteranceId
-        ..clear()
-        ..addEntries([
-          for (var i = 0; i < bucket.entries.length; i++)
-            MapEntry(bucket.entries[i].identity.utteranceId, i),
-        ]);
-    }
-  }
-
   static int _estimateEntryBytes(LiveCaptionEntry entry) {
     final textUnits =
         entry.sourceText.length +
@@ -301,8 +322,87 @@ final class CaptionTranscriptStore {
 }
 
 final class _RoomTranscript {
-  final List<LiveCaptionEntry> entries = [];
-  final Map<String, int> indexByUtteranceId = {};
+  // Monotonic slots keep revisions and FIFO evictions O(1). Published pages
+  // are immutable, so an open reader never sees half of the next update.
+  final slots = <String, int>{};
+  final pages = <int, List<LiveCaptionEntry?>>{};
+  final epochs = <TranslationEpoch, int>{};
+  int missingTime = 0;
+  int first = 0;
   int estimatedBytes = 0;
   bool evicted = false;
+  _CaptionPages? _snapshot;
+
+  List<LiveCaptionEntry> get entries => _snapshot ??= _CaptionPages(
+    Map.of(pages), first, slots.length, missingTime == 0 && epochs.length == 1,
+  );
+
+  void _write(int slot, LiveCaptionEntry? next) {
+    final key = slot ~/ _CaptionPages.size;
+    final old = pages[key];
+    final page = old == null
+        ? List<LiveCaptionEntry?>.filled(_CaptionPages.size, null)
+        : old.toList(growable: false);
+    final offset = slot % _CaptionPages.size;
+    final previous = page[offset];
+    if (previous != null) _account(previous, -1);
+    if (next != null) _account(next, 1);
+    page[offset] = next;
+    if (next == null && (offset == _CaptionPages.size - 1 || slots.isEmpty)) {
+      pages.remove(key);
+    } else {
+      pages[key] = page;
+    }
+    _snapshot = null;
+  }
+
+  void _account(LiveCaptionEntry entry, int delta) {
+    estimatedBytes += delta * CaptionTranscriptStore._estimateEntryBytes(entry);
+    if (!CaptionTranscriptStore._timed(entry)) missingTime += delta;
+    final epoch = entry.identity.epoch;
+    final count = (epochs[epoch] ?? 0) + delta;
+    if (count == 0) {
+      epochs.remove(epoch);
+    } else {
+      epochs[epoch] = count;
+    }
+  }
+
+  void upsert(LiveCaptionEntry entry) {
+    final id = entry.identity.utteranceId;
+    final slot = slots[id] ?? (first + slots.length);
+    slots[id] = slot;
+    _write(slot, entry);
+  }
+
+  void evictFirst() {
+    final entry = pages[first ~/ _CaptionPages.size]![first % _CaptionPages.size]!;
+    slots.remove(entry.identity.utteranceId);
+    _write(first++, null);
+    evicted = true;
+  }
+}
+
+final class _CaptionPages extends ListBase<LiveCaptionEntry> {
+  _CaptionPages(this._pages, this._first, this._length, this.canExport);
+  static const size = 32;
+  final Map<int, List<LiveCaptionEntry?>> _pages;
+  final int _first;
+  final bool canExport;
+  final int _length;
+  @override
+  int get length => _length;
+
+  @override
+  LiveCaptionEntry operator [](int index) {
+    RangeError.checkValidIndex(index, this);
+    final slot = _first + index;
+    return _pages[slot ~/ size]![slot % size]!;
+  }
+
+  @override
+  set length(int value) => throw UnsupportedError('Read-only transcript');
+  @override
+  void operator []=(int index, LiveCaptionEntry value) =>
+      throw UnsupportedError('Read-only transcript');
 }

@@ -3753,7 +3753,17 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   Widget panel() => room.id.source == 'iptv'
       ? _ProgrammeList(widget.s.guide,room,_selectShow,key:ValueKey(room.id))
-      : _chatPanel();
+      : Stack(
+          fit: StackFit.expand,
+          children: [
+            Visibility(
+              visible: !_transcriptPane,
+              maintainState: true,
+              child: _chatPanel(),
+            ),
+            if (_transcriptPane) _transcriptView(),
+          ],
+        );
 
   _MessageInspection? _inspection;
   void _invalidateActions(bool Function(ChatEvent) remove) {
@@ -3874,49 +3884,16 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       });
   }
 
-  Widget _transcriptView() => StreamBuilder<void>(
-          stream: _tr.changes,
-          builder: (ctx, _) {
-            final entries = _tr.transcriptFor(room.id.key);
-            final p = _tr.preferences;
-            return TranscriptDrawerPanel(
-              entries: [
-                for (final e in entries)
-                  TranscriptEntryView(
-                    id: e.identity.utteranceId,
-                    timestampLabel: _formatClockUs(e.identity.mediaStartUs.us),
-                    sourceText: e.sourceText,
-                    targetText: e.translatedText,
-                  ),
-              ],
-              truncated: _tr.isTranscriptTruncated(room.id.key),
-              canExportTimelineSrt: entries.isNotEmpty,
-              offsetMs: _isSpeechOffsetDomain(_tr)
-                  ? p.speechOffsetMs
-                  : p.subtitleOffsetMs,
-              returnHint: '返回恢复：${special ? '醒目留言' : '弹幕列表'}',
-              onBack: () => setState(() => _transcriptPane = false),
-              onAdjustOffsetMs: (delta) {
-                final isSpeech = _isSpeechOffsetDomain(_tr);
-                final cur = isSpeech ? p.speechOffsetMs : p.subtitleOffsetMs;
-                final next = TranslationPreferences.clampOffsetMs(cur + delta);
-                _tr.updateAppearancePreferences(
-                  isSpeech
-                      ? p.copyWith(speechOffsetMs: next)
-                      : p.copyWith(subtitleOffsetMs: next),
-                );
-              },
-              onClear: () => _tr.clearTranscript(room.id.key),
-              onExportTxt:()=>_exportTranslation(context,widget.s,_tr,room.id.key,srt:false),
-              onExportSrt:()=>_exportTranslation(context,widget.s,_tr,room.id.key,srt:true),
-            );
-          },
-        );
+  Widget _transcriptView() => _RoomTranscriptPane(
+    services: widget.s,
+    roomKey: room.id.key,
+    returnHint: '返回恢复：${special ? '醒目留言' : '弹幕列表'}',
+    onBack: () => setState(() => _transcriptPane = false),
+  );
 
   Widget _chatPanel() => _ChatSurface(
     key:_discussionKey,revision:revision,
     builder: (context) {
-      if (_transcriptPane) return _transcriptView();
       final status = conversation.state;
       final online = !room.roomRecording && widget.s.chat.containsKey(room.id.source);
       final timed = _videoText!=null;

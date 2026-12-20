@@ -63,7 +63,7 @@
   },
   {
     "file": "translate_sheet_02_drawers_chat.png",
-    "review": "译文附在原消息下方，保留原文与长按操作。字幕记录和录制成片的字幕文件分开导出。",
+    "review": "字幕记录支持搜索、复制和清空。只有起止时间明确且时间轴一致时才显示 SRT 导出。示例记录与录制成片分开。聊天译文保留原文和长按操作。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_drawers.dart",
@@ -106,14 +106,26 @@
         "class TranscriptDrawerPanel "
       ],
       [
-        "packages/presentation/lib/src/room.dart",
+        "packages/presentation/lib/src/translation_bridge.dart",
         "return TranscriptDrawerPanel("
+      ],
+      [
+        "packages/presentation/lib/src/room.dart",
+        "Widget _transcriptView()"
+      ],
+      [
+        "packages/application/lib/src/translation/translation_timeline.dart",
+        "final class CaptionTranscriptStore "
+      ],
+      [
+        "packages/application/lib/src/translation/translation_timeline.dart",
+        "static bool canExportSrt("
       ]
     ]
   },
   {
     "file": "translate_sheet_03_ipad_desktop_multiview.png",
-    "review": "多画面只保留一个语音源。焦点、扬声器、翻译三个标识各自独立，避免换焦点时误换字幕。",
+    "review": "焦点与声音独立。多画面只保留一个语音源，切换声音保留可见房间的记录，移出画面后释放。",
     "refs": [
       [
         "native/astra_ui/lib/src/multiview.dart",
@@ -126,6 +138,18 @@
       [
         "apps/client/lib/translation_host.dart",
         "void updateMultiViewLease("
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "Future<void> _openWallTranscript("
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "Future<TranslationLease?> updateMultiViewState("
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "void leaveMultiView()"
       ]
     ]
   },

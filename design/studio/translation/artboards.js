@@ -94,12 +94,33 @@ function translationArtwork(info,client,{w,h}){
  if(kind==='history'||side&&['history','replay'].includes(key)){
    const pop=one('.popover-menu');
    if(pop){
+     const head=pop.previousElementSibling;
+     const rows=all('.tr-item');
+     const feed=rows[0]?.parentElement;
      pop.hidden=key==='replay';
-     action(pop.previousElementSibling.lastElementChild,'export','导出选项');
-     action(pop.previousElementSibling.firstElementChild,'back','返回');
-     action(pop,'export','关闭导出选项');
+     action(head.lastElementChild,'export','更多操作');
+     head.lastElementChild.setAttribute('aria-expanded',String(!pop.hidden));
+     action(head.firstElementChild,'back','返回');
+     action(head.children[2],'searchTranscript','搜索字幕记录');
+     head.children[1].classList.add('tr-heading');
+     const input=iframeDoc.createElement('input');
+     input.type='search';input.className='tr-search';input.hidden=true;
+     input.placeholder='搜索原文或译文';input.setAttribute('aria-label',input.placeholder);
+     head.children[1].after(input);
+     const items=all('.pop-item',pop);
+     action(items[0],'sampleTxt','导出示例 TXT');
+     action(items[1],'sampleSrt','导出示例 SRT');
+     const clear=node('pop-item tr-clear','清空本房字幕记录');
+     action(clear,'clearTranscript');pop.append(clear);
+     if(feed){
+       const latest=feed.lastElementChild;
+       if(!latest.matches('.tr-item'))action(latest,'latestTranscript','回到最新');
+       feed.classList.add('tr-feed');
+       const empty=node('tr-empty','未找到匹配的字幕记录');
+       empty.hidden=true;empty.setAttribute('role','status');feed.append(empty);
+       for(const row of rows)action(row,'copyTranscript','复制字幕 '+row.textContent.trim().replace(/\s+/g,' '));
+     }
    }
-   for(const row of all('.tr-item'))action(row,'0.replay');
  }
  for(const toggle of all('.studio-row .sw'))action(toggle,'switch',toggle.closest('.studio-row').innerText?.trim()||'开关');
  for(const option of all('.seg-item:not(.disabled)'))action(option,'segment');
@@ -265,10 +286,72 @@ function translationArtwork(info,client,{w,h}){
  }
  return {css,body,root};
 }
+function transcriptDemo(act,button){
+ const doc=iframeDoc,pop=doc.querySelector('.trArt .popover-menu');
+ if(!pop)return false;
+ const query=doc.querySelector('.tr-search'),feed=doc.querySelector('.tr-feed');
+ if(!query||!feed)return false;
+ const rows=qa('.tr-item',feed);
+ const clear=pop.querySelector('.tr-clear');
+ const text=row=>['.tr-zh','.tr-src'].map(k=>row.querySelector(k)?.textContent.trim()).filter(Boolean).join('\n');
+ const toggle=open=>{
+   pop.hidden=!open;
+   clear.textContent='清空本房字幕记录';
+   delete clear.dataset.confirm;
+   pop.previousElementSibling.lastElementChild.setAttribute('aria-expanded',String(open));
+ };
+ if(act==='export'){toggle(pop.hidden);return true}
+ if(act==='clearTranscript'&&!clear.dataset.confirm){
+   clear.dataset.confirm='1';clear.textContent='确认清空本房示例记录？';return true;
+ }
+ toggle(false);
+ if(act==='searchTranscript'){
+   query.hidden=!query.hidden;
+   doc.querySelector('.tr-heading').hidden=!query.hidden;
+   query.oninput=()=>{
+     const q=query.value.trim().toLowerCase();
+     for(const row of rows)row.hidden=!text(row).toLowerCase().includes(q);
+     feed.querySelector('.tr-empty').hidden=rows.some(row=>!row.hidden);
+     const jump=feed.querySelector('[data-tr-action="latestTranscript"]');
+     if(jump)jump.hidden=!!q||!rows.length;
+     feed.scrollTop=0;
+   };
+   query.value='';query.oninput();
+   button.setAttribute('aria-label',query.hidden?'搜索字幕记录':'关闭搜索');
+   if(!query.hidden)query.focus();else button.focus();
+ }else if(act==='clearTranscript'){
+   for(const row of rows)row.remove();
+   const empty=feed.querySelector('.tr-empty');
+   empty.textContent='暂无已定稿字幕记录';empty.hidden=false;
+   feed.querySelector('[data-tr-action="latestTranscript"]')?.remove();
+   for(const item of qa('.pop-item',pop))item.hidden=true;
+   query.oninput=null;query.value='';
+   pop.previousElementSibling.lastElementChild.focus();
+ }else if(act==='latestTranscript'){
+   button.hidden=true;feed.scrollTop=feed.scrollHeight;
+ }else if(act==='copyTranscript'){
+   const copy=navigator.clipboard?.writeText(text(button));
+   if(copy)copy.then(()=>say('已复制本条示例字幕'),()=>say('浏览器未允许复制，请手动选择字幕文字'));
+   else say('请手动选择字幕文字');
+ }else if(act==='sampleTxt'||act==='sampleSrt'){
+   const srt=act==='sampleSrt';
+   // End times belong only to this six-row Studio fixture.
+   const ends=['00:14:13','00:14:31','00:14:48','00:15:06','00:15:24','00:15:39'];
+   const starts=['00:14:08','00:14:26','00:14:43','00:15:02','00:15:19','00:15:34'];
+   if(srt&&(rows.length!==ends.length||rows.some((row,i)=>row.querySelector('.tr-time')?.textContent.trim()!==starts[i]))){say('此设计稿未提供完整示例时间轴');return true}
+   const sample=rows.map((row,i)=>{
+     const start=row.querySelector('.tr-time').textContent.trim();
+     return (srt?(i+1)+'\n'+start+',000 --> '+ends[i]+',000':'['+start+']')+'\n'+text(row);
+   }).join('\n\n');
+   download(sample+'\n','Studio-示例字幕.'+(srt?'srt':'txt'),'text/plain;charset=utf-8');
+ }else return false;
+ return true;
+}
 function translationInteraction(el){
  const button=el.closest('[data-tr-action]');
  if(!button)return;
  const act=button.dataset.trAction;
+ if(transcriptDemo(act,button))return;
  if(act==='back'){if(trail.length)backPreview();else previewTo('translation.live');return}
  if(act==='switch')button.classList.toggle('on');
  else if(act==='segment'){
@@ -277,8 +360,6 @@ function translationInteraction(el){
    const step=button.parentElement.children[1];
    const next=(parseFloat(step.textContent)||0)+(act==='later'?.1:-.1);
    step.textContent=(next>=0?'+':'')+next.toFixed(1)+' 秒';
- }else if(act==='export'){
-   const pop=iframeDoc.querySelector('.popover-menu');pop.hidden=!pop.hidden;
  }else if(act.startsWith('cell')){
    for(const [i,cell] of qa('.mv-cell',iframeDoc).entries()){
      const selected=cell===button;cell.classList.toggle('focus-ring',selected);
@@ -306,6 +387,16 @@ function translateTvStep(row,delta){
  }
 }
 function translationRemote(e){
+ const pop=iframeDoc.querySelector('.trArt .popover-menu');
+ if(pop&&e.key==='Escape'&&!pop.hidden){
+   transcriptDemo('export',pop);pop.previousElementSibling.lastElementChild.focus();return true;
+ }
+ if(e.key==='Escape'&&iframeDoc.querySelector('.tr-search:not([hidden])')){
+   transcriptDemo('searchTranscript',iframeDoc.querySelector('[data-tr-action="searchTranscript"]'));return true;
+ }
+ if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-tr-action]')){
+   translationInteraction(e.target);return true;
+ }
  const rows=qa('.trArt .tv-row',iframeDoc);
  if(!rows.length||!e.key.startsWith('Arrow'))return false;
  const focused=rows.find(row=>row.contains(iframeDoc.activeElement));

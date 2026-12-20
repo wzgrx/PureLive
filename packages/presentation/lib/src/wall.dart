@@ -160,42 +160,10 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
       useSafeArea: true,
       builder: (sheetCtx) => SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.72,
-        child: StreamBuilder<void>(
-          stream: _tr.changes,
-          builder: (_, _) {
-            final entries = _tr.transcriptFor(roomKey);
-            final p = _tr.preferences;
-            final isSpeech = _isSpeechOffsetDomain(_tr);
-            final offsetMs = isSpeech ? p.speechOffsetMs : p.subtitleOffsetMs;
-            return TranscriptDrawerPanel(
-              entries: [
-                for (final e in entries)
-                  TranscriptEntryView(
-                    id: e.identity.utteranceId,
-                    timestampLabel: _formatClockUs(e.identity.mediaStartUs.us),
-                    sourceText: e.sourceText,
-                    targetText: e.translatedText,
-                  ),
-              ],
-              truncated: _tr.isTranscriptTruncated(roomKey),
-              canExportTimelineSrt: entries.isNotEmpty,
-              offsetMs: offsetMs,
-              onBack: () => Navigator.pop(sheetCtx),
-              onAdjustOffsetMs: (delta) {
-                final next = TranslationPreferences.clampOffsetMs(
-                  offsetMs + delta,
-                );
-                _tr.updateAppearancePreferences(
-                  isSpeech
-                      ? p.copyWith(speechOffsetMs: next)
-                      : p.copyWith(subtitleOffsetMs: next),
-                );
-              },
-              onClear: () => _tr.clearTranscript(roomKey),
-              onExportTxt:()=>_exportTranslation(context,s,_tr,roomKey,srt:false),
-              onExportSrt:()=>_exportTranslation(context,s,_tr,roomKey,srt:true),
-            );
-          },
+        child: _RoomTranscriptPane(
+          services: s,
+          roomKey: roomKey,
+          onBack: () => Navigator.pop(sheetCtx),
         ),
       ),
     );

@@ -206,6 +206,7 @@ final class SubtitleCueEvent {
     this.endUs,
     this.epoch = const TranslationEpoch(),
     this.isRollup = false,
+    this.hasMediaTiming = false,
     this.isFinal = true,
     this.isFromVod = false,
     this.clearsScreen = false,
@@ -217,6 +218,8 @@ final class SubtitleCueEvent {
   final MediaTimeUs startUs;
   final MediaTimeUs? endUs;
   final TranslationEpoch epoch;
+  /// True only when both boundaries come from the track itself.
+  final bool hasMediaTiming;
   final bool isRollup;
   final bool isFinal;
   final bool isFromVod;
@@ -292,6 +295,7 @@ final class CaptionIdentity {
     this.previewRevisionCount = 0,
     required this.mediaStartUs,
     this.mediaEndUs,
+    this.hasMediaTiming = false,
   });
 
   static const int maxPreviewRevisions = 2;
@@ -307,6 +311,9 @@ final class CaptionIdentity {
   final MediaTimeUs mediaStartUs;
   final MediaTimeUs? mediaEndUs;
 
+  /// Both boundaries came from media time, never from an arrival timestamp.
+  final bool hasMediaTiming;
+
   bool get canRevisePreview => previewRevisionCount < maxPreviewRevisions;
 
   CaptionIdentity copyWith({
@@ -318,6 +325,7 @@ final class CaptionIdentity {
     MediaTimeUs? mediaStartUs,
     MediaTimeUs? mediaEndUs,
     bool clearMediaEnd = false,
+    bool? hasMediaTiming,
   }) => CaptionIdentity(
     epoch: epoch ?? this.epoch,
     utteranceId: utteranceId ?? this.utteranceId,
@@ -326,6 +334,7 @@ final class CaptionIdentity {
     previewRevisionCount: previewRevisionCount ?? this.previewRevisionCount,
     mediaStartUs: mediaStartUs ?? this.mediaStartUs,
     mediaEndUs: clearMediaEnd ? null : (mediaEndUs ?? this.mediaEndUs),
+    hasMediaTiming: !clearMediaEnd && (hasMediaTiming ?? this.hasMediaTiming),
   );
 
   @override
@@ -337,7 +346,8 @@ final class CaptionIdentity {
       other.translationRevision == translationRevision &&
       other.previewRevisionCount == previewRevisionCount &&
       other.mediaStartUs == mediaStartUs &&
-      other.mediaEndUs == mediaEndUs;
+      other.mediaEndUs == mediaEndUs &&
+      other.hasMediaTiming == hasMediaTiming;
 
   @override
   int get hashCode => Object.hash(
@@ -348,6 +358,7 @@ final class CaptionIdentity {
     previewRevisionCount,
     mediaStartUs,
     mediaEndUs,
+    hasMediaTiming,
   );
 }
 

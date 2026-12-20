@@ -190,8 +190,11 @@ class DefaultTranslationHost implements TranslationHost {
   TranslationPreferences _prefs;
   TranslationRuntimeSnapshot _snapshot = const TranslationRuntimeSnapshot();
   LiveCaptionEntry? _activeCaption;
-  final Map<String, List<LiveCaptionEntry>> _transcripts = {};
-  final Map<String, bool> _transcriptTruncated = {};
+  Set<String> _wallRooms = const {};
+  final _transcripts = CaptionTranscriptStore(
+    maxEntries: maxTranscriptEntries,
+    maxEstimatedBytes: maxTranscriptBytes,
+  );
   final Map<String, Map<String, MessageTranslation>> _sidecarMessages = {};
   final Map<String, RecordingSubtitleJobState> _recordingJobs = {};
 
@@ -408,11 +411,11 @@ class DefaultTranslationHost implements TranslationHost {
 
   @override
   List<LiveCaptionEntry> transcriptFor(String roomKey) =>
-      List.unmodifiable(_transcripts[roomKey] ?? const []);
+      _transcripts.entriesFor(roomKey);
 
   @override
   bool isTranscriptTruncated(String roomKey) =>
-      _transcriptTruncated[roomKey] == true;
+      _transcripts.wasEvicted(roomKey);
 
   @override
   MessageTranslation? messageTranslation(
@@ -504,6 +507,7 @@ class DefaultTranslationHost implements TranslationHost {
     _activeNotifier.value = _prefs.enabled;
     if (!_prefs.enabled) {
       _activeCaption = null;
+      _transcripts.clearAll();
       _revokeMultiViewLease();
       unawaited(_releaseSubtitleRenderOwnership());
     }
@@ -583,6 +587,7 @@ class DefaultTranslationHost implements TranslationHost {
                 utteranceId: 'sub-${cue.startUs.us}',
                 mediaStartUs: cue.startUs,
                 mediaEndUs: cue.endUs,
+                hasMediaTiming: cue.hasMediaTiming && cue.endUs != null,
               ),
               phase: cue.isFinal ? CaptionPhase.committed : CaptionPhase.draft,
               translationStatus: CaptionTranslationStatus.empty,
@@ -652,36 +657,9 @@ class DefaultTranslationHost implements TranslationHost {
       leaseGeneration: lease?.leaseGeneration,
       inputGeneration: lease?.inputGeneration,
     );
-    final roomKey = _attachedRoomKey;
+    final roomKey = lease?.roomId ?? _attachedRoomKey;
     if (roomKey != null && entry.phase == CaptionPhase.committed) {
-      final list = _transcripts.putIfAbsent(
-        roomKey,
-        () => <LiveCaptionEntry>[],
-      );
-      final idx = list.indexWhere(
-        (e) => e.identity.utteranceId == entry.identity.utteranceId,
-      );
-      if (idx >= 0) {
-        list[idx] = entry;
-      } else {
-        list.add(entry);
-      }
-      var estimatedBytes = 0;
-      for (final item in list) {
-        estimatedBytes +=
-            (item.sourceText.length + (item.translatedText?.length ?? 0)) * 2 +
-            96;
-      }
-      while (list.length > maxTranscriptEntries ||
-          estimatedBytes > maxTranscriptBytes) {
-        final removed = list.removeAt(0);
-        estimatedBytes -=
-            (removed.sourceText.length +
-                    (removed.translatedText?.length ?? 0)) *
-                2 +
-            96;
-        _transcriptTruncated[roomKey] = true;
-      }
+      _transcripts.upsertCommitted(roomKey, entry);
     }
     emitChange();
   }
@@ -757,8 +735,7 @@ class DefaultTranslationHost implements TranslationHost {
       _renderLease = null;
       unawaited(_enqueueSubtitleOp(() => _restoreSubtitleLease(src, lease)));
     }
-    _transcripts.remove(roomKey);
-    _transcriptTruncated.remove(roomKey);
+    _transcripts.clearRoom(roomKey);
     _sidecarMessages.remove(roomKey);
     _snapshot = _snapshot.copyWith(epoch: _snapshot.epoch.nextSession());
     emitChange();
@@ -865,14 +842,13 @@ class DefaultTranslationHost implements TranslationHost {
 
   @override
   void clearTranscript(String roomKey) {
-    _transcripts.remove(roomKey);
-    _transcriptTruncated.remove(roomKey);
+    _transcripts.clearRoom(roomKey);
     emitChange();
   }
 
   @override
   String exportTranscriptTxt(String roomKey) {
-    final entries = _transcripts[roomKey] ?? const [];
+    final entries = transcriptFor(roomKey);
     final buf = StringBuffer();
     for (final e in entries) {
       buf.writeln('[${_formatClockUs(e.identity.mediaStartUs.us)}]');
@@ -886,24 +862,8 @@ class DefaultTranslationHost implements TranslationHost {
   }
 
   @override
-  String? exportTranscriptSrt(String roomKey) {
-    final entries = _transcripts[roomKey] ?? const [];
-    if (entries.isEmpty) return null;
-    final buf = StringBuffer();
-    for (int i = 0; i < entries.length; i++) {
-      final e = entries[i];
-      final startUs = e.identity.mediaStartUs.us;
-      final endUs = e.identity.mediaEndUs?.us ?? (startUs + 3500000);
-      buf.writeln(i + 1);
-      buf.writeln('${_formatSrtUs(startUs)} --> ${_formatSrtUs(endUs)}');
-      if (e.translatedText != null && e.translatedText!.isNotEmpty) {
-        buf.writeln(e.translatedText);
-      }
-      if (e.sourceText.isNotEmpty) buf.writeln(e.sourceText);
-      buf.writeln();
-    }
-    return buf.toString();
-  }
+  String? exportTranscriptSrt(String roomKey) =>
+      _transcripts.exportSrt(roomKey, targetOnTop: _prefs.targetOnTop);
 
   @override
   void updateMultiViewLease({
@@ -914,18 +874,24 @@ class DefaultTranslationHost implements TranslationHost {
     int? pinnedMixSlot,
     int? explicitMutedSlot,
   }) {
+    final visible = {for (final room in visibleRooms.nonNulls) room.id.key};
+    for (final key in _wallRooms.difference(visible)) {
+      _transcripts.clearRoom(key);
+      _sidecarMessages.remove(key);
+    }
+    _wallRooms = visible;
     if (!_prefs.enabled) {
       _revokeMultiViewLease();
       return;
     }
     int? desired;
     MultiViewLeaseMode mode = MultiViewLeaseMode.audioFollower;
-    if (mixAudio) {
-      desired = pinnedMixSlot;
-      mode = MultiViewLeaseMode.mixPinned;
-    } else if (soundSlot == null || soundSlot < 0) {
+    if (soundSlot == null || soundSlot < 0) {
       desired = explicitMutedSlot;
       mode = MultiViewLeaseMode.mutedExplicit;
+    } else if (mixAudio) {
+      desired = pinnedMixSlot;
+      mode = MultiViewLeaseMode.mixPinned;
     } else {
       desired = soundSlot;
       mode = MultiViewLeaseMode.audioFollower;
@@ -1197,6 +1163,7 @@ class DefaultTranslationHost implements TranslationHost {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _transcripts.clearAll();
     ++_subtitleAttachGen;
     ++_multiViewLeaseGeneration;
     _pendingMultiViewSlot = null;
@@ -1225,17 +1192,6 @@ String _formatClockUs(int us) {
   final m = (totalSeconds % 3600) ~/ 60;
   final sec = totalSeconds % 60;
   return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
-}
-
-String _formatSrtUs(int us) {
-  final clamped = us.clamp(0, 359999999000);
-  final totalMs = clamped ~/ 1000;
-  final ms = totalMs % 1000;
-  final totalSec = totalMs ~/ 1000;
-  final sec = totalSec % 60;
-  final min = (totalSec ~/ 60) % 60;
-  final hr = totalSec ~/ 3600;
-  return '${hr.toString().padLeft(2, '0')}:${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')},${ms.toString().padLeft(3, '0')}';
 }
 
 const Map<String, String> _translationLanguageLabels = {
@@ -2470,6 +2426,150 @@ class _GlossaryPageState extends State<_GlossaryPage> {
           },
         );
       },
+    );
+  }
+}
+
+/// Convert only rows requested by the viewport or by an explicit search.
+final class _TranscriptRows extends ListBase<TranscriptEntryView> {
+  _TranscriptRows(this.source);
+  final List<LiveCaptionEntry> source;
+  @override
+  int get length => source.length;
+  @override
+  TranscriptEntryView operator [](int index) {
+    final e = source[index];
+    return TranscriptEntryView(
+      id: e.identity.utteranceId,
+      timestampLabel: _formatClockUs(e.identity.mediaStartUs.us),
+      sourceText: e.sourceText,
+      targetText: e.translatedText,
+    );
+  }
+
+  @override
+  set length(int value) => throw UnsupportedError('Read-only transcript');
+  @override
+  void operator []=(int index, TranscriptEntryView value) =>
+      throw UnsupportedError('Read-only transcript');
+}
+
+class _RoomTranscriptPane extends StatefulWidget {
+  _RoomTranscriptPane({
+    required this.services,
+    required String roomKey,
+    required this.onBack,
+    this.returnHint,
+  }) : roomKey = roomKey, super(key: ValueKey(roomKey));
+
+  final Services services;
+  final String roomKey;
+  final VoidCallback onBack;
+  final String? returnHint;
+  @override
+  State<_RoomTranscriptPane> createState() => _RoomTranscriptPaneState();
+}
+
+class _RoomTranscriptPaneState extends State<_RoomTranscriptPane> {
+  late TranslationHost _host;
+  late StreamSubscription<void> _changes;
+  _TranscriptRows _rows = _TranscriptRows(const []);
+  int _offset = 0;
+  bool _truncated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  void _bind() {
+    _host = _translationFor(widget.services);
+    _read();
+    _changes = _host.changes.listen((_) {
+      if (mounted && _read()) setState(() {});
+    });
+  }
+
+  bool _read() {
+    final entries = _host.transcriptFor(widget.roomKey);
+    final prefs = _host.preferences;
+    final offset = _isSpeechOffsetDomain(_host)
+        ? prefs.speechOffsetMs : prefs.subtitleOffsetMs;
+    final truncated = _host.isTranscriptTruncated(widget.roomKey);
+    final changed = !identical(entries, _rows.source);
+    if (!changed && _offset == offset && _truncated == truncated) return false;
+    if (changed) _rows = _TranscriptRows(entries);
+    _offset = offset;
+    _truncated = truncated;
+    return true;
+  }
+
+  @override
+  void didUpdateWidget(_RoomTranscriptPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(_host, _translationFor(widget.services))) {
+      unawaited(_changes.cancel());
+      _bind();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_changes.cancel());
+    super.dispose();
+  }
+
+  Future<void> _confirmClear() async {
+    final host = _host;
+    final entries = _rows.source;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清空本房字幕记录？'),
+        content: const Text('清空后无法恢复。其他房间和已导出的文件会保留。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('清空')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || !identical(host, _host)) return;
+    final current = host.transcriptFor(widget.roomKey);
+    if (current.isEmpty || entries.isEmpty ||
+        current.last.identity.epoch.sessionGeneration != entries.last.identity.epoch.sessionGeneration) {
+      return;
+    }
+    host.clearTranscript(widget.roomKey);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final key = widget.roomKey;
+    final canSave = widget.services.saveTranslation != null && _rows.isNotEmpty;
+    return TranscriptDrawerPanel(
+      entries: _rows,
+      truncated: _truncated,
+      canExportTimelineSrt: canSave && CaptionTranscriptStore.canExportSrt(_rows.source),
+      offsetMs: _offset,
+      returnHint: widget.returnHint,
+      onBack: widget.onBack,
+      onAdjustOffsetMs: (delta) {
+        final p = _host.preferences;
+        final speech = _isSpeechOffsetDomain(_host);
+        final offset = speech ? p.speechOffsetMs : p.subtitleOffsetMs;
+        final next = TranslationPreferences.clampOffsetMs(offset + delta);
+        _host.updateAppearancePreferences(speech
+            ? p.copyWith(speechOffsetMs: next)
+            : p.copyWith(subtitleOffsetMs: next));
+      },
+      onClear: _rows.isEmpty ? null : _confirmClear,
+      onExportTxt: canSave
+          ? () => _exportTranslation(context, widget.services, _host, key, srt: false)
+          : null,
+      onExportSrt: canSave
+          ? () => _exportTranslation(context, widget.services, _host, key, srt: true)
+          : null,
     );
   }
 }

@@ -611,38 +611,28 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   void _ensureLiveRuntimeInitialized({required HardwareAdmissionProbe probed}) {
     if (_disposed) return;
     _ensureArbiterAndRecorderSub();
+    if (_liveRuntimeInitialized && _sameHardwareProfile(_controllerHardwareProfile, probed)) {
+      return;
+    }
+    final profile = DeviceTranslationProfile(
+      buildFlavor: flavor,
+      totalRamBytes: probed.ramBytes,
+      isArm64: probed.isArm64,
+      hardwareVideoDecodeVerified: probed.hardwareVideoDecodeVerified,
+    );
+    _controllerHardwareProfile = probed;
     if (_liveRuntimeInitialized) {
-      // P1-11: If verified hardware profile upgraded (e.g., decoder hwdec verified),
-      // recreate controller so offline admission sees the real profile!
-      if (!_sameHardwareProfile(_controllerHardwareProfile, probed)) {
-        final oldStateSub = _stateSub;
-        final oldCaptionSub = _captionSub;
-        final oldCtrl = _controller;
-        _stateSub = null;
-        _captionSub = null;
-        _controller = null;
-        unawaited(oldStateSub?.cancel());
-        unawaited(oldCaptionSub?.cancel());
-        if (oldCtrl != null) unawaited(oldCtrl.dispose());
-        _liveRuntimeInitialized = false;
-      } else {
-        return;
-      }
+      _controller!.updateHardwareProfile(profile);
+      return;
     }
     _liveRuntimeInitialized = true;
-    _controllerHardwareProfile = probed;
     _controller = TranslationSessionController(
+      transcriptStore: CaptionTranscriptStore(onChanged: _emit),
       initialPreferences: _prefs,
-      deviceProfile: DeviceTranslationProfile(
-        buildFlavor: flavor,
-        totalRamBytes: probed.ramBytes,
-        isArm64: probed.isArm64,
-        hardwareVideoDecodeVerified: probed.hardwareVideoDecodeVerified,
-      ),
+      deviceProfile: profile,
       resourceArbiter: _arbiter,
       budgetGuard: _sharedBudgetGuard,
     );
-    // Hardware admission may replace the controller while the app is hidden.
     // Apply suspension before any audio endpoint can be connected.
     if (_screenLocked) unawaited(_controller!.onScreenLocked(true));
     if (_backgrounded) unawaited(_controller!.onAppBackgrounded(true));
@@ -1533,6 +1523,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       await _controller!.enterRoom(
         clearPlaybackInputs: true,
         roomKey: _attachedRoom!.id.key,
+        inputGeneration: _activeMultiViewLease?.inputGeneration,
         roomTitle: _attachedRoom!.title,
         streamerName: _attachedRoom!.name,
         category: _attachedRoom!.id.source,
@@ -1551,6 +1542,13 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   void attachRoom(Room room, {Decoder? decoder, SubtitleTrackSource? subtitles,
       ReplayProgress? replay}) {
     if (_disposed) return;
+    ++_multiViewSyncGen;
+    _cellInputGens.clear();
+    _activeMultiViewLease = null;
+    _activeMultiViewLeaseSlot = null;
+    _boundCaptionLease = null;
+    _activeCaptionBinding = null;
+    _controller?.leaveMultiView();
     _bindReplay(replay, subtitles);
     _attachedRoomKey = room.id.key;
     _attachedRoom = room;
@@ -1605,7 +1603,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (!_liveRuntimeInitialized) return;
     unawaited(() async {
       await _controller!.enterRoom(clearPlaybackInputs: true,roomKey: '');
-      if (_disposed || !_liveRuntimeInitialized) return;
+      if (_disposed || !_liveRuntimeInitialized || gen != _bindingGen) return;
       _controller!.transcriptStore.clearRoom(roomKey);
       _controller!.messageStore.clearRoom(roomKey);
       if (gen == _bindingGen) {
@@ -1709,7 +1707,6 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   void clearTranscript(String roomKey) {
     if (!_liveRuntimeInitialized) return;
     _controller!.transcriptStore.clearRoom(roomKey);
-    _emit();
   }
 
   @override
@@ -1736,28 +1733,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   }
 
   @override
-  String? exportTranscriptSrt(String roomKey) {
-    if (!_liveRuntimeInitialized) return null;
-    final entries = _controller!.transcriptStore.entriesFor(roomKey);
-    if (entries.isEmpty) return null;
-    final cues = [
-      for (final e in entries)
-        SrtCue(
-          startUs: RecordTimeUs(e.identity.mediaStartUs.us),
-          endUs: RecordTimeUs(
-            e.identity.mediaEndUs?.us ?? (e.identity.mediaStartUs.us + 3500000),
-          ),
-          sourceText: e.sourceText,
-          translatedText: e.translatedText ?? '',
-        ),
-    ];
-    final formatted = BilingualSrtExporter.formatSrt(
-      cues,
-      SubtitleExportVariant.bilingual,
-      targetOnTop: _prefs.targetOnTop,
-    );
-    return formatted.content;
-  }
+  String? exportTranscriptSrt(String roomKey) => _liveRuntimeInitialized
+      ? _controller!.transcriptStore.exportSrt(roomKey, targetOnTop: _prefs.targetOnTop)
+      : null;
 
   @override
   void updateMultiViewLease({
@@ -1770,6 +1748,13 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   }) {
     if (_disposed) return;
     if (!_prefs.enabled) {
+      ++_multiViewSyncGen;
+      if (_cellInputGens.isNotEmpty) {
+        _attachedRoomKey = null;
+        _attachedRoom = null;
+        _attachedDecoder = null;
+      }
+      _cellInputGens.clear();
       if (_activeMultiViewLeaseSlot != null || _activeMultiViewLease != null) {
         _activeMultiViewLeaseSlot = null;
         _activeMultiViewLease = null;
@@ -1821,31 +1806,14 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     }
 
     final syncGen = ++_multiViewSyncGen;
-    unawaited(() async {
-      // P1-11: Await shared hardware probe before creating live controller in MultiView!
-      final probe = await _ensureHardwareProbed();
-      if (_disposed || syncGen != _multiViewSyncGen || !_prefs.enabled) return;
-      _ensureLiveRuntimeInitialized(probed: probe);
-
-      await _controller!.updateMultiViewState(
-        MultiViewLeaseInput(
-          cells: cells,
-          soundCellId: soundSlot == null ? null : 'slot-$soundSlot',
-          mixAudio: mixAudio,
-          pinnedMixCellId: pinnedMixSlot == null ? null : 'slot-$pinnedMixSlot',
-          allMuted: soundSlot == null || soundSlot < 0,
-          explicitMutedCellId: explicitMutedSlot == null
-              ? null
-              : 'slot-$explicitMutedSlot',
-        ),
-      );
+    Future<void> applyLease(TranslationLease? lease) async {
       if (_disposed ||
           syncGen != _multiViewSyncGen ||
           !_prefs.enabled ||
           !_liveRuntimeInitialized) {
         return;
       }
-      final lease = _controller!.leaseResolver.activeLease;
+      if (!identical(_controller!.leaseResolver.activeLease, lease)) return;
       _activeMultiViewLease = lease;
       _activeMultiViewLeaseSlot =
           lease != null && lease.cellId.startsWith('slot-')
@@ -1873,6 +1841,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           await _controller!.enterRoom(
             clearPlaybackInputs: true,
             roomKey: leasedRoom.id.key,
+            inputGeneration: lease.inputGeneration,
             roomTitle: leasedRoom.title,
             streamerName: leasedRoom.name,
             category: leasedRoom.id.source,
@@ -1900,12 +1869,52 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _boundCaptionLease = null;
         _activeCaptionBinding = null;
         ++_bindingGen;
-        await _controller!.configureEndpoints(
-          audioSource: null,
-          subtitleSource: null,
-        );
+        final audio = _managedAudioSource;
+        _managedAudioSource = null;
+        try {
+          await _controller!.enterRoom(roomKey: '', clearPlaybackInputs: true);
+        } finally {
+          if (audio != null) {
+            try {
+              await audio.close();
+            } catch (_) {}
+          }
+        }
       }
       _emit();
+    }
+
+    unawaited(() async {
+      // P1-11: Await shared hardware probe before creating live controller in MultiView!
+      final candidate = soundSlot == null || soundSlot < 0
+          ? explicitMutedSlot : (mixAudio ? pinnedMixSlot : soundSlot);
+      if (candidate != null) {
+        await _probeVerifiedDecoderHardwareEvidence(cellDecoders['slot-$candidate']);
+      }
+      final probe = await _ensureHardwareProbed();
+      if (_disposed || syncGen != _multiViewSyncGen || !_prefs.enabled) return;
+      _ensureLiveRuntimeInitialized(probed: probe);
+
+      final ctrl = _controller!;
+      if (visibleRooms.isEmpty) {
+        ctrl.leaveMultiView();
+        await applyLease(null);
+        return;
+      }
+      final lease = await ctrl.updateMultiViewState(
+        MultiViewLeaseInput(
+          cells: cells,
+          soundCellId: soundSlot == null ? null : 'slot-$soundSlot',
+          mixAudio: mixAudio,
+          pinnedMixCellId: pinnedMixSlot == null ? null : 'slot-$pinnedMixSlot',
+          allMuted: soundSlot == null || soundSlot < 0,
+          explicitMutedCellId: explicitMutedSlot == null
+              ? null
+              : 'slot-$explicitMutedSlot',
+        ),
+        onDeferredGrant: (granted) => unawaited(applyLease(granted)),
+      );
+      if (identical(ctrl, _controller)) await applyLease(lease);
     }());
   }
 

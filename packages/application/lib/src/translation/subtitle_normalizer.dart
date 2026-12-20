@@ -537,6 +537,7 @@ final class HypothesisStabilizer {
     required TranslationEpoch epoch,
     required SpeechFinal event,
     required MediaTimeUs fallbackMediaStartUs,
+    bool anchored = false,
   }) {
     final cleaned = event.text.trim();
     if (cleaned.isEmpty) return null;
@@ -559,6 +560,7 @@ final class HypothesisStabilizer {
       previewRevisionCount: previewCount,
       mediaStartUs: startUs,
       mediaEndUs: event.endUs,
+      hasMediaTiming: anchored && event.startUs != null && event.endUs != null,
     );
 
     return StabilizedHypothesis(

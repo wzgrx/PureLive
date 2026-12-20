@@ -703,6 +703,8 @@ final class TranslationSessionController {
   bool _playbackPaused = false;
   bool _standaloneOrCastWithoutSyncAudio = false;
   bool _multiViewMode = false;
+  Set<String> _visibleRoomKeys = const {};
+  void Function(TranslationLease)? _deferredGrant;
   bool _previewDisabledByGuardrail = false;
   bool _localMtDisabledByGuardrail = false;
   bool _localAsrDisabledByGuardrail = false;
@@ -958,6 +960,16 @@ final class TranslationSessionController {
     await _requestReconcile();
   }
 
+  /// Hardware evidence can arrive after the room is already playing. Keep
+  /// its timeline, transcript, provider budget and MultiView lease alive.
+  void updateHardwareProfile(DeviceTranslationProfile profile) {
+    if (_disposed || profile.buildFlavor != _deviceProfile.buildFlavor) return;
+    _deviceProfile = profile;
+    if (_prefs.mode == TranslationMode.localOffline) {
+      unawaited(_requestReconcile());
+    }
+  }
+
   /// Room switch: synchronously detaches BOTH pipelines and fences overlapping calls (P1-4 / P1-5).
   Future<void> enterRoom({
     required String roomKey,
@@ -1007,7 +1019,8 @@ final class TranslationSessionController {
     _selectedSubtitleTrackId = null;
     budgetGuard.resetSession();
 
-    if (previousRoom.isNotEmpty && previousRoom != roomKey) {
+    if (previousRoom.isNotEmpty && previousRoom != roomKey &&
+        !_visibleRoomKeys.contains(previousRoom)) {
       transcriptStore.clearRoom(previousRoom);
       messageStore.clearRoom(previousRoom);
     }
@@ -1154,11 +1167,31 @@ final class TranslationSessionController {
     await _requestReconcile();
   }
 
+  void _retainVisibleRooms(Set<String> visible) {
+    for (final key in _visibleRoomKeys.difference(visible)) {
+      transcriptStore.clearRoom(key);
+      messageStore.clearRoom(key);
+    }
+    _visibleRoomKeys = visible;
+  }
+
+  void leaveMultiView() {
+    if (!_multiViewMode) return;
+    ++_multiViewTransitionGen;
+    _deferredGrant = null;
+    _leaseResolver.revokeImmediate();
+    _multiViewMode = false;
+    _retainVisibleRooms(const {});
+  }
+
   Future<TranslationLease?> updateMultiViewState(
     MultiViewLeaseInput input, {
     bool immediate = false,
+    void Function(TranslationLease)? onDeferredGrant,
   }) async {
     final mvGen = ++_multiViewTransitionGen;
+    _deferredGrant = null;
+    _retainVisibleRooms({for (final cell in input.cells.values) cell.roomId});
     final enteringMultiView = !_multiViewMode;
     _multiViewMode = true;
     if (!_prefs.enabled) {
@@ -1179,6 +1212,7 @@ final class TranslationSessionController {
       providerEpoch: timeline.epoch.providerEpoch,
       immediate: immediate,
     );
+    if (_leaseResolver.hasPendingHandoff) _deferredGrant = onDeferredGrant;
     if (enteringMultiView && lease == null) {
       await _teardownSpeechPipeline();
       if (_disposed || mvGen != _multiViewTransitionGen) return null;
@@ -1204,6 +1238,14 @@ final class TranslationSessionController {
           overrideReason: reason != TranslationStateReason.none ? reason : null,
         ),
       );
+      return;
+    }
+    // A debounced grant arrives after updateMultiViewState has returned.
+    // Let the owner bind the selected decoder before opening a speech session.
+    final bind = _deferredGrant;
+    _deferredGrant = null;
+    if (bind != null) {
+      bind(lease);
       return;
     }
     unawaited(() async {
@@ -1342,6 +1384,7 @@ final class TranslationSessionController {
       previewRevisionCount: normalized.previewRevisionCount,
       mediaStartUs: normalized.startUs,
       mediaEndUs: normalized.endUs,
+      hasMediaTiming: cue.hasMediaTiming && cue.endUs != null,
     );
 
     final translator = _compatibleTextTranslator;
@@ -2497,6 +2540,7 @@ final class TranslationSessionController {
           epoch: epoch,
           event: namespaced,
           fallbackMediaStartUs: fallbackMediaUs,
+          anchored: timeline.anchor != null,
         );
         if (finalized == null) return;
 
@@ -2566,15 +2610,9 @@ final class TranslationSessionController {
           if (event.revision <= tracked.lastRev) return;
           if (tracked.committed && !event.isFinal) return;
         }
-        LiveCaptionEntry? evictedMatch;
-        if (tracked == null) {
-          for (final e in transcriptStore.entriesFor(_roomKey)) {
-            if (e.identity.utteranceId == namespacedId) {
-              evictedMatch = e;
-              break;
-            }
-          }
-        }
+        final evictedMatch = tracked == null
+            ? transcriptStore.entryFor(_roomKey, namespacedId)
+            : null;
         if (evictedMatch != null &&
             (!event.isFinal ||
                 event.revision <= evictedMatch.identity.translationRevision)) {
@@ -2656,6 +2694,8 @@ final class TranslationSessionController {
           sourceRevision: event.revision,
           translationRevision: event.revision,
           mediaStartUs: event.startUs ?? fallbackMediaUs,
+          hasMediaTiming: timeline.anchor != null &&
+              event.startUs != null && event.endUs != null,
           mediaEndUs: event.endUs,
         );
         final entry = LiveCaptionEntry(
@@ -3453,6 +3493,7 @@ final class TranslationSessionController {
     offlineExecutionBudget.removeAvailabilityListener(
       _onOfflineBudgetAvailable,
     );
+    _deferredGrant = null;
     _leaseResolver.dispose();
     _cancelInFlightCaptionTranslations();
     _messageBatcher.dispose();
@@ -3464,6 +3505,7 @@ final class TranslationSessionController {
     _ownedOfflinePermits.clear();
     await _stateController.close();
     await _captionController.close();
+    transcriptStore.clearAll();
     await messageStore.dispose();
   }
 }

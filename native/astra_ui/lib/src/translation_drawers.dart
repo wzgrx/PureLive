@@ -735,45 +735,88 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
   bool _autoFollow = true;
   int _unreadWhileScrolled = 0;
 
+  final ScrollController _searchScroll = ScrollController(keepScrollOffset: false);
+  List<TranscriptEntryView>? _matches;
+  bool _jumpQueued = false;
+  bool _jumping = false;
+  double _readingOffset = 0;
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    _followLatest();
   }
 
   @override
   void didUpdateWidget(TranscriptDrawerPanel old) {
     super.didUpdateWidget(old);
-    final oldLastId = old.entries.isEmpty ? null : old.entries.last.id;
-    final newLastId = widget.entries.isEmpty ? null : widget.entries.last.id;
-    int added = 0;
-    if (widget.entries.isNotEmpty && newLastId != oldLastId) {
-      if (oldLastId == null) {
-        added = widget.entries.length;
-      } else {
-        final prevIdx = widget.entries.lastIndexWhere((e) => e.id == oldLastId);
-        added = prevIdx >= 0
-            ? widget.entries.length - 1 - prevIdx
-            : math.max(1, widget.entries.length - old.entries.length);
-      }
+    if (identical(old.entries, widget.entries)) return;
+    _matches = null;
+    if (widget.entries.isEmpty) {
+      _autoFollow = true;
+      _unreadWhileScrolled = 0;
+      _readingOffset = 0;
+      return;
     }
-    if (added > 0) {
-      if (_autoFollow) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _scroll.hasClients) {
-            _scroll.jumpTo(_scroll.position.maxScrollExtent);
-          }
-        });
-      } else {
-        setState(() => _unreadWhileScrolled += added);
+    if (_autoFollow && !_searching) {
+      _followLatest();
+      return;
+    }
+    final lastId = old.entries.lastOrNull?.id;
+    if (widget.entries.last.id == lastId) return;
+    final previous = lastId == null
+        ? -1 : widget.entries.lastIndexWhere((e) => e.id == lastId);
+    _unreadWhileScrolled = math.min(widget.entries.length,
+        _unreadWhileScrolled + widget.entries.length - 1 - previous);
+  }
+
+  // The first layout of a variable-height list estimates its extent. Follow
+  // corrected metrics too, but never pull the reader out of history/search.
+  void _followLatest() {
+    if (_jumpQueued || _searching || !_autoFollow) return;
+    _jumpQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _jumpQueued = false;
+      if (!mounted || !_scroll.hasClients || _searching || !_autoFollow) return;
+      final position = _scroll.position;
+      if (!position.hasContentDimensions || position.isScrollingNotifier.value ||
+          position.extentAfter < 0.5) return;
+      _jumping = true;
+      try {
+        _scroll.jumpTo(position.maxScrollExtent);
+      } finally {
+        _jumping = false;
       }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _toggleSearch() {
+    final opening = !_searching;
+    if (opening && _scroll.hasClients) _readingOffset = _scroll.offset;
+    setState(() {
+      _searching = opening;
+      _searchController.clear();
+      _query = '';
+      _matches = null;
+    });
+    if (opening) return;
+    if (_autoFollow) {
+      _unreadWhileScrolled = 0;
+      _followLatest();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _searching || !_scroll.hasClients || _autoFollow) return;
+        final position = _scroll.position;
+        _scroll.jumpTo(_readingOffset.clamp(0.0, position.maxScrollExtent).toDouble());
+      });
     }
   }
 
   void _onScroll() {
-    if (!_scroll.hasClients) return;
-    final atBottom =
-        _scroll.position.maxScrollExtent - _scroll.position.pixels <= 36;
+    if (!_scroll.hasClients || _jumping || _searching) return;
+    final atBottom = _scroll.position.extentAfter <= 36;
     if (atBottom && (!_autoFollow || _unreadWhileScrolled > 0)) {
       setState(() {
         _autoFollow = true;
@@ -788,6 +831,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
   void dispose() {
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _searchScroll.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -813,13 +857,13 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
     final q = _query.trim().toLowerCase();
     final filtered = q.isEmpty
         ? widget.entries
-        : widget.entries
+        : (_matches ??= widget.entries
               .where(
                 (e) =>
                     e.sourceText.toLowerCase().contains(q) ||
                     (e.targetText?.toLowerCase().contains(q) ?? false),
               )
-              .toList(growable: false);
+              .toList(growable: false));
 
     final timeStyle = StudioTranslatePalette.tabularFiguresStyle.copyWith(
       fontSize: 12,
@@ -853,7 +897,13 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                       ? TextField(
                           controller: _searchController,
                           autofocus: true,
-                          onChanged: (v) => setState(() => _query = v),
+                          onChanged: (v) {
+                            if (_searchScroll.hasClients) _searchScroll.jumpTo(0);
+                            setState(() {
+                              _matches = null;
+                              _query = v;
+                            });
+                          },
                           decoration: InputDecoration(
                             hintText: '搜索字幕记录',
                             border: InputBorder.none,
@@ -875,15 +925,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                 ),
                 IconButton(
                   tooltip: _searching ? '关闭搜索' : '搜索字幕记录',
-                  onPressed: () {
-                    setState(() {
-                      _searching = !_searching;
-                      if (!_searching) {
-                        _searchController.clear();
-                        _query = '';
-                      }
-                    });
-                  },
+                  onPressed: _toggleSearch,
                   icon: Icon(
                     _searching ? Icons.close : Icons.search,
                     color: pal.ink,
@@ -908,11 +950,13 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                     }
                   },
                   itemBuilder: (_) => [
-                    const PopupMenuItem(
-                      value: 'export_txt',
-                      child: Text('导出观看字幕记录 (.txt)'),
-                    ),
-                    if (widget.canExportTimelineSrt)
+                    if (widget.onExportTxt != null && widget.entries.isNotEmpty)
+                      const PopupMenuItem(
+                        value: 'export_txt',
+                        child: Text('导出观看字幕记录 (.txt)'),
+                      ),
+                    if (widget.canExportTimelineSrt && widget.onExportSrt != null &&
+                        widget.entries.isNotEmpty)
                       const PopupMenuItem(
                         value: 'export_srt',
                         child: Text('导出当前观看时间轴字幕 (.srt)'),
@@ -937,7 +981,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                         child: Text('字幕偏移 +0.1s'),
                       ),
                     ],
-                    if (widget.onClear != null) ...[
+                    if (widget.onClear != null && widget.entries.isNotEmpty) ...[
                       const PopupMenuDivider(),
                       const PopupMenuItem(
                         value: 'clear',
@@ -991,130 +1035,137 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                     ),
                   )
                 else
-                  ListView.separated(
-                    controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 56),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      color: pal.line.withValues(alpha: 0.65),
-                    ),
-                    itemBuilder: (ctx, i) {
-                      final entry = filtered[i];
-                      void copyEntry() {
-                        final joined = [
-                          if (entry.targetText != null &&
-                              entry.targetText!.trim().isNotEmpty)
-                            entry.targetText!.trim(),
-                          if (entry.sourceText.trim().isNotEmpty)
-                            entry.sourceText.trim(),
-                        ].join('\n');
-                        if (widget.onCopyLine != null) {
-                          widget.onCopyLine!(entry);
-                        } else {
-                          Clipboard.setData(ClipboardData(text: joined));
+                  NotificationListener<ScrollMetricsNotification>(
+                    onNotification: (_) {
+                      _followLatest();
+                      return false;
+                    },
+                    child: ListView.separated(
+                      key: ValueKey(_searching),
+                      controller: _searching ? _searchScroll : _scroll,
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 56),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) => Divider(
+                        height: 1,
+                        color: pal.line.withValues(alpha: 0.65),
+                      ),
+                      itemBuilder: (ctx, i) {
+                        final entry = filtered[i];
+                        void copyEntry() {
+                          final joined = [
+                            if (entry.targetText != null &&
+                                entry.targetText!.trim().isNotEmpty)
+                              entry.targetText!.trim(),
+                            if (entry.sourceText.trim().isNotEmpty)
+                              entry.sourceText.trim(),
+                          ].join('\n');
+                          if (widget.onCopyLine != null) {
+                            widget.onCopyLine!(entry);
+                          } else {
+                            Clipboard.setData(ClipboardData(text: joined));
+                          }
                         }
-                      }
 
-                      final textBlock = Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (entry.targetText != null &&
-                              entry.targetText!.trim().isNotEmpty)
-                            Text(
-                              entry.targetText!,
-                              style: TextStyle(
-                                fontSize: 14,
-                                height: 1.42,
-                                fontWeight: FontWeight.w500,
-                                color: pal.ink,
-                              ),
-                            ),
-                          if (entry.sourceText.trim().isNotEmpty)
-                            Padding(
-                              padding: EdgeInsets.only(
-                                top: entry.targetText != null ? 2 : 0,
-                              ),
-                              child: Text(
-                                entry.sourceText,
+                        final textBlock = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (entry.targetText != null &&
+                                entry.targetText!.trim().isNotEmpty)
+                              Text(
+                                entry.targetText!,
                                 style: TextStyle(
-                                  fontSize: 12.5,
-                                  height: 1.38,
-                                  color: entry.targetText != null
-                                      ? pal.sub
-                                      : pal.ink,
+                                  fontSize: 14,
+                                  height: 1.42,
+                                  fontWeight: FontWeight.w500,
+                                  color: pal.ink,
                                 ),
                               ),
-                            ),
-                        ],
-                      );
+                            if (entry.sourceText.trim().isNotEmpty)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: entry.targetText != null ? 2 : 0,
+                                ),
+                                child: Text(
+                                  entry.sourceText,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.38,
+                                    color: entry.targetText != null
+                                        ? pal.sub
+                                        : pal.ink,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
 
-                      return InkWell(
-                        onTap: copyEntry,
-                        onLongPress: copyEntry,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 10,
-                          ),
-                          child: stackMeta
-                              ? Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          entry.timestampLabel,
-                                          style: timeStyle,
+                        return InkWell(
+                          onTap: copyEntry,
+                          onLongPress: copyEntry,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 10,
+                            ),
+                            child: stackMeta
+                                ? Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            entry.timestampLabel,
+                                            style: timeStyle,
+                                          ),
+                                          const Spacer(),
+                                          Icon(
+                                            Icons.copy_outlined,
+                                            size: 15,
+                                            color: pal.sub,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      textBlock,
+                                    ],
+                                  )
+                                : Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      SizedBox(
+                                        width: math.max(52.0, timeColWidth),
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(top: 2),
+                                          child: Text(
+                                            entry.timestampLabel,
+                                            style: timeStyle,
+                                          ),
                                         ),
-                                        const Spacer(),
-                                        Icon(
+                                      ),
+                                      Expanded(child: textBlock),
+                                      IconButton(
+                                        tooltip: '复制单句',
+                                        constraints: const BoxConstraints(
+                                          minWidth: 44,
+                                          minHeight: 44,
+                                        ),
+                                        padding: EdgeInsets.zero,
+                                        onPressed: copyEntry,
+                                        icon: Icon(
                                           Icons.copy_outlined,
-                                          size: 15,
+                                          size: 16,
                                           color: pal.sub,
                                         ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    textBlock,
-                                  ],
-                                )
-                              : Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SizedBox(
-                                      width: math.max(52.0, timeColWidth),
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(top: 2),
-                                        child: Text(
-                                          entry.timestampLabel,
-                                          style: timeStyle,
-                                        ),
                                       ),
-                                    ),
-                                    Expanded(child: textBlock),
-                                    IconButton(
-                                      tooltip: '复制单句',
-                                      constraints: const BoxConstraints(
-                                        minWidth: 44,
-                                        minHeight: 44,
-                                      ),
-                                      padding: EdgeInsets.zero,
-                                      onPressed: copyEntry,
-                                      icon: Icon(
-                                        Icons.copy_outlined,
-                                        size: 16,
-                                        color: pal.sub,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      );
-                    },
+                                    ],
+                                  ),
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                if (!_autoFollow && filtered.isNotEmpty)
+                if (!_searching && !_autoFollow && filtered.isNotEmpty)
                   Positioned(
                     bottom: 12,
                     left: 0,
@@ -1122,13 +1173,11 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                     child: Center(
                       child: FilledButton.tonalIcon(
                         onPressed: () {
-                          if (_scroll.hasClients) {
-                            _scroll.jumpTo(_scroll.position.maxScrollExtent);
-                          }
                           setState(() {
                             _autoFollow = true;
                             _unreadWhileScrolled = 0;
                           });
+                          _followLatest();
                         },
                         icon: const Icon(Icons.arrow_downward, size: 16),
                         label: Text(

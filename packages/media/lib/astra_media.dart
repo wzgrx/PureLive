@@ -1122,6 +1122,8 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
           text: text,
           startUs: MediaTimeUs(startUs),
           endUs: endUs != null ? MediaTimeUs(endUs) : null,
+          hasMediaTiming: startSeconds != null && startSeconds.isFinite &&
+              startSeconds >= 0 && endUs != null,
           epoch: capturedEpoch,
           isFinal: true,
           isFromVod: false,

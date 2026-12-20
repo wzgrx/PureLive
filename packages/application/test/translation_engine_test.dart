@@ -661,6 +661,84 @@ void main() {
       expect(audio.openCount, 2);
     });
 
+    LiveCaptionEntry line(int i, {bool timed = true, int seek = 0}) =>
+        LiveCaptionEntry(
+          identity: CaptionIdentity(
+            epoch: TranslationEpoch(seekEpoch: seek),
+            utteranceId: 'row-$i',
+            mediaStartUs: MediaTimeUs(i * 1000000),
+            mediaEndUs: MediaTimeUs((i + 1) * 1000000),
+            hasMediaTiming: timed,
+          ),
+          phase: CaptionPhase.committed,
+          translationStatus: CaptionTranslationStatus.ready,
+          sourceText: 'source $i',
+          translatedText: 'translated $i',
+        );
+
+    test('published pages survive rollover, revision, timing changes and clear', () {
+      final store = CaptionTranscriptStore(maxEntries: 33);
+      for (var i = 0; i < 33; i++) {
+        store.upsertCommitted('a', line(i, timed: i != 0));
+      }
+      final first = store.entriesFor('a');
+      expect(store.entriesFor('a'), same(first));
+      expect(store.exportSrt('a', targetOnTop: true), isNull);
+      store.upsertCommitted('a', line(33));
+      expect(store.exportSrt('a', targetOnTop: false), contains('source 1\ntranslated 1'));
+      store.upsertCommitted('a', line(32, seek: 1));
+      expect(store.exportSrt('a', targetOnTop: true), isNull);
+      for (var i = 34; i < 98; i++) {
+        store.upsertCommitted('a', line(i));
+      }
+      expect(store.entriesFor('a').first.identity.utteranceId, 'row-65');
+      expect(store.entriesFor('a').last.identity.utteranceId, 'row-97');
+      expect(store.entryFor('a', 'row-64'), isNull);
+      expect(store.entryFor('a', 'row-97'), same(store.entriesFor('a').last));
+      expect(CaptionTranscriptStore.canExportSrt(store.entriesFor('a')), isTrue);
+      store.clearRoom('a');
+      expect(store.estimatedBytesFor('a'), 0);
+      expect(first.first.identity.utteranceId, 'row-0');
+      expect(first.last.identity.epoch.seekEpoch, 0);
+      expect(() => first[0] = line(100), throwsUnsupportedError);
+    });
+
+    test('a delayed grant retains only rooms still on the wall', () async {
+      final ctrl = TranslationSessionController(
+        initialPreferences: const TranslationPreferences(
+          enabled: true, mode: TranslationMode.cloudByok,
+        ),
+        leaseDebounce: const Duration(milliseconds: 5),
+      );
+      addTearDown(ctrl.dispose);
+      const cells = {
+        'left': (roomId: 'a', inputGeneration: 7),
+        'right': (roomId: 'b', inputGeneration: 12),
+      };
+      await ctrl.updateMultiViewState(MultiViewLeaseInput(cells: cells, soundCellId: 'left'));
+      await ctrl.enterRoom(roomKey: 'a', inputGeneration: 7);
+      ctrl.transcriptStore.upsertCommitted('a', line(0));
+      final grant = Completer<TranslationLease>();
+      await ctrl.updateMultiViewState(
+        MultiViewLeaseInput(cells: cells, soundCellId: 'right'),
+        onDeferredGrant: grant.complete,
+      );
+      final lease = await grant.future.timeout(const Duration(seconds: 2));
+      expect(lease.roomId, 'b');
+      expect(lease.inputGeneration, 12);
+      await ctrl.enterRoom(roomKey: 'b', inputGeneration: lease.inputGeneration);
+      ctrl.transcriptStore.upsertCommitted('b', line(1));
+      expect(ctrl.transcriptStore.countFor('a'), 1);
+      await ctrl.updateMultiViewState(MultiViewLeaseInput(
+        cells: {'right': cells['right']!}, soundCellId: 'right',
+      ));
+      expect(ctrl.transcriptStore.countFor('a'), 0);
+      expect(ctrl.transcriptStore.countFor('b'), 1);
+      ctrl.leaveMultiView();
+      expect(ctrl.transcriptStore.countFor('b'), 0);
+      expect(ctrl.leaseResolver.activeLease, isNull);
+    });
+
     test('CaptionTranscriptStore enforces bounded FIFO eviction', () {
       final store = CaptionTranscriptStore(maxEntries: 5);
       for (var i = 0; i < 8; i++) {

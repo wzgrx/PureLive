@@ -220,6 +220,7 @@ final class VideoTextClock implements SubtitleTrackDiscovery {
       out.add(SubtitleCueEvent(trackId:_trackId,text:cue?.text??'',
           startUs:MediaTimeUs(cue==null?clock.position*1000:local(cue.fromMs)),
           endUs:cue==null?null:MediaTimeUs(local(cue.untilMs)),
+          hasMediaTiming:cue!=null && cue.fromMs>=offset && cue.untilMs>cue.fromMs,
           language:tracks[selected].language,epoch:_epoch,isFromVod:true,
           clearsScreen:cue==null));
     }

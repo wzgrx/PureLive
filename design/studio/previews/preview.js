@@ -192,6 +192,7 @@ function previewKeys(e){
  if(e.target.matches?.('.plSeek,.plLive,.plOffset,.arRateValue,.arRateBar')&&
     !['Escape','GoBack','BrowserBack'].includes(e.key))return;
  if(e.target?.matches?.("[data-sfield]")&&e.key!=="Escape")return;
+ if(e.target.matches?.('.tr-search')&&(e.isComposing||e.key!=='Escape'))return;
  if(translationBoards.info(current)&&translationRemote(e)){e.preventDefault();return}
  if(archiveKey63(e)){e.preventDefault();return}
  if(tvKey63(e)){e.preventDefault();return}
