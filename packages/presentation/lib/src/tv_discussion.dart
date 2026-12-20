@@ -23,7 +23,10 @@ class _FilmDiscussionState extends State<_FilmDiscussion> {
   final rows=<String,FilmComment>{};
   final scroll=ScrollController();
   final more=FocusNode(debugLabel:'加载评论');
-  final first=FocusNode(debugLabel:'当前评论排序');
+  final first=FocusNode(debugLabel:'热门评论');
+  final latest=FocusNode(debugLabel:'最新评论');
+  final back=FocusNode(debugLabel:'评论返回');
+  final added=FocusNode(debugLabel:'追加页首条评论');
   bool hot=true,loading=false,writing=false;
   int request=0;
   int? page=1;
@@ -41,6 +44,9 @@ class _FilmDiscussionState extends State<_FilmDiscussion> {
     request++;
     scroll.dispose();
     first.dispose();
+    latest.dispose();
+    back.dispose();
+    added.dispose();
     more.dispose();
     super.dispose();
   }
@@ -57,15 +63,25 @@ class _FilmDiscussionState extends State<_FilmDiscussion> {
     if (!current || next==null) return;
     final ticket=++request;
     final follow=more.hasFocus && next>1;
-    setState(() { loading=true;error=null; });
+    setState(() { loading=true;error=null;_jump=null; });
     try {
       final part=await widget.api.discussion(widget.aid,hot:hot,page:next,root:widget.root?.id);
       if (!current || request!=ticket) return;
       final start=rows.length;
       for (final row in part.rows) { rows.putIfAbsent(row.id,()=>row); }
-      page=rows.length==start?null:part.next;
-      if (follow && more.hasFocus && start<rows.length) {
+      // Reordered or pinned rows may fill an entire page. Respect a
+      // progressing cursor, but never spin automatically on repeats.
+      final cursor=part.next;
+      page=cursor!=null && cursor>next?cursor:null;
+      if (follow && more.hasFocus && start<rows.length && ModalRoute.isCurrentOf(context)==true) {
         _jump=start;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!current || request!=ticket || _jump!=start ||
+              ModalRoute.isCurrentOf(context)!=true || added.context?.mounted!=true) return;
+          // The former footer was replaced by this row. Do not override a
+          // deliberate move back to the toolbar while the page was loading.
+          if (!first.hasFocus && !latest.hasFocus && !back.hasFocus) added.requestFocus();
+        });
       }
     } catch (e) {
       if (current && request==ticket) error=_filmFailure(e);
@@ -76,13 +92,16 @@ class _FilmDiscussionState extends State<_FilmDiscussion> {
 
   int? _jump;
   Future<void> _item(FilmComment row) async {
-    if (!current || writing) return;
+    if (!current || writing || rows[row.id]!=row || ModalRoute.isCurrentOf(context)!=true) return;
     final canOpen=!thread && row.replies>0;
     final action=row.liked?FilmAction.withdraw:FilmAction.applaud;
     final choice=await _systemChoice(context,true,row.author,[
-      '返回',if (canOpen) '查看回复（'+row.replies.toString()+'）',action.title,
+      ClientWords.of(context,'返回'),
+      if (canOpen) ClientWords.of(context,'查看回复（{count}）',args:{'count':row.replies}),
+      ClientWords.of(context,action.title),
     ],info:row.content);
-    if (!current || choice==null || choice==0) return;
+    if (!current || choice==null || choice==0 || rows[row.id]!=row ||
+        ModalRoute.isCurrentOf(context)!=true) return;
     if (canOpen && choice==1) {
       await Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>_FilmDiscussion(
         widget.api,widget.viewer,widget.aid,widget.title,root:row)));
@@ -103,62 +122,62 @@ class _FilmDiscussionState extends State<_FilmDiscussion> {
 
   Widget _row(FilmComment row,int index) {
     final details=[
-      if (row.pinned) '置顶',_filmCommentTime(row.time),
-      (row.liked?'已赞 ':'赞 ')+row.likes.toString(),
-      if (!thread && row.replies>0) row.replies.toString()+' 条回复',
+      if (row.pinned) ClientWords.of(context,'置顶评论'),
+      _filmCommentTime(row.time),
+      ClientWords.of(context,row.liked?'已赞 · {count}':'赞 · {count}',args:{'count':row.likes}),
+      if (!thread && row.replies>0) ClientWords.of(context,'回复 · {count}',args:{'count':row.replies}),
     ].where((s)=>s.isNotEmpty).join('   ·   ');
-    final jump=_jump==index && more.hasFocus;
-    if (jump) _jump=null;
-    return Padding(key:ValueKey(row.id),padding:const EdgeInsets.only(bottom:10),
-      child:Material(color:_tvPanel,borderRadius:BorderRadius.circular(12),
-        child:InkWell(autofocus:jump,borderRadius:BorderRadius.circular(12),focusColor:_tvActiveColor(context),
-        onTap:()=>_item(row),child:Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:12),
-          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(row.author,maxLines:1,overflow:TextOverflow.ellipsis,
-              style:const TextStyle(fontWeight:FontWeight.w600,color:_tvInk,fontSize:18)),
-            const SizedBox(height:6),
-            Text(row.content,maxLines:4,overflow:TextOverflow.ellipsis,
-              style:const TextStyle(color:_tvInk,fontSize:18,height:1.4)),
-            const SizedBox(height:6),
-            Text(details,style:const TextStyle(color:_tvSoft,fontSize:15)),
-          ])))));
+    return _TvRow(row.author,()=>_item(row),key:ValueKey(row.id),
+      description:row.content,value:details,wrapTitle:true,focus:_jump==index?added:null);
   }
 
   @override
   Widget build(BuildContext context) {
     final parent=widget.root,items=rows.values.toList(growable:false);
     if (!current) return _TvLayout('评论',_TvRow('账号已切换 · 返回',()=>Navigator.pop(context),autofocus:true,translate:true),translate:true);
-    final body=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Row(children:[
-          if (!thread) ...[
-            Expanded(child:_TvRow('热门',()=>_order(true),translate:true,autofocus:true,focus:first,selected:hot)),
-            Expanded(child:_TvRow('最新',()=>_order(false),translate:true,selected:!hot)),
-          ],
-          Expanded(child:_TvRow('返回',()=>Navigator.pop(context),translate:true,autofocus:thread)),
-        ]),
-        if (loading || writing) const LinearProgressIndicator(minHeight:2),
-        Expanded(child:ListView.builder(controller:scroll,padding:const EdgeInsets.symmetric(vertical:10),
+    final body=LayoutBuilder(builder:(ctx,bounds) {
+      final unit=_tvMenuUnit(ctx);
+      final narrow=!thread && bounds.maxWidth<3*(unit*4+44);
+      final inline=narrow || bounds.maxHeight<unit*9+120;
+      final actions=<Widget>[
+        if (!thread) ...[
+          _TvRow('热门',()=>_order(true),translate:true,autofocus:true,focus:first,selected:hot),
+          _TvRow('最新',()=>_order(false),translate:true,focus:latest,selected:!hot),
+        ],
+        _TvRow('返回',()=>Navigator.pop(context),translate:true,autofocus:thread,focus:back),
+      ];
+      final header=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        if (widget.panel) Padding(padding:const EdgeInsets.all(12),
+          child:AstraText('视频评论',style:_tvMenuHeading(ctx))),
+        if (narrow) ...actions else Row(children:[for (final button in actions) Expanded(child:button)]),
+      ]);
+      final list=CustomScrollView(controller:scroll,slivers:[
+        if (inline) SliverToBoxAdapter(child:header),
+        SliverPadding(padding:const EdgeInsets.symmetric(vertical:10),sliver:SliverList.builder(
           itemCount:items.length+(parent==null?0:1)+1,itemBuilder:(_,i) {
-            if (parent!=null && i==0) return _TvRow(parent.author+' · '+parent.content,()=>
-              _systemChoice(context,true,parent.author,['返回回复'],info:parent.content));
+            if (parent!=null && i==0) return _TvRow(parent.author,()=>
+              _systemChoice(context,true,parent.author,[ClientWords.of(context,'返回')],info:parent.content),
+              description:parent.content,wrapTitle:true);
             final index=i-(parent==null?0:1);
             if (index<items.length) return _row(items[index],index);
             if (error!=null || page!=null) return _TvRow(
               loading?'正在读取…':error==null?'加载更多':'重新读取',()=>unawaited(_read()),
-              value:error,enabled:!loading && !writing,focus:more);
+              value:error,enabled:!loading && !writing,focus:more,translate:true);
             return _TvRow(items.isEmpty?'暂无可见评论':'已显示全部 · 返回顶部',() {
-              scroll.jumpTo(0);
-              if (!thread) first.requestFocus();
-            });
+              if (scroll.hasClients) scroll.jumpTo(scroll.position.minScrollExtent);
+              (thread?back:hot?first:latest).requestFocus();
+            },focus:more,translate:true);
           })),
       ]);
-    if (widget.panel) return ColoredBox(color:_tvPanel,child:Padding(padding:const EdgeInsets.all(12),
-      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Padding(padding:EdgeInsets.all(12),child:AstraText('视频评论',
-          style:TextStyle(color:_tvInk,fontSize:20,fontWeight:FontWeight.w600))),
-        Expanded(child:body),
-      ])));
-    return _TvLayout((thread?'评论回复':'视频评论')+' · '+widget.title,body);
+      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        if (!inline) header,
+        if (loading || writing) const LinearProgressIndicator(minHeight:2),
+        Expanded(child:list),
+      ]);
+    });
+    if (widget.panel) return ColoredBox(color:_tvPanel,
+        child:Padding(padding:const EdgeInsets.all(12),child:body));
+    return _TvLayout(ClientWords.of(context,thread?'评论回复':'视频评论')+' · '+widget.title,body);
   }
 }
 
@@ -181,7 +200,7 @@ extension _PlayerDiscussion on _Playing {
           !identical(media,session.info) || track?.current==false ||
           ModalRoute.of(context)?.isCurrent!=true) return;
       await _roomSheet<void>(context,_FilmDiscussion(api,viewer,data?.aid??article,data?.clip.title??room.title,panel:true),
-        width:500,label:'关闭视频评论');
+        width:500,label:ClientWords.of(context,'关闭视频评论'));
     } catch (e) {
       if (mounted && !leaving && room.id==id) notice(context,_filmFailure(e));
     } finally {

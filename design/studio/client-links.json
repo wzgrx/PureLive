@@ -11174,12 +11174,32 @@
     "screens": [
       "ui.tv.video-comments"
     ],
-    "note": "热门、最新、置顶、回复和分页。电视播放时从侧栏展开。评论来源可用性与账号变更待验。",
+    "note": "热门、最新、置顶、回复和分页。电视播放时从侧栏展开，聚焦显示更多正文，超高行先滚动。Studio 仅使用两页本地示例，不会向平台提交点赞。评论来源、分页回焦与账号切换待验。",
     "links": [
       [
         "播放侧栏",
         "packages/presentation/lib/src/tv_discussion.dart",
         "Future<void> _filmComments()"
+      ],
+      [
+        "多行评论与菜单共用焦点",
+        "packages/presentation/lib/src/television.dart",
+        "if (widget.description case final content?)"
+      ],
+      [
+        "全重复页也保留前进游标",
+        "packages/presentation/lib/src/tv_discussion.dart",
+        "page=cursor!=null && cursor>next?cursor:null;"
+      ],
+      [
+        "追加后定位首条新评论",
+        "packages/presentation/lib/src/tv_discussion.dart",
+        "added.requestFocus();"
+      ],
+      [
+        "短屏标题与列表共同滚动",
+        "packages/presentation/lib/src/tv_discussion.dart",
+        "if (inline) SliverToBoxAdapter(child:header)"
       ],
       [
         "评论与回复",
@@ -19482,6 +19502,11 @@
         "定位所在文件",
         "packages/contracts/lib/src/video_segments.dart",
         "int locate(int ms)"
+      ],
+      [
+        "电视收藏夹长标题与返回",
+        "packages/presentation/lib/src/tv_video.dart",
+        "firstInPane:index==1,wrapTitle:true"
       ],
       [
         "普通视频与剧集共同组装",

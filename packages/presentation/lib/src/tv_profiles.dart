@@ -121,7 +121,8 @@ class _TvProfileDialogState extends State<_TvProfileDialog> {
   KeyEventResult _read(FocusNode node,KeyEvent event) {
     final key=event.logicalKey;
     if (key!=LogicalKeyboardKey.arrowDown && key!=LogicalKeyboardKey.arrowUp) return KeyEventResult.ignored;
-    if (event is! KeyUpEvent && scroll.hasClients && scroll.position.hasContentDimensions) {
+    if (event is! KeyUpEvent && !event.synthesized && ModalRoute.isCurrentOf(context)!=false &&
+        scroll.hasClients && scroll.position.hasContentDimensions) {
       final area=scroll.position;
       final step=area.viewportDimension*.66*(key==LogicalKeyboardKey.arrowDown?1:-1);
       scroll.jumpTo((area.pixels+step).clamp(0.0,area.maxScrollExtent).toDouble());
@@ -141,11 +142,11 @@ class _TvProfileDialogState extends State<_TvProfileDialog> {
           child:SizedBox(width:widget.creator?76:168,height:widget.creator?76:96,
             child:_VisibleCover(widget.s.covers,profile.picture,400))),
       const SizedBox(height:10),
-      Text(profile.name,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold,color:_tvInk)),
+      Text(profile.name,style:_tvMenuHeading(context)),
       if (widget.line.isNotEmpty) Padding(padding:const EdgeInsets.only(top:8),
-        child:Text(widget.line,style:const TextStyle(color:_tvSoft,fontSize:16))),
+        child:Text(widget.line,style:_tvMenuDetail(context))),
       if (profile.summary.isNotEmpty) Padding(padding:const EdgeInsets.only(top:14),
-        child:Text(profile.summary,style:const TextStyle(color:_tvInk,height:1.55,fontSize:17))),
+        child:Text(profile.summary,style:menu.copyWith(height:1.55,fontWeight:FontWeight.w400))),
     ]);
     Widget reading(Widget content)=>Scrollbar(controller:scroll,thumbVisibility:true,
       child:SingleChildScrollView(controller:scroll,padding:const EdgeInsetsDirectional.only(end:16,bottom:14),

@@ -119,15 +119,15 @@ class _FilmPageState extends State<_FilmPage> {
       if (folders.isEmpty) {notice(context,'请先在哔哩哔哩创建收藏夹');return;}
       final chosen=await showDialog<FilmCollection>(context:context,builder:(ctx)=>Dialog(
         backgroundColor:_tvPanel,child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:570),
-        child:Column(mainAxisSize:MainAxisSize.min,children:[
-          const Padding(padding:EdgeInsets.all(16),child:Text('选择收藏夹',style:TextStyle(color:_tvInk,fontSize:21))),
-          Flexible(child:ListView.builder(shrinkWrap:true,itemCount:folders.length,itemBuilder:(_,index) {
-            final item=folders[index];
-            return _TvRow(item.title,()=>Navigator.pop(ctx,item),autofocus:index==0,
-              selected:item.contains,value:item.contains?'已收藏 · 移出':'加入');
-          })),
-          _TvRow('返回',()=>Navigator.pop(ctx),translate:true),
-        ]))));
+        child:ListView.builder(shrinkWrap:true,itemCount:folders.length+2,itemBuilder:(_,index) {
+          if (index==0) return Padding(padding:const EdgeInsets.all(16),
+              child:AstraText('选择收藏夹',style:_tvMenuHeading(ctx)));
+          if (index>folders.length) return _TvRow('返回',()=>Navigator.pop(ctx),translate:true);
+          final item=folders[index-1];
+          return _TvRow(item.title,()=>Navigator.pop(ctx,item),autofocus:index==1,
+            firstInPane:index==1,wrapTitle:true,selected:item.contains,
+            value:ClientWords.of(ctx,item.contains?'已收藏 · 移出':'加入收藏夹'));
+        }))));
       if (!current || chosen==null) return;
       final action=chosen.contains?FilmAction.unsave:FilmAction.save;
       final ok=await _confirmFilm(context,api,widget.viewer,action,info!.aid,clip.title,
@@ -157,12 +157,12 @@ class _FilmPageState extends State<_FilmPage> {
           child:_VisibleCover(widget.services.covers,clip.cover,720))))),
       const SizedBox(height:14),
       Text(clip.title,maxLines:3,overflow:TextOverflow.ellipsis,
-        style:const TextStyle(color:_tvInk,fontSize:22,fontWeight:FontWeight.w600)),
+        style:_tvMenuHeading(context)),
       const SizedBox(height:6),
       Text([clip.name,if (data!=null) data.figures].where((s)=>s.isNotEmpty).join('   ·   '),
-        style:const TextStyle(color:_tvSoft,fontSize:16)),
+        style:_tvMenuDetail(context)),
       if (data!=null && data.summary.isNotEmpty) _TvRow('视频简介',()=>_systemChoice(context,true,clip.title,
-        ['返回详情'],info:data.summary),value:'查看全文',translate:true),
+        [ClientWords.of(context,'返回')],info:data.summary),value:ClientWords.of(context,'查看全文'),translate:true),
       if (loading || busy) const LinearProgressIndicator(minHeight:2),
       if (problem!=null) _TvRow('重新读取视频',_load,value:problem,enabled:!loading,translate:true),
       if (accountProblem!=null) _TvRow('平台账号',()=>_leave(_FilmDestination.account),translate:true,value:accountProblem,enabled:!busy),

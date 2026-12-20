@@ -75,6 +75,7 @@ class _TvRow extends StatefulWidget {
     this.held,
     this.leading,
     this.value,
+    this.description,
     this.autofocus = false,
     this.firstInPane = false,
     this.enabled = true,
@@ -89,6 +90,8 @@ class _TvRow extends StatefulWidget {
   final bool compact;
   final Widget? leading;
   final String? value;
+  // Optional body for a focusable reading row. External text stays literal.
+  final String? description;
   final bool autofocus, selected, firstInPane, enabled;
   // Opt in only for application labels. Never look up room names or log text.
   final bool translate;
@@ -118,7 +121,7 @@ class _TvRowState extends State<_TvRow> {
   void didUpdateWidget(_TvRow old) {
     super.didUpdateWidget(old);
     if (focused && (widget.compact!=old.compact || widget.label!=old.label ||
-        widget.wrapTitle && widget.value!=old.value ||
+        widget.wrapTitle && (widget.value!=old.value || widget.description!=old.description) ||
         widget.firstInPane!=old.firstInPane)) {
       _reveal(first:widget.firstInPane);
     }
@@ -306,6 +309,18 @@ class _TvRowState extends State<_TvRow> {
                 // Wrap measures both labels inside the space that actually remains
                 // after the logo, action icon and insets. Keep one font size and
                 // one traversal node, including with a non-linear text scaler.
+                if (widget.description case final content?) {
+                  return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                    label,
+                    const SizedBox(height:6),
+                    Text(content,maxLines:focused?12:3,overflow:TextOverflow.ellipsis,
+                        style:text.copyWith(height:1.4,fontWeight:FontWeight.w400)),
+                    if (hasValue) ...[
+                      const SizedBox(height:6),
+                      Text(widget.value!,style:secondary),
+                    ],
+                  ]);
+                }
                 final body=hasValue ? Wrap(spacing:12,runSpacing:4,
                     alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,
                     children:[label,Text(widget.value!,style:secondary,

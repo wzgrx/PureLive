@@ -548,6 +548,75 @@ function tvChatHold63(s,hold){
  const toggle=s.interactive.find(n=>n.action==='暂停滚动');
  if(toggle){toggle.t=hold?'继续滚动':'暂停滚动';toggle.selected=hold}
 }
+// Video comments have a separate cursor and selection from live chat.
+// Only local examples are changed. Never send a reaction from the editor.
+function tvDiscussion63(s){
+ if(s.discussion63)return s.discussion63;
+ const slots=s.interactive.filter(n=>n.action.startsWith('message:'));
+ const rows=slots.map((n,i)=>({title:n.t,text:n.hint,likes:98-i*13,replies:6-i,liked:false}));
+ for(const [title,text,likes,replies] of [
+  ['海风　12:32','想知道录音用的是什么设备。',33,2],
+  ['小晴　12:31','最后一段的光线很好。',29,1],
+  ['月白　12:30','这片沙滩适合带小朋友去吗？',17,0],
+  ['夏树　12:29','下一集见！',8,0],
+ ])rows.push({title,text,likes,replies,liked:false});
+ const footer=s.interactive.find(n=>n.action==='加载更多');
+ return s.discussion63={slots,rows,footer,latest:false,second:false,loaded:false}
+}
+function tvDiscussionPaint63(s,focus){
+ const {slots,rows,footer,latest,second,loaded}=tvDiscussion63(s);
+ const ordered=latest?[rows[0],...rows.slice(4),...rows.slice(1,4)]:rows;
+ slots.forEach((node,i)=>{
+  const row=ordered[i+(second?slots.length:0)];
+  node.comment63=row;node.t=row.title;node.hint=row.text;
+  node.value=(row.likes+Number(row.liked))+(row.liked?' 已赞':' 赞')+(row.replies?' · '+row.replies+' 回复':'')
+ });
+ for(const n of s.interactive){
+  if(n.action==='热门'||n.action==='最新')n.selected=n.action===(latest?'最新':'热门')
+ }
+ footer.t=second?'返回顶部':loaded?'下一页':'加载更多';
+ const tip=s.nodes.find(n=>n.tone==='tip');
+ if(tip)tip.t=second?'第 2 页　首条按上键返回上一页':'第 1 页　确定查看评论和回复';
+ s.index=focus.index;paintTv63(s)
+}
+function tvDiscussionAction63(s,b){
+ if(s.page.num!==215||b.action==='返回')return false;
+ const board=tvDiscussion63(s),{slots,footer}=board;
+ if(b.action==='热门'||b.action==='最新'){
+  const latest=b.action==='最新';
+  if(board.latest!==latest){board.latest=latest;board.loaded=false}
+  board.second=false;tvDiscussionPaint63(s,b);return true
+ }
+ if(b===footer){
+  board.loaded=true;board.second=!board.second;
+  tvDiscussionPaint63(s,board.second?slots[0]:s.interactive.find(n=>n.selected));return true
+ }
+ const pos=slots.indexOf(b);
+ if(pos<0)return false;
+ const row=b.comment63||board.rows[pos],key=current.key;
+ const active=()=>present&&current.key===key&&tvDrafts.get(key)===s&&s.interactive[s.index]===b;
+ const finish=()=>{closeModal();if(active())tvDiscussionPaint63(s,b)};
+ const detail=()=>{
+  if(!active())return;
+  const buttons=[B('返回',finish)];
+  if(row.replies)buttons.push(B('查看回复（'+row.replies+'）',()=>{
+   if(!active())return;
+   const replies=['我也想知道。','在片尾有说明。','谢谢分享！','可以看一下置顶。','已经收藏了。','期待下一集。'];
+   modal('评论回复',E('p','wide',row.text),
+    ...replies.slice(0,row.replies).map((line,i)=>E('p','wide','观众 '+(i+1)+' · '+line)),B('返回评论',detail))
+  }));
+  const action=row.liked?'取消评论点赞':'点赞评论';
+  buttons.push(B(action,()=>{
+   if(!active())return;
+   modal(action,E('p','wide','仅修改本次预览，不会提交到平台。'),B('取消',detail),B('确认',()=>{
+    if(!active())return;
+    row.liked=!row.liked;finish()
+   },'solid'))
+  }));
+  modal(row.title,E('p','wide',row.text),...buttons)
+ };
+ detail();return true
+}
 function tvTranscriptAction63(s,b){
  if(s.page.num!==131)return false;
  const a=b.action;
@@ -1452,6 +1521,17 @@ function tvKey63(e){
   if(k==='ArrowLeft'){if(!e.repeat)backPreview();return true}
   if(k==='ArrowRight'||k==='ContextMenu'){if(!e.repeat)tvStationQueue63(s);return true}
  }
+ if(s.page.num===215&&b){
+  const board=tvDiscussion63(s),{slots,footer}=board;
+  if((k==='Enter'||k==='Select')&&e.repeat)return true;
+  if((k==='ArrowUp'&&b===slots[0]||k==='PageUp')&&board.second){
+   board.second=false;tvDiscussionPaint63(s,slots[slots.length-1]);return true
+  }
+  if((k==='ArrowDown'&&b===slots[slots.length-1]&&board.loaded||k==='PageDown')&&!board.second){
+   if(!e.repeat)tvDiscussionAction63(s,footer);
+   return true
+  }
+ }
  if(s.rail&&b&&tvRailKey63(e,s,b))return true;
  if(s.page.num===253&&(h||v)){
   if(v){
@@ -1880,7 +1960,7 @@ function tvAction63(n){
  }
  if(num===52&&(a==='输入关键词'||a==='手机输入')){tvLiveEntry63(s,a==='手机输入');return true}
  if(num===38&&tvBackLog63(s,b))return true;
- if(tvTranscriptAction63(s,b))return true;
+ if(tvDiscussionAction63(s,b)||tvTranscriptAction63(s,b))return true;
  if(b.metric){paintTv63(s);say(b.t+' · '+b.value+' · 按左右键调整');return true}
  if(playbackKey63(s,a)||tvWallCommand63(s,a))return true;
  if(tvReleaseAction63(s,a)||tvPartAction63(s,b)||tvHistoryAction63(s,b)||tvProfileAction63(s,b)||tvLookupAction63(s,b))return true;
