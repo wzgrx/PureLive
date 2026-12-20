@@ -35,3 +35,8 @@ export 'src/tools.dart';
 export 'src/theater.dart';
 
 export 'src/activity.dart';
+export 'src/translation_tokens.dart';
+export 'src/live_caption_overlay.dart';
+export 'src/translation_drawers.dart';
+export 'src/translation_settings.dart';
+export 'src/translation_tv_recording.dart';

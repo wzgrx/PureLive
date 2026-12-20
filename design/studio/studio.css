@@ -19,3 +19,9 @@ main{display:grid;grid-template-columns:clamp(236px,19vw,298px) minmax(0,1fr) cl
 .wallChoice63{color:var(--sub)}
 .wallChoice63 select{max-width:62%;min-width:110px}
 .wallNote63{color:var(--sub);max-width:37ch;font-size:12px}
+
+#translationStudio{width:97vw;height:96dvh;max-width:none;max-height:none;padding:0;overflow:hidden}
+#translationStudio[open]{display:flex;flex-direction:column}
+#translationStudio form{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px}
+#translationStudio iframe{width:100%;border:0;min-height:0;flex:1}
+@media(max-width:1020px){#translationOpen{display:none}}

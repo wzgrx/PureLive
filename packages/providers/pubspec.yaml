@@ -3,6 +3,8 @@ publish_to: none
 version: 0.1.0
 environment:
   sdk: ^3.14.3
+dev_dependencies:
+  flutter_test: {sdk: flutter}
 resolution: workspace
 dependencies:
   astra_contracts: {path: ../contracts}

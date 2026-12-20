@@ -197,7 +197,7 @@ extension Transfer on RoomStore {
   static final _portableKeys={..._publicKeys,...PortablePreferences.supportedKeys}.toList(growable:false);
   static final _keySlots=List<String>.filled(_portableKeys.length,'?').join(',');
   static Json _preferences(Json settings,{Set<DataPart>? incomplete}) {
-    final result = PortablePreferences.accept(settings,
+    final result = PortablePreferences.accept(TranslationSyncIsolation.sanitizeForImport(settings),
         incomplete:incomplete==null?null:()=>incomplete.add(DataPart.settings));
     final saved=settings['savedAreas'];
     final areas=saved is List?_areas(saved):const <Json>[];
@@ -1528,7 +1528,7 @@ extension Transfer on RoomStore {
         _portableKeys)) {
       rawSettings[row['key'] as String]=jsonDecode(row['data'] as String);
     }
-    final settings = _preferences(rawSettings);
+    final settings = TranslationSyncIsolation.sanitizeForExport(_preferences(rawSettings), includeSensitiveBackup:false);
     final sections = includeSettings ? PortablePreferences.sections(settings) : <String,Json>{};
     // Keep the name-based Astra settings independently usable on a peer
     // that did not request tags. Neon reads the refresh section by ID.

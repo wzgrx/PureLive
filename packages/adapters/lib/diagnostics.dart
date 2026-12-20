@@ -129,15 +129,21 @@ mixin _SystemJournal implements LocalDiagnostics {
     for (final pair in preferenceRules.entries) {
       final rule=pair.value;
       if (rule.scope==PreferenceScope.internal || !rule.portable) continue;
+      if (TranslationSyncIsolation.isBlockedKey(pair.key)) continue;
       final raw=rows[rule.client??pair.key]??rows[pair.key];
       if (raw==null) continue;
       try {
         final value=rule.read(jsonDecode(raw));
         if (value==null) continue;
+        if (pair.key.startsWith('translation') &&
+            TranslationSyncIsolation.isBlockedValue(value)) {
+          continue;
+        }
         safe[pair.key]=switch (value) {
           bool b=>b,
           num n=>n,
-          String text when rule.choices?.contains(text)==true=>text,
+          String text when rule.choices?.contains(text)==true=>
+            redactDiagnosticText(text),
           List items=>'共 '+items.length.toString()+' 项',
           Map items=>'共 '+items.length.toString()+' 项',
           _=>'已设置（内容已隐藏）',
@@ -146,4 +152,56 @@ mixin _SystemJournal implements LocalDiagnostics {
     }
     return safe;
   }
+
+  /// Centralized diagnostic output redactor (P1-54): uses `replaceAllMapped` so
+  /// header/key prefixes are preserved (never literal `$1`), strips explicit
+  /// secrets, and redacts BEFORE applying optional [maxLength] truncation.
+  String redactDiagnosticText(
+    String text, {
+    int? maxLength,
+    Iterable<String> extraSecrets = const [],
+  }) => _redactSensitiveDiagnostic(
+    text,
+    maxLength: maxLength,
+    extraSecrets: extraSecrets,
+  );
+}
+
+/// Shared centralized redactor for all adapter diagnostic & secret sinks (P1-54).
+String _redactSensitiveDiagnostic(
+  String input, {
+  int? maxLength,
+  Iterable<String> extraSecrets = const [],
+}) {
+  var result = input;
+  // Redact explicit known secrets first before pattern masking or truncation.
+  for (final secret in extraSecrets) {
+    final clean = secret.trim();
+    if (clean.length >= 4) {
+      result = result.replaceAll(clean, '[REDACTED]');
+    }
+  }
+  result = result.replaceAll(
+    RegExp(r'sk-[A-Za-z0-9_-]{8,}'),
+    'sk-••••[REDACTED]',
+  );
+  result = result.replaceAllMapped(
+    RegExp(r'(Bearer\s+)[A-Za-z0-9._~+/-]+=*', caseSensitive: false),
+    (m) => '${m.group(1)}[REDACTED]',
+  );
+  result = result.replaceAllMapped(
+    RegExp(r'(https?://)([^/\s@:]+:[^/\s@]+@)', caseSensitive: false),
+    (m) => '${m.group(1)}[REDACTED]@',
+  );
+  result = result.replaceAllMapped(
+    RegExp(
+      r'((?:authorization|x-api-key|api[_-]?key|token|secret|password|pair[_-]?code|tls[_-]?fingerprint)\s*[:=]\s*)[^\s,;"}]+',
+      caseSensitive: false,
+    ),
+    (m) => '${m.group(1)}[REDACTED]',
+  );
+  if (maxLength != null && maxLength > 0 && result.length > maxLength) {
+    return result.substring(0, maxLength);
+  }
+  return result;
 }

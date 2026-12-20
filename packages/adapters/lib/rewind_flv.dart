@@ -187,7 +187,17 @@ final class _FlvWindow {
     }
     final info='#EXTINF:'+(fragment.durationMs/1000).toStringAsFixed(3)+',';
     final key=(path:'gop-$_next',range:null);
-    store._put((number:_next,key:key,info:info),fragment.data.materialize().asUint8List());
+    final bytes=fragment.data.materialize().asUint8List();
+    store._put((number:_next,key:key,info:info),bytes);
+    if (owner._hasObserver && !owner._closed) {
+      final init=store._init;
+      if (init!=null) {
+        owner._dispatchObserved(HlsObservedSegment(uri:owner.entry,
+          bytes:(BytesBuilder(copy:false)..add(init)..add(bytes)).takeBytes(),
+          sequence:_next,durationUs:fragment.durationMs*1000,mediaStartUs:0,
+          discontinuity:discontinuity,contentType:'video/mp4'));
+      }
+    }
     await store._writes;
     if(_closed) return;
     if(!store._saved.containsKey(_next)) throw const FileSystemException();

@@ -130,10 +130,34 @@ function bind(){
  $('mobileLayers').onclick=()=>{showLeft('layers');mobile('left')};
  $('mobileSkin').onclick=()=>{right='tokens';renderRight();mobile('right')};
  $('mobileEdit').onclick=()=>{right='props';renderRight();mobile('right')};
- $('mobileFiles').onclick=()=>modal('项目文件',B('保存项目 JSON',saveProject,'menuItem'),B('导入项目 JSON',()=>{closeModal();$('upload').click()},'menuItem'),B('导出与保存',exportMenu,'menuItem'),B('操作说明',usage,'menuItem'));
+ const translationDialog=$('translationStudio');
+ function openTranslations(){
+   closeModal();
+   const frame=translationDialog.querySelector('iframe');
+   const book=lib.translation;
+   frame.onload=()=>{
+     const viewer=frame.contentWindow;
+     viewer.studioReview={
+       sheets:book.sheets, spec:book.spec, profiles:lib.catalog.profiles, photos:lib.assets,
+       close:()=>translationDialog.close(),
+       note:i=>project.notes['translation.'+i]||'',
+       update:(i,value)=>commit([[['notes','translation.'+i],value||undefined]],'编辑翻译设计批注',true)
+     };
+     if(new URLSearchParams(location.search).get('translation')==='lab')viewer.setViewMode('lab');
+     else viewer.renderStage();
+   };
+   frame.srcdoc=book.html;
+   translationDialog.showModal();
+ }
+ translationDialog.onclose=()=>{
+   const frame=translationDialog.querySelector('iframe');
+   frame.onload=null;frame.removeAttribute('srcdoc');
+ };
+ $('translationOpen').onclick=openTranslations;
+ $('mobileFiles').onclick=()=>modal('项目文件',B('翻译设计',openTranslations,'menuItem'),B('保存项目 JSON',saveProject,'menuItem'),B('导入项目 JSON',()=>{closeModal();$('upload').click()},'menuItem'),B('导出与保存',exportMenu,'menuItem'),B('操作说明',usage,'menuItem'));
  $('center').addEventListener('pointerdown',e=>{if(document.body.classList.contains('leftOpen')||document.body.classList.contains('rightOpen')){mobileOff();e.stopPropagation()}},true);
  window.addEventListener('keydown',e=>{
-  if($('modal').open)return;
+  if($('modal').open||translationDialog.open)return;
   const key=e.key.toLowerCase(),mod=e.metaKey||e.ctrlKey;
   if(mod&&key==='s'){e.preventDefault();saveProject();return}
   if(e.key==='Escape'){if(present&&collapseSoftKeys())return;if(present&&trail.length){return backPreview()}if(auditActive&&!document.body.matches('.leftOpen,.rightOpen')&&!selected){toggleReview(false);return}mobileOff();if(present)$('viewOnly').click();else if(compare)$('compare').click();else chooseLayer('');return}
@@ -168,7 +192,8 @@ async function start(){
  status(db?restored?'已恢复本机项目':'本机自动保存':'请手动导出项目',!db);
  $('loading').hidden=true;
  window.studioReady=true;
- if(query.get('runtime')==='1')openRuntime()
+ if(query.get('translation')==='lab')$('translationOpen').click()
+ else if(query.get('runtime')==='1')openRuntime()
  else if(lib.audit?.sourceOnly)say('源码工作区 · 交付稿已核对 '+lib.audit.delivery.reviewed+' 张。导入本机证据可查看原图和运行图。')
 }
 start().catch(err=>{console.error(err);$('loading').textContent='载入遇到问题 · '+err.message})

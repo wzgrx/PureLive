@@ -54,6 +54,13 @@ export 'src/music_library.dart';
 export 'src/music_folders.dart';
 export 'src/song_import.dart';
 export 'src/media_browser.dart';
+export 'src/translation/subtitle_normalizer.dart';
+export 'src/translation/translation_timeline.dart';
+export 'src/translation/media_resource_arbiter.dart';
+export 'src/translation/silence_hallucination_gate.dart';
+export 'src/translation/message_batcher.dart';
+export 'src/translation/bilingual_srt_exporter.dart';
+export 'src/translation/translation_session_controller.dart';
 export 'src/media_link.dart';
 
 part 'src/wall_quality.dart';
@@ -1650,7 +1657,14 @@ final class WatchSession {
       if (!_owns(token)) return;
       final ready = await start.run(device,result.lines[index],
           deadline:firstFrameTimeout,
-          prepare:()=>_prepare(token,result.room,result.lines[index]),
+          prepare:() async {
+            final prepared=await _prepare(token,result.room,result.lines[index]);
+            if (activeOwner() && _owns(token) && device is PreparedTranslationInput) {
+              (device as PreparedTranslationInput).bindTranslationInput(_playlist,
+                  prepared.uri.scheme=='file'?prepared.uri:null);
+            }
+            return prepared;
+          },
           audio:initialVolume == null ? null : () async { await adjustAudio(); });
       if (!ready || !_owns(token)) return;
       _starting = null;

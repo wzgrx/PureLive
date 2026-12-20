@@ -962,6 +962,8 @@ class _RecordsState extends State<_Records> {
       } else if (command=='convert') {
         final message=await jobs.convert(checked);
         if (mounted) notice(context,ClientWords.of(context,message??'已另存 MP4，原片保留'));
+      } else if (command=='subtitles') {
+        await _openRecordingSubtitleConfig(context, widget.s, item);
       } else if (command=='export') {
         final message=await jobs.hold(checked,()=>widget.s.exportFile(jobs.archive.open(checked).link!));
         if (mounted && message!=null) notice(context,ClientWords.of(context,message));
@@ -1058,12 +1060,79 @@ class _RecordsState extends State<_Records> {
             open:()=>_fileAction('play',item),
             onSelected:(v)=>_fileAction(v,item),
             items:[
+                PopupMenuItem(value:'subtitles',enabled:!locked,child:const Text('生成双语字幕 (.srt)')),
                 PopupMenuItem(value:'export',enabled:!locked,child:const AstraText('导出原文件')),
                 if (convertible)
                   PopupMenuItem(value: 'convert', child: AstraText(retry?'重试转封装':'另存为 MP4')),
                 if (!changing)
                   const PopupMenuItem(value: 'delete', child: Text('删除文件')),
             ],
+          ),
+          Builder(
+            builder: (ctx) {
+              final trHost = _translationFor(widget.s);
+              Widget buildCard(RecordingSubtitleJobState? job) =>
+                  RecordingSubtitleCardSection(
+                    job: _toUiRecordingSubtitleView(item.id, job),
+                    onStartConfigure: () => unawaited(
+                      _openRecordingSubtitleConfig(context, widget.s, item),
+                    ),
+                    onPause: () =>
+                        unawaited(trHost.pauseRecordingSubtitleJob(item.id)),
+                    onResume: () =>
+                        unawaited(trHost.resumeRecordingSubtitleJob(item.id)),
+                    onCancel: () =>
+                        unawaited(trHost.cancelRecordingSubtitleJob(item.id)),
+                    onRetry: () =>
+                        unawaited(trHost.retryRecordingSubtitleJob(item.id)),
+                    onOpenFolder: job == null
+                        ? null
+                        : () => unawaited(() async {
+                            final ok = await trHost.openRecordingSubtitleFolder(
+                              job,
+                            );
+                            if (mounted && !ok) {
+                              notice(context, '未找到已生成的字幕文件目录');
+                            }
+                          }()),
+                    onShareSubtitles: job == null
+                        ? null
+                        : () => unawaited(() async {
+                            final ok = await trHost.shareRecordingSubtitles(
+                              job,
+                            );
+                            if (mounted) {
+                              notice(
+                                context,
+                                ok ? '已导出双语字幕 (.srt)' : '当前无可分享的已生成字幕文件',
+                              );
+                            }
+                          }()),
+                    onViewDetail: () {
+                      final reason = job?.errorMessage.isNotEmpty == true
+                          ? job!.errorMessage
+                          : job?.phase == RecordingSubtitlePhase.preempted
+                          ? '新直播录制启动已立即抢占资源，已保存检查点，录制结束后可继续。'
+                          : '独立双语字幕后处理任务，不影响原录播视频成片。';
+                      notice(context, reason);
+                    },
+                  );
+              // P1-7 & P1-4: Gate StreamBuilder outside so idle/terminal cards hold 0
+              // stream subscriptions while still displaying completed/failed/cancelled results!
+              return ValueListenableBuilder<bool>(
+                valueListenable: trHost.recordingJobsActiveListenable,
+                builder: (ctx, hasJobs, _) {
+                  if (!hasJobs) {
+                    return buildCard(trHost.recordingSubtitleJob(item.id));
+                  }
+                  return StreamBuilder<void>(
+                    stream: trHost.changes,
+                    builder: (ctx, _) =>
+                        buildCard(trHost.recordingSubtitleJob(item.id)),
+                  );
+                },
+              );
+            },
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),

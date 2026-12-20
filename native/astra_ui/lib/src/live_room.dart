@@ -1,3 +1,4 @@
+import 'translation_tokens.dart';
 import 'media_icons.dart';
 import 'words.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,6 +45,8 @@ enum RoomAction {
   compose,
   restore,
   closeMini,
+  translate,
+  translateMenu,
 }
 
 /// A presentation layer only. The host owns the stream, routing and room session.
@@ -68,11 +71,17 @@ class LiveRoomSurface extends StatelessWidget {
     this.following = false,
     this.indicators,
     this.dockedPage,
+    this.captionOverlay,
+    this.showTranslateButton = false,
+    this.translationActive = false,
+    this.translationTooltip,
   });
   final LiveState state;
   final String title, host, quality, line;
   final Widget video;
-  final Widget? danmaku, avatar, indicators;
+  final Widget? danmaku, avatar, indicators, captionOverlay;
+  final bool showTranslateButton, translationActive;
+  final String? translationTooltip;
   final bool showHighlights, showChat, following;
   final List<Widget> messages, highlights;
   final ValueChanged<RoomAction> onAction;
@@ -209,6 +218,9 @@ class LiveRoomSurface extends StatelessWidget {
     paused: paused,
     full: full,
     onAction: onAction,
+    showTranslateButton: showTranslateButton && !vertical,
+    translationActive: translationActive,
+    translationTooltip: translationTooltip,
     showChat: showChat,
   );
   Widget allTools(bool full, bool landscape) => DecoratedBox(
@@ -324,6 +336,8 @@ class LiveRoomSurface extends StatelessWidget {
             bottom: vertical ? 145 : 55,
             child: IgnorePointer(child: danmaku!),
           ),
+        if (!loading && !error && captionOverlay != null)
+          Positioned.fill(child: captionOverlay!),
         if (quiet)
           Semantics(
             label: '显示播放工具',
@@ -537,9 +551,14 @@ class LiveControlBar extends StatelessWidget {
     this.pickersEnabled=true,
     this.onMenuOpen,this.onMenuCancel,
     this.activeAction,
+    this.showTranslateButton = false,
+    this.translationActive = false,
+    this.translationTooltip,
   });
   final String quality, line;
   final bool paused, full, showChat,showPickers,pickersEnabled;
+  final bool showTranslateButton, translationActive;
+  final String? translationTooltip;
   final RoomAction? activeAction;
   final Widget? mergedPicker;
   final VoidCallback? onMenuOpen,onMenuCancel;
@@ -671,6 +690,10 @@ class LiveControlBar extends StatelessWidget {
     final minimum=8+4+44*(full?7:6);
     final showRefresh=!pick || width>=minimum;
     final toggle=!pick || width>=minimum-44;
+    // Reserve all fixed hit targets and both selector labels first.
+    final budget = 8 + 44 * (3 + (showRefresh?1:0) + (toggle?1:0) +
+        (showAudio?1:0) + (full && !quick?1:0)) + (quick?132:0) + (pick?210:0);
+    final showCc = showTranslateButton && width >= budget + 44;
     return DecoratedBox(decoration:const BoxDecoration(gradient:LinearGradient(
         begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Colors.transparent,Colors.black87])),
       child:Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:4),child:Row(children:[
@@ -680,6 +703,25 @@ class LiveControlBar extends StatelessWidget {
         if(toggle) control(context,showChat?AstraIcons.danActive:AstraIcons.dan,RoomAction.toggleChat,showChat?'隐藏弹幕':'显示弹幕'),
         control(context,activeAction==RoomAction.chatSettings
             ? AstraIcons.tuneActive : AstraIcons.tune,RoomAction.chatSettings,'弹幕设置'),
+              if (showCc)
+                SizedBox.square(
+                  dimension: 44,
+                  child: GestureDetector(
+                    onLongPress: () => onAction(RoomAction.translateMenu),
+                    onSecondaryTap: () => onAction(RoomAction.translateMenu),
+                    child: IconButton(
+                      key: const ValueKey('live-translate-cc'),
+                      tooltip: translationTooltip ?? '字幕翻译',
+                      onPressed: () => onAction(RoomAction.translate),
+                      icon: StudioTranslateIcon(
+                        StudioTranslateGlyph.translateCaption,
+                        size: 24,
+                        active: translationActive,
+                        onVideo: true,
+                      ),
+                    ),
+                  ),
+                ),
         if(quick)
           Flexible(child:TextButton.icon(
             style:TextButton.styleFrom(foregroundColor:Colors.white,backgroundColor:Colors.black54),

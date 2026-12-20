@@ -1,0 +1,110 @@
+[
+  {
+    "file": "translate_sheet_01_mobile_rooms.png",
+    "review": "竖屏保留原底栏，翻译从房间菜单进入。横屏按可用宽度显示 CC，竖屏全屏底部至少留出 152 像素。",
+    "refs": [
+      [
+        "native/astra_ui/lib/src/live_room.dart",
+        "class LiveControlBar "
+      ],
+      [
+        "native/astra_ui/lib/src/live_caption_overlay.dart",
+        "class LiveCaptionOverlay "
+      ],
+      [
+        "packages/presentation/lib/src/room.dart",
+        "Widget _buildCaptionOverlayLayer("
+      ]
+    ]
+  },
+  {
+    "file": "translate_sheet_02_drawers_chat.png",
+    "review": "译文附在原消息下方，保留原文与长按操作。字幕记录和录制成片的字幕文件分开导出。",
+    "refs": [
+      [
+        "native/astra_ui/lib/src/translation_drawers.dart",
+        "class TranslateControlSheet "
+      ],
+      [
+        "packages/presentation/lib/src/room.dart",
+        "Widget _withTranslation("
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "Future<void> _openTranslationControlSheet("
+      ]
+    ]
+  },
+  {
+    "file": "translate_sheet_03_ipad_desktop_multiview.png",
+    "review": "多画面只保留一个语音源。焦点、扬声器、翻译三个标识各自独立，避免换焦点时误换字幕。",
+    "refs": [
+      [
+        "native/astra_ui/lib/src/multiview.dart",
+        "class MultiRoomPanel "
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "void _syncMultiViewTranslationLease()"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void updateMultiViewLease("
+      ]
+    ]
+  },
+  {
+    "file": "translate_sheet_04_studio_settings_ipad.png",
+    "review": "翻译位于弹幕设置下，沿用现有的十二个设置分区。标准版隐藏本地模型入口。",
+    "refs": [
+      [
+        "native/astra_ui/lib/src/translation_settings.dart",
+        "class TranslationSettingsPanel "
+      ],
+      [
+        "packages/presentation/lib/src/settings_search.dart",
+        "const _translationSearchItems"
+      ],
+      [
+        "packages/presentation/lib/astra_presentation.dart",
+        "setting.live_translation"
+      ]
+    ]
+  },
+  {
+    "file": "translate_sheet_05_offline_ai_companion.png",
+    "review": "主机配对和密钥仅限本机。图中模型、下载进度和温度是设计示例，实际能力以设备运行结果为准。",
+    "refs": [
+      [
+        "native/astra_ui/lib/src/translation_settings.dart",
+        "class CompanionPairingPanel "
+      ],
+      [
+        "native/astra_ui/lib/src/translation_settings.dart",
+        "class GlossaryManagerPanel "
+      ],
+      [
+        "packages/adapters/lib/translation_secrets.dart",
+        "class SealedTranslationSecretStore "
+      ]
+    ]
+  },
+  {
+    "file": "translate_sheet_06_tv_recording.png",
+    "review": "电视焦点与选中态分开。录制中心按成片管理字幕任务，实时录制优先。",
+    "refs": [
+      [
+        "native/astra_ui/lib/src/translation_tv_recording.dart",
+        "class TvTranslationMenuDialog "
+      ],
+      [
+        "native/astra_ui/lib/src/translation_tv_recording.dart",
+        "class RecordingSubtitleCardSection "
+      ],
+      [
+        "packages/presentation/lib/src/record.dart",
+        "await _openRecordingSubtitleConfig("
+      ]
+    ]
+  }
+]

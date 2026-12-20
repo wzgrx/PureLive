@@ -5,7 +5,7 @@
 <div class="spacer"></div>
 <button data-tip="撤销 Ctrl Z" id="undo" aria-label="撤销">↶</button><button data-tip="重做 Ctrl Y" id="redo" aria-label="重做">↷</button>
 <button id="auditToggle" aria-pressed="false" title="切换双图对比与单图编辑">双图对比</button><button id="compare" title="切换原稿对照">原稿</button><button id="viewOnly">预览</button>
-<span class="line"></span><button id="traceOpen" title="查看原组件、样式及全项目覆盖">代码</button><button id="help">说明</button><button id="open">导入</button><button id="save" title="另存项目 JSON">保存项目</button><button class="ok" id="output">导出 ⌄</button>
+<span class="line"></span><button id="translationOpen" aria-haspopup="dialog">翻译设计</button><button id="traceOpen" title="查看原组件、样式及全项目覆盖">代码</button><button id="help">说明</button><button id="open">导入</button><button id="save" title="另存项目 JSON">保存项目</button><button class="ok" id="output">导出 ⌄</button>
 </header>
 <main><aside id="left">
 <div class="switch"><button data-left="boards" class="on">界面</button><button data-left="layers">图层</button><button data-left="library">素材</button></div>
@@ -50,4 +50,8 @@
   <div class="markGrid"></div>
 </dialog>
 <!--icon-data-->
+<dialog id="translationStudio" aria-label="实时字幕与翻译设计">
+<form method="dialog"><strong>实时字幕与翻译</strong><button autofocus>返回 Studio</button></form>
+<iframe title="翻译设计稿、代码与批注"></iframe>
+</dialog>
 <!--payload--><!--logic--></body></html>

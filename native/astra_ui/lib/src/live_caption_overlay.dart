@@ -1,0 +1,884 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'translation_tokens.dart';
+
+/// Independent live bilingual caption overlay placed above the video layer and
+/// outside any horizontal mirror transform.
+///
+/// Guarantees:
+/// - Default-off zero render: returns [SizedBox.shrink] when [enabled] is false.
+/// - Normal playback uses [IgnorePointer] so it never steals player gestures.
+/// - Explicit edit mode (`editing == true`) exclusively owns drag gestures and
+///   shields brightness/volume/seek gestures outside the caption box.
+/// - Never hardcodes a 64px height cap; measures and degrades gracefully across
+///   `TextScaler` `1.0 / 1.3 / 1.5 / 2.0`.
+/// - Enforces Douyin vertical fullscreen `bottomInset >= max(152, measured + 8)`.
+class LiveCaptionOverlay extends StatefulWidget {
+  const LiveCaptionOverlay({
+    super.key,
+    required this.enabled,
+    required this.geometry,
+    required this.appearance,
+    this.caption,
+    this.isDouyinVertical = false,
+    this.isTelevision = false,
+    this.controlsVisible = true,
+    this.locked = false,
+    this.editing = false,
+    this.anchor = const Offset(0.5, 1.0),
+    this.fontFamily,
+    this.onAnchorChanged,
+    this.onEditComplete,
+    this.onEditCancel,
+    this.onEditReset,
+    this.onOpenTranscript,
+    this.onOccupiedRectChanged,
+  });
+
+  final bool enabled;
+  final CaptionLayoutGeometry geometry;
+  final CaptionAppearanceConfig appearance;
+  final CaptionLineModel? caption;
+  final bool isDouyinVertical;
+  final bool isTelevision;
+  final bool controlsVisible;
+  final bool locked;
+  final bool editing;
+  final Offset anchor;
+  final String? fontFamily;
+  final ValueChanged<Offset>? onAnchorChanged;
+  final VoidCallback? onEditComplete;
+  final VoidCallback? onEditCancel;
+  final VoidCallback? onEditReset;
+  final VoidCallback? onOpenTranscript;
+  final ValueChanged<Rect?>? onOccupiedRectChanged;
+
+  @override
+  State<LiveCaptionOverlay> createState() => _LiveCaptionOverlayState();
+}
+
+class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
+  final GlobalKey _overlayKey = GlobalKey();
+  final GlobalKey _cardKey = GlobalKey();
+  late Offset _draftAnchor = widget.anchor;
+  Rect? _lastReportedRect;
+
+  @override
+  void didUpdateWidget(LiveCaptionOverlay old) {
+    super.didUpdateWidget(old);
+    if (old.anchor != widget.anchor && !widget.editing) {
+      _draftAnchor = widget.anchor;
+    }
+    if (old.editing && !widget.editing) {
+      _draftAnchor = widget.anchor;
+    }
+    if (!widget.enabled && _lastReportedRect != null) {
+      _lastReportedRect = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        widget.onOccupiedRectChanged?.call(null);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_lastReportedRect != null) {
+      _lastReportedRect = null;
+      final cb = widget.onOccupiedRectChanged;
+      if (cb != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => cb(null));
+      }
+    }
+    super.dispose();
+  }
+
+  void _reportOccupiedRect(Rect? rect) {
+    if (_lastReportedRect == rect) return;
+    _lastReportedRect = rect;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onOccupiedRectChanged?.call(rect);
+    });
+  }
+
+  /// P1-14: Measure the actual laid-out caption card bounds in overlay-local
+  /// coordinates via `_cardKey` rather than estimating from text height.
+  void _scheduleMeasureCardRect(Rect fallbackRect) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final overlayBox =
+          _overlayKey.currentContext?.findRenderObject() as RenderBox?;
+      final cardBox = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+      Rect measured = fallbackRect;
+      if (overlayBox != null &&
+          cardBox != null &&
+          overlayBox.attached &&
+          cardBox.attached &&
+          cardBox.hasSize) {
+        final origin = cardBox.localToGlobal(Offset.zero, ancestor: overlayBox);
+        measured = origin & cardBox.size;
+      }
+      if (_lastReportedRect != measured) {
+        _lastReportedRect = measured;
+        widget.onOccupiedRectChanged?.call(measured);
+      }
+    });
+  }
+
+  double _measureTextHeight(
+    String text,
+    TextStyle style,
+    double maxWidth,
+    int maxLines,
+    TextScaler scaler,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: maxLines,
+    );
+    try {
+      painter.layout(maxWidth: math.max(40.0, maxWidth));
+      return painter.height;
+    } finally {
+      painter.dispose();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) {
+      return const SizedBox.shrink();
+    }
+
+    final effectiveEditing = widget.editing && !widget.locked;
+    final caption = widget.caption;
+    if (caption == null && !effectiveEditing) {
+      _reportOccupiedRect(null);
+      return const SizedBox.shrink();
+    }
+
+    final pal = StudioTranslatePalette.of(
+      context,
+      television: widget.isTelevision,
+    );
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final safeRect = widget.geometry.computeSafeRect(
+      isDouyinVertical: widget.isDouyinVertical,
+      isTelevision: widget.isTelevision,
+      controlsVisible: widget.controlsVisible,
+      preferLetterboxBottom: widget.appearance.preferLetterboxBottom,
+    );
+    if (safeRect.isEmpty || safeRect.width < 16.0 || safeRect.height < 16.0) {
+      _reportOccupiedRect(null);
+      if (!effectiveEditing) {
+        return const SizedBox.shrink();
+      }
+      // P1-13: Never strand editing mode when safeRect is empty; always expose
+      // accessible Cancel/Done controls to exit cleanly.
+      return RepaintBoundary(
+        key: _overlayKey,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  setState(() => _draftAnchor = widget.anchor);
+                  widget.onEditCancel?.call();
+                },
+                child: const ColoredBox(color: Color(0x33000000)),
+              ),
+            ),
+            Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: math.max(4.0, widget.geometry.systemInsets.top + 4.0),
+                  left: 8,
+                  right: 8,
+                ),
+                child: Material(
+                  color: pal.overlayPill,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Wrap(
+                      spacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TextButton(
+                          onPressed: () {
+                            setState(() => _draftAnchor = widget.anchor);
+                            widget.onEditCancel?.call();
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(56, 44),
+                          ),
+                          child: const Text('取消'),
+                        ),
+                        FilledButton(
+                          onPressed: widget.onEditComplete,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: pal.blue,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(56, 44),
+                          ),
+                          child: const Text('完成'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final activeCaption =
+        caption ??
+        const CaptionLineModel(
+          utteranceId: '__edit_preview__',
+          phase: StudioCaptionPhase.committed,
+          sourceText: '오늘 방송에 와 주셔서 감사합니다!',
+          targetText: '感谢大家来看今天的直播！',
+        );
+
+    final maxBoxWidth = math.min(
+      safeRect.width,
+      widget.isTelevision ? 920.0 : 680.0,
+    );
+
+    final targetSize = widget.isTelevision
+        ? math.max(24.0, widget.appearance.targetFontSize)
+        : widget.appearance.targetFontSize;
+    final sourceSize = widget.isTelevision
+        ? math.max(18.0, widget.appearance.sourceFontSize)
+        : widget.appearance.sourceFontSize;
+
+    final shadows = widget.appearance.strokeEnabled
+        ? const [
+            Shadow(
+              color: Color(0xD9000000),
+              offset: Offset(0, 1),
+              blurRadius: 2,
+            ),
+            Shadow(
+              color: Color(0xA6000000),
+              offset: Offset(1, 0),
+              blurRadius: 1.5,
+            ),
+            Shadow(
+              color: Color(0xA6000000),
+              offset: Offset(-1, 0),
+              blurRadius: 1.5,
+            ),
+          ]
+        : null;
+
+    final targetStyle = TextStyle(
+      fontFamily: widget.fontFamily,
+      fontSize: targetSize,
+      height: 1.36,
+      fontWeight: activeCaption.phase == StudioCaptionPhase.committed
+          ? FontWeight.w600
+          : FontWeight.w500,
+      color: activeCaption.phase == StudioCaptionPhase.committed
+          ? pal.capTarget
+          : pal.capTarget.withValues(alpha: 0.90),
+      shadows: shadows,
+    );
+
+    final sourcePromoted =
+        activeCaption.translationFailed &&
+        activeCaption.phase == StudioCaptionPhase.committed;
+    final sourceStyle = TextStyle(
+      fontFamily: widget.fontFamily,
+      fontSize: sourcePromoted ? targetSize : sourceSize,
+      height: 1.32,
+      fontWeight: sourcePromoted ? FontWeight.w600 : FontWeight.w400,
+      color: sourcePromoted
+          ? pal.capTarget
+          : activeCaption.phase == StudioCaptionPhase.draft
+          ? pal.capDraft
+          : pal.capSource.withValues(alpha: 0.92),
+      shadows: shadows,
+    );
+
+    final wantTarget =
+        widget.appearance.format != CaptionDisplayFormat.sourceOnly &&
+        activeCaption.effectiveTarget != null;
+    final wantSource =
+        (widget.appearance.format != CaptionDisplayFormat.targetOnly ||
+            sourcePromoted ||
+            activeCaption.phase == StudioCaptionPhase.draft) &&
+        activeCaption.sourceText.trim().isNotEmpty;
+
+    if (!wantTarget && !wantSource && !effectiveEditing) {
+      _reportOccupiedRect(null);
+      return const SizedBox.shrink();
+    }
+
+    // 4-level dynamic vertical space degradation for narrow viewports and large
+    // accessibility TextScaler (1.3 / 1.5 / 2.0) — never clips or hardcodes 64px.
+    bool showSource = wantSource;
+    bool showTarget = wantTarget;
+    bool compactPadding = false;
+    bool overflowToCompactPrompt = false;
+    int targetMaxLines = 2;
+    int sourceMaxLines = sourcePromoted ? 2 : 1;
+
+    final availH = safeRect.height;
+    double estimate({
+      required bool incTarget,
+      required bool incSource,
+      required bool compact,
+      required int tLines,
+      required int sLines,
+    }) {
+      final effectiveWidth = math.max(
+        40.0,
+        maxBoxWidth - (compact ? 20.0 : 28.0),
+      );
+      double h = compact ? 8.0 : 12.0;
+      if (incTarget) {
+        h += _measureTextHeight(
+          activeCaption.effectiveTarget!,
+          targetStyle,
+          effectiveWidth,
+          tLines,
+          scaler,
+        );
+      }
+      if (incSource) {
+        h += _measureTextHeight(
+          activeCaption.sourceText,
+          sourceStyle,
+          effectiveWidth,
+          sLines,
+          scaler,
+        );
+      }
+      if (incTarget && incSource) h += 3.0;
+      return h;
+    }
+
+    double measuredH = estimate(
+      incTarget: showTarget,
+      incSource: showSource,
+      compact: compactPadding,
+      tLines: targetMaxLines,
+      sLines: sourceMaxLines,
+    );
+    if (measuredH > availH && showSource && showTarget) {
+      // Step 1: hide auxiliary source line first.
+      showSource = false;
+      measuredH = estimate(
+        incTarget: showTarget,
+        incSource: false,
+        compact: false,
+        tLines: targetMaxLines,
+        sLines: sourceMaxLines,
+      );
+    }
+    if (measuredH > availH) {
+      // Step 2: compact padding (4px vertical, 10px horizontal).
+      compactPadding = true;
+      measuredH = estimate(
+        incTarget: showTarget,
+        incSource: showSource,
+        compact: true,
+        tLines: targetMaxLines,
+        sLines: sourceMaxLines,
+      );
+    }
+    if (measuredH > availH && showTarget && targetMaxLines > 1) {
+      // Step 3: primary language single line.
+      targetMaxLines = 1;
+      measuredH = estimate(
+        incTarget: showTarget,
+        incSource: showSource,
+        compact: true,
+        tLines: 1,
+        sLines: sourceMaxLines,
+      );
+    }
+    if (measuredH > availH && showSource && sourceMaxLines > 1) {
+      sourceMaxLines = 1;
+      measuredH = estimate(
+        incTarget: showTarget,
+        incSource: showSource,
+        compact: true,
+        tLines: targetMaxLines,
+        sLines: 1,
+      );
+    }
+    if (measuredH > availH && !effectiveEditing) {
+      // Step 4: ultra-narrow fallback prompt to open Transcript.
+      overflowToCompactPrompt = true;
+      measuredH = math.min(availH, 36.0);
+    }
+
+    final scrimBase = widget.isTelevision
+        ? (widget.appearance.preset == CaptionPreset.highContrast
+              ? const Color(0xE60D1017)
+              : const Color(0xCC0D1017))
+        : (pal.isOled ? const Color(0xFF000000) : const Color(0xFF080C14));
+    final scrimColor = widget.isTelevision
+        ? scrimBase
+        : scrimBase.withValues(
+            alpha: widget.appearance.scrimOpacity.clamp(0.0, 0.96),
+          );
+
+    Widget buildSourceText() {
+      final text = activeCaption.sourceText;
+      final stableLen = activeCaption.stablePrefixLength;
+      if (activeCaption.phase == StudioCaptionPhase.stabilized &&
+          stableLen != null &&
+          stableLen > 0 &&
+          stableLen < text.length) {
+        return Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: text.substring(0, stableLen), style: sourceStyle),
+              TextSpan(
+                text: text.substring(stableLen),
+                style: sourceStyle.copyWith(color: pal.capDraft),
+              ),
+            ],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+        );
+      }
+      return Text(
+        text,
+        maxLines: sourceMaxLines,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: sourceStyle,
+      );
+    }
+
+    Widget buildTargetText() {
+      final text = activeCaption.effectiveTarget!;
+      final child = Text(
+        text,
+        key: ValueKey('${activeCaption.utteranceId}:$text'),
+        maxLines: targetMaxLines,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: targetStyle,
+      );
+      if (disableAnimations ||
+          activeCaption.phase != StudioCaptionPhase.stabilized) {
+        return child;
+      }
+      return AnimatedSwitcher(
+        key: ValueKey('switcher:${activeCaption.utteranceId}'),
+        duration: const Duration(milliseconds: 120),
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        child: child,
+      );
+    }
+
+    final lines = <Widget>[
+      if (overflowToCompactPrompt)
+        GestureDetector(
+          onTap: widget.onOpenTranscript,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const StudioTranslateIcon(
+                StudioTranslateGlyph.transcriptHistory,
+                size: 16,
+                active: true,
+                onVideo: true,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  '画面空间不足，点击查看字幕记录',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: pal.capTarget,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        )
+      else if (widget.appearance.targetFirst) ...[
+        if (showTarget) buildTargetText(),
+        if (showTarget && showSource) const SizedBox(height: 3),
+        if (showSource) buildSourceText(),
+      ] else ...[
+        if (showSource) buildSourceText(),
+        if (showTarget && showSource) const SizedBox(height: 3),
+        if (showTarget) buildTargetText(),
+      ],
+    ];
+
+    final card = Container(
+      key: _cardKey,
+      constraints: BoxConstraints(maxWidth: maxBoxWidth),
+      padding: EdgeInsets.symmetric(
+        horizontal: compactPadding ? 10 : 14,
+        vertical: compactPadding ? 4 : 6,
+      ),
+      decoration: BoxDecoration(
+        color: scrimColor,
+        borderRadius: BorderRadius.circular(widget.isTelevision ? 12 : 10),
+        border: effectiveEditing
+            ? Border.all(color: pal.blue, width: 1.5)
+            : null,
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: lines),
+    );
+
+    final effectiveAnchor = effectiveEditing ? _draftAnchor : widget.anchor;
+    final ax = effectiveAnchor.dx.clamp(0.0, 1.0);
+    final ay = effectiveAnchor.dy.clamp(0.0, 1.0);
+    final alignment = Alignment(ax * 2 - 1, ay * 2 - 1);
+
+    final estimatedTop =
+        safeRect.top +
+        (safeRect.height - measuredH).clamp(0.0, safeRect.height) * ay;
+    final fallbackOccupiedRect = Rect.fromLTWH(
+      safeRect.left,
+      estimatedTop,
+      safeRect.width,
+      math.min(measuredH, safeRect.height),
+    );
+    _scheduleMeasureCardRect(fallbackOccupiedRect);
+
+    final positionedSafeBox = AnimatedPositioned(
+      duration: disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      left: safeRect.left,
+      top: safeRect.top,
+      width: safeRect.width,
+      height: safeRect.height,
+      child: Align(
+        alignment: alignment,
+        child: effectiveEditing
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanUpdate: (details) {
+                  final nextX = safeRect.width <= 1
+                      ? _draftAnchor.dx
+                      : (_draftAnchor.dx + details.delta.dx / safeRect.width)
+                            .clamp(0.0, 1.0);
+                  final nextY = safeRect.height <= 1
+                      ? _draftAnchor.dy
+                      : (_draftAnchor.dy + details.delta.dy / safeRect.height)
+                            .clamp(0.0, 1.0);
+                  setState(() => _draftAnchor = Offset(nextX, nextY));
+                },
+                child: card,
+              )
+            : card,
+      ),
+    );
+
+    if (!effectiveEditing) {
+      return RepaintBoundary(
+        key: _overlayKey,
+        child: ExcludeFocus(
+          child: IgnorePointer(
+            ignoring: !overflowToCompactPrompt,
+            child: Stack(fit: StackFit.expand, children: [positionedSafeBox]),
+          ),
+        ),
+      );
+    }
+
+    // Explicit edit mode: absorb background gestures outside the caption box
+    // and present the compact top action toolbar.
+    return RepaintBoundary(
+      key: _overlayKey,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {},
+              onVerticalDragUpdate: (_) {},
+              onHorizontalDragUpdate: (_) {},
+              child: const ColoredBox(color: Color(0x33000000)),
+            ),
+          ),
+          Positioned.fromRect(
+            rect: safeRect,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: pal.blue.withValues(alpha: 0.45),
+                    width: 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          positionedSafeBox,
+          Positioned(
+            top: math.max(8.0, widget.geometry.systemInsets.top + 8.0),
+            left: 12,
+            right: 12,
+            child: Center(
+              child: Material(
+                color: pal.overlayPill,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: Wrap(
+                    spacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _draftAnchor = widget.anchor);
+                          widget.onEditCancel?.call();
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(56, 44),
+                        ),
+                        child: const Text('取消'),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _draftAnchor = const Offset(0.5, 1.0));
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white70,
+                          minimumSize: const Size(64, 44),
+                        ),
+                        child: const Text('恢复默认'),
+                      ),
+                      FilledButton(
+                        onPressed: () {
+                          widget.onAnchorChanged?.call(_draftAnchor);
+                          widget.onEditComplete?.call();
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: pal.blue,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(60, 44),
+                        ),
+                        child: const Text('完成'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Non-dismissible guardrail and resource-arbitration banner adhering strictly
+/// to Studio `RecordSettings` light/dark flat notice card proportions.
+class TranslateGuardBanner extends StatelessWidget {
+  const TranslateGuardBanner({
+    super.key,
+    required this.model,
+    this.onAction,
+    this.television = false,
+  });
+
+  final GuardBannerModel model;
+  final VoidCallback? onAction;
+  final bool television;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = StudioTranslatePalette.of(context, television: television);
+    final (bg, fg, icon) = switch (model.kind) {
+      GuardBannerKind.rtfOverload ||
+      GuardBannerKind.thermalProtection ||
+      GuardBannerKind.memoryDegraded => (
+        pal.warnSoft,
+        pal.warn,
+        Icons.shield_outlined,
+      ),
+      GuardBannerKind.budgetExhausted => (
+        pal.redSoft,
+        pal.red,
+        Icons.error_outline,
+      ),
+      GuardBannerKind.recordingPreempted => (
+        pal.soft,
+        pal.brand,
+        Icons.fiber_manual_record_outlined,
+      ),
+      GuardBannerKind.playbackUnsupported => (
+        pal.bar,
+        pal.dim,
+        Icons.info_outline,
+      ),
+    };
+
+    return ExcludeFocus(
+      excluding: television,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: fg.withValues(alpha: 0.24)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(icon, size: 18, color: fg),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    model.title,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    model.message,
+                    style: TextStyle(color: pal.dim, fontSize: 12, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+            if (onAction != null) ...[
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  foregroundColor: fg,
+                  minimumSize: const Size(44, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                child: Text(model.actionLabel),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Non-invasive bilingual sidecar note displayed beneath a chat or SuperChat
+/// message without mutating the underlying message widget or layout.
+class ChatTranslationNote extends StatelessWidget {
+  const ChatTranslationNote({
+    super.key,
+    required this.translatedText,
+    this.isSuperChat = false,
+  });
+
+  final String translatedText;
+  final bool isSuperChat;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = StudioTranslatePalette.of(context);
+    final text = translatedText.trim();
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 12, top: 4),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 2,
+              decoration: BoxDecoration(
+                color: isSuperChat
+                    ? pal.brand.withValues(alpha: 0.55)
+                    : pal.line,
+                borderRadius: BorderRadius.circular(1),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Container(
+                        margin: const EdgeInsets.only(right: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSuperChat ? pal.soft : pal.bar,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          '译',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: isSuperChat ? pal.brand : pal.sub,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                    TextSpan(
+                      text: text,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: pal.sub,
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

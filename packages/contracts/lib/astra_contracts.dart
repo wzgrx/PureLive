@@ -36,6 +36,9 @@ part 'src/room_share.dart';
 part 'src/text_address.dart';
 part 'src/shared_document.dart';
 part 'src/preference_rules.dart';
+part 'src/translation_preferences.dart';
+part 'src/translation_models.dart';
+part 'src/translation_providers.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -654,6 +657,11 @@ abstract interface class MediaLease {
 }
 
 /// Hosts can serve scoped playlists without giving a native decoder cookies.
+/// Carries only the prepared local playback input. Never exposes upstream credentials.
+abstract interface class PreparedTranslationInput {
+  void bindTranslationInput(LocalPlaylist? relay, Uri? localFile);
+}
+
 abstract interface class LocalPlaylist {
   Uri get entry;
   Future<void> close();

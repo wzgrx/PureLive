@@ -18,7 +18,7 @@ enum DataPart {
 }
 
 class DeviceData {
-  DeviceData(Json source):data=Map.unmodifiable(_transferable(source));
+  DeviceData(Json source):data=Map.unmodifiable(_transferable(_sanitizeTopLevel(source,forExport:false)));
 
   // Both the serving and sending paths can take an unselected packet.
   // Filter the attachment before its section list or body leaves the device.
@@ -29,6 +29,13 @@ class DeviceData {
       final key=row.key, section=row.value;
       if (_meta.contains(key)) {
         result[key]=key=='sensitiveDataIncluded'?false:section;
+        continue;
+      }
+      // Legacy backups also carry typed scalar preferences at the top level.
+      if (TranslationSyncIsolation.portableKeys.contains(key)) {
+        if (source['backupScope']!='favorites' && source['settingsIncluded']!=false) {
+          result.addAll(TranslationSyncIsolation.sanitizeTranslationSection({key:section}));
+        }
         continue;
       }
       if (section is! Json) continue;
@@ -74,7 +81,209 @@ class DeviceData {
     'favoriteRooms':DataPart.follows,'favoriteAreas':DataPart.areas,'historyRooms':DataPart.history,
     'shieldList':DataPart.keywords,'blockedDanmakuUsers':DataPart.users,
   };
-  static const forbidden = {'cookie','webdav','accounts','iptvPlaylists','iptvLibrary','secrets','multiView',WallLayoutBackup.section};
+  static const forbidden = {'cookie','webdav','accounts','iptvPlaylists','iptvLibrary','secrets','multiView',WallLayoutBackup.section,
+    'translationSecrets',
+    'translationCredentials',
+    'translationModels',
+    'translationTranscripts',
+    'translationCache',
+    'translationCompanion',
+    'translationLocal',
+  };
+
+  /// Returns `true` when [key] belongs to any forbidden sync section or any
+  /// blocked translation isolation class (R7: API keys, endpoints, Companion
+  /// credentials/fingerprints, offline models, transcripts/caches/partials).
+  static bool isBlockedKey(String key) =>
+      forbidden.contains(key) || TranslationSyncIsolation.isBlockedKey(key);
+
+  static const int _maxSanitizeDepth = 8;
+
+  static final RegExp _nestedSecretValue = RegExp(
+    r'(?:sk-[A-Za-z0-9_-]{12,}|bearer\s+\S+|\b(?:api[_-]?key|token|secret|authorization|password|pair[_-]?code|tls[_-]?fingerprint)\s*[:=]\s*\S+|\.partial$|\.onnx$|\.jsonl$)',
+    caseSensitive: false,
+  );
+
+  /// Strips all forbidden sections and blocked translation classes before export
+  /// across the full nested Map + List object graph (P0-5 / R7).
+  /// Permanently excluded even if [includeSensitiveBackup] is true.
+  DeviceData sanitizedForExport({bool includeSensitiveBackup = false}) =>
+      DeviceData(
+        _sanitizeTopLevel(
+          data,
+          forExport: true,
+          includeSensitiveBackup: includeSensitiveBackup,
+        ),
+      );
+
+  /// Strips all forbidden sections and blocked translation classes on import
+  /// across the full nested Map + List object graph (P0-5 / R7).
+  DeviceData sanitizedForImport() =>
+      DeviceData(_sanitizeTopLevel(data, forExport: false));
+
+  static Json _sanitizeTopLevel(
+    Json source, {
+    required bool forExport,
+    bool includeSensitiveBackup = false,
+  }) {
+    final cleaned = <String, Object?>{};
+    for (final entry in source.entries) {
+      final key = entry.key;
+      if (isBlockedKey(key)) continue;
+      if (key == 'sensitiveDataIncluded') {
+        cleaned[key] = false;
+        continue;
+      }
+      final value = entry.value;
+      if (key == 'translation') {
+        if (value is Json) {
+          // Dedicated typed allowlist reconstruction for the `translation` section (P0-5 / R7).
+          final reconstructed =
+              TranslationSyncIsolation.sanitizeTranslationSection(value);
+          if (reconstructed.isNotEmpty) {
+            cleaned[key] = reconstructed;
+          }
+        }
+        continue;
+      }
+      if (key.startsWith('translation')) {
+        // Route EVERY top-level `translation*` preference (scalar and structured)
+        // through the single typed allowlist reconstructor (P0-5 / R7).
+        final reconstructed =
+            TranslationSyncIsolation.sanitizeTranslationSection({key: value});
+        if (reconstructed.containsKey(key)) {
+          cleaned[key] = reconstructed[key];
+        }
+        continue;
+      }
+      if (value is Json) {
+        final sanitizedSection = _sanitizeMapRecursive(
+          value,
+          forExport: forExport,
+          includeSensitiveBackup: includeSensitiveBackup,
+          depth: 1,
+        );
+        if (sanitizedSection.isNotEmpty || _meta.contains(key)) {
+          cleaned[key] = sanitizedSection;
+        }
+      } else {
+        final sanitized = _sanitizeValueRecursive(
+          value,
+          forExport: forExport,
+          includeSensitiveBackup: includeSensitiveBackup,
+          depth: 1,
+          strictTranslationValue: false,
+        );
+        if (sanitized != _droppedSentinel) {
+          cleaned[key] = sanitized;
+        }
+      }
+    }
+    return cleaned;
+  }
+
+  static const Object _droppedSentinel = Object();
+
+  static Json _sanitizeMapRecursive(
+    Map<Object?, Object?> map, {
+    required bool forExport,
+    required bool includeSensitiveBackup,
+    required int depth,
+  }) {
+    if (depth > _maxSanitizeDepth) return const {};
+    final out = <String, Object?>{};
+    for (final entry in map.entries) {
+      final rawKey = entry.key;
+      if (rawKey is! String) continue;
+      if (isBlockedKey(rawKey)) continue;
+      if (rawKey == 'translation') {
+        if (entry.value is Map) {
+          final asJson = <String, Object?>{
+            for (final e in (entry.value as Map).entries)
+              e.key.toString(): e.value,
+          };
+          final reconstructed =
+              TranslationSyncIsolation.sanitizeTranslationSection(asJson);
+          if (reconstructed.isNotEmpty) out[rawKey] = reconstructed;
+        }
+        continue;
+      }
+      if (rawKey.startsWith('translation')) {
+        final reconstructed =
+            TranslationSyncIsolation.sanitizeTranslationSection({
+              rawKey: entry.value,
+            });
+        if (reconstructed.containsKey(rawKey)) {
+          out[rawKey] = reconstructed[rawKey];
+        }
+        continue;
+      }
+      final sanitized = _sanitizeValueRecursive(
+        entry.value,
+        forExport: forExport,
+        includeSensitiveBackup: includeSensitiveBackup,
+        depth: depth + 1,
+        strictTranslationValue: rawKey.startsWith('translation'),
+      );
+      if (sanitized != _droppedSentinel) {
+        out[rawKey] = sanitized;
+      }
+    }
+    return forExport
+        ? TranslationSyncIsolation.sanitizeForExport(
+            out,
+            includeSensitiveBackup: includeSensitiveBackup,
+          )
+        : TranslationSyncIsolation.sanitizeForImport(out);
+  }
+
+  static Object? _sanitizeValueRecursive(
+    Object? value, {
+    required bool forExport,
+    required bool includeSensitiveBackup,
+    required int depth,
+    required bool strictTranslationValue,
+  }) {
+    if (depth > _maxSanitizeDepth) return _droppedSentinel;
+    if (value == null || value is bool) return value;
+    if (value is num) return value.isFinite ? value : _droppedSentinel;
+    if (value is String) {
+      if (strictTranslationValue &&
+          TranslationSyncIsolation.isBlockedValue(value)) {
+        return _droppedSentinel;
+      }
+      if (_nestedSecretValue.hasMatch(value)) {
+        return _droppedSentinel;
+      }
+      return value;
+    }
+    if (value is List) {
+      final cleanedList = <Object?>[];
+      for (final item in value) {
+        final cleanedItem = _sanitizeValueRecursive(
+          item,
+          forExport: forExport,
+          includeSensitiveBackup: includeSensitiveBackup,
+          depth: depth + 1,
+          strictTranslationValue: strictTranslationValue,
+        );
+        if (cleanedItem != _droppedSentinel) {
+          cleanedList.add(cleanedItem);
+        }
+      }
+      return cleanedList;
+    }
+    if (value is Map) {
+      return _sanitizeMapRecursive(
+        value,
+        forExport: forExport,
+        includeSensitiveBackup: includeSensitiveBackup,
+        depth: depth + 1,
+      );
+    }
+    return _droppedSentinel;
+  }
+
   List<String> get sections => data.keys.where((e) => !_meta.contains(e)).toList();
   static const _duplicates={'savedAreas','savedRoomQueue','watchAgenda','markedChatUsers'};
   static const _orderKeys=['preferences','astraOrders','astraVideoOrder'];

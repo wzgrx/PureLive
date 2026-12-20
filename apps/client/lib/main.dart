@@ -14,6 +14,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
 import 'device_playback.dart';
 import 'desktop_shell.dart';
+import 'translation_host.dart';
 import 'windows_directory.dart';
 import 'site_http.dart';
 import 'projection.dart';
@@ -360,6 +361,41 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
         final lowMemory=memoryMiB!=null && memoryMiB<=2048;
         final covers=CoverPool(settings:store,directory:getApplicationCacheDirectory,
           parallel:lowMemory?3:6,maxBytes:(lowMemory?4:12)<<20);
+        final translationFlavor =
+            const String.fromEnvironment('PURELIVE_FLAVOR') == 'ai'
+            ? TranslationBuildFlavor.pureLiveAi
+            : TranslationBuildFlavor.standard;
+        final translationHost = ClientTranslationHost(
+          store: store,
+          secrets: SealedTranslationSecretStore(host.vault),
+          recorder: recorder,
+          dataDirectory: root,
+          recordingDirectory: Directory(archive.folderPath),
+          resolveRecordingFile: (file) {
+            final link = archive.open(file).link;
+            return link != null && link.scheme == 'file'
+                ? File.fromUri(link)
+                : null;
+          },
+          flavor: translationFlavor,
+          installOfflineModel:
+              translationFlavor == TranslationBuildFlavor.pureLiveAi
+              ? (item, targetDir) => installOfflineModelFromManifest(
+                  item,
+                  targetDir,
+                  settings: store,
+                )
+              : null,
+          exportSubtitleFile: (subtitleFile) async {
+            final bytes = await subtitleFile.readAsBytes();
+            final name = subtitleFile.uri.pathSegments.isEmpty
+                ? 'subtitle.srt'
+                : subtitleFile.uri.pathSegments.last;
+            return await FilePicker.saveFile(fileName: name, bytes: bytes) != null;
+          },
+          openSubtitleFolder: (dir) async =>
+              launchUrl(dir.uri, mode: LaunchMode.externalApplication),
+        );
         final services = Services(
           operatingSystem:Platform.operatingSystem,
           visitVideos:(site) async {
@@ -471,6 +507,12 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
               rethrow;
             }
           },
+          saveTranslation:(text,{required srt}) async {
+            final suffix=srt?'srt':'txt';
+            final stamp=DateTime.now().millisecondsSinceEpoch;
+            return await FilePicker.saveFile(fileName:'PureLive-subtitles-$stamp.$suffix',
+              bytes:Uint8List.fromList(utf8.encode(text)))!=null;
+          },
           saveDiagnostic:(text) async {
             final result=await FilePicker.saveFile(fileName:'PureLive-diagnostics.txt',
                 bytes:Uint8List.fromList(utf8.encode(text)));
@@ -536,6 +578,7 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
           transferItem:(context,index)=>host.transfer(context,command:index),
           wallpapers: _BackgroundStore(host,tv),
           receiveText:_phoneInput,
+          translation:translationHost,
           alerts:alerts,
         );
         Room? initial=DesktopShell.openingRoom(catalog);

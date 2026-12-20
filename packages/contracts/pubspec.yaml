@@ -6,4 +6,6 @@ environment:
 dependencies:
   crypto: ^3.0.8
   pinyindart: 0.0.1
+dev_dependencies:
+  flutter_test: {sdk: flutter}
 resolution: workspace

@@ -6,14 +6,17 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show debugPrint, listEquals;
+import 'package:flutter/foundation.dart' show debugPrint, listEquals, ValueListenable;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/gestures.dart' show PointerScrollEvent,PointerSignalEvent,kBackMouseButton;
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart' hide RoomOrder;
-export 'package:purelive_astra_ui/purelive_astra_ui.dart' show ClientLanguage,ClientWords,AstraText,AstraIcons,AstraStateMark,AstraSiteMark,AstraActivity,AstraRemotePad,IncomingMirror;
+export 'package:purelive_astra_ui/purelive_astra_ui.dart' show ClientLanguage,ClientWords,AstraText,AstraIcons,AstraStateMark,AstraSiteMark,AstraActivity,AstraRemotePad,IncomingMirror,
+        CompanionHostView,OfflineModelItem,OfflineModelPhase,RecordingSubtitleExportOptions,
+        CaptionLayoutGeometry,CaptionAppearanceConfig,CaptionLineModel,StudioCaptionPhase,
+        LiveCaptionOverlay,TvTranslationMenuDialog;
 
 part 'src/flight.dart';
 part 'src/frame_diagnostics.dart';
@@ -137,6 +140,7 @@ part 'src/card_style.dart';
 part 'src/sleep.dart';
 part 'src/interaction.dart';
 part 'src/local_style.dart';
+part 'src/translation_bridge.dart';
 
 class Services {
   const Services({
@@ -201,9 +205,11 @@ class Services {
     required this.releases,
     required this.checkEndpoint,
     required this.saveDiagnostic,
+    this.saveTranslation,
     required this.reportQr,
     required this.wallpapers,
     required this.receiveText,
+    this.translation,
     this.television = false,
   });
   final Catalog catalog;
@@ -232,6 +238,7 @@ class Services {
   final Future<int?> Function() accent;
   final Future<void> Function(ProxyEndpoint) checkEndpoint;
   final Future<bool> Function(String) saveDiagnostic;
+  final Future<bool> Function(String text, {required bool srt})? saveTranslation;
   final Future<({Widget image,VoidCallback stop})> Function(String,{bool favorites}) reportQr;
   final WatchAgenda agenda;
   final ForegroundBackup backups;
@@ -277,6 +284,7 @@ class Services {
   final Future<void> Function(BuildContext,int) transferItem;
   final WallpaperShelf wallpapers;
   final Future<String?> Function(BuildContext) receiveText;
+  final TranslationHost? translation;
   final bool television;
   bool get televisionLayout => library.useTelevision(television);
 }
@@ -812,9 +820,14 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     s.agenda.foreground(true);
     work.foreground(true);
     s.backups.foreground(true,_backupNotice);
+    final tr = s.translation;
+    if (tr != null && tr.activeListenable.value) {
+      tr.notifyScreenLocked(false);
+      tr.notifyAppBackgrounded(false);
+    }
   }
 
-  void _suspend() {
+  void _suspend({bool locked=false}) {
     _inbox.suspend();
     if(s.launcher case final update?) unawaited(update(false).then<void>((_){}).catchError((Object _){}));
     s.discardStandby();
@@ -828,6 +841,14 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     s.agenda.foreground(false);
     work.foreground(false);
     s.backups.foreground(false,_backupNotice);
+    final tr = s.translation;
+    if (tr != null && tr.activeListenable.value) {
+      if (locked) {
+        tr.notifyScreenLocked(true);
+      } else {
+        tr.notifyAppBackgrounded(true);
+      }
+    }
   }
 
   void resume() {
@@ -863,7 +884,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     lifecycle = AppLifecycleListener(
       onResume: resume,
       onPause:_suspend,
-      onInactive:_suspend,
+      onInactive:()=>_suspend(locked:true),
       onHide:() { _suspend(); s.control.stop?.call(); },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1267,6 +1288,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     s.backups.dispose();
     _coversTimer?.cancel();
     _dock.dispose();
+    s.translation?.dispose();
     s.disposeCapture?.call();
     s.discardStandby();
     _displayRates.dispose();
@@ -1524,6 +1546,26 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
         ],
       ],
       _SettingsArea.chat:[
+        ListTile(
+          key: const ValueKey('setting.live_translation'),
+          leading: const StudioTranslateIcon(
+            StudioTranslateGlyph.translateCaption,
+            size: 20,
+            active: true,
+          ),
+          title: const Text('实时字幕与翻译'),
+          subtitle: Text(
+            '${_translationStatusSummary(_translationFor(s))} · 字幕浮层、离线模型、局域网主机与术语表',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _openTranslationSettings(
+            ctx,
+            s,
+            onChanged: () {
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
         _ChatSample(s),
         ..._chatControls(ctx,store,() {
           playback.currentState?._syncChatOptions();

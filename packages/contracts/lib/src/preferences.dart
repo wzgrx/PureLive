@@ -120,19 +120,21 @@ final class PortablePreferences {
 
   // An arbitrary nested object must never expand the public backup boundary.
   static final _private = RegExp(
-      r'(cookie|password|header|authorization|session[_-]?id|credential|token|secret|bearer|signature|private[_-]?key|webdav.*user)',
+      r'(cookie|password|header|authorization|session[_-]?id|credential|token|secret|bearer|signature|private[_-]?key|api[_-]?key|custom[_-]?endpoint|companion[_-]?(?:host|token|tls|fingerprint|pair)|offline[_-]?model|model[_-]?(?:dir|path)|transcript|asr[_-]?cache|webdav.*user)',
       caseSensitive:false);
   static bool _allowed(Object? value,[int level = 0]) {
     if (level > 8) return false;
     if (value is String) {
       return value.length <= 32768 && !value.contains('://') &&
           !RegExp(r'^(?:[A-Za-z]:[\\/]|/|\\\\)').hasMatch(value) &&
-          !RegExp(r'(?:bearer\s+\S+|\b(?:token|secret|cookie|auth|sessionid)\s*[:=])',
+          !RegExp(r'(?:sk-[A-Za-z0-9_-]{12,}|bearer\s+\S+|\b(?:api[_-]?key|token|secret|cookie|auth|sessionid)\s*[:=])',
               caseSensitive:false).hasMatch(value);
     }
     if (value is List) return value.length <= 8192 && value.every((v) => _allowed(v, level+1));
     if (value is Json) return value.length <= 16384 && value.entries.every((e) =>
-        e.key.length <= 512 && !_private.hasMatch(e.key) && _allowed(e.key,level+1) &&
+        e.key.length <= 512 && !_private.hasMatch(e.key) &&
+        !TranslationSyncIsolation.isBlockedKey(e.key) &&
+        _allowed(e.key,level+1) &&
         _allowed(e.value,level+1));
     return value == null || value is bool || value is num && value.isFinite;
   }
@@ -222,7 +224,7 @@ final class PortablePreferences {
     var malformedAlerts=false;
     for (final entry in _rules.entries) {
       final rule = entry.value;
-      if (!rule.canTransfer) continue;
+      if (!rule.canTransfer || TranslationSyncIsolation.isBlockedKey(entry.key)) continue;
       final key = entry.key, dest = rule.client ?? key;
       final aliases = {dest,key,if(rule.backup != null) rule.backup!,if(rule.legacy != null) rule.legacy!};
       for (final alias in aliases) {

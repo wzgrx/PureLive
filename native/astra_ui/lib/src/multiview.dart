@@ -1,3 +1,4 @@
+import 'translation_tokens.dart';
 import 'media_icons.dart';
 import 'words.dart';
 import 'screen_gestures.dart';
@@ -152,6 +153,9 @@ class MultiRoomPanel extends StatefulWidget {
     this.televisionFrame,
     this.focusRevision=0,
     this.onTools,
+    this.translationSlot,
+    this.translationBadgeLabel,
+    this.onTranslation,
     this.corner = Alignment.topLeft,
     this.autoHide = false,
     this.onFocused,this.onNavigate,this.captionHidden=false,
@@ -168,6 +172,9 @@ class MultiRoomPanel extends StatefulWidget {
   final Widget Function(Widget)? televisionFrame;
   final int focusRevision;
   final VoidCallback? onTools;
+  final int? translationSlot;
+  final String? translationBadgeLabel;
+  final VoidCallback? onTranslation;
   final WallPlan? plan;
   final VoidCallback? onPlan,onMode,onComments,onEditSearch;
   final bool chatActive;
@@ -429,6 +436,21 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       if (v.slots[v.active] != null)
         PopupMenuItem(value:(-1,v),child:const AstraText('移除当前画面')),
     ],
+  );
+  Widget get translationButton => SizedBox.square(
+    dimension: 44,
+    child: IconButton(
+      key: const ValueKey('multiview-translate-button'),
+      tooltip: widget.translationSlot != null
+          ? '实时翻译 · 第 ${widget.translationSlot! + 1} 格'
+          : '实时字幕与翻译',
+      onPressed: widget.onTranslation,
+      icon: StudioTranslateIcon(
+        StudioTranslateGlyph.translateCaption,
+        size: 20,
+        active: widget.translationSlot != null,
+      ),
+    ),
   );
   Widget get comments => button(widget.chatActive?AstraIcons.danActive:AstraIcons.dan,
       '多画面弹幕',widget.onComments!);
@@ -704,6 +726,15 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                 const Center(
                   child: Icon(Icons.add_circle_outline, color: Colors.white),
                 ),
+              if(id!=null && widget.translationSlot==i && !widget.immersive &&
+                  bounds.maxWidth>=(audible?92:64) && bounds.maxHeight>=64)
+                Positioned(key:ValueKey('multiview-cc-lease-$i'),left:34,
+                    top:topCaption ? null : 4,bottom:topCaption ? 4 : null, child:IgnorePointer(child:Tooltip(
+                  message:widget.translationBadgeLabel??'实时翻译',
+                  child:const DecoratedBox(decoration:BoxDecoration(color:Colors.black87,
+                    borderRadius:BorderRadius.all(Radius.circular(8))),
+                    child:Padding(padding:EdgeInsets.all(4),child:StudioTranslateIcon(
+                      StudioTranslateGlyph.translateCaption,size:16,active:true,onVideo:true)))))),
               if (!widget.immersive && !widget.obscureLabels && style?.badge!=false &&
                   bounds.maxHeight >= 55 && bounds.maxWidth >= 50)
                 Positioned(
@@ -851,8 +882,9 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     final showComments=widget.onComments!=null && width>=(showRecord?304:282);
     final showMode=widget.onMode!=null && width>=(showRecord?352:334);
     final showFull=width>=(showRecord?200:184);
+    final showTranslate=widget.onTranslation!=null && width>=414;
     final titleFits=width>=48*(2+(showFull?1:0)+(showRecord?1:0)+
-        (showComments?1:0)+(showMode?1:0)+(width>=450 && widget.onProjection!=null?1:0))+56;
+        (showComments?1:0)+(showMode?1:0)+(showTranslate?1:0)+(width>=450 && widget.onProjection!=null?1:0))+56;
     return Row(children:[
       button(Icons.arrow_back,'返回',widget.onBack),
       if(titleFits)
@@ -860,6 +892,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       else const Spacer(),
       if(showMode) displayMode,
       if(showComments) comments,
+      if(showTranslate) translationButton,
       ?recording,
       if(width>=450 && widget.onProjection!=null) projection,
       if(showFull) expand,
@@ -884,6 +917,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
               child:c.maxWidth<370?const AstraText('选台',maxLines:1,overflow:TextOverflow.ellipsis):
                   Text(ClientWords.of(context,'第 {index} 格换台',args:{'index':v.active+1}),
                     maxLines:1,overflow:TextOverflow.ellipsis))),
+          if(widget.onTranslation!=null) translationButton,
           ?widget.record,
           if(widget.onMute!=null) muteToggle,
           if(widget.onMix!=null) mixToggle,

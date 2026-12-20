@@ -15,7 +15,10 @@ import 'package:http/io_client.dart';
 import 'routes.dart';
 import 'local_exchange.dart' show DataPart, DeviceData;
 import 'package:sqlite3/sqlite3.dart';
+export 'recording_subtitles.dart';
 part 'native_requests.dart';
+
+
 part 'legacy.dart';
 part 'classic_settings.dart';
 part 'import_tags.dart';
@@ -42,6 +45,7 @@ part 'station_refresh.dart';
 part 'tv_archive.dart';
 part 'history_store.dart';
 part 'interactions.dart';
+part 'translation_secrets.dart';
 
 class WebTransport with _PublicStreams, _DouyuCatalogueTransport implements DeadlineTransport, JsonPoster, PublicBinaryPoster, PublicBytes, PublicRoomRedirects {
   WebTransport({this.settings,this.directoryRetry,this.siteRequest});

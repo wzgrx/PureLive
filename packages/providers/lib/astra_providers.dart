@@ -10,7 +10,9 @@ import 'package:html/dom.dart' as htmlDom;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart' show AesCbc, MacAlgorithm, SecretKey, SecretBox, Mac;
+export 'translation_providers.dart';
 part 'station_playlist.dart';
+
 part 'bilibili.dart';
 part 'bili_playback.dart';
 part 'douyu.dart';

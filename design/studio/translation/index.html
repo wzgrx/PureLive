@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>PureLive Studio (astra-6.3-max) · 实时翻译全端 UI 视觉设计稿</title>
+<style>
+:root {
+  --font-ui: "Noto Sans SC", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic", "Segoe UI", sans-serif;
+  --bg: #F4F6FA;
+  --canvas: #FFFFFF;
+  --bar: #E9EEF7;
+  --ink: #11141C;
+  --dim: #3F4859;
+  --sub: #536179;
+  --line: #DFE4EC;
+  --brand: #235BC6;
+  --soft: #E2ECFF;
+  --blue: #235FD0;
+  --warn: #7A5200;
+  --warn-soft: rgba(154, 107, 10, 0.10);
+  --stage-bg: #E6ECF5;
+}
+[data-theme="dark"] {
+  --bg: #0F1116;
+  --canvas: #161922;
+  --bar: #1E2330;
+  --ink: #F2F4F8;
+  --dim: #BDC8DB;
+  --sub: #A6B0C3;
+  --line: #2B303D;
+  --brand: #93BAFF;
+  --soft: #203457;
+  --blue: #5B93F5;
+  --warn: #F8CF73;
+  --warn-soft: rgba(248, 207, 115, 0.14);
+  --stage-bg: #090C12;
+}
+[data-theme="oled"] {
+  --bg: #000000;
+  --canvas: #0B0C0E;
+  --bar: #121316;
+  --ink: #FFFFFF;
+  --dim: #C8D1E0;
+  --sub: #9CA7BA;
+  --line: #1E222B;
+  --brand: #93BAFF;
+  --soft: #1A2D4D;
+  --blue: #5B93F5;
+  --warn: #F8CF73;
+  --warn-soft: rgba(248, 207, 115, 0.14);
+  --stage-bg: #000000;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  font-family: var(--font-ui);
+  background: var(--bg); color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+.tnum { font-variant-numeric: tabular-nums; }
+
+.app {
+  display: grid;
+  grid-template-rows: 60px 1fr;
+  height: 100vh;
+}
+
+/* Studio Top Header */
+.topbar {
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line);
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.brand-group {
+  display: flex; align-items: center; gap: 11px; min-width: 0;
+}
+.brand-title { font-size: 15.5px; font-weight: 700; white-space: nowrap; }
+.brand-badge {
+  font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 9px;
+  background: var(--soft); color: var(--brand); white-space: nowrap;
+}
+.controls {
+  display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;
+}
+.seg {
+  display: inline-flex; background: var(--bar); border-radius: 11px; padding: 3px; gap: 2px;
+}
+.seg button {
+  border: 0; background: transparent; color: var(--dim);
+  font-family: inherit; font-size: 12px; font-weight: 600;
+  padding: 6px 11px; border-radius: 8px; cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.seg button.active {
+  background: var(--soft); color: var(--brand);
+}
+.seg button:hover:not(.active) { color: var(--ink); }
+
+.btn {
+  border: 0; cursor: pointer; font-family: inherit;
+  height: 34px; padding: 0 13px; border-radius: 10px;
+  background: var(--bar); color: var(--ink);
+  font-size: 12.5px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.btn.primary { background: var(--brand); color: #FFFFFF; }
+[data-theme="dark"] .btn.primary, [data-theme="oled"] .btn.primary { color: #0B1220; }
+
+/* Workspace Split */
+.workspace {
+  display: grid;
+  grid-template-columns: 288px 1fr;
+  min-height: 0;
+}
+.sidebar {
+  background: var(--canvas);
+  border-right: 1px solid var(--line);
+  padding: 14px 12px;
+  display: flex; flex-direction: column; gap: 12px;
+  overflow-y: auto;
+}
+.sec-label {
+  font-size: 12px; font-weight: 650; color: var(--brand);
+  padding: 4px 8px 2px;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.sheet-nav {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.nav-item {
+  width: 100%; border: 0; text-align: left; font-family: inherit;
+  background: transparent; color: var(--ink);
+  padding: 10px 11px; border-radius: 12px; cursor: pointer;
+  display: flex; align-items: flex-start; gap: 10px;
+  transition: background 0.12s ease;
+}
+.nav-item:hover { background: var(--bar); }
+.nav-item.active { background: var(--soft); color: var(--brand); }
+.nav-num {
+  width: 24px; height: 24px; border-radius: 7px; flex: none;
+  background: var(--bar); color: var(--sub);
+  font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  margin-top: 1px;
+}
+.nav-item.active .nav-num { background: var(--brand); color: #FFFFFF; }
+[data-theme="dark"] .nav-item.active .nav-num, [data-theme="oled"] .nav-item.active .nav-num { color: #0B1220; }
+.nav-title { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.nav-desc { font-size: 11px; color: var(--sub); margin-top: 2px; line-height: 1.38; }
+
+.spec-card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 11px 12px;
+  font-size: 11.5px;
+  color: var(--dim);
+  line-height: 1.55;
+  margin-top: auto;
+}
+.spec-card strong { color: var(--ink); }
+.pill-list {
+  display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
+}
+.mini-pill {
+  font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 7px;
+  background: var(--soft); color: var(--brand);
+}
+
+/* Main Stage */
+.stage {
+  background: var(--stage-bg);
+  overflow-y: auto;
+  padding: 20px 26px 28px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.stage-head {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  flex-wrap: wrap;
+}
+.stage-h2 { font-size: 16.5px; font-weight: 700; margin: 0; }
+.stage-sub { font-size: 12.5px; color: var(--sub); margin-top: 3px; }
+
+.preview-card {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.img-frame {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #0D1017;
+  cursor: zoom-in;
+  position: relative;
+}
+.img-frame img {
+  display: block; width: 100%; height: auto;
+  transition: transform 0.2s ease;
+}
+.img-frame:hover .zoom-hint { opacity: 1; }
+.zoom-hint {
+  position: absolute; right: 14px; bottom: 14px;
+  background: rgba(15, 17, 22, 0.84); color: #F2F4F8;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  opacity: 0.88; transition: opacity 0.16s ease; pointer-events: none;
+}
+
+.check-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+}
+.check-item {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 10px 12px;
+  font-size: 12px; line-height: 1.48; color: var(--dim);
+}
+.check-item b { display: block; color: var(--brand); font-size: 11.5px; margin-bottom: 3px; }
+
+/* Grid Overview Mode */
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+}
+.ov-card {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+.ov-card:hover {
+  border-color: var(--blue);
+  transform: translateY(-2px);
+}
+.ov-card img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line); }
+.ov-meta { padding: 12px 14px; }
+.ov-title { font-size: 14px; font-weight: 700; }
+.ov-sub { font-size: 12px; color: var(--sub); margin-top: 3px; }
+
+/* Lightbox Zoom Modal */
+.lightbox {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(6, 9, 16, 0.90);
+  display: none; flex-direction: column;
+}
+.lightbox.open { display: flex; }
+.lb-bar {
+  height: 54px; padding: 0 20px;
+  background: #121620; border-bottom: 1px solid #262E40;
+  color: #F2F4F8; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex: none;
+}
+.lb-body {
+  flex: 1; overflow: auto; padding: 24px;
+  display: flex; align-items: flex-start; justify-content: center;
+}
+.lb-body img {
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+  max-width: none;
+  transition: width 0.18s ease;
+}
+
+@media (max-width: 980px) {
+  .workspace { grid-template-columns: 1fr; }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--line); max-height: 240px; }
+  .overview-grid, .check-grid { grid-template-columns: 1fr; }
+}
+
+  .trace {margin:12px 0;padding:12px 16px;border:1px solid var(--line);border-radius:14px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+  .trace summary {cursor:pointer;font-weight:600}
+  .trace textarea {display:block;color:inherit;background:transparent;width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid currentColor}
+  .trace pre {white-space:pre-wrap;max-height:42vh;overflow:auto;font:inherit}
+  :focus-visible { outline:2px solid currentColor; outline-offset:3px }
+  @media(max-width:740px){.app{height:auto;min-height:100dvh}.topbar,.stage-head{height:auto;flex-wrap:wrap}.workspace{display:block}.stage{overflow:visible;padding:10px}.overview-grid,.check-grid{grid-template-columns:minmax(0,1fr)}body{overflow:auto}.lightbox .btn{min-width:0}.topbar>div{flex-wrap:wrap}}
+
+  .app{grid-template-rows:auto minmax(0,1fr)}
+  .topbar{min-height:60px;flex-wrap:wrap;padding-block:8px}
+  .controls{flex-wrap:wrap}
+  .stage,.stage-head>div,.preview-card{min-width:0}
+  @media(max-width:980px){
+    .app{display:flex;flex-direction:column;min-height:100dvh;height:auto}
+    .brand-group,.sidebar>.sec-label,.sidebar>:not(#sheetNav){display:none}
+    .topbar{padding:8px 10px;justify-content:center}
+    .controls{gap:6px;justify-content:center}
+    .controls>.primary{display:none}
+    .sidebar{padding:8px;max-height:none;border:0;flex-shrink:0}
+    #sheetNav{display:flex;flex-direction:row;gap:4px;overflow-x:auto;scrollbar-width:thin}
+    .nav-item{flex:0 0 auto;width:auto;max-width:180px;padding:8px}
+    .nav-item:not(.active)>div,.nav-desc{display:none}
+    .workspace{display:block}
+    .stage{overflow:visible;gap:6px}
+    .stage-head{flex-wrap:wrap;gap:8px}
+    .stage-head .stage-h2{font-size:15px}
+    .trace{margin:6px 0}
+    body{overflow:auto}
+  }
+/*client-styles*/
+</style>
+</head>
+<body data-theme="light">
+<div class="app">
+  <header class="topbar">
+    <div class="brand-group">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+        <defs><linearGradient id="plG" x1="2" y1="5" x2="22" y2="20" gradientUnits="userSpaceOnUse"><stop stop-color="#22B8FF"/><stop offset="1" stop-color="#1E5AE8"/></linearGradient></defs>
+        <rect x="2.5" y="5.5" width="19" height="14.5" rx="4.5" fill="url(#plG)"/>
+        <path d="M8.5 2.5L11 5.5M15.5 2.5L13 5.5" stroke="#2692F6" stroke-width="2.1" stroke-linecap="round"/>
+        <path d="M10 9.6L15.2 12.75L10 15.9Z" fill="#FFFFFF"/>
+      </svg>
+      <span class="brand-title">PureLive Studio · 实时翻译 UI 设计稿</span>
+      <span class="brand-badge">astra-6.3-max · v1.1 设计参考</span>
+    </div>
+
+    <div class="controls">
+      <div class="seg" role="group" aria-label="视图模式">
+        <button id="modeSingle" class="active" onclick="setViewMode('single')">单页精览</button>
+        <button id="modeLab" hidden onclick="setViewMode('lab')">多端状态</button>
+        <button id="modeGrid" onclick="setViewMode('grid')">六图总览</button>
+      </div>
+      <div class="seg" role="group" aria-label="预览主题">
+        <button id="thLight" class="active" onclick="setTheme('light')">浅色 Studio</button>
+        <button id="thDark" onclick="setTheme('dark')">深色 Studio</button>
+        <button id="thOled" onclick="setTheme('oled')">OLED 纯黑</button>
+      </div>
+      <button class="btn primary" onclick="openLightbox()">放大查验 2×</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="sec-label">
+        <span>设计稿清单</span>
+        <span class="tnum" style="color:var(--sub);font-weight:500">6 张 · 2× HiDPI</span>
+      </div>
+      <nav class="sheet-nav" id="sheetNav"></nav>
+
+      <div class="spec-card">
+        <strong>设计约束与验收目标</strong><br/>
+        • 严守 4 组 12 个 <code>_SettingsArea</code>（挂「弹幕设置」子页）<br/>
+        • 手机竖屏 / 抖音底栏 0 新增常驻钮，抖音 <code>bottom ≥ 152px</code><br/>
+        • Standard 0 ONNX；PureLive AI 护栏只读不可关<br/>
+        • MultiView 焦点 / 声音 / 语音租约解耦（并发 ≤ 1）<br/>
+        • WebDAV &amp; 局域网 7 类敏感数据双向隔离<br/>
+        • 录播双语 SRT 解耦抢占与 <code>.partial</code> 原子提交
+        <div class="pill-list">
+          <span class="mini-pill">← / → 切换</span>
+          <span class="mini-pill">1–6 直达</span>
+          <span class="mini-pill">点击放大</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="stage" id="stage"></main>
+  </div>
+</div>
+
+<!-- Lightbox Modal -->
+<div class="lightbox" id="lightbox" onclick="if(event.target===this) closeLightbox()">
+  <div class="lb-bar">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span id="lbCode" class="brand-badge">SHEET 01</span>
+      <strong id="lbTitle" style="font-size:14.5px"></strong>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <div class="seg" style="background:#1E2330">
+        <button id="zFit" class="active" onclick="setZoom('fit')" style="color:#E2E8F0">适应宽度</button>
+        <button id="z100" onclick="setZoom('100')" style="color:#E2E8F0">100%</button>
+        <button id="z150" onclick="setZoom('150')" style="color:#E2E8F0">150% 细节</button>
+      </div>
+      <button class="btn" style="background:#262E40;color:#F2F4F8" onclick="closeLightbox()">关闭 (ESC)</button>
+    </div>
+  </div>
+  <div class="lb-body">
+    <img id="lbImg" src="" alt="Sheet Zoom Preview"/>
+  </div>
+</div>
+
+<script>
+const SHEETS = [
+  {
+    id: 0,
+    code: "SHEET 01 / 06",
+    file: "./translate_sheet_01_mobile_rooms.png",
+    shortTitle: "手机直播间全形态",
+    title: "手机直播间全形态与双语字幕三态",
+    subtitle: "竖屏普通（日→中定稿） · 横屏全屏（英→中稳定预览） · 抖音竖屏全屏（韩→中安全区实测避让）",
+    baseline: "after_LivePlay--androidDark / land / vertical",
+    checks: [
+      { k: "极简底栏克制", v: "竖屏与抖音竖屏底栏 0 新增常驻钮；横屏按宽度预算仅放单枚 CC 图标，无冗余长胶囊或左上角硬编码胶囊。" },
+      { k: "抖音实测几何避让", v: "全程强制 bottomInset = max(152, measured+8)，实测双语高 ~72px、8px 净空，与弹幕共享保留禁区零交叠。" },
+      { k: "CaptionIdentity 三态", v: "同句韩语渐进演示 draft（译文空）→ stabilized（≤2次修订）→ committed，附四层静音幻觉门控。" }
+    ]
+  },
+  {
+    id: 1,
+    code: "SHEET 02 / 06",
+    file: "./translate_sheet_02_drawers_chat.png",
+    shortTitle: "控制抽屉 · 字幕记录 · 聊天附注",
+    title: "实时翻译控制抽屉 · 字幕记录（Transcript）· 聊天/SC 译文附注",
+    subtitle: "会话总控与能力矩阵灰置 · 2,000 条有界字幕记录与导出分流 · 旁路非侵入式双行译文附注",
+    baseline: "after_LivePlay--androidDark / after_Backup--androidDark",
+    checks: [
+      { k: "关闭态零开销闭合", v: "默认关闭时 SC 偏好绝不外发，零音频订阅与零 ONNX 加载；偏移微调明示 +0.1s 晚显示方向契约。" },
+      { k: "有界记录与精简顶栏", v: "2,000 条 / 8 MiB FIFO 淘汰，自适应时间列宽度；顶栏 [←] 字幕记录 [🔍] [⋮] 收纳导出并区分录播成片 SRT。" },
+      { k: "聊天/SC 零变形附注", v: "经 MessageTranslationStore 旁路局部刷新，SC 高优先直译、普通聊天可见区微批 LRU，不改飘屏弹幕。" }
+    ]
+  },
+  {
+    id: 2,
+    code: "SHEET 03 / 06",
+    file: "./translate_sheet_03_ipad_desktop_multiview.png",
+    shortTitle: "iPad · 桌面影院 · MultiView",
+    title: "iPad 分栏直播间 · 桌面影院 · MultiView 四宫格单活跃租约",
+    subtitle: "底栏单枚 CC 图标 · RoomSidePane 无损切回 · MultiView 蓝焦点框 / 蓝喇叭 / CC 活跃语音租约严格解耦",
+    baseline: "after_LivePlay--ipad / windows / after_Multiview--ipad",
+    checks: [
+      { k: "iPad & 桌面统一极简", v: "底栏均仅挂单枚 CC 图标（桌面附快捷键 Tooltip），iPad 侧栏切出字幕记录完整保存原 Tab 与滚动位置。" },
+      { k: "MultiView 三要素解耦", v: "清晰示范焦点在 2 号格（蓝框）、声音与 CC 活跃语音租约稳守 1 号格，侧栏分列「声音 · 1 号」「译 · 1 号」。" },
+      { k: "单活跃会话不变量", v: "activeSpeechLeaseCount ≤ 1，旧租约立即撤、新租约 300ms 防抖；独立 mpv / 投屏无同步音频自动停计费。" }
+    ]
+  },
+  {
+    id: 3,
+    code: "SHEET 04 / 06",
+    file: "./translate_sheet_04_studio_settings_ipad.png",
+    shortTitle: "Studio 设置中心（核心对标）",
+    title: "Studio 设置中心 — 「实时字幕与翻译」核心对标页",
+    subtitle: "1:1 复刻 #route.Backup--ipad 浅色双栏白卡美学 + 手机深色单栏（Standard 0 ONNX 对照）",
+    baseline: "after_Backup--ipad / after_DanmakuSettings--ipad / after_Backup--androidDark",
+    checks: [
+      { k: "严守 4 组 12 项导航", v: "不新增 _SettingsArea 第 13 入口，挂入「弹幕与屏蔽」二级子页；全页 20px AstraIcons、零 Emoji、零厚投影。" },
+      { k: "纯净预览窗与模式收敛", v: "恢复 #101520 预览画布并将三态同句 Chip 移至窗外；按当前运行模式动态收敛卡片，不混排无关重型卡。" },
+      { k: "双向隔离与版本清晰", v: "WebDAV 与局域网 7 类敏感/本地数据双向拦截；手机深色态示范 Standard 仅保留 2 项段控（0 ONNX）。" }
+    ]
+  },
+  {
+    id: 4,
+    code: "SHEET 05 / 06",
+    file: "./translate_sheet_05_offline_ai_companion.png",
+    shortTitle: "PureLive AI 离线 · 主机 · 术语表",
+    title: "PureLive AI 全离线模型管理 · 局域网翻译主机配对 · 术语表",
+    subtitle: "Silero VAD / Zipformer INT8 / MarianMT 5 项动态列表与只读护栏 · Companion 二维码配对 · 语对绑定术语表",
+    baseline: "after_Backup--ipad / after_RecordSettings--ipad / peer.dart",
+    checks: [
+      { k: "PureLive AI 强制护栏", v: "只读不可关闭：≥6GB 准入、≤2 共享线程、400/500MB 内存门禁、30s RTF 停预览、严重温控立即保护、禁切付费云端。" },
+      { k: "5 项精简模型清单", v: "Silero VAD + Streaming Zipformer INT8 + MarianMT 日/英/韩中（零 SenseVoice / NLLB / 3B LLM / ML Kit）。" },
+      { k: "Companion 与术语表", v: "主机默认仅监听回环、TLS + 6 位配对码 + 二维码免输 IP；术语表严格语对绑定与「房间 > 主播 > 全局」优先级。" }
+    ]
+  },
+  {
+    id: 5,
+    code: "SHEET 06 / 06",
+    file: "./translate_sheet_06_tv_recording.png",
+    shortTitle: "Android TV · 录播双语 SRT",
+    title: "Android TV 远场双语字幕 · D-Pad 菜单 · 录播双语 .srt 后处理",
+    subtitle: "5% 过扫描安全区与全屏唯一实白焦点框铁律 · 录制中心成片解耦后处理、运行中抢占检查点与原子提交",
+    baseline: "after_TV_LivePlay--tv / after_TV_Backup--tv / after_Recorder--ipad",
+    checks: [
+      { k: "TV 唯一实白焦点框", v: "D-Pad 菜单打开后，唯一 2px 实白焦点框位于弹窗内部，底栏「翻译」仅呈淡蓝被动已选态；拆开输入来源与推理方式。" },
+      { k: "6 级退栈与 6 项侧栏", v: "软键盘 → 二级确认 → 配对弹窗 → 翻译菜单 → 控栏 → 退房精准恢复焦点；TV 设置保持既有 6 项侧栏。" },
+      { k: "录播解耦与运行中抢占", v: "展示生成中 68%、已让渡（新录制零等待抢占 + 检查点 24:10）、逐文件 .partial 原子提交（无虚报 <0.2s）、失败原片完好。" }
+    ]
+  }
+];
+
+let currentIdx = 0;
+let viewMode = "single";
+let zoomMode = "fit";
+
+function renderNav() {
+  const nav = document.getElementById("sheetNav");
+  nav.innerHTML = SHEETS.map((s, i) => `
+    <button class="nav-item ${viewMode==='single' && i===currentIdx ? 'active' : ''}" onclick="selectSheet(${i})">
+      <span class="nav-num tnum">0${i+1}</span>
+      <div>
+        <div class="nav-title">${s.shortTitle}</div>
+        <div class="nav-desc">${s.baseline}</div>
+      </div>
+    </button>
+  `).join("");
+}
+
+function renderStage() {
+  const stage = document.getElementById("stage");
+  stage.scrollTop=0;
+  const active=document.querySelector('.nav-item.active');
+  if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-52);
+  document.getElementById('modeLab').hidden=!window.studioReview;
+  document.getElementById('modeLab').classList.toggle('active',viewMode==='lab');
+  document.querySelector('.controls>.primary').hidden=viewMode==='lab';
+  if (viewMode==='lab') return window.drawTranslationLab();
+  if (viewMode === "grid") {
+    stage.innerHTML = `
+      <div class="stage-head">
+        <div>
+          <h2 class="stage-h2">全部 6 张 PureLive Studio 翻译 UI 视觉设计稿（2× HiDPI 总览）</h2>
+          <div class="stage-sub">点击任意设计稿进入单页精览或 2× 原大细节查验 · 严格对齐 astra-6.3-max Studio 视觉基线与 v1.1 终审规格</div>
+        </div>
+        <span class="brand-badge tnum">6 张设计参考 · 非真机截图</span>
+      </div>
+      <div class="overview-grid">
+        ${SHEETS.map((s, i) => `
+          <div class="ov-card" tabindex="0" role="button" onclick="selectSheet(${i})">
+            <img src="${s.file}" alt="${s.title}" loading="lazy"/>
+            <div class="ov-meta">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span class="ov-title">${s.title}</span>
+                <span class="brand-badge">${s.code}</span>
+              </div>
+              <div class="ov-sub">${s.subtitle}</div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    return;
+  }
+
+  const s = SHEETS[currentIdx];
+  stage.innerHTML = `
+    <div class="stage-head">
+      <div>
+        <div style="display:flex;align-items:center;gap:9px;margin-bottom:3px">
+          <span class="brand-badge">${s.code}</span>
+          <h2 class="stage-h2">${s.title}</h2>
+        </div>
+        <div class="stage-sub">${s.subtitle} · 对标基线：<code>${s.baseline}</code></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" onclick="stepSheet(-1)">← 上一张</button>
+        <button class="btn" onclick="stepSheet(1)">下一张 →</button>
+      </div>
+    </div>
+
+    <section id="sourceInfo" class="trace"></section>
+    <div class="preview-card">
+      <div class="img-frame" tabindex="0" role="button" aria-label="放大设计稿" onclick="openLightbox()">
+        <img src="${s.file}" alt="${s.title}"/>
+        <div class="zoom-hint">点击放大查看 2× HiDPI 细节</div>
+      </div>
+      <div class="check-grid">
+        ${s.checks.map(c => `<div class="check-item"><b>${c.k}</b>${c.v}</div>`).join("")}
+      </div>
+    </div>
+  `;
+  const info=document.getElementById('sourceInfo');
+  const source=window.studioReview;
+  if(!source){info.hidden=true;return}
+  const sheet=source.sheets[currentIdx];
+  const title=document.createElement('summary');
+  title.textContent='代码位置与设计批注 · '+sheet.refs.length+' 处';
+  const trace=document.createElement('details');
+  trace.append(title);
+  for(const ref of sheet.refs){
+    const path=document.createElement('div');
+    path.textContent=ref;
+    trace.append(path);
+  }
+  const note=document.createElement('textarea');
+  note.placeholder='记录本页的布局、操作或实现调整，随 Studio 项目保存';
+  note.setAttribute('aria-label','设计批注');
+  note.maxLength=5000;
+  const index=currentIdx;
+  note.value=source.note(index);
+  note.oninput=()=>source.update(index,note.value);
+  trace.append(note);
+  const spec=document.createElement('details');
+  spec.innerHTML='<summary>查看 v1.1 完整规格书</summary><pre></pre>';
+  spec.lastElementChild.textContent=source.spec;
+  info.append(sheet.review,trace,spec);
+}
+
+function selectSheet(i) {
+  currentIdx = i;
+  viewMode = "single";
+  document.getElementById("modeSingle").classList.add("active");
+  document.getElementById("modeGrid").classList.remove("active");
+  renderNav();
+  renderStage();
+}
+
+function stepSheet(delta) {
+  selectSheet((currentIdx + delta + SHEETS.length) % SHEETS.length);
+}
+
+function setViewMode(mode) {
+  viewMode = mode;
+  document.getElementById("modeSingle").classList.toggle("active", mode === "single");
+  document.getElementById("modeGrid").classList.toggle("active", mode === "grid");
+  renderNav();
+  renderStage();
+}
+
+function setTheme(th) {
+  document.body.setAttribute("data-theme", th);
+  document.getElementById("thLight").classList.toggle("active", th === "light");
+  document.getElementById("thDark").classList.toggle("active", th === "dark");
+  document.getElementById("thOled").classList.toggle("active", th === "oled");
+}
+
+function openLightbox() {
+  const s = SHEETS[currentIdx];
+  document.getElementById("lbCode").textContent = s.code;
+  document.getElementById("lbTitle").textContent = s.title;
+  const img = document.getElementById("lbImg");
+  img.src = s.file;
+  setZoom("fit");
+  document.getElementById("lightbox").classList.add("open");
+}
+
+function closeLightbox() {
+  document.getElementById("lightbox").classList.remove("open");
+}
+
+function setZoom(mode) {
+  zoomMode = mode;
+  ["zFit", "z100", "z150"].forEach(id => document.getElementById(id).classList.remove("active"));
+  const img = document.getElementById("lbImg");
+  if (mode === "fit") {
+    document.getElementById("zFit").classList.add("active");
+    img.style.width = "min(94vw, 1680px)";
+  } else if (mode === "100") {
+    document.getElementById("z100").classList.add("active");
+    img.style.width = "auto";
+  } else {
+    document.getElementById("z150").classList.add("active");
+    img.style.width = (img.naturalWidth || 3480) * 1.5 + "px";
+  }
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if(document.getElementById("lightbox").classList.contains("open")){
+      e.preventDefault();closeLightbox();return;
+    }
+    window.studioReview?.close();return;
+  }
+  if(e.target.matches('textarea, input, select, [contenteditable]'))return;
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button]')){
+    e.preventDefault();e.target.click();return;
+  }
+  if (document.getElementById("lightbox").classList.contains("open")) return;
+  if(viewMode==='lab')return;
+  if (e.key === "ArrowLeft") stepSheet(-1);
+  if (e.key === "ArrowRight") stepSheet(1);
+  if (e.key >= "1" && e.key <= "6") selectSheet(parseInt(e.key, 10) - 1);
+});
+
+/*client-script*/
+renderNav();
+renderStage();
+</script>
+</body>
+</html>

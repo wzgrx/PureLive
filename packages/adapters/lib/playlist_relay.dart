@@ -180,7 +180,75 @@ final class _RenditionMenu {
   }
 }
 
-final class _LocalHls implements RollingPlaylist, RefreshablePlaylist, LiveReadControl, SelectablePlaylist {
+/// Playlist-derived metadata attached to an observed HLS media segment (P1-24).
+final class HlsObservedSegment {
+  const HlsObservedSegment({
+    required this.uri,
+    required this.bytes,
+    required this.sequence,
+    required this.durationUs,
+    required this.mediaStartUs,
+    required this.discontinuity,
+    this.contentType,
+  });
+
+  final Uri uri;
+  final Uint8List bytes;
+  final int sequence;
+  final int durationUs;
+  final int mediaStartUs;
+  final bool discontinuity;
+  final String? contentType;
+}
+
+/// Non-destructive observer notified whenever playback fetches an HLS media segment.
+/// Never initiates extra upstream connections or evicts playback cache entries.
+typedef HlsSegmentObserver = void Function(
+  Uri segmentUri,
+  Uint8List bytes,
+  String? contentType,
+  int sequence,
+  bool discontinuity,
+);
+
+/// Rich metadata observer providing playlist-derived duration and media position.
+typedef HlsObservedSegmentObserver = void Function(HlsObservedSegment segment);
+
+/// Optional extension on [LocalPlaylist] allowing runtime attachment/detachment of a
+/// passive non-destructive segment observer (0 overhead when `null`).
+abstract interface class ObservableLocalPlaylist implements LocalPlaylist {
+  /// True when the relay converts FLV into local fragmented MP4.
+  bool get fragmentedFlv;
+  void setSegmentObserver(HlsSegmentObserver? observer);
+  void setObservedSegmentObserver(HlsObservedSegmentObserver? observer);
+}
+
+final class _PlaylistSegmentMeta {
+  const _PlaylistSegmentMeta({
+    required this.renditionKey,
+    required this.sequence,
+    required this.durationUs,
+    required this.mediaStartUs,
+    required this.discontinuity,
+  });
+
+  final String renditionKey;
+  final int sequence;
+  final int durationUs;
+  final int mediaStartUs;
+  final bool discontinuity;
+}
+
+/// Isolated per-rendition media-sequence and reorder state (P1-19, P1-20).
+final class _RenditionObserverState {
+  int timelineUs = 0;
+  int? nextExpectedMediaSequence;
+  final Set<int> deliveredSequences = <int>{};
+  final Map<int, HlsObservedSegment> reorderBuffer =
+      <int, HlsObservedSegment>{};
+}
+
+final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, RefreshablePlaylist, LiveReadControl, SelectablePlaylist {
   _LocalHls(this._server, this._master, this._accepts, this._headers,this.settings,{bool parallel=false,bool ahead=false,this.store,bool flv=false,this.refresh,this.pair,this.packets}) {
     if(flv) _flv=_FlvWindow(this,store!);
     if (parallel) _live = _LiveAhead(this);
@@ -188,6 +256,135 @@ final class _LocalHls implements RollingPlaylist, RefreshablePlaylist, LiveReadC
     _server.idleTimeout = const Duration(seconds:30);
     _server.listen(_serve, onError:(Object _) => unawaited(close()));
   }
+  @override
+  bool get fragmentedFlv => _flv!=null;
+  HlsSegmentObserver? _observer;
+  HlsObservedSegmentObserver? _richObserver;
+  int _fallbackSequence = 0;
+  final Map<Uri, _PlaylistSegmentMeta> _segmentMeta =
+      <Uri, _PlaylistSegmentMeta>{};
+  final Map<String, _RenditionObserverState> _observedRenditions =
+      <String, _RenditionObserverState>{};
+
+  bool get _hasObserver => _observer != null || _richObserver != null;
+
+  _RenditionObserverState _renditionFor(String key) {
+    final existing = _observedRenditions[key];
+    if (existing != null) return existing;
+    if (_observedRenditions.length >= 32) {
+      _observedRenditions.remove(_observedRenditions.keys.first);
+    }
+    return _observedRenditions[key] = _RenditionObserverState();
+  }
+
+  static String _renditionKeyFor(Uri playlistUri) =>
+      playlistUri.replace(fragment: '').toString();
+
+  @override
+  void setSegmentObserver(HlsSegmentObserver? observer) {
+    _observer = observer;
+    if (!_hasObserver) {
+      for (final state in _observedRenditions.values) {
+        state.reorderBuffer.clear();
+      }
+    }
+  }
+
+  @override
+  void setObservedSegmentObserver(HlsObservedSegmentObserver? observer) {
+    _richObserver = observer;
+    if (!_hasObserver) {
+      for (final state in _observedRenditions.values) {
+        state.reorderBuffer.clear();
+      }
+    }
+  }
+
+  void _notifySegment(Uri remote, Uint8List bytes, String? contentType) {
+    if (!_hasObserver || _closed || bytes.isEmpty) return;
+    final meta = _segmentMeta[remote];
+    if (meta == null) {
+      final seq = ++_fallbackSequence;
+      _dispatchObserved(
+        HlsObservedSegment(
+          uri: remote,
+          bytes: bytes,
+          sequence: seq,
+          durationUs: 2000000,
+          mediaStartUs: 0,
+          discontinuity: false,
+          contentType: contentType,
+        ),
+      );
+      return;
+    }
+
+    final rendition = _renditionFor(meta.renditionKey);
+    final seq = meta.sequence;
+    if (!rendition.deliveredSequences.add(seq)) {
+      // Deduplicate retries / duplicate reads of the same media sequence (P1-24).
+      return;
+    }
+    if (rendition.deliveredSequences.length > 512) {
+      rendition.deliveredSequences.remove(rendition.deliveredSequences.first);
+    }
+
+    final observed = HlsObservedSegment(
+      uri: remote,
+      bytes: bytes,
+      sequence: seq,
+      durationUs: meta.durationUs,
+      mediaStartUs: meta.mediaStartUs,
+      discontinuity: meta.discontinuity,
+      contentType: contentType,
+    );
+
+    // `nextExpectedMediaSequence` is initialized from the playlist's initial
+    // `#EXT-X-MEDIA-SEQUENCE` in `_rewrite` (P1-19), so out-of-order first
+    // arrivals (e.g. 102 before 101) buffer 102 and emit 101 then 102 in order!
+    rendition.nextExpectedMediaSequence ??= seq;
+    if (seq < rendition.nextExpectedMediaSequence!) {
+      return;
+    }
+    rendition.reorderBuffer[seq] = observed;
+
+    if (rendition.reorderBuffer.length > 4 &&
+        !rendition.reorderBuffer.containsKey(
+          rendition.nextExpectedMediaSequence,
+        )) {
+      final minBuffered = rendition.reorderBuffer.keys.reduce(
+        (a, b) => a < b ? a : b,
+      );
+      rendition.nextExpectedMediaSequence = minBuffered;
+    }
+
+    while (rendition.reorderBuffer.containsKey(
+      rendition.nextExpectedMediaSequence,
+    )) {
+      final next = rendition.reorderBuffer.remove(
+        rendition.nextExpectedMediaSequence!,
+      )!;
+      rendition.nextExpectedMediaSequence =
+          rendition.nextExpectedMediaSequence! + 1;
+      _dispatchObserved(next);
+    }
+  }
+
+  void _dispatchObserved(HlsObservedSegment segment) {
+    try {
+      _observer?.call(
+        segment.uri,
+        segment.bytes,
+        segment.contentType,
+        segment.sequence,
+        segment.discontinuity,
+      );
+      _richObserver?.call(segment);
+    } catch (_) {
+      // Observer failures must never disrupt playback delivery.
+    }
+  }
+
   final HlsPair? pair;
   final HlsPacketReader? packets;
   final _SegmentStore? store;
@@ -310,8 +507,12 @@ final class _LocalHls implements RollingPlaylist, RefreshablePlaylist, LiveReadC
     final lines=const LineSplitter().convert(raw);
     final reader=packets;
     final layout=reader==null?null:_layoutOf(lines,reader);
-    var variant = false, segment = false;
+    var variant = false, segment = false, pendingDiscontinuity = false;
     var references = 0;
+    var mediaSequence = 0;
+    var currentSegmentDurationUs = 2000000;
+    final renditionKey = _renditionKeyFor(base);
+    final rendition = _hasObserver ? _renditionFor(renditionKey) : null;
     String rewrite(String reference,{bool list=false,bool media=false}) {
       if (++references > 4096) throw const FormatException('清单条目过多');
       final link = base.resolve(reference);
@@ -328,6 +529,26 @@ final class _LocalHls implements RollingPlaylist, RefreshablePlaylist, LiveReadC
         output.writeln(rewrite(text,list:variant,media:segment && !variant));
         final uri = base.resolve(text);
         if (output.length > 4194304) throw const FormatException('播放清单过大');
+        if (rendition!=null && segment && !variant && !uri.path.toLowerCase().endsWith('.m3u8')) {
+          final segSeq = mediaSequence++;
+          // Initialize expected sequence from the playlist's initial media sequence (P1-19).
+          rendition.nextExpectedMediaSequence ??= segSeq;
+          // Retain playlist metadata by segment identity across retries (P1-24).
+          if (!_segmentMeta.containsKey(uri)) {
+            if (_segmentMeta.length >= 512) {
+              _segmentMeta.remove(_segmentMeta.keys.first);
+            }
+            _segmentMeta[uri] = _PlaylistSegmentMeta(
+              renditionKey: renditionKey,
+              sequence: segSeq,
+              durationUs: currentSegmentDurationUs,
+              mediaStartUs: rendition.timelineUs,
+              discontinuity: pendingDiscontinuity,
+            );
+            rendition.timelineUs += currentSegmentDurationUs;
+          }
+          pendingDiscontinuity = false;
+        }
         if (eligible && segment && !variant && !uri.path.toLowerCase().endsWith('.m3u8')) {
           pieces.add(uri);
         }
@@ -335,9 +556,30 @@ final class _LocalHls implements RollingPlaylist, RefreshablePlaylist, LiveReadC
         segment = false;
         continue;
       }
+      if (text.startsWith('#EXT-X-MEDIA-SEQUENCE:')) {
+        final parsed = int.tryParse(
+          text.substring('#EXT-X-MEDIA-SEQUENCE:'.length).trim(),
+        );
+        if (parsed != null && parsed >= 0) mediaSequence = parsed;
+      }
       if (text.startsWith('#EXT-X-STREAM-INF:')) variant = true;
-      if (text.startsWith('#EXTINF:')) segment = true;
-      if (text.startsWith('#EXT-X-DISCONTINUITY')) pieces.clear();
+      if (text.startsWith('#EXTINF:')) {
+        segment = true;
+        final rawDur = text
+            .substring('#EXTINF:'.length)
+            .split(',')
+            .first
+            .trim();
+        final seconds = double.tryParse(rawDur);
+        if (seconds != null && seconds.isFinite && seconds > 0) {
+          currentSegmentDurationUs = (seconds * 1000000).round();
+        }
+      }
+      // Exact tag match only — NEVER match `#EXT-X-DISCONTINUITY-SEQUENCE` (P1-25 / RFC 8216 §4.3.3.3).
+      if (text == '#EXT-X-DISCONTINUITY') {
+        pieces.clear();
+        pendingDiscontinuity = true;
+      }
       final playlist = text.startsWith('#EXT-X-MEDIA:') || text.startsWith('#EXT-X-I-FRAME-STREAM-INF:') ||
           text.startsWith('#EXT-X-RENDITION-REPORT:');
       output.writeln(text.replaceAllMapped(attribute,
@@ -497,7 +739,7 @@ final class _LocalHls implements RollingPlaylist, RefreshablePlaylist, LiveReadC
         await result.drain<void>().timeout(const Duration(seconds:5));
         return;
       }
-      final payload = result.timeout(const Duration(seconds:20));
+      Stream<List<int>> payload = result.timeout(const Duration(seconds:20));
       if (playlist) {
         final buffer = BytesBuilder(copy:false);
         await for (final chunk in payload) {
@@ -541,6 +783,42 @@ final class _LocalHls implements RollingPlaylist, RefreshablePlaylist, LiveReadC
               (result.headers.value('content-encoding') ?? 'identity')=='identity';
           final requested=HlsReferences.requested(range);
           final matched=requested!=null && HlsReferences.matches(requested,result);
+          if (complete && _hasObserver && (range == null || range == 'bytes=0-')) {
+            // Preserve `sink.addStream()` backpressure via a pass-through transformer (P1-26).
+            final tapped = BytesBuilder(copy: false);
+            var overflowed = false;
+            final observedStream = payload.transform(
+              StreamTransformer<List<int>, List<int>>.fromHandlers(
+                handleData: (chunk, outSink) {
+                  outSink.add(chunk);
+                  if (!overflowed) {
+                    if (tapped.length + chunk.length <= (8 << 20)) {
+                      tapped.add(chunk);
+                    } else {
+                      overflowed = true;
+                      tapped.clear();
+                    }
+                  }
+                },
+                handleError: (error, stackTrace, outSink) {
+                  overflowed = true;
+                  tapped.clear();
+                  outSink.addError(error, stackTrace);
+                },
+                handleDone: (outSink) {
+                  outSink.close();
+                  if (!overflowed && tapped.isNotEmpty) {
+                    _notifySegment(
+                      remote,
+                      tapped.takeBytes(),
+                      result.headers.value('content-type'),
+                    );
+                  }
+                },
+              ),
+            );
+            payload = observedStream;
+          }
           if (disk!=null && (complete || matched)) {
             await sink.addStream(disk.copy(path,payload,size,matched?requested:null,generation));
           } else {
@@ -564,6 +842,10 @@ final class _LocalHls implements RollingPlaylist, RefreshablePlaylist, LiveReadC
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _observer = null;
+    _richObserver = null;
+    _segmentMeta.clear();
+    _observedRenditions.clear();
     _renditions.clear();
     refresh?._pending=null;
     archive=null;

@@ -117,6 +117,177 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
       _mutedChatSlots.add(target);
     }
   }
+  int? _mixTranslationSlot, _mutedTranslationSlot;
+  TranslationHost get _tr => _translationFor(s);
+  final Map<String, Decoder?> _lastObservedDecoders = {};
+
+  void _syncMultiViewTranslationLease() {
+    if (!mounted || !_tr.activeListenable.value) return;
+    final audio = selection.sound;
+    _tr.updateMultiViewLease(
+      soundSlot: audio >= 0 ? audio : null,
+      visibleRooms: [
+        for (int i = 0; i < selection.count; i++)
+          selection.slots[i] == null ? null : rooms[selection.slots[i]!],
+      ],
+      visibleDecoders: [
+        for (int i = 0; i < selection.count; i++)
+          selection.slots[i] == null
+              ? null
+              : mixer[selection.slots[i]!]?.active,
+      ],
+      mixAudio: mix,
+      pinnedMixSlot: _mixTranslationSlot,
+      explicitMutedSlot: _mutedTranslationSlot,
+    );
+  }
+  void _onTranslationActiveChanged() {
+    if (!mounted) return;
+    if (_tr.activeListenable.value) {
+      sync();
+    } else {
+      _tr.updateMultiViewLease(
+        soundSlot: null,
+        visibleRooms: const [],
+        mixAudio: false,
+      );
+    }
+  }
+  Future<void> _openWallTranscript(String roomKey) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetCtx) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.72,
+        child: StreamBuilder<void>(
+          stream: _tr.changes,
+          builder: (_, _) {
+            final entries = _tr.transcriptFor(roomKey);
+            final p = _tr.preferences;
+            final isSpeech = _isSpeechOffsetDomain(_tr);
+            final offsetMs = isSpeech ? p.speechOffsetMs : p.subtitleOffsetMs;
+            return TranscriptDrawerPanel(
+              entries: [
+                for (final e in entries)
+                  TranscriptEntryView(
+                    id: e.identity.utteranceId,
+                    timestampLabel: _formatClockUs(e.identity.mediaStartUs.us),
+                    sourceText: e.sourceText,
+                    targetText: e.translatedText,
+                  ),
+              ],
+              truncated: _tr.isTranscriptTruncated(roomKey),
+              canExportTimelineSrt: entries.isNotEmpty,
+              offsetMs: offsetMs,
+              onBack: () => Navigator.pop(sheetCtx),
+              onAdjustOffsetMs: (delta) {
+                final next = TranslationPreferences.clampOffsetMs(
+                  offsetMs + delta,
+                );
+                _tr.updateAppearancePreferences(
+                  isSpeech
+                      ? p.copyWith(speechOffsetMs: next)
+                      : p.copyWith(subtitleOffsetMs: next),
+                );
+              },
+              onClear: () => _tr.clearTranscript(roomKey),
+              onExportTxt:()=>_exportTranslation(context,s,_tr,roomKey,srt:false),
+              onExportSrt:()=>_exportTranslation(context,s,_tr,roomKey,srt:true),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openWallControlSheet(String slotKey) async {
+    await _openTranslationControlSheet(
+      context,
+      s,
+      roomKey: slotKey,
+      locked: true,
+      lateral: MediaQuery.sizeOf(context).width >= 600,
+      onEnterPositionEdit: () {
+        if (mounted) notice(context, '多画面模式自动采用窗格底部安全区，无需手动拖拽位置');
+      },
+      onOpenTranscript: () => unawaited(_openWallTranscript(slotKey)),
+      onChanged: () {
+        if (mounted) sync();
+      },
+    );
+  }
+
+  Future<void> _openWallTranslation() async {
+    final slotKey = selected;
+    if (mix) {
+      final labels = <String>[
+        _tr.preferences.enabled ? '关闭实时翻译' : '开启实时翻译并打开控制面板',
+        '暂停混音翻译（不绑定）',
+        for (int i = 0; i < selection.count; i++)
+          if (selection.slots[i] != null)
+            '第 ${i + 1} 格 · ${rooms[selection.slots[i]!]?.name ?? ''}',
+      ];
+      final slotMap = <int?>[
+        null,
+        null,
+        for (int i = 0; i < selection.count; i++)
+          if (selection.slots[i] != null) i,
+      ];
+      final picked = await _systemChoice(
+        context,
+        _tv,
+        '混音模式唯一语音翻译归属（全局 ≤ 1 路）',
+        labels,
+      );
+      if (picked == null || !mounted) return;
+      if (picked == 0) {
+        if (_tr.preferences.enabled) {
+          await _tr.setSessionEnabled(false);
+          setState(() => _mixTranslationSlot = null);
+          sync();
+        } else if (slotKey != null) {
+          await _openWallControlSheet(slotKey);
+        } else {
+          await _openTranslationSettings(context, s);
+        }
+        return;
+      }
+      setState(() => _mixTranslationSlot = slotMap[picked]);
+      if (_mixTranslationSlot != null && !_tr.preferences.enabled) {
+        await _tr.setSessionEnabled(true);
+      }
+      sync();
+      return;
+    }
+    if (selection.sound < 0 && slotKey != null) {
+      final confirm = await _systemChoice(
+        context,
+        _tv,
+        '当前全部静音 · 是否为第 ${selection.active + 1} 格开启静音看字幕？',
+        ['保持暂停', '仅为第 ${selection.active + 1} 格启用', '打开实时翻译控制'],
+      );
+      if (confirm == null || !mounted) return;
+      if (confirm == 0) {
+        setState(() => _mutedTranslationSlot = null);
+        sync();
+      } else if (confirm == 1) {
+        setState(() => _mutedTranslationSlot = selection.active);
+        if (!_tr.preferences.enabled) {
+          await _tr.setSessionEnabled(true);
+        }
+        sync();
+      } else if (confirm == 2) {
+        await _openWallControlSheet(slotKey);
+      }
+      return;
+    }
+    if (slotKey == null) {
+      unawaited(_openTranslationSettings(context, s));
+      return;
+    }
+    await _openWallControlSheet(slotKey);
+  }
   final _slotFits=<int,BoxFit>{};
   Timer? _memoryWrite;
   Object? _wallSnapshot;
@@ -373,8 +544,16 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     for (final key in _advances.keys.where((k) => !keys.contains(k)).toList()) {
       _advances.remove(key)?.dispose();
     }
+    var decodersChanged = _lastObservedDecoders.length != keys.length;
+    _lastObservedDecoders.removeWhere((k, _) => !keys.contains(k));
     for (final key in keys) {
       final session = mixer[key];
+      final activeDecoder = session?.active;
+      if (!_lastObservedDecoders.containsKey(key) ||
+          !identical(_lastObservedDecoders[key], activeDecoder)) {
+        _lastObservedDecoders[key] = activeDecoder;
+        decodersChanged = true;
+      }
       if (session == null) continue;
       if (_mayReplace(selection.slots.indexOf(key))) {
         _advances.putIfAbsent(key,()=>_makeAdvance(key)).observe(session);
@@ -382,6 +561,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         _advances.remove(key)?.dispose();
       }
     }
+    if (decodersChanged) _syncMultiViewTranslationLease();
   }
 
   late final Mixer mixer = Mixer(s.catalog, store, s.player, () {
@@ -543,6 +723,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   @override
   void initState() {
     super.initState();
+    _tr.activeListenable.addListener(_onTranslationActiveChanged);
     s.desktop?.caption(this,'多画面');
     if (s.desktop!=null) _desktopEvents=s.window.modes.listen(_desktopMode);
     _link = s.desktop?.createDisplayLink();
@@ -598,6 +779,14 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   @override
   void dispose() {
     _closingWall=true;
+    _tr.activeListenable.removeListener(_onTranslationActiveChanged);
+    if (_tr.activeListenable.value) {
+      _tr.updateMultiViewLease(
+        soundSlot: null,
+        visibleRooms: const [],
+        mixAudio: false,
+      );
+    }
     _wallBack.dispose();
     _wallChecks?.cancel();
     _wallLifecycle?.dispose();
@@ -682,10 +871,27 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
           ?selection.slots.take(selection.count).skip(1).whereType<String>().toSet()
           :const <String>{}),
     );
+    _syncMultiViewTranslationLease();
   }
 
   void change(ViewingSelection next) {
     if (!mounted || _closingWall) return;
+    if (_mutedTranslationSlot != null) {
+      final slot = _mutedTranslationSlot!;
+      if (slot >= next.count ||
+          next.slots[slot] == null ||
+          next.slots[slot] != selection.slots[slot]) {
+        _mutedTranslationSlot = null;
+      }
+    }
+    if (_mixTranslationSlot != null) {
+      final slot = _mixTranslationSlot!;
+      if (slot >= next.count ||
+          next.slots[slot] == null ||
+          next.slots[slot] != selection.slots[slot]) {
+        _mixTranslationSlot = null;
+      }
+    }
     for (var i=0;i<selection.count;i++) {
       if (i>=next.count || selection.slots[i]!=next.slots[i]) {
         _recordRevisions[i]=(_recordRevisions[i]??0)+1;
@@ -1217,6 +1423,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
                   ListTile(leading:Icon(_projecting?AstraIcons.displaysActive:AstraIcons.displays),title:const AstraText('选择联动显示器'),
                     subtitle:const AstraText('工具栏单击开关，右键或长按重新选择'),
                     onTap:() { Navigator.pop(ctx); unawaited(_project(choose:true)); }),
+                ListTile(leading:const Icon(Icons.subtitles_outlined),title:const Text('实时字幕与翻译'),
+                  onTap:(){Navigator.pop(ctx);unawaited(_openWallTranslation());}),
                 option('mixAudio', '同时播放各格声音', mix, (v) => mix = v),
                 option('wallLabels', '显示格号和主播名', labels, (v) => labels = v),
                 ListTile(leading:const Icon(Icons.layers_outlined),title:const AstraText('主辅叠加与画面标题'),
@@ -1385,6 +1593,74 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
             ),
           if (brightness < 1)
             ColoredBox(color: Colors.black.withValues(alpha: 1 - brightness)),
+          ValueListenableBuilder<bool>(
+            valueListenable: _tr.activeListenable,
+            builder: (ctx, active, _) {
+              // P1-7: Zero StreamBuilder subscriptions while translation is OFF.
+              if (!active) return const SizedBox.shrink();
+              return StreamBuilder<void>(
+                stream: _tr.changes,
+                builder: (ctx, _) {
+                  final p = _tr.preferences;
+                  final lease = _tr.activeMultiViewLease;
+                  final leaseMatches =
+                      lease != null &&
+                      lease.cellId == 'slot-$index' &&
+                      lease.roomId == id;
+                  if (!p.enabled ||
+                      _tr.activeMultiViewLeaseSlot != index ||
+                      !leaseMatches) {
+                    return const SizedBox.shrink();
+                  }
+                  final rawCap = _tr.activeCaption;
+                  final capBinding = _tr.activeCaptionBinding;
+                  // P1-6 / P1-10: Require exact, non-null caption provenance match
+                  // against current roomId + leaseGeneration + inputGeneration!
+                  final bindingMatches =
+                      capBinding != null &&
+                      capBinding.roomKey == id &&
+                      capBinding.leaseGeneration != null &&
+                      capBinding.leaseGeneration == lease.leaseGeneration &&
+                      capBinding.inputGeneration != null &&
+                      capBinding.inputGeneration == lease.inputGeneration;
+                  final allowCap =
+                      rawCap != null &&
+                      bindingMatches &&
+                      (!rawCap.isFromExistingSubtitle ||
+                          _tr.snapshot.renderOwner ==
+                              SubtitleRenderOwner.translationOverlay);
+                  return LayoutBuilder(
+                    builder: (_, box) => LiveCaptionOverlay(
+                      enabled: true,
+                      geometry: CaptionLayoutGeometry(
+                        viewport: Rect.fromLTWH(
+                          0,
+                          0,
+                          box.maxWidth,
+                          box.maxHeight,
+                        ),
+                        videoContent: Rect.fromLTWH(
+                          0,
+                          0,
+                          box.maxWidth,
+                          box.maxHeight,
+                        ),
+                        bottomControls: Rect.fromLTWH(
+                          0,
+                          math.max(0, box.maxHeight - 36),
+                          box.maxWidth,
+                          36,
+                        ),
+                      ),
+                      appearance: _toUiAppearance(p),
+                      caption: allowCap ? _toUiCaptionLine(rawCap) : null,
+                      fontFamily: s.activeFont(true),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ],
       ),
     );
@@ -1425,6 +1701,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
           televisionFrame:_tv?_tvFrame:null,focusRevision:_focusRevision,
           onComments:_editWallChat,onMode:_displayMode,
           chatActive:_onPicture(store) && _scope!=_CommentScope.none,
+          translationSlot:_tr.activeMultiViewLeaseSlot,
+          translationBadgeLabel:'实时翻译',onTranslation:_openWallTranslation,
           onTools:_tools.requestFocus,
           record:_selectedRecorder(),
           onFocused:(i) {

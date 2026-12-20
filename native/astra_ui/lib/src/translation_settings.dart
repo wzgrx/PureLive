@@ -1,0 +1,1972 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'live_caption_overlay.dart';
+import 'translation_tokens.dart';
+
+/// Studio settings page for 「实时字幕与翻译」, adhering 1:1 to the
+/// `#route.Backup--ipad` flat two-column aesthetic (`maxWidth: 1000`,
+/// `pair = twoColumns && detailWidth >= 600`, `gap: 14`, `20px` Studio icons,
+/// zero emojis, zero heavy shadows, `#101520` pure preview canvas with outside
+/// 3-state progressive chips, and strict mode convergence).
+class TranslationSettingsPanel extends StatefulWidget {
+  const TranslationSettingsPanel({
+    super.key,
+    required this.onBack,
+    required this.isAiEdition,
+    required this.mode,
+    required this.targetLanguageLabel,
+    required this.preferExistingSubtitles,
+    required this.appearance,
+    required this.silenceGate,
+    required this.cloudProviderSummary,
+    required this.maskedApiKey,
+    required this.connectionSummary,
+    required this.testingConnection,
+    required this.usageSummary,
+    required this.budgetLimitLabel,
+    required this.glossaryRoomCount,
+    required this.glossaryEntryCount,
+    required this.offlineModels,
+    required this.deviceRamGb,
+    required this.hardwareAdmitted,
+    required this.estimatedRuntimeRamMb,
+    required this.diskCommittedMb,
+    required this.diskReservedTotalMb,
+    required this.companionHosts,
+    this.companionConnectedHost,
+    this.showAppleTranslationOption = false,
+    this.appleTranslationEnabled = false,
+    this.showWindowsBridgeOption = false,
+    this.windowsBridgeEnabled = false,
+    this.twoColumns = true,
+    this.guardBanner,
+    this.onGuardAction,
+    required this.onModeChanged,
+    required this.onPickTargetLanguage,
+    required this.onTogglePreferExistingSubtitles,
+    this.onToggleAppleTranslation,
+    this.onToggleWindowsBridge,
+    required this.onConfigureCloudProvider,
+    required this.onConfigureApiKeyAndEndpoint,
+    required this.onTestConnection,
+    required this.onConfigureBudget,
+    required this.onAppearanceChanged,
+    required this.onPickSilenceGate,
+    required this.onOpenGlossary,
+    required this.onOpenCompanionPairing,
+    this.onLearnAiEdition,
+    this.onModelPrimaryAction,
+    this.onModelDelete,
+    this.onClearOfflineCache,
+  });
+
+  final VoidCallback onBack;
+  final bool isAiEdition;
+  final TranslationEngineMode mode;
+  final String targetLanguageLabel;
+  final bool preferExistingSubtitles;
+  final CaptionAppearanceConfig appearance;
+  final StudioSilenceGateLevel silenceGate;
+  final String cloudProviderSummary;
+  final String maskedApiKey;
+  final String connectionSummary;
+  final bool testingConnection;
+  final String usageSummary;
+  final String budgetLimitLabel;
+  final int glossaryRoomCount;
+  final int glossaryEntryCount;
+  final List<OfflineModelItem> offlineModels;
+  final int deviceRamGb;
+  final bool hardwareAdmitted;
+  final double estimatedRuntimeRamMb;
+
+  /// P2 fix: explicitly distinguish committed on-disk bytes vs total reserved
+  /// (committed + active downloads / staging).
+  final double diskCommittedMb;
+  final double diskReservedTotalMb;
+
+  final List<CompanionHostView> companionHosts;
+  final String? companionConnectedHost;
+  final bool showAppleTranslationOption;
+  final bool appleTranslationEnabled;
+  final bool showWindowsBridgeOption;
+  final bool windowsBridgeEnabled;
+  final bool twoColumns;
+  final GuardBannerModel? guardBanner;
+  final VoidCallback? onGuardAction;
+  final ValueChanged<TranslationEngineMode> onModeChanged;
+  final VoidCallback onPickTargetLanguage;
+  final ValueChanged<bool> onTogglePreferExistingSubtitles;
+  final ValueChanged<bool>? onToggleAppleTranslation;
+  final ValueChanged<bool>? onToggleWindowsBridge;
+  final VoidCallback onConfigureCloudProvider;
+  final VoidCallback onConfigureApiKeyAndEndpoint;
+  final VoidCallback onTestConnection;
+  final VoidCallback onConfigureBudget;
+  final ValueChanged<CaptionAppearanceConfig> onAppearanceChanged;
+  final VoidCallback onPickSilenceGate;
+  final VoidCallback onOpenGlossary;
+  final VoidCallback onOpenCompanionPairing;
+  final VoidCallback? onLearnAiEdition;
+  final ValueChanged<OfflineModelItem>? onModelPrimaryAction;
+  final ValueChanged<OfflineModelItem>? onModelDelete;
+  final VoidCallback? onClearOfflineCache;
+
+  @override
+  State<TranslationSettingsPanel> createState() =>
+      _TranslationSettingsPanelState();
+}
+
+class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
+  StudioCaptionPhase _previewPhase = StudioCaptionPhase.committed;
+
+  Widget _heading(
+    StudioTranslatePalette pal,
+    String title, {
+    String? trailing,
+  }) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              color: pal.brand,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        if (trailing != null)
+          Text(
+            trailing,
+            style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
+              fontSize: 12,
+              color: pal.sub,
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _card(StudioTranslatePalette pal, List<Widget> children) => Material(
+    color: pal.canvas,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: BorderSide(color: pal.line.withValues(alpha: 0.55)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (int i = 0; i < children.length; i++) ...[
+          if (i > 0)
+            Divider(
+              height: 1,
+              indent: 14,
+              endIndent: 14,
+              color: pal.line.withValues(alpha: 0.75),
+            ),
+          children[i],
+        ],
+      ],
+    ),
+  );
+
+  Widget _row(
+    StudioTranslatePalette pal, {
+    required Widget leading,
+    required String title,
+    String? subtitle,
+    Widget? trailing,
+    VoidCallback? onTap,
+  }) => InkWell(
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 55),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: pal.ink,
+                    ),
+                  ),
+                  if (subtitle != null && subtitle.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        subtitle,
+                        style: TextStyle(fontSize: 12, color: pal.sub),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              trailing,
+            ] else if (onTap != null)
+              Icon(Icons.chevron_right, size: 18, color: pal.sub),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  void _showIsolationDetails(BuildContext context) {
+    final pal = StudioTranslatePalette.of(context);
+    const categories = [
+      ('API Key、Token、认证头', false),
+      ('自定义服务地址与含凭据 URL', false),
+      ('Companion 地址、配对密钥、TLS 指纹', false),
+      ('离线模型权重、临时下载、旧版、本机路径', false),
+      ('字幕记录、ASR 缓存、录播中间日志与 .partial', false),
+      ('字幕外观样式、目标语言、偏移偏好', true),
+      ('用户主动保存的术语表（含必要作用域）', true),
+    ];
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('WebDAV 与局域网双向隔离规则'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '导出与恢复导入双向拦截：即使开启「敏感数据备份」，以下 5 类本机凭据与资产也永久禁止同步，且导入时自动过滤丢弃。',
+                style: TextStyle(fontSize: 12.5, color: pal.dim, height: 1.45),
+              ),
+              const SizedBox(height: 12),
+              for (final item in categories)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      Icon(
+                        item.$2 ? Icons.check_circle_outline : Icons.block,
+                        size: 18,
+                        color: item.$2 ? pal.brand : pal.red,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          item.$1,
+                          style: TextStyle(fontSize: 13, color: pal.ink),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        item.$2 ? '允许同步' : '双向禁止',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: item.$2 ? pal.brand : pal.red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _previewSection(StudioTranslatePalette pal) {
+    final app = widget.appearance;
+    final sample = switch (_previewPhase) {
+      StudioCaptionPhase.draft => const CaptionLineModel(
+        utteranceId: 'preview-1',
+        phase: StudioCaptionPhase.draft,
+        sourceText: '오늘 방송에 와 주셔서…',
+      ),
+      StudioCaptionPhase.stabilized => const CaptionLineModel(
+        utteranceId: 'preview-1',
+        phase: StudioCaptionPhase.stabilized,
+        sourceText: '오늘 방송에 와 주셔서 감사…',
+        stablePrefixLength: 14,
+        targetText: '感谢大家来看今天的直播……',
+      ),
+      StudioCaptionPhase.committed => const CaptionLineModel(
+        utteranceId: 'preview-1',
+        phase: StudioCaptionPhase.committed,
+        sourceText: '오늘 방송에 와 주셔서 감사합니다!',
+        targetText: '感谢大家来看今天的直播！',
+      ),
+    };
+
+    final shadows = app.strokeEnabled
+        ? const [
+            Shadow(
+              color: Color(0xD9000000),
+              offset: Offset(0, 1),
+              blurRadius: 2,
+            ),
+          ]
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Pure #101520 preview canvas — grows naturally with TextScaler, chips live OUTSIDE.
+        Container(
+          key: const ValueKey('translate-preview-canvas'),
+          constraints: const BoxConstraints(minHeight: 128),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          decoration: BoxDecoration(
+            color: pal.previewBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: pal.line.withValues(alpha: 0.55)),
+          ),
+          alignment: Alignment.center,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF080C14)
+                  .withValues(alpha: app.scrimOpacity.clamp(0.0, 0.96)),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (sample.effectiveTarget != null &&
+                    app.format != CaptionDisplayFormat.sourceOnly)
+                  Text(
+                    sample.effectiveTarget!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: app.targetFontSize,
+                      height: 1.36,
+                      fontWeight: sample.phase == StudioCaptionPhase.committed
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: sample.phase == StudioCaptionPhase.committed
+                          ? pal.capTarget
+                          : pal.capTarget.withValues(alpha: 0.9),
+                      shadows: shadows,
+                    ),
+                  ),
+                if (sample.effectiveTarget != null &&
+                    app.format == CaptionDisplayFormat.bilingual)
+                  const SizedBox(height: 3),
+                if (app.format != CaptionDisplayFormat.targetOnly ||
+                    sample.phase == StudioCaptionPhase.draft)
+                  Text(
+                    sample.sourceText,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: app.sourceFontSize,
+                      height: 1.32,
+                      color: sample.phase == StudioCaptionPhase.draft
+                          ? pal.capDraft
+                          : pal.capSource,
+                      shadows: shadows,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        // Outside 3-state same-sentence progressive chips (minHeight >= 36px)
+        Row(
+          children: [
+            for (final item in const [
+              (StudioCaptionPhase.committed, '已定稿'),
+              (StudioCaptionPhase.stabilized, '稳定预览'),
+              (StudioCaptionPhase.draft, '草稿中'),
+            ]) ...[
+              if (item.$1 != StudioCaptionPhase.committed)
+                const SizedBox(width: 8),
+              Expanded(
+                child: Material(
+                  color: _previewPhase == item.$1 ? pal.soft : pal.bar,
+                  borderRadius: BorderRadius.circular(10),
+                  child: InkWell(
+                    key: ValueKey('preview-chip-${item.$1.name}'),
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setState(() => _previewPhase = item.$1),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Center(
+                        child: Text(
+                          item.$2,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: _previewPhase == item.$1
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: _previewPhase == item.$1
+                                ? pal.brand
+                                : pal.dim,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '译文 ${app.targetFontSize.round()}sp · 原文 ${app.sourceFontSize.round()}sp · '
+          '底衬 ${(app.scrimOpacity * 100).round()}% · ${app.strokeEnabled ? '描边开' : '描边关'}（本地静态样例）',
+          style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
+            fontSize: 12,
+            color: pal.sub,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _modeAndInputSection(StudioTranslatePalette pal) {
+    final modes = <(TranslationEngineMode, String)>[
+      (TranslationEngineMode.cloudByok, '云端 BYOK'),
+      (TranslationEngineMode.companion, '局域网翻译主机'),
+      if (widget.isAiEdition) (TranslationEngineMode.localOffline, '本机离线'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading(
+          pal,
+          '运行模式与输入策略',
+          trailing: widget.isAiEdition ? 'PureLive AI' : '标准版 0 ONNX',
+        ),
+        _card(pal, [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: pal.bar,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  for (final pair in modes)
+                    Expanded(
+                      child: InkWell(
+                        key: ValueKey('engine-mode-${pair.$1.name}'),
+                        borderRadius: BorderRadius.circular(9),
+                        onTap: () => widget.onModeChanged(pair.$1),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: widget.mode == pair.$1
+                                ? pal.soft
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text(
+                            pair.$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: widget.mode == pair.$1
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: widget.mode == pair.$1
+                                  ? pal.brand
+                                  : pal.dim,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (!widget.isAiEdition && widget.onLearnAiEdition != null)
+            _row(
+              pal,
+              leading: const StudioTranslateIcon(
+                StudioTranslateGlyph.aiOffline,
+                size: 20,
+                active: true,
+              ),
+              title: '了解 PureLive AI 手机离线增强版',
+              subtitle: '标准版零 ONNX 增量 · 手机端侧全离线识别与直译由独立变体提供',
+              onTap: widget.onLearnAiEdition,
+            ),
+          _row(
+            pal,
+            leading: Icon(Icons.language, size: 20, color: pal.brand),
+            title: '默认目标语言',
+            subtitle: '源语言自动检测 · 输出 ${widget.targetLanguageLabel}',
+            onTap: widget.onPickTargetLanguage,
+          ),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 2,
+            ),
+            secondary: const StudioTranslateIcon(
+              StudioTranslateGlyph.translateCaption,
+              size: 20,
+              active: true,
+            ),
+            title: Text(
+              '优先使用已有字幕',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: pal.ink,
+              ),
+            ),
+            subtitle: Text(
+              '存在外挂或原生字幕轨时直接文本翻译，不额外拉起语音识别',
+              style: TextStyle(fontSize: 12, color: pal.sub),
+            ),
+            value: widget.preferExistingSubtitles,
+            onChanged: widget.onTogglePreferExistingSubtitles,
+          ),
+          if (widget.showAppleTranslationOption &&
+              widget.onToggleAppleTranslation != null)
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 2,
+              ),
+              title: Text(
+                '使用系统 Apple Translation',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: pal.ink,
+                ),
+              ),
+              subtitle: Text(
+                'iOS 18+ 免费离线文本翻译（不消耗云端文本额度）',
+                style: TextStyle(fontSize: 12, color: pal.sub),
+              ),
+              value: widget.appleTranslationEnabled,
+              onChanged: widget.onToggleAppleTranslation,
+            ),
+          if (widget.showWindowsBridgeOption &&
+              widget.onToggleWindowsBridge != null)
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 2,
+              ),
+              title: Text(
+                '实验性：Windows 实时字幕桥接',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: pal.ink,
+                ),
+              ),
+              subtitle: Text(
+                '系统混音、无可靠媒体 PTS，严格禁止用于录播 .srt 导出',
+                style: TextStyle(fontSize: 12, color: pal.sub),
+              ),
+              value: widget.windowsBridgeEnabled,
+              onChanged: widget.onToggleWindowsBridge,
+            ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _activeEngineLeftSection(StudioTranslatePalette pal) {
+    switch (widget.mode) {
+      case TranslationEngineMode.cloudByok:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _heading(pal, '云端服务商与测速', trailing: '仅本机凭据库'),
+            _card(pal, [
+              _row(
+                pal,
+                leading: Icon(Icons.cloud_outlined, size: 20, color: pal.brand),
+                title: '语音识别与文本翻译服务',
+                subtitle: widget.cloudProviderSummary,
+                onTap: widget.onConfigureCloudProvider,
+              ),
+              _row(
+                pal,
+                leading: Icon(Icons.key_outlined, size: 20, color: pal.brand),
+                title: 'API 密钥与自定义地址',
+                subtitle: '${widget.maskedApiKey} · 仅本机安全存储',
+                onTap: widget.onConfigureApiKeyAndEndpoint,
+              ),
+              _row(
+                pal,
+                leading: Icon(Icons.speed_outlined, size: 20, color: pal.brand),
+                title: '连接状态',
+                subtitle: widget.connectionSummary,
+                trailing: OutlinedButton(
+                  key: const ValueKey('translate-test-connection'),
+                  onPressed: widget.testingConnection
+                      ? null
+                      : widget.onTestConnection,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(76, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Text(widget.testingConnection ? '测速中…' : '测试连接'),
+                ),
+              ),
+              _row(
+                pal,
+                leading: Icon(
+                  Icons.verified_user_outlined,
+                  size: 20,
+                  color: pal.sub,
+                ),
+                title: 'API 密钥、自定义地址、离线模型与字幕缓存不随 WebDAV 与局域网同步',
+                trailing: TextButton(
+                  onPressed: () => _showIsolationDetails(context),
+                  child: const Text('隔离详情'),
+                ),
+              ),
+            ]),
+          ],
+        );
+      case TranslationEngineMode.companion:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _heading(pal, '局域网翻译主机 (Companion)', trailing: 'TLS + 配对码'),
+            _card(pal, [
+              _row(
+                pal,
+                leading: const StudioTranslateIcon(
+                  StudioTranslateGlyph.companionLink,
+                  size: 20,
+                  active: true,
+                ),
+                title: widget.companionConnectedHost ?? '尚未连接局域网主机',
+                subtitle: widget.companionConnectedHost != null
+                    ? '已建立局域网连接 · 凭证与 TLS 指纹仅存本机'
+                    : '点击主动扫描、扫码或手动输入主机地址配对',
+                trailing: FilledButton.tonal(
+                  onPressed: widget.onOpenCompanionPairing,
+                  child: Text(
+                    widget.companionConnectedHost != null ? '管理连接' : '去配对',
+                  ),
+                ),
+              ),
+              _row(
+                pal,
+                leading: Icon(
+                  Icons.verified_user_outlined,
+                  size: 20,
+                  color: pal.sub,
+                ),
+                title: '主机地址、配对密钥与 TLS 指纹受双向备份隔离保护',
+                trailing: TextButton(
+                  onPressed: () => _showIsolationDetails(context),
+                  child: const Text('隔离详情'),
+                ),
+              ),
+            ]),
+          ],
+        );
+      case TranslationEngineMode.localOffline:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _heading(
+              pal,
+              '硬件准入与强制护栏（只读不可关闭）',
+              trailing: widget.hardwareAdmitted
+                  ? 'ARM64 · ${widget.deviceRamGb} GB 已通过'
+                  : '${widget.deviceRamGb} GB 未达准入',
+            ),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: widget.hardwareAdmitted ? pal.warnSoft : pal.redSoft,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: (widget.hardwareAdmitted ? pal.warn : pal.red)
+                      .withValues(alpha: 0.28),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.shield_outlined,
+                        size: 20,
+                        color: widget.hardwareAdmitted ? pal.warn : pal.red,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          widget.hardwareAdmitted
+                              ? '性能与温控护栏（强制生效 · 不可关闭）'
+                              : '设备内存低于 6 GB · 已禁止启动本机全离线',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: widget.hardwareAdmitted ? pal.warn : pal.red,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    widget.hardwareAdmitted
+                        ? '整条端侧管线共享上限 ≤ 2 线程 · AI 增量内存目标 ≤ 400 MB（> 500 MB 强制降级）· RTF > 0.7 持续 30s 停预览 · 严重温控立即保护 · 离线故障绝不自动切回付费云端。'
+                        : '为保障直播播放与录制稳定，< 6 GB RAM 设备禁用端侧全离线推理与模型下载；请改用「云端 BYOK」或「局域网翻译主机」。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.45,
+                      color: pal.dim,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+    }
+  }
+
+  Widget _appearanceSection(StudioTranslatePalette pal) {
+    final app = widget.appearance;
+    void applyPreset(CaptionPreset preset) {
+      final updated = switch (preset) {
+        CaptionPreset.clean => app.copyWith(
+          preset: preset,
+          targetFontSize: 15,
+          sourceFontSize: 12,
+          scrimOpacity: 0.56,
+          strokeEnabled: true,
+        ),
+        CaptionPreset.cinema => app.copyWith(
+          preset: preset,
+          targetFontSize: 17,
+          sourceFontSize: 13,
+          scrimOpacity: 0.78,
+          strokeEnabled: true,
+        ),
+        CaptionPreset.highContrast => app.copyWith(
+          preset: preset,
+          targetFontSize: 18,
+          sourceFontSize: 13,
+          scrimOpacity: 0.90,
+          strokeEnabled: true,
+        ),
+        CaptionPreset.standard => app.copyWith(
+          preset: preset,
+          targetFontSize: 15,
+          sourceFontSize: 12,
+          scrimOpacity: 0.74,
+          strokeEnabled: true,
+        ),
+      };
+      widget.onAppearanceChanged(updated);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading(pal, '字幕外观与静音门控'),
+        _card(pal, [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '外观预设',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: pal.ink,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final p in const [
+                      (CaptionPreset.clean, '清爽'),
+                      (CaptionPreset.cinema, '影院'),
+                      (CaptionPreset.highContrast, '高对比'),
+                      (CaptionPreset.standard, '默认'),
+                    ])
+                      ChoiceChip(
+                        label: Text(p.$2),
+                        selected: app.preset == p.$1,
+                        onSelected: (_) => applyPreset(p.$1),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          _sliderRow(
+            pal,
+            title: '译文字号',
+            valueLabel: '${app.targetFontSize.toStringAsFixed(1)} sp',
+            value: app.targetFontSize.clamp(12.0, 28.0),
+            min: 12.0,
+            max: 28.0,
+            divisions: 32,
+            onChanged: (v) =>
+                widget.onAppearanceChanged(app.copyWith(targetFontSize: v)),
+          ),
+          _sliderRow(
+            pal,
+            title: '原文字号',
+            valueLabel: '${app.sourceFontSize.toStringAsFixed(1)} sp',
+            value: app.sourceFontSize.clamp(10.0, 22.0),
+            min: 10.0,
+            max: 22.0,
+            divisions: 24,
+            onChanged: (v) =>
+                widget.onAppearanceChanged(app.copyWith(sourceFontSize: v)),
+          ),
+          _sliderRow(
+            pal,
+            title: '底衬不透明度',
+            valueLabel: '${(app.scrimOpacity * 100).round()}%',
+            value: app.scrimOpacity.clamp(0.0, 0.95),
+            min: 0.0,
+            max: 0.95,
+            divisions: 19,
+            onChanged: (v) =>
+                widget.onAppearanceChanged(app.copyWith(scrimOpacity: v)),
+          ),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+            title: Text('文字描边', style: TextStyle(fontSize: 14, color: pal.ink)),
+            value: app.strokeEnabled,
+            onChanged: (v) =>
+                widget.onAppearanceChanged(app.copyWith(strokeEnabled: v)),
+          ),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+            title: Text(
+              '宽屏优先下方黑边区',
+              style: TextStyle(fontSize: 14, color: pal.ink),
+            ),
+            value: app.preferLetterboxBottom,
+            onChanged: (v) => widget.onAppearanceChanged(
+              app.copyWith(preferLetterboxBottom: v),
+            ),
+          ),
+          _row(
+            pal,
+            leading: Icon(Icons.graphic_eq, size: 20, color: pal.brand),
+            title: '静音幻觉门控',
+            subtitle: widget.silenceGate == StudioSilenceGateLevel.strictMusic
+                ? '严格 · 适合歌回与纯音乐直播'
+                : '标准 · 四层能量/VAD/置信度/异常文本过滤',
+            onTap: widget.onPickSilenceGate,
+          ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _sliderRow(
+    StudioTranslatePalette pal, {
+    required String title,
+    required String valueLabel,
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required ValueChanged<double> onChanged,
+  }) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(fontSize: 14, color: pal.ink),
+              ),
+            ),
+            Text(
+              valueLabel,
+              style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: pal.brand,
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          value: value,
+          min: min,
+          max: max,
+          divisions: divisions,
+          onChanged: onChanged,
+        ),
+      ],
+    ),
+  );
+
+  Widget _modeResourceRightSection(StudioTranslatePalette pal) {
+    switch (widget.mode) {
+      case TranslationEngineMode.cloudByok:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _heading(pal, '用量与预算', trailing: '超额强制熔断'),
+            _card(pal, [
+              _row(
+                pal,
+                leading: Icon(
+                  Icons.account_balance_wallet_outlined,
+                  size: 20,
+                  color: pal.brand,
+                ),
+                title: '今日估算用量',
+                subtitle: widget.usageSummary,
+              ),
+              _row(
+                pal,
+                leading: Icon(
+                  Icons.shield_outlined,
+                  size: 20,
+                  color: pal.brand,
+                ),
+                title: '会话 / 每日预算熔断上限',
+                subtitle: '${widget.budgetLimitLabel} · 触顶后停止新增收费请求',
+                onTap: widget.onConfigureBudget,
+              ),
+            ]),
+          ],
+        );
+      case TranslationEngineMode.companion:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _heading(
+              pal,
+              '远端主机能力',
+              trailing: '${widget.companionHosts.length} 台可用',
+            ),
+            _card(pal, [
+              if (widget.companionHosts.isEmpty)
+                _row(
+                  pal,
+                  leading: const StudioTranslateIcon(
+                    StudioTranslateGlyph.companionLink,
+                    size: 20,
+                  ),
+                  title: '暂未发现局域网翻译主机',
+                  subtitle: '仅在主动打开配对页时执行局域网发现，默认零后台扫描',
+                  onTap: widget.onOpenCompanionPairing,
+                )
+              else
+                for (final host in widget.companionHosts)
+                  _row(
+                    pal,
+                    leading: const StudioTranslateIcon(
+                      StudioTranslateGlyph.companionLink,
+                      size: 20,
+                      active: true,
+                    ),
+                    title: host.name,
+                    subtitle:
+                        '${host.acceleratorSummary} · ${host.latencyMs} ms',
+                    trailing: Text(
+                      host.connected ? '已连接' : '可连接',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: host.connected ? pal.brand : pal.sub,
+                      ),
+                    ),
+                    onTap: widget.onOpenCompanionPairing,
+                  ),
+            ]),
+          ],
+        );
+      case TranslationEngineMode.localOffline:
+        final readyCount = widget.offlineModels
+            .where((m) => m.phase == OfflineModelPhase.ready)
+            .length;
+        final committedFrac = widget.diskReservedTotalMb <= 0
+            ? 0.0
+            : (widget.diskCommittedMb / widget.diskReservedTotalMb).clamp(
+                0.0,
+                1.0,
+              );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _heading(
+              pal,
+              '离线模型包（Silero VAD + Zipformer INT8 + MarianMT）',
+              trailing: '${widget.offlineModels.length} 项 · 已安装 $readyCount 项',
+            ),
+            // P2-corrected storage bar distinguishing 「已落盘」 vs 「预留总计」
+            _card(pal, [
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '已落盘 ${widget.diskCommittedMb.round()} MB / 预留总计 ${widget.diskReservedTotalMb.round()} MB',
+                            key: const ValueKey('offline-storage-summary'),
+                            style: StudioTranslatePalette.tabularFiguresStyle
+                                .copyWith(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: pal.ink,
+                                ),
+                          ),
+                        ),
+                        if (widget.onClearOfflineCache != null)
+                          TextButton(
+                            onPressed: widget.onClearOfflineCache,
+                            child: const Text('清理临时缓存'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Stack(
+                        children: [
+                          Container(height: 6, color: pal.bar),
+                          FractionallySizedBox(
+                            widthFactor: committedFrac,
+                            child: Container(height: 6, color: pal.brand),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '预计运行内存 ${widget.estimatedRuntimeRamMb.round()} / 400 MB · 清理缓存不删已就绪权重 · 离线模型不随 WebDAV 同步',
+                      style: StudioTranslatePalette.tabularFiguresStyle
+                          .copyWith(fontSize: 11.5, color: pal.sub),
+                    ),
+                  ],
+                ),
+              ),
+              for (final model in widget.offlineModels)
+                _offlineModelRow(pal, model),
+            ]),
+          ],
+        );
+    }
+  }
+
+  Widget _offlineModelRow(StudioTranslatePalette pal, OfflineModelItem model) {
+    final blockedByHardware =
+        !widget.hardwareAdmitted &&
+        model.phase == OfflineModelPhase.notInstalled;
+    final actionLabel = switch (model.phase) {
+      OfflineModelPhase.notInstalled => '下载',
+      OfflineModelPhase.downloading => '暂停',
+      OfflineModelPhase.paused => '继续',
+      OfflineModelPhase.verifying => '校验中',
+      OfflineModelPhase.waitingForResource => '等待资源',
+      OfflineModelPhase.loadingTest => '试加载',
+      OfflineModelPhase.ready => model.inActiveUse ? '使用中' : '已就绪',
+      OfflineModelPhase.updating => '更新中',
+      OfflineModelPhase.failed => '重试',
+    };
+    final busy =
+        model.phase == OfflineModelPhase.verifying ||
+        model.phase == OfflineModelPhase.waitingForResource ||
+        model.phase == OfflineModelPhase.loadingTest ||
+        model.phase == OfflineModelPhase.updating;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              StudioTranslateIcon(
+                StudioTranslateGlyph.aiOffline,
+                size: 20,
+                active: model.phase == OfflineModelPhase.ready,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      model.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: pal.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${model.diskSizeMb.round()} MB 磁盘 · 估算 ~${model.ramEstimateMb.round()} MB 内存 · ${model.metadataNote}',
+                      style: StudioTranslatePalette.tabularFiguresStyle
+                          .copyWith(fontSize: 12, color: pal.sub),
+                    ),
+                    if (model.errorReason != null &&
+                        model.phase == OfflineModelPhase.failed)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          model.errorReason!,
+                          style: TextStyle(fontSize: 11.5, color: pal.red),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (model.phase == OfflineModelPhase.ready)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pal.soft,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        actionLabel,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: pal.brand,
+                        ),
+                      ),
+                    ),
+                    if (widget.onModelDelete != null)
+                      IconButton(
+                        tooltip: model.inActiveUse ? '请先暂停实时翻译后删除' : '删除离线模型',
+                        onPressed: model.inActiveUse
+                            ? null
+                            : () => widget.onModelDelete!(model),
+                        icon: Icon(
+                          Icons.delete_outline,
+                          size: 18,
+                          color: model.inActiveUse ? pal.line : pal.sub,
+                        ),
+                      ),
+                  ],
+                )
+              else
+                FilledButton.tonal(
+                  onPressed: (blockedByHardware || busy)
+                      ? null
+                      : () => widget.onModelPrimaryAction?.call(model),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(64, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Text(actionLabel),
+                ),
+            ],
+          ),
+          if (model.phase == OfflineModelPhase.downloading ||
+              model.phase == OfflineModelPhase.paused) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: model.progress.clamp(0.0, 1.0),
+                minHeight: 4,
+                backgroundColor: pal.line,
+                color: pal.brand,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${model.phase == OfflineModelPhase.paused ? '已暂停' : '下载中'} ${(model.progress * 100).round()}% · ${model.downloadedMb.toStringAsFixed(1)} / ${model.diskSizeMb.round()} MB',
+              style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
+                fontSize: 11.5,
+                color: pal.sub,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _glossarySection(StudioTranslatePalette pal) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _heading(pal, '词典与术语'),
+      _card(pal, [
+        _row(
+          pal,
+          leading: const StudioTranslateIcon(
+            StudioTranslateGlyph.glossaryBook,
+            size: 20,
+            active: true,
+          ),
+          title: '分房间术语表',
+          subtitle:
+              '已配置 ${widget.glossaryRoomCount} 个房间 · ${widget.glossaryEntryCount} 条词条 · 房间 > 主播 > 全局',
+          onTap: widget.onOpenGlossary,
+        ),
+      ]),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = StudioTranslatePalette.of(context);
+    final leftColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.guardBanner != null) ...[
+          TranslateGuardBanner(
+            model: widget.guardBanner!,
+            onAction: widget.onGuardAction,
+          ),
+          const SizedBox(height: 10),
+        ],
+        _previewSection(pal),
+        _modeAndInputSection(pal),
+        _activeEngineLeftSection(pal),
+      ],
+    );
+
+    final rightColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _appearanceSection(pal),
+        _modeResourceRightSection(pal),
+        _glossarySection(pal),
+      ],
+    );
+
+    return Scaffold(
+      backgroundColor: pal.bg,
+      appBar: AppBar(
+        backgroundColor: pal.canvas,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          tooltip: '返回',
+          onPressed: widget.onBack,
+          icon: Icon(Icons.arrow_back, color: pal.ink),
+        ),
+        title: Row(
+          children: [
+            Flexible(
+              child: Text(
+                '实时字幕与翻译',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: pal.ink,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: pal.soft,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Text(
+                widget.isAiEdition ? 'PureLive AI' : 'Standard',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: pal.brand,
+                ),
+              ),
+            ),
+          ],
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: pal.line),
+        ),
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final textScale = MediaQuery.textScalerOf(context).scale(14) / 14.0;
+          final pair =
+              widget.twoColumns &&
+              constraints.maxWidth >= 600.0 &&
+              textScale < 1.5;
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1000),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: pair ? 20 : 14,
+                  vertical: 14,
+                ),
+                child: pair
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: leftColumn),
+                          const SizedBox(width: 14),
+                          Expanded(child: rightColumn),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          leftColumn,
+                          const SizedBox(height: 8),
+                          rightColumn,
+                        ],
+                      ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// LAN Companion pairing panel shared across phone, desktop, and Android TV.
+class CompanionPairingPanel extends StatefulWidget {
+  const CompanionPairingPanel({
+    super.key,
+    required this.hosts,
+    required this.initialEndpoint,
+    required this.pairingCode,
+    this.qrWidget,
+    this.scanning = false,
+    this.handshaking = false,
+    this.handshakeResult,
+    this.television = false,
+    required this.onScan,
+    required this.onConnectHost,
+    required this.onManualHandshake,
+    required this.onBack,
+  });
+
+  final List<CompanionHostView> hosts;
+  final String initialEndpoint;
+  final String pairingCode;
+  final Widget? qrWidget;
+  final bool scanning;
+  final bool handshaking;
+  final String? handshakeResult;
+  final bool television;
+  final VoidCallback onScan;
+  final ValueChanged<CompanionHostView> onConnectHost;
+  final void Function(String endpoint, String code) onManualHandshake;
+  final VoidCallback onBack;
+
+  @override
+  State<CompanionPairingPanel> createState() => _CompanionPairingPanelState();
+}
+
+class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
+  late final TextEditingController _endpoint = TextEditingController(
+    text: widget.initialEndpoint,
+  );
+  late final TextEditingController _code = TextEditingController(
+    text: widget.pairingCode.replaceAll(' ', ''),
+  );
+
+  @override
+  void dispose() {
+    _endpoint.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = StudioTranslatePalette.of(
+      context,
+      television: widget.television,
+    );
+    return Scaffold(
+      backgroundColor: pal.bg,
+      appBar: AppBar(
+        backgroundColor: pal.canvas,
+        leading: IconButton(
+          tooltip: '返回',
+          onPressed: widget.onBack,
+          icon: Icon(Icons.arrow_back, color: pal.ink),
+        ),
+        title: Text(
+          '连接局域网翻译主机',
+          style: TextStyle(color: pal.ink, fontWeight: FontWeight.w600),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: widget.scanning ? null : widget.onScan,
+            icon: const Icon(Icons.refresh, size: 18),
+            label: Text(widget.scanning ? '扫描中…' : '扫描'),
+          ),
+        ],
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: pal.soft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.verified_user_outlined,
+                        size: 18,
+                        color: pal.brand,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '主机默认仅监听本机回环；局域网访问须在主机端开启配对认证与 TLS 加密。未开启翻译时禁止后台静默 mDNS 扫描。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: pal.dim,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  '局域网发现的主机（${widget.hosts.length} 台可用）',
+                  style: TextStyle(
+                    color: pal.brand,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Material(
+                  color: pal.canvas,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: pal.line.withValues(alpha: 0.6)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: widget.hosts.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            '暂未发现局域网翻译主机，请点击右上角「扫描」或使用下方手动连接。',
+                            style: TextStyle(fontSize: 13, color: pal.sub),
+                          ),
+                        )
+                      : Column(
+                          children: [
+                            for (int i = 0; i < widget.hosts.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 14,
+                                  endIndent: 14,
+                                  color: pal.line,
+                                ),
+                              ListTile(
+                                leading: const StudioTranslateIcon(
+                                  StudioTranslateGlyph.companionLink,
+                                  size: 20,
+                                  active: true,
+                                ),
+                                title: Text(widget.hosts[i].name),
+                                subtitle: Text(
+                                  '${widget.hosts[i].acceleratorSummary} · ${widget.hosts[i].latencyMs} ms',
+                                  style: StudioTranslatePalette
+                                      .tabularFiguresStyle,
+                                ),
+                                trailing: FilledButton.tonal(
+                                  onPressed: () =>
+                                      widget.onConnectHost(widget.hosts[i]),
+                                  child: Text(
+                                    widget.hosts[i].connected ? '已连接' : '连接',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '扫码配对（手机 / 电视免输 IP）',
+                  style: TextStyle(
+                    color: pal.brand,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Material(
+                  color: pal.canvas,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: pal.line.withValues(alpha: 0.6)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Wrap(
+                      spacing: 16,
+                      runSpacing: 12,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          width: 140,
+                          height: 140,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: pal.line),
+                          ),
+                          child:
+                              widget.qrWidget ??
+                              const Center(
+                                child: Icon(
+                                  Icons.qr_code_2,
+                                  size: 96,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                        ),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 320),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '6 位一次性配对码',
+                                style: TextStyle(fontSize: 12, color: pal.sub),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                widget.pairingCode,
+                                style: StudioTranslatePalette
+                                    .tabularFiguresStyle
+                                    .copyWith(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 3,
+                                      color: pal.brand,
+                                    ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '配对地址、Token 与 TLS 证书指纹仅存本机，受双向备份隔离保护。',
+                                style: TextStyle(fontSize: 12, color: pal.sub),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '手动连接与协议握手',
+                  style: TextStyle(
+                    color: pal.brand,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Material(
+                  color: pal.canvas,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: pal.line.withValues(alpha: 0.6)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _endpoint,
+                          decoration: const InputDecoration(
+                            labelText: '服务地址 (HTTPS / WSS)',
+                            hintText: 'https://192.168.1.24:9420',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _code,
+                                decoration: const InputDecoration(
+                                  labelText: '6 位配对码',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            FilledButton(
+                              onPressed: widget.handshaking
+                                  ? null
+                                  : () => widget.onManualHandshake(
+                                      _endpoint.text.trim(),
+                                      _code.text.trim(),
+                                    ),
+                              child: Text(widget.handshaking ? '握手中…' : '测试握手'),
+                            ),
+                          ],
+                        ),
+                        if (widget.handshakeResult != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            widget.handshakeResult!,
+                            style: TextStyle(fontSize: 12, color: pal.brand),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        Text(
+                          '握手校验 /v1/health · /v1/capabilities · /v1/models',
+                          style: TextStyle(fontSize: 11.5, color: pal.sub),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Glossary management screen enforcing scope precedence
+/// `当前平台房间 > 主播级 > 全局` with strict language-pair binding.
+class GlossaryManagerPanel extends StatefulWidget {
+  const GlossaryManagerPanel({
+    super.key,
+    required this.entries,
+    required this.onBack,
+    required this.onAddEntry,
+    required this.onDeleteEntry,
+    this.onImportJson,
+    this.onExportJson,
+    this.currentRoomLabel,
+  });
+
+  final List<GlossaryItemView> entries;
+  final VoidCallback onBack;
+  final VoidCallback onAddEntry;
+  final ValueChanged<GlossaryItemView> onDeleteEntry;
+  final VoidCallback? onImportJson;
+  final VoidCallback? onExportJson;
+  final String? currentRoomLabel;
+
+  @override
+  State<GlossaryManagerPanel> createState() => _GlossaryManagerPanelState();
+}
+
+class _GlossaryManagerPanelState extends State<GlossaryManagerPanel> {
+  GlossaryScopeView? _scopeFilter;
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = StudioTranslatePalette.of(context);
+    final roomCount = widget.entries
+        .where((e) => e.scope == GlossaryScopeView.room)
+        .length;
+    final streamerCount = widget.entries
+        .where((e) => e.scope == GlossaryScopeView.streamer)
+        .length;
+    final globalCount = widget.entries
+        .where((e) => e.scope == GlossaryScopeView.global)
+        .length;
+
+    final q = _query.trim().toLowerCase();
+    final filtered = widget.entries
+        .where((e) {
+          if (_scopeFilter != null && e.scope != _scopeFilter) return false;
+          if (q.isEmpty) return true;
+          return e.sourceTerm.toLowerCase().contains(q) ||
+              e.targetTerm.toLowerCase().contains(q) ||
+              e.languagePairLabel.toLowerCase().contains(q);
+        })
+        .toList(growable: false);
+
+    String scopeLabel(GlossaryScopeView s) => switch (s) {
+      GlossaryScopeView.room => '当前房间',
+      GlossaryScopeView.streamer => '主播级',
+      GlossaryScopeView.global => '全局',
+    };
+
+    return Scaffold(
+      backgroundColor: pal.bg,
+      appBar: AppBar(
+        backgroundColor: pal.canvas,
+        leading: IconButton(
+          tooltip: '返回',
+          onPressed: widget.onBack,
+          icon: Icon(Icons.arrow_back, color: pal.ink),
+        ),
+        title: Text(
+          '术语表管理',
+          style: TextStyle(color: pal.ink, fontWeight: FontWeight.w600),
+        ),
+        actions: [
+          FilledButton.tonalIcon(
+            onPressed: widget.onAddEntry,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('新增词条'),
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          ChoiceChip(
+                            label: Text('全部 (${widget.entries.length})'),
+                            selected: _scopeFilter == null,
+                            onSelected: (_) =>
+                                setState(() => _scopeFilter = null),
+                          ),
+                          ChoiceChip(
+                            label: Text('当前房间 ($roomCount)'),
+                            selected: _scopeFilter == GlossaryScopeView.room,
+                            onSelected: (_) => setState(
+                              () => _scopeFilter = GlossaryScopeView.room,
+                            ),
+                          ),
+                          ChoiceChip(
+                            label: Text('主播级 ($streamerCount)'),
+                            selected:
+                                _scopeFilter == GlossaryScopeView.streamer,
+                            onSelected: (_) => setState(
+                              () => _scopeFilter = GlossaryScopeView.streamer,
+                            ),
+                          ),
+                          ChoiceChip(
+                            label: Text('全局 ($globalCount)'),
+                            selected: _scopeFilter == GlossaryScopeView.global,
+                            onSelected: (_) => setState(
+                              () => _scopeFilter = GlossaryScopeView.global,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '生效优先级：当前平台房间 > 主播级 > 全局（同域最长匹配优先）。每次修改递增 glossaryRevision，仅对新句生效，绝不改写历史定稿。',
+                        style: TextStyle(fontSize: 12, color: pal.sub),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        onChanged: (v) => setState(() => _query = v),
+                        decoration: InputDecoration(
+                          hintText: '搜索原文、译名或语对',
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (filtered.isEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 32,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: Text(
+                        '暂无术语词条，点击右上角「新增词条」添加',
+                        style: TextStyle(color: pal.sub),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  sliver: SliverList.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (ctx, i) {
+                      final item = filtered[i];
+                      return Material(
+                        color: pal.canvas,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: pal.line.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        child: ListTile(
+                          title: Text(
+                            '${item.sourceTerm} → ${item.targetTerm}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: pal.ink,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${item.languagePairLabel}${item.note.isEmpty ? '' : ' · ${item.note}'}',
+                            style: TextStyle(fontSize: 12, color: pal.sub),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: item.scope == GlossaryScopeView.room
+                                      ? pal.soft
+                                      : pal.bar,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  scopeLabel(item.scope),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: item.scope == GlossaryScopeView.room
+                                        ? pal.brand
+                                        : pal.dim,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '删除词条',
+                                onPressed: () => widget.onDeleteEntry(item),
+                                icon: Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: pal.sub,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              if (widget.onImportJson != null || widget.onExportJson != null)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  sliver: SliverToBoxAdapter(
+                    child: Row(
+                      children: [
+                        if (widget.onImportJson != null)
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: widget.onImportJson,
+                              child: const Text('批量导入 JSON'),
+                            ),
+                          ),
+                        if (widget.onImportJson != null &&
+                            widget.onExportJson != null)
+                          const SizedBox(width: 10),
+                        if (widget.onExportJson != null)
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: widget.onExportJson,
+                              child: const Text('导出术语表'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

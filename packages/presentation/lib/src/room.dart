@@ -87,6 +87,314 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   late final _local = LocalInteraction(widget.s.library);
   final _effects = GlobalKey<_GiftEffectsState>();
   RoomId? _restored;
+  TranslationHost get _tr => _translationFor(widget.s);
+  bool _transcriptPane = false;
+  bool _editingCaption = false;
+  bool _tvMenuOpen = false;
+  Rect? _captionOccupiedRect;
+  double _playerViewportHeight = 0;
+  Decoder? _trDecoder;
+  bool _trAttached = false;
+  final GlobalKey _playerStackKey = GlobalKey();
+  final GlobalKey _topBarKey = GlobalKey();
+  final GlobalKey _bottomBarKey = GlobalKey();
+  Rect? _measuredTopBarRect;
+  Rect? _measuredBottomBarRect;
+  final Set<String> _dispatchedChatIds = {};
+
+  void _onTranslationActiveChanged() {
+    if (!mounted) return;
+    final active = _tr.activeListenable.value;
+    if (active) {
+      _trAttached = true;
+      _trDecoder = session.active;
+      _tr.attachRoom(room, decoder: session.active);
+      _tr.notifyPlaybackPaused(session.stage == Stage.paused);
+      // P1-11: Always synchronize full casting boolean (including false!).
+      _tr.notifyUnsupportedPlayback(
+        _casting != null,
+        reason: _casting != null ? 'DLNA 投屏模式不支持同步取音' : '',
+      );
+      _dispatchVisibleChatForTranslation();
+      setState((){});
+    } else {
+      if (_trAttached) {
+        _trAttached = false;
+        _trDecoder = null;
+        _tr.detachRoom(room.id.key);
+      }
+      _dispatchedChatIds.clear();
+      setState(() {
+        _captionOccupiedRect = null;
+        _editingCaption = false;
+      });
+    }
+  }
+
+  Rect? _measureLocalRect(GlobalKey targetKey) {
+    final stackBox =
+        _playerStackKey.currentContext?.findRenderObject() as RenderBox?;
+    final targetBox =
+        targetKey.currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox == null ||
+        targetBox == null ||
+        !stackBox.attached ||
+        !targetBox.attached ||
+        !targetBox.hasSize) {
+      return null;
+    }
+    final topLeft = targetBox.localToGlobal(Offset.zero, ancestor: stackBox);
+    return topLeft & targetBox.size;
+  }
+
+  void _scheduleObstructionMeasurement() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final top = _measureLocalRect(_topBarKey);
+      final bottom = _measureLocalRect(_bottomBarKey);
+      if (top != _measuredTopBarRect ||
+          bottom != _measuredBottomBarRect) {
+        setState(() {
+          _measuredTopBarRect = top;
+          _measuredBottomBarRect = bottom;
+        });
+      }
+    });
+  }
+
+  (Rect videoContent, Rect? letterboxBottom) _computeVideoBounds(
+    double w,
+    double h,
+  ) {
+    final viewport = Rect.fromLTWH(0, 0, w, h);
+    if (_videoW <= 0 || _videoH <= 0 || w <= 0 || h <= 0) {
+      return (viewport, null);
+    }
+    final videoRatio = _videoW / _videoH;
+    final boxRatio = w / h;
+    if (fit == BoxFit.contain) {
+      if (videoRatio > boxRatio) {
+        final fittedH = w / videoRatio;
+        final top = (h - fittedH) * 0.5;
+        final content = Rect.fromLTWH(0, top, w, fittedH);
+        final lb = h - content.bottom > 8
+            ? Rect.fromLTRB(0, content.bottom, w, h)
+            : null;
+        return (content, lb);
+      } else {
+        final fittedW = h * videoRatio;
+        final left = (w - fittedW) * 0.5;
+        return (Rect.fromLTWH(left, 0, fittedW, h), null);
+      }
+    }
+    return (viewport, null);
+  }
+
+  String _stableChatMsgId(ChatEvent e) =>
+      e.id.isNotEmpty ? '${e.kind.name}:${e.id}' :
+      '${e.senderId}:${e.kind.name}:${e.text.hashCode}:${identityHashCode(e)}';
+
+  void _dispatchChatEventIfEligible(ChatEvent e, {required bool isSuperChat}) {
+    if (!_tr.activeListenable.value || e.interfaceNotice || e.replayed ||
+        (e.kind!=ChatKind.text && e.kind!=ChatKind.highlight)) return;
+    final p = _tr.preferences;
+    if (isSuperChat && !p.translateSuperChat) return;
+    if (!isSuperChat && !p.translateVisibleChat) return;
+    final msgId = _stableChatMsgId(e);
+    if (_dispatchedChatIds.contains(msgId)) return;
+    // P1-15: Commit deduplication ONLY after controller confirms acceptance!
+    final accepted = _tr.enqueueChatMessage(
+      room,
+      e,
+      isSuperChat: isSuperChat,
+      presentationId: msgId,
+    );
+    if (accepted) {
+      _dispatchedChatIds.add(msgId);
+      if (_dispatchedChatIds.length > 4000) {
+        _dispatchedChatIds.remove(_dispatchedChatIds.first);
+      }
+    }
+  }
+
+  void _dispatchVisibleChatForTranslation() {
+    if (!mounted || !_tr.activeListenable.value) return;
+    final p = _tr.preferences;
+    if (p.translateSuperChat) {
+      for (final sc in conversation.highlights.values) {
+        _dispatchChatEventIfEligible(sc, isSuperChat: true);
+      }
+    }
+    if (p.translateVisibleChat) {
+      final visible = conversation.messages.where(_visibleMessage).toList();
+      final start = math.max(0, visible.length - 40);
+      for (int i = start; i < visible.length; i++) {
+        final e = visible[i];
+        final isSc = e.kind == ChatKind.highlight;
+        _dispatchChatEventIfEligible(e, isSuperChat: isSc);
+      }
+    }
+  }
+
+  String _captionFormKey(bool cinema, bool portraitFull, bool wide) =>
+      widget.s.televisionLayout
+      ? 'tv'
+      : portraitFull && _upright
+      ? 'douyin_vertical'
+      : cinema
+      ? 'landscape'
+      : wide
+      ? 'wide'
+      : 'phone_portrait';
+  Widget _buildCaptionOverlayLayer(
+    BuildContext context, {
+    required bool cinema,
+    required bool portraitFull,
+    required bool editing,
+  }) => StreamBuilder<void>(
+    stream: _tr.changes,
+    builder: (ctx, _) {
+      final p = _tr.preferences;
+      if (!p.enabled && !editing) {
+        return const SizedBox.shrink();
+      }
+      if (controls && !locked) {
+        _scheduleObstructionMeasurement();
+      }
+      return LayoutBuilder(
+        builder: (ctx, box) {
+          final w = box.maxWidth;
+          final h = box.maxHeight;
+          _playerViewportHeight = h;
+          final isDouyinVert = portraitFull && _upright;
+          final wideRoom = MediaQuery.sizeOf(ctx).width >= 780;
+          final formKey = _captionFormKey(cinema, portraitFull, wideRoom);
+          final savedAnchor = p.captionAnchors[formKey];
+          final (videoContent, letterboxBottom) = _computeVideoBounds(w, h);
+          final mediaPadding = MediaQuery.paddingOf(ctx);
+          final viewInsets = MediaQuery.viewInsetsOf(ctx);
+          final keyboardRect = viewInsets.bottom > 0
+              ? Rect.fromLTWH(
+                  0,
+                  math.max(0, h - viewInsets.bottom),
+                  w,
+                  viewInsets.bottom,
+                )
+              : null;
+          // The current host puts follow controls in the header. Vertical video still reserves 152 px below.
+          final measuredTop = controls && !locked ? _measuredTopBarRect : null;
+          final measuredBottom = controls && !locked
+              ? _measuredBottomBarRect
+              : null;
+          final geom = CaptionLayoutGeometry(
+            viewport: Rect.fromLTWH(0, 0, w, h),
+            videoContent: videoContent,
+            systemInsets: mediaPadding,
+            topControls: measuredTop,
+            bottomControls: measuredBottom,
+            keyboard: keyboardRect,
+            letterboxBottom: letterboxBottom,
+            lockButton: cinema
+                ? Rect.fromLTWH(
+                    math.max(0, w - 72),
+                    math.max(0, h * 0.5 - 24),
+                    72,
+                    48,
+                  )
+                : null,
+          );
+          final rawCap = _tr.activeCaption;
+          // P1-10: Existing-subtitle captions render ONLY when renderOwner == translationOverlay.
+          final allowCap =
+              rawCap != null &&
+              (!rawCap.isFromExistingSubtitle ||
+                  _tr.snapshot.renderOwner ==
+                      SubtitleRenderOwner.translationOverlay);
+          return LiveCaptionOverlay(
+            enabled: p.enabled || editing,
+            geometry: geom,
+            appearance: _toUiAppearance(p),
+            caption: allowCap ? _toUiCaptionLine(rawCap) : null,
+            isDouyinVertical: isDouyinVert,
+            isTelevision: widget.s.televisionLayout,
+            controlsVisible: controls && !locked,
+            locked: locked,
+            editing: editing && !locked,
+            anchor: savedAnchor == null
+                ? const Offset(0.5, 1.0)
+                : Offset(savedAnchor.anchorX, savedAnchor.anchorY),
+            fontFamily: widget.s.activeFont(true),
+            onAnchorChanged: (next) {
+              // P1-23: Committed once on Done; appearance-only update (no provider rebind).
+              final map = Map<String, CaptionAnchor>.of(p.captionAnchors)
+                ..[formKey] = CaptionAnchor(
+                  anchorX: next.dx,
+                  anchorY: next.dy,
+                ).clamped();
+              _tr.updateAppearancePreferences(p.copyWith(captionAnchors: map));
+            },
+            onEditComplete: () => setState(() => _editingCaption = false),
+            onEditCancel: () => setState(() => _editingCaption = false),
+            onEditReset: () {
+              final map = Map<String, CaptionAnchor>.of(p.captionAnchors)
+                ..remove(formKey);
+              _tr.updateAppearancePreferences(p.copyWith(captionAnchors: map));
+            },
+            onOpenTranscript: () => setState(() => _transcriptPane = true),
+            onOccupiedRectChanged: (rect) {
+              if (_captionOccupiedRect != rect && mounted) {
+                setState(() => _captionOccupiedRect = rect);
+              }
+            },
+          );
+        },
+      );
+    },
+  );
+
+  Future<void> _openControlSheetForRoom() async {
+    final size = MediaQuery.sizeOf(context);
+    final lateral = size.width >= 600 || size.width > size.height;
+    _hide?.cancel();
+    await _openTranslationControlSheet(
+      context,
+      widget.s,
+      roomKey: room.id.key,
+      streamerKey: room.name.isEmpty ? null : '${room.id.source}:${room.name}',
+      locked: locked,
+      lateral: lateral,
+      onEnterPositionEdit: () {
+        if (!locked && mounted) setState(() => _editingCaption = true);
+      },
+      onOpenTranscript: () {
+        if (mounted) setState(() => _transcriptPane = true);
+      },
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+    if (mounted) _armHide();
+  }
+
+  Future<void> _openTvTranslate() async {
+    if (_tvMenuOpen) return;
+    _hide?.cancel();
+    setState(() => _tvMenuOpen = true);
+    try {
+      await _openTvTranslationMenu(
+        context,
+        widget.s,
+        onChanged: () {
+          if (mounted) setState(() {});
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _tvMenuOpen = false);
+        _armHide();
+      }
+    }
+  }
   bool _front = true;
   bool _hidden=false, _manualListening=false, _sleepListening=false;
   bool _audioBusy=false, _audioPending=false;
@@ -632,6 +940,19 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         scheduleMicrotask(bindChat);
         _countTime();
         _rotation?.observe();
+        if (_tr.activeListenable.value) {
+          if (!_trAttached || !identical(session.active, _trDecoder)) {
+            _trAttached = true;
+            _trDecoder = session.active;
+            _tr.attachRoom(room, decoder: session.active);
+            // P1-11: Synchronize complete casting state on decoder transition.
+            _tr.notifyUnsupportedPlayback(
+              _casting != null,
+              reason: _casting != null ? 'DLNA 投屏模式不支持同步取音' : '',
+            );
+          }
+          _tr.notifyPlaybackPaused(session.stage == Stage.paused);
+        }
         if(_rotation==null) _advance.observe(session);
         _armHide();
       }
@@ -810,7 +1131,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
           samePlayback:()=>current() && epoch==_receiverEpoch,
           detailed:widget.s.library.preference('detailedLines')==true,
           change:(selection) {
-            if (mounted && !leaving && epoch==_receiverEpoch) setState(()=>_casting=selection);
+            if (mounted && !leaving && epoch==_receiverEpoch) {
+              setState(()=>_casting=selection);
+              if (_tr.activeListenable.value) {
+                _tr.notifyUnsupportedPlayback(selection!=null,reason:selection==null?'':'投屏期间实时取音暂停');
+              }
+            }
           }));
     } finally { if (mounted && !leaving) _armHide(); }
   }
@@ -993,7 +1319,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       (widget.s.televisionLayout || !_mouseDriving && FocusManager.instance.highlightMode==FocusHighlightMode.traditional);
   void _armHide() {
     _hide?.cancel();
-    if (!mounted || leaving || !_front || _mouseButtons.isNotEmpty ||
+    if (!mounted || leaving || !_front || _tvMenuOpen || _editingCaption || _mouseButtons.isNotEmpty ||
         !controls ||
         _finished || _episodeMenuBusy || _episodeLoading || _textPanel || _composingLocal || _focusedControls ||
         locked ||
@@ -1046,6 +1372,56 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   KeyEventResult _wake(FocusNode node, KeyEvent event) {
     final keyboard=HardwareKeyboard.instance;
+    if (locked || _typing() || ModalRoute.of(context)?.isCurrent != true) {
+      return KeyEventResult.ignored;
+    }
+    // P1-8: Never intercept T / Shift+T / Alt+T when translation is OFF
+    // unless the user explicitly enabled translation hotkeys.
+    final translationHotkeysReady =
+        _tr.preferences.enabled ||
+        widget.s.library.preference('enableTranslationShortcuts') == true;
+    if (translationHotkeysReady &&
+        event is KeyDownEvent &&
+        !keyboard.isControlPressed &&
+        !keyboard.isMetaPressed) {
+      if (event.logicalKey == LogicalKeyboardKey.keyT) {
+        if (keyboard.isShiftPressed && !keyboard.isAltPressed) {
+          menu(RoomAction.translateMenu);
+          return KeyEventResult.handled;
+        }
+        if (keyboard.isAltPressed && !keyboard.isShiftPressed) {
+          setState(() => _transcriptPane = !_transcriptPane);
+          return KeyEventResult.handled;
+        }
+        if (!keyboard.isShiftPressed && !keyboard.isAltPressed) {
+          menu(RoomAction.translate);
+          return KeyEventResult.handled;
+        }
+      }
+      if (_tr.preferences.enabled &&
+          !keyboard.isShiftPressed &&
+          !keyboard.isAltPressed &&
+          (event.logicalKey == LogicalKeyboardKey.bracketLeft ||
+              event.logicalKey == LogicalKeyboardKey.bracketRight)) {
+        final delta = event.logicalKey == LogicalKeyboardKey.bracketRight
+            ? 100
+            : -100;
+        final p = _tr.preferences;
+        final isSpeech = _isSpeechOffsetDomain(_tr);
+        final cur = isSpeech ? p.speechOffsetMs : p.subtitleOffsetMs;
+        final next = TranslationPreferences.clampOffsetMs(cur + delta);
+        _tr.updateAppearancePreferences(
+          isSpeech
+              ? p.copyWith(speechOffsetMs: next)
+              : p.copyWith(subtitleOffsetMs: next),
+        );
+        notice(
+          context,
+          '字幕偏移 ${TranslateControlSheet.formatOffsetSeconds(next)}',
+        );
+        return KeyEventResult.handled;
+      }
+    }
     if (locked || keyboard.isControlPressed || keyboard.isMetaPressed || keyboard.isAltPressed ||
         keyboard.isShiftPressed || _typing() || ModalRoute.of(context)?.isCurrent!=true) {
       return KeyEventResult.ignored;
@@ -1375,6 +1751,11 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       systemFull=desktop.systemFull;
       floating=desktop.miniature;
     }
+    _tr.activeListenable.addListener(_onTranslationActiveChanged);
+    if (_tr.activeListenable.value) {
+      _trAttached = true;
+      _tr.attachRoom(widget.initial);
+    }
     _initListening();
     final state = WidgetsBinding.instance.lifecycleState;
     _front = state == AppLifecycleState.resumed;
@@ -1424,6 +1805,13 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   @override
   void dispose() {
     if(_volumeWrite!=null || _volumeDrag!=null) rememberVolume();
+    _tr.activeListenable.removeListener(_onTranslationActiveChanged);
+    if (_trAttached) {
+      _trAttached = false;
+      _tr.detachRoom(room.id.key);
+    }
+    _captionOccupiedRect = null;
+    _dispatchedChatIds.clear();
     _volumeDrag=null;
     _rotation?.cancel();
     _watchGeometry(null);
@@ -1657,6 +2045,22 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         (room.chatRoom==next.chatRoom || room.episodeCid.isNotEmpty && next.episodeCid.isNotEmpty) &&
         next.timeshift?.start == room.timeshift?.start && !_newBroadcast(next)) return;
     _focusCommand++;
+    _editingCaption = false;
+    _transcriptPane = false;
+    _captionOccupiedRect = null;
+    _dispatchedChatIds.clear();
+    _trDecoder = null;
+    if (_trAttached) {
+      _tr.detachRoom(room.id.key);
+      if (_tr.activeListenable.value) {
+        _tr.attachRoom(next);
+      } else {
+        _trAttached = false;
+      }
+    } else if (_tr.activeListenable.value) {
+      _trAttached = true;
+      _tr.attachRoom(next);
+    }
     if (!seekable || !next.finitePlayback) _tvWindowed=false;
     if(!rotating) this._manualRotationTarget(next);
     _backgroundWatch.cancel();
@@ -1743,6 +2147,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   void back() {
     _focusCommand++;
     if (leaving || _cancelEpisodeLoad()) return;
+    if (_editingCaption || _transcriptPane) {
+      setState(() { _editingCaption=false; _transcriptPane=false; });
+      return;
+    }
     _episodeIntent++;
     if (timeline.currentState?.cancel()==true) { _reveal();return; }
     if (this._onReplayShelf) {this._tvPicture();return;}
@@ -2054,6 +2462,28 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       case RoomAction.lines:
         await _pickMedia(action==RoomAction.quality);
         return;
+      case RoomAction.translate:
+        if (widget.s.televisionLayout) {
+          await _openTvTranslate();
+          return;
+        }
+        final next = !_tr.preferences.enabled;
+        await _tr.setSessionEnabled(next);
+        if (mounted) {
+          setState(() {});
+          notice(
+            context,
+            next ? '已开启实时翻译 · ${_translationStatusSummary(_tr)}' : '已关闭实时翻译',
+          );
+        }
+        return;
+      case RoomAction.translateMenu:
+        if (widget.s.televisionLayout) {
+          await _openTvTranslate();
+          return;
+        }
+        await _openControlSheetForRoom();
+        return;
       case RoomAction.compose:
         await _composeLocal();
         return;
@@ -2340,6 +2770,21 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       _RoomAlertSwitch(widget.s,room,key:ValueKey(room.id)),
                     section('输出与分享'),
                     if (_linkAvailable && !widget.s.televisionLayout)
+                    ListTile(
+                      key: const ValueKey('room-menu-translate'),
+                      leading: const StudioTranslateIcon(
+                        StudioTranslateGlyph.translateCaption,
+                        size: 20,
+                        active: true,
+                      ),
+                      title: const Text('实时字幕与翻译'),
+                      subtitle: Text(_translationStatusSummary(_tr)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        unawaited(_openControlSheetForRoom());
+                      },
+                    ),
                       ListTile(leading:const Icon(AstraIcons.line),title:const AstraText('获取播放直链'),
                         subtitle:const Text('单独选择公开画质和线路'),
                         onTap:(){ Navigator.pop(ctx); unawaited(_playbackLink()); }),
@@ -2569,7 +3014,22 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   Widget bar(bool cinema) {
     final (:quality,:line,:ready)=_streamLabels;
+    final size = MediaQuery.sizeOf(context);
+    final isPortraitPhone = size.width < 600 && size.height >= size.width;
+    final portraitFull =
+        cinema &&
+        !floating &&
+        MediaQuery.orientationOf(context) == Orientation.portrait;
+    // P2-3: Exclude Douyin vertical form even on portrait tablets.
+    final allowCc =
+        !isPortraitPhone &&
+        !(portraitFull && _upright) &&
+        !widget.s.televisionLayout;
     final buttons=LiveControlBar(
+      showTranslateButton: allowCc,
+      translationActive: _tr.preferences.enabled,
+      translationTooltip:
+          '字幕翻译 · ${_translationStatusSummary(_tr)}${widget.s.desktop != null ? ' (T)' : ''}',
       pickersEnabled:ready,activeAction:_activeTool,
       onMenuOpen:()=>_hide?.cancel(),onMenuCancel:_armHide,
       mergedPicker:_splitPickers?null:_mergedStream(quality,line,onVideo:true),
@@ -2732,13 +3192,29 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         systemPip:floating && _mobileHost,
         input: input.stream,
         size: portraitMode == 'reduced' ? (font*.85).roundToDouble() : font,
-        areaLimit:switch (portraitMode) {'upperQuarter' => .25,'reduced' => .5,_ => 1.0},
+                areaLimit: (() {
+                  final base = switch (portraitMode) {
+                    'upperQuarter' => .25,
+                    'reduced' => .5,
+                    _ => 1.0,
+                  };
+                  final capRect = _captionOccupiedRect;
+                  if (capRect == null || !_tr.activeListenable.value)
+                    return base;
+                  final h = _playerViewportHeight > 100
+                      ? _playerViewportHeight
+                      : MediaQuery.sizeOf(context).height;
+                  if (h <= 100) return base;
+                  // P1-14: Allow 0 available danmaku lanes when caption sits near top!
+                  final maxRatio = ((capRect.top - 4.0) / h).clamp(0.0, 1.0);
+                  return math.min(base, maxRatio);
+                })(),
         speed: speed,
       ),
     );
     return ColoredBox(
       color: Colors.black,
-      child: Stack(
+      child: Stack(key:_playerStackKey,
         fit: StackFit.expand,
         children: [
           if (player != null)
@@ -2759,6 +3235,22 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
           if (_videoText case final text? when text.hasCaptions && !_onlySound && !connecting && !dragging)
             Positioned.fill(child:_TimedSubtitles(text,key:ObjectKey(text),
               controls:controls && !locked && !floating,small:floating)),
+          if (!floating && !_editingCaption)
+            Positioned.fill(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _tr.activeListenable,
+                builder: (ctx, active, _) {
+                  // P1-7: Zero StreamBuilder subscriptions while OFF.
+                  if (!active) return const SizedBox.shrink();
+                  return _buildCaptionOverlayLayer(
+                    ctx,
+                    cinema: cinema,
+                    portraitFull: portraitFull,
+                    editing: false,
+                  );
+                },
+              ),
+            ),
           Listener(onPointerSignal:_wheel,onPointerDown:_touchDown,onPointerUp:_touchEnd,onPointerCancel:_touchEnd,
             onPointerMove:(event) {
               final from = _pressFrom;
@@ -2837,7 +3329,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             delegate:_PlayerBands(),
             children:[
             if (controls) LayoutId(id:_PlayerBand.header,
-              child: LayoutBuilder(builder:(context,bar) {
+              child: LayoutBuilder(key:_topBarKey,builder:(context,bar) {
                 if (bar.maxHeight<48 || bar.maxWidth<(cinema?96:48)) return const SizedBox.shrink();
                 return Row(
                 children: [
@@ -2957,7 +3449,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             ),
             if (controls && !seekable && !connecting && session.stage != Stage.failed)
               LayoutId(id:_PlayerBand.transport,
-                child:_liveTransport(cinema),
+                child:KeyedSubtree(key:_bottomBarKey,child:_liveTransport(cinema)),
               ),
             if (seekable && player is Timeline && session.replay!=null &&
                 !connecting && session.stage != Stage.failed)
@@ -3020,6 +3512,22 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                 ),
               )),
             ),
+          if (!floating && _transcriptPane && !locked && (cinema || room.id.source=='iptv'))
+            Positioned.fill(child:Stack(children:[
+              ModalBarrier(color:Colors.black45,dismissible:true,onDismiss:()=>setState(()=>_transcriptPane=false)),
+              Align(alignment:Alignment.centerRight,child:ConstrainedBox(
+                constraints:const BoxConstraints(maxWidth:440),child:Material(
+                  child:SafeArea(child:_transcriptView())))),
+            ])),
+          if (!floating && _editingCaption && !locked)
+            Positioned.fill(
+              child: _buildCaptionOverlayLayer(
+                context,
+                cinema: cinema,
+                portraitFull: portraitFull,
+                editing: true,
+              ),
+            ),
         ],
       ),
     );
@@ -3069,6 +3577,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       if (!input.isClosed) input.add(_ChatPaint(removal,null));
     },
     showQueued:(event,age) {
+      if (mounted && !leaving && _visibleMessage(event)) {
+        _dispatchChatEventIfEligible(event,isSuperChat:event.kind==ChatKind.highlight);
+      }
       if (!chat || !mounted || leaving) return;
       _rewindComments.add(event,onLive:()=>_presentComment(event,queuedFor:age));
     },
@@ -3327,9 +3838,62 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   // the picture or into a side pane while its editable is focused.
   final _discussionKey=GlobalKey(debugLabel:'Room discussion');
   final _readingPosition=_ChatReadingPosition();
+  Widget _withTranslation(ChatEvent e,bool feature,Widget original) {
+    if (!_tr.activeListenable.value) return original;
+    final roomKey=room.id.key;
+    final id=_stableChatMsgId(e);
+    return ValueListenableBuilder<int>(valueListenable:_tr.chatTranslationRevision,
+      child:original,builder:(_,_,child) {
+        final note=_tr.messageTranslation(roomKey,id);
+        if (note==null) return child!;
+        return Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,
+          children:[child!,ChatTranslationNote(translatedText:note.translatedText,isSuperChat:feature)]);
+      });
+  }
+
+  Widget _transcriptView() => StreamBuilder<void>(
+          stream: _tr.changes,
+          builder: (ctx, _) {
+            final entries = _tr.transcriptFor(room.id.key);
+            final p = _tr.preferences;
+            return TranscriptDrawerPanel(
+              entries: [
+                for (final e in entries)
+                  TranscriptEntryView(
+                    id: e.identity.utteranceId,
+                    timestampLabel: _formatClockUs(e.identity.mediaStartUs.us),
+                    sourceText: e.sourceText,
+                    targetText: e.translatedText,
+                  ),
+              ],
+              truncated: _tr.isTranscriptTruncated(room.id.key),
+              canExportTimelineSrt: entries.isNotEmpty,
+              offsetMs: _isSpeechOffsetDomain(_tr)
+                  ? p.speechOffsetMs
+                  : p.subtitleOffsetMs,
+              returnHint: '返回恢复：${special ? '醒目留言' : '弹幕列表'}',
+              onBack: () => setState(() => _transcriptPane = false),
+              onAdjustOffsetMs: (delta) {
+                final isSpeech = _isSpeechOffsetDomain(_tr);
+                final cur = isSpeech ? p.speechOffsetMs : p.subtitleOffsetMs;
+                final next = TranslationPreferences.clampOffsetMs(cur + delta);
+                _tr.updateAppearancePreferences(
+                  isSpeech
+                      ? p.copyWith(speechOffsetMs: next)
+                      : p.copyWith(subtitleOffsetMs: next),
+                );
+              },
+              onClear: () => _tr.clearTranscript(room.id.key),
+              onExportTxt:()=>_exportTranslation(context,widget.s,_tr,room.id.key,srt:false),
+              onExportSrt:()=>_exportTranslation(context,widget.s,_tr,room.id.key,srt:true),
+            );
+          },
+        );
+
   Widget _chatPanel() => _ChatSurface(
     key:_discussionKey,revision:revision,
     builder: (context) {
+      if (_transcriptPane) return _transcriptView();
       final status = conversation.state;
       final online = !room.roomRecording && widget.s.chat.containsKey(room.id.source);
       final timed = _videoText!=null;
@@ -3410,6 +3974,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                     ),
                   ),
                 ),
+                if (_tr.activeListenable.value || _tr.transcriptFor(room.id.key).isNotEmpty)
+                  IconButton(tooltip:'字幕记录',onPressed:()=>setState(()=>_transcriptPane=true),
+                    icon:const StudioTranslateIcon(StudioTranslateGlyph.transcriptHistory,size:19,active:true)),
                 if (online && _masterChat) IconButton(
                   tooltip:ClientWords.of(context,hint)+' · '+ClientWords.of(context,'弹幕连接与重连'),onPressed:() => _insights(2),
                   icon:Icon(status == ChatStatus.active ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,size:19)),
@@ -3499,7 +4066,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                           vertical: feature ? 9 : 4,
                           horizontal: feature ? 10 : 1,
                         ),
-                        child: Text.rich(
+  child: _withTranslation(e,feature,Text.rich(
                           TextSpan(
                             children: [
                               ?_questionSpan(e,20),
@@ -3563,7 +4130,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                             ],
                           ),
                           style: const TextStyle(height: 1.5),
-                        ),
+                        )                        ),
                       ));
                     },
                   ),
@@ -3599,7 +4166,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final wide = size.width >= 780 || hinge!=null;
     final followed = FollowIdentity.followed(widget.s.library,room);
     return PopScope(
-      canPop: !_episodeLoading && !this._onReplayShelf && !_backToPicture && !dragging && !_dockOnBack &&
+      canPop: !_transcriptPane && !_editingCaption && !_episodeLoading && !this._onReplayShelf && !_backToPicture && !dragging && !_dockOnBack &&
           !locked && !full && !systemFull && !(floating && widget.s.desktop!=null) && _interruptedFrom == null && room.timeshift == null,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) back();

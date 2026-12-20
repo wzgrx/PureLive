@@ -1,0 +1,467 @@
+import 'dart:async';
+
+import 'package:astra_application/astra_application.dart';
+import 'package:astra_contracts/astra_contracts.dart';
+import 'package:astra_presentation/astra_presentation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:purelive_astra_ui/purelive_astra_ui.dart';
+
+class _MemLibrary implements Library {
+  final Map<String, Object?> _prefs = {};
+  final List<Room> _favorites = [];
+  final List<Room> _history = [];
+
+  @override
+  List<Room> get favorites => _favorites;
+
+  @override
+  List<Room> get history => _history;
+
+  @override
+  bool follows(RoomId id) => _favorites.any((r) => r.id == id);
+
+  @override
+  void clearHistory() => _history.clear();
+
+  @override
+  Object? preference(String key) => _prefs[key];
+
+  @override
+  void setPreference(String key, Object? value) {
+    if (value == null) {
+      _prefs.remove(key);
+    } else {
+      _prefs[key] = value;
+    }
+  }
+
+  @override
+  String note(RoomId id) => '';
+
+  @override
+  List<Room> related(RoomId id) => const [];
+
+  @override
+  void noSuchMethod(Invocation invocation) {}
+}
+
+class _FakeArchive implements ArchivePort {
+  @override
+  Future<List<CapturedFile>> list() async => const [];
+
+  @override
+  void noSuchMethod(Invocation invocation) {}
+}
+
+final class _FakeSource implements Source {
+  const _FakeSource();
+  @override
+  String get id => 'direct';
+  @override
+  String get title => 'Direct';
+  @override
+  Set<Capability> get capabilities => const {Capability.playback};
+  @override
+  Room? recognize(String text) => null;
+  @override
+  Future<List<Room>> browse({String keyword = '', int page = 1}) async =>
+      const [];
+  @override
+  Future<StreamInfo> resolve(Room room) async =>
+      StreamInfo(room, [Line(Uri.parse('https://example.invalid/live.m3u8'))]);
+}
+
+class _FakeDecoder implements Decoder {
+  @override
+  Future<void> open(Line line) async {}
+
+  @override
+  Future<void> get rendered => Future.value();
+
+  @override
+  Stream<Failure> get failures => const Stream.empty();
+
+  @override
+  Future<void> volume(double percent) async {}
+
+  @override
+  Future<void> pause(bool paused) async {}
+
+  @override
+  Future<void> close() async {}
+}
+
+class _SubtitleFakeDecoder extends _FakeDecoder
+    implements SubtitleDecoderBridge {
+  final List<bool> visibleCalls = [];
+  final List<String?> selectedTrackCalls = [];
+  final StreamController<SubtitleCueEvent> _cues =
+      StreamController<SubtitleCueEvent>.broadcast();
+  final StreamController<List<SubtitleTrackInfo>> _tracks =
+      StreamController<List<SubtitleTrackInfo>>.broadcast();
+
+  @override
+  Future<List<SubtitleTrackInfo>> listSubtitleTracks() async => const [
+    SubtitleTrackInfo(
+      id: 'sub-1',
+      title: 'Built-in',
+      language: 'en',
+      isSelected: true,
+    ),
+  ];
+
+  @override
+  Future<bool> selectSubtitleTrack(String? trackId) async {
+    selectedTrackCalls.add(trackId);
+    return true;
+  }
+
+  @override
+  Future<bool> setNativeSubtitleVisible(bool visible) async {
+    visibleCalls.add(visible);
+    return true;
+  }
+
+  @override
+  void updateSubtitleEpoch(TranslationEpoch epoch) {}
+
+  @override
+  Stream<SubtitleCueEvent> get subtitleCues => _cues.stream;
+
+  @override
+  Stream<List<SubtitleTrackInfo>> get subtitleTracks => _tracks.stream;
+
+  @override
+  Future<void> close() async {
+    await _cues.close();
+    await _tracks.close();
+  }
+}
+
+class _FakeFonts implements LocalFonts {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  @override
+  Map<String, String> get choices => const {};
+
+  @override
+  String? selected(bool overlay) => null;
+
+  @override
+  Future<({String key, bool existing})?> importFile() async => null;
+
+  @override
+  Future<void> apply(String? key, bool overlay) async {}
+
+  @override
+  Future<void> remove(String key) async {}
+}
+
+class _FakeCovers implements Covers {
+  @override
+  void noSuchMethod(Invocation invocation) {}
+}
+
+class _FakeWindow implements PlaybackWindow {
+  @override
+  bool get canFloat => false;
+
+  @override
+  Stream<WindowMode> get modes => const Stream.empty();
+
+  @override
+  void active(
+    Object owner, {
+    required bool on,
+    required bool awake,
+    required bool auto,
+  }) {}
+
+  @override
+  Future<bool> enter() async => false;
+}
+
+class _FakeBackups implements ForegroundBackup {
+  @override
+  void noSuchMethod(Invocation invocation) {}
+}
+
+class _FakeGuide implements Guide {
+  @override
+  List<Room> get channels => const [];
+
+  @override
+  void noSuchMethod(Invocation invocation) {}
+}
+
+class _FakeReleaseStorage implements ReleaseStorage {
+  @override
+  String get label => '默认目录';
+  @override
+  bool get custom => false;
+  @override
+  bool get systemPicker => false;
+  @override
+  Future<bool> needsChoice() async => false;
+  @override
+  Future<bool> choose({required bool useDefault}) async => true;
+}
+
+class _FakeReleases implements ReleaseChannel {
+  @override
+  ReleaseStorage get storage => _FakeReleaseStorage();
+
+  @override
+  void noSuchMethod(Invocation invocation) {}
+}
+
+class _FakeWallpapers implements WallpaperShelf {
+  @override
+  WallpaperScene? current() => null;
+
+  @override
+  void noSuchMethod(Invocation invocation) {}
+}
+
+Services _buildTestServices(
+  Library store, {
+  TranslationHost? translation,
+  bool television = false,
+}) {
+  final catalog = Catalog(const [_FakeSource()]);
+  return Services(
+    catalog: catalog,
+    localDevices: (_,_) async => false,
+    extractLinks: (_) => const [],
+    readFollowFile: () async => null,
+    saveFollowFile: (_) async => false,
+    saveFrame: (_) async => false,
+    activeFont: (_) => null,
+    fonts: _FakeFonts(),
+    accent: () async => null,
+    agenda: WatchAgenda(store, catalog),
+    backups: _FakeBackups(),
+    receivers: () => const Stream.empty(),
+    control: MediaControls(),
+    showRemote: (_) async {},
+    covers: _FakeCovers(),
+    window: _FakeWindow(),
+    library: store,
+    guide: _FakeGuide(),
+    player: () => _FakeDecoder(),
+    discardStandby: () {},
+    recorder: Recorder(catalog, store, _FakeArchive(), const {}, owner: false),
+    exportFile: (_) async => null,
+    exportJournal: () async => false,
+    saveInteractions: (_) async => false,
+    display: (_, _) => const ColoredBox(color: Colors.black),
+    openFile: () async => null,
+    manageTv: (_) async {},
+    manageAccounts: (_) async {},
+    transfer: (_) async {},
+    accountSites: const {},
+    manageSite: (_, _) async {},
+    transferItem: (_, _) async {},
+    releases: _FakeReleases(),
+    checkEndpoint: (_) async {},
+    saveDiagnostic: (_) async => false,
+    reportQr: (_, {bool favorites = false}) async =>
+        (image: const SizedBox.shrink(), stop: () {}),
+    wallpapers: _FakeWallpapers(),
+    receiveText: (_) async => null,
+    translation: translation,
+    television: television,
+  );
+}
+
+void main() {
+  group('Presentation Translation Host & Settings Tree Invariants', () {
+    test('DefaultTranslationHost starts OFF with zero overhead and <=1 MultiView lease', () async {
+      final store = _MemLibrary();
+      final host = DefaultTranslationHost(
+        store,
+        flavor: TranslationBuildFlavor.standard,
+      );
+      addTearDown(host.dispose);
+
+      expect(host.preferences.enabled, isFalse);
+      expect(host.snapshot.state, TranslationRuntimeState.off);
+      expect(host.snapshot.authorization.anyActive, isFalse);
+      expect(host.activeMultiViewLeaseSlot, isNull);
+
+      final r1 = Room(RoomId('direct', 'r1'), name: 'A', title: 'Live A');
+      final r2 = Room(RoomId('direct', 'r2'), name: 'B', title: 'Live B');
+
+      // While OFF: MultiView lease stays null even with sound slot active.
+      host.updateMultiViewLease(
+        soundSlot: 0,
+        visibleRooms: [r1, r2],
+        mixAudio: false,
+      );
+      expect(host.activeMultiViewLeaseSlot, isNull);
+
+      // Standard flavor strictly coerces localOffline back to cloudByok.
+      host.updatePreferences(
+        host.preferences.copyWith(mode: TranslationMode.localOffline),
+      );
+      expect(host.preferences.mode, TranslationMode.cloudByok);
+
+      // Enable translation -> single MultiView lease acquires after 300ms debounce.
+      await host.setSessionEnabled(true);
+      host.updateMultiViewLease(
+        soundSlot: 0,
+        visibleRooms: [r1, r2],
+        mixAudio: false,
+      );
+      expect(host.activeMultiViewLeaseSlot, isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 340));
+      expect(host.activeMultiViewLeaseSlot, 0);
+
+      // Switching sound slot immediately revokes old lease before 300ms debounce!
+      host.updateMultiViewLease(
+        soundSlot: 1,
+        visibleRooms: [r1, r2],
+        mixAudio: false,
+      );
+      expect(host.activeMultiViewLeaseSlot, isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 340));
+      expect(host.activeMultiViewLeaseSlot, 1);
+
+      // Recording start immediately preempts running recording subtitle job.
+      final captured = CapturedFile(
+        'rec1.mp4',
+        'Live A',
+        'direct:r1',
+        DateTime.now(),
+        1024,
+      );
+      await host.startRecordingSubtitleJob(
+        captured,
+        const RecordingSubtitleExportOptions(
+          targetLanguage: 'zh-CN',
+          exportBilingual: true,
+          exportTargetOnly: false,
+          exportOriginalOnly: false,
+          preferFastLogReuse: false,
+        ),
+      );
+      expect(
+        host.recordingSubtitleJob('rec1.mp4')?.phase,
+        RecordingSubtitlePhase.queued,
+      );
+    });
+
+    testWidgets(
+      'Settings keeps strictly 12 top-level areas and mounts 实时字幕与翻译 inside 弹幕设置 + global search',
+      (t) async {
+        t.view.physicalSize = const Size(1100, 820);
+        t.view.devicePixelRatio = 1.0;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+
+        final store = _MemLibrary()..setPreference('language', 'zh');
+        final host = DefaultTranslationHost(store);
+        addTearDown(host.dispose);
+        final services = _buildTestServices(store, translation: host);
+
+        await t.pumpWidget(PureClient(services));
+        await t.pumpAndSettle();
+
+        // Open Settings from the wide navigation rail.
+        final settingsNav = find.text('设置').first;
+        await t.tap(settingsNav);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+
+        // Verify strictly 12 top-level _SettingsArea items (NO 13th entry added!).
+        const expectedAreas = [
+          '外观与主题',
+          '导航与布局',
+          '播放与解码',
+          '弹幕设置',
+          '录制与通知',
+          '账号与隐私',
+          '平台与刷新',
+          'IPTV 直播源',
+          '备份与同步',
+          '遥控与投屏',
+          '通用与网络',
+          '关于与更新',
+        ];
+        for (final areaTitle in expectedAreas) {
+          expect(find.text(areaTitle), findsAtLeastNWidgets(1));
+        }
+        // 实时字幕与翻译 must NOT appear as a top-level area in the left tree!
+        expect(
+          find.byKey(const ValueKey('setting.live_translation')),
+          findsNothing,
+        );
+
+        // Tap 弹幕设置 (_SettingsArea.chat) -> reveals 实时字幕与翻译 subpage entry!
+        await t.tap(find.text('弹幕设置').first);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(
+          find.byKey(const ValueKey('setting.live_translation')),
+          findsOneWidget,
+        );
+
+        // Tap 实时字幕与翻译 -> pushes TranslationSettingsPanel inside detail pane.
+        await t.tap(find.byKey(const ValueKey('setting.live_translation')));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.byType(TranslationSettingsPanel), findsOneWidget);
+
+        // Global settings search finds translation entries under _SettingsArea.chat.
+        await t.enterText(find.byType(TextField).first, '字幕');
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('实时字幕与翻译'), findsAtLeastNWidgets(1));
+
+        // Search '术语表' in global settings search -> finds translation sub-item!
+        final searchField = find.byType(TextField).first;
+        await t.enterText(searchField, '术语表');
+        await t.pumpAndSettle();
+        expect(find.text('术语表管理'), findsOneWidget);
+      },
+    );
+
+    test('r3 P0-1 default speechSharesTextCredentials=false & P1-9 detachRoom restores subtitle lease and direct room switch acquires cleanly', () async {
+      final store = _MemLibrary();
+      final host = DefaultTranslationHost(store);
+      addTearDown(host.dispose);
+
+      // P0-1: Fallback DefaultTranslationHost also defaults speechSharesTextCredentials to false.
+      expect(host.cloudSpeechSharesTextCredentials, isFalse);
+
+      // P1-9: attachRoom(roomA, decA) -> direct attachRoom(roomB, decB) -> detachRoom(roomB)
+      // must release decA's lease, acquire decB's lease without self-invalidation,
+      // and release decB's lease on detachRoom!
+      await host.setSessionEnabled(true);
+      final decA = _SubtitleFakeDecoder();
+      final decB = _SubtitleFakeDecoder();
+      addTearDown(decA.close);
+      addTearDown(decB.close);
+      final roomA = Room(RoomId('direct', 'ra'), name: 'A', title: 'Room A');
+      final roomB = Room(RoomId('direct', 'rb'), name: 'B', title: 'Room B');
+
+      host.attachRoom(roomA, decoder: decA);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(decA.visibleCalls, [false]);
+
+      // Direct room switch without prior manual detachRoom!
+      host.attachRoom(roomB, decoder: decB);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(decA.visibleCalls, [false, true]);
+      expect(decA.selectedTrackCalls, ['sub-1']);
+      expect(decB.visibleCalls, [false]);
+
+      // Detach roomB -> must release decB's lease (previously lost when fields cleared before restore).
+      host.detachRoom(roomB.id.key);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(decB.visibleCalls, [false, true]);
+      expect(decB.selectedTrackCalls, ['sub-1']);
+    });
+  });
+}

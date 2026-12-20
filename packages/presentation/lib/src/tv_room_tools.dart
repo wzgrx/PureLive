@@ -1,6 +1,6 @@
 part of '../astra_presentation.dart';
 
-enum _RoomTool { transcript,highlights,reload,decoder,gain,shot,timer,record,chat,more,chatOptions,
+enum _RoomTool { translation,transcript,highlights,reload,decoder,gain,shot,timer,record,chat,more,chatOptions,
   switchRoom,quality,route,rewind,guide,metrics,mediaLink,publicPage,journal,records,settings }
 
 extension _TelevisionTools on _Playing {
@@ -27,6 +27,7 @@ extension _TelevisionTools on _Playing {
               icon:Icons.calendar_month,autofocus:true,firstInPane:true)
           else if (!seekable) ...[
             _TvRow('弹幕列表',()=>pick(_RoomTool.transcript),translate:true,icon:AstraIcons.dan,autofocus:true,firstInPane:true),
+            _TvRow('实时字幕与翻译',()=>pick(_RoomTool.translation),icon:Icons.subtitles_outlined),
             _TvRow('弹幕设置',()=>pick(_RoomTool.chat),translate:true,icon:AstraIcons.tune),
             _TvRow('醒目留言',()=>pick(_RoomTool.highlights),translate:true),
           ],
@@ -65,6 +66,7 @@ extension _TelevisionTools on _Playing {
     _hide?.cancel();
     try {
       switch (selected) {
+        case _RoomTool.translation: await _openTvTranslate();
         case _RoomTool.transcript:
           await _roomSheet<void>(context,_RoomTranscript(this),width:524,label:ClientWords.of(context,'关闭弹幕列表'));
         case _RoomTool.highlights: await _insights(1,true);

@@ -196,6 +196,24 @@ data['iconCutouts']={name:read(here/'cutouts'/f'{name}.svg') for name,src in mar
 marks.update(brand=read(here/'brand.svg'),template=read(here/'brand-template.svg'),trayWindows=read(here/'brand-tray.svg'))
 tpl=tpl.replace('<!--icon-data-->','<script id="iconData" type="application/json">'+js(marks)+'</script>')
 tpl=tpl.replace('<!--styles-->','<style>'+read(here/'icon-library.css')+'\n'+read(here/'studio.css')+'\n'+read(here/'review.css')+'\n'+read(here/'trace.css')+'\n'+read(here/'runtime/proof.css')+'</style>')
+# Package the reference sheets once. Load the viewer only on explicit request.
+view=here/'translation'
+translation=read(view/'index.html').replace('/*client-styles*/',read(view/'clients.css')).replace('/*client-script*/',read(view/'clients.js'))
+sheets=json.loads(read(view/'mapping.json'))
+assert len(sheets)==6
+for item in sheets:
+ filename=item['file']
+ assert translation.count('./'+filename)==1
+ translation=translation.replace('./'+filename,asset(view/filename))
+ targets=[]
+ for file,anchor in item['refs']:
+  source=read(d.parent/file)
+  if source.count(anchor)!=1:raise ValueError(f'Translation anchor missing or ambiguous: {file} {anchor}')
+  line=source[:source.index(anchor)].count(chr(10))+1
+  targets.append(f'{file}:{line} · {anchor}')
+ item['refs']=targets
+data['translation']={'html':translation,'sheets':sheets,
+ 'spec':read(d.parent/'docs/live-translate/purelive_studio_translate_ui_spec.md')}
 tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script>')
 logic='\n;\n'.join(read(here/p) for p in ['state.js','icon-library.js','stage.js','inspector.js','io.js','review.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','preview.js','trace.js','main.js'])
 assert '</script' not in logic.lower()

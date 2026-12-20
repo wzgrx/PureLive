@@ -120,7 +120,7 @@ class _SettingsWorkspaceState extends State<_SettingsWorkspace> {
       backgroundColor:colors.surface,
       body:SafeArea(child:Stack(fit:StackFit.expand,children:[
         Positioned(left:0,top:0,bottom:0,width:navWidth,
-          child:ExcludeFocus(excluding:!left,child:Offstage(offstage:!left,child:ColoredBox(
+          child:ExcludeFocus(excluding:!left,child:Offstage(offstage:!left,child:Material(
             color:colors.surfaceContainerLow,child:Column(children:[
               SizedBox(height:58,child:Row(children:[
                 BackButton(onPressed:widget.exit),

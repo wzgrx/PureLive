@@ -13,6 +13,12 @@ import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show MethodChannel, StandardMessageCodec;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+
+import 'subtitle_bridge.dart';
+
+export 'audio_pipeline.dart';
+export 'subtitle_bridge.dart';
+
 part 'cache_reader.dart';
 part 'windows_viewport.dart';
 
@@ -73,7 +79,7 @@ final class _IdleMpv {
   final Object config;
 }
 
-class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ArchiveDecoder, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
+class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ArchiveDecoder, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -482,7 +488,11 @@ class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInpu
         if (saved.config==_config) {
           _reused=true;
           _controller=saved.controller;
-          return _owner=saved.player;
+          _owner = saved.player;
+          if (_subtitleConsumerCount > 0) {
+            _attachPlayerSubtitleListeners(saved.player);
+          }
+          return saved.player;
         }
         Future<void>.sync(saved.player.dispose).ignore();
       }
@@ -523,7 +533,11 @@ class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInpu
         rethrow;
       }
     }
-    return _owner=owner;
+    _owner = owner;
+    if (_subtitleConsumerCount > 0) {
+      _attachPlayerSubtitleListeners(owner);
+    }
+    return owner;
   }
   bool _closed = false;
   bool _audio = false;
@@ -537,6 +551,22 @@ class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInpu
     _clean=false;
     if (!_audio) _faults.add(const Failure(Problem.decoder,'视频输出初始化失败',playbackCode:PlaybackCode.videoOutput));
   }
+  @override
+  void bindTranslationInput(LocalPlaylist? relay, Uri? localFile) {
+    if (_closed) return;
+    _translationInput=(relay:relay,localFile:localFile);
+    _waitingTranslation?.complete(_translationInput);
+    _waitingTranslation=null;
+  }
+
+  ({LocalPlaylist? relay,Uri? localFile})? _translationInput;
+  Completer<({LocalPlaylist? relay,Uri? localFile})?>? _waitingTranslation;
+  Future<({LocalPlaylist? relay,Uri? localFile})?> translationInput() {
+    if (_closed || _translationInput!=null) return Future.value(_translationInput);
+    return (_waitingTranslation??=Completer()).future;
+  }
+  Duration get translationPosition=>_owner?.state.position??Duration.zero;
+
   @override
   Future<void> open(Line line) async {
     _resetEstimate();
@@ -586,6 +616,10 @@ class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInpu
         await api.setProperty('force-window','yes');
         await api.setProperty('input-default-bindings','yes');
         await api.setProperty('input-vo-keyboard','yes');
+      }
+      if (!_closed && !_nativeSubtitleVisible.value) {
+        await api.setProperty('sub-visibility', 'no');
+        await api.setProperty('secondary-sub-visibility', 'no');
       }
     }
     if (api is NativePlayer && !_closed) {
@@ -871,6 +905,365 @@ class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInpu
     if(!_closed && percent>0) await volume(percent);
     return accepted;
   }
+  final ValueNotifier<bool> _nativeSubtitleVisible = ValueNotifier<bool>(true);
+  final SubtitleCueEmitterFilter _subtitleFilter = SubtitleCueEmitterFilter();
+  StreamController<SubtitleCueEvent>? _subtitleCueController;
+  StreamController<List<SubtitleTrackInfo>>? _subtitleTrackController;
+  StreamSubscription<Tracks>? _mpvTracksSub;
+  StreamSubscription<List<String>>? _mpvSubtitleSub;
+  StreamSubscription<SubtitleCueEvent>? _vodCueSub;
+  StreamSubscription<List<SubtitleTrackInfo>>? _vodTracksSub;
+  VodSubtitleTrackBridge? _vodSubtitles;
+  TranslationEpoch _subtitleEpoch = const TranslationEpoch();
+  int _subtitleEventSerial = 0;
+  int _subtitleConsumerCount = 0;
+
+  /// Current native / Flutter `SubtitleView` visibility flag (controlled via
+  /// [setNativeSubtitleVisible] and [SubtitleRenderOwner] to prevent double-rendering).
+  bool get nativeSubtitleVisible => _nativeSubtitleVisible.value;
+
+  ValueListenable<bool> get nativeSubtitleVisibilityListenable =>
+      _nativeSubtitleVisible;
+
+  /// Updates the [TranslationEpoch] stamped onto emitted [SubtitleCueEvent]s
+  /// and invalidates any in-flight async mpv property reads (P1-37, P1-38).
+  void updateSubtitleEpoch(TranslationEpoch epoch) {
+    _subtitleEpoch = epoch;
+    _subtitleEventSerial++;
+    _subtitleFilter.reset();
+    _vodSubtitles?.updateSubtitleEpoch(epoch);
+  }
+
+  /// Attaches an optional VOD/external subtitle bridge so existing VOD cues are
+  /// surfaced through this decoder's [SubtitleTrackSource] streams.
+  void attachVodSubtitles(VodSubtitleTrackBridge? bridge) {
+    if (_closed) return;
+    if (identical(_vodSubtitles, bridge)) return;
+    _vodCueSub?.cancel();
+    _vodTracksSub?.cancel();
+    _vodCueSub = null;
+    _vodTracksSub = null;
+    _vodSubtitles = bridge;
+    if (bridge != null) {
+      bridge.updateSubtitleEpoch(_subtitleEpoch);
+      if (_subtitleConsumerCount > 0) {
+        _bindVodStreams(bridge);
+      }
+      unawaited(_emitCurrentTracks());
+    }
+  }
+
+  void _bindVodStreams(VodSubtitleTrackBridge bridge) {
+    _vodCueSub?.cancel();
+    _vodTracksSub?.cancel();
+    _vodCueSub = bridge.subtitleCues.listen((cue) {
+      if (_closed) return;
+      _subtitleCueController?.add(cue);
+    });
+    _vodTracksSub = bridge.subtitleTracks.listen((_) {
+      if (_closed) return;
+      unawaited(_emitCurrentTracks());
+    });
+  }
+
+  /// Reference-counted listener lifecycle (P2-18): attaches underlying mpv and
+  /// VOD subscriptions on first consumer and detaches them when the last
+  /// consumer leaves so translation OFF incurs 0 subtitle property reads.
+  void _onSubtitleConsumerAdded() {
+    if (_closed) return;
+    _subtitleConsumerCount++;
+    if (_subtitleConsumerCount == 1) {
+      final owner = _owner;
+      if (owner != null) {
+        _attachPlayerSubtitleListeners(owner);
+      }
+      final vod = _vodSubtitles;
+      if (vod != null) {
+        _bindVodStreams(vod);
+      }
+    }
+  }
+
+  void _onSubtitleConsumerRemoved() {
+    if (_subtitleConsumerCount > 0) {
+      _subtitleConsumerCount--;
+    }
+    if (_subtitleConsumerCount == 0) {
+      _detachUnderlyingSubtitleListeners();
+    }
+  }
+
+  void _detachUnderlyingSubtitleListeners() {
+    _subtitleEventSerial++;
+    _mpvTracksSub?.cancel().ignore();
+    _mpvSubtitleSub?.cancel().ignore();
+    _vodCueSub?.cancel().ignore();
+    _vodTracksSub?.cancel().ignore();
+    _mpvTracksSub = null;
+    _mpvSubtitleSub = null;
+    _vodCueSub = null;
+    _vodTracksSub = null;
+    _subtitleFilter.reset();
+  }
+
+  void _ensureSubtitleControllers() {
+    if (_closed) return;
+    _subtitleCueController ??= StreamController<SubtitleCueEvent>.broadcast(
+      onListen: _onSubtitleConsumerAdded,
+      onCancel: _onSubtitleConsumerRemoved,
+    );
+    _subtitleTrackController ??=
+        StreamController<List<SubtitleTrackInfo>>.broadcast(
+          onListen: _onSubtitleConsumerAdded,
+          onCancel: _onSubtitleConsumerRemoved,
+        );
+  }
+
+  void _attachPlayerSubtitleListeners(Player owner) {
+    _mpvTracksSub?.cancel();
+    _mpvSubtitleSub?.cancel();
+    _mpvTracksSub = owner.stream.tracks.listen((_) {
+      if (_closed) return;
+      unawaited(_emitCurrentTracks());
+    });
+    _mpvSubtitleSub = owner.stream.subtitle.listen((lines) {
+      if (_closed) return;
+      unawaited(_handleMpvSubtitleLines(owner, lines));
+    });
+  }
+
+  Future<void> _handleMpvSubtitleLines(Player owner, List<String> lines) async {
+    if (_closed || !identical(_owner, owner) || _subtitleConsumerCount <= 0) {
+      return;
+    }
+    // Capture serial, epoch, track, and position synchronously BEFORE awaiting
+    // mpv properties so seek/track/newer-event races never combine stale text
+    // with fresh timestamps or a newer epoch (P1-37).
+    final serial = ++_subtitleEventSerial;
+    final capturedEpoch = _subtitleEpoch;
+    final selected = owner.state.track.subtitle;
+    final trackId = selected.id.isNotEmpty ? selected.id : 'mpv-sub';
+    final language = selected.language ?? '';
+    final fallbackPositionUs = owner.state.position.inMicroseconds;
+
+    final primary = lines.isNotEmpty ? lines.first.trim() : '';
+    final secondary = lines.length > 1 ? lines[1].trim() : '';
+    final text = primary.isNotEmpty ? primary : secondary;
+    if (text.isEmpty) {
+      _subtitleFilter.reset();
+      return;
+    }
+
+    final startSeconds = double.tryParse(await property('sub-start'));
+    if (_closed ||
+        !identical(_owner, owner) ||
+        serial != _subtitleEventSerial ||
+        capturedEpoch != _subtitleEpoch ||
+        owner.state.track.subtitle.id != selected.id) {
+      return;
+    }
+    final endSeconds = double.tryParse(await property('sub-end'));
+    if (_closed ||
+        !identical(_owner, owner) ||
+        serial != _subtitleEventSerial ||
+        capturedEpoch != _subtitleEpoch ||
+        owner.state.track.subtitle.id != selected.id) {
+      return;
+    }
+
+    final startUs =
+        startSeconds != null && startSeconds.isFinite && startSeconds >= 0
+        ? (startSeconds * 1000000).round()
+        : fallbackPositionUs;
+    final endUs =
+        endSeconds != null &&
+            endSeconds.isFinite &&
+            endSeconds >= 0 &&
+            (endSeconds * 1000000).round() > startUs
+        ? (endSeconds * 1000000).round()
+        : null;
+
+    if (!_subtitleFilter.shouldEmit(
+      trackId: trackId,
+      text: text,
+      startUs: startUs,
+      endUs: endUs,
+    )) {
+      return;
+    }
+
+    final controller = _subtitleCueController;
+    if (controller != null && !controller.isClosed) {
+      controller.add(
+        SubtitleCueEvent(
+          trackId: trackId,
+          text: text,
+          startUs: MediaTimeUs(startUs),
+          endUs: endUs != null ? MediaTimeUs(endUs) : null,
+          epoch: capturedEpoch,
+          isFinal: true,
+          isFromVod: false,
+          language: language,
+        ),
+      );
+    }
+  }
+
+  Future<void> _emitCurrentTracks() async {
+    final controller = _subtitleTrackController;
+    if (_closed || controller == null || controller.isClosed) return;
+    final tracks = await listSubtitleTracks();
+    if (!_closed && !controller.isClosed) {
+      controller.add(tracks);
+    }
+  }
+
+  static SubtitleTrackInfo _mapMpvSubtitleTrack(
+    SubtitleTrack track, {
+    required String selectedId,
+  }) {
+    final codec = track.codec ?? '';
+    final isImage =
+        track.image == true ||
+        const {
+          'hdmv_pgs_subtitle',
+          'dvd_subtitle',
+          'dvb_subtitle',
+          'pgssub',
+          'vobsub',
+        }.contains(codec.toLowerCase());
+    return SubtitleTrackInfo(
+      id: track.id,
+      language: track.language ?? '',
+      title: track.title ?? '',
+      codec: codec,
+      isExternal: track.uri || track.data,
+      isImageBased: isImage,
+      isSelected: track.id == selectedId,
+      uri: track.uri ? Uri.tryParse(track.id) : null,
+    );
+  }
+
+  @override
+  Future<List<SubtitleTrackInfo>> listSubtitleTracks() async {
+    if (_closed) return const [];
+    final result = <SubtitleTrackInfo>[];
+    final owner = _owner;
+    if (owner != null) {
+      final selectedId = owner.state.track.subtitle.id;
+      for (final track in owner.state.tracks.subtitle) {
+        if (track.id == 'auto' || track.id == 'no') continue;
+        result.add(_mapMpvSubtitleTrack(track, selectedId: selectedId));
+      }
+    }
+    final vod = _vodSubtitles;
+    if (vod != null) {
+      final existingIds = {for (final t in result) t.id};
+      for (final track in await vod.listSubtitleTracks()) {
+        if (existingIds.add(track.id)) {
+          result.add(track);
+        }
+      }
+    }
+    return List.unmodifiable(result);
+  }
+
+  @override
+  Future<bool> selectSubtitleTrack(String? trackId) async {
+    if (_closed) return false;
+    _subtitleFilter.reset();
+
+    final vod = _vodSubtitles;
+    if (vod != null &&
+        trackId != null &&
+        trackId != 'auto' &&
+        trackId != 'no') {
+      final vodTracks = await vod.listSubtitleTracks();
+      if (vodTracks.any((t) => t.id == trackId)) {
+        final ok = await vod.selectSubtitleTrack(trackId);
+        await _emitCurrentTracks();
+        return ok;
+      }
+    }
+
+    final owner = _owner;
+    if (owner == null) {
+      if (vod != null) return vod.selectSubtitleTrack(trackId);
+      return false;
+    }
+
+    if (trackId == null || trackId.isEmpty || trackId == 'no') {
+      await owner.setSubtitleTrack(SubtitleTrack.no());
+      await vod?.selectSubtitleTrack(null);
+      await _emitCurrentTracks();
+      return !_closed;
+    }
+    if (trackId == 'auto') {
+      await owner.setSubtitleTrack(SubtitleTrack.auto());
+      await _emitCurrentTracks();
+      return !_closed;
+    }
+
+    SubtitleTrack? match;
+    for (final track in owner.state.tracks.subtitle) {
+      if (track.id == trackId) {
+        match = track;
+        break;
+      }
+    }
+    if (match == null) {
+      final parsed = Uri.tryParse(trackId);
+      if (parsed != null &&
+          const {'http', 'https', 'file'}.contains(parsed.scheme)) {
+        match = SubtitleTrack.uri(trackId);
+      } else {
+        return false;
+      }
+    }
+    await owner.setSubtitleTrack(match);
+    await _emitCurrentTracks();
+    return !_closed;
+  }
+
+  /// Suppresses or restores native libmpv & Flutter `SubtitleView` rendering
+  /// while keeping the selected subtitle track active so `sub-text`/`sub-start`/
+  /// `sub-end` continue streaming to the translation pipeline (R4 zero double-draw).
+  @override
+  Future<bool> setNativeSubtitleVisible(bool visible) async {
+    if (_closed) return false;
+    _nativeSubtitleVisible.value = visible;
+    await _vodSubtitles?.setNativeSubtitleVisible(visible);
+    final owner = _owner;
+    if (owner != null) {
+      final native = owner.platform;
+      if (native is NativePlayer) {
+        try {
+          // Never close the subtitle track (`sid`) here: keep `sub-text` live.
+          final mpvVisible = visible && standalone ? 'yes' : 'no';
+          await native.setProperty('sub-visibility', mpvVisible);
+          await native.setProperty('secondary-sub-visibility', mpvVisible);
+        } catch (_) {
+          return false;
+        }
+      }
+    }
+    return !_closed;
+  }
+
+  @override
+  Stream<SubtitleCueEvent> get subtitleCues {
+    if (_closed) return const Stream<SubtitleCueEvent>.empty();
+    _ensureSubtitleControllers();
+    return _subtitleCueController!.stream;
+  }
+
+  @override
+  Stream<List<SubtitleTrackInfo>> get subtitleTracks {
+    if (_closed) return const Stream<List<SubtitleTrackInfo>>.empty();
+    _ensureSubtitleControllers();
+    return _subtitleTrackController!.stream;
+  }
+
   _WindowBudget? _viewport;
   Widget display({BoxFit fit = BoxFit.contain,bool wall=false}) {
     if (_closed) return const SizedBox.expand();
@@ -879,9 +1272,20 @@ class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInpu
     }
     if (standalone) return const Center(child:Text('画面正在独立 mpv 窗口播放',textAlign:TextAlign.center,
           style:TextStyle(color:Color(0xffccd6ec),fontSize:16)));
-    Widget view=Video(key:ObjectKey(this),controller:controller,
-      controls:NoVideoControls,fit:fit,pauseUponEnteringBackgroundMode:false,
-      resumeUponEnteringForegroundMode:false);
+    Widget view = ValueListenableBuilder<bool>(
+      valueListenable: _nativeSubtitleVisible,
+      builder: (_, showNativeSubtitles, __) => Video(
+        key: ObjectKey(this),
+        controller: controller,
+        controls: NoVideoControls,
+        fit: fit,
+        subtitleViewConfiguration: SubtitleViewConfiguration(
+          visible: showNativeSubtitles,
+        ),
+        pauseUponEnteringBackgroundMode: false,
+        resumeUponEnteringForegroundMode: false,
+      ),
+    );
     if (wall && Platform.isWindows) {
       view=_WindowTile(key:ObjectKey(this),target:_viewport??=_WindowBudget(this),fit:fit,child:view);
     }
@@ -916,15 +1320,27 @@ class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInpu
   Future<void> _retire(bool keep) async {
     if (_closed) return;
     _closed = true;
+    _waitingTranslation?.complete(null);
+    _waitingTranslation=null;
+    _translationInput=null;
     _windowTexture?.removeListener(_watchWindowTexture);
     _windowTexture=null;
     _viewport?.close(reusable:keep);
     _stall?.cancel();
     _buffering?.cancel().ignore();
+    _subtitleConsumerCount = 0;
+    _detachUnderlyingSubtitleListeners();
+    if (_subtitleCueController != null) {
+      unawaited(_subtitleCueController!.close());
+    }
+    if (_subtitleTrackController != null) {
+      unawaited(_subtitleTrackController!.close());
+    }
     _packets?.dispose();
     _nativeErrors?.cancel().ignore();
     unawaited(_faults.close());
     _presented.dispose();
+    _nativeSubtitleVisible.dispose();
     final owner=_owner;
     if (owner==null) return;
     if (keep && !_picture && _ticket==_generation && _started && _clean && !_snapshotting &&
@@ -934,6 +1350,8 @@ class MpvDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInpu
         final core=owner.platform;
         if (core is NativePlayer) {
           await core.setProperty('http-header-fields','');
+          await core.setProperty('sub-visibility', 'no');
+          await core.setProperty('secondary-sub-visibility', 'no');
           await owner.setRate(1);
           await owner.setVolume(100);
           if (_ticket==_generation && _idle==null && !owner.state.playing &&

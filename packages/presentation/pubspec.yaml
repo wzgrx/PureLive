@@ -10,4 +10,6 @@ dependencies:
   astra_contracts: {path: ../contracts}
   astra_application: {path: ../application}
   purelive_astra_ui: {path: ../../native/astra_ui}
+dev_dependencies:
+  flutter_test: {sdk: flutter}
 resolution: workspace

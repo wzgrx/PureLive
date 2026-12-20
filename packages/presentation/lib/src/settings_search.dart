@@ -169,6 +169,34 @@ const _recordExtras=<_SettingItem>[
   (id:'clipLimitMB',label:'单个文件上限',tags:'录制大小限制 单文件大小 限制分段'),
 ];
 
+const _translationSearchItems = <_SettingItem>[
+  (
+    id: 'translation.main',
+    label: '实时字幕与翻译',
+    tags: '翻译 字幕 translate caption subtitle CC 双语 实时翻译 静音门控',
+  ),
+  (
+    id: 'translation.offline_models',
+    label: '离线模型管理',
+    tags: '离线模型 PureLive AI ONNX Silero VAD Zipformer MarianMT 本机离线 护栏',
+  ),
+  (
+    id: 'translation.companion',
+    label: '局域网翻译主机 (Companion)',
+    tags: 'Companion 局域网 翻译主机 配对 二维码 TLS 扫码',
+  ),
+  (
+    id: 'translation.glossary',
+    label: '术语表管理',
+    tags: '术语表 glossary 词典 分房间 主播 全局 专有名词',
+  ),
+  (
+    id: 'translation.cloud_budget',
+    label: '云端服务商、测速与预算熔断',
+    tags: 'API Key DeepL OpenAI DeepSeek Qwen Gemini 测速 预算 熔断 WebDAV 隔离',
+  ),
+];
+
 const _pageTargets=<String,(_SettingsArea,String)>{
   'search.font_size_title_large':(_SettingsArea.appearance,'fontSizeTitleLarge'),
   'search.font_size_title_medium':(_SettingsArea.appearance,'fontSizeTitleMedium'),
@@ -214,6 +242,35 @@ extension _DeepSettings on _ClientState {
         selectedColor:Theme.of(ctx).colorScheme.onPrimaryContainer,
         onTap:() { FocusScope.of(ctx).unfocus(); open(); },
       )));
+    }
+    final isAiFlavor =
+        _translationFor(s).flavor == TranslationBuildFlavor.pureLiveAi;
+    for (final item in _translationSearchItems) {
+      // P2-1: Standard build must not expose unavailable offline-model search entry.
+      if (item.id == 'translation.offline_models' && !isAiFlavor) continue;
+      add(
+        _SettingsArea.chat,
+        '弹幕设置 › 实时字幕与翻译',
+        Icons.subtitles_outlined,
+        item,
+        () {
+          if (item.id == 'translation.glossary') {
+            unawaited(_openGlossaryPage(ctx, s));
+          } else if (item.id == 'translation.companion') {
+            unawaited(_openCompanionPairingPage(ctx, s));
+          } else {
+            unawaited(
+              _openTranslationSettings(
+                ctx,
+                s,
+                onChanged: () {
+                  _updateView(() {});
+                },
+              ),
+            );
+          }
+        },
+      );
     }
     if(s.recorder.owner) {
       for(final extra in _recordExtras) {
