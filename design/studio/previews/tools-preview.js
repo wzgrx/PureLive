@@ -2,6 +2,10 @@
 function restoredExtras63(s){
  return ['导入网络电视','恢复 8 条搜索记录','恢复手机、平板与电脑布局','恢复电视多画面布局','恢复 18 条本地互动记录'].some(k=>s.flags[k]===true)
 }
+function blockedOwnerRestore63(s){
+ return s.p.seq===134&&!s.onlyTv&&s.tab===1&&s.flags.ownerConflict&&
+   [0,2,4].some(index=>s.picked.has(index))
+}
 function toolsGuard63(el,s){
  const {seq:i,layout:l,note:u}=s.p;
  let enabled=true;
@@ -19,7 +23,7 @@ function toolsGuard63(el,s){
  if(['server','form','install'].includes(l))enabled=[...el.querySelectorAll('.s63panel [data-sfield]')].every(k=>k.value.trim()||k.dataset.sfield.includes('可选')||k.dataset.sfield==='User-Agent');
  if(i===180)enabled=enabled&&/^https?:\/\/[^/\s]+/.test(field('订阅地址'));
  const save=el.querySelector('[data-sc=accept]');
- if(save)save.disabled=!enabled;
+ if(save)save.disabled=!enabled||!!blockedOwnerRestore63(s);
  const connect=el.querySelector('[data-sc=cmd][aria-label=连接]');
  if(connect)connect.disabled=!code();
  const send=el.querySelector('[data-sc=cmd][aria-label=发送到电视]');
@@ -451,6 +455,7 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
     B(i===153?'允许发送':'合并并保留本机资料',()=>{closeModal();done()},'wide'),B('返回选择',closeModal,'wide'));
   return true
  }
+ if(act==='accept'&&blockedOwnerRestore63(s))return true;
  if(i===134&&act==='accept'&&!s.picked.size&&(!restoredExtras63(s)||s.tab))return true;
  if(l==='mirror'){
   if(act==='snapshot')saveMirrorPreview63(s,'png');
@@ -630,7 +635,7 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'window':[f['宽度'],f['高度']]=v[j].split('×');break;
   case 'parent':s.folder=(s.folder||u).split('/').slice(0,-1).join('/')||'本地存储';s.fileName='';break;
   case 'file':if(word.endsWith('.json')){s.fileName=word;if(i===100)f['文件名']=word}else{s.folder=(s.folder||u)+'/'+word;s.fileName=''}break;
-  case 'noteChoice':case 'linkChoice':case 'repeatImport':s.flags[act]=!s.flags[act];break;
+  case 'noteChoice':case 'linkChoice':case 'ownerConflict':case 'repeatImport':s.flags[act]=!s.flags[act];break;
   case 'pickAll':{
    const ordinary=ordinaryParts63(v),clear=ordinary.every(k=>s.picked.has(k));
    for(const k of ordinary)if(clear)s.picked.delete(k);else s.picked.add(k);

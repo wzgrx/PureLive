@@ -184,6 +184,79 @@ void main() {
     expect(store.preference('liveAlertRoomKeys'), isEmpty);
   });
 
+  group('Red broadcast identity in restores', () {
+    const alice='aaaaaaaaaaaaaaaaaaaaaaaa', bob='bbbbbbbbbbbbbbbbbbbbbbbb';
+    late RoomStore store;
+    setUp(() { store=RoomStore.open(':memory:'); });
+    tearDown(() { store.close(); });
+    Room red(String number,String host,{String next=''})=>Room(
+      RoomId('xiaohongshu',number),name:'同名主播',title:'',userId:host,
+      broadcastId:next,redHostVerified:true,
+    );
+    TransferPlan backup(List<Room> rooms)=>store.previewBackup(jsonEncode({
+      'backupVersion':4,
+      'favorite':{'favoriteRooms':[for (final r in rooms) r.toJson()]},
+      'settingsIncluded':true,
+      'settings':{
+        'liveAlertEnabled':true,'liveAlertRoomKeys':[rooms.first.id.key],
+        'liveAlertTagIds':<String>[],'detailedLines':true,
+      },
+    }));
+
+    test('same number with a different presenter cannot inherit notifications', () {
+      store.favorite(red('123',alice),true);
+      final plan=backup([red('123',bob)]);
+      final merge=store.reviewTransfer(plan);
+      expect(merge.sameIdConflicts,1);
+      expect(merge.hasAlertConflicts,isTrue);
+      expect(()=>store.merge(plan,reviewed:merge,replaceFollows:true),
+          throwsA(isA<TransferChanged>()));
+      final replace=store.reviewTransfer(plan,replacing:true);
+      expect(()=>store.merge(plan,reviewed:replace,replaceSelected:true),
+          throwsA(isA<TransferChanged>()));
+      expect(store.preference('detailedLines'),isNull);
+      expect(store.merge(plan,reviewed:merge),isTrue);
+      expect(store.preference('detailedLines'),isTrue);
+      expect(store.preference('liveAlertEnabled'),isNull);
+      expect(store.preference('liveAlertRoomKeys'),isNull);
+      expect(store.favorites.single.userId,alice);
+    });
+
+    test('settings alone use the verified successor and recheck its owner', () {
+      final original=red('123',alice,next:'456');
+      store.favorite(original,true);
+      final plan=backup([red('456',alice)]).selecting({DataPart.settings});
+      expect(plan.favorites,isEmpty);
+      final review=store.reviewTransfer(plan);
+      expect(review.hasAlertConflicts,isFalse);
+      store.favorite(original,false);
+      store.favorite(red('456',bob),true);
+      expect(()=>store.merge(plan,reviewed:review),throwsA(isA<TransferChanged>()));
+      expect(store.preference('detailedLines'),isNull);
+      final replace=store.reviewTransfer(plan,replacing:true);
+      expect(replace.hasAlertConflicts,isTrue);
+      expect(()=>store.merge(plan,reviewed:replace,replaceSelected:true),
+          throwsA(isA<TransferChanged>()));
+      store.favorite(red('456',bob),false);
+      store.favorite(original,true);
+      store.merge(plan,reviewed:store.reviewTransfer(plan));
+      expect(store.preference('liveAlertRoomKeys'),[original.id.key]);
+      expect(store.preference('liveAlertEnabled'),isTrue);
+      expect(store.favorites.single.id,original.id);
+    });
+
+    test('conflicting rows survive de-duplication and section filtering', () {
+      final plan=backup([red('123',alice),red('123',bob),red('123',alice)])
+          .selecting({DataPart.settings});
+      final review=store.reviewTransfer(plan);
+      expect(review.hasAlertConflicts,isTrue);
+      store.merge(plan,reviewed:review);
+      expect(store.preference('detailedLines'),isTrue);
+      expect(store.preference('liveAlertEnabled'),isNull);
+      expect(store.favorites,isEmpty);
+    });
+  });
+
   test('invalid alert switch rejects its scope but keeps unrelated preferences', () {
     final store = RoomStore.open(':memory:');
     addTearDown(store.close);

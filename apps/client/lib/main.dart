@@ -1528,7 +1528,10 @@ class Host {
         String label(String key)=>ClientWords.of(ctx,key);
         final labels=counts.keys.map((part)=>label(part.title)).join(' / ');
         final review=store.reviewTransfer(plan,replacing:replaceSelected);
-        final tagConflict=replaceSelected && counts.containsKey(DataPart.tags) && review.hasTagConflicts;
+        final blockedReplacement=replaceSelected && (
+            counts.containsKey(DataPart.tags) && review.hasTagConflicts ||
+            counts.containsKey(DataPart.settings) && review.hasAlertConflicts ||
+            counts.containsKey(DataPart.follows) && review.sameIdConflicts>0);
         final retained=review.retainedTagCount==0?'':ClientWords.of(ctx,
             '仍在本机使用的 {count} 个标签会保留名称和说明。',args:{'count':review.retainedTagCount});
         // The store has already committed when these listeners run. Refresh
@@ -1548,7 +1551,7 @@ class Host {
         _RestoreSelection? selection;
         final picks=_RestoreChoices();
         final device=platformIds(store.favorites),incoming=platformIds(plan.favorites);
-        final overlap=device.intersection(incoming).length+review.matchedFollows;
+        final overlap=device.intersection(incoming).length-review.sameIdConflicts+review.matchedFollows;
         final combined=device.length+incoming.length-overlap-review.ambiguousFollows;
         final lost=device.difference(incoming).length;
         final alertChanges=[
@@ -1567,6 +1570,11 @@ class Host {
           if (review.ambiguousFollows>0)
             ClientWords.of(ctx,'合并时将跳过 {count} 个主播身份冲突的小红书房间及对应标签。',
                 args:{'count':review.ambiguousFollows}),
+          if (review.sameIdConflicts>0)
+            label('平台关注')+' · '+label('场次返回的主播资料有冲突')+' · '+label('仅可合并'),
+          if (review.hasAlertConflicts)
+            label('开播提醒')+' · '+label('场次返回的主播资料有冲突')+' · '+
+                label(replaceSelected?'仅可合并':'已跳过'),
           if (review.hasTagConflicts)
             label('关注标签')+' · '+label('场次返回的主播资料有冲突')+' · '+label('仅可合并'),
           if (review.keepsAlertScope)
@@ -1647,7 +1655,7 @@ class Host {
                 title:Text(label('选择恢复内容')+' · '+ClientWords.of(c,'{count} 项',args:{'count':counts.length})),
                 subtitle:labels.isEmpty?const AstraText('仅合并在预览页单独勾选的内容。'):
                     Text(labels,maxLines:3,overflow:TextOverflow.ellipsis),
-                autofocus:tagConflict && TelevisionSettings.active(c),
+                autofocus:blockedReplacement && TelevisionSettings.active(c),
                 trailing:const Icon(Icons.chevron_right),
                 onTap:() async {
                   final next=await _chooseRestore(c,full,counts.keys.toSet(),replaceSelected,routes:routes);
@@ -1766,7 +1774,8 @@ class Host {
                   onPressed:()=>decide(c,justFollows:true),
                   child:const AstraText('仅恢复关注与分区'),
                 ),
-              if (!replaceSelected && incoming.isNotEmpty && !plan.incomplete.contains(DataPart.follows))
+              if (!replaceSelected && incoming.isNotEmpty && review.sameIdConflicts==0 &&
+                  !plan.incomplete.contains(DataPart.follows))
                 TextButton(
                   style:TextButton.styleFrom(foregroundColor:Theme.of(c).colorScheme.error),
                   onPressed: () => decide(c,followReplacement:true),
@@ -1777,7 +1786,7 @@ class Host {
                     backgroundColor:Theme.of(c).colorScheme.error,
                     foregroundColor:Theme.of(c).colorScheme.onError):null,
                 autofocus:TelevisionSettings.active(ctx) && !replaceSelected,
-                onPressed: tagConflict?null:() => decide(c,followReplacement:false),
+                onPressed: blockedReplacement?null:() => decide(c,followReplacement:false),
                 child: AstraText(replaceSelected?'继续替换':'合并并保留本机资料'),
               ),
             ],

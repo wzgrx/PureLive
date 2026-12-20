@@ -357,18 +357,24 @@ function tools63(s=toolsState63()){
  }
  if(l==='restore'||l==='parts'){
   const merge=l==='restore';
-  const previewLine=i!==134?tip(u):!s.picked.has(0)?'':s.tab?
+  const conflict=i===134&&active('ownerConflict');
+  const affected=conflict?[0,2,4].filter(k=>s.picked.has(k)):[];
+  const claim=i!==134?'':chip('模拟小红书主播冲突','ownerConflict',conflict)+
+   (affected.length?msg(uiText63('场次返回的主播资料有冲突')+' · '+
+    affected.map(k=>uiText63(k===0?'平台关注':k===2?'开播提醒':'关注标签')).join(' / ')+
+    ' · '+(s.tab?'请切回合并或取消勾选这些分组。':'跳过冲突项，保留本机资料。'),true):'');
+  const previewLine=i!==134?tip(u):!s.picked.has(0)||conflict?'':s.tab?
     tip('平台关注将从 24 间变为 32 间，其中 3 间本机独有的关注将移除。')+
     tip(uiText63('替换后将移除 {count} 个房间的单独提醒。').replace('{count}','1'))+
     tip(uiText63('移除最后一个提醒对象后将暂停提醒。')):tip(u);
   const repeatImport=i===134&&!s.tab?
     chip('模拟再次导入','repeatImport',active('repeatImport'))+
     (active('repeatImport')?tip('这份备份曾导入过。再次合并会补齐缺项，保留本机已有修改。'):''):'';
-  const retainedTags=i===134&&s.tab&&s.picked.has(4)?
+  const retainedTags=i===134&&!conflict&&s.tab&&s.picked.has(4)?
     tip('仍在本机使用的 2 个标签会保留名称和说明。'):'';
   const differences=i===134&&!s.tab?[
    s.picked.has(2)?tip('逐个房间补齐画质、线路、音量和方向，保留本机已有值。')+
-    tip(uiText63('合并设置时保留本机开播提醒开关和范围。')):'',
+    (conflict?'':tip(uiText63('合并设置时保留本机开播提醒开关和范围。'))):'',
    s.picked.has(5)?card(intro('山野阿澈 · 备注不同')+tip('本机 · 周六户外直播')+tip('备份 · 周末雪山直播')+chip(active('noteChoice')?'已选备份备注':'使用备份备注','noteChoice',active('noteChoice'))):'',
    s.picked.has(6)?card(intro('关联组交叉 · 合并后 4 间')+tip('保留本机 3 间的顺序，追加小北的厨房。')+chip(active('linkChoice')?'已选合并关联组':'合并这些关联组','linkChoice',active('linkChoice'))):''
   ].join(''):'';
@@ -389,7 +395,7 @@ function tools63(s=toolsState63()){
     tip('2 个列表，36 个频道，收藏 5 个，匹配 12 条。1 个节目源需手动刷新。')+
     localGuideHelp+tip('仅合并新增内容，保留本机已有列表。订阅默认暂停。')+
     (!s.tab?free('仅恢复网络电视','onlyTv') : '')):'';
-  return pop(previewLine+(merge?tabs(['合并（默认）','替换所选'])+msg(help,!!s.tab)+retainedTags+repeatImport+tip('数量按 本机 → 备份 显示'):'')+extras+tv+differences+selection(),merge&&s.tab?'继续替换':m.save[i],i===155?'拒绝':'取消',merge&&s.tab===1)
+  return pop(previewLine+(merge?tabs(['合并（默认）','替换所选'])+msg(help,!!s.tab)+claim+retainedTags+repeatImport+tip('数量按 本机 → 备份 显示'):'')+extras+tv+differences+selection(),merge&&s.tab?'继续替换':m.save[i],i===155?'拒绝':'取消',merge&&s.tab===1)
  }
  if(l==='server')return pop((i===138?msg('验证失败，请核对地址和应用密码后重试。',true):'')+pills(u.split(' '),'preset',s.tab)+v.map(setting).join(''),'保存');
  if(l==='help')return screen(msg(u)+section(1,v[0],tip('请确认服务端支持 WebDAV 并已为此应用授权。'))+section(2,v[1],tip('填写服务地址、用户名和应用密码。请勿填入主账号的登录密码。'))+section(3,v[2],tip('先测试连接，再创建备份。若连接失败，请核对服务器地址与读写权限。')+list(v.slice(3))));

@@ -24,7 +24,7 @@ final class TransferPlan {
     this.video=VideoTransfer.none,
     this.classic,
     this._fileServers=const [],
-    this._tagPresenters=const {},
+    this._presenters=const {},
   ]);
   final String signature;
   final List<Room> favorites, history;
@@ -49,9 +49,9 @@ final class TransferPlan {
   final TvTransfer? television;
   final PreviousStore? previous;
   final List<DavEndpoint> _fileServers;
-  // Identity constraints only. Selecting tags without follows or history
-  // must not remove a conflicting presenter claim, or import those cards.
-  final Map<String,String?> _tagPresenters;
+  // Identity constraints only. Even standalone labels and notification
+  // rules must respect conflicting claims in unselected follow/history rows.
+  final Map<String,String?> _presenters;
   List<DavEndpoint> get serverAddresses=>previous?.endpoints??_fileServers;
   final RoomAutomation automation;
   final RecordingImport recording;
@@ -135,7 +135,7 @@ final class TransferPlan {
           tagRules:schedule.where((r)=>r['kind']=='tag').length),
       recording,active(DataPart.history)?historyDates:const {},
       incomplete.intersection(chosen),activity,music,video,classic,_fileServers,
-      active(DataPart.tags)?_tagPresenters:const {},
+      active(DataPart.tags)||active(DataPart.settings)?_presenters:const {},
     );
   }
 
@@ -508,6 +508,9 @@ extension Transfer on RoomStore {
     void compare(DataPart part,Object? input,int kept) {
       if (input is List && input.length>kept) incomplete.add(part);
     }
+    // Capture identity constraints BEFORE de-duplication and section
+    // selection. Keep no card, URL or nickname from an unchecked section.
+    final presenters=<String,String?>{};
     final historyDates=<String,int>{};
     List<Room> section(String name, String key) {
       final nested = obj[name];
@@ -528,6 +531,11 @@ extension Transfer on RoomStore {
             incomplete.add(name=='history'?DataPart.history:DataPart.follows);
           }
           continue;
+        }
+        if (room.id.source=='xiaohongshu' && room.userId.isNotEmpty) {
+          final host=RedLiveLink.presenter(room.userId);
+          presenters.update(room.id.key,(prior)=>prior==host?prior:null,
+              ifAbsent:()=>host.isEmpty?null:host);
         }
         if (result.containsKey(room.id)) {
           incomplete.add(name=='history'?DataPart.history:DataPart.follows);
@@ -644,7 +652,6 @@ extension Transfer on RoomStore {
     final notes = <(Room, String, int)>[];
     final groups = <List<Room>>[];
     final labels = <String, List<String>>{};
-    final tagPresenters=<String,String?>{};
     final journal = <(String, int)>[];
     if (!only) {
       List<Json> items(String key) {
@@ -756,16 +763,9 @@ extension Transfer on RoomStore {
             if (tags.isNotEmpty) labels[target]={...?labels[target],...tags}.toList();
           }
         }
-        // A backup may disagree with itself. Never pick the first owner
-        // or allow the last row to overwrite an earlier disagreement.
-        for (final room in favorites.followedBy(history)) {
-          if (room.id.source!='xiaohongshu' || !labels.containsKey(room.id.key) ||
-              room.userId.isEmpty) continue;
-          final host=RedLiveLink.presenter(room.userId);
-          tagPresenters.update(room.id.key,(prior)=>prior==host?prior:null,
-              ifAbsent:()=>host.isEmpty?null:host);
+        if (labels.keys.any((key)=>presenters.containsKey(key) && presenters[key]==null)) {
+          incomplete.add(DataPart.tags);
         }
-        if (tagPresenters.containsValue(null)) incomplete.add(DataPart.tags);
       }
       final seenVisits=<(String,int)>{};
       for (final v in items('astraVisits')) {
@@ -834,7 +834,7 @@ extension Transfer on RoomStore {
       recording,
       Map.unmodifiable(historyDates),
       Set.unmodifiable(incomplete),activity,MusicTransfer.none,VideoTransfer.none,classic,servers,
-      Map.unmodifiable(tagPresenters),
+      Map.unmodifiable(presenters),
     );
   }
 
@@ -1175,7 +1175,7 @@ extension Transfer on RoomStore {
         video,
         plan.classic,
         plan._fileServers,
-        plan._tagPresenters,
+        plan._presenters,
       );
     } finally {
       old.close();
@@ -1287,8 +1287,7 @@ extension Transfer on RoomStore {
       Object? next=key=='historyLimit' && live.historyLimit>0 && live.historyLimit<live.historyCount
           ?live.historyCount:value;
       if(key=='liveAlertRoomKeys' && value is List && aliases.isNotEmpty) {
-        // Apply the same non-ambiguous owner match as the follow and tag
-        // rows. An unresolved key stays inert instead of widening to all.
+        // Only unambiguous aliases survive the whole-scope check.
         next={for(final id in value.whereType<String>()) aliases[id]??id}.toList();
       }
       _db.execute('INSERT OR IGNORE INTO preferences VALUES (?,?)',[key,jsonEncode(next)]);
@@ -1352,7 +1351,7 @@ extension Transfer on RoomStore {
     final attach=_db.prepare('INSERT OR IGNORE INTO room_labels(identity,tag) VALUES (?,?)');
     try {
       for (final entry in plan.tags.entries) {
-        if (plan._tagPresenters.containsKey(entry.key) && plan._tagPresenters[entry.key]==null) continue;
+        if (plan._presenters.containsKey(entry.key) && plan._presenters[entry.key]==null) continue;
         if (aliases.containsKey(entry.key) && aliases[entry.key]==null) continue;
         for (final label in entry.value) {
           attach.execute([aliases[entry.key]??entry.key,label]);
@@ -1375,7 +1374,11 @@ extension Transfer on RoomStore {
       var live=reviewTransfer(plan,replacing:replaceSelected);
       final parts=replaceSelected?plan.sections.keys.toSet():const <DataPart>{};
       // Do not erase unresolvable label associations before a partial restore.
-      if (parts.contains(DataPart.tags) && live.hasTagConflicts) throw const TransferChanged();
+      if (parts.contains(DataPart.tags) && live.hasTagConflicts ||
+          parts.contains(DataPart.settings) && live.hasAlertConflicts ||
+          (replaceFollows || parts.contains(DataPart.follows)) && live.sameIdConflicts>0) {
+        throw const TransferChanged();
+      }
       if (parts.any(plan.incomplete.contains) ||
           replaceFollows && plan.incomplete.contains(DataPart.follows)) {
         throw const FormatException('部分记录未完整保留，请合并或排除受影响分组');
@@ -1391,7 +1394,10 @@ extension Transfer on RoomStore {
       }
       // Retain the decision made before deletion. A partial replacement
       // only deletes the keys present in the archive, not the whole group.
-      final keepAlertScope=live.keepsAlertScope;
+      // A conflicting ID must not attach to a different host. Dropping
+      // the ID alone is unsafe too: an empty list selects all follows.
+      final keepAlertScope=live.keepsAlertScope || live.hasAlertConflicts;
+      final alertAliases=live._alertMatches;
       if (replaceSelected) {
         final before=_restoreChanges;
         _replaceSections(plan,parts,retainedTags:live._retainedTags);
@@ -1458,7 +1464,8 @@ extension Transfer on RoomStore {
       final replacing=replaceFollows || parts.contains(DataPart.follows);
       final aliases=replacing ? const <String,String?>{} : live._followMatches;
       _mergePlatformRooms(plan,replacing,aliases);
-      _mergePortableSettings(plan,live,aliases,keepAlertScope:keepAlertScope);
+      _mergePortableSettings(plan,live,replacing?const <String,String?>{}:alertAliases,
+          keepAlertScope:keepAlertScope);
       _mergeLabels(plan,replacing?const <String,String?>{}:live._tagMatches);
       if (replaceFollows || parts.contains(DataPart.follows)) _trimAlertSelection();
       if (_restoreChanges!=beforeMerge) applied=true;

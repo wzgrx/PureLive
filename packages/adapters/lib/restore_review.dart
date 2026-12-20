@@ -19,9 +19,13 @@ final class AssociationProposal {
 final class TransferReview {
   TransferReview._(this._signature,this._snapshotAtPreview,this.notes,this.associations,this._newGroups,
       this._history,this._historyAdditions,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported,
-      this._followMatches,this._tagMatches,this.keepsAlertScope,this.alertImpact);
+      this._followMatches,this.sameIdConflicts,this._tagMatches,this._alertMatches,
+      this.keepsAlertScope,this.alertImpact);
 
-  // Non-exact aliases only. A null target means several local hosts claim a
+  final int sameIdConflicts;
+  final Map<String,String?> _alertMatches;
+  bool get hasAlertConflicts=>_alertMatches.containsValue(null);
+  // A null target means several local hosts claim a
   // broadcast, or the host information disagrees. Never move a label there.
   final Map<String,String?> _followMatches;
   int get matchedFollows=>_followMatches.values.whereType<String>().length;
@@ -69,6 +73,8 @@ final class TransferReview {
     }
     checkTargets(_followMatches,before._followMatches);
     checkTargets(_tagMatches,before._tagMatches);
+    checkTargets(_alertMatches,before._alertMatches);
+    if (sameIdConflicts!=before.sameIdConflicts) throw const TransferChanged();
     if (increase && (before.historyLimit!=historyLimit ||
         !_same(before._history.keys,_history.keys))) throw const TransferChanged();
     if (notesToReplace.isNotEmpty) {
@@ -138,44 +144,62 @@ extension RestoreReview on RoomStore {
     final parts=replacing?plan.sections.keys.toSet():const <DataPart>{};
     final matches=<String,String?>{},tagMatches=<String,String?>{};
     RedFollowIndex? index;
-    if (!parts.contains(DataPart.follows)) {
-      for (final room in plan.favorites) {
-        if (room.id.source!='xiaohongshu') continue;
-        final local=index??=_readRedFollows();
-        if (!local.contains(room)) continue;
-        final existing=local.match(room);
-        if (existing?.id!=room.id) matches[room.id.key]=existing?.id.key;
-      }
-    }
-    for (final key in plan.tags.keys) {
-      const prefix='xiaohongshu:';
-      if (!key.startsWith(prefix)) continue;
-      final host=plan._tagPresenters[key];
-      if (host==null && plan._tagPresenters.containsKey(key)) {
-        tagMatches[key]=null;
-        continue;
-      }
-      // A follow replacement deliberately installs the original identities.
-      if (parts.contains(DataPart.follows)) continue;
-      final room=Room(RoomId('xiaohongshu',key.substring(prefix.length)),
-          userId:host??'',name:'',title:'');
+    var sameIdConflicts=0;
+    final replacingFollows=parts.contains(DataPart.follows);
+    for (final room in plan.favorites) {
+      if (room.id.source!='xiaohongshu') continue;
       final local=index??=_readRedFollows();
       if (!local.contains(room)) continue;
-      final target=local.match(room);
-      if (target==null || host!=null && target.userId.isNotEmpty &&
-          RedLiveLink.presenter(target.userId)!=host) {
-        tagMatches[key]=null;
-      } else if (target.id!=room.id) {
-        tagMatches[key]=target.id.key;
+      final existing=local.match(room);
+      // An exact number wins normal room lookup. During import it must
+      // never silently move dates or existing local alerts to another host.
+      if (existing!=null && existing.id==room.id) {
+        final host=RedLiveLink.presenter(room.userId);
+        if (host.isNotEmpty && existing.userId.isNotEmpty &&
+            RedLiveLink.presenter(existing.userId)!=host) {
+          matches[room.id.key]=null;
+          sameIdConflicts++;
+        }
+      } else if (!replacingFollows) {
+        matches[room.id.key]=existing?.id.key;
       }
     }
+    void resolveTargets(Iterable<String> keys,Map<String,String?> targets) {
+      const prefix='xiaohongshu:';
+      for (final key in keys) {
+        if (!key.startsWith(prefix)) continue;
+        final host=plan._presenters[key];
+        if (host==null && plan._presenters.containsKey(key)) {
+          targets[key]=null;
+          continue;
+        }
+        if (replacingFollows) continue;
+        final room=Room(RoomId('xiaohongshu',key.substring(prefix.length)),
+            userId:host??'',name:'',title:'');
+        final local=index??=_readRedFollows();
+        if (!local.contains(room)) continue;
+        final target=local.match(room);
+        if (target==null || host!=null && target.userId.isNotEmpty &&
+            RedLiveLink.presenter(target.userId)!=host) {
+          targets[key]=null;
+        } else if (target.id!=room.id) {
+          targets[key]=target.id.key;
+        }
+      }
+    }
+    resolveTargets(plan.tags.keys,tagMatches);
     final keepsAlertScope=!parts.contains(DataPart.settings) &&
         plan.settings.keys.any(PortablePreferences.alertScopeKeys.contains) &&
         PortablePreferences.alertScopeKeys.any((key)=>
             _db.select('SELECT 1 FROM preferences WHERE name=?',[key]).isNotEmpty);
+    final alertMatches=<String,String?>{};
+    final alerts=plan.settings['liveAlertRoomKeys'];
+    if (!keepsAlertScope && alerts is List) {
+      resolveTargets(alerts.whereType<String>(),alertMatches);
+    }
     var impact=(removed:0,pauses:false);
     if (plan.favorites.isNotEmpty) {
-      Object? after(String key)=>!keepsAlertScope && plan.settings.containsKey(key)
+      Object? after(String key)=>!keepsAlertScope && !alertMatches.containsValue(null) && plan.settings.containsKey(key)
           ?plan.settings[key]:preference(key);
       final raw=after('liveAlertRoomKeys');
       if (raw is List && raw.isNotEmpty) {
@@ -194,7 +218,8 @@ extension RestoreReview on RoomStore {
     return TransferReview._(plan.signature,snapshot,List.unmodifiable(differences),List.unmodifiable(links),
         fresh,existing,additions,limit,favorites,Map.unmodifiable(retained),
         _db.select('SELECT 1 FROM imports WHERE hash=?',[plan.signature]).isNotEmpty,
-        Map.unmodifiable(matches),Map.unmodifiable(tagMatches),keepsAlertScope,impact);
+        Map.unmodifiable(matches),sameIdConflicts,Map.unmodifiable(tagMatches),
+        Map.unmodifiable(alertMatches),keepsAlertScope,impact);
   }
 
   Iterable<AssociationProposal> _linkComponents(List<List<Room>> input) sync* {
