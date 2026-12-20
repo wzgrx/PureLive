@@ -154,7 +154,9 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
     }
 
     final effectiveEditing = widget.editing && !widget.locked;
-    final caption = widget.caption;
+    final incoming = widget.caption;
+    final caption = widget.isTelevision && incoming?.phase == StudioCaptionPhase.draft
+        ? null : incoming;
     if (caption == null && !effectiveEditing) {
       _reportOccupiedRect(null);
       return const SizedBox.shrink();
@@ -260,10 +262,10 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
     );
 
     final targetSize = widget.isTelevision
-        ? math.max(24.0, widget.appearance.targetFontSize)
+        ? math.max(28.0, widget.appearance.targetFontSize)
         : widget.appearance.targetFontSize;
     final sourceSize = widget.isTelevision
-        ? math.max(18.0, widget.appearance.sourceFontSize)
+        ? math.max(20.0, widget.appearance.sourceFontSize)
         : widget.appearance.sourceFontSize;
 
     final shadows = widget.appearance.strokeEnabled
@@ -306,12 +308,13 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
       fontFamily: widget.fontFamily,
       fontSize: sourcePromoted ? targetSize : sourceSize,
       height: 1.32,
-      fontWeight: sourcePromoted ? FontWeight.w600 : FontWeight.w400,
+      fontWeight: sourcePromoted ? FontWeight.w600
+          : widget.isTelevision ? const FontWeight(450) : FontWeight.w400,
       color: sourcePromoted
           ? pal.capTarget
           : activeCaption.phase == StudioCaptionPhase.draft
           ? pal.capDraft
-          : pal.capSource.withValues(alpha: 0.92),
+          : widget.isTelevision ? pal.capSource : pal.capSource.withValues(alpha: 0.92),
       shadows: shadows,
     );
 
@@ -481,7 +484,7 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
         textAlign: TextAlign.center,
         style: targetStyle,
       );
-      if (disableAnimations ||
+      if (disableAnimations || widget.isTelevision ||
           activeCaption.phase != StudioCaptionPhase.stabilized) {
         return child;
       }

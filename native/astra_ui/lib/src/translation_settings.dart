@@ -671,8 +671,8 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                 ),
                 title: widget.companionConnectedHost ?? '尚未连接局域网主机',
                 subtitle: widget.companionConnectedHost != null
-                    ? '已建立局域网连接 · 凭证与 TLS 指纹仅存本机'
-                    : '点击主动扫描、扫码或手动输入主机地址配对',
+                    ? '已配置主机 · 可在此检查连接'
+                    : '查找可用主机或输入主机地址和配对码',
                 trailing: FilledButton.tonal(
                   onPressed: widget.onOpenCompanionPairing,
                   child: Text(
@@ -993,7 +993,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                     size: 20,
                   ),
                   title: '暂未发现局域网翻译主机',
-                  subtitle: '仅在主动打开配对页时执行局域网发现，默认零后台扫描',
+                  subtitle: '进入配对页后点击扫描，查看候选主机',
                   onTap: widget.onOpenCompanionPairing,
                 )
               else
@@ -1006,10 +1006,9 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                       active: true,
                     ),
                     title: host.name,
-                    subtitle:
-                        '${host.acceleratorSummary} · ${host.latencyMs} ms',
+                    subtitle: host.details,
                     trailing: Text(
-                      host.connected ? '已连接' : '可连接',
+                      host.connected ? '管理连接' : '去配对',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -1384,6 +1383,7 @@ class CompanionPairingPanel extends StatefulWidget {
     required this.initialEndpoint,
     required this.pairingCode,
     this.qrWidget,
+    this.onReceiveEndpoint,
     this.scanning = false,
     this.handshaking = false,
     this.handshakeResult,
@@ -1398,6 +1398,7 @@ class CompanionPairingPanel extends StatefulWidget {
   final String initialEndpoint;
   final String pairingCode;
   final Widget? qrWidget;
+  final Future<String?> Function()? onReceiveEndpoint;
   final bool scanning;
   final bool handshaking;
   final String? handshakeResult;
@@ -1415,13 +1416,65 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
   late final TextEditingController _endpoint = TextEditingController(
     text: widget.initialEndpoint,
   );
-  late final TextEditingController _code = TextEditingController(
-    text: widget.pairingCode.replaceAll(' ', ''),
-  );
+  final _code = TextEditingController();
+  final _codeFocus = FocusNode(debugLabel: '主机配对码');
+  bool _receiving = false;
+  bool get _busy => widget.handshaking || widget.scanning || _receiving;
+
+  void _selectEndpoint(String endpoint) {
+    if (_endpoint.text.trim() != endpoint) _code.clear();
+    _endpoint.text = endpoint;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_busy && ModalRoute.isCurrentOf(context) == true) {
+        _codeFocus.requestFocus();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _receiveEndpoint() async {
+    if (_busy || widget.onReceiveEndpoint == null) return;
+    setState(() => _receiving = true);
+    try {
+      final endpoint = (await widget.onReceiveEndpoint!())?.trim();
+      if (!mounted || endpoint == null || endpoint.isEmpty) return;
+      final uri = Uri.tryParse(endpoint);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty || uri.hasFragment || uri.hasQuery) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('请只发送 HTTPS 主机地址，配对码在本机输入')),
+        );
+        return;
+      }
+      _selectEndpoint(uri.toString());
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('手机输入未完成，请重试或手动填写主机地址')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _receiving = false);
+    }
+  }
+
+  void _submit() {
+    if (_busy) return;
+    final code = _code.text.trim();
+    if (_endpoint.text.trim().isEmpty || code.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请填写主机地址和主机提供的配对码')),
+      );
+      return;
+    }
+    _code.clear();
+    widget.onManualHandshake(_endpoint.text.trim(), code);
+  }
 
   @override
   void dispose() {
     _endpoint.dispose();
+    _codeFocus.dispose();
     _code.dispose();
     super.dispose();
   }
@@ -1443,11 +1496,12 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
         ),
         title: Text(
           '连接局域网翻译主机',
+          maxLines: 1, overflow: TextOverflow.ellipsis,
           style: TextStyle(color: pal.ink, fontWeight: FontWeight.w600),
         ),
         actions: [
           TextButton.icon(
-            onPressed: widget.scanning ? null : widget.onScan,
+            onPressed: _busy ? null : widget.onScan,
             icon: const Icon(Icons.refresh, size: 18),
             label: Text(widget.scanning ? '扫描中…' : '扫描'),
           ),
@@ -1491,7 +1545,7 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  '局域网发现的主机（${widget.hosts.length} 台可用）',
+                  '候选主机（${widget.hosts.length} 台）',
                   style: TextStyle(
                     color: pal.brand,
                     fontSize: 13,
@@ -1532,15 +1586,21 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                                 ),
                                 title: Text(widget.hosts[i].name),
                                 subtitle: Text(
-                                  '${widget.hosts[i].acceleratorSummary} · ${widget.hosts[i].latencyMs} ms',
+                                  widget.hosts[i].details,
                                   style: StudioTranslatePalette
                                       .tabularFiguresStyle,
                                 ),
                                 trailing: FilledButton.tonal(
-                                  onPressed: () =>
-                                      widget.onConnectHost(widget.hosts[i]),
+                                  onPressed: _busy ? null : () {
+                                    final host = widget.hosts[i];
+                                    if (host.connected) {
+                                      widget.onConnectHost(host);
+                                    } else {
+                                      _selectEndpoint(host.endpoint);
+                                    }
+                                  },
                                   child: Text(
-                                    widget.hosts[i].connected ? '已连接' : '连接',
+                                    widget.hosts[i].connected ? '检查连接' : '填写地址',
                                   ),
                                 ),
                               ),
@@ -1549,81 +1609,87 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                         ),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  '扫码配对（手机 / 电视免输 IP）',
-                  style: TextStyle(
-                    color: pal.brand,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                if (widget.onReceiveEndpoint != null) ...[
+                  OutlinedButton.icon(
+                    autofocus: widget.television,
+                    icon: const Icon(Icons.qr_code),
+                    label: const Text('扫码输入主机地址'),
+                    onPressed: _busy ? null : _receiveEndpoint,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Material(
-                  color: pal.canvas,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: pal.line.withValues(alpha: 0.6)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Wrap(
-                      spacing: 16,
-                      runSpacing: 12,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          width: 140,
-                          height: 140,
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: pal.line),
-                          ),
-                          child:
-                              widget.qrWidget ??
-                              const Center(
-                                child: Icon(
-                                  Icons.qr_code_2,
-                                  size: 96,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                        ),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 320),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '6 位一次性配对码',
-                                style: TextStyle(fontSize: 12, color: pal.sub),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                widget.pairingCode,
-                                style: StudioTranslatePalette
-                                    .tabularFiguresStyle
-                                    .copyWith(
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 3,
-                                      color: pal.brand,
-                                    ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                '配对地址、Token 与 TLS 证书指纹仅存本机，受双向备份隔离保护。',
-                                style: TextStyle(fontSize: 12, color: pal.sub),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                  const SizedBox(height: 6),
+                  Text('手机只发送主机地址。请在本机核对地址，再输入主机提供的配对码。',
+                      style: TextStyle(fontSize: 13, color: pal.sub)),
+                  const SizedBox(height: 16),
+                ],
+                if (widget.qrWidget != null && widget.pairingCode.isNotEmpty) ...[
+                  Text(
+                    '扫码配对',
+                    style: TextStyle(
+                      color: pal.brand,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 8),
+                  Material(
+                    color: pal.canvas,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: pal.line.withValues(alpha: 0.6)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Wrap(
+                        spacing: 16,
+                        runSpacing: 12,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            width: widget.television ? 220 : 140,
+                            height: widget.television ? 220 : 140,
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: pal.line),
+                            ),
+                            child: widget.qrWidget,
+                          ),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 320),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '6 位一次性配对码',
+                                  style: TextStyle(fontSize: 12, color: pal.sub),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  widget.pairingCode,
+                                  style: StudioTranslatePalette
+                                      .tabularFiguresStyle
+                                      .copyWith(
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 3,
+                                        color: pal.brand,
+                                      ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '配对地址、Token 与 TLS 证书指纹仅存本机，受双向备份隔离保护。',
+                                  style: TextStyle(fontSize: 12, color: pal.sub),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 Text(
                   '手动连接与协议握手',
                   style: TextStyle(
@@ -1646,37 +1712,38 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                       children: [
                         TextField(
                           controller: _endpoint,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.url,
+                          textInputAction: TextInputAction.next,
+                          onChanged: (_) => _code.clear(),
+                          onSubmitted: (_) => _codeFocus.requestFocus(),
                           decoration: const InputDecoration(
-                            labelText: '服务地址 (HTTPS / WSS)',
+                            labelText: '主机地址 (HTTPS)',
                             hintText: 'https://192.168.1.24:9420',
                             border: OutlineInputBorder(),
                             isDense: true,
                           ),
                         ),
                         const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _code,
-                                decoration: const InputDecoration(
-                                  labelText: '6 位配对码',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            FilledButton(
-                              onPressed: widget.handshaking
-                                  ? null
-                                  : () => widget.onManualHandshake(
-                                      _endpoint.text.trim(),
-                                      _code.text.trim(),
-                                    ),
-                              child: Text(widget.handshaking ? '握手中…' : '测试握手'),
-                            ),
-                          ],
+                        TextField(
+                          controller: _code,
+                          focusNode: _codeFocus,
+                          enabled: !_busy,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _submit(),
+                          decoration: const InputDecoration(
+                            labelText: '主机配对码',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton(
+                          onPressed: _busy ? null : _submit,
+                          child: Text(widget.handshaking ? '正在连接…' : '验证并连接'),
                         ),
                         if (widget.handshakeResult != null) ...[
                           const SizedBox(height: 8),

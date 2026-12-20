@@ -882,7 +882,7 @@ class _TvSettingsState extends State<_TvSettings> {
           _TvRow(
             '实时字幕与翻译',
             () async {
-              await _openTvTranslationMenu(context, s, onChanged: changed);
+              await _openTvTranslationMenu(context, s);
               if (mounted) changed();
             },
             icon: Icons.subtitles_outlined,
@@ -895,7 +895,7 @@ class _TvSettingsState extends State<_TvSettings> {
               if (mounted) changed();
             },
             icon: Icons.cast_connected,
-            value: _translationFor(s).companionConnectedHost ?? '扫码配对',
+            value: _translationFor(s).companionConnectedHost ?? '连接主机',
           ),
           _TvRow('弹幕渲染',() async {
             await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_TvChatDrawing(s)));

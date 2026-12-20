@@ -119,63 +119,111 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
     return ms >= 0 ? '+$s 秒' : '$s 秒';
   }
 
+  bool _enabled(int index) => switch (index) {
+    2 => widget.availableEngines.length > 1,
+    4 => _allowedFormats.length > 1,
+    _ => true,
+  };
+
+  void _move(int delta) {
+    final current = _nodes.indexWhere((n) => n.hasPrimaryFocus);
+    final from = current < 0 ? _focusedIndex : current;
+    for (var i = from + delta; i >= 0 && i < _nodes.length; i += delta) {
+      if (_enabled(i)) {
+        _nodes[i].requestFocus();
+        return;
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(TvTranslationMenuDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final index = _focusedIndex;
+    if (_enabled(index)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.isCurrentOf(context) == false ||
+          _focusedIndex != index || _enabled(index)) return;
+      _move(1);
+    });
+  }
+
+  void _activate(int index, int delta) {
+    if (!_enabled(index) || ModalRoute.isCurrentOf(context) == false) return;
+    switch (index) {
+      case 0:
+        widget.onToggleEnabled(!widget.enabled);
+      case 1:
+        _cycleInput(delta);
+      case 2:
+        _cycleEngine(delta);
+      case 3:
+        widget.onCycleTargetLanguage(delta);
+      case 4:
+        _cycleFormat(delta);
+      case 5:
+        widget.onAdjustOffsetMs(delta * 100);
+      case 6:
+        widget.onOpenCompanionPairing();
+    }
+  }
+
+  KeyEventResult _handleKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final repeat = event is KeyRepeatEvent;
+    if (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.goBack ||
+        key == LogicalKeyboardKey.browserBack || key == LogicalKeyboardKey.gameButtonB) {
+      if (!repeat && ModalRoute.isCurrentOf(context) != false) widget.onClose();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
+      _move(key == LogicalKeyboardKey.arrowUp ? -1 : 1);
+      return KeyEventResult.handled;
+    }
+    final horizontal = key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight;
+    final confirm = key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.gameButtonA;
+    if (!horizontal && !confirm) return KeyEventResult.ignored;
+    // Only horizontal presses on the offset row may repeat. Consume left
+    // and right on the last row too, so focus cannot leave this menu.
+    final index = _nodes.indexWhere((node) => node.hasPrimaryFocus);
+    if (index < 0 || (horizontal && index == 6)) return KeyEventResult.handled;
+    if (!repeat || (horizontal && index == 5)) {
+      _activate(index, key == LogicalKeyboardKey.arrowLeft ? -1 : 1);
+    }
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = StudioTranslatePalette.of(context, television: true);
+    final size = MediaQuery.sizeOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(20) / 20;
+    final compact = size.width < 660 || size.height < 470 || textScale > 1.45;
+    final formats = _allowedFormats;
+    final currentFormat = formats.contains(widget.displayFormat)
+        ? widget.displayFormat : formats.firstOrNull;
     return FocusScope(
       autofocus: true,
-      onKeyEvent: (_, event) {
-        if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-          return KeyEventResult.ignored;
-        }
-        final key = event.logicalKey;
-        if (key == LogicalKeyboardKey.escape ||
-            key == LogicalKeyboardKey.goBack) {
-          widget.onClose();
-          return KeyEventResult.handled;
-        }
-        if (key == LogicalKeyboardKey.arrowLeft ||
-            key == LogicalKeyboardKey.arrowRight) {
-          final isRepeat = event is KeyRepeatEvent;
-          final delta = key == LogicalKeyboardKey.arrowRight ? 1 : -1;
-          switch (_focusedIndex) {
-            case 0:
-              // P2-10: never repeatedly toggle master switch on key repeat.
-              if (!isRepeat) {
-                widget.onToggleEnabled(!widget.enabled);
-              }
-              return KeyEventResult.handled;
-            case 1:
-              if (!isRepeat) _cycleInput(delta);
-              return KeyEventResult.handled;
-            case 2:
-              if (!isRepeat) _cycleEngine(delta);
-              return KeyEventResult.handled;
-            case 3:
-              if (!isRepeat) widget.onCycleTargetLanguage(delta);
-              return KeyEventResult.handled;
-            case 4:
-              if (!isRepeat) _cycleFormat(delta);
-              return KeyEventResult.handled;
-            case 5:
-              // Continuous offset adjustment allows key repeat.
-              widget.onAdjustOffsetMs(delta * 100);
-              return KeyEventResult.handled;
-          }
-        }
-        return KeyEventResult.ignored;
-      },
+      onKeyEvent: _handleKey,
       child: Dialog(
         backgroundColor: const Color(0xFF151B28),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(21),
           side: BorderSide(color: pal.line),
         ),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 48, vertical: 24),
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: compact ? 16 : 48,
+          vertical: compact ? 12 : 24,
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640, maxHeight: 580),
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: EdgeInsets.all(compact ? 12 : 22),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -192,6 +240,8 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                     Expanded(
                       child: Text(
                         '实时字幕与翻译',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
@@ -199,7 +249,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                         ),
                       ),
                     ),
-                    Semantics(
+                    if (!compact) Semantics(
                       label: '推理方式 ${widget.engineLabel}',
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 220),
@@ -240,41 +290,42 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           autofocus: true,
                           label: '实时翻译',
                           value: widget.enabled ? '开启' : '关闭',
-                          onFocus: () => setState(() => _focusedIndex = 0),
-                          onActivate: () =>
-                              widget.onToggleEnabled(!widget.enabled),
+                          onFocus: () => _focusedIndex = 0,
+                          onActivate: () => _activate(0, 1),
                         ),
                         _TvMenuItemRow(
                           key: const ValueKey('tv-tr-row-input'),
                           focusNode: _nodes[1],
                           label: '输入来源',
                           value: '◀ ${_inputLabel(widget.inputOrigin)} ▶',
-                          onFocus: () => setState(() => _focusedIndex = 1),
-                          onActivate: () => _cycleInput(1),
+                          onFocus: () => _focusedIndex = 1,
+                          onActivate: () => _activate(1, 1),
                         ),
                         _TvMenuItemRow(
                           key: const ValueKey('tv-tr-row-engine'),
                           focusNode: _nodes[2],
                           label: '推理方式',
-                          value: '◀ ${widget.engineLabel} ▶',
-                          onFocus: () => setState(() => _focusedIndex = 2),
-                          onActivate: () => _cycleEngine(1),
+                          value: _enabled(2) ? '◀ ${widget.engineLabel} ▶' : widget.engineLabel,
+                          onFocus: () => _focusedIndex = 2,
+                          onActivate: _enabled(2) ? () => _activate(2, 1) : null,
                         ),
                         _TvMenuItemRow(
                           key: const ValueKey('tv-tr-row-lang'),
                           focusNode: _nodes[3],
                           label: '目标语言',
                           value: '◀ ${widget.targetLanguageLabel} ▶',
-                          onFocus: () => setState(() => _focusedIndex = 3),
-                          onActivate: () => widget.onCycleTargetLanguage(1),
+                          onFocus: () => _focusedIndex = 3,
+                          onActivate: () => _activate(3, 1),
                         ),
                         _TvMenuItemRow(
                           key: const ValueKey('tv-tr-row-format'),
                           focusNode: _nodes[4],
                           label: '显示方式',
-                          value: '◀ ${_formatLabel(widget.displayFormat)} ▶',
-                          onFocus: () => setState(() => _focusedIndex = 4),
-                          onActivate: () => _cycleFormat(1),
+                          value: currentFormat == null ? '暂无可用格式'
+                              : formats.length == 1 ? _formatLabel(currentFormat)
+                              : '◀ ${_formatLabel(currentFormat)} ▶',
+                          onFocus: () => _focusedIndex = 4,
+                          onActivate: _enabled(4) ? () => _activate(4, 1) : null,
                         ),
                         _TvMenuItemRow(
                           key: const ValueKey('tv-tr-row-offset'),
@@ -282,23 +333,23 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           label: '字幕偏移',
                           value: '◀ ${_offsetLabel(widget.offsetMs)} ▶',
                           tabular: true,
-                          onFocus: () => setState(() => _focusedIndex = 5),
-                          onActivate: () => widget.onAdjustOffsetMs(100),
+                          onFocus: () => _focusedIndex = 5,
+                          onActivate: () => _activate(5, 1),
                         ),
                         _TvMenuItemRow(
                           key: const ValueKey('tv-tr-row-companion'),
                           focusNode: _nodes[6],
-                          label: '配置局域网翻译主机（扫码配对）',
-                          value: '>',
-                          onFocus: () => setState(() => _focusedIndex = 6),
-                          onActivate: widget.onOpenCompanionPairing,
+                          label: '配置局域网翻译主机',
+                          value: '›',
+                          onFocus: () => _focusedIndex = 6,
+                          onActivate: () => _activate(6, 1),
                         ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                Text(
+                if (!compact) const SizedBox(height: 12),
+                if (!compact) Text(
                   '上下移动 · 左右切换 · 确定操作 · 返回关闭菜单',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, color: pal.sub),
@@ -328,7 +379,7 @@ class _TvMenuItemRow extends StatefulWidget {
   final String label;
   final String value;
   final VoidCallback onFocus;
-  final VoidCallback onActivate;
+  final VoidCallback? onActivate;
   final bool autofocus;
   final bool tabular;
 
@@ -342,7 +393,8 @@ class _TvMenuItemRowState extends State<_TvMenuItemRow> {
   @override
   Widget build(BuildContext context) {
     final pal = StudioTranslatePalette.of(context, television: true);
-    final isPrimaryFocused = widget.focusNode.hasPrimaryFocus || _focused;
+    final isPrimaryFocused = widget.onActivate != null &&
+        ModalRoute.isCurrentOf(context) != false && widget.focusNode.hasPrimaryFocus;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: DecoratedBox(
@@ -360,8 +412,10 @@ class _TvMenuItemRowState extends State<_TvMenuItemRow> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             focusNode: widget.focusNode,
+            canRequestFocus: widget.onActivate != null,
             autofocus: widget.autofocus,
             onFocusChange: (hasFocus) {
+              if (!mounted) return;
               setState(() => _focused = hasFocus);
               if (hasFocus) {
                 widget.onFocus();

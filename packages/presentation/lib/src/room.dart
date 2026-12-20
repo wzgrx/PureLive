@@ -212,7 +212,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         (e.kind!=ChatKind.text && e.kind!=ChatKind.highlight)) return;
     final p = _tr.preferences;
     if (isSuperChat && !p.translateSuperChat) return;
-    if (!isSuperChat && !p.translateVisibleChat) return;
+    if (!isSuperChat && (widget.s.televisionLayout || !p.translateVisibleChat)) return;
     final msgId = _stableChatMsgId(e);
     if (_dispatchedChatIds.contains(msgId)) return;
     // P1-15: Commit deduplication ONLY after controller confirms acceptance!
@@ -238,7 +238,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         _dispatchChatEventIfEligible(sc, isSuperChat: true);
       }
     }
-    if (p.translateVisibleChat) {
+    if (p.translateVisibleChat && !widget.s.televisionLayout) {
       final visible = conversation.messages.where(_visibleMessage).toList();
       final start = math.max(0, visible.length - 40);
       for (int i = start; i < visible.length; i++) {
@@ -326,7 +326,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
           return LiveCaptionOverlay(
             enabled: p.enabled || editing,
             geometry: geom,
-            appearance: _toUiAppearance(p),
+            appearance: _toUiAppearance(p,
+                effectiveMode: editing ? null : _tr.snapshot.activeDisplayMode),
             caption: allowCap ? _toUiCaptionLine(rawCap) : null,
             isDouyinVertical: isDouyinVert,
             isTelevision: widget.s.televisionLayout,
@@ -390,24 +391,36 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
 
   Future<void> _openTvTranslate() async {
-    if (_tvMenuOpen) return;
+    if (_tvMenuOpen || leaving || !mounted) return;
+    final visit = remoteGeneration;
+    final source = FocusManager.instance.primaryFocus;
+    final fromBar = _liveTranslate.hasPrimaryFocus;
     _hide?.cancel();
     setState(() => _tvMenuOpen = true);
     try {
-      await _openTvTranslationMenu(
-        context,
-        widget.s,
-        onChanged: () {
-          if (mounted) setState(() {});
-        },
-      );
+      await _openTvTranslationMenu(context, widget.s);
     } finally {
       if (mounted) {
         setState(() => _tvMenuOpen = false);
         _armHide();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || leaving || visit != remoteGeneration || _tvMenuOpen ||
+              locked || floating || ModalRoute.isCurrentOf(context) != true) return;
+          // Re-enable the underlying scope before requesting focus. The
+          // live bar may have disappeared during a retry or programme swap.
+          final target = fromBar ? _liveTranslate : source;
+          if (target != null && target.context != null && target.canRequestFocus) {
+            target.requestFocus();
+          } else if (controls && _livePlay.context != null && _livePlay.canRequestFocus) {
+            _livePlay.requestFocus();
+          } else if (_cinemaFocus.canRequestFocus) {
+            _cinemaFocus.requestFocus();
+          }
+        });
       }
     }
   }
+
   bool _front = true;
   bool _hidden=false, _manualListening=false, _sleepListening=false;
   bool _audioBusy=false, _audioPending=false;
@@ -1307,6 +1320,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   bool _choosing = false;
   final _cinemaFocus = FocusNode(debugLabel: 'Player canvas');
   final _livePlay=FocusNode(debugLabel:'电视直播播放暂停');
+  final _liveTranslate=FocusNode(debugLabel:'电视直播翻译');
   final _replayFocus=FocusNode(debugLabel:'播放控制栏');
   bool get _backToPicture=>widget.s.televisionLayout && controls &&
       !locked && !floating && _replayFocus.hasFocus;
@@ -1339,7 +1353,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         session.stage != Stage.playing)
       return;
     _hide = Timer(const Duration(seconds: 4), () {
-      if (!mounted || leaving || !_front || locked || _finished || _episodeMenuBusy ||
+      if (!mounted || leaving || !_front || _tvMenuOpen || locked || _finished || _episodeMenuBusy ||
           _mouseButtons.isNotEmpty || _volumeDrag!=null || dragging || session.stage!=Stage.playing || !controls)
         return;
       if (ModalRoute.of(context)?.isCurrent != true || _focusedControls || _composingLocal ||
@@ -1859,6 +1873,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     if (_observeDesktopKeys) FocusManager.instance.removeEarlyKeyEventHandler(_watchPlayerKeys);
     _hide?.cancel();
     _livePlay.dispose();
+    _liveTranslate.dispose();
     _tvShelfFocus.dispose();
     _tvShelfStart.dispose();
     _replayFocus.dispose();
@@ -2405,7 +2420,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     if (widget.s.televisionLayout) {
       return Focus(focusNode:_replayFocus,canRequestFocus:false,skipTraversal:true,
           onFocusChange:(_) { if (mounted && !leaving) setState(() {}); },
-          child:this._televisionBar());
+          child:ExcludeFocus(excluding:_tvMenuOpen,child:this._televisionBar()));
     }
     final buttons=SizedBox(height:56,child:bar(cinema));
     final source=session.liveBuffer;

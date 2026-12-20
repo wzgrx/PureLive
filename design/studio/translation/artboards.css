@@ -26,7 +26,15 @@ body.trBlack{--bg:#000;--canvas:#0b0c0e;--bar:#121316;--ink:#fff;--sub:#9ca7ba;-
 .trArt.art-mobile-ai .detail-grid{grid-template-columns:1fr;padding:12px}
 .trArt .art-current{outline:2px solid var(--blue);outline-offset:-2px}
 #app>.art-recording{overflow-y:auto}
-.trArt .tv-modal{top:48%;transform:translate(-50%,-50%)}
+.trArt .tv-modal{top:50%;transform:translate(-50%,-50%);width:min(640px,90%);max-height:90%;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:12px}
+.trArt .tv-row{height:auto;min-height:56px;font-size:18px;padding:9px 16px;gap:16px;border:2px solid transparent}
+.trArt .tv-row>:last-child{text-align:right;overflow-wrap:anywhere}
+.trArt .art-tv-band{top:auto!important;bottom:max(164px,5%);left:5%!important;right:5%!important}
+.trArt .art-tv-caption{max-width:min(920px,100%);overflow-wrap:anywhere;text-align:center}
+.trArt .art-tv-target{font-size:28px!important;font-weight:600!important}
+.trArt .art-tv-source{font-size:20px!important;font-weight:450!important}
+.trArt.art-tv .art-drawer{inset:5% 5% auto auto;width:min(680px,90%);height:90%}
+.trArt.art-tv .tv-row.dpad-focus{border:2px solid #fff}
 .trArt .tv-row:focus{outline:none}
 .trArt [data-tr-action]:focus-visible:not(.tv-row){outline:2px solid var(--brand);outline-offset:-2px}
 .trArt .popover-menu{max-width:calc(100% - 24px)}
@@ -103,7 +111,6 @@ body.light .trArt .popover-menu .tr-clear{color:#b12430}
 .trArt .tr-feed .tr-zh{color:var(--ink)}
 .trArt .tr-feed :is(.tr-src,.tr-time){color:var(--sub)}
 .trArt .tr-feed [data-tr-action="latestTranscript"]{white-space:nowrap}
-.trArt [data-tr-action]:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .trArt .art-drawer,.trArt .studio-card,.trArt .seg,.trArt .row-title{color:var(--ink)}
 .trArt .seg,.trArt .step-btn{background:var(--bar)}
 .trArt .seg-item.on{background:var(--soft);color:var(--brand)}

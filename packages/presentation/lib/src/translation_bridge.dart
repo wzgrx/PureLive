@@ -111,13 +111,6 @@ abstract interface class TranslationHost {
   void dispose();
 }
 
-String _generatePairingCode() {
-  final rnd = math.Random.secure();
-  final a = (100 + rnd.nextInt(900)).toString();
-  final b = (100 + rnd.nextInt(900)).toString();
-  return '$a $b';
-}
-
 String _basename(String path) {
   final parts = path.split(RegExp(r'[/\\]')).where((p) => p.isNotEmpty);
   return parts.isEmpty ? path : parts.last;
@@ -227,9 +220,6 @@ class DefaultTranslationHost implements TranslationHost {
   String _localSpeechCustomEndpoint = '';
   String _connectionSummary = '尚未测试连接';
   List<CompanionHostView> _companionHosts = const [];
-  String? _companionConnectedHost;
-  String _companionEndpoint = '';
-  final String _companionPairingCode = _generatePairingCode();
   final Map<String, OfflineModelPhase> _modelPhases = {};
   bool _disposed = false;
 
@@ -346,13 +336,13 @@ class DefaultTranslationHost implements TranslationHost {
   List<CompanionHostView> get companionHosts => _companionHosts;
 
   @override
-  String? get companionConnectedHost => _companionConnectedHost;
+  String? get companionConnectedHost => null;
 
   @override
-  String get companionEndpoint => _companionEndpoint;
+  String get companionEndpoint => '';
 
   @override
-  String get companionPairingCode => _companionPairingCode;
+  String get companionPairingCode => '';
 
   @override
   List<OfflineModelItem> get offlineModels => [
@@ -1046,28 +1036,13 @@ class DefaultTranslationHost implements TranslationHost {
   }
 
   @override
-  Future<String> handshakeCompanion(String endpoint, String pairingCode) async {
-    _companionEndpoint = endpoint.trim();
-    if (_companionEndpoint.isEmpty || pairingCode.trim().length < 4) {
-      return '请输入有效的局域网主机地址与配对码';
-    }
-    _companionConnectedHost = _companionEndpoint;
-    emitChange();
-    return '已保存局域网主机配置（凭据仅存本机）';
-  }
+  Future<String> handshakeCompanion(String endpoint, String pairingCode) async =>
+      '此客户端尚未接入局域网主机服务，未保存配置';
 
   @override
   Future<({bool ok, String message})> connectCompanionHost(
     CompanionHostView host,
-  ) async {
-    if (host.endpoint.trim().isEmpty) {
-      return (ok: false, message: '主机地址无效');
-    }
-    _companionEndpoint = host.endpoint;
-    _companionConnectedHost = host.name;
-    emitChange();
-    return (ok: true, message: '已连接局域网主机 ${host.name}');
-  }
+  ) async => (ok: false, message: '此客户端尚未接入局域网主机服务');
 
   @override
   Future<void> performOfflineModelAction(OfflineModelItem item) async {
@@ -1262,9 +1237,11 @@ TranslationAppearancePreset _fromUiPreset(CaptionPreset p) => switch (p) {
   CaptionPreset.standard => TranslationAppearancePreset.standard,
 };
 
-CaptionAppearanceConfig _toUiAppearance(TranslationPreferences p) =>
-    CaptionAppearanceConfig(
-      format: _toUiDisplayFormat(p.displayMode),
+CaptionAppearanceConfig _toUiAppearance(
+  TranslationPreferences p, {
+  TranslationDisplayMode? effectiveMode,
+}) => CaptionAppearanceConfig(
+      format: _toUiDisplayFormat(effectiveMode ?? p.displayMode),
       preset: _toUiPreset(p.appearancePreset),
       targetFontSize: p.targetFontSize,
       sourceFontSize: p.sourceFontSize,
@@ -1455,6 +1432,7 @@ Future<void> _openCompanionPairingPage(
   Services s, {
   bool television = false,
 }) async {
+  final origin = television ? FocusManager.instance.primaryFocus : null;
   await Navigator.push(
     context,
     MaterialPageRoute<void>(
@@ -1462,6 +1440,12 @@ Future<void> _openCompanionPairingPage(
           _CompanionPairingPage(services: s, television: television),
     ),
   );
+  if (!context.mounted || origin == null) return;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!context.mounted || ModalRoute.isCurrentOf(context) != true ||
+        origin.context == null || !origin.canRequestFocus) return;
+    origin.requestFocus();
+  });
 }
 
 Future<void> _openGlossaryPage(
@@ -1675,11 +1659,21 @@ Future<void> _openTvTranslationMenu(
 }) async {
   final host = _translationFor(s);
   final langKeys = _translationLanguageLabels.keys.toList();
+  // Caption drafts, chat and recording progress do not affect the TV menu.
+  final updates = host.changes.map((_) {
+    final capabilities = host.snapshot.capabilities;
+    return (
+      host.preferences, _isSpeechOffsetDomain(host), host.companionConnectedHost,
+      capabilities.supportsSourceText, capabilities.supportsTranslatedText,
+      capabilities.supportsSpeech, capabilities.unavailableReason,
+    );
+  }).distinct();
+  var pairing = false;
   await showDialog<void>(
     context: context,
     barrierColor: const Color(0xBF040811),
-    builder: (dialogCtx) => StreamBuilder<void>(
-      stream: host.changes,
+    builder: (dialogCtx) => StreamBuilder<Object>(
+      stream: updates,
       builder: (ctx, _) {
         final p = host.preferences;
         final snap = host.snapshot;
@@ -1698,7 +1692,9 @@ Future<void> _openTvTranslationMenu(
           engineMode: _toUiEngineMode(p.mode),
           engineLabel: engineLabel,
           targetLanguageLabel: _langLabel(p.targetLanguage),
-          displayFormat: _toUiDisplayFormat(p.displayMode),
+          displayFormat: _toUiDisplayFormat(
+            p.enabled ? snap.capabilities.resolveDisplayMode(p.displayMode) : p.displayMode,
+          ),
           capabilities: _toUiCapabilities(
             p.enabled
                 ? snap.capabilities
@@ -1713,54 +1709,53 @@ Future<void> _openTvTranslationMenu(
           offsetMs: offsetMs,
           onToggleEnabled: (v) {
             unawaited(host.setSessionEnabled(v));
-            onChanged?.call();
           },
           onChangeInputOrigin: (o) {
             host.updatePreferences(
-              p.copyWith(inputSource: _fromUiInputOrigin(o)),
+              host.preferences.copyWith(inputSource: _fromUiInputOrigin(o)),
             );
-            onChanged?.call();
           },
           onChangeEngineMode: (m) {
-            host.updatePreferences(p.copyWith(mode: _fromUiEngineMode(m)));
-            onChanged?.call();
+            host.updatePreferences(host.preferences.copyWith(mode: _fromUiEngineMode(m)));
           },
           onCycleTargetLanguage: (delta) {
-            final cur = langKeys.indexOf(p.targetLanguage);
-            final idx = ((cur < 0 ? 0 : cur) + delta) % langKeys.length;
-            host.updatePreferences(
-              p.copyWith(
-                targetLanguage: langKeys[idx < 0 ? idx + langKeys.length : idx],
-              ),
-            );
-            onChanged?.call();
+            final current = host.preferences;
+            final index = langKeys.indexOf(current.targetLanguage);
+            final next = index < 0 ? (delta > 0 ? 0 : langKeys.length - 1)
+                : (index + delta) % langKeys.length;
+            host.updatePreferences(current.copyWith(targetLanguage: langKeys[next]));
           },
           onChangeDisplayFormat: (f) {
             host.updatePreferences(
-              p.copyWith(displayMode: _fromUiDisplayFormat(f)),
+              host.preferences.copyWith(displayMode: _fromUiDisplayFormat(f)),
             );
-            onChanged?.call();
           },
           onAdjustOffsetMs: (delta) {
-            final nextOffset = TranslationPreferences.clampOffsetMs(
-              offsetMs + delta,
-            );
+            final current = host.preferences;
+            final speech = _isSpeechOffsetDomain(host);
+            final value = speech ? current.speechOffsetMs : current.subtitleOffsetMs;
+            final next = TranslationPreferences.clampOffsetMs(value + delta);
+            if (next == value) return;
             host.updateAppearancePreferences(
-              isSpeechDomain
-                  ? p.copyWith(speechOffsetMs: nextOffset)
-                  : p.copyWith(subtitleOffsetMs: nextOffset),
+              speech ? current.copyWith(speechOffsetMs: next)
+                  : current.copyWith(subtitleOffsetMs: next),
             );
-            onChanged?.call();
           },
           onOpenCompanionPairing: () async {
-            await _openCompanionPairingPage(dialogCtx, s, television: true);
+            if (pairing) return;
+            pairing = true;
+            try {
+              await _openCompanionPairingPage(dialogCtx, s, television: true);
+            } finally {
+              pairing = false;
+            }
           },
           onClose: () => Navigator.pop(dialogCtx),
         );
       },
     ),
   );
-  onChanged?.call();
+  if (context.mounted) onChanged?.call();
 }
 
 Future<void> _openRecordingSubtitleConfig(
@@ -2194,49 +2189,62 @@ class _CompanionPairingPageState extends State<_CompanionPairingPage> {
   String? _handshakeResult;
   TranslationHost get _host => _translationFor(widget.services);
 
+  Future<void> _connect(Future<String> Function() operation) async {
+    if (_handshaking || _scanning) return;
+    setState(() {
+      _handshaking = true;
+      _handshakeResult = null;
+    });
+    try {
+      final result = await operation();
+      if (mounted) setState(() => _handshakeResult = result);
+    } catch (_) {
+      if (mounted) setState(() => _handshakeResult = '连接失败，请核对主机地址和配对码');
+    } finally {
+      if (mounted) setState(() => _handshaking = false);
+    }
+  }
+
+  Future<void> _scan() async {
+    if (_handshaking || _scanning) return;
+    setState(() {
+      _scanning = true;
+      _handshakeResult = null;
+    });
+    try {
+      await _host.scanCompanionHosts();
+    } catch (_) {
+      if (mounted) notice(context, '查找主机失败，可使用手动连接');
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<void>(
-      stream: _host.changes,
-      builder: (ctx, _) {
-        final qrPayload =
-            'purelive-companion://pair?code=${_host.companionPairingCode.replaceAll(' ', '')}';
-        return CompanionPairingPanel(
-          hosts: _host.companionHosts,
-          initialEndpoint: _host.companionEndpoint,
-          pairingCode: _host.companionPairingCode,
-          qrWidget: widget.services.qr?.call(qrPayload),
-          scanning: _scanning,
-          handshaking: _handshaking,
-          handshakeResult: _handshakeResult,
-          television: widget.television,
-          onBack: () => Navigator.pop(context),
-          onScan: () async {
-            setState(() => _scanning = true);
-            try {
-              await _host.scanCompanionHosts();
-            } finally {
-              if (mounted) setState(() => _scanning = false);
-            }
-          },
-          onConnectHost: (host) async {
-            final res = await _host.connectCompanionHost(host);
-            if (mounted) {
-              setState(() => _handshakeResult = res.message);
-              notice(context, res.message);
-            }
-          },
-          onManualHandshake: (endpoint, code) async {
-            setState(() => _handshaking = true);
-            try {
-              final msg = await _host.handshakeCompanion(endpoint, code);
-              if (mounted) setState(() => _handshakeResult = msg);
-            } finally {
-              if (mounted) setState(() => _handshaking = false);
-            }
-          },
-        );
-      },
+    // The app is a Companion client. Phone input transfers only an address.
+    // The actual pairing credential must come from the selected host.
+    final code = _host.companionPairingCode.trim();
+    return CompanionPairingPanel(
+      hosts: _host.companionHosts,
+      initialEndpoint: _host.companionEndpoint,
+      pairingCode: code,
+      qrWidget: code.isEmpty ? null : widget.services.qr?.call(
+        Uri(scheme: 'purelive-companion', host: 'pair',
+            queryParameters: {'code': code.replaceAll(' ', '')}).toString(),
+      ),
+      onReceiveEndpoint: widget.television
+          ? () => widget.services.receiveText(context) : null,
+      scanning: _scanning,
+      handshaking: _handshaking,
+      handshakeResult: _handshakeResult,
+      television: widget.television,
+      onBack: () => Navigator.pop(context),
+      onScan: _scan,
+      onConnectHost: (host) => _connect(() async =>
+          (await _host.connectCompanionHost(host)).message),
+      onManualHandshake: (endpoint, code) =>
+          _connect(() => _host.handshakeCompanion(endpoint, code)),
     );
   }
 }

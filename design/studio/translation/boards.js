@@ -58,17 +58,20 @@ const translationBoards=(()=>{
      player:[0,'_buildCaptionOverlayLayer','LiveControlBar'],
      controls:[1,'TranslateControlSheet','_openTranslationControlSheet'],
      history:[1,'TranscriptDrawerPanel','_transcriptView','CaptionTranscriptStore','canExportSrt','followHistory','syncCursor'],
-     chat:[1,'_withTranslation'],multi:[2,'MultiRoomPanel','_syncMultiViewTranslationLease','updateMultiViewState','leaveMultiView'],
+     chat:[1,'_withTranslation'],multi:[2,'MultiRoomPanel','_watchCaptionSlot','_syncMultiViewTranslationLease','updateMultiViewState','leaveMultiView'],
      service:[3,'testConnection','TranslationSettingsPanel','TranslationBudgetGuard'],
      audio:[0,'_resolveAudioSourceForDecoder','notifyUnsupportedPlayback'],
      protection:[0,'DeviceTranslationProfile','TranslationBudgetGuard'],
-     settings:[3,'TranslationSettingsPanel'],companion:[4,'CompanionPairingPanel'],
+     settings:[3,'TranslationSettingsPanel'],companion:[4,'CompanionPairingPanel','_CompanionPairingPageState','_phoneInput','scanCompanionHosts','handshakeCompanion'],
      glossary:[4,'GlossaryManagerPanel'],models:[4,'_offlineModelRow','performOfflineModelAction','OfflineModelCatalog'],
      recording:[5,'RecordingSubtitleCardSection','RecordingSubtitleConfigDialog','startRecordingSubtitleJob','BilingualSrtExporter']
    };
    const [primary,...order]=priorities[page];
    if(item.scene==='1.budget')order.unshift('TranslationBudgetGuard');
-   if(item.ref===5&&page!=='recording')order.unshift('TvTranslationMenuDialog');
+   if(item.ref===5&&page!=='recording'){
+     if(page==='controls')order.unshift('TvTranslationMenuDialog','_handleKey','_openTvTranslationMenu','_televisionBar');
+     else if(page==='live'||page==='player')order.unshift('computeSafeRect','targetSize','_televisionBar');
+   }
    const included=new Set([primary,item.ref]);
    if(page==='service')included.add(0);
    const links=[...included].flatMap(i=>book.links[i]);

@@ -1,7 +1,7 @@
 part of '../astra_presentation.dart';
 
 enum _WallCommand { tune,link,play,retry,quality,line,options,record,listen,
-  promote,clear,full,layout,help }
+  promote,clear,full,layout,translate,transcript,help }
 
 typedef _WallAction=(_WallCommand,String,IconData);
 
@@ -118,6 +118,9 @@ extension _TvWallTools on _WallState {
         if(session!=null && s.recorder.owner && room.link?.scheme!='file')
           (_WallCommand.record,'录制',AstraIcons.rec),
         (_WallCommand.listen,'仅收听本格',AstraIcons.soundActive),
+        (_WallCommand.translate,'实时字幕与翻译',Icons.subtitles_outlined),
+        if (_tr.transcriptFor(room.id.key).isNotEmpty)
+          (_WallCommand.transcript,'本格字幕记录',Icons.history),
         if(slot!=0) (_WallCommand.promote,'与主画面互换',Icons.swap_horiz),
       ],
       (_WallCommand.full,selection.full?'退出全屏':'全屏',AstraIcons.full),
@@ -202,6 +205,10 @@ extension _TvWallTools on _WallState {
         case _WallCommand.listen:
           if(key==null) return;
           _chooseAudio(slot);
+        case _WallCommand.translate:
+          await _openWallTranslation();
+        case _WallCommand.transcript:
+          if (room != null) await _openWallTranscript(room.id.key);
         case _WallCommand.options:
           if(key!=null && room!=null) await _tvOptions(slot,key,room,current);
         case _WallCommand.promote:

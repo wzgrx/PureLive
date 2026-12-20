@@ -408,7 +408,7 @@ extension _TvPlaybackBar on _Playing {
             minimumSize:const Size(64,50),padding:const EdgeInsets.symmetric(horizontal:15),
             shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))).copyWith(
               side:WidgetStateProperty.resolveWith((states)=>BorderSide(
-                color:states.contains(WidgetState.focused)?_tvInk:Colors.transparent,width:2.5,
+                color:!_tvMenuOpen && states.contains(WidgetState.focused)?Colors.white:Colors.transparent,width:2,
                 strokeAlign:BorderSide.strokeAlignInside))))));
     }
     return DecoratedBox(decoration:const BoxDecoration(gradient:LinearGradient(
@@ -429,8 +429,10 @@ extension _TvPlaybackBar on _Playing {
               item(quality,AstraIcons.quality,ready?()=>menu(RoomAction.quality):null),
               item(line,AstraIcons.line,ready?()=>menu(RoomAction.lines):null),
               item('弹幕',chat?AstraIcons.danActive:AstraIcons.dan,()=>menu(RoomAction.toggleChat),selected:chat),
-              item('翻译',Icons.subtitles_outlined,()=>menu(RoomAction.translateMenu),selected:_tr.activeListenable.value),
+              item('翻译',Icons.subtitles_outlined,()=>menu(RoomAction.translateMenu),
+                  node:_liveTranslate,selected:_tr.activeListenable.value),
               item(saved?'已关注':'关注',saved?AstraIcons.heartActive:AstraIcons.heart,follow,selected:saved),
+              item('刷新',AstraIcons.refresh,()=>menu(RoomAction.refresh)),
               if (_offerRewind) item(ClientWords.of(context,'直播回退'),_rewindMark,_openRewind,
                   selected:_rewindComments.delayed),
               item('房间列表',AstraIcons.grid,_chooseStation),

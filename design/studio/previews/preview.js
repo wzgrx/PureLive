@@ -48,6 +48,12 @@ function afterPreview(){
    $('info').textContent='交互预览 · 方向键移动，Enter 选择，Esc 返回。只使用本地示例。';
    const targets=qa('[data-tr-action]',iframeDoc);
    for(const el of targets){el.tabIndex=0;el.style.cursor='pointer'}
+   const tvRows=targets.filter(el=>el.matches('.tv-row'));
+   for(const row of tvRows)row.onfocus=()=>{
+     demoRoom.tvTranslationFocus=tvRows.indexOf(row);
+     for(const item of tvRows)item.classList.toggle('dpad-focus',item===row);
+     row.scrollIntoView({block:'nearest'});
+   };
    const first=iframeDoc.querySelector('.trArt .dpad-focus')||targets[0];
    if(first&&['tv','fire','tvwide'].includes(current.profile))first.focus({preventScroll:true});
    return;

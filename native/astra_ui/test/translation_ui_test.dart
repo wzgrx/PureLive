@@ -1,9 +1,32 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 void main() {
   group('LiveCaptionOverlay & Geometry', () {
+    test('TV letterbox respects overscan and measured playback controls', () {
+      const geometry = CaptionLayoutGeometry(
+        viewport: Rect.fromLTWH(0, 0, 1920, 1080),
+        videoContent: Rect.fromLTWH(0, 0, 1920, 900),
+        letterboxBottom: Rect.fromLTWH(0, 900, 1920, 180),
+      );
+      final hidden = geometry.computeSafeRect(
+        isTelevision: true, controlsVisible: false, preferLetterboxBottom: true,
+      );
+      expect(hidden.left, 96);
+      expect(hidden.right, 1824);
+      expect(hidden.top, greaterThanOrEqualTo(900));
+      expect(hidden.bottom, 1026);
+      expect(geometry.computeSafeRect(isTelevision: true).bottom, 916);
+      const obstructed = CaptionLayoutGeometry(
+        viewport: Rect.fromLTWH(0, 0, 1280, 720),
+        videoContent: Rect.fromLTWH(0, 0, 1280, 720),
+        bottomControls: Rect.fromLTWH(0, 510, 1280, 210),
+      );
+      expect(obstructed.computeSafeRect(isTelevision: true).bottom, 502);
+    });
+
     testWidgets('default OFF renders zero caption UI', (t) async {
       await t.pumpWidget(
         const MaterialApp(
@@ -416,6 +439,9 @@ void main() {
         addTearDown(t.view.resetPhysicalSize);
         addTearDown(t.view.resetDevicePixelRatio);
 
+        var offset = 0;
+        var pairings = 0;
+        var exits = 0;
         await t.pumpWidget(
           MaterialApp(
             theme: ThemeData.dark(),
@@ -434,9 +460,9 @@ void main() {
                 onChangeEngineMode: (_) {},
                 onCycleTargetLanguage: (_) {},
                 onChangeDisplayFormat: (_) {},
-                onAdjustOffsetMs: (_) {},
-                onOpenCompanionPairing: () {},
-                onClose: () {},
+                onAdjustOffsetMs: (delta) => offset += delta,
+                onOpenCompanionPairing: () => pairings++,
+                onClose: () => exits++,
               ),
             ),
           ),
@@ -455,6 +481,26 @@ void main() {
               border.top.width == 2.0;
         }).length;
         expect(whiteFocusCount, 1);
+        Future<void> press(LogicalKeyboardKey key) async {
+          await t.sendKeyEvent(key);
+          await t.pumpAndSettle();
+        }
+        for (var i = 0; i < 5; i++) {
+          await press(LogicalKeyboardKey.arrowDown);
+        }
+        await press(LogicalKeyboardKey.arrowLeft);
+        expect(offset, -100);
+        await press(LogicalKeyboardKey.arrowDown);
+        await press(LogicalKeyboardKey.arrowDown);
+        await press(LogicalKeyboardKey.arrowRight);
+        expect(pairings, 0);
+        await press(LogicalKeyboardKey.select);
+        expect(pairings, 1);
+        await press(LogicalKeyboardKey.arrowUp);
+        await press(LogicalKeyboardKey.arrowRight);
+        expect(offset, 0);
+        await press(LogicalKeyboardKey.escape);
+        expect(exits, 1);
       },
     );
 

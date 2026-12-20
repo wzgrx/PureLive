@@ -478,14 +478,15 @@ final class CaptionLayoutGeometry {
     bool controlsVisible = true,
     bool preferLetterboxBottom = false,
   }) {
-    double left =
-        viewport.left + systemInsets.left + (isTelevision ? 64.0 : 12.0);
-    double right =
-        viewport.right - systemInsets.right - (isTelevision ? 64.0 : 12.0);
-    double top = viewport.top + systemInsets.top + (isTelevision ? 36.0 : 10.0);
-    double bottomInset =
-        systemInsets.bottom +
-        (isTelevision ? (controlsVisible ? 164.0 : 36.0) : 10.0);
+    // Use logical viewport dimensions. A fixed 64/36 inset describes only
+    // 720p, and would reserve too little on a larger television surface.
+    final side = isTelevision ? viewport.width * 0.05 : 12.0;
+    final vertical = isTelevision ? viewport.height * 0.05 : 10.0;
+    double left = viewport.left + systemInsets.left + side;
+    double right = viewport.right - systemInsets.right - side;
+    double top = viewport.top + systemInsets.top + vertical;
+    double bottomInset = systemInsets.bottom +
+        (isTelevision && controlsVisible ? math.max(164.0, vertical) : vertical);
 
     if (topControls != null) {
       top = math.max(top, topControls!.bottom + 8.0);
@@ -547,15 +548,15 @@ final class CaptionLayoutGeometry {
         !controlsVisible) {
       final lbTop = math.max(top, letterboxBottom!.top + 4.0);
       final lbBottom = math.min(
-        viewport.bottom - systemInsets.bottom - 6.0,
+        bottom,
         letterboxBottom!.bottom - 4.0,
       );
-      if (lbBottom - lbTop >= 48.0) {
-        return Rect.fromLTRB(left, lbTop, math.max(left + 40, right), lbBottom);
+      if (lbBottom - lbTop >= 48.0 && right > left + 40.0) {
+        return Rect.fromLTRB(left, lbTop, right, lbBottom);
       }
     }
 
-    if (right <= left + 40) {
+    if (right <= left + 40 && !isTelevision) {
       left = viewport.left + 8.0;
       right = viewport.right - 8.0;
     }
@@ -788,8 +789,12 @@ final class CompanionHostView {
   final String name;
   final String endpoint;
   final String acceleratorSummary;
+  /// Negative when discovery has only supplied an address.
   final int latencyMs;
   final bool connected;
+
+  String get details => latencyMs < 0
+      ? acceleratorSummary : '$acceleratorSummary · $latencyMs ms';
 }
 
 enum GlossaryScopeView { room, streamer, global }

@@ -120,6 +120,28 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   int? _mixTranslationSlot, _mutedTranslationSlot;
   TranslationHost get _tr => _translationFor(s);
   final Map<String, Decoder?> _lastObservedDecoders = {};
+  StreamSubscription<int?>? _leaseChanges;
+  int? _captionSlot;
+
+  void _watchCaptionSlot() {
+    unawaited(_leaseChanges?.cancel());
+    _leaseChanges = null;
+    final host = _tr;
+    if (!host.activeListenable.value) {
+      _captionSlot = null;
+      return;
+    }
+    _captionSlot = host.activeMultiViewLeaseSlot;
+    // A debounced handoff can complete without a mixer rebuild. Rebuild the
+    // badge only for slot changes. Only the owner subscribes to caption text.
+    _leaseChanges = host.changes
+        .map((_) => host.activeMultiViewLeaseSlot)
+        .distinct()
+        .listen((slot) {
+      if (!mounted || _closingWall || _captionSlot == slot) return;
+      _updateView(() => _captionSlot = slot);
+    });
+  }
 
   void _syncMultiViewTranslationLease() {
     if (!mounted || !_tr.activeListenable.value) return;
@@ -142,9 +164,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     );
   }
   void _onTranslationActiveChanged() {
-    if (!mounted) return;
+    if (!mounted || _closingWall) return;
+    _watchCaptionSlot();
+    _updateView(() {});
     if (_tr.activeListenable.value) {
-      sync();
+      _syncMultiViewTranslationLease();
     } else {
       _tr.updateMultiViewLease(
         soundSlot: null,
@@ -154,6 +178,23 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     }
   }
   Future<void> _openWallTranscript(String roomKey) async {
+    if (_tv) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680, maxHeight: 620),
+            child: _RoomTranscriptPane(
+              services: s,
+              roomKey: roomKey,
+              onBack: () => Navigator.pop(ctx),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -170,6 +211,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   }
 
   Future<void> _openWallControlSheet(String slotKey) async {
+    if (_tv) {
+      await _openTvTranslationMenu(context, s);
+      if (mounted && !_closingWall) _syncMultiViewTranslationLease();
+      return;
+    }
     await _openTranslationControlSheet(
       context,
       s,
@@ -188,44 +234,43 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
 
   Future<void> _openWallTranslation() async {
     final slotKey = selected;
-    if (mix) {
-      final labels = <String>[
-        _tr.preferences.enabled ? '关闭实时翻译' : '开启实时翻译并打开控制面板',
-        '暂停混音翻译（不绑定）',
-        for (int i = 0; i < selection.count; i++)
-          if (selection.slots[i] != null)
-            '第 ${i + 1} 格 · ${rooms[selection.slots[i]!]?.name ?? ''}',
-      ];
-      final slotMap = <int?>[
-        null,
-        null,
+    final before = selection;
+    bool current() => mounted && !_closingWall && identical(selection, before);
+    if (mix && selection.sound >= 0) {
+      final slots = [
         for (int i = 0; i < selection.count; i++)
           if (selection.slots[i] != null) i,
       ];
-      final picked = await _systemChoice(
-        context,
-        _tv,
-        '混音模式唯一语音翻译归属（全局 ≤ 1 路）',
-        labels,
-      );
-      if (picked == null || !mounted) return;
+      final enabled = _tr.preferences.enabled;
+      final picked = await _systemChoice(context, _tv, '混音时仅翻译一个画面', [
+        '打开实时翻译控制',
+        '暂停混音翻译',
+        if (enabled) '关闭实时翻译',
+        for (final i in slots)
+          '第 ${i + 1} 格 · ${rooms[selection.slots[i]]?.name ?? ''}',
+      ]);
+      if (picked == null || !current() || !mix) return;
       if (picked == 0) {
-        if (_tr.preferences.enabled) {
-          await _tr.setSessionEnabled(false);
-          setState(() => _mixTranslationSlot = null);
-          sync();
-        } else if (slotKey != null) {
+        if (slotKey != null) {
           await _openWallControlSheet(slotKey);
+        } else if (_tv) {
+          await _openTvTranslationMenu(context, s);
         } else {
           await _openTranslationSettings(context, s);
         }
         return;
       }
-      setState(() => _mixTranslationSlot = slotMap[picked]);
+      if (enabled && picked == 2) {
+        setState(() => _mixTranslationSlot = null);
+        await _tr.setSessionEnabled(false);
+        return;
+      }
+      final selectedSlot = picked == 1 ? null : slots[picked - (enabled ? 3 : 2)];
+      setState(() => _mixTranslationSlot = selectedSlot);
       if (_mixTranslationSlot != null && !_tr.preferences.enabled) {
         await _tr.setSessionEnabled(true);
       }
-      sync();
+      if (current()) _syncMultiViewTranslationLease();
       return;
     }
     if (selection.sound < 0 && slotKey != null) {
@@ -235,23 +280,27 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         '当前全部静音 · 是否为第 ${selection.active + 1} 格开启静音看字幕？',
         ['保持暂停', '仅为第 ${selection.active + 1} 格启用', '打开实时翻译控制'],
       );
-      if (confirm == null || !mounted) return;
+      if (confirm == null || !current()) return;
       if (confirm == 0) {
         setState(() => _mutedTranslationSlot = null);
-        sync();
+        _syncMultiViewTranslationLease();
       } else if (confirm == 1) {
         setState(() => _mutedTranslationSlot = selection.active);
         if (!_tr.preferences.enabled) {
           await _tr.setSessionEnabled(true);
         }
-        sync();
+        if (current()) _syncMultiViewTranslationLease();
       } else if (confirm == 2) {
         await _openWallControlSheet(slotKey);
       }
       return;
     }
     if (slotKey == null) {
-      unawaited(_openTranslationSettings(context, s));
+      if (_tv) {
+        await _openTvTranslationMenu(context, s);
+      } else {
+        await _openTranslationSettings(context, s);
+      }
       return;
     }
     await _openWallControlSheet(slotKey);
@@ -692,6 +741,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   void initState() {
     super.initState();
     _tr.activeListenable.addListener(_onTranslationActiveChanged);
+    _watchCaptionSlot();
     s.desktop?.caption(this,'多画面');
     if (s.desktop!=null) _desktopEvents=s.window.modes.listen(_desktopMode);
     _link = s.desktop?.createDisplayLink();
@@ -748,6 +798,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   void dispose() {
     _closingWall=true;
     _tr.activeListenable.removeListener(_onTranslationActiveChanged);
+    unawaited(_leaseChanges?.cancel());
     if (_tr.activeListenable.value) {
       _tr.updateMultiViewLease(
         soundSlot: null,
@@ -1565,7 +1616,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
             valueListenable: _tr.activeListenable,
             builder: (ctx, active, _) {
               // P1-7: Zero StreamBuilder subscriptions while translation is OFF.
-              if (!active) return const SizedBox.shrink();
+              if (!active || _captionSlot != index) return const SizedBox.shrink();
               return StreamBuilder<void>(
                 stream: _tr.changes,
                 builder: (ctx, _) {
@@ -1620,7 +1671,12 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
                           36,
                         ),
                       ),
-                      appearance: _toUiAppearance(p),
+                      isTelevision: _tv,
+                      // The shared TV toolbar is outside the cell. Reserve
+                      // only its local controls, already measured above.
+                      controlsVisible: false,
+                      appearance: _toUiAppearance(p,
+                          effectiveMode: _tr.snapshot.activeDisplayMode),
                       caption: allowCap ? _toUiCaptionLine(rawCap) : null,
                       fontFamily: s.activeFont(true),
                     ),
@@ -1669,7 +1725,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
           televisionFrame:_tv?_tvFrame:null,focusRevision:_focusRevision,
           onComments:_editWallChat,onMode:_displayMode,
           chatActive:_onPicture(store) && _scope!=_CommentScope.none,
-          translationSlot:_tr.activeMultiViewLeaseSlot,
+          translationSlot:_captionSlot,
           translationBadgeLabel:'实时翻译',onTranslation:_openWallTranslation,
           onTools:_tools.requestFocus,
           record:_selectedRecorder(),

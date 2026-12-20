@@ -125,7 +125,7 @@
   },
   {
     "file": "translate_sheet_03_ipad_desktop_multiview.png",
-    "review": "焦点与声音独立。多画面只保留一个语音源，切换声音保留可见房间的记录，移出画面后释放。",
+    "review": "焦点与声音独立。只有当前语音窗格订阅字幕更新，切换声音保留可见房间记录。全静音时先明确选格。电视可从画面菜单查看本格记录。",
     "refs": [
       [
         "native/astra_ui/lib/src/multiview.dart",
@@ -150,6 +150,14 @@
       [
         "packages/application/lib/src/translation/translation_session_controller.dart",
         "void leaveMultiView()"
+      ],
+      [
+        "packages/presentation/lib/src/tv_wall.dart",
+        "case _WallCommand.translate:"
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "void _watchCaptionSlot()"
       ]
     ]
   },
@@ -177,7 +185,7 @@
   },
   {
     "file": "translate_sheet_05_offline_ai_companion.png",
-    "review": "主机配对和密钥仅限本机。图中模型、下载进度和温度是设计示例，实际能力以设备运行结果为准。",
+    "review": "电视支持扫码输入地址。主机凭据在本机输入，原稿的主机扫码授权仍待接入。图中模型、下载进度和温度是示例。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_settings.dart",
@@ -206,12 +214,28 @@
       [
         "packages/contracts/lib/src/translation_preferences.dart",
         "class OfflineModelCatalog "
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "class _CompanionPairingPageState "
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<List<CompanionHostView>> scanCompanionHosts()"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<String> handshakeCompanion("
+      ],
+      [
+        "apps/client/lib/local_inbox.dart",
+        "Future<String?> _phoneInput("
       ]
     ]
   },
   {
     "file": "translate_sheet_06_tv_recording.png",
-    "review": "电视焦点与选中态分开。录制中心按成片管理字幕任务，实时录制优先。",
+    "review": "电视方向键逐项移动，仅偏移行支持左右长按连调，关闭后回到原入口。字幕保留 5% 安全区，跳过草稿。录制中心按成片管理字幕，实时录制优先。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_tv_recording.dart",
@@ -256,6 +280,34 @@
       [
         "packages/application/lib/src/translation/bilingual_srt_exporter.dart",
         "class BilingualSrtExporter "
+      ],
+      [
+        "packages/presentation/lib/src/tv_room_tools.dart",
+        "Widget _televisionBar()"
+      ],
+      [
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> _openTvTranslate()"
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "Future<void> _openTvTranslationMenu("
+      ],
+      [
+        "native/astra_ui/lib/src/translation_tv_recording.dart",
+        "KeyEventResult _handleKey("
+      ],
+      [
+        "native/astra_ui/lib/src/translation_tokens.dart",
+        "Rect computeSafeRect("
+      ],
+      [
+        "native/astra_ui/lib/src/live_caption_overlay.dart",
+        "final targetSize = widget.isTelevision"
+      ],
+      [
+        "packages/presentation/lib/src/television.dart",
+        "await _openTvTranslationMenu(context, s);"
       ]
     ]
   }
