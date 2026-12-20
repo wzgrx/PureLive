@@ -40,14 +40,70 @@ function colorsPanel(){const mode=tokenMode(),box=block('颜色变量',tip('修�
  }
  return [box,general]
 }
+// Keep only the selected page in the DOM. Original translation sheet
+// annotations use a separate namespace from editable canvas notes.
+const historyIndex=new WeakMap();
+function filterHistory(rows){
+ const terms=rows.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ rows.hits=terms.length?rows.all.filter(row=>terms.every(t=>
+  row.text.includes(t)||(row.folded??=row.note.toLowerCase()).includes(t))):rows.all;
+}
+function historyRows(){
+ const prior=historyIndex.get(project);
+ if(prior?.version===version)return prior;
+ const copies=new Map(Object.values(project.copies).map(c=>[c.spec.key,c.spec]));
+ const keys=new Set([...Object.keys(project.canvas),...Object.keys(project.notes),
+  ...Object.keys(project.reviews||{}),...copies.keys()]);
+ const rows={query:prior?.query||'',page:prior?.page||1,version,all:[]};
+ for(const key of keys){
+  const s=designs.get(key)||copies.get(key),i=reviewSet.get(key);
+  const m=/^translation\.(0|[1-9]\d*)$/.exec(key);
+  const sheet=m&&Number(m[1])<lib.translation.sheets.length?Number(m[1]):null;
+  const title=s?((i==null?'':'#'+(i+1)+' · ')+getRecord(s.id).title+' · '+variantLabel(s)):
+    sheet!=null?'翻译原稿 '+String(sheet+1).padStart(2,'0')+' · 批注':'待重新关联 · '+key;
+  rows.all.push({s,sheet,title,text:(key+' '+title).toLowerCase(),note:project.notes[key]||''})
+ }
+ filterHistory(rows);historyIndex.set(project,rows);return rows
+}
 function changesPanel(){
  const b=block('本地项目',field('项目名称',input(project.label,v=>{if(v.trim())commit([[['label'],v.trim().slice(0,60)]],'更名项目')})),tip('保存项目包含全部自建画布、图层调整、全局主题与备注。'));
- const all=block('已修改画布');
- const rows=[...new Set([...Object.keys(project.canvas),...Object.keys(project.notes),...Object.keys(project.reviews||{}),...Object.values(project.copies).map(c=>c.spec.key)])];
- if(!rows.length)all.append(tip('暂时没有单独修改的画布。'));
- for(const key of rows){const s=lookup(key);if(!s){all.append(tip('待重新关联 · '+key));continue}
-  all.append(B(getRecord(s.id).title+' · '+profiles[s.profile].name+' · '+boardLabel(s),()=>{go(s);mobileOff()},'menuItem'))
+ const all=block('画布与批注');
+ const rows=historyRows();
+ const query=input(rows.query,()=>{},'search','搜索已修改画布或批注');
+ query.placeholder='名称、编号或备注内容';
+ query.maxLength=200;
+ const status=tip(''),list=E('div'),page=input(1,()=>{},'number','修改记录页码');
+ status.setAttribute('role','status');page.min='1';
+ const prev=B('上一页',()=>show(rows.page-1)),next=B('下一页',()=>show(rows.page+1));
+ const pager=pair(prev,page,next),size=32;
+ function show(index){
+  const hits=rows.hits,total=Math.ceil(hits.length/size),focused=document.activeElement;
+  rows.page=Math.max(1,Math.min(index,total));
+  page.max=String(total||1);page.value=String(rows.page);
+  prev.disabled=rows.page===1;next.disabled=rows.page>=total;
+  pager.style.display=total>1?'':'none';
+  status.textContent=hits.length?'共 '+hits.length+' 项 · 第 '+rows.page+' / '+total+' 页':
+    rows.all.length?'没有匹配的记录。':'暂时没有单独修改的画布。';
+  const fragment=document.createDocumentFragment();
+  for(const {title,s,sheet} of hits.slice((rows.page-1)*size,rows.page*size)){
+    if(!s&&sheet==null){fragment.append(tip(title));continue}
+    const item=B(title,()=>{
+     if(sheet!=null){$('translationStudio').openSheet(sheet);return}
+     go(s);mobileOff()
+    },'menuItem');
+    item.style.overflowWrap='anywhere';
+    if(s?.key===current.key)item.setAttribute('aria-current','page');
+    fragment.append(item)
+  }
+  list.replaceChildren(fragment);
+  if((focused===prev&&prev.disabled)||(focused===next&&next.disabled))page.focus()
  }
+ page.onchange=()=>show(Number.isSafeInteger(page.valueAsNumber)?page.valueAsNumber:rows.page);
+ query.oninput=query.oncompositionend=event=>{
+  if(event.isComposing||rows.query===query.value)return;
+  rows.query=query.value;filterHistory(rows);show(1)
+ };
+ all.append(query,status,pager,list);show(rows.page);
  const journal=block('本次撤销记录',tip('本次打开期间最多保留 100 步。'));
  for(const h of historyUndo.slice(-16).reverse())journal.append(E('p','',new Date(h.at).toLocaleTimeString()+'　'+h.title));
  return [b,all,journal]

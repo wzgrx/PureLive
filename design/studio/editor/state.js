@@ -137,11 +137,11 @@ function lookup(key){return designs.get(key)||Object.values(project.copies).find
 function boardData(){return project.canvas[current.key]||{}}
 function tokenMode(){if(present&&demoRoom.theme)return demoRoom.theme;return (theme==='dark'||theme==='oled'||(theme==='default'&&prof.dark))?'dark':'light'}
 function themeForKey(){return boardData().theme||'default'}
+function editedCanvas({key}){
+ return Boolean(project.canvas[key]||project.notes[key]||project.reviews?.[key])
+}
 function matchEdited(r){
- return r.custom||r.variants.some(i=>{
-   const key=boards[i].key;
-   return project.canvas[key]||project.notes[key]||project.reviews?.[key]
- })
+ return r.custom||r.variants.some(i=>editedCanvas(boards[i]))
 }
 function specFor(r,b){
  const original=r.custom?known.get(r.base)||r:r,ref=r.custom?r.base||'blank':r.id;
