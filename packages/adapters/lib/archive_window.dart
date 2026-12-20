@@ -62,7 +62,8 @@ _ArchiveIndex? _sequenceIndex(VodSequence timeline,String prefix) {
 bool _huyaSegment(Uri origin,Uri uri)=>uri.scheme=='https' && uri.host==origin.host &&
     uri.port==443 && uri.userInfo.isEmpty && !uri.hasFragment && uri.toString().length<=16384;
 
-/// Only closed, discontinuous Huya media playlists need an alternate clock.
+/// Index closed Huya recordings by EXTINF. Even without a declared cut,
+/// a long TS recording can change its native timestamp origin.
 /// Unsupported or incomplete manifests continue through the original player.
 Future<ArchivePlaylist?> _openHuyaWindow(LocalHls factory,Line line) async {
   final origin=line.uri;
@@ -108,14 +109,14 @@ Future<_ArchiveIndex?> _parseArchive(Uint8List bytes,Uri master,String prefix) =
 
 _ArchiveIndex? _huyaIndex(Uint8List bytes,Uri master,String prefix) {
   final raw=utf8.decode(bytes);
-  if (!raw.startsWith('#EXTM3U') || !raw.contains('#EXT-X-DISCONTINUITY')) return null;
+  if (!RegExp(r'^#EXTM3U[ \t]*(?:[\r\n]|$)').hasMatch(raw)) return null;
   final segments=<_ArchivePart>[];
   int? target;
   var total=0,period=0,sequence=0,version=3;
   String? duration,program;
-  var cut=false,closed=false,independent=false;
+  var cut=false,closed=false,independent=false,transportStream=true;
   for (final line in const LineSplitter().convert(raw).map((e)=>e.trim())) {
-    if (line.isEmpty) continue;
+    if (line.isEmpty || line.startsWith('#') && !line.startsWith('#EXT')) continue;
     if (closed) return null;
     if (line=='#EXTM3U' || line=='#EXT-X-PLAYLIST-TYPE:VOD') continue;
     if (line=='#EXT-X-ENDLIST') {
@@ -152,6 +153,7 @@ _ArchiveIndex? _huyaIndex(Uint8List bytes,Uri master,String prefix) {
       if (seconds==null || !seconds.isFinite || seconds<.001 || seconds>3600) return null;
       final uri=master.resolve(line);
       if (!_huyaSegment(master,uri) || uri.path.toLowerCase().endsWith('.m3u8')) return null;
+      if (!uri.path.toLowerCase().endsWith('.ts')) transportStream=false;
       final us=(seconds*1000000).round();
       segments.add((start:total,period:period,seconds:(us/1000000).toString(),
           program:program,source:uri));
@@ -160,7 +162,10 @@ _ArchiveIndex? _huyaIndex(Uint8List bytes,Uri master,String prefix) {
       program=null;
     }
   }
-  if (!cut || !closed || duration!=null || program!=null || target==null || target<1 ||
+  // Keep single-file and non-TS continuous lists on the native player.
+  // Two segments still have a zero origin with one segment of preroll.
+  if (!cut && (!transportStream || segments.length<3)) return null;
+  if (!closed || duration!=null || program!=null || target==null || target<1 ||
       version<1 || segments.isEmpty) return null;
   return _ArchiveIndex(segments,Duration(microseconds:total),sequence,version,target,independent,prefix);
 }

@@ -23429,7 +23429,7 @@
       "route.HuyaArchives",
       "site.huya"
     ],
-    "note": "长回放跳转后复用进度采样。暂停时只核对目标，播放时检查时钟推进，超时或换画质时交接本次意图。Android 播放中同时观察视频输出。",
+    "note": "长回放跳转后复用进度采样。暂停时只核对目标，播放时检查时钟推进，超时或换画质时交接本次意图。Android 播放中同时观察视频输出。 虎牙长回放拖动或快进后保留可信位置。持续异常时重新定位一次，暂停时不抢播。Windows 10 长时落点待实测。",
     "links": [
       [
         "分片跳转后核对媒体时钟",
@@ -23465,6 +23465,26 @@
         "Android 回放帧数与状态",
         "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
         "if (!audioOnly && power?.isInteractive"
+      ],
+      [
+        "连续 TS 与跨时间段清单使用同一时间轴",
+        "packages/adapters/lib/archive_window.dart",
+        "if (!cut && (!transportStream || segments.length<3))"
+      ],
+      [
+        "识别时钟突变并保留上次落点",
+        "packages/application/lib/src/replay_progress.dart",
+        "bool _clockJump(int stamp,int now)"
+      ],
+      [
+        "连续异常只重定位一次",
+        "packages/application/lib/src/replay_progress.dart",
+        "Future<void> _recoverClock(int now)"
+      ],
+      [
+        "快进从最新拖动意图起算",
+        "packages/presentation/lib/src/timeline.dart",
+        "unawaited(seek(clock.chapterTarget+seconds*1000))"
       ]
     ]
   },

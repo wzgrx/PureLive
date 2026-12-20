@@ -42,7 +42,9 @@
 
 2026-12-13 首次取回 [251 个 issue 和 105 个 PR](feedback.csv)，覆盖公开接口可见的全部状态、745 条讨论、11 条评审、4 条行内评论。42 条记录在关闭后还有 68 条外部回复。编号 67、354 查询为 404，内容不明。105 个 PR 中合入 103 个，157 和 346 关闭未合入。原讨论、日志与附件请从表中链接查看。
 
-2026-12-14 追加 [#359](https://github.com/wzgrx/PureLive/issues/359) 的 Windows 托盘反馈。当前台账有 252 个 issue 和 105 个 PR，原始快照保留。
+2026-12-14 追加 [#359](https://github.com/wzgrx/PureLive/issues/359) 的 Windows 托盘反馈。当时台账有 252 个 issue 和 105 个 PR，原始快照保留。
+
+2026-12-20 追加 [#360](https://github.com/wzgrx/PureLive/issues/360)，累计 253 个 issue 和 105 个 PR。附件有 mpv 重新打开媒体的记录，缺少跳转目标和实际落点。[回放时钟](../packages/application/lib/src/replay_progress.dart)隔离异常时间戳，播放中连续三次异常才重新定位；[索引](../packages/adapters/lib/archive_window.dart)覆盖完整的连续 TS 清单。待 Windows 10 长时间观看后比对拖动、连续快进、暂停、切画质和续播。
 
 历史维护与发布记录中，21 项版本同步已按合并提交对照两个 JSON，版本由 5.4.19+5123 至 5.8.0+5152。其余 11 项分别记录公告、迁仓、文档、Apple 工作流等范围。旧版安装包、附件和作业结果没有代替本轮验收。
 

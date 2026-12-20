@@ -82,7 +82,10 @@ final class ReplayProgress {
       VideoBookmark? opening,bool fromBeginning=false,VideoProgressVisit? videoVisit,
       this.cloud,this.files,this.changeFile,
       int? localStartMs,double? retainedSpeed})
-      : _song=musicStart!=null,id=identity(room),rateIdentity=rateKey(room),
+      : _guardClock=musicStart==null && files==null &&
+            (archive!=null || room.huyaRecording ||
+             room.id.source=='replay' && room.id.value.startsWith('huya:')),
+        _song=musicStart!=null,id=identity(room),rateIdentity=rateKey(room),
         speedKey=room.id.source=='direct' && room.link?.scheme=='file' &&
             room.id.value.startsWith('clip-')?'recordingRate':'replayRate' {
     // Queue playback has its own opt-in bookmark. A video of the same
@@ -301,7 +304,7 @@ final class ReplayProgress {
     }
     final cut=source.locate(at);
     try {
-      if (cut.offset==_base) {
+      if (cut.offset==_base && _retriedAt==null) {
         await decoder.seek(cut.start).timeout(deadline);
       } else {
         await decoder.enterArchive(cut).timeout(deadline);
@@ -447,6 +450,50 @@ final class ReplayProgress {
   int get _tail=>_localRecording?5000:_catalog!=null?0:(length~/10).clamp(0,_song?3000:8000).toInt();
   bool _restoring=false;
 
+  // A discontinuity can reset native PTS minutes after the seek guard
+  // elapsed. Keep the last trusted absolute clock for every control and
+  // bookmark. A new seek establishes its own epoch via _ArchiveArrival.
+  final bool _guardClock;
+  int? _badClockAt,_retriedAt;
+  int _badClocks=0;
+
+  void _clearClockNoise() {
+    _badClockAt=null;
+    _badClocks=0;
+  }
+
+  bool _clockJump(int stamp,int now) {
+    final trusted=_lastObserved;
+    if (!_guardClock || trusted==null) return false;
+    // Allow speed changes between samples, including a suspended poller.
+    return stamp<trusted-3500 || stamp>trusted+3500+4*(now-_acceptedAt);
+  }
+
+  Future<void> _recoverClock(int now) async {
+    final trusted=_lastObserved;
+    if (trusted==null || !wantsPlayback()) {
+      _clearClockNoise();
+      return;
+    }
+    final last=_badClockAt;
+    _badClockAt=now;
+    _badClocks=last==null || now-last>1500?1:_badClocks+1;
+    if (_badClocks<3) return;
+    _clearClockNoise();
+    // One local correction per incident. If the same window resets
+    // again, let the session's finite retry policy replace the decoder.
+    if (_retriedAt!=null) {
+      _rejectWindow(trusted);
+      return;
+    }
+    _retriedAt=trusted;
+    try { store.recordEvent(SystemEvent.replayClock); } catch (_) {}
+    _checkpoint(flush:false);
+    final ticket=_intent+1;
+    final ok=await _enqueueSeek(trusted,manual:false);
+    if (!ok && !_closed && !_ended && _intent==ticket) _rejectWindow(trusted);
+  }
+
   Future<void> poll() async {
     if (_closed || _windowFailed || _ended || _readBusy || seeking) return;
     _readBusy=true;
@@ -458,13 +505,22 @@ final class ReplayProgress {
       final now=_elapsed.elapsedMilliseconds;
       final raw=observed.position.inMilliseconds;
       final arriving=_arrival!=null;
-      if (!_checkArrival(now,duration>0 && raw>=0?raw:null,
-          atEnd:raw>=duration-750) ||
-          duration<=0 || raw<0) return;
+      final valid=duration>0 && raw>=0 && (!_guardClock || raw<=duration+750);
+      if (!_checkArrival(now,valid?raw:null,atEnd:raw>=duration-750) || !valid) {
+        _clearClockNoise();
+        return;
+      }
       final stamp=raw.clamp(0,duration).toInt();
       // Some native decoders acknowledge seekTo immediately and still return
       // the old timestamp for a few frames. Never roll the saved target back.
       if (_settling(now) && !arriving && !_consistent(stamp,now)) return;
+      if (!arriving && _clockJump(stamp,now)) {
+        await _recoverClock(now);
+        return;
+      }
+      _clearClockNoise();
+      final retried=_retriedAt;
+      if (retried!=null && stamp>=retried+10000) _retriedAt=null;
       _acceptedAt=now;
       length=duration;
       _lastObserved=stamp;
@@ -512,6 +568,7 @@ final class ReplayProgress {
       _notify();
     } catch (_) {
       if (!_closed && !_ended && ticket==_intent && !seeking) {
+        _clearClockNoise();
         _checkArrival(_elapsed.elapsedMilliseconds,null);
       }
     } finally {
@@ -532,7 +589,11 @@ final class ReplayProgress {
     // overwrite the existing bookmark with the decoder's initial zero.
     if (manual && !_song && sampled && position!=_written) _checkpoint(flush:false);
     _intent++;
-    if (manual) _manualIntent=_intent;
+    _clearClockNoise();
+    if (manual) {
+      _manualIntent=_intent;
+      _retriedAt=null;
+    }
     _restoring=false;
     // Retain the earlier protection until a later request actually succeeds.
     // A rejected second seek is not proof that the first one landed.
@@ -646,6 +707,7 @@ final class ReplayProgress {
         final now=_elapsed.elapsedMilliseconds;
         if ((settling || length>0 && now-_acceptedAt<2400) && !_consistent(stamp,now)) return;
         if ((!_restored || _restoring) && _previous>0 && _previous<duration-750) return;
+        if (_arrival==null && _clockJump(stamp,now)) return;
         if (!_checkArrival(now,stamp,atEnd:true)) return;
         length=duration;
       }

@@ -26,6 +26,7 @@ enum SystemEvent {
   playing('开始播放',ReportLevel.info),
   paused('暂停播放',ReportLevel.info),
   decoder('解码器异常',ReportLevel.warning),
+  replayClock('回放时钟连续异常，重新定位',ReportLevel.warning),
   connection('播放源不可用',ReportLevel.warning),
   stopped('播放失败',ReportLevel.error),
   update('检查正式版',ReportLevel.info),
