@@ -1034,17 +1034,22 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _isDlnaOrStandalone ||
         !identical(_attachedDecoder, decoder))
       return null;
+    final clock = _replayClock;
+    final binding = _replayBinding;
     return _managedAudioSource = PlaybackPcm.forInput(
       relay: input.relay,
       localFile: input.localFile,
       position: () {
-        final clock = _replayClock;
-        if (input.relay is ArchivePlaylist && clock != null && !clock.closed) {
-          return Duration(milliseconds: clock.position);
+        if (_disposed || binding != _replayBinding || !identical(_attachedDecoder, decoder)) {
+          return null;
+        }
+        if (clock != null && (input.relay is ArchivePlaylist || input.localFile != null)) {
+          final visibleMs = clock.presentationMs;
+          return visibleMs == null ? null : Duration(milliseconds: visibleMs);
         }
         return decoder.translationPosition;
       },
-      playbackRate: () => _replayClock?.speed ?? 1.0,
+      playbackRate: () => clock?.speed ?? 1.0,
     );
   }
 

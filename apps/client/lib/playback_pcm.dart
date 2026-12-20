@@ -18,7 +18,7 @@ final class PlaybackPcm implements AudioSource {
   static PlaybackPcm? forInput({
     required LocalPlaylist? relay,
     required Uri? localFile,
-    required Duration Function() position,
+    required Duration? Function() position,
     String executable = 'ffmpeg',
     double Function()? playbackRate,
   }) {
@@ -41,7 +41,7 @@ final class PlaybackPcm implements AudioSource {
 
   final File? _file;
   final ObservableLocalPlaylist? _relay;
-  final Duration Function() _position;
+  final Duration? Function() _position;
   final String _binary;
   LocalMediaAudioSource? _pcm;
   Process? _process;
@@ -103,6 +103,12 @@ final class PlaybackPcm implements AudioSource {
       );
     }
     _stop();
+    final start = _position();
+    if (start == null) {
+      return Stream.value(
+        AudioSourceEnded(epoch: request.epoch, reason: 'playback_transition', unexpected: false),
+      );
+    }
     final serial = _serial;
     final pcm = _pcm = LocalMediaAudioSource(
       format: request.preferredFormat,
@@ -113,10 +119,10 @@ final class PlaybackPcm implements AudioSource {
         if (serial == _serial) _stop();
       },
     );
-    final start = _position();
     pcm.setMediaPosition(MediaTimeUs(start.inMicroseconds));
     final events = pcm.open(request);
-    final pace = _PcmPace(pcm.format.bytesPerSecond, _rate);
+    final pace = _PcmPace(pcm.format.bytesPerSecond, _rate,
+        _indexed || _file != null ? _position : null);
     var busy = false;
     int? lastSequence;
 
@@ -138,7 +144,7 @@ final class PlaybackPcm implements AudioSource {
           final current = segment;
           final archive = _relay;
           if (current != null && archive is ArchivePlaylist) {
-            final usable = await pace.alignArchive(pcm, current, _position);
+            final usable = await pace.alignArchive(pcm, current);
             if (serial != _serial || !pcm.isCapturing) return;
             if (usable) await _convert(serial, pcm, current, start, pace);
             if (serial != _serial || !pcm.isCapturing) return;
@@ -354,28 +360,45 @@ final class PlaybackPcm implements AudioSource {
 /// Pace both decoders against one session clock. Restarting a real-time
 /// decoder per segment would accumulate process startup latency indefinitely.
 final class _PcmPace {
-  _PcmPace(this.bytesPerSecond, this.rate);
+  _PcmPace(this.bytesPerSecond, this.rate, this.playhead);
+  final Duration? Function()? playhead;
   final int bytesPerSecond;
   final double Function()? rate;
   final _elapsed = Stopwatch();
   double _dueUs = 0;
   int _skipBytes = 0;
 
-  Future<bool> alignArchive(LocalMediaAudioSource pcm, HlsObservedSegment part,
-      Duration Function() position) async {
-    // Archive windows can begin one TS earlier than the requested frame.
-    // Do not send this preroll to the recognizer or compress gaps in the VOD.
-    final timeout = Stopwatch()..start();
-    var now = position().inMicroseconds;
-    while (part.mediaStartUs > now + 150000 && pcm.isCapturing) {
-      if (timeout.elapsed > const Duration(seconds: 15)) {
+  double get _speed {
+    final value = rate?.call() ?? 1.0;
+    return value.isFinite && value > 0 ? value.clamp(0.1, 8.0).toDouble() : 1.0;
+  }
+
+  // A relay can download the next part long before it appears on screen.
+  // Count a stall only while the decoder fails to advance. Slow motion and
+  // healthy prefetch must not consume a fixed 15-second wall-clock deadline.
+  Future<int?> _waitForPicture(LocalMediaAudioSource pcm, int earliestUs) async {
+    final read = playhead!;
+    var latest = -1;
+    final idle = Stopwatch()..start();
+    while (pcm.isCapturing) {
+      final now = read()?.inMicroseconds;
+      if (now != null && now >= earliestUs) return now;
+      if (now != null && now > latest) {
+        latest = now;
+        idle.reset();
+      }
+      if (idle.elapsed >= const Duration(seconds: 15)) {
         throw const FormatException('Playback clock stalled');
       }
       await Future<void>.delayed(const Duration(milliseconds: 80));
-      if (!pcm.isCapturing) return false;
-      now = position().inMicroseconds;
     }
-    if (!pcm.isCapturing || part.mediaStartUs + part.durationUs <= now) return false;
+    return null;
+  }
+
+  Future<bool> alignArchive(LocalMediaAudioSource pcm, HlsObservedSegment part) async {
+    // Never send decoder preroll to the recognizer.
+    final now = await _waitForPicture(pcm, part.mediaStartUs - 150000);
+    if (now == null || !pcm.isCapturing || part.mediaStartUs + part.durationUs <= now) return false;
     final skipUs = (now - part.mediaStartUs).clamp(0, part.durationUs);
     _skipBytes = skipUs * (bytesPerSecond ~/ 2) ~/ 1000000 * 2;
     final start = part.mediaStartUs + skipUs;
@@ -402,11 +425,23 @@ final class _PcmPace {
         _dueUs = 0;
       }
       if (!pcm.isCapturing) return;
+      // Limit look-ahead to one playback poll plus scheduling slack.
+      // Do not run through a buffered file while video is stalled. Live
+      // segments without an absolute media origin keep wall-clock pacing.
+      final read = playhead;
+      if (read != null) {
+        final next = pcm.bridge?.nextMediaTimeUs.us ?? pcm.currentMediaPositionUs.us;
+        final earliest = next - (600000 * _speed).round();
+        final visible = read()?.inMicroseconds;
+        if (visible == null || visible < earliest) {
+          if (await _waitForPicture(pcm, earliest) == null || !pcm.isCapturing) return;
+          _elapsed.reset();
+          _dueUs = 0;
+        }
+      }
       final end = (pos + bytesPerSecond ~/ 25).clamp(pos, chunk.length);
       pcm.pushPcm(Uint8List.sublistView(chunk, pos, end));
-      final speed = rate?.call() ?? 1.0;
-      final factor = speed.isFinite && speed > 0 ? speed.clamp(0.1, 8.0) : 1.0;
-      _dueUs += (end - pos) * 1000000 / bytesPerSecond / factor;
+      _dueUs += (end - pos) * 1000000 / bytesPerSecond / _speed;
       pos = end;
     }
   }

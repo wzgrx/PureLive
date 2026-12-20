@@ -1,7 +1,7 @@
 [
   {
     "file": "translate_sheet_01_mobile_rooms.png",
-    "review": "竖屏保留原底栏，翻译从房间菜单进入。横屏按可用宽度显示 CC，竖屏全屏底部至少留出 152 像素。",
+    "review": "竖屏保留原底栏，翻译从房间菜单进入。横屏按可用宽度显示 CC，竖屏全屏底部至少留出 152 像素。 本地视频与有分片索引的回放按播放器时间限制语音预读。画面停住时等待时钟恢复，切换片源后停止使用旧时钟。",
     "refs": [
       [
         "native/astra_ui/lib/src/live_room.dart",
@@ -98,6 +98,18 @@
       [
         "apps/client/macos/Runner/MainFlutterWindow.swift",
         "FlutterEventChannel(name: \"astra/thermal\""
+      ],
+      [
+        "apps/client/lib/playback_pcm.dart",
+        "Future<int?> _waitForPicture("
+      ],
+      [
+        "apps/client/lib/playback_pcm.dart",
+        "final earliest = next - (600000 * _speed).round();"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "final visibleMs = clock.presentationMs;"
       ]
     ]
   },

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -16,6 +17,11 @@ class _Relay implements ObservableLocalPlaylist {
       tap = observer;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ArchiveRelay extends _Relay implements ArchivePlaylist {
+  @override
+  Duration get length => const Duration(seconds: 1);
 }
 
 void main() {
@@ -62,6 +68,18 @@ void main() {
       );
     }
   });
+  test('a retired replay binding never attaches an audio observer', () async {
+    final relay = _ArchiveRelay();
+    final source = PlaybackPcm.forInput(
+      relay: relay, localFile: null, position: () => null,
+    )!;
+    addTearDown(source.close);
+    final result = await source.open(const AudioRequest(epoch: TranslationEpoch())).single;
+    expect(result, isA<AudioSourceEnded>());
+    expect((result as AudioSourceEnded).reason, 'playback_transition');
+    expect(relay.tap, isNull);
+  }, skip: !(Platform.isWindows || Platform.isLinux || Platform.isMacOS || Platform.isIOS));
+
   test(
     'passive playback tap decodes existing TS bytes and unhooks on cancel',
     () async {
@@ -108,6 +126,34 @@ void main() {
       expect(frame.data.any((b) => b != 0), isTrue);
       await source.close();
       expect(relay.tap, isNull);
+
+      // Replay uses the same payload but a stationary decoder must put
+      // backpressure on recognition, even while FFmpeg can read ahead.
+      final archive = _ArchiveRelay();
+      var position = Duration.zero;
+      final replay = PlaybackPcm.forInput(
+        relay: archive, localFile: null, position: () => position,
+      )!;
+      addTearDown(replay.close);
+      final started = Completer<void>(), advanced = Completer<void>();
+      var latest = -1;
+      final subscription = replay.open(const AudioRequest(epoch: TranslationEpoch())).listen((event) {
+        if (event is! AudioFrameEvent) return;
+        latest = event.frame.mediaStartUs.us;
+        if (!started.isCompleted) started.complete();
+        if (latest >= 800000 && !advanced.isCompleted) advanced.complete();
+      });
+      addTearDown(subscription.cancel);
+      archive.tap!(HlsObservedSegment(
+        uri: Uri.parse('https://example.invalid/replay.ts'),
+        bytes: Uint8List.fromList(result.stdout as List<int>),
+        sequence: 0, durationUs: 1000000, mediaStartUs: 0, discontinuity: false,
+      ));
+      await started.future.timeout(const Duration(seconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      expect(latest, lessThan(680000));
+      position = const Duration(milliseconds: 480);
+      await advanced.future.timeout(const Duration(seconds: 5));
     },
     skip: Platform.environment['PURELIVE_TEST_FFMPEG'] != '1',
   );
