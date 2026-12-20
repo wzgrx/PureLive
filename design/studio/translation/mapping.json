@@ -389,7 +389,7 @@
   },
   {
     "file": "translate_sheet_05_offline_ai_companion.png",
-    "review": "扫描仅展示候选主机，保存过的地址仍需检查连接。Android 手机与平板、iPhone、iPad 和 macOS 接入主机扫码与地址确认。Windows 和 Linux 手动配对。电视仅由手机代填地址，配对码在电视输入。Studio 仅展示示例，实际扫码与连接待验。图中模型、下载进度和温度是示例。进度条对应日译中六文件包。仅文字翻译可独立使用，窄屏时操作区换行。",
+    "review": "扫描仅展示候选主机，保存过的地址仍需检查连接。Android 手机与平板、iPhone、iPad 和 macOS 接入主机扫码与地址确认。Windows 和 Linux 手动配对。电视仅由手机代填地址，配对码在电视输入。Studio 仅展示示例，实际扫码与连接待验。图中模型、下载进度和温度是示例。进度条对应日译中六文件包。仅文字翻译可独立使用，窄屏时操作区换行。 设备适配稿按五项状态计算磁盘和内存。交互预览中可排队、暂停、取消、重试、清缓存和删除。示例仅在当前画面内变化。客户端按实际剩余下载量检查空间，校验和自检完成后才可使用。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_settings.dart",
@@ -610,6 +610,46 @@
       [
         "packages/presentation/lib/src/translation_bridge.dart",
         "onScanPairing: widget.television || widget.services.scanCompanion == null"
+      ],
+      [
+        "apps/client/lib/offline_device.dart",
+        "Future<int?> modelVolumeFreeBytes("
+      ],
+      [
+        "apps/client/apple/ModelStorage.swift",
+        "func availableModelBytes("
+      ],
+      [
+        "apps/client/macos/Runner/MainFlutterWindow.swift",
+        "call.method == \"availableModelBytes\""
+      ],
+      [
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "call.method == \"availableModelBytes\""
+      ],
+      [
+        "apps/client/linux/runner/my_application.cc",
+        "statvfs(fl_value_get_string(path), &disk)"
+      ],
+      [
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/DeviceControls.kt",
+        "\"availableModelBytes\" ->"
+      ],
+      [
+        "native/astra_ui/lib/src/translation_settings.dart",
+        "Future<void> _confirmModelRemoval("
+      ],
+      [
+        "apps/client/lib/offline_model_transfer.dart",
+        "final class OfflineInstallQueue {"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<int> _resumableBytes("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<void> clearOfflineCache() async {"
       ]
     ]
   },

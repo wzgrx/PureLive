@@ -207,3 +207,25 @@ body.light .trArt .tr-chat-feed>:not(.sc-card) span[style*="font-weight"]{color:
 .trArt.art-recording.art-narrow .rec-card>div:nth-child(2)>div:first-child{flex-wrap:wrap;gap:4px}
 .trArt .art-budget .studio-row{height:auto;flex-shrink:0}
 .trArt .art-budget :is(.row-title,.row-sub){white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+/* Model inventory uses the same bounded, wrapping actions as the client. */
+.trArt.art-models .storage-summary>div:first-child,.trArt.art-models .studio-sec-head{flex-wrap:wrap;gap:8px}
+.trArt.art-models .storage-summary>div:first-child>div:first-child{flex:1 1 200px;min-width:0}
+.trArt.art-models .storage-summary>.tnum{display:block!important;line-height:1.5;overflow-wrap:anywhere}
+.trArt.art-models .storage-summary .btn,.trArt.art-models .model-act,.trArt.art-models .model-actions .btn{
+ box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+ min-height:44px;height:auto!important;max-width:100%;font:inherit;font-weight:600;font-size:13px;
+ padding:8px 12px;border:0;white-space:normal;overflow-wrap:anywhere;text-align:center;cursor:pointer
+}
+.trArt.art-models .model-act[aria-disabled=true]{color:var(--sub);background:var(--bar)}
+.trArt.art-models .model-status{color:var(--brand);margin-top:3px}
+.trArt.art-models .model-error{color:var(--red,#bf3c3c)}
+.trArt.art-models .model-confirm{
+ box-sizing:border-box;position:fixed;margin:auto;color:var(--ink);background:var(--canvas);
+ border:1px solid var(--line);border-radius:16px;max-width:min(360px,94vw);
+ max-height:90vh;padding:20px;overflow:auto;overflow-wrap:anywhere
+}
+.trArt.art-models .model-confirm::backdrop{background:rgb(0 0 0/.52)}
+.trArt.art-models .model-confirm .row-sub{margin:12px 0 18px;font-size:14px;line-height:1.5}
+.trArt.art-models .model-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.trArt.art-models .model-actions .btn:last-child{background:#b42837;color:white}
+.trArt.art-models .btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}

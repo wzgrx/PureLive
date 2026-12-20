@@ -62,6 +62,11 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
             val value = (call.arguments as? Number)?.toDouble()?.takeIf { it.isFinite() }?.coerceIn(0.0,1.0)
             when (call.method) {
                 "previousExit" -> previousExit((call.arguments as? Number)?.toLong() ?: 0L,reply)
+                "availableModelBytes" -> {
+                    val path = call.arguments as? String
+                    val directory = path?.let { java.io.File(it) }
+                    reply.success(directory?.takeIf { it.isDirectory }?.usableSpace)
+                }
                 "physicalMemoryBytes", "playbackMemoryMiB" -> {
                     // Match the low-RAM tier used by PlaybackLoadControl.
                     // Some TV builds do not expose /proc/meminfo to apps.

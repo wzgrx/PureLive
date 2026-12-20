@@ -237,3 +237,45 @@ Future<bool> installOfflineModelFromManifest(
     client.close(force: true);
   }
 }
+
+/// Pending weights are written in place and promoted by rename on the same
+/// volume. Allow room for receipts and filesystem allocation granularity.
+int modelStagingBytes(int total, int resumable) =>
+    total - resumable.clamp(0, total).toInt() + 1024 * 1024;
+
+/// Only one admission / transfer / trial may spend the device budget at once.
+/// Cancelling a waiter neither interrupts the owner nor blocks later requests.
+final class OfflineInstallQueue {
+  OfflineModelTransfer? _owner;
+  final _waiting = <OfflineModelTransfer, Completer<bool>>{};
+
+  Future<bool> acquire(OfflineModelTransfer request) {
+    if (request.paused) return Future.value(false);
+    if (_owner == null) {
+      _owner = request;
+      return Future.value(true);
+    }
+    return (_waiting[request] ??= Completer<bool>()).future;
+  }
+
+  void cancel(OfflineModelTransfer request) {
+    request.pause();
+    _waiting.remove(request)?.complete(false);
+  }
+
+  void release(OfflineModelTransfer request) {
+    if (!identical(request, _owner)) return;
+    _owner = null;
+    while (_waiting.isNotEmpty) {
+      final next = _waiting.keys.first;
+      final ticket = _waiting.remove(next)!;
+      if (next.paused) {
+        ticket.complete(false);
+        continue;
+      }
+      _owner = next;
+      ticket.complete(true);
+      break;
+    }
+  }
+}

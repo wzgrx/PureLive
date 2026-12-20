@@ -31,6 +31,32 @@ void main() {
     return OfflineModelRelease.parse(raw)[id]!;
   }
 
+  test('staging counts only missing bytes plus receipt space', () {
+    const mib = 1024 * 1024;
+    expect(modelStagingBytes(88 * mib, 56 * mib), 33 * mib);
+    expect(modelStagingBytes(88 * mib, 88 * mib), mib);
+    expect(modelStagingBytes(88 * mib, -1), 89 * mib);
+  });
+
+  test('cancelling a queued language preserves ownership and FIFO order', () async {
+    final queue = OfflineInstallQueue();
+    final first = OfflineModelTransfer();
+    final second = OfflineModelTransfer();
+    final third = OfflineModelTransfer();
+    expect(await queue.acquire(first), isTrue);
+    final pending = queue.acquire(second);
+    final next = queue.acquire(third);
+    queue.cancel(second);
+    expect(await pending, isFalse);
+    queue.release(second);
+    expect(first.paused, isFalse);
+    queue.release(first);
+    expect(await next, isTrue);
+    queue.cancel(third);
+    queue.release(third);
+    expect(await queue.acquire(third), isFalse);
+  });
+
   test('only complete, build-pinned sets have an installable identity', () {
     expect(OfflineModelRelease.forBuild(TranslationBuildFlavor.standard), isEmpty);
     final first = release();

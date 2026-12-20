@@ -322,6 +322,8 @@ void main() {
         addTearDown(t.view.resetPhysicalSize);
         addTearDown(t.view.resetDevicePixelRatio);
 
+        var cleared = 0;
+        String? removed;
         Widget buildSettings({
           required bool ai,
           required TranslationEngineMode mode,
@@ -342,6 +344,8 @@ void main() {
             budgetLimitLabel: '¥10.00 / 天',
             glossaryRoomCount: 3,
             glossaryEntryCount: 48,
+            onClearOfflineCache: () => cleared++,
+            onModelDelete: (model) => removed = model.id,
             offlineModels: const [
               OfflineModelItem(
                 id: 'vad',
@@ -440,6 +444,22 @@ void main() {
         );
         expect(find.text('5 项 · 已安装 2 项'), findsOneWidget);
         expect(find.text('已落盘 133 MB / 预留总计 221 MB'), findsOneWidget);
+        final clear = find.text('清理临时缓存');
+        await t.ensureVisible(clear);
+        await t.tap(clear);
+        await t.pumpAndSettle();
+        expect(cleared, 0);
+        await t.tap(find.text('取消').last);
+        await t.pumpAndSettle();
+        expect(cleared, 0);
+        final delete = find.byTooltip('删除离线模型').first;
+        await t.ensureVisible(delete);
+        await t.tap(delete);
+        await t.pumpAndSettle();
+        expect(removed, isNull);
+        await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('删除')));
+        await t.pumpAndSettle();
+        expect(removed, 'vad');
       },
     );
 

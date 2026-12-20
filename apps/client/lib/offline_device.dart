@@ -63,3 +63,35 @@ Future<int> physicalMemoryBytes() async {
     return 0;
   }
 }
+
+/// Query the volume containing the actual staging directory. Capacity is
+/// used only for local admission and is never persisted or sent to a server.
+Future<int?> modelVolumeFreeBytes(Directory directory) async {
+  final path = directory.absolute.path;
+  try {
+    if (Platform.isWindows) {
+      return using<int?>((arena) {
+        final library = DynamicLibrary.open('kernel32.dll');
+        try {
+          final query = library.lookupFunction<
+              Int32 Function(Pointer<Utf16>, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>),
+              int Function(Pointer<Utf16>, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>)
+          >('GetDiskFreeSpaceExW');
+          final free = arena<Uint64>();
+          final location = path.endsWith('\\') ? path : '$path\\';
+          if (query(location.toNativeUtf16(allocator: arena), free, nullptr, nullptr) != 0) {
+            return free.value;
+          }
+          return null;
+        } finally {
+          library.close();
+        }
+      });
+    }
+    return await const MethodChannel('astra/controls')
+        .invokeMethod<int>('availableModelBytes', path)
+        .timeout(const Duration(seconds: 2));
+  } catch (_) {
+    return null;
+  }
+}

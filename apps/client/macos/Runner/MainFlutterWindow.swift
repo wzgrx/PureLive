@@ -19,6 +19,11 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     FlutterEventChannel(name: "astra/thermal", binaryMessenger: flutterViewController.engine.binaryMessenger)
       .setStreamHandler(ThermalEvents())
+    FlutterMethodChannel(name: "astra/controls", binaryMessenger: flutterViewController.engine.binaryMessenger)
+      .setMethodCallHandler { call, result in
+        guard call.method == "availableModelBytes" else { result(FlutterMethodNotImplemented); return }
+        result(availableModelBytes(call.arguments))
+      }
     let signIn = flutterViewController.registrar(forPlugin: "AstraAccountBrowser")
     signIn.register(SignInSurfaceFactory(flutterViewController.engine.binaryMessenger), withId: "astra/account")
     FlutterMethodChannel(name: "astra/vault", binaryMessenger: flutterViewController.engine.binaryMessenger)

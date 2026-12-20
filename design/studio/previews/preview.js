@@ -51,7 +51,10 @@ function afterPreview(){
    if(!previewBase){previewBase=current.key;demoRoom.theme=tokenMode()}
    $('info').textContent='交互预览 · 方向键移动，Enter 选择，Esc 返回。只使用本地示例。';
    const targets=qa('[data-tr-action]',iframeDoc);
-   for(const el of targets){el.tabIndex=0;el.style.cursor='pointer'}
+   for(const el of targets){
+     const disabled=el.matches('[aria-disabled="true"],.disabled,:disabled');
+     el.tabIndex=disabled?-1:0;el.style.cursor=disabled?'default':'pointer';
+   }
    const tvRows=targets.filter(el=>el.matches('.tv-row'));
    for(const row of tvRows)row.onfocus=()=>{
      // Source language (tv7) is shown before target language (tv3).

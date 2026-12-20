@@ -414,31 +414,7 @@ function translationArtwork(info,client,{w,h}){
      else if(/了解 PureLive AI/.test(title))action(el,'2.ai');
    }
  }
- if(kind==='models'){
-   for(const title of all('.row-title')){
-     if(title.textContent.startsWith('MarianMT / Bergamot'))title.textContent=title.textContent.replace(' / Bergamot','');
-   }
-   const guard=find('性能与温控护栏（强制生效 · 不可关闭）');
-   if(guard)guard.textContent=key==='ready'?'设备温度偏高，直播仅保留句末识别':'系统温控正常';
-   const row=one('.prog-track')?.closest('.studio-row');
-   if(row){
-     const percent=({ready:100,paused:64,downloading:64,verifying:100,loadingTest:100,updating:15})[key]??0;
-     const value=one('.row-text > div > .tnum',row);
-     if(value&&key!=='downloading')value.textContent=info.label+(percent?' · '+percent+'%':'');
-     const bar=one('.prog-fill',row);if(bar)bar.style.width=percent+'%';
-     const button=one('.btn',row);
-     if(button){
-       button.textContent=({ready:'已安装',paused:'继续',downloading:'暂停',failed:'重试',unpublished:'待提供',notInstalled:'下载'})[key]||info.label;
-       if(['paused','downloading','notInstalled','failed'].includes(key))action(button,'3.'+(key==='downloading'?'paused':'downloading'));
-     }
-     const track=one('.prog-track',row);
-     if(track)track.hidden=!['downloading','paused'].includes(key);
-     if(key!=='downloading'){
-       const sub=one('.row-sub',row);
-       if(sub)sub.textContent=({unpublished:'当前发行版未附带下载清单',failed:'校验失败 · 保留上一版',ready:'日 → 简体中文 · 6 个文件已安装 · 可独立翻译文字',loadingTest:'核对词表并试运行编码器和解码器',paused:'保留下载进度'})[key]||info.label;
-     }
-   }
- }
+ if(kind==='models')setupOfflineModels(root,key,action,node);
  if(kind==='pair'){
    const offline=key==='lost';
    const scan=one('.col-top .btn');
@@ -618,6 +594,146 @@ function captionWord(key,args={}){
 function captionSeconds(ms){
  return captionWord('{seconds} 秒',{seconds:(ms>=0?'+':'')+(ms/1000).toFixed(1)})
 }
+// Model previews share one queue and derive every counter from the five rows.
+// No timers run on design boards. Playback starts only from a preview action.
+const modelPreviews=new WeakMap();
+function setupOfflineModels(root,key,action,node){
+ const focusRow=root.querySelector('.prog-track')?.closest('.studio-row');
+ const clear=[...root.querySelectorAll('.btn')].find(n=>n.textContent.trim()==='清理临时缓存');
+ if(!clear||!focusRow)return;
+ const card=focusRow.parentElement;
+ const count=card.previousElementSibling.querySelector('.cnt');
+ const storage=clear.closest('.studio-card');
+ storage.classList.add('storage-summary');
+ const [detail,bar,legend]=storage.children;
+ const [total,explain]=detail.firstElementChild.children;
+ const fill=bar.firstElementChild;
+ bar.replaceChildren(fill);
+ // The reference sheet's state comparison belongs to the original only.
+ root.querySelector('.edge-grid')?.parentElement.remove();
+ clear.textContent=captionWord('清理临时缓存');
+ action(clear,'modelClear');
+ const queue=[],tasks=[],states=['downloading','updating','verifying','loadingTest'];
+ let running=null,tick=null;
+ const values=[15,118,88,92,86],ram=[15,110,110,112,108];
+ const names=['Silero VAD','Streaming Zipformer INT8','MarianMT INT8（日 → 中）','MarianMT INT8（英 → 中）','MarianMT INT8（韩 → 中）'];
+ const labels={unpublished:'待提供',notInstalled:'下载',downloading:'暂停',paused:'继续下载',
+   failed:'重试',ready:'删除',verifying:'校验中…',waitingForResource:'取消下载',
+   loadingTest:'试加载中',updating:'更新中'};
+ const cached=({downloading:64,paused:64,failed:100,updating:15,verifying:100,loadingTest:100})[key]||0;
+ for(const [i,row] of [...card.querySelectorAll('.studio-row')].entries()){
+   const body=row.querySelector('.row-text'),title=body.querySelector('.row-title');
+   const hint=body.querySelector('.row-sub'),btn=row.lastElementChild;
+   const phase=key==='unpublished'?'unpublished':i<2?'ready':i===2?key:
+     key==='waitingForResource'&&i===3?'downloading':'notInstalled';
+   if(i>=2)title.textContent=names[i];
+   const note=i===2?'88 MB 磁盘 · 估算 ~110 MB 内存 · 6 个文件':hint.textContent.split(' · ').slice(0,2).join(' · ');
+   const progress=node('prog-track'),line=node('prog-fill'),value=node('row-sub tnum'),status=node('row-sub model-status');
+   progress.append(line);status.setAttribute('role','status');
+   body.replaceChildren(title,hint,status,progress,value);
+   hint.textContent=note;btn.className='btn soft model-act';
+   const task={i,row,btn,progress,line,value,status,phase,pct:i===2?cached:phase==='downloading'?35:0};
+   tasks.push(task);
+   if(states.includes(phase))running=task;
+   if(phase==='waitingForResource')queue.push(task);
+ }
+ function paint(){
+   let used=0,reserved=0,installed=0,speech=0,text=0;
+   for(const t of tasks){
+     const {i,btn,phase,pct}=t;
+     const ready=phase==='ready',mb=values[i],pending=phase==='waitingForResource'||states.includes(phase);
+     if(ready){
+       installed++;used+=mb;
+       if(i<2)speech+=ram[i];else text=Math.max(text,ram[i]);
+     }
+     if(ready||pending||phase==='paused')reserved+=mb;
+     if(phase==='failed')reserved+=Math.round(mb*pct/100);
+     const captions={unpublished:'此版本尚未附带模型下载地址与校验清单。',waitingForResource:'排队中',
+       ready:'已安装',failed:'加载自检失败，请重试',paused:'已暂停',downloading:'下载中'};
+     const msg=captionWord(captions[phase]||labels[phase]);
+     if(t.status.textContent!==msg)t.status.textContent=msg;
+     t.status.classList.toggle('model-error',phase==='failed');
+     const active=['downloading','paused','failed','updating'].includes(phase);
+     t.progress.hidden=t.value.hidden=!active;
+     t.line.style.width=pct+'%';
+     t.value.textContent=active?pct+'% · '+(mb*pct/100).toFixed(1)+' / '+mb+' MB':'';
+     const disabled=['unpublished','verifying','loadingTest','updating'].includes(phase);
+     btn.textContent=captionWord(labels[phase]);
+     action(btn,'model'+i,btn.textContent+' · '+names[i]);
+     btn.setAttribute('aria-disabled',String(disabled));
+     btn.tabIndex=disabled?-1:0;btn.style.cursor=disabled?'default':'pointer';
+   }
+   count.textContent=captionWord('{count} 项 · 已安装 {ready} 项',{count:tasks.length,ready:installed});
+   total.textContent=captionWord('已落盘 {used} MB / 预留总计 {total} MB',{used,total:reserved});
+   explain.textContent='预计运行内存 '+(speech+text)+' / 400 MB · 下载前检查空间';
+   fill.style.width=(reserved?100*used/reserved:0)+'%';
+   legend.textContent='清理缓存保留已安装模型 · 离线模型不随 WebDAV 同步';
+ }
+ function advance(){
+   if(!running&&queue.length){
+     running=queue.shift();running.phase='downloading';
+   }
+   paint();
+   if(!running||tick!==null)return;
+   tick=setTimeout(()=>{
+     tick=null;
+     if(!root.isConnected||!present||!running)return;
+     const t=running;
+     if(t.phase==='loadingTest'){t.phase='ready';t.pct=0;running=null}
+     else if(t.phase==='verifying')t.phase='loadingTest';
+     else if((t.pct=Math.min(100,t.pct+8))===100)t.phase='verifying';
+     advance();
+   },450);
+ }
+ function confirmRemoval(task,trigger){
+   const dialog=iframeDoc.createElement('dialog');
+   dialog.className='model-confirm';
+   const title=captionWord(task?'删除离线模型':'清理临时缓存');
+   dialog.setAttribute('aria-label',title);
+   dialog.append(node('row-title',title),node('row-sub',task?names[task.i]:
+     captionWord('将移除未完成的下载，保留已安装模型和进行中的任务。')));
+   const buttons=node('model-actions');
+   for(const ok of [false,true]){
+     const btn=iframeDoc.createElement('button');
+     btn.type='button';btn.className='btn'+(ok?'':' soft');
+     btn.textContent=captionWord(ok?(task?'删除':'清除'):'取消');
+     action(btn,ok?'modelConfirm':'modelCancel');buttons.append(btn);
+   }
+   dialog.append(buttons);root.append(dialog);
+   dialog.onclose=()=>{
+     if(dialog.returnValue==='yes'){
+       for(const t of tasks){
+         if(task?t===task&&t.phase==='ready':['paused','failed'].includes(t.phase)){
+           t.phase='notInstalled';t.pct=0;
+         }
+       }
+       paint();
+     }
+     dialog.remove();trigger.focus({preventScroll:true});
+   };
+   dialog.showModal();
+ }
+ paint();
+ if(!present)return;
+ modelPreviews.set(root,(act,btn)=>{
+   if(act==='modelClear')return confirmRemoval(null,btn);
+   if(act==='modelConfirm'||act==='modelCancel'){
+     btn.closest('dialog')?.close(act==='modelConfirm'?'yes':'');return;
+   }
+   const t=tasks[Number(act.slice(5))];
+   if(!t)return;
+   if(t.phase==='ready')return confirmRemoval(t,btn);
+   if(t.phase==='downloading'){
+     running=null;t.phase=t.pct?'paused':'notInstalled';
+   }else if(t.phase==='waitingForResource'){
+     queue.splice(queue.indexOf(t),1);t.phase=t.pct?'paused':'notInstalled';
+   }else if(['notInstalled','failed','paused'].includes(t.phase)){
+     t.phase='waitingForResource';queue.push(t);
+   }else return;
+   advance();
+ });
+}
+
 function setupCaptionSheet(sheet){
  const state=demoRoom.liveCaptions??={input:'自动（优先已有字幕）',target:'简体中文',format:0,enabled:true,highlight:true,chat:false,speech:0,subtitle:0};
  const labels=[...sheet.querySelectorAll('.row-title')];
@@ -761,6 +877,7 @@ function translationInteraction(el){
  const editor=positionEditors.get(button.closest('.trArt'));
  if(editor)return editor.activate(act);
  if(button.getAttribute('aria-disabled')==='true')return;
+ if(act.startsWith('model'))return modelPreviews.get(button.closest('.trArt'))?.(act,button);
  const sheet=button.closest('.sheet-panel');
  if(sheet&&demoRoom.liveCaptions&&sheet.querySelector('.tr-reset')){
    const state=demoRoom.liveCaptions;
@@ -940,6 +1057,17 @@ function translateTvStep(row,delta){
  showTvCaptionValue(row,value);
 }
 function translationRemote(e){
+ const modelDialog=iframeDoc.querySelector('.model-confirm[open]');
+ if(modelDialog){
+   if(['Escape','BrowserBack','GoBack'].includes(e.key)){
+     if(!e.repeat)modelDialog.close();return true;
+   }
+   if(e.key.startsWith('Arrow')){
+     const buttons=modelDialog.querySelectorAll('button');
+     buttons[Number(e.key==='ArrowRight'||e.key==='ArrowDown')].focus();
+     return true;
+   }
+ }
  const editor=positionEditors.get(iframeDoc.querySelector('.trArt'));
  if(editor?.key(e))return true;
  if(['Escape','BrowserBack','GoBack'].includes(e.key)){

@@ -154,13 +154,10 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
       return Row(children: [
         Expanded(child: body),
         const SizedBox(width: 8),
-        if (action is Text)
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: (constraints.maxWidth - 8) * .55),
-            child: action,
-          )
-        else
-          action,
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: (constraints.maxWidth - 8) * .55),
+          child: action,
+        ),
       ]);
     });
   }
@@ -1091,7 +1088,8 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
             _heading(
               pal,
               '离线模型包（Silero VAD + Zipformer INT8 + MarianMT）',
-              trailing: '${widget.offlineModels.length} 项 · 已安装 $readyCount 项',
+              trailing: ClientWords.of(context, '{count} 项 · 已安装 {ready} 项',
+                  args: {'count': widget.offlineModels.length, 'ready': readyCount}),
             ),
             // P2-corrected storage bar distinguishing 「已落盘」 vs 「预留总计」
             _card(pal, [
@@ -1102,7 +1100,9 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                   children: [
                     _adaptiveRow(
                       Text(
-                        '已落盘 ${widget.diskCommittedMb.round()} MB / 预留总计 ${widget.diskReservedTotalMb.round()} MB',
+                        ClientWords.of(context, '已落盘 {used} MB / 预留总计 {total} MB',
+                            args: {'used': widget.diskCommittedMb.round(),
+                              'total': widget.diskReservedTotalMb.round()}),
                         key: const ValueKey('offline-storage-summary'),
                         style: StudioTranslatePalette.tabularFiguresStyle
                             .copyWith(
@@ -1112,8 +1112,8 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                             ),
                       ),
                       widget.onClearOfflineCache == null ? null : TextButton(
-                        onPressed: widget.onClearOfflineCache,
-                        child: const Text('清理临时缓存'),
+                        onPressed: () => _confirmModelRemoval(),
+                        child: Text(ClientWords.of(context, '清理临时缓存')),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -1146,17 +1146,61 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
     }
   }
 
+  Future<void> _confirmModelRemoval([OfflineModelItem? model]) async {
+    final clear = model == null;
+    final title = clear ? '清理临时缓存' : '删除离线模型';
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(ClientWords.of(ctx, title)),
+        content: Text(model == null
+            ? ClientWords.of(ctx, '将移除未完成的下载，保留已安装模型和进行中的任务。')
+            : model.title),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(ClientWords.of(ctx, '取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ClientWords.of(ctx, clear ? '清除' : '删除')),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted || ModalRoute.isCurrentOf(context) != true ||
+        widget.mode != TranslationEngineMode.localOffline) return;
+    if (model == null) {
+      widget.onClearOfflineCache?.call();
+      return;
+    }
+    // Recording or live inference may start while the dialog is open.
+    for (final current in widget.offlineModels) {
+      if (current.id != model.id || current.phase != OfflineModelPhase.ready ||
+          current.inActiveUse || current.metadataNote != model.metadataNote) continue;
+      widget.onModelDelete?.call(current);
+      return;
+    }
+  }
+
   Widget _offlineModelRow(StudioTranslatePalette pal, OfflineModelItem model) {
-    final blockedByHardware =
-        !widget.hardwareAdmitted &&
+    final waiting = model.phase == OfflineModelPhase.waitingForResource;
+    final blockedByHardware = !widget.hardwareAdmitted && !waiting &&
         model.phase != OfflineModelPhase.downloading;
     final unpublished = !model.downloadAvailable && model.phase != OfflineModelPhase.ready;
+    final progressLabel = ClientWords.of(context, switch (model.phase) {
+      OfflineModelPhase.paused => '已暂停',
+      OfflineModelPhase.failed => '已下载',
+      _ => '下载中',
+    });
     final actionLabel = unpublished ? '待提供' : switch (model.phase) {
       OfflineModelPhase.notInstalled => '下载',
       OfflineModelPhase.downloading => '暂停',
-      OfflineModelPhase.paused => '继续',
-      OfflineModelPhase.verifying => '校验中',
-      OfflineModelPhase.waitingForResource => '等待资源',
+      OfflineModelPhase.paused => '继续下载',
+      OfflineModelPhase.verifying => '校验中…',
+      OfflineModelPhase.waitingForResource => '取消下载',
       OfflineModelPhase.loadingTest => '试加载中',
       OfflineModelPhase.ready => model.inActiveUse ? '使用中' : '已安装',
       OfflineModelPhase.updating => '更新中',
@@ -1164,7 +1208,6 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
     };
     final busy =
         model.phase == OfflineModelPhase.verifying ||
-        model.phase == OfflineModelPhase.waitingForResource ||
         model.phase == OfflineModelPhase.loadingTest ||
         model.phase == OfflineModelPhase.updating;
 
@@ -1200,12 +1243,14 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                         style: StudioTranslatePalette.tabularFiguresStyle
                             .copyWith(fontSize: 12, color: pal.sub),
                       ),
-                      if (model.errorReason != null &&
-                          (unpublished || model.phase == OfflineModelPhase.failed))
+                      if (waiting)
+                        Text(ClientWords.of(context, '排队中'),
+                            style: TextStyle(fontSize: 12, color: pal.brand)),
+                      if (model.errorReason != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
                           child: Text(
-                            model.errorReason!,
+                            ClientWords.of(context, model.errorReason!),
                             style: TextStyle(fontSize: 11.5, color: pal.red),
                           ),
                         ),
@@ -1228,7 +1273,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        actionLabel,
+                        ClientWords.of(context, actionLabel),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -1238,10 +1283,10 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                     ),
                     if (widget.onModelDelete != null)
                       IconButton(
-                        tooltip: model.inActiveUse ? '请先暂停实时翻译后删除' : '删除离线模型',
+                        tooltip: ClientWords.of(context, model.inActiveUse ? '使用中' : '删除离线模型'),
                         onPressed: model.inActiveUse
                             ? null
-                            : () => widget.onModelDelete!(model),
+                            : () => _confirmModelRemoval(model),
                         icon: Icon(
                           Icons.delete_outline,
                           size: 18,
@@ -1251,18 +1296,20 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                   ],
                 )
                 : FilledButton.tonal(
-                  onPressed: (unpublished || blockedByHardware || busy)
+                  onPressed: (unpublished || blockedByHardware || busy ||
+                      widget.onModelPrimaryAction == null)
                       ? null
                       : () => widget.onModelPrimaryAction?.call(model),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(64, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
-                  child: Text(actionLabel),
+                  child: Text(ClientWords.of(context, actionLabel)),
                 ),
           ),
           if (model.phase == OfflineModelPhase.downloading ||
-              model.phase == OfflineModelPhase.paused) ...[
+              model.phase == OfflineModelPhase.paused ||
+              (model.phase == OfflineModelPhase.failed && model.downloadedMb > 0)) ...[
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(2),
@@ -1275,7 +1322,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
             ),
             const SizedBox(height: 4),
             Text(
-              '${model.phase == OfflineModelPhase.paused ? '已暂停' : '下载中'} ${(model.progress * 100).round()}% · ${model.downloadedMb.toStringAsFixed(1)} / ${model.diskSizeMb.round()} MB',
+              '$progressLabel ${(model.progress * 100).round()}% · ${model.downloadedMb.toStringAsFixed(1)} / ${model.diskSizeMb.round()} MB',
               style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
                 fontSize: 11.5,
                 color: pal.sub,

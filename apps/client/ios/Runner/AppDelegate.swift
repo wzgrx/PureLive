@@ -182,6 +182,10 @@ import MediaPlayer
         .setStreamHandler(ThermalEvents())
       FlutterMethodChannel(name: "astra/controls", binaryMessenger: registrar.messenger())
         .setMethodCallHandler { [weak controls] call, result in
+          if call.method == "availableModelBytes" {
+            result(availableModelBytes(call.arguments))
+            return
+          }
           guard let controls else { result(nil); return }
           controls.handle(call, result: result)
         }

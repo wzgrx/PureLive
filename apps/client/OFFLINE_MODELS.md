@@ -67,3 +67,11 @@ VAD 和 ASR 在安装前分别试加载。VAD 接受静音采样，ASR 走一次
 - Linux 按 [thermal sysfs](https://docs.kernel.org/driver-api/thermal/sysfs-api.html) 中各区域的内核阈值采样，间隔三秒。主动散热对应升温，被动降频对应严重，hot 或 critical 对应临界。缺少可用阈值时保留未上报状态。Windows 和 Android 10 以下尚无温控来源。读数缺失不会解除已经触发的温控保护。
 
 严重时保留直播句末识别，暂停预览、录播转写和模型试加载。临界时取消本机推理和等待中的翻译。降温后直播重新检查设备和会话许可，原有内存和持续高负载限制独立保留。录播在录制中心手动继续，从最近可用检查点恢复。已存字幕导出和直播录制不受本机转写暂停影响。需用各平台实测升降级、会话切换、断点恢复与监听释放。
+
+## 下载队列与空间
+
+[下载队列](lib/offline_model_transfer.dart)逐项执行空间检查、下载、校验和试加载，取消排队不打断当前任务。按同卷临时文件实际大小扣除可续传部分，额外留出 1 MiB 给清单和文件系统分配。该数值是下载前的估算。其他应用占用空间仍可能导致写入失败。重试时重新检查文件和空间。
+
+[容量查询](lib/offline_device.dart)只在用户发起安装时读取目标卷。Android 与电视使用应用目录的可用空间，Linux 使用 statvfs，Windows 使用 GetDiskFreeSpaceExW，Apple 使用 [ModelStorage.swift](apple/ModelStorage.swift) 和 [隐私清单](apple/PrivacyInfo.xcprivacy) 中的 [E174.1](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons)。容量未知或空间不足时显示原因，保留可续传文件。磁盘读数仅在本机判断。
+
+清理临时缓存跳过已安装的模型、已排队和进行中的任务。删除已安装模型需再次确认，并在执行前检查直播和录制占用。校验失败和试加载失败仍可重试，即使下载进度已到 100% 也不计作安装完成。

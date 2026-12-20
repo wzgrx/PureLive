@@ -1630,6 +1630,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         job != null && !_isTerminalRecordingPhase(job.phase);
   });
 
+  final _installQueue = OfflineInstallQueue();
   final _transfers = <String, OfflineModelTransfer>{};
   final _partialSizes = <String, int>{};
   final _modelChanges = <String>{};
@@ -1707,6 +1708,20 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     return 0;
   }
 
+  Future<int> _resumableBytes(OfflineModelManifest model) async {
+    final id = model.modelId;
+    final dir = _modelDir(id);
+    if (!await _plainDirectory(_offlineModelRoot()) || !await _plainDirectory(dir)) return 0;
+    if (_releases[id] case final OfflineModelRelease release) {
+      return OfflineModelBundle(dir, release).partialBytes();
+    }
+    final partial = File.fromUri(dir.uri.resolve('$id.onnx.partial'));
+    if (await FileSystemEntity.type(partial.path, followLinks: false) !=
+        FileSystemEntityType.file) return 0;
+    final size = await partial.length();
+    return size <= model.downloadBytes ? size : 0;
+  }
+
   Future<void> _refreshOfflineModelDiskState() async {
     if (_disposed || flavor != TranslationBuildFlavor.pureLiveAi) return;
     final generation = ++_scanGeneration;
@@ -1726,17 +1741,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           if (!await _plainDirectory(dir)) continue;
           final bytes = await _verifiedSize(dir, model);
           if (bytes > 0) installed[id] = bytes.toDouble();
-          if (_releases[id] case final OfflineModelRelease release) {
-            final n = await OfflineModelBundle(dir, release).partialBytes();
-            if (n > 0) partials[id] = n;
-            continue;
-          }
-          final partial = File.fromUri(dir.uri.resolve('$id.onnx.partial'));
-          if (await FileSystemEntity.type(partial.path, followLinks: false) ==
-              FileSystemEntityType.file) {
-            final size = await partial.length();
-            if (size > 0 && size <= model.downloadBytes) partials[id] = size;
-          }
+          final n = await _resumableBytes(model);
+          if (n > 0) partials[id] = n;
         } on FileSystemException {
           // A concurrent removal or unmounted volume invalidates only this model.
         }
@@ -1753,7 +1759,11 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _modelPhases[id] = OfflineModelPhase.ready;
       } else if (partials[id] case final int bytes) {
         _partialSizes[id] = bytes;
-        _modelPhases[id] = OfflineModelPhase.paused;
+        // A failed trial can leave 100% of the weights on disk. Preserve
+        // its explanation and Retry action when the settings page reopens.
+        if (_modelPhases[id] != OfflineModelPhase.failed) {
+          _modelPhases[id] = OfflineModelPhase.paused;
+        }
       } else if (_modelPhases[id] != OfflineModelPhase.failed) {
         _modelPhases.remove(id);
       }
@@ -1788,9 +1798,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
             : !_hasWorker(m.modelId)
                 ? (_speechModels.contains(m.modelId)
                     ? '此客户端未包含离线语音运行库。' : '此客户端未包含本机翻译运行库。')
-                : _modelPhases[m.modelId] == OfflineModelPhase.failed
-                    ? _modelFailures[m.modelId] ?? '下载或校验失败，请检查连接和剩余空间。'
-                    : null,
+                : _modelFailures[m.modelId] ?? (_modelPhases[m.modelId] == OfflineModelPhase.failed
+                    ? '下载或校验失败，请检查连接和剩余空间。' : null),
         downloadedMb: (_partialSizes[m.modelId] ?? 0) / (1024 * 1024),
         progress: m.downloadBytes <= 0 ? 0.0 :
             ((_partialSizes[m.modelId] ?? 0) / m.downloadBytes).clamp(0.0, 1.0),
@@ -1820,8 +1829,11 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       final p = _modelPhases[m.modelId];
       if (p == OfflineModelPhase.downloading ||
           p == OfflineModelPhase.paused ||
+          p == OfflineModelPhase.waitingForResource ||
           p == OfflineModelPhase.verifying || p == OfflineModelPhase.loadingTest) {
         mb += m.downloadBytes / (1024 * 1024);
+      } else if (p == OfflineModelPhase.failed) {
+        mb += (_partialSizes[m.modelId] ?? 0) / (1024 * 1024);
       }
     }
     return mb;
@@ -2820,20 +2832,24 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   @override
   Future<void> performOfflineModelAction(OfflineModelItem item) async {
     final id = item.id;
-    if (_disposed || _clearingModels || flavor != TranslationBuildFlavor.pureLiveAi) return;
+    if (_disposed || flavor != TranslationBuildFlavor.pureLiveAi) return;
     final model = _catalog.where((m) => m.modelId == id).firstOrNull;
     if (model == null || !_published(model) ||
         !_hasWorker(id)) return;
 
+    final phase = _modelPhases[id] ?? OfflineModelPhase.notInstalled;
+    if (item.phase != phase) return;
     final active = _transfers[id];
     if (active != null) {
-      if (item.phase == OfflineModelPhase.downloading &&
-          _modelPhases[id] == OfflineModelPhase.downloading) {
-        active.pause();
+      if (phase == OfflineModelPhase.downloading ||
+          phase == OfflineModelPhase.waitingForResource) {
+        _installQueue.cancel(active);
       }
       return;
     }
-    if (item.phase == OfflineModelPhase.downloading || !_modelChanges.add(id)) return;
+    if (phase != OfflineModelPhase.paused && phase != OfflineModelPhase.failed &&
+        phase != OfflineModelPhase.notInstalled) return;
+    if (_clearingModels || !_modelChanges.add(id)) return;
     _changedModel(id);
     void update(int bytes, OfflineModelPhase phase) {
       if (_disposed) return;
@@ -2847,9 +2863,15 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     );
     _transfers[id] = transfer;
     _modelFailures.remove(id);
+    update(_partialSizes[id] ?? 0, OfflineModelPhase.waitingForResource);
     try {
+      if (!await _installQueue.acquire(transfer) || _disposed || transfer.paused) return;
       await _ensureHardwareProbed();
-      if (_disposed || !hardwareAdmitted || transfer.paused) return;
+      if (_disposed || transfer.paused) return;
+      if (!hardwareAdmitted) {
+        _modelFailures[id] = offlineAdmissionNote ?? '设备暂不支持本机推理';
+        return;
+      }
       final root = _offlineModelRoot();
       await root.create(recursive: true);
       if (!await _plainDirectory(root)) throw const FormatException('Invalid model root');
@@ -2865,7 +2887,18 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         return;
       }
       _modelDiskBytes.remove(id);
-      update(_partialSizes[id] ?? 0, OfflineModelPhase.downloading);
+      final resumable = await _resumableBytes(model);
+      final free = await modelVolumeFreeBytes(dir);
+      if (_disposed || transfer.paused) return;
+      if (free == null || free < 0) {
+        _modelFailures[id] = '未能检查可用空间，请稍后重试';
+        return;
+      }
+      if (free < modelStagingBytes(model.downloadBytes, resumable)) {
+        _modelFailures[id] = '可用空间不足，请清理后重试';
+        return;
+      }
+      update(resumable, OfflineModelPhase.downloading);
       final installer = installOfflineModel;
       final release = _releases[id];
       final ok = installer != null
@@ -2888,26 +2921,48 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
               : await installOfflineModelFromManifest(item, dir,
                   manifest: model, transfer: transfer);
       if (_disposed) return;
-      if (!ok && transfer.paused) {
-        _partialSizes[id] = transfer.bytes;
-        _modelPhases[id] = OfflineModelPhase.paused;
-        return;
-      }
-      _partialSizes.remove(id);
       // The built-in transfer checked the file before its atomic rename.
       // External installers must pass a separate disk check.
       if (!ok || (installer != null && await _verifiedSize(dir, model) == 0)) {
-        _modelPhases[id] = OfflineModelPhase.failed;
+        if (_modelPhases[id] == OfflineModelPhase.verifying) {
+          _modelFailures[id] = '校验失败，请重新下载';
+        }
         return;
       }
+      _partialSizes.remove(id);
       _modelDiskBytes[id] = model.downloadBytes.toDouble();
       _modelPhases[id] = OfflineModelPhase.ready;
     } catch (error) {
-      if (error is TranslationError) _modelFailures[id] = error.message;
-      _modelPhases[id] = transfer.paused ? OfflineModelPhase.paused : OfflineModelPhase.failed;
+      if (error is TranslationError) {
+        _modelFailures[id] = error.message;
+      } else if (_modelPhases[id] == OfflineModelPhase.loadingTest) {
+        _modelFailures[id] = '加载自检失败，请重试';
+      }
     } finally {
-      _transfers.remove(id);
-      _afterModelChange(id);
+      try {
+        if (!_disposed && _modelPhases[id] != OfflineModelPhase.ready) {
+          // The network callback is throttled. A rejected file may already
+          // have been removed, or a paused stream may have flushed more.
+          var bytes = _partialSizes[id] ?? 0;
+          try {
+            bytes = await _resumableBytes(model);
+          } on FileSystemException {
+            _modelFailures[id] = '未能读取模型文件，请重试';
+          }
+          if (bytes > 0) {
+            _partialSizes[id] = bytes;
+          } else {
+            _partialSizes.remove(id);
+          }
+          _modelPhases[id] = !transfer.paused || _modelFailures.containsKey(id)
+              ? OfflineModelPhase.failed
+              : bytes > 0 ? OfflineModelPhase.paused : OfflineModelPhase.notInstalled;
+        }
+      } finally {
+        _installQueue.release(transfer);
+        _transfers.remove(id);
+        _afterModelChange(id);
+      }
     }
   }
 
@@ -2915,8 +2970,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   Future<void> deleteOfflineModel(OfflineModelItem item) async {
     final id = item.id;
     if (_disposed || _clearingModels || flavor != TranslationBuildFlavor.pureLiveAi ||
-        !_modelName.hasMatch(id) ||
-        !offlineModels.any((m) => m.id == id && !m.inActiveUse) ||
+        !_modelName.hasMatch(id) || item.phase != OfflineModelPhase.ready ||
+        !offlineModels.any((m) => m.id == id && !m.inActiveUse && m.phase == item.phase) ||
         !_modelChanges.add(id)) return;
     _changedModel(id);
     try {
@@ -2930,8 +2985,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       _partialSizes.remove(id);
       _modelPhases.remove(id);
       _modelDiskBytes.remove(id);
+      _modelFailures.remove(id);
     } on FileSystemException {
-      // Retain installed state if removal was denied by the OS.
+      _modelFailures[id] = '删除失败，请检查文件是否正在使用';
     } finally {
       _afterModelChange(id);
     }
@@ -2941,32 +2997,59 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   Future<void> clearOfflineCache() async {
     if (_disposed || _clearingModels || flavor != TranslationBuildFlavor.pureLiveAi) return;
     _clearingModels = true;
-    ++_scanGeneration;
+    final protected = _modelChanges.toSet();
+    var incomplete = false;
     try {
-      if (!await _plainDirectory(_offlineModelRoot())) return;
+      // The first inventory may still be hashing installed weights. Reuse it
+      // and read only staging sizes below instead of hashing all models again.
+      await _modelInventory;
+      if (_disposed) return;
+      final root = _offlineModelRoot();
+      final type = await FileSystemEntity.type(root.path, followLinks: false);
+      if (type != FileSystemEntityType.directory && type != FileSystemEntityType.notFound) {
+        throw const OfflineCacheCleanupIncomplete();
+      }
       for (final model in _catalog) {
         final id = model.modelId;
-        if (_disposed || !_modelName.hasMatch(id) || _modelChanges.contains(id)) continue;
+        if (_disposed) return;
+        if (!_modelName.hasMatch(id) || protected.contains(id)) continue;
         final dir = _modelDir(id);
-        if (!await _plainDirectory(dir)) continue;
         try {
-          await OfflineModelBundle.clearPartials(dir);
-        } on FileSystemException {
-          // Keep processing other models if the device is running out of space.
-        }
-        for (final name in ['$id.onnx.partial', 'manifest.json.partial']) {
-          final file = File.fromUri(dir.uri.resolve(name));
-          try {
-            if (await FileSystemEntity.type(file.path, followLinks: false) ==
-                FileSystemEntityType.file) await file.delete();
-          } on FileSystemException {
-            // Re-read actual sizes after clearing any accessible files.
+          if (await _plainDirectory(dir)) {
+            await OfflineModelBundle.clearPartials(dir);
+            for (final name in ['$id.onnx.partial', 'manifest.json.partial']) {
+              final file = File.fromUri(dir.uri.resolve(name));
+              if (await FileSystemEntity.type(file.path, followLinks: false) ==
+                  FileSystemEntityType.file) await file.delete();
+            }
           }
+        } on FileSystemException {
+          incomplete = true;
+        }
+        try {
+          final remaining = await _resumableBytes(model);
+          _changedModel(id);
+          if (remaining > 0) {
+            _partialSizes[id] = remaining;
+            incomplete = true;
+          } else {
+            _partialSizes.remove(id);
+            if (_modelPhases[id] == OfflineModelPhase.paused ||
+                _modelPhases[id] == OfflineModelPhase.failed) {
+              _modelPhases.remove(id);
+              _modelFailures.remove(id);
+            }
+          }
+        } on FileSystemException {
+          incomplete = true;
         }
       }
+      if (incomplete) throw const OfflineCacheCleanupIncomplete();
+    } on FileSystemException {
+      throw const OfflineCacheCleanupIncomplete();
     } finally {
       _clearingModels = false;
-      await _refreshOfflineModelDiskState();
+      _emit();
     }
   }
 
@@ -4045,7 +4128,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     cancelCompanionConnection();
     ++_scanGeneration;
     for (final transfer in _transfers.values) {
-      transfer.pause();
+      _installQueue.cancel(transfer);
     }
     _bindReplay(null, null);
     ++_bindingGen;

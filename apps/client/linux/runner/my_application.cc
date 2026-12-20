@@ -1,6 +1,7 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <sys/statvfs.h>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -61,6 +62,27 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_autoptr(FlMethodChannel) controls = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "astra/controls", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(controls,
+      [](FlMethodChannel*, FlMethodCall* call, gpointer) {
+        if (g_strcmp0(fl_method_call_get_name(call), "availableModelBytes") != 0) {
+          fl_method_call_respond_not_implemented(call, nullptr);
+          return;
+        }
+        FlValue* path = fl_method_call_get_args(call);
+        struct statvfs disk {};
+        if (!path || fl_value_get_type(path) != FL_VALUE_TYPE_STRING ||
+            statvfs(fl_value_get_string(path), &disk) != 0 || disk.f_frsize == 0 ||
+            disk.f_bavail > static_cast<guint64>(G_MAXINT64) / disk.f_frsize) {
+          fl_method_call_respond_success(call, nullptr, nullptr);
+          return;
+        }
+        g_autoptr(FlValue) result = fl_value_new_int(
+            static_cast<gint64>(disk.f_bavail) * static_cast<gint64>(disk.f_frsize));
+        fl_method_call_respond_success(call, result, nullptr);
+      }, nullptr, nullptr);
+
   g_autoptr(FlMethodChannel) appearance = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)), "astra/appearance", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(appearance,

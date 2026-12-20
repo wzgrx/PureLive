@@ -25,6 +25,11 @@ abstract interface class OfflineThermalStatus {
   String get thermalStatus;
 }
 
+/// Ready bundles and in-flight installs are excluded from cache maintenance.
+final class OfflineCacheCleanupIncomplete implements Exception {
+  const OfflineCacheCleanupIncomplete();
+}
+
 /// Opening AI settings does not acquire an audio or recording lease.
 abstract interface class OfflineModelInventory {
   String? get offlineAdmissionNote;
@@ -1090,7 +1095,8 @@ class DefaultTranslationHost implements TranslationHost {
 
   @override
   Future<void> clearOfflineCache() async {
-    // Only clears temporary download/inference cache; NEVER deletes ready weights.
+    _modelPhases.removeWhere((_, phase) =>
+        phase == OfflineModelPhase.paused || phase == OfflineModelPhase.failed);
     emitChange();
   }
 
@@ -2337,8 +2343,12 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
               unawaited(_host.performOfflineModelAction(m)),
           onModelDelete: (m) => unawaited(_host.deleteOfflineModel(m)),
           onClearOfflineCache: () async {
-            await _host.clearOfflineCache();
-            if (mounted) notice(context, '已检查临时缓存，保留已安装模型');
+            try {
+              await _host.clearOfflineCache();
+              if (mounted) notice(context, '已检查临时缓存，保留已安装模型');
+            } on OfflineCacheCleanupIncomplete {
+              if (mounted) notice(context, '清理未完成，请稍后再试');
+            }
           },
         );
       },
