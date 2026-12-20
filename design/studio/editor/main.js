@@ -1,7 +1,11 @@
 function mobileOff(){document.body.classList.remove('leftOpen','rightOpen')}
 function mobile(side){
  const name=side+'Open';mobileOff();
- if(innerWidth<=920)document.body.classList.add(name)
+ if(innerWidth<=920){
+  document.body.classList.add(name);
+  // A hidden drawer has no scrollable geometry during renderList().
+  if(side==='left'&&left==='boards')listRows.get(entry.id)?.scrollIntoView({block:'nearest'})
+ }
 }
 function showLeft(t){setAnalysis(false);left=t;renderSidebar()}
 function glyph(key){const el=E('i','glyph'+(key.startsWith('mi:')?' material':''),iconText(key));return el}
@@ -46,7 +50,7 @@ function directorySignature(){
 }
 function markRows(){
  if(left==='boards'){
-  if(search.changed&&listRows.has(entry.id)!==!!matchEdited(entry)){renderList(true);return}
+  if(search.changed&&activeList.includes(entry)!==!!matchEdited(entry)){renderList(true);return}
   const n=listRows.get(entry.id);if(n)n.classList.toggle('changed',!!matchEdited(entry))
  }else if(left==='layers'){
   for(const [id,n] of listRows){n.classList.toggle('on',id===selected);n.classList.toggle('changed',!!boardData().layers?.[id])}
@@ -56,6 +60,7 @@ function markRows(){
 function renderSidebar(reuse=false){
  if(reuse&&left==='boards'&&directoryCache===directorySignature()){
    const old=$('list').querySelector('[aria-current="page"]'),next=listRows.get(entry.id);
+   if(!next&&activeList.includes(entry)){renderList(true);return}
    if(old!==next){
      old?.removeAttribute('aria-current');old?.classList.remove('on');
      next?.setAttribute('aria-current','page');next?.classList.add('on');
@@ -119,18 +124,67 @@ function availableList(){
   return query.every(t=>str.includes(t))
  })
 }
+// Build just the region around the requested entry. The ordered data stays
+// complete, including off-screen entries used by search and next/previous.
+const directoryBatch=48;
+let directoryObserver;
+function directoryWindow(list,fragment,active){
+ const rows=activeList,direct=directBoard(search.boards);
+ const pos=active?rows.indexOf(entry):-1;
+ let lo=Math.max(0,Math.min(pos-Math.floor(directoryBatch/2),rows.length-directoryBatch));
+ let hi=Math.min(rows.length,lo+directoryBatch);
+ function addRange(root,first,last){
+  for(let i=first;i<last;i++){
+   const row=directoryButton(rows[i],direct);
+   listRows.set(rows[i].id,row);root.append(row)
+  }
+ }
+ function edge(root,before){
+  const rest=before?lo:rows.length-hi;
+  if(!rest)return;
+  const label=before?'加载前面的条目':'加载后面的条目';
+  const button=B(label+' · '+rest,()=>extend(button,before,true),'directoryMore');
+  button.dataset.edge=before?'before':'after';
+  root.append(button);directoryObserver?.observe(button)
+ }
+ function extend(button,before,manual){
+  if(left!=='boards'||activeList!==rows||button.parentNode!==list)return;
+  const first=before?Math.max(0,lo-directoryBatch):hi;
+  const last=before?lo:Math.min(rows.length,hi+directoryBatch);
+  const chunk=document.createDocumentFragment();
+  const anchor=before?button.nextElementSibling:null;
+  const y=anchor?.getBoundingClientRect().top;
+  directoryObserver?.unobserve(button);
+  if(before){lo=first;edge(chunk,true)}
+  addRange(chunk,first,last);
+  if(!before){hi=last;edge(chunk,false)}
+  button.replaceWith(chunk);
+  if(anchor)list.scrollTop+=anchor.getBoundingClientRect().top-y;
+  if(manual){
+   const next=listRows.get(rows[before?last-1:first].id);
+   next.focus({preventScroll:true});next.scrollIntoView({block:'nearest'})
+  }
+ }
+ if(rows.length>directoryBatch&&typeof IntersectionObserver==='function'){
+  directoryObserver=new IntersectionObserver(changes=>{
+   for(const {target,isIntersecting} of changes){
+    if(isIntersecting&&target!==document.activeElement&&list.clientHeight)
+     extend(target,target.dataset.edge==='before',false)
+   }
+  },{root:list,rootMargin:'360px 0px'})
+ }
+ edge(fragment,true);addRange(fragment,lo,hi);edge(fragment,false)
+}
 function renderList(active){
+ directoryObserver?.disconnect();directoryObserver=undefined;
  sidebarThumbs.reset();
  const list=$('list'),fragment=document.createDocumentFragment();listRows.clear();
  directoryCache=left==='boards'?directorySignature():'';
  const q=search[left].trim().toLowerCase();
  let count=0;
  if(left==='boards'){
-  activeList=availableList();const direct=directBoard(search.boards);
-  for(const r of activeList){
-   const b=directoryButton(r,direct);
-   listRows.set(r.id,b);fragment.append(b);count++
-  }
+  activeList=availableList();count=activeList.length;
+  directoryWindow(list,fragment,active)
  }else if(left==='layers'){
   for(const o of viewNodes){
    const name=labelNode(o.el),label=shortLabel(o.el);
@@ -165,6 +219,7 @@ function renderList(active){
   fragment.append(grid)
  }
  if(!count){fragment.append(E('div','empty','没有匹配项，试试其他筛选。'));if(left==='boards'&&(search.group||search.type||search.changed))fragment.append(B('在全部界面中搜索',()=>{Object.assign(search,{group:'',type:'',changed:false});renderSidebar()},'solid wide'))}
+ list.classList.toggle('directory',left==='boards');
  list.replaceChildren(fragment);$('summary').textContent=count.toLocaleString('zh-CN')+(left==='boards'?' 个条目':left==='layers'?' 个图层':' 个素材');
  const sel=listRows.get(left==='boards'?entry.id:selected);
  if(sel&&active)sel.scrollIntoView({block:'nearest'});else list.scrollTop=0;

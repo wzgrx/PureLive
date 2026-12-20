@@ -116,3 +116,16 @@
  .auditing #auditTools{padding-block:1px}
  .auditing #split{--pairPad:5px}
 }
+/* Pane widths differ from the window when both editing rails are open. */
+.auditing #designActions,.auditing #refActions{container-type:inline-size}
+@container (max-width:250px){
+ .auditing #designActions button span{display:none}
+ .auditing #designActions button,.auditing #refActions button{
+  flex:1 1 0;min-height:32px;font-size:12px;padding:5px 1px
+ }
+}
+@media(max-width:400px){
+ .auditing .pairTitle>div{max-width:100%;gap:3px}
+ .auditing .pairTitle span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .auditing .pairTitle strong{flex:none}
+}

@@ -28,6 +28,17 @@ main{display:grid;grid-template-columns:clamp(236px,19vw,298px) minmax(0,1fr) cl
 /* Keep status and long identifiers legible on the compact editor. */
 #mobileFiles.unsaved::after{content:'';display:inline-block;margin-left:4px;border-radius:50%;width:7px;height:7px;background:#fdc56c}
 #list .directHit{color:var(--brand)}
+#list.directory{overflow-anchor:none}
+#list .directoryMore{display:block;width:100%;min-height:42px;font-size:12px;color:var(--sub);white-space:normal}
+#list .directoryMore:focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
+@media(max-height:480px){
+ #left .switch,#left .asideFoot{flex:none}
+ #left #filters{flex:0 1 auto;min-height:0;max-height:42%;overflow-y:auto;overscroll-behavior:contain;gap:5px}
+ #left #filters .pair{flex:none}
+ #left #filters input{flex:none;padding-block:6px}
+ #left #filters select{min-width:0}
+ #left #list{flex:1 0 56px}
+}
 #list .itemBtn{content-visibility:auto;contain-intrinsic-block-size:auto 39px}
 #modalBody .quiet{overflow-wrap:anywhere}
 @media(max-width:550px){
