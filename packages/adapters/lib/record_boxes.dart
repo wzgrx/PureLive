@@ -51,6 +51,68 @@ Future<int> _movieHandlers(RandomAccessFile source,int start,int end) async {
   return scan(start,end,0);
 }
 
+/// Read a finalized ISO movie clock without loading its media or sample tables.
+/// A fragment's initialization header, live stream and unknown duration do not
+/// establish the length of a recording. Callers keep progress indeterminate.
+Future<int?> recordingMovieDurationUs(File file, {bool Function()? cancelled}) async {
+  if (!const {'.mp4', '.m4a', '.mov'}.any(file.path.toLowerCase().endsWith)) return null;
+  try {
+    final input = await file.open();
+    try {
+      final length = await input.length();
+      var remaining = 256;
+      var type = false, media = false, movie = false;
+      int? duration;
+      Future<bool> scan(int pos, int stop, {required bool insideMovie}) async {
+        while (pos < stop) {
+          if (--remaining < 0 || cancelled?.call() == true) return false;
+          await input.setPosition(pos);
+          final header = await input.read((stop - pos).clamp(1, 16));
+          final box = _PairBox.head(header, stop - pos);
+          final payload = pos + box.header;
+          pos += box.length;
+          if (!insideMovie) {
+            if (box.kind == 'ftyp' && pos - payload >= 8) type = true;
+            if (box.kind == 'mdat' && pos > payload) media = true;
+            if (box.kind == 'moof') return false;
+            if (box.kind != 'moov') continue;
+            if (movie) return false;
+            movie = true;
+            if (!await scan(payload, pos, insideMovie: true)) return false;
+            continue;
+          }
+          if (box.kind == 'mvex') return false;
+          if (box.kind != 'mvhd') continue;
+          if (duration != null || pos - payload < 100) return false;
+          await input.setPosition(payload);
+          final data = await input.read(32);
+          if (data.length != 32 || data.first > 1) return false;
+          final fields = ByteData.sublistView(data);
+          final wide = data.first == 1;
+          if (wide && pos - payload < 112) return false;
+          final scale = fields.getUint32(wide ? 20 : 12);
+          final ticks = wide ? fields.getUint64(24) : fields.getUint32(16);
+          if (scale == 0 || ticks <= 0 || (!wide && ticks == 0xffffffff)) return false;
+          final seconds = ticks ~/ scale;
+          if (seconds > 0x7fffffffffffffff ~/ 1000000 - 1) return false;
+          duration = seconds * 1000000 + (ticks % scale) * 1000000 ~/ scale;
+        }
+        return pos == stop;
+      }
+
+      if (!await scan(0, length, insideMovie: false) || !type || !media ||
+          (duration ?? 0) <= 0 || await input.length() != length) return null;
+      return duration;
+    } finally {
+      await input.close();
+    }
+  } on FileSystemException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
+
 /// One sample-description writer for completed recordings and live fMP4.
 abstract class _BoxOutput {
   final ByteData _word=ByteData(8);

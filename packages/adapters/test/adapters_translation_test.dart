@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/local_exchange.dart';
 import 'package:astra_adapters/playlist_relay.dart';
+import 'package:astra_adapters/recordings.dart' show recordingMovieDurationUs;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -282,6 +283,42 @@ void main() {
   });
 
   group('Recording Bilingual .srt Atomic Writer, Preemption & Checkpoints (P0-6, P1-47..50, P2-12)', () {
+    test('movie duration skips payloads and rejects missing or fragment clocks', () async {
+      final dir = await Directory.systemTemp.createTemp('astra-clock-');
+      addTearDown(() => dir.delete(recursive: true));
+      final input = File('${dir.path}/clip.mp4');
+      List<int> box(String type, List<int> data) => [
+        ...(ByteData(4)..setUint32(0, 8 + data.length)).buffer.asUint8List(),
+        ...ascii.encode(type), ...data,
+      ];
+      Future<int?> readClock({bool wide = false, bool fragment = false, int scale = 1000}) async {
+        final header = ByteData(wide ? 112 : 100);
+        header.setUint8(0, wide ? 1 : 0);
+        header.setUint32(wide ? 20 : 12, scale);
+        if (wide) {
+          header.setUint64(24, 5400000000);
+        } else {
+          header.setUint32(16, 123456);
+        }
+        await input.writeAsBytes([
+          ...box('ftyp', ascii.encode('isom0000')),
+          ...box('mdat', List.filled(256, 9)),
+          ...box('moov', [
+            ...box('mvhd', header.buffer.asUint8List()),
+            if (fragment) ...box('mvex', const []),
+          ]),
+        ]);
+        return recordingMovieDurationUs(input);
+      }
+      expect(await readClock(), 123456000);
+      expect(await readClock(wide: true, scale: 90000), 60000000000);
+      expect(await recordingMovieDurationUs(input, cancelled: () => true), isNull);
+      expect(await readClock(scale: 0), isNull);
+      expect(await readClock(fragment: true), isNull);
+      await input.writeAsBytes([0, 0, 1, 10, ...ascii.encode('moov')]);
+      expect(await recordingMovieDurationUs(input), isNull);
+    });
+
     test('a partial retry reuses the final cues and writes only the missing format', () async {
       final dir = await Directory.systemTemp.createTemp('astra-srt-retry-');
       addTearDown(() => dir.delete(recursive: true));

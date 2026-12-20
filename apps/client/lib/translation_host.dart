@@ -2536,7 +2536,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     try {
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is! Json) return null;
-      if (decoded['finalized'] != true ||
+      if (decoded['finalized'] != true || decoded['version'] != 1 ||
           decoded['hasValidRemuxMapping'] != true) {
         return null;
       }
@@ -2581,7 +2581,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         finalDurationUs: finalDurationUs,
         sourceLanguage: decoded['sourceLanguage'] as String? ?? 'auto',
         targetLanguage: decoded['targetLanguage'] as String? ?? '',
-        version: decoded['version'] as int? ?? 1,
+        version: 1,
       );
     } catch (_) {
       return null;

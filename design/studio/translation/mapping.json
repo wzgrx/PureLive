@@ -372,6 +372,10 @@
       [
         "packages/application/lib/src/translation/translation_session_controller.dart",
         "final class RecordingTranslationBudget "
+      ],
+      [
+        "packages/adapters/lib/record_boxes.dart",
+        "Future<int?> recordingMovieDurationUs("
       ]
     ]
   }

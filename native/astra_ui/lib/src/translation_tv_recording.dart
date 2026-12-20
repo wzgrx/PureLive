@@ -818,7 +818,14 @@ class _RecordingSubtitleConfigDialogState
   };
   late String _sourceLang = widget.initialSourceLanguage.trim().isEmpty
       ? 'auto' : widget.initialSourceLanguage.trim();
-  late String _targetLang = _languages.containsKey(widget.initialTargetLanguage)
+  late final _targetLanguages = {
+    ..._languages,
+    if (!_languages.containsKey(widget.initialTargetLanguage) &&
+        RegExp(r'^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$').hasMatch(widget.initialTargetLanguage) &&
+        widget.initialTargetLanguage.toLowerCase() != 'auto')
+      widget.initialTargetLanguage: widget.initialTargetLanguage,
+  };
+  late String _targetLang = _targetLanguages.containsKey(widget.initialTargetLanguage)
       ? widget.initialTargetLanguage : 'zh-CN';
   late bool _bilingual = widget.capabilities.supportsBilingual;
   bool _targetOnly = false;
@@ -885,12 +892,9 @@ class _RecordingSubtitleConfigDialogState
                 isDense: true,
                 border: OutlineInputBorder(),
               ),
-              items: const [
-                DropdownMenuItem(value: 'zh-CN', child: Text('简体中文')),
-                DropdownMenuItem(value: 'zh-TW', child: Text('繁體中文')),
-                DropdownMenuItem(value: 'en', child: Text('English')),
-                DropdownMenuItem(value: 'ja', child: Text('日本語')),
-                DropdownMenuItem(value: 'ko', child: Text('한국어')),
+              items: [
+                for (final entry in _targetLanguages.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
               ],
               onChanged: (v) {
                 if (v != null) setState(() => _targetLang = v);

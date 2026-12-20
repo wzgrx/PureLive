@@ -5,6 +5,8 @@ import 'dart:math';
 
 import 'package:astra_contracts/astra_contracts.dart';
 
+import 'recordings.dart' show recordingMovieDurationUs;
+
 /// Permit issued by the host's `MediaResourceArbiter` for recording subtitle post-processing.
 ///
 /// Decoupled from `astra_application` so `astra_adapters` depends only on `astra_contracts`,
@@ -309,6 +311,7 @@ final class RecordingSubtitleFastModeValidator {
     required String requestedSourceLanguage,
     required Set<SubtitleExportVariant> requestedVariants,
     String requestedTargetLanguage = '',
+    bool Function()? isInterrupted,
     int? expectedDurationUs,
   }) async {
     // Check 1: recordingId & attemptId positively match final recording identity
@@ -331,9 +334,18 @@ final class RecordingSubtitleFastModeValidator {
     }
 
     // Check 3: SegmentClock contiguously covers [0, finalDurationUs] with no unmapped gaps
-    final included = timeline.segments
-        .where((s) => s.included && s.durationUs > 0)
-        .toList();
+    final included = <RecordingSegmentSlice>[];
+    var previousIndex = -1;
+    for (final segment in timeline.segments) {
+      if (segment.segmentIndex <= previousIndex ||
+          (segment.included && (segment.durationUs <= 0 || segment.startUs.us < 0))) {
+        return const FastModeValidationResult(
+          eligible: false, fallbackReason: 'invalid_timeline_snapshot',
+        );
+      }
+      previousIndex = segment.segmentIndex;
+      if (segment.included) included.add(segment);
+    }
     if (included.isEmpty) {
       return const FastModeValidationResult(
         eligible: false,
@@ -362,7 +374,15 @@ final class RecordingSubtitleFastModeValidator {
       }
       lastEndUs = seg.startUs.us + seg.durationUs;
     }
-    final targetDurationUs = expectedDurationUs ?? timeline.finalDurationUs;
+    final declaredDuration = timeline.finalDurationUs;
+    if (expectedDurationUs != null && declaredDuration != null &&
+        (expectedDurationUs - declaredDuration).abs() > _durationToleranceUs) {
+      return const FastModeValidationResult(
+        eligible: false,
+        fallbackReason: 'segment_clock_coverage_mismatch',
+      );
+    }
+    final targetDurationUs = expectedDurationUs ?? declaredDuration;
     if (targetDurationUs == null || targetDurationUs <= 0) {
       return const FastModeValidationResult(
         eligible: false,
@@ -411,8 +431,16 @@ final class RecordingSubtitleFastModeValidator {
     final cues = <RecordingSubtitleCue>[];
     var lastStartMs = -1;
     try {
-      final rawLines = await captionLogFile.readAsLines();
-      for (final line in rawLines) {
+      final before = await captionLogFile.stat();
+      final rawLines = captionLogFile.openRead()
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+      await for (final line in rawLines) {
+        if (isInterrupted?.call() == true) {
+          return const FastModeValidationResult(
+            eligible: false, fallbackReason: 'caption_log_interrupted',
+          );
+        }
         final trimmed = line.trim();
         if (trimmed.isEmpty) continue;
         final decoded = jsonDecode(trimmed);
@@ -483,6 +511,13 @@ final class RecordingSubtitleFastModeValidator {
         lastStartMs = startMs;
         cues.add(cue);
       }
+      final after = await captionLogFile.stat();
+      if (after.type != FileSystemEntityType.file || after.size != before.size ||
+          after.modified != before.modified) {
+        return const FastModeValidationResult(
+          eligible: false, fallbackReason: 'caption_log_changed',
+        );
+      }
     } catch (_) {
       return const FastModeValidationResult(
         eligible: false,
@@ -501,8 +536,6 @@ final class RecordingSubtitleFastModeValidator {
     final snapLang = timeline.sourceLanguage.trim().toLowerCase();
     if (reqLang.isNotEmpty &&
         reqLang != 'auto' &&
-        snapLang.isNotEmpty &&
-        snapLang != 'auto' &&
         reqLang != snapLang) {
       return const FastModeValidationResult(
         eligible: false,
@@ -1130,6 +1163,11 @@ final class RecordingSubtitleExporter {
     }
 
     final mediaStat = await mediaFile.stat();
+    final measuredUs = await recordingMovieDurationUs(mediaFile, cancelled: isCancelled);
+    final durationUs = measuredUs ?? expectedDurationUs;
+    if (durationUs != null && durationUs > 0) {
+      state = state.copyWith(totalUs: RecordTimeUs(durationUs));
+    }
     final mediaSizeBytes = mediaStat.size;
     final mediaModifiedMs = mediaStat.modified.millisecondsSinceEpoch;
     final mediaRevision = '$mediaSizeBytes:$mediaModifiedMs';
@@ -1230,6 +1268,9 @@ final class RecordingSubtitleExporter {
     }) async {
       if (isInterrupted()) return;
       final resolvedCues = resolveCheckpointCues(cp, completedCues);
+      if (durationUs != null && durationUs > 0 && cp.completedUpToUs.us > durationUs + 2000000) {
+        throw const FormatException('字幕时间超出了录播成片的时长，已停止导出');
+      }
       if (cp.completedCueCount > 0 &&
           resolvedCues.length != cp.completedCueCount) {
         throw StateError(
@@ -1289,7 +1330,9 @@ final class RecordingSubtitleExporter {
       emit(
         state.copyWith(
           phase: RecordingSubtitlePhase.running,
-          progress: progress.clamp(0.0, 0.9),
+          progress: durationUs != null && durationUs > 0
+              ? (boundCheckpoint.completedUpToUs.us / durationUs).clamp(0.0, 0.99)
+              : progress.clamp(0.0, 0.9),
           processedUs: boundCheckpoint.completedUpToUs,
           checkpoint: boundCheckpoint,
         ),
@@ -1341,7 +1384,7 @@ final class RecordingSubtitleExporter {
             engineId: effectiveEngineId,
             variants: variants,
             targetOnTop: targetOnTop,
-            expectedDurationUs: expectedDurationUs,
+            expectedDurationUs: durationUs,
           )) {
         latestCheckpoint = existingEnvelope.checkpoint;
         ready = existingEnvelope.readyForExport;
@@ -1373,9 +1416,10 @@ final class RecordingSubtitleExporter {
           timeline: timelineSnapshot,
           captionLogFile: captionLogFile,
           requestedSourceLanguage: sourceLanguage,
+          isInterrupted: isInterrupted,
           requestedTargetLanguage: targetLanguage,
           requestedVariants: variants,
-          expectedDurationUs: expectedDurationUs,
+          expectedDurationUs: durationUs,
         );
         if (isInterrupted()) return interruptedState();
 
