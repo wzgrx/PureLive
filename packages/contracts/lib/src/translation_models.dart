@@ -1,5 +1,22 @@
 part of '../astra_contracts.dart';
 
+/// Local-only accounting. One unit is a millionth of a cent. Changes are
+/// atomic across hosts using the same profile. A zero delta reads only.
+/// A ceiling applies to positive reservations, never a usage settlement.
+abstract interface class TranslationDailyLedger {
+  ({int total, bool applied}) adjustTranslationUsage(
+    int day,
+    int delta, {
+    int exclusiveLimit = 0,
+  });
+}
+
+/// Explicit settings entry. A disabled player never loads the journal
+/// merely to draw a room or ask whether translation is enabled.
+abstract interface class TranslationUsageAccess {
+  void refreshTranslationUsage();
+}
+
 /// Four strictly isolated integer-microsecond time domains.
 /// Never mix wall-clock time with media scheduling or recording clocks.
 extension type const SourceTimeUs(int us) implements int {}
@@ -671,6 +688,7 @@ final class TranslationRuntimeSnapshot {
     this.sessionCostCents = 0.0,
     this.dailyCostCents = 0.0,
     this.serverUsageAvailable = false,
+    this.budgetStorageError = false,
     this.currentRtf = 0.0,
     this.estimatedAiMemoryBytes = 0,
     this.thermalSeverity = ThermalSeverity.nominal,
@@ -692,7 +710,9 @@ final class TranslationRuntimeSnapshot {
   final bool localAsrDisabledByGuardrail;
   final double sessionCostCents;
   final double dailyCostCents;
+  /// Some usage was reported by a provider. Currency is still estimated.
   final bool serverUsageAvailable;
+  final bool budgetStorageError;
   final double currentRtf;
   final int estimatedAiMemoryBytes;
   final ThermalSeverity thermalSeverity;
@@ -716,6 +736,7 @@ final class TranslationRuntimeSnapshot {
     double? sessionCostCents,
     double? dailyCostCents,
     bool? serverUsageAvailable,
+    bool? budgetStorageError,
     double? currentRtf,
     int? estimatedAiMemoryBytes,
     ThermalSeverity? thermalSeverity,
@@ -740,6 +761,7 @@ final class TranslationRuntimeSnapshot {
     sessionCostCents: sessionCostCents ?? this.sessionCostCents,
     dailyCostCents: dailyCostCents ?? this.dailyCostCents,
     serverUsageAvailable: serverUsageAvailable ?? this.serverUsageAvailable,
+    budgetStorageError: budgetStorageError ?? this.budgetStorageError,
     currentRtf: currentRtf ?? this.currentRtf,
     estimatedAiMemoryBytes:
         estimatedAiMemoryBytes ?? this.estimatedAiMemoryBytes,

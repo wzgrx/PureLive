@@ -1381,6 +1381,14 @@ GuardBannerModel? _toGuardBanner(TranslationRuntimeSnapshot snap) {
         actionLabel: '知道了',
       );
     case TranslationStateReason.budgetExhausted:
+      if (snap.budgetStorageError) {
+        return const GuardBannerModel(
+          kind: GuardBannerKind.budgetExhausted,
+          title: '本机用量记录不可用',
+          message: '已暂停收费请求，请检查本机存储后重试。',
+          actionLabel: '查看设置',
+        );
+      }
       return const GuardBannerModel(
         kind: GuardBannerKind.budgetExhausted,
         title: '已达翻译预算上限',
@@ -1922,6 +1930,9 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
   void initState() {
     super.initState();
     final host = _host;
+    if (host case final TranslationUsageAccess usage) {
+      usage.refreshTranslationUsage();
+    }
     if (host.flavor == TranslationBuildFlavor.pureLiveAi) {
       if (host case final OfflineModelInventory inventory) {
         unawaited(inventory.inspectOfflineModels());
@@ -2108,25 +2119,27 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
     }
   }
 
-  Future<void> _editBudget() async {
+  Future<void> _editBudget({bool session = false}) async {
     final p = _host.preferences;
+    final current = session ? p.sessionBudgetCents : p.dailyBudgetCents;
+    final max = session ? 10000 : 100000;
     final raw = await ask(
       context,
-      '每日预算熔断上限（元，0 表示不限）',
-      '例如 10',
-      initial: p.dailyBudgetCents > 0
-          ? (p.dailyBudgetCents / 100.0).toStringAsFixed(2)
-          : '0',
+      session ? '单次直播会话上限（元）' : '直播与录播每日总上限（元）',
+      '0 表示不限，最多两位小数',
+      initial: current > 0 ? (current / 100).toStringAsFixed(2) : '0',
     );
     if (raw == null || !mounted) return;
-    final yuan = double.tryParse(raw.trim());
-    if (yuan == null || !yuan.isFinite || yuan < 0 || yuan > 1000000) {
-      notice(context, '请输入有效的非负金额（0 ~ 1,000,000）');
+    final cents = parseTranslationBudgetCents(raw, maxCents: max * 100);
+    if (cents == null) {
+      notice(context, '请输入 0 至 $max 元的金额，最多两位小数');
       return;
     }
-    _host.updateAppearancePreferences(
-      p.copyWith(dailyBudgetCents: (yuan * 100).round()),
-    );
+    // Other settings can change while the dialog is open.
+    _host.updatePreferences(_host.preferences.copyWith(
+      dailyBudgetCents: session ? null : cents,
+      sessionBudgetCents: session ? cents : null,
+    ));
     widget.onChanged?.call();
   }
 
@@ -2144,9 +2157,11 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
         final budgetLabel = p.dailyBudgetCents <= 0
             ? '未设置上限'
             : '¥${(p.dailyBudgetCents / 100.0).toStringAsFixed(2)} / 天';
-        final usageLabel = snap.serverUsageAvailable
-            ? '服务端已确认 ¥${(snap.dailyCostCents / 100.0).toStringAsFixed(2)}'
-            : '本地估算 ¥${(snap.dailyCostCents / 100.0).toStringAsFixed(2)} · 服务端用量暂不可用';
+        final amount = (snap.dailyCostCents / 100.0).toStringAsFixed(2);
+        final usageLabel = snap.budgetStorageError
+            ? '本机记录不可用 · 收费请求已暂停'
+            : '约 ¥$amount · 直播与录播合计' +
+                (snap.serverUsageAvailable ? ' · 含服务端返回的用量' : ' · 本机估算');
         return TranslationSettingsPanel(
           onBack: () => Navigator.pop(context),
           isAiEdition: _host.flavor == TranslationBuildFlavor.pureLiveAi,
@@ -2240,7 +2255,11 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
               if (mounted) setState(() => _testing = false);
             }
           },
-          onConfigureBudget: _editBudget,
+          onConfigureBudget: () => _editBudget(),
+          onConfigureSessionBudget: () => _editBudget(session: true),
+          sessionBudgetLabel: p.sessionBudgetCents <= 0
+              ? '未设置上限'
+              : '¥${(p.sessionBudgetCents / 100).toStringAsFixed(2)} / 次',
           onAppearanceChanged: (app) {
             _host.updateAppearancePreferences(
               p.copyWith(

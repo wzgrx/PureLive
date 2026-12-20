@@ -863,9 +863,7 @@ class _RecordingSubtitleConfigDialogState
 
   void _setBudget(String raw) {
     final amount = raw.trim();
-    final parts = RegExp(r'^([0-9]{1,6})(?:[.]([0-9]{1,2}))?$').firstMatch(amount);
-    final cents = parts == null ? null :
-        int.parse(parts[1]!) * 100 + int.parse((parts[2] ?? '').padRight(2, '0'));
+    final cents = parseTranslationBudgetCents(amount, maxCents: 99999999);
     setState(() => _budget = amount.isEmpty ? 0 : cents);
   }
 

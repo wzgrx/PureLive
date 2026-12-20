@@ -171,3 +171,5 @@ body.light .trArt .tr-chat-feed>:not(.sc-card) span[style*="font-weight"]{color:
 .trArt.art-recording .rec-options [data-language]::after{content:'⌄';padding-left:6px}
 .trArt.art-recording.art-narrow .rec-card>div:not(.rec-options){flex-wrap:wrap;min-width:0}
 .trArt.art-recording.art-narrow .rec-card>div:nth-child(2)>div:first-child{flex-wrap:wrap;gap:4px}
+.trArt .art-budget .studio-row{height:auto;flex-shrink:0}
+.trArt .art-budget :is(.row-title,.row-sub){white-space:normal;overflow-wrap:anywhere;line-height:1.45}

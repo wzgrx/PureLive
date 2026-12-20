@@ -243,7 +243,7 @@
   },
   {
     "file": "translate_sheet_04_studio_settings_ipad.png",
-    "review": "翻译位于弹幕设置下，沿用现有的十二个设置分区。标准版隐藏本地模型入口。 源语言可自动检测或手动指定。源语言与目标语言独立选择，本机模式按实际语对显示缺失提示。",
+    "review": "翻译位于弹幕设置下，沿用现有的十二个设置分区。标准版隐藏本地模型入口。 源语言可自动检测或手动指定。源语言与目标语言独立选择，本机模式按实际语对显示缺失提示。 直播会话与每日总额分别设限，录播计入每日总额。金额按本机估算展示。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_settings.dart",
@@ -276,6 +276,30 @@
       [
         "native/astra_ui/lib/src/translation_settings.dart",
         "final VoidCallback? onPickSourceLanguage;"
+      ],
+      [
+        "native/astra_ui/lib/src/translation_settings.dart",
+        "title: '单次直播会话上限'"
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "Future<void> _editBudget({bool session = false})"
+      ],
+      [
+        "native/astra_ui/lib/src/translation_tokens.dart",
+        "int? parseTranslationBudgetCents("
+      ],
+      [
+        "packages/adapters/lib/astra_adapters.dart",
+        "adjustTranslationUsage("
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "bool _cover(double extra, int dailyLimit)"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void refreshTranslationUsage()"
       ]
     ]
   },

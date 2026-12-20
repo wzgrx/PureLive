@@ -134,7 +134,7 @@ final class HardwareAdmissionProbe {
 /// - **P1-10/11/12 Cast Recovery, Shared Hardware Probe & Offline Model Installer**: Rebinds
 ///   audio on DLNA exit, shares a single hardware probe future before controller creation, verifies
 ///   real decoder hwdec metrics, and supports production offline model installation + SHA-256 check.
-final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl, OfflineModelInventory, OfflineThermalStatus, OfflineLanguageAccess {
+final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl, OfflineModelInventory, OfflineThermalStatus, OfflineLanguageAccess, TranslationUsageAccess {
   ClientTranslationHost({
     required this.store,
     required this.secrets,
@@ -249,7 +249,14 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   RecordingSubtitleExporter? _recordingSubtitleExporter;
   bool _recordingRuntimeInitialized = false;
   // P1-4: Single shared budget guard injected into BOTH live controller & recording post-process!
-  final TranslationBudgetGuard _sharedBudgetGuard = TranslationBudgetGuard();
+  late final TranslationBudgetGuard _sharedBudgetGuard = TranslationBudgetGuard(
+    ledger: store is TranslationDailyLedger ? store as TranslationDailyLedger : null,
+  );
+
+  @override
+  void refreshTranslationUsage() {
+    if (!_disposed) _sharedBudgetGuard.refreshLedger();
+  }
 
   bool _disposed = false;
   bool _recordingRegistered = false;
@@ -1204,8 +1211,16 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   TranslationPreferences get preferences => _prefs;
 
   @override
-  TranslationRuntimeSnapshot get snapshot =>
-      _controller?.snapshot ?? const TranslationRuntimeSnapshot();
+  TranslationRuntimeSnapshot get snapshot {
+    final state = _controller?.snapshot ?? const TranslationRuntimeSnapshot();
+    final daily = _sharedBudgetGuard.visibleDailyCostCents;
+    final reported = _sharedBudgetGuard.serverUsageAvailable;
+    final error = _sharedBudgetGuard.storageError;
+    if (state.dailyCostCents == daily && state.serverUsageAvailable == reported &&
+        state.budgetStorageError == error) return state;
+    return state.copyWith(dailyCostCents: daily, serverUsageAvailable: reported,
+        budgetStorageError: error);
+  }
 
   bool _supportsRecordingSrtFor(
     TranslationMode mode,
@@ -1808,6 +1823,13 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   void updatePreferences(TranslationPreferences next) {
     if (_disposed) return;
     final sanitized = _sanitizePrefsForFlavor(next, flavor);
+    if (sanitized.mode == TranslationMode.cloudByok && sanitized.enabled &&
+        (!_prefs.enabled || _prefs.mode != sanitized.mode ||
+         _prefs.dailyBudgetCents != sanitized.dailyBudgetCents ||
+         _prefs.sessionBudgetCents != sanitized.sessionBudgetCents ||
+         _sharedBudgetGuard.storageError)) {
+      refreshTranslationUsage();
+    }
     final endpointAffected =
         sanitized.mode != _prefs.mode ||
         sanitized.inputSource != _prefs.inputSource ||
@@ -1872,6 +1894,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       flavor,
     );
     _prefs = next;
+    if (_prefs.enabled && _prefs.mode == TranslationMode.cloudByok) {
+      refreshTranslationUsage();
+    }
     _stopIdleThermalMonitor();
     _prefs.saveToLibrary(store);
     _activeNotifier.value = _prefs.enabled;
@@ -2008,6 +2033,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       cancelCompanionConnection();
     }
     if (_disposed || !_prefs.enabled || !_liveRuntimeInitialized) return;
+    if (!backgrounded && _prefs.mode == TranslationMode.cloudByok) {
+      refreshTranslationUsage();
+    }
     unawaited(_controller!.onAppBackgrounded(backgrounded));
   }
 
@@ -3450,8 +3478,12 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     final isCloudMode = spec.mode == TranslationMode.cloudByok;
     bool reserve(double estimate) =>
         spec.budget.tryReserve(estimate, dailyBudgetCents: _prefs.dailyBudgetCents);
+    StateError budgetStop(String stage) => StateError(_sharedBudgetGuard.storageError
+        ? '本机用量记录不可用，录播收费请求已暂停，请检查本机存储后重试'
+        : '已达到任务或每日预算上限，已中止录播' + stage);
+    if (isCloudMode) refreshTranslationUsage();
     if (isCloudMode && !reserve(0.0)) {
-      throw StateError('已达到任务或每日预算上限，已中止录播转写');
+      throw budgetStop('转写');
     }
     final resolved = _buildProvidersFromFrozenSpec(spec);
     final speechProvider = resolved.speech;
@@ -3568,7 +3600,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
                 )
               : math.max(0.001, sourceText.length / 1000.0 * 0.15);
           if (!reserve(estCents)) {
-            throw StateError('已达到任务或每日预算上限，已中止录播翻译');
+            throw budgetStop('翻译');
           }
           textReservedCents = estCents;
         }
@@ -3771,7 +3803,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           if (isCloudMode) {
             final frameEst = durationUs / 60e6 * speechCentsPerMin;
             if (!reserve(frameEst)) {
-              pipelineError ??= StateError('已达到任务或每日预算上限，已中止录播转写');
+              pipelineError ??= budgetStop('转写');
               cancelAll();
               break;
             }
@@ -3801,7 +3833,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         if (isCloudMode) {
           final frameEst = durationUs / 60e6 * speechCentsPerMin;
           if (!reserve(frameEst)) {
-            pipelineError ??= StateError('已达到任务或每日预算上限，已中止录播转写');
+            pipelineError ??= budgetStop('转写');
             cancelAll();
           } else {
             speechReservedCents += frameEst;

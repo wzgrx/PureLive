@@ -340,7 +340,7 @@ class WebTransport with _PublicStreams, _DouyuCatalogueTransport implements Dead
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, RedFollowSource, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, TranslationDailyLedger, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, RedFollowSource, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
   @override
   void arrange(List<String> expected,List<String> ordered) {
     final keys = ordered.toSet();
@@ -440,6 +440,7 @@ CREATE TABLE IF NOT EXISTS library (kind TEXT NOT NULL, identity TEXT NOT NULL, 
 CREATE INDEX IF NOT EXISTS library_order ON library(kind,seq);
 CREATE TABLE IF NOT EXISTS runtime_log(at INTEGER NOT NULL, event TEXT NOT NULL,status INTEGER);
 CREATE TABLE IF NOT EXISTS preferences (name TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS translation_daily (day INTEGER PRIMARY KEY, units INTEGER NOT NULL CHECK(units>=0));
 CREATE TABLE IF NOT EXISTS room_notes(identity TEXT PRIMARY KEY,room TEXT NOT NULL,note TEXT NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS room_groups(identity TEXT PRIMARY KEY,grp TEXT NOT NULL,room TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS by_group ON room_groups(grp);
@@ -580,6 +581,50 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     } else {
       _switchSignals.add(input);
     }
+  }
+
+  // Not a preference. Backup, profile imports and LAN handoff must never
+  // clear the local budget or transfer usage to a different installation.
+  @override
+  ({int total, bool applied}) adjustTranslationUsage(
+    int day, int delta, {int exclusiveLimit = 0}
+  ) {
+    final date = DateTime.utc(day ~/ 10000, day ~/ 100 % 100, day % 100);
+    int stamp(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
+    if (stamp(date) != day || exclusiveLimit < 0) {
+      throw const FormatException('翻译用量参数无效');
+    }
+    const maxUnits = 9007199254740991;
+    int readTotal() {
+      final row = _db.select('SELECT units FROM translation_daily WHERE day=?', [day]).firstOrNull;
+      if (row == null) return 0;
+      final value = row['units'];
+      if (value is! int || value < 0 || value > maxUnits) {
+        throw const FormatException('翻译用量记录无效');
+      }
+      return value;
+    }
+    if (delta == 0) return (total: readTotal(), applied: true);
+    late ({int total, bool applied}) result;
+    _write(() {
+      final old = readTotal();
+      if (delta < -old || delta > maxUnits - old) {
+        throw const FormatException('翻译用量变更超出范围');
+      }
+      final total = old + delta;
+      if (delta > 0 && exclusiveLimit > 0 && total >= exclusiveLimit) {
+        result = (total: old, applied: false);
+        return;
+      }
+      _db.execute('INSERT OR REPLACE INTO translation_daily(day,units) VALUES(?,?)',
+          [day, total]);
+      if (old == 0) {
+        _db.execute('DELETE FROM translation_daily WHERE day<?',
+            [stamp(date.subtract(const Duration(days: 7)))]);
+      }
+      result = (total: total, applied: true);
+    });
+    return result;
   }
 
   void _selectionUpdated() {

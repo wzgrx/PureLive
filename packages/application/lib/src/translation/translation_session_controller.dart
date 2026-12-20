@@ -208,13 +208,84 @@ final class MultiViewLeaseResolver {
 
 /// Tracks session & daily translation cost with atomic reservations & calendar rollover (P1-13 / P1-14).
 final class TranslationBudgetGuard {
-  TranslationBudgetGuard({DateTime Function()? calendarClock})
+  TranslationBudgetGuard({DateTime Function()? calendarClock, this.ledger})
     : _calendarClock = calendarClock ?? DateTime.now {
     _dayStamp = _currentDayStamp();
   }
 
   final DateTime Function() _calendarClock;
-  late String _dayStamp;
+  late int _dayStamp;
+  final TranslationDailyLedger? ledger;
+  // Prior runs and other windows own the rest of the database total. Only
+  // release our own excess. Persist before dispatch, not on clean shutdown.
+  static const _units = 1000000;
+  static const _audioBlock = _units ~/ 10;
+  int _outside = 0, _held = 0;
+  bool _loaded = false, _storageError = false;
+  bool get storageError => _storageError;
+
+  int _exposure(double extra) =>
+      ((_dailyCostCents + inFlightEstimatedCents + extra) * _units).ceil();
+
+  bool _writeExposure(int next, {int limit = 0}) {
+    final db = ledger;
+    if (db == null) return true;
+    if (next == _held && _loaded && !_storageError) return true;
+    try {
+      final result = db.adjustTranslationUsage(
+        _dayStamp, next - _held, exclusiveLimit: limit,
+      );
+      if (result.applied) _held = next;
+      if (result.total < _held) throw StateError('本机翻译用量记录已变化');
+      _outside = result.total - _held;
+      _loaded = true;
+      _storageError = false;
+      return result.applied;
+    } catch (_) {
+      _storageError = true;
+      return false;
+    }
+  }
+
+  // Do not synchronously journal every PCM packet. A crash can retain at
+  // most 0.1 cent of slack beyond the outstanding requests in this host.
+  bool _cover(double extra, int dailyLimit) {
+    if (ledger == null) return true;
+    if (_storageError) return false;
+    final needed = _exposure(extra);
+    if (_held >= needed) return true;
+    final limit = dailyLimit > 0 ? dailyLimit * _units : 0;
+    if (extra > 0 && extra < .01) {
+      final block = ((needed + _audioBlock - 1) ~/ _audioBlock) * _audioBlock;
+      if (block != needed && (limit == 0 || block + _outside < limit)) {
+        if (_writeExposure(block, limit: limit)) return true;
+        if (_storageError) return false;
+      }
+    }
+    return _writeExposure(needed, limit: limit);
+  }
+
+  void _settled() {
+    if (ledger == null) return;
+    final needed = _exposure(0);
+    if (needed > _held || _held - needed >= _audioBlock ||
+        inFlightEstimatedCents <= 1e-9) {
+      _writeExposure(needed);
+    }
+  }
+
+  void refreshLedger() {
+    _rolloverDayIfNeeded();
+    if (ledger == null) return;
+    _loaded = false;
+    _writeExposure(_exposure(0));
+  }
+
+  void _loadLedger() {
+    if (!_loaded && !_storageError && ledger != null) {
+      _writeExposure(_exposure(0));
+    }
+  }
   double _sessionCostCents = 0.0;
   double _dailyCostCents = 0.0;
   double _inFlightEstimatedCents = 0.0;
@@ -222,22 +293,36 @@ final class TranslationBudgetGuard {
   bool _serverUsageAvailable = false;
 
   double get sessionCostCents => _sessionCostCents;
+  double get visibleDailyCostCents {
+    _rolloverDayIfNeeded();
+    return _dailyCostCents + _outside / _units;
+  }
+
   double get dailyCostCents {
     _rolloverDayIfNeeded();
-    return _dailyCostCents;
+    _loadLedger();
+    return _dailyCostCents + _outside / _units;
   }
 
   double get inFlightEstimatedCents => _inFlightEstimatedCents + _recordingPending;
 
   RecordingTranslationBudget recordingJob({int limitCents = 0}) =>
       RecordingTranslationBudget._(this, limitCents);
-  bool get serverUsageAvailable => _serverUsageAvailable;
+  bool get serverUsageAvailable {
+    _rolloverDayIfNeeded();
+    return _serverUsageAvailable;
+  }
 
   void resetSession() {
     _sessionCostCents = 0.0;
   }
 
   void resetDaily() {
+    if (ledger != null) {
+      refreshLedger();
+      return;
+    }
+    _serverUsageAvailable = false;
     _dailyCostCents = 0.0;
     _dayStamp = _currentDayStamp();
   }
@@ -248,9 +333,8 @@ final class TranslationBudgetGuard {
     required double estimatedCents,
   }) {
     _rolloverDayIfNeeded();
-    final safeEst = estimatedCents.isFinite && estimatedCents > 0
-        ? estimatedCents
-        : 0.0;
+    if (!estimatedCents.isFinite || estimatedCents < 0) return false;
+    final safeEst = estimatedCents;
     if (!isWithinBudget(
       sessionBudgetCents: sessionBudgetCents,
       dailyBudgetCents: dailyBudgetCents,
@@ -258,13 +342,16 @@ final class TranslationBudgetGuard {
     )) {
       return false;
     }
+    if (!_cover(safeEst, dailyBudgetCents)) return false;
     _inFlightEstimatedCents += safeEst;
     return true;
   }
 
   void reserveInFlight(double estimatedCents) {
     if (estimatedCents.isFinite && estimatedCents > 0) {
+      _rolloverDayIfNeeded();
       _inFlightEstimatedCents += estimatedCents;
+      _settled();
     }
   }
 
@@ -284,9 +371,8 @@ final class TranslationBudgetGuard {
       _sessionCostCents += costCents;
       _dailyCostCents += costCents;
     }
-    if (isServerConfirmed) {
-      _serverUsageAvailable = true;
-    }
+    if (isServerConfirmed && costCents > 0) _serverUsageAvailable = true;
+    if (costCents > 0 || reservedCents > 0) _settled();
   }
 
   bool isWithinBudget({
@@ -295,10 +381,14 @@ final class TranslationBudgetGuard {
     double upcomingEstimatedCents = 0.0,
   }) {
     _rolloverDayIfNeeded();
+    _loadLedger();
+    if (_storageError || !upcomingEstimatedCents.isFinite || upcomingEstimatedCents < 0) {
+      return false;
+    }
     final pendingSession =
         _sessionCostCents + _inFlightEstimatedCents + upcomingEstimatedCents;
     final pendingDaily =
-        _dailyCostCents + inFlightEstimatedCents + upcomingEstimatedCents;
+        _dailyCostCents + _outside / _units + inFlightEstimatedCents + upcomingEstimatedCents;
     if (sessionBudgetCents > 0 && pendingSession >= sessionBudgetCents) {
       return false;
     }
@@ -311,14 +401,23 @@ final class TranslationBudgetGuard {
   void _rolloverDayIfNeeded() {
     final nowStamp = _currentDayStamp();
     if (nowStamp != _dayStamp) {
+      // In-flight work counts against the settlement day. Release only
+      // this host's unspent allowance from the previous calendar day.
+      final pending = inFlightEstimatedCents;
+      if (ledger != null && _held > 0) {
+        _writeExposure((_dailyCostCents * _units).ceil());
+      }
       _dayStamp = nowStamp;
       _dailyCostCents = 0.0;
+      _outside = _held = 0;
+      _loaded = _storageError = _serverUsageAvailable = false;
+      if (pending > 0 && ledger != null) _writeExposure(_exposure(0));
     }
   }
 
-  String _currentDayStamp() {
+  int _currentDayStamp() {
     final d = _calendarClock();
-    return '${d.year}-${d.month}-${d.day}';
+    return d.year * 10000 + d.month * 100 + d.day;
   }
 }
 
@@ -342,6 +441,7 @@ final class RecordingTranslationBudget {
       dailyBudgetCents: dailyBudgetCents,
       upcomingEstimatedCents: estimate,
     )) return false;
+    if (!_shared._cover(estimate, dailyBudgetCents)) return false;
     _pending += estimate;
     _shared._recordingPending += estimate;
     return true;
@@ -363,7 +463,8 @@ final class RecordingTranslationBudget {
       _spent += costCents;
       _shared._dailyCostCents += costCents;
     }
-    if (isServerConfirmed) _shared._serverUsageAvailable = true;
+    if (isServerConfirmed && costCents > 0) _shared._serverUsageAvailable = true;
+    if (costCents > 0 || reservedCents > 0) _shared._settled();
   }
 }
 
@@ -3474,7 +3575,8 @@ final class TranslationSessionController {
           _prefs.mode == TranslationMode.localOffline &&
           _localAsrDisabledByGuardrail,
       sessionCostCents: budgetGuard.sessionCostCents,
-      dailyCostCents: budgetGuard.dailyCostCents,
+      dailyCostCents: budgetGuard.visibleDailyCostCents,
+      budgetStorageError: budgetGuard.storageError,
       serverUsageAvailable: budgetGuard.serverUsageAvailable,
       currentRtf: _currentRtf,
       estimatedAiMemoryBytes: _estimatedAiMemoryBytes,

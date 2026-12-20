@@ -55,6 +55,8 @@ class TranslationSettingsPanel extends StatefulWidget {
     required this.onConfigureApiKeyAndEndpoint,
     required this.onTestConnection,
     required this.onConfigureBudget,
+    this.onConfigureSessionBudget,
+    this.sessionBudgetLabel = '未设置上限',
     required this.onAppearanceChanged,
     required this.onPickSilenceGate,
     required this.onOpenGlossary,
@@ -113,6 +115,8 @@ class TranslationSettingsPanel extends StatefulWidget {
   final VoidCallback onConfigureApiKeyAndEndpoint;
   final VoidCallback onTestConnection;
   final VoidCallback onConfigureBudget;
+  final VoidCallback? onConfigureSessionBudget;
+  final String sessionBudgetLabel;
   final ValueChanged<CaptionAppearanceConfig> onAppearanceChanged;
   final VoidCallback onPickSilenceGate;
   final VoidCallback onOpenGlossary;
@@ -1003,10 +1007,18 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                   size: 20,
                   color: pal.brand,
                 ),
-                title: '会话 / 每日预算熔断上限',
-                subtitle: '${widget.budgetLimitLabel} · 触顶后停止新增收费请求',
+                title: '每日预算上限',
+                subtitle: '${widget.budgetLimitLabel} · 直播与录播共用',
                 onTap: widget.onConfigureBudget,
               ),
+              if (widget.onConfigureSessionBudget != null)
+                _row(
+                  pal,
+                  leading: Icon(Icons.timer_outlined, size: 20, color: pal.brand),
+                  title: '单次直播会话上限',
+                  subtitle: '${widget.sessionBudgetLabel} · 不含录播',
+                  onTap: widget.onConfigureSessionBudget,
+                ),
             ]),
           ],
         );

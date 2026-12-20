@@ -4,6 +4,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 void main() {
+  test('a sub-cent fraction never silently disables a spending limit', () {
+    int? amount(String text) => parseTranslationBudgetCents(text, maxCents: 1000000);
+    expect(amount('0'), 0);
+    expect(amount(' 0.01 '), 1);
+    expect(amount('10000.00'), 1000000);
+    for (final bad in ['0.001', '1e3', '-1', '10000.01', 'NaN', '']) {
+      expect(amount(bad), isNull);
+    }
+  });
+
   group('LiveCaptionOverlay & Geometry', () {
     test('TV letterbox respects overscan and measured playback controls', () {
       const geometry = CaptionLayoutGeometry(

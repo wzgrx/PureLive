@@ -263,6 +263,30 @@ function translationArtwork(info,client,{w,h}){
      root.lastElementChild.replaceWith(detail);root.classList.add('art-mobile-ai');
      one('.badge').textContent='PureLive AI';
    }
+   // The compact source sheet stops above the budget card. Reuse the
+   // full settings panel's elements for its scrolling client variant.
+   if(!find('用量与预算')&&kind==='standard'){
+     const block=find('用量与预算',translationPart('settings'))?.closest('.studio-sec-head')?.parentElement;
+     const appearance=find('外观与术语表')?.closest('.studio-sec-head')?.parentElement;
+     if(block&&appearance)appearance.before(block);
+   }
+   const limit=find('每日预算熔断上限')?.closest('.studio-row');
+   if(limit){
+     const card=limit.closest('.studio-card');
+     card.classList.add('art-budget');
+     const amount=one('.tnum',card);
+     if(amount)amount.style.color='var(--brand)';
+     one('.row-sub',card).textContent='直播与录播合计 · 本机估算';
+     const session=limit.cloneNode(true);
+     limit.after(session);
+     for(const row of [limit,session]){
+       const daily=row===limit;
+       one('.row-title',row).textContent=daily?'每日预算上限':'单次直播会话上限';
+       one('.row-sub',row).textContent=daily?'¥10.00 / 天 · 直播与录播共用':'¥5.00 / 次 · 不含录播';
+       action(row,daily?'dailyBudget':'sessionBudget');
+     }
+     for(const svg of all('svg',card))svg.style.stroke='var(--sub)';
+   }
    const targetRow=find('默认目标语言')?.closest('.studio-row');
    const marker=targetRow||find('字幕样式与静音门控')?.closest('.studio-row');
    if(marker){
@@ -563,6 +587,13 @@ function translationInteraction(el){
    button.parentElement.nextElementSibling.textContent=enabled?
      '快速模式缺少所选译文或时间轴不匹配时会转写原声，云端处理可能产生费用。':
      '直接转写成片音轨。云端处理可能产生费用。';
+   return;
+ }
+ if(act==='dailyBudget'||act==='sessionBudget'){
+   const daily=act==='dailyBudget',label=button.querySelector('.row-sub');
+   const choices=['未设置上限',...['1','5','10','20'].map(n=>'¥'+n+'.00 / '+(daily?'天':'次'))];
+   const at=choices.indexOf(label.textContent.split(' · ')[0]);
+   label.textContent=choices[(at+1)%choices.length]+(daily?' · 直播与录播共用':' · 不含录播');
    return;
  }
  if(act==='recBudget'){

@@ -2,6 +2,17 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+/// Accept decimal currency only. Rounding an invalid fraction down to zero
+/// would silently disable the selected translation limit.
+int? parseTranslationBudgetCents(String input, {required int maxCents}) {
+  final match = RegExp(r'^([0-9]{1,6})(?:[.]([0-9]{1,2}))?$')
+      .firstMatch(input.trim());
+  if (match == null) return null;
+  final cents = int.parse(match[1]!) * 100 +
+      int.parse((match[2] ?? '').padRight(2, '0'));
+  return cents <= maxCents ? cents : null;
+}
+
 /// Studio semantic palette for live translation UI across Light, Dark, OLED,
 /// and Android TV surfaces. Inherits dynamic [ColorScheme] tokens rather than
 /// hardcoding brand blue when dynamic/custom accent colors are enabled.
