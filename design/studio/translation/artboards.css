@@ -18,7 +18,28 @@ body.trBlack{--bg:#000;--canvas:#0b0c0e;--bar:#121316;--ink:#fff;--sub:#9ca7ba;-
 .trArt .art-ime{width:100%;max-width:none;bottom:0;display:block;border-radius:0;padding:14px}
 .trArt .art-keys{white-space:pre-line;letter-spacing:.25em;line-height:2.6;text-align:center;margin-top:12px;background:#ffffff0f}
 .trArt .art-retry{font-weight:600;white-space:nowrap;color:#93baff}
-.trArt .art-edit{outline:2px dashed #93baff;outline-offset:3px}
+.trArt .art-position-band,.trArt .art-tv-band.art-position-band{top:60px!important;pointer-events:none}
+.trArt .art-position-band>.cap-overlay,.trArt .art-position-band>.art-tv-caption{
+ position:absolute!important;width:max-content;max-width:100%!important;margin:0!important;
+ box-sizing:border-box;pointer-events:auto;overflow-wrap:anywhere
+}
+.trArt .art-position-safe{outline:1px solid #93baff80;z-index:18!important}
+.trArt .art-edit{outline:2px solid #93baff;outline-offset:1px;touch-action:none;user-select:none;cursor:grab!important}
+.trArt .art-edit:active{cursor:grabbing!important}
+.trArt .art-position-tools{
+ display:flex;position:absolute;z-index:19;top:6px;left:50%;transform:translateX(-50%);
+ width:max-content;max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none;
+ background:rgb(8 12 20/.88);border-radius:12px
+}
+.trArt .art-position-tools button{
+ flex:none;border:none;background:transparent;color:#fff;line-height:20px;
+ font-family:inherit;font-size:14px;font-weight:600;min-height:44px;min-width:56px;
+ padding:0 12px;white-space:nowrap;border-radius:12px
+}
+.trArt .art-position-tools button:last-child{background:#93baff;color:#081524}
+.trArt .art-position-tools button:focus-visible,.trArt .art-edit:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.trArt.art-tv .art-position-tools button{min-height:48px;min-width:96px;font-size:19px}
+.trArt.art-small .art-position-safe>.cap-overlay{padding:3px 6px}
 .trArt .art-permission{position:absolute;z-index:15;top:50%;left:50%;transform:translate(-50%,-50%);width:min(90%,390px);border-radius:18px;background:var(--canvas);box-shadow:0 0 0 100vmax #0007;padding:24px}
 .art-permission-title{font-size:17px;font-weight:650;margin-bottom:12px}
 .art-options{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}

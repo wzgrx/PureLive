@@ -35,13 +35,107 @@ function translationLayout(scene,client,w,h){
  if(wide)return ['mac','windows','linux','miniwin'].includes(client)?'desktop':'tablet';
  return w>=h?'land':'phone';
 }
+// Keep the original video insets (including the portrait bottom controls).
+// Fractional anchors describe available travel after subtracting the card.
+const positionEditors=new WeakMap();
+function positionCaption(root,cap,kind,editing,action){
+ const form=({tv:'tv',land:'landscape',vert:'douyin_vertical',phone:'phone_portrait'})[kind]||'wide';
+ const saved=present&&demoRoom.captionPositions?.[form];
+ if(!editing&&!saved)return;
+ const band=cap.parentElement;
+ let [x,y]=saved||[.5,1],drag=null,reset=false;
+ band.classList.add('art-position-band');
+ function paint(){
+   cap.style.left=x*100+'%';cap.style.top=y*100+'%';
+   cap.style.transform='translate('+(-x*100)+'%,'+(-y*100)+'%)';
+ }
+ paint();
+ if(!editing)return;
+ const tools=iframeDoc.createElement('div');
+ tools.className='art-position-tools';
+ for(const [id,title] of [['posCancel','取消'],['posReset','恢复默认'],['posDone','完成']]){
+   const btn=iframeDoc.createElement('button');
+   btn.type='button';btn.textContent=captionWord(title);
+   action(btn,id,btn.textContent);tools.append(btn);
+ }
+ for(const el of root.querySelectorAll('[data-tr-action]')){
+   el.removeAttribute('data-tr-action');el.removeAttribute('role');
+ }
+ band.parentElement.append(tools);
+ band.classList.add('art-position-safe');
+ cap.classList.add('art-edit');
+ action(cap,'posSelect',captionWord('调整字幕位置'));
+ if(!present)return;
+ const clamp=n=>Math.max(0,Math.min(1,n));
+ function move(dx,dy){
+   const area=band.getBoundingClientRect(),box=cap.getBoundingClientRect();
+   const w=area.width-box.width,h=area.height-box.height;
+   const a=w>1?clamp(x+dx/w):x,b=h>1?clamp(y+dy/h):y;
+   if(a===x&&b===y)return;
+   x=a;y=b;reset=false;paint();
+ }
+ cap.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   cap.setPointerCapture(e.pointerId);cap.focus({preventScroll:true});
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+ };
+ cap.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return;
+   move(e.clientX-drag.x,e.clientY-drag.y);
+   drag.x=e.clientX;drag.y=e.clientY;
+ };
+ cap.onlostpointercapture=()=>{drag=null};
+ positionEditors.set(root,{
+   activate(id){
+     if(id==='posSelect'){cap.focus({preventScroll:true});return}
+     if(id==='posReset'){
+       x=.5;y=1;reset=true;paint();cap.focus({preventScroll:true});return;
+     }
+     if(id==='posDone'){
+       const positions=demoRoom.captionPositions??={};
+       if(reset)delete positions[form];else positions[form]=[x,y];
+     }
+     if(id==='posCancel'&&trail.length){backPreview();return}
+     const target=translationBoards.byScene.get(kind==='vert'?'0.vert':'0.live');
+     // Finishing the modal must not add another editor to the back stack.
+     if(target)go(selectSpec(getRecord(target.id),current.profile,target.stage));
+   },
+   key(e){
+     if(['Escape','BrowserBack','GoBack'].includes(e.key)){
+       if(!e.repeat)this.activate('posCancel');
+       return true;
+     }
+     if(e.target===cap&&['Enter',' ','Select'].includes(e.key)){
+       if(!e.repeat)tools.lastElementChild.focus();
+       return true;
+     }
+     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return false;
+     const i=[...tools.children].indexOf(e.target);
+     if(i>=0){
+       if(e.key==='ArrowDown')cap.focus({preventScroll:true});
+       else tools.children[clampIndex(i+(e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0))].focus();
+     }else{
+       const step=e.shiftKey?1:8;
+       cap.focus({preventScroll:true});
+       move(e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0,
+            e.key==='ArrowUp'?-step:e.key==='ArrowDown'?step:0);
+     }
+     return true;
+   }
+ });
+ function clampIndex(i){return Math.min(tools.children.length-1,Math.max(0,i))}
+}
+
 function translationArtwork(info,client,{w,h}){
  if(info.original){
    const {page,css}=translationSource(info.ref);
    return {css:css+'\nhtml,body,#app{margin:0;width:100%;height:100%;overflow:hidden}#app{position:relative}',
      body:page.body.className,root:iframeDoc.importNode(page.querySelector('.sheet-wrap'),true)};
  }
- const [part,key]=info.scene.split('.'),kind=translationLayout(info.scene,client,w,h);
+ const [part,key]=info.scene.split('.');
+ const previous=key==='edit'&&present?trail.slice(-2).map(t=>translationBoards.info(lookup(t.key))?.scene):[];
+ const scene=previous.includes('0.vert')?'0.vert':info.scene;
+ const kind=translationLayout(scene,client,w,h);
  const base=kind==='permission'?(w>=860?'settings':'standard'):kind;
  const ref=translationProfiles[base][0],root=translationPart(base);
  const panel=['controls','chat','history','replay'].includes(key);
@@ -178,13 +272,12 @@ function translationArtwork(info,client,{w,h}){
        if(cap)cap.hidden=true;
        else{src?.remove();target?.remove()}
      }
-     if(key==='edit'&&cap){cap.classList.add('art-edit');action(cap,'0.live','完成定位')}
    }
    const states={off:'实时翻译已关闭',loading:'正在连接字幕服务…',empty:'等待主播说话',locked:'后台暂停取音',pause:'播放暂停',edit:'调整字幕位置'};
    if(states[key]){
      const status=one('.chat-body > div');
      if(status)status.textContent=states[key];
-     note(states[key],key==='edit'?'0.live':'0.controls',key==='edit'?'完成':'翻译控制');
+     if(key!=='edit')note(states[key],'0.controls','翻译控制');
    }
    if(part==='1'){
      const [msg,btn]=translationScenes.guards[key];
@@ -236,6 +329,7 @@ function translationArtwork(info,client,{w,h}){
      if(cc)action(cc,'0.controls','实时字幕与翻译');
      if(cap&&!side)action(cap,'0.controls','实时字幕与翻译');
    }
+   if(cap&&!cap.hidden&&!side&&!panel)positionCaption(root,cap,kind,key==='edit',action);
  }
 
  if(kind==='multi'){
@@ -664,6 +758,8 @@ function translationInteraction(el){
  const button=el.closest('[data-tr-action]');
  if(!button)return;
  const act=button.dataset.trAction;
+ const editor=positionEditors.get(button.closest('.trArt'));
+ if(editor)return editor.activate(act);
  if(button.getAttribute('aria-disabled')==='true')return;
  const sheet=button.closest('.sheet-panel');
  if(sheet&&demoRoom.liveCaptions&&sheet.querySelector('.tr-reset')){
@@ -844,6 +940,8 @@ function translateTvStep(row,delta){
  showTvCaptionValue(row,value);
 }
 function translationRemote(e){
+ const editor=positionEditors.get(iframeDoc.querySelector('.trArt'));
+ if(editor?.key(e))return true;
  if(['Escape','BrowserBack','GoBack'].includes(e.key)){
    const cancel=iframeDoc.querySelector('.pair-confirm:not([hidden]) [data-tr-action="hostCancel"]');
    if(e.repeat)return true;

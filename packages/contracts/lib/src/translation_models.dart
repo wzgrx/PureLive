@@ -98,6 +98,14 @@ final class TranslationEpoch {
 
   bool matches(TranslationEpoch other) => this == other;
 
+  /// A seek may revisit text finalized before it. A different room session,
+  /// stream origin or audio track must never supply text at the same PTS.
+  /// This weaker comparison is only for reading already committed history.
+  bool sharesPlaybackClock(TranslationEpoch other) =>
+      sessionGeneration == other.sessionGeneration &&
+      sourceGeneration == other.sourceGeneration &&
+      audioTrackEpoch == other.audioTrackEpoch;
+
   @override
   bool operator ==(Object other) =>
       other is TranslationEpoch &&

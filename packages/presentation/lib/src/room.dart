@@ -361,7 +361,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                   )
                 : null,
           );
-          final rawCap = _tr.activeCaption;
+          final binding = _tr.activeCaptionBinding;
+          final rawCap = _trAttached && binding != null &&
+              binding.roomKey == room.id.key && binding.leaseGeneration == null &&
+              identical(session.active, _trDecoder) ? _tr.activeCaption : null;
           // P1-10: Existing-subtitle captions render ONLY when renderOwner == translationOverlay.
           final allowCap =
               rawCap != null &&
@@ -369,6 +372,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                   _tr.snapshot.renderOwner ==
                       SubtitleRenderOwner.translationOverlay);
           return LiveCaptionOverlay(
+            anchorScope: (room.id.key, formKey),
             enabled: p.enabled || editing,
             geometry: geom,
             appearance: _toUiAppearance(p,

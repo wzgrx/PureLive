@@ -393,8 +393,37 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   TranslationLease? _activeMultiViewLease;
   ({String roomKey, int? leaseGeneration, int? inputGeneration})?
   _boundCaptionLease;
-  ({String roomKey, int? leaseGeneration, int? inputGeneration})?
-  _activeCaptionBinding;
+  // Entry is shared by all requests for the same input. Changing an engine
+  // may supersede provider setup, but must never skip entering the room.
+  Future<void>? _roomEntry;
+
+  void _retireInput() {
+    _roomEntry = null;
+    _boundCaptionLease = null;
+    _boundRoomKey = null;
+    _boundDecoder = null;
+  }
+
+  Future<void> _enterAttachedRoom() async {
+    final room = _attachedRoom;
+    final controller = _controller;
+    if (controller == null || room == null || !_prefs.enabled || _disposed) return;
+    final entry = _roomEntry ??= controller.enterRoom(
+      clearPlaybackInputs: true,
+      roomKey: room.id.key,
+      inputGeneration: _activeMultiViewLease?.inputGeneration,
+      roomTitle: room.title,
+      streamerName: room.name,
+      category: room.id.source,
+    );
+    try {
+      await entry;
+    } catch (_) {
+      if (identical(entry, _roomEntry)) _roomEntry = null;
+      rethrow;
+    }
+  }
+
   int _multiViewSyncGen = 0;
 
   // P1-1 / P1-2 / P1-3 / P1-4: Real recording subtitle jobs with immutable jobId guards.
@@ -710,15 +739,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _chatRevisionNotifier.value++;
       }
     });
-    _captionSub = _controller!.captionStream.listen((entry) {
-      if (entry == null) {
-        _activeCaptionBinding = null;
-      } else {
-        // P1-6: Stamp with the producing input's immutable lease identity captured at bind time!
-        _activeCaptionBinding = _boundCaptionLease;
-      }
-      _emit();
-    });
+    // Notifications are asynchronous. Never stamp an older notification
+    // with the lease of a newer input. Read the bound identity at render time.
+    _captionSub = _controller!.captionStream.listen((_) => _emit());
     if (_prefs.mode == TranslationMode.localOffline) unawaited(inspectOfflineModels());
   }
 
@@ -736,23 +759,18 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _captionSub = null;
     _controller = null;
     _managedAudioSource = null;
-    _boundRoomKey = null;
-    _boundDecoder = null;
-    _boundCaptionLease = null;
+    _retireInput();
     _activeMultiViewLeaseSlot = null;
     _activeMultiViewLease = null;
-    _activeCaptionBinding = null;
 
+    // Dispose immediately. After awaiting subscriber cancellation, _prefs
+    // could already belong to a fresh, enabled controller.
+    final shutdown = ctrl?.dispose();
     await stateSub?.cancel();
     await captionSub?.cancel();
-    if (ctrl != null) {
-      try {
-        await ctrl.updatePreferences(_prefs);
-      } catch (_) {}
-      try {
-        await ctrl.dispose();
-      } catch (_) {}
-    }
+    try {
+      await shutdown;
+    } catch (_) {}
     if (audio != null) {
       try {
         await audio.close();
@@ -1063,16 +1081,28 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     Room? room,
     TranslationLease? lease,
     int? expectedGen,
-  }) => _enqueueBind(() async {
-    if (_disposed || !_prefs.enabled) return;
-    final gen = expectedGen ?? ++_bindingGen;
-    final effectiveDecoder = decoder ?? _attachedDecoder;
-    final effectiveRoom = room ?? _attachedRoom;
+  }) {
+    // Capture before waiting in the queue. An older retry must not claim a
+    // new generation after the user has already selected another decoder.
+    final gen = expectedGen ?? _bindingGen;
+    final input = decoder ?? _attachedDecoder;
+    final target = room ?? _attachedRoom;
+    final owner = lease ?? _activeMultiViewLease;
+    return _enqueueBind(() => _bindInput(gen, input, target, owner));
+  }
 
+  Future<void> _bindInput(int gen, Decoder? effectiveDecoder, Room? effectiveRoom,
+      TranslationLease? activeLease) async {
+    if (_disposed || !_prefs.enabled || gen != _bindingGen ||
+        !identical(effectiveDecoder, _attachedDecoder) ||
+        effectiveRoom?.id.key != _attachedRoomKey ||
+        activeLease?.leaseGeneration != _activeMultiViewLease?.leaseGeneration) return;
     await _probeVerifiedDecoderHardwareEvidence(effectiveDecoder);
     final probe = await _ensureHardwareProbed();
     if (gen != _bindingGen || _disposed || !_prefs.enabled) return;
     _ensureLiveRuntimeInitialized(probed: probe);
+    await _enterAttachedRoom();
+    if (gen != _bindingGen || _disposed || !_prefs.enabled) return;
 
     if (_prefs.mode == TranslationMode.localOffline &&
         effectiveDecoder is MediaMetrics && !probe.hardwareVideoDecodeVerified) {
@@ -1127,7 +1157,6 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     // P1-5 & P1-6: Commit bound room/decoder & immutable producing lease ONLY AFTER configureEndpoints succeeds!
     _boundRoomKey = effectiveRoom?.id.key;
     _boundDecoder = effectiveDecoder;
-    final activeLease = lease ?? _activeMultiViewLease;
     _boundCaptionLease = activeLease != null
         ? (
             roomKey: activeLease.roomId,
@@ -1153,7 +1182,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       }
     }
     if (!_disposed && gen == _bindingGen) _emit();
-  });
+  }
 
   void _syncRecordingPreemption() {
     if (_disposed) return;
@@ -1271,11 +1300,22 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   }
 
   @override
-  LiveCaptionEntry? get activeCaption => _controller?.activeCaption;
+  LiveCaptionEntry? get activeCaption {
+    final bound = _boundCaptionLease;
+    final lease = _activeMultiViewLease;
+    final controller = _controller;
+    if (_disposed || !_prefs.enabled || controller == null || bound == null ||
+        bound.roomKey != _attachedRoomKey || !identical(_attachedDecoder, _boundDecoder) ||
+        bound.leaseGeneration != lease?.leaseGeneration ||
+        bound.inputGeneration != lease?.inputGeneration) return null;
+    final entry = controller.activeCaption;
+    return entry != null && controller.timeline.epoch.sharesPlaybackClock(entry.identity.epoch)
+        ? entry : null;
+  }
 
   @override
   ({String roomKey, int? leaseGeneration, int? inputGeneration})?
-  get activeCaptionBinding => _activeCaptionBinding;
+  get activeCaptionBinding => activeCaption == null ? null : _boundCaptionLease;
 
   @override
   int? get activeMultiViewLeaseSlot => _activeMultiViewLeaseSlot;
@@ -1930,17 +1970,6 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _ensureLiveRuntimeInitialized(probed: probe);
     await _controller!.updatePreferences(_prefs);
     if (gen != _bindingGen || _disposed || !_prefs.enabled) return;
-    if (_attachedRoom != null) {
-      await _controller!.enterRoom(
-        clearPlaybackInputs: true,
-        roomKey: _attachedRoom!.id.key,
-        inputGeneration: _activeMultiViewLease?.inputGeneration,
-        roomTitle: _attachedRoom!.title,
-        streamerName: _attachedRoom!.name,
-        category: _attachedRoom!.id.source,
-      );
-      if (gen != _bindingGen || _disposed || !_prefs.enabled) return;
-    }
     await _rebuildProvidersAndBind(
       decoder: _attachedDecoder,
       room: _attachedRoom,
@@ -1957,8 +1986,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _cellInputGens.clear();
     _activeMultiViewLease = null;
     _activeMultiViewLeaseSlot = null;
-    _boundCaptionLease = null;
-    _activeCaptionBinding = null;
+    _retireInput();
     _controller?.leaveMultiView();
     _bindReplay(replay, subtitles);
     _attachedRoomKey = room.id.key;
@@ -1967,28 +1995,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (!_prefs.enabled) return;
     final gen = ++_bindingGen;
     unawaited(() async {
-      await _probeVerifiedDecoderHardwareEvidence(decoder);
-      final probe = await _ensureHardwareProbed();
-      if (gen != _bindingGen ||
-          _disposed ||
-          !_prefs.enabled ||
-          _attachedRoomKey != room.id.key) {
-        return;
-      }
-      _ensureLiveRuntimeInitialized(probed: probe);
-      await _controller!.enterRoom(
-        clearPlaybackInputs: true,
-        roomKey: room.id.key,
-        roomTitle: room.title,
-        streamerName: room.name,
-        category: room.id.source,
-      );
-      if (gen != _bindingGen ||
-          _disposed ||
-          !_prefs.enabled ||
-          _attachedRoomKey != room.id.key) {
-        return;
-      }
+      // Retire any live producer before probing the replacement decoder.
+      await _enterAttachedRoom();
+      if (gen != _bindingGen || _disposed || !_prefs.enabled) return;
       await _rebuildProvidersAndBind(
         decoder: decoder,
         room: room,
@@ -2006,10 +2015,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _attachedRoomKey = null;
     _attachedRoom = null;
     _attachedDecoder = null;
-    _boundRoomKey = null;
-    _boundDecoder = null;
-    _boundCaptionLease = null;
-    _activeCaptionBinding = null;
+    _retireInput();
     final gen = ++_bindingGen;
     if (!_liveRuntimeInitialized) return;
     unawaited(() async {
@@ -2134,7 +2140,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   @override
   void clearTranscript(String roomKey) {
     if (!_liveRuntimeInitialized) return;
-    _controller!.transcriptStore.clearRoom(roomKey);
+    _controller!.clearTranscript(roomKey);
   }
 
   @override
@@ -2186,8 +2192,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       if (_activeMultiViewLeaseSlot != null || _activeMultiViewLease != null) {
         _activeMultiViewLeaseSlot = null;
         _activeMultiViewLease = null;
-        _boundCaptionLease = null;
-        _activeCaptionBinding = null;
+        _retireInput();
         _emit();
       }
       return;
@@ -2227,8 +2232,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           curCell.inputGeneration != prevLease.inputGeneration) {
         _activeMultiViewLease = null;
         _activeMultiViewLeaseSlot = null;
-        _boundCaptionLease = null;
-        _activeCaptionBinding = null;
+        ++_bindingGen;
+        _retireInput();
         _emit();
       }
     }
@@ -2266,14 +2271,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           _attachedRoom = leasedRoom;
           _attachedDecoder = leasedDecoder;
           final bindGen = ++_bindingGen;
-          await _controller!.enterRoom(
-            clearPlaybackInputs: true,
-            roomKey: leasedRoom.id.key,
-            inputGeneration: lease.inputGeneration,
-            roomTitle: leasedRoom.title,
-            streamerName: leasedRoom.name,
-            category: leasedRoom.id.source,
-          );
+          _retireInput();
+          await _enterAttachedRoom();
           if (syncGen == _multiViewSyncGen &&
               bindGen == _bindingGen &&
               !_disposed &&
@@ -2292,10 +2291,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _attachedRoomKey = null;
         _attachedRoom = null;
         _attachedDecoder = null;
-        _boundRoomKey = null;
-        _boundDecoder = null;
-        _boundCaptionLease = null;
-        _activeCaptionBinding = null;
+        _retireInput();
         ++_bindingGen;
         final audio = _managedAudioSource;
         _managedAudioSource = null;

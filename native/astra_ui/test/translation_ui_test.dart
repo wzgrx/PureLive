@@ -600,6 +600,7 @@ void main() {
         // P1-23: Canceling position edit never calls onAnchorChanged.
         Offset? committedAnchor;
         var cancelled = false;
+        var resets = 0;
         await t.pumpWidget(
           MaterialApp(
             home: Scaffold(
@@ -617,17 +618,36 @@ void main() {
                   anchor: const Offset(0.5, 1.0),
                   onAnchorChanged: (v) => committedAnchor = v,
                   onEditCancel: () => cancelled = true,
+                  onEditReset: () => resets++,
                 ),
               ),
             ),
           ),
         );
-        await t.drag(find.text('感谢大家来看今天的直播！'), const Offset(0, -40));
+        await t.pump();
+        final preview = find.text('感谢大家来看今天的直播！');
+        final bottom = t.getCenter(preview).dy;
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await t.pump();
+        expect(t.getCenter(preview).dy, closeTo(bottom - 8, 1));
+        await t.drag(preview, const Offset(0, -40));
         await t.pump();
         expect(committedAnchor, isNull);
         await t.tap(find.text('取消'));
         await t.pump();
         expect(cancelled, isTrue);
+        expect(committedAnchor, isNull);
+        await t.tap(find.text('恢复默认'));
+        await t.pump();
+        expect(resets, 0);
+        await t.tap(find.text('取消'));
+        await t.pump();
+        expect(resets, 0);
+        await t.tap(find.text('恢复默认'));
+        await t.pump();
+        await t.tap(find.text('完成'));
+        await t.pump();
+        expect(resets, 1);
         expect(committedAnchor, isNull);
       },
     );

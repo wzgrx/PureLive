@@ -704,6 +704,10 @@ void main() {
           translatedText: 'tgt $i',
         ));
       }
+      final pending = controller.onSeek(const MediaTimeUs(500000));
+      controller.followHistory(const MediaTimeUs(1500000));
+      await pending;
+      expect(controller.activeCaption?.translatedText, 'tgt 1');
       await controller.onSeek(const MediaTimeUs(500000));
       final epoch = controller.timeline.epoch;
       expect(controller.activeCaption?.translatedText, 'tgt 0');
@@ -712,6 +716,12 @@ void main() {
       controller.followHistory(const MediaTimeUs(3000000));
       expect(controller.activeCaption, isNull);
       expect(controller.timeline.isCurrentEpoch(epoch), isTrue);
+      controller.followHistory(const MediaTimeUs(500000));
+      expect(controller.activeCaption, isNotNull);
+      controller.clearTranscript('other');
+      expect(controller.activeCaption, isNotNull);
+      controller.clearTranscript('dvr');
+      expect(controller.activeCaption, isNull);
       expect(audio.openCount, 1);
       await controller.onSeek(const MediaTimeUs(4000000), isLiveEdge: true);
       controller.followHistory(const MediaTimeUs(500000));
@@ -733,6 +743,45 @@ void main() {
           sourceText: 'source $i',
           translatedText: 'translated $i',
         );
+
+    test('history preserves seek continuity but isolates inputs and updated page bounds', () {
+      final store = CaptionTranscriptStore(maxEntries: 65);
+      for (var i = 0; i < 65; i++) {
+        store.upsertCommitted('r', line(i));
+      }
+      const initial = TranslationEpoch();
+      LiveCaptionEntry? at(int ms, {TranslationEpoch epoch = initial,
+          int subtitle = 0, int speech = 0, int window = 4500000}) =>
+          store.lookupAt(roomKey: 'r', mediaTimeUs: MediaTimeUs(ms * 1000),
+              playbackEpoch: epoch, speechOffsetMs: speech, subtitleOffsetMs: subtitle,
+              defaultWindowUs: window);
+
+      expect(at(600, epoch: initial.nextSeek().nextProvider())?.sourceText, 'source 0');
+      for (final changed in [initial.nextSession(), initial.nextSource(), initial.nextAudioTrack()]) {
+        expect(at(600, epoch: changed), isNull);
+      }
+      // Late text revision moves a cue out of its original page interval.
+      final latest = line(64);
+      final revised = latest.copyWith(
+        identity: latest.identity.copyWith(
+          mediaStartUs: const MediaTimeUs(100000),
+          clearMediaEnd: true,
+        ),
+        isFromExistingSubtitle: true,
+      );
+      store.upsertCommitted('r', revised);
+      expect(at(99)?.sourceText, 'source 0');
+      expect(at(100), same(revised));
+      expect(at(0, subtitle: -100), same(revised));
+      expect(at(499, subtitle: 400, speech: 500), isNull);
+      expect(at(500, subtitle: 400, speech: 500), same(revised));
+      expect(at(1100, window: 1000000)?.sourceText, 'source 1');
+      expect(at(1100, window: 1000001), same(revised));
+      expect(at(64500), isNull);
+      store.upsertCommitted('r', line(65));
+      expect(at(50), isNull);
+      expect(at(65000)?.sourceText, 'source 65');
+    });
 
     test('published pages survive rollover, revision, timing changes and clear', () {
       final store = CaptionTranscriptStore(maxEntries: 33);

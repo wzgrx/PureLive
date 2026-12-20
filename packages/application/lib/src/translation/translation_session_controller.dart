@@ -1137,6 +1137,7 @@ final class TranslationSessionController {
       return;
     }
 
+    if (modeChanged || langChanged || inputChanged) _setActiveCaption(null);
     if (modeChanged || langChanged) {
       _consecutiveTranslationFailures = 0;
       _contextWindow.clear();
@@ -1173,6 +1174,7 @@ final class TranslationSessionController {
   }) async {
     final previousRoom = _roomKey;
     final transitionGen = ++_roomTransitionGen;
+    _setActiveCaption(null);
 
     // P1-4: Synchronously invalidate generations and detach active subscriptions FIRST!
     _dispatchGeneration++;
@@ -1180,18 +1182,17 @@ final class TranslationSessionController {
     _subtitleStartupGen++;
     _cancelInFlightCaptionTranslations();
     _messageBatcher.suspendAndClear();
-    await _teardownActivePipelines(releaseRenderOwnership: true);
-
-    // P1-5: Abort stale overlapping room transition if a newer enterRoom() superseded us!
-    if (_disposed || transitionGen != _roomTransitionGen) return;
-
-    // A host which will bind a new decoder must never briefly restart the
-    // previous room's audio under the next room's identity.
+    // Teardown captures the previous subtitle owner synchronously. Drop
+    // both endpoints before yielding so a concurrent reconcile cannot
+    // subscribe again to the player that is being released.
+    final closing = _teardownActivePipelines(releaseRenderOwnership: true);
     if (clearPlaybackInputs) {
       _endpointTransitionGen++;
       _audioSource = null;
       _subtitleSource = null;
     }
+    await closing;
+    if (_disposed || transitionGen != _roomTransitionGen) return;
     _chatGeneration++;
     _roomKey = roomKey;
     _roomTitle = roomTitle;
@@ -1217,7 +1218,6 @@ final class TranslationSessionController {
       transcriptStore.clearRoom(previousRoom);
       messageStore.clearRoom(previousRoom);
     }
-    _setActiveCaption(null);
     await _requestReconcile();
   }
 
@@ -1247,7 +1247,7 @@ final class TranslationSessionController {
     _speechStartupGen++;
     _cancelInFlightCaptionTranslations();
     _setActiveCaption(null);
-    _positionRevision++;
+    final seekRevision = ++_positionRevision;
     final seekEpoch = timeline.onSeek(targetMediaUs, _nowMonotonic(), isLiveEdge: isLiveEdge);
     _propagateSubtitleEpoch();
     subtitleNormalizer.reset();
@@ -1261,10 +1261,23 @@ final class TranslationSessionController {
     // P1-07: Local/VOD or timeshift-capable audio sources keep live ASR on seek instead of historical-only fallback!
     final canCaptureOffLiveEdge = _isAudioSourceEligibleOffLiveEdge();
     if (!isLiveEdge && !canCaptureOffLiveEdge && !_hasUsableTextSubtitleTrack) {
-      followHistory(targetMediaUs, force: true);
+      // The decoder may have sent newer samples while cancellation awaited
+      // the previous speech session. Do not rewind the overlay to the drag.
+      if (seekRevision == _positionRevision) followHistory(targetMediaUs, force: true);
       return;
     }
     await _requestReconcile();
+  }
+
+  void clearTranscript(String roomKey) {
+    if (_disposed) return;
+    // Paused history may never receive another position tick. Only clear
+    // the replayed entry, leaving live caption capture undisturbed.
+    if (roomKey == _roomKey && !timeline.isLiveEdge &&
+        !_hasUsableTextSubtitleTrack && !_isAudioSourceEligibleOffLiveEdge()) {
+      _setActiveCaption(null);
+    }
+    transcriptStore.clearRoom(roomKey);
   }
 
   /// Follow the decoder's already-sampled DVR position. A normal tick must
@@ -1279,6 +1292,7 @@ final class TranslationSessionController {
     final hit = transcriptStore.lookupAt(
       roomKey: _roomKey,
       mediaTimeUs: position,
+      playbackEpoch: timeline.epoch,
       subtitleOffsetMs: _prefs.subtitleOffsetMs,
       speechOffsetMs: _prefs.speechOffsetMs,
     );
@@ -1293,7 +1307,9 @@ final class TranslationSessionController {
   }
 
   Future<void> onAudioTrackChanged() async {
+    _dispatchGeneration++;
     _speechStartupGen++;
+    _cancelInFlightCaptionTranslations();
     timeline.onAudioTrackChanged();
     _propagateSubtitleEpoch();
     stabilizer.reset();

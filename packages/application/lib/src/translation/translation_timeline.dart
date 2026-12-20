@@ -267,19 +267,31 @@ final class CaptionTranscriptStore {
     int? subtitleOffsetMs,
     int? speechOffsetMs,
     int defaultWindowUs = 4500000,
+    TranslationEpoch? playbackEpoch,
   }) {
     final bucket = _rooms[roomKey];
-    if (bucket == null || bucket.entries.isEmpty) return null;
-    final subOffset = subtitleOffsetMs ?? userOffsetMs;
-    final spOffset = speechOffsetMs ?? userOffsetMs;
-    final entries = bucket.entries;
-    for (var i = entries.length - 1; i >= 0; i--) {
-      final cue = entries[i];
-      final offsetMs = cue.isFromExistingSubtitle ? subOffset : spOffset;
-      final start = cue.effectiveStartUs(offsetMs).us;
-      final end = cue.effectiveEndUs(offsetMs)?.us ?? (start + defaultWindowUs);
-      if (mediaTimeUs.us >= start && mediaTimeUs.us < end) {
-        return cue;
+    if (bucket == null || bucket.slots.isEmpty) return null;
+    final subtitleUs = mediaTimeUs.us - (subtitleOffsetMs ?? userOffsetMs) * 1000;
+    final speechUs = mediaTimeUs.us - (speechOffsetMs ?? userOffsetMs) * 1000;
+    // Newest insertion wins for overlapping cues. A late translation can
+    // move a cue in either direction, so do not assume sorted timestamps.
+    final firstPage = bucket.first ~/ _CaptionPages.size;
+    final lastPage = (bucket.first + bucket.slots.length - 1) ~/ _CaptionPages.size;
+    for (var key = lastPage; key >= firstPage; key--) {
+      final page = bucket.pages[key]!;
+      final bounds = bucket.windows[key] ??= _CaptionWindow(page);
+      if (!bounds.contains(subtitleUs, defaultWindowUs) &&
+          !bounds.contains(speechUs, defaultWindowUs)) continue;
+      for (var i = page.length - 1; i >= 0; i--) {
+        final cue = page[i];
+        if (cue == null) continue;
+        final id = cue.identity;
+        if (playbackEpoch != null && !playbackEpoch.sharesPlaybackClock(id.epoch)) continue;
+        final time = cue.isFromExistingSubtitle ? subtitleUs : speechUs;
+        final start = id.mediaStartUs.us;
+        if (time >= start && time < (id.mediaEndUs?.us ?? start + defaultWindowUs)) {
+          return cue;
+        }
       }
     }
     return null;
@@ -321,11 +333,37 @@ final class CaptionTranscriptStore {
   }
 }
 
+// One lazy interval per 32 captions, built only for a room using DVR.
+// Keep open-ended cues separate because the caller sets their duration.
+final class _CaptionWindow {
+  _CaptionWindow(List<LiveCaptionEntry?> page) {
+    for (final cue in page) {
+      if (cue == null) continue;
+      final start = cue.identity.mediaStartUs.us;
+      final end = cue.identity.mediaEndUs?.us;
+      if (_first == null || start < _first!) _first = start;
+      if (end == null) {
+        if (_lastOpen == null || start > _lastOpen!) _lastOpen = start;
+      } else if (_end == null || end > _end!) {
+        _end = end;
+      }
+    }
+  }
+
+  int? _first, _end, _lastOpen;
+
+  bool contains(int time, int window) =>
+      _first != null && time >= _first! &&
+      ((_end != null && time < _end!) ||
+       (_lastOpen != null && time < _lastOpen! + window));
+}
+
 final class _RoomTranscript {
   // Monotonic slots keep revisions and FIFO evictions O(1). Published pages
   // are immutable, so an open reader never sees half of the next update.
   final slots = <String, int>{};
   final pages = <int, List<LiveCaptionEntry?>>{};
+  final windows = <int, _CaptionWindow>{};
   final epochs = <TranslationEpoch, int>{};
   int missingTime = 0;
   int first = 0;
@@ -339,6 +377,7 @@ final class _RoomTranscript {
 
   void _write(int slot, LiveCaptionEntry? next) {
     final key = slot ~/ _CaptionPages.size;
+    windows.remove(key);
     final old = pages[key];
     final page = old == null
         ? List<LiveCaptionEntry?>.filled(_CaptionPages.size, null)
