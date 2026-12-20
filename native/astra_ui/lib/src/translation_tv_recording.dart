@@ -774,6 +774,7 @@ class RecordingSubtitleConfigDialog extends StatefulWidget {
     this.initialSourceLanguage = 'auto',
     this.initialTargetLanguage = 'zh-CN',
     this.supportsFastLogMode = false,
+    this.canTranscribe = true,
   });
 
   final String recordingTitle;
@@ -784,6 +785,7 @@ class RecordingSubtitleConfigDialog extends StatefulWidget {
   final String initialSourceLanguage;
   final String initialTargetLanguage;
   final bool supportsFastLogMode;
+  final bool canTranscribe;
 
   @override
   State<RecordingSubtitleConfigDialog> createState() =>
@@ -793,6 +795,7 @@ class RecordingSubtitleConfigDialog extends StatefulWidget {
 final class RecordingSubtitleExportOptions {
   const RecordingSubtitleExportOptions({
     this.jobBudgetCents = 0,
+    this.logOnly = false,
     this.sourceLanguage = 'auto',
     required this.targetLanguage,
     required this.exportBilingual,
@@ -802,6 +805,7 @@ final class RecordingSubtitleExportOptions {
   });
 
   final int jobBudgetCents;
+  final bool logOnly;
   final String sourceLanguage;
   final String targetLanguage;
   final bool exportBilingual;
@@ -846,7 +850,7 @@ class _RecordingSubtitleConfigDialogState
     final pal = StudioTranslatePalette.of(context);
     final canSubmit = _budget != null && (_bilingual || _targetOnly || _originalOnly);
     return AlertDialog(
-      title: const Text('生成双语字幕 (.srt)'),
+      title: Text(widget.canTranscribe ? '生成双语字幕 (.srt)' : '导出原文字幕'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -859,104 +863,129 @@ class _RecordingSubtitleConfigDialogState
               style: TextStyle(fontSize: 13, color: pal.dim),
             ),
             const SizedBox(height: 8),
-            Text(
-              '当前引擎：${widget.engineSummary}（独立后处理，新录制启动时自动让渡）',
-              style: TextStyle(fontSize: 12, color: pal.sub),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _sourceLang,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: '原声语言',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                const DropdownMenuItem(value: 'auto', child: Text('自动检测')),
-                for (final entry in _languages.entries)
-                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-                if (_sourceLang != 'auto' && !_languages.containsKey(_sourceLang))
-                  DropdownMenuItem(value: _sourceLang, child: Text(_sourceLang)),
-              ],
-              onChanged: (v) {
-                if (v != null) setState(() => _sourceLang = v);
-              },
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _targetLang,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: '目标语言',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                for (final entry in _targetLanguages.entries)
-                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-              ],
-              onChanged: (v) {
-                if (v != null) setState(() => _targetLang = v);
-              },
-            ),
-            const SizedBox(height: 8),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _bilingual,
-              onChanged: widget.capabilities.supportsBilingual
-                  ? (v) => setState(() => _bilingual = v == true)
-                  : null,
-              title: const Text('双语对照 (.bilingual.srt)'),
-              subtitle: widget.capabilities.supportsBilingual
-                  ? null
-                  : Text(
-                      widget.capabilities.disabledReasonFor(
-                            CaptionDisplayFormat.bilingual,
-                          ) ??
-                          '当前引擎不支持',
-                    ),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _targetOnly,
-              onChanged: widget.capabilities.supportsTarget
-                  ? (v) => setState(() => _targetOnly = v == true)
-                  : null,
-              title: Text('仅译文 (.$_targetLang.srt)'),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _originalOnly,
-              onChanged: widget.capabilities.supportsSource
-                  ? (v) => setState(() => _originalOnly = v == true)
-                  : null,
-              title: const Text('仅原文 (.original.srt)'),
-            ),
-            if (widget.dailyBudgetCents case final int daily) ...[
-              const SizedBox(height: 8),
-              TextField(
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                onChanged: _setBudget,
-                decoration: InputDecoration(
-                  labelText: '本任务预算上限（元）',
-                  hintText: '留空或填 0 不单独限额',
-                  helperText: '每日共用上限${daily > 0 ? ' ¥${(daily / 100).toStringAsFixed(2)}' : '未设置'}。'
-                      '本次任务重试沿用已用额度，按估算值控制，以服务商账单为准。',
-                  helperMaxLines: 5,
-                  errorText: _budget == null ? '请输入非负金额，最多 6 位整数和 2 位小数' : null,
-                  border: const OutlineInputBorder(),
+            if (widget.supportsFastLogMode) ...[
+              OutlinedButton.icon(
+                icon: const Icon(Icons.subtitles_outlined),
+                label: const Text('从本地日志导出原文'),
+                onPressed: () => Navigator.pop(
+                  context,
+                  RecordingSubtitleExportOptions(
+                    logOnly: true,
+                    targetLanguage: _targetLang,
+                    exportBilingual: false,
+                    exportTargetOnly: false,
+                    exportOriginalOnly: true,
+                    preferFastLogReuse: true,
+                  ),
                 ),
               ),
-            ],
-            if (widget.supportsFastLogMode)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _fastMode,
-                onChanged: (v) => setState(() => _fastMode = v),
-                title: const Text('快速模式：复用录制字幕日志'),
-                subtitle: const Text('通过 6 项时间轴校验时复用，否则自动回退音轨后处理'),
+              const SizedBox(height: 6),
+              Text(
+                '仅保存 .original.srt。日志校验失败即停止，不上传音频，不调用识别服务。',
+                style: TextStyle(fontSize: 12, color: pal.sub),
               ),
+              if (widget.canTranscribe) const Divider(height: 24),
+            ],
+            if (widget.canTranscribe) ...[
+              Text(
+                '当前引擎：${widget.engineSummary}（独立后处理，新录制启动时自动让渡）',
+                style: TextStyle(fontSize: 12, color: pal.sub),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _sourceLang,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: '原声语言',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  const DropdownMenuItem(value: 'auto', child: Text('自动检测')),
+                  for (final entry in _languages.entries)
+                    DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                  if (_sourceLang != 'auto' && !_languages.containsKey(_sourceLang))
+                    DropdownMenuItem(value: _sourceLang, child: Text(_sourceLang)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _sourceLang = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _targetLang,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: '目标语言',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final entry in _targetLanguages.entries)
+                    DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _targetLang = v);
+                },
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _bilingual,
+                onChanged: widget.capabilities.supportsBilingual
+                    ? (v) => setState(() => _bilingual = v == true)
+                    : null,
+                title: const Text('双语对照 (.bilingual.srt)'),
+                subtitle: widget.capabilities.supportsBilingual
+                    ? null
+                    : Text(
+                        widget.capabilities.disabledReasonFor(
+                              CaptionDisplayFormat.bilingual,
+                            ) ??
+                            '当前引擎不支持',
+                      ),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _targetOnly,
+                onChanged: widget.capabilities.supportsTarget
+                    ? (v) => setState(() => _targetOnly = v == true)
+                    : null,
+                title: Text('仅译文 (.$_targetLang.srt)'),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _originalOnly,
+                onChanged: widget.capabilities.supportsSource
+                    ? (v) => setState(() => _originalOnly = v == true)
+                    : null,
+                title: const Text('仅原文 (.original.srt)'),
+              ),
+              if (widget.dailyBudgetCents case final int daily) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: _setBudget,
+                  decoration: InputDecoration(
+                    labelText: '本任务预算上限（元）',
+                    hintText: '留空或填 0 不单独限额',
+                    helperText: '每日共用上限${daily > 0 ? ' ¥${(daily / 100).toStringAsFixed(2)}' : '未设置'}。'
+                        '本次任务重试沿用已用额度，按估算值控制，以服务商账单为准。',
+                    helperMaxLines: 5,
+                    errorText: _budget == null ? '请输入非负金额，最多 6 位整数和 2 位小数' : null,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              if (widget.supportsFastLogMode)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _fastMode,
+                  onChanged: (v) => setState(() => _fastMode = v),
+                  title: const Text('快速模式：复用录制字幕日志'),
+                  subtitle: const Text('缺少所选译文或时间轴不匹配时会转写原声。使用云端引擎可能产生费用。'),
+                ),
+            ],
           ],
         ),
       ),
@@ -965,7 +994,7 @@ class _RecordingSubtitleConfigDialogState
           onPressed: () => Navigator.pop(context),
           child: const Text('取消'),
         ),
-        FilledButton(
+        if (widget.canTranscribe) FilledButton(
           onPressed: canSubmit
               ? () => Navigator.pop(
                   context,

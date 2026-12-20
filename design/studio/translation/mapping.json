@@ -376,6 +376,26 @@
       [
         "packages/adapters/lib/record_boxes.dart",
         "Future<int?> recordingMovieDurationUs("
+      ],
+      [
+        "packages/adapters/lib/record_caption_log.dart",
+        "final class _FlvCaptionTrack "
+      ],
+      [
+        "packages/adapters/lib/record_caption_log.dart",
+        "Future<bool> matchesRecordedText("
+      ],
+      [
+        "packages/adapters/lib/record_flv.dart",
+        "final class _LocalMovie "
+      ],
+      [
+        "packages/adapters/lib/recordings.dart",
+        "Future<CapturedFile> _remux("
+      ],
+      [
+        "packages/adapters/lib/recording_subtitles.dart",
+        "final class RecordingSubtitleFastModeValidator "
       ]
     ]
   }

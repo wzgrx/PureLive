@@ -150,7 +150,12 @@ body.light .trArt .tr-chat-feed>:not(.sc-card) span[style*="font-weight"]{color:
 .trArt.art-recording .rec-card{min-width:0;overflow-wrap:anywhere}
 .trArt.art-recording .rec-foot,.trArt.art-recording>div:first-child>div{flex-wrap:wrap;gap:8px}
 .trArt.art-recording .rec-options{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.trArt.art-recording .rec-options .btn{min-height:36px;border:1px solid var(--line);white-space:normal}
+.trArt.art-recording .rec-options .btn{height:auto;min-height:40px;max-width:100%;padding-block:7px;border:1px solid var(--line);white-space:normal;line-height:1.35}
+.trArt.art-recording .rec-foot{margin-top:auto}
+.trArt.art-recording .rec-options+.row-sub{margin-top:6px;font-size:12px;line-height:1.5}
+.trArt.art-recording.art-narrow .rec-options .btn{min-height:44px}
+.trArt.art-recording:is([data-client=tv],[data-client=tvwide],[data-client=fire]) [data-tr-action]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.trArt.art-recording .rec-foot [aria-disabled=true]{opacity:.5;cursor:default!important}
 .trArt.art-recording .rec-options [aria-pressed=true]{color:var(--brand);background:var(--soft);border-color:var(--brand)}
 .trArt.art-recording .rec-options [data-language]{justify-content:space-between;flex:1 1 156px}
 .trArt.art-recording .rec-options [data-language]::after{content:'⌄';padding-left:6px}

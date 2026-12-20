@@ -1039,6 +1039,7 @@ final class RecordingSubtitleExporter {
   Future<RecordingSubtitleJobState> export({
     bool Function()? isCancelled,
     bool preferFastLogReuse = false,
+    bool logOnly = false,
     required String jobId,
     required String recordingId,
     required Directory directory,
@@ -1068,7 +1069,8 @@ final class RecordingSubtitleExporter {
     _canonicalTargetKey(directory, baseName),
     () => _exportSerialized(
       isCancelled: isCancelled,
-      preferFastLogReuse: preferFastLogReuse,
+      preferFastLogReuse: preferFastLogReuse || logOnly,
+      logOnly: logOnly,
       jobId: jobId,
       recordingId: recordingId,
       directory: directory,
@@ -1094,6 +1096,7 @@ final class RecordingSubtitleExporter {
   Future<RecordingSubtitleJobState> _exportSerialized({
     required bool Function()? isCancelled,
     required bool preferFastLogReuse,
+    required bool logOnly,
     required String jobId,
     required String recordingId,
     required Directory directory,
@@ -1375,6 +1378,7 @@ final class RecordingSubtitleExporter {
       var ready = false;
       var checkpointOwner = jobId;
       if (existingEnvelope != null &&
+          (!logOnly || existingEnvelope.usedFastMode) &&
           existingEnvelope.matches(
             recordingId: recordingId,
             mediaSizeBytes: mediaSizeBytes,
@@ -1432,6 +1436,14 @@ final class RecordingSubtitleExporter {
             ),
           );
           cues = fast.cues;
+        } else if (logOnly) {
+          final failed = state.copyWith(
+            phase: RecordingSubtitlePhase.failed,
+            fastModeFallbackReason: 'local_log_only',
+            errorMessage: '原文日志缺失或与成片不匹配。未启动语音识别，可重新配置字幕任务。',
+          );
+          emit(failed);
+          return failed;
         } else {
           emit(
             state.copyWith(

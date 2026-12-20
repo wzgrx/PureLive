@@ -12,7 +12,11 @@ extension _ExportTickets on DiskArchive {
 
   // Bounded IO even for multi-hour recordings. A sample is a file identity
   // check, not a claim that the whole stream is decodable.
-  Future<String?> _sample(File source,String id,int length) async {
+  Future<String?> _sample(File source,String id,int length) =>
+      _movieIdentity(source, id, length, bindPath: true);
+
+  static Future<String?> _movieIdentity(File source, String id, int length,
+      {required bool bindPath}) async {
     if (length<=0 || await FileSystemEntity.type(source.path,followLinks:false)!=FileSystemEntityType.file) {
       return null;
     }
@@ -21,10 +25,13 @@ extension _ExportTickets on DiskArchive {
       if (await handle.length()!=length) return null;
       final data=BytesBuilder(copy:false);
       data.add(utf8.encode(id+'|'+length.toString()+'|'));
-      // The four path components are stable even when iOS moves the sandbox.
-      final parts=source.parent.uri.pathSegments.where((p)=>p.isNotEmpty).toList();
-      if (parts.length<4) return null;
-      data.add(utf8.encode(jsonEncode(parts.sublist(parts.length-4))));
+      // Private tickets stay tied to their archive. Caption logs move with
+      // their movie and must still match its first, middle and last bytes.
+      if (bindPath) {
+        final parts=source.parent.uri.pathSegments.where((p)=>p.isNotEmpty).toList();
+        if (parts.length<4) return null;
+        data.add(utf8.encode(jsonEncode(parts.sublist(parts.length-4))));
+      }
       const step=8192;
       for (final (start,size) in length<=3*step ? [(0,length)] : [
         (0,step),((length-step)~/2,step),(length-step,step)

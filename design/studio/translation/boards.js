@@ -64,7 +64,7 @@ const translationBoards=(()=>{
      protection:[0,'DeviceTranslationProfile','TranslationBudgetGuard'],
      settings:[3,'TranslationSettingsPanel'],companion:[4,'CompanionPairingPanel','_CompanionPairingPageState','_phoneInput','scanCompanionHosts','BonjourDirectory','handshakeCompanion','_verifyCompanion','cancelCompanionScan'],
      glossary:[4,'GlossaryManagerPanel'],models:[4,'_offlineModelRow','performOfflineModelAction','OfflineModelCatalog'],
-     recording:[5,'RecordingSubtitleCardSection','RecordingSubtitleConfigDialog','startRecordingSubtitleJob','_executeRecordingJob','RecordingSubtitleExporter','RecordingSrtWriter','recordingMovieDurationUs','RecordingTranslationBudget','BilingualSrtExporter']
+     recording:[5,'RecordingSubtitleCardSection','RecordingSubtitleConfigDialog','startRecordingSubtitleJob','_executeRecordingJob','RecordingSubtitleExporter','RecordingSrtWriter','recordingMovieDurationUs','_FlvCaptionTrack','_LocalMovie','_remux','matchesRecordedText','RecordingSubtitleFastModeValidator','RecordingTranslationBudget','BilingualSrtExporter']
    };
    const [primary,...order]=priorities[page];
    if(item.scene==='1.budget')order.unshift('TranslationBudgetGuard');

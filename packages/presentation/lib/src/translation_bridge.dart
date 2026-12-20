@@ -1387,13 +1387,16 @@ RecordingSubtitleView _toUiRecordingSubtitleView(
   return RecordingSubtitleView(
     recordingId: recordingId,
     phase: uiPhase,
-    stageLabel: job.usedFastMode ? '快速模式 · 复用录制字幕日志' : '音轨后处理 · 识别与翻译',
+    stageLabel: job.fastModeFallbackReason == 'local_log_only'
+        ? '本地原文 · 日志校验失败'
+        : job.usedFastMode ? '快速模式 · 复用录制字幕日志' : '音轨后处理 · 识别与翻译',
     progress: job.progress,
     progressTimeLabel: job.totalUs.us > 0
         ? '${_formatClockUs(job.processedUs.us)} / ${_formatClockUs(job.totalUs.us)}'
         : '',
     fallbackNotice: switch (job.fastModeFallbackReason) {
       '' => null,
+      'local_log_only' => null,
       'timeline_target_language_mismatch' || 'target_language_mismatch' ||
       'source_language_mismatch' => '字幕日志语种与本次选择不同，已切换到原声转写。',
       'caption_log_missing' || 'caption_log_no_committed_cues' ||
@@ -1789,7 +1792,8 @@ Future<void> _openRecordingSubtitleConfig(
   final p = host.preferences;
   // P1-29: Resolve recording-specific capabilities independently of live session!
   final caps = host.recordingCapabilities;
-  if (!caps.supportsRecordingSrt) {
+  final hasLog = host.supportsFastLogReuseFor(file);
+  if (!caps.supportsRecordingSrt && !hasLog) {
     if (context.mounted) {
       notice(context, '当前引擎组合不支持录播音轨转写，请先配置支持语音识别的云端服务商、局域网主机或离线模型');
     }
@@ -1808,11 +1812,13 @@ Future<void> _openRecordingSubtitleConfig(
       dailyBudgetCents: p.mode == TranslationMode.cloudByok ? p.dailyBudgetCents : null,
       initialSourceLanguage: p.sourceLanguage,
       initialTargetLanguage: p.targetLanguage,
-      supportsFastLogMode: host.supportsFastLogReuseFor(file),
+      supportsFastLogMode: hasLog,
+      canTranscribe: caps.supportsRecordingSrt,
     ),
   );
   if (options == null) return;
-  if (host.preferences.mode != p.mode || !host.recordingCapabilities.supportsRecordingSrt) {
+  if (!options.logOnly &&
+      (host.preferences.mode != p.mode || !host.recordingCapabilities.supportsRecordingSrt)) {
     if (context.mounted) notice(context, '翻译引擎已变化，请重新确认字幕设置');
     return;
   }

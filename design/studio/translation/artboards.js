@@ -365,6 +365,11 @@ function translationArtwork(info,client,{w,h}){
      if(key==='paused')footer.insertBefore(node('btn plain','取消任务'),footer.lastElementChild);
      if(key==='idle'){
        footer.firstElementChild.remove();
+       const direct=node('rec-options'),local=node('btn soft','从本地日志导出原文');
+       action(local,'recLogOnly');
+       const result=node('row-sub','仅保存 .original.srt。日志校验失败即停止，不上传音频，不调用识别服务。');
+       result.setAttribute('role','status');
+       direct.append(local);status.append(direct,result);
        const options=node('rec-options');
        for(const [type,label] of [['source','原声语言'],['target','目标语言']]){
          const pick=node('btn soft',label+' · '+(type==='source'?'自动检测':'简体中文'));
@@ -378,7 +383,12 @@ function translationArtwork(info,client,{w,h}){
        }
        const budget=node('btn soft','本任务预算 · 不单独限额');
        action(budget,'recBudget');options.append(budget);
-       status.append(options,node('row-sub','云端示例 · 重试沿用已用额度，直播间与录播共用每日上限。'));
+       const reuse=node('btn','快速模式 · 开');
+       action(reuse,'recFast');reuse.setAttribute('aria-pressed','true');
+       options.append(reuse);
+       const details=node('row-sub','快速模式缺少所选译文或时间轴不匹配时会转写原声，云端处理可能产生费用。');
+       details.setAttribute('role','status');
+       status.append(options,details,node('row-sub','云端示例 · 重试沿用已用额度，直播间与录播共用每日上限。'));
      }
    }
    for(const card of cards){
@@ -496,6 +506,20 @@ function translationInteraction(el){
    return;
  }
  if(transcriptDemo(act,button))return;
+ if(act==='recLogOnly'){
+   const result=button.parentElement.nextElementSibling;
+   result.textContent='本地导出示例 · 已匹配原文日志，输出 .original.srt。预览不会写入磁盘。';
+   return;
+ }
+ if(act==='recFast'){
+   const enabled=button.getAttribute('aria-pressed')!=='true';
+   button.setAttribute('aria-pressed',String(enabled));
+   button.textContent=enabled?'快速模式 · 开':'快速模式 · 关';
+   button.parentElement.nextElementSibling.textContent=enabled?
+     '快速模式缺少所选译文或时间轴不匹配时会转写原声，云端处理可能产生费用。':
+     '直接转写成片音轨。云端处理可能产生费用。';
+   return;
+ }
  if(act==='recBudget'){
    const choices=['不单独限额','¥1.00','¥5.00','¥10.00'];
    const pos=choices.indexOf(button.textContent.split(' · ')[1]);
@@ -517,6 +541,7 @@ function translationInteraction(el){
    const submit=card.querySelector('[data-tr-action="4.queued"]');
    submit.classList.toggle('disabled',disabled);
    submit.setAttribute('aria-disabled',String(disabled));
+   submit.tabIndex=disabled?-1:0;
    return;
  }
  if(act==='recChoose'){

@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:astra_adapters/recordings.dart' show matchesRecordedText;
 import 'package:astra_adapters/astra_adapters.dart'
     show
         RecordingAudioPostProcessor,
@@ -1423,6 +1424,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   @override
   bool supportsFastLogReuseFor(CapturedFile file) {
+    if (file.incomplete) return false;
     final (dir, baseName, _) = _resolveRecordingFile(file);
     final timelineFile = File(
       '${dir.path}${Platform.pathSeparator}$baseName.timeline.json',
@@ -2528,14 +2530,20 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   Future<RecordingTimelineSnapshot?> _loadRecordingTimeline(
     Directory dir,
     String baseName,
+    File mediaFile,
+    File log,
   ) async {
     final file = File(
       '${dir.path}${Platform.pathSeparator}$baseName.timeline.json',
     );
-    if (!await file.exists()) return null;
     try {
+      if (await FileSystemEntity.type(file.path, followLinks: false) != FileSystemEntityType.file ||
+          await file.length() > 4 * 1024 * 1024 ||
+          await FileSystemEntity.type(log.path, followLinks: false) != FileSystemEntityType.file) return null;
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is! Json) return null;
+      if (decoded['format'] == 'astra-flv-text-1' &&
+          !await matchesRecordedText(mediaFile, log, decoded)) return null;
       if (decoded['finalized'] != true || decoded['version'] != 1 ||
           decoded['hasValidRemuxMapping'] != true) {
         return null;
@@ -2629,11 +2637,11 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       _AtomicCloudBundle? frozenCloudBundle;
       ({String host, String token, String tlsFingerprint})?
       frozenCompanionCreds;
-      if (submitMode == TranslationMode.cloudByok) {
+      if (!options.logOnly && submitMode == TranslationMode.cloudByok) {
         frozenCloudBundle = await _runConfigTxn(
           () => _readAtomicCloudBundleForConfigLocked(submitCloudConfig),
         );
-      } else if (submitMode == TranslationMode.companion) {
+      } else if (!options.logOnly && submitMode == TranslationMode.companion) {
         final rawComp = await secrets.readCompanionCredentials();
         if (rawComp != null &&
             rawComp.host.trim().isNotEmpty &&
@@ -2755,13 +2763,12 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       }
       RecordingTimelineSnapshot? timelineSnapshot;
       File? captionLogFile;
-      if (spec.options.preferFastLogReuse) {
-        timelineSnapshot = await _loadRecordingTimeline(
-          spec.directory,
-          spec.baseName,
-        );
+      if (spec.options.preferFastLogReuse || spec.options.logOnly) {
         final candidateLog = File(
           '${spec.directory.path}${Platform.pathSeparator}${spec.baseName}.captions.jsonl',
+        );
+        timelineSnapshot = await _loadRecordingTimeline(
+          spec.directory, spec.baseName, spec.mediaFile, candidateLog,
         );
         if (timelineSnapshot != null && await candidateLog.exists()) {
           captionLogFile = candidateLog;
@@ -2772,6 +2779,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       final result = await _recordingSubtitleExporter!.export(
         isCancelled: () => !_isAuthoritativeRunningJob(spec),
         preferFastLogReuse: spec.options.preferFastLogReuse,
+        logOnly: spec.options.logOnly,
         engineId: spec.engineId,
         jobId: spec.jobId,
         recordingId: recordingId,
@@ -3581,6 +3589,7 @@ final class _RecordingJobSpec {
   // A restart may resume work with the same provider configuration. Never
   // embed credentials, URLs or a transient revision number in a sidecar.
   String get engineId {
+    if (options.logOnly) return 'local-recording-text-v1';
     final settings = switch (mode) {
       TranslationMode.cloudByok => [
         cloudConfig.speechProviderId, cloudConfig.speechModel, frozenCloudBundle?.speechEndpoint,

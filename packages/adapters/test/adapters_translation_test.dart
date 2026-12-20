@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/local_exchange.dart';
 import 'package:astra_adapters/playlist_relay.dart';
-import 'package:astra_adapters/recordings.dart' show recordingMovieDurationUs;
+import 'package:astra_adapters/recordings.dart' show DiskArchive, matchesRecordedText, recordingMovieDurationUs;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -317,6 +317,72 @@ void main() {
       expect(await readClock(fragment: true), isNull);
       await input.writeAsBytes([0, 0, 1, 10, ...ascii.encode('moov')]);
       expect(await recordingMovieDurationUs(input), isNull);
+    });
+
+    test('local FLV text follows the movie origin and only owned logs retire', () async {
+      final dir = await Directory.systemTemp.createTemp('astra-text-');
+      addTearDown(() => dir.delete(recursive: true));
+      final archive = DiskArchive(dir, packager: (_, _) async => throw const FormatException());
+      const base = 20000;
+      List<int> tag(int type, int stamp, List<int> data) => [
+        type, 0, 0, data.length, 0, stamp >> 8, stamp & 255, 0, 0, 0, 0,
+        ...data, 0, 0, 0, 11 + data.length,
+      ];
+      List<int> text(int t, String value) => tag(18, t, [
+        2, 0, 10, ...ascii.encode('onTextData'), 3, 0, 4, ...ascii.encode('text'),
+        2, 0, utf8.encode(value).length, ...utf8.encode(value), 0, 0, 9,
+      ]);
+      final bytes = [
+        ...ascii.encode('FLV'), 1, 4, 0, 0, 0, 9, 0, 0, 0, 0,
+        ...tag(8, base, [0xaf, 0, 0x12, 0x10]),
+        ...tag(8, base, [0xaf, 1, 1, 2, 3]),
+        ...text(base + 10, '原文'),
+        ...text(base + 40, ''),
+        ...tag(8, base + 46, [0xaf, 1, 1, 2, 3]),
+      ];
+      for (final key in ['1710000000000001', '1710000000000002']) {
+        final path = '${dir.path}/$key';
+        await File('$path.flv').writeAsBytes(bytes);
+        final log = File('$path.captions.jsonl');
+        final manifest = File('$path.timeline.json');
+        final owned = key.endsWith('1');
+        if (!owned) await log.writeAsString('user data');
+        final movie = await archive.remux(await archive.info('$key.flv'));
+        if (owned) {
+          final row = jsonDecode(await manifest.readAsString()) as Map<String, dynamic>;
+          expect(await matchesRecordedText(File('$path.mp4'), log, row), isTrue);
+          final cue = jsonDecode(await log.readAsString()) as Map<String, dynamic>;
+          expect(cue['attemptId'], row['attemptId']);
+          expect(cue['startUs'], 10000);
+          expect(cue['endUs'], 40000);
+          expect(cue['sourceText'], '原文');
+        }
+        await archive.remove(movie);
+        expect(await manifest.exists(), isFalse);
+        expect(await log.exists(), !owned);
+        if (!owned) expect(await log.readAsString(), 'user data');
+      }
+    });
+
+    test('local-only export never starts audio processing on a missing log', () async {
+      final dir = await Directory.systemTemp.createTemp('astra-log-only-');
+      addTearDown(() => dir.delete(recursive: true));
+      final media = await File('${dir.path}/clip.mp4').writeAsBytes([1, 2, 3]);
+      var invoked = false;
+      final result = await RecordingSubtitleExporter().export(
+        jobId: 'log', recordingId: 'clip.mp4', directory: dir, baseName: 'clip',
+        mediaFile: media, logOnly: true, variants: const {SubtitleExportVariant.sourceOnly},
+        postProcessor: ({
+          required mediaFile, required resumeFrom, required isInterrupted,
+          required registerCancel, required onCheckpoint,
+        }) async {
+          invoked = true;
+          return const <RecordingSubtitleCue>[];
+        },
+      );
+      expect(invoked, isFalse);
+      expect(result.phase, RecordingSubtitlePhase.failed);
+      expect(result.fastModeFallbackReason, 'local_log_only');
     });
 
     test('a partial retry reuses the final cues and writes only the missing format', () async {

@@ -25,6 +25,7 @@ part 'record_aac.dart';
 part 'record_codec.dart';
 part 'record_boxes.dart';
 part 'record_flv.dart';
+part 'record_caption_log.dart';
 part 'record_fragments.dart';
 part 'record_fragment_pair.dart';
 part 'record_paired_hls.dart';
@@ -285,6 +286,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
     if (await this._currentTranscript(key)!=transcript) {
       throw const Failure(Problem.unavailable,'录制弹幕已经变化，请刷新后再删除');
     }
+    final ownedText = file.id.endsWith('.mp4') ? await this._ownedText(key, target) : null;
     final clearNote=file.recovered && await this._matchesRecoveryNote(target,file.id,file.size);
     // Removing an unrelated namesake must not invalidate a staged export.
     final clearPair=!file.id.endsWith('.mp4') || await this._matchesBytes(
@@ -299,6 +301,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
     }
     await target.delete();
     removed?.call(file.id);
+    if (ownedText != null) await this._retireText(key, ownedText);
     if (clearNote) {
       try {await this._notice(file.id).delete();} on FileSystemException {}
     }
@@ -564,14 +567,17 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
     final temp=_side(key,'repack-'+stamp+'.mp4');
     final portable=_side(key,'repack-'+stamp+'-local.mp4');
     final adts=format=='aac';
+    _MappedCaptions? captions;
     bool ownsLocal=false,localTried=false;
     File? bounded;
     bool ownsTemp=false;
     Future<bool> locally() async {
       if (localTried || !const {'flv','aac','ts'}.contains(format)) return false;
       localTried=true;
-      ownsLocal=await _portableMp4(original.absolute.path,portable.absolute.path,
+      final packed=await _portableMp4(original.absolute.path,portable.absolute.path,
           partial && point==0,format:format,limit:point>0?point:null);
+      ownsLocal=packed.saved;
+      if (!partial && format == 'flv') captions = packed.text;
       return ownsLocal && await _looksPlayable(portable,tracks:tracks);
     }
 
@@ -646,7 +652,11 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
         }
         candidate=local?portable:temp;
       }
-      return await publish(candidate,resumed:false);
+      final text = candidate == portable ? captions : null;
+      final before = text == null ? null : await candidate.stat();
+      final output = await publish(candidate,resumed:false);
+      if (text != null && before != null) await this._publishText(key, text, stamp, before);
+      return output;
     } on ProcessException {
       throw const Failure(Problem.unavailable, '未找到 FFmpeg，原片已保留，可安装后重试');
     } finally {

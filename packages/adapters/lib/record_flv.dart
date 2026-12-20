@@ -2,15 +2,24 @@ part of 'recordings.dart';
 
 /// Local FLV, ADTS and MPEG-TS pass-through. Do not transcode or replace
 /// the input. All buffers, file handles and table files live in this isolate.
-Future<bool> _portableMp4(String source,String destination,bool openTail,
+Future<({bool saved, _MappedCaptions? text})> _portableMp4(String source,String destination,bool openTail,
     {required String format,int? limit}) => Isolate.run(
-        ()=>_LocalMovie().save(source,destination,openTail,limit,format:format),debugName:'PureLive MP4');
+        () {
+          final movie = _LocalMovie();
+          final saved = movie.save(source,destination,openTail,limit,format:format);
+          return (saved: saved, text: saved ? movie.text : null);
+        },debugName:'PureLive MP4');
 
 final class _LocalMovie with _FlvReader {
   @override
   late final _MovieTrack video,audio;
   late final _BoxSink out;
   int? origin;
+  final _captions = _FlvCaptionTrack();
+  _MappedCaptions? text;
+
+  @override
+  void _script(Uint8List payload, int stamp) => _captions.accept(payload, stamp);
   final indexes=<_BoxSink>[];
 
   bool save(String path,String destination,bool openTail,int? limit,{required String format}) {
@@ -131,6 +140,9 @@ final class _LocalMovie with _FlvReader {
         throw const FormatException('音视频分片时间不匹配');
       }
     }
+    if (!transport && origin != null) {
+      text = _captions.map(origin!, start, v > a ? v : a);
+    }
     out.box('moov',(){
       out.box('mvhd',(){
         out..zero(16)..u32(1000)..u64(v>a?v:a)..u32(0x10000)..u16(0x0100)
@@ -150,6 +162,8 @@ mixin _FlvReader {
   bool first=true,audioSeen=false,videoSeen=false;
   void _sample(bool picture,Uint8List payload,int stamp,int cts);
 
+  void _script(Uint8List payload, int stamp) {}
+
   void _tag(Uint8List data) {
     final fields=ByteData.sublistView(data);
     final offset=first?fields.getUint32(5)+4:0;
@@ -159,11 +173,15 @@ mixin _FlvReader {
     final tail=fields.getUint32(data.length-4);
     if (tail!=0 && tail!=size+11) throw const FormatException('FLV 帧尾无效');
     final kind=data[offset];
-    if (kind==18 || size==0) return;
-    if (kind!=8 && kind!=9) throw const FormatException('未支持的 FLV 标签');
+    if (size==0) return;
+    if (kind!=8 && kind!=9 && kind!=18) throw const FormatException('未支持的 FLV 标签');
     final stamp=(data[offset+7]<<24)|(data[offset+4]<<16)|
         (data[offset+5]<<8)|data[offset+6];
     final start=offset+11;
+    if (kind == 18) {
+      _script(Uint8List.sublistView(data, start, start + size), stamp);
+      return;
+    }
     final head=data[start];
     if (kind==8) {
       audioSeen=true;
