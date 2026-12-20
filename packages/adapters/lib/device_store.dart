@@ -170,7 +170,23 @@ class DavProfiles {
     for (final row in store._db.select('SELECT label,base FROM dav_endpoints ORDER BY rowid'))
       DavEndpoint.create(row['label'] as String,row['base'] as String),
   ];
-  DavEndpoint? get selected => entries.where((v) => v.id == store.preference('dav.active')).firstOrNull;
+  DavEndpoint? get selected {
+    // The scheduler checks this repeatedly. Avoid decoding every inactive
+    // endpoint or re-reading dav.active for each configured address.
+    final id=store.preference('dav.active');
+    if (id is! String) return null;
+    final row=store._db.select('SELECT label,base FROM dav_endpoints WHERE id=?',[id]).firstOrNull;
+    if (row==null) return null;
+    final endpoint=DavEndpoint.create(row['label'] as String,row['base'] as String);
+    return endpoint.id==id?endpoint:null;
+  }
+
+  // A label and base URL alone cannot distinguish logins. A local revision
+  // partitions receipts without storing a username or hashing credentials.
+  int? _destinationVersion(DavEndpoint server) {
+    final value=store.preference('dav.destination.'+server.id);
+    return value is int && value>0?value:null;
+  }
 
   int get policyVersion {
     final current=store.preference('dav.policyRevision');
@@ -226,6 +242,7 @@ class DavProfiles {
         [server.id,server.label,server.base.toString()]);
       store.setPreference('dav.active',server.id);
       _disableAuto();
+      store.setPreference('dav.destination.'+server.id,policyVersion);
     });
   }
 

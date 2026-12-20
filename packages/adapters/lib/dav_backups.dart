@@ -81,10 +81,20 @@ final class DavBackups implements ForegroundBackup {
   // Keep the existing ordinary schedule API. Disabling protection also drops
   // the wrapped scheduling key in the same transaction.
   void change({required String directory,required bool enable,required int hours,
-      required int keep,required bool follows}) {
+      required int keep,required bool follows,int? expectedPolicy,DavEndpoint? server}) {
     final name = path(directory).join('/');
-    if (enable && profiles.selected == null) throw const FormatException('请先选择要使用的服务器');
+    final policy=expectedPolicy??profiles.policyVersion;
     profiles.vault.remove(DavProfiles._autoPurpose,persist:() {
+      // A stale editor must not clear a newer schedule or its protection.
+      // SealedStore rolls back the deletion together with this callback.
+      profiles._checkPolicy(policy);
+      final selected=profiles.selected;
+      if (server!=null && selected?.id!=server.id) {
+        throw const Failure(Problem.cancelled,'备份位置已更改，请重新选择');
+      }
+      if (enable && (selected==null || !profiles.ready(selected))) {
+        throw const FormatException('请先填写服务器登录信息。');
+      }
       _policy(name:name,enable:enable,hours:hours,keep:keep,follows:follows);
     });
     reschedule();
@@ -205,11 +215,18 @@ final class DavBackups implements ForegroundBackup {
     if (current?.call()==false || profiles.selected?.id!=remote.server.id) {
       throw const Failure(Problem.cancelled,'备份位置已更改，请重新选择');
     }
-    await remote.save(folder,_stamp(onlyFollows?'follows':'manual',locked:lock!=null),bytes);
+    await remote.save(folder,_stamp(onlyFollows?'follows':'manual',locked:lock!=null),bytes,current:current);
   }
 
-  String _slot(DavEndpoint profile) => 'dav.backup.' +
-      sha256.convert(utf8.encode(jsonEncode([profile.id,directory,follows,if (includesAccounts) 'encrypted-v1']))).toString();
+  String _slot(DavEndpoint profile) {
+    final destination=profiles._destinationVersion(profile);
+    // Existing installations keep their receipts until that specific
+    // connection is re-saved. Switching away and back is not a login edit.
+    return 'dav.backup.' + sha256.convert(utf8.encode(jsonEncode([
+      profile.id,directory,follows,if (includesAccounts) 'encrypted-v1',
+      if (destination!=null) destination,
+    ]))).toString();
+  }
   DateTime? _storedTime(String key) {
     final at=store.preference(key);
     return at is int && at>0 && at<=8640000000000000
@@ -284,9 +301,12 @@ final class DavBackups implements ForegroundBackup {
         var delay=_poll;
         try {
           if (!active) return;
-          await _attempt(ticket);
+          // Capture BEFORE reading any field. Another window has its own
+          // scheduler revision, but shares the committed policy version.
+          final policy=profiles.policyVersion;
+          await _attempt(ticket,policy);
           if (!_started || _disposed) return;
-          if (ticket!=_revision) continue;
+          if (ticket!=_revision || policy!=profiles.policyVersion) continue;
           if (!active) return;
           final profile=profiles.selected;
           if (profile!=null) {
@@ -314,23 +334,24 @@ final class DavBackups implements ForegroundBackup {
     }
   }
 
-  Future<void> _attempt(int ticket) async {
+  Future<void> _attempt(int ticket,int policy) async {
     final profile = profiles.selected;
     if (profile == null || !profiles.ready(profile)) return;
+    final target=directory,onlyFollows=follows,locked=includesAccounts;
     final List<String> folder;
     try {
-      folder=path(directory);
+      folder=path(target);
     } on FormatException {
       return; // An invalid schedule has not attempted an upload.
     }
-    final policy=profiles.policyVersion;
     final slot = _slot(profile);
-    final locked=includesAccounts;
     final token = _nonce();
     bool claimed=false,uploaded=false,recorded=false;
     int attemptedAt=0;
-    bool current()=>policy==profiles.policyVersion && active &&
-        profiles.selected?.id==profile.id && _slot(profile)==slot;
+    // Read the generation last, including in the write-locked lease
+    // claim. Never combine a previous directory with a newer schedule.
+    bool current()=>active && store.preference('dav.active')==profile.id &&
+        _slot(profile)==slot && policy==profiles.policyVersion;
     bool owns()=>store.preference(slot+'.owner')==token;
     bool allowed()=>_started && ticket==_revision && current() && owns();
     try {
@@ -351,7 +372,7 @@ final class DavBackups implements ForegroundBackup {
       if (locked && profile.base.scheme!='https' || !locked && _option('webdavAutoBackupIncludeAccounts')==true) {
         throw const Failure(Problem.unavailable,'请检查加密备份范围与 HTTPS 服务器');
       }
-      final remote = DavRemote(profile,await profiles.login(profile));
+      final remote = DavRemote(profile,await profiles.login(profile),connected:allowed);
       for (int i = 1;i <= folder.length;i++) {
         if (!allowed()) return;
         await remote.create(folder.take(i).toList());
@@ -373,11 +394,11 @@ final class DavBackups implements ForegroundBackup {
         // must not defer the next scheduled backup by another interval.
         completed=pending.started;
       } else {
-        final lock=locked?await _scheduledLock(_scope(profile,directory)):null;
+        final lock=locked?await _scheduledLock(_scope(profile,target)):null;
         final Uint8List bytes;
         try {
           if (!allowed()) return;
-          final raw=await snapshot(onlyFollows:follows);
+          final raw=await snapshot(onlyFollows:onlyFollows);
           if (!allowed()) return;
           bytes=lock==null?raw:await lock._pack(raw,_accountRecords());
         } finally {
@@ -467,6 +488,7 @@ final class DavBackups implements ForegroundBackup {
     } catch (e) {
       // A retention error cannot undo a completed upload. A rejected or
       // abandoned request must not delay an unrelated configuration.
+      if (e is Failure && e.kind==Problem.cancelled) return;
       if (claimed && !uploaded && !_disposed) {
         store._write(() {
           if (!owns() || !current()) return;
@@ -475,7 +497,7 @@ final class DavBackups implements ForegroundBackup {
           store.setPreference(slot+'.failures',(_failures(slot)+1).clamp(1,_delays.length));
         });
       }
-      if (!recorded) _report(e,ticket);
+      if (!recorded && !_disposed && policy==profiles.policyVersion) _report(e,ticket);
     } finally {
       if (claimed) {
         if (!_disposed) _receipts.add(null);

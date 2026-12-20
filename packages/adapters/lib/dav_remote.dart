@@ -3,7 +3,8 @@ part of 'astra_adapters.dart';
 typedef DavFile = ({String name,int size,DateTime? modified,bool folder,String? tag});
 
 final class DavRemote {
-  DavRemote(this.server,this.login);
+  DavRemote(this.server,this.login,{this.connected});
+  final bool Function()? connected;
   final DavEndpoint server;
   final DavLogin login;
   static const maxBytes = 33554432;
@@ -12,12 +13,28 @@ final class DavRemote {
   Future<Uint8List> _request(String method,List<String> segments,{
     bool directory = false,List<int>? body,Map<String,String> headers = const {},
     required Set<int> accept,int max = 65536,void Function(String)? captureTag,
+    bool Function()? current,
   }) async {
+    void ensureCurrent() {
+      if (connected?.call()==false || current?.call()==false) {
+        throw const Failure(Problem.cancelled,'已取消备份');
+      }
+    }
+    ensureCurrent();
     login.validate();
     final url = server.under(segments,directory:directory);
     final http = HttpClient()..autoUncompress = false..connectionTimeout = const Duration(seconds:10);
     Future<Uint8List> run() async {
       final request = await http.openUrl(method,url);
+      // DNS and connection establishment can outlive the route, policy
+      // or upload lease. Nothing has been added to this request yet.
+      try {
+        ensureCurrent();
+      } catch (_) {
+        request.done.ignore();
+        request.abort();
+        rethrow;
+      }
       request.followRedirects = false;
       request.headers.set(HttpHeaders.acceptEncodingHeader,'identity');
       if (!login.empty) {
@@ -136,9 +153,10 @@ final class DavRemote {
     await _request('MKCOL',parts,directory:true,accept:{201,405});
   }
 
-  Future<void> save(List<String> folder,String name,Uint8List data,{void Function(String)? captureTag}) async {
+  Future<void> save(List<String> folder,String name,Uint8List data,
+      {void Function(String)? captureTag,bool Function()? current}) async {
     if (data.isEmpty || data.length > maxBytes) throw const Failure(Problem.unavailable,'备份过大，请选择仅关注');
-    await _request('PUT',[...folder,name],accept:{200,201,204},body:data,captureTag:captureTag,
+    await _request('PUT',[...folder,name],accept:{200,201,204},body:data,captureTag:captureTag,current:current,
       headers:{'Content-Type':'application/octet-stream','If-None-Match':'*'});
   }
 
@@ -165,9 +183,9 @@ final class DavRemote {
       headers:{if (file.tag != null) 'If-Match':file.tag!});
   }
 
-  Future<void> remove(List<String> folder,DavFile file) async {
+  Future<void> remove(List<String> folder,DavFile file,{bool Function()? current}) async {
     if (file.folder) throw const Failure(Problem.unavailable,'请只选择单个备份文件');
-    await _request('DELETE',[...folder,file.name],accept:{200,204},
+    await _request('DELETE',[...folder,file.name],accept:{200,204},current:current,
       headers:{if (file.tag != null) 'If-Match':file.tag!});
   }
 }

@@ -67,7 +67,8 @@ class _DavPageState extends State<_DavPage> {
     try {
       final login = await profiles.login(server);
       if (_currentConnection && epoch == version && selected?.id == server.id) {
-        await task(DavRemote(server,login));
+        await task(DavRemote(server,login,connected:()=>
+            _currentConnection && epoch==version && selected?.id==server.id));
       }
     } catch (e) {
       if (mounted && epoch == version) setState(() => error = _cloudError(e));
@@ -256,7 +257,7 @@ class _DavPageState extends State<_DavPage> {
           if (!current()) return;
           if (latest!=file) throw const Failure(Problem.cancelled,'远端文件已发生变化，请刷新目录再确认');
         }
-        await remote.remove(folder,file);
+        await remote.remove(folder,file,current:current);
         if (current()) await _load(remote,folder);
         return;
       }
@@ -491,8 +492,12 @@ class _DavEditorState extends State<_DavEditor> {
       }
       if (widget.profiles.ready(endpoint)) {
         final replace = await showDialog<bool>(context:context,builder:(ctx) => AlertDialog(
-          title:const Text('替换本机登录信息？'),
-          content:Text('将保存这次填写的用户名和密码。' + (creds.empty ? '当前为空，将按匿名连接保存。' : '')),
+          title:const AstraText('替换本机登录信息？'),
+          scrollable:true,
+          content:Text([
+            ClientWords.of(ctx,creds.empty?'用户名和密码为空，将保存为匿名连接。':'将保存这次填写的用户名和密码。'),
+            ClientWords.of(ctx,'自动备份需重新启用。新计划单独计时，保留此前上传的文件。'),
+          ].join('\n\n')),
           actions:[
             TextButton(onPressed:() => Navigator.pop(ctx),child:const AstraText('返回')),
             FilledButton(onPressed:() => Navigator.pop(ctx,true),child:const AstraText('替换')),
@@ -648,7 +653,8 @@ class _BackupOptionsState extends State<_BackupOptions> {
               '新的自动备份使用普通压缩文件，排除平台账号。已有加密文件仍需原口令打开。');
           if (!accepted || !mounted || !connected) return;
         }
-        widget.backups.change(directory:folder,enable:enabled,hours:interval,keep:keep,follows:follows);
+        widget.backups.change(directory:folder,enable:enabled,hours:interval,keep:keep,follows:follows,
+            expectedPolicy:policyAtOpen,server:widget.server);
       }
       if (mounted) Navigator.pop(context);
     } catch (e) {

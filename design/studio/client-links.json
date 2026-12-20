@@ -43533,10 +43533,51 @@
       "ui.data.auto",
       "ui.data.auto-interval",
       "ui.data.auto-count",
-      "ui.data.webdav-config"
+      "ui.data.webdav-config",
+      "detail.webdavConflict"
     ],
-    "note": "自动备份按目录和内容分开记录。失败后从 15 分钟起逐次延长重试间隔，最多 6 小时且不超过备份周期。前台恢复时共用进行中的上传。",
+    "note": "自动备份按登录配置、目录和内容分开记录。修改登录信息后需要重新启用，保留旧文件。失败后从 15 分钟起逐次延长重试间隔，最多 6 小时且不超过备份周期。前台恢复时共用进行中的上传。",
     "links": [
+      [
+        "活动服务器按编号读取",
+        "packages/adapters/lib/device_store.dart",
+        "SELECT label,base FROM dav_endpoints WHERE id=?"
+      ],
+      [
+        "重新保存连接时隔离备份记录",
+        "packages/adapters/lib/device_store.dart",
+        "store.setPreference('dav.destination.'+server.id,policyVersion);"
+      ],
+      [
+        "提醒重新启用自动备份",
+        "apps/client/lib/cloud.dart",
+        "ClientWords.of(ctx,'自动备份需重新启用。"
+      ],
+      [
+        "沿用打开设置时的版本",
+        "apps/client/lib/cloud.dart",
+        "expectedPolicy:policyAtOpen,server:widget.server);"
+      ],
+      [
+        "写入计划前检查旧窗口",
+        "packages/adapters/lib/dav_backups.dart",
+        "profiles._checkPolicy(policy);"
+      ],
+      [
+        "按登录目标隔离清理清单与重试",
+        "packages/adapters/lib/dav_backups.dart",
+        "final destination=profiles._destinationVersion(profile);"
+      ],
+      [
+        "调度前固定目录和内容",
+        "packages/adapters/lib/dav_backups.dart",
+        "final target=directory,onlyFollows=follows,locked=includesAccounts;"
+      ],
+      [
+        "连接就绪后重新核对任务状态",
+        "packages/adapters/lib/dav_remote.dart",
+        "void ensureCurrent()"
+      ],
       [
         "备份重试时间",
         "packages/adapters/lib/dav_backups.dart",

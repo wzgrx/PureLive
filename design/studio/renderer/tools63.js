@@ -104,7 +104,7 @@ function tools63(s=toolsState63()){
   if(i>=55)return menu('关于与更新',['检查更新','版本历史','项目主页','开源软件许可','日志管理']);
   return homePage('外观与设置',section(0,'外观与主题',list(['主题颜色>海蓝','应用字体>跟随系统','卡片显示','加载动画']))+section(1,'播放和弹幕',list(['播放与录制','弹幕与屏蔽','录制设置'])),{dir:true});
  };
- const blocked=()=>l==='number'&&i===54&&!+get('自定义数值')||l==='files'&&![100,101].includes(i)&&!s.fileName||l==='server'&&(!get('用户名').trim()||!get('密码').trim())||l==='pair'&&!/^\d{6}$/.test(get('配对码'))||i===192&&!s.picked.size;
+ const blocked=()=>l==='number'&&i===54&&!+get('自定义数值')||l==='files'&&![100,101].includes(i)&&!s.fileName||l==='server'&&!get('用户名').trim()&&!!get('密码')||l==='pair'&&!/^\d{6}$/.test(get('配对码'))||i===192&&!s.picked.size;
  const foot=(ok,cancel='取消',warn=false)=>b(cancel,i===86?'denyLan':'back')+muted(b(ok,'accept',warn?'s63delete':'s63primary'),blocked());
  const pop=(body,ok=null,cancel='取消',bad=false,bg)=>surface(bg??base(),body,ok?foot(ok,cancel,bad):'',' t63dialog');
  const cols=(width,max=4)=>Math.max(1,Math.min(max,Math.floor((W-44)/width)));
@@ -397,7 +397,9 @@ function tools63(s=toolsState63()){
     (!s.tab?free('仅恢复网络电视','onlyTv') : '')):'';
   return pop(previewLine+(merge?tabs(['合并（默认）','替换所选'])+msg(help,!!s.tab)+claim+retainedTags+repeatImport+tip('数量按 本机 → 备份 显示'):'')+extras+tv+differences+selection(),merge&&s.tab?'继续替换':m.save[i],i===155?'拒绝':'取消',merge&&s.tab===1)
  }
- if(l==='server')return pop((i===138?msg('验证失败，请核对地址和应用密码后重试。',true):'')+pills(u.split(' '),'preset',s.tab)+v.map(setting).join(''),'保存');
+ if(l==='server')return pop((i===138?msg('验证失败，请核对地址和应用密码后重试。',true):'')+
+  pills(u.split(' '),'preset',s.tab)+tip('请使用示例数据，留空用户名和密码可模拟匿名连接。')+
+  v.map(setting).join('')+chip('模拟替换已有连接','existingDav',active('existingDav',i===138)),'保存');
  if(l==='help')return screen(msg(u)+section(1,v[0],tip('请确认服务端支持 WebDAV 并已为此应用授权。'))+section(2,v[1],tip('填写服务地址、用户名和应用密码。请勿填入主账号的登录密码。'))+section(3,v[2],tip('先测试连接，再创建备份。若连接失败，请核对服务器地址与读写权限。')+list(v.slice(3))));
  if(l==='diagram')return screen(slab(v.map((x,j)=>slab(ic(['smartphone','global','computer'][j],s.z===1?34:60)+large(x),'t63step')).join('<span>→</span>'),'t63diagram')+tip(u)+free(s.z===1?'放大':'还原','zoom'));
  if(i===142){

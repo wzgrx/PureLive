@@ -20,7 +20,9 @@ function toolsGuard63(el,s){
  if(l==='parts'||l==='restore')enabled=!!s.picked.size||i===134&&!s.tab&&restoredExtras63(s);
  if(l==='files')enabled=i===101||!!(i===100?field('文件名'):s.fileName);
  if(l==='window')enabled=['宽度','高度'].every(k=>/^\d+$/.test(field(k))&&+field(k)>=(k==='宽度'?440:320)&&+field(k)<=16384);
- if(['server','form','install'].includes(l))enabled=[...el.querySelectorAll('.s63panel [data-sfield]')].every(k=>k.value.trim()||k.dataset.sfield.includes('可选')||k.dataset.sfield==='User-Agent');
+ if(l==='server')enabled=!!field('配置名称')&&/^https?:\/\//i.test(field('服务器地址'))&&
+  (!!field('用户名')||!el.querySelector('[data-sfield="密码"]')?.value);
+ if(['form','install'].includes(l))enabled=[...el.querySelectorAll('.s63panel [data-sfield]')].every(k=>k.value.trim()||k.dataset.sfield.includes('可选')||k.dataset.sfield==='User-Agent');
  if(i===180)enabled=enabled&&/^https?:\/\/[^/\s]+/.test(field('订阅地址'));
  const save=el.querySelector('[data-sc=accept]');
  if(save)save.disabled=!enabled||!!blockedOwnerRestore63(s);
@@ -402,6 +404,18 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  }
  if(i===132&&act==='plbExample'){
   s.accountPreview=true;delete s.flags['哔哩哔哩'];paint();return true
+ }
+ if(l==='server'&&act==='existingDav'){
+  s.flags.existingDav=!(s.flags.existingDav??(i===138));paint();return true
+ }
+ if(l==='server'&&act==='accept'){
+  const finish=()=>{delete f['密码'];delete f['用户名'];done()};
+  if(s.flags.existingDav??(i===138)){
+   const detail=f['用户名']?.trim()?'将保存这次填写的用户名和密码。':'用户名和密码为空，将保存为匿名连接。';
+   pending(frame.uiText63('替换本机登录信息？'),frame.uiText63(detail)+' '+
+     frame.uiText63('自动备份需重新启用。新计划单独计时，保留此前上传的文件。'),finish)
+  }else finish();
+  return true
  }
  if(i===132&&s.accountPreview&&act==='accept'){
   if(s.flags['哔哩哔哩'])pending('仅恢复所选平台账号？','应用资料和已有账号保持原样。此处不会写入任何账号记录。',done);

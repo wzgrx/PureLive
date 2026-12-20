@@ -5,9 +5,116 @@ import 'dart:typed_data';
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/local_exchange.dart' show DataPart;
 import 'package:astra_contracts/astra_contracts.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 
+// Test-only native storage stand-in. An envelope contains just a fixture index.
+class _FixtureEnvelopes implements SecretBoxStore {
+  final entries=<(String,String)>[];
+  @override
+  Future<Uint8List> seal(String purpose,String value) async {
+    entries.add((purpose,value));
+    return Uint8List.fromList([entries.length-1]);
+  }
+  @override
+  Future<String> open(String purpose,Uint8List bytes) async {
+    final entry=entries[bytes.single];
+    expect(entry.$1,purpose);
+    return entry.$2;
+  }
+}
+
 void main() {
+  group('automatic WebDAV backup policy', () {
+    late RoomStore store;
+    late DavProfiles profiles;
+    late DavBackups scheduler;
+    late Directory root;
+    final endpoint=DavEndpoint.create('媒体','https://example.invalid/dav/');
+    final envelopes=_FixtureEnvelopes();
+    const anonymous=DavLogin('','');
+    setUp(() async {
+      root=Directory.systemTemp.createTempSync('astra-dav-');
+      store=RoomStore.open('${root.path}/client.sqlite');
+      profiles=DavProfiles(store,SealedStore(store,envelopes));
+      scheduler=DavBackups(profiles);
+      await profiles.save(endpoint,anonymous);
+    });
+    tearDown(() {
+      scheduler.dispose();
+      store.close();
+      root.deleteSync(recursive:true);
+    });
+
+    test('a stale editor leaves a newer plan and its envelope intact', () async {
+      final version=profiles.policyVersion;
+      final other=RoomStore.open('${root.path}/client.sqlite');
+      try {
+        final vault=SealedStore(other,envelopes);
+        final newer=DavBackups(DavProfiles(other,vault));
+        newer.change(directory:'new',enable:true,hours:6,keep:2,follows:true);
+        newer.dispose();
+        const purpose='dav-backup/v1/schedule';
+        await vault.put(purpose,'fixture');
+        expect(()=>scheduler.change(directory:'old',enable:false,hours:24,keep:5,
+            follows:false,server:endpoint,expectedPolicy:version),
+            throwsA(isA<Failure>()));
+        expect(scheduler.active,isTrue);
+        expect(scheduler.directory,'new');
+        expect(scheduler.hours,6);
+        expect(await vault.read(purpose),'fixture');
+      } finally {
+        other.close();
+      }
+    });
+
+    test('a cancelled upload stops after opening the socket and before sending bytes', () async {
+      final server=await HttpServer.bind(InternetAddress.loopbackIPv4,0);
+      final received=<String>[];
+      server.listen((request) async {
+        received.add(request.method);
+        await request.drain<void>();
+        request.response.statusCode=HttpStatus.created;
+        await request.response.close();
+      });
+      try {
+        final local=DavEndpoint.create('本地','http://127.0.0.1:${server.port}/');
+        final remote=DavRemote(local,anonymous);
+        var checks=0;
+        await expectLater(remote.save(const [],'sample.json.gz',Uint8List(1),
+            current:()=>++checks==1),throwsA(isA<Failure>().having(
+                (error)=>error.kind,'kind',Problem.cancelled)));
+        expect(checks,2);
+      } finally {
+        await server.close(force:true);
+      }
+      expect(received,isEmpty);
+    });
+
+    test('switching preserves receipts but replacing a login starts a fresh schedule', () async {
+      void start()=>scheduler.change(directory:'home',enable:true,hours:1,keep:4,
+          follows:true,server:endpoint,expectedPolicy:profiles.policyVersion);
+      start();
+      final revision=store.preference('dav.destination.'+endpoint.id);
+      final slot='dav.backup.'+sha256.convert(utf8.encode(
+          jsonEncode([endpoint.id,'home',true,revision]))).toString();
+      final at=DateTime.fromMillisecondsSinceEpoch(1700000000000);
+      store.setPreference(slot+'.last',at.millisecondsSinceEpoch);
+      store.setPreference(slot+'.failures',1);
+      expect(scheduler.last(endpoint),at);
+      await profiles.save(DavEndpoint.create('备用','https://second.invalid/'),anonymous);
+      profiles.select(endpoint);
+      start();
+      expect(scheduler.last(endpoint),at);
+      await profiles.save(endpoint,const DavLogin('other',''));
+      expect(scheduler.active,isFalse);
+      start();
+      expect(scheduler.last(endpoint),isNull);
+      expect(scheduler.retryAt(endpoint),isNull);
+      expect(store.preference(slot+'.last'),at.millisecondsSinceEpoch);
+    });
+  });
+
   test('device transfer requires explicit text selection and timed records outrank old lines', () async {
     final sender=RoomStore.open(':memory:'), receiver=RoomStore.open(':memory:');
     addTearDown(sender.close);
