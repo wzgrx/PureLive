@@ -8,6 +8,8 @@ void main() {
     int? amount(String text) => parseTranslationBudgetCents(text, maxCents: 1000000);
     expect(amount('0'), 0);
     expect(amount(' 0.01 '), 1);
+    expect(amount('1,25'), 125);
+    expect(amount('1,000'), isNull);
     expect(amount('10000.00'), 1000000);
     for (final bad in ['0.001', '1e3', '-1', '10000.01', 'NaN', '']) {
       expect(amount(bad), isNull);

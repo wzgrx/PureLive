@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'live_caption_overlay.dart';
 import 'translation_tokens.dart';
+import 'words.dart' show ClientWords;
 
 /// Studio settings page for 「实时字幕与翻译」, adhering 1:1 to the
 /// `#route.Backup--ipad` flat two-column aesthetic (`maxWidth: 1000`,
@@ -153,7 +154,13 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
       return Row(children: [
         Expanded(child: body),
         const SizedBox(width: 8),
-        action,
+        if (action is Text)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: (constraints.maxWidth - 8) * .55),
+            child: action,
+          )
+        else
+          action,
       ]);
     });
   }
@@ -988,7 +995,8 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _heading(pal, '用量与预算', trailing: '超额强制熔断'),
+            _heading(pal, ClientWords.of(context, '用量与预算'),
+                trailing: ClientWords.of(context, '达到上限后暂停')),
             _card(pal, [
               _row(
                 pal,
@@ -997,7 +1005,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                   size: 20,
                   color: pal.brand,
                 ),
-                title: '今日估算用量',
+                title: ClientWords.of(context, '今日估算用量'),
                 subtitle: widget.usageSummary,
               ),
               _row(
@@ -1007,16 +1015,16 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                   size: 20,
                   color: pal.brand,
                 ),
-                title: '每日预算上限',
-                subtitle: '${widget.budgetLimitLabel} · 直播与录播共用',
+                title: ClientWords.of(context, '每日预算上限'),
+                subtitle: '${widget.budgetLimitLabel} · ${ClientWords.of(context, '直播与录播共用')}',
                 onTap: widget.onConfigureBudget,
               ),
               if (widget.onConfigureSessionBudget != null)
                 _row(
                   pal,
                   leading: Icon(Icons.timer_outlined, size: 20, color: pal.brand),
-                  title: '单次直播会话上限',
-                  subtitle: '${widget.sessionBudgetLabel} · 不含录播',
+                  title: ClientWords.of(context, '单次直播会话上限'),
+                  subtitle: '${widget.sessionBudgetLabel} · ${ClientWords.of(context, '不含录播')}',
                   onTap: widget.onConfigureSessionBudget,
                 ),
             ]),

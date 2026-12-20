@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'translation_tokens.dart';
+import 'words.dart' show ClientWords;
 
 /// Android TV D-Pad live translation modal menu.
 ///
@@ -999,12 +1000,18 @@ class _RecordingSubtitleConfigDialogState
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   onChanged: _setBudget,
                   decoration: InputDecoration(
-                    labelText: '本任务预算上限（元）',
-                    hintText: '留空或填 0 不单独限额',
-                    helperText: '每日共用上限${daily > 0 ? ' ¥${(daily / 100).toStringAsFixed(2)}' : '未设置'}。'
-                        '本次任务重试沿用已用额度，按估算值控制，以服务商账单为准。',
-                    helperMaxLines: 5,
-                    errorText: _budget == null ? '请输入非负金额，最多 6 位整数和 2 位小数' : null,
+                    labelText: ClientWords.of(context, '本任务预算上限（元）'),
+                    hintText: ClientWords.of(context, '0 表示不限，最多两位小数'),
+                    helperText: [
+                      ClientWords.of(context, '每日预算上限'),
+                      daily > 0 ? '¥${(daily / 100).toStringAsFixed(2)}' : ClientWords.of(context, '不限'),
+                      ClientWords.of(context, '重试沿用本任务已用额度。费用为估算值，以服务商账单为准。'),
+                    ].join(' · '),
+                    helperMaxLines: 12,
+                    errorMaxLines: 6,
+                    errorText: _budget == null
+                        ? ClientWords.of(context, '请输入非负金额，最多 6 位整数和 2 位小数')
+                        : null,
                     border: const OutlineInputBorder(),
                   ),
                 ),

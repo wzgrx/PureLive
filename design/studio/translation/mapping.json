@@ -279,7 +279,7 @@
       ],
       [
         "native/astra_ui/lib/src/translation_settings.dart",
-        "title: '单次直播会话上限'"
+        "title: ClientWords.of(context, '单次直播会话上限')"
       ],
       [
         "packages/presentation/lib/src/translation_bridge.dart",

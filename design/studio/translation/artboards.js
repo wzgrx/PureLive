@@ -274,6 +274,8 @@ function translationArtwork(info,client,{w,h}){
    if(limit){
      const card=limit.closest('.studio-card');
      card.classList.add('art-budget');
+     const hint=one('.cnt',card.parentElement);
+     if(hint)hint.textContent='达到上限后暂停';
      const amount=one('.tnum',card);
      if(amount)amount.style.color='var(--brand)';
      one('.row-sub',card).textContent='直播与录播合计 · 本机估算';
@@ -591,7 +593,7 @@ function translationInteraction(el){
  }
  if(act==='dailyBudget'||act==='sessionBudget'){
    const daily=act==='dailyBudget',label=button.querySelector('.row-sub');
-   const choices=['未设置上限',...['1','5','10','20'].map(n=>'¥'+n+'.00 / '+(daily?'天':'次'))];
+   const choices=['不限',...['1','5','10','20'].map(n=>'¥'+n+'.00 / '+(daily?'天':'次'))];
    const at=choices.indexOf(label.textContent.split(' · ')[0]);
    label.textContent=choices[(at+1)%choices.length]+(daily?' · 直播与录播共用':' · 不含录播');
    return;

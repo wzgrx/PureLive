@@ -1333,7 +1333,7 @@ CaptionLineModel? _toUiCaptionLine(LiveCaptionEntry? entry) {
   );
 }
 
-GuardBannerModel? _toGuardBanner(TranslationRuntimeSnapshot snap) {
+GuardBannerModel? _toGuardBanner(BuildContext context, TranslationRuntimeSnapshot snap) {
   switch (snap.reason) {
     case TranslationStateReason.modelLoadFailed:
       return GuardBannerModel(
@@ -1382,18 +1382,18 @@ GuardBannerModel? _toGuardBanner(TranslationRuntimeSnapshot snap) {
       );
     case TranslationStateReason.budgetExhausted:
       if (snap.budgetStorageError) {
-        return const GuardBannerModel(
+        return GuardBannerModel(
           kind: GuardBannerKind.budgetExhausted,
-          title: '本机用量记录不可用',
-          message: '已暂停收费请求，请检查本机存储后重试。',
-          actionLabel: '查看设置',
+          title: ClientWords.of(context, '本机用量记录不可用'),
+          message: ClientWords.of(context, '已暂停收费请求，请检查本机存储后重试。'),
+          actionLabel: ClientWords.of(context, '查看设置'),
         );
       }
-      return const GuardBannerModel(
+      return GuardBannerModel(
         kind: GuardBannerKind.budgetExhausted,
-        title: '已达翻译预算上限',
-        message: '已停止新增收费请求，已有字幕记录仍可查看。',
-        actionLabel: '调整预算',
+        title: ClientWords.of(context, '已达翻译预算上限'),
+        message: ClientWords.of(context, '已停止新增收费请求，已有字幕记录仍可查看。'),
+        actionLabel: ClientWords.of(context, '调整预算'),
       );
     case TranslationStateReason.standaloneOrCastNoAudio:
     case TranslationStateReason.speedExceeded:
@@ -1598,7 +1598,7 @@ Future<void> _openTranslationControlSheet(
         glossaryCount: roomGlossaryCount,
         locked: locked,
         lateral: lateral,
-        guardBanner: _toGuardBanner(snap),
+        guardBanner: _toGuardBanner(context, snap),
         onGuardAction: () {
           Navigator.pop(sheetCtx);
           unawaited(
@@ -2125,14 +2125,15 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
     final max = session ? 10000 : 100000;
     final raw = await ask(
       context,
-      session ? '单次直播会话上限（元）' : '直播与录播每日总上限（元）',
-      '0 表示不限，最多两位小数',
+      ClientWords.of(context, session ? '单次直播会话上限' : '每日预算上限') + ' (CNY)',
+      ClientWords.of(context, '0 表示不限，最多两位小数'),
       initial: current > 0 ? (current / 100).toStringAsFixed(2) : '0',
     );
     if (raw == null || !mounted) return;
     final cents = parseTranslationBudgetCents(raw, maxCents: max * 100);
     if (cents == null) {
-      notice(context, '请输入 0 至 $max 元的金额，最多两位小数');
+      notice(context, ClientWords.of(context, '请输入 0 至 {max} 元的金额，最多两位小数',
+          args: {'max': max}));
       return;
     }
     // Other settings can change while the dialog is open.
@@ -2154,14 +2155,19 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
             .where((g) => g.scope == GlossaryScope.room)
             .map((g) => g.roomKey)
             .toSet();
-        final budgetLabel = p.dailyBudgetCents <= 0
-            ? '未设置上限'
-            : '¥${(p.dailyBudgetCents / 100.0).toStringAsFixed(2)} / 天';
+        String limit(int cents) => cents <= 0
+            ? ClientWords.of(context, '不限')
+            : '¥${(cents / 100).toStringAsFixed(2)}';
+        final budgetLabel = limit(p.dailyBudgetCents);
         final amount = (snap.dailyCostCents / 100.0).toStringAsFixed(2);
         final usageLabel = snap.budgetStorageError
-            ? '本机记录不可用 · 收费请求已暂停'
-            : '约 ¥$amount · 直播与录播合计' +
-                (snap.serverUsageAvailable ? ' · 含服务端返回的用量' : ' · 本机估算');
+            ? ClientWords.of(context, '本机用量记录不可用')
+            : [
+                '≈ ¥$amount',
+                ClientWords.of(context, '直播与录播合计'),
+                ClientWords.of(context, snap.serverUsageAvailable
+                    ? '含服务端返回的用量' : '本机估算'),
+              ].join(' · ');
         return TranslationSettingsPanel(
           onBack: () => Navigator.pop(context),
           isAiEdition: _host.flavor == TranslationBuildFlavor.pureLiveAi,
@@ -2210,7 +2216,7 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           companionConnectedHost: _host.companionConnectedHost,
           showAppleTranslationOption: widget.services.operatingSystem == 'ios',
           showWindowsBridgeOption: widget.services.operatingSystem == 'windows',
-          guardBanner: _toGuardBanner(snap),
+          guardBanner: _toGuardBanner(context, snap),
           onModeChanged: (m) {
             _host.updatePreferences(p.copyWith(mode: _fromUiEngineMode(m)));
             widget.onChanged?.call();
@@ -2257,9 +2263,7 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           },
           onConfigureBudget: () => _editBudget(),
           onConfigureSessionBudget: () => _editBudget(session: true),
-          sessionBudgetLabel: p.sessionBudgetCents <= 0
-              ? '未设置上限'
-              : '¥${(p.sessionBudgetCents / 100).toStringAsFixed(2)} / 次',
+          sessionBudgetLabel: limit(p.sessionBudgetCents),
           onAppearanceChanged: (app) {
             _host.updateAppearancePreferences(
               p.copyWith(

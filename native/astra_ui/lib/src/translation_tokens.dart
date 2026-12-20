@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 /// Accept decimal currency only. Rounding an invalid fraction down to zero
 /// would silently disable the selected translation limit.
 int? parseTranslationBudgetCents(String input, {required int maxCents}) {
-  final match = RegExp(r'^([0-9]{1,6})(?:[.]([0-9]{1,2}))?$')
+  final match = RegExp(r'^([0-9]{1,6})(?:[.,]([0-9]{1,2}))?$')
       .firstMatch(input.trim());
   if (match == null) return null;
   final cents = int.parse(match[1]!) * 100 +
