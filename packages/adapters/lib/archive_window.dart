@@ -196,7 +196,34 @@ final class _ArchiveIndex {
   late final Uint8List body;
 }
 
-final class _ArchiveWindow implements ArchivePlaylist {
+final class _ArchiveWindow implements ArchivePlaylist, ObservableLocalPlaylist {
+  @override
+  bool get fragmentedFlv => false;
+  @override
+  void setSegmentObserver(HlsSegmentObserver? observer) =>
+      relay.setSegmentObserver(observer);
+  @override
+  void setObservedSegmentObserver(HlsObservedSegmentObserver? observer) =>
+      relay.setObservedSegmentObserver(observer);
+
+  // The archive index already knows the original timeline, including the
+  // preceding decoder preroll. Never expose the signed upstream URL.
+  _PlaylistSegmentMeta? mediaFor(String path) {
+    final match = _chunk.firstMatch(path);
+    if (match == null) return null;
+    final n = int.parse(match[1]!);
+    if (n >= parts.length) return null;
+    final part = parts[n];
+    final end = n + 1 == parts.length ? length.inMicroseconds : parts[n + 1].start;
+    final key = entry.toString();
+    relay._renditionFor(key).nextExpectedMediaSequence ??= index.sequence + n;
+    return _PlaylistSegmentMeta(
+      renditionKey: key, sequence: index.sequence + n,
+      durationUs: end - part.start, mediaStartUs: part.start,
+      discontinuity: n > 0 && parts[n - 1].period != part.period,
+    );
+  }
+
   _ArchiveWindow(this.relay,this.index);
   final _LocalHls relay;
   final _ArchiveIndex index;

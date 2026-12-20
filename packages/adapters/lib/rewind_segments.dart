@@ -424,8 +424,10 @@ final class _SegmentStore {
   bool historical(String path)=>_prefix!=null && path.startsWith(Uri.parse(_prefix!).path+'/') &&
       _addresses.containsKey(path);
 
-  Future<bool> serve(HttpRequest request,String path,String? range) async {
+  Future<bool> serve(HttpRequest request,String path,String? range,{_LocalHls? observer}) async {
     if(_closed || _disabled) return false;
+    final observerGeneration=observer?._observerGeneration;
+    final diskGeneration=generation;
     final init=_init;
     if(init!=null && path==Uri.parse(_initUrl).path) {
       await _localMedia(request,range,init.length,'video/mp4',(start,end) =>
@@ -445,7 +447,14 @@ final class _SegmentStore {
     }
     if (_closed || _addresses[path]!=item) return false;
     await _localMedia(request,range,item.bytes,_map==null?'video/mp2t':'video/mp4',
-        (start,end)=>item.file.openRead(start,end));
+        (start,end) {
+          final input=item.file.openRead(start,end);
+          if (start!=0 || end!=item.bytes || observer==null || observerGeneration==null ||
+              !observer._hasObserver || observerGeneration!=observer._observerGeneration) {
+            return input;
+          }
+          return observer._observeSaved(input,item,this,observerGeneration,diskGeneration);
+        });
     return true;
   }
 

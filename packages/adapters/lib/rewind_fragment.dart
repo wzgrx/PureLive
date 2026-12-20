@@ -29,7 +29,7 @@ final class _FragmentShape {
     }
   }
 
-  bool valid({required bool initialization}) {
+  bool valid({required bool initialization, bool requireAudio = false}) {
     try {
       var brand=false,index=false,media=false,waiting=false;
       for(final box in _boxes(0,data.lengthInBytes)) {
@@ -38,7 +38,7 @@ final class _FragmentShape {
             if(!initialization || brand || box.end-box.start<8) return false;
             brand=true;
           case 0x6d6f6f76: // moov
-            if(!initialization || !brand || index || !_movie(box)) return false;
+            if(!initialization || !brand || index || !_movie(box, requireAudio)) return false;
             index=true;
           case 0x6d6f6f66: // moof
             if(initialization || waiting || !_fragment(box)) return false;
@@ -63,8 +63,8 @@ final class _FragmentShape {
     }
   }
 
-  bool _movie(_Atom moov) {
-    var extendsMovie=false,video=false;
+  bool _movie(_Atom moov, bool requireAudio) {
+    var extendsMovie=false,video=false,audio=false;
     for (final box in _boxes(moov.start,moov.end)) {
       if (box.type==0x70737368) return false; // protected content
       if (box.type==0x6d766578) extendsMovie=box.start<box.end; // mvex
@@ -72,8 +72,11 @@ final class _FragmentShape {
       for(final child in _boxes(box.start,box.end)) {
         if(child.type!=0x6d646961) continue;
         for(final entry in _boxes(child.start,child.end)) {
-          if(entry.type==0x68646c72 && entry.end-entry.start>=12 &&
-              data.getUint32(entry.start+8)==0x76696465) video=true;
+          if(entry.type==0x68646c72 && entry.end-entry.start>=12) {
+            final handler=data.getUint32(entry.start+8);
+            if(handler==0x76696465) video=true; // vide
+            if(handler==0x736f756e) audio=true; // soun
+          }
           if(entry.type!=0x6d696e66) continue;
           for(final table in _boxes(entry.start,entry.end)) {
             if(table.type!=0x7374626c) continue;
@@ -88,7 +91,7 @@ final class _FragmentShape {
         }
       }
     }
-    return extendsMovie && video;
+    return extendsMovie && (requireAudio ? audio : video);
   }
 
   bool _fragment(_Atom moof) {

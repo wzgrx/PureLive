@@ -49,7 +49,7 @@ final class _FlvWindow {
         response.statusCode=HttpStatus.notFound;
         return;
       }
-      if(!await store.serve(request,path,range)) {
+      if(!await store.serve(request,path,range,observer:owner)) {
         response.statusCode=HttpStatus.gone;
         // A missing committed file invalidates the advertised timeline.
         if(!_closed) stop(failed:true);
@@ -189,15 +189,6 @@ final class _FlvWindow {
     final key=(path:'gop-$_next',range:null);
     final bytes=fragment.data.materialize().asUint8List();
     store._put((number:_next,key:key,info:info),bytes);
-    if (owner._hasObserver && !owner._closed) {
-      final init=store._init;
-      if (init!=null) {
-        owner._dispatchObserved(HlsObservedSegment(uri:owner.entry,
-          bytes:(BytesBuilder(copy:false)..add(init)..add(bytes)).takeBytes(),
-          sequence:_next,durationUs:fragment.durationMs*1000,mediaStartUs:0,
-          discontinuity:discontinuity,contentType:'video/mp4'));
-      }
-    }
     await store._writes;
     if(_closed) return;
     if(!store._saved.containsKey(_next)) throw const FileSystemException();

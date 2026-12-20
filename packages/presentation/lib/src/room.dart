@@ -104,6 +104,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _trReplay = session.replay;
     _tr.attachRoom(room, decoder: _trDecoder, replay: _trReplay,
         subtitles: _trText?.hasCaptions == true ? _trText : null);
+    if (_trReplay == null) _rewindComments.syncCursor();
   }
 
   bool _trAttached = false;
@@ -3559,6 +3560,14 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
 
   late final _rewindComments=RewindComments(
+    onCursor:(source,position,live,jump) {
+      if (!mounted || leaving || !_trAttached || _trReplay != null ||
+          !identical(_trDecoder, source) || !identical(session.active, source)) return;
+      final host = _tr;
+      if (host is LiveTranslationCursor && _tr.activeListenable.value) {
+        (host as LiveTranslationCursor).notifyLiveCursor(source,position,live:live,jump:jump);
+      }
+    },
     onChanged:() { if (mounted && !leaving) setState(() {}); },
     clearScreen:() {
       if (!mounted || leaving) return;

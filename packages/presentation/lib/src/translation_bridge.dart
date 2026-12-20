@@ -1,5 +1,12 @@
 part of '../astra_presentation.dart';
 
+/// Optional cursor sink for a host bound to the current live decoder.
+abstract interface class LiveTranslationCursor {
+  void notifyLiveCursor(LiveBuffer source, Duration? position, {
+    required bool live, required bool jump,
+  });
+}
+
 /// Host-provided translation runtime bridge injected via [Services.translation].
 /// Presentation widgets never import providers, adapters, or media backends directly.
 abstract interface class TranslationHost {

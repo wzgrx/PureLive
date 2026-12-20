@@ -1033,10 +1033,10 @@ Android 依赖支持多配置和数据清除的 WebView，Apple 使用独立非�
 
 ## 翻译与播放时钟
 
-- Android 手机、平板和电视的主播放器在 [VideoSessions](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt) 复用 Media3 当前输出。只在订阅时从已消费的 16 位或浮点 PCM 取样，按输出与订阅编号隔离。待核对 44.1/48 kHz、声道变更、倍速、分离音轨、部分写入、拖动、退后台和核心复用。直通压缩音频和 Android 兼容内核的实时语音仍有覆盖缺口。
+- Android 手机、平板和电视的主播放器在 [VideoSessions](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt) 复用 Media3 当前输出。只在订阅时从已消费的 16 位或浮点 PCM 取样，按输出与订阅编号隔离。待核对 44.1/48 kHz、声道变更、倍速、分离音轨、部分写入、拖动、退后台和核心复用。硬解和软件解码共用 Media3 路径，直通压缩音频仍待覆盖。
 - iPhone 与 iPad 由 [AVFoundation 读取器](../apps/client/ios/Runner/RecordingPcm.swift) 处理本地文件及已到达中继的 AAC、MPEG-TS 音轨和带初始化信息的回退片段。无中继直连、加密片段和分离音轨仍需单独覆盖。待核对 AVAssetReader 接受的真实封装、取消、连续帧和字幕偏移。
 - 录制字幕使用独立回读通道。Android 走 [MediaExtractor 和 MediaCodec](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/RecordingPcm.kt)，iOS 走独立 AVAssetReader，两端以 [recording_pcm.dart](../apps/client/lib/recording_pcm.dart) 对齐断点和采样率。桌面依赖本机 FFmpeg。待验 16/24 kHz 协商、暂停恢复、音轨缺失、抢占和双语 SRT 时码。
 - [回放时钟](../packages/application/lib/src/video_annotations.dart) 将正在显示的文字、选轨和分段偏移交给翻译。Android 监听选中的内嵌文字轨，mpv 区分轨道列表和当前选择。切换房间时解除旧输入，切轨及空白区取消过期翻译。待核对字幕延迟加载与语音切换、投屏恢复、小窗、拖动和暂停期间的单层显示。
-- [HLS 中继](../packages/adapters/lib/playlist_relay.dart) 只在完整媒体响应或播放命中的预读缓存上取音。字幕关闭后废弃在途请求，跳过密钥、加密片段、字节范围、初始化段及带初始化段的播放列表。磁盘历史读取仍未接入。待核对中途开启、预读、乱序与跨房间取消。优先原字幕时等待回放选轨加载完成，确认没有可用字幕后再启动语音。
+- [HLS 中继](../packages/adapters/lib/playlist_relay.dart) 只在播放器消费的完整媒体响应、预读缓存或磁盘回读上取音。跳过加密片段与部分响应。分片 MP4 只拼接同一订阅捕获或缓存中匹配且含音轨的初始化数据。FLV 写缓存时不再推送最新语音。回退时支持时移的取音路径重新绑定，其余依据已采样的播放位置查房间历史，无记录则清空字幕。索引回放按时间轴裁掉预读并跟随倍速。待核对中途开启、预读、乱序与跨房间取消。优先原字幕时等待回放选轨加载完成，确认没有可用字幕后再启动语音。
 - [离线模型传输](../apps/client/lib/offline_model_transfer.dart) 按目录清单检查大小与摘要，支持暂停、范围续传和流式校验。五个内置条目仍只有设计参数，缺少可发布权重地址、准确长度及校验值，AI 版本机推理后端也尚未接入。客户端与 Studio 增加“待提供”状态。后续需验证真实模型包、断网续传、取消、校验失败回退和硬件限制。
 - [Studio 翻译映射](../design/studio/translation/mapping.json) 对应设计原稿与共享预览。浏览器组合检查、播放器输出、外部翻译服务和真机验收分别登记。先前 Windows 构建与 124 项测试仅适用于翻译合并时的代码，本批仅完成源码接入与静态复核。

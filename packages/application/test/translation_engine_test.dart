@@ -619,6 +619,48 @@ void main() {
       expect(tl.mapSourceToMedia(const SourceTimeUs(10500000), e0), isNull);
     });
 
+    test('DVR cursor follows committed captions without restarting live speech', () async {
+      final controller = TranslationSessionController(
+        initialPreferences: const TranslationPreferences(
+          enabled: true, mode: TranslationMode.cloudByok,
+        ),
+      );
+      final speech = _FakeSpeechProvider();
+      final audio = _FakeAudioSource();
+      addTearDown(audio.close);
+      addTearDown(controller.dispose);
+      await controller.configureEndpoints(speechProvider: speech, audioSource: audio);
+      await controller.enterRoom(roomKey: 'dvr');
+      expect(audio.openCount, 1);
+      for (var i = 0; i < 2; i++) {
+        controller.transcriptStore.upsertCommitted('dvr', LiveCaptionEntry(
+          identity: CaptionIdentity(
+            epoch: controller.timeline.epoch,
+            utteranceId: 'u$i',
+            mediaStartUs: MediaTimeUs(i * 1000000),
+            mediaEndUs: MediaTimeUs((i + 1) * 1000000),
+          ),
+          phase: CaptionPhase.committed,
+          translationStatus: CaptionTranslationStatus.ready,
+          sourceText: 'src $i',
+          translatedText: 'tgt $i',
+        ));
+      }
+      await controller.onSeek(const MediaTimeUs(500000));
+      final epoch = controller.timeline.epoch;
+      expect(controller.activeCaption?.translatedText, 'tgt 0');
+      controller.followHistory(const MediaTimeUs(1500000));
+      expect(controller.activeCaption?.translatedText, 'tgt 1');
+      controller.followHistory(const MediaTimeUs(3000000));
+      expect(controller.activeCaption, isNull);
+      expect(controller.timeline.isCurrentEpoch(epoch), isTrue);
+      expect(audio.openCount, 1);
+      await controller.onSeek(const MediaTimeUs(4000000), isLiveEdge: true);
+      controller.followHistory(const MediaTimeUs(500000));
+      expect(controller.activeCaption, isNull);
+      expect(audio.openCount, 2);
+    });
+
     test('CaptionTranscriptStore enforces bounded FIFO eviction', () {
       final store = CaptionTranscriptStore(maxEntries: 5);
       for (var i = 0; i < 8; i++) {

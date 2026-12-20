@@ -1093,6 +1093,68 @@ void main() {
   });
 
   group('LocalHls playlist media-sequence, exact discontinuity, and backpressure (P1-24..26)', () {
+    test('fMP4 audio initialization is attached to the tap only once per sequence', () async {
+      List<int> box(String kind, List<int> payload) => [
+        ...(ByteData(4)..setUint32(0, payload.length + 8)).buffer.asUint8List(),
+        ...ascii.encode(kind), ...payload,
+      ];
+      final fields = List<int>.filled(8, 0);
+      final init = [
+        ...box('ftyp', fields),
+        ...box('moov', [
+          ...box('mvex', [0]),
+          ...box('trak', box('mdia', box('hdlr', [...fields, ...ascii.encode('soun')]))),
+        ]),
+      ];
+      final fragment = [
+        ...box('moof', [
+          ...box('mfhd', fields),
+          ...box('traf', [
+            ...box('tfhd', fields),
+            ...box('tfdt', fields),
+            ...box('trun', [...fields.take(7), 1]),
+          ]),
+        ]),
+        ...box('mdat', [7]),
+      ];
+      final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => upstream.close(force: true));
+      upstream.listen((request) async {
+        final path = request.uri.path;
+        if (path == '/live.m3u8') {
+          request.response.write('#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:7\n'
+              '#EXT-X-MAP:URI="init.mp4"\n#EXTINF:2,\nseg.m4s\n#EXT-X-ENDLIST\n');
+        } else {
+          request.response.add(path == '/init.mp4' ? init : fragment);
+        }
+        await request.response.close();
+      });
+      final base = Uri.http('127.0.0.1:' + upstream.port.toString(), '/live.m3u8');
+      final relay = await const LocalHls().open(base,
+          accepts: (u) => u.origin == base.origin, headers: (_) => const {});
+      addTearDown(relay.close);
+      final seen = <HlsObservedSegment>[];
+      (relay as ObservableLocalPlaylist).setObservedSegmentObserver(seen.add);
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      Future<List<int>> fetch(Uri uri) async {
+        final response = await (await client.getUrl(uri)).close();
+        expect(response.statusCode, 200);
+        return response.expand((bytes) => bytes).toList();
+      }
+      final text = utf8.decode(await fetch(relay.entry));
+      final urls = RegExp(r'http://[^\s"]+').allMatches(text)
+          .map((match) => Uri.parse(match[0]!)).toList();
+      expect(urls, hasLength(2));
+      expect(await fetch(urls.first), init);
+      expect(seen, isEmpty);
+      expect(await fetch(urls.last), fragment);
+      expect(await fetch(urls.last), fragment);
+      expect(seen.single.sequence, 7);
+      expect(seen.single.includesMp4Init, isTrue);
+      expect(seen.single.bytes, [...init, ...fragment]);
+    });
+
     test('late captions use only complete media from their own subscription', () async {
       final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => upstream.close(force: true));

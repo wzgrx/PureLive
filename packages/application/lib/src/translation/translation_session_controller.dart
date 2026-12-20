@@ -806,6 +806,7 @@ final class TranslationSessionController {
     String? playerId,
     String? textModel,
     bool? playbackPaused,
+    MediaTimeUs? initialHistoryPosition,
     double? playbackRate,
   }) async {
     // P1-2: Guard concurrent endpoint reconfigurations with a monotonic transition generation!
@@ -842,6 +843,10 @@ final class TranslationSessionController {
     _speechProvider = speechProvider;
     _audioSource = audioSource;
     _subtitleSource = subtitleSource;
+    if (initialHistoryPosition != null) {
+      timeline.updatePlaybackPosition(mediaTimeUs: initialHistoryPosition,
+          monotonicTimeUs: _nowMonotonic(), isLiveEdge: false);
+    }
     if (playbackPaused != null) {
       _playbackPaused = playbackPaused;
       timeline.setPaused(playbackPaused, _nowMonotonic());
@@ -1036,7 +1041,7 @@ final class TranslationSessionController {
     _speechStartupGen++;
     _cancelInFlightCaptionTranslations();
     _setActiveCaption(null);
-    timeline.onSeek(targetMediaUs, _nowMonotonic(), isLiveEdge: isLiveEdge);
+    final seekEpoch = timeline.onSeek(targetMediaUs, _nowMonotonic(), isLiveEdge: isLiveEdge);
     _propagateSubtitleEpoch();
     subtitleNormalizer.reset();
     stabilizer.reset();
@@ -1044,31 +1049,39 @@ final class TranslationSessionController {
 
     await _teardownSpeechPipeline();
 
-    if (!_prefs.enabled) return;
+    if (_disposed || !_prefs.enabled || !timeline.isCurrentEpoch(seekEpoch)) return;
 
     // P1-07: Local/VOD or timeshift-capable audio sources keep live ASR on seek instead of historical-only fallback!
     final canCaptureOffLiveEdge = _isAudioSourceEligibleOffLiveEdge();
     if (!isLiveEdge && !canCaptureOffLiveEdge && !_hasUsableTextSubtitleTrack) {
-      final hit = transcriptStore.lookupAt(
-        roomKey: _roomKey,
-        mediaTimeUs: targetMediaUs,
-        subtitleOffsetMs: _prefs.subtitleOffsetMs,
-        speechOffsetMs: _prefs.speechOffsetMs,
-      );
-      _setActiveCaption(hit);
-      _emitSnapshot(
-        _computeSnapshot().copyWith(
-          state: hit != null
-              ? TranslationRuntimeState.historical
-              : TranslationRuntimeState.active,
-          reason: TranslationStateReason.none,
-          message: hit == null ? '当前时间段暂无语音字幕' : '',
-        ),
-      );
+      followHistory(targetMediaUs, force: true);
       return;
     }
-
     await _requestReconcile();
+  }
+
+  /// Follow the decoder's already-sampled DVR position. A normal tick must
+  /// never restart speech, bump an epoch or send old text for translation.
+  void followHistory(MediaTimeUs position, {bool force = false}) {
+    if (_disposed || !_prefs.enabled || _isSuspended() || timeline.isLiveEdge ||
+        _hasUsableTextSubtitleTrack || _isAudioSourceEligibleOffLiveEdge()) return;
+    timeline.updatePlaybackPosition(
+      mediaTimeUs: position, monotonicTimeUs: _nowMonotonic(),
+    );
+    final hit = transcriptStore.lookupAt(
+      roomKey: _roomKey,
+      mediaTimeUs: position,
+      subtitleOffsetMs: _prefs.subtitleOffsetMs,
+      speechOffsetMs: _prefs.speechOffsetMs,
+    );
+    if (!force && identical(hit, _activeCaption) &&
+        _snapshot.state == TranslationRuntimeState.historical) return;
+    _setActiveCaption(hit);
+    _emitSnapshot(_computeSnapshot().copyWith(
+      state: TranslationRuntimeState.historical,
+      reason: TranslationStateReason.none,
+      message: hit == null ? '当前时间段暂无语音字幕' : '',
+    ));
   }
 
   Future<void> onAudioTrackChanged() async {
@@ -2173,8 +2186,9 @@ final class TranslationSessionController {
             sourceTimeUs: event.anchor.sourceTimeUs,
             mediaTimeUs: event.anchor.mediaTimeUs,
             monotonicTimeUs: event.anchor.monotonicTimeUs,
-            playbackRate: event.anchor.playbackRate,
-            isLiveEdge: event.anchor.isLiveEdge,
+            // Decoder PCM anchors may use default rate/edge values. User
+            // speed and explicit time-shift state own the playback clock.
+            isLiveEdge: timeline.isLiveEdge && event.anchor.isLiveEdge,
           );
         }
       case AudioGap():
@@ -2213,8 +2227,7 @@ final class TranslationSessionController {
             sourceTimeUs: frame.anchor!.sourceTimeUs,
             mediaTimeUs: frame.anchor!.mediaTimeUs,
             monotonicTimeUs: frame.anchor!.monotonicTimeUs,
-            playbackRate: frame.anchor!.playbackRate,
-            isLiveEdge: frame.anchor!.isLiveEdge,
+            isLiveEdge: timeline.isLiveEdge && frame.anchor!.isLiveEdge,
           );
         }
         bool? externalVad;
@@ -3192,7 +3205,8 @@ final class TranslationSessionController {
       captionEnabled: _prefs.enabled,
       scPreference: _prefs.translateSuperChat,
       chatPreference: _prefs.translateVisibleChat,
-      speechRequired: speechWanted && rateOk,
+      speechRequired: speechWanted && rateOk &&
+          (timeline.isLiveEdge || _isAudioSourceEligibleOffLiveEdge()),
       capabilities: caps,
       leaseGranted: leaseGranted,
       resourceGranted: resourceGranted,

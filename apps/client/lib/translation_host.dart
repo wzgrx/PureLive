@@ -123,7 +123,7 @@ final class HardwareAdmissionProbe {
 /// - **P1-10/11/12 Cast Recovery, Shared Hardware Probe & Offline Model Installer**: Rebinds
 ///   audio on DLNA exit, shares a single hardware probe future before controller creation, verifies
 ///   real decoder hwdec metrics, and supports production offline model installation + SHA-256 check.
-final class ClientTranslationHost implements TranslationHost {
+final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor {
   ClientTranslationHost({
     required this.store,
     required this.secrets,
@@ -274,12 +274,37 @@ final class ClientTranslationHost implements TranslationHost {
   StreamSubscription<void>? _replayChanges;
   ReplayProgress? _replayClock;
   bool _playerPaused = false;
+  MediaTimeUs? _delayedPosition;
+
+  @override
+  void notifyLiveCursor(LiveBuffer source, Duration? position, {
+    required bool live, required bool jump,
+  }) {
+    if (_disposed || !_prefs.enabled || !identical(source, _attachedDecoder) ||
+        _replayClock != null || _activeMultiViewLease != null) return;
+    // A rolling window's Unix time is not the player's relative PCM clock.
+    // For mpv use the actual position if the platform has no media sample.
+    final actual = source is AndroidDecoder
+        ? Duration.zero // Media3 supplies the relative clock on its next PCM anchor.
+        : position ?? (source is MpvDecoder ? source.translationPosition : Duration.zero);
+    final media = MediaTimeUs(math.max(0, actual.inMicroseconds));
+    _delayedPosition = live ? null : media;
+    final controller = _controller;
+    if (controller == null || !_liveRuntimeInitialized ||
+        !identical(source, _boundDecoder) || _boundRoomKey != _attachedRoomKey) return;
+    if (jump || controller.timeline.isLiveEdge != live) {
+      unawaited(controller.onSeek(media, isLiveEdge: live));
+    } else if (!live) {
+      controller.followHistory(media);
+    }
+  }
   bool _backgrounded = false;
   bool _screenLocked = false;
   bool get _suspendPlayer => _playerPaused || (_replayClock?.seeking ?? false);
 
   void _bindReplay(ReplayProgress? clock, SubtitleTrackSource? subtitles) {
     _videoSubtitles = subtitles;
+    _delayedPosition = null;
     unawaited(_replayChanges?.cancel());
     _replayChanges = null;
     _replayClock = clock;
@@ -961,7 +986,14 @@ final class ClientTranslationHost implements TranslationHost {
     return _managedAudioSource = PlaybackPcm.forInput(
       relay: input.relay,
       localFile: input.localFile,
-      position: () => decoder.translationPosition,
+      position: () {
+        final clock = _replayClock;
+        if (input.relay is ArchivePlaylist && clock != null && !clock.closed) {
+          return Duration(milliseconds: clock.position);
+        }
+        return decoder.translationPosition;
+      },
+      playbackRate: () => _replayClock?.speed ?? 1.0,
     );
   }
 
@@ -1011,8 +1043,10 @@ final class ClientTranslationHost implements TranslationHost {
       return;
     }
 
+    final delayedAtBind = _delayedPosition;
     await _controller!.configureEndpoints(
       playbackPaused: _suspendPlayer,
+      initialHistoryPosition: delayedAtBind,
       playbackRate: _replayClock?.speed ?? 1.0,
       textTranslator: resolved.text,
       speechProvider: resolved.speech,
@@ -1037,7 +1071,20 @@ final class ClientTranslationHost implements TranslationHost {
             leaseGeneration: null,
             inputGeneration: null,
           );
-    _emit();
+    // The player can cross the live edge during asynchronous provider setup.
+    if (activeLease == null && _replayClock == null &&
+        identical(_attachedDecoder, effectiveDecoder) && effectiveDecoder is LiveBuffer) {
+      final current = _delayedPosition;
+      if ((current == null) != (delayedAtBind == null)) {
+        await _controller!.onSeek(
+          current ?? const MediaTimeUs(0),
+          isLiveEdge: current == null,
+        );
+      } else if (current != null) {
+        _controller!.followHistory(current);
+      }
+    }
+    if (!_disposed && gen == _bindingGen) _emit();
   });
 
   void _syncRecordingPreemption() {

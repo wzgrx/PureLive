@@ -9,7 +9,22 @@ typedef _Comment = ({int ms, ChatEvent event, int weight});
 /// transcript, moderation, accounting and paid-message expiry stay live.
 /// The DVR does not reconnect to chat or reinject messages into ChatSession.
 final class RewindComments {
-  RewindComments({required this.present,required this.clearScreen,this.onChanged});
+  RewindComments({required this.present,required this.clearScreen,this.onChanged,this.onCursor});
+
+  /// Reuse the very same clock samples as the rolling comment history.
+  /// A discontinuity invalidates pending caption requests. Ordinary ticks
+  /// update historical captions without opening another audio subscription.
+  final void Function(LiveBuffer source,Duration? media,bool live,bool jump)? onCursor;
+  void _publishCursor(int? media,{required bool live,required bool jump}) {
+    final owner=_source;
+    if (owner!=null) onCursor?.call(owner,media==null?null:Duration(milliseconds:media),live,jump);
+  }
+
+  void syncCursor() {
+    if (!_behind) return;
+    final origin=_origin;
+    _publishCursor(origin==null?null:_playhead-origin,live:false,jump:true);
+  }
 
   final void Function()? onChanged;
   StreamSubscription<void>? _resets;
@@ -54,6 +69,7 @@ final class RewindComments {
             _beforePause=null;
             if (_pausedAt!=null) _pausedAt=_now;
             _stopPulse();
+            _publishCursor(null,live:true,jump:true);
             clearHistory();
             clearScreen();
             onChanged?.call();
@@ -125,6 +141,7 @@ final class RewindComments {
     _clockAt=now;
     _anchored=!awaitFrame;
     _pulse=Timer.periodic(const Duration(milliseconds:100),(_)=>_tick());
+    _publishCursor(media,live:false,jump:true);
     onChanged?.call();
   }
 
@@ -217,6 +234,8 @@ final class RewindComments {
       // cursor in the future, where every newly arriving event is skipped.
       if (behind==Duration.zero || position>=sampledAt-200) {
         if (_pausedAt!=null) _pausedAt=_now;
+        final clock=window.mediaTime?.inMilliseconds;
+        _publishCursor(clock==null?null:clock+delta,live:true,jump:true);
         onChanged?.call();
         return true;
       }
@@ -276,6 +295,7 @@ final class RewindComments {
     _origin=media==null?null:current-media;
     if (current>=now-200) {
       _stopPulse();
+      _publishCursor(media,live:true,jump:true);
       clearScreen();
       onChanged?.call();
       return;
@@ -283,6 +303,7 @@ final class RewindComments {
     final jump = current - _through;
     if (jump.abs() > (media == null ? 6500 : 1600)) {
       clearScreen();
+      _publishCursor(media,live:false,jump:true);
       _through = current - 1;
     }
     _clockAt = now;
@@ -302,6 +323,8 @@ final class RewindComments {
     final estimate=_playhead+(now-_clockAt).clamp(0,700).toInt();
     final end=estimate>now?now:estimate;
     if (end <= _through) return;
+    final origin = _origin;
+    _publishCursor(origin==null?null:end-origin,live:false,jump:false);
     // Skip expired bursts after a stall or background resume. Binary search
     // the ring instead of scanning an hour of comments for every frame.
     var lo = 0, hi = _items.length;

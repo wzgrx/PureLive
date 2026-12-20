@@ -13,6 +13,7 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart';
 
 part 'live_prefetch.dart';
+part 'observed_media.dart';
 part 'packet_stream.dart';
 part 'live_reader.dart';
 part 'live_window.dart';
@@ -190,6 +191,7 @@ final class HlsObservedSegment {
     required this.mediaStartUs,
     required this.discontinuity,
     this.contentType,
+    this.includesMp4Init = false,
   });
 
   final Uri uri;
@@ -199,6 +201,10 @@ final class HlsObservedSegment {
   final int mediaStartUs;
   final bool discontinuity;
   final String? contentType;
+
+  /// The payload contains a validated init segment followed by a complete
+  /// fragmented MP4 media object. Never infer this from a server MIME type.
+  final bool includesMp4Init;
 }
 
 /// Non-destructive observer notified whenever playback fetches an HLS media segment.
@@ -230,6 +236,7 @@ final class _PlaylistSegmentMeta {
     required this.durationUs,
     required this.mediaStartUs,
     required this.discontinuity,
+    this.initPath,
   });
 
   final String renditionKey;
@@ -237,6 +244,7 @@ final class _PlaylistSegmentMeta {
   final int durationUs;
   final int mediaStartUs;
   final bool discontinuity;
+  final String? initPath;
 }
 
 /// Isolated per-rendition media-sequence and reorder state (P1-19, P1-20).
@@ -260,7 +268,9 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
   bool get fragmentedFlv => _flv!=null;
   HlsSegmentObserver? _observer;
   HlsObservedSegmentObserver? _richObserver;
+  final _audioMaps = <String, Uint8List>{};
   int _observerGeneration = 0;
+  int _tapReads = 0;
   bool _hasRequestedMedia = false;
   static const _tapLimit = 8 << 20;
   static final _nonAudio = RegExp(
@@ -300,16 +310,27 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
   void _resetObservation() {
     ++_observerGeneration;
     _observedRenditions.clear();
+    _audioMaps.clear();
   }
 
   void _notifySegment(int generation, _PlaylistSegmentMeta meta,
-      Uri remote, Uint8List bytes, String? contentType) {
+      Uri remote, Uint8List bytes, String? contentType, {Uint8List? localInit}) {
     if (generation != _observerGeneration || !_hasObserver || _closed ||
         bytes.isEmpty || bytes.length > _tapLimit) return;
     final mime = contentType?.split(';').first.trim().toLowerCase() ?? '';
     if (mime.startsWith('text/') || mime.startsWith('image/') ||
         mime.contains('mpegurl') || mime.contains('ttml') ||
         mime.contains('json') || mime.contains('xml')) return;
+    final initialized = meta.initPath != null || localInit != null;
+    if (initialized) {
+      final header = localInit ?? _audioMaps[meta.initPath] ??
+          (store?._map?.path == meta.initPath ? store?._init : null);
+      if (header == null || !_FragmentShape(bytes).valid(initialization: false)) return;
+      // The time-shift store checks the video track; speech also needs audio.
+      if (!identical(header, _audioMaps[meta.initPath]) &&
+          !_FragmentShape(header).valid(initialization: true, requireAudio: true)) return;
+      bytes = (BytesBuilder(copy: false)..add(header)..add(bytes)).takeBytes();
+    }
     final rendition = _renditionFor(meta.renditionKey);
     final seq = meta.sequence;
     if (!rendition.deliveredSequences.add(seq)) {
@@ -327,7 +348,8 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       durationUs: meta.durationUs,
       mediaStartUs: meta.mediaStartUs,
       discontinuity: meta.discontinuity,
-      contentType: contentType,
+      contentType: initialized ? 'video/mp4' : contentType,
+      includesMp4Init: initialized,
     );
 
     // `nextExpectedMediaSequence` is initialized from the playlist's initial
@@ -359,12 +381,14 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       )!;
       rendition.nextExpectedMediaSequence =
           rendition.nextExpectedMediaSequence! + 1;
-      final start = rendition.timelineUs ?? next.mediaStartUs;
+      final start = archive != null ? next.mediaStartUs :
+          (rendition.timelineUs ?? next.mediaStartUs);
       rendition.timelineUs = start + next.durationUs;
       _dispatchObserved(HlsObservedSegment(
         uri: next.uri,
         bytes: next.bytes,
         contentType: next.contentType,
+        includesMp4Init: next.includesMp4Init,
         sequence: next.sequence,
         durationUs: next.durationUs,
         mediaStartUs: start,
@@ -428,7 +452,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
     ..autoUncompress = false;
   // Retain identifiers alongside existing routes so enabling captions
   // mid-playlist works even for static manifests. No audio is retained.
-  final _items = <String,({Uri remote,HlsPacketLayout? layout,_PlaylistSegmentMeta? media})>{};
+  final _items = <String,({Uri remote,HlsPacketLayout? layout,_PlaylistSegmentMeta? media,bool isInit})>{};
   static final _random = Random.secure();
   final _prefix = base64UrlEncode(List.generate(24, (_) => _random.nextInt(256)));
   bool _closed = false;
@@ -467,7 +491,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
   }
 
   String _alias(Uri uri,{bool playlist=false,Uri? seed,HlsPacketLayout? layout,
-      _PlaylistSegmentMeta? media, bool reuseMedia = false}) {
+      _PlaylistSegmentMeta? media, bool reuseMedia = false, bool isInit = false}) {
     if (!_accepts(uri) || uri.toString().length > 16384) {
       throw const FormatException('清单资源超出平台范围');
     }
@@ -478,7 +502,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
     final key = '/$_prefix/$digest$suffix';
     final prior = _items.remove(key);
     if (_items.length >= 4096) _items.remove(_items.keys.first);
-    _items[key] = (remote:uri,layout:layout,
+    _items[key] = (remote:uri,layout:layout,isInit:isInit,
         media:reuseMedia && prior?.remote == uri ? prior?.media : media);
     return _origin + key;
   }
@@ -529,12 +553,13 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
         !raw.contains('#EXT-X-I-FRAMES-ONLY') && !raw.contains('#EXT-X-SKIP:');
     final rendition = canObserve && _hasObserver ? _renditionFor(renditionKey) : null;
     var protected = false, partial = false, mapped = false;
+    String? initPath;
     var timelineUs = 0;
     String rewrite(String reference,{bool list=false,bool media=false,
-        _PlaylistSegmentMeta? metadata}) {
+        _PlaylistSegmentMeta? metadata, bool isInit = false}) {
       if (++references > 4096) throw const FormatException('清单条目过多');
       final link = base.resolve(reference);
-      return _alias(link,playlist:list,seed:list?null:sequence?.seeds[link],layout:media?layout:null,media:metadata);
+      return _alias(link,playlist:list,seed:list?null:sequence?.seeds[link],layout:media?layout:null,media:metadata,isInit:isInit);
     }
     for (final line in lines) {
       final text = line.trim();
@@ -548,7 +573,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
         _PlaylistSegmentMeta? metadata;
         if (canObserve && segment && !variant) {
           final seq = mediaSequence++;
-          if (!protected && !partial && !mapped &&
+          if (!protected && !partial && (!mapped || initPath != null) &&
               !_nonAudio.hasMatch(uri.path)) {
             if (rendition != null && !_hasRequestedMedia) {
               rendition.nextExpectedMediaSequence ??= seq;
@@ -559,6 +584,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
               durationUs: currentSegmentDurationUs,
               mediaStartUs: timelineUs,
               discontinuity: pendingDiscontinuity,
+              initPath: initPath,
             );
             pendingDiscontinuity = false;
           } else {
@@ -586,7 +612,11 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       if (text.startsWith('#EXT-X-KEY:')) {
         protected = text != '#EXT-X-KEY:METHOD=NONE';
       }
-      if (text.startsWith('#EXT-X-MAP:')) mapped = true;
+      final isMap = text.startsWith('#EXT-X-MAP:');
+      if (isMap) {
+        mapped = true;
+        initPath = null;
+      }
       if (text.startsWith('#EXT-X-BYTERANGE:') || text == '#EXT-X-GAP') partial = true;
       if (text.startsWith('#EXTINF:')) {
         segment = true;
@@ -607,8 +637,13 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       }
       final playlist = text.startsWith('#EXT-X-MEDIA:') || text.startsWith('#EXT-X-I-FRAME-STREAM-INF:') ||
           text.startsWith('#EXT-X-RENDITION-REPORT:');
-      output.writeln(text.replaceAllMapped(attribute,
-          (match) => 'URI="' + rewrite(match[1]!,list:playlist) + '"'));
+      final observeMap = isMap && canObserve && !protected &&
+          !text.contains('BYTERANGE=') && attribute.allMatches(text).length == 1;
+      output.writeln(text.replaceAllMapped(attribute, (match) {
+        final local = rewrite(match[1]!,list:playlist,isInit:observeMap);
+        if (observeMap) initPath = Uri.parse(local).path;
+        return 'URI="' + local + '"';
+      }));
       if (output.length > 4194304) throw const FormatException('播放清单过大');
     }
     var result=output.toString();
@@ -708,17 +743,19 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       }
       final item=_items[path];
       final observerGeneration = _observerGeneration;
-      final metadata = request.method == 'GET' && (range == null || range == 'bytes=0-')
-          ? item?.media : null;
+      final whole = request.method == 'GET' && (range == null || range == 'bytes=0-');
+      final metadata = whole && _hasObserver && window != null
+          ? window.mediaFor(path) : whole ? item?.media : null;
       if (metadata != null) _hasRequestedMedia = true;
       final tap = _hasObserver ? metadata : null;
+      final captureMap = _hasObserver && whole && item?.isInit == true;
       final remote = window!=null ? window.segment(path) :
           root ? (update?.active ?? _master) :
           binding!=null && path=='/$_prefix/video.m3u8' ? binding.video :
           binding!=null && path=='/$_prefix/audio.m3u8' ? binding.audio : item?.remote;
       final disk=store;
       final generation=disk?.generation;
-      if (disk!=null && await disk.serve(request,path,range)) {
+      if (disk!=null && await disk.serve(request,path,range,observer:this)) {
         if (!_closed && request.method=='GET' && disk.generation==generation && disk.historical(path) &&
             (sink.statusCode==200 || sink.statusCode==206)) {
           // Only a historical read may cause a catch-up fetch. No extra
@@ -818,44 +855,17 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
               (result.headers.value('content-encoding') ?? 'identity')=='identity';
           final requested=HlsReferences.requested(range);
           final matched=requested!=null && HlsReferences.matches(requested,result);
-          if (complete && tap != null && observerGeneration == _observerGeneration &&
-              size <= _tapLimit) {
-            // Preserve `sink.addStream()` backpressure via a pass-through transformer (P1-26).
-            final tapped = BytesBuilder(copy: false);
-            var overflowed = false;
-            final observedStream = payload.transform(
-              StreamTransformer<List<int>, List<int>>.fromHandlers(
-                handleData: (chunk, outSink) {
-                  outSink.add(chunk);
-                  if (!overflowed) {
-                    if (observerGeneration == _observerGeneration &&
-                        tapped.length + chunk.length <= _tapLimit) {
-                      tapped.add(chunk);
-                    } else {
-                      overflowed = true;
-                      tapped.clear();
-                    }
-                  }
-                },
-                handleError: (error, stackTrace, outSink) {
-                  overflowed = true;
-                  tapped.clear();
-                  outSink.addError(error, stackTrace);
-                },
-                handleDone: (outSink) {
-                  outSink.close();
-                  if (!overflowed && tapped.isNotEmpty && (size < 0 || size == tapped.length)) {
-                    _notifySegment(
-                      observerGeneration, tap,
-                      remote,
-                      tapped.takeBytes(),
-                      result.headers.value('content-type'),
-                    );
-                  }
-                },
-              ),
-            );
-            payload = observedStream;
+          if (complete && (tap != null || captureMap)) {
+            final observedUri = window == null ? remote : entry.replace(path: path);
+            payload = _ObservedMedia(this)._observeResponse(payload, size, observerGeneration,
+                captureMap ? _SegmentStore._mapLimit : _tapLimit, (bytes) {
+              if (captureMap) {
+                _ObservedMedia(this)._rememberMap(path, bytes);
+              } else {
+                _notifySegment(observerGeneration, tap!, observedUri, bytes,
+                    result.headers.value('content-type'));
+              }
+            });
           }
           if (disk!=null && (complete || matched)) {
             await sink.addStream(disk.copy(path,payload,size,matched?requested:null,generation));

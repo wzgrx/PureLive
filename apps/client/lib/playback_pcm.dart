@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -12,18 +13,19 @@ import 'recording_pcm.dart';
 /// A bounded, passive tap. No second request to the platform and no capture
 /// of system audio. Each conversion belongs to one playback generation.
 final class PlaybackPcm implements AudioSource {
-  PlaybackPcm._(this._file, this._relay, this._position, this._binary);
+  PlaybackPcm._(this._file, this._relay, this._position, this._binary, this._rate);
 
   static PlaybackPcm? forInput({
     required LocalPlaylist? relay,
     required Uri? localFile,
     required Duration Function() position,
     String executable = 'ffmpeg',
+    double Function()? playbackRate,
   }) {
     if (!(Platform.isWindows || Platform.isMacOS || Platform.isLinux || Platform.isIOS))
       return null;
     if (relay is ObservableLocalPlaylist) {
-      return PlaybackPcm._(null, relay, position, executable);
+      return PlaybackPcm._(null, relay, position, executable, playbackRate);
     }
     if (localFile == null ||
         localFile.scheme != 'file' ||
@@ -34,7 +36,7 @@ final class PlaybackPcm implements AudioSource {
         ).hasMatch(localFile.path)) {
       return null;
     }
-    return PlaybackPcm._(File.fromUri(localFile), null, position, executable);
+    return PlaybackPcm._(File.fromUri(localFile), null, position, executable, playbackRate);
   }
 
   final File? _file;
@@ -45,7 +47,38 @@ final class PlaybackPcm implements AudioSource {
   Process? _process;
   Timer? _wait;
   RecordingPcmReader? _native;
-  HlsObservedSegment? _pending;
+  final double Function()? _rate;
+  final _pending = ListQueue<HlsObservedSegment>();
+  int _pendingBytes = 0;
+  int _pendingUs = 0;
+
+  bool get _indexed => _relay is ArchivePlaylist;
+  void _clearPending() {
+    _pending.clear();
+    _pendingBytes = _pendingUs = 0;
+  }
+
+  bool _enqueue(HlsObservedSegment segment) {
+    // The player can request several pieces at once. Bound both memory and
+    // time so a fast VOD download never turns into an unbounded speech bill.
+    if (_pending.length >= 5 || _pendingBytes + segment.bytes.length > (20 << 20) ||
+        (_pending.isNotEmpty && _pendingUs + segment.durationUs > 20000000)) {
+      return false;
+    }
+    _pending.addLast(segment);
+    _pendingBytes += segment.bytes.length;
+    _pendingUs += segment.durationUs;
+    return true;
+  }
+
+  HlsObservedSegment? _dequeue() {
+    if (_pending.isEmpty) return null;
+    final next = _pending.removeFirst();
+    _pendingBytes -= next.bytes.length;
+    _pendingUs -= next.durationUs;
+    return next;
+  }
+  bool _observing = false;
   bool _closed = false;
   int _serial = 0;
 
@@ -57,8 +90,8 @@ final class PlaybackPcm implements AudioSource {
         ? AudioSourceKind.flvAudioTap
         : AudioSourceKind.hlsSegment,
     supportedFormats: const [AudioFormat.pcm16kMono, AudioFormat.pcm24kMono],
-    hasReliableMediaPts: _relay == null,
-    supportsTimeshift: _relay == null,
+    hasReliableMediaPts: _relay == null || _indexed,
+    supportsTimeshift: _relay == null || _indexed,
   );
 
   @override
@@ -74,8 +107,8 @@ final class PlaybackPcm implements AudioSource {
     final pcm = _pcm = LocalMediaAudioSource(
       format: request.preferredFormat,
       sourceKind: capabilities.kind,
-      hasReliableMediaPts: _relay == null,
-      supportsTimeshift: _relay == null,
+      hasReliableMediaPts: _relay == null || _indexed,
+      supportsTimeshift: _relay == null || _indexed,
       onCaptureStopped: () {
         if (serial == _serial) _stop();
       },
@@ -83,7 +116,7 @@ final class PlaybackPcm implements AudioSource {
     final start = _position();
     pcm.setMediaPosition(MediaTimeUs(start.inMicroseconds));
     final events = pcm.open(request);
-    final pace = _PcmPace(pcm.format.bytesPerSecond);
+    final pace = _PcmPace(pcm.format.bytesPerSecond, _rate);
     var busy = false;
     int? lastSequence;
 
@@ -102,10 +135,23 @@ final class PlaybackPcm implements AudioSource {
       busy = true;
       try {
         do {
-          _pending = null;
-          await _convert(serial, pcm, segment, start, pace);
+          final current = segment;
+          final archive = _relay;
+          if (current != null && archive is ArchivePlaylist) {
+            final usable = await pace.alignArchive(pcm, current, _position);
+            if (serial != _serial || !pcm.isCapturing) return;
+            if (usable) await _convert(serial, pcm, current, start, pace);
+            if (serial != _serial || !pcm.isCapturing) return;
+            if (current.mediaStartUs + current.durationUs >= (archive as ArchivePlaylist).length.inMicroseconds) {
+              _releaseInputs();
+              await pcm.finishInput();
+              return;
+            }
+          } else {
+            await _convert(serial, pcm, current, start, pace);
+          }
           if (serial != _serial || !pcm.isCapturing) return;
-          segment = _pending;
+          segment = _dequeue();
         } while (segment != null);
         if (_file != null) {
           await pcm.finishInput();
@@ -121,6 +167,7 @@ final class PlaybackPcm implements AudioSource {
 
     if (_relay != null) {
       waitForMedia();
+      _observing = true;
       _relay.setObservedSegmentObserver((segment) {
         if (serial != _serial || !pcm.isCapturing || segment.bytes.isEmpty) {
           return;
@@ -128,14 +175,14 @@ final class PlaybackPcm implements AudioSource {
         _wait?.cancel();
         final previous = lastSequence;
         // Never continue a billed stream across a hole or a timeline switch.
-        if (_pending != null || (previous != null &&
-            (segment.discontinuity || segment.sequence != previous + 1))) {
+        if (previous != null &&
+            ((!_indexed && segment.discontinuity) || segment.sequence != previous + 1)) {
           fail('live_audio_discontinuity');
           return;
         }
         lastSequence = segment.sequence;
         if (busy) {
-          _pending = segment;
+          if (!_enqueue(segment)) fail('live_audio_backlog');
         } else {
           unawaited(convert(segment));
         }
@@ -155,13 +202,14 @@ final class PlaybackPcm implements AudioSource {
   ) async {
     final data = segment?.bytes;
     final local = _file;
+    final mp4 = segment?.includesMp4Init == true || _relay?.fragmentedFlv == true;
     if (Platform.isIOS) {
-      await _convertApple(serial, pcm, data, local, start, pace);
+      await _convertApple(serial, pcm, data, local, start, pace, mp4);
       return;
     }
     // Force a binary demuxer for network bytes. Never interpret a manifest
     // or a remote filename as an FFmpeg input.
-    final format = _relay?.fragmentedFlv == true
+    final format = mp4
         ? 'mov'
         : data != null &&
               data.length >= 2 &&
@@ -230,7 +278,7 @@ final class PlaybackPcm implements AudioSource {
   }
 
   Future<void> _convertApple(int serial, LocalMediaAudioSource pcm,
-      Uint8List? data, File? file, Duration start, _PcmPace pace) async {
+      Uint8List? data, File? file, Duration start, _PcmPace pace, bool mp4) async {
     final reader = RecordingPcmReader(
       channel: const MethodChannel('astra/playback-pcm'),
     );
@@ -244,8 +292,8 @@ final class PlaybackPcm implements AudioSource {
         if (data == null || data.isEmpty || data.length > 16 * 1024 * 1024) {
           throw const FormatException('Live segment outside decoder limit');
         }
-        if (_relay?.fragmentedFlv == true) {
-          // Rewind muxing attached the init atom to this independent fragment.
+        if (mp4) {
+          // HLS or FLV rewind supplied a validated init with this fragment.
           decoded = reader.readFragment(data, 'mp4', rate);
         } else {
           final audio = const MpegTsAudioDemuxer().demux(data);
@@ -276,8 +324,11 @@ final class PlaybackPcm implements AudioSource {
   void _releaseInputs() {
     _wait?.cancel();
     _wait = null;
-    if (_pcm != null) _relay?.setObservedSegmentObserver(null);
-    _pending = null;
+    if (_observing) {
+      _observing = false;
+      _relay?.setObservedSegmentObserver(null);
+    }
+    _clearPending();
     _process?.kill();
     _process = null;
     final reader = _native;
@@ -303,26 +354,59 @@ final class PlaybackPcm implements AudioSource {
 /// Pace both decoders against one session clock. Restarting a real-time
 /// decoder per segment would accumulate process startup latency indefinitely.
 final class _PcmPace {
-  _PcmPace(this.bytesPerSecond);
+  _PcmPace(this.bytesPerSecond, this.rate);
   final int bytesPerSecond;
+  final double Function()? rate;
   final _elapsed = Stopwatch();
-  int _bytes = 0;
+  double _dueUs = 0;
+  int _skipBytes = 0;
+
+  Future<bool> alignArchive(LocalMediaAudioSource pcm, HlsObservedSegment part,
+      Duration Function() position) async {
+    // Archive windows can begin one TS earlier than the requested frame.
+    // Do not send this preroll to the recognizer or compress gaps in the VOD.
+    final timeout = Stopwatch()..start();
+    var now = position().inMicroseconds;
+    while (part.mediaStartUs > now + 150000 && pcm.isCapturing) {
+      if (timeout.elapsed > const Duration(seconds: 15)) {
+        throw const FormatException('Playback clock stalled');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      if (!pcm.isCapturing) return false;
+      now = position().inMicroseconds;
+    }
+    if (!pcm.isCapturing || part.mediaStartUs + part.durationUs <= now) return false;
+    final skipUs = (now - part.mediaStartUs).clamp(0, part.durationUs);
+    _skipBytes = skipUs * (bytesPerSecond ~/ 2) ~/ 1000000 * 2;
+    final start = part.mediaStartUs + skipUs;
+    if (part.discontinuity || (start - pcm.currentMediaPositionUs.us).abs() > 80000) {
+      pcm.bridge?.markDiscontinuity(newMediaStartUs: MediaTimeUs(start));
+      _dueUs = 0;
+      _elapsed.reset();
+    }
+    return true;
+  }
 
   Future<void> push(LocalMediaAudioSource pcm, Uint8List chunk) async {
+    final skip = _skipBytes.clamp(0, chunk.length);
+    _skipBytes -= skip;
+    if (skip == chunk.length) return;
     if (!_elapsed.isRunning) _elapsed.start();
-    for (var pos = 0; pos < chunk.length && pcm.isCapturing;) {
-      final delay = _bytes * 1000000 ~/ bytesPerSecond - _elapsed.elapsedMicroseconds;
+    for (var pos = skip; pos < chunk.length && pcm.isCapturing;) {
+      final delay = _dueUs.round() - _elapsed.elapsedMicroseconds;
       if (delay > 0) {
         await Future<void>.delayed(Duration(microseconds: delay));
       } else if (delay < -150000) {
         // Re-anchor after a stall instead of draining a backlog in a burst.
         _elapsed.reset();
-        _bytes = 0;
+        _dueUs = 0;
       }
       if (!pcm.isCapturing) return;
       final end = (pos + bytesPerSecond ~/ 25).clamp(pos, chunk.length);
       pcm.pushPcm(Uint8List.sublistView(chunk, pos, end));
-      _bytes += end - pos;
+      final speed = rate?.call() ?? 1.0;
+      final factor = speed.isFinite && speed > 0 ? speed.clamp(0.1, 8.0) : 1.0;
+      _dueUs += (end - pos) * 1000000 / bytesPerSecond / factor;
       pos = end;
     }
   }
