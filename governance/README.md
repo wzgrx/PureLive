@@ -1072,3 +1072,9 @@ Android 依赖支持多配置和数据清除的 WebView，Apple 使用独立非�
 ### 翻译服务中断与恢复
 
 [翻译控制](../packages/presentation/lib/src/translation_bridge.dart)按状态提供设置、配对、调整预算、恢复原速、字幕记录和重试。[会话控制器](../packages/application/lib/src/translation/translation_session_controller.dart)按时间轴与声源隔离故障，区分临时限流和服务商额度耗尽。Studio 追加三种状态，原编号保留。已做源码核对，集中验收需覆盖切房后旧按钮、迟到结果、断流、遥控焦点、大字号及多语种换行。
+
+### 目录缓存与 Studio 浏览
+
+[热门](../packages/presentation/lib/src/directory.dart)与[分区](../packages/presentation/lib/src/areas.dart)恢复时核对实际目录语言。Twitch 直播语言单独影响房间列表。#73、#82 待核对标签、换台、快速切换和迟到响应。[Studio 目录](../design/studio/editor/main.js)按窗口高度回收远端条目，需核对连续滚动、反向加载、键盘首尾、抽屉退回及大字号。此批仅作静态核对。
+
+[多画面翻译稿](../design/studio/translation/artboards.js)区分选中格、声音格与字幕。混音和静音提示进入选台栏。短横屏保留左右分栏，手机竖屏按上下排列。原稿保留。需按三种状态和 20 种尺寸核对实际渲染、方向键与选台同步。

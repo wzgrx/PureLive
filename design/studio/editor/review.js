@@ -87,8 +87,9 @@ function reviewSearchText(b){
  let text=reviewText.get(b);
  if(text===undefined){
   const e=reviewLib.catalog[b.key];
-  text=[b.key,getRecord(b.id).title,profiles[b.profile].name,boardLabel(b),
-    e.match,e.proof,reviewLib.pictures[e.image]?.from].join(' ').toLowerCase();
+  const record=getRecord(b.id);
+  text=[b.key,record.title,groups[record.group],profiles[b.profile].name,boardLabel(b),
+    e.title,e.device,e.match,e.proof,reviewLib.pictures[e.image]?.from].join(' ').toLowerCase();
   reviewText.set(b,text);
  }
  return text
@@ -103,12 +104,16 @@ function filteredReviews(kind,query){
  const prev=reviewIndexes.get(project);
  if(prev&&prev.revision===revision&&prev.kind===kind&&
     prev.q===q&&prev.profile===profile)return prev;
- const number=/^\d+$/.test(q);
- const candidates=number?[boards[Number(q)-1]].filter(Boolean):boards;
+ const terms=q.split(/\s+/).filter(Boolean);
+ const number=terms.length&&/^\d+$/.test(terms[0])?terms.shift():null;
+ const candidates=number?[boards[Number(number)-1]].filter(Boolean):boards;
  const items=[],rank=new Map();
  for(const b of candidates){
   if(!inRange(b,kind))continue;
-  if(q&&!number&&!reviewSearchText(b).includes(q)&&!(reviewStatus(b.key)||'未标记').includes(q))continue;
+  if(terms.length){
+   const text=reviewSearchText(b),status=reviewStatus(b.key)||'未标记';
+   if(!terms.every(term=>text.includes(term)||status.includes(term)))continue
+  }
   rank.set(b.key,items.length);
   items.push(b);
  }
@@ -164,7 +169,7 @@ function bindReview(){
  $('auditToggle').onclick=()=>toggleReview(!auditActive);
  $('auditNotes').onclick=()=>{
   const open=document.body.classList.contains('leftOpen');
-  setAnalysis(true);mobileOff();if(!open&&(innerWidth<=920||document.body.classList.contains('auditLarge')))document.body.classList.add('leftOpen')
+  setAnalysis(true);if(open)mobileOff();else mobile('left',$('auditNotes'))
  };
  $('auditNext').onclick=()=>stepReview(1);$('auditPrev').onclick=()=>stepReview(-1);
  $('auditNumber').onclick=jumpReview;
@@ -341,7 +346,7 @@ function reviewBrowser({title,scope,placeholder,options,range,query,find,render,
 }
 function jumpReview(){
  reviewBrowser({
-  title:'逐张核对',scope:'逐张核对范围',placeholder:'输入序号、状态或画布 ID',
+  title:'逐张核对',scope:'逐张核对范围',placeholder:'序号、设备、状态或 ID，空格组合',
   options:reviewFilters,range:reviewRange,query:reviewQuery,
   find(kind,value){
    const {items,rank}=filteredReviews(kind,value);

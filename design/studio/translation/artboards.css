@@ -45,7 +45,7 @@ body.trBlack{--bg:#000;--canvas:#0b0c0e;--bar:#121316;--ink:#fff;--sub:#9ca7ba;-
 .art-options{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
 .trArt .art-standard-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));align-content:start;gap:14px}
 .trArt.art-mobile-ai .detail-grid{grid-template-columns:1fr;padding:12px}
-.trArt .art-current{outline:2px solid var(--blue);outline-offset:-2px}
+.trArt:not(.art-multi) .art-current{outline:2px solid var(--blue);outline-offset:-2px}
 #app>.art-recording{overflow-y:auto}
 .trArt .tv-modal{top:50%;transform:translate(-50%,-50%);width:min(640px,90%);max-height:90%;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:12px}
 .trArt .tv-modal>div:first-child{gap:8px;flex-wrap:wrap}
@@ -84,7 +84,33 @@ body.trBlack{--bg:#000;--canvas:#0b0c0e;--bar:#121316;--ink:#fff;--sub:#9ca7ba;-
 #app>.trArt.art-chat,#app>.trArt.art-history,#app>.trArt.art-standard{overflow-y:auto}
 .trArt .btn,.trArt .badge{flex-shrink:0}
 .trArt.art-history>div,.trArt.art-chat>div{flex-shrink:0}
-.art-multi>div:last-child>div:last-child{min-height:0;overflow:auto}
+/* The focus indicator follows the editor. The speaker and CC stay on
+   their audio slot. Keep recovery messages inside the scrolling picker. */
+.art-multi .mv-split,.art-multi .mv-split>div{min-width:0;min-height:0}
+.art-multi .mv-layout{overflow-x:auto;white-space:nowrap;flex:none}
+.art-multi .mv-layout>*{flex-shrink:0}
+.art-multi .mv-picker{overflow:auto;overscroll-behavior:contain}
+.art-multi .mv-picker>*{flex-shrink:0}
+.art-multi .mv-picker>div:first-child{gap:4px;flex-wrap:wrap}
+.art-multi .mv-picker .art-message{
+ position:static;transform:none;width:auto;max-width:none;flex-wrap:wrap;gap:6px;
+ background:var(--soft);color:var(--ink);box-shadow:none;overflow-wrap:anywhere
+}
+.art-multi .mv-picker [data-mv-slot]{border:1px solid transparent!important;background:transparent!important}
+.art-multi .mv-picker [data-mv-slot][aria-pressed=true]{border-color:var(--brand)!important;background:var(--soft)!important}
+.art-multi .mv-picker [data-mv-slot][aria-pressed=true]::after{content:'✓';font-weight:700;color:var(--brand)}
+.art-multi .mv-picker [data-mv-slot]>div:nth-child(2)>div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.art-multi .mv-picker [data-mv-slot]>div:nth-child(2)>div:last-child{color:var(--sub)!important}
+.art-multi .mv-cell:not(.focus-ring) .mv-num:first-of-type{background:#151922c9!important}
+.art-multi .mv-cell.focus-ring .mv-num:first-of-type{background:#235bc6!important}
+.art-multi .mv-cell .mv-name{right:40px}
+.art-multi .mv-picker .art-retry{min-height:36px;display:flex;align-items:center;color:var(--brand);white-space:normal}
+.art-multi.mv-short .sysbar{height:18px;min-height:18px}
+.art-multi:is([data-client=tv],[data-client=tvwide],[data-client=fire]) [data-tr-action]:focus-visible{
+ outline:2px solid white;outline-offset:-4px;box-shadow:inset 0 0 0 5px #121722
+}
+.art-multi.mv-short>div:nth-child(2){height:36px!important}
+.art-multi.mv-short .mv-layout{height:38px!important;padding-bottom:4px!important}
 @container(max-width:1080px){
  .trArt .ipad-body{grid-template-columns:64px 195px minmax(0,1fr)}
  .trArt .detail-grid{grid-template-columns:1fr}
@@ -94,11 +120,14 @@ body.trBlack{--bg:#000;--canvas:#0b0c0e;--bar:#121316;--ink:#fff;--sub:#9ca7ba;-
  .art-recording>div:first-child{flex-wrap:wrap}
 }
 @container(max-width:850px){
- .art-multi>div:last-child{grid-template-columns:1fr!important;grid-template-rows:minmax(230px,1.5fr) minmax(100px,1fr)}
- .art-multi>div:last-child>div:last-child{overflow:auto}
- .art-multi>div:nth-child(2){overflow-x:auto;white-space:nowrap}
+ .art-multi:not(.mv-short) .mv-split{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(230px,1.5fr) minmax(100px,1fr)}
+ .art-multi.mv-short .mv-split{grid-template-columns:minmax(0,1fr) clamp(224px,38%,288px)!important}
+ .art-multi .mv-picker{padding:8px!important}
+ .art-multi .mv-cell .mv-num+.mv-num{max-width:calc(100% - 44px);padding-inline:4px}
+ .art-multi .mv-cell .mv-num+.mv-num span{overflow:hidden;text-overflow:ellipsis}
+ .art-multi .mv-cell :has(>.cap-overlay){left:4px!important;right:4px!important;bottom:38px!important}
  .art-multi .mv-cell .cap-overlay{padding:3px 4px!important}
- .art-multi .mv-cell :is(.cap-zh,.cap-src){font-size:10px}
+ .art-multi .mv-cell :is(.cap-zh,.cap-src){font-size:10px!important;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .art-multi .mv-cell .mv-num{font-size:10px}
 }
 @container(max-width:600px){

@@ -149,6 +149,9 @@
 .reviewBrowser :is(.eList,.neonGrid){min-height:80px;flex:1;overflow:auto;overscroll-behavior:contain;align-content:start;scrollbar-gutter:stable;padding:3px}
 .reviewBrowser .neonGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
 .reviewBrowser button[aria-current]{border-color:var(--brand)}
+#modal .reviewBrowser :is(.eList,.neonGrid) button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.reviewBrowser .eList button{white-space:normal;overflow-wrap:anywhere}
+.reviewBrowser :is(.eNav,.reviewPager)>*{min-width:0}
 .reviewBrowser .neonGrid :is(span,small){max-width:100%;overflow-wrap:anywhere}
 .reviewBrowser .neonGrid>.eNote{grid-column:1/-1}
 .reviewBrowser .neonGrid>.solid{min-height:38px;display:block;grid-column:1/-1;text-align:center}

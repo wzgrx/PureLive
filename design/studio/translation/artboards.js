@@ -126,6 +126,27 @@ function positionCaption(root,cap,kind,editing,action){
  function clampIndex(i){return Math.min(tools.children.length-1,Math.max(0,i))}
 }
 
+// Selecting a slot moves the editing target only. Audio and captions
+// remain attached to their original source until explicitly reassigned.
+function focusTranslationSlot(root,index){
+ const cells=root.querySelectorAll('.mv-cell'),rows=root.querySelectorAll('[data-mv-slot]');
+ const picker=root.querySelector('.mv-picker');
+ picker.firstElementChild.querySelector('span').textContent='更换第 '+(index+1)+' 格';
+ for(const [i,cell] of cells.entries()){
+  const row=rows[i],selected=i===index,audio=root.dataset.audio;
+  const state=audio==='mixed'?'混音':audio==='multi'&&i===0?'声音与译文活跃':'静音';
+  const name=cell.querySelector('.mv-name').textContent.trim();
+  cell.classList.toggle('focus-ring',selected);
+  cell.classList.toggle('art-current',selected);
+  cell.querySelector('.mv-num').textContent=i+1;
+  row.children[1].lastElementChild.textContent='第 '+(i+1)+' 格 · '+state;
+  for(const element of [cell,row]){
+   element.setAttribute('aria-pressed',String(selected));
+   element.setAttribute('aria-label','第 '+(i+1)+' 格，'+name+'，'+state);
+  }
+ }
+}
+
 function translationArtwork(info,client,{w,h}){
  if(info.original){
    const {page,css}=translationSource(info.ref);
@@ -350,14 +371,36 @@ function translationArtwork(info,client,{w,h}){
  }
 
  if(kind==='multi'){
-   const cells=all('.mv-cell');
-   cells.forEach((el,i)=>action(el,'cell'+i,'聚焦第 '+(i+1)+' 格'));
-   if(key!=='multi'){
-     one('.cap-overlay')?.remove();
+   const cells=all('.mv-cell'),grid=cells[0].parentElement,split=grid.parentElement;
+   const bar=split.previousElementSibling,picker=grid.nextElementSibling;
+   split.classList.add('mv-split');bar.classList.add('mv-layout');picker.classList.add('mv-picker');
+   root.classList.toggle('mv-short',h<500);
+   root.dataset.audio=key;
+   const [voice,translation]=all('.badge',picker);
+   const active=key==='multi',mixed=key==='mixed';
+   one('.badge',bar).textContent=active?'译文跟随 1 号格':mixed?'混音 · 请选择译文声源':'全静音 · 译文暂停';
+   const rows=picker.lastElementChild;
+   rows.lastElementChild.remove(); // Design explanation stays on the full reference sheet.
+   const icons=all('.mv-spk');
+   const audible=icons[0].cloneNode(true),silent=icons[1].cloneNode(true);
+   cells.forEach((el,i)=>{
+     const row=rows.children[i];
+     row.dataset.mvSlot=i;
+     row.lastElementChild.remove(); // The reference's selection mark is static.
+     action(row,'cell'+i,'聚焦第 '+(i+1)+' 格');
+     action(el,'cell'+i,'聚焦第 '+(i+1)+' 格');
+     icons[i].replaceWith((mixed||active&&i===0?audible:silent).cloneNode(true));
+   });
+   if(!active){
+     one('.cap-overlay')?.parentElement.remove();
      one('.mv-num + .mv-num')?.remove();
-     for(const badge of all('.badge'))if(/声音 ·|译 ·/.test(badge.textContent))badge.textContent=key==='mixed'?'混音':'静音';
+     voice.textContent=mixed?'混音':'静音';
+     translation.textContent='译文暂停';
+     translation.classList.add('neutral');translation.removeAttribute('style');
      note(translationScenes.guards[key][0],'0.multi',translationScenes.guards[key][1]);
+     picker.firstElementChild.after(root.lastElementChild);
    }
+   focusTranslationSlot(root,1);
  }
  if(kind==='permission'){
    const box=node('art-permission');
@@ -1078,11 +1121,7 @@ function captionNavigation(act,button){
    const next=(parseFloat(step.textContent)||0)+(act==='later'?.1:-.1);
    step.textContent=(next>=0?'+':'')+next.toFixed(1)+' 秒';
  }else if(act.startsWith('cell')){
-   for(const [i,cell] of qa('.mv-cell',iframeDoc).entries()){
-     const selected=cell===button;cell.classList.toggle('focus-ring',selected);
-     cell.querySelector('.mv-num').textContent=(i+1)+(selected?' · 焦点格':'');
-   }
-   for(const item of qa('.mv-tablet span',iframeDoc))if(/^更换第 \d 格/.test(item.textContent))item.textContent='更换第 '+(Number(act.at(-1))+1)+' 格';
+   focusTranslationSlot(button.closest('.art-multi'),Number(act.slice(4)));
  }else if(act.startsWith('tv')){
    demoRoom.tvTranslationFocus=Number(act.at(-1));
    if(act==='tv6')previewTo('translation.companion');

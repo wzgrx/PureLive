@@ -37,7 +37,7 @@ main{display:grid;grid-template-columns:clamp(236px,19vw,298px) minmax(0,1fr) cl
 #list :is(.icons,.media,.assetPages) button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 @media(max-height:480px){.assetPages{position:static}}
 #list .directoryMore{display:block;width:100%;min-height:42px;font-size:12px;color:var(--sub);white-space:normal}
-#list .directoryMore:focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
+#list :is(.itemBtn,.directoryMore,.layer):focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
 @media(max-height:480px){
  #left .switch,#left .asideFoot{flex:none}
  #left #filters{flex:0 1 auto;min-height:0;max-height:42%;overflow-y:auto;overscroll-behavior:contain;gap:5px}
