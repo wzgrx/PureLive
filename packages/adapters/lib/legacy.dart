@@ -249,7 +249,7 @@ extension Transfer on RoomStore {
       }
     }
     if(invalid) {
-      for(final key in const [tagKey,roomKey,'liveAlertEnabled']) { settings.remove(key); }
+      for(final key in PortablePreferences.alertScopeKeys) { settings.remove(key); }
       incomplete.add(DataPart.settings);
       return;
     }
@@ -1232,11 +1232,13 @@ extension Transfer on RoomStore {
 
   // The file digest identifies earlier imports, not the current state of a
   // section. Always re-evaluate missing data under the same write lock.
-  void _mergePortableSettings(TransferPlan plan,TransferReview live,Map<String,String?> aliases) {
+  void _mergePortableSettings(TransferPlan plan,TransferReview live,Map<String,String?> aliases,
+      {required bool keepAlertScope}) {
     var revisePlayback=false;
     for (final entry in plan.settings.entries) {
       final key=entry.key;
       final value=entry.value;
+      if (keepAlertScope && PortablePreferences.alertScopeKeys.contains(key)) continue;
       if (key=='_followDates' || key==TagDirectory.key ||
           key==SearchMemory.recentKey || key==SearchMemory.scopeKey) continue;
       if ((key=='selectedSourceId' || key=='selectedSourceName') &&
@@ -1379,13 +1381,17 @@ extension Transfer on RoomStore {
         throw const FormatException('部分记录未完整保留，请合并或排除受影响分组');
       }
       final custom=replaceNotes.isNotEmpty || joinGroups.isNotEmpty || growHistory;
-      if (reviewed==null && (custom || replaceSelected) ||
+      if (reviewed==null && (custom || replaceSelected || replaceFollows) ||
           replaceSelected && (parts.isEmpty || custom || replaceFollows)) {
         throw const TransferChanged();
       }
       if (reviewed!=null) {
-        live._check(reviewed,replaceNotes,joinGroups,growHistory,replaceFollows);
+        live._check(reviewed,replaceNotes,joinGroups,growHistory,
+            replaceFollows || parts.contains(DataPart.follows));
       }
+      // Retain the decision made before deletion. A partial replacement
+      // only deletes the keys present in the archive, not the whole group.
+      final keepAlertScope=live.keepsAlertScope;
       if (replaceSelected) {
         final before=_restoreChanges;
         _replaceSections(plan,parts,retainedTags:live._retainedTags);
@@ -1452,7 +1458,7 @@ extension Transfer on RoomStore {
       final replacing=replaceFollows || parts.contains(DataPart.follows);
       final aliases=replacing ? const <String,String?>{} : live._followMatches;
       _mergePlatformRooms(plan,replacing,aliases);
-      _mergePortableSettings(plan,live,aliases);
+      _mergePortableSettings(plan,live,aliases,keepAlertScope:keepAlertScope);
       _mergeLabels(plan,replacing?const <String,String?>{}:live._tagMatches);
       if (replaceFollows || parts.contains(DataPart.follows)) _trimAlertSelection();
       if (_restoreChanges!=beforeMerge) applied=true;

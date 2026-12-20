@@ -1551,6 +1551,11 @@ class Host {
         final overlap=device.intersection(incoming).length+review.matchedFollows;
         final combined=device.length+incoming.length-overlap-review.ambiguousFollows;
         final lost=device.difference(incoming).length;
+        final alertChanges=[
+          if (review.alertImpact.removed>0)
+            ClientWords.of(ctx,'替换后将移除 {count} 个房间的单独提醒。',args:{'count':review.alertImpact.removed}),
+          if (review.alertImpact.pauses) label('移除最后一个提醒对象后将暂停提醒。'),
+        ];
         final summary=[
           if (plan.classic==ClassicImport.settings || plan.classic==ClassicImport.partialSettings)
             ClientWords.of(ctx,'旧版普通数据可合并，登录资料留在原设备。'),
@@ -1564,6 +1569,8 @@ class Host {
                 args:{'count':review.ambiguousFollows}),
           if (review.hasTagConflicts)
             label('关注标签')+' · '+label('场次返回的主播资料有冲突')+' · '+label('仅可合并'),
+          if (review.keepsAlertScope)
+            label('合并设置时保留本机开播提醒开关和范围。'),
           if (!replaceSelected && review.previouslyImported)
             ClientWords.of(ctx,'这份备份曾导入过。再次合并会补齐缺项，保留本机已有修改。'),
           if (retained.isNotEmpty) retained,
@@ -1811,13 +1818,17 @@ class Host {
           labels,
           label('替换将删除所选分组中仅本机有的记录。其他分组不变，另选的设备资料仅合并。'),
           if (retained.isNotEmpty) retained,
+          if (counts.containsKey(DataPart.follows)) ...alertChanges,
         ].join('\n'),replacing:true,routes:routes)) return false;
         if (replace &&
             !await confirm(
               ctx,
               label('替换关注'),
-              ClientWords.of(ctx,'将删除本机独有的 {lost} 个关注，保留备份中的 {count} 个。其他内容合并，本地视频与网络电视不受影响。',
-                  args:{'lost':lost,'count':incoming.length}),
+              [
+                ClientWords.of(ctx,'将删除本机独有的 {lost} 个关注，保留备份中的 {count} 个。其他内容合并，本地视频与网络电视不受影响。',
+                    args:{'lost':lost,'count':incoming.length}),
+                ...alertChanges,
+              ].join('\n'),
               replacing:true,routes:routes,
             ))
           return false;

@@ -19,7 +19,7 @@ final class AssociationProposal {
 final class TransferReview {
   TransferReview._(this._signature,this._snapshotAtPreview,this.notes,this.associations,this._newGroups,
       this._history,this._historyAdditions,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported,
-      this._followMatches,this._tagMatches);
+      this._followMatches,this._tagMatches,this.keepsAlertScope,this.alertImpact);
 
   // Non-exact aliases only. A null target means several local hosts claim a
   // broadcast, or the host information disagrees. Never move a label there.
@@ -39,6 +39,11 @@ final class TransferReview {
   final String _favorites;
   final Map<String,String> _retainedTags;
   final bool previouslyImported;
+  // The three fields are a single choice. A deliberately cleared local
+  // selection is still a choice, even when its enabled flag is missing.
+  final bool keepsAlertScope;
+  // Used only by the two destructive follow-replacement confirmations.
+  final ({int removed,bool pauses}) alertImpact;
   int get retainedTagCount=>_retainedTags.length;
   int get historyCount => _history.length;
   int get fullHistoryCount => historyCount+_historyAdditions.length;
@@ -52,8 +57,12 @@ final class TransferReview {
     if (before._signature!=_signature || before._snapshotAtPreview!=_snapshotAtPreview) {
       throw const TransferChanged();
     }
-    if (omitted!=before.omitted) throw const TransferChanged();
-    if (replaceFollows && _favorites!=before._favorites) throw const TransferChanged();
+    if (omitted!=before.omitted || keepsAlertScope!=before.keepsAlertScope) {
+      throw const TransferChanged();
+    }
+    if (replaceFollows && (_favorites!=before._favorites || alertImpact!=before.alertImpact)) {
+      throw const TransferChanged();
+    }
     void checkTargets(Map<String,String?> current,Map<String,String?> seen) {
       if (current.length!=seen.length || current.entries.any((entry)=>
           !seen.containsKey(entry.key) || entry.value!=seen[entry.key])) throw const TransferChanged();
@@ -160,12 +169,32 @@ extension RestoreReview on RoomStore {
         tagMatches[key]=target.id.key;
       }
     }
+    final keepsAlertScope=!parts.contains(DataPart.settings) &&
+        plan.settings.keys.any(PortablePreferences.alertScopeKeys.contains) &&
+        PortablePreferences.alertScopeKeys.any((key)=>
+            _db.select('SELECT 1 FROM preferences WHERE name=?',[key]).isNotEmpty);
+    var impact=(removed:0,pauses:false);
+    if (plan.favorites.isNotEmpty) {
+      Object? after(String key)=>!keepsAlertScope && plan.settings.containsKey(key)
+          ?plan.settings[key]:preference(key);
+      final raw=after('liveAlertRoomKeys');
+      if (raw is List && raw.isNotEmpty) {
+        final target={for (final room in plan.favorites) room.id.key};
+        // Keep device-only rows exactly as _replaceSections does.
+        for (final row in _db.select("SELECT identity FROM library WHERE kind='follow' AND NOT ("+
+            _ReplaceSelection._platform+')')) {
+          target.add(row['identity'] as String);
+        }
+        final result=RoomStore._remainingAlerts(raw,after('liveAlertTagIds'),target.contains);
+        impact=(removed:result.removed,pauses:result.removed>0 && result.empty && after('liveAlertEnabled')==true);
+      }
+    }
     final retained=_retainedTagInfo(plan,parts);
     final snapshot=replacing?_snapshot(plan,parts,retainedTags:retained):'';
     return TransferReview._(plan.signature,snapshot,List.unmodifiable(differences),List.unmodifiable(links),
         fresh,existing,additions,limit,favorites,Map.unmodifiable(retained),
         _db.select('SELECT 1 FROM imports WHERE hash=?',[plan.signature]).isNotEmpty,
-        Map.unmodifiable(matches),Map.unmodifiable(tagMatches));
+        Map.unmodifiable(matches),Map.unmodifiable(tagMatches),keepsAlertScope,impact);
   }
 
   Iterable<AssociationProposal> _linkComponents(List<List<Room>> input) sync* {

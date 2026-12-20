@@ -126,7 +126,13 @@ extension _ReplaceSelection on RoomStore {
           break;
       }
     }
-    for (final name in _replacementKeys(plan,parts).toList()..sort()) {
+    final keys=_replacementKeys(plan,parts);
+    // Replacing follows prunes explicit alert IDs and may turn off the
+    // last alert. A scope edited after the preview must survive that race.
+    if (parts.contains(DataPart.follows) || keys.any(PortablePreferences.alertScopeKeys.contains)) {
+      keys.addAll(PortablePreferences.alertScopeKeys);
+    }
+    for (final name in keys.toList()..sort()) {
       append([name,preference(name)]);
     }
     stream.close();

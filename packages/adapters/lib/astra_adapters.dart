@@ -789,18 +789,24 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
 
   // Apply the same rule as removing the final alert tag. Removing one
   // subscription must never silently turn on alerts for all subscriptions.
+  static ({List<String> rooms,int removed,bool empty}) _remainingAlerts(
+      List raw,Object? tags,bool Function(String) keeps) {
+    final rooms=raw.whereType<String>().where(keeps).toList();
+    return (rooms:rooms,removed:raw.length-rooms.length,
+        empty:rooms.isEmpty && (tags is! List || tags.isEmpty));
+  }
+
   void _trimAlertSelection({Set<String>? removed}) {
     final raw=preference('liveAlertRoomKeys');
     if (raw is! List || raw.isEmpty) return;
     final remaining=removed==null?
         _db.select("SELECT identity FROM library WHERE kind='follow'")
           .map((row)=>row['identity'] as String).toSet():null;
-    final next=raw.whereType<String>().where((id)=>remaining!=null?
-        remaining.contains(id):!removed!.contains(id)).toList();
-    if (next.length==raw.length) return;
-    setPreference('liveAlertRoomKeys',next);
-    final tags=preference('liveAlertTagIds');
-    if (next.isEmpty && (tags is! List || tags.isEmpty)) {
+    final next=_remainingAlerts(raw,preference('liveAlertTagIds'),
+        (id)=>remaining!=null?remaining.contains(id):!removed!.contains(id));
+    if (next.removed==0) return;
+    setPreference('liveAlertRoomKeys',next.rooms);
+    if (next.empty) {
       setPreference('liveAlertEnabled',false);
     }
   }

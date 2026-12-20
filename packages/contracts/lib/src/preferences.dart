@@ -88,6 +88,9 @@ final class PreferenceRule {
 }
 
 final class PortablePreferences {
+  // Both empty lists mean all followed rooms. Never import an enabled flag
+  // separately from the scope it was saved with.
+  static const alertScopeKeys = {'liveAlertEnabled','liveAlertRoomKeys','liveAlertTagIds'};
   // Astra additions stay separate from the versioned Neon key catalogue.
   static const _pageNumber = PreferenceRule('page',PreferenceKind.integer,0,
       low:0,high:1000,resetOutside:true);
@@ -241,6 +244,10 @@ final class PortablePreferences {
           value = parsed.join(',');
         }
         final decoded=rule.read(value);
+        if (key=='liveAlertEnabled' && decoded is! bool) {
+          malformedAlerts=true;
+          break;
+        }
         if (key=='liveAlertRoomKeys' || key=='liveAlertTagIds') {
           // Alert lists are a union. Losing one list or truncating it may
           // invert an explicit subscription into notifications for everyone.
@@ -271,9 +278,7 @@ final class PortablePreferences {
       }
     }
     if (malformedAlerts) {
-      result.remove('liveAlertEnabled');
-      result.remove('liveAlertTagIds');
-      result.remove('liveAlertRoomKeys');
+      for (final key in alertScopeKeys) { result.remove(key); }
       incomplete?.call();
     }
     return result;

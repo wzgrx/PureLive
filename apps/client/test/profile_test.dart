@@ -86,7 +86,7 @@ void main() {
     expect(db.tagsFor(a.id), ['阅读']);
     expect(db.visits(a.id).visits, 2);
     expect(db.preference('detailedLines'), true);
-    db.merge(plan, replaceFollows: true);
+    db.merge(plan, reviewed: db.reviewTransfer(plan), replaceFollows: true);
     expect(db.favorites.single.id, a.id);
     db.disconnect(a.id,expected:RelatedChange.members(db,a.id));
     expect(db.related(b.id), isEmpty);
@@ -119,6 +119,88 @@ void main() {
     expect(store.favorites.single.id,local.id);
     store.merge(plan.followsOnly());
     expect(store.favorites.map((r)=>r.id),[local.id,extra.id]);
+  });
+
+  test('an empty local alert scope does not inherit an unrelated enabled switch', () {
+    final store = RoomStore.open(':memory:');
+    addTearDown(store.close);
+    final plan = store.previewBackup(jsonEncode({
+      'backupVersion': 4,
+      'settingsIncluded': true,
+      'settings': {
+        'liveAlertEnabled': true,
+        'liveAlertRoomKeys': ['douyu:23'],
+        'liveAlertTagIds': <String>[],
+        'detailedLines': true,
+      },
+    }));
+    final clean = store.reviewTransfer(plan);
+    expect(clean.keepsAlertScope, isFalse);
+    store.setPreference('liveAlertRoomKeys', <String>[]);
+    expect(() => store.merge(plan, reviewed: clean), throwsA(isA<TransferChanged>()));
+    expect(store.preference('detailedLines'), isNull);
+    final local = store.reviewTransfer(plan);
+    expect(local.keepsAlertScope, isTrue);
+    expect(store.merge(plan, reviewed: local), isTrue);
+    expect(store.preference('detailedLines'), isTrue);
+    expect(store.preference('liveAlertRoomKeys'), isEmpty);
+    expect(store.preference('liveAlertEnabled'), isNull);
+    final overwrite = store.reviewTransfer(plan, replacing: true);
+    expect(overwrite.keepsAlertScope, isFalse);
+    expect(store.merge(plan, reviewed: overwrite, replaceSelected: true), isTrue);
+    expect(store.preference('liveAlertEnabled'), isTrue);
+    expect(store.preference('liveAlertRoomKeys'), ['douyu:23']);
+  });
+
+  test('follow replacement checks alert edits made after preview before pruning', () {
+    final store = RoomStore.open(':memory:');
+    addTearDown(store.close);
+    final original = Room(RoomId('huya', '120'), name: '原房间', title: '');
+    final incoming = Room(RoomId('douyu', '230'), name: '新房间', title: '');
+    store.favorite(original, true);
+    final plan = store.previewBackup(jsonEncode({
+      'backupVersion': 4,
+      'favorite': {'favoriteRooms': [incoming.toJson()]},
+    }));
+    final before = store.reviewTransfer(plan);
+    final whole = store.reviewTransfer(plan, replacing: true);
+    store.setPreferences({
+      'liveAlertEnabled': true,
+      'liveAlertRoomKeys': [original.id.key],
+    });
+    expect(() => store.merge(plan, replaceFollows: true), throwsA(isA<TransferChanged>()));
+    expect(() => store.merge(plan, reviewed: before, replaceFollows: true),
+        throwsA(isA<TransferChanged>()));
+    expect(() => store.merge(plan, reviewed: whole, replaceSelected: true),
+        throwsA(isA<TransferChanged>()));
+    expect(store.favorites.single.id, original.id);
+    expect(store.preference('liveAlertRoomKeys'), [original.id.key]);
+    final reviewed = store.reviewTransfer(plan);
+    expect(reviewed.alertImpact, (removed: 1, pauses: true));
+    store.setPreference('detailedLines', true);
+    store.merge(plan, reviewed: reviewed, replaceFollows: true);
+    expect(store.favorites.single.id, incoming.id);
+    expect(store.preference('liveAlertEnabled'), isFalse);
+    expect(store.preference('liveAlertRoomKeys'), isEmpty);
+  });
+
+  test('invalid alert switch rejects its scope but keeps unrelated preferences', () {
+    final store = RoomStore.open(':memory:');
+    addTearDown(store.close);
+    final plan = store.previewBackup(jsonEncode({
+      'backupVersion': 4,
+      'settingsIncluded': true,
+      'settings': {
+        'liveAlertEnabled': 'invalid',
+        'liveAlertRoomKeys': ['douyu:23'],
+        'detailedLines': true,
+      },
+    }));
+    expect(plan.incomplete, contains(DataPart.settings));
+    expect(plan.settings.keys.where(PortablePreferences.alertScopeKeys.contains), isEmpty);
+    expect(store.merge(plan), isTrue);
+    expect(store.preference('detailedLines'), isTrue);
+    expect(store.preference('liveAlertRoomKeys'), isNull);
   });
 
   test('Neon dates do not mint visits and overlapping links need an explicit union', () {

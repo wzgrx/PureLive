@@ -75,7 +75,8 @@ function classicImport63(initial){
   },'solid');
   const update=()=>{
    apply.disabled=!tv&&!chosen.size;
-   status.textContent=tv?'Studio 示例 · 不会写入本机':chosen.size?'已选择 '+chosen.size+' 项 · 本机已有内容优先':'请选择要恢复的分组'
+   status.textContent=tv?'Studio 示例 · 不会写入本机':chosen.size?'已选择 '+chosen.size+' 项 · 本机已有内容优先':'请选择要恢复的分组';
+   if(chosen.has('可迁移设置'))status.textContent+='。合并设置时保留本机开播提醒开关和范围。'
   };
   for(const name of [...options,...optional]){
    const line=E('label','wide'),input=E('input','');input.type='checkbox';input.checked=chosen.has(name);

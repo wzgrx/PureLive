@@ -232,6 +232,14 @@ function enterScene63(){
  const prior=sceneSessions.get(current.key);
  let s=prior||frame.sessionFor63();
  if(!s)return;
+ if(s.kind==='tools'&&s.p.seq===119){
+  // This screen can also be opened directly. Never reuse a different
+  // walkthrough's selected sections when the confirmation is revisited.
+  const priorStep=trail.at(-1);
+  const source=priorStep?.to===current.key?sceneSessions.get(priorStep.key):null;
+  s.restoreSummary=source?.kind==='tools'&&source.p.seq===134&&source.tab===1&&!source.onlyTv
+   ?[...source.picked].sort((a,b)=>a-b).map(i=>source.p.options[i].split('=')[0]):null
+ }
  if(s.kind==='tools'&&s.p.seq===45&&Number.isInteger(demoRoom.desktopChoice)){
   s.index=demoRoom.desktopChoice;s.closePreferences=true
  }
@@ -297,7 +305,7 @@ function enterScene63(){
  if(s.kind==='shelves')s.noticeRule=demoRoom.noticeRule||'all';
  enterAppointment63(s);
  refreshModel63(s,prior);
- if(prior||s.recordVisit||s.closePreferences||s.refreshModel||s.decoderSample||s.p.seq===56||s.noticeRule==='one'||s.p.seq===36||s.planReady||s.areaHeading||s.steps||s.p.seq===53||s.fast||s.fields.scroll||!s.banner||s.fields['搜索'])paintScene63(s);
+ if(prior||s.restoreSummary||s.recordVisit||s.closePreferences||s.refreshModel||s.decoderSample||s.p.seq===56||s.noticeRule==='one'||s.p.seq===36||s.planReady||s.areaHeading||s.steps||s.p.seq===53||s.fast||s.fields.scroll||!s.banner||s.fields['搜索'])paintScene63(s);
  bindScene63(s)
 }
 function paintScene63(s,focus){

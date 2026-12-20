@@ -174,6 +174,16 @@ function tools63(s=toolsState63()){
    (busy?'':b(record?'停止录制并退出':'退出','desktopExit',record?'s63delete':'s63primary'));
   return surface(base(),label(message,'s63message')+choice,wrap(actions,'t63right'),' t63dialog',heading)
  }
+ if(i===119&&s.restoreSummary){
+  const selected=s.restoreSummary;
+  const impact=selected.includes('平台关注')?
+    tip(uiText63('替换后将移除 {count} 个房间的单独提醒。').replace('{count}','1'))+
+    tip(uiText63('移除最后一个提醒对象后将暂停提醒。')):'';
+  const retained=selected.includes('关注标签')?tip('仍在本机使用的 2 个标签会保留名称和说明。'):'';
+  return pop(label(selected.join(' / '),'s63message')+
+    tip('仅替换所选分组。本机独有的选中记录将被移除，另选的设备资料仅合并。')+retained+impact,
+    v[1],v[0],true)
+ }
  if(l==='confirm'||l==='permit')return pop(label(u,'s63message')+(l==='permit'?tip(m.permissions):''),v[1],v[0],/删除|清空|清除|覆盖|退出|替换|重置|恢复默认/.test(v[1]));
  const lockName='加密备份并包含平台账号';
  const attachment=auto=>line(lockName+'-',715,'menu')+tip('独立口令保护整个文件。平台登录记录仅在原设备密钥有效时恢复，换机请重新登录。'+
@@ -348,14 +358,17 @@ function tools63(s=toolsState63()){
  if(l==='restore'||l==='parts'){
   const merge=l==='restore';
   const previewLine=i!==134?tip(u):!s.picked.has(0)?'':s.tab?
-    tip('平台关注将从 24 间变为 32 间，其中 3 间本机独有的关注将移除。'):tip(u);
+    tip('平台关注将从 24 间变为 32 间，其中 3 间本机独有的关注将移除。')+
+    tip(uiText63('替换后将移除 {count} 个房间的单独提醒。').replace('{count}','1'))+
+    tip(uiText63('移除最后一个提醒对象后将暂停提醒。')):tip(u);
   const repeatImport=i===134&&!s.tab?
     chip('模拟再次导入','repeatImport',active('repeatImport'))+
     (active('repeatImport')?tip('这份备份曾导入过。再次合并会补齐缺项，保留本机已有修改。'):''):'';
   const retainedTags=i===134&&s.tab&&s.picked.has(4)?
     tip('仍在本机使用的 2 个标签会保留名称和说明。'):'';
   const differences=i===134&&!s.tab?[
-   s.picked.has(2)?tip('逐个房间补齐画质、线路、音量和方向，保留本机已有值。'):'',
+   s.picked.has(2)?tip('逐个房间补齐画质、线路、音量和方向，保留本机已有值。')+
+    tip(uiText63('合并设置时保留本机开播提醒开关和范围。')):'',
    s.picked.has(5)?card(intro('山野阿澈 · 备注不同')+tip('本机 · 周六户外直播')+tip('备份 · 周末雪山直播')+chip(active('noteChoice')?'已选备份备注':'使用备份备注','noteChoice',active('noteChoice'))):'',
    s.picked.has(6)?card(intro('关联组交叉 · 合并后 4 间')+tip('保留本机 3 间的顺序，追加小北的厨房。')+chip(active('linkChoice')?'已选合并关联组':'合并这些关联组','linkChoice',active('linkChoice'))):''
   ].join(''):'';
