@@ -13,8 +13,15 @@ function resetFindDraft(s){
 }
 function bindQuery(s){
  const el=iframeDoc.querySelector('.queryText');if(!el)return;
- el.contentEditable='plaintext-only';el.setAttribute('role','textbox');el.setAttribute('aria-label','输入搜索内容');
- el.dataset.hint=prof.w<355?'主播、房间或链接':'主播、直播间或粘贴链接';
+ const body=el.closest('.queryBody');
+ for(const [i,tab] of [...body.querySelectorAll('.findKind .opt')].entries()){
+  tab.setAttribute('aria-pressed',String(i===Number(s.people)));tab.title=tab.textContent
+ }
+ const scope=body.querySelector('.findScope');
+ scope.title=frame.uiText63('搜索范围')+' · '+scope.textContent;
+ scope.setAttribute('aria-label',scope.title);
+ el.contentEditable='plaintext-only';el.setAttribute('role','textbox');
+ el.dataset.hint=frame.findHint(s);el.setAttribute('aria-label',el.dataset.hint);
  el.textContent=s.query;el.classList.remove('muted');
  el.oninput=()=>{
   const previous=s.query,hadText=!!previous;
@@ -27,7 +34,6 @@ function bindQuery(s){
     // Replace only results and toolbar state, preserving IME composition.
     const box=iframeDoc.createElement('div');
     box.innerHTML=frame.searchPage(s);
-    const body=el.closest('.queryBody');
     body.querySelector('.directoryNote63')?.remove();
     for(const selector of ['.searchResults','.submitQuery']){
      body.querySelector(selector).replaceWith(box.querySelector(selector));
@@ -535,6 +541,15 @@ function findSubmit(s){
  }
  s.phase='results';paintFind(s)
 }
+// Repainting replaces the control that opened the sheet. Return to its
+// counterpart only while the same preview is active and no other sheet opened.
+function restoreFindControl(s,selector){
+ if(!present||current.id!=='route.Search'||findSessions.get(current.key)!==s||$('modal').open)return;
+ iframeDoc.querySelector(selector)?.focus({preventScroll:true})
+}
+function afterFindDialog(s,selector){
+ $('modal').addEventListener('close',()=>restoreFindControl(s,selector),{once:true})
+}
 function findScopeModal(s){
  const ids=frame.findPlatforms(s),initial=frame.findEnabled(s),draft=new Set(initial);
  const choose=site=>{closeModal();s.site=site;if(s.submitted&&s.phase!=='main')findSubmit(s);else paintFind(s)};
@@ -549,7 +564,7 @@ function findScopeModal(s){
  },'solid');
  const update=()=>{
   for(const [id,box] of toggles)box.checked=draft.has(id);
-  apply.disabled=!draft.size;apply.textContent='应用范围 · '+draft.size+' 站'
+  apply.disabled=!draft.size;apply.textContent=frame.uiText63('应用范围 · {count} 站').replace('{count}',String(draft.size))
  };
  for(const id of ids){
   const name=lib.inventory.platforms[id].name,entry=E('div'),check=E('input'),label=E('label');
@@ -557,16 +572,17 @@ function findScopeModal(s){
   const single=B(name,()=>choose(id),s.site===id?'solid':'');
   single.style.cssText='text-align:left;min-height:40px;flex:1;min-width:0';
   label.style.cssText='display:grid;place-items:center;width:44px;min-height:42px;cursor:pointer';
-  check.type='checkbox';check.setAttribute('aria-label','搜索范围包含'+name);
+  check.type='checkbox';check.setAttribute('aria-label',frame.uiText63('搜索范围')+' · '+name);
   check.style.cssText='width:18px;height:18px;cursor:pointer';
   check.onchange=()=>{if(check.checked)draft.add(id);else draft.delete(id);update()};
   label.append(check);toggles.set(id,check);entry.append(single,label);list.append(entry)
  }
- tools.append(B('全选',()=>{ids.forEach(i=>draft.add(i));update()}),
-   B('反选',()=>{for(const i of ids)if(!draft.delete(i))draft.add(i);update()}));
- actions.append(B('取消',closeModal),apply);update();
- modal('搜索范围',B(initial.length===ids.length?'全部平台':'已选 '+initial.length+' 个平台',()=>choose(-1),'wide'),
-   E('p','','点平台名称只搜该站。勾选多个平台后，点“应用范围”保存到本次预览。'),tools,list,actions)
+ tools.append(B(frame.uiText63('全选'),()=>{ids.forEach(i=>draft.add(i));update()}),
+   B(frame.uiText63('反选'),()=>{for(const i of ids)if(!draft.delete(i))draft.add(i);update()}));
+ actions.append(B(frame.uiText63('取消'),closeModal),apply);update();
+ afterFindDialog(s,'.findScope');
+ modal(frame.uiText63('搜索范围'),B(frame.findSavedLabel(s),()=>choose(-1),'wide'),
+   E('p','',frame.uiText63('点击名称只搜该站，勾选多个平台后应用范围。')),tools,list,actions)
 }
 function searchClick(n){
  const s=findSessions.get(current.key);
@@ -605,6 +621,7 @@ function searchClick(n){
   s.people=qa('.opt',n.parentNode).indexOf(n)===1;
   if(!frame.findPlatforms(s).includes(s.site))s.site=-1;
   if(s.submitted&&s.phase!=='main')findSubmit(s);else paintFind(s)
+  restoreFindControl(s,'.findKind .on')
  }
  else if(n.matches('.findScope'))findScopeModal(s);
  else if(n.matches('.findFilter')){
@@ -626,7 +643,8 @@ function searchClick(n){
    s.filter=filter.value.trim();closeModal();paintFind(s)
   };
   filter.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();apply()}};
-  modal('搜索选项',sort.field,row,scope.field,filter,B('取消',closeModal),B('应用',apply,'solid'))
+  afterFindDialog(s,'.findFilter');
+  modal(frame.uiText63('筛选与排序'),sort.field,row,scope.field,filter,B(frame.uiText63('取消'),closeModal),B(frame.uiText63('应用'),apply,'solid'))
  }
  else if(n.matches('.clearRecents')){
   modal('清除最近搜索？',B('取消',closeModal),B('清除搜索记录',()=>{s.recents=[];closeModal();paintFind(s)}))

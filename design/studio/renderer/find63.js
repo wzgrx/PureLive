@@ -3,12 +3,18 @@ function searchModel(localStage=mode){
  const initial=['main','recent'].includes(localStage);
  return {phase:localStage,people:localStage==='people',query:initial?'':'旅行',site:-1,offline:true,sort:0,recents:['山野阿澈','手作披萨','旅行'],followed:new Set(['0/0']),excluded:new Set(),limit:6,submitted:initial?'':'旅行'}
 }
+function findSavedLabel(s){
+ const count=findEnabled(s).length;
+ return count===findPlatforms(s).length?uiText63('全部平台'):uiText63('共 {count} 个平台').replace('{count}',String(count))
+}
+function findHint(s){
+ return s.people?uiText63('搜索主播'):uiText63('搜索或粘贴链接','nav')
+}
 function findBar(s){
- const field=row(ic('search',19)+txt(s.query||(W<355?'主播、房间或链接':'主播、直播间或粘贴链接'),'queryText cut'+(s.query?'':' muted'))+spacer+(s.query?act('close_circle','清除关键词','clearWord',18):act('clipboard','粘贴直播链接','pasteQuery',18)),'searchbox queryField');
- const top=row(act('arrow_left','返回','back')+field+btn(s.phase==='loading'?'取消':'搜索','','plain submitQuery'),'findTop');
- const enabled=findEnabled(s);
- const scope=btn(s.site<0?(enabled.length===findPlatforms(s).length?'全部平台':'共 '+enabled.length+' 个平台'):data.platforms[s.site].name,'arrow_down_s','plain findScope');
- const filters=row(chips('直播间|主播',s.people?1:0,'findKind')+spacer+scope+act('equalizer','筛选与排序','findFilter'),'findControls');
+ const field=row(ic('search',19)+txt(s.query||findHint(s),'queryText cut'+(s.query?'':' muted'))+spacer+(s.query?act('close_circle',uiText63('清空'),'clearWord',18):act('clipboard',uiText63('粘贴并打开或搜索'),'pasteQuery',18)),'searchbox queryField');
+ const top=row(act('arrow_left',uiText63('返回'),'back')+field+btn(uiText63(s.phase==='loading'?'取消':'搜索'),'','plain submitQuery'),'findTop');
+ const scope=btn(s.site<0?findSavedLabel(s):data.platforms[s.site].name,'arrow_down_s','plain findScope');
+ const filters=row(chips([uiText63('直播间'),uiText63('主播')],s.people?1:0,'findKind')+spacer+scope+act('equalizer',uiText63('筛选与排序'),'findFilter'),'findControls');
  const show=!s.people&&['liveme','chzzk','fc2live','niconico','showroom'].includes(data.platforms[s.site]?.source_id);
  const notice=show?directoryNotice63(s.site,true):'';
  const description=notice&&s.phase!=='main'?'<div class="directoryNote63" title="'+safe(notice)+'">'+safe(notice)+'</div>':'';

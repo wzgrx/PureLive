@@ -43,8 +43,19 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
   List<Source> get chosen {
     final candidates=eligible;
     if(source.isNotEmpty) return candidates.where((site)=>site.id==source).toList();
+    return _savedPlatforms(candidates);
+  }
+
+  List<Source> _savedPlatforms(List<Source> candidates) {
     final subset=candidates.where((site)=>!excluded.contains(site.id)).toList();
     return subset.isEmpty?candidates:subset;
+  }
+
+  String get _savedScopeLabel {
+    final candidates=eligible;
+    final count=_savedPlatforms(candidates).length;
+    return count==candidates.length?ClientWords.of(context,'全部平台'):
+        ClientWords.of(context,'共 {count} 个平台',args:{'count':count});
   }
 
   @override
@@ -338,8 +349,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
 
   Future<void> _scope() async {
     final active=eligible;
-    final enabled=active.map((site)=>site.id).toSet().difference(excluded);
-    if(enabled.isEmpty) enabled.addAll(active.map((site)=>site.id));
+    final enabled=_savedPlatforms(active).map((site)=>site.id).toSet();
     final savedCount=enabled.length;
     final choice=await _roomSheet<String>(context,StatefulBuilder(builder:(ctx,draw) {
       final color=tv?_tvInk:Theme.of(ctx).colorScheme.onSurface;
@@ -366,11 +376,11 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
               void toggle()=>draw(() { if(!enabled.add(site.id)) enabled.remove(site.id); });
               if(tv) return Row(children:[
                 Expanded(child:_TvRow(site.title,()=>Navigator.pop(ctx,site.id),selected:source==site.id)),
-                IconButton(tooltip:'切换是否包含'+site.title,color:color,
+                IconButton(tooltip:site.title,color:color,isSelected:enabled.contains(site.id),
                   onPressed:toggle,icon:Icon(enabled.contains(site.id)?Icons.check_box:Icons.check_box_outline_blank)),
               ]);
               return ListTile(leading:_SiteBadge(site),title:Text(site.title),selected:source==site.id,
-                onTap:()=>Navigator.pop(ctx,site.id),trailing:Checkbox(value:enabled.contains(site.id),
+                onTap:()=>Navigator.pop(ctx,site.id),trailing:Checkbox(semanticLabel:site.title,value:enabled.contains(site.id),
                   onChanged:(_)=>toggle()));
             })),
           Padding(padding:const EdgeInsets.all(10),child:OverflowBar(spacing:6,children:[
@@ -379,7 +389,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
                 child:Text(ClientWords.of(ctx,'应用范围 · {count} 站',args:{'count':enabled.length}))),
           ])),
         ]));
-    }),width:460,label:'取消搜索范围');
+    }),width:460,label:ClientWords.of(context,'取消')+' · '+ClientWords.of(context,'搜索范围'));
     if(!mounted || choice==null) return;
     if(choice=='save') {
       final next={...excluded};
@@ -404,8 +414,9 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
   }
 
   Future<void> _historyClear() async {
-    final ok=await _systemChoice(context,tv,'清空 '+history.length.toString()+' 条最近搜索？',
-        ['取消','清空'],info:'不影响观看历史、关注列表或视频和音乐搜索。');
+    final ok=await _systemChoice(context,tv,ClientWords.of(context,'清空最近搜索？'),
+        [ClientWords.of(context,'取消'),ClientWords.of(context,'清空')],
+        info:ClientWords.of(context,'不影响观看历史、关注列表或视频和音乐搜索。'));
     if(mounted && ok==1) _forget();
   }
 
@@ -434,24 +445,24 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
         _tvStrip([
           for(final word in history)
             _tvAction(word,()=>_reuse(word),held:()=>_forget(word)),
-          _tvAction('清空历史',_historyClear),
+          _tvAction(ClientWords.of(context,'清空历史'),_historyClear),
         ]),
         const SizedBox(height:14),
       ],
       const AstraText('搜索范围',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
       _tvStrip([
-        _tvAction('全部平台',()=>_choose(site:''),active:source.isEmpty),
+        _tvAction(_savedScopeLabel,()=>_choose(site:''),active:source.isEmpty),
         for(final site in eligible) _tvAction(site.title,()=>_choose(site:site.id),active:source==site.id),
-        _tvAction('选择多站',_scope),
+        _tvAction(ClientWords.of(context,'搜索范围'),_scope),
       ]),
       const SizedBox(height:12),
-      Text(history.isEmpty?'按确认键输入，也可以使用手机输入关键词。':'按确认键重新搜索，长按最近搜索项可移除。'),
+      AstraText(history.isEmpty?'按确认键输入，也可以使用手机输入关键词。':'按确认键重新搜索，长按最近搜索项可移除。'),
     ]);
   }
 
   Widget _recent() {
     if(tv) return _tvHistory();
-    if(history.isEmpty) return const Center(child:Text('输入关键词、房间号或粘贴直播间链接',
+    if(history.isEmpty) return const Center(child:AstraText('输入关键词、房间号或直播链接',
         textAlign:TextAlign.center));
     return ListView(padding:const EdgeInsets.symmetric(horizontal:14),children:[
       Row(children:[
@@ -461,7 +472,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
       for(final item in history) Row(children:[
         Expanded(child:ListTile(leading:const Icon(AstraIcons.recent),title:Text(item,maxLines:2,overflow:TextOverflow.ellipsis),
             onTap:()=>_reuse(item))),
-        IconButton(tooltip:'移除此条记录',onPressed:()=>_forget(item),icon:const Icon(Icons.close)),
+        IconButton(tooltip:ClientWords.of(context,'删除这条记录'),onPressed:()=>_forget(item),icon:const Icon(Icons.close)),
       ]),
     ]);
   }
@@ -531,10 +542,10 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
   }
 
   String get _coverage {
-    if(source.isEmpty) return '搜索 '+chosen.length.toString()+' 个平台'+
-        (hosts?' · 仅支持主播检索的平台':' · 各平台可搜索范围不同');
+    if(source.isEmpty) return ClientWords.of(context,'共 {count} 个平台',args:{'count':chosen.length})+
+        ' · '+ClientWords.of(context,hosts?'仅支持主播检索的平台':'各平台可搜索范围不同');
     if (hosts && source=='xiaohongshu') return ClientWords.of(context,'小红书主播搜索仅显示可确认的在播场次');
-    if(hosts) return '主播搜索 · '+(names[source]??source);
+    if(hosts) return ClientWords.of(context,'搜索主播')+' · '+(names[source]??source);
     return switch(source) {
       'acfun'=>'按 AcFun 用户名搜索，结果可能包含未开播的用户',
       'douyin'=>ClientWords.of(context,'抖音访客搜索可能只返回相关分区的直播'),
@@ -553,7 +564,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
       'iptv'=>'仅搜索本机已导入的频道',
       'bigo' || 'inke' || 'looklive'=>ClientWords.of(context,'按房间号或当前推荐列表匹配'),
       'huya' || 'soop' || 'yy' || 'twitcasting' || 'youtube' || '17live'=>ClientWords.of(context,'关键词优先返回当前在播的房间'),
-      _=>'搜索范围 · '+(names[source]??source),
+      _=>ClientWords.of(context,'搜索范围')+' · '+(names[source]??source),
     };
   }
 
@@ -598,7 +609,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
           Text(!hidden && problem!=null?ClientWords.of(context,problem.description):_coverage,
               textAlign:TextAlign.center),
           Wrap(alignment:WrapAlignment.center,spacing:6,children:[
-            if(run.hasAddresses) FilledButton.tonal(onPressed:_addresses,child:const Text('尝试按编号打开')),
+            if(run.hasAddresses) FilledButton.tonal(onPressed:_addresses,child:const AstraText('按编号打开')),
             if(hidden) TextButton(onPressed:()=>setState(() {
               restricted=true; offline=true; filter=''; pinned=const [];
             }),child:const Text('显示全部已加载结果')),
@@ -607,7 +618,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
             if(tv) TextButton(onPressed:_tvType,child:const Text('修改关键词')),
             if(run.hasMore) FilledButton(autofocus:tv && !hidden,onPressed:_next,
                 child:const AstraText('继续加载')),
-            if(source.isNotEmpty) TextButton(onPressed:()=>_choose(site:''),child:const Text('搜索全部平台')),
+            if(source.isNotEmpty) TextButton(onPressed:()=>_choose(site:''),child:Text(_savedScopeLabel)),
             if(source=='iptv') TextButton(onPressed:() async {
               await s.manageTv(context);
               if(current) await submit();
@@ -615,7 +626,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
             if((source=='douyin' || problem?.kind==Problem.login) && s.accountSites.containsKey(source))
               TextButton(onPressed:_searchAccount,child:const AstraText('账号设置')),
             if(_webAvailable) TextButton(onPressed:_web,child:const Text('在平台网页搜索')),
-            TextButton(onPressed:_scope,child:const Text('调整搜索范围')),
+            TextButton(onPressed:_scope,child:const AstraText('搜索范围')),
           ]),
         ])));
     }
@@ -654,25 +665,25 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     if(value.trim().isNotEmpty) await submit();
   }
 
-  Widget _input() {
+  Widget _input(double width) {
     final label=ClientWords.of(context,_searching?'取消搜索':'搜索');
     final icon=_searching?Icons.stop_circle_outlined:AstraIcons.search;
     final VoidCallback action=_searching?_cancelSearch:tv && draft.isEmpty?_tvType:submit;
     if(tv) return Row(children:[
-      Expanded(child:_TvRow(draft.isEmpty?ClientWords.of(context,hosts?'搜索主播':'关键词、房间号或直播链接'):draft,
+      Expanded(flex:2,child:_TvRow(draft.isEmpty?ClientWords.of(context,hosts?'搜索主播':'关键词、房间号或直播链接'):draft,
         _tvType,focus:remoteInput,autofocus:true,icon:Icons.keyboard)),
       IconButton(tooltip:ClientWords.of(context,'粘贴'),onPressed:()=>_paste(),icon:const Icon(Icons.content_paste)),
       if(draft.isNotEmpty) IconButton(tooltip:ClientWords.of(context,'清空'),onPressed:() {
         query.clear();
         remoteInput.requestFocus();
       },icon:const Icon(Icons.close)),
-      if(MediaQuery.sizeOf(context).width>=750) ...[
-        _tvAction('手机输入',()=>_paste(phone:true)),
+      if(width>=750) ...[
+        Flexible(child:_tvAction(ClientWords.of(context,'手机输入'),()=>_paste(phone:true))),
         const SizedBox(width:8),
-        _tvAction(label,action),
+        Flexible(child:_tvAction(label,action)),
       ] else ...[
         IconButton(tooltip:label,onPressed:action,icon:Icon(icon)),
-        IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),icon:const Icon(Icons.qr_code)),
+        IconButton(tooltip:ClientWords.of(context,'手机输入'),onPressed:()=>_paste(phone:true),icon:const Icon(Icons.qr_code)),
       ],
     ]);
     final palette=Theme.of(context).colorScheme;
@@ -680,13 +691,13 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
       const BackButton(),
       Expanded(child:TextField(controller:query,focusNode:remoteInput,autofocus:!tv && widget.initialKeyword.isEmpty,
         autocorrect:false,textInputAction:TextInputAction.search,onSubmitted:(_){if (!_searching) unawaited(submit());},
-        decoration:InputDecoration(hintText:hosts?'搜索主播':'搜索或粘贴链接',
+        decoration:InputDecoration(hintText:hosts?ClientWords.of(context,'搜索主播'):ClientWords.of(context,'搜索或粘贴链接',role:'nav'),
             hintMaxLines:1,isDense:true,filled:true,fillColor:palette.surfaceContainerHighest,
             border:OutlineInputBorder(borderRadius:BorderRadius.circular(24),borderSide:BorderSide.none),
             contentPadding:const EdgeInsets.symmetric(horizontal:15,vertical:12),
-            suffixIcon:draft.isEmpty?IconButton(tooltip:'粘贴并打开或搜索',
+            suffixIcon:draft.isEmpty?IconButton(tooltip:ClientWords.of(context,'粘贴并打开或搜索'),
                 onPressed:()=>_paste(),icon:const Icon(Icons.content_paste_outlined)):
-                IconButton(tooltip:'清空输入',onPressed:() {
+                IconButton(tooltip:ClientWords.of(context,'清空'),onPressed:() {
                   query.clear();
                   remoteInput.requestFocus();
                 },icon:const Icon(Icons.close))))),
@@ -707,44 +718,52 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
   Future<void> _addresses() async {
     final list=run.addresses;
     final ticket=version;
-    final selected=await _systemChoice(context,tv,'按编号打开',[
+    final selected=await _systemChoice(context,tv,ClientWords.of(context,'按编号打开'),[
       for(final room in list) (names[room.id.source]??room.id.source)+' · '+room.id.value,
-    ],info:'这些平台接受该编号格式，打开时再确认直播间是否存在。');
+    ],info:ClientWords.of(context,'这些平台接受该编号格式，打开时再确认直播间是否存在。'));
     if(current && selected!=null && ticket==version) await _open(list[selected]);
   }
 
-  Widget _controls(List<Room> matches) {
+  Widget _controls(List<Room> matches,double width) {
     final failed=run.failures.length;
-    final compact=MediaQuery.sizeOf(context).width<410;
-    final count=chosen.length;
-    final scopeName=names[source]??(count==eligible.length?ClientWords.of(context,'全部平台'):
-        ClientWords.of(context,'共 {count} 个平台',args:{'count':count}));
+    // The split pane can be much narrower than the window.
+    final large=MediaQuery.textScalerOf(context).scale(14)>18;
+    final compact=width<410 || (large && width<540);
+    final showHint=run.word.isEmpty && link==null && !locating;
+    final phoneInBar=!tv && (!compact || (!showHint && run.word.isEmpty));
+    final stacked=width<300 || (large && width<420) || (compact && phoneInBar);
+    final scopeName=names[source]??_savedScopeLabel;
     final palette=Theme.of(context).colorScheme;
     Widget tab(String label,bool anchors) {
       final selected=anchors==hosts;
-      return Semantics(selected:selected,child:TextButton(
+      final text=ClientWords.of(context,label);
+      return Flexible(child:Semantics(selected:selected,child:Tooltip(message:text,
+        excludeFromSemantics:true,child:TextButton(
         style:TextButton.styleFrom(minimumSize:const Size(44,44),
-          padding:const EdgeInsets.symmetric(horizontal:10),
+          padding:EdgeInsets.symmetric(horizontal:compact?5:10),
           backgroundColor:selected?palette.secondaryContainer:null,
           foregroundColor:selected?palette.onSecondaryContainer:palette.onSurfaceVariant),
-        onPressed:()=>_choose(anchors:anchors),child:Text(label)));
+        onPressed:()=>_choose(anchors:anchors),
+        child:Text(text,maxLines:1,overflow:TextOverflow.ellipsis)))));
     }
-    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Padding(padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),
-        child:Row(children:[
-          Flexible(child:SingleChildScrollView(scrollDirection:Axis.horizontal,
-            child:Row(children:[tab('直播间',false),tab('主播',true)]))),
-          const SizedBox(width:6),
-          Flexible(child:Align(alignment:Alignment.centerRight,
+    final tabs=Row(mainAxisSize:MainAxisSize.min,children:[tab('直播间',false),tab('主播',true)]);
+    final actions=Row(children:[
+          Expanded(child:Align(alignment:Alignment.centerRight,
+            child:Tooltip(message:scopeName,excludeFromSemantics:true,
               child:TextButton.icon(onPressed:_scope,icon:const Icon(AstraIcons.adjust,size:18),
                 label:Text(scopeName,maxLines:1,overflow:TextOverflow.ellipsis),
-                style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:7))))),
+                style:TextButton.styleFrom(padding:EdgeInsets.symmetric(horizontal:compact?4:7)))))),
           IconButton(tooltip:ClientWords.of(context,'筛选与排序')+' · '+_rankLabel(context,order),onPressed:_options,
               icon:Icon(filter.isNotEmpty || !offline || order!=LookupOrder.smart?
                   Icons.filter_alt:Icons.more_horiz)),
-          if(!tv && !compact) IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),
+          if(phoneInBar) IconButton(tooltip:ClientWords.of(context,'手机输入'),onPressed:()=>_paste(phone:true),
             icon:const Icon(Icons.qr_code)),
-        ])),
+    ]);
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Padding(padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),
+        child:stacked?Column(crossAxisAlignment:CrossAxisAlignment.start,children:[tabs,actions]):
+            Row(children:[Flexible(flex:compact?5:4,child:tabs),const SizedBox(width:6),
+              Expanded(flex:6,child:actions)])),
       _mobileNotice(store),
       if(source=='iptv' && s.guide.playlists.length>1)
         SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
@@ -755,13 +774,13 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
                 if(run.word.isNotEmpty) { unawaited(submit()); } else { _changed(); }
               }),
         ])),
-      if(run.word.isEmpty && link==null && !locating)
+      if(showHint)
         Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
           Expanded(child:Text(_coverage,maxLines:2,overflow:TextOverflow.ellipsis,
             style:TextStyle(fontSize:13,color:palette.onSurfaceVariant))),
-          if(!tv && s.scanRoom!=null) IconButton(tooltip:'扫描直播间二维码',onPressed:_scan,
+          if(!tv && s.scanRoom!=null) IconButton(tooltip:ClientWords.of(context,'扫描直播间二维码'),onPressed:_scan,
               icon:const Icon(Icons.qr_code_scanner)),
-          if(!tv && compact) IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),
+          if(!tv && compact) IconButton(tooltip:ClientWords.of(context,'手机输入'),onPressed:()=>_paste(phone:true),
               icon:const Icon(Icons.qr_code)),
         ])),
       if(run.word.isNotEmpty) Padding(padding:const EdgeInsets.symmetric(horizontal:8),
@@ -769,35 +788,35 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
           TextButton.icon(onPressed:()=>_roomBreakdown(context,s,'搜索结果统计',matches,
               label:'当前结果',unit:hosts?'位':'间',hint:'只统计当前搜索已返回的结果。'),
             icon:const Icon(Icons.bar_chart_rounded,size:18),
-            label:Text(matches.length.toString()+(hosts?' 位主播':' 个直播间'))),
-          if(run.busy) Text(' · 剩余 '+run.pending.toString()+' 站'),
-          if(failed>0) TextButton(onPressed:run.busy?null:_problems,child:Text(failed.toString()+' 站失败')),
+            label:AstraText(hosts?'主播 · {count}':'直播间 · {count}',args:{'count':matches.length})),
+          if(run.busy) AstraText('待响应平台 · {count}',args:{'count':run.pending}),
+          if(failed>0) TextButton(onPressed:run.busy?null:_problems,child:AstraText('失败平台 · {count}',args:{'count':failed})),
           if(tv && history.isNotEmpty) TextButton(onPressed:() async {
             final items=List.of(history);
-            final n=await _systemChoice(context,true,ClientWords.of(context,'最近搜索'),[...items,'清空历史']);
+            final n=await _systemChoice(context,true,ClientWords.of(context,'最近搜索'),[...items,ClientWords.of(context,'清空历史')]);
             if(n==null || !current) return;
             if(n==items.length) { await _historyClear(); } else { _reuse(items[n]); }
           },child:const AstraText('最近搜索')),
-          if(matches.isNotEmpty && run.hasAddresses) TextButton(onPressed:_addresses,child:const Text('按编号打开')),
+          if(matches.isNotEmpty && run.hasAddresses) TextButton(onPressed:_addresses,child:const AstraText('按编号打开')),
           if(_webAvailable) TextButton(onPressed:_web,child:const AstraText('网页搜索')),
           if(filter.isNotEmpty) InputChip(label:Text(filter),onDeleted:()=>setState(() {
             filter=''; pinned=const [];
           })),
-          if(!hosts) IconButton(tooltip:'排序与标签',icon:const Icon(Icons.sort),onPressed:() async {
+          if(!hosts) IconButton(tooltip:ClientWords.of(context,'排序与标签'),icon:const Icon(Icons.sort),onPressed:() async {
             final ids=matches.map((room)=>room.id.key).toSet();
             if(await _roomOrder(context,s,'search',ids,snapshot:matches,filter:filter,
                 setFilter:(v,scope) { filter=v; field=scope; }) && mounted) {
               setState(() { pinned=const []; order=LookupOrder.smart; });
             }
           }),
-          if(matches.isNotEmpty) IconButton(tooltip:'批量关注',icon:const Icon(Icons.playlist_add),
+          if(matches.isNotEmpty) IconButton(tooltip:ClientWords.of(context,'批量关注'),icon:const Icon(Icons.playlist_add),
             onPressed:() async {
               await _organize(context,s,rooms:List.of(matches));
               _changed();
             }),
-          if(!tv && s.scanRoom!=null) IconButton(tooltip:'扫描直播间二维码',onPressed:_scan,
+          if(!tv && s.scanRoom!=null) IconButton(tooltip:ClientWords.of(context,'扫描直播间二维码'),onPressed:_scan,
               icon:const Icon(Icons.qr_code_scanner)),
-          if(!tv && compact) IconButton(tooltip:'手机输入',onPressed:()=>_paste(phone:true),
+          if(!tv && compact) IconButton(tooltip:ClientWords.of(context,'手机输入'),onPressed:()=>_paste(phone:true),
               icon:const Icon(Icons.qr_code)),
         ]))),
       if(run.busy) const LinearProgressIndicator(minHeight:2),
@@ -811,7 +830,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
       final height=bounds.maxHeight;
       return Column(children:[
         ConstrainedBox(constraints:BoxConstraints(maxHeight:height<180?height:height*.55),
-          child:SingleChildScrollView(child:Column(children:[_input(),_controls(matches)]))),
+          child:SingleChildScrollView(child:Column(children:[_input(bounds.maxWidth),_controls(matches,bounds.maxWidth)]))),
         Expanded(child:_results(matches)),
       ]);
     });

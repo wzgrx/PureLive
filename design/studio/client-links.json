@@ -7438,7 +7438,7 @@
       [
         "搜索输入",
         "packages/presentation/lib/src/live_finder.dart",
-        "Widget _input()"
+        "Widget _input(double width)"
       ],
       [
         "遥控输入",
@@ -18352,12 +18352,22 @@
       "ui.search.platforms",
       "ui.search.options"
     ],
-    "note": "各站点独立续页。切换账号或目录语言时移除对应站点旧结果，保留其他来源。按房间编号识别新增项，空页可继续。修改关键词会清空前次结果，取消范围选择不保存。Studio 使用本地示例。",
+    "note": "各站点独立续页。切换账号或目录语言时移除对应站点旧结果，保留其他来源。按房间编号识别新增项，空页可继续。修改关键词会清空前次结果，取消范围选择不保存。分栏按可用宽度布局，退出单站时恢复已保存范围。Studio 使用本地示例。",
     "links": [
       [
         "搜索分页契约",
         "packages/contracts/lib/astra_contracts.dart",
         "abstract interface class PagedRoomSearch"
+      ],
+      [
+        "单站与已保存平台",
+        "packages/presentation/lib/src/live_finder.dart",
+        "String get _savedScopeLabel"
+      ],
+      [
+        "搜索分栏与大字布局",
+        "packages/presentation/lib/src/live_finder.dart",
+        "Widget _controls(List<Room> matches,double width)"
       ],
       [
         "独立请求与续页",

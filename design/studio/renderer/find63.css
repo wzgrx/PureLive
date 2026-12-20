@@ -1,4 +1,4 @@
-.search63 .queryBody{display:flex;flex-direction:column;height:100%;margin:0 auto;max-width:1060px;width:100%;min-height:0}
+.search63 .queryBody{container:search-pane / inline-size;display:flex;flex-direction:column;height:100%;margin:0 auto;max-width:1060px;width:100%;min-height:0}
 .search63 .findBar{padding-inline:10px;border-bottom:1px solid var(--line);flex:none}
 .search63 .findTop,.search63 .findControls{min-height:54px;gap:5px}
 .search63 .findControls{padding-left:6px}
@@ -14,7 +14,14 @@
 .search63 .findControls .findScope{max-width:min(165px,35vw);padding-inline:8px;gap:3px}
 .search63 .findScope .contentText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .search63 .findKind .opt{padding:6px 15px;min-height:38px}
-.search63 .findKind{gap:5px;overflow:visible}
+.search63 .findKind{gap:5px;min-width:0;overflow:visible}
+.search63 .findKind .opt,.search63 .submitQuery .contentText,.search63 .findScope .contentText{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search63 .findKind .opt{flex:0 1 auto;min-height:44px}
+.search63 .findTop,.search63 .queryField,.search63 .findControls{min-width:0}
+.search63 .findControls .findFilter,.search63 .findScope svg{flex:none}
+.search63 .findControls .findScope{min-width:44px;flex:0 1 auto}
+.search63 .submitQuery{max-width:30%}
+.search63 .findBar [role=button]:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .search63 .searchResults{padding:6px 16px 20px;min-height:0;overflow:auto}
 .search63 .queryState{display:flex;align-items:center;justify-content:center}
 .search63 .queryState .empty{max-width:500px;max-height:100%;padding:12px;min-height:0}
@@ -43,8 +50,27 @@
 .ios.land .search63 .queryBody{padding-inline:36px}
 .land .search63 .findBar{display:flex;align-items:center;gap:16px}
 .land .search63 .findTop{flex:1;padding-top:0}
-.land .search63 .findControls{flex:0 0 auto;gap:4px}
+.land .search63 .findControls{flex:0 1 auto;max-width:53%;gap:4px}
 .land .search63 .findControls .flex{display:none}
+@container search-pane (max-width:760px){
+ .land .search63 .findBar{display:block}
+ .land .search63 .findControls{max-width:none}
+ .land .search63 .findControls .flex{display:block}
+ .search63 .findControls .findScope{max-width:35cqi}
+}
+@container search-pane (max-width:409px){
+ .search63 .findControls{padding-inline:0;gap:2px}
+ .search63 .findControls .findKind{max-width:49%;gap:2px}
+ .search63 .findControls .findKind .opt{padding-inline:5px}
+ .search63 .findControls .findScope{padding-inline:4px;max-width:38cqi}
+ .search63 .findTop .queryField{padding-left:6px}
+ .search63 .submitQuery{padding-inline:4px}
+}
+@container search-pane (max-width:299px){
+ .search63 .findControls{flex-wrap:wrap;justify-content:flex-end}
+ .search63 .findControls .findKind{flex-basis:100%;max-width:100%}
+ .search63 .findControls .findScope{max-width:calc(100% - 52px)}
+}
 .land .search63 .queryState .empty{display:grid;align-content:center;grid-template-columns:60px minmax(146px,1fr) auto;grid-template-rows:auto auto;text-align:left;gap:5px 15px}
 .land .search63 .empty .halo{grid-row:1/3;width:52px;height:52px}
 .land .search63 .empty .btn{grid-row:1/3;grid-column:3}
