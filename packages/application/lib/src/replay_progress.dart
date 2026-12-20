@@ -61,6 +61,10 @@ final class _ArchiveArrival {
 
   bool get expired=>_playing>=10000;
   bool get pausedStall=>_stuckMs>=5000;
+  // A player may round a sub-second nudge back to the same keyframe.
+  // Release the preview at the observed frame, never at the requested one.
+  bool get roundedInPlace => _stuckMs>=1500 && _stuckAt==before &&
+      before!=null && (target-before!).abs()<1000;
 
   bool arrived(int now,int? position,bool playing,double speed,{required bool atEnd}) {
     // A paused decoder need not advance. Only repeated, valid observations
@@ -69,7 +73,7 @@ final class _ArchiveArrival {
     if (checkPaused) {
       final gap=now-_last;
       final previous=_stuckAt;
-      if (!playing && position!=null && (position-target).abs()>=1000 &&
+      if (!playing && position!=null && position!=target &&
           (position==before || (position-target).abs()>3500)) {
         _stuckMs=!_running && gap>0 && gap<=1500 && previous!=null && (position-previous).abs()<=80
             ?_stuckMs+gap:0;
@@ -198,6 +202,25 @@ final class ReplayProgress {
   final VideoFiles? files;
   final Future<bool> Function(int index,int localMs)? changeFile;
   bool _exactStart=false;
+  int? _shortHandoffAt;
+  int _shortHandoffMs=0;
+
+  // A replacement surface may briefly expose only a segment duration.
+  // Never convert the intended whole-programme offset into a fresh zero
+  // or treat the end of that provisional segment as the end of the show.
+  bool _shortHandoff(int duration) => _guardClock && _exactStart && !_restored &&
+      _previous>duration+1000;
+
+  void _waitForDuration(int now) {
+    final last=_shortHandoffAt;
+    _shortHandoffAt=now;
+    _shortHandoffMs=last!=null && now>last && now-last<=1500
+        ? _shortHandoffMs+now-last : 0;
+    if (_shortHandoffMs>=5000) {
+      _seekEvent(SystemEvent.replaySeekExpired);
+      _rejectWindow(_previous);
+    }
+  }
 
   // The decoder, subtitle reader and native EOF guard use local time.
   // Scrubbers, accessibility labels and paired remotes use the episode.
@@ -265,6 +288,15 @@ final class ReplayProgress {
   final void Function()? onPausedWindowFailure;
   Duration _base=Duration.zero;
   bool _windowFailed=false;
+  bool _pausedSeekFailed=false;
+  bool get pausedSeekFailed=>!_closed && _pausedSeekFailed;
+
+  // Called only if an attempted paused handoff left this decoder in place.
+  void pausedRecoveryFailed() {
+    if (_closed || !_windowFailed || _pausedSeekFailed || wantsPlayback()) return;
+    _pausedSeekFailed=true;
+    _notify();
+  }
   int? _windowTarget;
   _ArchiveArrival? _arrival;
 
@@ -278,8 +310,10 @@ final class ReplayProgress {
     _windowTarget=ms;
     _windowFailed=true;
     _arrival=null;
+    final paused=!wantsPlayback();
+    final retry=pausedSeek && paused?onPausedWindowFailure:null;
+    _pausedSeekFailed=paused && retry==null;
     _notify();
-    final retry=pausedSeek && !wantsPlayback()?onPausedWindowFailure:null;
     (retry??onWindowFailure)?.call();
   }
 
@@ -291,9 +325,15 @@ final class ReplayProgress {
       _seekEvent(SystemEvent.replaySeekConfirmed);
       return true;
     }
+    if (watch.roundedInPlace && !atEnd) {
+      _arrival=null;
+      _seekEvent(SystemEvent.replaySeekRejected);
+      return true;
+    }
     if (watch.pausedStall) {
       _seekEvent(SystemEvent.replaySeekPaused);
-      _rejectWindow(watch.target,pausedSeek:true);
+      // A replacement inherits a position, not another automatic attempt.
+      _rejectWindow(watch.target,pausedSeek:_manualIntent==_intent);
     } else if (watch.expired) {
       _seekEvent(SystemEvent.replaySeekExpired);
       _rejectWindow(watch.target);
@@ -572,6 +612,11 @@ final class ReplayProgress {
       final raw=observed.position.inMilliseconds;
       final arriving=_arrival!=null;
       final valid=duration>0 && raw>=0 && (!_guardClock || raw<=duration+750);
+      if (valid && _shortHandoff(duration)) {
+        _waitForDuration(now);
+        return;
+      }
+      _shortHandoffAt=null;
       if (!_checkArrival(now,valid?raw:null,atEnd:raw>=duration-750) || !valid) {
         _clearClockNoise();
         final watch=_arrival;
@@ -639,6 +684,7 @@ final class ReplayProgress {
       _notify();
     } catch (_) {
       if (!_closed && !_ended && ticket==_intent && !seeking) {
+        _shortHandoffAt=null;
         _clearClockNoise();
         _checkArrival(_nowMs,null);
       }
@@ -715,7 +761,8 @@ final class ReplayProgress {
             _arrival=_ArchiveArrival(position,_acceptedAt,wantsPlayback(),_lastObserved,
                 guardClock:_guardClock,
                 retryOrigin:_retriedAt==null?null:_arrival?._wrongPosition,
-                checkPaused:_manualIntent==ticket && onPausedWindowFailure!=null);
+                checkPaused:_guardClock && onWindowFailure!=null ||
+                    _manualIntent==ticket && onPausedWindowFailure!=null);
           }
         } catch (_) {
           // The user may already have queued a newer independent target.
@@ -777,7 +824,8 @@ final class ReplayProgress {
         if (!current()) return;
         final duration=observed.length.inMilliseconds;
         final stamp=observed.position.inMilliseconds;
-        if (duration<=0 || stamp<0 || (duration-stamp).abs()>750) return;
+        if (duration<=0 || stamp<0 || (duration-stamp).abs()>750 ||
+            _shortHandoff(duration)) return;
         if (length>0 && (duration-length).abs()>1000) return;
         final now=_nowMs;
         if ((settling || length>0 && now-_acceptedAt<2400) && !_consistent(stamp,now)) return;

@@ -23494,7 +23494,7 @@
       "route.HuyaArchives",
       "site.huya"
     ],
-    "note": "长回放跳转后复用进度采样。暂停时只核对目标，播放时检查时钟推进，超时或换画质时交接本次意图。Android 播放中同时观察视频输出。 虎牙长回放拖动或快进后保留可信位置。识别快进后沿旧时间轴继续播放，按用户目标重新定位一次，暂停时不抢播。Windows 10 长时落点待实测。进度条先显示目标，字幕与翻译等待新位置确认。",
+    "note": "长回放跳转保留实际观看位置，识别旧时钟后按最新目标纠正一次。换播放器时暂时的片段长度不作为整场时长。字幕等时钟确认后恢复。暂停或缓冲时，相同进度不重复刷新控制条。Windows 10 与安卓原机待验。",
     "links": [
       [
         "分片跳转后核对媒体时钟",
@@ -23575,6 +23575,21 @@
         "跳转时停止旧音频",
         "packages/application/lib/src/translation/translation_session_controller.dart",
         "Future<void> onReplayPending()"
+      ],
+      [
+        "新播放器临时时长",
+        "packages/application/lib/src/replay_progress.dart",
+        "bool _shortHandoff(int duration)"
+      ],
+      [
+        "保持目标直至时长可信",
+        "packages/application/lib/src/replay_progress.dart",
+        "void _waitForDuration(int now)"
+      ],
+      [
+        "相同进度跳过重绘",
+        "packages/presentation/lib/src/timeline.dart",
+        "_drawnClock!=_controlClock"
       ]
     ]
   },
@@ -42727,7 +42742,7 @@
       "detail.seek",
       "site.huya"
     ],
-    "note": "虎牙回放暂停后拖动，第一次定位在预览中延迟确认。客户端只在前台、同一录像与画质仍可用时重开，保留暂停和倍速。未确认的目标不写入观看记录。",
+    "note": "虎牙暂停时反复按快进，从上一次目标继续计算。只在同一录像、画质和暂停状态下重开一次。小幅拖动若持续停留在原帧，回到实际位置。换播放器仍未落到目标时提示重试，不写入未确认的时间。",
     "links": [
       [
         "暂停卡点连续采样",
@@ -42758,6 +42773,26 @@
         "系统控件保留最后确认时间",
         "packages/application/lib/src/system_replay.dart",
         "final known=clock.sampled || clock.ended && !clock.seeking;"
+      ],
+      [
+        "暂停微调回到实测帧",
+        "packages/application/lib/src/replay_progress.dart",
+        "bool get roundedInPlace =>"
+      ],
+      [
+        "暂停恢复未成功",
+        "packages/application/lib/src/replay_progress.dart",
+        "void pausedRecoveryFailed()"
+      ],
+      [
+        "放弃本次重接时保留暂停",
+        "packages/application/lib/astra_application.dart",
+        "progress.pausedRecoveryFailed();"
+      ],
+      [
+        "当前播放器一次性提示",
+        "packages/presentation/lib/src/timeline.dart",
+        "void _warnPausedSeek()"
       ]
     ]
   },

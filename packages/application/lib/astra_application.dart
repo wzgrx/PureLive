@@ -1006,6 +1006,10 @@ final class WatchSession {
       // Retain the original paused failure for an explicit Play or Retry.
     } finally {
       FreshLine.abandonUnused(unused);
+      if (!_disposed && _stage==Stage.paused && identical(owner,_active) &&
+          identical(progress,_replay) && identical(_pausedFailure,failure)) {
+        progress.pausedRecoveryFailed();
+      }
     }
   }
 

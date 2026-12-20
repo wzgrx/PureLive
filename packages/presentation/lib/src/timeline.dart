@@ -66,6 +66,25 @@ class _TimelineControlsState extends State<_TimelineControls> {
   bool _fetching=false;
   int _media=0,_rateRequest=0;
   int _command=0;
+  bool _warnedPausedSeek=false;
+  (int,int,double)? _drawnClock;
+  (int,int,double) get _controlClock=>(clock.chapterTarget,duration,speed);
+
+  void _warnPausedSeek() {
+    if (_warnedPausedSeek || !widget.visible || !widget.paused || !clock.pausedSeekFailed) return;
+    final owner=clock;
+    _warnedPausedSeek=true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(clock,owner)) return;
+      if (!owner.pausedSeekFailed || !widget.visible || !widget.paused ||
+          ModalRoute.isCurrentOf(context)!=true) {
+        _warnedPausedSeek=false;
+        return;
+      }
+      notice(context,ClientWords.of(context,'回放跳转失败，请重试或切换线路'));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
   ReplayProgress get clock=>widget.progress;
   int get duration=>clock.chapterLength;
@@ -92,8 +111,14 @@ class _TimelineControlsState extends State<_TimelineControls> {
   void _observe() {
     final progress=clock;
     _observeOptions();
+    _warnedPausedSeek=false;
+    _warnPausedSeek();
     _updates=progress.changes.listen((_) {
-      if (mounted && widget.visible && identical(clock,progress) && !previewing) setState((){});
+      if (!mounted || !identical(clock,progress)) return;
+      _warnPausedSeek();
+      // Keep the media and subtitle clocks running while a paused or
+      // buffering player reports the same position. Only redraw changed UI.
+      if (widget.visible && !previewing && _drawnClock!=_controlClock) setState((){});
     });
   }
 
@@ -153,6 +178,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
       // A rendition change can replace the part metadata while keeping the
       // same seek controller. Retire the sheet, not the user's current drag.
       if (!widget.visible) _hover=null;
+      if (old.visible!=widget.visible || old.paused!=widget.paused) _warnPausedSeek();
       if (old.frames!=widget.frames) {
         _clearFrames();
         if (previewing || hovering) unawaited(_preview());
@@ -266,10 +292,14 @@ class _TimelineControlsState extends State<_TimelineControls> {
 
   Future<void> seek(int ms) async {
     if (duration<=0 || clock.closed) return;
+    if (clock.pausedSeekFailed) {
+      notice(context,ClientWords.of(context,'回放跳转失败，请重试或切换线路'));
+      return;
+    }
     final request=++_command,owner=clock;
     final ok=await owner.seekChapter(ms);
     if (!mounted || request!=_command || !identical(clock,owner) || owner.closed) return;
-    if (!ok && !owner.ended) notice(context,ClientWords.of(context,'当前文件暂时无法定位'));
+    if (!ok && !owner.ended && !owner.pausedSeekFailed) notice(context,ClientWords.of(context,'当前文件暂时无法定位'));
   }
 
   void jump(int seconds) {
@@ -511,6 +541,7 @@ class _TimelineControlsState extends State<_TimelineControls> {
   @override
   Widget build(BuildContext context) {
     String label(String key)=>ClientWords.of(context,key);
+    _drawnClock=_controlClock;
     final progress=(_scrub.target??clock.chapterTarget).toDouble();
     final time = _duration(Duration(milliseconds: progress.round()));
     final preview=clock.closed || duration<=0?null:_scrub.target??_hover;

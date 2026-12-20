@@ -78,11 +78,16 @@ void main() {
   var failures = 0;
   var now = 0;
 
-  Future<void> open({bool indexed = false}) async {
+  Future<void> open({bool indexed = false, int? resumeMs, int? initialDuration,
+      bool paused = false, void Function()? pausedRetry}) async {
     native = _NativeClock();
+    if (initialDuration != null) {
+      native.duration = initialDuration;
+      native.ms = initialDuration;
+    }
     store = RoomStore.open(':memory:');
     addTearDown(store.close);
-    playing = true;
+    playing = !paused;
     failures = 0;
     now = 0;
     clock = ReplayProgress(
@@ -90,6 +95,8 @@ void main() {
       Room(RoomId('replay', 'huya:123'), name: '主播', title: '回放'),
       store,
       archive: indexed ? _Windows() : null,
+      localStartMs: resumeMs,
+      onPausedWindowFailure: pausedRetry,
       monotonicMs: () => now,
       wantsPlayback: () => playing,
       onWindowFailure: () => failures++,
@@ -295,6 +302,70 @@ void main() {
     expect(native.seeks,[937000]);
     expect(clock.presentationMs,937480);
     expect(failures,0);
+  });
+
+  test('a paused handoff waits for the full duration before restoring or accepting EOF', () async {
+    await open(resumeMs: 957000, initialDuration: 5000, paused: true);
+    await clock.complete();
+    await timedSamples([5000,5000]);
+    expect(clock.ended, isFalse);
+    expect(clock.replacementPosition, 957000);
+    expect(native.seeks, isEmpty);
+    expect(clock.presentationMs, isNull);
+    native.duration = 3600000;
+    await timedSamples([0,957000]);
+    expect(native.seeks, [957000]);
+    expect(clock.presentationMs, 957000);
+    expect(store.preference(clock.saved), 957000);
+    expect(failures, 0);
+  });
+
+  test('persistent short duration preserves the handoff instead of saving zero', () async {
+    await open(resumeMs: 957000, initialDuration: 5000, paused: true);
+    await timedSamples(List.filled(14,5000));
+    expect(failures, 1);
+    expect(clock.pausedSeekFailed, isTrue);
+    expect(clock.replacementPosition, 957000);
+    expect(clock.presentationMs, isNull);
+    expect(native.seeks, isEmpty);
+    expect(store.preference(clock.saved), isNull);
+  });
+
+  test('an ignored paused handoff never reopens a second decoder automatically', () async {
+    var reopened = 0;
+    await open(resumeMs: 957000, paused: true, pausedRetry: () => reopened++);
+    await timedSamples(List.filled(14,947000));
+    expect(reopened, 0);
+    expect(failures, 1);
+    expect(clock.pausedSeekFailed, isTrue);
+    expect(clock.replacementPosition, 957000);
+    expect(store.preference(clock.saved), isNull);
+  });
+
+  test('a paused manual seek may retry once and reports an abandoned reopen', () async {
+    var reopened = 0;
+    await open(paused: true, pausedRetry: () => reopened++);
+    await clock.seekChapter(957000);
+    await timedSamples(List.filled(14,947000));
+    expect(reopened, 1);
+    expect(clock.pausedSeekFailed, isFalse);
+    clock.pausedRecoveryFailed();
+    expect(clock.pausedSeekFailed, isTrue);
+    expect(clock.replacementPosition, 957000);
+    expect(store.preference(clock.saved), 947000);
+    expect(failures, 0);
+  });
+
+  test('subsecond paused rounding releases the preview at the measured frame', () async {
+    await open(paused: true);
+    await clock.seekChapter(947600);
+    await timedSamples([947000,947000]);
+    expect(clock.presentationMs, isNull);
+    await timedSamples(List.filled(5,947000));
+    expect(clock.presentationMs, 947000);
+    expect(clock.chapterTarget, 947000);
+    expect(store.preference(clock.saved), 947000);
+    expect(failures, 0);
   });
 
   test('paused samples never trigger an automatic playing seek', () async {

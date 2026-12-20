@@ -272,8 +272,13 @@ function arMemo63(s,value){
  if(s.entry)s.entry.scene=s.scene;
  s.stage='main'
 }
-// The first paused Huya seek rehearses the stale-clock path. The clock
-// and bookmark stay put until a matching preview acknowledges the target.
+// Only the active preview owns an unconfirmed target. Repeated jumps use
+// this target, while the episode, captions and history retain the last frame.
+function arSeekOrigin63(s){
+ if(!arOwner63(s))return s.pos;
+ const pending=iframeDoc.querySelector('.arPlayer')?.dataset.arTarget;
+ return pending==null?s.pos:Number(pending)
+}
 function arCommit63(s,value,focus){
  const target=Math.max(0,Math.min(arLimit63(s),Math.round(value)));
  if(!s.paused||frame.arVodSite63(s.site)!=='huya'||s.reopened||target===s.pos||target===arLimit63(s)){
@@ -282,6 +287,10 @@ function arCommit63(s,value,focus){
  const {entry,scene,pos}=s;
  archiveRefresh(s,focus);
  const player=iframeDoc.querySelector('.arPlayer'),hint=iframeDoc.createElement('div');
+ player.dataset.arTarget=String(target);
+ const track=player.querySelector('.arTrack'),clock=player.querySelector('.arClock');
+ if(track){track.value=String(target);track.setAttribute('aria-valuetext',frame.arClock63(target))}
+ if(clock)clock.textContent=frame.arClock63(target);
  hint.className='arBubble arSeekPending';hint.setAttribute('role','status');
  hint.textContent='模拟定位到 '+frame.arClock63(target)+' · 保持暂停';
  player.appendChild(hint);
@@ -314,7 +323,8 @@ function arPreview63(s,mode,n,step=0){
  const draft=arScrub63;
  if(draft&&(draft.s!==s||draft.mode!==mode))return;
  const d=iframeDoc,stage=d.querySelector('.arPlayer');
- const v=(arScrub63??={s,mode,entry:s.entry,scene:s.scene,origin:s.pos,count:0,sign:0,pos:s.pos,
+ const origin=draft?.origin??arSeekOrigin63(s);
+ const v=(arScrub63??={s,mode,entry:s.entry,scene:s.scene,origin,count:0,sign:0,pos:origin,
   fromTrack:mode==='key'&&d.activeElement?.matches?.('.arTrack')});
  v.pos=Math.max(0,Math.min(arLimit63(s),Math.round(n)));
  stage.querySelector('.arHover')?.remove();
@@ -342,6 +352,8 @@ function arFinish63(commit,focus='.arTap'){
  s.clean=false;
  const restore=draft.fromTrack?'.arTrack':focus;
  if(commit&&draft.entry===s.entry&&draft.scene===s.scene&&draft.pos!==draft.origin)arCommit63(s,draft.pos,restore);
+ else if(draft.entry===s.entry&&draft.scene===s.scene&&arSeekOrigin63(s)!==s.pos)
+  arCommit63(s,arSeekOrigin63(s),restore);
  else archiveRefresh(s,restore);
  return true
 }
@@ -405,7 +417,7 @@ function archiveGesture63(s,d){
    if(arScrub63?.mode==='picture'&&arFinish63(false))say('已取消定位');
    return
   }
-  arPreview63(s,'picture',s.pos+Math.min(1,Math.max(-1,dx/down.width))*120)
+  arPreview63(s,'picture',(arScrub63?.origin??arSeekOrigin63(s))+Math.min(1,Math.max(-1,dx/down.width))*120)
  };
  const end=(e,commit)=>{
   if(!down||down.id!==e.pointerId)return;
@@ -568,7 +580,7 @@ function archiveKey63(e){
  const sign=k==='ArrowLeft'||k==='MediaRewind'?-1:1;
  const count=active?.sign===sign?active.count+1:1;
  const step=[10,20,30,60][Math.min(3,Math.floor((count-1)/4))];
- arPreview63(s,'key',(active?.pos??s.pos)+sign*step,step);
+ arPreview63(s,'key',(active?.pos??arSeekOrigin63(s))+sign*step,step);
  const draft=arScrub63;if(!draft)return true;
  draft.sign=sign;draft.code=e.code;draft.button=k;draft.count=count;clearTimeout(draft.expire);
  draft.expire=setTimeout(()=>{if(arScrub63===draft)arFinish63(document.hasFocus())},1000);
@@ -764,7 +776,7 @@ function archiveAction(n){
   s.full=!s.full;if(s.tvPlayer){s.clean=false;focus='.arTransport .arFull'}
  }else if(n.matches('.arRetry')){s.stage='main';s.paused=false}
  else if(n.matches('.arNext,.arPrev')){
-  const prev=n.matches('.arPrev');arCommit63(s,s.pos+(prev?-10:10),prev?'.arPrev':'.arNext');return true
+  const prev=n.matches('.arPrev');arCommit63(s,arSeekOrigin63(s)+(prev?-10:10),prev?'.arPrev':'.arNext');return true
  }
  else if(n.matches('.arCreatorShelf,.arScenes'))return arOpenParts63(s,'.arScenes');
  else if(n.matches('.arAuto')){s.auto=!s.auto;focus=s.menu?'.arPopup .arAuto':'.arRoom .arAuto'}
