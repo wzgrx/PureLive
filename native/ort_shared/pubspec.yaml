@@ -1,0 +1,7 @@
+name: astra_ort
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.14.3
+dependencies:
+  onnxruntime_core: 0.1.0+onnxruntime-1.29.0

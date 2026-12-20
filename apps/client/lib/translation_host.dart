@@ -36,6 +36,7 @@ import 'recording_pcm.dart';
 part 'offline_model_transfer.dart';
 part 'offline_model_bundle.dart';
 part 'offline_speech.dart';
+part 'offline_text.dart';
 
 /// Callback used to export/share a generated `.srt` file path (never the source video).
 typedef ExportSubtitleFileCallback = Future<bool> Function(File subtitleFile);
@@ -1380,6 +1381,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     }
     if (severity == ThermalSeverity.critical || severity == ThermalSeverity.serious) {
       _pauseHotRecording();
+      unawaited(_localText?.stop());
       _localSpeech?.restrictForHeat(critical: severity == ThermalSeverity.critical);
     }
     _emit();
@@ -1449,8 +1451,57 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     },
   );
 
+  OfflineTextProvider? _localText;
+
+  Map<String, OfflineModelManifest> _readyTextModels() => {
+    if (!_disposed && flavor == TranslationBuildFlavor.pureLiveAi &&
+        hardwareAdmitted && local_ai.textWorker != null)
+      for (final release in _releases.values)
+        if (release.model.kind == OfflineModelKind.textTranslation &&
+            _modelPhases[release.model.modelId] == OfflineModelPhase.ready &&
+            !_modelChanges.contains(release.model.modelId))
+          release.model.modelId: release.model,
+  };
+
+  Future<Map<String, String>?> _verifiedTextFiles(String id) async {
+    if (!_readyTextModels().containsKey(id) ||
+        !await _plainDirectory(_offlineModelRoot())) return null;
+    final paths = await OfflineModelBundle(_modelDir(id), _releases[id]!).verifiedPaths();
+    if (!_readyTextModels().containsKey(id)) return null;
+    if (paths == null) {
+      _modelPhases[id] = OfflineModelPhase.failed;
+      _modelFailures[id] = '模型内容已变化，请重新下载校验。';
+      _modelDiskBytes.remove(id);
+      _syncLocalSpeech();
+      _emit();
+    }
+    return paths;
+  }
+
+  OfflineTextProvider _textEngine() => _localText ??= OfflineTextProvider(
+    worker: local_ai.textWorker!,
+    models: _readyTextModels,
+    paths: _verifiedTextFiles,
+    onActivity: _emit,
+    allowStart: () => !_disposed && hardwareAdmitted && _thermalMonitor?.hot != true,
+  );
+
+  void _syncLocalText() {
+    if (_readyTextModels().isNotEmpty) {
+      _registry ??= TranslationProviderRegistry(buildFlavor: flavor);
+      _registry!.registerOfflineBackend(text: _textEngine());
+    } else if (_localText case final engine?) {
+      _registry?.unregister(engine.id, mode: TranslationMode.localOffline);
+      if (!engine.busy) unawaited(engine.stop());
+    }
+  }
+
+  bool _hasWorker(String id) => _speechModels.contains(id)
+      ? local_ai.speechWorker != null : local_ai.textWorker != null;
+
   void _syncLocalSpeech() {
     if (_disposed || flavor != TranslationBuildFlavor.pureLiveAi) return;
+    _syncLocalText();
     if (!_canStartSpeech) {
       final previous = _localSpeech;
       if (previous != null) {
@@ -1471,12 +1522,14 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _modelChanges.remove(id);
     _changedModel(id);
     if (_disposed) return;
+    final oldText = _registry?.resolveTextTranslator(mode: TranslationMode.localOffline);
     final previous = _registry?.resolveSpeechProvider(mode: TranslationMode.localOffline);
     _syncLocalSpeech();
     _emit();
     if (_prefs.enabled && _prefs.mode == TranslationMode.localOffline &&
-        _liveRuntimeInitialized && _speechModels.contains(id) &&
-        previous != _registry?.resolveSpeechProvider(mode: TranslationMode.localOffline)) {
+        _liveRuntimeInitialized &&
+        (previous != _registry?.resolveSpeechProvider(mode: TranslationMode.localOffline) ||
+         oldText != _registry?.resolveTextTranslator(mode: TranslationMode.localOffline))) {
       unawaited(_rebuildProvidersAndBind(expectedGen: _bindingGen));
     }
   }
@@ -1633,9 +1686,13 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     for (final m in _catalog)
       OfflineModelItem(
         id: m.modelId,
-        title: m.displayName,
-        subtitle: _releases.containsKey(m.modelId)
-            ? 'v${m.version} · ${m.supportedSourceLanguages.join(' / ')}'
+        title: m.kind == OfflineModelKind.textTranslation
+            ? m.displayName.replaceFirst('MarianMT / Bergamot', 'MarianMT')
+            : m.displayName,
+        subtitle: m.kind == OfflineModelKind.vad ? '语音活动检测' : _releases.containsKey(m.modelId)
+            ? (m.supportedTargetLanguages.isEmpty
+                ? '识别语言 · ${m.supportedSourceLanguages.join(' / ')}'
+                : '${m.supportedSourceLanguages.join(' / ')} → ${m.supportedTargetLanguages.join(' / ')}')
             : m.source,
         diskSizeMb: m.downloadBytes / (1024 * 1024),
         ramEstimateMb: m.estimatedMemoryBytes / (1024 * 1024),
@@ -1643,11 +1700,11 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
             ? '${_releases[m.modelId]!.files.length} 个文件 · v${m.version} · ${m.license}'
             : '${m.isMeasuredLocally ? '本机实测' : '清单参考'}${m.referenceRtf != null ? ' RTF ${m.referenceRtf!.toStringAsFixed(2)}' : ''} · ${m.license}',
         phase: _modelPhases[m.modelId] ?? OfflineModelPhase.notInstalled,
-        downloadAvailable: _published(m) &&
-            (!_speechModels.contains(m.modelId) || local_ai.speechWorker != null),
+        downloadAvailable: _published(m) && _hasWorker(m.modelId),
         errorReason: !_published(m) ? '此版本尚未附带模型下载地址与校验清单。'
-            : _speechModels.contains(m.modelId) && local_ai.speechWorker == null
-                ? '此客户端未包含离线语音运行库。'
+            : !_hasWorker(m.modelId)
+                ? (_speechModels.contains(m.modelId)
+                    ? '此客户端未包含离线语音运行库。' : '此客户端未包含本机翻译运行库。')
                 : _modelPhases[m.modelId] == OfflineModelPhase.failed
                     ? _modelFailures[m.modelId] ?? '下载或校验失败，请检查连接和剩余空间。'
                     : null,
@@ -1656,6 +1713,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
             ((_partialSizes[m.modelId] ?? 0) / m.downloadBytes).clamp(0.0, 1.0),
         inActiveUse:
             (_offlineRecordingActive ||
+                (!_speechModels.contains(m.modelId) && _localText?.busy == true) ||
                 (_speechModels.contains(m.modelId) && _localSpeech?.busy == true)) &&
             _modelPhases[m.modelId] == OfflineModelPhase.ready,
       ),
@@ -1688,13 +1746,17 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   @override
   double get estimatedRuntimeRamMb {
-    double sum = 0;
+    // Speech models coexist. Only one Marian pair is resident at a time.
+    var speech = 0, largestPair = 0;
     for (final m in _catalog) {
-      if (_modelPhases[m.modelId] == OfflineModelPhase.ready) {
-        sum += m.estimatedMemoryBytes / (1024 * 1024);
+      if (_modelPhases[m.modelId] != OfflineModelPhase.ready) continue;
+      if (m.kind == OfflineModelKind.textTranslation) {
+        largestPair = math.max(largestPair, m.estimatedMemoryBytes);
+      } else {
+        speech += m.estimatedMemoryBytes;
       }
     }
-    return sum;
+    return (speech + largestPair) / (1024 * 1024);
   }
 
   @override
@@ -2231,13 +2293,29 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   Future<ProviderHealthResult> testConnection() async {
     if (_prefs.mode == TranslationMode.localOffline) {
       await _prepareLocalSpeech();
-      if (_canStartSpeech) {
-        return _withThermalProbe(() => _speechEngine().testConnection());
+      if (_canStartSpeech || _readyTextModels().isNotEmpty) {
+        return _withThermalProbe(() async {
+          final asr = _canStartSpeech ? await _speechEngine().testConnection() : null;
+          if (asr != null && !asr.ok) return asr;
+          if (_readyTextModels().isEmpty && asr != null) {
+            return ProviderHealthResult(ok: true, authenticated: true,
+                latencyMs: asr.latencyMs, supportsNativeFinal: true,
+                message: '语音识别试加载通过，翻译还需安装对应语种的 MarianMT');
+          }
+          final mt = await _textEngine().testConnection();
+          if (!mt.ok) return mt;
+          return ProviderHealthResult(ok: true, authenticated: true,
+              latencyMs: (asr?.latencyMs ?? 0) + mt.latencyMs,
+              supportsNativeFinal: asr != null, availableModels: mt.availableModels,
+              message: asr == null
+                  ? '文本翻译试加载通过，语音识别还需 Silero VAD 和 Zipformer'
+                  : '语音识别和文本翻译均已通过试加载');
+        });
       }
       return ProviderHealthResult(
         ok: false, authenticated: false, latencyMs: 0,
         errorKind: TranslationErrorKind.modelUnavailable,
-        message: offlineAdmissionNote ?? '需要已安装的 Silero VAD、Zipformer 和 AI 语音运行库',
+        message: offlineAdmissionNote ?? '请安装 MarianMT 翻译模型或 Silero VAD 与 Zipformer 识别模型',
       );
     }
     // P1-7: Pure HTTP probe — NEVER creates a persistent recorder subscription while OFF!
@@ -2692,7 +2770,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (_disposed || _clearingModels || flavor != TranslationBuildFlavor.pureLiveAi) return;
     final model = _catalog.where((m) => m.modelId == id).firstOrNull;
     if (model == null || !_published(model) ||
-        (_speechModels.contains(id) && local_ai.speechWorker == null)) return;
+        !_hasWorker(id)) return;
 
     final active = _transfers[id];
     if (active != null) {
@@ -2741,12 +2819,16 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           ? await installer(item, dir)
           : release != null
               ? await OfflineModelBundle(dir, release).install(transfer,
-                  trial: !_speechModels.contains(id) ? null : (files) async {
+                  trial: (files) async {
                     if (_disposed || transfer.paused) throw _stopped;
                     update(model.downloadBytes, OfflineModelPhase.loadingTest);
                     await _withThermalProbe(() async {
                       if (transfer.paused) throw _stopped;
-                      await _speechEngine().trial(files);
+                      if (_speechModels.contains(id)) {
+                        await _speechEngine().trial(files);
+                      } else {
+                        await _textEngine().trial(files);
+                      }
                     });
                   },
                 )
@@ -2785,7 +2867,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         !_modelChanges.add(id)) return;
     _changedModel(id);
     try {
-      if (!await _plainDirectory(_offlineModelRoot())) return;
+      if (!_speechModels.contains(id)) await _localText?.stop();
+      if (_disposed || !await _plainDirectory(_offlineModelRoot())) return;
       final dir = _modelDir(id);
       if (await _plainDirectory(dir)) {
         if (_disposed || offlineModels.any((m) => m.id == id && m.inActiveUse)) return;
@@ -3868,6 +3951,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (_disposed) return;
     _disposed = true;
     _thermalMonitor?.stop();
+    unawaited(_localText?.stop());
     unawaited(_localSpeech?.stop());
     cancelCompanionScan();
     cancelCompanionConnection();

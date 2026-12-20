@@ -16,9 +16,9 @@
 
 release.json 包含 version、runtime、license 三个字符串和 languages、targets 两个语言数组。VAD 使用 languages 为 ["auto"]。VAD 与语音识别的 targets 均为空数组。翻译模型的 languages 与目录中的 ja、en 或 ko 一致，targets 仅填实际支持的 zh-CN 或 zh-TW。
 
-## 选择语音运行库
+## 选择端侧运行库
 
-Standard 默认解析 [speech_standard](../../native/speech_standard/pubspec.yaml)，这里没有任何原生依赖。AI 版使用 [speech_ai](../../native/speech_ai/pubspec.yaml) 和 [sherpa_onnx 2.0.4](https://pub.dev/packages/sherpa_onnx/versions/2.0.4)。在独立的 AI 构建工作树中将 apps/client/pubspec_overrides.ai.yaml 复制为同目录的 pubspec_overrides.yaml，再从 apps/client 解析依赖。已有本机覆盖时只合并 astra_speech 条目。参见 [Dart 工作区依赖覆盖规则](https://dart.dev/tools/pub/workspaces#dependency-overrides-in-a-workspace)。
+Standard 默认解析 [speech_standard](../../native/speech_standard/pubspec.yaml)，这里没有任何原生依赖。AI 版使用 [speech_ai](../../native/speech_ai/pubspec.yaml) 和 [sherpa_onnx 2.0.4](https://pub.dev/packages/sherpa_onnx/versions/2.0.4)。在独立的 AI 构建工作树中将 apps/client/pubspec_overrides.ai.yaml 复制为同目录的 pubspec_overrides.yaml，再从 apps/client 解析依赖。Apple AI 构建使用 pubspec_overrides.ai_apple.yaml 并一同合并 astra_ort 覆盖。Android、Windows 和 Linux 复用语音插件随包运行库的 C API 17，Apple AI 通过独立原生资源装载。已有覆盖时保留其他本机配置。参见 [Dart 工作区依赖覆盖规则](https://dart.dev/tools/pub/workspaces#dependency-overrides-in-a-workspace)。
 
 构建清单与依赖覆盖分别控制产品能力和原生库的打包。Standard 使用无覆盖的独立工作树，禁止复用 AI 的插件注册表、锁文件和构建缓存。集中验收时对照两端的依赖树和成品动态库，确认 Standard 内无 Sherpa 或 ONNX。单独传入 PURELIVE_FLAVOR=ai 不会引入推理依赖。
 
@@ -42,7 +42,15 @@ VAD 和 ASR 在安装前分别试加载。VAD 接受静音采样，ASR 走一次
 
 直播和录播共用单一端侧语音租约。输入为 16 kHz 单声道有符号小端 PCM16，512 样本一窗。Silero 检出说话后回送最多 320 毫秒上下文。Zipformer 逐块解码，直播允许多次断句，录播只在输入结束时关闭结果流。字幕时间取自播放器或文件音频时间轴。补齐的静音不增加字幕时长。硬件准入后仍需用所选权重实测语种、静音、长句、断流和时间轴跳变。
 
-内存保护取整个进程相对会话启动时的常驻内存增量，可能含播放器等其他分配。实时系数使用识别线程处理时间与输入音频时长的比值。本机 Marian 文本翻译和各平台实机运行仍待完成。试加载和文件校验均不代表语音质量验收。
+内存保护取整个进程相对会话启动时的常驻内存增量，可能含播放器等其他分配。实时系数使用识别线程处理时间与输入音频时长的比值。各平台真实模型推理仍待验收。试加载和文件校验均不代表语音质量验收。
+
+## 本机文本翻译
+
+[翻译队列](lib/offline_text.dart) 与语音独立注册。一个双语包对应一种源语言和一个实际中文目标。简繁体分别标注，模型不做额外字形转换。自动模式优先使用语音给出的语种，缺失时按假名、韩文和拉丁字母做有限推断。仅汉字和混合假名与韩文等情况需指定语种。术语按最长字面匹配优先，按原顺序拼接未命中片段的翻译。跨语言切换先释放当前模型，空闲 20 秒释放，队列上限 12 项。
+
+[分词与贪心解码](../../native/speech_ai/lib/marian.dart) 只接受共享词表的 Marian。source.spm 与 target.spm 分别核对词表覆盖。源词片用 vocab.json 映射，末尾补 EOS。config.json 需声明 model_type 为 marian、vocab_size、max_position_embeddings、eos_token_id、pad_token_id 和等于 pad_token_id 的 decoder_start_token_id。仅支持词片空白标记解码。连续编号的共享词表须包含 <unk>、</s> 和 <pad>。不接受需要语言前缀或独立解码词表的包。
+
+[推理接口](../../native/speech_ai/lib/marian_ort.dart) 只支持单批、无缓存的两张图。编码器输入 int64 input_ids 和可选 attention_mask，输出 last_hidden_state。解码器输入 input_ids 或 decoder_input_ids 之一、encoder_hidden_states 及可选 encoder_attention_mask、decoder_attention_mask。输出 float32 logits，维度为 1 × 步数或单步 × 词表大小。每张图使用一个计算线程。每个片段限 128 个位置，未结束的译文丢弃。安装试加载执行编码与首个解码步。模型授权、词表对应关系、翻译质量、内存、各端动态库加载与流畅度需集中验收。
 
 ## 系统温控
 

@@ -590,6 +590,7 @@ final class _InFlightCaptionTranslation {
 
 final class _PendingOfflineMtJob {
   const _PendingOfflineMtJob({
+    required this.detectedLanguage,
     required this.identity,
     required this.sourceText,
     required this.stablePrefix,
@@ -601,6 +602,7 @@ final class _PendingOfflineMtJob {
   final CaptionIdentity identity;
   final String sourceText;
   final String stablePrefix;
+  final String detectedLanguage;
   final bool isFromExistingSubtitle;
   final int dispatchGen;
   final int textEpoch;
@@ -2670,6 +2672,7 @@ final class TranslationSessionController {
             sourceText: finalized.sourceText,
             stablePrefix: finalized.stablePrefix,
             unstableTail: '',
+            detectedLanguage: event.detectedLanguage,
             isPreview: false,
             isFromExistingSubtitle: false,
           );
@@ -2845,6 +2848,7 @@ final class TranslationSessionController {
   }
 
   Future<void> _translateUtterance({
+    String detectedLanguage = '',
     required CaptionIdentity identity,
     required CaptionPhase phase,
     required String sourceText,
@@ -2934,6 +2938,7 @@ final class TranslationSessionController {
           }
           _pendingOfflineMtQueue.add(
             _PendingOfflineMtJob(
+              detectedLanguage: detectedLanguage,
               identity: identity,
               sourceText: sourceText,
               stablePrefix: stablePrefix,
@@ -2976,7 +2981,10 @@ final class TranslationSessionController {
       requestId: 'cap_${++_requestSeq}',
       epoch: epoch,
       items: [TranslationItem(id: identity.utteranceId, text: textToSend)],
-      sourceLanguage: _prefs.sourceLanguage,
+      sourceLanguage: _prefs.mode == TranslationMode.localOffline &&
+              _prefs.sourceLanguage == 'auto' && detectedLanguage.isNotEmpty
+          ? detectedLanguage
+          : _prefs.sourceLanguage,
       targetLanguage: _prefs.targetLanguage,
       context: TranslationContext(
         roomId: _roomKey,
@@ -3231,6 +3239,7 @@ final class TranslationSessionController {
       unawaited(
         _translateUtterance(
           identity: job.identity,
+          detectedLanguage: job.detectedLanguage,
           phase: CaptionPhase.committed,
           sourceText: job.sourceText,
           stablePrefix: job.stablePrefix,

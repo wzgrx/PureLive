@@ -124,33 +124,46 @@ class TranslationSettingsPanel extends StatefulWidget {
 class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
   StudioCaptionPhase _previewPhase = StudioCaptionPhase.committed;
 
+  // Keep the title and its action together in wide panes. At phone
+  // widths or large type, give each its own line and full tap target.
+  Widget _adaptiveRow(Widget body, Widget? action, {double minWidth = 340}) {
+    if (action == null) return body;
+    return LayoutBuilder(builder: (context, constraints) {
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      if (constraints.maxWidth < minWidth * scale.clamp(1.0, 4.0)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            body,
+            const SizedBox(height: 4),
+            Align(alignment: AlignmentDirectional.centerEnd, child: action),
+          ],
+        );
+      }
+      return Row(children: [
+        Expanded(child: body),
+        const SizedBox(width: 8),
+        action,
+      ]);
+    });
+  }
+
   Widget _heading(
     StudioTranslatePalette pal,
     String title, {
     String? trailing,
   }) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
-              color: pal.brand,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+    child: _adaptiveRow(
+      Text(title, style: TextStyle(
+        color: pal.brand, fontSize: 13, fontWeight: FontWeight.w600,
+      )),
+      trailing == null ? null : Text(trailing,
+        style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
+          fontSize: 12, color: pal.sub,
         ),
-        if (trailing != null)
-          Text(
-            trailing,
-            style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
-              fontSize: 12,
-              color: pal.sub,
-            ),
-          ),
-      ],
+      ),
+      minWidth: 320,
     ),
   );
 
@@ -1051,26 +1064,21 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '已落盘 ${widget.diskCommittedMb.round()} MB / 预留总计 ${widget.diskReservedTotalMb.round()} MB',
-                            key: const ValueKey('offline-storage-summary'),
-                            style: StudioTranslatePalette.tabularFiguresStyle
-                                .copyWith(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: pal.ink,
-                                ),
-                          ),
-                        ),
-                        if (widget.onClearOfflineCache != null)
-                          TextButton(
-                            onPressed: widget.onClearOfflineCache,
-                            child: const Text('清理临时缓存'),
-                          ),
-                      ],
+                    _adaptiveRow(
+                      Text(
+                        '已落盘 ${widget.diskCommittedMb.round()} MB / 预留总计 ${widget.diskReservedTotalMb.round()} MB',
+                        key: const ValueKey('offline-storage-summary'),
+                        style: StudioTranslatePalette.tabularFiguresStyle
+                            .copyWith(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: pal.ink,
+                            ),
+                      ),
+                      widget.onClearOfflineCache == null ? null : TextButton(
+                        onPressed: widget.onClearOfflineCache,
+                        child: const Text('清理临时缓存'),
+                      ),
                     ),
                     const SizedBox(height: 6),
                     ClipRRect(
@@ -1129,48 +1137,50 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              StudioTranslateIcon(
-                StudioTranslateGlyph.aiOffline,
-                size: 20,
-                active: model.phase == OfflineModelPhase.ready,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      model.title,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: pal.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${model.diskSizeMb.round()} MB 磁盘 · 估算 ~${model.ramEstimateMb.round()} MB 内存 · ${model.metadataNote}',
-                      style: StudioTranslatePalette.tabularFiguresStyle
-                          .copyWith(fontSize: 12, color: pal.sub),
-                    ),
-                    if (model.errorReason != null &&
-                        (unpublished || model.phase == OfflineModelPhase.failed))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          model.errorReason!,
-                          style: TextStyle(fontSize: 11.5, color: pal.red),
+          _adaptiveRow(
+            Row(
+              children: [
+                StudioTranslateIcon(
+                  StudioTranslateGlyph.aiOffline,
+                  size: 20,
+                  active: model.phase == OfflineModelPhase.ready,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        model.title,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: pal.ink,
                         ),
                       ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        '${model.subtitle} · ${model.diskSizeMb.round()} MB 磁盘 · 估算 ~${model.ramEstimateMb.round()} MB 内存 · ${model.metadataNote}',
+                        style: StudioTranslatePalette.tabularFiguresStyle
+                            .copyWith(fontSize: 12, color: pal.sub),
+                      ),
+                      if (model.errorReason != null &&
+                          (unpublished || model.phase == OfflineModelPhase.failed))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            model.errorReason!,
+                            style: TextStyle(fontSize: 11.5, color: pal.red),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              if (model.phase == OfflineModelPhase.ready)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+              ],
+            ),
+            model.phase == OfflineModelPhase.ready
+                ? Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -1204,18 +1214,16 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                       ),
                   ],
                 )
-              else
-                FilledButton.tonal(
+                : FilledButton.tonal(
                   onPressed: (unpublished || blockedByHardware || busy)
                       ? null
                       : () => widget.onModelPrimaryAction?.call(model),
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(64, 34),
+                    minimumSize: const Size(64, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
                   child: Text(actionLabel),
                 ),
-            ],
           ),
           if (model.phase == OfflineModelPhase.downloading ||
               model.phase == OfflineModelPhase.paused) ...[

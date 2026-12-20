@@ -81,6 +81,8 @@ final class OfflineModelRelease {
           targets is! List || targets.isEmpty != spec.supportedTargetLanguages.isEmpty ||
           !targets.every(spec.supportedTargetLanguages.contains) ||
           targets.toSet().length != targets.length ||
+          // A bilingual graph has no target switch or script converter.
+          (spec.kind == OfflineModelKind.textTranslation && targets.length != 1) ||
           assets is! Map<String, dynamic> || assets.length != names.length) {
         throw FormatException('Invalid metadata for $id');
       }

@@ -7,7 +7,7 @@ typedef OfflineSpeechWorker = void Function(List<Object>);
 const _loadFailure = TranslationError(
   TranslationErrorKind.modelUnavailable, '离线语音模型加载失败，请检查运行库和模型版本',
 );
-const _stopped = TranslationError(TranslationErrorKind.cancelled, '离线识别已停止');
+const _stopped = TranslationError(TranslationErrorKind.cancelled, '本机推理已停止');
 
 /// Shared by live speech, recording transcription and installer trial loads.
 /// A permit is held through exit, not just until cancel() is requested.
@@ -37,7 +37,7 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
     }
   }
 
-  _SpeechPort? _owner;
+  _InferencePort? _owner;
   bool get busy => _owner != null;
   bool _live = false;
 
@@ -61,12 +61,12 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
     silencePolicy: SilenceHandlingPolicy.sendExplicitEndOfSpeech,
   );
 
-  _SpeechPort _claim({bool live = false}) {
+  _InferencePort _claim({bool live = false}) {
     _checkTemperature(live: live);
     if (busy) {
       throw const TranslationError(TranslationErrorKind.overloaded, '本机语音识别正在使用中');
     }
-    final port = _SpeechPort(worker);
+    final port = _InferencePort(worker);
     _owner = port;
     _live = live;
     unawaited(port.done.then((_) {
@@ -162,8 +162,9 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
   }
 }
 
-final class _SpeechPort {
-  _SpeechPort(this.entry);
+final class _InferencePort {
+  _InferencePort(this.entry, {this.failure = _loadFailure});
+  final TranslationError failure;
   final OfflineSpeechWorker entry;
   final _exit = Completer<void>();
   Future<void> get done => _exit.future;
@@ -220,39 +221,39 @@ final class _SpeechPort {
       _isolate = await Isolate.spawn<List<Object>>(
         entry, [inbox.sendPort, Map<String, String>.of(paths), strict, trial, recording],
         onExit: inbox.sendPort, onError: inbox.sendPort,
-        debugName: 'PureLive offline speech', errorsAreFatal: true,
+        debugName: 'PureLive offline inference', errorsAreFatal: true,
       );
     } catch (_) {
       _release();
-      throw _loadFailure;
+      throw failure;
     }
     if (closing) throw _stopped;
     final result = await ready.future.timeout(
       const Duration(seconds: 25), onTimeout: () => null,
     );
     if (closing) throw _stopped;
-    if (result is! SendPort || _exit.isCompleted) throw _loadFailure;
+    if (result is! SendPort || _exit.isCompleted) throw failure;
     checkBudget();
   }
 
   void checkBudget() {
     if (estimatedBytes > OfflineGuardrailSpec.degradeAiMemoryBytes) {
       throw const TranslationError(TranslationErrorKind.overloaded,
-          '本机模型载入后进程内存增量超过 500 MB，已停止离线识别');
+          '本机模型载入后进程内存增量超过 500 MB，已停止本机推理');
     }
   }
 
-  Future<_OfflineReply> process(Object message) async {
+  Future<T> process<T>(Object message) async {
     if (closing) throw _stopped;
-    if (_commands == null || _exit.isCompleted) throw _loadFailure;
-    if (_reply != null) throw StateError('Concurrent speech frame');
+    if (_commands == null || _exit.isCompleted) throw failure;
+    if (_reply != null) throw StateError('Concurrent inference');
     final response = _reply = Completer<Object?>();
     _commands!.send(message);
     final value = await response.future.timeout(
       const Duration(seconds: 15), onTimeout: () => null,
     );
     if (closing) throw _stopped;
-    if (value is! _OfflineReply) throw _loadFailure;
+    if (value is! T) throw failure;
     return value;
   }
 
@@ -277,7 +278,7 @@ final class _SpeechPort {
 final class _OfflineSession implements SpeechSession {
   _OfflineSession(this.port, this.request, this.languages, this.telemetry, this.allowPreview);
   final bool Function()? allowPreview;
-  final _SpeechPort port;
+  final _InferencePort port;
   final SpeechRequest request;
   final List<String> languages;
   final void Function(int, double)? telemetry;
@@ -315,7 +316,7 @@ final class _OfflineSession implements SpeechSession {
 
   Future<void> _dispatch(Object message) async {
     try {
-      final (segments, work) = await port.process(message);
+      final (segments, work) = await port.process<_OfflineReply>(message);
       if (_closed) return;
       _workUs += work;
       if (_audioUs >= 1000000) {

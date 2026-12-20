@@ -116,7 +116,12 @@ body.light .trArt .popover-menu .tr-clear{color:#b12430}
 .trArt .seg-item.on{background:var(--soft);color:var(--brand)}
 .trArt .step-btn{border-color:var(--line)}
 .trArt .art-drawer .step-btn{color:var(--ink)}
-.trArt.art-models .col-body .studio-row:has(.prog-track){flex-wrap:nowrap}
+.trArt.art-models .col-body .studio-row:has(.prog-track){flex-wrap:wrap}
+.trArt.art-models .studio-row :is(.row-title,.row-sub,.tnum){white-space:normal;overflow-wrap:anywhere}
+.trArt.art-models.art-narrow .col-body .studio-row{flex-wrap:wrap;align-items:flex-start;gap:8px}
+.trArt.art-models.art-narrow .studio-row .row-text{flex:1 1 calc(100% - 36px)}
+.trArt.art-models.art-narrow .studio-row :is(.btn,.badge){margin-inline-start:auto}
+.trArt.art-models .studio-row .prog-track[hidden]{display:none}
 .trArt .row-text:has(.prog-track){min-width:0}
 .trArt .row-text:has(.prog-track)>div:first-child{gap:6px;flex-wrap:wrap}
 .trArt.art-multi .mv-num,.trArt.art-multi .mv-name{white-space:nowrap;max-width:90%;text-overflow:ellipsis;overflow:hidden}

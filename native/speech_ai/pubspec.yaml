@@ -5,3 +5,7 @@ environment:
   sdk: ^3.14.3
 dependencies:
   sherpa_onnx: 2.0.4
+  astra_ort: {path: ../ort_shared}
+  dart_sentencepiece_tokenizer: 1.4.1
+  ffi: ^2.2.0
+  onnxruntime_core: 0.1.0+onnxruntime-1.29.0

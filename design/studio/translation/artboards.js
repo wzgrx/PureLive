@@ -264,6 +264,9 @@ function translationArtwork(info,client,{w,h}){
    }
  }
  if(kind==='models'){
+   for(const title of all('.row-title')){
+     if(title.textContent.startsWith('MarianMT / Bergamot'))title.textContent=title.textContent.replace(' / Bergamot','');
+   }
    const guard=find('性能与温控护栏（强制生效 · 不可关闭）');
    if(guard)guard.textContent=key==='ready'?'设备温度偏高，直播仅保留句末识别':'系统温控正常';
    const row=one('.prog-track')?.closest('.studio-row');
@@ -277,9 +280,11 @@ function translationArtwork(info,client,{w,h}){
        button.textContent=({ready:'已安装',paused:'继续',downloading:'暂停',failed:'重试',unpublished:'待提供',notInstalled:'下载'})[key]||info.label;
        if(['paused','downloading','notInstalled','failed'].includes(key))action(button,'3.'+(key==='downloading'?'paused':'downloading'));
      }
+     const track=one('.prog-track',row);
+     if(track)track.hidden=!['downloading','paused'].includes(key);
      if(key!=='downloading'){
        const sub=one('.row-sub',row);
-       if(sub)sub.textContent=({unpublished:'当前发行版未附带下载清单',failed:'校验失败 · 保留上一版',ready:'4 个文件已安装 · 识别还需 Silero VAD',loadingTest:'正在本机试运行 · 通过后切换版本',paused:'保留下载进度'})[key]||info.label;
+       if(sub)sub.textContent=({unpublished:'当前发行版未附带下载清单',failed:'校验失败 · 保留上一版',ready:'日 → 简体中文 · 6 个文件已安装 · 可独立翻译文字',loadingTest:'核对词表并试运行编码器和解码器',paused:'保留下载进度'})[key]||info.label;
      }
    }
  }

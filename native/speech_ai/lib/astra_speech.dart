@@ -1,10 +1,23 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:astra_ort/astra_ort.dart' show loadOrtApi;
+import 'package:dart_sentencepiece_tokenizer/dart_sentencepiece_tokenizer.dart'
+    show SentencePieceTokenizer;
+import 'package:ffi/ffi.dart';
+import 'package:onnxruntime_core/native.dart' as ort;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+
+part 'marian.dart';
+part 'marian_ort.dart';
+
+void Function(List<Object>)? get textWorker => _runMarian;
 
 void Function(List<Object>)? get speechWorker => _run;
 
