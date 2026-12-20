@@ -22,7 +22,7 @@ function renderSidebar(){
  find.oninput=()=>{search[left]=find.value;renderList(false)};
  box.replaceChildren(find);
  if(left==='boards'){
-  const g=dropdown([['','全部功能'],['custom',groups.custom],['providers',groups.providers],['components',groups.components],...Object.entries(groups).filter(([k])=>!['custom','providers','components'].includes(k))],search.group,v=>{search.group=v;search.type='';search.boards='';search.changed=false;renderSidebar()});
+  const g=dropdown([['','全部功能'],['translation',groups.translation],['custom',groups.custom],['providers',groups.providers],['components',groups.components],...Object.entries(groups).filter(([k])=>!['translation','custom','providers','components'].includes(k))],search.group,v=>{search.group=v;search.type='';search.boards='';search.changed=false;renderSidebar()});
   const t=dropdown([['','全部类型'],...Object.entries(kinds)],search.type,v=>{search.type=v;renderList(false)});
   g.id='groupFilter';t.id='typeFilter';g.setAttribute('aria-label','功能分类');t.setAttribute('aria-label','界面类型');
   box.append(pair(g,t),pair(B('已修改',()=>{search.changed=!search.changed;renderSidebar()},search.changed?'on':''),B('重置筛选',()=>{Object.assign(search,{group:'',type:'',boards:'',changed:false});renderSidebar()})))
@@ -51,7 +51,7 @@ function renderList(active){
    const b=B('',()=>{go(selectSpec(r,current.profile));mobileOff()},'itemBtn'+(r.id===entry.id?' on':'')+(matchEdited(r)?' changed':''));
    b.dataset.id=r.id;
    const tag=E('div','tag'),d=E('div','desc');
-   tag.append(glyph('ri:'+groupGlyph[r.group]+'_line'));
+   tag.append(glyph(r.group==='translation'?'ri:translate_2':'ri:'+groupGlyph[r.group]+'_line'));
    d.append(E('b','',r.title),E('small','',groups[r.group]+' · '+kinds[r.type]+' · '+variants(r).length));
    b.append(tag,d);listRows.set(r.id,b);fragment.append(b);count++
   }
@@ -114,7 +114,7 @@ function bind(){
  $('undo').onclick=()=>stepUndo();$('redo').onclick=()=>stepUndo(true);
  $('compare').onclick=()=>{compare=!compare;if(compare)selected='';theme=compare?'default':themeForKey();viewSelect();render({full:true})};
  let backToPair=false;
- $('viewOnly').onclick=()=>{if(!present){backToPair=auditActive;if(auditActive)toggleReview(false)}if(!present&&compare)$('compare').click();trail=[];demoRoom={};previewBase="";followAt='';followSession=null;resetBrowse();multiStates.clear();findSessions.clear();optionSessions.clear();vaultSessions.clear();peerSessions.clear();archiveSessions.clear();pastSessions.clear();importSessions.clear();dmSessions.clear();plSessions.clear();arReset63();tvDropSeek63();archiveDemo.clear();pendingArchive=null;pendingReplaySite=null;nextBaiduPreview=false;nextYouTubeCard=null;stationSessions.clear();lookupSessions.clear();lookupTarget=null;prefSessions.clear();prefSearchRequested=false;utilitySessions.clear();tvDrafts.clear();sceneSessions.clear();clearTimeout(bootTimer);present=!present;mobileOff();selected='';document.body.classList.toggle('present',present);render({full:true});if(!present&&backToPair){backToPair=false;toggleReview(true)}};
+ $('viewOnly').onclick=()=>{if(!present){backToPair=auditActive;if(auditActive)toggleReview(false)}if(!present&&compare)$('compare').click();trail=[];demoRoom={translationTheme:theme};previewBase="";followAt='';followSession=null;resetBrowse();multiStates.clear();findSessions.clear();optionSessions.clear();vaultSessions.clear();peerSessions.clear();archiveSessions.clear();pastSessions.clear();importSessions.clear();dmSessions.clear();plSessions.clear();arReset63();tvDropSeek63();archiveDemo.clear();pendingArchive=null;pendingReplaySite=null;nextBaiduPreview=false;nextYouTubeCard=null;stationSessions.clear();lookupSessions.clear();lookupTarget=null;prefSessions.clear();prefSearchRequested=false;utilitySessions.clear();tvDrafts.clear();sceneSessions.clear();clearTimeout(bootTimer);present=!present;mobileOff();selected='';document.body.classList.toggle('present',present);render({full:true});if(!present&&backToPair){backToPair=false;toggleReview(true)}};
  $('close').onclick=closeModal;
  $('upload').onchange=e=>{importProject(e.target.files[0]);e.target.value=''};
  $('replace').onchange=e=>{usePhoto(e.target.files[0]);e.target.value=''};
@@ -131,7 +131,7 @@ function bind(){
  $('mobileSkin').onclick=()=>{right='tokens';renderRight();mobile('right')};
  $('mobileEdit').onclick=()=>{right='props';renderRight();mobile('right')};
  const translationDialog=$('translationStudio');
- function openTranslations(){
+ function openTranslations(index){
    closeModal();
    const frame=translationDialog.querySelector('iframe');
    const book=lib.translation;
@@ -140,21 +140,26 @@ function bind(){
      viewer.studioReview={
        sheets:book.sheets, spec:book.spec, profiles:lib.catalog.profiles, photos:lib.assets,
        close:()=>translationDialog.close(),
+       edit:i=>{
+         translationDialog.close();if(auditActive)toggleReview(false);
+         Object.assign(search,{group:'translation',type:'',boards:'',changed:false});left='boards';
+         go(variants(known.get('translation.original'))[i]);mobileOff();
+       },
        note:i=>project.notes['translation.'+i]||'',
        update:(i,value)=>commit([[['notes','translation.'+i],value||undefined]],'编辑翻译设计批注',true)
      };
-     if(new URLSearchParams(location.search).get('translation')==='lab')viewer.setViewMode('lab');
-     else viewer.renderStage();
+     viewer.selectSheet(index);
    };
-   frame.srcdoc=book.html;
+   frame.srcdoc=book.sheets.reduce((html,sheet,i)=>html.replace('./'+sheet.file,book.images[i]),book.html);
    translationDialog.showModal();
  }
  translationDialog.onclose=()=>{
    const frame=translationDialog.querySelector('iframe');
    frame.onload=null;frame.removeAttribute('srcdoc');
  };
- $('translationOpen').onclick=openTranslations;
- $('mobileFiles').onclick=()=>modal('项目文件',B('翻译设计',openTranslations,'menuItem'),B('保存项目 JSON',saveProject,'menuItem'),B('导入项目 JSON',()=>{closeModal();$('upload').click()},'menuItem'),B('导出与保存',exportMenu,'menuItem'),B('操作说明',usage,'menuItem'));
+ $('translationOpen').onclick=openTranslationBoards;
+ translationDialog.openSheet=openTranslations;
+ $('mobileFiles').onclick=()=>modal('项目文件',B('实时字幕与翻译',()=>{closeModal();openTranslationBoards();mobile('left')},'menuItem'),B('保存项目 JSON',saveProject,'menuItem'),B('导入项目 JSON',()=>{closeModal();$('upload').click()},'menuItem'),B('导出与保存',exportMenu,'menuItem'),B('操作说明',usage,'menuItem'));
  $('center').addEventListener('pointerdown',e=>{if(document.body.classList.contains('leftOpen')||document.body.classList.contains('rightOpen')){mobileOff();e.stopPropagation()}},true);
  window.addEventListener('keydown',e=>{
   if($('modal').open||translationDialog.open)return;
@@ -181,9 +186,18 @@ async function start(){
  if(!restored&&seed)restored=validate(seed);
  if(restored)project=restored.project;
  initFrame();bind();
- const place=lookup(decodeURIComponent(location.hash.slice(1)))||lookup(recover())||lookup(restored?.where)||lookup('route.LivePlay--androidDark');
- await go(place,{replace:true});
  const query=new URLSearchParams(location.search);
+ const trLink=query.get('translation')==='lab';
+ const linked=lookup(decodeURIComponent(location.hash.slice(1)));
+ const redirect=translationBoards.byScene.get(query.get('scene'));
+ const client=allProfiles.includes(query.get('client'))?query.get('client'):'androidDark';
+ const place=trLink&&!translationBoards.info(linked||{})?
+   selectSpec(known.get(redirect?.id||'translation.live'),client,redirect?.stage):
+   linked||lookup(recover())||lookup(restored?.where)||lookup('route.LivePlay--androidDark');
+ await go(place,{replace:true});
+ if(trLink&&!linked&&['light','dark','oled'].includes(query.get('theme'))){
+   theme=query.get('theme');viewSelect();render()
+ }
  if(lib.audit&&(!lib.audit.sourceOnly||query.has('review'))&&query.get('edit')!=='1'&&query.get('review')!=='0'&&(evidence().image||currentReview().photo||query.has('review'))){
   toggleReview(true);
   if($('refPic').hasAttribute('src'))await $('refPic').decode().catch(()=>{});
@@ -192,7 +206,7 @@ async function start(){
  status(db?restored?'已恢复本机项目':'本机自动保存':'请手动导出项目',!db);
  $('loading').hidden=true;
  window.studioReady=true;
- if(query.get('translation')==='lab')$('translationOpen').click()
+ if(translationBoards.info(current)&&!auditActive){search.group=entry.custom?'custom':'translation';renderSidebar()}
  else if(query.get('runtime')==='1')openRuntime()
  else if(lib.audit?.sourceOnly)say('源码工作区 · 交付稿已核对 '+lib.audit.delivery.reviewed+' 张。导入本机证据可查看原图和运行图。')
 }

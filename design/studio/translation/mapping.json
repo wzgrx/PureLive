@@ -38,6 +38,10 @@
       [
         "apps/client/ios/Runner/RecordingPcm.swift",
         "class PlaybackFragment:"
+      ],
+      [
+        "packages/adapters/lib/observed_media.dart",
+        "Stream<List<int>> _observeSaved("
       ]
     ]
   },
@@ -68,6 +72,18 @@
       [
         "apps/client/lib/translation_host.dart",
         "void _bindReplay("
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "void followHistory("
+      ],
+      [
+        "packages/application/lib/src/rewind_comments.dart",
+        "void syncCursor("
+      ],
+      [
+        "packages/adapters/lib/archive_window.dart",
+        "_PlaylistSegmentMeta? mediaFor("
       ]
     ]
   },

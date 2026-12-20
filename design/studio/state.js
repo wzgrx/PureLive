@@ -48,7 +48,7 @@ function variants(r){return r.custom?[r.spec]:r.variants.map(i=>boards[i])}
 function selectSpec(r,d,s='main'){const a=variants(r);return a.find(b=>b.stage===s&&b.profile===d)||a.find(b=>b.profile===d)||a.find(b=>b.stage===s)||a[0]}
 function lookup(key){return designs.get(key)||Object.values(project.copies).find(r=>r.spec.key===key)?.spec}
 function boardData(){return project.canvas[current.key]||{}}
-function tokenMode(){if(present&&demoRoom.theme)return demoRoom.theme;return (theme==='dark'||(theme==='default'&&prof.dark))?'dark':'light'}
+function tokenMode(){if(present&&demoRoom.theme)return demoRoom.theme;return (theme==='dark'||theme==='oled'||(theme==='default'&&prof.dark))?'dark':'light'}
 function themeForKey(){return boardData().theme||'default'}
 function matchEdited(r){return r.custom||variants(r).some(b=>project.canvas[b.key]||project.notes[b.key])}
 function specFor(r,b){
@@ -114,7 +114,7 @@ function changeSetting(prop,v,label,refresh=true){
 }
 function createBoard(copy){
  let name=E('input');name.value=copy?entry.title+' · 副本':'新界面';name.maxLength=70;
- let view=opts(E('select'),allProfiles.map(k=>[k,profiles[k].name+'　'+profiles[k].w+' × '+profiles[k].h]),prof.id);view.setAttribute('aria-label','新画布的客户端');
+ let view=opts(E('select'),(copy&&translationBoards.info(current)?.original?variants(known.get('translation.original')).map(b=>b.profile):allProfiles).map(k=>[k,profiles[k].name+'　'+profiles[k].w+' × '+profiles[k].h]),prof.id);view.setAttribute('aria-label','新画布的客户端');
  modal(copy?'复制当前画布':'新建空白画布',E('p','',copy?'同设备保留当前调整。换客户端时按新尺寸重新排版，保留全局样式，不迁移原设备的局部改动。跨端试排不代表产品已支持该平台。':'新画布会保留在“我的画布”里，原始清单不变。'),name,view,B('创建',()=>{
  const id='custom.'+uid(),d=view.value,exact=copy&&d===current.profile;let spec={id,key:id+'--'+d,profile:d,stage:copy&&(exact||!current.stage.startsWith('scroll'))?current.stage:'main'};
  const x={id,title:name.value.trim()||'未命名',group:'custom',type:'custom',custom:true,spec,parts:[],origin:'本地创建',base:copy?entry.base||entry.id:'',special:copy?entry.special:'blank',w:exact?vSize().w:profiles[d].w,h:exact?vSize().h:profiles[d].h};

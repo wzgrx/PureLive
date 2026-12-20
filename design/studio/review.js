@@ -42,11 +42,11 @@ function toggleReview(on){
 }
 const verification=lib.trace.verification;
 const verifiedTotal=Object.values(verification.notes).filter(n=>n.active).length;
-const reviewFilters=[['','全部新设计'],['inspected','本轮已逐图对比'],['unseen','本轮待逐图查看'],['implemented','Flutter 组件已测试'],['allNew','各端场景'],['supplement','直播间'],['direct','同场景参照'],['related','关联参照'],['captured','客户端参照'],['shared','共享画面'],['unique','无重复画面'],['os','需原生复核'],['issues','有布局约束'],['review','我标记待复核'],['done','我已复核']];
+const reviewFilters=[['','全部新设计'],['translation','实时字幕与翻译'],['inspected','本轮已逐图对比'],['unseen','本轮待逐图查看'],['implemented','Flutter 组件已测试'],['allNew','各端场景'],['supplement','直播间'],['direct','同场景参照'],['related','关联参照'],['captured','客户端参照'],['shared','共享画面'],['unique','无重复画面'],['os','需原生复核'],['issues','有布局约束'],['review','我标记待复核'],['done','我已复核']];
 let reviewRange='';
 function inRange(b,k){
  const e=reviewLib.catalog[b.key],r=project.reviews?.[b.key]||{};
- return !!e&&(!k||!!({inspected:verification.notes[b.key]?.active,unseen:!verification.notes[b.key]?.active,implemented:verification.notes[b.key]?.test,here:b.profile===current.profile,allNew:b.id.startsWith('detail.'),supplement:['player','provider','chat','playerPanel'].includes(e.reviewClass),direct:e.sameScene,related:!e.sameScene,captured:e.native,shared:e.shared?.length>0,unique:e.layers>0&&!e.shared?.length,os:e.needSystem,issues:e.flags.length,review:['需改进','待真机'].includes(r.status),done:r.status==='已复核'})[k])
+ return !!e&&(!k||!!({translation:e.translation,inspected:verification.notes[b.key]?.active,unseen:!verification.notes[b.key]?.active,implemented:verification.notes[b.key]?.test,here:b.profile===current.profile,allNew:b.id.startsWith('detail.'),supplement:['player','provider','chat','playerPanel'].includes(e.reviewClass),direct:e.sameScene,related:!e.translation&&!e.sameScene,captured:e.native,shared:e.shared?.length>0,unique:e.layers>0&&!e.shared?.length,os:e.needSystem,issues:e.flags.length,review:['需改进','待真机'].includes(r.status),done:r.status==='已复核'})[k])
 }
 function stepReview(d){
  let i=reviewSet.get(current.key)??-1;
@@ -88,19 +88,28 @@ function paneTitle(){
  document.body.classList.toggle('widePair',room);
  const item=$('pairJump');item.value=[...item.options].some(x=>x.value===current.key)?current.key:'';
  $('astraKind').textContent=compare?'新稿底图':entry.custom?'自建画布':'新设计';
- const d=prof.name+' · '+w+' × '+h+' · '+(stateName[current.stage]||current.stage);
+ const d=prof.name+' · '+w+' × '+h+' · '+(translationBoards.info(current)?.label||stateName[current.stage]||current.stage);
  $('designLabel').textContent=d;$('designLabel').title=d;
  }
 function bigModal(t,...items){$('modal').classList.add('auditModal');modal(t,...items);$('modalBody').scrollTop=0}
 function renderReference(){
  const ev=evidence(),personal=currentReview(),photo=$('refPic'),msg=$('noRef'),caption=$('refLabel');
  if(refType==='user'&&!personal.photo)refType='neon';
+ $('auditMode').options[0].textContent=ev.translation&&!personal.ref?'翻译设计稿':'Neon 6.0';
  $('auditMode').value=refType;photo.hidden=msg.hidden=true;photo.removeAttribute('src');$('enlarge').disabled=true;refBase='';
  $('refVersion').textContent='Neon 6.0';$('refKind').textContent='暂无配图';caption.title='';
  const fail=t=>{msg.hidden=false;msg.textContent=t};
  refSelection=hasRef(personal.ref)?personal.ref:ev.image;
  const pic=hasRef(refSelection)?reviewLib.pictures[refSelection]:null;
  if(refType==='user'&&personal.photo){refBase=project.images[personal.photo];caption.textContent='我的参照  ·  仅本机项目'}
+ else if(ev.translation&&!pic){
+   const tr=translationBoards.info(current);
+   const label='翻译原稿 0'+(tr.ref+1)+' · '+tr.label;
+   refBase=lib.translation.images[tr.ref];
+   caption.textContent=caption.title=photo.alt=label;
+   $('refVersion').textContent='Astra 6.3';$('refKind').textContent='设计参照';
+   photo.src=refBase;photo.hidden=false;$('enlarge').disabled=false;return;
+ }
  else if(pic){
   refBase=pic.data;caption.textContent=pic.from+'  ·  '+pic.label+'  /  '+(personal.ref?'手动配对':ev.match)
  }else{
@@ -201,7 +210,7 @@ function reviewedBoardInfo(p,title,ev,r){
   if(n.limit)box.append(E('div','quiet',n.limit));
   box.append(E('p','observation',n.observation),E('p','decision',n.decision));
   box.append(E('div','quiet',(n.test?'Flutter 组件测试通过':n.client.length?'组件待测':'Flutter 待实现')+' · 客户端待接入'))
- }else box.append(E('div','quiet','本图待逐图查看 · Flutter 待实现'));
+ }else box.append(E('div','quiet',ev.translation?'翻译设计参照 · 待逐图与客户端核对':'本图待逐图查看 · Flutter 待实现'));
  const rt=lib.runtime?.items?.[current.key];
  if(rt)box.append(B(rt.android?'实图对照 · Android ＋ Linux':rt.windows?'实图对照 · Windows ＋ Linux':'实图对照 · Linux 组件',()=>openRuntime(),'openLedger'));
  const tools=E('div','scopeRow reviewLinks');

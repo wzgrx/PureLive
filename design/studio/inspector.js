@@ -59,6 +59,15 @@ function canvasProps(){
  const info=block('操作',tip('单击元素进入编辑。拖动移动，四角调大小。双击改字，Alt 点击选父层。'),pair(B('图层列表',()=>{showLeft('layers');mobile('left')},'solid'),B('添加元素',insertMenu,'solid')));
  const note=area(project.notes[current.key],v=>commit([[['notes',current.key],v||undefined]],'编辑备注',true),4,'画布备注');note.placeholder='记录待调整的细节…';
  const blocks=auditActive?[ref,info]:[ref,info,block('此画布备注',note)];
+ const tr=translationBoards.info(current);
+ if(tr){
+   blocks.splice(1,0,block('实时字幕与翻译',tip(tr.label+' · '+tr.sheet.review),
+     pair(B('设计稿 0'+(tr.ref+1),()=>$('translationStudio').openSheet(tr.ref),'solid'),
+          B('本图源码',()=>showOriginal(),'solid')),
+     B(tr.original?'查看客户端适配稿':'编辑原尺寸图层',()=>{
+       go(tr.original?selectSpec(known.get(['translation.live','translation.controls','translation.multi','translation.settings','translation.models','translation.recording'][tr.ref]),['androidDark','androidDark','ipad','ipad','android','windows'][tr.ref]):variants(known.get('translation.original'))[tr.ref]);mobileOff();
+     },'wide')));
+ }
  if(entry.provider){
   const provider=entry.provider,progress=lib.trace.sourceProgress?.[provider.source_id];
   const source=block('直播来源',tip(provider.name+' · '+provider.visual_mode));

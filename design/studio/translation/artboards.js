@@ -1,0 +1,318 @@
+// Each source document is the original designer's HTML and inline SVG.
+// Keep the source sheets intact. Only edit clones for client-size variants.
+const translationSources=new Map();
+function translationSource(ref){
+ if(!translationSources.has(ref)){
+   const page=new DOMParser().parseFromString(lib.translation.originals[ref],'text/html');
+   translationSources.set(ref,{page,css:page.querySelector('style').textContent});
+ }
+ return translationSources.get(ref);
+}
+const translationProfiles={
+ phone:[0,'.device-frame',0],land:[0,'.device-frame',1],vert:[0,'.device-frame',2],
+ controls:[1,'.sheet-phone',0],history:[1,'.sheet-phone',1],chat:[1,'.sheet-phone',2],
+ tablet:[2,'.ipad-room'],desktop:[2,'.win-room'],multi:[2,'.mv-tablet'],
+ settings:[3,'.ipad-shell'],standard:[3,'.phone-dark'],
+ models:[4,'.col-shell',0],pair:[4,'.col-shell',1],glossary:[4,'.col-shell',2],
+ tv:[5,'.tv-frame'],recording:[5,'.rec-shell']
+};
+function translationPart(kind){
+ const [ref,selector,index=0]=translationProfiles[kind];
+ return iframeDoc.importNode(translationSource(ref).page.querySelectorAll(selector)[index],true);
+}
+function translationLayout(scene,client,w,h){
+ const [group,key]=scene.split('.');
+ const wide=w>=860,tv=['fire','tv','tvwide'].includes(client);
+ if(group==='4')return 'recording';
+ if(group==='3')return 'models';
+ if(group==='2')return key==='glossary'?'glossary':['pair','lost'].includes(key)?'pair':
+   key==='permission'?'permission':wide?'settings':'standard';
+ if(['multi','mixed','muted'].includes(key))return 'multi';
+ if(tv)return 'tv';
+ if(key==='vert'&&w<h)return 'vert';
+ if(['history','replay','chat','controls'].includes(key)&&!wide&&w<h)
+   return key==='replay'?'history':key;
+ if(wide)return ['mac','windows','linux','miniwin'].includes(client)?'desktop':'tablet';
+ return w>=h?'land':'phone';
+}
+function translationArtwork(info,client,{w,h}){
+ if(info.original){
+   const {page,css}=translationSource(info.ref);
+   return {css:css+'\nhtml,body,#app{margin:0;width:100%;height:100%;overflow:hidden}#app{position:relative}',
+     body:page.body.className,root:iframeDoc.importNode(page.querySelector('.sheet-wrap'),true)};
+ }
+ const [part,key]=info.scene.split('.'),kind=translationLayout(info.scene,client,w,h);
+ const base=kind==='permission'?(w>=860?'settings':'standard'):kind;
+ const ref=translationProfiles[base][0],root=translationPart(base);
+ const panel=['controls','chat','history','replay'].includes(key);
+ const side=panel&&['desktop','tablet','land'].includes(kind);
+ const tv=kind==='tv';
+ const originalDark=ref<2||kind==='desktop'||kind==='standard'||tv;
+ const selectedTheme=present?demoRoom.translationTheme:theme;
+ const dark=selectedTheme==='default'||!selectedTheme?originalDark:tokenMode()==='dark';
+ const css=[translationSource(ref).css,side?translationSource(1).css:'',
+   lib.translation.renderer['studio/translation/artboards.css']].join('\n');
+ const body=(dark?'dark':'light')+(tv?' tv':'')+(selectedTheme==='oled'?' trBlack':'');
+ root.classList.toggle('dark',dark);
+ root.classList.add('trArt','art-'+kind);
+ if(w<540)root.classList.add('art-narrow');
+ if(w<360)root.classList.add('art-small');
+ root.dataset.client=client;
+ const one=(sel,scope=root)=>scope.querySelector(sel);
+ const all=(sel,scope=root)=>[...scope.querySelectorAll(sel)];
+ const node=(cls,text='')=>{const n=iframeDoc.createElement('div');n.className=cls;n.textContent=text;return n};
+ const find=(str,scope=root)=>all('span,div,b',scope).find(n=>n.textContent.trim()===str&&!n.querySelector('div,span'));
+ function action(n,target,title){
+   if(!n)return;
+   n.dataset.trAction=target;n.setAttribute('role','button');
+   if(title)n.setAttribute('aria-label',title);
+ }
+ function note(message,target,call){
+   const status=node('art-message',message);
+   if(target){const button=node('art-retry',call);action(button,target);status.append(button)}
+   root.append(status);
+ }
+ function displayPanel(name){
+   const panel=translationPart(name);
+   panel.querySelector('.sysbar')?.remove();
+   if(name==='controls'){
+     const sheet=one('.sheet-panel',panel);
+     panel.replaceChildren(sheet);
+   }
+   panel.classList.toggle('dark',dark);
+   panel.classList.add('art-drawer');
+   root.append(panel);
+ }
+ if(side)displayPanel(key==='replay'?'history':key);
+ if(kind==='controls'||side&&key==='controls'){
+   const sheet=one('.sheet-panel');
+   action(one('.drag-handle + div svg',sheet),'back','关闭');
+   for(const [title,target] of [['字幕记录','0.history'],['术语表','2.glossary'],['实时字幕与翻译设置','2.settings'],['调整字幕位置','0.edit']])
+     action(find(title,sheet)?.closest('.studio-row'),target);
+   for(const [i,el] of all('.step-btn',sheet).entries())action(el,i?'later':'earlier');
+ }
+ if(kind==='history'||side&&['history','replay'].includes(key)){
+   const pop=one('.popover-menu');
+   if(pop){
+     pop.hidden=key==='replay';
+     action(pop.previousElementSibling.lastElementChild,'export','导出选项');
+     action(pop.previousElementSibling.firstElementChild,'back','返回');
+     action(pop,'export','关闭导出选项');
+   }
+   for(const row of all('.tr-item'))action(row,'0.replay');
+ }
+ for(const toggle of all('.studio-row .sw'))action(toggle,'switch',toggle.closest('.studio-row').innerText?.trim()||'开关');
+ for(const option of all('.seg-item:not(.disabled)'))action(option,'segment');
+ const player=['phone','land','vert','tablet','desktop','tv'].includes(kind);
+ if(player){
+   if(tv){
+     const box=one('.tv-modal')?.previousElementSibling?.previousElementSibling?.firstElementChild;
+     if(box?.children.length===2){
+       box.classList.add('art-tv-caption');
+       box.children[0].classList.add('art-tv-target');box.children[1].classList.add('art-tv-source');
+     }
+   }
+   const cap=one('.cap-overlay,.art-tv-caption'),src=one('.cap-src,.art-tv-source'),target=one('.cap-zh,.art-tv-target');
+   if(cap||src){
+     if(key==='draft'){
+       target?.remove();
+       if(src){src.textContent='오늘 방송에 와 주셔서…';src.classList.add('cap-draft-tail')}
+     }else if(key==='stable'&&kind!=='land'){
+       const sample=translationSource(0).page.querySelectorAll('.state-row .cap-overlay')[1];
+       if(sample&&cap)cap.innerHTML=sample.innerHTML;
+     }else if(key==='source')target?.remove();
+     else if(key==='target')src?.remove();
+     else if(key==='long'&&target)target.textContent='这波团战打得太极限了，差点就被翻盘！下一局我们试试不同的阵容。';
+     if(['off','empty','locked','loading'].includes(key)||part==='1'){
+       if(cap)cap.hidden=true;
+       else{src?.remove();target?.remove()}
+     }
+     if(key==='edit'&&cap){cap.classList.add('art-edit');action(cap,'0.live','完成定位')}
+   }
+   const states={off:'实时翻译已关闭',loading:'正在连接字幕服务…',empty:'等待主播说话',locked:'后台暂停取音',pause:'播放暂停',edit:'调整字幕位置'};
+   if(states[key]){
+     const status=one('.chat-body > div');
+     if(status)status.textContent=states[key];
+     note(states[key],key==='edit'?'0.live':'0.controls',key==='edit'?'完成':'翻译控制');
+   }
+   if(part==='1'){
+     const [msg,btn]=translationScenes.guards[key];
+     note(msg,({cast:'0.history',auth:'2.settings',budget:'2.settings',memory:'3.ready',fail:'3.failed',unsupported:'2.settings'})[key]||'0.live',btn);
+   }
+   if(key==='typing'){
+     const edit=node('art-ime','发送本地弹幕，仅自己可见');
+     edit.append(node('art-keys','Q W E R T Y U I O P\nA S D F G H J K L\nZ X C V B N M\n空格'));
+     root.append(edit);
+   }
+   if(kind==='phone'){
+     action(one('.room-top > :last-child'),'0.controls','更多 · 实时字幕与翻译');
+     action(one('.chat-tab:not(.on)'),'0.chat','醒目留言');
+     action(one('.chat-input'),'0.typing');
+     action(one('.chat-body > :last-child'),'0.controls');
+   }
+   if(tv){
+     const modal=one('.tv-modal');
+     if(key!=='controls'){modal?.previousElementSibling?.remove();modal?.remove()}
+     else for(const [i,n] of all('.tv-row').entries())action(n,'tv'+i);
+     if(key!=='controls')action(one('.selected-passive'),'0.controls','实时字幕与翻译');
+   }
+   if(!tv&&kind!=='phone'){
+     const cc=all('svg').find(svg=>svg.querySelector('rect[rx="3.2"][width="18"]'));
+     const tooltip=one('.tooltip-box');
+     if(tooltip)action(tooltip,'0.controls');
+     if(cc)action(cc,'0.controls','实时字幕与翻译');
+     if(cap&&!side)action(cap,'0.controls','实时字幕与翻译');
+   }
+ }
+
+ if(kind==='multi'){
+   const cells=all('.mv-cell');
+   cells.forEach((el,i)=>action(el,'cell'+i,'聚焦第 '+(i+1)+' 格'));
+   if(key!=='multi'){
+     one('.cap-overlay')?.remove();
+     one('.mv-num + .mv-num')?.remove();
+     for(const badge of all('.badge'))if(/声音 ·|译 ·/.test(badge.textContent))badge.textContent=key==='mixed'?'混音':'静音';
+     note(translationScenes.guards[key][0],'0.multi',translationScenes.guards[key][1]);
+   }
+ }
+ if(kind==='permission'){
+   const box=node('art-permission');
+   box.append(node('art-permission-title','允许本次使用云端翻译？'),node('row-sub','所选服务商将收到音频或字幕，可能产生费用。关闭后停止发送。'));
+   const actions=node('art-options');
+   for(const [label,to] of [['取消','0.off'],['查看服务设置','2.settings']]){
+     const link=node('btn soft',label);action(link,to);actions.append(link);
+   }
+   box.append(actions);root.append(box);
+ }
+ if(kind==='settings'||kind==='standard'){
+   if(kind==='settings'&&key==='settings'){
+     const badge=one('.detail-top .badge:not(.neutral)');
+     if(badge)badge.textContent='Standard';
+     const offline=find('本机离线');
+     if(offline){
+       const group=offline.parentElement;
+       offline.remove();group.style.gridTemplateColumns='repeat(2,1fr)';
+     }
+   }
+   if(kind==='standard'&&key==='ai'){
+     const detail=one('.detail-grid',translationPart('settings'));
+     root.lastElementChild.replaceWith(detail);root.classList.add('art-mobile-ai');
+     one('.badge').textContent='PureLive AI';
+   }
+   for(const el of all('.studio-row,.btn,.seg-item')){
+     const title=el.textContent;
+     if(/术语表/.test(title)) action(el,'2.glossary');
+     else if(/主机|配对/.test(title))action(el,'2.pair');
+     else if(/本机离线|模型管理/.test(title))action(el,'3.ready');
+     else if(/了解 PureLive AI/.test(title))action(el,'2.ai');
+   }
+ }
+ if(kind==='models'){
+   const row=one('.prog-track')?.closest('.studio-row');
+   if(row){
+     const percent=({ready:100,paused:64,downloading:64,verifying:100,loadingTest:100,updating:15})[key]??0;
+     const value=one('.row-text > div > .tnum',row);
+     if(value&&key!=='downloading')value.textContent=info.label+(percent?' · '+percent+'%':'');
+     const bar=one('.prog-fill',row);if(bar)bar.style.width=percent+'%';
+     const button=one('.btn',row);
+     if(button){
+       button.textContent=({ready:'检查更新',paused:'继续',downloading:'暂停',failed:'重试',unpublished:'待提供',notInstalled:'下载'})[key]||info.label;
+       if(['ready','paused','downloading','notInstalled','failed'].includes(key))action(button,'3.'+({ready:'updating',downloading:'paused'}[key]||'downloading'));
+     }
+     if(key!=='downloading'){
+       const sub=one('.row-sub',row);
+       if(sub)sub.textContent=({unpublished:'当前发行版未附带下载清单',failed:'校验失败 · 保留上一版',ready:'校验通过 · 本机可用',paused:'保留下载进度'})[key]||info.label;
+     }
+   }
+ }
+ if(kind==='pair'&&key==='lost'){
+   note('翻译主机离线，检查主机与当前网络','2.pair','重新搜索');
+   for(const b of all('.pair-code'))b.textContent='—';
+ }
+ if(kind==='recording'){
+   const cards=all('.rec-card'),index=({preempted:1,completed:2,failed:3})[key]||0;
+   const active=cards[index];
+   active?.classList.add('art-current');
+   if(w<970&&active)active.style.order='-1';
+   if(!index&&key!=='running'&&active){
+     const status=active.children[1],actionBar=active.lastElementChild;
+     const value=({paused:'68%',resuming:'68%',partialCompleted:'81%'})[key];
+     status.firstElementChild.firstElementChild.textContent=info.label;
+     status.firstElementChild.lastElementChild.textContent=value||'';
+     status.children[1].firstElementChild.style.width=value||'0%';
+     const next=({idle:'生成字幕',paused:'继续生成',queued:'取消',partialCompleted:'继续生成',cancelled:'重新生成'})[key]||'暂停';
+     actionBar.lastElementChild.textContent=next;
+   }
+   for(const b of all('.rec-card .btn')){
+     const next=({'暂停':'paused','继续生成':'resuming','取消':'cancelled','重试':'running','生成字幕':'running','重新生成':'running'})[b.textContent.trim()];
+     if(next)action(b,'4.'+next);
+   }
+ }
+ // Preserve the original colors in the default view. Map only UI tokens on
+ // explicit theme changes; do not recolor video artwork or caption text.
+ if(dark!==originalDark||selectedTheme==='oled'||root.querySelector('.art-drawer')||root.classList.contains('art-mobile-ai')){
+   const colors={'#0F1116':'bg','#F4F6FA':'bg','#161922':'canvas','#1E2330':'bar','#E9EEF7':'bar',
+     '#11141C':'ink','#F2F4F8':'ink','#93BAFF':'brand','#235BC6':'brand','#203457':'soft','#E2ECFF':'soft',
+     '#A6B0C3':'sub','#536179':'sub','#2B303D':'line','#DFE4EC':'line','#232836':'line','#262C3B':'line'};
+   for(const el of [root,...all('[style]')]){
+     if(el.closest('svg,.cap-overlay,.preview-canvas,.tv-frame,.mv-cell,.video-16x9'))continue;
+     const style=el.getAttribute('style');if(!style)continue;
+     el.setAttribute('style',style.replace(/#[a-fA-F0-9]{6}\b/g,hex=>{
+       const token=colors[hex.toUpperCase()];
+       return token?'var(--'+token+')':hex;
+     }).replace(/background:\s*#FFFFFF\b/gi,'background:var(--canvas)'));
+   }
+ }
+ return {css,body,root};
+}
+function translationInteraction(el){
+ const button=el.closest('[data-tr-action]');
+ if(!button)return;
+ const act=button.dataset.trAction;
+ if(act==='back'){if(trail.length)backPreview();else previewTo('translation.live');return}
+ if(act==='switch')button.classList.toggle('on');
+ else if(act==='segment'){
+   for(const item of button.parentElement.children)item.classList.toggle('on',item===button);
+ }else if(act==='earlier'||act==='later'){
+   const step=button.parentElement.children[1];
+   const next=(parseFloat(step.textContent)||0)+(act==='later'?.1:-.1);
+   step.textContent=(next>=0?'+':'')+next.toFixed(1)+' 秒';
+ }else if(act==='export'){
+   const pop=iframeDoc.querySelector('.popover-menu');pop.hidden=!pop.hidden;
+ }else if(act.startsWith('cell')){
+   for(const [i,cell] of qa('.mv-cell',iframeDoc).entries()){
+     const selected=cell===button;cell.classList.toggle('focus-ring',selected);
+     cell.querySelector('.mv-num').textContent=(i+1)+(selected?' · 焦点格':'');
+   }
+   for(const item of qa('.mv-tablet span',iframeDoc))if(/^更换第 \d 格/.test(item.textContent))item.textContent='更换第 '+(Number(act.at(-1))+1)+' 格';
+ }else if(act.startsWith('tv')){
+   if(act==='tv6')previewTo('translation.companion');
+   else translateTvStep(button,1);
+ }else{
+   const target=translationBoards.byScene.get(act);
+   if(target)previewTo(target.id,target.stage);
+ }
+}
+function translateTvStep(row,delta){
+ const idx=Number(row.dataset.trAction.at(-1));
+ const items=[['开启','关闭'],['语音识别','已有字幕','自动'],['局域网翻译主机 (RTX4080)','云端 BYOK'],['简体中文','英语','日语'],['双语','仅译文','仅原文']][idx];
+ const value=row.lastElementChild;
+ if(items){
+   const current=items.findIndex(item=>value.textContent.includes(item));
+   value.textContent='◀ '+items[(current+delta+items.length)%items.length]+' ▶';
+ }else if(idx===5){
+   const next=Number(value.textContent.match(/[+-]?\d+\.?\d*/)?.[0]||0)+delta/10;
+   value.textContent='◀ '+(next>=0?'+':'')+next.toFixed(1)+' 秒 ▶';
+ }
+}
+function translationRemote(e){
+ const rows=qa('.trArt .tv-row',iframeDoc);
+ if(!rows.length||!e.key.startsWith('Arrow'))return false;
+ const pos=Math.max(0,rows.findIndex(row=>row.classList.contains('dpad-focus')));
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight')translateTvStep(rows[pos],e.key==='ArrowLeft'?-1:1);
+ else{
+   const next=rows[(pos+(e.key==='ArrowUp'?-1:1)+rows.length)%rows.length];
+   rows[pos].classList.remove('dpad-focus');next.classList.add('dpad-focus');next.focus({preventScroll:true});
+ }
+ return true;
+}

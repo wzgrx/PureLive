@@ -504,6 +504,7 @@ function renderStage() {
   const active=document.querySelector('.nav-item.active');
   if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-52);
   document.getElementById('modeLab').hidden=!window.studioReview;
+  if(window.studioReview?.edit)document.getElementById('modeLab').textContent='编辑这张原稿';
   document.getElementById('modeLab').classList.toggle('active',viewMode==='lab');
   document.querySelector('.controls>.primary').hidden=viewMode==='lab';
   if (viewMode==='lab') return window.drawTranslationLab();
@@ -604,6 +605,7 @@ function stepSheet(delta) {
 }
 
 function setViewMode(mode) {
+  if(mode==='lab'&&window.studioReview?.edit)return window.studioReview.edit(currentIdx);
   viewMode = mode;
   document.getElementById("modeSingle").classList.toggle("active", mode === "single");
   document.getElementById("modeGrid").classList.toggle("active", mode === "grid");

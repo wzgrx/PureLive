@@ -12,11 +12,13 @@ python -X utf8 design/studio/install.py ../PureLive-Studio-8893 --from-dir ../do
 
 ## 实时字幕与翻译
 
-使用当前分支生成的离线版。可在浏览器地址末尾加上 `?translation=lab` 直达多端状态。桌面点工具栏的「翻译设计」，窄屏从「项目文件」打开。单页精览和六图总览保留原稿，批注随项目 JSON 保存。切换「多端状态」后，选择客户端和场景，再切换浅色、深色或 OLED。可以切回原尺寸、对照原稿，或展开「对应客户端代码」。设计预览使用本地示例，不会请求云端服务。
+在「界面 → 全部功能 → 实时字幕与翻译」中，选择「翻译原稿 · 六张全图」可在主画布切换、放大和编辑六份 HTML 原图。用「双图对比」将编辑稿与已归档的 2× PNG 并排查看。另有 14 个功能入口包含 59 个状态，复用 20 种客户端配置。原有 8,893 个画布的序号保持不变，新增的 6 份原稿和 1,180 个设备与状态组合单独登记，均不继承旧版逐图或真机验收记录。
 
-维护时在 [translation](studio/translation/) 修改 clients.js 和 clients.css，在 mapping.json 维护六张图的源码定位。重新运行 build.py 会检查文件和符号，并将[设计规格](../docs/live-translate/purelive_studio_translate_ui_spec.md)一起打包。客户端配置来自 Studio 的 catalog.json。20 种配置和 59 个状态是共享布局的预览组合，设备支持及平台功能以实际客户端验证为准。
+[直接打开原稿](http://127.0.0.1:18663/PureLive-Studio.html?edit=1#translation.original--sheet01) 或 [打开控制抽屉](http://127.0.0.1:18663/PureLive-Studio.html?edit=1#translation.controls--androidDark)。离线打开 HTML 时也可在地址末尾添加同样的 # 画布标识。「跟随原稿」保留原稿配色，设备适配稿还可选择浅色、深色、OLED。预览只操作本地示例。画布和图层修改随项目 JSON 保存，单个画布的修改不会自动改写其他尺寸、Flutter 源码或原始 PNG。
 
-开发期间可在仓库根目录启动只读预览，在浏览器打开[本机多端状态](http://127.0.0.1:18664/)。刷新即可加载最新源码映射、六张原稿和布局，无需重新打包。复制地址可保留设备、场景和主题。批注仍在完整版 Studio 中保存。按 Ctrl C 停止预览。
+[原稿与生成脚本](studio/translation/originals/)保留 HTML、内联 SVG 和样式。两个 gen_sheets 脚本以 studio_core.py 为基础重新写出 HTML。默认不覆盖 PNG。维护原稿时请先保存自定义修改，若要重绘归档图片，需显式设置 STUDIO_CHROMIUM 指向浏览器可执行文件。设备布局与预览行为在 [artboards.js](studio/translation/artboards.js) 和 [artboards.css](studio/translation/artboards.css)，目录与状态映射在 [boards.js](studio/translation/boards.js) 和 [clients.js](studio/translation/clients.js)。[mapping.json](studio/translation/mapping.json) 记录客户端文件和唯一源码锚点。打包时嵌入客户端源码快照与[设计规格](../docs/live-translate/purelive_studio_translate_ui_spec.md)。本图源码展示的是该次快照，不代表客户端已经运行。
+
+开发期间仍可用下列命令在[本机查看六张参照](http://127.0.0.1:18664/)。旧链接的多端状态选择器指向本机 18663 端口上的 Studio，完整离线版无需此服务。
 
 ~~~sh
 python -X utf8 design/studio/translation_preview.py

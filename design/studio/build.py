@@ -201,21 +201,32 @@ view=here/'translation'
 translation=read(view/'index.html').replace('/*client-styles*/',read(view/'clients.css')).replace('/*client-script*/',read(view/'clients.js'))
 sheets=json.loads(read(view/'mapping.json'))
 assert len(sheets)==6
+sheet_images,links,sources=[],[],{}
 for item in sheets:
  filename=item['file']
  assert translation.count('./'+filename)==1
- translation=translation.replace('./'+filename,asset(view/filename))
+ sheet_images.append(asset(view/filename))
+ locations=[]
  targets=[]
  for file,anchor in item['refs']:
-  source=read(d.parent/file)
+  path=(d.parent/file).resolve()
+  if not path.is_relative_to(d.parent.resolve()) or path.suffix not in ('.dart','.kt','.swift'):
+   raise ValueError('Invalid translation source path')
+  source=read(path)
+  sources[file]=source
   if source.count(anchor)!=1:raise ValueError(f'Translation anchor missing or ambiguous: {file} {anchor}')
   line=source[:source.index(anchor)].count(chr(10))+1
   targets.append(f'{file}:{line} · {anchor}')
+  locations.append([file,line,anchor.strip()])
+ links.append(locations)
  item['refs']=targets
-data['translation']={'html':translation,'sheets':sheets,
+data['translation']={'html':translation,'sheets':sheets,'images':sheet_images,
+ 'links':links,'sources':sources,
+ 'originals':[read(view/'originals'/f'sheet_0{i}.html') for i in range(1,7)],
+ 'renderer':{'studio/translation/'+name:read(view/name) for name in ('boards.js','clients.js','clients.css','artboards.js','artboards.css')},
  'spec':read(d.parent/'docs/live-translate/purelive_studio_translate_ui_spec.md')}
 tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script>')
-logic='\n;\n'.join(read(here/p) for p in ['state.js','icon-library.js','stage.js','inspector.js','io.js','review.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','preview.js','trace.js','main.js'])
+logic='\n;\n'.join(read(here/p) for p in ['state.js','translation/clients.js','translation/artboards.js','translation/boards.js','icon-library.js','stage.js','inspector.js','io.js','review.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','preview.js','trace.js','main.js'])
 assert '</script' not in logic.lower()
 tpl=tpl.replace('<!--logic-->','<script>'+logic+'</script>')
 dst=args.output or d/'PureLive-Studio.html'
@@ -229,7 +240,7 @@ if args.project:
         raise SystemExit('Unsupported project format')
     seed['project']['project']=str(uuid.uuid4())
     ids=set(data['audit']['catalog'])
-    missing=[key for key in seed['project']['canvas'] if not key.startswith(('custom.','site.','kit.')) and key not in ids]
+    missing=[key for key in seed['project']['canvas'] if not key.startswith(('custom.','site.','kit.','translation.')) and key not in ids]
     if missing:print('Review missing keys:',missing)
     tpl=tpl.replace('<script id="seed" type="application/json">null</script>','<script id="seed" type="application/json">'+js(seed)+'</script>',1)
 if dst.suffix.lower()!='.html':

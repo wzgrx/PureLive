@@ -1,7 +1,7 @@
 'use strict';
 // Read-only prototype. Input remains local to this preview.
 let trail=[],demoRoom={},previewBase='';
-const previewTargets='.guestExamples63,.wallSort63,.wallNext63,.wallBrowse63,.stYouTubeSample,.stDouyuSample,.stTwitchSample,.stRedSample,.stCcReceipt,.stPublicSample,.stProgrammeChoice,.archiveFiles,.archiveNotes,.logEvent,[data-sc],[data-tel],[data-utility],[data-pf],[data-pf-page],.pfRange,.pfSegment,[data-pf-step],.liveQuickSend,.resumeLive,.showControls,.sessionInfo,.tvNav,.send,.genre,.cell,.rate,.act,.btn,.platform,.platformPick,.category,.tvCat,.nav,.card,.quality,.chips>span,.tabs>span,.bottom>span,.choice,.item,.searchbox,.input,.openDetails,.mediaRow,.toggle';
+const previewTargets='[data-tr-action],.guestExamples63,.wallSort63,.wallNext63,.wallBrowse63,.stYouTubeSample,.stDouyuSample,.stTwitchSample,.stRedSample,.stCcReceipt,.stPublicSample,.stProgrammeChoice,.archiveFiles,.archiveNotes,.logEvent,[data-sc],[data-tel],[data-utility],[data-pf],[data-pf-page],.pfRange,.pfSegment,[data-pf-step],.liveQuickSend,.resumeLive,.showControls,.sessionInfo,.tvNav,.send,.genre,.cell,.rate,.act,.btn,.platform,.platformPick,.category,.tvCat,.nav,.card,.quality,.chips>span,.tabs>span,.bottom>span,.choice,.item,.searchbox,.input,.openDetails,.mediaRow,.toggle';
 function previewTo(id,stage='main',profile=current.profile){
  let next=getRecord(id);if(!next){say('这个操作只展示外观。');return}
  let b=selectSpec(next,profile,stage);
@@ -43,6 +43,15 @@ function demoTargets(){
  return qa(previewTargets,root).filter(n=>n.getClientRects().length&&!n.matches('.disabled,.disabled *,:disabled,.pfRow .toggle')&&!(n.matches('.toggle')&&n.parentNode.closest('.choice,.item')))
 }
 function afterPreview(){
+ if(translationBoards.info(current)){
+   if(!previewBase){previewBase=current.key;demoRoom.theme=tokenMode()}
+   $('info').textContent='交互预览 · 方向键移动，Enter 选择，Esc 返回。只使用本地示例。';
+   const targets=qa('[data-tr-action]',iframeDoc);
+   for(const el of targets){el.tabIndex=0;el.style.cursor='pointer'}
+   const first=iframeDoc.querySelector('.trArt .dpad-focus')||targets[0];
+   if(first&&['tv','fire','tvwide'].includes(current.profile))first.focus({preventScroll:true});
+   return;
+ }
  enterFollowingPreview();enterBrowse();enterMulti();enterFind();enterOptions();enterVault();peerSetup();enterInfo();pastEnter();enterAccount();beginDm();enterPl();enterArchive();enterStation();enterPreferences();enterUtilities();enterTv63();enterScene63();enterLocator();
  const key=current.key;
  if(!previewBase){previewBase=key;demoRoom.theme=tokenMode()}
@@ -109,6 +118,7 @@ function sendPreview(){
 }
 function demoClick(e){
  if(!present)return;
+ if(translationBoards.info(current)){translationInteraction(e.target);return}
  const doc=iframeDoc,n=e.target.closest(previewTargets),at=current.id;
  if(!n){if(e.target.matches('.shade'))backPreview();return}
  if(n.matches('.disabled,.disabled *'))return;
@@ -182,6 +192,7 @@ function previewKeys(e){
  if(e.target.matches?.('.plSeek,.plLive,.plOffset,.arRateValue,.arRateBar')&&
     !['Escape','GoBack','BrowserBack'].includes(e.key))return;
  if(e.target?.matches?.("[data-sfield]")&&e.key!=="Escape")return;
+ if(translationBoards.info(current)&&translationRemote(e)){e.preventDefault();return}
  if(archiveKey63(e)){e.preventDefault();return}
  if(tvKey63(e)){e.preventDefault();return}
  if(e.key==='Escape'&&pastBack63()){e.preventDefault();return}

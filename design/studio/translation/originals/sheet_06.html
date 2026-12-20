@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<style>
+
+:root {
+  --font-ui: "Noto Sans SC", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic", "Segoe UI", sans-serif;
+  /* Light Studio Baseline */
+  --bg: #F4F6FA;
+  --canvas: #FFFFFF;
+  --bar: #E9EEF7;
+  --ink: #11141C;
+  --dim: #3F4859;
+  --sub: #536179;
+  --line: #DFE4EC;
+  --brand: #235BC6;
+  --soft: #E2ECFF;
+  --blue: #235FD0;
+  --red: #B82838;
+  --red-solid: #BA2A38;
+  --red-soft: rgba(184, 40, 56, 0.11);
+  --warn: #7A5200;
+  --warn-soft: rgba(154, 107, 10, 0.10);
+  --preview-bg: #101520;
+  --cap-scrim: rgba(8, 12, 20, 0.74);
+  --cap-target: #FFFFFF;
+  --cap-source: #D4DFEE;
+  --cap-draft: rgba(212, 223, 238, 0.68);
+  --overlay-pill: rgba(8, 21, 36, 0.62);
+}
+
+.dark {
+  --bg: #0F1116;
+  --canvas: #161922;
+  --bar: #1E2330;
+  --ink: #F2F4F8;
+  --dim: #BDC8DB;
+  --sub: #A6B0C3;
+  --line: #2B303D;
+  --brand: #93BAFF;
+  --soft: #203457;
+  --blue: #5B93F5;
+  --red: #FF9AA3;
+  --red-soft: rgba(255, 154, 163, 0.14);
+  --warn: #F8CF73;
+  --warn-soft: rgba(248, 207, 115, 0.14);
+}
+
+.tv-theme {
+  --bg: #0D1017;
+  --canvas: #1C2331;
+  --bar: #252E40;
+  --ink: #F3F6FF;
+  --dim: #CAD3DE;
+  --sub: #B8C3D8;
+  --line: #2B3548;
+  --brand: #B5CEFF;
+  --soft: #2A487A;
+  --blue: #62A7FF;
+  --red: #FFADAE;
+  --warn: #FFD982;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* Sheet Presentation Board */
+body.board-light {
+  background: #E8EDF5;
+  color: #11141C;
+}
+body.board-dark {
+  background: #0B0E14;
+  color: #F2F4F8;
+}
+.sheet-wrap {
+  padding: 28px 34px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(128, 145, 175, 0.24);
+}
+.sheet-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sheet-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #E2ECFF;
+  color: #235BC6;
+}
+.board-dark .sheet-kicker {
+  background: #203457;
+  color: #93BAFF;
+}
+.sheet-h1 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.sheet-sub {
+  font-size: 12.5px;
+  color: #536179;
+  margin-top: 2px;
+}
+.board-dark .sheet-sub { color: #9BA7BE; }
+.sheet-meta {
+  font-size: 12px;
+  color: #536179;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.board-dark .sheet-meta { color: #9BA7BE; }
+
+/* Reusable Studio Panel & Card Primitives */
+.studio-card {
+  background: var(--canvas);
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent);
+  overflow: hidden;
+}
+.studio-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  min-height: 52px;
+}
+.studio-row + .studio-row {
+  border-top: 1px solid var(--line);
+}
+.studio-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand);
+  padding: 6px 2px 6px;
+}
+.studio-sec-head .cnt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sub);
+}
+.row-text { flex: 1; min-width: 0; }
+.row-title { font-size: 13.5px; font-weight: 550; color: var(--ink); line-height: 1.35; }
+.row-sub { font-size: 11.5px; color: var(--sub); line-height: 1.4; margin-top: 2px; }
+
+/* Studio Switch */
+.sw {
+  width: 40px;
+  height: 23px;
+  border-radius: 999px;
+  background: var(--bar);
+  border: 1px solid var(--sub);
+  position: relative;
+  flex: none;
+}
+.sw::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--sub);
+}
+.sw.on {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.sw.on::after {
+  left: 19px;
+  background: #FFFFFF;
+}
+
+/* Studio Segment Control */
+.seg {
+  display: flex;
+  background: var(--bar);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 3px;
+}
+.seg-item {
+  flex: 1;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--dim);
+  padding: 7px 8px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.seg-item.on {
+  background: var(--soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+.seg-item.disabled {
+  opacity: 0.42;
+}
+
+/* Studio Pill / Badge / Button */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  min-height: 21px;
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--brand);
+  white-space: nowrap;
+}
+.badge.neutral { background: var(--bar); color: var(--sub); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); }
+.badge.red { background: var(--red-soft); color: var(--red); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--bar);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.btn.soft { background: var(--soft); color: var(--brand); }
+.btn.primary { background: #235BC6; color: #FFFFFF; }
+.btn.plain { background: transparent; color: var(--brand); padding: 0 8px; }
+.btn.disabled { opacity: 0.42; }
+
+/* Studio Slider */
+.slider-row {
+  padding: 10px 14px 12px;
+}
+.slider-row + .slider-row, .slider-row + .studio-row, .studio-row + .slider-row {
+  border-top: 1px solid var(--line);
+}
+.slider-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.slider-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.slider-track {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--bar);
+  position: relative;
+}
+.slider-fill {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--blue);
+  position: relative;
+}
+.slider-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--blue);
+  border: 2px solid #FFFFFF;
+  position: absolute;
+  right: -7px;
+  top: -5px;
+}
+
+/* Device Frames */
+.device-frame {
+  border-radius: 26px;
+  overflow: hidden;
+  border: 1px solid rgba(140, 158, 190, 0.28);
+  box-shadow: 0 16px 38px rgba(8, 13, 24, 0.24);
+  background: var(--bg);
+  position: relative;
+  flex: none;
+}
+.device-tablet {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(140, 158, 190, 0.28);
+  box-shadow: 0 16px 40px rgba(8, 13, 24, 0.16);
+  background: var(--bg);
+  position: relative;
+  flex: none;
+}
+.panel-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+.panel-caption .lbl {
+  font-size: 13px;
+  font-weight: 700;
+  color: inherit;
+}
+.panel-caption .tag {
+  font-size: 11px;
+  color: #536179;
+  font-variant-numeric: tabular-nums;
+}
+.board-dark .panel-caption .tag { color: #95A3BC; }
+
+/* LiveCaptionOverlay authentic style */
+.cap-overlay {
+  background: var(--cap-scrim);
+  border-radius: 10px;
+  padding: 6px 12px;
+  text-align: center;
+  max-width: 92%;
+  margin: 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cap-zh {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.36;
+  color: #FFFFFF;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+.cap-src {
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1.32;
+  color: #D4DFEE;
+  margin-top: 2px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+.cap-draft-tail {
+  color: rgba(212, 223, 238, 0.56);
+}
+.cap-stab-zh {
+  color: rgba(255, 255, 255, 0.90);
+}
+
+/* Status bar inside phone/tablet */
+.sysbar {
+  height: 26px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sysbar-icons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Guardrail Banner */
+.guard-banner {
+  border-radius: 13px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.guard-banner.warn { background: var(--warn-soft); color: var(--warn); }
+.guard-banner.soft { background: var(--soft); color: var(--brand); }
+.guard-banner.red { background: var(--red-soft); color: var(--red); }
+
+/* Spec annotation callout strip */
+.spec-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(140, 158, 190, 0.26);
+  font-size: 11.5px;
+  color: #3F4859;
+}
+.board-dark .spec-footer {
+  background: rgba(22, 25, 34, 0.88);
+  border-color: #2B303D;
+  color: #BDC8DB;
+}
+
+
+    .s6-top {
+      display: grid;
+      grid-template-columns: 1fr 310px;
+      gap: 20px;
+      align-items: stretch;
+      margin-bottom: 18px;
+    }
+    .tv-frame {
+      height: 618px; border-radius: 18px; overflow: hidden;
+      background: #0D1017; position: relative;
+      border: 1px solid #2B3548; box-shadow: 0 18px 42px rgba(4, 8, 17, 0.42);
+    }
+    .tv-pill {
+      height: 42px; padding: 0 14px; border-radius: 11px;
+      background: #1C2331; color: #E2E9F7; font-size: 13.5px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    /* Bottom bar active/selected pill when modal is open: soft blue, STRICTLY NO 2px solid white focus ring! */
+    .tv-pill.selected-passive {
+      background: #203457; color: #B5CEFF; border: 1px solid rgba(147,186,255,0.45);
+    }
+    .tv-modal {
+      position: absolute; top: 146px; left: 50%; transform: translateX(-50%);
+      width: 530px; background: #151B28; border-radius: 21px;
+      border: 1px solid #2C3850; padding: 12px 15px 10px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72); z-index: 6;
+    }
+    .tv-row {
+      height: 36px; padding: 0 13px; border-radius: 10px;
+      background: #1C2331; display: flex; align-items: center; justify-content: space-between;
+      font-size: 13.5px; color: #E5ECFA; margin-top: 5px;
+    }
+    /* THE SINGLE 2px SOLID WHITE FOCUS RING ON THE ENTIRE TV SCREEN! */
+    .tv-row.dpad-focus {
+      background: #2A487A; color: #FFFFFF; font-weight: 700;
+      border: 2px solid #FFFFFF;
+    }
+    .rec-shell {
+      background: #F4F6FA; border-radius: 18px; border: 1px solid #D8E0EC;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, 0.09); overflow: hidden;
+    }
+    .rec-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px 18px 18px;
+    }
+    .rec-card {
+      background: #FFFFFF; border-radius: 14px;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, #DFE4EC 75%, transparent);
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .rec-foot {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-top: 9px; border-top: 1px solid #EDF1F7;
+    }
+
+</style>
+</head>
+<body class="board-light">
+  <div class="sheet-wrap">
+    <div class="sheet-header">
+      <div class="sheet-title-group">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="2.5" y="5.5" width="19" height="14.5" rx="4.5" fill="url(#plGrad)" stroke="none"/>
+            <path d="M8.5 2.5L11 5.5M15.5 2.5L13 5.5" stroke="#2692F6" stroke-width="2.1" stroke-linecap="round"/>
+            <path d="M10 9.6L15.2 12.75L10 15.9Z" fill="#FFFFFF" stroke="none"/>
+            <defs><linearGradient id="plGrad" x1="2" y1="5" x2="22" y2="20" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#22B8FF"/><stop offset="1" stop-color="#1E5AE8"/></linearGradient></defs></svg>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="sheet-kicker">SHEET 06 / 06</span>
+            <span class="sheet-h1">Android TV 远场双语字幕 · D-Pad 菜单 · 录播双语 .srt 后处理</span>
+          </div>
+          <div class="sheet-sub">TV 过扫描安全区与全屏唯一实白焦点框铁律 · 录制中心成片解耦后处理、运行中抢占检查点与多文件原子提交</div>
+        </div>
+      </div>
+      <div class="sheet-meta">PureLive Studio (astra-6.3-max)<br/>v1.1 终审设计稿 · 2× HiDPI</div>
+    </div>
+
+
+    <div>
+      <div class="panel-caption">
+        <span class="lbl">① Android TV 远场双语字幕与 D-Pad 翻译模态菜单（1280×720 过扫描 5% 安全区）</span>
+        <span class="tag">0xCC0D1017 远场底衬 · 全屏唯一 2px 实白焦点框位于最顶层菜单内（底栏无双白框）</span>
+      </div>
+      <div class="s6-top">
+        <div class="tv-frame">
+          <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%">
+        <defs>
+          <linearGradient id="gTv" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0E172A"/><stop offset="45%" stop-color="#1B2A4A"/><stop offset="100%" stop-color="#0A0E18"/>
+          </linearGradient>
+          <radialGradient id="tvSpotA" cx="0.32" cy="0.28" r="0.5">
+            <stop offset="0%" stop-color="#4A88F0" stop-opacity="0.46"/><stop offset="100%" stop-color="#4A88F0" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="tvSpotB" cx="0.72" cy="0.36" r="0.45">
+            <stop offset="0%" stop-color="#F5A962" stop-opacity="0.34"/><stop offset="100%" stop-color="#F5A962" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1280" height="720" fill="url(#gTv)"/>
+        <rect width="1280" height="720" fill="url(#tvSpotA)"/>
+        <rect width="1280" height="720" fill="url(#tvSpotB)"/>
+        <polygon points="180,0 380,0 590,720 260,720" fill="#7AB4FF" opacity="0.08"/>
+        <polygon points="880,0 1080,0 820,720 620,720" fill="#FFD093" opacity="0.07"/>
+        <!-- Stage horizon & piano/guitar silhouettes -->
+        <rect x="0" y="510" width="1280" height="210" fill="#090D16" opacity="0.72"/>
+        <circle cx="380" cy="290" r="95" fill="#2A3F6E" opacity="0.5"/>
+        <circle cx="380" cy="278" r="36" fill="#E8EEF8" opacity="0.86"/>
+        <path d="M312 420c12-66 40-90 68-90s56 24 68 90" fill="#324B80" opacity="0.9"/>
+        <!-- Soft stage bokeh -->
+        <circle cx="195" cy="190" r="24" fill="#93BAFF" opacity="0.2"/>
+        <circle cx="1050" cy="220" r="32" fill="#F8CF73" opacity="0.18"/>
+        <circle cx="960" cy="150" r="16" fill="#93BAFF" opacity="0.22"/>
+        <circle cx="1130" cy="310" r="18" fill="#C084FC" opacity="0.2"/>
+        </svg>
+          <!-- Subtle top scrim -->
+          <div style="position:absolute;top:0;left:0;right:0;height:86px;background:linear-gradient(180deg,rgba(4,8,17,0.75) 0%,rgba(4,8,17,0) 100%);z-index:2"></div>
+          <!-- TV Header within 5% overscan safe margin -->
+          <div style="position:absolute;top:18px;left:46px;right:46px;display:flex;align-items:center;justify-content:space-between;z-index:5">
+            <span style="font-size:20px;font-weight:700;color:#F3F6FF">星空ミオ · 深夜歌回</span>
+            <span class="tnum" style="font-size:17px;font-weight:600;color:#E2E8F5">21:30</span>
+          </div>
+
+          <!-- Far-Field Bilingual Subtitle (100% unobstructed above modal, 0xCC0D1017 scrim, 5% overscan safe) -->
+          <div style="position:absolute;left:64px;right:64px;top:54px;z-index:5;display:flex;justify-content:center">
+            <div style="background:rgba(13,16,23,0.80);border:1px solid rgba(255,255,255,0.14);border-radius:12px;padding:9px 22px;text-align:center;max-width:780px">
+              <div style="font-size:22px;font-weight:700;color:#FFFFFF;line-height:1.30;text-shadow:0 1.5px 3px rgba(0,0,0,0.92)">下一首唱大家点歌最多的《夜に駆ける》！</div>
+              <div style="font-size:15.5px;font-weight:450;color:#DCE6F5;margin-top:3px;line-height:1.28">次はリクエストが一番多かった「夜に駆ける」を歌います！</div>
+            </div>
+          </div>
+
+          <!-- TV Modal Dim Scrim (subtle so both subtitle & bottom bar remain crystal clear) -->
+          <div style="position:absolute;inset:0;background:rgba(4,8,17,0.34);z-index:4"></div>
+
+          <!-- Centered TV D-Pad Modal (#151B28, radius 21px, y=146..504, zero overlap!) -->
+          <div class="tv-modal">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;padding:0 4px">
+              <div style="display:flex;align-items:center;gap:8px">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B5CEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="3" y="5" width="18" height="14" rx="3.2" fill="#254573"/>
+            <path d="M10.6 9.8a2.2 2.2 0 1 0 0 4.4M16.4 9.8a2.2 2.2 0 1 0 0 4.4"/></svg>
+                <span style="font-size:16.5px;font-weight:700;color:#F3F6FF">实时字幕与翻译</span>
+              </div>
+              <span class="badge" style="background:#2A487A;color:#DCEBFF">局域网翻译主机</span>
+            </div>
+
+            <div class="tv-row">
+              <span>实时翻译</span>
+              <span style="color:#B5CEFF;font-weight:650">开启</span>
+            </div>
+            <div class="tv-row">
+              <span>输入来源</span>
+              <span style="color:#CAD3DE">◀ 语音识别 ▶</span>
+            </div>
+            <!-- ONLY 2px SOLID WHITE FOCUS RING ON ENTIRE TV SCREEN -->
+            <div class="tv-row dpad-focus">
+              <span>推理方式</span>
+              <span>◀ 局域网翻译主机 (RTX4080) ▶</span>
+            </div>
+            <div class="tv-row">
+              <span>目标语言</span>
+              <span style="color:#CAD3DE">◀ 简体中文 ▶</span>
+            </div>
+            <div class="tv-row">
+              <span>显示方式</span>
+              <span style="color:#CAD3DE">◀ 双语 ▶</span>
+            </div>
+            <div class="tv-row">
+              <span>字幕偏移</span>
+              <span class="tnum" style="color:#CAD3DE">◀ +0.0 秒 ▶</span>
+            </div>
+            <div class="tv-row">
+              <span>配置局域网翻译主机（扫码配对）</span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#B8C3D8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+            </div>
+
+            <div style="margin-top:10px;text-align:center;font-size:12px;color:#B8C3D8;letter-spacing:0.02em">
+              上下移动 &nbsp;&nbsp; 左右切换 &nbsp;&nbsp; 确定 操作 &nbsp;&nbsp; 返回 关闭菜单
+            </div>
+          </div>
+
+          <!-- Bottom gradient + TV Control Bar (100% unobstructed, PASSIVE selected pill, ZERO white focus ring!) -->
+          <div style="position:absolute;left:0;right:0;bottom:0;height:102px;background:linear-gradient(180deg,rgba(4,8,17,0) 0%,rgba(4,8,17,0.92) 56%);z-index:5"></div>
+          <div style="position:absolute;left:46px;right:46px;bottom:34px;display:flex;align-items:center;justify-content:center;gap:10px;z-index:5">
+            <div class="tv-pill">暂停</div>
+            <div class="tv-pill tnum">原画1080P60</div>
+            <div class="tv-pill">线路1</div>
+            <div class="tv-pill">弹幕</div>
+            <div class="tv-pill selected-passive">翻译</div>
+            <div class="tv-pill">关注</div>
+            <div class="tv-pill">刷新</div>
+            <div class="tv-pill">房间列表</div>
+            <div class="tv-pill">设置</div>
+          </div>
+          <div style="position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12px;color:#B8C3D8;z-index:5">
+            左右选择 &nbsp;&nbsp; 确定 操作 &nbsp;&nbsp; 返回 隐藏控件（弹窗打开期间暂停底栏自动隐藏）
+          </div>
+        </div>
+
+        <!-- Side TV Spec Card (6-level return stack & TV rules) -->
+        <div class="col-shell" style="background:#131722;border-color:#263044;color:#F2F4F8">
+          <div style="padding:14px 16px;border-bottom:1px solid #242E42;display:flex;align-items:center;gap:8px">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#93BAFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M9 3.5l3 3 3-3"/></svg>
+            <span style="font-size:14px;font-weight:700">TV 交互与护栏契约</span>
+          </div>
+          <div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px;font-size:12px;line-height:1.5;color:#CBD5E1;flex:1">
+            <div>
+              <div style="color:#93BAFF;font-weight:700;margin-bottom:4px">1. 全屏唯一主焦点铁律</div>
+              菜单打开后，底栏「翻译」退为淡蓝已选态，唯一 <code style="color:#FFFFFF">2px solid #FFF</code> 焦点框在最顶层弹窗内部，背景控件屏蔽焦点。
+            </div>
+            <div>
+              <div style="color:#93BAFF;font-weight:700;margin-bottom:4px">2. 正交菜单拆分</div>
+              「输入来源」与「推理方式」独立成行，不再混放进同一选择器；低性能 TV 默认关闭草稿刷新与普通聊天翻译，首选局域网翻译主机。
+            </div>
+            <div>
+              <div style="color:#93BAFF;font-weight:700;margin-bottom:4px">3. 6 级返回退栈 &amp; 焦点恢复</div>
+              <div style="padding:8px 10px;border-radius:10px;background:#0D1017;border:1px solid #242E42;font-size:11px;color:#B8C3D8;line-height:1.55">
+                软键盘 → 二级确认弹窗<br/>→ 主机配对弹窗 → 翻译菜单<br/>→ 播放器底栏 → 退出直播间
+              </div>
+            </div>
+            <div style="margin-top:auto;padding:9px 10px;border-radius:10px;background:#1A2334;border:1px solid #2B3952;font-size:11.5px;color:#DCE8FF">
+              TV 设置中心严守既有 <strong>6 项侧栏</strong>，翻译配置挂入「弹幕设置」内部。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <div>
+      <div class="panel-caption">
+        <span class="lbl">② 录制中心 — 录播成片双语 .srt 后处理导出卡片（与直播观看会话彻底解耦）</span>
+        <span class="tag">共享 ResourceArbiter 运行中抢占让渡 · 多文件 .partial 原子提交 · 零虚报精度</span>
+      </div>
+      <div class="rec-shell">
+        <div style="padding:12px 18px 10px;background:#F4F6FA;border-bottom:1px solid #DFE4EC;display:flex;align-items:center;gap:12px">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#11141C" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+          <span style="font-size:15.5px;font-weight:700;color:#11141C">录制中心</span>
+          <div style="display:flex;gap:6px;margin-left:8px">
+            <div class="btn" style="height:30px;font-size:12px;background:#E9EEF7;color:#3F4859">任务</div>
+            <div class="btn soft" style="height:30px;font-size:12px;border:1px solid #B7D1FF">已保存文件</div>
+          </div>
+          <div style="display:flex;gap:6px;margin-left:8px">
+            <span class="badge">全部 4</span>
+            <span class="badge neutral">生成中 1</span>
+            <span class="badge warn">已让渡 1</span>
+            <span class="badge neutral">已完成 1</span>
+            <span class="badge red">失败 1</span>
+          </div>
+          <div style="flex:1"></div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F4859" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10z" fill="none"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F4859" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="3.2" fill="none"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </div>
+
+        <div class="rec-grid">
+          <!-- Card 1: Generating 68% -->
+          <div class="rec-card">
+            <div style="display:flex;align-items:center;gap:11px">
+              <div style="width:68px;height:42px;border-radius:8px;overflow:hidden;position:relative;flex:none"><svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%">
+        <defs>
+          <linearGradient id="gJp" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#171B3A"/><stop offset="48%" stop-color="#282356"/><stop offset="100%" stop-color="#0E1A30"/>
+          </linearGradient>
+          <radialGradient id="spot1" cx="0.28" cy="0.25" r="0.55">
+            <stop offset="0%" stop-color="#5B93F5" stop-opacity="0.52"/><stop offset="100%" stop-color="#5B93F5" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="spot2" cx="0.76" cy="0.32" r="0.5">
+            <stop offset="0%" stop-color="#C06CF5" stop-opacity="0.45"/><stop offset="100%" stop-color="#C06CF5" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="640" height="360" fill="url(#gJp)"/>
+        <rect width="640" height="360" fill="url(#spot1)"/>
+        <rect width="640" height="360" fill="url(#spot2)"/>
+        <!-- Stage light beams -->
+        <polygon points="110,0 240,0 380,360 150,360" fill="#7AB4FF" opacity="0.09"/>
+        <polygon points="440,0 560,0 410,360 270,360" fill="#E08CFF" opacity="0.09"/>
+        <!-- Studio desk & monitors silhouette -->
+        <rect x="34" y="76" width="128" height="74" rx="8" fill="#0F1528" stroke="#5B93F5" stroke-opacity="0.35" stroke-width="1.5"/>
+        <rect x="44" y="88" width="64" height="8" rx="3" fill="#5B93F5" opacity="0.45"/>
+        <rect x="44" y="102" width="102" height="6" rx="3" fill="#93BAFF" opacity="0.28"/>
+        <rect x="44" y="114" width="84" height="6" rx="3" fill="#C06CF5" opacity="0.32"/>
+        <!-- Stylish anime-inspired studio avatar silhouette center -->
+        <circle cx="320" cy="144" r="56" fill="#2A3463" stroke="#93BAFF" stroke-opacity="0.45" stroke-width="2"/>
+        <circle cx="320" cy="136" r="24" fill="#E8D8F5" opacity="0.92"/>
+        <path d="M276 218c8-36 28-52 44-52s36 16 44 52" fill="#3B4F8A" opacity="0.92"/>
+        <path d="M294 126c4-20 48-20 52 0 4 16 8 34 6 46-8-14-14-18-26-18s-18 4-26 18c-2-12 2-30 6-46z" fill="#6387E8" opacity="0.9"/>
+        <!-- Mic arm & sound waves -->
+        <path d="M352 178l44-16 14 26" stroke="#93BAFF" stroke-width="2.5" fill="none" opacity="0.7"/>
+        <rect x="344" y="164" width="12" height="22" rx="6" fill="#E2ECFF" opacity="0.88"/>
+        <!-- Bokeh lights -->
+        <circle cx="520" cy="96" r="18" fill="#93BAFF" opacity="0.18"/>
+        <circle cx="556" cy="126" r="10" fill="#F09CFF" opacity="0.25"/>
+        <circle cx="96" cy="212" r="22" fill="#5B93F5" opacity="0.16"/>
+        <circle cx="486" cy="196" r="14" fill="#7DE0FF" opacity="0.18"/>
+        <!-- Game HUD subtle top-right bar -->
+        <rect x="466" y="48" width="140" height="26" rx="6" fill="#0A1020" opacity="0.58"/>
+        <rect x="476" y="57" width="88" height="8" rx="4" fill="#57D9A3" opacity="0.85"/>
+        <rect x="570" y="57" width="26" height="8" rx="4" fill="#93BAFF" opacity="0.65"/>
+        </svg></div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:14px;font-weight:700;color:#11141C">星空ミオ · 深夜歌回</div>
+                <div class="tnum" style="font-size:11.5px;color:#536179;margin-top:2px">已保存 · 00:42:18 · 1.86 GB · MP4 完好</div>
+              </div>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="5.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+                <span style="color:#235BC6;font-weight:650">离线识别与翻译中</span>
+                <span class="tnum" style="color:#235BC6;font-weight:650">68% · 28:40 / 42:18</span>
+              </div>
+              <div style="height:4px;border-radius:4px;background:#E9EEF7;margin-top:6px;overflow:hidden">
+                <div style="width:68%;height:4px;background:#235FD0;border-radius:4px"></div>
+              </div>
+              <div style="font-size:11.5px;color:#536179;margin-top:5px">输出目标：.bilingual.srt + .zh-CN.srt（独立 .partial 写入）</div>
+            </div>
+            <div class="rec-foot">
+              <span style="font-size:12.5px;font-weight:600;color:#235BC6">查看详情</span>
+              <div class="btn soft" style="height:32px;font-size:12px">暂停生成</div>
+            </div>
+          </div>
+
+          <!-- Card 2: Preempted by active recording (ResourceArbiter) -->
+          <div class="rec-card">
+            <div style="display:flex;align-items:center;gap:11px">
+              <div style="width:68px;height:42px;border-radius:8px;overflow:hidden;position:relative;flex:none"><svg viewBox="0 0 800 400" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%">
+        <defs>
+          <linearGradient id="gEn" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0C1422"/><stop offset="55%" stop-color="#132238"/><stop offset="100%" stop-color="#0B121F"/>
+          </linearGradient>
+        </defs>
+        <rect width="800" height="400" fill="url(#gEn)"/>
+        <!-- Left code editor pane -->
+        <rect x="24" y="54" width="290" height="268" rx="10" fill="#0F1829" stroke="#2B3D5E" stroke-width="1.2"/>
+        <g opacity="0.72">
+          <rect x="42" y="76" width="90" height="7" rx="3" fill="#6AA8FF"/>
+          <rect x="142" y="76" width="120" height="7" rx="3" fill="#9AE6B4"/>
+          <rect x="54" y="96" width="165" height="6" rx="3" fill="#CBD5E1" opacity="0.5"/>
+          <rect x="54" y="112" width="198" height="6" rx="3" fill="#FBD38D" opacity="0.6"/>
+          <rect x="68" y="128" width="142" height="6" rx="3" fill="#93BAFF" opacity="0.6"/>
+          <rect x="68" y="144" width="180" height="6" rx="3" fill="#CBD5E1" opacity="0.4"/>
+          <rect x="54" y="164" width="130" height="6" rx="3" fill="#6AA8FF" opacity="0.65"/>
+          <rect x="68" y="180" width="210" height="6" rx="3" fill="#81E6D9" opacity="0.55"/>
+          <rect x="68" y="196" width="155" height="6" rx="3" fill="#CBD5E1" opacity="0.4"/>
+          <rect x="42" y="220" width="110" height="7" rx="3" fill="#C4B5FD" opacity="0.65"/>
+          <rect x="54" y="238" width="190" height="6" rx="3" fill="#CBD5E1" opacity="0.4"/>
+        </g>
+        <!-- Right 3D engine viewport -->
+        <rect x="330" y="54" width="446" height="268" rx="10" fill="#0A1320" stroke="#2D4A73" stroke-width="1.2"/>
+        <g stroke="#3B82F6" stroke-opacity="0.28" stroke-width="1">
+          <line x1="340" y1="245" x2="766" y2="245"/><line x1="365" y1="220" x2="740" y2="220"/>
+          <line x1="395" y1="198" x2="710" y2="198"/><line x1="553" y1="198" x2="553" y2="305"/>
+          <line x1="485" y1="198" x2="415" y2="305"/><line x1="621" y1="198" x2="691" y2="305"/>
+        </g>
+        <!-- Wireframe 3D geometric mesh -->
+        <polygon points="553,95 628,148 553,205 478,148" fill="#2563EB" fill-opacity="0.22" stroke="#60A5FA" stroke-width="2"/>
+        <polygon points="553,95 628,148 553,166 478,148" fill="#93C5FD" fill-opacity="0.18"/>
+        <line x1="553" y1="95" x2="553" y2="205" stroke="#93C5FD" stroke-width="1.5" opacity="0.8"/>
+        <!-- Frame time graph -->
+        <rect x="642" y="68" width="118" height="46" rx="7" fill="#0F1D33" stroke="#355586"/>
+        <polyline points="652,102 666,98 680,100 694,88 708,92 722,82 736,85 750,80" fill="none" stroke="#4ADE80" stroke-width="2"/>
+        <!-- Webcam PiP corner -->
+        <rect x="650" y="218" width="108" height="72" rx="8" fill="#1D2B44" stroke="#60A5FA" stroke-opacity="0.5"/>
+        <circle cx="704" cy="246" r="14" fill="#DCE6F5" opacity="0.85"/>
+        <path d="M680 286c4-18 14-24 24-24s20 6 24 24" fill="#3B5998" opacity="0.9"/>
+        </svg></div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:14px;font-weight:700;color:#11141C">DevAlex · 60fps Engine</div>
+                <div class="tnum" style="font-size:11.5px;color:#536179;margin-top:2px">已保存 · 01:12:05 · 3.14 GB · MP4 完好</div>
+              </div>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="5.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+            </div>
+            <div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="badge warn">已让渡 · 等待录制结束</span>
+                <span class="tnum" style="font-size:11.5px;color:#7A5200;font-weight:600">检查点 24:10</span>
+              </div>
+              <div style="font-size:11.5px;color:#536179;margin-top:6px;line-height:1.45">
+                新直播录制启动已立即抢占资源（录制零等待）；分段检查点已落盘，录制结束后核验成片续跑、不重复计费。
+              </div>
+            </div>
+            <div class="rec-foot">
+              <span style="font-size:12.5px;font-weight:600;color:#235BC6">查看详情</span>
+              <div class="btn" style="height:32px;font-size:12px">取消任务</div>
+            </div>
+          </div>
+
+          <!-- Card 3: Completed / Atomic Multi-File Commit (ZERO fake <0.2s claim!) -->
+          <div class="rec-card">
+            <div style="display:flex;align-items:center;gap:11px">
+              <div style="width:68px;height:42px;border-radius:8px;overflow:hidden;position:relative;flex:none"><svg viewBox="0 0 393 852" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%">
+        <defs>
+          <linearGradient id="gKr" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#172447"/><stop offset="32%" stop-color="#35426E"/>
+            <stop offset="56%" stop-color="#C87E62"/><stop offset="76%" stop-color="#27263A"/><stop offset="100%" stop-color="#0E1019"/>
+          </linearGradient>
+          <radialGradient id="krGlow" cx="0.52" cy="0.52" r="0.45">
+            <stop offset="0%" stop-color="#FFB478" stop-opacity="0.55"/><stop offset="100%" stop-color="#FFB478" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="393" height="852" fill="url(#gKr)"/>
+        <rect width="393" height="852" fill="url(#krGlow)"/>
+        <!-- City skyline & Namsan tower silhouette -->
+        <rect x="18" y="340" width="54" height="220" fill="#182038" opacity="0.9"/>
+        <rect x="80" y="376" width="46" height="190" fill="#1E2744" opacity="0.88"/>
+        <rect x="268" y="325" width="58" height="240" fill="#19223B" opacity="0.9"/>
+        <rect x="334" y="362" width="50" height="205" fill="#141B30" opacity="0.92"/>
+        <rect x="193" y="232" width="7" height="145" fill="#232B47"/>
+        <rect x="181" y="275" width="31" height="16" rx="4" fill="#2C385E"/>
+        <circle cx="196.5" cy="232" r="4" fill="#FF9AA3"/>
+        <!-- Warm street lamps & neon signs -->
+        <rect x="30" y="422" width="28" height="62" rx="4" fill="#FF9E64" opacity="0.65"/>
+        <rect x="282" y="405" width="32" height="72" rx="4" fill="#6CA6FF" opacity="0.58"/>
+        <circle cx="105" cy="488" r="24" fill="#FFD18C" opacity="0.28"/>
+        <circle cx="295" cy="498" r="28" fill="#82B6FF" opacity="0.24"/>
+        <!-- Foreground streamer portrait silhouette walking -->
+        <circle cx="196" cy="420" r="34" fill="#F2E2D8" opacity="0.88"/>
+        <path d="M164 416c4-28 60-28 64 0 2 18 0 38-6 48-10-12-16-14-26-14s-16 2-26 14c-6-10-8-30-6-48z" fill="#232234" opacity="0.9"/>
+        <path d="M132 586c10-68 34-104 64-104s54 36 64 104" fill="#3B4D75" opacity="0.92"/>
+        <!-- Street reflections -->
+        <ellipse cx="122" cy="672" rx="64" ry="12" fill="#FFB876" opacity="0.18"/>
+        <ellipse cx="275" cy="688" rx="70" ry="12" fill="#7BB0FF" opacity="0.18"/>
+        </svg></div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:14px;font-weight:700;color:#11141C">하루Haru · 서울 야경 산책</div>
+                <div class="tnum" style="font-size:11.5px;color:#536179;margin-top:2px">已保存 · 00:26:40 · 1.05 GB · MP4 完好</div>
+              </div>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="5.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+            </div>
+            <div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="badge">已生成双语字幕</span>
+                <span class="tnum" style="font-size:11.5px;color:#536179">共 386 条 · 逐文件原子提交通过</span>
+              </div>
+              <div style="font-size:11.5px;color:#536179;margin-top:6px;line-height:1.45">
+                已导出 <code style="color:#235BC6">.bilingual.srt</code> 与 <code style="color:#235BC6">.zh-CN.srt</code>（通过 6 项时间轴完整性校验，单调递增时间序无误）。
+              </div>
+            </div>
+            <div class="rec-foot">
+              <span style="font-size:12.5px;font-weight:600;color:#235BC6">分享字幕</span>
+              <div class="btn soft" style="height:32px;font-size:12px">打开文件夹</div>
+            </div>
+          </div>
+
+          <!-- Card 4: Failed with intact MP4 + Primary Retry -->
+          <div class="rec-card">
+            <div style="display:flex;align-items:center;gap:11px">
+              <div style="width:68px;height:42px;border-radius:8px;overflow:hidden;position:relative;flex:none"><svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%">
+        <defs><linearGradient id="gMt" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#164E9E"/><stop offset="55%" stop-color="#4A8FE0"/><stop offset="100%" stop-color="#182C4C"/></linearGradient></defs>
+        <rect width="400" height="240" fill="url(#gMt)"/>
+        <polygon points="0,240 120,100 245,240" fill="#DCE8F8" opacity="0.82"/>
+        <polygon points="155,240 285,78 400,240" fill="#EFF5FD" opacity="0.88"/>
+        <polygon points="155,240 285,78 240,240" fill="#7AA7DC" opacity="0.45"/>
+        </svg></div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:14px;font-weight:700;color:#11141C">耳朵电台 · 城市音乐会</div>
+                <div class="tnum" style="font-size:11.5px;color:#536179;margin-top:2px">已保存 · 00:54:12 · 2.20 GB · 原录播视频完好无损</div>
+              </div>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="5.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+            </div>
+            <div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="badge red">字幕生成失败</span>
+                <span style="font-size:11.5px;color:#B82838;font-weight:600">云端接口超时（分段 4/6）</span>
+              </div>
+              <div style="font-size:11.5px;color:#536179;margin-top:6px;line-height:1.45">
+                成片状态与字幕任务分表独立存储（翻译异常致录制失败 = 0）；重试将从已完成检查点续跑或切换离线引擎。
+              </div>
+            </div>
+            <div class="rec-foot">
+              <span style="font-size:12.5px;font-weight:600;color:#235BC6">查看原因</span>
+              <div class="btn primary" style="height:32px;font-size:12px">重试</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+  </div>
+</body>
+</html>

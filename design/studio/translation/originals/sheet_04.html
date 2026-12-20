@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<style>
+
+:root {
+  --font-ui: "Noto Sans SC", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic", "Segoe UI", sans-serif;
+  /* Light Studio Baseline */
+  --bg: #F4F6FA;
+  --canvas: #FFFFFF;
+  --bar: #E9EEF7;
+  --ink: #11141C;
+  --dim: #3F4859;
+  --sub: #536179;
+  --line: #DFE4EC;
+  --brand: #235BC6;
+  --soft: #E2ECFF;
+  --blue: #235FD0;
+  --red: #B82838;
+  --red-solid: #BA2A38;
+  --red-soft: rgba(184, 40, 56, 0.11);
+  --warn: #7A5200;
+  --warn-soft: rgba(154, 107, 10, 0.10);
+  --preview-bg: #101520;
+  --cap-scrim: rgba(8, 12, 20, 0.74);
+  --cap-target: #FFFFFF;
+  --cap-source: #D4DFEE;
+  --cap-draft: rgba(212, 223, 238, 0.68);
+  --overlay-pill: rgba(8, 21, 36, 0.62);
+}
+
+.dark {
+  --bg: #0F1116;
+  --canvas: #161922;
+  --bar: #1E2330;
+  --ink: #F2F4F8;
+  --dim: #BDC8DB;
+  --sub: #A6B0C3;
+  --line: #2B303D;
+  --brand: #93BAFF;
+  --soft: #203457;
+  --blue: #5B93F5;
+  --red: #FF9AA3;
+  --red-soft: rgba(255, 154, 163, 0.14);
+  --warn: #F8CF73;
+  --warn-soft: rgba(248, 207, 115, 0.14);
+}
+
+.tv-theme {
+  --bg: #0D1017;
+  --canvas: #1C2331;
+  --bar: #252E40;
+  --ink: #F3F6FF;
+  --dim: #CAD3DE;
+  --sub: #B8C3D8;
+  --line: #2B3548;
+  --brand: #B5CEFF;
+  --soft: #2A487A;
+  --blue: #62A7FF;
+  --red: #FFADAE;
+  --warn: #FFD982;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* Sheet Presentation Board */
+body.board-light {
+  background: #E8EDF5;
+  color: #11141C;
+}
+body.board-dark {
+  background: #0B0E14;
+  color: #F2F4F8;
+}
+.sheet-wrap {
+  padding: 28px 34px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(128, 145, 175, 0.24);
+}
+.sheet-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sheet-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #E2ECFF;
+  color: #235BC6;
+}
+.board-dark .sheet-kicker {
+  background: #203457;
+  color: #93BAFF;
+}
+.sheet-h1 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.sheet-sub {
+  font-size: 12.5px;
+  color: #536179;
+  margin-top: 2px;
+}
+.board-dark .sheet-sub { color: #9BA7BE; }
+.sheet-meta {
+  font-size: 12px;
+  color: #536179;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.board-dark .sheet-meta { color: #9BA7BE; }
+
+/* Reusable Studio Panel & Card Primitives */
+.studio-card {
+  background: var(--canvas);
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent);
+  overflow: hidden;
+}
+.studio-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  min-height: 52px;
+}
+.studio-row + .studio-row {
+  border-top: 1px solid var(--line);
+}
+.studio-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand);
+  padding: 6px 2px 6px;
+}
+.studio-sec-head .cnt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sub);
+}
+.row-text { flex: 1; min-width: 0; }
+.row-title { font-size: 13.5px; font-weight: 550; color: var(--ink); line-height: 1.35; }
+.row-sub { font-size: 11.5px; color: var(--sub); line-height: 1.4; margin-top: 2px; }
+
+/* Studio Switch */
+.sw {
+  width: 40px;
+  height: 23px;
+  border-radius: 999px;
+  background: var(--bar);
+  border: 1px solid var(--sub);
+  position: relative;
+  flex: none;
+}
+.sw::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--sub);
+}
+.sw.on {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.sw.on::after {
+  left: 19px;
+  background: #FFFFFF;
+}
+
+/* Studio Segment Control */
+.seg {
+  display: flex;
+  background: var(--bar);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 3px;
+}
+.seg-item {
+  flex: 1;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--dim);
+  padding: 7px 8px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.seg-item.on {
+  background: var(--soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+.seg-item.disabled {
+  opacity: 0.42;
+}
+
+/* Studio Pill / Badge / Button */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  min-height: 21px;
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--brand);
+  white-space: nowrap;
+}
+.badge.neutral { background: var(--bar); color: var(--sub); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); }
+.badge.red { background: var(--red-soft); color: var(--red); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--bar);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.btn.soft { background: var(--soft); color: var(--brand); }
+.btn.primary { background: #235BC6; color: #FFFFFF; }
+.btn.plain { background: transparent; color: var(--brand); padding: 0 8px; }
+.btn.disabled { opacity: 0.42; }
+
+/* Studio Slider */
+.slider-row {
+  padding: 10px 14px 12px;
+}
+.slider-row + .slider-row, .slider-row + .studio-row, .studio-row + .slider-row {
+  border-top: 1px solid var(--line);
+}
+.slider-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.slider-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.slider-track {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--bar);
+  position: relative;
+}
+.slider-fill {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--blue);
+  position: relative;
+}
+.slider-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--blue);
+  border: 2px solid #FFFFFF;
+  position: absolute;
+  right: -7px;
+  top: -5px;
+}
+
+/* Device Frames */
+.device-frame {
+  border-radius: 26px;
+  overflow: hidden;
+  border: 1px solid rgba(140, 158, 190, 0.28);
+  box-shadow: 0 16px 38px rgba(8, 13, 24, 0.24);
+  background: var(--bg);
+  position: relative;
+  flex: none;
+}
+.device-tablet {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(140, 158, 190, 0.28);
+  box-shadow: 0 16px 40px rgba(8, 13, 24, 0.16);
+  background: var(--bg);
+  position: relative;
+  flex: none;
+}
+.panel-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+.panel-caption .lbl {
+  font-size: 13px;
+  font-weight: 700;
+  color: inherit;
+}
+.panel-caption .tag {
+  font-size: 11px;
+  color: #536179;
+  font-variant-numeric: tabular-nums;
+}
+.board-dark .panel-caption .tag { color: #95A3BC; }
+
+/* LiveCaptionOverlay authentic style */
+.cap-overlay {
+  background: var(--cap-scrim);
+  border-radius: 10px;
+  padding: 6px 12px;
+  text-align: center;
+  max-width: 92%;
+  margin: 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cap-zh {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.36;
+  color: #FFFFFF;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+.cap-src {
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1.32;
+  color: #D4DFEE;
+  margin-top: 2px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+.cap-draft-tail {
+  color: rgba(212, 223, 238, 0.56);
+}
+.cap-stab-zh {
+  color: rgba(255, 255, 255, 0.90);
+}
+
+/* Status bar inside phone/tablet */
+.sysbar {
+  height: 26px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sysbar-icons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Guardrail Banner */
+.guard-banner {
+  border-radius: 13px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.guard-banner.warn { background: var(--warn-soft); color: var(--warn); }
+.guard-banner.soft { background: var(--soft); color: var(--brand); }
+.guard-banner.red { background: var(--red-soft); color: var(--red); }
+
+/* Spec annotation callout strip */
+.spec-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(140, 158, 190, 0.26);
+  font-size: 11.5px;
+  color: #3F4859;
+}
+.board-dark .spec-footer {
+  background: rgba(22, 25, 34, 0.88);
+  border-color: #2B303D;
+  color: #BDC8DB;
+}
+
+
+    .s4-layout {
+      display: grid;
+      grid-template-columns: 1180px 393px;
+      gap: 26px;
+      align-items: start;
+    }
+    .ipad-shell {
+      width: 1180px; height: 856px; display: flex; flex-direction: column;
+      background: #F4F6FA; color: #11141C;
+    }
+    .ipad-body {
+      flex: 1; display: grid; grid-template-columns: 76px 228px 1fr; min-height: 0;
+    }
+    /* Exact 76px White Left Navigation Rail matching after_Backup--ipad.png */
+    .rail {
+      background: #FFFFFF; border-right: 1px solid #DFE4EC;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 12px 6px 14px; gap: 6px;
+    }
+    .rail-item {
+      width: 60px; padding: 7px 2px; border-radius: 12px;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 500; color: #3F4859;
+    }
+    .rail-item.on {
+      background: #E2ECFF; color: #235BC6; font-weight: 650;
+    }
+    /* Exact Settings Master Tree (4 groups x 12 items, ZERO 13th top-level entry!) */
+    .tree {
+      background: #FFFFFF; border-right: 1px solid #DFE4EC;
+      padding: 10px 10px 14px; display: flex; flex-direction: column;
+    }
+    .tree-head {
+      height: 36px; display: flex; align-items: center; gap: 10px;
+      padding: 0 6px 6px; font-size: 15px; font-weight: 700; color: #11141C;
+    }
+    .tree-grp {
+      font-size: 11.5px; font-weight: 650; color: #235BC6;
+      padding: 10px 8px 4px;
+    }
+    .tree-item {
+      height: 37px; padding: 0 10px; border-radius: 11px;
+      display: flex; align-items: center; gap: 9px;
+      font-size: 13px; font-weight: 500; color: #11141C;
+    }
+    .tree-item.on {
+      background: #E2ECFF; color: #235BC6; font-weight: 650;
+    }
+    /* Detail Workspace matching after_Backup--ipad.png + after_DanmakuSettings--ipad.png */
+    .detail-pane {
+      background: #F4F6FA; display: flex; flex-direction: column; min-width: 0;
+    }
+    .detail-top {
+      height: 52px; padding: 0 20px; display: flex; align-items: center; gap: 10px;
+      background: #F4F6FA; border-bottom: 1px solid #DFE4EC;
+    }
+    .detail-grid {
+      flex: 1; padding: 14px 20px 16px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start;
+    }
+    .preview-canvas {
+      background: #101520; border-radius: 14px; min-height: 112px;
+      padding: 18px 16px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+    }
+    .chip-row {
+      display: flex; gap: 8px; margin-top: 9px;
+    }
+    .chip {
+      flex: 1; height: 34px; border-radius: 10px; background: #E9EEF7; color: #3F4859;
+      font-size: 12.5px; font-weight: 550; display: flex; align-items: center; justify-content: center;
+    }
+    .chip.on { background: #E2ECFF; color: #235BC6; font-weight: 650; }
+    .dark .chip { background: #1E2330; color: #BDC8DB; }
+    .dark .chip.on { background: #203457; color: #93BAFF; }
+    .phone-dark {
+      width: 393px; height: 856px; display: flex; flex-direction: column;
+      background: #0F1116; color: #F2F4F8;
+    }
+
+</style>
+</head>
+<body class="board-light">
+  <div class="sheet-wrap">
+    <div class="sheet-header">
+      <div class="sheet-title-group">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="2.5" y="5.5" width="19" height="14.5" rx="4.5" fill="url(#plGrad)" stroke="none"/>
+            <path d="M8.5 2.5L11 5.5M15.5 2.5L13 5.5" stroke="#2692F6" stroke-width="2.1" stroke-linecap="round"/>
+            <path d="M10 9.6L15.2 12.75L10 15.9Z" fill="#FFFFFF" stroke="none"/>
+            <defs><linearGradient id="plGrad" x1="2" y1="5" x2="22" y2="20" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#22B8FF"/><stop offset="1" stop-color="#1E5AE8"/></linearGradient></defs></svg>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="sheet-kicker">SHEET 04 / 06</span>
+            <span class="sheet-h1">Studio 设置中心 — 「实时字幕与翻译」核心对标页</span>
+          </div>
+          <div class="sheet-sub">iPad 浅色双栏（PureLive AI 模式动态收敛）+ 手机深色单栏折叠（PureLive Standard 0 ONNX 示范）· WebDAV 双向隔离</div>
+        </div>
+      </div>
+      <div class="sheet-meta">PureLive Studio (astra-6.3-max)<br/>核心美学标杆页 · 2× HiDPI</div>
+    </div>
+
+    <div class="s4-layout">
+
+    <div>
+      <div class="panel-caption">
+        <span class="lbl">① iPad 浅色设置中心 · 实时字幕与翻译（1:1 复刻 #route.Backup--ipad 双列白卡美学）</span>
+        <span class="tag">76px Rail + 4 组 12 项设置树（弹幕与屏蔽子页）+ 双列白卡 · 零 Emoji</span>
+      </div>
+      <div class="device-tablet ipad-shell">
+        <div class="sysbar" style="color:#11141C">
+      <span>12:28</span>
+      <div class="sysbar-icons">
+        <svg width="13" height="10" viewBox="0 0 13 10" fill="#11141C"><rect x="0" y="6" width="2" height="4" rx="0.5"/><rect x="3.5" y="4" width="2" height="6" rx="0.5"/><rect x="7" y="2" width="2" height="8" rx="0.5"/><rect x="10.5" y="0" width="2" height="10" rx="0.5"/></svg>
+        <svg width="13" height="10" viewBox="0 0 16 12" fill="none" stroke="#11141C" stroke-width="1.6" stroke-linecap="round"><path d="M2 4.5a9 9 0 0 1 12 0M4.8 7.5a5 5 0 0 1 6.4 0"/><circle cx="8" cy="10.5" r="1.1" fill="#11141C" stroke="none"/></svg>
+        <svg width="18" height="10" viewBox="0 0 20 11" fill="none" stroke="#11141C" stroke-width="1.4"><rect x="1" y="1" width="15" height="9" rx="2"/><rect x="3" y="3" width="10" height="5" rx="0.8" fill="#11141C" stroke="none"/><path d="M18 3.5v4" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+        <div class="ipad-body">
+          <!-- 76px White Left Rail -->
+          <div class="rail">
+            <div style="margin-bottom:8px;padding:6px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#11141C" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="4" y="4.5" width="16" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg></div>
+            <div class="rail-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F4859" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M12 19.5s-7-4.4-7-9.6A4.2 4.2 0 0 1 12 6.8a4.2 4.2 0 0 1 7 3.1c0 5.2-7 9.6-7 9.6z"/></svg><span>关注</span></div>
+            <div class="rail-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F4859" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M12.5 3.5c.8 3.2-2 4.8-2 7.2 0 1.4 1 2.3 2.2 2.3 1.4 0 2.3-1.2 2.3-2.6 2.2 1.8 3 4.2 3 6A6 6 0 1 1 6 16c0-3.2 2.5-6 6.5-12.5z"/></svg><span>热门</span></div>
+            <div class="rail-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F4859" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg><span>分区</span></div>
+            <div class="rail-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F4859" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="8" fill="none"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg><span>录制中心</span></div>
+            <div class="rail-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F4859" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span>搜索</span></div>
+            <div class="rail-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F4859" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 8.8"/><path d="M4.5 4.8v4h4M12 8v4.2l2.8 1.6"/></svg><span>历史记录</span></div>
+            <div style="flex:1"></div>
+            <div class="rail-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="3.2" fill="#DCEBFF"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>设置</span></div>
+          </div>
+
+          <!-- 228px Settings Master Tree: EXACT 4 groups x 12 items -->
+          <div class="tree">
+            <div class="tree-head"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#11141C" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> <span>设置</span></div>
+
+            <div class="tree-grp">界面与外观</div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/></svg><span>外观与主题</span></div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M4.5 7h15M4.5 12h15M4.5 17h10"/></svg><span>导航与布局</span></div>
+
+            <div class="tree-grp">播放与互动</div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 5v14M16.5 5v14M3.5 12h17"/></svg><span>播放与解码</span></div>
+            <div class="tree-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M5 18.5l1.5-3.5A7.5 7.5 0 1 1 12 19.5c-1.5 0-3-.4-4.2-1L5 18.5z" fill="#DCEBFF"/></svg><span>弹幕与屏蔽</span></div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="8" fill="none"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg><span>录制设置</span></div>
+
+            <div class="tree-grp">平台与来源</div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="4" y="4.5" width="16" height="15" rx="2.5"/><circle cx="12" cy="10" r="2.5"/><path d="M7.5 17a4.5 4.5 0 0 1 9 0"/></svg><span style="flex:1">平台账号</span><span class="badge neutral" style="font-size:10px">未登录</span></div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg><span>平台与刷新</span></div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M9 3.5l3 3 3-3"/></svg><span>IPTV 直播源</span></div>
+
+            <div class="tree-grp">互联、数据与系统</div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v5c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-5M5 11.5v5c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-5"/></svg><span>备份与同步</span></div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="3.5" y="5" width="17" height="12" rx="2.5"/><path d="M8.5 20h7"/></svg><span>遥控与投屏</span></div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="3.2" fill="none"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>通用与网络</span></div>
+            <div class="tree-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8.2" r="0.9" fill="currentColor" stroke="none"/></svg><span>关于与更新</span></div>
+          </div>
+
+          <!-- Detail Workspace (#F4F6FA canvas) -->
+          <div class="detail-pane">
+            <div class="detail-top">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#11141C" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+              <span style="font-size:16px;font-weight:700;color:#11141C">实时字幕与翻译</span>
+              <span class="badge neutral" style="font-weight:500">弹幕与屏蔽 · 子页面</span>
+              <div style="flex:1"></div>
+              <span class="badge">PureLive AI 发行版</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F4859" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+            </div>
+
+            <div class="detail-grid">
+              <!-- LEFT COLUMN: Preview + Mode & Input + Cloud Provider (Mode-converged, no mixed offline cards) -->
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <!-- Pure #101520 Preview Canvas + OUTSIDE Chips & Meta -->
+                <div>
+                  <div class="preview-canvas">
+                    <div class="cap-zh" style="font-size:16px">感谢大家来看今天的直播！</div>
+                    <div class="cap-src" style="font-size:12px;margin-top:4px">오늘 방송에 와 주셔서 감사합니다!</div>
+                  </div>
+                  <div class="chip-row">
+                    <div class="chip on">已定稿</div>
+                    <div class="chip">稳定预览</div>
+                    <div class="chip">草稿中</div>
+                  </div>
+                  <div class="tnum" style="font-size:11.5px;color:#536179;margin-top:6px;padding:0 2px">
+                    译文 16sp · 原文 12sp · 底衬 74% · 描边开（本地静态样例）
+                  </div>
+                </div>
+
+                <!-- Mode & Input Card -->
+                <div>
+                  <div class="studio-sec-head"><span>运行模式与输入</span><span class="cnt">按模式动态收敛</span></div>
+                  <div class="studio-card">
+                    <div style="padding:10px 12px">
+                      <div class="seg">
+                        <div class="seg-item on">云端 BYOK</div>
+                        <div class="seg-item">局域网翻译主机</div>
+                        <div class="seg-item">本机离线</div>
+                      </div>
+                    </div>
+                    <div class="studio-row" style="min-height:46px;padding:8px 14px">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5a12 12 0 0 1 0 17M12 3.5a12 12 0 0 0 0 17"/></svg>
+                      <div class="row-text"><div class="row-title">默认目标语言</div><div class="row-sub">源语言自动检测 · 输出简体中文</div></div>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+                    </div>
+                    <div class="studio-row" style="min-height:46px;padding:8px 14px">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="3" y="5" width="18" height="14" rx="3.2" fill="none"/>
+            <path d="M10.6 9.8a2.2 2.2 0 1 0 0 4.4M16.4 9.8a2.2 2.2 0 1 0 0 4.4"/></svg>
+                      <div class="row-text"><div class="row-title">优先使用已有字幕</div><div class="row-sub">存在外挂/原生字幕轨时直接文本翻译</div></div>
+                      <div class="sw on"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Cloud Provider Card (ONLY shown in Cloud BYOK mode!) -->
+                <div>
+                  <div class="studio-sec-head"><span>云端服务商与测速</span><span class="cnt">仅本机凭据库</span></div>
+                  <div class="studio-card">
+                    <div class="studio-row" style="min-height:46px;padding:8px 14px">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M7 18.5h10.5a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 9.2 3.8 3.8 0 0 0 7 18.5z" fill="none"/></svg>
+                      <div class="row-text"><div class="row-title">语音识别与文本翻译</div><div class="row-sub">Deepgram Nova-3 · GPT-4o-mini（滑窗 4 句）</div></div>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+                    </div>
+                    <div class="studio-row" style="min-height:46px;padding:8px 14px">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="8.5" cy="14" r="3.5"/><path d="M11.2 11.5L19 4m-2.5 2.5L19 9m-4.5-1.5L16.8 9.8"/></svg>
+                      <div class="row-text"><div class="row-title">API 密钥与自定义地址</div><div class="row-sub tnum">sk-••••3f9a · 平台安全凭据库加密存储</div></div>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+                    </div>
+                    <div class="studio-row" style="min-height:46px;padding:8px 14px">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M4.5 16.5a8 8 0 1 1 15 0"/><path d="M12 13l3.8-3.8"/></svg>
+                      <div class="row-text"><div class="row-title">连接状态</div><div class="row-sub tnum">鉴权通过 · 182 ms · 支持原生 final</div></div>
+                      <div class="btn" style="height:30px;font-size:12px">测试连接</div>
+                    </div>
+                    <div class="studio-row" style="min-height:40px;padding:8px 14px;background:#FAFBFD">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M12 3.5l7 2.8v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6.3l7-2.8z" fill="none"/><path d="M9.5 12l1.8 1.8 3.5-3.8"/></svg>
+                      <div class="row-text"><div class="row-sub" style="margin:0;color:#536179">API 密钥、自定义地址、离线模型与字幕缓存均不随 WebDAV 与局域网双向同步</div></div>
+                      <span style="font-size:11.5px;font-weight:600;color:#235BC6;white-space:nowrap">隔离详情 ›</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- RIGHT COLUMN: Appearance & Gating + Budget & Usage + Glossary -->
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <div>
+                  <div class="studio-sec-head"><span>字幕外观与静音门控</span></div>
+                  <div class="studio-card">
+                    <div style="padding:10px 14px 12px">
+                      <div class="row-title" style="margin-bottom:8px">外观预设</div>
+                      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px">
+                        <div class="chip" style="height:30px;font-size:12px">清爽</div>
+                        <div class="chip" style="height:30px;font-size:12px">影院</div>
+                        <div class="chip" style="height:30px;font-size:12px">高对比</div>
+                        <div class="chip on" style="height:30px;font-size:12px">默认</div>
+                      </div>
+                    </div>
+                    <div class="slider-row">
+                      <div class="slider-top"><span class="row-title">译文字号</span><span class="slider-val">16.0 sp</span></div>
+                      <div class="slider-track"><div class="slider-fill" style="width:52%"><div class="slider-thumb"></div></div></div>
+                    </div>
+                    <div class="slider-row">
+                      <div class="slider-top"><span class="row-title">原文字号</span><span class="slider-val">12.0 sp</span></div>
+                      <div class="slider-track"><div class="slider-fill" style="width:36%"><div class="slider-thumb"></div></div></div>
+                    </div>
+                    <div class="slider-row">
+                      <div class="slider-top"><span class="row-title">底衬不透明度</span><span class="slider-val">74%</span></div>
+                      <div class="slider-track"><div class="slider-fill" style="width:74%"><div class="slider-thumb"></div></div></div>
+                    </div>
+                    <div class="studio-row" style="min-height:44px;padding:8px 14px">
+                      <div class="row-text"><div class="row-title">文字描边</div></div>
+                      <div class="sw on"></div>
+                    </div>
+                    <div class="studio-row" style="min-height:44px;padding:8px 14px">
+                      <div class="row-text"><div class="row-title">宽屏优先放下方黑边区</div></div>
+                      <div class="sw on"></div>
+                    </div>
+                    <div class="studio-row" style="min-height:46px;padding:8px 14px">
+                      <div class="row-text"><div class="row-title">静音幻觉门控</div><div class="row-sub">严格 · 适合歌回与纯音乐直播</div></div>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="studio-sec-head"><span>用量与预算</span><span class="cnt">超额强制熔断</span></div>
+                  <div class="studio-card">
+                    <div class="studio-row" style="min-height:46px;padding:8px 14px">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="3.5" y="6" width="17" height="12.5" rx="2.8"/><path d="M15 12.2h5.5"/></svg>
+                      <div class="row-text">
+                        <div class="row-title">今日估算用量 · <span class="tnum" style="color:#235BC6">¥1.42</span></div>
+                        <div class="row-sub">2026-12 单价表本地估算 · 服务端用量暂不可用</div>
+                      </div>
+                    </div>
+                    <div class="studio-row" style="min-height:46px;padding:8px 14px">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M12 3.5l7 2.8v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6.3l7-2.8z" fill="none"/><path d="M9.5 12l1.8 1.8 3.5-3.8"/></svg>
+                      <div class="row-text">
+                        <div class="row-title">每日预算熔断上限</div>
+                        <div class="row-sub tnum">¥10.00 / 天 · 触顶后停止新增收费请求</div>
+                      </div>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="studio-sec-head"><span>词典与术语</span></div>
+                  <div class="studio-card">
+                    <div class="studio-row" style="min-height:48px;padding:8px 14px">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#235BC6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M5 4.5h11a3 3 0 0 1 3 3v12H7.5A2.5 2.5 0 0 0 5 22V4.5z" fill="none"/>
+            <path d="M5 17.5h14M9 8.5h6M9 12h4.5"/></svg>
+                      <div class="row-text">
+                        <div class="row-title">分房间术语表</div>
+                        <div class="row-sub tnum">已配置 3 个房间 · 48 条词条 · 房间 &gt; 主播 &gt; 全局</div>
+                      </div>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#536179" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <div>
+      <div class="panel-caption">
+        <span class="lbl">② 手机深色单栏折叠态</span>
+        <span class="tag">393×852 · Standard 0 ONNX 示范</span>
+      </div>
+      <div class="device-frame dark phone-dark">
+        <div class="sysbar" style="color:#F2F4F8">
+      <span>12:28</span>
+      <div class="sysbar-icons">
+        <svg width="13" height="10" viewBox="0 0 13 10" fill="#F2F4F8"><rect x="0" y="6" width="2" height="4" rx="0.5"/><rect x="3.5" y="4" width="2" height="6" rx="0.5"/><rect x="7" y="2" width="2" height="8" rx="0.5"/><rect x="10.5" y="0" width="2" height="10" rx="0.5"/></svg>
+        <svg width="13" height="10" viewBox="0 0 16 12" fill="none" stroke="#F2F4F8" stroke-width="1.6" stroke-linecap="round"><path d="M2 4.5a9 9 0 0 1 12 0M4.8 7.5a5 5 0 0 1 6.4 0"/><circle cx="8" cy="10.5" r="1.1" fill="#F2F4F8" stroke="none"/></svg>
+        <svg width="18" height="10" viewBox="0 0 20 11" fill="none" stroke="#F2F4F8" stroke-width="1.4"><rect x="1" y="1" width="15" height="9" rx="2"/><rect x="3" y="3" width="10" height="5" rx="0.8" fill="#F2F4F8" stroke="none"/><path d="M18 3.5v4" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+        <div style="height:48px;padding:0 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #1E2330">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F2F4F8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+          <span style="font-size:15.5px;font-weight:700;color:#F2F4F8;flex:1">实时字幕与翻译</span>
+          <span class="badge neutral">Standard</span>
+        </div>
+
+        <div style="flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:11px;overflow:hidden">
+          <!-- Pure #101520 Preview + Outside Chips -->
+          <div>
+            <div class="preview-canvas" style="min-height:96px;padding:14px 12px;border:1px solid #22293A">
+              <div class="cap-zh" style="font-size:15px">感谢大家来看今天的直播！</div>
+              <div class="cap-src" style="font-size:11.5px;margin-top:3px">오늘 방송에 와 주셔서 감사합니다!</div>
+            </div>
+            <div class="chip-row" style="margin-top:8px">
+              <div class="chip on" style="height:30px;font-size:11.5px">已定稿</div>
+              <div class="chip" style="height:30px;font-size:11.5px">稳定预览</div>
+              <div class="chip" style="height:30px;font-size:11.5px">草稿中</div>
+            </div>
+          </div>
+
+          <!-- PureLive Standard 2-option Segment (NO fake disabled offline option!) -->
+          <div>
+            <div class="studio-sec-head"><span>运行模式</span><span class="cnt">标准版 0 ONNX</span></div>
+            <div class="studio-card">
+              <div style="padding:9px 11px">
+                <div class="seg">
+                  <div class="seg-item on">云端 BYOK</div>
+                  <div class="seg-item">局域网翻译主机</div>
+                </div>
+              </div>
+              <div class="studio-row" style="min-height:44px;padding:7px 12px">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#93BAFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><rect x="6" y="6" width="12" height="12" rx="2.6" fill="none"/>
+            <rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="currentColor" stroke="none"/>
+            <path d="M9.5 3.2v2.8M14.5 3.2v2.8M9.5 18v2.8M14.5 18v2.8M3.2 9.5H6M3.2 14.5H6M18 9.5h2.8M18 14.5h2.8"/></svg>
+                <div class="row-text">
+                  <div class="row-title">了解 PureLive AI 手机离线增强版</div>
+                  <div class="row-sub">标准版零模型增量 · 离线识别可另装独立变体</div>
+                </div>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#A6B0C3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cloud Provider Card (Dark) -->
+          <div>
+            <div class="studio-sec-head"><span>云端服务商</span></div>
+            <div class="studio-card">
+              <div class="studio-row" style="min-height:44px;padding:7px 12px">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#93BAFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M7 18.5h10.5a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 9.2 3.8 3.8 0 0 0 7 18.5z" fill="none"/></svg>
+                <div class="row-text"><div class="row-title">Deepgram Nova-3 · GPT-4o-mini</div><div class="row-sub tnum">鉴权通过 · 182 ms · 支持原生 final</div></div>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#A6B0C3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+              </div>
+              <div class="studio-row" style="min-height:44px;padding:7px 12px">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#93BAFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><circle cx="8.5" cy="14" r="3.5"/><path d="M11.2 11.5L19 4m-2.5 2.5L19 9m-4.5-1.5L16.8 9.8"/></svg>
+                <div class="row-text"><div class="row-title">API 密钥</div><div class="row-sub tnum">sk-••••3f9a · 仅本机安全存储</div></div>
+                <div class="btn" style="height:28px;font-size:11.5px">测速</div>
+              </div>
+              <div class="studio-row" style="min-height:42px;padding:7px 12px">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#A6B0C3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M12 3.5l7 2.8v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6.3l7-2.8z" fill="none"/><path d="M9.5 12l1.8 1.8 3.5-3.8"/></svg>
+                <div class="row-text"><div class="row-sub" style="margin:0">密钥、模型与字幕缓存不随 WebDAV 与局域网同步</div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Appearance & Glossary -->
+          <div>
+            <div class="studio-sec-head"><span>外观与术语表</span></div>
+            <div class="studio-card">
+              <div class="studio-row" style="min-height:44px;padding:7px 12px">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#93BAFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="17" r="2" fill="currentColor"/></svg>
+                <div class="row-text"><div class="row-title">字幕样式与静音门控</div><div class="row-sub">默认预设 · 译 16sp / 原 12sp · 严格门控</div></div>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#A6B0C3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+              </div>
+              <div class="studio-row" style="min-height:44px;padding:7px 12px">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#93BAFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M5 4.5h11a3 3 0 0 1 3 3v12H7.5A2.5 2.5 0 0 0 5 22V4.5z" fill="none"/>
+            <path d="M5 17.5h14M9 8.5h6M9 12h4.5"/></svg>
+                <div class="row-text"><div class="row-title">分房间术语表</div><div class="row-sub tnum">3 个房间 · 48 条词条</div></div>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#A6B0C3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex:none;vertical-align:middle"><path d="M9 6l6 6-6 6"/></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    </div>
+    <div class="spec-footer">
+      <span><strong>#route.Backup--ipad 核心对标验收：</strong>严守 4 组 12 个 _SettingsArea（挂入「弹幕与屏蔽」子页）· 预览窗恢复 #101520 纯净画布并将三态 Chip 移至外侧 · 全页 20px AstraIcons · 零 Emoji / 零厚投影</span>
+      <span>对齐基线：after_Backup--ipad / after_DanmakuSettings--ipad / after_Backup--androidDark</span>
+    </div>
+
+  </div>
+</body>
+</html>

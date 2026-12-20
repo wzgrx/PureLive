@@ -1,4 +1,10 @@
-const pretty={shell:'应用外壳',work:'工作区',titlebar:'标题栏',vtop:'上方工具栏',vbot:'播放工具栏',quality:'画质按钮',film:'视频画面',canvas:'内容区域',btn:'按钮',act:'操作按钮',card:'房间卡片',cards:'房间网格',feed:'浏览列表',label:'分组标题',cover:'封面',current:'当前项目',profile:'用户',chats:'消息列表',chatBox:'弹幕区',roomWrap:'直播视图',picture:'播放器',bottom:'底部导航',rail:'侧栏',nav:'导航项',logo:'标志',brand:'品牌',deskbar:'窗口栏',chatHead:'聊天标签栏',composer:'弹幕输入栏',send:'发送按钮',input:'输入框',panel:'弹层',sheetHead:'弹层标题',shade:'遮罩',rhead:'主播栏',line:'消息',fly:'画面弹幕',badge:'状态标签',byline:'主播信息',feedtitle:'房间标题',cardinfo:'卡片信息',site:'平台',hot:'热度',ava:'头像',item:'列表行',col:'文字组',identity:'个人信息',hint:'提示',empty:'空状态',liveDot:'直播指示灯',toggle:'开关',slide:'滑块',tabs:'标签栏',chips:'筛选',list:'列表',body:'页面主体',systemline:'手机状态栏',cell:'画面分格',wall:'多画面',searchbox:'搜索框',mediaRow:'媒体行',thumb:'缩略图',swatch:'色块',choice:'选项',meta:'说明文字',progress:'进度',contents:'内容'};
+const pretty={
+ 'sheet-wrap':'翻译原稿','sheet-panel':'翻译抽屉','studio-row':'设置项','studio-card':'设置卡片','sw':'开关','seg-item':'选项',
+ 'sysbar':'系统状态栏','cap-zh':'字幕译文','cap-src':'字幕原文','cap-overlay':'双语字幕','tr-item':'字幕记录','sc-card':'醒目留言','mv-cell':'直播格','tv-modal':'电视菜单','rec-card':'录制文件','tr-screen':'翻译界面','tr-media':'播放器','tr-film':'直播画面','tr-strip':'播放工具栏','tr-caption':'双语字幕',
+ 'tr-panel':'侧栏','tr-guard':'服务状态','tr-chat':'弹幕消息','tr-quote':'译文','tr-demo':'字幕预览',
+ 'tr-row':'信息行','tr-card':'设置卡片','tr-settings':'设置内容','tr-multi':'多画面','tr-tvbox':'电视翻译菜单',
+ 'tr-note':'辅助说明','tr-author':'标题','tr-kbd':'键盘','tr-desktop':'窗口标题栏',
+shell:'应用外壳',work:'工作区',titlebar:'标题栏',vtop:'上方工具栏',vbot:'播放工具栏',quality:'画质按钮',film:'视频画面',canvas:'内容区域',btn:'按钮',act:'操作按钮',card:'房间卡片',cards:'房间网格',feed:'浏览列表',label:'分组标题',cover:'封面',current:'当前项目',profile:'用户',chats:'消息列表',chatBox:'弹幕区',roomWrap:'直播视图',picture:'播放器',bottom:'底部导航',rail:'侧栏',nav:'导航项',logo:'标志',brand:'品牌',deskbar:'窗口栏',chatHead:'聊天标签栏',composer:'弹幕输入栏',send:'发送按钮',input:'输入框',panel:'弹层',sheetHead:'弹层标题',shade:'遮罩',rhead:'主播栏',line:'消息',fly:'画面弹幕',badge:'状态标签',byline:'主播信息',feedtitle:'房间标题',cardinfo:'卡片信息',site:'平台',hot:'热度',ava:'头像',item:'列表行',col:'文字组',identity:'个人信息',hint:'提示',empty:'空状态',liveDot:'直播指示灯',toggle:'开关',slide:'滑块',tabs:'标签栏',chips:'筛选',list:'列表',body:'页面主体',systemline:'手机状态栏',cell:'画面分格',wall:'多画面',searchbox:'搜索框',mediaRow:'媒体行',thumb:'缩略图',swatch:'色块',choice:'选项',meta:'说明文字',progress:'进度',contents:'内容'};
 const tags={I:'图标',H1:'标题',H2:'小标题',H3:'副标题',B:'文字',STRONG:'文字',IMG:'图像',P:'文本',SPAN:'元素',DIV:'容器',ARTICLE:'卡片',ASIDE:'侧栏',MAIN:'画布',EM:'标记',S:'状态点',SECTION:'区域',BR:'换行'};
 const componentClasses=['btn','titlebar','act','quality','rhead','nav','rail','bottom','systemline','toggle','slide','chips','tabs','panel','sheetHead','list','item','card','cover','byline','feedtitle','ava','badge','composer','send','chatBox','line','searchbox','mediaRow','choice','vbot','vtop','label','hint','site','meta','picture','ic'];
 let frameCSS='',frameBlobs={},patchSheet,tokenSheet,loadedProfile,focusLayerAfter='',hitDrag=false;
@@ -6,12 +12,17 @@ function fromData(data){const [hdr,s]=data.split(',');const raw=atob(s);let u=ne
 function images(key){return frameBlobs[key]||project.images[key]||frameBlobs['fly_2.jpg']}
 function mainCSS(source,assets){return source.replace(/url\(assets\/([^)]+)\)/g,(all,key)=>'url("'+assets[key]+'")')}
 const cssExtra='.blankBoard{width:100%;height:100%;background:var(--canvas)}.components{overflow:hidden}.components .chatBox{width:100%;margin-top:15px}.components .cards{gap:14px;padding-block:8px}.components .bottom{margin-top:12px}.components .uiShelf{background:var(--canvas);border-radius:14px;gap:0;padding:3px}.providerLabel{position:absolute;right:5%;top:24%;background:#041218a6;color:white;border-radius:7px;padding:4px 11px;font-weight:600}.studio-layer{position:absolute;display:flex;align-items:center;justify-content:center;min-width:1px;min-height:1px;white-space:pre-wrap;overflow-wrap:anywhere;z-index:62}.studio-layer.image{object-fit:cover}*{user-select:none}';
+let canvasStyle,standardCSS;
+function useCanvasStyles(css){
+ if(frameCSS===css)return;
+ frameCSS=css;canvasStyle.textContent=mainCSS(css,frameBlobs);
+}
 function initFrame(){
  for(const [f,data] of Object.entries(lib.assets))frameBlobs[f]=URL.createObjectURL(fromData(data));
  const injection=E('style');injection.textContent=['remix.ttf','material.otf'].map((f,i)=>'@font-face{font-family:'+(i?'MI':'RI')+';src:url("'+frameBlobs[f]+'")}').join('');document.head.appendChild(injection);
  frame=$('surface').contentWindow;iframeDoc=frame.document;
  iframeDoc.open();iframeDoc.write('<!doctype html><html lang="zh"><head><meta charset="utf-8"></head><body><main id="app"></main></body></html>');iframeDoc.close();
- const st=iframeDoc.createElement('style');frameCSS=lib.styles+cssExtra;st.textContent=mainCSS(frameCSS,frameBlobs);iframeDoc.head.appendChild(st);
+ const st=canvasStyle=iframeDoc.createElement('style');standardCSS=frameCSS=lib.styles+cssExtra;st.textContent=mainCSS(frameCSS,frameBlobs);iframeDoc.head.appendChild(st);
  tokenSheet=iframeDoc.createElement('style');patchSheet=iframeDoc.createElement('style');iframeDoc.head.append(tokenSheet,patchSheet);
  const scr=iframeDoc.createElement('script');scr.textContent=lib.source.replaceAll('src="assets/','data-media="')+dmPreviewBridge+plBridge;iframeDoc.body.appendChild(scr);
  icons=frame.studioInit(lib.inventory);icons.reverse={};for(const [t,d] of [['ri',icons.ri],['mi',icons.mi]])for(const [k,v] of Object.entries(d))icons.reverse[t+':'+parseInt(v,16)]=t+':'+k;
@@ -84,7 +95,7 @@ function applyContent(){
  }
  for(const n of root.querySelectorAll('img[data-media]'))n.src=images(n.dataset.media);
  tokenSheet.textContent=tokenRules();patchSheet.textContent=pseudos.join('');
- frame.reflowPage();
+ if(!translationBoards.info(current))frame.reflowPage();
  if(orphans)$('info').textContent='有 '+orphans+' 个图层待重新关联'
 }
 function fitBoard(){
@@ -104,7 +115,9 @@ function render({inspector=true,full=false}={}){
  void $('surface').offsetWidth;
  $('info').textContent=compare?'正在对照原稿':entry.custom?'自建画布':entry.group==='providers'?(lib.trace.sourceProgress?.[entry.provider.source_id]?.status||entry.provider.chat_factory)+' · 示例数据':entry.parts.slice(0,4).join(' · ')||entry.id;
  usePreviewLanguage();
- const missing=frame.studioPaint(spec);
+ const tr=translationBoards.info(current);
+ if(!tr)useCanvasStyles(standardCSS);
+ const missing=tr?paintTranslation(tr,sz):frame.studioPaint(spec);
  if(missing.length)$('info').textContent='待匹配图标 '+missing.join(', ');
  applyContent();
  if(selected&&!layerMap.has(selected))selected='';
@@ -116,15 +129,17 @@ function render({inspector=true,full=false}={}){
  if(inspector)renderRight();
  else $('restore').disabled=!selected||!Object.keys(patch()).length;
  const pending=[iframeDoc.fonts.ready,...qa('img',iframeDoc).map(n=>n.decode().catch(()=>null))];
- return Promise.all(pending).then(()=>{if(latestRender!==token)return;frame.reflowPage();markBox()})
+ return Promise.all(pending).then(()=>{if(latestRender!==token)return;if(!tr)frame.reflowPage();markBox()})
 }
 function viewSelect(){
  const a=variants(entry),devices=[...new Set(a.map(v=>v.profile))];
  opts($('device'),devices.map(id=>[id,profiles[id].name+' · '+profiles[id].w]),prof.id);
  const states=a.filter(b=>b.profile===prof.id);
- opts($('state'),states.map(s=>[s.stage,stateName[s.stage]||s.stage]),current.stage);
+ opts($('state'),states.map(s=>[s.stage,translationBoards.info(s)?.label||stateName[s.stage]||s.stage]),current.stage);
  $('state').disabled=states.length<2;
- $('themeMode').value=theme;$('themeMode').disabled=compare||['tv','tvwide','fire'].includes(current.profile);
+ const translation=translationBoards.info(current);
+ $('themeMode').querySelector('[value="oled"]').hidden=!translation;
+ $('themeMode').value=theme;$('themeMode').disabled=compare||translation?.original||!translation&&['tv','tvwide','fire'].includes(current.profile);
  $('title').textContent=entry.title;$('crumb').textContent=groups[entry.group]+'　/　'+kinds[entry.type]+(entry.custom?'':'　·　'+a.length+' 组');
  document.title=entry.title+' · PureLive Studio';
 }

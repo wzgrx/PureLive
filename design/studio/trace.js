@@ -8,6 +8,7 @@ function sourceLink(label,p,line=0){
  a.href='https://github.com/wzgrx/PureLive/blob/'+atlas.summary.rev+'/'+escapePath(p)+(line?'#L'+line:'');return a
 }
 async function openText(path){
+ if(Object.hasOwn(lib.translation.sources,path))return lib.translation.sources[path].split('\n');
  if(atlas.renderer[path])return atlas.renderer[path].split('\n');
  if(recentCode.has(path))return recentCode.get(path);
  const unit=fileMeta[path];if(!unit?.z)return [];
@@ -17,7 +18,7 @@ async function openText(path){
  recentCode.set(path,l);return l
 }
 function showOriginal(initial){
- const key=entry.base||entry.id;const refs=atlas.refs[key]||[],snap=current.key;
+ const key=entry.base||entry.id;const tr=translationBoards.info(current),refs=tr?translationBoards.refs(current):atlas.refs[key]||[],snap=current.key;
  const wrap=E('div','codeStation'),nav=E('div','codeTabs'),main=E('div','codeBody'),info=E('div','codeContext');
  const kinds=[['current','本图源码'],['binding','画布与代码'],['ledger','逐图进度'],['roadmap','接入方案'],['layout','Studio 实现'],['tree','项目索引'],['calls','提示与弹层'],['design','设计规范'],['art','视觉资源'],['map','覆盖情况']];
  const stats=atlas.summary,specs=Object.entries(atlas.specs).sort(([a],[b])=>a.localeCompare(b,'en',{numeric:true})),hit=(a,s)=>String(a).toLowerCase().includes(s.trim().toLowerCase());
@@ -49,8 +50,9 @@ function showOriginal(initial){
   panel.replaceChildren(header,controls,slot);
   header.append(E('div','filePath',p),top);
   if(desc)top.append(E('span','codeTag',desc));
-  if(!atlas.renderer[p])top.append(sourceLink('原文件',p,num));
-  if(!meta&&!atlas.renderer[p]){controls.append(note('项目中有该路径。非运行时代码仅索引文件名，可查看固定版本原文件。'));slot.remove();return}
+  if(Object.hasOwn(lib.translation.sources,p))top.append(E('span','codeTag','Astra 分支 · 离线源码'));
+  else if(!atlas.renderer[p])top.append(sourceLink('原文件',p,num));
+  if(!meta&&!atlas.renderer[p]&&!Object.hasOwn(lib.translation.sources,p)){controls.append(note('项目中有该路径。非运行时代码仅索引文件名，可查看固定版本原文件。'));slot.remove();return}
   let lines;
   try{lines=await openText(p)}catch{slot.textContent='浏览器无法解压此文件，请使用新版 Edge 或 Chrome。';return}
   if(request!==token||snap!==current.key||!panel.isConnected)return;
@@ -114,6 +116,13 @@ function showOriginal(initial){
   let first;
   function add(title,p,line,reason){
    const el=listItem(title,base(p)+' · L'+line,()=>{qa('button',items).forEach(n=>n.classList.remove('on'));el.classList.add('on');inspect(panel,p,line,reason)});items.append(el);first??=el
+  }
+  if(tr){
+   add('原稿 HTML · 0'+(tr.ref+1),'studio/translation/originals/sheet_0'+(tr.ref+1)+'.html',1,tr.label);
+   for(const [file,marker,label] of [['artboards.js','function translationArtwork','原稿与设备适配'],['clients.js','const groups=','翻译状态'],['boards.js','function paintTranslation(','画布与交互'],['artboards.css','html,body','翻译样式']]){
+    const path='studio/translation/'+file;
+    add(label,path,atlas.renderer[path].split('\n').findIndex(line=>line.startsWith(marker))+1,tr.label);
+   }
   }
   const renderPath='studio/renderer/scenes.js',scene=atlas.scenes[key];
   if(scene){
@@ -244,6 +253,12 @@ function showOriginal(initial){
   side.append(E('b','traceTitle',plan?'#'+plan.no+'  '+entry.title:entry.title),note(snap),list);
   if(n)list.append(note(n.active?'交付稿已逐图核对':reviewLib.sourceOnly?'交付稿记录 · 本机证据未载入':'记录已过期'),note(n.observation),note(n.decision));
   else list.append(note('尚待逐图对比，以下是可定位的源码。'));
+  if(tr){
+   group('Astra · '+tr.label);
+   list.append(note(tr.sheet.review));
+   for(const [path,line,label] of refs)location(label,path,line,'开发源码 · 待验收');
+   first?.click();return
+  }
   const linked=atlas.clientSources?.[snap]||[];
   if(linked.length){
    group('应用源码 · 开发中');
@@ -446,7 +461,7 @@ function showOriginal(initial){
   ({current:localCode,binding,ledger,roadmap,layout:renderer,tree,calls,design:specsPage,art:visuals,map:coverage})[tab]()
  }
  for(const [tab,title] of kinds){const bt=B(title,()=>switchView(tab));bt.dataset.tab=tab;nav.append(bt)}
- info.append(E('span','',getRecord(key)?.title||entry.title),E('small','',prof.name+'  /  '+(stateName[current.stage]||current.stage)+'  ·  '+key));
+ info.append(E('span','',getRecord(key)?.title||entry.title),E('small','',prof.name+'  /  '+(tr?.label||stateName[current.stage]||current.stage)+'  ·  '+key));
  wrap.append(info,nav,main);bigModal('代码与覆盖',wrap);traceDialog.classList.add('traceDialog');
  traceDialog.addEventListener('close',()=>{++token;traceDialog.classList.remove('traceDialog')},{once:true});
  switchView(typeof initial==='string'?initial:'current')
