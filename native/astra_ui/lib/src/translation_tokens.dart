@@ -839,6 +839,7 @@ final class RecordingSubtitleView {
     this.progress = 0.0,
     this.progressTimeLabel = '',
     this.checkpointLabel,
+    this.fallbackNotice,
     this.cueCount = 0,
     this.files = const [],
     this.errorReason,
@@ -850,6 +851,7 @@ final class RecordingSubtitleView {
   final double progress;
   final String progressTimeLabel;
   final String? checkpointLabel;
+  final String? fallbackNotice;
   final int cueCount;
   final List<StudioRecordingSubtitleFile> files;
   final String? errorReason;

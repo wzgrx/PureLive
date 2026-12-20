@@ -282,6 +282,84 @@ void main() {
   });
 
   group('Recording Bilingual .srt Atomic Writer, Preemption & Checkpoints (P0-6, P1-47..50, P2-12)', () {
+    test('a partial retry reuses the final cues and writes only the missing format', () async {
+      final dir = await Directory.systemTemp.createTemp('astra-srt-retry-');
+      addTearDown(() => dir.delete(recursive: true));
+      final input = await File('${dir.path}/source.mp4').writeAsBytes([1, 2, 3]);
+      final exporter = RecordingSubtitleExporter();
+      var runs = 0;
+      final writes = <SubtitleExportVariant>[];
+      Future<RecordingSubtitleJobState> attempt(String id) => exporter.export(
+        jobId: id, recordingId: 'source', directory: dir, baseName: 'source',
+        mediaFile: input, engineId: 'example-v1', sourceLanguage: 'ja',
+        variants: const {SubtitleExportVariant.sourceOnly, SubtitleExportVariant.bilingual},
+        beforeCommitHook: (partial, variant) async {
+          writes.add(variant);
+          if (id == 'first' && variant == SubtitleExportVariant.bilingual) {
+            throw const FileSystemException('simulated write error');
+          }
+        },
+        postProcessor: ({
+          required mediaFile, required resumeFrom, required isInterrupted,
+          required registerCancel, required onCheckpoint,
+        }) async {
+          runs++;
+          return const [
+            RecordingSubtitleCue(startUs: RecordTimeUs(0), endUs: RecordTimeUs(1200000),
+              sourceText: 'こんにちは', translatedText: '你好'),
+          ];
+        },
+      );
+      final partial = await attempt('first');
+      expect(partial.phase, RecordingSubtitlePhase.partialCompleted);
+      final saved = (await exporter.loadCheckpointEnvelope(dir, 'source'))!;
+      expect(saved.readyForExport, isTrue);
+      expect(saved.checkpoint.completedCues.single['sourceText'], 'こんにちは');
+      expect(saved.matches(recordingId: 'source', mediaSizeBytes: saved.mediaSizeBytes,
+        mediaModifiedMs: saved.mediaModifiedMs, sourceLanguage: 'ja', targetLanguage: 'zh-CN',
+        engineId: 'example-v2', variants: const {SubtitleExportVariant.sourceOnly,
+          SubtitleExportVariant.bilingual}), isFalse);
+      writes.clear();
+      final complete = await attempt('retry');
+      expect(complete.phase, RecordingSubtitlePhase.completed);
+      expect(complete.fileResults.where((f) => f.succeeded), hasLength(2));
+      expect(runs, 1);
+      expect(writes, [SubtitleExportVariant.bilingual]);
+      expect(await exporter.loadCheckpoint(dir, 'source'), isNull);
+    });
+
+    for (final replaceInput in [false, true]) {
+      test('stop before subtitle rename when ${replaceInput ? "input changes" : "user cancels"}', () async {
+        final dir = await Directory.systemTemp.createTemp('astra-srt-stop-');
+        addTearDown(() => dir.delete(recursive: true));
+        final input = await File('${dir.path}/film.mp4').writeAsBytes([1, 2, 3]);
+        final output = await File('${dir.path}/film.original.srt').writeAsString('previous');
+        var cancelled = false;
+        final result = await RecordingSubtitleExporter().export(
+          jobId: 'stop', recordingId: 'film', directory: dir, baseName: 'film',
+          mediaFile: input, variants: const {SubtitleExportVariant.sourceOnly},
+          isCancelled: () => cancelled,
+          beforeCommitHook: (_, variant) async {
+            if (replaceInput) {
+              await input.writeAsBytes([4, 5]);
+            } else {
+              cancelled = true;
+            }
+          },
+          postProcessor: ({
+            required mediaFile, required resumeFrom, required isInterrupted,
+            required registerCancel, required onCheckpoint,
+          }) async => const [
+            RecordingSubtitleCue(startUs: RecordTimeUs(0), endUs: RecordTimeUs(1000000),
+                sourceText: 'new'),
+          ],
+        );
+        expect(result.phase, replaceInput ? RecordingSubtitlePhase.failed : RecordingSubtitlePhase.cancelled);
+        expect(await output.readAsString(), 'previous');
+        expect(dir.listSync().where((f) => f.path.endsWith('.partial')), isEmpty);
+      });
+    }
+
     test('aborts atomic rename if live recording preempts during beforeCommitHook, deletes .partial, and preserves already-committed variants (P0-6)', () async {
       final dir = await Directory.systemTemp.createTemp('purelive-srt-p06-');
       addTearDown(() async {

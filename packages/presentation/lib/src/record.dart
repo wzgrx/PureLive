@@ -1098,21 +1098,38 @@ class _RecordsState extends State<_Records> {
                     onShareSubtitles: job == null
                         ? null
                         : () => unawaited(() async {
+                            final files = job.fileResults.where(
+                              (f) => f.succeeded && f.outputPath.isNotEmpty,
+                            ).toList();
+                            if (files.isEmpty) return;
+                            final chosen = files.length == 1 ? files.single :
+                                await showDialog<RecordingSubtitleFileResult>(
+                                  context: context,
+                                  builder: (dialog) => SimpleDialog(
+                                    title: const Text('选择要导出的字幕'),
+                                    children: [
+                                      for (final file in files)
+                                        SimpleDialogOption(
+                                          onPressed: () => Navigator.pop(dialog, file),
+                                          child: Text(_basename(file.outputPath)),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                            if (!mounted || !context.mounted || chosen == null ||
+                                trHost.recordingSubtitleJob(item.id)?.jobId != job.jobId) return;
                             final ok = await trHost.shareRecordingSubtitles(
-                              job,
+                              job.copyWith(fileResults: [chosen]),
                             );
-                            if (mounted) {
-                              notice(
-                                context,
-                                ok ? '已导出双语字幕 (.srt)' : '当前无可分享的已生成字幕文件',
-                              );
+                            if (mounted && context.mounted) {
+                              notice(context, ok ? '已导出 ${_basename(chosen.outputPath)}' : '字幕未导出');
                             }
                           }()),
                     onViewDetail: () {
                       final reason = job?.errorMessage.isNotEmpty == true
                           ? job!.errorMessage
                           : job?.phase == RecordingSubtitlePhase.preempted
-                          ? '新直播录制启动已立即抢占资源，已保存检查点，录制结束后可继续。'
+                          ? '录制结束后会核对成片并继续生成字幕。'
                           : '独立双语字幕后处理任务，不影响原录播视频成片。';
                       notice(context, reason);
                     },

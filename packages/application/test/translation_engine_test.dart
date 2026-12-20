@@ -306,6 +306,32 @@ Uint8List _pcmSamples(int sampleCount, int amplitude) {
 }
 
 void main() {
+  test('recording estimates share daily capacity without draining a live session', () {
+    var clock = DateTime(2026, 12, 20, 23, 59);
+    final daily = TranslationBudgetGuard(calendarClock: () => clock);
+    final job = daily.recordingJob(limitCents: 10);
+    expect(job.tryReserve(6, dailyBudgetCents: 12), isTrue);
+    expect(daily.tryReserve(sessionBudgetCents: 4, dailyBudgetCents: 12,
+      estimatedCents: 3), isTrue);
+    expect(daily.recordingJob().tryReserve(4, dailyBudgetCents: 12), isFalse);
+    job.settleUsage(costCents: 5, isServerConfirmed: true, reservedCents: 6);
+    expect(daily.inFlightEstimatedCents, 3);
+    expect(daily.sessionCostCents, 0);
+    expect(daily.dailyCostCents, 5);
+    daily.settleUsage(costCents: 3, isServerConfirmed: false, reservedCents: 3);
+    expect(daily.sessionCostCents, 3);
+    expect(daily.dailyCostCents, 8);
+    daily.resetSession();
+    clock = clock.add(const Duration(minutes: 2));
+    expect(daily.dailyCostCents, 0);
+    expect(job.spentCents, 5);
+    expect(job.tryReserve(6, dailyBudgetCents: 12), isFalse);
+    expect(job.tryReserve(3, dailyBudgetCents: 12), isTrue);
+    job.settleUsage(costCents: 0, isServerConfirmed: false, reservedCents: 3);
+    expect(job.pendingCents, 0);
+    expect(daily.inFlightEstimatedCents, 0);
+  });
+
   test('auto input waits for VOD discovery before opening paid speech', () async {
     final source = _FakeSubtitleSource()..subtitleDiscoveryPending = true;
     final speech = _FakeSpeechProvider();

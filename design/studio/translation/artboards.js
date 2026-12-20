@@ -336,19 +336,74 @@ function translationArtwork(info,client,{w,h}){
    const cards=all('.rec-card'),index=({preempted:1,completed:2,failed:3})[key]||0;
    const active=cards[index];
    active?.classList.add('art-current');
-   if(w<970&&active)active.style.order='-1';
+   // Keep D-pad order consistent with the first card on a single-column screen.
+   if(w<970&&active)active.parentElement.prepend(active);
+   const badge=one('.badge',root.firstElementChild)?.nextElementSibling;
+   if(badge&&!index&&key!=='running')badge.textContent=info.label+' 1';
+   const secondary=cards[1].children[1];
+   secondary.lastElementChild.textContent='正在优先录制直播，结束后会自动核对文件并继续生成字幕。';
+   const completed=cards[2],failed=cards[3];
+   completed.children[1].lastElementChild.textContent='已生成双语对照和简体中文字幕。';
+   completed.children[1].firstElementChild.lastElementChild.textContent='共 386 条字幕';
+   failed.children[1].lastElementChild.textContent='上次进度已保存。重试时先核对成片和引擎设置。';
    if(!index&&key!=='running'&&active){
-     const status=active.children[1],actionBar=active.lastElementChild;
-     const value=({paused:'68%',resuming:'68%',partialCompleted:'81%'})[key];
+     const status=active.children[1],footer=active.lastElementChild;
+     const saved=['paused','resuming'].includes(key);
      status.firstElementChild.firstElementChild.textContent=info.label;
-     status.firstElementChild.lastElementChild.textContent=value||'';
-     status.children[1].firstElementChild.style.width=value||'0%';
-     const next=({idle:'生成字幕',paused:'继续生成',queued:'取消',partialCompleted:'继续生成',cancelled:'重新生成'})[key]||'暂停';
-     actionBar.lastElementChild.textContent=next;
+     status.firstElementChild.lastElementChild.textContent=saved?'已保存至 28:40':'';
+     status.children[1].hidden=!saved;
+     status.lastElementChild.textContent=({
+       idle:'原声语言、目标语言和字幕格式可单独选择。',
+       queued:'录制结束后自动开始。',
+       paused:'已保存当前进度，可继续生成。',
+       resuming:'正在核对成片和上次保存的进度…',
+       partialCompleted:'已生成双语字幕。简体中文文件写入失败，请检查剩余空间。',
+       cancelled:'已取消任务，原录播文件保留。'
+     })[key]||'';
+     footer.lastElementChild.textContent=({idle:'开始生成',paused:'继续',queued:'取消任务',
+       resuming:'取消任务',partialCompleted:'重试失败项',cancelled:'重试'})[key]||'暂停';
+     if(key==='paused')footer.insertBefore(node('btn plain','取消任务'),footer.lastElementChild);
+     if(key==='idle'){
+       footer.firstElementChild.remove();
+       const options=node('rec-options');
+       for(const [type,label] of [['source','原声语言'],['target','目标语言']]){
+         const pick=node('btn soft',label+' · '+(type==='source'?'自动检测':'简体中文'));
+         pick.dataset.language=type;
+         action(pick,'recLanguage');options.append(pick);
+       }
+       for(const text of ['双语对照','仅译文','仅原文']){
+         const pick=node('btn',text);
+         pick.setAttribute('aria-pressed',String(text==='双语对照'));
+         action(pick,'recVariant');options.append(pick);
+       }
+       const budget=node('btn soft','本任务预算 · 不单独限额');
+       action(budget,'recBudget');options.append(budget);
+       status.append(options,node('row-sub','云端示例 · 重试沿用已用额度，直播间与录播共用每日上限。'));
+     }
+   }
+   for(const card of cards){
+     const footer=one('.rec-foot',card);
+     const partial=card===active&&key==='partialCompleted';
+     if(card===completed||partial){
+       const share=footer.firstElementChild,outputs=node('rec-options');
+       share.textContent='导出字幕';action(share,'recChoose');
+       share.setAttribute('aria-expanded','false');
+       const names=partial?['.bilingual.srt']:['.bilingual.srt','.zh-CN.srt'];
+       for(const name of names){
+         const file=node('btn soft',name);
+         action(file,'recFile');outputs.append(file);
+       }
+       outputs.hidden=true;card.append(outputs);
+     }
+   }
+   for(const card of [failed,...(key==='cancelled'?[active]:[])]){
+     const footer=one('.rec-foot',card),edit=node('btn plain','重新配置');
+     action(edit,'4.idle');footer.insertBefore(edit,footer.lastElementChild);
    }
    for(const b of all('.rec-card .btn')){
-     const next=({'暂停生成':'paused','暂停':'paused','继续生成':'resuming','取消任务':'cancelled','取消':'cancelled','重试':'running','生成字幕':'running','重新生成':'running'})[b.textContent.trim()];
+     const next=({'暂停生成':'paused','暂停':'paused','继续':'resuming','取消任务':'cancelled','重试':'running','开始生成':'queued','重试失败项':'resuming'})[b.textContent.trim()];
      if(next)action(b,'4.'+next);
+     if(b.textContent.trim()==='打开文件夹')action(b,'recFolder');
    }
  }
  // Preserve the original colors in the default view. Map only UI tokens on
@@ -441,6 +496,41 @@ function translationInteraction(el){
    return;
  }
  if(transcriptDemo(act,button))return;
+ if(act==='recBudget'){
+   const choices=['不单独限额','¥1.00','¥5.00','¥10.00'];
+   const pos=choices.indexOf(button.textContent.split(' · ')[1]);
+   button.textContent='本任务预算 · '+choices[(pos+1)%choices.length];
+   return;
+ }
+ if(act==='recLanguage'){
+   const source=button.dataset.language==='source';
+   const values=['简体中文','繁體中文','English','日本語','한국어'];
+   if(source)values.unshift('自动检测');
+   const [label,language]=button.textContent.split(' · ');
+   button.textContent=label+' · '+values[(values.indexOf(language)+1)%values.length];
+   return;
+ }
+ if(act==='recVariant'){
+   const card=button.closest('.rec-card');
+   button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+   const disabled=!card.querySelector('[data-tr-action="recVariant"][aria-pressed="true"]');
+   const submit=card.querySelector('[data-tr-action="4.queued"]');
+   submit.classList.toggle('disabled',disabled);
+   submit.setAttribute('aria-disabled',String(disabled));
+   return;
+ }
+ if(act==='recChoose'){
+   const files=button.closest('.rec-card').lastElementChild;
+   files.hidden=!files.hidden;
+   button.setAttribute('aria-expanded',String(!files.hidden));
+   if(!files.hidden){files.firstElementChild.focus();files.scrollIntoView({block:'nearest'})}
+   return;
+ }
+ if(act==='recFile'||act==='recFolder'){
+   say(act==='recFile'?'已选择示例文件 '+button.textContent+'，预览不写入磁盘。':'演示模式下不打开本机目录。');
+   return;
+ }
+ if(act==='4.queued'&&button.getAttribute('aria-disabled')==='true'){say('请至少选择一种字幕格式');return}
  if(act==='pairScan'||act==='pairFill'||act==='pairCheck'||act==='pairDemo'){
    const root=button.closest('.art-pair'),status=root.querySelector('.pair-feedback');
    if(act==='pairScan'){

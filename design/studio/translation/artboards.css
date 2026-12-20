@@ -147,3 +147,12 @@ body.light .trArt .tr-chat-feed>:not(.sc-card) span[style*="font-weight"]{color:
 .trArt.art-pair.art-narrow .studio-row .row-text{flex:1 1 78%}
 .trArt.art-pair.art-narrow .studio-row .btn{margin-inline-start:auto}
 .trArt.art-pair.art-narrow .studio-card>div:has(>.btn){flex-wrap:wrap;gap:8px}
+.trArt.art-recording .rec-card{min-width:0;overflow-wrap:anywhere}
+.trArt.art-recording .rec-foot,.trArt.art-recording>div:first-child>div{flex-wrap:wrap;gap:8px}
+.trArt.art-recording .rec-options{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.trArt.art-recording .rec-options .btn{min-height:36px;border:1px solid var(--line);white-space:normal}
+.trArt.art-recording .rec-options [aria-pressed=true]{color:var(--brand);background:var(--soft);border-color:var(--brand)}
+.trArt.art-recording .rec-options [data-language]{justify-content:space-between;flex:1 1 156px}
+.trArt.art-recording .rec-options [data-language]::after{content:'⌄';padding-left:6px}
+.trArt.art-recording.art-narrow .rec-card>div:not(.rec-options){flex-wrap:wrap;min-width:0}
+.trArt.art-recording.art-narrow .rec-card>div:nth-child(2)>div:first-child{flex-wrap:wrap;gap:4px}

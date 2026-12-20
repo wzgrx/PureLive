@@ -218,6 +218,7 @@ final class TranslationBudgetGuard {
   double _sessionCostCents = 0.0;
   double _dailyCostCents = 0.0;
   double _inFlightEstimatedCents = 0.0;
+  double _recordingPending = 0.0;
   bool _serverUsageAvailable = false;
 
   double get sessionCostCents => _sessionCostCents;
@@ -226,7 +227,10 @@ final class TranslationBudgetGuard {
     return _dailyCostCents;
   }
 
-  double get inFlightEstimatedCents => _inFlightEstimatedCents;
+  double get inFlightEstimatedCents => _inFlightEstimatedCents + _recordingPending;
+
+  RecordingTranslationBudget recordingJob({int limitCents = 0}) =>
+      RecordingTranslationBudget._(this, limitCents);
   bool get serverUsageAvailable => _serverUsageAvailable;
 
   void resetSession() {
@@ -294,7 +298,7 @@ final class TranslationBudgetGuard {
     final pendingSession =
         _sessionCostCents + _inFlightEstimatedCents + upcomingEstimatedCents;
     final pendingDaily =
-        _dailyCostCents + _inFlightEstimatedCents + upcomingEstimatedCents;
+        _dailyCostCents + inFlightEstimatedCents + upcomingEstimatedCents;
     if (sessionBudgetCents > 0 && pendingSession >= sessionBudgetCents) {
       return false;
     }
@@ -315,6 +319,51 @@ final class TranslationBudgetGuard {
   String _currentDayStamp() {
     final d = _calendarClock();
     return '${d.year}-${d.month}-${d.day}';
+  }
+}
+
+/// One post-processing job keeps its own ceiling across retries. Its pending
+/// and settled costs consume daily capacity, never the current live lease.
+final class RecordingTranslationBudget {
+  RecordingTranslationBudget._(this._shared, this.limitCents);
+  final TranslationBudgetGuard _shared;
+  final int limitCents;
+  double _spent = 0;
+  double _pending = 0;
+
+  double get spentCents => _spent;
+  double get pendingCents => _pending;
+
+  bool tryReserve(double estimate, {required int dailyBudgetCents}) {
+    if (!estimate.isFinite || estimate < 0 || limitCents < 0) return false;
+    if (limitCents > 0 && _spent + _pending + estimate >= limitCents) return false;
+    if (!_shared.isWithinBudget(
+      sessionBudgetCents: 0,
+      dailyBudgetCents: dailyBudgetCents,
+      upcomingEstimatedCents: estimate,
+    )) return false;
+    _pending += estimate;
+    _shared._recordingPending += estimate;
+    return true;
+  }
+
+  void settleUsage({
+    required double costCents,
+    required bool isServerConfirmed,
+    required double reservedCents,
+  }) {
+    _shared._rolloverDayIfNeeded();
+    if (reservedCents.isFinite && reservedCents > 0) {
+      final release = reservedCents.clamp(0.0, _pending);
+      _pending -= release;
+      _shared._recordingPending =
+          (_shared._recordingPending - release).clamp(0.0, double.infinity);
+    }
+    if (costCents.isFinite && costCents > 0) {
+      _spent += costCents;
+      _shared._dailyCostCents += costCents;
+    }
+    if (isServerConfirmed) _shared._serverUsageAvailable = true;
   }
 }
 

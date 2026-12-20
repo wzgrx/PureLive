@@ -283,7 +283,7 @@
   },
   {
     "file": "translate_sheet_06_tv_recording.png",
-    "review": "电视方向键逐项移动，仅偏移行支持左右长按连调，关闭后回到原入口。字幕保留 5% 安全区，跳过草稿。录制中心按成片管理字幕，实时录制优先。",
+    "review": "电视方向键逐项移动，仅偏移行支持左右长按连调，关闭后回到原入口。字幕保留 5% 安全区，跳过草稿。录制中心按成片管理字幕，实时录制优先。 原声、目标语言与输出格式独立选择，部分完成时可导出成功文件并重试失败项。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_tv_recording.dart",
@@ -356,6 +356,22 @@
       [
         "packages/presentation/lib/src/television.dart",
         "await _openTvTranslationMenu(context, s);"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<void> _executeRecordingJob("
+      ],
+      [
+        "packages/adapters/lib/recording_subtitles.dart",
+        "final class RecordingSubtitleExporter "
+      ],
+      [
+        "packages/adapters/lib/recording_subtitles.dart",
+        "final class RecordingSrtWriter "
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "final class RecordingTranslationBudget "
       ]
     ]
   }

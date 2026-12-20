@@ -1392,7 +1392,16 @@ RecordingSubtitleView _toUiRecordingSubtitleView(
     progressTimeLabel: job.totalUs.us > 0
         ? '${_formatClockUs(job.processedUs.us)} / ${_formatClockUs(job.totalUs.us)}'
         : '',
-    checkpointLabel: job.checkpoint == null
+    fallbackNotice: switch (job.fastModeFallbackReason) {
+      '' => null,
+      'timeline_target_language_mismatch' || 'target_language_mismatch' ||
+      'source_language_mismatch' => '字幕日志语种与本次选择不同，已切换到原声转写。',
+      'caption_log_missing' || 'caption_log_no_committed_cues' ||
+      'incomplete_source_text_for_variant' || 'incomplete_translated_text_for_variant' =>
+        '录制字幕日志缺少所需内容，已切换到原声转写。',
+      _ => '字幕日志与成片未通过一致性检查，已切换到原声转写。',
+    },
+    checkpointLabel: job.checkpoint == null || job.phase == RecordingSubtitlePhase.completed
         ? null
         : _formatClockUs(job.checkpoint!.completedUpToUs.us),
     cueCount: totalCues,
@@ -1796,18 +1805,20 @@ Future<void> _openRecordingSubtitleConfig(
         TranslationMode.companion => '局域网翻译主机',
         TranslationMode.localOffline => 'PureLive AI 本机离线',
       },
+      dailyBudgetCents: p.mode == TranslationMode.cloudByok ? p.dailyBudgetCents : null,
+      initialSourceLanguage: p.sourceLanguage,
       initialTargetLanguage: p.targetLanguage,
       supportsFastLogMode: host.supportsFastLogReuseFor(file),
     ),
   );
   if (options == null) return;
-  if (!host.recordingCapabilities.supportsRecordingSrt) {
-    if (context.mounted) notice(context, '当前引擎暂不支持录播字幕生成');
+  if (host.preferences.mode != p.mode || !host.recordingCapabilities.supportsRecordingSrt) {
+    if (context.mounted) notice(context, '翻译引擎已变化，请重新确认字幕设置');
     return;
   }
   await host.startRecordingSubtitleJob(file, options);
   if (context.mounted) {
-    notice(context, '已创建独立双语字幕任务，新录制启动时自动让渡');
+    notice(context, '已创建字幕任务，直播录制优先');
   }
 }
 

@@ -551,7 +551,7 @@ class RecordingSubtitleCardSection extends StatelessWidget {
         pal.brand,
       ),
       StudioRecordingSubtitlePhase.completed => (
-        '已生成双语字幕',
+        '字幕已生成',
         pal.soft,
         pal.brand,
       ),
@@ -599,13 +599,13 @@ class RecordingSubtitleCardSection extends StatelessWidget {
               if (job.checkpointLabel != null &&
                   job.checkpointLabel!.isNotEmpty)
                 Text(
-                  '已保存分段检查点 ${job.checkpointLabel} · 不重复计费',
+                  '已保存至 ${job.checkpointLabel}',
                   style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
                     fontSize: 11.5,
                     color: pal.sub,
                   ),
                 ),
-              if (job.phase == StudioRecordingSubtitlePhase.running)
+              if (job.phase == StudioRecordingSubtitlePhase.running && job.progressTimeLabel.isNotEmpty)
                 Text(
                   '${(job.progress * 100).round()}%${job.progressTimeLabel.isEmpty ? '' : ' · ${job.progressTimeLabel}'}',
                   style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
@@ -617,7 +617,7 @@ class RecordingSubtitleCardSection extends StatelessWidget {
               if (job.phase == StudioRecordingSubtitlePhase.completed &&
                   job.cueCount > 0)
                 Text(
-                  '共 ${job.cueCount} 条 · 逐文件原子提交',
+                  '共 ${job.cueCount} 条字幕',
                   style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
                     fontSize: 12,
                     color: pal.sub,
@@ -630,7 +630,7 @@ class RecordingSubtitleCardSection extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(2),
               child: LinearProgressIndicator(
-                value: job.progress.clamp(0.0, 1.0),
+                value: job.progressTimeLabel.isEmpty ? null : job.progress.clamp(0.0, 1.0),
                 minHeight: 4,
                 backgroundColor: pal.line,
                 color: pal.brand,
@@ -641,14 +641,18 @@ class RecordingSubtitleCardSection extends StatelessWidget {
               StudioRecordingSubtitlePhase.yieldedForRecording) ...[
             const SizedBox(height: 6),
             Text(
-              '新直播录制启动已立即抢占资源（录制零等待）；录制结束后核验成片续跑。',
+              '正在优先录制直播，结束后会自动核对文件并继续生成字幕。',
               style: TextStyle(fontSize: 12, color: pal.dim),
             ),
+          ],
+          if (job.fallbackNotice case final String reason) ...[
+            const SizedBox(height: 6),
+            Text(reason, style: TextStyle(fontSize: 12, color: pal.dim)),
           ],
           if (job.phase == StudioRecordingSubtitlePhase.failed) ...[
             const SizedBox(height: 6),
             Text(
-              '${job.errorReason ?? '处理中断'} · 原录播视频完好无损',
+              job.errorReason ?? '生成字幕时中断',
               style: TextStyle(fontSize: 12, color: pal.red),
             ),
           ],
@@ -672,8 +676,8 @@ class RecordingSubtitleCardSection extends StatelessWidget {
                         f.succeeded
                             ? f.fileName
                             : '${f.fileName}（失败：${f.error ?? '写入异常'}）',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        maxLines: f.succeeded ? 2 : null,
+                        overflow: f.succeeded ? TextOverflow.ellipsis : null,
                         style: TextStyle(
                           fontSize: 11.5,
                           color: f.succeeded ? pal.dim : pal.red,
@@ -719,18 +723,24 @@ class RecordingSubtitleCardSection extends StatelessWidget {
                       job.phase == StudioRecordingSubtitlePhase.resuming) &&
                   onCancel != null)
                 TextButton(onPressed: onCancel, child: const Text('取消任务')),
-              if (job.phase == StudioRecordingSubtitlePhase.completed &&
+              if ((job.phase == StudioRecordingSubtitlePhase.completed ||
+                      job.phase == StudioRecordingSubtitlePhase.partialCompleted) &&
                   onShareSubtitles != null)
                 TextButton(
                   onPressed: onShareSubtitles,
-                  child: const Text('分享字幕'),
+                  child: const Text('导出字幕'),
                 ),
-              if (job.phase == StudioRecordingSubtitlePhase.completed &&
+              if ((job.phase == StudioRecordingSubtitlePhase.completed ||
+                      job.phase == StudioRecordingSubtitlePhase.partialCompleted) &&
                   onOpenFolder != null)
                 FilledButton.tonal(
                   onPressed: onOpenFolder,
                   child: const Text('打开文件夹'),
                 ),
+              if ((job.phase == StudioRecordingSubtitlePhase.failed ||
+                      job.phase == StudioRecordingSubtitlePhase.cancelled) &&
+                  onStartConfigure != null)
+                TextButton(onPressed: onStartConfigure, child: const Text('重新配置')),
               if ((job.phase == StudioRecordingSubtitlePhase.failed ||
                       job.phase ==
                           StudioRecordingSubtitlePhase.partialCompleted ||
@@ -760,6 +770,8 @@ class RecordingSubtitleConfigDialog extends StatefulWidget {
     required this.recordingTitle,
     required this.capabilities,
     required this.engineSummary,
+    this.dailyBudgetCents,
+    this.initialSourceLanguage = 'auto',
     this.initialTargetLanguage = 'zh-CN',
     this.supportsFastLogMode = false,
   });
@@ -767,6 +779,9 @@ class RecordingSubtitleConfigDialog extends StatefulWidget {
   final String recordingTitle;
   final CaptionCapabilityFlags capabilities;
   final String engineSummary;
+  /// Set only for the paid cloud mode. Zero means no daily ceiling.
+  final int? dailyBudgetCents;
+  final String initialSourceLanguage;
   final String initialTargetLanguage;
   final bool supportsFastLogMode;
 
@@ -777,6 +792,8 @@ class RecordingSubtitleConfigDialog extends StatefulWidget {
 
 final class RecordingSubtitleExportOptions {
   const RecordingSubtitleExportOptions({
+    this.jobBudgetCents = 0,
+    this.sourceLanguage = 'auto',
     required this.targetLanguage,
     required this.exportBilingual,
     required this.exportTargetOnly,
@@ -784,6 +801,8 @@ final class RecordingSubtitleExportOptions {
     required this.preferFastLogReuse,
   });
 
+  final int jobBudgetCents;
+  final String sourceLanguage;
   final String targetLanguage;
   final bool exportBilingual;
   final bool exportTargetOnly;
@@ -793,16 +812,32 @@ final class RecordingSubtitleExportOptions {
 
 class _RecordingSubtitleConfigDialogState
     extends State<RecordingSubtitleConfigDialog> {
-  late String _targetLang = widget.initialTargetLanguage;
+  static const _languages = {
+    'zh-CN': '简体中文', 'zh-TW': '繁體中文', 'en': 'English',
+    'ja': '日本語', 'ko': '한국어',
+  };
+  late String _sourceLang = widget.initialSourceLanguage.trim().isEmpty
+      ? 'auto' : widget.initialSourceLanguage.trim();
+  late String _targetLang = _languages.containsKey(widget.initialTargetLanguage)
+      ? widget.initialTargetLanguage : 'zh-CN';
   late bool _bilingual = widget.capabilities.supportsBilingual;
   bool _targetOnly = false;
   bool _originalOnly = false;
   late bool _fastMode = widget.supportsFastLogMode;
+  int? _budget = 0;
+
+  void _setBudget(String raw) {
+    final amount = raw.trim();
+    final parts = RegExp(r'^([0-9]{1,6})(?:[.]([0-9]{1,2}))?$').firstMatch(amount);
+    final cents = parts == null ? null :
+        int.parse(parts[1]!) * 100 + int.parse((parts[2] ?? '').padRight(2, '0'));
+    setState(() => _budget = amount.isEmpty ? 0 : cents);
+  }
 
   @override
   Widget build(BuildContext context) {
     final pal = StudioTranslatePalette.of(context);
-    final canSubmit = _bilingual || _targetOnly || _originalOnly;
+    final canSubmit = _budget != null && (_bilingual || _targetOnly || _originalOnly);
     return AlertDialog(
       title: const Text('生成双语字幕 (.srt)'),
       content: SingleChildScrollView(
@@ -823,7 +858,28 @@ class _RecordingSubtitleConfigDialogState
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
+              initialValue: _sourceLang,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: '原声语言',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                const DropdownMenuItem(value: 'auto', child: Text('自动检测')),
+                for (final entry in _languages.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                if (_sourceLang != 'auto' && !_languages.containsKey(_sourceLang))
+                  DropdownMenuItem(value: _sourceLang, child: Text(_sourceLang)),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _sourceLang = v);
+              },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
               initialValue: _targetLang,
+              isExpanded: true,
               decoration: const InputDecoration(
                 labelText: '目标语言',
                 isDense: true,
@@ -873,6 +929,22 @@ class _RecordingSubtitleConfigDialogState
                   : null,
               title: const Text('仅原文 (.original.srt)'),
             ),
+            if (widget.dailyBudgetCents case final int daily) ...[
+              const SizedBox(height: 8),
+              TextField(
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: _setBudget,
+                decoration: InputDecoration(
+                  labelText: '本任务预算上限（元）',
+                  hintText: '留空或填 0 不单独限额',
+                  helperText: '每日共用上限${daily > 0 ? ' ¥${(daily / 100).toStringAsFixed(2)}' : '未设置'}。'
+                      '本次任务重试沿用已用额度，按估算值控制，以服务商账单为准。',
+                  helperMaxLines: 5,
+                  errorText: _budget == null ? '请输入非负金额，最多 6 位整数和 2 位小数' : null,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
             if (widget.supportsFastLogMode)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -894,6 +966,8 @@ class _RecordingSubtitleConfigDialogState
               ? () => Navigator.pop(
                   context,
                   RecordingSubtitleExportOptions(
+                    jobBudgetCents: _budget!,
+                    sourceLanguage: _sourceLang,
                     targetLanguage: _targetLang,
                     exportBilingual: _bilingual,
                     exportTargetOnly: _targetOnly,

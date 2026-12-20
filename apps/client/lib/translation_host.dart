@@ -735,25 +735,6 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     return completer.future;
   }
 
-  bool _tryReserveRecordingCloudBudget(double estimatedCents) =>
-      _sharedBudgetGuard.tryReserve(
-        sessionBudgetCents: 0,
-        dailyBudgetCents: _prefs.dailyBudgetCents,
-        estimatedCents: estimatedCents,
-      );
-
-  void _settleRecordingCloudBudget({
-    required double costCents,
-    required bool isServerConfirmed,
-    double reservedCents = 0.0,
-  }) {
-    _sharedBudgetGuard.settleUsage(
-      costCents: costCents,
-      isServerConfirmed: isServerConfirmed,
-      reservedCents: reservedCents,
-    );
-  }
-
   TranslationBudgetGuard get sharedBudgetGuard => _sharedBudgetGuard;
 
   double get recordingDailyCostCents => _sharedBudgetGuard.dailyCostCents;
@@ -2626,6 +2607,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     try {
       final variants = _variantsFromOptions(options);
       if (variants.isEmpty) {
+        _recordingJobSpecs.remove(file.id);
         _recordingJobs[file.id] = RecordingSubtitleJobState(
           jobId: 'srt-${file.id}-${DateTime.now().microsecondsSinceEpoch}',
           recordingId: file.id,
@@ -2641,6 +2623,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       // P0-1: Freeze immutable mode AND resolved credential snapshot at submission time
       // (never re-read mutable secrets or Companion credentials when queued/retried jobs run!).
       final submitMode = _prefs.mode;
+      final targetOnTop = _prefs.targetOnTop;
       final submitCloudConfig = _cloudConfig;
       final submitCompanionEndpoint = _companionEndpoint.trim();
       _AtomicCloudBundle? frozenCloudBundle;
@@ -2680,6 +2663,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         baseName: baseName,
         mediaFile: mediaFile,
         mode: submitMode,
+        targetOnTop: targetOnTop,
+        budget: _sharedBudgetGuard.recordingJob(limitCents: options.jobBudgetCents),
         cloudConfig: submitCloudConfig,
         frozenCloudBundle: frozenCloudBundle,
         frozenCompanionCreds: frozenCompanionCreds,
@@ -2725,6 +2710,25 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     }
   }
 
+  // The exporter owns the full, durable transcript. Cards only need a clock
+  // and count, including while paused or waiting for an automatic retry.
+  RecordingSubtitleJobState _recordingSummary(RecordingSubtitleJobState state) {
+    final cp = state.checkpoint;
+    if (cp == null || cp.completedCues.isEmpty) return state;
+    return state.copyWith(checkpoint: RecordingSubtitleCheckpoint(
+      recordingId: cp.recordingId,
+      completedUpToUs: cp.completedUpToUs,
+      completedCueCount: cp.completedCueCount,
+      lastSegmentIndex: cp.lastSegmentIndex,
+      engineId: cp.engineId,
+      sourceLanguage: cp.sourceLanguage,
+      targetLanguage: cp.targetLanguage,
+      mediaRevision: cp.mediaRevision,
+      configFingerprint: cp.configFingerprint,
+      savedAtMs: cp.savedAtMs,
+    ));
+  }
+
   bool _isAuthoritativeRunningJob(_RecordingJobSpec spec) {
     if (_disposed) return false;
     final current = _recordingJobs[spec.file.id];
@@ -2739,37 +2743,50 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   Future<void> _executeRecordingJob(_RecordingJobSpec spec) async {
     final recordingId = spec.file.id;
     final variants = _variantsFromOptions(spec.options);
-    RecordingTimelineSnapshot? timelineSnapshot;
-    File? captionLogFile;
-    if (spec.options.preferFastLogReuse) {
-      timelineSnapshot = await _loadRecordingTimeline(
-        spec.directory,
-        spec.baseName,
-      );
-      final candidateLog = File(
-        '${spec.directory.path}${Platform.pathSeparator}${spec.baseName}.captions.jsonl',
-      );
-      if (timelineSnapshot != null && await candidateLog.exists()) {
-        captionLogFile = candidateLog;
-      }
-    }
-
     try {
+      if (!_isAuthoritativeRunningJob(spec)) return;
+      final media = await spec.mediaFile.stat();
+      if (!_isAuthoritativeRunningJob(spec)) return;
+      if (media.type != FileSystemEntityType.file ||
+          (spec.file.modified != null &&
+              (spec.file.modified!.millisecondsSinceEpoch != media.modified.millisecondsSinceEpoch ||
+               spec.file.size != media.size))) {
+        throw StateError('录播成片已移动或更新，请重新选择文件');
+      }
+      RecordingTimelineSnapshot? timelineSnapshot;
+      File? captionLogFile;
+      if (spec.options.preferFastLogReuse) {
+        timelineSnapshot = await _loadRecordingTimeline(
+          spec.directory,
+          spec.baseName,
+        );
+        final candidateLog = File(
+          '${spec.directory.path}${Platform.pathSeparator}${spec.baseName}.captions.jsonl',
+        );
+        if (timelineSnapshot != null && await candidateLog.exists()) {
+          captionLogFile = candidateLog;
+        }
+      }
+
+      if (!_isAuthoritativeRunningJob(spec)) return;
       final result = await _recordingSubtitleExporter!.export(
+        isCancelled: () => !_isAuthoritativeRunningJob(spec),
+        preferFastLogReuse: spec.options.preferFastLogReuse,
+        engineId: spec.engineId,
         jobId: spec.jobId,
         recordingId: recordingId,
         directory: spec.directory,
         baseName: spec.baseName,
         mediaFile: spec.mediaFile,
         variants: variants,
-        sourceLanguage: 'auto',
+        sourceLanguage: spec.options.sourceLanguage,
         targetLanguage: spec.options.targetLanguage,
-        targetOnTop: _prefs.targetOnTop,
+        targetOnTop: spec.targetOnTop,
         timelineSnapshot: timelineSnapshot,
         captionLogFile: captionLogFile,
         onState: (next) {
           if (!_isAuthoritativeRunningJob(spec)) return;
-          _recordingJobs[recordingId] = next;
+          _recordingJobs[recordingId] = _recordingSummary(next);
           _updateRecordingJobsActiveFlag();
           _emit();
         },
@@ -2833,12 +2850,24 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
             },
       );
       if (_isAuthoritativeRunningJob(spec)) {
-        _recordingJobs[recordingId] = result;
-        if (result.phase == RecordingSubtitlePhase.preempted &&
+        _recordingJobs[recordingId] = _recordingSummary(result);
+        if (result.phase == RecordingSubtitlePhase.completed) {
+          _recordingJobSpecs.remove(recordingId);
+        }
+        if ((result.phase == RecordingSubtitlePhase.preempted ||
+                result.phase == RecordingSubtitlePhase.queued) &&
             !_recordingQueue.contains(recordingId)) {
           _recordingQueue.insert(0, recordingId);
         }
         _updateRecordingJobsActiveFlag();
+        _emit();
+      }
+    } catch (error) {
+      if (_isAuthoritativeRunningJob(spec)) {
+        _recordingJobs[recordingId] = _recordingJobs[recordingId]!.copyWith(
+          phase: RecordingSubtitlePhase.failed,
+          errorMessage: error.toString(),
+        );
         _emit();
       }
     } finally {
@@ -2847,7 +2876,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _runningRecordingId = null;
         _runningRecordingJobId = null;
       }
-      _updateRecordingJobsActiveFlag();
+      if (!_disposed) _updateRecordingJobsActiveFlag();
       if (!_disposed && !_arbiter!.hasActiveRecording) {
         _drainRecordingQueue();
       }
@@ -2951,8 +2980,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       throw StateError('当前引擎组合不支持录播音轨转写');
     }
     final isCloudMode = spec.mode == TranslationMode.cloudByok;
-    if (isCloudMode && !_tryReserveRecordingCloudBudget(0.0)) {
-      throw StateError('已达到每日云端翻译预算上限，已中止录播转写');
+    bool reserve(double estimate) =>
+        spec.budget.tryReserve(estimate, dailyBudgetCents: _prefs.dailyBudgetCents);
+    if (isCloudMode && !reserve(0.0)) {
+      throw StateError('已达到任务或每日预算上限，已中止录播转写');
     }
     final resolved = _buildProvidersFromFrozenSpec(spec);
     final speechProvider = resolved.speech;
@@ -2982,12 +3013,21 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     ];
     if (plans.isEmpty) throw StateError('当前服务不支持录播转写所需的 PCM 音频格式');
     final plan = plans.first;
+    final needsTranslation =
+        spec.options.exportBilingual || spec.options.exportTargetOnly;
+    if (needsTranslation && textTranslator == null) {
+      throw StateError('所选格式需要翻译引擎，请配置后重试或仅导出原文');
+    }
+    final token = TranslationCancelToken();
+    registerCancel(token.cancel);
+    if (isInterrupted()) return cues;
     final session = await speechProvider.open(
       SpeechRequest(
         epoch: epoch,
         mode: plan.mode,
         format: plan.format,
-        sourceLanguage: 'auto',
+        sourceLanguage: spec.options.sourceLanguage,
+        cancelToken: token,
         targetLanguage: spec.options.targetLanguage,
         model: spec.cloudConfig.speechModel,
       ),
@@ -3000,14 +3040,17 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
     Process? ffmpegProc;
     RecordingPcmReader? recordingReader;
-    bool cancelled = false;
+    final eventCompleter = Completer<void>();
+    var cancelled = false;
     void cancelAll() {
+      if (!eventCompleter.isCompleted) eventCompleter.complete();
       unawaited(recordingReader?.close());
       try {
         ffmpegProc?.kill(ProcessSignal.sigkill);
       } catch (_) {}
       if (!cancelled) {
         cancelled = true;
+        token.cancel();
         session.cancel().ignore();
       }
     }
@@ -3018,8 +3061,6 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       return cues;
     }
 
-    final needsTranslation =
-        spec.options.exportBilingual || spec.options.exportTargetOnly;
     Object? pipelineError;
     Future<void> cueChain = Future<void>.value();
     var cueIndex = cues.length;
@@ -3029,6 +3070,12 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       if (isInterrupted() || pipelineError != null) return;
       final sourceText = f.text.trim();
       if (sourceText.isEmpty) return;
+      final startUs = f.startUs?.us;
+      final endUs = f.endUs?.us;
+      if (startUs == null || endUs == null || startUs < startOffsetUs ||
+          endUs - startUs < 1000 || (cues.isNotEmpty && startUs < cues.last.startUs.us)) {
+        throw StateError('转写服务未提供有效的录播时间轴，请选择支持分段时间戳的引擎');
+      }
       String translatedText = '';
       if (needsTranslation && textTranslator != null) {
         // P1-4: Enforce shared cloud budget guard before dispatching recording text MT!
@@ -3041,13 +3088,15 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
                   itemCount: 1,
                 )
               : math.max(0.001, sourceText.length / 1000.0 * 0.15);
-          if (!_tryReserveRecordingCloudBudget(estCents)) {
-            throw StateError('已达到每日云端翻译预算上限，已中止录播翻译');
+          if (!reserve(estCents)) {
+            throw StateError('已达到任务或每日预算上限，已中止录播翻译');
           }
           textReservedCents = estCents;
         }
         final req = TranslationRequest(
           requestId: '${spec.jobId}-cue-${cueIndex++}',
+          sourceLanguage: spec.options.sourceLanguage,
+          cancelToken: token,
           epoch: epoch,
           items: [TranslationItem(id: 'cue-$cueIndex', text: sourceText)],
           targetLanguage: spec.options.targetLanguage,
@@ -3055,13 +3104,15 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         var gotTranslationResult = false;
         try {
           await for (final ev in textTranslator.translate(req)) {
-            if (ev is TranslationResult) {
+            if (isInterrupted() || token.isCancelled) return;
+            if (ev is TranslationResult && ev.requestId == req.requestId &&
+                ev.itemId == req.items.single.id) {
               translatedText = ev.translatedText.trim();
               gotTranslationResult = true;
             } else if (ev is TranslationUsage) {
               if (isCloudMode && !textSettled) {
                 textSettled = true;
-                _settleRecordingCloudBudget(
+                spec.budget.settleUsage(
                   costCents: ev.estimatedCostCents > 0
                       ? ev.estimatedCostCents
                       : textReservedCents,
@@ -3075,7 +3126,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           }
         } finally {
           if (isCloudMode && !textSettled && textReservedCents > 0) {
-            _settleRecordingCloudBudget(
+            spec.budget.settleUsage(
               costCents: gotTranslationResult ? textReservedCents : 0.0,
               isServerConfirmed: false,
               reservedCents: textReservedCents,
@@ -3083,12 +3134,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           }
         }
       }
-      if (isInterrupted()) return;
-      final startUs = f.startUs?.us ?? startOffsetUs;
-      final endUs = math.max(
-        startUs + 1000,
-        f.endUs?.us ?? (startUs + 3000000),
-      );
+      if (isInterrupted() || token.isCancelled) return;
+      if (needsTranslation && translatedText.isEmpty) {
+        throw StateError('录播译文为空，已保留上次有效进度');
+      }
       cues.add(
         RecordingSubtitleCue(
           startUs: RecordTimeUs(startUs),
@@ -3107,24 +3156,32 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           completedUpToUs: RecordTimeUs(endUs),
           completedCueCount: cues.length,
           targetLanguage: spec.options.targetLanguage,
-          completedCues: [for (final c in cues) c.toJson()],
         ),
         progress,
-        completedCues: List.unmodifiable(cues),
+        completedCues: cues,
       );
     }
 
-    final eventCompleter = Completer<void>();
+    var pendingCues = 0;
+    void failPipeline(Object error) {
+      pipelineError ??= error;
+      cancelAll();
+    }
+
     final eventSub = session.events.listen(
       (event) {
         if (event is SpeechFinal) {
-          cueChain = cueChain.then(
-            (_) => handleFinalEvent(event),
-            onError: (Object err, StackTrace _) {
-              pipelineError ??= err;
-              cancelAll();
-            },
-          );
+          if (cancelled || isInterrupted()) return;
+          ++pendingCues;
+          cueChain = cueChain.then((_) async {
+            try {
+              await handleFinalEvent(event);
+            } catch (error) {
+              failPipeline(error);
+            } finally {
+              --pendingCues;
+            }
+          });
         } else if (event is SpeechUsage) {
           if (isCloudMode) {
             final billed = event.estimatedCostCents > 0
@@ -3137,21 +3194,17 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
               0.0,
               double.infinity,
             );
-            _settleRecordingCloudBudget(
+            spec.budget.settleUsage(
               costCents: billed,
               isServerConfirmed: event.isServerConfirmed,
               reservedCents: release,
             );
           }
         } else if (event is SpeechFailure) {
-          pipelineError ??= StateError(event.error.message);
-          if (!eventCompleter.isCompleted) eventCompleter.complete();
+          failPipeline(StateError(event.error.message));
         }
       },
-      onError: (Object err) {
-        pipelineError ??= err;
-        if (!eventCompleter.isCompleted) eventCompleter.complete();
-      },
+      onError: failPipeline,
       onDone: () {
         if (!eventCompleter.isCompleted) eventCompleter.complete();
       },
@@ -3215,6 +3268,12 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         }
         buffer.add(data);
         while (buffer.length >= chunkBytes && !isInterrupted() && pipelineError == null) {
+          // The file decoder can outpace translation by orders of magnitude.
+          // Hold off feeding ASR until queued translations reach their checkpoint.
+          if (pendingCues >= 4) {
+            await cueChain;
+            if (isInterrupted() || pipelineError != null) break;
+          }
           final all = buffer.takeBytes();
           final frameBytes = Uint8List.sublistView(all, 0, chunkBytes);
           if (all.length > chunkBytes) {
@@ -3223,8 +3282,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           const durationUs = 100000;
           if (isCloudMode) {
             final frameEst = durationUs / 60e6 * speechCentsPerMin;
-            if (!_tryReserveRecordingCloudBudget(frameEst)) {
-              pipelineError ??= StateError('已达到每日云端翻译预算上限，已中止录播转写');
+            if (!reserve(frameEst)) {
+              pipelineError ??= StateError('已达到任务或每日预算上限，已中止录播转写');
               cancelAll();
               break;
             }
@@ -3253,8 +3312,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         );
         if (isCloudMode) {
           final frameEst = durationUs / 60e6 * speechCentsPerMin;
-          if (!_tryReserveRecordingCloudBudget(frameEst)) {
-            pipelineError ??= StateError('已达到每日云端翻译预算上限，已中止录播转写');
+          if (!reserve(frameEst)) {
+            pipelineError ??= StateError('已达到任务或每日预算上限，已中止录播转写');
             cancelAll();
           } else {
             speechReservedCents += frameEst;
@@ -3295,9 +3354,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       finished = !isInterrupted() && pipelineError == null && !timedOut;
     } finally {
       if (!finished) cancelAll();
+      await cueChain;
       await recordingReader?.close();
       if (isCloudMode && speechReservedCents > 0) {
-        _settleRecordingCloudBudget(
+        spec.budget.settleUsage(
           costCents: speechReservedCents,
           isServerConfirmed: false,
           reservedCents: speechReservedCents,
@@ -3324,7 +3384,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   @override
   Future<void> pauseRecordingSubtitleJob(String recordingId) async {
     final cur = _recordingJobs[recordingId];
-    if (cur == null) return;
+    if (_disposed || cur == null || cur.phase != RecordingSubtitlePhase.running) return;
     _recordingQueue.remove(recordingId);
     _recordingJobs[recordingId] = cur.copyWith(
       phase: RecordingSubtitlePhase.paused,
@@ -3339,7 +3399,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (_disposed) return;
     final cur = _recordingJobs[recordingId];
     final prevSpec = _recordingJobSpecs[recordingId];
-    if (cur == null || prevSpec == null) return;
+    if (cur == null || prevSpec == null ||
+        cur.phase != RecordingSubtitlePhase.paused) return;
     final newJobId =
         'srt-$recordingId-${DateTime.now().microsecondsSinceEpoch}';
     // P1-3: Transition target job to non-terminal state BEFORE syncing recording preemption
@@ -3368,7 +3429,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   @override
   Future<void> cancelRecordingSubtitleJob(String recordingId) async {
     final cur = _recordingJobs[recordingId];
-    if (cur == null) return;
+    if (_disposed || cur == null || _isTerminalRecordingPhase(cur.phase)) return;
     _recordingQueue.remove(recordingId);
     _recordingJobs[recordingId] = cur.copyWith(
       phase: RecordingSubtitlePhase.cancelled,
@@ -3383,7 +3444,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (_disposed) return;
     final cur = _recordingJobs[recordingId];
     final prevSpec = _recordingJobSpecs[recordingId];
-    if (cur == null || prevSpec == null) return;
+    if (cur == null || prevSpec == null ||
+        !_isTerminalRecordingPhase(cur.phase) || cur.phase == RecordingSubtitlePhase.completed) return;
     final newJobId =
         'srt-$recordingId-${DateTime.now().microsecondsSinceEpoch}';
     // P1-3: Transition target job to non-terminal state BEFORE syncing recording preemption
@@ -3412,11 +3474,12 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         .toList();
     if (succeeded.isEmpty) return false;
     final file = File(succeeded.first.outputPath);
-    if (!await file.exists()) return false;
-    if (exportSubtitleFile != null) {
-      return exportSubtitleFile!(file);
+    try {
+      if (!await file.exists() || exportSubtitleFile == null) return false;
+      return await exportSubtitleFile!(file);
+    } catch (_) {
+      return false;
     }
-    return true;
   }
 
   @override
@@ -3428,11 +3491,12 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         .toList();
     if (succeeded.isEmpty) return false;
     final dir = File(succeeded.first.outputPath).parent;
-    if (!await dir.exists()) return false;
-    if (openSubtitleFolder != null) {
-      return openSubtitleFolder!(dir);
+    try {
+      if (!await dir.exists() || openSubtitleFolder == null) return false;
+      return await openSubtitleFolder!(dir);
+    } catch (_) {
+      return false;
     }
-    return true;
   }
 
   @override
@@ -3455,6 +3519,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     }
     _recordingCancelHooks.clear();
     _recordingQueue.clear();
+    _recordingJobSpecs.clear();
+    _recordingJobs.clear();
     _submittingRecordingIds.clear();
     unawaited(_stateSub?.cancel());
     unawaited(_chatSub?.cancel());
@@ -3494,6 +3560,8 @@ final class _RecordingJobSpec {
     required this.directory,
     required this.baseName,
     required this.mediaFile,
+    required this.targetOnTop,
+    required this.budget,
     required this.mode,
     required this.cloudConfig,
     this.frozenCloudBundle,
@@ -3506,7 +3574,25 @@ final class _RecordingJobSpec {
   final Directory directory;
   final String baseName;
   final File mediaFile;
+  final bool targetOnTop;
+  final RecordingTranslationBudget budget;
   final TranslationMode mode;
+
+  // A restart may resume work with the same provider configuration. Never
+  // embed credentials, URLs or a transient revision number in a sidecar.
+  String get engineId {
+    final settings = switch (mode) {
+      TranslationMode.cloudByok => [
+        cloudConfig.speechProviderId, cloudConfig.speechModel, frozenCloudBundle?.speechEndpoint,
+        if (options.exportBilingual || options.exportTargetOnly) ...[
+          cloudConfig.textProviderId, cloudConfig.textModel, frozenCloudBundle?.textEndpoint,
+        ],
+      ],
+      TranslationMode.companion => [frozenCompanionCreds?.host, frozenCompanionCreds?.tlsFingerprint],
+      TranslationMode.localOffline => const ['local'],
+    };
+    return '${mode.name}-${sha256.convert(utf8.encode(jsonEncode(settings)))}';
+  }
   final _CloudConfigSnapshot cloudConfig;
   final _AtomicCloudBundle? frozenCloudBundle;
   final ({String host, String token, String tlsFingerprint})?
@@ -3519,6 +3605,8 @@ final class _RecordingJobSpec {
     directory: directory,
     baseName: baseName,
     mediaFile: mediaFile,
+    targetOnTop: targetOnTop,
+    budget: budget,
     mode: mode,
     cloudConfig: cloudConfig,
     frozenCloudBundle: frozenCloudBundle,

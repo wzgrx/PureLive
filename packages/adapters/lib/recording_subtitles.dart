@@ -86,6 +86,8 @@ final class RecordingSubtitleCheckpointEnvelope {
     required this.targetLanguage,
     required this.variants,
     this.ownerJobId = '',
+    this.readyForExport = false,
+    this.usedFastMode = false,
     this.completedCues = const [],
   });
 
@@ -96,6 +98,10 @@ final class RecordingSubtitleCheckpointEnvelope {
   final String targetLanguage;
   final List<String> variants;
   final String ownerJobId;
+  // Audio processing finished. A retry can commit the remaining files without
+  // re-opening the speech provider or seeking beyond the final audio frame.
+  final bool readyForExport;
+  final bool usedFastMode;
   final List<RecordingSubtitleCue> completedCues;
 
   String get mediaRevision => '$mediaSizeBytes:$mediaModifiedMs';
@@ -189,7 +195,11 @@ final class RecordingSubtitleCheckpointEnvelope {
 
   Json toJson() => {
     'version': 2,
-    'checkpoint': checkpoint.toJson(),
+    // Keep the canonical cue list only once. Accept the earlier duplicated
+    // representation on read, but never resume from a conflicting inner copy.
+    'checkpoint': (checkpoint.toJson()..remove('completedCues')),
+    if (readyForExport) 'readyForExport': true,
+    if (usedFastMode) 'usedFastMode': true,
     'mediaSizeBytes': mediaSizeBytes,
     'mediaModifiedMs': mediaModifiedMs,
     'sourceLanguage': sourceLanguage,
@@ -204,7 +214,21 @@ final class RecordingSubtitleCheckpointEnvelope {
   static RecordingSubtitleCheckpointEnvelope? fromJson(Object? raw) {
     if (raw is! Json) return null;
     if (raw['version'] != 2) return null;
-    final cp = RecordingSubtitleCheckpoint.fromJson(raw['checkpoint']);
+    final metadata = raw['checkpoint'];
+    final rawCues = raw['completedCues'];
+    if (metadata is! Json || rawCues is! List) return null;
+    final inner = metadata['completedCues'];
+    if (inner != null) {
+      if (inner is! List || inner.length != rawCues.length) return null;
+      for (var i = 0; i < inner.length; i++) {
+        final a = RecordingSubtitleCue.fromJson(inner[i]);
+        final b = RecordingSubtitleCue.fromJson(rawCues[i]);
+        if (a == null || b == null || a.startUs.us != b.startUs.us ||
+            a.endUs.us != b.endUs.us || a.sourceText != b.sourceText ||
+            a.translatedText != b.translatedText) return null;
+      }
+    }
+    final cp = RecordingSubtitleCheckpoint.fromJson({...metadata, 'completedCues': rawCues});
     final size = raw['mediaSizeBytes'];
     final modified = raw['mediaModifiedMs'];
     final srcLang = raw['sourceLanguage'];
@@ -225,8 +249,6 @@ final class RecordingSubtitleCheckpointEnvelope {
     final variants = rawVariants.whereType<String>().toList(growable: false);
     if (variants.isEmpty || variants.length != rawVariants.length) return null;
 
-    final rawCues = raw['completedCues'];
-    if (rawCues is! List) return null;
     final cues = <RecordingSubtitleCue>[];
     for (final item in rawCues) {
       final cue = RecordingSubtitleCue.fromJson(item);
@@ -235,6 +257,10 @@ final class RecordingSubtitleCheckpointEnvelope {
       cues.add(cue);
     }
     if (cues.length != cp.completedCueCount) return null;
+    if (raw['readyForExport'] == true && (cues.isEmpty ||
+        cp.configFingerprint.isEmpty || cp.mediaRevision.isEmpty ||
+        cp.completedUpToUs.us != cues.fold<int>(0, (end, c) =>
+            c.endUs.us > end ? c.endUs.us : end))) return null;
 
     final ownerJobId = raw['ownerJobId'] is String
         ? raw['ownerJobId'] as String
@@ -248,6 +274,8 @@ final class RecordingSubtitleCheckpointEnvelope {
       targetLanguage: tgtLang,
       variants: variants,
       ownerJobId: ownerJobId,
+      readyForExport: raw['readyForExport'] == true,
+      usedFastMode: raw['usedFastMode'] == true,
       completedCues: List.unmodifiable(cues),
     );
   }
@@ -643,6 +671,7 @@ final class RecordingSrtWriter {
   /// race the actual filesystem commit (P0-6).
   Future<({RecordingSubtitleFileResult result, bool preemptedBeforeCommit})>
   writeAtomicGuarded({
+    bool reuseMatchingOutput = false,
     required Directory directory,
     required String baseName,
     required SubtitleExportVariant variant,
@@ -694,6 +723,21 @@ final class RecordingSrtWriter {
         throw const FormatException('UTF-8 编码校验失败');
       }
 
+      if (reuseMatchingOutput) {
+        final target = File(targetPath);
+        if (await FileSystemEntity.type(targetPath, followLinks: false) == FileSystemEntityType.file &&
+            await target.length() == encoded.length &&
+            await target.readAsString() == formatted.content &&
+            (isPermitted == null || isPermitted())) {
+          return (
+            result: RecordingSubtitleFileResult(
+              variant: variant, outputPath: targetPath,
+              cueCount: formatted.writtenCues, succeeded: true,
+            ),
+            preemptedBeforeCommit: false,
+          );
+        }
+      }
       await directory.create(recursive: true);
       final raf = await partialFile.open(mode: FileMode.writeOnly);
       try {
@@ -944,18 +988,10 @@ final class RecordingSubtitleExporter {
     final file = checkpointFileFor(directory, baseName);
     try {
       if (!file.existsSync()) return;
-      final parsed = RecordingSubtitleCheckpointEnvelope.fromJson(
-        jsonDecode(file.readAsStringSync()),
-      );
-      if (parsed == null ||
-          parsed.ownerJobId.isEmpty ||
-          parsed.ownerJobId == ownerJobId) {
-        file.deleteSync();
-      }
+      final raw = jsonDecode(file.readAsStringSync());
+      if (raw is Json && (raw['ownerJobId'] ?? '') == ownerJobId) file.deleteSync();
     } catch (_) {
-      try {
-        if (file.existsSync()) file.deleteSync();
-      } catch (_) {}
+      // An unreadable or concurrently replaced checkpoint is not ours to remove.
     }
   }
 
@@ -968,6 +1004,8 @@ final class RecordingSubtitleExporter {
 
   /// Runs a decoupled, per-target serialized subtitle export job for [recordingId].
   Future<RecordingSubtitleJobState> export({
+    bool Function()? isCancelled,
+    bool preferFastLogReuse = false,
     required String jobId,
     required String recordingId,
     required Directory directory,
@@ -996,6 +1034,8 @@ final class RecordingSubtitleExporter {
   }) => _withTargetLock(
     _canonicalTargetKey(directory, baseName),
     () => _exportSerialized(
+      isCancelled: isCancelled,
+      preferFastLogReuse: preferFastLogReuse,
       jobId: jobId,
       recordingId: recordingId,
       directory: directory,
@@ -1019,6 +1059,8 @@ final class RecordingSubtitleExporter {
   );
 
   Future<RecordingSubtitleJobState> _exportSerialized({
+    required bool Function()? isCancelled,
+    required bool preferFastLogReuse,
     required String jobId,
     required String recordingId,
     required Directory directory,
@@ -1056,6 +1098,9 @@ final class RecordingSubtitleExporter {
       onState?.call(next);
     }
 
+    if (isCancelled?.call() == true) {
+      return state.copyWith(phase: RecordingSubtitlePhase.cancelled);
+    }
     if (variants.isEmpty) {
       final failed = state.copyWith(
         phase: RecordingSubtitlePhase.failed,
@@ -1103,7 +1148,26 @@ final class RecordingSubtitleExporter {
     void Function()? cancelActiveSession;
     SubtitleResourcePermit? permit;
 
-    bool isInterrupted() => preempted || (permit != null && !permit.isActive);
+    var mediaChanged = false;
+    bool isInterrupted() => preempted || mediaChanged ||
+        (isCancelled?.call() ?? false) || (permit != null && !permit.isActive);
+
+    bool canCommit() {
+      if (isInterrupted()) return false;
+      final current = mediaFile.statSync();
+      mediaChanged = current.type != FileSystemEntityType.file ||
+          current.size != mediaSizeBytes || current.modified != mediaStat.modified;
+      return !mediaChanged;
+    }
+
+    if (isInterrupted()) return state.copyWith(phase: RecordingSubtitlePhase.cancelled);
+    if (mediaStat.type != FileSystemEntityType.file || mediaSizeBytes <= 0) {
+      final failed = state.copyWith(
+        phase: RecordingSubtitlePhase.failed, errorMessage: '录播成片为空或不可用',
+      );
+      emit(failed);
+      return failed;
+    }
 
     if (resourceGate != null) {
       permit = resourceGate!.acquirePostProcess(
@@ -1162,6 +1226,7 @@ final class RecordingSubtitleExporter {
       RecordingSubtitleCheckpoint cp,
       double progress, {
       List<RecordingSubtitleCue> completedCues = const [],
+      bool readyForExport = false,
     }) async {
       if (isInterrupted()) return;
       final resolvedCues = resolveCheckpointCues(cp, completedCues);
@@ -1196,6 +1261,8 @@ final class RecordingSubtitleExporter {
         targetLanguage: targetLanguage,
         variants: sortedVariantNames,
         ownerJobId: jobId,
+        readyForExport: readyForExport,
+        usedFastMode: state.usedFastMode,
         completedCues: List.unmodifiable(resolvedCues),
       );
       // Guard atomic renameSync against preemption; never publish running progress if interrupted (P0-1 / P1-49).
@@ -1203,7 +1270,7 @@ final class RecordingSubtitleExporter {
         directory,
         baseName,
         envelope,
-        isPermitted: () => !isInterrupted(),
+        isPermitted: canCommit,
         beforeCommitHook: beforeCheckpointCommitHook,
       );
       if (!committed || isInterrupted()) {
@@ -1211,7 +1278,7 @@ final class RecordingSubtitleExporter {
       }
       latestCheckpoint = boundCheckpoint;
       persistedCompletedCues = List<RecordingSubtitleCue>.of(resolvedCues);
-      if (onCheckpointWithCues != null) {
+      if (!readyForExport && onCheckpointWithCues != null) {
         await onCheckpointWithCues(
           boundCheckpoint,
           List.unmodifiable(resolvedCues),
@@ -1229,14 +1296,18 @@ final class RecordingSubtitleExporter {
       );
     }
 
-    RecordingSubtitleJobState buildPreemptedState({
+    RecordingSubtitleJobState interruptedState({
       List<RecordingSubtitleFileResult> committedResults = const [],
     }) {
+      final cancelled = isCancelled?.call() ?? false;
       final yielded = state.copyWith(
-        phase: RecordingSubtitlePhase.preempted,
+        phase: cancelled ? RecordingSubtitlePhase.cancelled
+            : mediaChanged ? RecordingSubtitlePhase.failed : RecordingSubtitlePhase.preempted,
         checkpoint: latestCheckpoint,
         fileResults: List.unmodifiable(committedResults),
-        errorMessage: preemptReason.isEmpty ? '录制优先，已让渡资源' : preemptReason,
+        errorMessage: cancelled ? '任务已取消'
+            : mediaChanged ? '录播文件已更换或移除，请重新选择成片'
+            : preemptReason.isEmpty ? '录制优先，已让渡资源' : preemptReason,
       );
       emit(yielded);
       return yielded;
@@ -1256,8 +1327,10 @@ final class RecordingSubtitleExporter {
         directory,
         baseName,
       );
-      if (isInterrupted()) return buildPreemptedState();
+      if (isInterrupted()) return interruptedState();
 
+      var ready = false;
+      var checkpointOwner = jobId;
       if (existingEnvelope != null &&
           existingEnvelope.matches(
             recordingId: recordingId,
@@ -1271,6 +1344,8 @@ final class RecordingSubtitleExporter {
             expectedDurationUs: expectedDurationUs,
           )) {
         latestCheckpoint = existingEnvelope.checkpoint;
+        ready = existingEnvelope.readyForExport;
+        if (ready) checkpointOwner = existingEnvelope.ownerJobId;
         persistedCompletedCues = List<RecordingSubtitleCue>.of(
           existingEnvelope.completedCues,
         );
@@ -1283,11 +1358,16 @@ final class RecordingSubtitleExporter {
               ? RecordingSubtitlePhase.resuming
               : RecordingSubtitlePhase.running,
           checkpoint: latestCheckpoint,
+          processedUs: latestCheckpoint?.completedUpToUs,
+          usedFastMode: ready && existingEnvelope!.usedFastMode,
         ),
       );
 
       List<RecordingSubtitleCue> cues;
-      if (timelineSnapshot != null || captionLogFile != null) {
+      if (isInterrupted()) return interruptedState();
+      if (ready) {
+        cues = persistedCompletedCues;
+      } else if (preferFastLogReuse || timelineSnapshot != null || captionLogFile != null) {
         final fast = await _validator.validate(
           recordingId: recordingId,
           timeline: timelineSnapshot,
@@ -1297,7 +1377,7 @@ final class RecordingSubtitleExporter {
           requestedVariants: variants,
           expectedDurationUs: expectedDurationUs,
         );
-        if (isInterrupted()) return buildPreemptedState();
+        if (isInterrupted()) return interruptedState();
 
         if (fast.eligible) {
           emit(
@@ -1316,7 +1396,7 @@ final class RecordingSubtitleExporter {
               fastModeFallbackReason: fast.fallbackReason,
             ),
           );
-          if (isInterrupted()) return buildPreemptedState();
+          if (isInterrupted()) return interruptedState();
           final produced = await postProcessor(
             mediaFile: mediaFile,
             resumeFrom: latestCheckpoint,
@@ -1327,7 +1407,7 @@ final class RecordingSubtitleExporter {
           cues = _mergeResumedAndProducedCues(persistedCompletedCues, produced);
         }
       } else {
-        if (isInterrupted()) return buildPreemptedState();
+        if (isInterrupted()) return interruptedState();
         final produced = await postProcessor(
           mediaFile: mediaFile,
           resumeFrom: latestCheckpoint,
@@ -1339,7 +1419,28 @@ final class RecordingSubtitleExporter {
       }
 
       if (isInterrupted()) {
-        return buildPreemptedState();
+        return interruptedState();
+      }
+
+      // Commit the final cue set before any output file. A partial export or
+      // interruption here is a file retry, not another paid transcription.
+      if (!ready && cues.isNotEmpty) {
+        var end = 0;
+        for (final cue in cues) {
+          if (cue.endUs.us > end) end = cue.endUs.us;
+        }
+        await persistCheckpoint(
+          RecordingSubtitleCheckpoint(
+            recordingId: recordingId,
+            completedUpToUs: RecordTimeUs(end),
+            completedCueCount: cues.length,
+            lastSegmentIndex: latestCheckpoint?.lastSegmentIndex ?? 0,
+          ),
+          0.9,
+          completedCues: cues,
+          readyForExport: true,
+        );
+        if (isInterrupted()) return interruptedState();
       }
 
       // Per-file independent atomic .partial -> .srt commit with zero-yield renameSync (P0-6).
@@ -1347,36 +1448,38 @@ final class RecordingSubtitleExporter {
       final results = <RecordingSubtitleFileResult>[];
       for (final variant in orderedVariants) {
         if (isInterrupted()) {
-          return buildPreemptedState(committedResults: results);
+          return interruptedState(committedResults: results);
         }
         final outcome = await _writer.writeAtomicGuarded(
+          reuseMatchingOutput: ready,
           directory: directory,
           baseName: baseName,
           variant: variant,
           cues: cues,
           targetLanguage: targetLanguage,
           targetOnTop: targetOnTop,
-          isPermitted: () => !isInterrupted(),
+          isPermitted: canCommit,
           beforeCommitHook: beforeCommitHook == null
               ? null
               : (partial) => beforeCommitHook(partial, variant),
         );
         if (outcome.preemptedBeforeCommit) {
-          return buildPreemptedState(committedResults: results);
+          return interruptedState(committedResults: results);
         }
         results.add(outcome.result);
       }
 
       // === Zero-yield terminal boundary: recheck permit, clean owned checkpoint sync, emit terminal state (P0-6, P1-30) ===
       if (isInterrupted()) {
-        return buildPreemptedState(committedResults: results);
+        return interruptedState(committedResults: results);
       }
 
       final succeededCount = results.where((r) => r.succeeded).length;
       if (succeededCount == results.length) {
-        _clearCheckpointIfOwnedSync(directory, baseName, jobId);
+        if (!canCommit()) return interruptedState(committedResults: results);
+        _clearCheckpointIfOwnedSync(directory, baseName, checkpointOwner);
         if (isInterrupted()) {
-          return buildPreemptedState(committedResults: results);
+          return interruptedState(committedResults: results);
         }
         final done = state.copyWith(
           phase: RecordingSubtitlePhase.completed,
@@ -1405,7 +1508,7 @@ final class RecordingSubtitleExporter {
       }
     } catch (error) {
       if (isInterrupted()) {
-        return buildPreemptedState();
+        return interruptedState();
       }
       final failed = state.copyWith(
         phase: RecordingSubtitlePhase.failed,
