@@ -167,57 +167,127 @@ Future<bool> matchesRecordedText(File media, File log, Map<String, dynamic> row)
   return hash.toString() == row['logHash'];
 }
 
+/// Written beside the local muxer's private MP4 before its pair receipt.
+/// Only that receipt can authorize completing an interrupted publication.
+/// The recording directory supplies neither arbitrary paths nor timecodes.
+final class _TextStage {
+  const _TextStage(this.file, this.attempt, this.language, this.duration,
+      this.size, this.digest, this.modifiedUs);
+
+  final File file;
+  final String attempt, language, digest;
+  final int duration, size, modifiedUs;
+
+  Map<String, Object> get receipt => {
+    'duration': duration, 'language': language, 'size': size,
+    'hash': digest, 'modifiedUs': modifiedUs,
+  };
+
+  static _TextStage? restore(File media, String key, Map<String,dynamic>? pair) {
+    final leaf = pair?['staged'], row = pair?['text'];
+    if (row is! Map || leaf is! String || !leaf.startsWith(key + '.repack-') ||
+        !const {'.flv', '.flv.part'}.any((ext) => pair?['source'] == key + ext)) return null;
+    final match = RegExp(r'^[0-9]+\.repack-([0-9]{1,20})-local\.mp4$').firstMatch(leaf);
+    final lang = row['language'], hash = row['hash'], size = row['size'];
+    final duration = row['duration'], modified = row['modifiedUs'];
+    if (match == null || lang is! String || lang.length > 35 ||
+        !RegExp(r'^[a-z]{2,3}(-[a-z0-9]{2,8})*$|^auto$').hasMatch(lang) ||
+        hash is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash) ||
+        size is! int || size < 1 || size > 16 * 1024 * 1024 ||
+        duration is! int || duration < 1000 || duration >= 0x80000000 * 1000 ||
+        modified is! int) return null;
+    return _TextStage(File(_under(media.parent, leaf + '.captions')),
+        'flv-' + match[1]!, lang, duration, size, hash, modified);
+  }
+
+  Future<bool> matches(File path) async {
+    if (await FileSystemEntity.type(path.path, followLinks: false) != FileSystemEntityType.file ||
+        await path.length() != size) return false;
+    return (await sha256.bind(path.openRead(0, size)).single).toString() == digest &&
+        await path.length() == size;
+  }
+
+  Future<void> discard() async {
+    try {
+      if (await matches(file)) await file.delete();
+    } on FileSystemException {}
+  }
+}
+
 extension _RecordedText on DiskArchive {
-  Future<void> _publishText(String key, _MappedCaptions track, String stamp, FileStat source) async {
+  Future<_TextStage?> _prepareText(String key, File candidate, _MappedCaptions track,
+      String stamp, FileStat stat) async {
+    final temp = File(candidate.path + '.captions');
+    var created = false;
+    try {
+      if (track.language.length > 35 ||
+          await FileSystemEntity.type(_side(key, 'timeline.json').path, followLinks: false) != FileSystemEntityType.notFound ||
+          await FileSystemEntity.type(_side(key, 'captions.jsonl').path, followLinks: false) != FileSystemEntityType.notFound) return null;
+      final attempt = 'flv-' + stamp;
+      final id = key + '.mp4';
+      final content = await Isolate.run(() => track.encode(id, attempt));
+      if (content.bytes.length > 16 * 1024 * 1024) return null;
+      await temp.create(exclusive: true);
+      created = true;
+      await temp.writeAsBytes(content.bytes, flush: true);
+      return _TextStage(temp, attempt, track.language, track.lengthMs * 1000,
+          content.bytes.length, content.digest, stat.modified.microsecondsSinceEpoch);
+    } catch (_) {
+      if (created) {
+        try { await temp.delete(); } on FileSystemException {}
+      }
+      return null;
+    }
+  }
+
+  // The manifest is published last. A kill between either rename and the
+  // receipt write leaves enough information to finish without re-encoding.
+  Future<void> _finishText(String key, {_TextStage? prepared}) async {
     final id = key + '.mp4';
     final media = _path(id);
     final log = _side(key, 'captions.jsonl');
     final manifest = _side(key, 'timeline.json');
-    final temp = File(log.path + '.tmp-' + stamp);
-    var created = false, linked = false, committed = false;
-    String? digest;
     try {
-      if (await FileSystemEntity.type(manifest.path, followLinks: false) != FileSystemEntityType.notFound ||
-          await FileSystemEntity.type(log.path, followLinks: false) != FileSystemEntityType.notFound) return;
-      final attempt = 'flv-' + stamp;
-      final content = await Isolate.run(() => track.encode(id, attempt));
-      if (content.bytes.length > 16 * 1024 * 1024) return;
-      digest = content.digest;
-      await temp.create(exclusive: true);
-      created = true;
-      await temp.writeAsBytes(content.bytes, flush: true);
+      if (await FileSystemEntity.type(manifest.path, followLinks: false) != FileSystemEntityType.notFound) return;
+      var stage = prepared;
+      if (stage == null) {
+        final pair = await this._receipt(this._pair(id), 'astra-pair-1', id);
+        stage = _TextStage.restore(media, key, pair);
+        if (stage == null || !await this._matchesBytes(pair, media, id, await media.length())) return;
+      }
       final stat = await media.stat();
-      if (stat.type != FileSystemEntityType.file || stat.size != source.size ||
-          stat.modified != source.modified) return;
+      if (stat.type != FileSystemEntityType.file ||
+          stat.modified.microsecondsSinceEpoch != stage.modifiedUs ||
+          await recordingMovieDurationUs(media) != stage.duration) return;
       final sample = await _ExportTickets._movieIdentity(media, id, stat.size, bindPath: false);
-      if (sample == null ||
-          await FileSystemEntity.type(log.path, followLinks: false) != FileSystemEntityType.notFound) return;
-      await temp.rename(log.path);
-      linked = true;
-      final duration = track.lengthMs * 1000;
-      committed = await this._commitReceipt(manifest, {
+      if (sample == null) return;
+      final kind = await FileSystemEntity.type(log.path, followLinks: false);
+      if (kind == FileSystemEntityType.notFound) {
+        if (!await stage.matches(stage.file) ||
+            await FileSystemEntity.type(log.path, followLinks: false) != FileSystemEntityType.notFound) return;
+        await stage.file.rename(log.path);
+      } else if (kind != FileSystemEntityType.file ||
+          await FileSystemEntity.type(stage.file.path, followLinks: false) != FileSystemEntityType.notFound ||
+          !await stage.matches(log)) {
+        // Never adopt a namesake while our own staged file still exists.
+        return;
+      }
+      final after = await media.stat();
+      if (after.size != stat.size || after.modified != stat.modified) return;
+      await this._commitReceipt(manifest, {
         'format': _captionFormat, 'file': id, 'size': stat.size,
-        'modifiedUs': stat.modified.microsecondsSinceEpoch, 'sample': sample,
-        'logSize': content.bytes.length, 'logHash': content.digest,
-        'version': 1, 'recordingId': id, 'attemptId': attempt,
-        'sourceLanguage': track.language, 'targetLanguage': '',
-        'finalized': true, 'hasValidRemuxMapping': true, 'finalDurationUs': duration,
+        'modifiedUs': stage.modifiedUs, 'sample': sample,
+        'logSize': stage.size, 'logHash': stage.digest,
+        'version': 1, 'recordingId': id, 'attemptId': stage.attempt,
+        'sourceLanguage': stage.language, 'targetLanguage': '',
+        'finalized': true, 'hasValidRemuxMapping': true, 'finalDurationUs': stage.duration,
         'segments': [
-          {'segmentIndex': 0, 'startUs': 0, 'durationUs': duration, 'included': true},
+          {'segmentIndex': 0, 'startUs': 0, 'durationUs': stage.duration, 'included': true},
         ],
       });
     } catch (_) {
-      // A full or disconnected disk must not invalidate a published movie.
-    } finally {
-      if (created && !committed) {
-        try {
-          final orphan = linked ? log : temp;
-          if (await FileSystemEntity.type(orphan.path, followLinks: false) == FileSystemEntityType.file &&
-              (!linked || (await sha256.bind(orphan.openRead()).single).toString() == digest)) {
-            await orphan.delete();
-          }
-        } on FileSystemException {}
-      }
+      // A disconnected disk must not invalidate the movie. A subsequent
+      // scan can retry the private receipt while both identities match.
     }
   }
 

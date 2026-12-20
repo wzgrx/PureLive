@@ -8,6 +8,7 @@ import 'package:astra_adapters/local_exchange.dart';
 import 'package:astra_adapters/playlist_relay.dart';
 import 'package:astra_adapters/recordings.dart' show DiskArchive, matchesRecordedText, recordingMovieDurationUs;
 import 'package:astra_contracts/astra_contracts.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 
 final class _InMemorySecretBox implements SecretBoxStore {
@@ -319,10 +320,7 @@ void main() {
       expect(await recordingMovieDurationUs(input), isNull);
     });
 
-    test('local FLV text follows the movie origin and only owned logs retire', () async {
-      final dir = await Directory.systemTemp.createTemp('astra-text-');
-      addTearDown(() => dir.delete(recursive: true));
-      final archive = DiskArchive(dir, packager: (_, _) async => throw const FormatException());
+    List<int> textMovie() {
       const base = 20000;
       List<int> tag(int type, int stamp, List<int> data) => [
         type, 0, 0, data.length, 0, stamp >> 8, stamp & 255, 0, 0, 0, 0,
@@ -332,7 +330,7 @@ void main() {
         2, 0, 10, ...ascii.encode('onTextData'), 3, 0, 4, ...ascii.encode('text'),
         2, 0, utf8.encode(value).length, ...utf8.encode(value), 0, 0, 9,
       ]);
-      final bytes = [
+      return [
         ...ascii.encode('FLV'), 1, 4, 0, 0, 0, 9, 0, 0, 0, 0,
         ...tag(8, base, [0xaf, 0, 0x12, 0x10]),
         ...tag(8, base, [0xaf, 1, 1, 2, 3]),
@@ -340,6 +338,13 @@ void main() {
         ...text(base + 40, ''),
         ...tag(8, base + 46, [0xaf, 1, 1, 2, 3]),
       ];
+    }
+
+    test('local FLV text follows the movie origin and only owned logs retire', () async {
+      final dir = await Directory.systemTemp.createTemp('astra-text-');
+      addTearDown(() => dir.delete(recursive: true));
+      final archive = DiskArchive(dir, packager: (_, _) async => throw const FormatException());
+      final bytes = textMovie();
       for (final key in ['1710000000000001', '1710000000000002']) {
         final path = '${dir.path}/$key';
         await File('$path.flv').writeAsBytes(bytes);
@@ -362,6 +367,93 @@ void main() {
         expect(await log.exists(), !owned);
         if (!owned) expect(await log.readAsString(), 'user data');
       }
+    });
+
+    Future<Directory> archiveRoot() async {
+      final tmp = await Directory.systemTemp.createTemp('astra-flv-restart-');
+      addTearDown(() => tmp.delete(recursive: true));
+      return Directory(await tmp.resolveSymbolicLinks());
+    }
+
+    test('resume caption publication before and after MP4 and log renames', () async {
+      final root = await archiveRoot();
+      final dir = await Directory('${root.path}/a/b/c/d').create(recursive: true);
+      for (var step = 0; step < 5; step++) {
+        final key = '171000000000000$step';
+        final base = '${dir.path}/$key';
+        await File('$base.flv').writeAsBytes(textMovie());
+        final first = DiskArchive(dir);
+        await first.remux(await first.info('$key.flv'));
+        final receipt = File('${dir.path}/.paired-$key.mp4.json');
+        final row = jsonDecode(await receipt.readAsString()) as Map<String, dynamic>;
+        expect(row['text'], isA<Map>());
+        final staged = '${dir.path}/${row['staged']}';
+        final video = File('$base.mp4');
+        final log = File('$base.captions.jsonl');
+        final manifest = File('$base.timeline.json');
+        await manifest.delete();
+        if (step != 2) await log.rename('$staged.captions');
+        if (step == 0) await video.rename(staged);
+        if (step == 3) await log.writeAsString('user text');
+        if (step == 4) {
+          final pending = File('$staged.captions');
+          final bytes = await pending.readAsBytes();
+          bytes[0] ^= 1;
+          await pending.writeAsBytes(bytes);
+        }
+        final next = DiskArchive(dir);
+        if (step == 0) await next.remux(await next.info('$key.flv'));
+        await next.list();
+        if (step < 3) {
+          final meta = jsonDecode(await manifest.readAsString()) as Map<String, dynamic>;
+          expect(await matchesRecordedText(video, log, meta), isTrue);
+          expect(await File('$staged.captions').exists(), isFalse);
+        } else {
+          expect(await manifest.exists(), isFalse);
+          expect(await File('$staged.captions').exists(), isTrue);
+          if (step == 3) expect(await log.readAsString(), 'user text');
+          if (step == 4) expect(await log.exists(), isFalse);
+        }
+      }
+    });
+
+    test('split FLV restores only the checkpoint prefix and preserves the raw tail', () async {
+      final root = await archiveRoot();
+      final dir = await Directory('${root.path}/huya/anchor/2026-12-20/20-00-00-000004')
+          .create(recursive: true);
+      const key = '1710000000000009';
+      const id = '$key.flv.part';
+      await File('${dir.path}/$key.json').writeAsString(jsonEncode({
+        'archive': 'astra-1', 'id': key, 'key': 'huya:1', 'host': 'anchor',
+      }));
+      final bytes = textMovie();
+      final n = bytes.length, cut = bytes.length ~/ 2;
+      const tail = [18, 0, 0, 4];
+      final raw = File('${dir.path}/$id');
+      final chunk = File('${raw.path}.chunk-$cut');
+      await raw.writeAsBytes(bytes.sublist(0, cut));
+      await chunk.writeAsBytes([...bytes.skip(cut), ...tail]);
+      final parts = dir.uri.pathSegments.where((p) => p.isNotEmpty).toList();
+      final sample = sha256.convert([
+        ...utf8.encode(jsonEncode([id, parts.sublist(parts.length - 4), n, cut, n - cut])),
+        ...bytes,
+      ]);
+      await File('${root.path}/.capture-$id.1.json').writeAsString(jsonEncode({
+        'format': 'astra-capture-1', 'file': id, 'revision': 1, 'length': n,
+        'head': cut, 'tail': n - cut, 'sample': sample.toString(),
+      }));
+      final archive = DiskArchive(root);
+      final item = (await archive.list()).single;
+      expect(item.recoveryBytes, n);
+      final movie = await archive.remux(item);
+      expect(movie.recovered, isTrue);
+      expect(await raw.readAsBytes(), [...bytes, ...tail]);
+      expect(await chunk.exists(), isFalse);
+      final text = await File('${dir.path}/$key.captions.jsonl').readAsString();
+      final cue = jsonDecode(text) as Map<String, dynamic>;
+      expect(cue['startUs'], 10000);
+      expect(cue['endUs'], 40000);
+      expect(cue['sourceText'], '原文');
     });
 
     test('local-only export never starts audio processing on a missing log', () async {

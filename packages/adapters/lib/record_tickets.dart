@@ -170,7 +170,8 @@ extension _ExportTickets on DiskArchive {
     return await _matchesBytes(row,_path(id),id,size) && row['sourceSample']==await _sample(original,source,length);
   }
 
-  Future<bool> _rememberPair(CapturedFile file,File original,File candidate,String id) async {
+  Future<bool> _rememberPair(CapturedFile file,File original,File candidate,String id,
+      {_TextStage? text}) async {
     try {
       final bytes=await candidate.length();
       final input=await _sample(original,file.id,file.size);
@@ -180,6 +181,7 @@ extension _ExportTickets on DiskArchive {
         'format':'astra-pair-1','file':id,'size':bytes,'sample':output,
         'source':file.id,'sourceSize':file.size,'sourceSample':input,
         'prefix':file.recoveryBytes,'staged':candidate.uri.pathSegments.last,
+        if (text != null) 'text':text.receipt,
       },replacePair:id);
     } on FileSystemException {
       // Normal exports may still publish. A recovered prefix requires
@@ -219,6 +221,8 @@ extension _ExportTickets on DiskArchive {
     final receipt=_pair(id);
     final row=await _receipt(receipt,'astra-pair-1',id);
     if (row!=null && (source==id || row['source']==source)) {
+      final stage=_TextStage.restore(_path(id),id.split('.').first,row);
+      if (stage!=null) await stage.discard();
       await _retireReceipt(receipt,'astra-pair-1',id);
     }
   }

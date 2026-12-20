@@ -222,12 +222,31 @@ extension _RecoveryNotice on DiskArchive {
       on FormatException {return false;}
   }
 
-  Future<bool> _isRecovered(File video,String id,int size) async {
+  Future<bool> _readMovieState(File video,String id,int size,{required bool recoverText}) async {
     if (!id.endsWith('.mp4') || !DiskArchive._valid.hasMatch(id)) return false;
-    if (await _matchesRecoveryNote(video,id,size)) return true;
+    final noted=await _matchesRecoveryNote(video,id,size);
+    if (noted && !recoverText) return true;
     // A power loss immediately after rename can precede the interruption
     // note. The earlier private pair still identifies this exact output.
     final row=await this._receipt(this._pair(id),'astra-pair-1',id);
+    // Reuse the existing pair lookup. Only an interrupted text publication
+    // should reserve the take, never a routine refresh of the library.
+    if (recoverText && row?['text'] is Map && size>0) {
+      final key=id.split('.').first;
+      try {
+        if (await FileSystemEntity.type(_side(key,'timeline.json').path,followLinks:false)==FileSystemEntityType.notFound &&
+            !_active.contains(key) && !_recovery.containsKey(key) && _mutating.add(key)) {
+          try {
+            await this._finishText(key);
+          } finally {
+            _mutating.remove(key);
+          }
+        }
+      } on FileSystemException {
+        // The movie remains available even when sidecar storage is offline.
+      }
+    }
+    if (noted) return true;
     final source=row?['source'];
     if (source is! String || !DiskArchive._valid.hasMatch(source) || !source.endsWith('.part') ||
         source.split('.').first!=id.split('.').first) return false;

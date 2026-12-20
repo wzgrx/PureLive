@@ -13919,12 +13919,12 @@
       "ui.record.player",
       "ui.record.reason"
     ],
-    "note": "FLV 先检查容器、编码参数和关键帧。Android 和 iOS 优先直接写入，格式不符再交给系统。仅针对常见 AVC、HEVC 与单声道或双声道 AAC-LC。大文件、音画同步及跨端播放待验。",
+    "note": "FLV 先检查容器、编码参数和关键帧。Android、iOS 和默认桌面 FLV 优先在本地写入。按实际起点保留内嵌定时文本，格式不符再交给系统。仅针对常见 AVC、HEVC 与单声道或双声道 AAC-LC。大文件、音画同步及跨端播放待验。",
     "links": [
       [
         "导出顺序",
         "packages/adapters/lib/recordings.dart",
-        "if ((adts || Platform.isAndroid || Platform.isIOS || point>0) && await locally())"
+        "format=='flv' && packager==null) && await locally())"
       ],
       [
         "系统导出器",
@@ -21691,7 +21691,7 @@
       "ui.record.player",
       "detail.recFinish"
     ],
-    "note": "只从本机记录核对过的完整写入恢复。中断原片留在原处。生成的 MP4 单独标注可能缺失结尾。关闭自动转封装后保留手动入口。",
+    "note": "只从本机记录核对过的完整写入恢复。中断原片留在原处。生成的 MP4 单独标注可能缺失结尾。分片合并后，字幕仅使用已核对的录制范围。关闭自动转封装后保留手动入口。",
     "links": [
       [
         "本机交替登记",

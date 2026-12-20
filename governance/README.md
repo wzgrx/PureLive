@@ -363,7 +363,7 @@ Linux 在虚拟显示器从历史选择两路直播，检查 M 静音、F 全屏
 - [本机登记](../packages/adapters/lib/record_tickets.dart)在分段合并和落盘后、改名之前保存编号、长度和样本摘要。启动或挂载后刷新可恢复匹配的完整原片，不自动发布没有登记的中断文件。旧版待处理编号清单仍兼容。摘要只用于核对文件，不证明整段完整或可播放。
 - [转封装队列](../packages/application/lib/src/recorder.dart)默认开启，已关闭的偏好继续有效。一次运行对同一自动任务尝试一次，失败后在[文件卡片](../packages/presentation/lib/src/record.dart)保留手动重试和原片操作。集中验收覆盖收尾时断网、发布前后退出、并发刷新、外置盘变更、错误范围回包、转封装失败、原片与成片解码和原生导出。
 
-- [本地 FLV 转封装](../packages/adapters/lib/record_flv.dart)在独立 isolate 读取常见 AVC、传统或扩展 HEVC、可选的单声道和双声道 AAC-LC。按[标签结构](https://rtmp.veriskope.com/pdf/video_file_format_spec_v10.pdf)读取长度与时间戳，[参数集](../packages/adapters/lib/record_codec.dart)提供画面尺寸和解码配置，[轨道索引](../packages/adapters/lib/record_boxes.dart)分块写入临时文件。使用 64 位媒体偏移，保留音视频相对起点和帧排序。Android 和 iOS 先尝试本地路径，不支持的格式交给系统导出器。编码变化、异常时间戳、缺少关键帧时保留原片。
+- [本地 FLV 转封装](../packages/adapters/lib/record_flv.dart)在独立 isolate 读取常见 AVC、传统或扩展 HEVC、可选的单声道和双声道 AAC-LC。按[标签结构](https://rtmp.veriskope.com/pdf/video_file_format_spec_v10.pdf)读取长度与时间戳，[参数集](../packages/adapters/lib/record_codec.dart)提供画面尺寸和解码配置，[轨道索引](../packages/adapters/lib/record_boxes.dart)分块写入临时文件。使用 64 位媒体偏移，保留音视频相对起点和帧排序。Android、iOS 和默认桌面 FLV 先尝试本地路径，不支持的格式交给系统导出器。编码变化、异常时间戳、缺少关键帧时保留原片。
 - [本地录制用例](../apps/client/tool/record_probe.dart)复用一份 H.264 与 AAC 的 TS 样本，覆盖自动转封装、关监控保留任务、完整原片发布前中断、重启和解码。另在 HLS 首片落盘后复制本次临时目录，模拟下一片只写出五字节，核对停止意图、原片、恢复文件与音视频解码。用例已更新，尚未运行。HEVC、B 帧、音画同步、文件尾部拖动、超过 4 GiB 文件、慢速外部卷与 iOS 实机需单列验收。
 
 此前开发包记录保留如下，仅说明当时的实现。
@@ -1048,7 +1048,7 @@ Android 依赖支持多配置和数据清除的 WebView，Apple 使用独立非�
 - [局域网发现](../apps/client/lib/local_discovery.dart) 设备同步与播放遥控增加 Bonjour 发布和查找，保留 UDP 和手动输入。翻译只查找主动发布 _purelive-tr._tcp 的主机和本机服务。Studio 联动展示候选、填写地址、验证及失败状态。待集中解析 Bonsoir 依赖、核对锁文件，验证多网卡、权限拒绝、后台取消、跨端发现及真实主机连接。
 - [聊天译文](../packages/presentation/lib/src/chat_list.dart) 按实际可见行提交普通弹幕，离屏后从队列与在途批次移除对应行，保留同批可见消息和独立醒目留言。译文按房间和消息局部刷新，大字号允许换行。Studio 适配稿支持切换列表与醒目留言。已补同文合批、取消与跨房间隔离用例，待集中验证冻结滚动、后台恢复、切房、字号和请求结算。
 - [录播字幕任务](../apps/client/lib/translation_host.dart) 提交时固定引擎、模型、语种和行序。用户暂停或取消时同时撤销语音和译文请求，并在最终文件落盘前复核任务及成片。任务估算用量与直播间分开，仍受共享每日限额约束。重试保留同一任务的额度，跨启动恢复本机当日总额。没有可靠时码时报告原因。[成片时长](../packages/adapters/lib/record_boxes.dart) 跳过媒体负载，按 MP4 的 mvhd 计算进度并交叉核对字幕时间轴。分片初始化头与未知时长只显示已保存位置。日志逐行读取，文件变化、分段顺序异常或语种不匹配退回原声处理。
-- [分文件导出](../packages/adapters/lib/recording_subtitles.dart) 完整字幕在写首个文件前保存，部分失败可复用已完成的字幕并跳过内容相同的输出。新旧检查点均从同一份已校对列表恢复。录播页可选择导出成功文件、重试失败项或重新配置。[本地 FLV 转封装](../packages/adapters/lib/record_caption_log.dart) 仅对完整原片中可定时的 onTextData 原文生成日志，使用实际 MP4 起点与时长。独立原文导出不使用识别服务。普通任务可回退至音轨转写。系统转封装、断流恢复、多段拼接及无内嵌字幕的来源尚无录制端日志写入。待集中核对长录制资源占用、跨日用量、退出重开、写入中断与真实服务端计量。
+- [分文件导出](../packages/adapters/lib/recording_subtitles.dart) 完整字幕在写首个文件前保存，部分失败可复用已完成的字幕并跳过内容相同的输出。新旧检查点均从同一份已校对列表恢复。录播页可选择导出成功文件、重试失败项或重新配置。[本地 FLV 转封装](../packages/adapters/lib/record_caption_log.dart) 对完整原片或检查点确认范围内可定时的 onTextData 原文生成日志，使用实际 MP4 起点与时长。独立原文导出不使用识别服务。普通任务可回退至音轨转写。同一录制的字节分片按偏移合并。成片或字幕改名中断后，核对私有记录、成片、时长与字幕摘要，重试补齐时间轴。系统转封装、独立片段拼接及无内嵌字幕的来源尚无录制端日志写入。待集中核对长录制资源占用、跨日用量、退出重开、写入中断与真实服务端计量。
 - [Studio 翻译映射](../design/studio/translation/mapping.json) 对应设计原稿与共享预览。浏览器组合检查、播放器输出、外部翻译服务和真机验收分别登记。先前 Windows 构建与 124 项测试仅适用于翻译合并时的代码，本批仅完成源码接入与静态复核。
 
 ### 云端翻译用量与上限

@@ -145,7 +145,9 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
     return job;
   }
 
-  Future<CapturedFile> info(String id) async {
+  Future<CapturedFile> info(String id) => _info(id, recoverText: false);
+
+  Future<CapturedFile> _info(String id, {required bool recoverText}) async {
     final f = _path(id);
     final key = id.split('.').first;
     String identity = '', name = '本地录制';
@@ -194,7 +196,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
       incomplete: partial,
       probeAudio:probeAudio,modified:snapshot.modified,
       recoveryBytes:checkpoint,
-      recovered:await this._isRecovered(f,id,size),
+      recovered:await this._readMovieState(f,id,size,recoverText:recoverText),
       pendingRemux: partial?pending:await this._matchesExport(f,id,size),
       transcript:transcript,importIdentity:origin,importOrder:importOrder,
     );
@@ -241,7 +243,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
           if (await FileSystemEntity.type(_path(name).path,followLinks:false)!=FileSystemEntityType.file) continue;
         }
         if (visited.contains(name)) continue;
-        final clip = await info(name);
+        final clip = await _info(name, recoverText: recover);
         if (clip.size > 0 && visited.add(name)) files.add(clip);
       } catch (_) {}
     }
@@ -530,14 +532,16 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
         throw const Failure(Problem.decoder,'同名 MP4 未通过完整性检查，已保留原文件');
       }
       await confirm();
+      if (file.id!=id && format=='flv') await this._finishText(key);
       return acknowledge(await target.length(),paired:file.id!=id);
     }
     File? retainedCandidate;
+    _TextStage? textStage;
     Future<CapturedFile> publish(File candidate,{required bool resumed}) async {
       const collision=Failure(Problem.unavailable,'同名 MP4 已存在，请移走后重试。原片已保留');
       final before=await candidate.stat();
       await confirm();
-      final paired=resumed || await this._rememberPair(file,original,candidate,id);
+      final paired=resumed || await this._rememberPair(file,original,candidate,id,text:textStage);
       // Once the receipt is durable, a temporary loss of the volume during
       // the final checks must not discard a completed, retryable stage.
       if (paired) retainedCandidate=candidate;
@@ -559,6 +563,9 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
       }
       await candidate.rename(target.path);
       retainedCandidate=candidate;
+      if (textStage!=null || resumed && format=='flv') {
+        await this._finishText(key,prepared:paired ? null : textStage);
+      }
       return acknowledge(after.size,paired:paired);
     }
     final staged=await this._stagedPair(file,original,id,tracks);
@@ -577,7 +584,9 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
       final packed=await _portableMp4(original.absolute.path,portable.absolute.path,
           partial && point==0,format:format,limit:point>0?point:null);
       ownsLocal=packed.saved;
-      if (!partial && format == 'flv') captions = packed.text;
+      // A verified journal offset is the last whole unit across joined
+      // chunks. Never publish text from a guessed, potentially torn tail.
+      if (format=='flv' && (!partial || point>0)) captions=packed.text;
       return ownsLocal && await _looksPlayable(portable,tracks:tracks);
     }
 
@@ -640,7 +649,8 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
           throw const Failure(Problem.decoder,'MP4 尾段或索引不完整，已保留原片');
         }
         candidate=temp;
-      } else if ((adts || Platform.isAndroid || Platform.isIOS || point>0) && await locally()) {
+      } else if ((adts || Platform.isAndroid || Platform.isIOS || point>0 ||
+          format=='flv' && packager==null) && await locally()) {
         candidate=portable;
       } else {
         var local=false;
@@ -653,13 +663,14 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
         candidate=local?portable:temp;
       }
       final text = candidate == portable ? captions : null;
-      final before = text == null ? null : await candidate.stat();
-      final output = await publish(candidate,resumed:false);
-      if (text != null && before != null) await this._publishText(key, text, stamp, before);
-      return output;
+      if (text!=null) {
+        textStage=await this._prepareText(key,candidate,text,stamp,await candidate.stat());
+      }
+      return await publish(candidate,resumed:false);
     } on ProcessException {
       throw const Failure(Problem.unavailable, '未找到 FFmpeg，原片已保留，可安装后重试');
     } finally {
+      if (retainedCandidate==null) await textStage?.discard();
       // A failed external exporter may not have created its target at all.
       // Never unlink a namesake after a rejected create or successful rename.
       for (final part in [if (ownsTemp) temp,if (ownsLocal) portable,?bounded]) {
