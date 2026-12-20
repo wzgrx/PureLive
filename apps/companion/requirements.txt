@@ -1,0 +1,10 @@
+aiohttp>=3.12,<4
+ctranslate2>=4.5,<5
+faster-whisper>=1.1,<2
+numpy>=1.26,<3
+transformers>=4.48,<5
+sentencepiece>=0.2,<1
+sacremoses>=0.1,<1
+langdetect>=1.0.9,<2
+zeroconf>=0.145,<1
+qrcode>=8,<9

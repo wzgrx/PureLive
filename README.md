@@ -6,6 +6,8 @@
 
 当前为 6.3.0 开发分支，正式用户请使用[PureLive 的公开发行页](https://github.com/wzgrx/PureLive/releases/latest)。请查看 [启动和验证](apps/client/README.md)、[功能与历史反馈核对](governance/README.md)。下方的设计审核数字属于 Studio 固定版本，客户端功能单独统计。
 
+[局域网翻译主机](apps/companion/README.md) 可选配本地识别与翻译模型，主机依赖与客户端分开安装。当前处于开发阶段。
+
 ## 完整离线版
 
 [下载编辑器和全部运行图](https://github.com/wzgrx/PureLive/releases/tag/studio-6.3-max-8893) · [只下载可编辑主包](https://github.com/wzgrx/PureLive/releases/download/studio-6.3-max-8893/PureLive-Studio.zip)
