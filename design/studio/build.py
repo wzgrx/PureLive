@@ -225,6 +225,11 @@ data['translation']={'html':translation,'sheets':sheets,'images':sheet_images,
  'originals':[read(view/'originals'/f'sheet_0{i}.html') for i in range(1,7)],
  'renderer':{'studio/translation/'+name:read(view/name) for name in ('boards.js','clients.js','clients.css','artboards.js','artboards.css')},
  'spec':read(d.parent/'docs/live-translate/purelive_studio_translate_ui_spec.md')}
+# Linked client files already have an exact copy in the shared source viewer.
+# Keep the translation references intact without serializing the text twice.
+shared_sources=sorted(path for path,body in sources.items() if trace['renderer'].get(path)==body)
+data['translation']['sharedSources']=shared_sources
+for path in shared_sources: del sources[path]
 # Shared samples keep their existing asset keys in project files. Store each
 # identical data URL once, then restore aliases when the editor opens.
 owners={}

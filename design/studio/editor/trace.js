@@ -1,21 +1,42 @@
 'use strict';
 // Source and inspection stay in the same project. All repository text is treated as plain data.
 const atlas=lib.trace, fileMeta=atlas.files, recentCode=new Map();
-const sourceCategories={view:'应用与视图',design:'共享视觉组件',logic:'应用逻辑与库',system:'原生宿主',strings:'界面文案',vendor:'第三方适配',tools:'开发工具',art:'图形资源',assets:'其他资源',spec:'设计文档',docs:'项目文档',test:'测试和样例',other:'工程与配置'};
+const sourceCategories={astra:'Astra 应用源码',studio:'Studio 实现',view:'应用与视图',design:'共享视觉组件',logic:'应用逻辑与库',system:'原生宿主',strings:'界面文案',vendor:'第三方适配',tools:'开发工具',art:'图形资源',assets:'其他资源',spec:'设计文档',docs:'项目文档',test:'测试和样例',other:'工程与配置'};
 const escapePath=p=>p.split('/').map(encodeURIComponent).join('/');
 function sourceLink(label,p,line=0){
  const a=E('a','sourceLink',label+' ↗');a.target='_blank';a.rel='noopener noreferrer';
  a.href='https://github.com/wzgrx/PureLive/blob/'+atlas.summary.rev+'/'+escapePath(p)+(line?'#L'+line:'');return a
 }
+// Keep the source viewer bounded, including plain Astra and Studio files.
+// Concurrent requests for the same compressed Neon file share one decode.
+const openingCode=new Map();
+let cachedChars=0,studioFiles;
 async function openText(path){
- if(Object.hasOwn(lib.translation.sources,path))return lib.translation.sources[path].split('\n');
- if(atlas.renderer[path])return atlas.renderer[path].split('\n');
- if(recentCode.has(path))return recentCode.get(path);
- const compressed=fileMeta[path]?.z;if(!compressed)return [];
- const raw=fromData('data:application/octet-stream;base64,'+compressed);
- const text=await new Response(raw.stream().pipeThrough(new DecompressionStream('gzip'))).text();
- const l=text.split('\n');if(recentCode.size>=20)recentCode.delete(recentCode.keys().next().value);
- recentCode.set(path,l);return l
+ const cached=recentCode.get(path);
+ if(cached){
+   recentCode.delete(path);recentCode.set(path,cached);
+   return cached.lines;
+ }
+ if(openingCode.has(path))return openingCode.get(path);
+ const read=(async()=>{
+   let text=lib.translation.sources[path]??atlas.renderer[path];
+   if(text==null){
+     const compressed=fileMeta[path]?.z;if(!compressed)return [];
+     const raw=fromData('data:application/octet-stream;base64,'+compressed);
+     text=await new Response(raw.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+   }
+   const lines=text.split('\n'),cost=text.length+lines.length*16;
+   if(cost<=2000000){
+     while(recentCode.size>=20||cachedChars+cost>2000000){
+       const first=recentCode.keys().next().value;
+       cachedChars-=recentCode.get(first).cost;recentCode.delete(first);
+     }
+     recentCode.set(path,{lines,cost});cachedChars+=cost;
+   }
+   return lines;
+ })();
+ openingCode.set(path,read);
+ try{return await read}finally{openingCode.delete(path)}
 }
 function clientLocations(b){
  const id=getRecord(b.id)?.base||b.id;
@@ -70,21 +91,32 @@ function showOriginal(initial){
   opts(sym,[['','定义、分支与调用 · '+where.length],...where.map(([n,t])=>[n,n+'  '+t.slice(0,84)])],'');
   if(where.length)controls.append(sym);controls.append(find,jumpLine);
   const count=E('span','codeCount','／'+lines.length);controls.append(count);quickjump(top,related.concat(meta?.ids||[]));
-  let first=0,last=0,selected=1;
+  let first=0,last=0,selected=1,activeLine;
+  function reveal(line){
+   slot.scrollTop=Math.max(0,line.getBoundingClientRect().top-slot.getBoundingClientRect().top-66);
+  }
   function position(n){
    selected=Math.max(1,Math.min(lines.length,Math.round(Number(n)||1)));jumpLine.value=selected;
-   first=lines.length>3000?Math.max(1,selected-130):1;
-   last=lines.length>3000?Math.min(lines.length,selected+240):lines.length;
+   count.textContent='／'+lines.length;
+   if(activeLine&&selected>=first&&selected<=last){
+     activeLine.removeAttribute('aria-current');
+     activeLine=slot.children[selected-first+(first>1?1:0)];
+     activeLine.setAttribute('aria-current','true');
+     reveal(activeLine);return;
+   }
+   first=lines.length>500?Math.max(1,selected-130):1;
+   last=lines.length>500?Math.min(lines.length,selected+240):lines.length;
    const content=document.createDocumentFragment();
    if(first>1)content.append(B('前一段',()=>position(first-1)));
    let el;
    for(let i=first;i<=last;i++){
-    const n=E(i===selected?'b':'span','codeLine');n.append(E('small','',String(i)),document.createTextNode(lines[i-1]||' '));
+    const n=E('span','codeLine');n.append(E('small','',String(i)),document.createTextNode(lines[i-1]||' '));
     content.append(n);if(i===selected)el=n
    }
    if(last<lines.length)content.append(B('后一段',()=>position(last+1)));
    slot.replaceChildren(content);
-   if(el)slot.scrollTop=Math.max(0,el.getBoundingClientRect().top-slot.getBoundingClientRect().top-66)
+   activeLine=el;
+   if(el){el.setAttribute('aria-current','true');reveal(el)}
   }
   function findNext(){
    const val=find.value.trim();if(!val)return;
@@ -184,24 +216,75 @@ function showOriginal(initial){
   side.append(q);if(labels.length){opts(select,[['','全部分类'],...labels],'');side.append(select)}
   side.append(count,list);
   function fill(){
-   dialogThumbs.reset();
-   const matched=items.filter(item=>filterFn(item,q.value,select.value));let offset=0;
+   ++token;dialogThumbs.reset();
+   const query=q.value.trim().toLowerCase(),category=select.value;
+   const matched=items.filter(item=>filterFn(item,query,category));let offset=0;
    count.textContent=matched.length.toLocaleString()+' 项';list.replaceChildren();
    function next(){
     list.querySelector('.moreTrace')?.remove();
     for(const data of matched.slice(offset,offset+65)){
-     const el=make(data);el.addEventListener('click',()=>{qa('button.on',list).forEach(t=>t.classList.remove('on'));el.classList.add('on')});list.append(el)
+     const el=make(data);el.addEventListener('click',()=>{list.querySelector('button.on')?.classList.remove('on');el.classList.add('on')});list.append(el)
     }
     offset+=65;if(offset<matched.length)list.append(B('载入更多',next,'moreTrace'))
    }
    next();list.scrollTop=0;if(list.firstElementChild)list.firstElementChild.click();else if(side.nextElementSibling)side.nextElementSibling.replaceChildren(note('当前没有匹配，试试其他名称或文件路径。'))
   }
-  q.oninput=select.onchange=fill;fill()
+  let pending=0;
+  function refresh(){cancelAnimationFrame(pending);pending=0;if(side.isConnected)fill()}
+  q.oninput=e=>{
+    if(!e){refresh();return}
+    if(e.isComposing)return;
+    if(!pending)pending=requestAnimationFrame(refresh);
+  };
+  q.oncompositionend=select.onchange=refresh;fill()
  }
  function tree(){
-  const [side,panel]=split(),data=Object.entries(fileMeta).map(([p,v])=>[p,v.f,v.s.map(r=>r[0]).join(' '),v.ids.length]);
-  data.push(...Object.keys(atlas.images).map(p=>[p,'art','',0]),...atlas.index.map(a=>[...a,'',0]));
-  searchable(side,'搜文件、类、方法或路径',data,([p,f,sy,n],q,c)=>((!c||c===f)||(c==='loose'&&['view','system','design'].includes(f)&&!n))&&hit(p+' '+sy,q),([p,f,sy,n])=>listItem(base(p),sourceCategories[f]+' · '+p+' · '+n+' 个入口',()=>{if(Object.hasOwn(atlas.images,p))imageView(panel,p);else inspect(panel,p,1,sourceCategories[f])}),[...Object.entries(sourceCategories),['loose','非独立界面与待核对文件']]);
+  const [side,panel]=split();
+  // Index the embedded material once. Never decompress file contents for a
+  // directory search or convert a thumbnail into a data URL here.
+  if(!studioFiles){
+    const labels=new Map(),screens=new Map();
+    function attach(path,id,label){
+      if(!screens.has(path)){screens.set(path,new Set());labels.set(path,new Set())}
+      screens.get(path).add(id);labels.get(path).add(label);
+    }
+    for(const [id,groups] of Object.entries(atlas.clientScreens||{})){
+      for(const group of groups)for(const [label,path] of atlas.clientLinkGroups[group].locations)attach(path,id,label);
+    }
+    const seen=new Set();
+    for(const rec of entries){
+      if(rec.group!=='translation'||rec.custom)continue;
+      for(const b of variants(rec)){
+        const detail=translationBoards.info(b);
+        if(!detail)continue;
+        const signature=[rec.id,detail.ref,detail.scene].join('/');
+        if(seen.has(signature))continue;
+        seen.add(signature);
+        for(const [path,,symbol] of translationBoards.refs(b))attach(path,rec.id,symbol);
+      }
+    }
+    const paths=[...new Set([...Object.keys(atlas.renderer),...Object.keys(lib.translation.sources)])].sort();
+    const rows=[];
+    function add(path,kind,symbols,ids=[]){
+      const terms=[path,sourceCategories[kind],...symbols,...ids.map(id=>known.get(id)?.title||id)];
+      rows.push([path,kind,terms.join(' ').toLowerCase(),ids]);
+    }
+    for(const p of paths)add(p,p.startsWith('studio/')?'studio':'astra',labels.get(p)||[],[...(screens.get(p)||[])]);
+    for(const [p,v] of Object.entries(fileMeta))add(p,v.f,v.s.map(r=>r[0]),v.ids);
+    for(const p of Object.keys(atlas.images))add(p,'art',[]);
+    for(const [p,f] of atlas.index)add(p,f,[]);
+    studioFiles=rows;
+  }
+  searchable(side,'搜文件、入口、类或已标注的方法',studioFiles,([,kind,terms,ids],q,c)=>
+    (!c||c===kind||(c==='loose'&&['view','system','design'].includes(kind)&&!ids.length))&&terms.includes(q),
+    ([p,f,,ids])=>{
+      const local=f==='astra'||f==='studio';
+      const label=(local?'':'Neon · ')+(sourceCategories[f]||f);
+      return listItem(base(p),label+' · '+p+(ids.length?' · '+ids.length+' 个关联入口':''),()=>{
+        if(Object.hasOwn(atlas.images,p))imageView(panel,p);
+        else inspect(panel,p,1,label,local?ids:[]);
+      });
+    },[...Object.entries(sourceCategories),['loose','Neon 非独立界面与待核对文件']]);
  }
  function calls(){
   const [side,panel]=split(),items=[];
@@ -429,15 +512,11 @@ function showOriginal(initial){
   if(!first)panel.append(note('自建画布还没有代码记录。'));else first.click()
  }
  function ledger(){
-  const [side,panel]=split(),entries=new Map(),search=E('input'),list=E('div','traceList'),target=E('div','traceList'),filter=E('select','sourceJump');
+  const [side,panel]=split(),search=E('input'),list=E('div','traceList'),target=E('div','traceList'),filter=E('select','sourceJump');
   side.classList.add('ledgerTools');panel.classList.add('ledgerDetail');
   const verified=k=>verification.notes[k]?.active;
   const tally=bs=>bs.filter(localReviewed).length;
   const sources=bs=>new Set(bs.filter(b=>verified(b.key)).map(b=>reviewLib.catalog[b.key].image)).size;
-  for(const b of boards){
-   if(!entries.has(b.id))entries.set(b.id,[]);
-   entries.get(b.id).push(b)
-  }
   const evidence=lib.runtime?.evidence||{};
   const names={android:'Android 模拟器',windows:'Windows 组件图',linux:'Linux 组件图',layout:'仅 Linux 模拟尺寸',pending:reviewLib.sourceOnly?'未加载本地实图':'实图待采集'};
   const proof=b=>evidence[b.key]||'pending';
@@ -455,10 +534,16 @@ function showOriginal(initial){
   filter.setAttribute('aria-label','进度范围');
   side.append(search,filter,list);
   panel.append(title,status,note('本机进度只统计手动标记为“已复核”的内置画布。'),target);
+  const searchTerms=new Map();
+  let results=new Map(),page=0,activeId;
+  const pageSize=80;
+  function matchesText(b,q){
+   if(!q)return true;
+   if(!searchTerms.has(b.key))searchTerms.set(b.key,
+     [b.key,getRecord(b.id).title,profiles[b.profile].name,boardLabel(b)].join(' ').toLowerCase());
+   return searchTerms.get(b.key).includes(q);
+  }
   const keep=b=>{
-   const q=search.value.trim().replace(/^#(?=\d)/,'');
-   if(q&&!( /^\d+$/.test(q)?reviewSet.get(b.key)+1===+q:
-     hit([b.key,getRecord(b.id).title,profiles[b.profile].name,boardLabel(b)].join(' '),q)))return false;
    switch(filter.value){
     case 'open':return !localReviewed(b);
     case 'seen':return localReviewed(b);
@@ -471,7 +556,8 @@ function showOriginal(initial){
    }
   };
   function open(id){
-   const bs=entries.get(id)?.filter(keep);target.replaceChildren();
+   activeId=id;
+   const bs=results.get(id);target.replaceChildren();
    if(!bs){target.append(note('没有符合条件的入口'));return}
    target.append(E('b','traceTitle',getRecord(id).title+'　'+tally(bs)+' / '+bs.length+' 张已复核 · '+sources(bs)+' 张有效 Neon 参照'));
    for(const b of bs){
@@ -480,24 +566,49 @@ function showOriginal(initial){
      (project.reviews?.[key]?.status||'未标记')+'　'+(n?.active?'记录有效':n?'历史记录':'新稿')+'　'+ev.match+'　'+(n?.test?'Flutter 已测':'组件待验收')+'　'+names[proof(b)]+(n?.active?'　'+n.decision:''),()=>selectBoard(b));
     item.dataset.key=key;item.dataset.proof=proof(b);target.append(item)
    }
-   qa('button',list).forEach(b=>b.classList.toggle('on',b.dataset.id===id))
+   for(const btn of list.querySelectorAll('[data-id]')){
+    btn.classList.toggle('on',btn.dataset.id===id);
+    btn.setAttribute('aria-pressed',String(btn.dataset.id===id));
+   }
   }
-  const refresh=()=>{
-   list.replaceChildren();
-   const selected=[...entries].map(([id,items])=>[id,items.filter(keep)]).filter(([,items])=>items.length);
-   const next=selected.flatMap(([,items])=>items).find(b=>!localReviewed(b));
+  function drawPage(ids,at,chosen){
+   page=at;
+   const fragment=document.createDocumentFragment(),last=Math.min(page+pageSize,ids.length);
+   if(page>0)fragment.append(B('上一页入口',()=>drawPage(ids,page-pageSize,ids[page-pageSize]),'moreTrace'));
+   for(const id of ids.slice(page,last)){
+    const items=results.get(id);
+    const item=listItem(getRecord(id).title+'　'+tally(items)+' / '+items.length,id,()=>open(id));
+    item.dataset.id=id;fragment.append(item);
+   }
+   if(last<ids.length)fragment.append(B('下一页入口 · '+last+' / '+ids.length,()=>drawPage(ids,last,ids[last]),'moreTrace'));
+   list.replaceChildren(fragment);open(chosen);
+   const active=list.querySelector('button.on');
+   list.scrollTop=active?Math.max(0,active.offsetTop-list.offsetTop-40):0;
+  }
+  function refresh(){
+   const q=search.value.trim().toLowerCase().replace(/^#(?=\d)/,'');
+   const number=/^\d+$/.test(q);
+   const candidates=number?[boards[Number(q)-1]].filter(Boolean):boards;
+   results=new Map();
+   let next;
+   for(const b of candidates){
+    if(!keep(b)||(!number&&!matchesText(b,q)))continue;
+    if(!results.has(b.id))results.set(b.id,[]);
+    results.get(b.id).push(b);
+    if(!next&&!localReviewed(b))next=b;
+   }
    resume.hidden=!next;
    if(next){
     resume.textContent='继续查看 #'+(reviewSet.get(next.key)+1)+'　'+getRecord(next.id).title;
     resume.onclick=()=>selectBoard(next)
    }
-   for(const [id,items]of selected){
-    const item=listItem(getRecord(id).title+'　'+tally(items)+' / '+items.length,id,()=>open(id));item.dataset.id=id;list.append(item)
-   }
-   const chosen=selected.some(x=>x[0]===key)?key:selected[0]?.[0];open(chosen);
-   const active=list.querySelector('button.on');if(active)list.scrollTop=active.offsetTop-list.offsetTop
-  };
-  search.oninput=refresh;filter.onchange=refresh;refresh()
+   const ids=[...results.keys()];
+   const chosen=results.has(activeId)?activeId:results.has(key)?key:ids[0];
+   const offset=Math.max(0,ids.indexOf(chosen));
+   drawPage(ids,Math.floor(offset/pageSize)*pageSize,chosen);
+  }
+  search.oninput=e=>{if(!e.isComposing)refresh()};
+  search.oncompositionend=filter.onchange=refresh;refresh()
  }
  function roadmap(){
   const [side,panel]=split(),nav=E('div','traceList'),body=E('div','roadmapText');

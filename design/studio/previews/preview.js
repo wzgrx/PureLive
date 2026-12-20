@@ -39,6 +39,10 @@ function demoFocus(n){
  n.focus({preventScroll:true});n.scrollIntoView({block:'nearest',inline:'nearest'})
 }
 function demoTargets(){
+ // The original sheets also contain decorative .btn and .card elements.
+ // They have no preview action or tab stop and must not trap remote focus.
+ if(translationBoards.info(current))return qa('[data-tr-action]',iframeDoc).filter(n=>
+   n.getClientRects().length&&!n.closest('[hidden],[inert],[aria-disabled="true"],.disabled,:disabled'));
  const root=iframeDoc.querySelector('.shade,.chatFloat')||iframeDoc.querySelector('#app');
  return qa(previewTargets,root).filter(n=>n.getClientRects().length&&!n.matches('.disabled,.disabled *,:disabled,.pfRow .toggle')&&!(n.matches('.toggle')&&n.parentNode.closest('.choice,.item')))
 }
@@ -54,8 +58,15 @@ function afterPreview(){
      for(const item of tvRows)item.classList.toggle('dpad-focus',item===row);
      row.scrollIntoView({block:'nearest'});
    };
-   const first=iframeDoc.querySelector('.trArt .dpad-focus')||targets[0];
-   if(first&&['tv','fire','tvwide'].includes(current.profile))first.focus({preventScroll:true});
+   if(['tv','fire','tvwide'].includes(current.profile)){
+     const available=demoTargets();
+     const first=available.find(n=>n.classList.contains('dpad-focus'))||
+       available.find(n=>n.closest('.art-current'))||available[0];
+     if(first){
+       first.focus({preventScroll:true});
+       first.scrollIntoView({block:'nearest',inline:'nearest'});
+     }
+   }
    return;
  }
  enterFollowingPreview();enterBrowse();enterMulti();enterFind();enterOptions();enterVault();peerSetup();enterInfo();pastEnter();enterAccount();beginDm();enterPl();enterArchive();enterStation();enterPreferences();enterUtilities();enterTv63();enterScene63();enterLocator();

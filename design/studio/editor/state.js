@@ -86,6 +86,10 @@ function bindOfflineMedia(data,container){
  }
 }
 bindOfflineMedia(lib,offlineShell.media);
+for(const path of lib.translation.sharedSources||[]){
+ if(!Object.hasOwn(lib.trace.renderer,path))throw Error('缺少翻译关联源码 '+path);
+ lib.translation.sources[path]=lib.trace.renderer[path];
+}
 for(const [name,target] of Object.entries(lib.assetAliases||{})){
  if(!Object.hasOwn(lib.assets,target))throw Error('缺少素材 '+target);
  Object.defineProperty(lib.assets,name,{enumerable:true,get:()=>lib.assets[target]});
