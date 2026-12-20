@@ -1767,6 +1767,9 @@ Future<void> _openTvTranslationMenu(
           TranslationMode.localOffline => '本机离线',
         };
         return TvTranslationMenuDialog(
+          systemBack: s.operatingSystem == 'android',
+          rowStyle: _tvMenuText(ctx),
+          headingStyle: _tvMenuHeading(ctx),
           enabled: p.enabled,
           inputOrigin: _toUiInputOrigin(p.inputSource),
           engineMode: _toUiEngineMode(p.mode),
@@ -1838,7 +1841,11 @@ Future<void> _openTvTranslationMenu(
               pairing = false;
             }
           },
-          onClose: () => Navigator.pop(dialogCtx),
+          onClose: () {
+            if (dialogCtx.mounted && ModalRoute.isCurrentOf(dialogCtx) == true) {
+              Navigator.pop(dialogCtx);
+            }
+          },
         );
       },
     ),

@@ -112,21 +112,27 @@ class _TvEditor {
     if (!context.mounted || origin?.isCurrent==false) return null;
     if(!s.televisionLayout) return ask(context,title,hint,initial:initial);
     var draft=initial;
+    var completed=false;
+    void finish(BuildContext dialog,String? value) {
+      if (completed || !dialog.mounted || ModalRoute.isCurrentOf(dialog)!=true) return;
+      completed=true;
+      Navigator.pop<String>(dialog,value);
+    }
     final entered=await showDialog<String>(context:context,builder:(ctx)=>Dialog(
       backgroundColor:_tvPanel,child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:590),
         child:SingleChildScrollView(padding:const EdgeInsets.all(18),child:Column(
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Text(title,style:const TextStyle(color:_tvInk,fontSize:21,fontWeight:FontWeight.bold)),
+            Text(title,style:_tvMenuHeading(ctx)),
             const SizedBox(height:14),
             TextFormField(initialValue:initial,maxLength:limit,autofocus:true,maxLines:multiline?5:1,
-              style:const TextStyle(color:_tvInk),textInputAction:multiline?TextInputAction.newline:TextInputAction.done,
-              decoration:InputDecoration(hintText:hint,hintStyle:const TextStyle(color:_tvSoft),
-                border:const OutlineInputBorder(),counterStyle:const TextStyle(color:_tvSoft)),
-              onChanged:(v)=>draft=v,onFieldSubmitted:(v)=>Navigator.pop(ctx,v.trim())),
-            Text(ClientWords.of(ctx,'按确认键输入，按返回键收起键盘'),style:const TextStyle(color:_tvSoft)),
+              style:_tvMenuText(ctx),textInputAction:multiline?TextInputAction.newline:TextInputAction.done,
+              decoration:InputDecoration(hintText:hint,hintStyle:_tvMenuDetail(ctx),
+                border:const OutlineInputBorder(),counterStyle:_tvMenuDetail(ctx)),
+              onChanged:(v)=>draft=v,onFieldSubmitted:(v)=>finish(ctx,v.trim())),
+            Text(ClientWords.of(ctx,'按确认键输入，按返回键收起键盘'),style:_tvMenuDetail(ctx)),
             const SizedBox(height:10),
-            _TvRow('确认',()=>Navigator.pop(ctx,draft.trim()),translate:true,icon:Icons.check),
-            _TvRow('取消',()=>Navigator.pop(ctx),translate:true,icon:Icons.close),
+            _TvRow('确认',()=>finish(ctx,draft.trim()),translate:true,icon:Icons.check),
+            _TvRow('取消',()=>finish(ctx,null),translate:true,icon:Icons.close),
           ])))));
     return context.mounted && origin?.isCurrent!=false?entered:null;
   }

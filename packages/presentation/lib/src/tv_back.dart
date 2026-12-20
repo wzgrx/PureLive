@@ -1,6 +1,6 @@
 part of '../astra_presentation.dart';
 
-/// The settings detail pane and the full-screen wall each consume one
+/// The detail pane, rail order draft and full-screen wall each consume one
 /// local Back before their enclosing route can close. Update disposition
 /// with the state transition, even if two presses arrive before a frame.
 final class _TvPaneBack extends PopEntry<Object?> {

@@ -43,6 +43,32 @@ function clientLocations(b){
  const id=getRecord(b.id)?.base||b.id;
  return atlas.clientScreens?.[id]?.map(i=>atlas.clientLinkGroups[i])||atlas.clientSources?.[b.key]||[]
 }
+// Built-in profiles and source links are frozen with the offline catalogue.
+// Do not include mutable project copies or review status in these indexes.
+let coverageIndex, mappedBoardCount;
+function coverageGroups(){
+ if(coverageIndex)return coverageIndex;
+ const devices=new Map(),ranges=new Map(
+   ['translation','allNew','supplement','shared','os'].map(k=>[k,{first:null,count:0}]));
+ for(const b of boards){
+   if(!devices.has(b.profile))devices.set(b.profile,[]);
+   devices.get(b.profile).push(b);
+   for(const [kind,group] of ranges)if(inRange(b,kind)){
+     group.first??=b;group.count++;
+   }
+ }
+ return coverageIndex={devices,ranges}
+}
+function mappedBoards(){
+ if(mappedBoardCount!==undefined)return mappedBoardCount;
+ let count=0;
+ for(const b of boards){
+   const mapped=reviewLib.catalog[b.key]?.translation?translationBoards.refs(b).length:
+     atlas.clientScreens?.[getRecord(b.id)?.base||b.id]?.length??atlas.clientSources?.[b.key]?.length;
+   if(mapped)count++;
+ }
+ return mappedBoardCount=count
+}
 function showOriginal(initial){
  const key=entry.base||entry.id;const tr=translationBoards.info(current),refs=tr?translationBoards.refs(current):atlas.refs[key]||[],snap=current.key;
  const wrap=E('div','codeStation'),nav=E('div','codeTabs'),main=E('div','codeBody'),info=E('div','codeContext');
@@ -357,6 +383,35 @@ function showOriginal(initial){
    const bt=listItem(base(p),family(p),()=>imageView(panel,p)),icon=E('img','assetIcon');icon.alt='';dialogThumbs.add(icon,()=>imgUrl(p));bt.classList.add('imageLink');bt.prepend(icon);return bt
   },[...new Set(paths.map(family))].map(k=>[k,k]))
  }
+ // Render a bounded slice. Paging keeps keyboard focus inside the list,
+ // but filtering never takes focus away from the search field.
+ function variantPage(target,items,render,title){
+  const size=48,selected=items.findIndex(b=>b.key===current.key);
+  function draw(start,move=false){
+   const end=Math.min(start+size,items.length),frag=document.createDocumentFragment();
+   if(title)frag.append(E('b','traceTitle',title));
+   if(!items.length)frag.append(note('没有符合条件的画布'));
+   if(items.length>size){
+    const status=note('第 '+(start+1)+'–'+end+' 张，共 '+items.length+' 张');
+    status.setAttribute('role','status');frag.append(status);
+   }
+   if(start)frag.append(B('上一页画布',()=>draw(start-size,true),'moreTrace'));
+   let active,first;
+   for(let i=start;i<end;i++){
+    const row=render(items[i]);
+    if(i===selected){active=row;row.classList.add('on');row.setAttribute('aria-current','true')}
+    first??=row;frag.append(row)
+   }
+   if(end<items.length)frag.append(B('下一页画布',()=>draw(end,true),'moreTrace'));
+   target.replaceChildren(frag);target.scrollTop=0;
+   if(move)first?.focus({preventScroll:true});
+   else if(active&&target.clientHeight){
+    const dy=active.getBoundingClientRect().top-target.getBoundingClientRect().top;
+    if(dy+active.offsetHeight>target.clientHeight)target.scrollTop=Math.max(0,dy-28)
+   }
+  }
+  draw(Math.floor(Math.max(0,selected)/size)*size)
+ }
  function coverage(){
   const [side,panel]=split(),group=E('div','mapSwitch'),grid=E('div','mapContent');
   const totals=E('div','summaryRows');
@@ -373,26 +428,25 @@ function showOriginal(initial){
    note('设计映射、组件测试和设备运行分开记录。'));
   panel.append(group,grid);
   const select=E('select');select.setAttribute('aria-label','查看设备布局');
-  opts(select,[['','当前画布的设备'],...Object.keys(profiles).map(p=>[p,profiles[p].name])],'');
+  const {devices,ranges}=coverageGroups();
+  opts(select,[['','当前入口的全部设备与状态'],...Object.keys(profiles).map(p=>[p,profiles[p].name])],'');
   group.append(select);
   function load(){
-   const dev=select.value,which=dev?boards.filter(b=>b.profile===dev):variants(getRecord(key)||entry);
+   const dev=select.value,which=dev?(devices.get(dev)||[]):variants(getRecord(key)||entry);
    const heading=E('h3','traceTitle',dev?(profiles[dev].name+' · '+which.length+' 张'):entry.title);
    grid.replaceChildren(heading,note('跨端尺寸与场景使用相关原图比较，未取得同设备画面时不标为实机。受设备、账号、权限或网络条件限制的项目需要运行验证。'));
    const jumpTools=E('div','traceTools');
    for(const [k,t] of [['translation','翻译设计'],['allNew',stats.addedScenes+' 个专项场景'],['supplement','直播间与弹幕'],['shared','画面相同的入口'],['os','待系统验证']]){
-    const set=boards.filter(b=>inRange(b,k));
-    if(set.length)jumpTools.append(B(t+'　'+set.length+' 张',()=>{closeModal();setReviewRange(k);if(!auditActive)toggleReview(true);go(set[0]);setAnalysis(true)}))
+    const {first,count}=ranges.get(k);
+    if(count)jumpTools.append(B(t+'　'+count+' 张',()=>{closeModal();setReviewRange(k);if(!auditActive)toggleReview(true);go(first);setAnalysis(true)}))
    }
-   const items=E('div','traceList');grid.append(jumpTools,items);let start=0;
-   function pageItems(){
-    items.querySelector('.moreTrace')?.remove();
-    for(const b of which.slice(start,start+80)){
-     const e=reviewLib.catalog[b.key];items.append(listItem((dev?getRecord(b.id).title+' · '+boardLabel(b):variantLabel(b)),profiles[b.profile].w+' × '+profiles[b.profile].h+'　'+(e?.shared?.length?'共享画面':'重画')+' · '+(e?.match||''),()=>jump(b.id,b.profile,b.stage)))
-    }
-    start+=80;if(start<which.length)items.append(B('载入更多',pageItems,'moreTrace'))
-   }
-   pageItems()
+   const items=E('div','traceList');grid.append(jumpTools,items);
+   variantPage(items,which,b=>{
+    const e=reviewLib.catalog[b.key];
+    return listItem(dev?getRecord(b.id).title+' · '+boardLabel(b):variantLabel(b),
+     profiles[b.profile].w+' × '+profiles[b.profile].h+'　'+(e?.shared?.length?'共享画面':'重画')+' · '+(e?.match||''),
+     ()=>jump(b.id,b.profile,b.stage))
+   })
   }
   select.onchange=load;load()
  }
@@ -577,13 +631,13 @@ function showOriginal(initial){
    activeId=id;
    const bs=results.get(id);target.replaceChildren();
    if(!bs){target.append(note('没有符合条件的入口'));return}
-   target.append(E('b','traceTitle',getRecord(id).title+'　'+tally(bs)+' / '+bs.length+' 张已复核 · '+sources(bs)+' 张有效 Neon 参照'));
-   for(const b of bs){
+   const heading=getRecord(id).title+'　'+tally(bs)+' / '+bs.length+' 张已复核 · '+sources(bs)+' 张有效 Neon 参照';
+   variantPage(target,bs,b=>{
     const key=b.key,n=verification.notes[key],ev=reviewLib.catalog[key];
     const item=listItem('#'+(reviewSet.get(key)+1)+'　'+variantLabel(b),
      (reviewStatus(key)||'未标记')+'　'+(n?.active?'记录有效':n?'历史记录':'新稿')+'　'+ev.match+'　'+(n?.test?'Flutter 已测':'组件待验收')+'　'+names[proof(b)]+(n?.active?'　'+n.decision:''),()=>selectBoard(b));
-    item.dataset.key=key;item.dataset.proof=proof(b);target.append(item)
-   }
+    item.dataset.key=key;item.dataset.proof=proof(b);return item
+   },heading)
    for(const btn of list.querySelectorAll('[data-id]')){
     btn.classList.toggle('on',btn.dataset.id===id);
     btn.setAttribute('aria-pressed',String(btn.dataset.id===id));
@@ -630,7 +684,7 @@ function showOriginal(initial){
  function roadmap(){
   const [side,panel]=split(),nav=E('div','traceList'),body=E('div','roadmapText');
   side.append(E('b','traceTitle','项目维护'),note('已接入 astra-6.3-max 开发分支'),nav);
-  const mapped=boards.filter(b=>reviewLib.catalog[b.key].translation?translationBoards.refs(b).length:clientLocations(b).length).length;
+  const mapped=mappedBoards();
   panel.append(body);body.append(E('h2','','从设计稿追溯到代码'),
    E('p','',deliveryLabel()+'。本机复核 '+localTotal()+' / '+boards.length+' 张。当前版本有效记录 '+verifiedTotal+' 张，组件测试记录 '+verification.componentCases+' 张。'),
    E('p','',mapped+' 张画布可定位到相关应用源码。共享入口的设备与状态分别验收。'));

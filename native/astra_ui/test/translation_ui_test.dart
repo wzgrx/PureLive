@@ -459,6 +459,9 @@ void main() {
             theme: ThemeData.dark(),
             home: Scaffold(
               body: TvTranslationMenuDialog(
+                systemBack: true,
+                rowStyle: const TextStyle(fontSize: 23),
+                headingStyle: const TextStyle(fontSize: 26),
                 enabled: true,
                 inputOrigin: TranslationInputOrigin.speechOnly,
                 engineMode: TranslationEngineMode.companion,
@@ -482,6 +485,9 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('输入来源'), findsOneWidget);
         expect(find.text('推理方式'), findsOneWidget);
+        expect(t.widget<Text>(find.text('输入来源')).style?.fontSize, 23);
+        expect(t.widget<Text>(find.text('◀ 语音识别 ▶')).style?.fontSize, 23);
+        expect(t.widget<Text>(find.text('实时字幕与翻译')).style?.fontSize, 26);
         // Count widgets with active white 2px focus border inside dialog: strictly 1!
         final boxes = t.widgetList<DecoratedBox>(find.byType(DecoratedBox));
         final whiteFocusCount = boxes.where((b) {
@@ -511,6 +517,11 @@ void main() {
         await press(LogicalKeyboardKey.arrowUp);
         await press(LogicalKeyboardKey.arrowRight);
         expect(offset, 0);
+        t.view.physicalSize = const Size(480, 300);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        await press(LogicalKeyboardKey.goBack);
+        expect(exits, 0); // Physical Android Back belongs to the embedding.
         await press(LogicalKeyboardKey.escape);
         expect(exits, 1);
       },

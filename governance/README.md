@@ -461,6 +461,8 @@ Android 16 x86_64 独立手机模拟器从斗鱼进入小窗，系统回报 mode
 
 ## 电视导航、菜单与桌面托盘
 
+- #357、#358。[导航排序](../packages/presentation/lib/src/tv_menu.dart)立即更新返回规则。[翻译菜单](../native/astra_ui/lib/src/translation_tv_recording.dart)沿用设置字号，超高行先翻阅再移焦，Android 实体返回交给系统。Studio 按动作恢复焦点。待验 Sony Android 9 的按下、释放与系统回调顺序，尤其是首页退出框。当前修正未证明该机重复返回的根因。
+
 - #357、#138。[旧电视实体键](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/LegacyTvBack.kt)区分归属和同次投递，保留最近 32 个有时间戳的终结事件。[电视键盘与手柄](../packages/presentation/lib/src/tv_back.dart)让当前界面先处理。设置从操作区回到分类，退出取消后回到原菜单。Sony Android 9 没有原始按键序列，仍需原机复验。
 - #358、#22、#39。[设置](../packages/presentation/lib/src/television.dart)按统一字号测量和分栏，底板放大时保持文字和图标尺寸。[平台排序](../packages/presentation/lib/src/platform_list.dart)按平台编号恢复，首选网格保留焦点。短屏、大字、长标题待验。
 - #359。[通知区](../apps/client/windows/runner/flutter_window.cpp)提供实际宽高，[桌面外壳](../apps/client/lib/desktop_shell.dart)在相同 PNG 档位内也响应尺寸变化。Studio 图标库独立模拟 16 至 80 像素的常规和录制状态。尚未在 Windows 启动新客户端。

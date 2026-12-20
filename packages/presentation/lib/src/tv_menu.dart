@@ -139,8 +139,17 @@ class _TvRailEditorState extends State<_TvRailEditor> {
   int _focusRevision=0;
   _TvPane? _moving;
   List<_TvPane>? _draft;
+  late final _back=_TvPaneBack(()=>_drop(save:false));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _back.bind(ModalRoute.of(context));
+  }
+
   @override
   void dispose() {
+    _back.dispose();
     for (final item in focus.values) { item.dispose(); }
     super.dispose();
   }
@@ -161,7 +170,9 @@ class _TvRailEditorState extends State<_TvRailEditor> {
   // Keep the focused pane's identity and the saved order independent of
   // the remote's repeated Up/Down events. Back discards the whole move.
   void _pickUp(_TvPane pane) {
-    if (choosing || _moving!=null || !model.order.contains(pane)) return;
+    if (!mounted || ModalRoute.isCurrentOf(context)!=true ||
+        choosing || _moving!=null || !model.order.contains(pane)) return;
+    _back.canPopNotifier.value=false;
     setState(() {
       _moving=pane;
       _draft=model.order.toList();
@@ -174,6 +185,7 @@ class _TvRailEditorState extends State<_TvRailEditor> {
     if (pane==null || draft==null) return;
     _moving=null;
     _draft=null;
+    _back.canPopNotifier.value=true;
     if (save && !listEquals(draft,model.order)) {
       model.order..clear()..addAll(draft);
       commit(pane);
@@ -339,9 +351,7 @@ class _TvRailEditorState extends State<_TvRailEditor> {
     final moving=_moving;
     final order=_draft??model.order;
     final locked=moving!=null;
-    return PopScope(canPop:!locked,onPopInvokedWithResult:(popped,_) {
-      if (!popped && mounted && _moving!=null && ModalRoute.isCurrentOf(context)==true) _drop(save:false);
-    },child:_systemPanel(context,true,ClientWords.of(context,'导航显示'),[
+    return _systemPanel(context,true,ClientWords.of(context,'导航显示'),[
     ExcludeFocus(excluding:locked,child:_TvRow('编辑内容模式',() async {
       if (choosing) return;
       choosing=true;
@@ -375,6 +385,6 @@ class _TvRailEditorState extends State<_TvRailEditor> {
           toggled:moving==pane?null:!model.hidden.contains(pane))),
     ExcludeFocus(excluding:locked,child:_TvRow('恢复默认菜单',reset,
         enabled:!locked,translate:true,icon:Icons.restart_alt)),
-    ]));
+    ]);
   }
 }

@@ -720,7 +720,9 @@ function translateTvStep(row,delta){
 function translationRemote(e){
  if(['Escape','BrowserBack','GoBack'].includes(e.key)){
    const cancel=iframeDoc.querySelector('.pair-confirm:not([hidden]) [data-tr-action="hostCancel"]');
+   if(e.repeat)return true;
    if(cancel){translationInteraction(cancel);return true}
+   if(iframeDoc.querySelector('.trArt .tv-modal')){backPreview();return true}
  }
  const discussion=iframeDoc.querySelector('.tr-chat-feed');
  if(discussion&&['ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.key)){
@@ -743,11 +745,12 @@ function translationRemote(e){
  if(e.key==='Escape'&&iframeDoc.querySelector('.tr-search:not([hidden])')){
    transcriptDemo('searchTranscript',iframeDoc.querySelector('[data-tr-action="searchTranscript"]'));return true;
  }
- if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-tr-action]')){
+ if((e.key==='Enter'||e.key===' '||e.key==='Select')&&e.target.matches?.('[data-tr-action]')){
    if(!e.repeat)translationInteraction(e.target);return true;
  }
- const rows=qa('.trArt .tv-row',iframeDoc);
- if(!rows.length||!e.key.startsWith('Arrow'))return false;
+ if(!e.key.startsWith('Arrow')&&e.key!=='Tab')return false;
+ const rows=qa('.trArt .tv-modal .tv-row[data-tr-action]',iframeDoc);
+ if(!rows.length)return false;
  const focused=rows.find(row=>row.contains(iframeDoc.activeElement));
  if(focused)for(const row of rows)row.classList.toggle('dpad-focus',row===focused);
  const pos=Math.max(0,rows.findIndex(row=>row.classList.contains('dpad-focus')));
@@ -755,9 +758,20 @@ function translationRemote(e){
    if(!e.repeat||rows[pos].dataset.trAction==='tv5')translateTvStep(rows[pos],e.key==='ArrowLeft'?-1:1);
  }
  else{
-   const next=rows[Math.min(rows.length-1,Math.max(0,pos+(e.key==='ArrowUp'?-1:1)))];
-   rows[pos].classList.remove('dpad-focus');next.classList.add('dpad-focus');next.focus({preventScroll:true});
-   next.scrollIntoView({block:'nearest'});
+   const row=rows[pos],panel=row.closest('.tv-modal');
+   const tab=e.key==='Tab',dir=(tab?e.shiftKey:e.key==='ArrowUp')?-1:1;
+   // Use layout coordinates so preview zoom does not change D-pad steps.
+   if(!tab&&row.offsetHeight>panel.clientHeight){
+     const top=row.offsetTop-panel.scrollTop;
+     const remaining=dir<0?-top:top+row.offsetHeight-panel.clientHeight;
+     if(remaining>1){
+       const before=panel.scrollTop;
+       panel.scrollTop+=dir*Math.min(remaining,panel.clientHeight*.8);
+       if(Math.abs(panel.scrollTop-before)>=1)return true;
+     }
+   }
+   const next=tab?(pos+dir+rows.length)%rows.length:Math.min(rows.length-1,Math.max(0,pos+dir));
+   rows[next].focus({preventScroll:true});
  }
  return true;
 }

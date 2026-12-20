@@ -38,8 +38,15 @@ class TvTranslationMenuDialog extends StatefulWidget {
     required this.onAdjustOffsetMs,
     required this.onOpenCompanionPairing,
     required this.onClose,
+    this.systemBack = false,
+    this.rowStyle,
+    this.headingStyle,
   });
 
+  /// Physical Back is dispatched by the Android embedding.
+  final bool systemBack;
+  final TextStyle? rowStyle;
+  final TextStyle? headingStyle;
   final bool enabled;
   final TranslationInputOrigin inputOrigin;
   final TranslationEngineMode engineMode;
@@ -131,6 +138,32 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
     _ => true,
   };
 
+  // Read a wrapped value to its edge before handing focus to the next row.
+  bool _readTallRow(bool down) {
+    final node = _nodes[_focusedIndex];
+    final row = node.context;
+    if (!node.hasPrimaryFocus || row == null || !row.mounted) return false;
+    final scroll = Scrollable.maybeOf(row, axis: Axis.vertical);
+    if (scroll == null) return false;
+    final position = scroll.position;
+    final box = row.findRenderObject();
+    final view = scroll.context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize ||
+        view == null || !view.attached || !position.hasContentDimensions ||
+        !position.hasViewportDimension || !position.hasPixels) return false;
+    final height = position.viewportDimension;
+    if (height <= 0 || box.size.height <= height) return false;
+    final top = box.localToGlobal(Offset.zero, ancestor: view).dy;
+    final hidden = down ? top + box.size.height - height : -top;
+    if (!hidden.isFinite || hidden < 1) return false;
+    final step = hidden.clamp(0.0, height * .8).toDouble();
+    final target = (position.pixels + (down ? step : -step))
+        .clamp(position.minScrollExtent, position.maxScrollExtent).toDouble();
+    if ((target - position.pixels).abs() < 1) return false;
+    position.jumpTo(target);
+    return true;
+  }
+
   void _move(int delta) {
     final current = _nodes.indexWhere((n) => n.hasPrimaryFocus);
     const order = [0, 1, 2, 7, 3, 4, 5, 6];
@@ -182,14 +215,21 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
+    if (widget.systemBack && key == LogicalKeyboardKey.goBack) {
+      return KeyEventResult.ignored;
+    }
+    if (event.synthesized || ModalRoute.isCurrentOf(context) == false) {
+      return KeyEventResult.handled;
+    }
     final repeat = event is KeyRepeatEvent;
     if (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.goBack ||
         key == LogicalKeyboardKey.browserBack || key == LogicalKeyboardKey.gameButtonB) {
-      if (!repeat && ModalRoute.isCurrentOf(context) != false) widget.onClose();
+      if (!repeat) widget.onClose();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
-      _move(key == LogicalKeyboardKey.arrowUp ? -1 : 1);
+      final down = key == LogicalKeyboardKey.arrowDown;
+      if (!_readTallRow(down)) _move(down ? 1 : -1);
       return KeyEventResult.handled;
     }
     final horizontal = key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight;
@@ -211,8 +251,12 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
   Widget build(BuildContext context) {
     final pal = StudioTranslatePalette.of(context, television: true);
     final size = MediaQuery.sizeOf(context);
-    final textScale = MediaQuery.textScalerOf(context).scale(20) / 20;
-    final compact = size.width < 660 || size.height < 470 || textScale > 1.45;
+    final rowStyle = widget.rowStyle ??
+        const TextStyle(fontSize: 18, fontWeight: FontWeight.w500);
+    final heading = widget.headingStyle ??
+        const TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    final scaled = MediaQuery.textScalerOf(context).scale(rowStyle.fontSize ?? 18);
+    final compact = size.width < 660 || size.height < 470 || scaled > 26;
     final formats = _allowedFormats;
     final currentFormat = formats.contains(widget.displayFormat)
         ? widget.displayFormat : formats.firstOrNull;
@@ -251,11 +295,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                         '实时字幕与翻译',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: pal.ink,
-                        ),
+                        style: heading.copyWith(color: pal.ink),
                       ),
                     ),
                     if (!compact) Semantics(
@@ -294,6 +334,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _TvMenuItemRow(
+                          style: rowStyle,
                           key: const ValueKey('tv-tr-row-enabled'),
                           focusNode: _nodes[0],
                           autofocus: true,
@@ -303,6 +344,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           onActivate: () => _activate(0, 1),
                         ),
                         _TvMenuItemRow(
+                          style: rowStyle,
                           key: const ValueKey('tv-tr-row-input'),
                           focusNode: _nodes[1],
                           label: '输入来源',
@@ -311,6 +353,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           onActivate: () => _activate(1, 1),
                         ),
                         _TvMenuItemRow(
+                          style: rowStyle,
                           key: const ValueKey('tv-tr-row-engine'),
                           focusNode: _nodes[2],
                           label: '推理方式',
@@ -320,6 +363,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                         ),
                         if (_enabled(7))
                           _TvMenuItemRow(
+                            style: rowStyle,
                             key: const ValueKey('tv-tr-row-source'),
                             focusNode: _nodes[7],
                             label: '源语言',
@@ -328,6 +372,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                             onActivate: () => _activate(7, 1),
                           ),
                         _TvMenuItemRow(
+                          style: rowStyle,
                           key: const ValueKey('tv-tr-row-lang'),
                           focusNode: _nodes[3],
                           label: '目标语言',
@@ -336,6 +381,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           onActivate: () => _activate(3, 1),
                         ),
                         _TvMenuItemRow(
+                          style: rowStyle,
                           key: const ValueKey('tv-tr-row-format'),
                           focusNode: _nodes[4],
                           label: '显示方式',
@@ -346,6 +392,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           onActivate: _enabled(4) ? () => _activate(4, 1) : null,
                         ),
                         _TvMenuItemRow(
+                          style: rowStyle,
                           key: const ValueKey('tv-tr-row-offset'),
                           focusNode: _nodes[5],
                           label: '字幕偏移',
@@ -355,6 +402,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           onActivate: () => _activate(5, 1),
                         ),
                         _TvMenuItemRow(
+                          style: rowStyle,
                           key: const ValueKey('tv-tr-row-companion'),
                           focusNode: _nodes[6],
                           label: '配置局域网翻译主机',
@@ -382,8 +430,11 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
 }
 
 class _TvMenuItemRow extends StatefulWidget {
+  final TextStyle style;
+
   const _TvMenuItemRow({
     super.key,
+    required this.style,
     required this.focusNode,
     required this.label,
     required this.value,
@@ -407,6 +458,38 @@ class _TvMenuItemRow extends StatefulWidget {
 
 class _TvMenuItemRowState extends State<_TvMenuItemRow> {
   bool _focused = false;
+  bool _pendingReveal = false;
+
+  void _reveal() {
+    if (!_focused || _pendingReveal) return;
+    _pendingReveal = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingReveal = false;
+      if (!mounted || !_focused || !widget.focusNode.hasPrimaryFocus ||
+          ModalRoute.isCurrentOf(context) == false) return;
+      final box = context.findRenderObject();
+      final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+      if (box is! RenderBox || !box.attached || !box.hasSize ||
+          position == null || !position.hasViewportDimension) return;
+      position.ensureVisible(box,
+          alignment: box.size.height > position.viewportDimension ? 0 : .5);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.sizeOf(context);
+    MediaQuery.textScalerOf(context);
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_TvMenuItemRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value || oldWidget.label != widget.label ||
+        oldWidget.style != widget.style) _reveal();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -437,11 +520,7 @@ class _TvMenuItemRowState extends State<_TvMenuItemRow> {
               setState(() => _focused = hasFocus);
               if (hasFocus) {
                 widget.onFocus();
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && _focused) {
-                    Scrollable.ensureVisible(context, alignment: 0.5);
-                  }
-                });
+                _reveal();
               }
             },
             onTap: widget.onActivate,
@@ -452,36 +531,26 @@ class _TvMenuItemRowState extends State<_TvMenuItemRow> {
                   horizontal: 18,
                   vertical: 12,
                 ),
-                child: Row(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        widget.label,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: _focused
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: pal.ink,
-                        ),
-                      ),
+                    Text(
+                      widget.label,
+                      textWidthBasis: TextWidthBasis.longestLine,
+                      style: widget.style.copyWith(color: pal.ink),
                     ),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      flex: 2,
-                      child: Text(
-                        widget.value,
-                        textAlign: TextAlign.end,
-                        style:
-                            (widget.tabular
-                                    ? StudioTranslatePalette.tabularFiguresStyle
-                                    : const TextStyle())
-                                .copyWith(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w500,
-                                  color: _focused ? Colors.white : pal.sub,
-                                ),
+                    Text(
+                      widget.value,
+                      textAlign: TextAlign.end,
+                      textWidthBasis: TextWidthBasis.longestLine,
+                      style: widget.style.copyWith(
+                        fontFeatures: widget.tabular
+                            ? StudioTranslatePalette.tabularFiguresStyle.fontFeatures
+                            : widget.style.fontFeatures,
+                        color: isPrimaryFocused ? Colors.white : pal.sub,
                       ),
                     ),
                   ],

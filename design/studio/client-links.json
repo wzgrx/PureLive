@@ -7467,7 +7467,7 @@
       "ui.tv.keyboard",
       "ui.tv.text"
     ],
-    "note": "电视端单次输入与取消，Android 原生对话框结束后丢弃旧遥控目标，非搜索字段本机编辑。系统键盘待验。",
+    "note": "电视端单次输入与取消，Android 原生对话框结束后丢弃旧遥控目标，非搜索字段本机编辑。系统键盘待验。Flutter 输入框沿用菜单字号，输入法完成与按钮确认共用一次提交。",
     "links": [
       [
         "原生键盘与 Flutter 输入",
@@ -7488,6 +7488,11 @@
         "标签编辑",
         "packages/presentation/lib/src/tag_manager.dart",
         "Future<void> change(bool description)"
+      ],
+      [
+        "输入框完成与取消",
+        "packages/presentation/lib/src/tv_editor.dart",
+        "void finish(BuildContext dialog,String? value)"
       ]
     ]
   },
@@ -38080,7 +38085,7 @@
       "search.font_size_title_large",
       "search.font_size_title_medium"
     ],
-    "note": "电视各级菜单按应用主题字号展示。焦点、当前值和次级说明靠颜色、字重区分。空间不足时允许换行，超高菜单项可用上下键读完再移焦。",
+    "note": "电视各级菜单按应用主题字号展示。焦点、当前值和次级说明靠颜色、字重区分。空间不足时允许换行，超高菜单项可用上下键读完再移焦。实时翻译菜单与设置共用字号，Android 实体返回交给系统处理。",
     "links": [
       [
         "电视标题和行文字的最小尺寸",
@@ -38116,6 +38121,16 @@
         "系统选择窗口首行",
         "packages/presentation/lib/src/diagnostics.dart",
         "firstInPane:pair.$1==0,wrapTitle:true,"
+      ],
+      [
+        "共用电视字号和返回策略",
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "systemBack: s.operatingSystem == 'android'"
+      ],
+      [
+        "逐行读完超高选项",
+        "native/astra_ui/lib/src/translation_tv_recording.dart",
+        "bool _readTallRow(bool down)"
       ]
     ]
   },
@@ -42266,7 +42281,7 @@
       "ui.tv.navigation",
       "ui.tv.settings"
     ],
-    "note": "电视导航长按确认或按菜单键开始移动，上下键预览，确认保存，返回撤销。右键可单步移动或更换图标。直播、视频和音乐分别编辑，保留至少一个内容页。",
+    "note": "电视导航长按确认或按菜单键开始移动，上下键预览，确认保存，返回撤销。右键可单步移动或更换图标。直播、视频和音乐分别编辑，保留至少一个内容页。开始移动和撤销时立即更新返回规则，连按与重复投递仍待遥控器验证。",
     "links": [
       [
         "移动前保留已存顺序",
@@ -42287,6 +42302,11 @@
         "位置变化后原项重新可见",
         "packages/presentation/lib/src/tv_menu.dart",
         "Scrollable.ensureVisible(row,alignment:.5)"
+      ],
+      [
+        "排序草稿接管返回键",
+        "packages/presentation/lib/src/tv_menu.dart",
+        "late final _back=_TvPaneBack("
       ]
     ]
   },

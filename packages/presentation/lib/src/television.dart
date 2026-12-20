@@ -211,9 +211,14 @@ class _TvRowState extends State<_TvRow> {
         skipTraversal:true,canRequestFocus:false,onKeyEvent:(_,event) {
           final key = event.logicalKey;
           final confirm = _TvConfirmRelease.keys.contains(key);
+          if (event is! KeyUpEvent &&
+              (confirm || key==LogicalKeyboardKey.arrowUp || key==LogicalKeyboardKey.arrowDown ||
+                  key==LogicalKeyboardKey.arrowLeft || key==LogicalKeyboardKey.arrowRight) &&
+              (event.synthesized || ModalRoute.isCurrentOf(context)==false)) {
+            return KeyEventResult.handled;
+          }
           if (widget.held != null && confirm) {
             if (event is KeyDownEvent) {
-              if (event.synthesized) return KeyEventResult.handled;
               _cancelHold();
               if (!widget.enabled) return KeyEventResult.handled;
               final physical=event.physicalKey;
@@ -266,8 +271,12 @@ class _TvRowState extends State<_TvRow> {
         child: InkWell(
           borderRadius:corners,
           // Keep the same traversal node while an asynchronous task is busy.
-          onTap: () { if (widget.enabled) widget.act(); },
-          onLongPress:widget.enabled ? widget.held : null,
+          onTap: () {
+            if (mounted && widget.enabled && ModalRoute.isCurrentOf(context)!=false) widget.act();
+          },
+          onLongPress:widget.enabled && widget.held!=null ? () {
+            if (mounted && widget.enabled && ModalRoute.isCurrentOf(context)!=false) widget.held?.call();
+          } : null,
           excludeFromSemantics:!widget.enabled,
           focusNode: widget.focus,
           autofocus: widget.autofocus,
