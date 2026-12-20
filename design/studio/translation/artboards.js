@@ -109,9 +109,13 @@ function translationArtwork(info,client,{w,h}){
  }
  if(kind==='controls'||side&&key==='controls'){
    const sheet=one('.sheet-panel');
+   // The original sheet shows the off state a second time as a design note.
+   // Keep only the actual switches in each client-size adaptation.
+   const example=sheet.lastElementChild;
+   if(example?.querySelector('strong')?.textContent.includes('默认 OFF'))example.remove();
    action(one('.drag-handle + div svg',sheet),'back','关闭');
    for(const [title,target] of [['字幕记录','0.history'],['术语表','2.glossary'],['实时字幕与翻译设置','2.settings'],['调整字幕位置','0.edit']])
-     action(find(title,sheet)?.closest('.studio-row'),target);
+     action(find(title,sheet)?.closest('.studio-row')||find(title,sheet)?.parentElement,target);
    for(const [i,el] of all('.step-btn',sheet).entries())action(el,i?'later':'earlier');
  }
  if(kind==='history'||side&&['history','replay'].includes(key)){
@@ -207,13 +211,18 @@ function translationArtwork(info,client,{w,h}){
        source.lastElementChild.textContent='◀ 自动检测 ▶';
        rows[3].before(source);
        rows.push(source); // Keep the saved actions for offset and pairing stable.
+       if(present){
+         modal.firstElementChild.firstElementChild.lastElementChild.textContent=captionWord('实时字幕与翻译');
+         modal.querySelector('.badge').textContent=captionWord('局域网翻译主机');
+         modal.lastElementChild.textContent=captionWord('上下移动 · 左右切换 · 确定操作 · 返回关闭菜单');
+       }
        for(const [i,n] of rows.entries()){
          action(n,'tv'+i);
          if(i===6)n.firstElementChild.textContent='配置局域网翻译主机';
          if(present){
            n.classList.toggle('dpad-focus',i===(demoRoom.tvTranslationFocus??0));
-           const value=demoRoom.tvTranslationValues?.[i];
-           if(value!=null&&i!==6)n.lastElementChild.textContent=value;
+           n.firstElementChild.textContent=captionWord(n.firstElementChild.textContent.trim());
+           if(i!==6)showTvCaptionValue(n,demoRoom.tvTranslationValues?.[i]??n.lastElementChild.textContent.trim());
          }
        }
      }
@@ -502,7 +511,93 @@ function translationArtwork(info,client,{w,h}){
      }).replace(/background:\s*#FFFFFF\b/gi,'background:var(--canvas)'));
    }
  }
+ if(present&&(kind==='controls'||side&&key==='controls'))setupCaptionSheet(one('.sheet-panel'));
  return {css,body,root};
+}
+// Work on the live clone only. Input and target use stable values, not
+// translated text or the names of the speakers in the reference chat.
+function captionWord(key,args={}){
+ const words=frame.clientWords||{};
+ const text=words[key==='显示方式'?'caption/显示方式':key]??key;
+ return text.replace(/\{(\w+)\}/g,(raw,k)=>args[k]??raw)
+}
+function captionSeconds(ms){
+ return captionWord('{seconds} 秒',{seconds:(ms>=0?'+':'')+(ms/1000).toFixed(1)})
+}
+function setupCaptionSheet(sheet){
+ const state=demoRoom.liveCaptions??={input:'自动（优先已有字幕）',target:'简体中文',format:0,enabled:true,highlight:true,chat:false,speech:0,subtitle:0};
+ const labels=[...sheet.querySelectorAll('.row-title')];
+ const label=key=>labels.find(el=>el.textContent.trim()===key);
+ const choose=(key,name,values)=>{
+   const row=label(key)?.closest('.studio-row'),old=row?.querySelector(':scope > span');
+   if(!old)return;
+   const select=iframeDoc.createElement('select');
+   select.className='tr-selection';select.setAttribute('aria-label',captionWord(key));
+   for(const v of values){
+     const option=iframeDoc.createElement('option');
+     option.value=v;option.textContent=name==='input'?captionWord(v):v;
+     select.append(option)
+   }
+   select.value=state[name];
+   select.onchange=()=>{state[name]=select.value;refreshCaptionSheet(sheet)};
+   old.replaceWith(select);
+ };
+ choose('输入来源','input',['自动（优先已有字幕）','仅已有字幕','语音实时识别']);
+ choose('目标语言','target',['简体中文','繁體中文','English','日本語','한국어']);
+ const edit=label('调整字幕位置')?.nextElementSibling;
+ if(edit?.firstChild?.nodeType===3)edit.firstChild.nodeValue=captionWord('进入调整')+' ';
+ const input=label('输入来源'),hint=iframeDoc.createElement('div');
+ hint.className='row-sub tr-input-hint';hint.textContent=captionWord('开启实时翻译后生效');
+ input?.after(hint);
+ label('实时翻译')?.nextElementSibling?.classList.add('tr-session-note');
+ label('字幕偏移')?.parentElement.parentElement.classList.add('tr-timing');
+ const reset=iframeDoc.createElement('button');
+ reset.type='button';reset.dataset.trAction='resetOffset';reset.className='tr-reset';
+ reset.textContent=captionWord('重置');sheet.querySelector('.stepper')?.after(reset);
+ const replacements=new Map([
+  ['已记录 42 条',captionWord('已记录 {count} 条',{count:42})],
+  ['本房生效 12 条',captionWord('本房生效 {count} 条',{count:12})],
+  ['+0.1s 晚显示 · 语音负偏移不早于生成时刻',captionWord('+0.1s 晚显示 · -0.1s 早显示（范围 -3.0s ~ +3.0s）')],
+  ['仅原文：端到端直译源不可用',captionWord('端到端直译源不可用')]
+ ]);
+ for(const el of sheet.querySelectorAll('.row-title,.row-sub,.badge,.seg-item,span')){
+   if(el.children.length)continue;
+   const text=el.textContent.trim();
+   const display=replacements.get(text)??captionWord(text);
+   if(display!==text)el.textContent=display
+ }
+ for(const [i,el] of [...sheet.querySelectorAll('.studio-row .sw')].entries()){
+   el.dataset.captionSwitch=['enabled','highlight','chat'][i];
+   el.setAttribute('role','switch');
+   el.setAttribute('aria-label',el.closest('.studio-row').querySelector('.row-title').textContent)
+ }
+ const close=sheet.querySelector('[data-tr-action="back"]');
+ close?.setAttribute('aria-label',captionWord('关闭实时翻译控制'));
+ refreshCaptionSheet(sheet)
+}
+function refreshCaptionSheet(sheet){
+ const state=demoRoom.liveCaptions;
+ for(const el of sheet.querySelectorAll('[data-caption-switch]')){
+   const on=state[el.dataset.captionSwitch];
+   el.classList.toggle('on',on);el.setAttribute('aria-checked',String(on))
+ }
+ for(const [i,el] of [...sheet.querySelectorAll('.seg-item')].entries()){
+   el.classList.toggle('on',state.format===i);
+   el.setAttribute('aria-pressed',String(state.format===i));
+   if(el.classList.contains('disabled'))el.setAttribute('aria-disabled','true')
+ }
+ const note=sheet.querySelector('.tr-session-note');
+ if(note)note.textContent=captionWord(state.enabled?'会话已开启 · 可控制字幕与聊天区附注':'默认关闭 · 零音频订阅、零外发与零模型负载');
+ sheet.querySelector('.tr-input-hint').hidden=state.enabled;
+ const offset=state[state.input==='语音实时识别'?'speech':'subtitle'];
+ const step=sheet.querySelector('.stepper');
+ step.children[1].textContent=captionSeconds(offset);
+ step.children[1].setAttribute('aria-live','polite');
+ for(const btn of step.querySelectorAll('.step-btn')){
+   const disabled=offset===(btn.dataset.trAction==='later'?3000:-3000);
+   btn.setAttribute('aria-disabled',String(disabled))
+ }
+ sheet.querySelector('.tr-reset').hidden=offset===0
 }
 function transcriptDemo(act,button){
  const doc=iframeDoc,pop=doc.querySelector('.trArt .popover-menu');
@@ -569,6 +664,26 @@ function translationInteraction(el){
  const button=el.closest('[data-tr-action]');
  if(!button)return;
  const act=button.dataset.trAction;
+ if(button.getAttribute('aria-disabled')==='true')return;
+ const sheet=button.closest('.sheet-panel');
+ if(sheet&&demoRoom.liveCaptions&&sheet.querySelector('.tr-reset')){
+   const state=demoRoom.liveCaptions;
+   if(button.dataset.captionSwitch){
+     const field=button.dataset.captionSwitch;
+     state[field]=!state[field]
+   }else if(act==='segment'){
+     state.format=[...sheet.querySelectorAll('.seg-item')].indexOf(button)
+   }else if(['earlier','later','resetOffset'].includes(act)){
+     const domain=state.input==='语音实时识别'?'speech':'subtitle';
+     state[domain]=act==='resetOffset'?0:Math.max(-3000,Math.min(3000,state[domain]+(act==='later'?100:-100)));
+   }else return captionNavigation(act,button);
+   refreshCaptionSheet(sheet);
+   if(act==='resetOffset')sheet.querySelector('.step-btn').focus({preventScroll:true});
+   return;
+ }
+ return captionNavigation(act,button)
+}
+function captionNavigation(act,button){
  if(act==='chatAll'||act==='chatHighlights'){
    const tabs=button.parentElement,feed=tabs.nextElementSibling;
    for(const tab of qa('[aria-pressed]',tabs))tab.setAttribute('aria-pressed',String(tab===button));
@@ -702,20 +817,31 @@ function translationInteraction(el){
    if(target)previewTo(target.id,target.stage);
  }
 }
+function showTvCaptionValue(row,raw){
+ row.dataset.choice=raw;
+ const inner=raw.replace(/^◀\s*|\s*▶$/g,'');
+ let label=captionWord(inner);
+ if(row.dataset.trAction==='tv0'&&frame.clientWords?.['开'])label=captionWord(inner==='开启'?'开':'关');
+ if(row.dataset.trAction==='tv5')label=captionSeconds(Math.round(parseFloat(inner)*1000));
+ if(inner.endsWith(' (RTX4080)'))label=captionWord('局域网翻译主机')+' (RTX4080)';
+ row.lastElementChild.textContent=raw.startsWith('◀')?'◀ '+label+' ▶':label
+}
 function translateTvStep(row,delta){
  const idx=Number(row.dataset.trAction.at(-1));
  const items=[['开启','关闭'],['自动（优先已有字幕）','仅已有字幕','语音识别'],['局域网翻译主机 (RTX4080)','云端 BYOK'],['简体中文','繁體中文','English','日本語','한국어'],['双语','仅译文','仅原文'],null,null,['自动检测','简体中文','繁體中文','English','日本語','한국어']][idx];
- const value=row.lastElementChild;
+ if(idx===6)return;
+ let value=row.dataset.choice;
  if(items){
-   const current=items.findIndex(item=>value.textContent.includes(item));
+   const current=items.findIndex(item=>value.includes(item));
    const next=items[(current+delta+items.length)%items.length];
-   value.textContent=idx===0?next:'◀ '+next+' ▶';
+   value=idx===0?next:'◀ '+next+' ▶';
  }else if(idx===5){
-   const ms=Math.round(Number(value.textContent.match(/[+-]?\d+\.?\d*/)?.[0]||0)*1000);
+   const ms=Math.round(Number(value.match(/[+-]?\d+\.?\d*/)?.[0]||0)*1000);
    const next=Math.max(-3000,Math.min(3000,ms+delta*100))/1000;
-   value.textContent='◀ '+(next>=0?'+':'')+next.toFixed(1)+' 秒 ▶';
+   value='◀ '+(next>=0?'+':'')+next.toFixed(1)+' 秒 ▶';
  }
- if(idx!==6)(demoRoom.tvTranslationValues??={})[idx]=value.textContent;
+ (demoRoom.tvTranslationValues??={})[idx]=value;
+ showTvCaptionValue(row,value);
 }
 function translationRemote(e){
  if(['Escape','BrowserBack','GoBack'].includes(e.key)){

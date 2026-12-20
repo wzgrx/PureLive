@@ -49,6 +49,14 @@ body.trBlack{--bg:#000;--canvas:#0b0c0e;--bar:#121316;--ink:#fff;--sub:#9ca7ba;-
 .trArt .mv-cell .cap-overlay{overflow-wrap:anywhere}
 .trArt .studio-row:has(.prog-track){flex-wrap:wrap}
 .trArt .sheet-panel .stepper{flex:none}
+.trArt .sheet-panel:has(.tr-selection) :is(.studio-row,.drag-handle + div,.tr-timing){height:auto;flex-wrap:wrap;row-gap:6px}
+.trArt .sheet-panel:has(.tr-selection) :is(.row-sub,.row-title,.seg-item,.badge){white-space:normal;overflow-wrap:anywhere;height:auto;line-height:1.4}
+.trArt .sheet-panel:has(.tr-selection) .seg{height:auto;align-items:stretch}
+.trArt .sheet-panel:has(.tr-selection) .row-text{flex:1 1 110px}
+.trArt .sheet-panel .tr-selection{max-width:100%;min-width:0;min-height:36px;padding:4px;border:0;background:var(--canvas);color:var(--brand);font:inherit;font-size:13px}
+.trArt .tr-reset{color:var(--brand);background:transparent;border:0;font-size:13px;padding:8px;min-height:36px}
+.trArt .sheet-panel [aria-disabled=true]{opacity:.5}
+.trArt .sheet-panel .tr-selection:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
 .trArt .row-text{overflow-wrap:anywhere}
 .trArt:is(.art-tablet,.art-desktop) [style*="height:262px"],.trArt.art-desktop [style*="height:305px"]{height:auto!important;aspect-ratio:16/9;max-height:85%}
 .art-controls .sheet-panel{flex:1;overflow-y:auto}

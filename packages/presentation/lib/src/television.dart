@@ -889,22 +889,22 @@ class _TvSettingsState extends State<_TvSettings> {
         return [
           controls.first,
           _TvRow(
-            '实时字幕与翻译',
+            ClientWords.of(context, '实时字幕与翻译'),
             () async {
               await _openTvTranslationMenu(context, s);
               if (mounted) changed();
             },
             icon: Icons.subtitles_outlined,
-            value: _translationStatusSummary(_translationFor(s)),
+            value: _translationStatusSummary(context, _translationFor(s)),
           ),
           _TvRow(
-            '局域网翻译主机 (Companion)',
+            ClientWords.of(context, '局域网翻译主机')+' (Companion)',
             () async {
               await _openCompanionPairingPage(context, s, television: true);
               if (mounted) changed();
             },
             icon: Icons.cast_connected,
-            value: _translationFor(s).companionConnectedHost ?? '连接主机',
+            value: _translationFor(s).companionConnectedHost ?? ClientWords.of(context, '配置局域网翻译主机'),
           ),
           _TvRow('弹幕渲染',() async {
             await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_TvChatDrawing(s)));

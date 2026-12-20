@@ -206,7 +206,7 @@ function demoClick(e){
 }
 
 function previewKeys(e){
- if(!present||e.defaultPrevented)return;
+ if(!present||e.defaultPrevented||e.target.matches?.('.tr-selection'))return;
  if(e.target.matches?.('.plSeek,.plLive,.plOffset,.arRateValue,.arRateBar')&&
     !['Escape','GoBack','BrowserBack'].includes(e.key))return;
  if(e.target?.matches?.("[data-sfield]")&&e.key!=="Escape")return;

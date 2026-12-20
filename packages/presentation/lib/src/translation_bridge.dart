@@ -1475,15 +1475,15 @@ RecordingSubtitleView _toUiRecordingSubtitleView(
   );
 }
 
-String _translationStatusSummary(TranslationHost host) {
+String _translationStatusSummary(BuildContext context, TranslationHost host) {
   final p = host.preferences;
-  if (!p.enabled) return '已关闭';
+  if (!p.enabled) return ClientWords.of(context, '已关闭');
   final mode = switch (p.mode) {
     TranslationMode.cloudByok => '云端 BYOK',
-    TranslationMode.companion => '局域网主机',
+    TranslationMode.companion => '局域网翻译主机',
     TranslationMode.localOffline => '本机离线',
   };
-  return '$mode · ${_langLabel(p.targetLanguage)}';
+  return '${ClientWords.of(context, mode)} · ${_langLabel(p.targetLanguage)}';
 }
 
 Future<void> _openTranslationSettings(
@@ -1546,6 +1546,20 @@ Future<void> _openGlossaryPage(
   );
 }
 
+// Offsets belong to separate clocks. A repeated press can arrive before the
+// controls rebuild, so take both the domain and the latest value at dispatch.
+int? _stepCaptionOffset(TranslationHost host, int? delta) {
+  final current = host.preferences;
+  final speech = _isSpeechOffsetDomain(host);
+  final value = speech ? current.speechOffsetMs : current.subtitleOffsetMs;
+  final next = delta == null ? 0 : TranslationPreferences.clampOffsetMs(value + delta);
+  if (next == value) return null;
+  host.updateAppearancePreferences(speech
+      ? current.copyWith(speechOffsetMs: next)
+      : current.copyWith(subtitleOffsetMs: next));
+  return next;
+}
+
 Future<void> _openTranslationControlSheet(
   BuildContext context,
   Services s, {
@@ -1558,8 +1572,19 @@ Future<void> _openTranslationControlSheet(
   VoidCallback? onChanged,
 }) async {
   final host = _translationFor(s);
-  Widget buildBody(BuildContext sheetCtx) => StreamBuilder<void>(
-    stream: host.changes,
+  // Draft text, playback ticks and chat updates do not change the drawer.
+  final controls = host.changes.map((_) {
+    final snap = host.snapshot;
+    final c = snap.capabilities;
+    return (
+      host.preferences, _isSpeechOffsetDomain(host), host.transcriptFor(roomKey).length,
+      snap.reason, snap.activeMode, snap.thermalSeverity, snap.budgetStorageError, snap.message,
+      c.supportsSourceText, c.supportsTranslatedText, c.supportsBilingual,
+      c.supportsSpeech, c.unavailableReason,
+    );
+  }).distinct();
+  Widget buildBody(BuildContext sheetCtx) => StreamBuilder<Object>(
+    stream: controls,
     builder: (ctx, _) {
       final p = host.preferences;
       final snap = host.snapshot;
@@ -1573,9 +1598,14 @@ Future<void> _openTranslationControlSheet(
         }
         return false;
       }).length;
+      bool dismiss() {
+        if (!sheetCtx.mounted || ModalRoute.isCurrentOf(sheetCtx) != true) return false;
+        Navigator.pop(sheetCtx);
+        return context.mounted;
+      }
       return TranslateControlSheet(
         enabled: p.enabled,
-        statusBadge: _translationStatusSummary(host),
+        statusBadge: _translationStatusSummary(ctx, host),
         inputOrigin: _toUiInputOrigin(p.inputSource),
         targetLanguageLabel: _langLabel(p.targetLanguage),
         displayFormat: _toUiDisplayFormat(p.displayMode),
@@ -1598,9 +1628,9 @@ Future<void> _openTranslationControlSheet(
         glossaryCount: roomGlossaryCount,
         locked: locked,
         lateral: lateral,
-        guardBanner: _toGuardBanner(context, snap),
+        guardBanner: _toGuardBanner(ctx, snap),
         onGuardAction: () {
-          Navigator.pop(sheetCtx);
+          if (!dismiss()) return;
           unawaited(
             _openTranslationSettings(
               context,
@@ -1611,20 +1641,20 @@ Future<void> _openTranslationControlSheet(
             ),
           );
         },
-        onClose: () => Navigator.pop(sheetCtx),
+        onClose: () { dismiss(); },
         onToggleEnabled: (v) {
           unawaited(host.setSessionEnabled(v));
           onChanged?.call();
         },
         onPickInputOrigin: () async {
-          final choice = await _systemChoice(sheetCtx, false, '输入来源', const [
-            '自动（优先已有字幕）',
-            '仅已有字幕',
-            '语音实时识别',
+          final choice = await _systemChoice(sheetCtx, false, ClientWords.of(sheetCtx, '输入来源'), [
+            ClientWords.of(sheetCtx, '自动（优先已有字幕）'),
+            ClientWords.of(sheetCtx, '仅已有字幕'),
+            ClientWords.of(sheetCtx, '语音实时识别'),
           ], selected: p.inputSource.index);
-          if (choice == null) return;
+          if (choice == null || !sheetCtx.mounted || ModalRoute.isCurrentOf(sheetCtx) != true) return;
           host.updatePreferences(
-            p.copyWith(inputSource: TranslationInputSource.values[choice]),
+            host.preferences.copyWith(inputSource: TranslationInputSource.values[choice]),
           );
           onChanged?.call();
         },
@@ -1633,57 +1663,44 @@ Future<void> _openTranslationControlSheet(
           final choice = await _systemChoice(
             sheetCtx,
             false,
-            '目标语言',
+            ClientWords.of(sheetCtx, '目标语言'),
             _translationLanguageLabels.values.toList(),
             selected: keys.indexOf(p.targetLanguage),
           );
-          if (choice == null) return;
-          host.updatePreferences(p.copyWith(targetLanguage: keys[choice]));
+          if (choice == null || !sheetCtx.mounted || ModalRoute.isCurrentOf(sheetCtx) != true) return;
+          host.updatePreferences(host.preferences.copyWith(targetLanguage: keys[choice]));
           onChanged?.call();
         },
         onSelectFormat: (fmt) {
           host.updateAppearancePreferences(
-            p.copyWith(displayMode: _fromUiDisplayFormat(fmt)),
+            host.preferences.copyWith(displayMode: _fromUiDisplayFormat(fmt)),
           );
           onChanged?.call();
         },
         onAdjustOffsetMs: (delta) {
-          final nextOffset = TranslationPreferences.clampOffsetMs(
-            offsetMs + delta,
-          );
-          host.updateAppearancePreferences(
-            isSpeechDomain
-                ? p.copyWith(speechOffsetMs: nextOffset)
-                : p.copyWith(subtitleOffsetMs: nextOffset),
-          );
-          onChanged?.call();
+          if (_stepCaptionOffset(host, delta) != null) onChanged?.call();
         },
         onResetOffset: () {
-          host.updateAppearancePreferences(
-            isSpeechDomain
-                ? p.copyWith(speechOffsetMs: 0)
-                : p.copyWith(subtitleOffsetMs: 0),
-          );
-          onChanged?.call();
+          if (_stepCaptionOffset(host, null) != null) onChanged?.call();
         },
         onEnterPositionEdit: () {
-          Navigator.pop(sheetCtx);
+          if (!dismiss()) return;
           onEnterPositionEdit();
         },
         onToggleSuperChat: (v) {
-          host.updateAppearancePreferences(p.copyWith(translateSuperChat: v));
+          host.updateAppearancePreferences(host.preferences.copyWith(translateSuperChat: v));
           onChanged?.call();
         },
         onToggleChat: (v) {
-          host.updateAppearancePreferences(p.copyWith(translateVisibleChat: v));
+          host.updateAppearancePreferences(host.preferences.copyWith(translateVisibleChat: v));
           onChanged?.call();
         },
         onOpenTranscript: () {
-          Navigator.pop(sheetCtx);
+          if (!dismiss()) return;
           onOpenTranscript();
         },
         onOpenGlossary: () {
-          Navigator.pop(sheetCtx);
+          if (!dismiss()) return;
           unawaited(
             _openGlossaryPage(
               context,
@@ -1694,7 +1711,7 @@ Future<void> _openTranslationControlSheet(
           );
         },
         onOpenSettings: () {
-          Navigator.pop(sheetCtx);
+          if (!dismiss()) return;
           unawaited(
             _openTranslationSettings(
               context,
@@ -1716,7 +1733,7 @@ Future<void> _openTranslationControlSheet(
       context,
       Builder(builder: buildBody),
       width: drawerW,
-      label: '关闭实时翻译控制',
+      label: ClientWords.of(context, '关闭实时翻译控制'),
     );
   } else {
     await showModalBottomSheet<void>(
@@ -1762,9 +1779,9 @@ Future<void> _openTvTranslationMenu(
         final rawHost = host.companionConnectedHost;
         final engineLabel = switch (p.mode) {
           TranslationMode.companion =>
-            (rawHost != null && rawHost.isNotEmpty) ? rawHost : '局域网翻译主机',
-          TranslationMode.cloudByok => '云端 BYOK',
-          TranslationMode.localOffline => '本机离线',
+            (rawHost != null && rawHost.isNotEmpty) ? rawHost : ClientWords.of(ctx, '局域网翻译主机'),
+          TranslationMode.cloudByok => ClientWords.of(ctx, '云端 BYOK'),
+          TranslationMode.localOffline => ClientWords.of(ctx, '本机离线'),
         };
         return TvTranslationMenuDialog(
           systemBack: s.operatingSystem == 'android',
@@ -1822,15 +1839,7 @@ Future<void> _openTvTranslationMenu(
             );
           },
           onAdjustOffsetMs: (delta) {
-            final current = host.preferences;
-            final speech = _isSpeechOffsetDomain(host);
-            final value = speech ? current.speechOffsetMs : current.subtitleOffsetMs;
-            final next = TranslationPreferences.clampOffsetMs(value + delta);
-            if (next == value) return;
-            host.updateAppearancePreferences(
-              speech ? current.copyWith(speechOffsetMs: next)
-                  : current.copyWith(subtitleOffsetMs: next),
-            );
+            _stepCaptionOffset(host, delta);
           },
           onOpenCompanionPairing: () async {
             if (pairing) return;
@@ -2225,7 +2234,7 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           showWindowsBridgeOption: widget.services.operatingSystem == 'windows',
           guardBanner: _toGuardBanner(context, snap),
           onModeChanged: (m) {
-            _host.updatePreferences(p.copyWith(mode: _fromUiEngineMode(m)));
+            _host.updatePreferences(_host.preferences.copyWith(mode: _fromUiEngineMode(m)));
             widget.onChanged?.call();
           },
           onPickTargetLanguage: () async {
@@ -2242,7 +2251,7 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
             widget.onChanged?.call();
           },
           onTogglePreferExistingSubtitles: (v) {
-            _host.updatePreferences(p.copyWith(preferExistingSubtitles: v));
+            _host.updatePreferences(_host.preferences.copyWith(preferExistingSubtitles: v));
             widget.onChanged?.call();
           },
           onConfigureCloudProvider: _editCloudProvider,
@@ -2273,7 +2282,7 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           sessionBudgetLabel: limit(p.sessionBudgetCents),
           onAppearanceChanged: (app) {
             _host.updateAppearancePreferences(
-              p.copyWith(
+              _host.preferences.copyWith(
                 displayMode: _fromUiDisplayFormat(app.format),
                 appearancePreset: _fromUiPreset(app.preset),
                 targetFontSize: app.targetFontSize,
@@ -2293,7 +2302,7 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
             ], selected: p.silenceGateLevel.index);
             if (choice == null || !mounted) return;
             _host.updatePreferences(
-              p.copyWith(silenceGateLevel: SilenceGateLevel.values[choice]),
+              _host.preferences.copyWith(silenceGateLevel: SilenceGateLevel.values[choice]),
             );
             widget.onChanged?.call();
           },
@@ -2639,12 +2648,13 @@ class _GlossaryPageState extends State<_GlossaryPage> {
           onBack: () => Navigator.pop(context),
           onAddEntry: _addEntry,
           onDeleteEntry: (item) {
-            _host.updatePreferences(
-              p.copyWith(
-                glossaryRevision: p.glossaryRevision + 1,
-                glossary: p.glossary.where((g) => g.id != item.id).toList(),
-              ),
-            );
+            final current = _host.preferences;
+            final remaining = current.glossary.where((g) => g.id != item.id).toList();
+            if (remaining.length == current.glossary.length) return;
+            _host.updatePreferences(current.copyWith(
+              glossaryRevision: current.glossaryRevision + 1,
+              glossary: remaining,
+            ));
           },
         );
       },
@@ -2733,6 +2743,8 @@ class _RoomTranscriptPaneState extends State<_RoomTranscriptPane> {
     if (!identical(_host, _translationFor(widget.services))) {
       unawaited(_changes.cancel());
       _bind();
+    } else if (oldWidget.roomKey != widget.roomKey) {
+      _read();
     }
   }
 
@@ -2744,25 +2756,26 @@ class _RoomTranscriptPaneState extends State<_RoomTranscriptPane> {
 
   Future<void> _confirmClear() async {
     final host = _host;
+    final room = widget.roomKey;
     final entries = _rows.source;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('清空本房字幕记录？'),
-        content: const Text('清空后无法恢复。其他房间和已导出的文件会保留。'),
+        title: const AstraText('清空本房字幕记录？'),
+        content: const AstraText('清空后无法恢复。其他房间和已导出的文件会保留。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('清空')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AstraText('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const AstraText('清空')),
         ],
       ),
     );
-    if (confirmed != true || !mounted || !identical(host, _host)) return;
-    final current = host.transcriptFor(widget.roomKey);
+    if (confirmed != true || !mounted || !identical(host, _host) || room != widget.roomKey) return;
+    final current = host.transcriptFor(room);
     if (current.isEmpty || entries.isEmpty ||
         current.last.identity.epoch.sessionGeneration != entries.last.identity.epoch.sessionGeneration) {
       return;
     }
-    host.clearTranscript(widget.roomKey);
+    host.clearTranscript(room);
   }
 
   @override
@@ -2770,6 +2783,7 @@ class _RoomTranscriptPaneState extends State<_RoomTranscriptPane> {
     final key = widget.roomKey;
     final canSave = widget.services.saveTranslation != null && _rows.isNotEmpty;
     return TranscriptDrawerPanel(
+      key: ValueKey((_host, key)),
       entries: _rows,
       truncated: _truncated,
       canExportTimelineSrt: canSave && CaptionTranscriptStore.canExportSrt(_rows.source),
@@ -2777,13 +2791,7 @@ class _RoomTranscriptPaneState extends State<_RoomTranscriptPane> {
       returnHint: widget.returnHint,
       onBack: widget.onBack,
       onAdjustOffsetMs: (delta) {
-        final p = _host.preferences;
-        final speech = _isSpeechOffsetDomain(_host);
-        final offset = speech ? p.speechOffsetMs : p.subtitleOffsetMs;
-        final next = TranslationPreferences.clampOffsetMs(offset + delta);
-        _host.updateAppearancePreferences(speech
-            ? p.copyWith(speechOffsetMs: next)
-            : p.copyWith(subtitleOffsetMs: next));
+        _stepCaptionOffset(_host, delta);
       },
       onClear: _rows.isEmpty ? null : _confirmClear,
       onExportTxt: canSave
@@ -2800,15 +2808,15 @@ Future<void> _exportTranslation(BuildContext context, Services services,
     TranslationHost host, String key, {required bool srt}) async {
   final value=srt?host.exportTranscriptSrt(key):host.exportTranscriptTxt(key);
   if(value==null || value.isEmpty){
-    notice(context,srt?'当前时间轴暂无可导出的字幕':'当前暂无可导出的字幕记录');
+    notice(context,srt?ClientWords.of(context, '当前时间轴暂无可导出的字幕'):ClientWords.of(context, '当前暂无可导出的字幕记录'));
     return;
   }
   final save=services.saveTranslation;
-  if(save==null){notice(context,'此客户端暂不支持导出字幕');return;}
+  if(save==null){notice(context,ClientWords.of(context, '此客户端暂不支持导出字幕'));return;}
   try{
     final saved=await save(value,srt:srt);
-    if(context.mounted && saved) notice(context,srt?'已导出时间轴字幕 (.srt)':'已导出字幕记录 (.txt)');
+    if(context.mounted && saved) notice(context,srt?ClientWords.of(context, '已导出时间轴字幕 (.srt)'):ClientWords.of(context, '已导出字幕记录 (.txt)'));
   }catch(_){
-    if(context.mounted) notice(context,'字幕保存失败，请检查目标文件夹');
+    if(context.mounted) notice(context,ClientWords.of(context, '字幕保存失败，请检查目标文件夹'));
   }
 }

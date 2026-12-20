@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'live_caption_overlay.dart';
 import 'translation_tokens.dart';
+import 'words.dart' show ClientWords;
 
 /// Live translation control drawer rendered as a bottom sheet on phone portrait
 /// (`24px` top radius + `35×4px` drag handle, maxHeight `84%`) or lateral right
@@ -80,10 +81,12 @@ class TranslateControlSheet extends StatelessWidget {
         TranslationInputOrigin.speechOnly => '语音实时识别',
       };
 
-  static String formatOffsetSeconds(int ms) {
+  static String formatOffsetSeconds(int ms, {BuildContext? context}) {
     final seconds = ms / 1000.0;
     final sign = ms >= 0 ? '+' : '';
-    return '$sign${seconds.toStringAsFixed(1)} 秒';
+    final value = '$sign${seconds.toStringAsFixed(1)}';
+    return context == null ? '$value 秒'
+        : ClientWords.of(context, '{seconds} 秒', args: {'seconds': value});
   }
 
   Widget _card(StudioTranslatePalette pal, List<Widget> children) => Material(
@@ -157,8 +160,6 @@ class TranslateControlSheet extends StatelessWidget {
               Flexible(
                 child: Text(
                   trailingText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
                   style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
                     fontSize: 12.5,
@@ -183,12 +184,22 @@ class TranslateControlSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = StudioTranslatePalette.of(context);
+    String? reason(CaptionDisplayFormat format) {
+      final value = capabilities.disabledReasonFor(format);
+      if (value == null) return null;
+      final key = switch (value) {
+        '当前引擎不支持双语对照' => '当前链路暂不支持双语对照',
+        '当前引擎仅输出原文' => '当前仅输出原文',
+        _ => value,
+      };
+      return ClientWords.of(context, key);
+    }
     final disabledReason = !capabilities.supportsFormat(displayFormat)
-        ? capabilities.disabledReasonFor(displayFormat)
+        ? reason(displayFormat)
         : !capabilities.supportsSource
-        ? '仅原文：${capabilities.disabledReasonFor(CaptionDisplayFormat.sourceOnly)}'
+        ? reason(CaptionDisplayFormat.sourceOnly)
         : !capabilities.supportsTarget
-        ? '仅译文：${capabilities.disabledReasonFor(CaptionDisplayFormat.targetOnly)}'
+        ? reason(CaptionDisplayFormat.targetOnly)
         : null;
 
     final content = Column(
@@ -224,7 +235,7 @@ class TranslateControlSheet extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      '实时字幕与翻译',
+                      ClientWords.of(context, '实时字幕与翻译'),
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
@@ -253,7 +264,7 @@ class TranslateControlSheet extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: '关闭',
+                tooltip: ClientWords.of(context, '关闭'),
                 onPressed: onClose,
                 icon: Icon(Icons.close, color: pal.sub, size: 20),
               ),
@@ -282,7 +293,7 @@ class TranslateControlSheet extends StatelessWidget {
                       vertical: 2,
                     ),
                     title: Text(
-                      '实时翻译',
+                      ClientWords.of(context, '实时翻译'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -291,8 +302,8 @@ class TranslateControlSheet extends StatelessWidget {
                     ),
                     subtitle: Text(
                       enabled
-                          ? '会话已开启 · 可控制字幕与聊天区附注'
-                          : '默认关闭 · 零音频订阅、零外发与零模型负载',
+                          ? ClientWords.of(context, '会话已开启 · 可控制字幕与聊天区附注')
+                          : ClientWords.of(context, '默认关闭 · 零音频订阅、零外发与零模型负载'),
                       style: TextStyle(fontSize: 12, color: pal.sub),
                     ),
                     value: enabled,
@@ -301,15 +312,15 @@ class TranslateControlSheet extends StatelessWidget {
                   _navRow(
                     pal,
                     leading: Icon(Icons.input, size: 20, color: pal.brand),
-                    title: '输入来源',
-                    subtitle: enabled ? null : '开启实时翻译后生效',
-                    trailingText: inputOriginLabel(inputOrigin),
+                    title: ClientWords.of(context, '输入来源'),
+                    subtitle: enabled ? null : ClientWords.of(context, '开启实时翻译后生效'),
+                    trailingText: ClientWords.of(context, inputOriginLabel(inputOrigin)),
                     onTap: onPickInputOrigin,
                   ),
                   _navRow(
                     pal,
                     leading: Icon(Icons.language, size: 20, color: pal.brand),
-                    title: '目标语言',
+                    title: ClientWords.of(context, '目标语言'),
                     trailingText: targetLanguageLabel,
                     onTap: onPickTargetLanguage,
                   ),
@@ -326,7 +337,7 @@ class TranslateControlSheet extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                '显示方式',
+                                ClientWords.of(context, '显示方式', role: 'caption'),
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
@@ -338,8 +349,7 @@ class TranslateControlSheet extends StatelessWidget {
                               Flexible(
                                 child: Text(
                                   disabledReason,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.end,
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: pal.sub,
@@ -365,7 +375,7 @@ class TranslateControlSheet extends StatelessWidget {
                                 Expanded(
                                   child: _SegmentOption(
                                     key: ValueKey('format-${pair.$1.name}'),
-                                    label: pair.$2,
+                                    label: ClientWords.of(context, pair.$2),
                                     selected: displayFormat == pair.$1,
                                     enabled: capabilities.supportsFormat(
                                       pair.$1,
@@ -373,9 +383,7 @@ class TranslateControlSheet extends StatelessWidget {
                                     tooltip:
                                         capabilities.supportsFormat(pair.$1)
                                         ? null
-                                        : capabilities.disabledReasonFor(
-                                            pair.$1,
-                                          ),
+                                        : reason(pair.$1),
                                     onTap: () => onSelectFormat(pair.$1),
                                   ),
                                 ),
@@ -397,7 +405,7 @@ class TranslateControlSheet extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '字幕偏移',
+                                    ClientWords.of(context, '字幕偏移'),
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w500,
@@ -405,7 +413,7 @@ class TranslateControlSheet extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    '+0.1s 晚显示 · -0.1s 早显示（范围 -3.0s ~ +3.0s）',
+                                    ClientWords.of(context, '+0.1s 晚显示 · -0.1s 早显示（范围 -3.0s ~ +3.0s）'),
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       color: pal.sub,
@@ -423,7 +431,7 @@ class TranslateControlSheet extends StatelessWidget {
                                     horizontal: 8,
                                   ),
                                 ),
-                                child: const Text('重置'),
+                                child: Text(ClientWords.of(context, '重置')),
                               ),
                           ],
                         ),
@@ -440,7 +448,7 @@ class TranslateControlSheet extends StatelessWidget {
                             Expanded(
                               child: Center(
                                 child: Text(
-                                  formatOffsetSeconds(offsetMs),
+                                  formatOffsetSeconds(offsetMs, context: context),
                                   key: const ValueKey('offset-value'),
                                   style: StudioTranslatePalette
                                       .tabularFiguresStyle
@@ -465,7 +473,7 @@ class TranslateControlSheet extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
-                              '纯实时语音无法早于识别结果生成时刻显示',
+                              ClientWords.of(context, '纯实时语音无法早于识别结果生成时刻显示'),
                               style: TextStyle(fontSize: 11.5, color: pal.warn),
                             ),
                           ),
@@ -479,9 +487,9 @@ class TranslateControlSheet extends StatelessWidget {
                       size: 20,
                       color: locked ? pal.sub : pal.brand,
                     ),
-                    title: '调整字幕位置',
-                    subtitle: locked ? '请先解锁播放器画面后再调整' : '进入独占拖拽模式，分形态保存位置',
-                    trailingText: locked ? '已锁屏' : '进入调整',
+                    title: ClientWords.of(context, '调整字幕位置'),
+                    subtitle: locked ? ClientWords.of(context, '请先解锁播放器画面后再调整') : ClientWords.of(context, '进入独占拖拽模式，分形态保存位置'),
+                    trailingText: locked ? ClientWords.of(context, '已锁屏') : ClientWords.of(context, '进入调整'),
                     disabled: locked,
                     onTap: onEnterPositionEdit,
                   ),
@@ -496,7 +504,7 @@ class TranslateControlSheet extends StatelessWidget {
                       vertical: 2,
                     ),
                     title: Text(
-                      '翻译醒目留言',
+                      ClientWords.of(context, '翻译醒目留言'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -504,7 +512,7 @@ class TranslateControlSheet extends StatelessWidget {
                       ),
                     ),
                     subtitle: Text(
-                      '开启实时翻译后，优先翻译醒目留言',
+                      ClientWords.of(context, '开启实时翻译后，优先翻译醒目留言'),
                       style: TextStyle(fontSize: 12, color: pal.sub),
                     ),
                     value: translateSuperChat,
@@ -517,7 +525,7 @@ class TranslateControlSheet extends StatelessWidget {
                       vertical: 2,
                     ),
                     title: Text(
-                      '翻译普通聊天',
+                      ClientWords.of(context, '翻译普通聊天'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -525,7 +533,7 @@ class TranslateControlSheet extends StatelessWidget {
                       ),
                     ),
                     subtitle: Text(
-                      '仅翻译聊天区可见消息，不改变飘屏弹幕',
+                      ClientWords.of(context, '仅翻译聊天区可见消息，不改变飘屏弹幕'),
                       style: TextStyle(fontSize: 12, color: pal.sub),
                     ),
                     value: translateChat,
@@ -542,8 +550,8 @@ class TranslateControlSheet extends StatelessWidget {
                       size: 20,
                       active: true,
                     ),
-                    title: '字幕记录',
-                    trailingText: '已记录 $transcriptCount 条',
+                    title: ClientWords.of(context, '字幕记录'),
+                    trailingText: ClientWords.of(context, '已记录 {count} 条', args: {'count': transcriptCount}),
                     onTap: onOpenTranscript,
                   ),
                   _navRow(
@@ -553,8 +561,8 @@ class TranslateControlSheet extends StatelessWidget {
                       size: 20,
                       active: true,
                     ),
-                    title: '术语表',
-                    trailingText: '本房生效 $glossaryCount 条',
+                    title: ClientWords.of(context, '术语表'),
+                    trailingText: ClientWords.of(context, '本房生效 {count} 条', args: {'count': glossaryCount}),
                     onTap: onOpenGlossary,
                   ),
                   _navRow(
@@ -564,8 +572,8 @@ class TranslateControlSheet extends StatelessWidget {
                       size: 20,
                       color: pal.brand,
                     ),
-                    title: '实时字幕与翻译设置',
-                    subtitle: '引擎模式、服务商测速、离线模型与外观样式',
+                    title: ClientWords.of(context, '实时字幕与翻译设置'),
+                    subtitle: ClientWords.of(context, '引擎模式、服务商测速、离线模型与外观样式'),
                     onTap: onOpenSettings,
                   ),
                 ]),
@@ -625,8 +633,7 @@ class _SegmentOption extends StatelessWidget {
           ),
           child: Text(
             label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
               fontWeight: selected && enabled
@@ -888,7 +895,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
             child: Row(
               children: [
                 IconButton(
-                  tooltip: '返回',
+                  tooltip: ClientWords.of(context, '返回'),
                   onPressed: widget.onBack,
                   icon: Icon(Icons.arrow_back, color: pal.ink, size: 20),
                 ),
@@ -905,7 +912,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                             });
                           },
                           decoration: InputDecoration(
-                            hintText: '搜索字幕记录',
+                            hintText: ClientWords.of(context, '搜索字幕记录'),
                             border: InputBorder.none,
                             isDense: true,
                             hintStyle: TextStyle(color: pal.sub, fontSize: 14),
@@ -913,7 +920,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                           style: TextStyle(color: pal.ink, fontSize: 14),
                         )
                       : Text(
-                          '字幕记录',
+                          ClientWords.of(context, '字幕记录'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -924,7 +931,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                         ),
                 ),
                 IconButton(
-                  tooltip: _searching ? '关闭搜索' : '搜索字幕记录',
+                  tooltip: _searching ? ClientWords.of(context, '关闭搜索') : ClientWords.of(context, '搜索字幕记录'),
                   onPressed: _toggleSearch,
                   icon: Icon(
                     _searching ? Icons.close : Icons.search,
@@ -933,7 +940,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                   ),
                 ),
                 PopupMenuButton<String>(
-                  tooltip: '更多操作',
+                  tooltip: ClientWords.of(context, '更多操作'),
                   icon: Icon(Icons.more_vert, color: pal.ink, size: 20),
                   onSelected: (value) {
                     switch (value) {
@@ -951,20 +958,20 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                   },
                   itemBuilder: (_) => [
                     if (widget.onExportTxt != null && widget.entries.isNotEmpty)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'export_txt',
-                        child: Text('导出观看字幕记录 (.txt)'),
+                        child: Text(ClientWords.of(context, '导出观看字幕记录 (.txt)')),
                       ),
                     if (widget.canExportTimelineSrt && widget.onExportSrt != null &&
                         widget.entries.isNotEmpty)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'export_srt',
-                        child: Text('导出当前观看时间轴字幕 (.srt)'),
+                        child: Text(ClientWords.of(context, '导出当前观看时间轴字幕 (.srt)')),
                       ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       enabled: false,
                       child: Text(
-                        '录制成片双语字幕请前往「录制中心」生成',
+                        ClientWords.of(context, '录制成片双语字幕请前往「录制中心」生成'),
                         style: TextStyle(fontSize: 11.5),
                       ),
                     ),
@@ -973,19 +980,19 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                       PopupMenuItem(
                         value: 'offset_minus',
                         child: Text(
-                          '字幕偏移 -0.1s（当前 ${TranslateControlSheet.formatOffsetSeconds(widget.offsetMs)}）',
+                          "${ClientWords.of(context, '字幕偏移')} −0.1s · ${TranslateControlSheet.formatOffsetSeconds(widget.offsetMs, context: context)}",
                         ),
                       ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'offset_plus',
-                        child: Text('字幕偏移 +0.1s'),
+                        child: Text("${ClientWords.of(context, '字幕偏移')} +0.1s"),
                       ),
                     ],
                     if (widget.onClear != null && widget.entries.isNotEmpty) ...[
                       const PopupMenuDivider(),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'clear',
-                        child: Text('清空本房字幕记录'),
+                        child: Text(ClientWords.of(context, '清空本房字幕记录')),
                       ),
                     ],
                   ],
@@ -1002,9 +1009,9 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                 Expanded(
                   child: Text(
                     widget.truncated
-                        ? '仅保留最近 ${widget.maxEntries} 条记录（≤ 8 MiB）'
+                        ? ClientWords.of(context, '仅保留最近 {limit} 条记录（≤ 8 MiB）', args: {'limit': widget.maxEntries})
                         : widget.returnHint ??
-                              '按房间隔离 · 上限 ${widget.maxEntries} 条',
+                              ClientWords.of(context, '按房间隔离 · 上限 {limit} 条', args: {'limit': widget.maxEntries}),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 11.5, color: pal.sub),
@@ -1029,7 +1036,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text(
-                        q.isEmpty ? '暂无已定稿字幕记录' : '未找到匹配的字幕记录',
+                        q.isEmpty ? ClientWords.of(context, '暂无已定稿字幕记录') : ClientWords.of(context, '未找到匹配的字幕记录'),
                         style: TextStyle(fontSize: 13.5, color: pal.sub),
                       ),
                     ),
@@ -1145,7 +1152,7 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                                       ),
                                       Expanded(child: textBlock),
                                       IconButton(
-                                        tooltip: '复制单句',
+                                        tooltip: ClientWords.of(context, '复制单句'),
                                         constraints: const BoxConstraints(
                                           minWidth: 44,
                                           minHeight: 44,
@@ -1182,8 +1189,8 @@ class _TranscriptDrawerPanelState extends State<TranscriptDrawerPanel> {
                         icon: const Icon(Icons.arrow_downward, size: 16),
                         label: Text(
                           _unreadWhileScrolled > 0
-                              ? '回到最新 · 新增 $_unreadWhileScrolled 条'
-                              : '回到最新',
+                              ? ClientWords.of(context, '回到最新 · 新增 {count} 条', args: {'count': _unreadWhileScrolled})
+                              : ClientWords.of(context, '回到最新'),
                         ),
                       ),
                     ),

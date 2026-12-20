@@ -385,19 +385,21 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             fontFamily: widget.s.activeFont(true),
             onAnchorChanged: (next) {
               // P1-23: Committed once on Done; appearance-only update (no provider rebind).
-              final map = Map<String, CaptionAnchor>.of(p.captionAnchors)
+              final current = _tr.preferences;
+              final map = Map<String, CaptionAnchor>.of(current.captionAnchors)
                 ..[formKey] = CaptionAnchor(
                   anchorX: next.dx,
                   anchorY: next.dy,
                 ).clamped();
-              _tr.updateAppearancePreferences(p.copyWith(captionAnchors: map));
+              _tr.updateAppearancePreferences(current.copyWith(captionAnchors: map));
             },
             onEditComplete: () => setState(() => _editingCaption = false),
             onEditCancel: () => setState(() => _editingCaption = false),
             onEditReset: () {
-              final map = Map<String, CaptionAnchor>.of(p.captionAnchors)
+              final current = _tr.preferences;
+              final map = Map<String, CaptionAnchor>.of(current.captionAnchors)
                 ..remove(formKey);
-              _tr.updateAppearancePreferences(p.copyWith(captionAnchors: map));
+              _tr.updateAppearancePreferences(current.copyWith(captionAnchors: map));
             },
             onOpenTranscript: () => setState(() => _transcriptPane = true),
             onOccupiedRectChanged: (rect) {
@@ -1477,18 +1479,11 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         final delta = event.logicalKey == LogicalKeyboardKey.bracketRight
             ? 100
             : -100;
-        final p = _tr.preferences;
-        final isSpeech = _isSpeechOffsetDomain(_tr);
-        final cur = isSpeech ? p.speechOffsetMs : p.subtitleOffsetMs;
-        final next = TranslationPreferences.clampOffsetMs(cur + delta);
-        _tr.updateAppearancePreferences(
-          isSpeech
-              ? p.copyWith(speechOffsetMs: next)
-              : p.copyWith(subtitleOffsetMs: next),
-        );
+        final next = _stepCaptionOffset(_tr, delta);
+        if (next == null) return KeyEventResult.handled;
         notice(
           context,
-          '字幕偏移 ${TranslateControlSheet.formatOffsetSeconds(next)}',
+          "${ClientWords.of(context, '字幕偏移')} ${TranslateControlSheet.formatOffsetSeconds(next, context: context)}",
         );
         return KeyEventResult.handled;
       }
@@ -2549,7 +2544,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
           setState(() {});
           notice(
             context,
-            next ? '已开启实时翻译 · ${_translationStatusSummary(_tr)}' : '已关闭实时翻译',
+            next ? "${ClientWords.of(context, '已开启实时翻译')} · ${_translationStatusSummary(context, _tr)}"
+                : ClientWords.of(context, '已关闭实时翻译'),
           );
         }
         return;
@@ -2853,8 +2849,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         size: 20,
                         active: true,
                       ),
-                      title: const Text('实时字幕与翻译'),
-                      subtitle: Text(_translationStatusSummary(_tr)),
+                      title: const AstraText('实时字幕与翻译'),
+                      subtitle: Text(_translationStatusSummary(context, _tr)),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () {
                         Navigator.pop(ctx);
@@ -3105,7 +3101,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       showTranslateButton: allowCc,
       translationActive: _tr.preferences.enabled,
       translationTooltip:
-          '字幕翻译 · ${_translationStatusSummary(_tr)}${widget.s.desktop != null ? ' (T)' : ''}',
+          '${ClientWords.of(context, '字幕翻译')} · ${_translationStatusSummary(context, _tr)}${widget.s.desktop != null ? ' (T)' : ''}',
       pickersEnabled:ready,activeAction:_activeTool,
       onMenuOpen:()=>_hide?.cancel(),onMenuCancel:_armHide,
       mergedPicker:_splitPickers?null:_mergedStream(quality,line,onVideo:true),
@@ -3979,7 +3975,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Widget _transcriptView() => _RoomTranscriptPane(
     services: widget.s,
     roomKey: room.id.key,
-    returnHint: '返回恢复：${special ? '醒目留言' : '弹幕列表'}',
+    returnHint: ClientWords.of(context, '返回恢复：{tab}', args: {
+      'tab': ClientWords.of(context, special ? '醒目留言' : '弹幕列表'),
+    }),
     onBack: () => setState(() => _transcriptPane = false),
   );
 
@@ -4067,7 +4065,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                   ),
                 ),
                 if (_tr.activeListenable.value || _tr.transcriptFor(room.id.key).isNotEmpty)
-                  IconButton(tooltip:'字幕记录',onPressed:()=>setState(()=>_transcriptPane=true),
+                  IconButton(tooltip:ClientWords.of(context,'字幕记录'),onPressed:()=>setState(()=>_transcriptPane=true),
                     icon:const StudioTranslateIcon(StudioTranslateGlyph.transcriptHistory,size:19,active:true)),
                 if (online && _masterChat) IconButton(
                   tooltip:ClientWords.of(context,hint)+' · '+ClientWords.of(context,'弹幕连接与重连'),onPressed:() => _insights(2),

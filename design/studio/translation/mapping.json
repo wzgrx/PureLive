@@ -115,7 +115,7 @@
   },
   {
     "file": "translate_sheet_02_drawers_chat.png",
-    "review": "字幕记录支持搜索、复制和清空。只有起止时间明确且时间轴一致时才显示 SRT 导出。示例记录与录制成片分开。聊天可切换列表和醒目留言。普通弹幕按可见范围翻译，电视仅显示醒目留言译文。 回放拖动后等待播放器确认实际时间，再恢复字幕与语音。快速连拖只采用最后一次有效位置。",
+    "review": "字幕记录支持搜索、复制和清空。只有起止时间明确且时间轴一致时才显示 SRT 导出。示例记录与录制成片分开。聊天可切换列表和醒目留言。普通弹幕按可见范围翻译，电视仅显示醒目留言译文。 回放拖动后等待播放器确认实际时间，再恢复字幕与语音。快速连拖只采用最后一次有效位置。 抽屉按最新设置调整语音或原字幕偏移，步长 100 毫秒，上限正负 3 秒。切换房间时重置搜索与滚动，清空确认核对房间和会话。预览可选择输入源和目标语言。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_drawers.dart",
@@ -232,6 +232,22 @@
       [
         "packages/application/lib/src/translation/translation_session_controller.dart",
         "Future<void> onReplayPending()"
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "int? _stepCaptionOffset("
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "final controls = host.changes.map("
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "key: ValueKey((_host, key))"
+      ],
+      [
+        "native/astra_ui/lib/src/translation_drawers.dart",
+        "ClientWords.of(context, '显示方式', role: 'caption')"
       ]
     ]
   },
@@ -563,7 +579,7 @@
   },
   {
     "file": "translate_sheet_06_tv_recording.png",
-    "review": "电视方向键逐项移动，仅偏移行支持左右长按连调，关闭后回到原入口。字幕保留 5% 安全区，跳过草稿。录制中心按成片管理字幕，实时录制优先。 原声、目标语言与输出格式独立选择，部分完成时可导出成功文件并重试失败项。 电视在推理方式和目标语言之间选择源语言。离线转写先核对语音模型和翻译语对，缺少译文模型时仍可只导出原文。 本地 FLV 以成片为准，恢复时核对已写入范围、时长和字幕摘要，保留同名用户文件。 电视菜单字号跟随设置，长值另起一行，超高行先滚动后移焦。返回配对前的选项时按功能恢复焦点。Android 实体返回与键盘退出分开，仍待真机核对。",
+    "review": "电视方向键逐项移动，仅偏移行支持左右长按连调，关闭后回到原入口。字幕保留 5% 安全区，跳过草稿。录制中心按成片管理字幕，实时录制优先。 原声、目标语言与输出格式独立选择，部分完成时可导出成功文件并重试失败项。 电视在推理方式和目标语言之间选择源语言。离线转写先核对语音模型和翻译语对，缺少译文模型时仍可只导出原文。 本地 FLV 以成片为准，恢复时核对已写入范围、时长和字幕摘要，保留同名用户文件。 电视菜单字号跟随设置，长值另起一行，超高行先滚动后移焦。返回配对前的选项时按功能恢复焦点。Android 实体返回与键盘退出分开，仍待真机核对。 电视预览按原始选择保存，切换界面语言后保留目标语言和菜单选项。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_tv_recording.dart",
@@ -748,6 +764,10 @@
       [
         "packages/presentation/lib/src/translation_bridge.dart",
         "systemBack: s.operatingSystem == 'android'"
+      ],
+      [
+        "native/astra_ui/lib/src/translation_tv_recording.dart",
+        "ClientWords.of(context, '显示方式', role: 'caption')"
       ]
     ]
   }

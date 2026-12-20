@@ -1553,9 +1553,9 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
             size: 20,
             active: true,
           ),
-          title: const Text('实时字幕与翻译'),
+          title: const AstraText('实时字幕与翻译'),
           subtitle: Text(
-            '${_translationStatusSummary(_translationFor(s))} · 字幕浮层、离线模型、局域网主机与术语表',
+            "${_translationStatusSummary(ctx, _translationFor(s))} · ${ClientWords.of(ctx, '字幕浮层、离线模型、局域网主机与术语表')}",
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _openTranslationSettings(

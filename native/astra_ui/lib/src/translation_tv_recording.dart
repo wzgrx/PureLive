@@ -115,20 +115,20 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
   }
 
   String _inputLabel(TranslationInputOrigin o) => switch (o) {
-    TranslationInputOrigin.autoPreferSubtitle => '自动（优先已有字幕）',
-    TranslationInputOrigin.subtitleOnly => '仅已有字幕',
-    TranslationInputOrigin.speechOnly => '语音识别',
+    TranslationInputOrigin.autoPreferSubtitle => ClientWords.of(context, '自动（优先已有字幕）'),
+    TranslationInputOrigin.subtitleOnly => ClientWords.of(context, '仅已有字幕'),
+    TranslationInputOrigin.speechOnly => ClientWords.of(context, '语音识别'),
   };
 
   String _formatLabel(CaptionDisplayFormat f) => switch (f) {
-    CaptionDisplayFormat.bilingual => '双语',
-    CaptionDisplayFormat.targetOnly => '仅译文',
-    CaptionDisplayFormat.sourceOnly => '仅原文',
+    CaptionDisplayFormat.bilingual => ClientWords.of(context, '双语'),
+    CaptionDisplayFormat.targetOnly => ClientWords.of(context, '仅译文'),
+    CaptionDisplayFormat.sourceOnly => ClientWords.of(context, '仅原文'),
   };
 
   String _offsetLabel(int ms) {
     final s = (ms / 1000.0).toStringAsFixed(1);
-    return ms >= 0 ? '+$s 秒' : '$s 秒';
+    return ClientWords.of(context, '{seconds} 秒', args: {'seconds': ms >= 0 ? '+$s' : s});
   }
 
   bool _enabled(int index) => switch (index) {
@@ -257,6 +257,8 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
         const TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
     final scaled = MediaQuery.textScalerOf(context).scale(rowStyle.fontSize ?? 18);
     final compact = size.width < 660 || size.height < 470 || scaled > 26;
+    final source = widget.sourceLanguageLabel == '自动检测'
+        ? ClientWords.of(context, '自动检测') : widget.sourceLanguageLabel;
     final formats = _allowedFormats;
     final currentFormat = formats.contains(widget.displayFormat)
         ? widget.displayFormat : formats.firstOrNull;
@@ -292,14 +294,14 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        '实时字幕与翻译',
+                        ClientWords.of(context, '实时字幕与翻译'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: heading.copyWith(color: pal.ink),
                       ),
                     ),
                     if (!compact) Semantics(
-                      label: '推理方式 ${widget.engineLabel}',
+                      label: "${ClientWords.of(context, '推理方式')} ${widget.engineLabel}",
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 220),
                         child: Container(
@@ -338,8 +340,8 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           key: const ValueKey('tv-tr-row-enabled'),
                           focusNode: _nodes[0],
                           autofocus: true,
-                          label: '实时翻译',
-                          value: widget.enabled ? '开启' : '关闭',
+                          label: ClientWords.of(context, '实时翻译'),
+                          value: ClientWords.of(context, widget.enabled ? '开' : '关'),
                           onFocus: () => _focusedIndex = 0,
                           onActivate: () => _activate(0, 1),
                         ),
@@ -347,7 +349,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           style: rowStyle,
                           key: const ValueKey('tv-tr-row-input'),
                           focusNode: _nodes[1],
-                          label: '输入来源',
+                          label: ClientWords.of(context, '输入来源'),
                           value: '◀ ${_inputLabel(widget.inputOrigin)} ▶',
                           onFocus: () => _focusedIndex = 1,
                           onActivate: () => _activate(1, 1),
@@ -356,7 +358,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           style: rowStyle,
                           key: const ValueKey('tv-tr-row-engine'),
                           focusNode: _nodes[2],
-                          label: '推理方式',
+                          label: ClientWords.of(context, '推理方式'),
                           value: _enabled(2) ? '◀ ${widget.engineLabel} ▶' : widget.engineLabel,
                           onFocus: () => _focusedIndex = 2,
                           onActivate: _enabled(2) ? () => _activate(2, 1) : null,
@@ -366,8 +368,8 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                             style: rowStyle,
                             key: const ValueKey('tv-tr-row-source'),
                             focusNode: _nodes[7],
-                            label: '源语言',
-                            value: '◀ ${widget.sourceLanguageLabel} ▶',
+                            label: ClientWords.of(context, '源语言'),
+                            value: '◀ $source ▶',
                             onFocus: () => _focusedIndex = 7,
                             onActivate: () => _activate(7, 1),
                           ),
@@ -375,7 +377,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           style: rowStyle,
                           key: const ValueKey('tv-tr-row-lang'),
                           focusNode: _nodes[3],
-                          label: '目标语言',
+                          label: ClientWords.of(context, '目标语言'),
                           value: '◀ ${widget.targetLanguageLabel} ▶',
                           onFocus: () => _focusedIndex = 3,
                           onActivate: () => _activate(3, 1),
@@ -384,8 +386,8 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           style: rowStyle,
                           key: const ValueKey('tv-tr-row-format'),
                           focusNode: _nodes[4],
-                          label: '显示方式',
-                          value: currentFormat == null ? '暂无可用格式'
+                          label: ClientWords.of(context, '显示方式', role: 'caption'),
+                          value: currentFormat == null ? ClientWords.of(context, '暂无可用格式')
                               : formats.length == 1 ? _formatLabel(currentFormat)
                               : '◀ ${_formatLabel(currentFormat)} ▶',
                           onFocus: () => _focusedIndex = 4,
@@ -395,7 +397,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           style: rowStyle,
                           key: const ValueKey('tv-tr-row-offset'),
                           focusNode: _nodes[5],
-                          label: '字幕偏移',
+                          label: ClientWords.of(context, '字幕偏移'),
                           value: '◀ ${_offsetLabel(widget.offsetMs)} ▶',
                           tabular: true,
                           onFocus: () => _focusedIndex = 5,
@@ -405,7 +407,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           style: rowStyle,
                           key: const ValueKey('tv-tr-row-companion'),
                           focusNode: _nodes[6],
-                          label: '配置局域网翻译主机',
+                          label: ClientWords.of(context, '配置局域网翻译主机'),
                           value: '›',
                           onFocus: () => _focusedIndex = 6,
                           onActivate: () => _activate(6, 1),
@@ -416,8 +418,10 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                 ),
                 if (!compact) const SizedBox(height: 12),
                 if (!compact) Text(
-                  '上下移动 · 左右切换 · 确定操作 · 返回关闭菜单',
+                  ClientWords.of(context, '上下移动 · 左右切换 · 确定操作 · 返回关闭菜单'),
                   textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 13.5, color: pal.sub),
                 ),
               ],
