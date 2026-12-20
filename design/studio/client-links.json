@@ -45563,5 +45563,122 @@
         "if (ended || failed || direct || borrowed!=null) return"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.Popular",
+      "route.AreaRooms",
+      "site.soop",
+      "site.twitch",
+      "setting.twitch_languages",
+      "ui.settings.twitch"
+    ],
+    "note": "热门和分区房间按来源、账号和目录语言复用。Twitch 直播语言只影响浏览列表。变更时丢弃旧游标，隐藏页返回后从第一页读取。需核对切站、切换界面语言和广播语言，含旧请求迟到。",
+    "links": [
+      [
+        "目录语言和直播筛选",
+        "packages/contracts/lib/astra_contracts.dart",
+        "abstract interface class LocalizedDirectory"
+      ],
+      [
+        "SOOP 目录语言",
+        "packages/providers/lib/soop.dart",
+        "String get catalogLanguage=>_locale;"
+      ],
+      [
+        "Twitch 直播语言集合",
+        "packages/providers/lib/twitch.dart",
+        "String get broadcastFilter=>_languageFilter()"
+      ],
+      [
+        "手机与电视保存语言",
+        "packages/presentation/lib/src/guest_choices.dart",
+        "_broadcastVersion(store).value++;"
+      ],
+      [
+        "重新进入目录时检查语言",
+        "packages/presentation/lib/src/directory.dart",
+        "saved.language!=_currentLanguage"
+      ],
+      [
+        "可见时重读目录",
+        "packages/presentation/lib/src/directory.dart",
+        "void _invalidateFeed("
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Areas",
+      "ui.tv.areas",
+      "ui.multi.area",
+      "ui.home.fallback-area",
+      "site.twitch",
+      "site.soop"
+    ],
+    "note": "语言变化保留分区关键词和有效的 Twitch 标签编号。返回分区、选台和自动换台候选需要重读对应目录。遥控器移动焦点时复用分区结果，搜索和分页更新后重新计算。待跨端核对。",
+    "links": [
+      [
+        "恢复分区或重读标签",
+        "packages/presentation/lib/src/areas.dart",
+        "if (prior.language!=_language)"
+      ],
+      [
+        "分页筛选结果复用",
+        "packages/presentation/lib/src/areas.dart",
+        "List<_AreaLink> visible()=>_visible"
+      ],
+      [
+        "候选分区重新加载",
+        "packages/presentation/lib/src/fallback.dart",
+        "bool _checkLanguage()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Multiview",
+      "ui.multi.area",
+      "ui.multi.picker"
+    ],
+    "note": "换台列表按房间来源的语言和筛选更新。独立粘贴的链接继续处理。切换语言、更新账号及重试待验。",
+    "links": [
+      [
+        "多画面目录范围",
+        "packages/presentation/lib/src/wall_directory.dart",
+        "bool get current=>_sameAccount"
+      ],
+      [
+        "作废旧选台结果",
+        "packages/presentation/lib/src/wall_switch.dart",
+        "void _checkDirectory()"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "site.youtube",
+      "route.Areas",
+      "ui.tv.areas",
+      "ui.multi.area"
+    ],
+    "note": "首屏请求仅在同一账号版本内共享，下一页按同一目录及游标共享。默认访客与带账号版本的适配器需要分别验证。",
+    "links": [
+      [
+        "首屏请求归属",
+        "packages/providers/lib/more_channels.dart",
+        "Future<_YouTubeDirectory> request})? _loading;"
+      ],
+      [
+        "隔离账号版本",
+        "packages/providers/lib/youtube_catalog.dart",
+        "pending.profile==profile"
+      ],
+      [
+        "区分连续请求的下一页",
+        "packages/providers/lib/youtube_catalog.dart",
+        "pending.cursor==cursor"
+      ]
+    ]
   }
 ]

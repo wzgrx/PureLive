@@ -1259,6 +1259,13 @@ final class HostMatch {
 typedef RoomSearchPage=({List<Room> rooms,bool more});
 typedef RoomQuery=Future<RoomSearchPage> Function(int page);
 
+/// Normalized inputs captured by a directory reader. Category names depend
+/// on the catalog language only. Broadcast selection affects room lists.
+abstract interface class LocalizedDirectory implements Source {
+  String get catalogLanguage;
+  String get broadcastFilter;
+}
+
 /// The primary directory and each category get independent readers even
 /// when they originate from the same provider instance.
 abstract interface class PagedRoomDirectory implements Source {

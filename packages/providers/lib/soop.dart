@@ -3,11 +3,14 @@ part of 'astra_providers.dart';
 /// Public listings and playback share the same stable channel code. Access
 /// conditions are mapped to explicit UI states rather than retrying indefinitely.
 class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource,AreaSource,
-    PagedRoomDirectory,PagedRoomSearch {
+    PagedRoomDirectory,PagedRoomSearch,LocalizedDirectory {
   @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat,Capability.categories};
   Soop(Transport web,{this.language}):super(web,'soop','SOOP','play.sooplive.com');
   static const api='live.sooplive.com';
   final String Function()? language;
+  @override String get catalogLanguage=>_locale;
+  @override String get broadcastFilter=>'';
+
   String get _locale {
     final name=(language?.call()??'zh-CN').replaceAll('_','-');
     return RegExp(r'^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$').hasMatch(name)?name:'zh-CN';

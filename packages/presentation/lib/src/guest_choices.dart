@@ -49,5 +49,6 @@ Future<void> _twitchFilter(BuildContext context,Library store,VoidCallback chang
   ));
   if (saved == null || !context.mounted) return;
   store.setPreference('twitchLanguages',saved);
+  _broadcastVersion(store).value++;
   changed();
 }

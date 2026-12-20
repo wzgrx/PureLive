@@ -7,7 +7,7 @@ final class _TwitchPlayerHint {
   String owner='',show='';
 }
 
-class Twitch extends _DirectorySite with _PagedDirectory,_PagedSearch,_PresenterSearch implements PagedAreas,PreferredPlayback,VariantSource,BatchStatusSource {
+class Twitch extends _DirectorySite with _PagedDirectory,_PagedSearch,_PresenterSearch implements PagedAreas,PreferredPlayback,VariantSource,BatchStatusSource,LocalizedDirectory {
   Twitch(Transport web,{this.languages,this.language}) : super(web, 'twitch', 'Twitch', 'www.twitch.tv');
   static final _random = Random.secure();
   static String _session() => List.generate(16, (_) =>
@@ -17,6 +17,9 @@ class Twitch extends _DirectorySite with _PagedDirectory,_PagedSearch,_Presenter
   static final _slug = RegExp(r'^[a-z0-9][a-z0-9._-]{0,95}$');
 
   final String Function()? language;
+  @override String get catalogLanguage=>_catalogLocale;
+  @override String get broadcastFilter=>_languageFilter().join(',');
+
   String get _catalogLocale {
     final tag=(language?.call()??'zh-CN').replaceAll('_','-');
     return RegExp(r'^[A-Za-z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$').hasMatch(tag)?tag:'zh-CN';

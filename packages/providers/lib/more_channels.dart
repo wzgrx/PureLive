@@ -3,7 +3,7 @@ part of 'astra_providers.dart';
 class YouTubeLive extends _DirectorySite with _PagedDirectory,_PagedSearch implements PagedAreas,VariantSource,SharedRoomSource,RecoverySource {
   int _catalogGeneration=0;
   _YouTubeDirectory? _directory;
-  Future<_YouTubeDirectory>? _loading;
+  ({int profile,Future<_YouTubeDirectory> request})? _loading;
   @override Set<Capability> get capabilities => {...super.capabilities,Capability.chat,Capability.categories};
   YouTubeLive(Transport http):super(http,'youtube','YouTube Live','www.youtube.com');
   static final _video=YouTubeAddress.video;

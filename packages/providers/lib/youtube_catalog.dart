@@ -22,7 +22,7 @@ final class _YouTubeDirectory {
   final destinations=<String>{'UC4R8DWoMoI7CAwX8_LjQHig'};
   final read=<String>{};
   String? next,visitor;
-  Future<void>? loading;
+  ({String cursor,Future<void> request})? loading;
 }
 
 /// The same show can appear in several shelves. A channel can also have
@@ -476,11 +476,16 @@ extension _YouTubeCatalog on YouTubeLive {
       final age=DateTime.now().difference(current.created);
       if (!age.isNegative && age<const Duration(minutes:10)) return current;
     }
-    final request=_loading??=_refreshShelves();
+    final profile=_profileVersion;
+    final pending=_loading;
+    final request=pending!=null && pending.profile==profile?pending.request:_refreshShelves();
+    _loading=(profile:profile,request:request);
     try {
-      return await request;
+      final view=await request;
+      if (view.profile!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+      return view;
     } finally {
-      if (identical(request,_loading)) _loading=null;
+      if (identical(request,_loading?.request)) _loading=null;
     }
   }
 
@@ -500,11 +505,13 @@ extension _YouTubeCatalog on YouTubeLive {
       final page=await _more('browse',view.version,{'continuation':cursor},visitor:view.visitor);
       if (view.next==cursor) _appendShelves(view,page,used:cursor);
     }
-    final request=view.loading??=append();
+    final pending=view.loading;
+    final request=pending!=null && pending.cursor==cursor?pending.request:append();
+    view.loading=(cursor:cursor,request:request);
     try {
       await request;
     } finally {
-      if (identical(request,view.loading)) view.loading=null;
+      if (identical(request,view.loading?.request)) view.loading=null;
     }
   }
 

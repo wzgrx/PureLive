@@ -427,7 +427,7 @@ final class _AreaPages {
   final AreaArtwork? artwork;
   final _AreaShelf? shelf;
   _AreaPages(this.site,this.catalog,this.changed,{this.artwork,this.shelf})
-      : _profile=shelf?.services.catalog.profileRevision?.call(site.id) {
+      : _language=_catalogLanguage(site),_profile=shelf?.services.catalog.profileRevision?.call(site.id) {
     _active=_AreaRun(null)..merge(site,catalog.first);
     shelf?.learn(site,catalog.first.index.categories);
     _groups['']=_active;
@@ -435,6 +435,7 @@ final class _AreaPages {
   final AreaSource site;
   final AreaCatalog catalog;
   final int? _profile;
+  final String _language;
   VoidCallback? changed;
   final _groups=<String,_AreaRun>{};
   final _positions=PageStorageBucket();
@@ -451,12 +452,14 @@ final class _AreaPages {
     changed=null;
     _timer?.cancel();
     _groups.clear();
+    _visible=null;
   }
 
   void select(String group,String word,{bool debounce=false}) {
     if (_disposed || (group==_group && word==_word)) return;
     _timer?.cancel();
     _timer=null;
+    _visible=null;
     _word=word;
     _group=group;
     if (word.isNotEmpty) {
@@ -475,7 +478,12 @@ final class _AreaPages {
     }
   }
 
-  List<_AreaLink> visible() {
+  // A focus move, theme change or loading spinner can rebuild the entire
+  // picker. Reuse the filtered snapshot until selection or data changes.
+  List<_AreaLink>? _visible;
+  List<_AreaLink> visible()=>_visible??=_collect();
+
+  List<_AreaLink> _collect() {
     final run=_active;
     if (_word.isEmpty) return run.links.values.toList(growable:false);
     final terms=_word.toLowerCase().split(RegExp(r'\s+'));
@@ -509,7 +517,11 @@ final class _AreaPages {
         if (_profile!=shelf?.services.catalog.profileRevision?.call(site.id)) {
           throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
         }
+        if (_language!=_catalogLanguage(site)) {
+          throw const Failure(Problem.cancelled,'语言已切换，请重新刷新');
+        }
         run.merge(site,page);
+        _visible=null;
         // A local YouTube filter may have expanded the backing directory
         // while reading the next shelf. Rejoin the full snapshot with its
         // own cursor, never the keyword's continuation. A late result from
@@ -576,7 +588,7 @@ final class _AreaVisits {
   final positions=PageStorageBucket();
   String platform='',filter='';
   final entries=<String,({
-    Source site,int? revision,List<_AreaLink> items,Map<String,Set<String>> tags,
+    Source site,int? revision,String language,List<_AreaLink> items,Map<String,Set<String>> tags,
     String group,String word,List<_AreaLink> matches,bool searching,_AreaPages? pages,
   })>{};
 }
@@ -584,6 +596,7 @@ final class _AreaVisits {
 class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
   late final _visits=_AreaVisits.of(widget.s);
   bool _loaded=false;
+  String _language='';
   int? _profile;
   _AreaPages? _pages;
   List<Source> _visibleAreas()=>_SiteOrder(widget.s).visible
@@ -617,12 +630,13 @@ class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
     if (_favorites) {
       _visits.platform=_platform;
       _visits.filter=_keyword;
-    } else if (_loaded && _profile==widget.s.catalog.profileRevision?.call(_source.id)) {
+    } else if (_loaded && _language==_catalogLanguage(_source) &&
+        _profile==widget.s.catalog.profileRevision?.call(_source.id)) {
       final entries=_visits.entries;
       _pages?.changed=null;
       entries.remove(_source.id)?.pages?.dispose();
       if (entries.length>=5) entries.remove(entries.keys.first)?.pages?.dispose();
-      entries[_source.id]=(site:_source,revision:_profile,items:_items,tags:_areaTags,
+      entries[_source.id]=(site:_source,revision:_profile,language:_language,items:_items,tags:_areaTags,
         group:_group,word:_keyword,matches:_matches,searching:_searching,pages:_pages);
     } else {
       _pages?.dispose();
@@ -639,7 +653,7 @@ class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
   }
 
   void _pageChanged() {
-    if (!mounted || _favorites) return;
+    if (!mounted || _favorites || _checkLanguage()) return;
     setState(() {
       if (!_manage && (_source.id=='youtube' || _source.id=='twitch')) _readSaved();
     });
@@ -652,10 +666,18 @@ class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
       _readSaved();
       return;
     }
+    _language=_catalogLanguage(_source);
     final prior=_visits.entries.remove(_source.id);
     if (prior==null || !identical(_source,prior.site) ||
         prior.revision!=widget.s.catalog.profileRevision?.call(_source.id)) {
       prior?.pages?.dispose();
+      unawaited(_load());
+      return;
+    }
+    if (prior.language!=_language) {
+      prior.pages?.dispose();
+      _keyword=prior.word;
+      if (_source.id=='twitch') _group=prior.group;
       unawaited(_load());
       return;
     }
@@ -713,16 +735,34 @@ class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
     }
   }
 
-  void _accountChanged(String site) {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Localizations.maybeLocaleOf(context);
+    _checkLanguage();
+  }
+
+  bool _checkLanguage() {
+    if (_favorites || _sites.isEmpty || _language==_catalogLanguage(_source)) return false;
+    _invalidateCatalog(_source.id,languageChanged:true);
+    return true;
+  }
+
+  void _accountChanged(String site)=>_invalidateCatalog(site,languageChanged:false);
+
+  void _invalidateCatalog(String site,{required bool languageChanged}) {
     _visits.entries.remove(site)?.pages?.dispose();
     if (_favorites || _sites.isEmpty || _source.id!=site || site=='iptv') return;
     final revision=++_generation;
     _searchGeneration++;
     _clearPath();
     setState(() {
+      final tag=languageChanged && site=='twitch'?_group:'';
       _discardCatalog();
+      _language=_catalogLanguage(_source);
+      _group=tag;
       _loading=_searching=false;
-      _error='账号已更改，请刷新列表';
+      _error=languageChanged?'语言已切换，请重新刷新':'账号已更改，请刷新列表';
     });
     _whenVisible(() {
       if (revision==_generation && !_favorites && !_loading) unawaited(_load());
@@ -743,7 +783,8 @@ class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
     final token = ++_generation;
     final site = _source;
     final revision=widget.s.catalog.profileRevision?.call(site.id);
-    if (_loaded && _profile!=revision) _discardCatalog();
+    if (_loaded && (_profile!=revision || _language!=_catalogLanguage(site))) _discardCatalog();
+    _language=_catalogLanguage(site);
     _searchGeneration++;
     _searching = false;
     setState(() {
@@ -753,7 +794,7 @@ class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
     if (site is! AreaSource) return;
     try {
       final path=await _checkPath(widget.s.catalog);
-      if (!mounted || token!=_generation) return;
+      if (!mounted || token!=_generation || _checkLanguage()) return;
       if (path==DataPath.offline) {
         _retryOnline=(){
           if (mounted && token==_generation && !_favorites && !_loading &&
@@ -766,7 +807,7 @@ class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
           ?await site.groupedCategories()
           :(categories:await site.categories(),groups:const <String,Set<String>>{}));
       final categories=catalog.categories;
-      if (!mounted || token != _generation) return;
+      if (!mounted || token != _generation || _checkLanguage()) return;
       if (revision!=widget.s.catalog.profileRevision?.call(site.id)) {
         throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
       }
@@ -804,7 +845,7 @@ class _CategoryState extends State<_Categories> with _MobilePath<_Categories> {
         unawaited(_find(_keyword));
       }
     } catch (error) {
-      if (!mounted || token != _generation) return;
+      if (!mounted || token != _generation || _checkLanguage()) return;
       setState(() {
         if (revision!=widget.s.catalog.profileRevision?.call(site.id)) _discardCatalog();
         _error = error is Failure ? error.description : '分区加载失败';

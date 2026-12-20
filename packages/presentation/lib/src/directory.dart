@@ -300,6 +300,14 @@ String? _directoryExplanation(BuildContext context,String source,{required bool 
   return ClientWords.of(context,popular)+'\n'+words;
 }
 
+String _catalogLanguage(Source? site)=>site is LocalizedDirectory?site.catalogLanguage:'';
+typedef _FeedLanguage=({String locale,String filter});
+_FeedLanguage _feedLanguage(Source? site)=>(locale:_catalogLanguage(site),
+    filter:site is LocalizedDirectory?site.broadcastFilter:'');
+
+final _broadcastVersions=Expando<ValueNotifier<int>>();
+ValueNotifier<int> _broadcastVersion(Library store)=>_broadcastVersions[store]??=ValueNotifier(0);
+
 // Home tabs are rebuilt. Retain completed popular pages with their cursor.
 // An area owns its grid until the route is popped. Opening the same area
 // again must check the current network and start a fresh directory.
@@ -309,7 +317,7 @@ final class _DirectoryVisits {
   String? popular,preferred;
   final entries=<String,({
     List<Room> rooms,List<RoomId> previous,int page,bool more,bool withoutCards,
-    RoomQuery? reader,ListingPageState revisions,int? account,
+    RoomQuery? reader,ListingPageState revisions,int? account,_FeedLanguage language,
     String filter,KeywordScope field,RoomOrder order,_DirectoryPageRange range,
   })>{};
 }
@@ -506,21 +514,39 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
   bool _retryAppend=false;
   bool get _popular=>source!='iptv' && widget.area==null && widget.channelHeader==null;
 
+  _FeedLanguage? _feedLocale;
+  _FeedLanguage get _currentLanguage=>_feedLanguage(widget.area?.site??
+      widget.s.catalog.all.where((item)=>item.id==source).firstOrNull);
+  late final _broadcasts=_broadcastVersion(widget.s.library);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Localizations.maybeLocaleOf(context);
+    _checkLanguage();
+  }
+
+  void _checkLanguage() {
+    if (_feedLocale==null || _feedLocale==_currentLanguage) return;
+    _invalidateFeed(source,'语言已切换，请重新刷新');
+  }
+
   void _rememberFeed() {
-    if (!_popular || page==0 ||
+    if (!_popular || page==0 || _feedLocale!=_currentLanguage ||
         _account!=widget.s.catalog.profileRevision?.call(source)) return;
     final saved=_visits.entries;
     saved.remove(source);
     if (saved.length>=6) saved.remove(saved.keys.first);
     saved[source]=(rooms:rooms,previous:_previous,page:page,more:more,
-      withoutCards:_pageWithoutCards,reader:_reader,revisions:_pageRevisions,account:_account,
+      withoutCards:_pageWithoutCards,reader:_reader,revisions:_pageRevisions,account:_account,language:_feedLocale!,
       filter:_filter,field:_field,order:_lastOrder,range:_statsPage);
   }
 
   bool _restoreFeed() {
     if (!_popular) return false;
     final saved=_visits.entries.remove(source);
-    if (saved==null || saved.account!=widget.s.catalog.profileRevision?.call(source)) return false;
+    if (saved==null || saved.language!=_currentLanguage || saved.account!=widget.s.catalog.profileRevision?.call(source)) return false;
+    _feedLocale=saved.language;
     rooms=saved.rooms;
     page=saved.page;
     more=saved.more;
@@ -632,6 +658,7 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
   void initState() {
     super.initState();
     final order=_SiteOrder(widget.s);
+    _broadcasts.addListener(_checkLanguage);
     _observeAccounts(widget.s.catalog,_accountChanged);
     final candidates=_availableSites(order);
     source=candidates.any((v)=>v.id==order.preferred) ? order.preferred :
@@ -655,13 +682,16 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
 
   @override
   void dispose() {
+    _broadcasts.removeListener(_checkLanguage);
     _rememberFeed();
     unawaited(_playlistUpdates?.cancel());
     epoch++;
     super.dispose();
   }
 
-  void _accountChanged(String site) {
+  void _accountChanged(String site)=>_invalidateFeed(site,'账号已更改，请刷新列表');
+
+  void _invalidateFeed(String site,String reason) {
     _visits.entries.remove(site);
     if (site!=source || source=='iptv') return;
     final revision=++epoch;
@@ -669,7 +699,8 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
     setState(() {
       busy=false;
       _clearFeed();
-      error='账号已更改，请刷新列表';
+      _feedLocale=_currentLanguage;
+      error=reason;
     });
     _whenVisible(() {
       if (revision==epoch && source==site && !busy) unawaited(load());
@@ -705,12 +736,15 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
   Future<void> load({bool append = false,bool retry = false}) async {
     if (!mounted || busy || append && !more && !retry) return;
     final account=widget.s.catalog.profileRevision?.call(source);
-    if (append && _account!=account) append=false;
+    final language=_currentLanguage;
+    final changed=_account!=account || _feedLocale!=language;
+    if (append && changed) append=false;
     final token = ++epoch;
     setState(() {
       // A refresh has a separate first-page transaction. A failed read
       // leaves the prior page, cursor, order and scroll position intact.
-      if (_account!=account) _clearFeed();
+      if (changed) _clearFeed();
+      _feedLocale=language;
       error = null;
       needsAccount=false;
       busy = true;
@@ -719,6 +753,7 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
     try {
       final route=await _checkPath(widget.s.catalog,reset:!append);
       if (!mounted || token!=epoch) return;
+      if (language!=_currentLanguage) return;
       if (route==DataPath.offline && source!='iptv') {
         _retryOnline=(){
           if (mounted && token==epoch && !busy && widget.s.catalog.profileRevision?.call(source)==account) {
@@ -753,7 +788,7 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
       } else {
         batch=area!=null?await area.site.area(area.route,requested):await site.browse(page:requested);
       }
-      if (epoch!=token || !mounted) return;
+      if (epoch!=token || !mounted || language!=_currentLanguage) return;
       if (account!=widget.s.catalog.profileRevision?.call(source)) {
         throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
       }
@@ -823,6 +858,7 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
     } finally {
       if (mounted && epoch == token) {
         setState(() => busy=false);
+        _checkLanguage();
         if (_pendingPlaylist) {
           _pendingPlaylist=false;
           _reloadStations();

@@ -50,6 +50,20 @@ class _WallChooserState extends State<_WallChooser> with _ViewUpdates<_WallChoos
   _WallDirectory? directory;
   StreamSubscription<String>? _accounts;
 
+  late final _broadcasts=_broadcastVersion(widget.s.library);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Localizations.maybeLocaleOf(context);
+    _checkDirectory();
+  }
+
+  void _checkDirectory() {
+    final source=directory;
+    if (source!=null) _invalidateSource(source.site.id);
+  }
+
   void _invalidateSource(String site) {
     final source=directory;
     if (!mounted || source==null || site!=source.site.id || source.current) return;
@@ -61,7 +75,7 @@ class _WallChooserState extends State<_WallChooser> with _ViewUpdates<_WallChoos
       _needsFreshPage=true;
       if (_pendingLink!=generation) {
         waiting=false;
-        if (_failedLink==null) error='账号已更改，请刷新列表';
+        if (_failedLink==null) error=source.staleMessage;
       }
     });
   }
@@ -70,6 +84,7 @@ class _WallChooserState extends State<_WallChooser> with _ViewUpdates<_WallChoos
   @override
   void initState() {
     super.initState();
+    _broadcasts.addListener(_checkDirectory);
     _accounts=widget.s.catalog.profileChanges?.listen(_invalidateSource);
     final pick=widget.initialSource;
     if (pick!=null && _remote.contains(pick)) {
@@ -149,6 +164,7 @@ class _WallChooserState extends State<_WallChooser> with _ViewUpdates<_WallChoos
   @override
   void dispose() {
     generation++;
+    _broadcasts.removeListener(_checkDirectory);
     unawaited(_accounts?.cancel());
     query.dispose();
     super.dispose();
@@ -201,7 +217,7 @@ class _WallChooserState extends State<_WallChooser> with _ViewUpdates<_WallChoos
 
   void _return(Room room,{bool fromDirectory=true}) {
     if (fromDirectory && directory?.current==false) {
-      setState(()=>error='账号已更改，请刷新列表');
+      _checkDirectory();
       return;
     }
     if (fromDirectory && !_filter.filter(_visible,query.text.trim().toLowerCase())

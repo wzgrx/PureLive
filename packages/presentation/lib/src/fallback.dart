@@ -195,6 +195,29 @@ class _FallbackPickerState extends State<_FallbackPicker> {
   int? _profile;
   bool _allowed(_AreaLink link)=>link.address.officialPage==null && (widget.forWall || link.target==null);
 
+  String _language='';
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Localizations.maybeLocaleOf(context);
+    _checkLanguage();
+  }
+
+  bool _checkLanguage() {
+    final site=widget.site;
+    if (site==null || _language==_catalogLanguage(site)) return false;
+    _pages?.dispose();
+    setState(() {
+      _pages=null;
+      areas=const [];
+      if (site.id!='twitch') group='';
+      loading=true;
+      error=null;
+    });
+    unawaited(_fetch());
+    return true;
+  }
+
   void _accountChanged(String id) {
     if (!mounted || id!=widget.site?.id) return;
     _request++;
@@ -230,6 +253,7 @@ class _FallbackPickerState extends State<_FallbackPicker> {
   Future<void> _fetch() async {
     final site=widget.site!;
     final ticket=++_request;
+    _language=_catalogLanguage(site);
     final profile=widget.s.catalog.profileRevision?.call(site.id);
     try {
       final catalog=site is PagedAreas?await site.openAreas().timeout(const Duration(seconds:20)):null;
@@ -237,7 +261,7 @@ class _FallbackPickerState extends State<_FallbackPicker> {
       // document has a bounded host timeout; allow both to finish.
       final entries=catalog?.first.index.categories??await site.categories()
           .timeout(Duration(seconds:site.id=='tiktok'?60:20));
-      if (!mounted || _request!=ticket) return;
+      if (!mounted || _request!=ticket || _checkLanguage()) return;
       if (profile!=widget.s.catalog.profileRevision?.call(site.id)) {
         _accountChanged(site.id);
         return;
@@ -252,15 +276,16 @@ class _FallbackPickerState extends State<_FallbackPicker> {
         areas=allowed.where(_allowed).toList();
         if (catalog!=null) {
           _pages?.dispose();
+          if (!catalog.tags.containsKey(group)) group='';
           _pages=_AreaPages(site,catalog,(){
-            if (mounted) setState((){});
+            if (mounted && !_checkLanguage()) setState((){});
           },shelf:_AreaShelf(widget.s))..select(group,filter);
         }
         error=null;
         loading=false;
       });
     } catch (e) {
-      if (mounted && ticket==_request) setState(() {
+      if (mounted && ticket==_request && !_checkLanguage()) setState(() {
         error=e is Failure?e.description:'读取分区失败，请重试';
         loading=false;
       });
@@ -268,6 +293,7 @@ class _FallbackPickerState extends State<_FallbackPicker> {
   }
 
   void _pick(_AreaLink link) {
+    if (_checkLanguage()) return;
     if (widget.site!=null && _profile!=widget.s.catalog.profileRevision?.call(link.site.id)) {
       _accountChanged(link.site.id);
       return;
@@ -307,7 +333,7 @@ class _FallbackPickerState extends State<_FallbackPicker> {
         widget.site==null?ClientWords.of(context,'关注的分区'):widget.site!.title+' · '+ClientWords.of(context,'分区');
     final q=filter.toLowerCase();
     final pages=_pages;
-    final local=widget.site==null?<String>[]:areas.map((v)=>v.section).toSet().toList();
+    final local=widget.site==null || pages!=null?<String>[]:areas.map((v)=>v.section).toSet().toList();
     final grouped=pages?.catalog.tags??{for (final label in local) label:label};
     final groups=grouped.keys.toList();
     final tail=pages?.hasNext==true;

@@ -37,7 +37,8 @@ final class _WallOrdering {
 /// One reader per sheet. Pages from another source or profile never enter
 /// this list. Only explicit requests for more advance its cursor.
 final class _WallDirectory {
-  _WallDirectory(this.s,this.site,this.area):account=s.catalog.profileRevision?.call(site.id);
+  _WallDirectory(this.s,this.site,this.area):language=_feedLanguage(site),account=s.catalog.profileRevision?.call(site.id);
+  final _FeedLanguage language;
   final Services s;
   final Source site;
   final _AreaLink? area;
@@ -48,14 +49,16 @@ final class _WallDirectory {
   int _page=0;
   bool more=true;
   String get title=>area==null?site.title:site.title+' · '+area!.title;
-  bool get current=>account==s.catalog.profileRevision?.call(site.id);
+  bool get _sameAccount=>account==s.catalog.profileRevision?.call(site.id);
+  bool get current=>_sameAccount && language==_feedLanguage(site);
+  String get staleMessage=>_sameAccount?'语言已切换，请重新刷新':'账号已更改，请刷新列表';
   List<Room> get rooms {
     final include=s.library.preference('showUnplayableInDiscover')==true;
     return [for (final room in _rooms.values) if (include || room.listingNotice==null) room];
   }
 
   Future<void> next() async {
-    if (!current) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+    if (!current) throw Failure(Problem.cancelled,staleMessage);
     if (!more) return;
     final target=site,segment=area;
     final number=_page+1;
@@ -70,7 +73,7 @@ final class _WallDirectory {
       received=segment==null?await target.browse(page:number):
           await segment.site.area(segment.route,number);
     }
-    if (!current) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+    if (!current) throw Failure(Problem.cancelled,staleMessage);
     var inserted=false;
     for (final room in received) {
       if (room.id.source!=site.id || room.lookupHint) continue;
@@ -169,7 +172,7 @@ extension _WallDirectoryPick on _WallChooserState {
       final deadline=source.site.id=='tiktok'?32:20;
       await source.next().timeout(Duration(seconds:deadline));
       if (!current()) return;
-      if (!source.current) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+      if (!source.current) throw Failure(Problem.cancelled,source.staleMessage);
       final all=entries[category]=source.rooms;
       // Refresh the highlighted card in place. Discard withdrawn or newly
       // hidden entries and sort only genuinely new choices.
