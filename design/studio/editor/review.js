@@ -197,7 +197,10 @@ function paneTitle(){
  const {w,h}=vSize(),room=w>=h;
  document.body.classList.toggle('widePair',room);
  const item=$('pairJump');item.value=[...item.options].some(x=>x.value===current.key)?current.key:'';
- $('astraKind').textContent=compare?'新稿底图':entry.custom?'自建画布':'新设计';
+ const translation=translationBoards.info(current);
+ $('astraKind').textContent=entry.custom?'自建画布':translation?.original?
+   (!compare&&Object.keys(boardData()).length?'原稿编辑':'翻译原稿'):
+   compare?'新稿底图':translation?'翻译适配':'新设计';
  const d=variantLabel(current)+' · '+w+' × '+h;
  $('designLabel').textContent=d;$('designLabel').title=d;
  }
@@ -208,6 +211,7 @@ function renderReference(){
  $('auditMode').options[0].textContent=ev.translation&&!personal.ref?'翻译设计稿':'Neon 6.0';
  $('auditMode').value=refType;photo.hidden=msg.hidden=true;photo.removeAttribute('src');$('enlarge').disabled=true;refBase='';
  $('refVersion').textContent='Neon 6.0';$('refKind').textContent='暂无配图';caption.title='';
+ photo.alt='';
  const fail=t=>{msg.hidden=false;msg.textContent=t};
  refSelection=hasRef(personal.ref)?personal.ref:ev.image;
  const pic=hasRef(refSelection)?reviewLib.pictures[refSelection]:null;
@@ -217,7 +221,7 @@ function renderReference(){
    const label='翻译原稿 0'+(tr.ref+1)+' · '+profiles['sheet0'+(tr.ref+1)].name.split(' · ').pop();
    refBase=lib.translation.images[tr.ref];
    caption.textContent=caption.title=photo.alt=label;
-   $('refVersion').textContent='Astra 6.3';$('refKind').textContent='设计参照';
+   $('refVersion').textContent='Astra 6.3';$('refKind').textContent=tr.original?'归档原图':'设计参照';
    photo.src=refBase;photo.hidden=false;$('enlarge').disabled=false;return;
  }
  else if(pic){
@@ -265,47 +269,115 @@ async function attachRef(file){
   commit(ops,'更新对照截图');refType='user';reviewKey='';renderReview();say('已加入当前画布，导出项目时将包含这张截图。')
  }catch(e){say(e.message||'图片读取失败')}
 }
-function jumpReview(){
- const row=E('div','eNav'),q=E('input'),list=E('div','eList'),filter=E('select'),status=E('div','eNote');
- q.placeholder='输入序号、状态或画布 ID';q.setAttribute('aria-label',q.placeholder);q.type='search';
- opts(filter,reviewFilters,reviewRange);q.value=reviewQuery;
- filter.setAttribute('aria-label','逐张核对范围');
- row.append(q,filter);let items,limit=0;
- function page(){
-  list.querySelector('.loadPage')?.remove();
-  for(const b of items.slice(limit,limit+80)){
-   const e=reviewLib.catalog[b.key],rec=getRecord(b.id);
-   const bt=B(String(reviewSet.get(b.key)+1).padStart(4,'0')+'　'+rec.title+'  ·  '+variantLabel(b)+'　'+(reviewStatus(b.key)||e.match||'源码'),()=>{setReviewRange(filter.value,q.value);closeModal();go(b);setAnalysis(true)},b===current?'on':'');list.append(bt)
+// Keep each picker bounded even at the end of the 10k-board catalogue.
+// The active selection and current page are independent until a row is chosen.
+function reviewBrowser({title,scope,placeholder,options,range,query,find,render,grid=false,reset}){
+ const root=E('div','reviewBrowser'),row=E('div','eNav'),q=E('input'),filter=E('select');
+ const pager=E('div','reviewPager'),status=E('span','eNote'),list=E('div',grid?'neonGrid':'eList');
+ const prev=B('上一页',()=>draw(start-size,prev)),next=B('下一页',()=>draw(start+size,next));
+ const size=grid?24:48;
+ let items=[],selected=-1,start=0,prior;
+ q.type='search';q.placeholder=placeholder;q.setAttribute('aria-label',placeholder);q.value=query;
+ opts(filter,options,range);filter.setAttribute('aria-label',scope);
+ status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
+ list.setAttribute('role','group');list.setAttribute('aria-label',title+'结果');
+ row.append(q,filter);if(reset)row.append(reset);
+ if(grid)list.setAttribute('aria-description','选择后仅替换当前画布的参照图');
+ pager.append(prev,status,next);root.append(row,pager,list);
+ function draw(offset,trigger){
+  start=Math.max(0,Math.min(offset,Math.floor(Math.max(0,items.length-1)/size)*size));
+  const end=Math.min(items.length,start+size);
+  if(grid)dialogThumbs.reset();
+  const fragment=document.createDocumentFragment();
+  let active;
+  for(let i=start;i<end;i++){
+   const button=render(items[i],filter.value,q.value);
+   if(i===selected){
+    button.classList.add('on');button.setAttribute('aria-current','true');active=button
+   }
+   fragment.append(button)
   }
-  limit+=80;if(items.length>limit)list.append(B('继续载入',page,'loadPage'))
+  if(!items.length){
+   const clear=B('清除筛选',()=>{q.value='';filter.value='';refresh();q.focus()},'solid');
+   fragment.append(E('div','eNote',grid?'没有匹配的参照图':'没有匹配的画布'));
+   if(q.value||filter.value)fragment.append(clear)
+  }
+  list.replaceChildren(fragment);list.scrollTop=0;
+  prev.disabled=start===0;next.disabled=end>=items.length;
+  status.textContent=items.length?(start+1)+'–'+end+' / '+items.length+' 张':'0 张';
+  if(active&&!trigger){
+   const top=active.getBoundingClientRect().top-list.getBoundingClientRect().top;
+   if(top+active.offsetHeight>list.clientHeight)list.scrollTop=Math.max(0,top-6)
+  }
+  if(trigger?.disabled)(trigger===next?prev:next).focus({preventScroll:true})
  }
  function refresh(){
-  const result=filteredReviews(filter.value,q.value);
-  if(items===result.items)return;
-  items=result.items;
-  limit=0;list.replaceChildren();status.textContent=items.length+' / '+boards.length+' 张';page()
+  const key=JSON.stringify([filter.value,q.value]);
+  if(prior===key)return;
+  prior=key;
+  ({items,selected}=find(filter.value,q.value));
+  draw(Math.floor(Math.max(0,selected)/size)*size)
  }
  q.oninput=e=>{if(!e.isComposing)refresh()};
- q.oncompositionend=filter.onchange=refresh;refresh();bigModal('逐张核对',row,status,list);q.focus();q.select()
+ q.oncompositionend=filter.onchange=refresh;
+ q.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing&&items.length===1){e.preventDefault();list.querySelector('button')?.click()}
+ };
+ root.addEventListener('keydown',e=>{
+  if(e.isComposing||e.target===filter||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='PageUp'||e.key==='PageDown'){
+   e.preventDefault();
+   const forward=e.key==='PageDown',jump=forward?next:prev;
+   if(jump.disabled)return;
+   const inList=list.contains(e.target);
+   jump.click();
+   if(inList)list.querySelector(forward?'button:first-child':'button:last-child')?.focus();
+   else if(e.target===q)q.focus({preventScroll:true})
+  }
+ });
+ bigModal(title,root);refresh();
+ // Opening a picker with a touch pointer should not summon the keyboard.
+ if(matchMedia('(pointer:fine)').matches){q.focus({preventScroll:true});q.select()}
 }
+function jumpReview(){
+ reviewBrowser({
+  title:'逐张核对',scope:'逐张核对范围',placeholder:'输入序号、状态或画布 ID',
+  options:reviewFilters,range:reviewRange,query:reviewQuery,
+  find(kind,value){
+   const {items,rank}=filteredReviews(kind,value);
+   return {items,selected:rank.get(current.key)??-1}
+  },
+  render(b,kind,value){
+   const e=reviewLib.catalog[b.key],rec=getRecord(b.id);
+   const label=String(reviewSet.get(b.key)+1).padStart(4,'0')+'　'+rec.title+' · '+variantLabel(b)+'　'+(reviewStatus(b.key)||e.match||'源码');
+   return B(label,()=>{setReviewRange(kind,value);closeModal();go(b);setAnalysis(true)})
+  }
+ })
+}
+// Index only descriptions. Reading item.data here would unpack every image.
+let pictureIndex;
 function pictureList(){
- const row=E('div','eNav'),filter=E('select'),q=E('input'),grid=E('div','neonGrid'),all=Object.entries(reviewLib.pictures);
- filter.setAttribute('aria-label','参照图来源');q.setAttribute('aria-label','查找参照图');
- opts(filter,[['','全部来源'],...[...new Set(all.map(x=>x[1].from))].map(t=>[t,t])],'');
- q.placeholder='按页面、设备或文件名查找';q.type='search';row.append(q,filter);
- const info=E('div','eNote');
- function fill(){
-  dialogThumbs.reset();grid.replaceChildren();let count=0,limit=80;
-  const found=all.filter(([k,item])=>(!filter.value||item.from===filter.value)&&(k+item.label+item.from).toLowerCase().includes(q.value.toLowerCase()));
-  function addPage(){grid.querySelector('.loadPage')?.remove();
-  for(const [k,item] of found.slice(count,limit)){
-   const n=B('',()=>{refType='neon';closeModal();reviewChange('ref',k,'手动匹配 Neon 截图')});const img=E('img');img.alt=item.label;dialogThumbs.add(img,()=>item.data);
-   n.append(img,E('span','',item.label),E('small','eNote',item.from));grid.append(n);count++
-  }if(count<found.length)grid.append(B('继续载入',()=>{limit+=80;addPage()},'loadPage'));info.textContent=count+' / '+found.length+' 张  ·  选择后仅替换当前画布的参照。'}addPage()
- }
- q.oninput=filter.onchange=fill;bigModal('参照图库',B(evidence().translation?'恢复翻译原稿':'恢复默认配对',()=>{
+ pictureIndex??=Object.entries(reviewLib.pictures).map(([key,item])=>({
+  key,item,text:[key,item.label,item.from].join(' ').toLowerCase()
+ }));
+ const sources=[...new Set(pictureIndex.map(x=>x.item.from))];
+ reviewBrowser({
+  title:'参照图库',scope:'参照图来源',placeholder:'按页面、设备或文件名查找',
+  grid:true,options:[['','全部来源'],...sources.map(t=>[t,t])],range:'',query:'',
+  reset:B(evidence().translation?'恢复翻译原稿':'恢复默认配对',()=>{
    refType='neon';closeModal();reviewChange('ref',undefined,'恢复默认参照')
- },'solid'),row,info,grid);fill()
+  },'solid'),
+  find(source,value){
+   const terms=value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+   const items=pictureIndex.filter(x=>(!source||x.item.from===source)&&terms.every(t=>x.text.includes(t)));
+   return {items,selected:refType==='user'?-1:items.findIndex(x=>x.key===refSelection)}
+  },
+  render({key,item}){
+   const button=B('',()=>{refType='neon';closeModal();reviewChange('ref',key,'手动匹配 Neon 截图')});
+   const img=E('img');img.alt='';dialogThumbs.add(img,()=>item.data);
+   button.append(img,E('span','',item.label),E('small','eNote',item.from));return button
+  }
+ })
 }
 function reviewedBoardInfo(p,title,ev,r){
  const n=verification.notes[current.key],local=Boolean(r.ref||refType==='user'||Object.keys(boardData()).length||theme!=='default');

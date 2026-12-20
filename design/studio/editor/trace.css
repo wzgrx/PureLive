@@ -56,3 +56,15 @@
  .codeStation .traceLeft{border:0;border-right:1px solid var(--line);padding:0 6px 0 0}
  .codeStation .sourceText,.codeStation .traceList{min-height:88px}
 }
+
+.codeStation .repoPager:not([hidden]){display:flex;align-items:center;gap:4px;flex:none;min-width:0;justify-content:space-between;grid-column:1/-1}
+#modalBody .repoPager button{margin:0;padding:4px 6px;min-height:32px;color:var(--brand)}
+.repoPager span{white-space:nowrap;color:var(--sub);font-size:12px}
+.codeStation .repoPager input{flex:1 1 48px;max-width:74px;text-align:center;appearance:textfield}
+.repoPager input::-webkit-inner-spin-button,.repoPager input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+@media(max-width:800px) and (min-height:481px),(max-width:559px){
+ .codeBody:has(.repoTools){grid-template-rows:36% minmax(0,1fr)}
+ .traceLeft.repoTools{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto minmax(62px,1fr)}
+ .repoTools>.traceList{grid-row:3}
+ .repoTools:not(:has(.repoClass))>.repoFilter{grid-column:1/-1}
+}

@@ -219,20 +219,52 @@ function showOriginal(initial){
   const q=E('input','repoFilter'),list=E('div','traceList'),count=E('div','codeCount'),select=E('select','repoClass');
   q.type='search';q.placeholder=ctx;q.setAttribute('aria-label',ctx);select.setAttribute('aria-label','筛选分类');
   side.append(q);if(labels.length){opts(select,[['','全部分类'],...labels],'');side.append(select)}
-  side.append(count,list);
-  function fill(){
+  side.classList.add('repoTools');
+  const nav=E('div','repoPager'),page=E('input'),total=E('span');
+  const previous=B('上页',()=>turn(offset-size,previous)),following=B('下页',()=>turn(offset+size,following));
+  const size=65;
+  let matched=[],offset=0,lastQuery,lastCategory;
+  page.type='number';page.min=1;page.step=1;page.inputMode='numeric';
+  page.setAttribute('aria-label','结果页码，回车跳转');
+  count.setAttribute('role','status');count.setAttribute('aria-atomic','true');
+  nav.append(previous,page,total,following);side.append(count,nav,list);
+  function turn(at,trigger){
    ++token;dialogThumbs.reset();
-   const query=q.value.trim().toLowerCase(),category=select.value;
-   const matched=items.filter(item=>filterFn(item,query,category));let offset=0;
-   count.textContent=matched.length.toLocaleString()+' 项';list.replaceChildren();
-   function next(){
-    list.querySelector('.moreTrace')?.remove();
-    for(const data of matched.slice(offset,offset+65)){
-     const el=make(data);el.addEventListener('click',()=>{list.querySelector('button.on')?.classList.remove('on');el.classList.add('on')});list.append(el)
-    }
-    offset+=65;if(offset<matched.length)list.append(B('载入更多',next,'moreTrace'))
+   const pages=Math.ceil(matched.length/size);
+   offset=Math.min(Math.max(0,at),Math.max(0,pages-1)*size);
+   const end=Math.min(offset+size,matched.length);
+   nav.hidden=pages<=1;page.max=Math.max(1,pages);page.value=offset/size+1;
+   total.textContent='/ '+pages;previous.disabled=!offset;following.disabled=end>=matched.length;
+   count.textContent=matched.length?(offset+1)+'–'+end+' / '+matched.length.toLocaleString()+' 项':'0 项';
+   const fragment=document.createDocumentFragment();
+   for(let i=offset;i<end;i++){
+    const el=make(matched[i]);
+    el.addEventListener('click',()=>{
+     const prior=list.querySelector('button.on');
+     prior?.classList.remove('on');prior?.removeAttribute('aria-current');
+     el.classList.add('on');el.setAttribute('aria-current','true')
+    });
+    fragment.append(el)
    }
-   next();list.scrollTop=0;if(list.firstElementChild)list.firstElementChild.click();else if(side.nextElementSibling)side.nextElementSibling.replaceChildren(note('当前没有匹配，试试其他名称或文件路径。'))
+   list.replaceChildren(fragment);list.scrollTop=0;
+   if(list.firstElementChild)list.firstElementChild.click();
+   else if(side.nextElementSibling)side.nextElementSibling.replaceChildren(note('当前没有匹配，试试其他名称或文件路径。'));
+   if(trigger?.disabled)page.focus({preventScroll:true})
+  }
+  function jumpPage(){
+   const value=page.valueAsNumber;
+   if(!Number.isInteger(value)||value<1||value>Number(page.max)){
+    page.value=offset/size+1;return
+   }
+   if((value-1)*size!==offset)turn((value-1)*size)
+  }
+  page.onchange=jumpPage;
+  page.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();jumpPage()}};
+  function fill(){
+   const query=q.value.trim().toLowerCase(),category=select.value;
+   if(query===lastQuery&&category===lastCategory)return;
+   lastQuery=query;lastCategory=category;
+   matched=items.filter(item=>filterFn(item,query,category));turn(0)
   }
   let pending=0;
   function refresh(){cancelAnimationFrame(pending);pending=0;if(side.isConnected)fill()}

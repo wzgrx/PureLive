@@ -132,3 +132,36 @@
 #auditDetails .reviewScope{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 10px}
 #auditDetails .reviewScope span{min-width:0;flex:1 1 128px;font-variant-numeric:tabular-nums}
 #auditDetails .reviewScope button{width:auto;min-height:32px;padding:5px 8px;margin:0;font-size:12px;color:var(--brand)}
+
+/* Keep the controls in view without pinning them over the selected thumbnail. */
+#modal.auditModal[open]:has(.reviewBrowser){
+ display:flex;flex-direction:column;height:min(92dvh,920px);max-height:96dvh
+}
+#modal.auditModal #modalBody:has(>.reviewBrowser){min-height:0;max-height:none;flex:1}
+.reviewBrowser{display:flex;flex-direction:column;gap:6px;height:100%;min-height:160px}
+.reviewBrowser .eNav,.reviewPager{flex:none}
+#modalBody .reviewBrowser .eNav{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:6px}
+.reviewBrowser .eNav>*{width:100%;min-height:36px}
+#modalBody .reviewBrowser :is(.eNav,.reviewPager) button{margin:0}
+.reviewPager{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}
+.reviewPager .eNote{text-align:center;font-variant-numeric:tabular-nums}
+.reviewPager button{min-height:36px;color:var(--brand)}
+.reviewBrowser :is(.eList,.neonGrid){min-height:80px;flex:1;overflow:auto;overscroll-behavior:contain;align-content:start;scrollbar-gutter:stable;padding:3px}
+.reviewBrowser .neonGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
+.reviewBrowser button[aria-current]{border-color:var(--brand)}
+.reviewBrowser .neonGrid :is(span,small){max-width:100%;overflow-wrap:anywhere}
+.reviewBrowser .neonGrid>.eNote{grid-column:1/-1}
+.reviewBrowser .neonGrid>.solid{min-height:38px;display:block;grid-column:1/-1;text-align:center}
+@media(max-width:640px){
+ #modal.auditModal:has(.reviewBrowser){padding:12px}
+ #modalBody .reviewBrowser .eNav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .reviewBrowser .eNav input,.reviewBrowser .eNav select:last-child{grid-column:1/-1}
+ .reviewBrowser .neonGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .reviewBrowser .neonGrid img{height:108px}
+ .reviewBrowser :is(.eList,.reviewPager) button{min-height:40px}
+}
+@media(max-height:480px){
+ #modal.auditModal:has(.reviewBrowser){padding:6px 12px;height:96dvh}
+ #modal.auditModal #modalBody:has(>.reviewBrowser){margin-top:2px}
+ .reviewBrowser{gap:2px}
+}
