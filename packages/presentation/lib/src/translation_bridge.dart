@@ -14,6 +14,12 @@ abstract interface class ChatTranslationViewport {
   void retainVisibleChat(String roomKey, Set<String> ids);
 }
 
+/// A pairing page may leave while platform discovery is still pending.
+abstract interface class CompanionScanControl {
+  void cancelCompanionScan();
+  void cancelCompanionConnection();
+}
+
 /// Host-provided translation runtime bridge injected via [Services.translation].
 /// Presentation widgets never import providers, adapters, or media backends directly.
 abstract interface class TranslationHost {
@@ -2196,34 +2202,79 @@ class _CompanionPairingPageState extends State<_CompanionPairingPage> {
   String? _handshakeResult;
   TranslationHost get _host => _translationFor(widget.services);
 
-  Future<void> _connect(Future<String> Function() operation) async {
+  late final AppLifecycleListener _visibility;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _visibility = AppLifecycleListener(onHide: _leave, onPause: _leave, onDetach: _leave);
+  }
+
+  void _leave() {
+    ++_request;
+    if (_host case CompanionScanControl owner) {
+      if (_scanning) owner.cancelCompanionScan();
+      if (_handshaking) owner.cancelCompanionConnection();
+    }
+    if (mounted && (_scanning || _handshaking)) {
+      setState(() {
+        _scanning = false;
+        _handshaking = false;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    ++_request;
+    _visibility.dispose();
+    if (_host case CompanionScanControl owner) {
+      if (_scanning) owner.cancelCompanionScan();
+      if (_handshaking) owner.cancelCompanionConnection();
+    }
+    super.dispose();
+  }
+
+  bool _current(int request) =>
+      mounted && request == _request && ModalRoute.isCurrentOf(context) != false;
+
+  Future<void> _connect(String endpoint, Future<String> Function() operation) async {
     if (_handshaking || _scanning) return;
+    final request = ++_request;
     setState(() {
       _handshaking = true;
       _handshakeResult = null;
     });
     try {
+      final host = Uri.tryParse(endpoint.trim())?.host;
+      final local = const {'localhost', '127.0.0.1', '::1'}.contains(host);
+      if (!local && !await widget.services.localDevices(context, '连接局域网翻译主机')) return;
+      if (!_current(request)) return;
       final result = await operation();
-      if (mounted) setState(() => _handshakeResult = result);
+      if (_current(request)) setState(() => _handshakeResult = result);
     } catch (_) {
-      if (mounted) setState(() => _handshakeResult = '连接失败，请核对主机地址和配对码');
+      if (_current(request)) setState(() => _handshakeResult = '连接失败，请核对主机地址和配对码');
     } finally {
-      if (mounted) setState(() => _handshaking = false);
+      if (mounted && request == _request) setState(() => _handshaking = false);
     }
   }
 
   Future<void> _scan() async {
     if (_handshaking || _scanning) return;
+    final request = ++_request;
     setState(() {
       _scanning = true;
       _handshakeResult = null;
     });
     try {
+      if (!await widget.services.localDevices(context, '查找局域网翻译主机') ||
+          !_current(request)) return;
       await _host.scanCompanionHosts();
     } catch (_) {
-      if (mounted) notice(context, '查找主机失败，可使用手动连接');
+      if (mounted && request == _request) notice(context, '查找主机失败，可使用手动连接');
     } finally {
-      if (mounted) setState(() => _scanning = false);
+      if (mounted && request == _request) setState(() => _scanning = false);
     }
   }
 
@@ -2248,10 +2299,10 @@ class _CompanionPairingPageState extends State<_CompanionPairingPage> {
       television: widget.television,
       onBack: () => Navigator.pop(context),
       onScan: _scan,
-      onConnectHost: (host) => _connect(() async =>
+      onConnectHost: (host) => _connect(host.endpoint, () async =>
           (await _host.connectCompanionHost(host)).message),
       onManualHandshake: (endpoint, code) =>
-          _connect(() => _host.handshakeCompanion(endpoint, code)),
+          _connect(endpoint, () => _host.handshakeCompanion(endpoint, code)),
     );
   }
 }

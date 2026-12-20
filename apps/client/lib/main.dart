@@ -15,6 +15,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 import 'device_playback.dart';
 import 'desktop_shell.dart';
 import 'translation_host.dart';
+import 'local_discovery.dart';
 import 'windows_directory.dart';
 import 'site_http.dart';
 import 'projection.dart';
@@ -366,6 +367,7 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
             ? TranslationBuildFlavor.pureLiveAi
             : TranslationBuildFlavor.standard;
         final translationHost = ClientTranslationHost(
+          directory: const BonjourDirectory(),
           store: store,
           secrets: SealedTranslationSecretStore(host.vault),
           recorder: recorder,
@@ -679,7 +681,8 @@ class Host {
 
   final remoteControls = MediaControls();
   final remoteChanges = ValueNotifier<int>(0);
-  late final mediaRemote = MediaRemote(remoteControls,() => remoteChanges.value++);
+  late final mediaRemote = MediaRemote(remoteControls,() => remoteChanges.value++,
+      directory: const BonjourDirectory());
   Future<void> showRemote(BuildContext context,{bool mirror=false}) async {
     if (!recorder.owner) {
       notice(context,'请在主窗口管理遥控与镜像');

@@ -62,7 +62,7 @@ const translationBoards=(()=>{
      service:[3,'testConnection','TranslationSettingsPanel','TranslationBudgetGuard'],
      audio:[0,'_resolveAudioSourceForDecoder','notifyUnsupportedPlayback'],
      protection:[0,'DeviceTranslationProfile','TranslationBudgetGuard'],
-     settings:[3,'TranslationSettingsPanel'],companion:[4,'CompanionPairingPanel','_CompanionPairingPageState','_phoneInput','scanCompanionHosts','handshakeCompanion'],
+     settings:[3,'TranslationSettingsPanel'],companion:[4,'CompanionPairingPanel','_CompanionPairingPageState','_phoneInput','scanCompanionHosts','BonjourDirectory','handshakeCompanion','_verifyCompanion','cancelCompanionScan'],
      glossary:[4,'GlossaryManagerPanel'],models:[4,'_offlineModelRow','performOfflineModelAction','OfflineModelCatalog'],
      recording:[5,'RecordingSubtitleCardSection','RecordingSubtitleConfigDialog','startRecordingSubtitleJob','BilingualSrtExporter']
    };

@@ -982,7 +982,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
             _heading(
               pal,
               '远端主机能力',
-              trailing: '${widget.companionHosts.length} 台可用',
+              trailing: '${widget.companionHosts.length} 台候选',
             ),
             _card(pal, [
               if (widget.companionHosts.isEmpty)
@@ -1008,7 +1008,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                     title: host.name,
                     subtitle: host.details,
                     trailing: Text(
-                      host.connected ? '管理连接' : '去配对',
+                      host.connected || host.configured ? '管理连接' : '去配对',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -1479,6 +1479,58 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
     super.dispose();
   }
 
+  Widget _candidate(CompanionHostView host) {
+    final saved = host.connected || host.configured;
+    final action = FilledButton.tonal(
+      onPressed: _busy ? null : () {
+        if (saved) {
+          widget.onConnectHost(host);
+        } else {
+          _selectEndpoint(host.endpoint);
+        }
+      },
+      child: Text(saved ? '检查连接' : '填写地址'),
+    );
+    final description = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(host.name, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 3),
+        Text(host.details, style: StudioTranslatePalette.tabularFiguresStyle),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: LayoutBuilder(builder: (context, bounds) {
+        final stacked = bounds.maxWidth < 420 ||
+            MediaQuery.textScalerOf(context).scale(14) > 18;
+        return Row(
+          crossAxisAlignment: stacked ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(top: stacked ? 2 : 0),
+              child: StudioTranslateIcon(
+                StudioTranslateGlyph.companionLink, size: 20, active: host.connected,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: stacked
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      description,
+                      const SizedBox(height: 8),
+                      Align(alignment: AlignmentDirectional.centerEnd, child: action),
+                    ],
+                  )
+                : description),
+            if (!stacked) ...[const SizedBox(width: 12), action],
+          ],
+        );
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = StudioTranslatePalette.of(
@@ -1532,7 +1584,7 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '主机默认仅监听本机回环；局域网访问须在主机端开启配对认证与 TLS 加密。未开启翻译时禁止后台静默 mDNS 扫描。',
+                          '扫描只查找主动发布服务的主机。请在主机上启用局域网配对和 TLS，并在输入配对码前核对地址。',
                           style: TextStyle(
                             fontSize: 12,
                             color: pal.dim,
@@ -1564,7 +1616,8 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                       ? Padding(
                           padding: const EdgeInsets.all(16),
                           child: Text(
-                            '暂未发现局域网翻译主机，请点击右上角「扫描」或使用下方手动连接。',
+                            widget.scanning ? '正在查找局域网内的翻译主机…' :
+                                '点击右上角「扫描」查找主机，或在下方手动填写地址。',
                             style: TextStyle(fontSize: 13, color: pal.sub),
                           ),
                         )
@@ -1578,32 +1631,7 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                                   endIndent: 14,
                                   color: pal.line,
                                 ),
-                              ListTile(
-                                leading: const StudioTranslateIcon(
-                                  StudioTranslateGlyph.companionLink,
-                                  size: 20,
-                                  active: true,
-                                ),
-                                title: Text(widget.hosts[i].name),
-                                subtitle: Text(
-                                  widget.hosts[i].details,
-                                  style: StudioTranslatePalette
-                                      .tabularFiguresStyle,
-                                ),
-                                trailing: FilledButton.tonal(
-                                  onPressed: _busy ? null : () {
-                                    final host = widget.hosts[i];
-                                    if (host.connected) {
-                                      widget.onConnectHost(host);
-                                    } else {
-                                      _selectEndpoint(host.endpoint);
-                                    }
-                                  },
-                                  child: Text(
-                                    widget.hosts[i].connected ? '检查连接' : '填写地址',
-                                  ),
-                                ),
-                              ),
+                              _candidate(widget.hosts[i]),
                             ],
                           ],
                         ),

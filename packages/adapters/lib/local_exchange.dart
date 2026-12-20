@@ -367,6 +367,23 @@ class DeviceData {
 }
 
 typedef LocalPeer = ({String name,Uri origin});
+/// Only advertise an already-open receiver. Discovery does not confer pairing.
+enum LocalService {
+  exchange('_purelive-sync._tcp'),
+  remote('_purelive-remote._tcp'),
+  companion('_purelive-tr._tcp');
+
+  const LocalService(this.type);
+  final String type;
+}
+
+abstract interface class LocalDirectory {
+  Stream<List<LocalPeer>> browse(LocalService service, {String? ignoreId});
+  void Function() publish(LocalService service, {
+    required String id, required String name, required InternetAddress address, required int port,
+  });
+}
+
 typedef Pairing = ({Uri origin,String code});
 typedef SyncAccept = Future<bool> Function(String peer,DeviceData incoming);
 typedef SyncGive = Future<DeviceData?> Function(String peer);
@@ -407,7 +424,11 @@ class LocalExchange {
   }
 
   LocalExchange({required this.changed,required this.onReceive,required this.onSend,
-      required this.store,this.onStopped,this.onReviewExpired});
+      required this.store,this.onStopped,this.onReviewExpired,this.directory});
+  final LocalDirectory? directory;
+  StreamSubscription<List<LocalPeer>>? _nearby;
+  List<LocalPeer> _bonjour = const [];
+  void Function()? _withdraw;
   final void Function()? onStopped,onReviewExpired;
   // The peer waits three minutes for a response. Leave time for serialization
   // and delivery, and include upload time in the recipient's decision window.
@@ -446,7 +467,10 @@ class LocalExchange {
   RawDatagramSocket? _discoverySocket;
   Timer? _beacon,_expiration;
   final _seen = <String,(DateTime,LocalPeer)>{};
-  List<LocalPeer> get peers => _seen.values.map((e) => e.$2).toList();
+  List<LocalPeer> get peers => <Uri,LocalPeer>{
+    for (final peer in _bonjour) peer.origin:peer,
+    for (final row in _seen.values) row.$2.origin:row.$2,
+  }.values.take(48).toList();
   bool get accepting => _server != null;
   String get address => accepting ? _server!.address.address + ':' + _server!.port.toString() : '';
   String get qr => 'purelive://' + address + '/sync?code=' + code;
@@ -493,6 +517,8 @@ class LocalExchange {
       changed();
     }
     server.listen((r) => unawaited(_serve(r,ticket)),onError:(Object _) => ended(),onDone:ended);
+    _withdraw = directory?.publish(LocalService.exchange,
+        id:_identity,name:name,address:server.address,port:server.port);
     rotate();
     _expiration = Timer(const Duration(minutes:10),ended);
     try {
@@ -502,14 +528,34 @@ class LocalExchange {
   }
 
   Future<void> discover() async {
-    if (_discoverySocket != null) { _announce(); return; }
     final ticket = _generation;
-    final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4,_udp,reuseAddress:true);
+    final directoryService = directory;
+    if (directoryService != null && _nearby == null) {
+      _nearby = directoryService.browse(LocalService.exchange,ignoreId:_identity).listen((peers) {
+        if (ticket != _generation) return;
+        _bonjour = peers;
+        changed();
+      },onDone:() {
+        if (ticket != _generation) return;
+        _nearby = null;
+        _bonjour = const [];
+        changed();
+      });
+    }
+    if (_discoverySocket != null) { _announce(); return; }
+    final RawDatagramSocket socket;
+    try {
+      socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4,_udp,reuseAddress:true);
+    } on SocketException {
+      if (_nearby != null) return;
+      rethrow;
+    }
     if (ticket != _generation || _discoverySocket != null) { socket.close(); return; }
     try {
       socket.broadcastEnabled = true;
     } on SocketException {
       socket.close();
+      if (_nearby != null) return;
       rethrow;
     }
     _discoverySocket = socket;
@@ -752,6 +798,11 @@ class LocalExchange {
 
   void stop() {
     _generation++;
+    _withdraw?.call();
+    _withdraw = null;
+    unawaited(_nearby?.cancel());
+    _nearby = null;
+    _bonjour = const [];
     _review=null;
     _beacon?.cancel();
     _expiration?.cancel();

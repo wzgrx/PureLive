@@ -783,6 +783,7 @@ final class CompanionHostView {
     required this.acceleratorSummary,
     required this.latencyMs,
     this.connected = false,
+    this.configured = false,
   });
 
   final String id;
@@ -792,6 +793,7 @@ final class CompanionHostView {
   /// Negative when discovery has only supplied an address.
   final int latencyMs;
   final bool connected;
+  final bool configured;
 
   String get details => latencyMs < 0
       ? acceleratorSummary : '$acceleratorSummary · $latencyMs ms';

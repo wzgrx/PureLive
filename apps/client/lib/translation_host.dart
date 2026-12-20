@@ -22,6 +22,9 @@ import 'package:astra_providers/astra_providers.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 
+import 'package:astra_adapters/local_exchange.dart' show LocalDirectory, LocalService;
+
+import 'local_discovery.dart';
 import 'playback_pcm.dart';
 import 'recording_pcm.dart';
 
@@ -123,7 +126,7 @@ final class HardwareAdmissionProbe {
 /// - **P1-10/11/12 Cast Recovery, Shared Hardware Probe & Offline Model Installer**: Rebinds
 ///   audio on DLNA exit, shares a single hardware probe future before controller creation, verifies
 ///   real decoder hwdec metrics, and supports production offline model installation + SHA-256 check.
-final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport {
+final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl {
   ClientTranslationHost({
     required this.store,
     required this.secrets,
@@ -135,6 +138,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     this.exportSubtitleFile,
     this.openSubtitleFolder,
     this.discoverCompanionUris,
+    this.directory,
     this.installOfflineModel,
     this.recordingAudioExtractor,
     this.recordingPostProcessor,
@@ -189,6 +193,11 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   final ExportSubtitleFileCallback? exportSubtitleFile;
   final OpenSubtitleFolderCallback? openSubtitleFolder;
   final CompanionDiscoveryCallback? discoverCompanionUris;
+  final LocalDirectory? directory;
+  final _nearbyCompanion = NearbyLookup();
+  int _companionScanId = 0;
+  TranslationCancelToken? _loopbackProbe;
+  TranslationCancelToken? _connectionProbe;
   final OfflineModelInstallerCallback? installOfflineModel;
   final RecordingAudioExtractor? recordingAudioExtractor;
   final RecordingAudioPostProcessor? recordingPostProcessor;
@@ -202,6 +211,15 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   // Separated lazy runtimes (P1-7):
   // 1) Pure HTTP + Registry (zero recorder subscriptions!)
   TranslationHttpClient? _http;
+  final _companionTransports = <String, IoTranslationHttpClient>{};
+
+  TranslationHttpClient _companionTransport(String fingerprint) {
+    if (_disposed) throw StateError('翻译会话已关闭');
+    if (_injectedHttp != null || fingerprint.isEmpty) return _http!;
+    return _companionTransports.putIfAbsent(
+      fingerprint, () => IoTranslationHttpClient(expectedTlsFingerprint: fingerprint),
+    );
+  }
   TranslationProviderRegistry? _registry;
 
   // 2) Arbiter + Recorder subscription (acquired ONLY while live ON or non-terminal recording jobs exist)
@@ -795,8 +813,13 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
                 ? '未配置'
                 : secrets.maskSecret(bundle.speechApiKey));
 
-      final comp = await secrets.readCompanionCredentials();
-      if (comp != null && comp.host.isNotEmpty) {
+      final comp = await _runConfigTxn(() => secrets.readCompanionCredentials());
+      if (_disposed) return;
+      if (comp == null || comp.host.isEmpty || comp.token.trim().isEmpty) {
+        _companionEndpoint = '';
+        _companionConnectedHost = null;
+        _companionHosts = _companionHosts.where((entry) => !entry.configured).toList();
+      } else {
         _companionEndpoint = comp.host;
         _companionConnectedHost = Uri.tryParse(comp.host)?.host ?? comp.host;
       }
@@ -909,7 +932,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           baseUri: uri,
           pairingToken: compCreds.token,
           tlsFingerprint: compCreds.tlsFingerprint,
-          httpClient: _http!,
+          httpClient: _companionTransport(compCreds.tlsFingerprint),
         );
         final compSpeech = client.asSpeechProvider();
         final compText = client.asTextTranslator();
@@ -1624,6 +1647,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   void notifyAppBackgrounded(bool backgrounded) {
     if (_backgrounded == backgrounded) return;
     _backgrounded = backgrounded;
+    if (backgrounded) {
+      cancelCompanionScan();
+      cancelCompanionConnection();
+    }
     if (_disposed || !_prefs.enabled || !_liveRuntimeInitialized) return;
     unawaited(_controller!.onAppBackgrounded(backgrounded));
   }
@@ -1632,6 +1659,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   void notifyScreenLocked(bool locked) {
     if (_screenLocked == locked) return;
     _screenLocked = locked;
+    if (locked) {
+      cancelCompanionScan();
+      cancelCompanionConnection();
+    }
     if (_disposed || !_prefs.enabled || !_liveRuntimeInitialized) return;
     unawaited(_controller!.onScreenLocked(locked));
   }
@@ -2137,7 +2168,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   });
 
   bool _validCompanionEndpoint(Uri uri) {
-    if (uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+    if (uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment ||
+        uri.port < 1 || uri.port > 65535) {
       return false;
     }
     final local = uri.host == 'localhost' || InternetAddress.tryParse(uri.host)?.isLoopback == true;
@@ -2145,13 +2177,14 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   }
 
   void _markCompanionConfigured(Uri uri, int latencyMs) {
+    cancelCompanionScan();
     final endpoint = uri.toString();
     _companionEndpoint = endpoint;
     _companionConnectedHost = uri.host;
     _companionHosts = [
       CompanionHostView(
         id: endpoint, name: uri.authority, endpoint: endpoint,
-        acceleratorSummary: '已验证', latencyMs: latencyMs, connected: true,
+        acceleratorSummary: '已验证', latencyMs: latencyMs, connected: true, configured: true,
       ),
       for (final entry in _companionHosts)
         if (entry.endpoint != endpoint)
@@ -2163,150 +2196,183 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   }
 
   @override
+  void cancelCompanionScan() {
+    ++_companionScanId;
+    _nearbyCompanion.cancel();
+    _loopbackProbe?.cancel();
+    _loopbackProbe = null;
+  }
+
+  Future<CompanionHealthStatus?> _checkLocalService(Uri endpoint) async {
+    final token = _loopbackProbe = TranslationCancelToken();
+    try {
+      final client = CompanionTranslationClient(baseUri: endpoint, httpClient: _http!);
+      return await client.fetchHealth(cancelToken: token)
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      return null;
+    } finally {
+      token.cancel();
+      if (identical(_loopbackProbe, token)) _loopbackProbe = null;
+    }
+  }
+
+  @override
   Future<List<CompanionHostView>> scanCompanionHosts() async {
-    // P1-7: Pure HTTP probe — zero recorder subscription!
+    if (_disposed || _backgrounded || _screenLocked) return const [];
+    cancelCompanionScan();
+    final ticket = _companionScanId;
+    bool current() => !_disposed && ticket == _companionScanId;
     _ensureHttpAndRegistry();
-    final candidates = <String, Uri>{};
-    void addUri(Uri? uri) {
-      if (uri == null || !_validCompanionEndpoint(uri)) return;
-      candidates[uri.toString()] = uri;
-    }
-
     final saved = await secrets.readCompanionCredentials();
-    if (_disposed) return const [];
-    if (saved != null) addUri(Uri.tryParse(saved.host));
-    if (_companionEndpoint.isNotEmpty) addUri(Uri.tryParse(_companionEndpoint));
-    if (discoverCompanionUris != null) {
-      try {
-        for (final uri in await discoverCompanionUris!()) {
-          addUri(uri);
-        }
-      } catch (_) {}
-    }
-    addUri(Uri.parse('http://127.0.0.1:18765'));
+    if (!current()) return const [];
 
-    final found = <CompanionHostView>[];
-    for (final uri in candidates.values) {
-      if (_disposed) return const [];
-      final paired = saved != null && saved.host == uri.toString() && saved.token.isNotEmpty;
-      // A discovered endpoint has no authenticated health data. Do not
-      // discard it, fabricate latency, or submit a credential during discovery.
-      if (uri.scheme == 'https' || paired) {
-        found.add(CompanionHostView(
-          id: uri.toString(), name: uri.authority, endpoint: uri.toString(),
-          acceleratorSummary: paired ? '已配置' : '待验证',
-          latencyMs: -1, connected: paired,
-        ));
-        continue;
-      }
-      try {
-        final client = CompanionTranslationClient(
-          baseUri: uri,
-          httpClient: _http!,
-        );
-        final health = await client.fetchHealth();
-        if (health.ok) {
-          found.add(
-            CompanionHostView(
-              id: uri.toString(),
-              name: uri.host,
-              endpoint: uri.toString(),
-              acceleratorSummary: health.accelerator.toUpperCase(),
-              latencyMs: health.latencyMs,
-              connected: _companionEndpoint == uri.toString(),
-            ),
-          );
-        }
-      } catch (_) {}
+    final candidates = <String, CompanionHostView>{};
+    void add(Uri? uri, {String? name, bool configured = false, CompanionHealthStatus? local}) {
+      if (uri == null || !_validCompanionEndpoint(uri)) return;
+      final endpoint = uri.toString();
+      if (candidates.length >= 48 || candidates.containsKey(endpoint)) return;
+      final summary = configured ? '已配置 · 待检查'
+          : local == null ? '待验证' : '本机服务 · 待配对';
+      candidates[endpoint] = CompanionHostView(
+        id: endpoint,
+        name: name ?? uri.authority,
+        endpoint: endpoint,
+        acceleratorSummary: name == null ? summary : '${uri.authority} · $summary',
+        latencyMs: local?.latencyMs ?? -1,
+        configured: configured,
+      );
     }
-    if (_disposed) return const [];
-    _companionHosts = found;
+
+    if (saved != null && saved.token.trim().isNotEmpty) {
+      add(Uri.tryParse(saved.host), configured: true);
+    }
+    // Only the local process at our fixed loopback endpoint receives a
+    // health request. Never send credentials to discovery results.
+    final loopback = Uri.parse('http://127.0.0.1:18765');
+    final health = candidates.containsKey(loopback.toString())
+        ? Future<CompanionHealthStatus?>.value()
+        : _checkLocalService(loopback);
+    final directory = this.directory;
+    if (directory != null) {
+      final found = await _nearbyCompanion.find(directory, LocalService.companion);
+      if (!current()) return const [];
+      for (final candidate in found) {
+        if (candidate.origin.scheme == 'https') add(candidate.origin, name: candidate.name);
+      }
+    } else if (discoverCompanionUris != null) {
+      try {
+        final found = await discoverCompanionUris!().timeout(const Duration(seconds: 3));
+        if (!current()) return const [];
+        for (final uri in found) {
+          if (uri.scheme == 'https') add(uri);
+        }
+      } catch (_) {
+        // Manual pairing and the user's saved host remain available.
+      }
+    }
+    final local = await health;
+    if (!current()) return const [];
+    if (local != null && local.ok) add(loopback, local: local);
+    _companionHosts = List.unmodifiable(candidates.values);
     _emit();
-    return found;
+    return _companionHosts;
+  }
+
+  @override
+  void cancelCompanionConnection() {
+    _connectionProbe?.cancel();
+    _connectionProbe = null;
   }
 
   @override
   Future<String> handshakeCompanion(String endpoint, String pairingCode) async {
-    // P1-7: Pure HTTP probe — zero recorder subscription while OFF!
-    _ensureHttpAndRegistry();
-    final uri = Uri.tryParse(endpoint.trim());
-    if (uri == null || !_validCompanionEndpoint(uri)) {
-      return '请输入 HTTPS 主机地址，仅本机回环地址支持 HTTP';
-    }
-    final cleanCode = pairingCode.trim();
-    if (cleanCode.length < 4) {
-      return '请输入主机提供的配对码';
-    }
-    final client = CompanionTranslationClient(
-      baseUri: uri,
-      pairingToken: cleanCode,
-      httpClient: _http!,
-    );
-    final result = await client.testConnection();
-    if (!result.ok) {
-      return '握手失败：${result.message}';
-    }
-    if (_disposed) return '会话已关闭';
-    final existing = await secrets.readCompanionCredentials();
-    if (_disposed) return '会话已关闭';
-    await secrets.writeCompanionCredentials(
-      host: uri.toString(),
-      token: cleanCode,
-      tlsFingerprint: existing?.host == uri.toString()
-          ? (existing?.tlsFingerprint ?? '')
-          : '',
-    );
-    if (_disposed) return '会话已关闭';
-    _markCompanionConfigured(uri, result.latencyMs);
-    if (_prefs.enabled && _prefs.mode == TranslationMode.companion) {
-      await _rebuildProvidersAndBind(
-        decoder: _attachedDecoder,
-        room: _attachedRoom,
-      );
-    }
-    _emit();
-    return '握手通过 · 延迟 ${result.latencyMs} ms · ${result.availableModels.length} 个远端模型';
+    final code = pairingCode.trim();
+    if (code.length < 4) return '请输入主机提供的配对码';
+    return (await _verifyCompanion(endpoint, code: code)).message;
   }
 
   @override
-  Future<({bool ok, String message})> connectCompanionHost(
-    CompanionHostView host,
+  Future<({bool ok, String message})> connectCompanionHost(CompanionHostView host) =>
+      _verifyCompanion(host.endpoint);
+
+  Future<({bool ok, String message})> _verifyCompanion(
+    String endpoint, {String? code}
   ) async {
-    // P1-7: Pure HTTP probe — zero recorder subscription while OFF!
-    _ensureHttpAndRegistry();
-    final uri = Uri.tryParse(host.endpoint.trim());
+    const cancelled = (ok: false, message: '连接已取消');
+    if (_disposed || _backgrounded || _screenLocked) return cancelled;
+    final uri = Uri.tryParse(endpoint.trim());
     if (uri == null || !_validCompanionEndpoint(uri)) {
-      return (ok: false, message: '局域网主机地址无效');
+      return (ok: false, message: '请输入 HTTPS 主机地址，仅本机回环地址支持 HTTP');
     }
-    final existing = await secrets.readCompanionCredentials();
-    if (existing == null ||
-        existing.host != uri.toString() ||
-        existing.token.trim().isEmpty) {
-      return (ok: false, message: '主机 ${host.name} 尚未完成配对，请输入一次性配对码进行安全握手');
-    }
-    final client = CompanionTranslationClient(
-      baseUri: uri,
-      pairingToken: existing.token,
-      tlsFingerprint: existing.tlsFingerprint,
-      httpClient: _http!,
-    );
-    final result = await client.testConnection();
-    if (!result.ok) {
-      return (ok: false, message: '连接失败：${result.message}');
-    }
-    if (_disposed) return (ok: false, message: '会话已关闭');
-    _markCompanionConfigured(uri, result.latencyMs);
-    if (_prefs.enabled && _prefs.mode == TranslationMode.companion) {
-      await _rebuildProvidersAndBind(
-        decoder: _attachedDecoder,
-        room: _attachedRoom,
+    cancelCompanionScan();
+    cancelCompanionConnection();
+    final probe = _connectionProbe = TranslationCancelToken();
+    bool current() => !_disposed && identical(_connectionProbe, probe);
+    final address = uri.toString();
+    try {
+      final existing = await _runConfigTxn(() => secrets.readCompanionCredentials());
+      if (!current()) return cancelled;
+      final sameHost = existing?.host == address;
+      final credential = code ?? (sameHost ? existing!.token : '');
+      if (credential.trim().isEmpty) {
+        return (ok: false, message: '尚未配对，请输入主机提供的配对码');
+      }
+      // A handshake must never attach a decoder or start a recording.
+      _ensureHttpAndRegistry();
+      final fingerprint = sameHost ? existing!.tlsFingerprint : '';
+      final client = CompanionTranslationClient(
+        baseUri: uri,
+        pairingToken: credential,
+        tlsFingerprint: fingerprint,
+        httpClient: _companionTransport(fingerprint),
       );
+      final result = await client.checkConnection(cancelToken: probe);
+      if (!current()) return cancelled;
+      if (!result.ok) {
+        if (sameHost) {
+          _companionHosts = [
+            for (final entry in _companionHosts)
+              if (entry.endpoint == address)
+                CompanionHostView(
+                  id: entry.id, name: uri.authority, endpoint: address,
+                  acceleratorSummary: '已保存 · 检查失败', latencyMs: -1, configured: true,
+                )
+              else
+                entry,
+          ];
+          _emit();
+        }
+        return (ok: false, message: '连接失败：${result.message}');
+      }
+      // Serialize the commit with preference reads. A cancelled probe waiting
+      // in the queue must never replace a newer host's credentials.
+      final saved = await _runConfigTxn(() async {
+        if (!current()) return false;
+        if (code != null) {
+          await secrets.writeCompanionCredentials(
+            host: address, token: credential, tlsFingerprint: fingerprint,
+          );
+        }
+        if (_disposed) return false;
+        _markCompanionConfigured(uri, result.latencyMs);
+        _emit();
+        return true;
+      });
+      if (!saved) return cancelled;
+      if (_prefs.enabled && _prefs.mode == TranslationMode.companion) {
+        await _rebuildProvidersAndBind(
+          decoder: _attachedDecoder,
+          room: _attachedRoom,
+        );
+      }
+      return (
+        ok: true,
+        message: '已验证 ${uri.authority} · 延迟 ${result.latencyMs} ms · ${result.availableModels.length} 个远端模型',
+      );
+    } finally {
+      if (current()) _connectionProbe = null;
     }
-    _emit();
-    return (
-      ok: true,
-      message: '已连接局域网主机 ${host.name} · 延迟 ${result.latencyMs} ms',
-    );
   }
 
   @override
@@ -2846,7 +2912,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           baseUri: uri,
           pairingToken: creds.token,
           tlsFingerprint: creds.tlsFingerprint,
-          httpClient: _http!,
+          httpClient: _companionTransport(creds.tlsFingerprint),
         );
         text = client.asTextTranslator();
         speech = client.asSpeechProvider();
@@ -3373,6 +3439,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    cancelCompanionScan();
+    cancelCompanionConnection();
     ++_scanGeneration;
     for (final transfer in _transfers.values) {
       transfer.pause();
@@ -3404,6 +3472,13 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (_controller != null) {
       unawaited(_controller!.dispose());
     }
+    if (_http case IoTranslationHttpClient client when _injectedHttp == null) {
+      client.close(force: true);
+    }
+    for (final client in _companionTransports.values) {
+      client.close(force: true);
+    }
+    _companionTransports.clear();
     _activeNotifier.dispose();
     _recordingJobsActiveNotifier.dispose();
     _chatRevisionNotifier.dispose();

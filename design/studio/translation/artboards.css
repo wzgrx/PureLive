@@ -140,3 +140,10 @@ body.light .trArt .tr-chat-feed .sc-card.gold{background:#fff5df;border-color:#e
 body.light .trArt .tr-chat-feed .sc-card span:not([style*="background"]){color:var(--ink)!important}
 body.light .trArt .tr-chat-feed .sc-card.gold :is(.trans-tag,.tnum){color:#795314!important}
 body.light .trArt .tr-chat-feed>:not(.sc-card) span[style*="font-weight"]{color:var(--brand)!important}
+.trArt.art-pair :is(.row-title,.row-sub,.pair-address,.tnum){white-space:normal;overflow-wrap:anywhere}
+.trArt.art-pair .studio-row .btn{flex:none}
+.trArt.art-pair .pair-feedback:not(:empty){color:var(--brand);padding:8px 0}
+.trArt.art-pair.art-narrow .studio-row{flex-wrap:wrap;align-items:flex-start;gap:8px}
+.trArt.art-pair.art-narrow .studio-row .row-text{flex:1 1 78%}
+.trArt.art-pair.art-narrow .studio-row .btn{margin-inline-start:auto}
+.trArt.art-pair.art-narrow .studio-card>div:has(>.btn){flex-wrap:wrap;gap:8px}

@@ -14,6 +14,7 @@ class _HandsetPageState extends State<_HandsetPage> {
   String? offered;
   Handset? client;
   List<LocalPeer> peers = [];
+  final _discovery = NearbyLookup();
   Json state = const {};
   String target = '',hint = '';
   bool pending = false;
@@ -63,6 +64,7 @@ class _HandsetPageState extends State<_HandsetPage> {
 
   void _leave() {
     _foreground++;
+    _discovery.cancel();
     if (link.choosing) return;
     _disconnect();
     if (mounted) setState(() { peers = []; hint = '接收与遥控已断开'; });
@@ -71,6 +73,7 @@ class _HandsetPageState extends State<_HandsetPage> {
   @override
   void dispose() {
     lifecycle.dispose();
+    _discovery.cancel();
     link.removeListener(_redraw);
     _disconnect();
     super.dispose();
@@ -328,10 +331,21 @@ class _HandsetPageState extends State<_HandsetPage> {
               onTap:pending ? null : () => run(() async {
                 final serial=_foreground;
                 if (!await _allowLocalDevices(context,'查找播放设备') || !_activePage(serial)) return;
-                final found = await Handset.find();
+                final nearby = _discovery.find(const BonjourDirectory(), LocalService.remote);
+                final found = <Uri,LocalPeer>{};
+                try {
+                  for (final peer in await Handset.find()) {
+                    found[peer.origin] = peer;
+                  }
+                } on SocketException {
+                  // Bonjour can still resolve a receiver when UDP is unavailable.
+                }
+                for (final peer in await nearby) {
+                  found.putIfAbsent(peer.origin, () => peer);
+                }
                 if (!_activePage(serial)) return;
                 setState(() {
-                  peers = found.where((p) => p.origin.toString() + '/' != remote.url).toList();
+                  peers = found.values.where((p) => p.origin.toString() + '/' != remote.url).take(48).toList();
                   if (peers.isEmpty) hint = '未发现设备，请确认对方已开启遥控';
                 });
               })),

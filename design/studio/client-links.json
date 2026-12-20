@@ -1238,6 +1238,11 @@
         "接收窗口与单次请求分别计时",
         "packages/adapters/lib/local_exchange.dart",
         "Future<T?> review<T>(Future<T?> Function() open)"
+      ],
+      [
+        "局域网服务发现",
+        "apps/client/lib/local_discovery.dart",
+        "final class BonjourDirectory "
       ]
     ]
   },
@@ -1318,6 +1323,11 @@
         "播放控制",
         "packages/presentation/lib/src/remote.dart",
         "extension _RoomCommands on _Playing"
+      ],
+      [
+        "局域网服务发现",
+        "apps/client/lib/local_discovery.dart",
+        "final class BonjourDirectory "
       ]
     ]
   },
@@ -18040,6 +18050,11 @@
         "浏览器切换填写目标",
         "apps/client/assets/remote.html",
         "const playlist=state.inputKind==='playlist'"
+      ],
+      [
+        "局域网服务发现",
+        "apps/client/lib/local_discovery.dart",
+        "final class BonjourDirectory "
       ]
     ]
   },

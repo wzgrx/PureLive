@@ -9,6 +9,7 @@ class _SyncPage extends StatefulWidget {
 
 class _SyncPageState extends State<_SyncPage> {
   late final _exchange = LocalExchange(
+    directory: const BonjourDirectory(),
     store:host.store,
     changed:() { if (mounted) setState(() {}); },
     onReceive:_receive,onSend:_offer,onStopped:_reset,onReviewExpired:_expireIncoming,

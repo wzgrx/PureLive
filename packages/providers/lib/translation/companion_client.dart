@@ -146,11 +146,12 @@ final class CompanionTranslationClient implements SpeechProvider {
   };
 
   /// `GET /v1/health`
-  Future<CompanionHealthStatus> fetchHealth() async {
+  Future<CompanionHealthStatus> fetchHealth({TranslationCancelToken? cancelToken}) async {
     _validateConnectionPolicy();
     final resp = await _http.get(
       joinApiPath(baseUri, '/v1/health'),
       headers: _headers(),
+      cancelToken: cancelToken,
       timeout: const Duration(seconds: 8),
     );
     if (!resp.isSuccess) throw mapHttpError(resp);
@@ -177,11 +178,12 @@ final class CompanionTranslationClient implements SpeechProvider {
   }
 
   /// `GET /v1/capabilities`
-  Future<CompanionCapabilitiesPayload> fetchCapabilities() async {
+  Future<CompanionCapabilitiesPayload> fetchCapabilities({TranslationCancelToken? cancelToken}) async {
     _validateConnectionPolicy();
     final resp = await _http.get(
       joinApiPath(baseUri, '/v1/capabilities'),
       headers: _headers(),
+      cancelToken: cancelToken,
       timeout: const Duration(seconds: 8),
     );
     if (!resp.isSuccess) throw mapHttpError(resp);
@@ -283,11 +285,12 @@ final class CompanionTranslationClient implements SpeechProvider {
   }
 
   /// `GET /v1/models`
-  Future<List<String>> fetchModels() async {
+  Future<List<String>> fetchModels({TranslationCancelToken? cancelToken}) async {
     _validateConnectionPolicy();
     final resp = await _http.get(
       joinApiPath(baseUri, '/v1/models'),
       headers: _headers(),
+      cancelToken: cancelToken,
       timeout: const Duration(seconds: 8),
     );
     if (!resp.isSuccess) throw mapHttpError(resp);
@@ -483,9 +486,11 @@ final class CompanionTranslationClient implements SpeechProvider {
 
   /// Full Companion handshake test (`/v1/health` + `/v1/capabilities` + `/v1/models`).
   @override
-  Future<ProviderHealthResult> testConnection() async {
+  Future<ProviderHealthResult> testConnection() => checkConnection();
+
+  Future<ProviderHealthResult> checkConnection({TranslationCancelToken? cancelToken}) async {
     try {
-      final health = await fetchHealth();
+      final health = await fetchHealth(cancelToken: cancelToken);
       if (!health.ok) {
         return ProviderHealthResult(
           ok: false,
@@ -496,8 +501,8 @@ final class CompanionTranslationClient implements SpeechProvider {
           errorKind: TranslationErrorKind.overloaded,
         );
       }
-      final caps = await fetchCapabilities();
-      final models = await fetchModels();
+      final caps = await fetchCapabilities(cancelToken: cancelToken);
+      final models = await fetchModels(cancelToken: cancelToken);
       return ProviderHealthResult(
         ok: true,
         authenticated: true,

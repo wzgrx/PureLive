@@ -40,7 +40,9 @@ abstract interface class MirrorSignals {
 }
 
 class MediaRemote {
-  MediaRemote(this.bridge,this.changed);
+  MediaRemote(this.bridge,this.changed,{this.directory});
+  final LocalDirectory? directory;
+  void Function()? _withdraw;
   final MediaControls bridge;
   final void Function() changed;
   final _id = _nonce();
@@ -81,6 +83,8 @@ class MediaRemote {
     if (_epoch != state) { await server.close(force:true); return; }
     _server = server;
     _page = html;
+    _withdraw = directory?.publish(LocalService.remote,
+        id:_id,name:name,address:server.address,port:server.port);
     _rotate();
     server.idleTimeout = const Duration(seconds:10);
     server.listen((request) => unawaited(_handle(request)),onError:(Object _) {
@@ -244,6 +248,8 @@ class MediaRemote {
   void stop() {
     final old = _server;
     _server = null;
+    _withdraw?.call();
+    _withdraw = null;
     _sweep?.cancel();
     _discovery?.close();
     _discovery = null;

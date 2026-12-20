@@ -23,7 +23,13 @@
 		</dict>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>在你打开设备同步时查找附近的 PureLive 客户端，并传输选中的资料。</string>
+	<string>在你使用设备同步、播放遥控或翻译主机时查找并连接局域网设备。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_purelive-sync._tcp</string>
+		<string>_purelive-remote._tcp</string>
+		<string>_purelive-tr._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>扫描直播间或设备配对二维码时使用相机。</string>
 	<key>CFBundleDevelopmentRegion</key>

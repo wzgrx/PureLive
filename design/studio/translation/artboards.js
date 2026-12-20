@@ -282,6 +282,37 @@ function translationArtwork(info,client,{w,h}){
    }
  }
  if(kind==='pair'){
+   const offline=key==='lost';
+   const scan=one('.col-top .btn');
+   action(scan,'pairScan','刷新候选主机');
+   const heading=one('.studio-sec-head');
+   heading.firstElementChild.textContent='候选主机';
+   const hosts=all('.studio-row',heading.nextElementSibling);
+   heading.lastElementChild.textContent=offline?'1 台':'2 台';
+   const banner=one('.guard-banner div');
+   if(banner)banner.textContent='扫描只查找主动发布服务的主机。请在输入配对码前核对主机地址。';
+   for(const [i,row] of hosts.entries()){
+     if(offline&&i){row.remove();continue}
+     const details=one('.row-sub',row),name=one('.row-title',row).textContent.trim();
+     const status=offline?'已保存 · 检查失败':i?'待验证':'已保存 · 待检查';
+     const endpoint='https://'+name.toLowerCase()+':9420';
+     details.textContent=endpoint+' · '+status;
+     const button=node('btn soft',i?'填写地址':'检查连接');
+     button.dataset.address=endpoint;
+     action(button,i?'pairFill':'pairCheck',button.textContent+' '+name);
+     row.lastElementChild.replaceWith(button);
+   }
+   const manual=all('.studio-card').at(-1);
+   const address=one('.tnum',manual),credential=all('.tnum',manual)[1];
+   address.classList.add('pair-address');
+   address.textContent='https://studio-rtx4080.local:9420';
+   credential.textContent='请输入主机配对码';
+   const tryConnect=one('.btn',manual);
+   tryConnect.textContent='验证并连接';
+   action(tryConnect,'pairDemo','预览握手提示');
+   const feedback=node('row-sub pair-feedback');
+   feedback.setAttribute('role','status');
+   manual.append(feedback);
    const prompt=one('.pair-code')?.parentElement?.parentElement;
    if(prompt){
      const title=prompt.previousElementSibling;
@@ -293,8 +324,7 @@ function translationArtwork(info,client,{w,h}){
        prompt.replaceChildren(btn,node('row-sub','手机只发送地址。请在电视核对地址，再输入主机提供的配对码。'));
        prompt.style.flexWrap='wrap';
      }else{
-       prompt.hidden=true;
-       if(title)title.hidden=true;
+       prompt.parentElement.remove();
      }
    }
  }
@@ -411,6 +441,30 @@ function translationInteraction(el){
    return;
  }
  if(transcriptDemo(act,button))return;
+ if(act==='pairScan'||act==='pairFill'||act==='pairCheck'||act==='pairDemo'){
+   const root=button.closest('.art-pair'),status=root.querySelector('.pair-feedback');
+   if(act==='pairScan'){
+     if(root.querySelector('.art-message')){
+       const target=translationBoards.byScene.get('2.pair');
+       if(target)previewTo(target.id,target.stage);
+       return;
+     }
+     const host=root.querySelector('.studio-row .row-sub');
+     host.textContent=host.textContent.split(' · ')[0]+' · 已保存 · 待检查';
+     say('示例已刷新，发现 2 台候选主机。预览不会访问网络。');
+   }else if(act==='pairCheck'){
+     const row=button.closest('.studio-row');
+     row.querySelector('.row-sub').textContent=button.dataset.address+
+       (root.querySelector('.art-message')?' · 已保存 · 检查失败':' · 已验证 · 4 ms');
+     say('此处演示连接结果，未请求真实主机。');
+   }else{
+     const address=root.querySelector('.pair-address');
+     if(act==='pairFill')address.textContent=button.dataset.address;
+     status.textContent=act==='pairFill'?'请核对地址后再输入配对码。':'设计预览不接收真实配对码。';
+     status.scrollIntoView({block:'nearest'});
+   }
+   return;
+ }
  if(act==='phoneAddress'){say('手机传入主机地址。设计预览不会打开接收服务。');return}
  if(act==='back'){if(trail.length)backPreview();else previewTo('translation.live');return}
  if(act==='switch')button.classList.toggle('on');
