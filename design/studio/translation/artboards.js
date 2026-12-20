@@ -272,12 +272,12 @@ function translationArtwork(info,client,{w,h}){
      const bar=one('.prog-fill',row);if(bar)bar.style.width=percent+'%';
      const button=one('.btn',row);
      if(button){
-       button.textContent=({ready:'检查更新',paused:'继续',downloading:'暂停',failed:'重试',unpublished:'待提供',notInstalled:'下载'})[key]||info.label;
-       if(['ready','paused','downloading','notInstalled','failed'].includes(key))action(button,'3.'+({ready:'updating',downloading:'paused'}[key]||'downloading'));
+       button.textContent=({ready:'已安装',paused:'继续',downloading:'暂停',failed:'重试',unpublished:'待提供',notInstalled:'下载'})[key]||info.label;
+       if(['paused','downloading','notInstalled','failed'].includes(key))action(button,'3.'+(key==='downloading'?'paused':'downloading'));
      }
      if(key!=='downloading'){
        const sub=one('.row-sub',row);
-       if(sub)sub.textContent=({unpublished:'当前发行版未附带下载清单',failed:'校验失败 · 保留上一版',ready:'校验通过 · 本机可用',paused:'保留下载进度'})[key]||info.label;
+       if(sub)sub.textContent=({unpublished:'当前发行版未附带下载清单',failed:'校验失败 · 保留上一版',ready:'4 个文件校验通过 · 推理能力单独检查',paused:'保留下载进度'})[key]||info.label;
      }
    }
  }

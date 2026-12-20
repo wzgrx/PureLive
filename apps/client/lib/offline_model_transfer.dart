@@ -1,6 +1,6 @@
 part of 'translation_host.dart';
 
-const _maxWeightSize = 512 * 1024 * 1024;
+const _maxWeightSize = OfflineModelRelease.maxBytes;
 final _modelName = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$');
 
 Future<bool> _plainDirectory(Directory directory) async =>
@@ -39,6 +39,83 @@ final class OfflineModelTransfer {
     _bytes = bytes;
     if (!_paused) onVerify?.call(bytes);
   }
+}
+
+/// Validates one pinned artifact. A prefix is never promoted by itself.
+Future<bool> _receiveModelFile({
+  required HttpClient client,
+  required Uri uri,
+  required File partialWeight,
+  required int authBytes,
+  required String authSha,
+  required OfflineModelTransfer? transfer,
+  int completed = 0,
+  bool metadata = false,
+  bool last = true,
+}) async {
+  if (transfer?.paused == true) return false;
+  var offset = await partialWeight.exists() ? await partialWeight.length() : 0;
+  if (offset > 0 && (authBytes == 0 || offset > authBytes)) {
+    await partialWeight.delete();
+    offset = 0;
+  }
+  if (offset == 0 || offset != authBytes) {
+    final request = await client.getUrl(uri);
+    request.followRedirects = false;
+    request.headers.set('Accept-Encoding', 'identity');
+    if (offset > 0) request.headers.set('Range', 'bytes=$offset-');
+    final response = await request.close().timeout(const Duration(seconds: 30));
+    final end = authBytes - 1;
+    if (offset > 0 && response.statusCode == 416) {
+      // A stale partial must not pin the transfer in a failing retry loop.
+      await partialWeight.delete();
+      return false;
+    }
+    if (response.statusCode == HttpStatus.ok) {
+      offset = 0; // A server ignoring Range must replace the prefix.
+    } else if (response.statusCode != HttpStatus.partialContent || offset == 0 ||
+        response.headers.value('content-range') != 'bytes $offset-$end/$authBytes') {
+      return false;
+    }
+    final mime = (response.headers.contentType?.mimeType ?? '').toLowerCase();
+    if (mime.contains('html') || mime.contains('xml') ||
+        (!metadata && (mime.startsWith('text/') || mime.contains('json'))) ||
+        (response.headers.value('content-encoding') ?? 'identity') != 'identity') {
+      return false;
+    }
+    final limit = authBytes > 0 ? authBytes : _maxWeightSize;
+    final length = response.contentLength;
+    if (length == 0 || length > limit - offset ||
+        (length > 0 && authBytes > 0 && length != authBytes - offset)) {
+      return false;
+    }
+    if (transfer?.paused == true) return false;
+    final file = await partialWeight.open(mode: offset == 0 ? FileMode.write : FileMode.append);
+    try {
+      transfer?._report(completed + offset);
+      await for (final chunk in response.timeout(const Duration(seconds: 25))) {
+        if (transfer?.paused == true) return false;
+        if (offset + chunk.length > limit) throw const FormatException('Oversize model');
+        await file.writeFrom(chunk);
+        offset += chunk.length;
+        transfer?._report(completed + offset);
+      }
+      await file.flush();
+    } finally {
+      await file.close();
+    }
+  }
+  if (transfer?.paused == true) return false;
+  if (offset <= 0 || (authBytes > 0 && offset != authBytes)) {
+    throw const FormatException('Incomplete model');
+  }
+  if (last) transfer?._verify(completed + offset);
+  if (await _modelDigest(partialWeight) != authSha) {
+    await partialWeight.delete();
+    return false;
+  }
+  if (transfer?.paused == true) return false;
+  return true;
 }
 
 /// Production offline model installer for the PureLive AI edition (P1-6 / P1-12).
@@ -115,68 +192,10 @@ Future<bool> installOfflineModelFromManifest(
         return false;
       }
     }
-    if (transfer?.paused == true) return false;
-    var offset = await partialWeight.exists() ? await partialWeight.length() : 0;
-    if (offset > 0 && (authBytes == 0 || offset > authBytes)) {
-      await partialWeight.delete();
-      offset = 0;
-    }
-    if (offset == 0 || offset != authBytes) {
-      final request = await client.getUrl(uri);
-      request.followRedirects = false;
-      request.headers.set('Accept-Encoding', 'identity');
-      if (offset > 0) request.headers.set('Range', 'bytes=$offset-');
-      final response = await request.close().timeout(const Duration(seconds: 30));
-      final end = authBytes - 1;
-      if (offset > 0 && response.statusCode == 416) {
-        // A stale partial must not pin the transfer in a failing retry loop.
-        await partialWeight.delete();
-        return false;
-      }
-      if (response.statusCode == HttpStatus.ok) {
-        offset = 0; // A server ignoring Range must replace the prefix.
-      } else if (response.statusCode != HttpStatus.partialContent || offset == 0 ||
-          response.headers.value('content-range') != 'bytes $offset-$end/$authBytes') {
-        return false;
-      }
-      final mime = (response.headers.contentType?.mimeType ?? '').toLowerCase();
-      if (mime.startsWith('text/') || mime.contains('html') ||
-          mime.contains('xml') || mime.contains('json') ||
-          (response.headers.value('content-encoding') ?? 'identity') != 'identity') {
-        return false;
-      }
-      final limit = authBytes > 0 ? authBytes : _maxWeightSize;
-      final length = response.contentLength;
-      if (length == 0 || length > limit - offset ||
-          (length > 0 && authBytes > 0 && length != authBytes - offset)) {
-        return false;
-      }
-      if (transfer?.paused == true) return false;
-      final file = await partialWeight.open(mode: offset == 0 ? FileMode.write : FileMode.append);
-      try {
-        transfer?._report(offset);
-        await for (final chunk in response.timeout(const Duration(seconds: 25))) {
-          if (transfer?.paused == true) return false;
-          if (offset + chunk.length > limit) throw const FormatException('Oversize model');
-          await file.writeFrom(chunk);
-          offset += chunk.length;
-          transfer?._report(offset);
-        }
-        await file.flush();
-      } finally {
-        await file.close();
-      }
-    }
-    if (transfer?.paused == true) return false;
-    if (offset <= 0 || (authBytes > 0 && offset != authBytes)) {
-      throw const FormatException('Incomplete model');
-    }
-    transfer?._verify(offset);
-    if (await _modelDigest(partialWeight) != authSha) {
-      await partialWeight.delete();
-      return false;
-    }
-    if (transfer?.paused == true) return false;
+    if (!await _receiveModelFile(
+      client: client, uri: uri, partialWeight: partialWeight,
+      authBytes: authBytes, authSha: authSha, transfer: transfer,
+    )) return false;
     final manifestJson = jsonEncode({
       'modelId': item.id,
       'files': [

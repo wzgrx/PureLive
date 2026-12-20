@@ -55,12 +55,16 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
             val value = (call.arguments as? Number)?.toDouble()?.takeIf { it.isFinite() }?.coerceIn(0.0,1.0)
             when (call.method) {
                 "previousExit" -> previousExit((call.arguments as? Number)?.toLong() ?: 0L,reply)
-                "playbackMemoryMiB" -> {
+                "physicalMemoryBytes", "playbackMemoryMiB" -> {
                     // Match the low-RAM tier used by PlaybackLoadControl.
                     // Some TV builds do not expose /proc/meminfo to apps.
                     val service=host.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
                     val info=ActivityManager.MemoryInfo()
                     service.getMemoryInfo(info)
+                    if (call.method == "physicalMemoryBytes") {
+                        reply.success(info.totalMem.takeIf { it > 0L })
+                        return
+                    }
                     val total=(info.totalMem/1048576L).toInt()
                     reply.success(if (service.isLowRamDevice) total.takeIf { it in 1..2048 } ?: 2048
                         else total.takeIf { it>0 })

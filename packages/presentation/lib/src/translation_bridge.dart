@@ -20,6 +20,12 @@ abstract interface class CompanionScanControl {
   void cancelCompanionConnection();
 }
 
+/// Opening AI settings does not acquire an audio or recording lease.
+abstract interface class OfflineModelInventory {
+  String? get offlineAdmissionNote;
+  Future<void> inspectOfflineModels();
+}
+
 /// Host-provided translation runtime bridge injected via [Services.translation].
 /// Presentation widgets never import providers, adapters, or media backends directly.
 abstract interface class TranslationHost {
@@ -1847,6 +1853,17 @@ class _TranslationSettingsPage extends StatefulWidget {
 }
 
 class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
+  @override
+  void initState() {
+    super.initState();
+    final host = _host;
+    if (host.flavor == TranslationBuildFlavor.pureLiveAi) {
+      if (host case final OfflineModelInventory inventory) {
+        unawaited(inventory.inspectOfflineModels());
+      }
+    }
+  }
+
   bool _testing = false;
   TranslationHost get _host => _translationFor(widget.services);
 
@@ -2086,6 +2103,10 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           offlineModels: _host.offlineModels,
           deviceRamGb: _host.deviceRamGb,
           hardwareAdmitted: _host.hardwareAdmitted,
+          hardwareAdmissionNote: switch (_host) {
+            OfflineModelInventory inventory => inventory.offlineAdmissionNote,
+            _ => null,
+          },
           estimatedRuntimeRamMb: _host.estimatedRuntimeRamMb,
           diskCommittedMb: _host.diskCommittedMb,
           diskReservedTotalMb: _host.diskReservedTotalMb,
@@ -2192,7 +2213,7 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           onModelDelete: (m) => unawaited(_host.deleteOfflineModel(m)),
           onClearOfflineCache: () async {
             await _host.clearOfflineCache();
-            if (mounted) notice(context, '已清理离线临时缓存（已就绪权重保留）');
+            if (mounted) notice(context, '已检查临时缓存，保留已安装模型');
           },
         );
       },

@@ -26,10 +26,13 @@ import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:astra_adapters/local_exchange.dart' show LocalDirectory, LocalService;
 
 import 'local_discovery.dart';
+import 'offline_device.dart';
+import 'offline_model_catalog.dart';
 import 'playback_pcm.dart';
 import 'recording_pcm.dart';
 
 part 'offline_model_transfer.dart';
+part 'offline_model_bundle.dart';
 
 /// Callback used to export/share a generated `.srt` file path (never the source video).
 typedef ExportSubtitleFileCallback = Future<bool> Function(File subtitleFile);
@@ -127,7 +130,7 @@ final class HardwareAdmissionProbe {
 /// - **P1-10/11/12 Cast Recovery, Shared Hardware Probe & Offline Model Installer**: Rebinds
 ///   audio on DLNA exit, shares a single hardware probe future before controller creation, verifies
 ///   real decoder hwdec metrics, and supports production offline model installation + SHA-256 check.
-final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl {
+final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl, OfflineModelInventory {
   ClientTranslationHost({
     required this.store,
     required this.secrets,
@@ -478,10 +481,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     );
   }
 
-  static bool _detectArm64Sync() {
-    final v = Platform.version.toLowerCase();
-    return v.contains('arm64') || v.contains('aarch64');
-  }
+  static bool _detectArm64Sync() => offlineArm64Process;
 
   HardwareAdmissionProbe _effectiveHardwareProbe() {
     if (_hardwareProbe != null) return _hardwareProbe!;
@@ -504,7 +504,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   /// P1-11: Shares ONE single in-flight hardware probe future across all concurrent callers.
   Future<HardwareAdmissionProbe> _ensureHardwareProbed() {
-    if (_hardwareProbe != null) return Future.value(_hardwareProbe!);
+    if (_hardwareProbe != null && _hardwareProbe!.ramBytes > 0) {
+      return Future.value(_hardwareProbe!);
+    }
     if (_deviceRamGbOverride != null) {
       final resolved = _effectiveHardwareProbe();
       _hardwareProbe = resolved;
@@ -537,13 +539,19 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (_disposed || _verifiedDecoderHardwareDecode) return;
     if (decoder is! MediaMetrics) return;
     try {
-      final m = await decoder.metrics();
+      final m = await decoder.metrics().timeout(const Duration(seconds: 2));
+      if (_disposed) return;
       final hw = m?.hardware?.trim().toLowerCase() ?? '';
       const rejected = {
         '',
         'no',
         'none',
         'unavailable',
+        'unknown',
+        'auto',
+        'auto-safe',
+        'auto-copy',
+        'disabled',
         'software',
         'sw',
         'false',
@@ -664,7 +672,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       }
       _emit();
     });
-    unawaited(_refreshOfflineModelDiskState());
+    if (_prefs.mode == TranslationMode.localOffline) unawaited(inspectOfflineModels());
   }
 
   Future<void> _teardownLiveRuntimeWhenDisabled() async {
@@ -1134,6 +1142,20 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   int get deviceRamGb => _effectiveHardwareProbe().ramGbFloor;
 
   @override
+  String? get offlineAdmissionNote {
+    if (hardwareAdmitted) return null;
+    if (_hardwareProbe == null && _deviceRamGbOverride == null) {
+      return '正在检查设备内存和架构';
+    }
+    final probe = _effectiveHardwareProbe();
+    if (!probe.isArm64) return '本机离线推理需要 ARM64 客户端';
+    if (probe.ramBytes <= 0) return '尚未取得设备物理内存信息';
+    if (probe.ramGbFloor < 6) return '设备可识别内存低于 6 GB';
+    if (!probe.hardwareVideoDecodeVerified) return '请在启用硬解的直播间播放后再检查';
+    return '本机尚未通过离线推理检查';
+  }
+
+  @override
   TranslationPreferences get preferences => _prefs;
 
   @override
@@ -1251,11 +1273,52 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   static final RegExp _sha256HexPattern = RegExp(r'^[0-9a-f]{64}$');
 
+  late final _releases = OfflineModelRelease.forBuild(flavor);
+
+  Iterable<OfflineModelManifest> get _catalog sync* {
+    for (final model in OfflineModelCatalog.pureLiveAiModels) {
+      yield _releases[model.modelId]?.model ?? model;
+    }
+  }
+
+  bool get _offlineRecordingActive => _recordingJobSpecs.entries.any((entry) {
+    final job = _recordingJobs[entry.key];
+    return entry.value.mode == TranslationMode.localOffline &&
+        job != null && !_isTerminalRecordingPhase(job.phase);
+  });
+
   final _transfers = <String, OfflineModelTransfer>{};
   final _partialSizes = <String, int>{};
   final _modelChanges = <String>{};
   bool _clearingModels = false;
   int _scanGeneration = 0;
+  final _modelEpochs = <String, int>{};
+  Future<void>? _modelInventory;
+
+  @override
+  Future<void> inspectOfflineModels() {
+    if (_disposed || flavor != TranslationBuildFlavor.pureLiveAi) {
+      return Future.value();
+    }
+    return _modelInventory ??= _inspectModels().whenComplete(() {
+      _modelInventory = null;
+    });
+  }
+
+  Future<void> _inspectModels() async {
+    try {
+      await _probeVerifiedDecoderHardwareEvidence(_attachedDecoder);
+      if (_disposed) return;
+      await _ensureHardwareProbed();
+      if (!_disposed) await _refreshOfflineModelDiskState();
+    } on FileSystemException {
+      if (!_disposed) _emit();
+    }
+  }
+
+  void _changedModel(String id) {
+    _modelEpochs[id] = (_modelEpochs[id] ?? 0) + 1;
+  }
 
   bool _published(OfflineModelManifest m) {
     final url = Uri.tryParse(m.source);
@@ -1271,6 +1334,11 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   Future<int> _verifiedSize(Directory dir, OfflineModelManifest model) async {
     if (!_published(model) || !await _plainDirectory(dir)) return 0;
+    final release = _releases[model.modelId];
+    if (release != null) {
+      final paths = await OfflineModelBundle(dir, release).verifiedPaths();
+      return paths == null ? 0 : model.downloadBytes;
+    }
     final manifest = File.fromUri(dir.uri.resolve('manifest.json'));
     final name = model.modelId + '.onnx';
     final file = File.fromUri(dir.uri.resolve(name));
@@ -1299,19 +1367,27 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   Future<void> _refreshOfflineModelDiskState() async {
     if (_disposed || flavor != TranslationBuildFlavor.pureLiveAi) return;
     final generation = ++_scanGeneration;
+    final epochs = Map.of(_modelEpochs);
+    bool changed(String id) => _modelChanges.contains(id) ||
+        epochs[id] != _modelEpochs[id];
     final root = _offlineModelRoot();
     final installed = <String, double>{};
     final partials = <String, int>{};
     if (await _plainDirectory(root)) {
-      for (final model in _prefs.offlineCatalog) {
+      for (final model in _catalog) {
         if (_disposed || generation != _scanGeneration) return;
         final id = model.modelId;
-        if (!_published(model) || _modelChanges.contains(id)) continue;
+        if (!_published(model) || changed(id)) continue;
         final dir = _modelDir(id);
         try {
           if (!await _plainDirectory(dir)) continue;
           final bytes = await _verifiedSize(dir, model);
           if (bytes > 0) installed[id] = bytes.toDouble();
+          if (_releases[id] case final OfflineModelRelease release) {
+            final n = await OfflineModelBundle(dir, release).partialBytes();
+            if (n > 0) partials[id] = n;
+            continue;
+          }
           final partial = File.fromUri(dir.uri.resolve('$id.onnx.partial'));
           if (await FileSystemEntity.type(partial.path, followLinks: false) ==
               FileSystemEntityType.file) {
@@ -1324,9 +1400,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       }
     }
     if (_disposed || generation != _scanGeneration) return;
-    for (final model in _prefs.offlineCatalog) {
+    for (final model in _catalog) {
       final id = model.modelId;
-      if (_modelChanges.contains(id)) continue;
+      if (changed(id)) continue;
       _modelDiskBytes.remove(id);
       _partialSizes.remove(id);
       if (installed[id] case final double bytes) {
@@ -1344,15 +1420,18 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   @override
   List<OfflineModelItem> get offlineModels => [
-    for (final m in _prefs.offlineCatalog)
+    for (final m in _catalog)
       OfflineModelItem(
         id: m.modelId,
         title: m.displayName,
-        subtitle: m.source,
+        subtitle: _releases.containsKey(m.modelId)
+            ? 'v${m.version} · ${m.supportedSourceLanguages.join(' / ')}'
+            : m.source,
         diskSizeMb: m.downloadBytes / (1024 * 1024),
         ramEstimateMb: m.estimatedMemoryBytes / (1024 * 1024),
-        metadataNote:
-            '${m.isMeasuredLocally ? '本机实测' : '清单参考'}${m.referenceRtf != null ? ' RTF ${m.referenceRtf!.toStringAsFixed(2)}' : ''} · ${m.license}',
+        metadataNote: _releases.containsKey(m.modelId)
+            ? '${_releases[m.modelId]!.files.length} 个文件 · v${m.version} · ${m.license}'
+            : '${m.isMeasuredLocally ? '本机实测' : '清单参考'}${m.referenceRtf != null ? ' RTF ${m.referenceRtf!.toStringAsFixed(2)}' : ''} · ${m.license}',
         phase: _modelPhases[m.modelId] ?? OfflineModelPhase.notInstalled,
         downloadAvailable: _published(m),
         errorReason: !_published(m) ? '此版本尚未附带模型下载地址与校验清单。'
@@ -1362,8 +1441,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         progress: m.downloadBytes <= 0 ? 0.0 :
             ((_partialSizes[m.modelId] ?? 0) / m.downloadBytes).clamp(0.0, 1.0),
         inActiveUse:
-            _prefs.enabled &&
-            _prefs.mode == TranslationMode.localOffline &&
+            (_offlineRecordingActive ||
+                (_prefs.enabled && _prefs.mode == TranslationMode.localOffline &&
+                    _registry?.resolveSpeechProvider(mode: _prefs.mode) != null)) &&
             _modelPhases[m.modelId] == OfflineModelPhase.ready,
       ),
   ];
@@ -1382,7 +1462,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   @override
   double get diskReservedTotalMb {
     double mb = diskCommittedMb;
-    for (final m in _prefs.offlineCatalog) {
+    for (final m in _catalog) {
       final p = _modelPhases[m.modelId];
       if (p == OfflineModelPhase.downloading ||
           p == OfflineModelPhase.paused ||
@@ -1396,7 +1476,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   @override
   double get estimatedRuntimeRamMb {
     double sum = 0;
-    for (final m in _prefs.offlineCatalog) {
+    for (final m in _catalog) {
       if (_modelPhases[m.modelId] == OfflineModelPhase.ready) {
         sum += m.estimatedMemoryBytes / (1024 * 1024);
       }
@@ -2383,7 +2463,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   Future<void> performOfflineModelAction(OfflineModelItem item) async {
     final id = item.id;
     if (_disposed || _clearingModels || flavor != TranslationBuildFlavor.pureLiveAi) return;
-    final model = _prefs.offlineCatalog.where((m) => m.modelId == id).firstOrNull;
+    final model = _catalog.where((m) => m.modelId == id).firstOrNull;
     if (model == null || !_published(model)) return;
 
     final active = _transfers[id];
@@ -2395,7 +2475,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       return;
     }
     if (item.phase == OfflineModelPhase.downloading || !_modelChanges.add(id)) return;
-    ++_scanGeneration;
+    _changedModel(id);
     void update(int bytes, OfflineModelPhase phase) {
       if (_disposed) return;
       _partialSizes[id] = bytes;
@@ -2409,7 +2489,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _transfers[id] = transfer;
     try {
       await _ensureHardwareProbed();
-      if (_disposed || !hardwareAdmitted) return;
+      if (_disposed || !hardwareAdmitted || transfer.paused) return;
       final root = _offlineModelRoot();
       await root.create(recursive: true);
       if (!await _plainDirectory(root)) throw const FormatException('Invalid model root');
@@ -2419,6 +2499,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       final existing = await _verifiedSize(dir, model);
       if (_disposed) return;
       if (existing > 0) {
+        _partialSizes.remove(id);
         _modelDiskBytes[id] = existing.toDouble();
         _modelPhases[id] = OfflineModelPhase.ready;
         return;
@@ -2426,12 +2507,15 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       _modelDiskBytes.remove(id);
       update(_partialSizes[id] ?? 0, OfflineModelPhase.downloading);
       final installer = installOfflineModel;
-      final ok = installer == null
-          ? await installOfflineModelFromManifest(item, dir,
-              manifest: model, transfer: transfer)
-          : await installer(item, dir);
+      final release = _releases[id];
+      final ok = installer != null
+          ? await installer(item, dir)
+          : release != null
+              ? await OfflineModelBundle(dir, release).install(transfer)
+              : await installOfflineModelFromManifest(item, dir,
+                  manifest: model, transfer: transfer);
       if (_disposed) return;
-      if (transfer.paused) {
+      if (!ok && transfer.paused) {
         _partialSizes[id] = transfer.bytes;
         _modelPhases[id] = OfflineModelPhase.paused;
         return;
@@ -2450,7 +2534,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     } finally {
       _transfers.remove(id);
       _modelChanges.remove(id);
-      ++_scanGeneration;
+      _changedModel(id);
       if (!_disposed) _emit();
     }
   }
@@ -2462,7 +2546,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         !_modelName.hasMatch(id) ||
         !offlineModels.any((m) => m.id == id && !m.inActiveUse) ||
         !_modelChanges.add(id)) return;
-    ++_scanGeneration;
+    _changedModel(id);
     try {
       if (!await _plainDirectory(_offlineModelRoot())) return;
       final dir = _modelDir(id);
@@ -2477,7 +2561,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       // Retain installed state if removal was denied by the OS.
     } finally {
       _modelChanges.remove(id);
-      ++_scanGeneration;
+      _changedModel(id);
       if (!_disposed) _emit();
     }
   }
@@ -2489,11 +2573,16 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     ++_scanGeneration;
     try {
       if (!await _plainDirectory(_offlineModelRoot())) return;
-      for (final model in _prefs.offlineCatalog) {
+      for (final model in _catalog) {
         final id = model.modelId;
         if (_disposed || !_modelName.hasMatch(id) || _modelChanges.contains(id)) continue;
         final dir = _modelDir(id);
         if (!await _plainDirectory(dir)) continue;
+        try {
+          await OfflineModelBundle.clearPartials(dir);
+        } on FileSystemException {
+          // Keep processing other models if the device is running out of space.
+        }
         for (final name in ['$id.onnx.partial', 'manifest.json.partial']) {
           final file = File.fromUri(dir.uri.resolve(name));
           try {
@@ -3622,7 +3711,12 @@ final class _RecordingJobSpec {
         ],
       ],
       TranslationMode.companion => [frozenCompanionCreds?.host, frozenCompanionCreds?.tlsFingerprint],
-      TranslationMode.localOffline => const ['local'],
+      TranslationMode.localOffline => [
+        'local-v1',
+        for (final release in OfflineModelRelease.forBuild(
+          TranslationBuildFlavor.pureLiveAi,
+        ).values) release.model.sha256,
+      ],
     };
     return '${mode.name}-${sha256.convert(utf8.encode(jsonEncode(settings)))}';
   }
@@ -3685,21 +3779,4 @@ final class _ArbiterSubtitleResourceGate implements SubtitleResourceGate {
 
 /// Probes raw device RAM in bytes without rounding upward or inventing a default 8GB (P1-11).
 /// Returns `0` if RAM cannot be verified on this platform (conservative admission).
-Future<int> probeDeviceRamBytes() async {
-  if (Platform.isAndroid || Platform.isLinux) {
-    try {
-      final text = await File('/proc/meminfo').readAsString();
-      final totalKb = int.tryParse(
-        RegExp(
-              r'^MemTotal:\s+(\d+)\s+kB',
-              multiLine: true,
-            ).firstMatch(text)?.group(1) ??
-            '',
-      );
-      if (totalKb != null && totalKb > 0) {
-        return totalKb * 1024;
-      }
-    } catch (_) {}
-  }
-  return 0;
-}
+Future<int> probeDeviceRamBytes() => physicalMemoryBytes();

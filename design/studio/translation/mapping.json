@@ -306,6 +306,42 @@
       [
         "apps/companion/engine.py",
         "class Engine:"
+      ],
+      [
+        "apps/client/lib/offline_model_catalog.dart",
+        "final class OfflineModelRelease "
+      ],
+      [
+        "apps/client/lib/offline_model_bundle.dart",
+        "final class OfflineModelBundle "
+      ],
+      [
+        "apps/client/lib/offline_model_transfer.dart",
+        "Future<bool> _receiveModelFile("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<void> inspectOfflineModels()"
+      ],
+      [
+        "apps/client/tool/offline_catalog.dart",
+        "Future<void> main("
+      ],
+      [
+        "apps/client/lib/offline_device.dart",
+        "Future<int> physicalMemoryBytes()"
+      ],
+      [
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/DeviceControls.kt",
+        "\"physicalMemoryBytes\", \"playbackMemoryMiB\""
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "String? get offlineAdmissionNote"
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "abstract interface class OfflineModelInventory "
       ]
     ]
   },

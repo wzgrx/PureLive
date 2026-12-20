@@ -29,6 +29,7 @@ class TranslationSettingsPanel extends StatefulWidget {
     required this.offlineModels,
     required this.deviceRamGb,
     required this.hardwareAdmitted,
+    this.hardwareAdmissionNote,
     required this.estimatedRuntimeRamMb,
     required this.diskCommittedMb,
     required this.diskReservedTotalMb,
@@ -78,6 +79,7 @@ class TranslationSettingsPanel extends StatefulWidget {
   final List<OfflineModelItem> offlineModels;
   final int deviceRamGb;
   final bool hardwareAdmitted;
+  final String? hardwareAdmissionNote;
   final double estimatedRuntimeRamMb;
 
   /// P2 fix: explicitly distinguish committed on-disk bytes vs total reserved
@@ -705,7 +707,9 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
               '硬件准入与强制护栏（只读不可关闭）',
               trailing: widget.hardwareAdmitted
                   ? 'ARM64 · ${widget.deviceRamGb} GB 已通过'
-                  : '${widget.deviceRamGb} GB 未达准入',
+                  : widget.deviceRamGb > 0
+                      ? '${widget.deviceRamGb} GB · 未通过'
+                      : '内存待确认',
             ),
             Container(
               padding: const EdgeInsets.all(14),
@@ -732,7 +736,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                         child: Text(
                           widget.hardwareAdmitted
                               ? '性能与温控护栏（强制生效 · 不可关闭）'
-                              : '设备内存低于 6 GB · 已禁止启动本机全离线',
+                              : (widget.hardwareAdmissionNote ?? '设备尚未通过离线检查'),
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
@@ -746,7 +750,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                   Text(
                     widget.hardwareAdmitted
                         ? '整条端侧管线共享上限 ≤ 2 线程 · AI 增量内存目标 ≤ 400 MB（> 500 MB 强制降级）· RTF > 0.7 持续 30s 停预览 · 严重温控立即保护 · 离线故障绝不自动切回付费云端。'
-                        : '为保障直播播放与录制稳定，< 6 GB RAM 设备禁用端侧全离线推理与模型下载；请改用「云端 BYOK」或「局域网翻译主机」。',
+                        : '本机推理与模型下载需要 ARM64、至少 6 GB 内存和播放器实际硬解记录。仍可手动选择云端或局域网主机。',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.45,
@@ -1081,7 +1085,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '预计运行内存 ${widget.estimatedRuntimeRamMb.round()} / 400 MB · 清理缓存不删已就绪权重 · 离线模型不随 WebDAV 同步',
+                      '预计运行内存 ${widget.estimatedRuntimeRamMb.round()} / 400 MB · 清理缓存保留已安装模型 · 离线模型不随 WebDAV 同步',
                       style: StudioTranslatePalette.tabularFiguresStyle
                           .copyWith(fontSize: 11.5, color: pal.sub),
                     ),
@@ -1099,7 +1103,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
   Widget _offlineModelRow(StudioTranslatePalette pal, OfflineModelItem model) {
     final blockedByHardware =
         !widget.hardwareAdmitted &&
-        model.phase == OfflineModelPhase.notInstalled;
+        model.phase != OfflineModelPhase.downloading;
     final unpublished = !model.downloadAvailable && model.phase != OfflineModelPhase.ready;
     final actionLabel = unpublished ? '待提供' : switch (model.phase) {
       OfflineModelPhase.notInstalled => '下载',
@@ -1108,7 +1112,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
       OfflineModelPhase.verifying => '校验中',
       OfflineModelPhase.waitingForResource => '等待资源',
       OfflineModelPhase.loadingTest => '试加载',
-      OfflineModelPhase.ready => model.inActiveUse ? '使用中' : '已就绪',
+      OfflineModelPhase.ready => model.inActiveUse ? '使用中' : '已安装',
       OfflineModelPhase.updating => '更新中',
       OfflineModelPhase.failed => '重试',
     };
