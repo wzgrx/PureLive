@@ -24,7 +24,7 @@ function picker(label,value,fn,{alpha=false,id=''}={}){
  a.oninput=()=>{b.value=a.value;fn(a.value)};
  row.append(E('label','',label),a,b);return row
 }
-function colorsPanel(){const mode=tokenMode(),box=block('颜色变量',tip('修改会应用到所有使用同一主题变量的界面。已单独指定颜色的元素保持原设置。'));
+function colorsPanel(){const mode=tokenMode(),box=block('颜色变量',tip('修改会应用到所有使用同一主题变量的界面。单独指定的颜色保持原设置。变更全局样式后，全部已复核画布需重新核对。'));
  const tabs=pair(...['light','dark'].map((t,i)=>B(i?'深色':'浅色',()=>{changeSetting('theme',t,'切换主题');theme=t;viewSelect();render()},t===mode?'on':'solid')));
  if(!$('themeMode').disabled)box.append(tabs);
  for(const [k,title] of Object.entries(paletteNames)){
@@ -152,7 +152,7 @@ function layerProps(o){
    const patchStyle=patch().style||{},allowed=['color','background','background-color','border','border-color','border-radius','font-size','font-weight','letter-spacing','line-height','box-shadow','opacity','padding','gap'];
    let shared=Object.fromEntries(Object.entries(patchStyle).filter(([k])=>allowed.includes(k)));
    if(!Object.keys(shared).length)return say('请先调整颜色、字号、圆角或间距。');
-   ask('同步组件样式','会影响所有画布的 .'+name+' 组件。尺寸、位置和内容留在当前画布。',()=>{commit([[['components',name],{...project.components[name],...shared}]],'同步组件 .'+name);render()},'应用到同类')
+   ask('同步组件样式','会影响所有画布的 .'+name+' 组件。尺寸、位置和内容留在当前画布。全部已复核画布需重新核对。',()=>{commit([[['components',name],{...project.components[name],...shared}]],'同步组件 .'+name);render()},'应用到同类')
   },'solid wide spaced'))
  }
  z.push(custom,E('div','block key',o.id));return z

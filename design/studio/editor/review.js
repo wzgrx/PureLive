@@ -42,14 +42,18 @@ function toggleReview(on){
 }
 const verification=lib.trace.verification;
 const verifiedTotal=boards.filter(b=>verification.notes[b.key]?.active).length;
-const localReviewed=b=>project.reviews?.[b.key]?.status==='已复核';
+function reviewStatus(key){
+ const row=project.reviews?.[key];
+ return row?.status==='已复核'&&row.styleRevision!==project.styleRevision?'样式已变，待复核':row?.status
+}
+const localReviewed=b=>reviewStatus(b.key)==='已复核';
 const reviewCounts=new WeakMap();
 function localTotal(){
  const cached=reviewCounts.get(project);
  if(cached?.version===version)return cached.total;
  let total=0;
  for(const key of Object.keys(project.reviews||{})){
-   if(reviewSet.has(key)&&project.reviews[key].status==='已复核')total++;
+   if(reviewSet.has(key)&&reviewStatus(key)==='已复核')total++;
  }
  reviewCounts.set(project,{version,total});
  return total;
@@ -82,7 +86,7 @@ function inRange(b,k){
    case 'unique':return e.layers>0&&!e.shared?.length;
    case 'os':return !!e.needSystem;
    case 'issues':return !!e.flags?.length;
-   case 'review':return ['需改进','待真机'].includes(project.reviews?.[b.key]?.status);
+   case 'review':return ['需改进','待真机','样式已变，待复核'].includes(reviewStatus(b.key));
    case 'done':return localReviewed(b);
    default:return false;
  }
@@ -173,7 +177,19 @@ function enlargeReference(){
 }
 function reviewChange(name,v,t){
  if(name==='status'&&v==='未标记')v=undefined;
- commit([[['reviews',current.key,name],v||undefined]],t);reviewKey='';renderReview()}
+ const ops=[[['reviews',current.key,name],v||undefined]];
+ if(name==='status')ops.push([['reviews',current.key,'styleRevision'],v==='已复核'?project.styleRevision:undefined]);
+ commit(ops,t);reviewKey='';renderReview()
+}
+function photoUsedElsewhere(photo,key){
+ if(Object.entries(project.reviews).some(([id,r])=>id!==key&&r.photo===photo))return true;
+ for(const canvas of Object.values(project.canvas)){
+   for(const layers of [canvas.layers,canvas.added]){
+     if(layers&&Object.values(layers).some(layer=>layer.src===photo))return true
+   }
+ }
+ return false
+}
 async function attachRef(file){
  const key=current.key,owner=project;
  try{
@@ -182,7 +198,7 @@ async function attachRef(file){
   const im=new Image();im.src=url;await im.decode();if(!im.width||im.width*im.height>35000000)throw Error('图片尺寸超出范围');
   if(key!==current.key||owner!==project)return;
   const k='image_'+uid(),last=currentReview().photo;
-  const ops=[[['images',k],url],[['reviews',key,'photo'],k]];if(last&&!JSON.stringify(project.canvas).includes(last)&&!Object.entries(project.reviews).some(([id,item])=>id!==key&&item.photo===last))ops.push([['images',last],undefined]);
+  const ops=[[['images',k],url],[['reviews',key,'photo'],k]];if(last&&!photoUsedElsewhere(last,key))ops.push([['images',last],undefined]);
   commit(ops,'更新对照截图');refType='user';reviewKey='';renderReview();say('已加入当前画布，导出项目时将包含这张截图。')
  }catch(e){say(e.message||'图片读取失败')}
 }
@@ -196,7 +212,7 @@ function jumpReview(){
   list.querySelector('.loadPage')?.remove();
   for(const b of items.slice(limit,limit+80)){
    const e=reviewLib.catalog[b.key],rec=getRecord(b.id);
-   const bt=B(String(reviewSet.get(b.key)+1).padStart(4,'0')+'　'+rec.title+'  ·  '+variantLabel(b)+'　'+(project.reviews?.[b.key]?.status||e.match||'源码'),()=>{reviewRange=filter.value;reviewKey='';closeModal();go(b);setAnalysis(true)},b===current?'on':'');list.append(bt)
+   const bt=B(String(reviewSet.get(b.key)+1).padStart(4,'0')+'　'+rec.title+'  ·  '+variantLabel(b)+'　'+(reviewStatus(b.key)||e.match||'源码'),()=>{reviewRange=filter.value;reviewKey='';closeModal();go(b);setAnalysis(true)},b===current?'on':'');list.append(bt)
   }
   limit+=80;if(items.length>limit)list.append(B('继续载入',page,'loadPage'))
  }
@@ -209,7 +225,7 @@ function jumpReview(){
    if(!s||number)return true;
    const e=reviewLib.catalog[b.key];
    return [b.key,getRecord(b.id).title,boardLabel(b),profiles[b.profile].name,
-      e.match,e.proof,reviewLib.pictures[e.image]?.from,project.reviews?.[b.key]?.status]
+      e.match,e.proof,reviewLib.pictures[e.image]?.from,reviewStatus(b.key)]
       .join(' ').toLowerCase().includes(s);
   });limit=0;list.replaceChildren();status.textContent=items.length+' / '+boards.length+' 张';page()
  }
@@ -263,7 +279,8 @@ function reviewedBoardInfo(p,title,ev,r){
 function renderReview(){
  if(!auditActive)return;
  const ev=evidence(),r=currentReview(),idx=reviewSet.get(current.key);
- const stamp=JSON.stringify([current.key,r.ref,r.photo,r.status,reviewRange,refType,theme,!!Object.keys(boardData()).length]);
+ const status=reviewStatus(current.key);
+ const stamp=JSON.stringify([current.key,r.ref,r.photo,status,project.styleRevision,reviewRange,refType,theme,!!Object.keys(boardData()).length]);
  if(stamp===reviewKey){paneTitle();const note=$('auditDetails').querySelector('textarea');if(note&&document.activeElement!==note)note.value=project.notes[current.key]||'';fitBoard();return}reviewKey=stamp;
  const p=$('auditDetails'),line=E('div','meter'),span=E('span');
  $('auditNumber').textContent=idx==null?'自建画布':(idx+1)+' / '+boards.length;
@@ -297,11 +314,17 @@ function renderReview(){
  if(ev.layers)p.append(E('div','quiet','交付稿检查 · '+ev.layers+' 个图层，'+ev.tested+' 处纯色文字对比。'+(ev.now?.length?'需检查 '+ev.now.join('、'):'规则未报异常。')+'手动修改后需复查。'));
  if(realSource().length)p.append(B('查看源码  ↗  L'+realSource()[0].line,showOriginal));
  p.append(E('hr'),E('h4','','本图审阅'));if(idx!=null)p.append(line);
- const st=E('select');st.setAttribute('aria-label','审阅状态');opts(st,['未标记','需改进','待真机','已复核'].map(t=>[t,t]),r.status||'未标记');st.onchange=()=>reviewChange('status',st.value,'设置审阅状态');
+ if(status==='样式已变，待复核')p.append(E('p','quiet','全局配色或共享样式已变更。请核对当前画面，再标记为已复核。'));
+ const st=E('select');st.setAttribute('aria-label','审阅状态');
+ opts(st,['未标记','需改进','待真机','已复核'].map(t=>[t,t]),status||'未标记');
+ if(status==='样式已变，待复核'){
+   const stale=new Option(status,'',true,true);stale.disabled=true;st.prepend(stale);st.selectedIndex=0
+ }
+ st.onchange=()=>reviewChange('status',st.value,'设置审阅状态');
  const memo=E('textarea');memo.rows=3;memo.placeholder='写下要修改的地方…';memo.setAttribute('aria-label','画布审阅备注');memo.value=project.notes[current.key]||'';
  const key=current.key;memo.oninput=()=>commit([[['notes',key],memo.value||undefined]],'编辑审阅备注',true);
  p.append(st,memo,B('浏览全部画布与筛选',jumpReview));
  if(r.ref)p.append(B('恢复自动匹配',()=>{refType='neon';reviewChange('ref',null,'恢复自动配对')}));
- if(r.photo)p.append(B('移除我的参照',()=>{const ops=[[['reviews',key,'photo'],undefined]];if(!JSON.stringify(project.canvas).includes(r.photo))ops.push([['images',r.photo],undefined]);commit(ops,'移除对照图');refType='neon';reviewKey='';renderReview()}));
+ if(r.photo)p.append(B('移除我的参照',()=>{const ops=[[['reviews',key,'photo'],undefined]];if(!photoUsedElsewhere(r.photo,key))ops.push([['images',r.photo],undefined]);commit(ops,'移除对照图');refType='neon';reviewKey='';renderReview()}));
  p.append(B('核对范围与限制',()=>bigModal('本次核对范围',...reviewLib.summary.map(t=>E('p','',t)))),E('div','quiet','修改随项目保存。Neon 参照和原始代码均只读。'));p.scrollTop=0
 }

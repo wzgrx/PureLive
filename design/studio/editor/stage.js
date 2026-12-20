@@ -109,8 +109,11 @@ function applyContent(){
 function fitBoard(){
  if(!current)return;
  const v=$('viewport'),{w,h}=vSize();
- const inset=auditActive?2*parseFloat(getComputedStyle($('board')).paddingLeft):null;
- const available=Math.min((v.clientWidth-(inset??46))/w,(v.clientHeight-(inset??52))/h);
+ const css=getComputedStyle($('board'));
+ const available=Math.min(
+   (v.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight))/w,
+   (v.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom))/h
+ );
  zoomValue=zoom||Math.max(.01,Math.min(available,1.75));
  const paper=document.querySelector('.paper');
  Object.assign(paper.style,{width:w*zoomValue+'px',height:h*zoomValue+'px'});

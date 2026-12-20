@@ -59,7 +59,7 @@
 .pairTitle small,.pairTitle #refLabel{padding:0;min-width:0;display:block;line-height:17px;font-size:11px;overflow:hidden;color:var(--sub);white-space:nowrap;text-overflow:ellipsis;text-align:center}
 .auditing #refBody{margin:var(--pairPad)}
 .auditing #viewport,.auditing #reference{background:radial-gradient(#46576652 .8px,transparent .8px) 0 0/18px 18px,#10151a}
-.auditing #board{padding:var(--pairPad);width:max-content;height:max-content}
+.auditing #board{padding:var(--pairPad)}
 .auditing #refActions,.auditing #designActions{display:flex;align-items:center;justify-content:center;flex:none;gap:6px;min-width:0;min-height:43px;padding:5px 4px;border-top:1px solid var(--line);background:var(--surface)}
 .auditing #refActions button,.auditing #designActions button{background:var(--alt);color:var(--ink);min-width:0;padding:6px 10px;font-size:12px;line-height:18px;white-space:nowrap}
 .auditing #designActions #editAstra{color:var(--brand);background:var(--soft)}

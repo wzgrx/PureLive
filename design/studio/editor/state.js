@@ -80,7 +80,11 @@ function bindOfflineMedia(data,container){
    Object.defineProperty(obj,key,{enumerable:true,configurable:true,get:()=>readSpan(start,length)});
  }
  for(const pic of Object.values(data.audit.pictures))bind(pic,'data');
- for(const unit of Object.values(data.trace.files))bind(unit,'z');
+ for(const table of [data.trace.files,data.trace.renderer,data.translation.sources]){
+   for(const unit of Object.values(table)){
+     if(unit&&typeof unit==='object')bind(unit,'z');
+   }
+ }
  for(const table of [data.assets,data.trace.images,data.translation.images]){
    for(const key of Object.keys(table))bind(table,key);
  }
@@ -133,7 +137,12 @@ function lookup(key){return designs.get(key)||Object.values(project.copies).find
 function boardData(){return project.canvas[current.key]||{}}
 function tokenMode(){if(present&&demoRoom.theme)return demoRoom.theme;return (theme==='dark'||theme==='oled'||(theme==='default'&&prof.dark))?'dark':'light'}
 function themeForKey(){return boardData().theme||'default'}
-function matchEdited(r){return r.custom||variants(r).some(b=>project.canvas[b.key]||project.notes[b.key]||project.reviews?.[b.key])}
+function matchEdited(r){
+ return r.custom||r.variants.some(i=>{
+   const key=boards[i].key;
+   return project.canvas[key]||project.notes[key]||project.reviews?.[key]
+ })
+}
 function specFor(r,b){
  const original=r.custom?known.get(r.base)||r:r,ref=r.custom?r.base||'blank':r.id;
  return {id:ref,profile:b.profile,stage:b.stage,caption:r.title,dark:tokenMode()==='dark'?1:0,special:r.special||original.special,provider:original.provider}
@@ -149,11 +158,18 @@ function put(path,val){
 function commit(ops,title,merge=false){
  const changes=ops.map(([path,value])=>({path,old:clone(pathRead(project,path)),value:clone(value)})).filter(op=>JSON.stringify(op.old)!==JSON.stringify(op.value));
  if(!changes.length)return false;
+ // Shared styles may affect any screen, including TV and theater overrides.
+ // Version sign-offs without rewriting thousands of reviews on every drag.
+ if(changes.some(({path:[area]})=>area==='tokens'||area==='components')){
+   changes.push({path:['styleRevision'],old:project.styleRevision,value:uid()});
+ }
  // Local sign-off follows the exact canvas and reference that were reviewed.
  const affected=new Set(changes.filter(({path:[area,,field]})=>area==='canvas'||area==='reviews'&&['ref','photo'].includes(field)).map(c=>c.path[1]));
  for(const id of affected){
    if(project.reviews?.[id]?.status==='已复核'&&!changes.some(c=>c.path[0]==='reviews'&&c.path[1]===id&&(!c.path[2]||c.path[2]==='status'))){
-     changes.push({path:['reviews',id,'status'],old:'已复核',value:undefined})
+     changes.push({path:['reviews',id,'status'],old:'已复核',value:undefined});
+     const old=project.reviews[id].styleRevision;
+     if(old)changes.push({path:['reviews',id,'styleRevision'],old,value:undefined})
    }
  }
  const stamp=Date.now(),prev=historyUndo.at(-1),action={changes,title,at:stamp,key:current?.key,layer:selected};
@@ -254,7 +270,7 @@ function createBoard(copy){
  let view=opts(E('select'),(copy&&translationBoards.info(current)?.original?variants(known.get('translation.original')).map(b=>b.profile):allProfiles).map(k=>[k,profiles[k].name+'　'+profiles[k].w+' × '+profiles[k].h]),prof.id);view.setAttribute('aria-label','新画布的客户端');
  modal(copy?'复制当前画布':'新建空白画布',E('p','',copy?'同设备保留当前调整。换客户端时按新尺寸重新排版，保留全局样式，不迁移原设备的局部改动。跨端试排不代表产品已支持该平台。':'新画布会保留在“我的画布”里，原始清单不变。'),name,view,B('创建',()=>{
  const id='custom.'+uid(),d=view.value,exact=copy&&d===current.profile;let spec={id,key:id+'--'+d,profile:d,stage:copy&&(exact||!current.stage.startsWith('scroll'))?current.stage:'main'};
- const x={id,title:name.value.trim()||'未命名',group:'custom',type:'custom',custom:true,spec,parts:[],origin:'本地创建',base:copy?entry.base||entry.id:'',special:copy?entry.special:'blank',w:exact?vSize().w:profiles[d].w,h:exact?vSize().h:profiles[d].h};
+ const x={id,title:name.value.trim()||'未命名',group:'custom',type:'custom',custom:true,spec,parts:[],origin:'本地创建',base:copy?(entry.custom?entry.base||'':entry.id):'',special:copy?entry.special:'blank',w:exact?vSize().w:profiles[d].w,h:exact?vSize().h:profiles[d].h};
  const ops=[[['copies',id],x]];if(exact)ops.push([['canvas',spec.key],clone(boardData())]);
  commit(ops,copy?'复制画布':'创建画布');closeModal();Object.assign(search,{boards:'',group:'',type:'',changed:false});left='boards';go(spec)
  },'ok wide'))

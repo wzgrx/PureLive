@@ -8,7 +8,7 @@ function sourceLink(label,p,line=0){
  a.href='https://github.com/wzgrx/PureLive/blob/'+atlas.summary.rev+'/'+escapePath(p)+(line?'#L'+line:'');return a
 }
 // Keep the source viewer bounded, including plain Astra and Studio files.
-// Concurrent requests for the same compressed Neon file share one decode.
+// Concurrent requests for the same Neon or Astra file share one decode.
 const openingCode=new Map();
 let cachedChars=0,studioFiles;
 async function openText(path){
@@ -19,9 +19,10 @@ async function openText(path){
  }
  if(openingCode.has(path))return openingCode.get(path);
  const read=(async()=>{
-   let text=lib.translation.sources[path]??atlas.renderer[path];
-   if(text==null){
-     const compressed=fileMeta[path]?.z;if(!compressed)return [];
+   const source=lib.translation.sources[path]??atlas.renderer[path]??fileMeta[path];
+   let text=source;
+   if(typeof text!=='string'){
+     const compressed=source?.z;if(!compressed)return [];
      const raw=fromData('data:application/octet-stream;base64,'+compressed);
      text=await new Response(raw.stream().pipeThrough(new DecompressionStream('gzip'))).text();
    }
@@ -49,7 +50,11 @@ function showOriginal(initial){
  if(!tr&&clientLocations(current).length)kinds.unshift(['client','应用源码']);
  const stats=atlas.summary,specs=Object.entries(atlas.specs).sort(([a],[b])=>a.localeCompare(b,'en',{numeric:true})),hit=(a,s)=>String(a).toLowerCase().includes(s.trim().toLowerCase());
  const traceDialog=$('modal');
- let viewId='',token=0;
+ const sectionPicker=opts(E('select','codeSection'),kinds);
+ sectionPicker.setAttribute('aria-label','选择代码与覆盖栏目');
+ sectionPicker.onchange=()=>switchView(sectionPicker.value);
+ nav.append(sectionPicker);
+ let token=0;
  const listItem=(title,description,fn)=>{
   const n=B('',fn,'fileItem');n.append(E('b','',title),E('small','',description));n.title=description;return n
  };
@@ -196,9 +201,9 @@ function showOriginal(initial){
   const element=layerMap.get(selected)?.el||iframeDoc.querySelector('.panel,.picture,.card,.item,.titlebar,.btn')||iframeDoc.querySelector('#app');
   const cl=[...element.classList].find(t=>t!=='row'&&t!=='on'&&t!=='grow')||'row';
   items.append(E('b','traceTitle','图层样式 · .'+cl));
-  for(const [p,body] of Object.entries(atlas.renderer)){
-   if(p.endsWith('.css')){
-    const line=body.split('\n').findIndex(v=>v.includes('.'+cl))+1;
+  for(const p of Object.keys(atlas.renderer)){
+   if(p.startsWith('studio/')&&p.endsWith('.css')){
+    const line=atlas.renderer[p].split('\n').findIndex(v=>v.includes('.'+cl))+1;
     if(line)add('样式检索 · .'+cl,p,line,'相关选择器')
    }
   }
@@ -530,7 +535,7 @@ function showOriginal(initial){
   const resume=B('继续查看',()=>{},'solid');
   side.append(resume);
   search.type='search';search.placeholder='搜索编号、入口、设备或状态';search.setAttribute('aria-label','搜索审核进度');
-  opts(filter,[['','全部画布'],['open','本机未复核'],['seen','本机已复核'],['review','需改进或待真机'],['translation','实时字幕与翻译'],['active','当前版本有效记录'],['flutter','有组件测试记录'],['host','目标平台预览 · '+totalOnOS],['layout','仅模拟尺寸 · '+layout],['pending',names.pending+' · '+(boards.length-totalOnOS-layout)]],'');
+  opts(filter,[['','全部画布'],['open','本机未复核'],['seen','本机已复核'],['review','需改进、待真机或样式已变'],['translation','实时字幕与翻译'],['active','当前版本有效记录'],['flutter','有组件测试记录'],['host','目标平台预览 · '+totalOnOS],['layout','仅模拟尺寸 · '+layout],['pending',names.pending+' · '+(boards.length-totalOnOS-layout)]],'');
   filter.setAttribute('aria-label','进度范围');
   side.append(search,filter,list);
   panel.append(title,status,note('本机进度只统计手动标记为“已复核”的内置画布。'),target);
@@ -563,7 +568,7 @@ function showOriginal(initial){
    for(const b of bs){
     const key=b.key,n=verification.notes[key],ev=reviewLib.catalog[key];
     const item=listItem('#'+(reviewSet.get(key)+1)+'　'+variantLabel(b),
-     (project.reviews?.[key]?.status||'未标记')+'　'+(n?.active?'记录有效':n?'历史记录':'新稿')+'　'+ev.match+'　'+(n?.test?'Flutter 已测':'组件待验收')+'　'+names[proof(b)]+(n?.active?'　'+n.decision:''),()=>selectBoard(b));
+     (reviewStatus(key)||'未标记')+'　'+(n?.active?'记录有效':n?'历史记录':'新稿')+'　'+ev.match+'　'+(n?.test?'Flutter 已测':'组件待验收')+'　'+names[proof(b)]+(n?.active?'　'+n.decision:''),()=>selectBoard(b));
     item.dataset.key=key;item.dataset.proof=proof(b);target.append(item)
    }
    for(const btn of list.querySelectorAll('[data-id]')){
@@ -626,13 +631,15 @@ function showOriginal(initial){
  }
  function switchView(tab){
   dialogThumbs.reset();
-  ++token;viewId=tab;
+  ++token;sectionPicker.value=tab;
   qa('button',nav).forEach(b=>{b.classList.toggle('on',b.dataset.tab===tab);b.setAttribute('aria-pressed',b.dataset.tab===tab?'true':'false')});
+  const active=nav.querySelector('button.on');
+  if(active&&active.offsetWidth)active.scrollIntoView({inline:'nearest',block:'nearest'});
   ({current:localCode,client:applicationCode,binding,ledger,roadmap,layout:renderer,tree,calls,design:specsPage,art:visuals,map:coverage})[tab]()
  }
  for(const [tab,title] of kinds){const bt=B(title,()=>switchView(tab));bt.dataset.tab=tab;nav.append(bt)}
  info.append(E('span','',getRecord(key)?.title||entry.title),E('small','',prof.name+'  /  '+(tr?.label||stateName[current.stage]||current.stage)+'  ·  '+key));
  wrap.append(info,nav,main);bigModal('代码与覆盖',wrap);traceDialog.classList.add('traceDialog');
  traceDialog.addEventListener('close',()=>{++token;traceDialog.classList.remove('traceDialog')},{once:true});
- switchView(typeof initial==='string'?initial:kinds[0][0])
+ switchView(kinds.some(([id])=>id===initial)?initial:kinds[0][0])
 }

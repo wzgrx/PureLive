@@ -105,11 +105,17 @@ function validate(data){
  }
  p.reviews??={};
  if(typeof p.reviews!=='object'||Array.isArray(p.reviews))throw Error('对照资料格式错误');
+ const validRevision=v=>v===undefined||typeof v==='string'&&v.length>0&&v.length<=128;
+ if(!validRevision(p.styleRevision))throw Error('共享样式版本格式错误');
  for(const r of Object.values(p.reviews)){
+  if(!validRevision(r?.styleRevision))throw Error('审阅样式版本格式错误');
   if(!dict(r)||(r.photo&&!Object.hasOwn(p.images,r.photo))||(r.status&&!['未标记','需改进','待真机','已复核'].includes(r.status))||r.ref&&typeof r.ref!=='string')throw Error('无效的对照记录');
  }
  for(const [k,v] of Object.entries(p.images))if(!/^image_[\w-]+$/.test(k)||typeof v!=='string'||!/^data:image\/(png|webp|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(v))throw Error('图片内容无效');
  for(const [id,c] of Object.entries(p.copies)){
+  // Older copies of a blank page pointed to another custom ID, sometimes
+  // already deleted. Their independent layers are stored under their own key.
+  if(dict(c)&&c.special==='blank'&&typeof c.base==='string'&&/^custom\.[\w-]+$/.test(c.base))c.base='';
   if(!dict(c)||!dict(c.spec)||id!==c.id||!/^custom\.[\w-]+$/.test(id)||c.spec?.id!==id||typeof c.title!=='string'||!Object.hasOwn(profiles,c.spec.profile)||c.custom!==true||c.base&&!known.has(c.base)||c.spec.key!==id+'--'+c.spec.profile||!Object.hasOwn(stateName,c.spec.stage)||![c.w,c.h].every(v=>v>=240&&v<=4096))throw Error('自建画布格式不符');
    if(!Array.isArray(c.parts))c.parts=[];
    c.group=c.type='custom';

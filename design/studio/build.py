@@ -1,6 +1,6 @@
 """Build PureLive Studio locally with Python 3.10+ and no network."""
 from pathlib import Path
-import argparse,base64,hashlib,json,mimetypes,re,tempfile,uuid
+import argparse,base64,gzip,hashlib,json,mimetypes,re,tempfile,uuid
 here=Path(__file__).resolve().parent
 d=here.parent
 parser=argparse.ArgumentParser(description=__doc__)
@@ -263,6 +263,14 @@ for unit in data['trace']['files'].values():
 for table in (data['trace']['images'], data['assets']):
  for key,value in table.items():table[key]=pack_media(value)
 data['translation']['images']=[pack_media(value) for value in data['translation']['images']]
+# Only the editor and its rendering rules need synchronous source lookups.
+# Keep each application file independently addressable for the code viewer.
+# Store long gzip payloads in the same ASCII blocks as the Neon sources.
+for table in (trace['renderer'],sources):
+ for path,body in table.items():
+  if path.startswith('studio/') or len(body)<1024:continue
+  payload=base64.b64encode(gzip.compress(body.encode('utf-8'),compresslevel=6,mtime=0)).decode('ascii')
+  if len(payload)+32<len(body):table[path]={'z':pack_media(payload)}
 data['mediaBlocks']={'version':1,'width':block_size,'size':media_size}
 tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script><!--studio-media-->',1)
 logic='\n;\n'.join(read(here/p) for p in ['editor/state.js','translation/clients.js','translation/artboards.js','translation/boards.js','editor/icon-library.js','editor/stage.js','editor/inspector.js','editor/io.js','editor/review.js','previews/review-preview.js','previews/browse-preview.js','previews/live-preview.js','previews/multiview-preview.js','previews/find-preview.js','previews/options-preview.js','previews/vault-preview.js','previews/remote-preview.js','previews/info-preview.js','previews/history-preview.js','previews/account-preview.js','previews/danmaku-preview.js','previews/platforms-preview.js','previews/archives-preview.js','previews/stations-preview.js','previews/locator-preview.js','previews/preferences-preview.js','previews/utilities-preview.js','previews/television-preview.js','previews/shelves-preview.js','previews/tools-preview.js','previews/theater-preview.js','runtime/proof.js','previews/preview.js','editor/trace.js','editor/main.js'])

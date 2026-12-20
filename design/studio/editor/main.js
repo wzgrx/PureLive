@@ -6,7 +6,40 @@ function mobile(side){
 function showLeft(t){setAnalysis(false);left=t;renderSidebar()}
 function glyph(key){const el=E('i','glyph'+(key.startsWith('mi:')?' material':''),iconText(key));return el}
 const groupGlyph={home:'heart_3',discover:'fire',search:'search',room:'live',chat:'chat_3',replay:'history',multi:'layout_grid',record:'record_circle',iptv:'tv_2',media:'movie',account:'user_3',settings:'settings_3',data:'cloud',remote:'cast',system:'information',tv:'tv_2',find:'search',providers:'broadcast',components:'palette',custom:'pencil'};
-const listRows=new Map();
+const listRows=new Map(),directoryRows=new WeakMap(),directoryText=new WeakMap();
+const caseFoldedBoards=new Map();
+function boardKey(value){
+ const folded=value.toLowerCase();
+ if(!caseFoldedBoards.size){
+   for(const b of boards){
+     const key=b.key.toLowerCase();
+     if(!caseFoldedBoards.has(key))caseFoldedBoards.set(key,b)
+   }
+ }
+ return caseFoldedBoards.get(folded)
+}
+function directoryButton(r,direct){
+ let b=directoryRows.get(r);
+ if(!b){
+   b=B('',()=>{
+     const target=directBoard(search.boards);
+     go(target?.id===r.id?target:selectSpec(r,current.profile));mobileOff()
+   },'itemBtn');
+   b.dataset.id=r.id;
+   const tag=E('div','tag'),d=E('div','desc');
+   tag.append(glyph(r.group==='translation'?'ri:translate_2':'ri:'+groupGlyph[r.group]+'_line'));
+   d.append(E('b','',r.title),E('small','',groups[r.group]+' · '+kinds[r.type]+' · '+(r.custom?1:r.variants.length)));
+   b.append(tag,d);directoryRows.set(r,b)
+ }
+ const selectedRow=entry.id===r.id;
+ b.classList.toggle('on',selectedRow);
+ b.classList.toggle('changed',!!matchEdited(r));
+ if(selectedRow)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ const desc=b.lastElementChild;
+ if(desc.childElementCount>2)desc.lastElementChild.remove();
+ if(direct?.id===r.id)desc.append(E('small','directHit',variantLabel(direct)));
+ return b
+}
 let directoryCache='';
 function directorySignature(){
  return JSON.stringify([version,search.boards,search.type,search.group,search.changed])
@@ -34,7 +67,8 @@ function renderSidebar(reuse=false){
  const box=$('filters'),find=input(search[left],()=>{},'search','搜索');
  find.id='query';find.placeholder=left==='boards'?'搜索名称、画布 ID 或 #编号':left==='layers'?'搜索图层、文字或类名':search.asset==='icons'?'搜索图标，例如 play、heart':'搜索本地图片';
  find.setAttribute('aria-label',find.placeholder);
-  find.oninput=()=>{
+  find.oninput=find.oncompositionend=e=>{
+    if(e.isComposing||search[left]===find.value)return;
     search[left]=find.value;
     if(left==='boards'&&directBoard(find.value)){
       Object.assign(search,{group:'',type:'',changed:false});
@@ -68,15 +102,20 @@ function directBoard(query){
  const value=query.trim().replace(/^#/,''),byNumber=/^\d+$/.test(value)&&boards[Number(value)-1];
  if(byNumber)return byNumber;
  if(!value.includes('--'))return;
- return lookup(value)||boards.find(b=>b.key.toLowerCase()===value.toLowerCase())
+ return lookup(value)||boardKey(value)
 }
 function availableList(){
  const exact=directBoard(search.boards);
  if(exact&&!search.type&&!search.group&&!search.changed)return [getRecord(exact.id)];
- const query=search.boards.trim().toLowerCase().split(/\s+/);
+ const query=search.boards.trim().toLowerCase().split(/\s+/).filter(Boolean);
  return records().filter(r=>{
   if(search.group&&search.group!==r.group||search.type&&search.type!==r.type||search.changed&&!matchEdited(r))return false;
-  const str=[r.title,r.id,r.origin,r.route,...r.parts,groups[r.group],kinds[r.type]].join(' ').toLowerCase();
+  if(!query.length)return true;
+  let str=directoryText.get(r);
+  if(!str){
+   str=[r.title,r.id,r.origin,r.route,...r.parts,groups[r.group],kinds[r.type]].join(' ').toLowerCase();
+   directoryText.set(r,str)
+  }
   return query.every(t=>str.includes(t))
  })
 }
@@ -89,14 +128,8 @@ function renderList(active){
  if(left==='boards'){
   activeList=availableList();const direct=directBoard(search.boards);
   for(const r of activeList){
-   const b=B('',()=>{go(direct?.id===r.id?direct:selectSpec(r,current.profile));mobileOff()},'itemBtn'+(r.id===entry.id?' on':'')+(matchEdited(r)?' changed':''));
-   b.dataset.id=r.id;
-   const tag=E('div','tag'),d=E('div','desc');
-   tag.append(glyph(r.group==='translation'?'ri:translate_2':'ri:'+groupGlyph[r.group]+'_line'));
-   d.append(E('b','',r.title),E('small','',groups[r.group]+' · '+kinds[r.type]+' · '+variants(r).length));
-   if(direct&&direct.id===r.id)d.append(E('small','directHit',variantLabel(direct)));
-   if(entry.id===r.id)b.setAttribute('aria-current','page');
-   b.append(tag,d);listRows.set(r.id,b);fragment.append(b);count++
+   const b=directoryButton(r,direct);
+   listRows.set(r.id,b);fragment.append(b);count++
   }
  }else if(left==='layers'){
   for(const o of viewNodes){
@@ -137,7 +170,7 @@ function renderList(active){
  if(sel&&active)sel.scrollIntoView({block:'nearest'});else list.scrollTop=0;
 }
 function navigate(delta){
- const a=availableList(),i=a.indexOf(entry);
+ const a=left==='boards'&&directoryCache===directorySignature()?activeList:availableList(),i=a.indexOf(entry);
  if(!a.length)return;
  const r=a[i<0?(delta>0?0:a.length-1):(i+delta+a.length)%a.length];
  const exact=directBoard(search.boards);
@@ -268,6 +301,7 @@ async function start(){
  const place=trLink&&!translationBoards.info(linked||{})?
    selectSpec(known.get(redirect?.id||'translation.live'),client,redirect?.stage):
    linked||lookup(recover())||lookup(restored?.where)||lookup('route.LivePlay--androidDark');
+ if(translationBoards.info(place))search.group=getRecord(place.id).custom?'custom':'translation';
  await go(place,{replace:true});
  if(unknownLink&&!trLink)say('画布链接无效，已打开最近使用的画布。');
   if(trLink&&!linked&&['light','dark','oled'].includes(query.get('theme'))){
@@ -282,7 +316,6 @@ async function start(){
  if(saveBlocked)say('本机项目读取失败，已暂停自动写入。请将新修改另存为 JSON。');
  $('loading').hidden=true;
  window.studioReady=true;
- if(translationBoards.info(current)&&!auditActive){search.group=entry.custom?'custom':'translation';renderSidebar()}
  if(query.get('runtime')==='1')openRuntime()
  else if(lib.audit?.sourceOnly)say('源码工作区 · 交付稿已核对 '+lib.audit.delivery.reviewed+' 张。导入本机证据可查看原图和运行图。')
 }
