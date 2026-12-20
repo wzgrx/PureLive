@@ -208,6 +208,7 @@ function bind(){
  $('mobileFiles').onclick=()=>{mobileOff();modal('项目文件',
   E('p','quiet',project.label+' · '+$('saveState').textContent),
   B('代码与覆盖',()=>showOriginal(),'menuItem'),
+  B('复制当前画布',()=>{closeModal();createBoard(true)},'menuItem'),
   B('项目修改记录',()=>{closeModal();right='history';renderRight();mobile('right')},'menuItem'),
   B('实时字幕与翻译',()=>{closeModal();openTranslationBoards();mobile('left')},'menuItem'),B('保存项目 JSON',saveProject,'menuItem'),B('导入项目 JSON',()=>{closeModal();$('upload').click()},'menuItem'),B('导出与保存',exportMenu,'menuItem'),B('操作说明',usage,'menuItem'))};
  $('center').addEventListener('pointerdown',e=>{

@@ -39,3 +39,15 @@ main{display:grid;grid-template-columns:clamp(236px,19vw,298px) minmax(0,1fr) cl
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+/* Keep the canvas title and navigation without spending another row on short screens. */
+@media(max-height:480px) and (min-width:720px) and (max-width:920px),
+      (max-height:480px) and (min-width:1280px){
+ body:not(.present) #top{display:grid;align-items:center;grid-template-columns:minmax(252px,2fr) minmax(0,3fr);gap:8px}
+ #top .headrow{display:flex;min-width:0;gap:2px}
+ #top .heading{flex:1}
+ #top .heading h1{font-size:14px}
+ #top #crumb,#top .spacer{display:none}
+ #top .headrow button{padding-inline:7px}
+ #top #viewbar select{min-width:0;flex:1 1 0}
+ #top #viewbar select:first-child{flex-grow:1.3}
+}

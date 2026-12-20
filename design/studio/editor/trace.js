@@ -170,11 +170,11 @@ function showOriginal(initial){
     if(line)add('样式检索 · .'+cl,p,line,'相关选择器')
    }
   }
-  for(const p of ['studio/preview.js','studio/stage.js','studio/renderer/render.js','studio/state.js',
-     'studio/main.js','studio/inspector.js','studio/review.js','studio/io.js','studio/trace.js']){
+  for(const p of ['studio/previews/preview.js','studio/editor/stage.js','studio/renderer/render.js','studio/editor/state.js',
+     'studio/editor/main.js','studio/editor/inspector.js','studio/editor/review.js','studio/editor/io.js','studio/editor/trace.js']){
    if(!atlas.renderer[p])continue;
    let line=atlas.renderer[p].split('\n').findIndex(v=>v.includes("'"+key+"'"))+1;
-   add(p==='studio/preview.js'?'交互预览':base(p),p,line||1,'Studio 本地代码')
+   add(p==='studio/previews/preview.js'?'交互预览':base(p),p,line||1,'Studio 本地代码')
   }
   first?.click()
  }
@@ -321,35 +321,35 @@ function showOriginal(initial){
   }
   if(plan&&(['route.Favorite','route.Initial','route.Splash'].includes(plan.id)||(plan.id==='route.LivePlay'&&plan.stage==='pip'))){
    location('布局与样式','studio/renderer/following.css',1,'浏览器样式');
-   location('预览操作','studio/review-preview.js',1,'本地交互')
+   location('预览操作','studio/previews/review-preview.js',1,'本地交互')
   }
   if(plan&&['route.FavoriteAreas','route.Popular','route.Areas','route.AreaRooms'].includes(plan.id)){
    location('布局与样式','studio/renderer/explore.css',1,'浏览器样式');
-   location('预览操作','studio/browse-preview.js',1,'本地交互')
+   location('预览操作','studio/previews/browse-preview.js',1,'本地交互')
   }
   if(plan?.id==='route.LivePlay'){
    location('控件与样式','studio/renderer/watch63.css',1,'播放画面和控制栏');
-   location('预览操作','studio/live-preview.js',1,'本地交互')
+   location('预览操作','studio/previews/live-preview.js',1,'本地交互')
   }
   if(plan?.id==='route.Multiview'){
    location('多画面布局','studio/renderer/viewgrid.css',1,'格位与工具');
-   location('选台和声音','studio/multiview-preview.js',1,'本地交互')
+   location('选台和声音','studio/previews/multiview-preview.js',1,'本地交互')
   }
   if(plan?.id==='route.Search'){
    location('搜索排版','studio/renderer/find63.css',1,'输入、筛选和结果');
-   location('关键词和分享链接','studio/find-preview.js',1,'本地交互')
+   location('关键词和分享链接','studio/previews/find-preview.js',1,'本地交互')
   }
   if(plan?.id==='route.Settings'){
    location('设置总览排版','studio/renderer/options63.css',1,'导航和设置内容');
-   location('设置目录与搜索','studio/options-preview.js',1,'本地预览')
+   location('设置目录与搜索','studio/previews/options-preview.js',1,'本地预览')
   }
   if(plan?.id==='route.Backup'){
    location('备份目录布局','studio/renderer/vault63.css',1,'位置、操作和文件');
-   location('备份与恢复','studio/vault-preview.js',1,'本地预览')
+   location('备份与恢复','studio/previews/vault-preview.js',1,'本地预览')
   }
   if(['route.RemoteSync','route.PlaybackRemote','route.ScreenMirror'].includes(plan?.id)){
    location('局域网和镜像布局','studio/renderer/remote63.css',1,'收发设备与状态');
-   location('设备交互','studio/remote-preview.js',1,'本地预览')
+   location('设备交互','studio/previews/remote-preview.js',1,'本地预览')
   }
   if(lib.runtime?.items?.[snap]){
    group('Flutter 运行图');
@@ -358,68 +358,68 @@ function showOriginal(initial){
   }
   if(['route.About','route.VersionHistory'].includes(plan?.id)){
    location('版本与项目布局','studio/renderer/info63.css',1,'产品信息与历史说明');
-   location('版本搜索和选择','studio/info-preview.js',1,'离线历史记录')
+   location('版本搜索和选择','studio/previews/info-preview.js',1,'离线历史记录')
   }
   if(['route.History','route.WatchJournal','detail.journal','detail.journalRange'].includes(plan?.id)){
    location('历史与日志','studio/renderer/history63.css',1,'按日期分组和观看事件');
-   location('记录管理与筛选','studio/history-preview.js',1,'本地示例状态')
+   location('记录管理与筛选','studio/previews/history-preview.js',1,'本地示例状态')
   }
   if(['route.Mine','route.SignIn','route.UserManage','route.FollowBatch','detail.batchFile','detail.batchSkip'].includes(plan?.id)){
    location('账号和导入布局','studio/renderer/account63.css',1,'备份路径和批量核对');
-   location('导入筛选与账号跳转','studio/account-preview.js',1,'仅在本地操作示例数据')
+   location('导入筛选与账号跳转','studio/previews/account-preview.js',1,'仅在本地操作示例数据')
   }
   if(['route.SettingsDanmuShield','route.SettingsHotAreas','route.DanmakuSettings'].includes(plan?.id)){
    location('弹幕与平台布局','studio/renderer/danmaku63.css',1,'屏蔽、预设和平台顺序');
-   location('筛选与拖动','studio/danmaku-preview.js',1,'预览设置和点击操作')
+   location('筛选与拖动','studio/previews/danmaku-preview.js',1,'预览设置和点击操作')
   }
   if(["route.SettingsAccount", "route.BiliBiliQRLogin", "route.BiliBiliWebLogin", "route.Toolbox", "route.HuyaCookie", "route.DouyuAccountCookie", "route.DouyinCookie", "route.TwitchCookie", "route.YyCookie", "route.Soop", "route.DouyuCookie", "route.KuaishouCookie"].includes(plan?.id)){
    location('账号与工具布局','studio/renderer/platforms63.css',1,'登录方式、有效平台与分享链接');
-   location('账号与链接交互','studio/platforms-preview.js',1,'本地示例与分享文字识别')
+   location('账号与链接交互','studio/previews/platforms-preview.js',1,'本地示例与分享文字识别')
   }
   if(["route.VideoCatalog", "route.DouyuVod", "route.HuyaArchives", "route.ReplayArchives", "route.ArchivePlayer"].includes(plan?.id)){
    location('视频和回放布局','studio/renderer/archives63.css',1,'目录、进度、选集与播放器');
-   location('视频和回放交互','studio/archives-preview.js',1,'本地筛选、选集、拖动与倍速')
+   location('视频和回放交互','studio/previews/archives-preview.js',1,'本地筛选、选集、拖动与倍速')
   }
   if(plan?.id.startsWith('site.')){
    location('直播间布局','studio/renderer/stations63.css',1,'宽窄屏、竖播、语音和频道节目单');
-   location('直播间交互','studio/stations-preview.js',1,'同房间重试、全屏、锁定和本地消息')
+   location('直播间交互','studio/previews/stations-preview.js',1,'同房间重试、全屏、锁定和本地消息')
   }
   if(plan?.id.startsWith('search.')){
    location('同名选项和关键字','studio/renderer/locator63.js',1,'结果排序、同组入口');
    location('结果布局','studio/renderer/locator63.css',1,'窄屏与分栏');
-   location('跳转与键盘','studio/locator-preview.js',1,'查询、输入和返回')
+   location('跳转与键盘','studio/previews/locator-preview.js',1,'查询、输入和返回')
   }
   if(/^(category|setting|subpage)\./.test(plan?.id||'')){
    location('控件和关联条件','studio/renderer/preferences63.js',1,'平台与前置项');
    location('外观和触控范围','studio/renderer/preferences63.css',1,'分类与设置单项');
-   location('操作逻辑','studio/preferences-preview.js',1,'临时设置、排序与恢复')
+   location('操作逻辑','studio/previews/preferences-preview.js',1,'临时设置、排序与恢复')
   }
   if(["route.QrScan", "route.WebDavPage", "route.VersionPage", "route.RecordPage", "route.Recorder", "route.RecordSettings", "route.WebSearch", "route.Iptv", "route.SettingsTags", "route.LocalInteraction", "route.Logs", "kit.type", "kit.control", "kit.media", "kit.nav", "kit.chat", "kit.notice"].includes(plan?.id)){
    location('工具和组件','studio/renderer/utilities63.js',1,'页面内容、状态和定位');
    location('布局与操作范围','studio/renderer/utilities63.css',1,'窄屏、宽屏和电视');
-   location('操作逻辑','studio/utilities-preview.js',1,'排序、筛选、回退和确认')
+   location('操作逻辑','studio/previews/utilities-preview.js',1,'排序、筛选、回退和确认')
   }
   if(/^(tv\.|ui\.tv\.|detail\.tv)/.test(plan?.id||'')){
    location('电视布局与焦点','studio/renderer/television63.js',1,'卡片、选项和预览');
    location('配色与焦点边界','studio/renderer/television63.css',1,'电视与 Fire TV');
-   location('遥控器操作','studio/television-preview.js',1,'方向键、确认与返回')
+   location('遥控器操作','studio/previews/television-preview.js',1,'方向键、确认与返回')
   }
   if(["ui.home.phone", "ui.home.rail", "ui.home.actions", "ui.home.platforms", "ui.home.refresh", "ui.home.refresh-view", "ui.home.refresh-job", "ui.home.refresh-delete", "ui.home.refresh-range", "ui.home.refresh-tag", "ui.home.refresh-view-editor", "ui.home.refresh-job-editor", "ui.home.refresh-date", "ui.home.refresh-time", "ui.home.clear-history", "ui.home.history-menu", "ui.home.history-limit", "ui.home.tag-editor", "ui.home.tag-detail", "ui.home.tag-delete", "ui.home.batch", "ui.home.export", "ui.home.list-order", "ui.home.bind-special", "ui.home.create-special", "ui.home.organize", "ui.home.follow-and-tag", "ui.home.batch-tags", "ui.home.manual-order", "ui.home.edit-text", "ui.home.choose-tags", "ui.home.alert-limit", "ui.home.room-note", "ui.home.room-tags", "ui.home.cards", "ui.home.card-menu", "ui.home.unfollow", "ui.home.pre-follow", "ui.home.card-tags", "ui.home.related", "ui.home.relate-merge", "ui.home.relate-remove", "ui.home.paging", "ui.home.direct-quality", "ui.home.direct-line", "ui.home.presets", "ui.home.remove-presets", "ui.home.add-queue", "ui.home.preset-by-tag", "ui.home.preset-actions", "ui.home.preset-delete", "ui.home.edit-targets", "ui.home.queue", "ui.home.queue-confirm", "ui.home.live-policy", "ui.home.fallback", "ui.home.fallback-scope", "ui.home.fallback-followed", "ui.home.fallback-platform", "ui.home.fallback-area", "ui.home.appointment-remove", "ui.home.appointment-type", "ui.home.appointment-time", "ui.home.appointment", "ui.home.remove-one", "ui.home.history-filter", "ui.home.live-notice", "ui.home.jump", "ui.home.cellular", "ui.home.login-required", "detail.refresh", "detail.refreshStop", "detail.longName", "detail.cardFallback", "detail.batchFile", "detail.batchSkip", "detail.undoDelete", "detail.foldHome", "detail.split", "detail.safe", "ui.discover.platforms", "ui.discover.area-platforms", "ui.discover.area-platform", "ui.discover.area-actions", "ui.discover.custom-area", "ui.discover.custom-name", "ui.discover.custom-follow", "ui.discover.default-platform", "detail.areaSafe", "detail.platformCold", "ui.search.scope", "ui.search.missing-webview", "ui.search.platforms", "ui.search.history", "ui.search.options", "ui.search.rooms", "ui.search.anchors", "ui.search.sort", "ui.search.coverage", "ui.search.link", "ui.search.room-banner", "ui.search.web-error", "detail.picarto", "detail.searchPartial", "detail.searchEmpty", "detail.shareSelect", "detail.clipboardCancel"].includes(plan?.id)){
    location('首页、分区与搜索','studio/renderer/shelves63.js',1,'页面和导航');
    location('多选、弹窗与日期','studio/renderer/scene_panel.js',1,'交互控件');
    location('尺寸与颜色','studio/renderer/scene_panel.css',1,'响应式布局');
-   location('预览操作','studio/shelves-preview.js',1,'筛选和路由')
+   location('预览操作','studio/previews/shelves-preview.js',1,'筛选和路由')
   }
   if(["ui.settings.two-pane", "ui.settings.one-pane", "ui.settings.search", "ui.settings.color", "ui.settings.language", "ui.settings.spacing", "ui.settings.typography", "ui.settings.font-reset", "ui.settings.loaders", "ui.settings.loader-reset", "ui.settings.loader-color", "ui.settings.room-cards", "ui.settings.card-reset", "ui.settings.page-size", "ui.settings.audience-data", "ui.settings.background-guide", "ui.settings.background", "ui.settings.background-clear", "ui.settings.background-color", "ui.settings.background-fit", "ui.settings.cache", "ui.settings.config", "ui.settings.fonts", "ui.settings.font-delete", "ui.settings.font-style", "ui.settings.font-menu", "ui.settings.danmaku-fonts", "ui.settings.hud", "ui.settings.hud-choice", "ui.settings.hud-reset", "ui.settings.mini-size", "ui.settings.mpv", "ui.settings.playback-reset", "ui.settings.pip", "ui.settings.room-defaults", "ui.settings.separate-window", "ui.settings.reset-window", "ui.settings.prefer-platform", "ui.settings.platform-search", "ui.settings.twitch", "ui.settings.proxy", "ui.settings.window-size", "ui.settings.close", "ui.settings.value-choice", "ui.settings.value-number", "ui.settings.value-color", "ui.settings.templates", "detail.scale", "detail.contrast", "detail.reduce", "detail.wallpaperPane", "detail.transient", "ui.system.download-dir", "ui.system.release", "ui.system.download-confirm", "ui.system.progress", "ui.system.new-version", "ui.system.download-source", "ui.system.close", "ui.system.quit-record", "ui.system.desktop-title", "ui.system.mac-title", "ui.system.tray", "ui.system.mini-window", "ui.system.mac-app", "ui.system.mac-file", "ui.system.mac-edit", "ui.system.mac-view", "ui.system.mac-play", "ui.system.mac-window", "ui.system.mac-help", "ui.system.open-link", "ui.system.failure", "ui.system.browser", "ui.system.battery", "ui.system.notification", "ui.system.notification-disabled", "ui.system.record-notice", "ui.system.all-files", "ui.system.remote-input", "ui.system.pip", "ui.system.android-float", "ui.system.installer-permission", "ui.system.lan-permission", "ui.system.native-notice", "ui.system.native-battery", "ui.system.notification-system", "ui.system.native-storage", "ui.system.ios-keys", "ui.system.ios-share", "ui.system.windows-install", "ui.system.windows-blocked", "ui.system.licenses", "ui.system.details", "ui.system.native-window", "ui.system.share", "ui.system.files", "ui.system.save", "ui.system.directory", "detail.updateError", "detail.updateComplete", "detail.desktopHide", "detail.winKey", "detail.iosBars", "detail.iosRemote", "detail.androidPermission", "detail.dragFile", "detail.macControls", "detail.shortcuts", "detail.restoreWindow", "ui.data.clear-session", "ui.data.clear-journal", "ui.data.backup-delete", "ui.data.restore-mode", "ui.data.files", "ui.data.contents", "ui.data.overwrite", "ui.data.logs-clear", "ui.data.log-level", "ui.data.tv-address", "ui.data.tv-scan", "ui.data.auto", "ui.data.auto-interval", "ui.data.auto-content", "ui.data.auto-count", "ui.data.webdav-config", "ui.data.webdav-help", "ui.data.webdav-illustration", "ui.data.webdav-delete", "ui.data.webdav-restore", "ui.data.webdav-actions", "ui.data.preview", "detail.journal", "detail.journalRange", "detail.restoreAsk", "detail.webdavConflict", "ui.account.sign-out", "ui.account.douyu-editor", "ui.account.web", "ui.account.xhs", "ui.account.manual", "ui.account.douyu-renew", "ui.account.bili-accounts", "ui.account.qr-status", "detail.qrExpired", "detail.qrWait", "detail.cookieBad", "detail.loginCloud", "ui.remote.address", "ui.remote.pair-code", "ui.remote.send-parts", "ui.remote.receive-preview", "ui.remote.allow", "ui.remote.mode", "ui.remote.capture-hint", "ui.remote.receiver", "ui.remote.sender", "ui.remote.dpad", "ui.remote.push", "ui.remote.screen", "ui.remote.choose-screen", "ui.remote.capture", "ui.remote.cast", "ui.remote.phone-form", "ui.remote.phone-result", "ui.remote.phone-read", "ui.remote.web-pair", "ui.remote.web-remote", "ui.remote.web-mirror", "ui.remote.screen-notice", "ui.remote.manual", "detail.remoteRefuse", "ui.iptv.channels", "ui.iptv.source-action", "ui.iptv.origin", "ui.iptv.path", "ui.iptv.replace", "ui.iptv.url", "ui.iptv.text", "ui.iptv.guide", "ui.iptv.delete", "ui.iptv.popular", "ui.iptv.interval", "ui.iptv.ua", "ui.iptv.epg", "ui.iptv.epg-wide", "ui.iptv.catchup", "detail.iptvEmpty", "detail.iptvSync", "detail.iptvRtp", "ui.record.badge", "ui.record.panel", "ui.record.filters", "ui.record.polling", "ui.record.delete", "ui.record.task", "ui.record.reason", "ui.record.player", "ui.record.speed", "ui.record.erase", "ui.record.directory", "ui.record.max-size", "ui.record.quality", "ui.record.timeout", "ui.record.buffer", "ui.record.stop-alert", "ui.record.running", "detail.recWait", "detail.recFinish", "detail.recFail", "detail.recLimit"].includes(plan?.id)){
    location('设置、设备与录制','studio/renderer/tools63.js',1,'页面及状态');
    location('响应布局','studio/renderer/tools63.css',1,'视觉规则');
-   location('操作预览','studio/tools-preview.js',1,'输入与跳转');
+   location('操作预览','studio/previews/tools-preview.js',1,'输入与跳转');
    location('控件','studio/renderer/scene_panel.js',1,'弹窗和选择')
   }
   if(["ui.room.rotation", "ui.room.switch-pref", "ui.room.pick", "ui.room.pick-many", "ui.room.clipboard-room", "ui.room.portrait", "ui.room.details", "ui.room.top", "ui.room.bottom", "ui.room.playback-status", "ui.room.failure", "ui.room.audio-only", "ui.room.catch-up", "ui.room.portrait-fit", "ui.room.lock", "ui.room.portrait-tip", "ui.room.portrait-diagnostics", "ui.room.swipe", "ui.room.zoom", "ui.room.hud", "ui.room.mini", "ui.room.mini-player", "ui.room.jump-denied", "ui.room.menu", "ui.room.menu-panel", "ui.room.stream", "ui.room.external", "ui.room.info", "ui.room.orientation", "ui.room.sleep", "ui.room.volume", "ui.room.direct", "ui.room.fit", "ui.room.gain", "ui.room.switch", "ui.room.rotation-list", "ui.room.media-notice", "ui.room.rewind", "ui.room.quality-menu", "ui.room.line-menu", "ui.room.merged-menu", "ui.room.float-tip", "detail.foldRoom", "detail.switchIme", "detail.switchEmpty", "detail.switchEdge", "detail.qualityTight", "detail.portraitInfo", "detail.voice", "detail.portraitStream", "detail.buffer", "detail.offline", "detail.network", "detail.gainRail", "detail.hudLeft", "detail.hudStyle", "detail.unreadOff", "detail.grab", "detail.floating", "detail.shot", "detail.handOff", "detail.desktopNew", "ui.chat.mini-chat", "ui.chat.chat-wide", "ui.chat.chat-full", "ui.chat.conversation", "ui.chat.drawer", "ui.chat.look", "ui.chat.filter", "ui.chat.more", "ui.chat.message", "ui.chat.keyword", "ui.chat.super", "ui.chat.running", "ui.chat.portrait", "ui.chat.blocks", "ui.chat.connection-number", "ui.chat.connection-time", "ui.chat.marks", "ui.chat.mark-style", "ui.chat.mark-note", "ui.chat.mark-actions", "ui.chat.composer", "ui.chat.local", "ui.chat.top-up", "ui.chat.gifts", "ui.chat.nickname", "ui.chat.local-history", "ui.chat.phrase", "ui.chat.local-style", "ui.chat.gift-effect", "ui.chat.preview", "ui.chat.gift-banner", "ui.chat.diagnostics", "ui.chat.reconnect", "detail.toast", "detail.verticalChat", "detail.guest", "detail.chatMixed", "detail.giftCombo", "detail.superUnread", "detail.superEmpty", "detail.chatBackoff", "detail.messagePlus", "detail.localSend", "detail.emote", "detail.miniColor", "ui.multi.mode", "ui.multi.portrait", "ui.multi.landscape", "ui.multi.wide", "ui.multi.projection", "ui.multi.chrome", "ui.multi.chat", "ui.multi.restore", "ui.multi.selected", "ui.multi.picker", "ui.multi.options", "ui.multi.settings", "ui.multi.frame", "ui.multi.aspect", "ui.multi.area", "ui.multi.overlay", "ui.multi.presets", "ui.multi.style", "ui.multi.danmaku", "ui.multi.number", "ui.multi.border", "ui.multi.focus", "detail.multiMute", "detail.multiSwap", "detail.wallDetach", "ui.replay.collection", "ui.replay.date", "ui.replay.douyu", "ui.replay.clear", "ui.replay.speed", "ui.replay.speed-panel", "ui.replay.scenes", "ui.replay.seek", "ui.replay.controls", "ui.replay.creator", "ui.replay.date-range", "detail.archiveFind", "detail.archiveEmpty", "detail.archiveMore", "detail.archiveEnd", "detail.seek", "ui.media.filter", "ui.media.author-order", "ui.media.platforms", "detail.videoBrowser"].includes(plan?.id)){
    location('直播间、弹幕、多画面与回放','studio/renderer/theater63.js',1,'页面及状态');
    location('控制栏与侧栏','studio/renderer/theater63.css',1,'视觉规则');
-   location('操作预览','studio/theater-preview.js',1,'输入与跳转');
+   location('操作预览','studio/previews/theater-preview.js',1,'输入与跳转');
    location('控件','studio/renderer/scene_panel.js',1,'弹窗和选择')
   }
   group('Neon 6.0 原版');

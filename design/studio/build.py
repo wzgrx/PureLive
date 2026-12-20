@@ -39,7 +39,7 @@ for key,plan in load('blueprints').items():
  if plan['stage'].startswith('scroll'):
   prefix=key.rsplit('--',1)[0];inv['scrolls'][prefix]=max(inv['scrolls'].get(prefix,0),int(plan['stage'][6:]))
 inv['plans']=load('blueprints');inv['symbols']=load('neon-symbols')
-names=json.loads(re.search(r"const sourceNames=(\[.*?\]);",read(here/'state.js'))[1].replace("'",'"'))
+names=json.loads(re.search(r"const sourceNames=(\[.*?\]);",read(here/'editor/state.js'))[1].replace("'",'"'))
 inv['platforms']=[dict(p,name=name) for name,p in zip(names,data['providers'],strict=True)]
 trace=data['trace']=load('neon-index')
 trace['matrix']=load('targets')
@@ -163,7 +163,7 @@ for path in sorted((here/'renderer').iterdir(),key=lambda p:('0' if p.stem in ('
   if m[1] not in ('ic','reflowPage','focusMark'):
    assert m[1] not in traced
    traced[m[1]]=[fn,body[:m.start()].count('\n')+1]
-for s in ['preview.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','runtime/main.dart','runtime/fixtures.dart','stage.js','state.js','main.js','inspector.js','review.js','io.js','trace.js']:trace['renderer']['studio/'+s]=read(here/s)
+for s in ['previews/preview.js','previews/review-preview.js','previews/browse-preview.js','previews/live-preview.js','previews/multiview-preview.js','previews/find-preview.js','previews/options-preview.js','previews/vault-preview.js','previews/remote-preview.js','previews/info-preview.js','previews/history-preview.js','previews/account-preview.js','previews/danmaku-preview.js','previews/platforms-preview.js','previews/archives-preview.js','previews/stations-preview.js','previews/locator-preview.js','previews/preferences-preview.js','previews/utilities-preview.js','previews/television-preview.js','previews/shelves-preview.js','previews/tools-preview.js','previews/theater-preview.js','runtime/proof.js','runtime/main.dart','runtime/fixtures.dart','editor/stage.js','editor/state.js','editor/main.js','editor/inspector.js','editor/review.js','editor/io.js','editor/trace.js']:trace['renderer']['studio/'+s]=read(here/s)
 data['styles']='\n'.join(css)
 data['source']='\n;\n'.join(code)+';\nwindow.drawnBy=new Set();\n'
 for name in traced:
@@ -190,12 +190,12 @@ attach(d.parent.resolve(),trace,inv['plans'])
 data['runtime']=trace.pop('runtime',{})
 if args.probe:
  args.probe.write_text(js(dict(styles=data['styles'],code=data['source'],assets=photos,inventory=inv,profiles=data['catalog']['profiles'])),encoding='utf8')
-tpl=read(here/'screen.html').replace('<!--brand-->',read(here/'brand.svg').replace('width="1024" height="1024"','width="32" height="32"'))
+tpl=read(here/'editor/screen.html').replace('<!--brand-->',read(here/'brand.svg').replace('width="1024" height="1024"','width="32" height="32"'))
 marks={fn.stem:read(fn) for fn in sorted((here/'icons').glob('*.svg'))}
 data['iconCutouts']={name:read(here/'cutouts'/f'{name}.svg') for name,src in marks.items() if '#fff' in src}
 marks.update(brand=read(here/'brand.svg'),template=read(here/'brand-template.svg'),trayWindows=read(here/'brand-tray.svg'))
 tpl=tpl.replace('<!--icon-data-->','<script id="iconData" type="application/json">'+js(marks)+'</script>')
-tpl=tpl.replace('<!--styles-->','<style>'+read(here/'icon-library.css')+'\n'+read(here/'studio.css')+'\n'+read(here/'review.css')+'\n'+read(here/'trace.css')+'\n'+read(here/'runtime/proof.css')+'</style>')
+tpl=tpl.replace('<!--styles-->','<style>'+read(here/'editor/icon-library.css')+'\n'+read(here/'editor/studio.css')+'\n'+read(here/'editor/review.css')+'\n'+read(here/'editor/trace.css')+'\n'+read(here/'runtime/proof.css')+'</style>')
 # Package the reference sheets once. Load the viewer only on explicit request.
 view=here/'translation'
 translation=read(view/'index.html').replace('/*client-styles*/',read(view/'clients.css')).replace('/*client-script*/',read(view/'clients.js'))
@@ -235,7 +235,7 @@ for key,value in list(photos.items()):
   aliases[key]=owner
   del photos[key]
 tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script>')
-logic='\n;\n'.join(read(here/p) for p in ['state.js','translation/clients.js','translation/artboards.js','translation/boards.js','icon-library.js','stage.js','inspector.js','io.js','review.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','preview.js','trace.js','main.js'])
+logic='\n;\n'.join(read(here/p) for p in ['editor/state.js','translation/clients.js','translation/artboards.js','translation/boards.js','editor/icon-library.js','editor/stage.js','editor/inspector.js','editor/io.js','editor/review.js','previews/review-preview.js','previews/browse-preview.js','previews/live-preview.js','previews/multiview-preview.js','previews/find-preview.js','previews/options-preview.js','previews/vault-preview.js','previews/remote-preview.js','previews/info-preview.js','previews/history-preview.js','previews/account-preview.js','previews/danmaku-preview.js','previews/platforms-preview.js','previews/archives-preview.js','previews/stations-preview.js','previews/locator-preview.js','previews/preferences-preview.js','previews/utilities-preview.js','previews/television-preview.js','previews/shelves-preview.js','previews/tools-preview.js','previews/theater-preview.js','runtime/proof.js','previews/preview.js','editor/trace.js','editor/main.js'])
 assert '</script' not in logic.lower()
 tpl=tpl.replace('<!--logic-->','<script>'+logic+'</script>')
 dst=args.output or d/'PureLive-Studio.html'

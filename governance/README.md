@@ -426,7 +426,7 @@ Android 16 隔离模拟器用系统 SEND 文本冷启动客户端，通过未带
 
 ## 公开回放与定位
 
-#311、#338 的[画面手势](../packages/presentation/lib/src/video_input.dart)和[回放底栏](../packages/presentation/lib/src/timeline.dart)按输入来源分别提交。上滑或第二指按下撤销横滑，返回后同一滑块操作不再提交。电视确认或下键进入底栏，上键回画面。按实际进入位置恢复选集、倍速焦点。普通视频与有公开分镜的剧集共用字幕时间原点。回退后短时间内继续核对延迟片尾事件。[Studio 交互](../design/studio/archives-preview.js)使用演示数据，遥控器、读屏、分镜和真实片尾仍需集中验收。
+#311、#338 的[画面手势](../packages/presentation/lib/src/video_input.dart)和[回放底栏](../packages/presentation/lib/src/timeline.dart)按输入来源分别提交。上滑或第二指按下撤销横滑，返回后同一滑块操作不再提交。电视确认或下键进入底栏，上键回画面。按实际进入位置恢复选集、倍速焦点。普通视频与有公开分镜的剧集共用字幕时间原点。回退后短时间内继续核对延迟片尾事件。[Studio 交互](../design/studio/previews/archives-preview.js)使用演示数据，遥控器、读屏、分镜和真实片尾仍需集中验收。
 
 [来源](../packages/providers/lib/replay.dart)、[列表](../packages/presentation/lib/src/archives.dart)和[进度控件](../packages/presentation/lib/src/timeline.dart)对照画布 618、1707、2821、2825。手动检查程序 [archive_probe.dart](../apps/client/tool/archive_probe.dart) 观察到斗鱼、虎牙、哔哩哔哩及 CHZZK 的媒体响应，分别为 1080P60、1080P、720P、1080P 样本。不同房间可见档位和权限会变化。尚未完成 SOOP、弹幕时间轴、分段续播、逐帧预览和所有平台验收。
 
@@ -573,7 +573,7 @@ FC2 和 Niconico 的播放、录制各持有一次连接引用，最后一个使
 
 [Twitch](../packages/providers/lib/twitch.dart) 的 S04 搜索结果只在 channels 上给出下一页标记。目录按直播语言隔离，按每个游戏的多个类型过滤并保持同一收藏。首次实现只取三页，已由按标签独立加载取代。[弹幕](../packages/providers/lib/text_chat.dart) 以节目及接收频道为准，实站重连、多格与录制并行待验。
 
-[SOOP](../packages/providers/lib/soop.dart) 的 S03 末页为 20 条，S04 空搜索仍有 30 条推荐，S05 限订阅样本标记为 2。各列表分别计算下一页，站台状态与实际观看资格分开。[本地表情](../packages/providers/lib/chat_art.dart) 357 个词码与每个切片的图片字节逐一对照旧版素材，主播表情优先。站台、旧站、应用与内嵌频道在 [Studio](../design/studio/find-preview.js) 共用示例规则。以上为历史样本及源码核对，真实接口、账号、播放器和前台显示尚待验收。
+[SOOP](../packages/providers/lib/soop.dart) 的 S03 末页为 20 条，S04 空搜索仍有 30 条推荐，S05 限订阅样本标记为 2。各列表分别计算下一页，站台状态与实际观看资格分开。[本地表情](../packages/providers/lib/chat_art.dart) 357 个词码与每个切片的图片字节逐一对照旧版素材，主播表情优先。站台、旧站、应用与内嵌频道在 [Studio](../design/studio/previews/find-preview.js) 共用示例规则。以上为历史样本及源码核对，真实接口、账号、播放器和前台显示尚待验收。
 
 ## Kick、FC2 与 Niconico
 
@@ -796,7 +796,7 @@ Studio 1950 对应 [接收器和线路面板](../packages/presentation/lib/src/r
 - [目录状态](../packages/application/lib/src/archive_catalog.dart)分离本地筛选和平台分页。按本地日历包含首尾两天，多词同时匹配标题或主播。首屏过短、接近末尾或筛选不足 30 项时每秒补一页。暂停、失去前台或打开弹窗时停止自动补页。切主播或合集时丢弃迟到结果。
 - [B 站合集](../packages/providers/lib/replay_collections.dart)按更新时间排列，已有合集选择仅在当前账号会话记忆。全部合集逐页轮转，单个合集连续三页无新增则暂停该合集，其他合集继续。轮转结束后可手动继续暂停的合集。直接指定合集时单独打开。超过 20 页的合集目录提示改用具体链接。
 - [斗鱼](../packages/providers/lib/douyu_directory.dart)区分推荐、主播回放和投稿。平台搜索须主动提交，列表过滤只在本地执行。新增 html 依赖用于读取公开卡片，锁文件在集中阶段更新。[本机记录](../packages/adapters/lib/history_store.dart)纳入只剩进度的条目。清理前在写事务内重新核对记录摘要，不清理独立观看事件、直播历史、收藏或其他平台。
-- [Studio](../design/studio/archives-preview.js)按本地示例演示合集、斗鱼来源、筛选和后续页。待核对各站有效数据与末页、窄屏和电视焦点、同一视频跨合集、切账号后恢复、清理并发、分段和续播。
+- [Studio](../design/studio/previews/archives-preview.js)按本地示例演示合集、斗鱼来源、筛选和后续页。待核对各站有效数据与末页、窄屏和电视焦点、同一视频跨合集、切账号后恢复、清理并发、分段和续播。
 
 #109、#162、#163、#196、#242、#243、#284、#311、#338。Studio 618、642、1691、1699、2821、2825、2829、2916、8672。[回放解析](../packages/providers/lib/replay.dart) 包含斗鱼同场、B 站分 P 与文件段、SOOP 公开回放文件。回放按本地日期分组，关注资料可直接打开。
 
