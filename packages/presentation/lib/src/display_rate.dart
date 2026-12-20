@@ -175,13 +175,15 @@ final class _DisplayRate {
 Widget _rateMode(BuildContext ctx,Services services,bool tv,VoidCallback changed){
   final current=services.library.preference('refreshRateMode');
   return _systemLine(tv,'屏幕刷新率',() async {
-    final choice=await _systemChoice(ctx,tv,'屏幕刷新率',_rateModes.values.toList(),
-        info:'均衡模式在触摸或滚动时请求高刷新率，停止操作 1.5 秒后恢复。实际刷新率由设备决定。');
+    final choice=await _systemChoice(ctx,tv,ClientWords.of(ctx,'屏幕刷新率'),
+        [for (final mode in _rateModes.values) ClientWords.of(ctx,mode)],
+        selected:_rateModes.keys.toList().indexOf(current is String?current:'powerSaving'),
+        info:ClientWords.of(ctx,'均衡模式在触摸或滚动时请求高刷新率，停止操作 1.5 秒后恢复。实际刷新率由设备决定。'));
     if (!ctx.mounted || choice==null) return;
     services.library.setPreference('refreshRateMode',_rateModes.keys.elementAt(choice));
     _displayRateFor(services).configure();
     changed();
-  },value:_rateModes[current]??'跟随系统',icon:Icons.speed);
+  },value:ClientWords.of(ctx,_rateModes[current]??'跟随系统'),icon:Icons.speed);
 }
 
 Widget _matchRate(BuildContext ctx,Services services,bool tv,VoidCallback changed) {
@@ -190,5 +192,5 @@ Widget _matchRate(BuildContext ctx,Services services,bool tv,VoidCallback change
     services.library.setPreference('matchVideoFrameRate',!active);
     _displayRateFor(services).configure();
     changed();
-  },toggle:active,value:'均衡或高刷新率模式下，优先请求视频帧率的整数倍。');
+  },toggle:active,value:ClientWords.of(ctx,'均衡或高刷新率模式下，优先请求视频帧率的整数倍。'));
 }

@@ -78,8 +78,8 @@ class _HomePagesEditorState extends State<_HomePagesEditor> {
   }
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    ListTile(title:const AstraText('首页菜单'),subtitle:const Text('第一项为启动页，可拖动或用箭头调整'),
-        trailing:IconButton(tooltip:'恢复默认菜单',onPressed:()=>apply([0,1,2,3]),icon:const Icon(Icons.restart_alt))),
+    ListTile(title:const AstraText('首页菜单'),subtitle:const AstraText('第一项为启动页，可拖动或用箭头调整'),
+        trailing:IconButton(tooltip:ClientWords.of(context,'恢复默认菜单'),onPressed:()=>apply([0,1,2,3]),icon:const Icon(Icons.restart_alt))),
     ReorderableListView.builder(shrinkWrap:true,primary:false,physics:const NeverScrollableScrollPhysics(),
       padding:EdgeInsets.zero,buildDefaultDragHandles:false,itemCount:slots.length,
       onReorderItem:move,itemBuilder:(_,i)=>row(slots[i],i)),

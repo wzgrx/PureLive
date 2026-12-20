@@ -41,12 +41,12 @@ class _TvWelcomeState extends State<_TvWelcome> {
             const AstraText('使用须知',style:TextStyle(color:_tvInk,fontSize:26,fontWeight:FontWeight.w600)),
             const SizedBox(height:14),
             for(final text in _tvIntro)
-              Padding(padding:const EdgeInsets.only(bottom:14),child:Text(text,
+              Padding(padding:const EdgeInsets.only(bottom:14),child:AstraText(text,
                 style:const TextStyle(color:_tvSoft,fontSize:18,height:1.55))),
           ]))),
           const SizedBox(height:8),
           Row(children:[
-            Expanded(child:_TvRow(widget.exit?'退出':'返回原界面',widget.decline)),
+            Expanded(child:_TvRow(widget.exit?'退出':'返回原界面',widget.decline,translate:true)),
             Expanded(child:_TvRow('已阅读并同意',widget.accept,translate:true,autofocus:true,selected:true)),
           ]),
         ]))))))));
@@ -58,7 +58,10 @@ Future<bool> _enterTelevision(BuildContext context,Library store) async {
       _TvWelcome(()=>Navigator.pop(ctx,true),()=>Navigator.pop(ctx,false),exit:false)));
   if (agreed!=true || !context.mounted) return false;
   try { store.setPreference(_noticeKey,'1');return true; }
-  catch (_) {notice(context,'使用须知未保存，请检查可用空间');return false;}
+  catch (_) {
+    if (context.mounted) notice(context,ClientWords.of(context,'使用须知未保存，请检查可用空间'));
+    return false;
+  }
 }
 
 extension _FirstTelevisionUse on _ClientState {

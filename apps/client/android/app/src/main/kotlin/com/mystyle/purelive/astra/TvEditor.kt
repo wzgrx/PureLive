@@ -124,10 +124,11 @@ internal class TvEditor(
         val dialog = builder
             .setOnKeyListener { _, _, event -> observeBack(event, backWindow, false) }
             .setTitle(call.argument<String>("title"))
-            .setView(field, margin, margin / 2, margin, 0)
             .setPositiveButton(SystemLabels["确定"], null)
             .setNegativeButton(SystemLabels["取消"], null)
             .create()
+        // Only the dialog itself exposes the overload with content insets.
+        dialog.setView(field, margin, margin / 2, margin, 0)
         val entry = Entry(id, field, dialog, limit, call.argument<Boolean>("remote") == true, reply)
         active = entry
         dialog.setOnDismissListener { finish(entry, null) }

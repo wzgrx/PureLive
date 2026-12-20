@@ -12053,7 +12053,7 @@
       [
         "刷新操作",
         "native/astra_ui/lib/src/following.dart",
-        "tooltip: widget.tools==null?'刷新'"
+        "onPressed: widget.tools==null?widget.onRefresh:_tools"
       ]
     ]
   },
@@ -23070,7 +23070,7 @@
       "ui.tv.platforms",
       "route.SettingsHotAreas"
     ],
-    "note": "电视设置、背景、平台排序、首选平台和 IPTV 使用相同菜单字号。聚焦时只缩放底板，保留文字、图标和按键位置。窄屏平台弹窗整体滚动。调整排序后跟随平台，列数变化后恢复原项。待大字、长文案和遥控器验证。",
+    "note": "电视设置、背景、平台排序、首选平台和 IPTV 使用相同菜单字号。失焦时底板左右各收 4、上下各收 1 个逻辑像素，聚焦时铺满。文字、图标和按键位置保持不变。窄屏平台弹窗整体滚动。调整排序后跟随平台，列数变化后恢复原项。待大字、长文案和遥控器验证。",
     "links": [
       [
         "统一电视菜单字号",
@@ -23083,9 +23083,9 @@
         "double _tvMenuUnit("
       ],
       [
-        "菜单底板独立缩放",
+        "宽屏菜单底板限幅",
         "packages/presentation/lib/src/television.dart",
-        "Positioned.fill(child:IgnorePointer(child:AstraFocusScale(focused,"
+        "Positioned.fill(child:IgnorePointer(child:AstraFocusScale.surface(focused,"
       ],
       [
         "给长标题留出空间",

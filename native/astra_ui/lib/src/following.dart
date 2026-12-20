@@ -533,7 +533,7 @@ class FollowingViewState extends State<FollowingView> {
     } catch (_) {
       if (mounted)
         ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(const SnackBar(content: Text('标签保存失败，请重试')));
+            ?.showSnackBar(const SnackBar(content: AstraText('标签保存失败，请重试')));
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -601,9 +601,9 @@ class FollowingViewState extends State<FollowingView> {
           ),
         ),
         if (widget.pickSite!=null && widget.rooms.isNotEmpty)
-          IconButton(tooltip:'快捷筛选平台',icon:const Icon(Icons.filter_alt_outlined),onPressed:_selectSite),
+          IconButton(tooltip:ClientWords.of(context,'快捷筛选平台'),icon:const Icon(Icons.filter_alt_outlined),onPressed:_selectSite),
         if (widget.cardOptions!=null)
-          IconButton(tooltip:'房间卡片',icon:const Icon(AstraIcons.area),onPressed:widget.cardOptions),
+          IconButton(tooltip:ClientWords.of(context,'房间卡片'),icon:const Icon(AstraIcons.area),onPressed:widget.cardOptions),
         IconButton(
           onPressed: widget.onSearch,
           tooltip: ClientWords.of(context,'搜索'),
@@ -617,14 +617,15 @@ class FollowingViewState extends State<FollowingView> {
     final all=widget.rooms;
     final selected=visible;
     AstraCountScope section(String title,Iterable<FollowRoom> rooms,{String hint=''})=>
-        AstraCountScope(title,rooms.map((r)=>(platform:r.platform,group:r.lane.title)),hint:hint);
-    final label=[if (widget.group.isNotEmpty) widget.group,?site,lane.title].join(' · ');
+        AstraCountScope(title,rooms.map((r)=>(platform:r.platform,group:ClientWords.of(context,r.lane.title,role:'lane'))),hint:hint);
+    final label=[if (widget.group.isNotEmpty) widget.group,?site,ClientWords.of(context,lane.title,role:'lane')].join(' · ');
     showAstraCounts(context,'关注统计',[
-      if (pages>1) section('当前页',current,hint:'第 '+(page+1).toString()+' / '+pages.toString()+' 页 · '+label),
+      if (pages>1) section('当前页',current,hint:ClientWords.of(context,
+          '第 {page} / {total} 页',args:{'page':page+1,'total':pages})+' · '+label),
       section('筛选结果',selected,hint:label),
       if (widget.groupKeys!=null || site!=null)
         section('全部状态',filtered,hint:[if(widget.group.isNotEmpty) widget.group,?site].join(' · ')),
-      section('全部关注',all,hint:'按当前保存的开播状态统计，点按来源可展开明细。'),
+      section('全部关注',all,hint:ClientWords.of(context,'按当前保存的开播状态统计，点按来源可展开明细。')),
     ]);
   }
 
@@ -633,13 +634,13 @@ class FollowingViewState extends State<FollowingView> {
       return Row(
         children: [
           IconButton(
-            tooltip: '取消整理',
+            tooltip: ClientWords.of(context,'取消整理'),
             onPressed: () => setBulk(false),
             icon: const Icon(Icons.close),
           ),
           Expanded(
             child: Text(
-              '已选 ' + selected.length.toString() + ' 个',
+              ClientWords.of(context,'已选 {count} 个',args:{'count':selected.length}),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -652,7 +653,7 @@ class FollowingViewState extends State<FollowingView> {
                 selected.addAll(rooms.map((e) => e.id));
               }
             }),
-            child: Text(selected.length == current.length ? '清空选择' : '全选当前'),
+            child: AstraText(selected.length == current.length ? '清空选择' : '全选当前'),
           ),
         ],
       );
@@ -680,7 +681,7 @@ class FollowingViewState extends State<FollowingView> {
                           })),
                           avatar:src==null?null:widget.siteBadge?.call(src),
                           label: Text(
-                            src ?? '全部平台',
+                            src ?? ClientWords.of(context,'全部平台'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -696,9 +697,9 @@ class FollowingViewState extends State<FollowingView> {
             },
           ),
         ),
-        IconButton(tooltip:'关注统计',icon:const Icon(Icons.bar_chart_rounded),onPressed:_statistics),
+        IconButton(tooltip:ClientWords.of(context,'关注统计'),icon:const Icon(Icons.bar_chart_rounded),onPressed:_statistics),
         if(widget.pickSite==null) PopupMenuButton<int>(
-          tooltip: '选择关注平台',
+          tooltip: ClientWords.of(context,'选择关注平台'),
           icon: const Icon(Icons.expand_more),
           onSelected: (i) =>
               change(filter: true, platform: i < 0 ? null : sources[i]),
@@ -709,12 +710,12 @@ class FollowingViewState extends State<FollowingView> {
           ],
         ),
         IconButton(
-          tooltip: widget.tools==null?'刷新':'分类与刷新',
+          tooltip: ClientWords.of(context,widget.tools==null?'刷新':'分类与刷新'),
           onPressed: widget.tools==null?widget.onRefresh:_tools,
           icon: const Icon(AstraIcons.refresh),
         ),
         IconButton(
-          tooltip: widget.orderName==null?'排序':'排序 · '+widget.orderName!,
+          tooltip: [ClientWords.of(context,'排序'),if(widget.orderName!=null)ClientWords.of(context,widget.orderName!)].join(' · '),
           onPressed: () {
             if(widget.onSort!=null) {
               widget.onSort!(visible.map((r)=>r.id).toSet());
@@ -725,7 +726,7 @@ class FollowingViewState extends State<FollowingView> {
           icon: Icon(reverse ? Icons.vertical_align_top : Icons.sort),
         ),
         IconButton(
-          tooltip: '整理',
+          tooltip: ClientWords.of(context,'整理'),
           onPressed: visible.isEmpty ? null : () => setBulk(true),
           icon: const Icon(Icons.checklist),
         ),

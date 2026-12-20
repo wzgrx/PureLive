@@ -206,7 +206,7 @@ class _TvRowState extends State<_TvRow> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
       child:Stack(children:[
-        Positioned.fill(child:IgnorePointer(child:AstraFocusScale(focused,
+        Positioned.fill(child:IgnorePointer(child:AstraFocusScale.surface(focused,
           child:DecoratedBox(decoration:BoxDecoration(color:fill,borderRadius:corners))))),
         Semantics(enabled:widget.enabled,toggled:widget.toggled,
           selected:widget.selected?true:null,
@@ -785,7 +785,7 @@ class _TvSettingsState extends State<_TvSettings> {
           toggle('pureBlackTheme','深色模式使用纯黑背景',false),
           toggle('showSplashPage','显示启动画面',true),
           _TvRow('加载样式',() async { if (await _activityPicker(context,s)) changed(); },translate:true,
-            value:AstraActivityStyle.labels[AstraActivityStyle.resolve(store.preference('loadingStyle'))]),
+            value:ClientWords.of(context,AstraActivityStyle.labels[AstraActivityStyle.resolve(store.preference('loadingStyle'))]!)),
           if (_displayRateFor(s).enabled) ...[
             _rateMode(context,s,true,changed),
             _matchRate(context,s,true,changed),

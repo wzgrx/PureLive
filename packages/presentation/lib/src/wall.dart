@@ -1468,7 +1468,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
                     ListTile(
                       leading:const Icon(AstraIcons.fit),
                       title:const AstraText('本格画面比例'),
-                      subtitle:Text(_fitModes[_slotFits[selection.active]]??'跟随全局'),
+                      subtitle:AstraText(_fitModes[_slotFits[selection.active]]??'跟随全局'),
                       onTap:() async {
                         await _chooseFit(ctx,selection.active);
                         if(ctx.mounted) draw((){});

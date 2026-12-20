@@ -166,7 +166,7 @@ extension _Appearance on _ClientState {
   }
 
   Widget _switch(String key,String label,IconData icon,{bool initial=false})=>SwitchListTile(
-    secondary:Icon(icon),title:Text(label),value:store.preference(key) as bool? ?? initial,
+    secondary:Icon(icon),title:AstraText(label),value:store.preference(key) as bool? ?? initial,
     onChanged:(v) {
       _updateView(()=>store.setPreference(key,v));
       if (key=='enableDynamicTheme' && v) unawaited(_refreshAccent());
@@ -178,7 +178,7 @@ extension _Appearance on _ClientState {
   List<Widget> _appearanceControls(BuildContext ctx)=>[
     _switch('showSplashPage','显示启动画面',Icons.waving_hand_outlined,initial:true),
     ListTile(leading:const AstraActivity(size:22),title:const AstraText('加载样式'),
-      subtitle:Text(AstraActivityStyle.labels[AstraActivityStyle.resolve(store.preference('loadingStyle'))]!),
+      subtitle:AstraText(AstraActivityStyle.labels[AstraActivityStyle.resolve(store.preference('loadingStyle'))]!),
       onTap:() async { if (await _activityPicker(ctx,s) && mounted) _updateView((){}); }),
     ListTile(leading:Icon(Icons.palette_outlined,color:Theme.of(ctx).progressIndicatorTheme.color),
       title:const AstraText('加载颜色'),
@@ -244,7 +244,7 @@ class _SettingRangeState extends State<_SettingRange> {
     final value=(pending??widget.current).clamp(min,max).toDouble();
     final label=widget.percent?(value*100).round().toString()+'%':value.round().toString();
     return Padding(padding:const EdgeInsets.fromLTRB(18,10,18,0),child:Column(children:[
-      Row(children:[Expanded(child:Text(widget.title)),Text(label)]),
+      Row(children:[Expanded(child:AstraText(widget.title)),Text(label)]),
       Slider(value:value,divisions:((max-min)/widget.step).round(),label:label,min:min,max:max,
         onChanged:(v)=>setState(()=>pending=v),
         onChangeEnd:(v){setState(()=>pending=null);widget.save(v);}),
@@ -325,13 +325,13 @@ Future<bool> _activityPicker(BuildContext context,Services s) async {
                   AstraActivity(size:32,style:key,color:ink),const SizedBox(height:8),
                   Wrap(crossAxisAlignment:WrapCrossAlignment.center,spacing:4,children:[
                     if (key==style) Icon(Icons.check,color:scheme.primary,size:16),
-                    Text(label,textAlign:TextAlign.center)]),
+                    AstraText(label,textAlign:TextAlign.center)]),
                 ])))),
           ]);
         }),
         const SizedBox(height:12),
         ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.circle,color:ink),title:const AstraText('加载颜色'),
-          subtitle:Text(color.isEmpty?'跟随主题':_rgb(ink.toARGB32())+' · '+(ink.a*100).round().toString()+'%'),
+          subtitle:Text(color.isEmpty?ClientWords.of(ctx,'跟随主题'):_rgb(ink.toARGB32())+' · '+(ink.a*100).round().toString()+'%'),
           onTap:palette),
         TextButton.icon(onPressed:reset,icon:const Icon(Icons.restart_alt),label:const AstraText('恢复默认')),
       ])),actions:[

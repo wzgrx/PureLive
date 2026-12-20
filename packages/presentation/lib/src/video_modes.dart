@@ -3,7 +3,7 @@ part of '../astra_presentation.dart';
 // Preserve the six persisted Neon indices across platforms.
 const _fitModes=<BoxFit,String>{
   BoxFit.contain:'完整显示',BoxFit.cover:'居中裁剪',BoxFit.fill:'拉伸铺满',
-  BoxFit.fitHeight:'按高度适配',BoxFit.fitWidth:'按宽度适配',BoxFit.scaleDown:'仅缩小',
+  BoxFit.fitHeight:'按高度',BoxFit.fitWidth:'按宽度',BoxFit.scaleDown:'仅缩小',
 };
 BoxFit _savedFit(Library store)=>_fitModes.keys.elementAt(
     preferenceRules['videoFitIndex']!.normalize(store.preference('videoFitIndex')) as int);
@@ -11,11 +11,11 @@ BoxFit _savedFit(Library store)=>_fitModes.keys.elementAt(
 Widget _fitControl(BuildContext context,Library store,bool tv,ValueChanged<BoxFit> changed) {
   final fit=_savedFit(store);
   return _systemLine(tv,'画面比例',() async {
-    final picked=await _roomSheet<int>(context,_FitPicker(fit,tv),width:370,label:'关闭画面比例');
+    final picked=await _roomSheet<int>(context,_FitPicker(fit,tv),width:370,label:ClientWords.of(context,'关闭画面设置'));
     if(picked==null || !context.mounted) return;
     store.setPreference('videoFitIndex',picked);
     changed(_fitModes.keys.elementAt(picked));
-  },value:_fitModes[fit],icon:fit == BoxFit.cover ? AstraIcons.fitActive : AstraIcons.fit);
+  },value:ClientWords.of(context,_fitModes[fit]!),icon:fit == BoxFit.cover ? AstraIcons.fitActive : AstraIcons.fit);
 }
 class _FitPicker extends StatelessWidget {
   const _FitPicker(this.fit,this.tv);
@@ -26,13 +26,13 @@ class _FitPicker extends StatelessWidget {
     child:SingleChildScrollView(padding:const EdgeInsets.all(12),child:Column(children:[
       Row(children:[
         Expanded(child:AstraText('画面比例',style:Theme.of(context).textTheme.titleMedium?.copyWith(color:tv?_tvInk:null))),
-        IconButton(tooltip:'关闭',color:tv?_tvInk:null,onPressed:()=>Navigator.pop(context),
+        IconButton(tooltip:ClientWords.of(context,'关闭'),color:tv?_tvInk:null,onPressed:()=>Navigator.pop(context),
             icon:const Icon(Icons.close)),
       ]),
       for(final (i,mode) in _fitModes.entries.indexed)
         if(tv) _TvRow(mode.value,()=>Navigator.pop(context,i),autofocus:mode.key==fit,
-          selected:mode.key==fit,icon:mode.key==fit?Icons.check:null)
-        else ListTile(title:Text(mode.value),selected:mode.key==fit,autofocus:mode.key==fit,
+          translate:true,selected:mode.key==fit,icon:mode.key==fit?Icons.check:null)
+        else ListTile(title:AstraText(mode.value),selected:mode.key==fit,autofocus:mode.key==fit,
           trailing:mode.key==fit?const Icon(Icons.check):null,onTap:()=>Navigator.pop(context,i)),
     ])));
 }

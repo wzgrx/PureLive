@@ -10,6 +10,12 @@
 
 ## 2026-12-21 工作区集中验收
 
+- 已核对 Windows Flutter 3.50.3、Dart 3.14.3、Gradle 9.9.4、AGP 9.5.3、Kotlin 2.5.0 和 Android SDK 37.2、Build Tools 37.0.0、NDK 30.0.16248370 与各自稳定渠道。固定的 flutter_webrtc 仍使用独立 Kotlin 插件，后续 Flutter 兼容性待处理。
+- 标准版 Android 首次编译在 [TvEditor](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/TvEditor.kt) 调用带间距的 setView 失败。改在创建对话框后设置，调试包复建通过。包名 com.mystyle.purelive.astra，版本 6.3.0-dev.1+6300，三种 ABI，v2 调试签名、ZIP 对齐与 64 位 ELF 对齐检查通过。仅验证开发包覆盖安装。
+- #357。API 36 x86_64 手机模拟器切换电视布局，单次返回后退出提示持续显示，再按一次取消。搜索时先收起键盘，再关闭输入框，再退回首页。旧电视返回处理的独立按键序列检查通过 58 项。尚未在问题设备、旧系统或真实遥控器验证。
+- #358。1920×1080 下失焦菜单底板按比例缩小后，首字和开关露在底板外。[菜单](../packages/presentation/lib/src/television.dart)只收缩背景边距。六个分区共 55 个完整可见行复测，单侧内收 3 至 5 个物理像素。模拟方向键能进入右栏，尚待电视真机和大字模式复核。
+- 14 份语言资源各补充 47 条文案。模拟器英语环境复核关注空态、导航设置、电视欢迎页、加载样式和播放选项。全仓 Dart 分析通过。组件检查 8,893 个基线键及 94 个行为用例通过。Studio 已同步链接与测试记录，离线保存重开通过。
+
 - 补齐标准版语音接口、局域网发现插件与独立原生包依赖锁。全仓 Dart 分析通过，Windows 标准版调试构建通过，产物含 Bonsoir 插件，未发现独立 ONNX 或 Sherpa 库。未验客户端实际播放。
 - 客户端与六个共享包首轮通过 200 项、失败 5 项、跳过 1 项。修复 Windows 混合路径导致的录制归档识别和温控样本读取错误，修正模型与音频样本响应类型。定向复验 40 项通过。启用本地 FFmpeg 后 21 组共 206 项全过，零跳过。Companion 协议样本 3 项通过，未加载真实模型。
 - 隔离的 AI 与 Apple AI 工作副本解析依赖、分析客户端通过。Apple AI 的 ORT 构建钩子和 nativeapi 要求的 code_assets 主版本冲突，仅该版覆盖为 2.2.0，钩子已编译为 Dart Kernel。尚待 Apple 本机原生构建、动态库加载和推理。

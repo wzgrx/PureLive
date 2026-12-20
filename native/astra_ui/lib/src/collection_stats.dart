@@ -1,4 +1,4 @@
-import 'words.dart' show AstraText;
+import 'words.dart' show AstraText,ClientWords;
 import 'package:material_ui/material_ui.dart';
 
 typedef AstraCountEntry=({String platform,String group});
@@ -37,6 +37,7 @@ Future<void> showAstraCounts(BuildContext context,String title,List<AstraCountSc
   await showDialog<void>(context:context,builder:(dialog)=>StatefulBuilder(builder:(ctx,draw) {
     final theme=Theme.of(ctx),colors=theme.colorScheme;
     final scope=scopes[selected],sites=scope.sorted;
+    final unit=ClientWords.of(ctx,scope.unit);
     String line(Map<String,int> parts)=>parts.entries.map((e)=>e.key+' '+e.value.toString()).join(' · ');
     Widget distribution(String name) {
       final amount=scope.counts[name]!,expanded=name==open;
@@ -52,33 +53,34 @@ Future<void> showAstraCounts(BuildContext context,String title,List<AstraCountSc
               Expanded(child:Text(name,maxLines:expanded?null:1,overflow:expanded?null:TextOverflow.ellipsis,
                   style:theme.textTheme.titleSmall)),
               const SizedBox(width:8),
-              Text(amount.toString()+' '+scope.unit,style:theme.textTheme.titleSmall),
+              Flexible(child:Text(amount.toString()+' '+unit,style:theme.textTheme.titleSmall)),
               if (breakdown.isNotEmpty) Icon(expanded?Icons.expand_less:Icons.expand_more,size:19),
             ]),
             const SizedBox(height:7),
             ClipRRect(borderRadius:BorderRadius.circular(4),
               child:LinearProgressIndicator(value:fraction,minHeight:5,color:colors.primary,
-                backgroundColor:colors.surfaceContainerHighest,semanticsLabel:name+'占比',semanticsValue:share)),
+                backgroundColor:colors.surfaceContainerHighest,semanticsLabel:name,semanticsValue:share)),
             if (expanded) Padding(padding:const EdgeInsets.only(top:7),
                 child:Text(share+' · '+line(breakdown),style:theme.textTheme.bodyMedium)),
           ]))));
     }
     return AlertDialog(scrollable:true,insetPadding:const EdgeInsets.symmetric(horizontal:16,vertical:20),
-      title:Text(title),content:SizedBox(width:440,child:Column(
+      title:AstraText(title),content:SizedBox(width:440,child:Column(
         mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         if (scopes.length>1) Wrap(spacing:7,runSpacing:2,children:[
           for (final (index,item) in scopes.indexed)
-            ChoiceChip(label:Text(item.title),selected:index==selected,showCheckmark:false,
+            ChoiceChip(label:AstraText(item.title),selected:index==selected,showCheckmark:false,
                 onSelected:(_)=>draw((){selected=index;open=null;})),
         ]),
         const SizedBox(height:10),
-        Text(scope.total.toString()+' '+scope.unit+' · '+sites.length.toString()+' 个来源',
+        Text(scope.total.toString()+' '+unit+' · '+
+            ClientWords.of(ctx,'{count} 个来源',args:{'count':sites.length}),
             style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),
         if (scope.groups.isNotEmpty) Padding(padding:const EdgeInsets.only(top:6),child:Text(line(scope.groups))),
         if (scope.hint.isNotEmpty) Padding(padding:const EdgeInsets.only(top:6),
             child:Text(scope.hint,style:theme.textTheme.bodySmall)),
         const Divider(height:22),
-        if (sites.isEmpty) const Text('当前范围没有记录'),
+        if (sites.isEmpty) const AstraText('当前范围没有记录'),
         for (final name in sites) distribution(name),
       ])),actions:[
         TextButton(onPressed:()=>Navigator.pop(dialog),child:const AstraText('关闭')),

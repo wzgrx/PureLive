@@ -150,7 +150,7 @@ extension _FollowTools on _ClientState {
     return store.preference('enableDenseFavorites')==false?math.max(268.0,target??0.0):target;
   }
   Widget _cardEntry(BuildContext ctx)=>ListTile(leading:const Icon(AstraIcons.area),
-    title:const AstraText('房间卡片'),subtitle:const Text('大小、布局、主播名、已播时长与文字滚动'),
+    title:const AstraText('房间卡片'),subtitle:const AstraText('大小、布局、主播名、已播时长与文字滚动'),
     onTap:()=>_cardSettings(ctx));
   Future<void> _cardSettings(BuildContext ctx) async {
     if (await _editCards(ctx,s) && mounted) _updateView((){});

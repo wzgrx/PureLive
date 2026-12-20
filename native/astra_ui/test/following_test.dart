@@ -82,6 +82,32 @@ Future<void> display(
 }
 
 void main() {
+  testWidgets('Wide TV menu keeps the backdrop behind both ends of a row', (t) async {
+    await t.binding.setSurfaceSize(const Size(3840, 2160));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    const panel = Key('tv-row-panel');
+    Future<Rect> surface(bool focused, {bool reduced = false}) async {
+      await t.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: AstraTvEffects(zoom: true, child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 3200, height: 58,
+              child: AstraFocusScale.surface(focused,
+                child: const ColoredBox(key: panel, color: Colors.black))),
+          )),
+        ),
+      ));
+      await t.pumpAndSettle();
+      return t.getRect(find.byKey(panel));
+    }
+
+    expect(await surface(false), const Rect.fromLTRB(4, 1, 3196, 57));
+    expect(await surface(true), const Rect.fromLTWH(0, 0, 3200, 58));
+    expect(await surface(false, reduced: true), const Rect.fromLTWH(0, 0, 3200, 58));
+  });
+
   final cases =
       jsonDecode(File('test/boards.json').readAsStringSync()) as List<dynamic>;
   for (final b in cases.where((b) => b['view'] == null)) {

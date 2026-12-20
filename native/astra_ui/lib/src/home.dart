@@ -406,7 +406,12 @@ class AstraTvEffects extends InheritedWidget {
 
 /// Leave room for growth inside the tile so the viewport does not clip focus.
 class AstraFocusScale extends StatelessWidget {
-  const AstraFocusScale(this.focused,{super.key,required this.child});
+  const AstraFocusScale(this.focused,{super.key,required this.child}):_surface=false;
+
+  /// Background only. A proportional inset on wide rows can put the first
+  /// glyph and the trailing switch outside the contrasting background.
+  const AstraFocusScale.surface(this.focused,{super.key,required this.child}):_surface=true;
+  final bool _surface;
   final bool focused;
   final Widget child;
 
@@ -414,8 +419,17 @@ class AstraFocusScale extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled=context.dependOnInheritedWidgetOfExactType<AstraTvEffects>()?.zoom==true &&
         !MediaQuery.disableAnimationsOf(context) && !MediaQuery.accessibleNavigationOf(context);
+    final duration=enabled?const Duration(milliseconds:125):Duration.zero;
+    if (_surface) {
+      return AnimatedPadding(
+        padding:enabled && !focused
+            ? const EdgeInsets.symmetric(horizontal:4,vertical:1)
+            : EdgeInsets.zero,
+        duration:duration,curve:Curves.easeOutCubic,child:child,
+      );
+    }
     return AnimatedScale(scale:enabled && !focused ? .96 : 1.0,
-      duration:enabled?const Duration(milliseconds:125):Duration.zero,
+      duration:duration,
       curve:Curves.easeOutCubic,child:child);
   }
 }
