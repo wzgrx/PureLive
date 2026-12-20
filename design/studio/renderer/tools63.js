@@ -234,8 +234,8 @@ function tools63(s=toolsState63()){
  }
  if(l==='number'){
   const [def,unit,min,max]=u.split(' '),y=get('自定义数值',def),wrong=!/^\d+$/.test(y)||+y<+min||(+max>0&&+y>+max);
-  const alert=wrong?'请输入 '+min+(+max?' 至 '+max:' 以上')+' 的整数':i===204?'单位 MB。超出上限会优先清理最早完成的录像，正在录制的文件不参与清理。':'范围 '+min+' – '+max+' '+unit;
-  return pop(wrap(v.map((x,k)=>chip(i===204?x/1024+' GB':x+' '+unit,'val'+k,x===y)).join(''))+input('自定义数值',def)+label(alert,'s63hint '+(wrong?'s63danger':'')),'保存')
+  const alert=wrong?'请输入 '+min+(+max?' 至 '+max:' 以上')+' 的整数':i===204?'单位 MiB。开启自动清理后，超出上限会优先清理最早完成的录像，正在写入的录像不参与。':'范围 '+min+' – '+max+' '+unit;
+  return pop(wrap(v.map((x,k)=>chip(i===204?x/1024+ ' GiB':x+' '+unit,'val'+k,x===y)).join(''))+input('自定义数值',def)+label(alert,'s63hint '+(wrong?'s63danger':'')),'保存')
  }
  if(l==='presets'){
   const areas=['关注','热门','分区','观看历史'],scope=areas[s.pagesArea||0];
@@ -253,7 +253,11 @@ function tools63(s=toolsState63()){
  if(l==='type'||l==='wall'||l==='pip'||l==='hud'||l==='cards'||l==='templates'||l==='contrast'||l==='loaders'||l==='motion'){
   let body='',p='';
   const scales=v.map((x,j)=>x.includes('=')?range(...x.split('=')):setting(x,j)).join('');
-  if(l==='type')p=card('<strong style="font-size:'+Number(get('标题',i===8?18:22))+'px">山野阿澈的直播间</strong><div style="font-size:'+Number(get('正文',i===8?13:18))+'px">今天穿过山谷，一起等日落。</div>'+tip('户外旅行 · 18:00'));
+  if(l==='type'){
+   const sample=(name,text)=>'<div style="font-size:'+Number(get(name,v.find(x=>x.startsWith(name+'=')).split('=')[1]))+'px">'+text+'</div>';
+   p=card('<strong>'+sample('大标题','山野阿澈的直播间')+'</strong>'+sample('标题','户外旅行')+sample('大正文','山谷里的日落')+
+     sample('正文','今天穿过山谷，一起等日落。')+sample('辅助文字','直播时间 · 18:00'))
+  }
   if(l==='cards')p=gallery(2);
   if(l==='loaders')body=grid(v.map((x,j)=>b(x,'load'+j,'t63loader '+(s.index===j?'s63pick':''),activitySample63(j)+label(x))).join(''),W<600?2:4)+wrap(action('加载颜色')+action('恢复默认'));
   if(l==='wall')p=view(i===18&&s.wallPreview==='draft'?1:s.tick%2?0:2,'<div class="t63shade" style="opacity:'+Number(get('遮罩强度',i===18?70:65))*.008+'"></div>'+slab('关注　　热门　　分区　　录制','t63on'));
@@ -500,9 +504,9 @@ function tools63(s=toolsState63()){
   const batch=s.visibleChannels.length?free('隐藏当前结果','hideMatches')+free('显示当前结果','showMatches'):'';
   const confirm=changed?free('取消','undoChannels')+free('应用','applyChannels',true):'';
   const anytime=wrap(chip('只看隐藏','hiddenOnly',s.flags.hiddenOnly)+chip('只看锁定','lockedOnly',s.flags.lockedOnly)+batch+confirm+
-    muted(!!s.scanAt,free(scan,'simSync'))+(s.guideEnabled?'':free('启用网络电视','enableTv',true)));
+    muted(free(scan,'simSync'),!!s.scanAt)+(s.guideEnabled?'':free('启用网络电视','enableTv',true)));
   const summary=stripe(title('家庭电视','频道 '+m.channels.length+' · 隐藏 '+s.guideHidden.size+' · 锁定 '+s.guideLocked.size)+free('导入','importSrc'));
-  return screen((i===191&&!s.feedSynced?msg(u,true)+free('重试','simSync'):'')+summary+
+  return screen((i===191&&!s.feedSynced&&!s.scanAt?msg(u,true)+free('重试','simSync'):'')+summary+
      input('搜索频道')+tabs(v)+anytime+tip('锁定后，同步列表时保留该频道的现有信息。')+
      grid(entries,cols(330,3))+(entries?'':msg('没有匹配的频道')+free('清空筛选','stationReset')))
  }

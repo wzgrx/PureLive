@@ -33,8 +33,9 @@ void main() {
       final events = <String>[];
       await t.pumpWidget(render('kit.chat', open: events.add));
       await t.enterText(find.byType(TextField), '很好看');
-      await t.tap(find.byTooltip('发送本地弹幕'));
       await t.pump();
+      await t.tap(find.byTooltip('发送本地弹幕'));
+      await t.pumpAndSettle();
       expect(find.text('我　很好看'), findsOneWidget);
       await t.tap(find.byTooltip('发送本地弹幕'));
       await t.pump();
@@ -42,17 +43,15 @@ void main() {
       expect(events, isEmpty);
     },
   );
-  testWidgets('recording gift lock is applied before host signal', (t) async {
+  testWidgets('gift preference supports rooms with independent danmaku recording', (t) async {
     final values = <String, Object?>{};
     await t.pumpWidget(
       render('route.RecordSettings', changed: (id, v) => values[id] = v),
     );
     await t.tap(find.byKey(const ValueKey('u-gift')));
     await t.pump();
-    expect(values, isEmpty);
+    expect(values, {'gift': true});
     await t.tap(find.byKey(const ValueKey('u-danmu')));
-    await t.pump();
-    await t.tap(find.byKey(const ValueKey('u-gift')));
     await t.pump();
     expect(values, {'danmu': true, 'gift': true});
   });

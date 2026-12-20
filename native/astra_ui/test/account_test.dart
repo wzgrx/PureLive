@@ -114,10 +114,11 @@ void main() {
         for (final value in AccountDestination.values) {
           expect(find.byKey(ValueKey(value)), findsOneWidget);
         }
+        final backupLabel = view == 'oldAccount' ? '从备份文件恢复' : '备份与恢复';
         final platforms = t.getTopLeft(find.text('平台账号')).dy,
-            backup = t.getTopLeft(find.text('备份与恢复')).dy;
+            backup = t.getTopLeft(find.text(backupLabel)).dy;
         expect(platforms < backup, view == 'oldSignIn');
-        expect(find.text('备份与恢复').hitTestable(), findsOneWidget);
+        expect(find.text(backupLabel).hitTestable(), findsOneWidget);
       }
     });
   }

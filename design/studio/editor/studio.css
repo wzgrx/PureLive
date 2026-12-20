@@ -70,3 +70,9 @@ main{display:grid;grid-template-columns:clamp(236px,19vw,298px) minmax(0,1fr) cl
  #top #viewbar select{min-width:0;flex:1 1 0}
  #top #viewbar select:first-child{flex-grow:1.3}
 }
+/* A magnified sheet pans with a finger. Drag the selection label to move it. */
+.scrollCanvas #hit{touch-action:pan-x pan-y}
+@media(any-pointer:coarse){
+ .scrollCanvas #selectBox>b{pointer-events:auto;touch-action:none;cursor:move;top:-32px;min-height:30px;line-height:28px;border-radius:5px}
+ .scrollCanvas #selectBox>b::before{content:"移动 · "}
+}

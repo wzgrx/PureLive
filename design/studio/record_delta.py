@@ -1,5 +1,6 @@
 """Extend tested coverage for new, isolated components. Invalidate if shared inputs changed."""
 from pathlib import Path
+from studio_links import component_inputs
 import sys,re,json,hashlib
 base=Path(__file__).resolve().parent
 root=base.parents[1]
@@ -14,7 +15,8 @@ con=read(base/'bindings.json')
 ver=read(Path(sdk))
 require('No issues found' in Path(analysis).read_text('utf8'),'analyzer failed')
 require(old['sdk']==ver['frameworkVersion'] and old['dart']==ver['dartSdkVersion'],'toolchain changed')
-files=con['files']+['native/astra_ui/pubspec.yaml']
+files=component_inputs(root)
+require(set(old['inputs'])==set(component_inputs(prior)), 'previous fingerprint incomplete, run the full suite')
 matrix=con['matrix'];barrel='native/astra_ui/lib/purelive_astra_ui.dart'
 current=read(root/matrix);prefix=read(prior/matrix)
 require(current[:len(prefix)]==prefix and len(current)>len(prefix),'non-additive board update')
@@ -31,6 +33,9 @@ new=allKeys[len(prefix):]
 suite=Path(testfile).name
 test='native/astra_ui/test/'+suite
 require(test in con['files'] and test not in old['inputs'],'test input is not new')
+added_files=set(files)-set(old['inputs'])
+allowed={test,*('native/astra_ui/lib/'+line.split("'")[1] for line in added)}
+require(added_files==allowed,'unexpected new dependencies, run the full suite')
 titles=[];end=None
 for line in Path(report).read_text('utf-8-sig').splitlines():
  m=re.match(r'^(?:\d+:)+\d+\s+\+(\d+): (.*)$',line.strip())

@@ -4,6 +4,16 @@ import json,re,hashlib
 
 def file_hash(f):
  return hashlib.sha256(f.read_bytes()).hexdigest()
+def component_inputs(root):
+ # Classes linked from the catalogue are only a subset of the Flutter package.
+ # Keep the test fingerprint independent of navigation and code excerpts.
+ ui=root/'native/astra_ui'
+ paths=[ui/'pubspec.yaml',ui/'pubspec.lock']
+ for folder,patterns in [('lib',['*.dart']),('test',['*.dart','*.json']),('assets',['*'])]:
+  for pattern in patterns:
+   paths.extend(p for p in (ui/folder).rglob(pattern) if p.is_file())
+ return sorted(p.relative_to(root).as_posix() for p in paths)
+
 def combine(base,trace,plans,reviews,pictures,export=False,local=None):
  root=base.parents[1]
  def read(n):return json.loads((base/n).read_text('utf8'))
@@ -25,7 +35,8 @@ def combine(base,trace,plans,reviews,pictures,export=False,local=None):
    if not result:raise ValueError('Missing Flutter class '+symbol)
    actual[route].append([symbol,f,1+snippets[f].count('\n',0,result.start())])
  test=read('component-checks.json')
- current=all(test['inputs'].get(f)==file_hash(root/f) for f in con['files']+['native/astra_ui/pubspec.yaml'])
+ inputs=component_inputs(root)
+ current=set(test['inputs'])==set(inputs) and all(test['inputs'][f]==file_hash(root/f) for f in inputs)
  checked=set(test['passed']) if current else set()
  assert checked<=set(cases)
  for k,v in drawn.items():

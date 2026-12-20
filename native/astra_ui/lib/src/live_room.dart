@@ -680,18 +680,19 @@ class LiveControlBar extends StatelessWidget {
     if(width<240) {
       return SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(width:240,
         child:LiveControlBar(quality:quality,line:line,paused:paused,full:full,
-            activeAction:activeAction,onAction:onAction,showChat:showChat,showPickers:showPickers,pickersEnabled:pickersEnabled,mergedPicker:mergedPicker,onMenuOpen:onMenuOpen,onMenuCancel:onMenuCancel)));
+            activeAction:activeAction,showTranslateButton:showTranslateButton,translationActive:translationActive,translationTooltip:translationTooltip,
+            onAction:onAction,showChat:showChat,showPickers:showPickers,pickersEnabled:pickersEnabled,mergedPicker:mergedPicker,onMenuOpen:onMenuOpen,onMenuCancel:onMenuCancel)));
     }
     final pick=showPickers || full;
     final quick=full && width>=650 && MediaQuery.textScalerOf(context).scale(14)<=21;
     final showAudio=width>=540;
     // Four fixed controls, plus local compose in full screen. Only fold
     // actions into the menu when the last target would fall below 44px.
-    final minimum=8+4+44*(full?7:6);
+    final minimum=8+5+44*(full?7:6);
     final showRefresh=!pick || width>=minimum;
     final toggle=!pick || width>=minimum-44;
     // Reserve all fixed hit targets and both selector labels first.
-    final budget = 8 + 44 * (3 + (showRefresh?1:0) + (toggle?1:0) +
+    final budget = 8 + 5 + 44 * (3 + (showRefresh?1:0) + (toggle?1:0) +
         (showAudio?1:0) + (full && !quick?1:0)) + (quick?132:0) + (pick?210:0);
     final showCc = showTranslateButton && width >= budget + 44;
     return DecoratedBox(decoration:const BoxDecoration(gradient:LinearGradient(
@@ -731,7 +732,7 @@ class LiveControlBar extends StatelessWidget {
         if(showAudio) control(context,AstraIcons.soundActive,RoomAction.volume,'音量'),
         if(pick) Expanded(flex:2,child:Align(alignment:Alignment.centerRight,
           child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:264),
-            child:Padding(padding:const EdgeInsets.only(left:4),child:_selectors(
+            child:Padding(padding:const EdgeInsets.only(left:5),child:_selectors(
                 overflowRefresh:!showRefresh,overflowChat:!toggle)),
           ),
         )) else const Spacer(),

@@ -86,7 +86,10 @@ void main() {
       );
       expect(t.takeException(), isNull);
       if (view == 'mirror') {
-        final bar = t.getRect(find.text('停止接收'));
+        final stop = find.text('停止接收').evaluate().isNotEmpty
+            ? find.text('停止接收') : find.byTooltip('停止接收');
+        expect(stop.hitTestable(),findsOneWidget);
+        final bar = t.getRect(stop);
         expect(bar.top, greaterThanOrEqualTo(0));
         expect(bar.bottom, lessThan(70));
         expect(bar.right, lessThanOrEqualTo(size.width));
@@ -113,7 +116,7 @@ void main() {
           expect(find.text('正在播放'), findsOneWidget);
           final ok = t.getRect(find.text('确定'));
           expect(ok.bottom, lessThan(size.height));
-          expect(t.getRect(find.byTooltip('向左')).overlaps(ok), isFalse);
+          expect(t.getRect(find.byTooltip('左')).overlaps(ok), isFalse);
         } else {
           final send = t.getRect(find.text('发送配置')),
               receive = t.getRect(find.text('接收配置'));
@@ -162,7 +165,9 @@ void main() {
       await t.tap(find.text('发送配置'));
       await t.tap(find.text('接收配置'));
       expect(actions, ['selectForSending', 'receivePreview']);
-      expect(t.widget<Switch>(find.byType(Switch).last).value, isFalse);
+      expect(find.text('不传输登录信息'), findsOneWidget);
+    expect(find.text('本地互动记录需要单独选择。'), findsOneWidget);
+    expect(t.widget<Switch>(find.byType(Switch)).value, isTrue);
       await t.tap(find.text('显示'));
       await t.pump();
       expect(find.text('000 000'), findsOneWidget);
@@ -201,7 +206,7 @@ void main() {
     (t) async {
       final events = await setupPeer(t, 'mirror', waiting: true);
       expect(find.text('正在连接镜像画面…'), findsOneWidget);
-      await t.tap(find.text('停止接收'));
+      await t.tap(find.byTooltip('停止接收'));
       await t.pump(const Duration(milliseconds: 350));
       await t.pump(const Duration(milliseconds: 350));
       await t.tap(find.text('取消'));

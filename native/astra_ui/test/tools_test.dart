@@ -56,7 +56,7 @@ void main() {
   testWidgets('overwrite has a separate confirmation', (t) async {
     String? next;
     await pump(t, 'detail.restoreAsk', open: (k) => next = k);
-    await t.tap(find.text('覆盖本机'));
+    await t.tap(find.text('替换所选'));
     await t.pump();
     expect(next, isNull);
     await t.tap(find.byKey(const ValueKey('accept-scene')));
@@ -67,7 +67,8 @@ void main() {
     t,
   ) async {
     await pump(t, 'detail.recFinish');
-    expect(find.text('正在收尾'), findsOneWidget);
+    expect(find.text('正在保存'), findsWidgets);
+    expect(find.text('正在写入最后一段'), findsOneWidget);
     expect(find.text('停止录制'), findsNothing);
     expect(find.text('播放录像'), findsNothing);
   });

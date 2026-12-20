@@ -1,4 +1,4 @@
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, PhysicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
@@ -553,7 +553,9 @@ void main() {
         t.view.physicalSize = const Size(480, 300);
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);
-        await press(LogicalKeyboardKey.goBack);
+        await t.sendKeyEvent(LogicalKeyboardKey.goBack,
+          platform: 'android', physicalKey: PhysicalKeyboardKey.escape);
+      await t.pumpAndSettle();
         expect(exits, 0); // Physical Android Back belongs to the embedding.
         await press(LogicalKeyboardKey.escape);
         expect(exits, 1);
@@ -716,7 +718,7 @@ void main() {
         );
         expect(find.text('已让渡 · 等待录制结束'), findsOneWidget);
         expect(find.textContaining('24:10'), findsOneWidget);
-        expect(find.textContaining('原录播视频完好无损'), findsOneWidget);
+        expect(find.text('正在优先录制直播，结束后会自动核对文件并继续生成字幕。'), findsOneWidget);
       },
     );
   });

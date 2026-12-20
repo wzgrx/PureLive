@@ -82,7 +82,12 @@ Future<void> display(
 }
 
 void separated(WidgetTester t) {
-  final quality = t.getRect(find.byKey(const ValueKey('live-quality')));
+  final compact = find.byKey(const ValueKey('live-compact-stream'));
+  final target = compact.evaluate().isEmpty
+      ? find.byKey(const ValueKey('live-quality'))
+      : compact;
+  expect(target.hitTestable(), findsOneWidget);
+  final quality = t.getRect(target);
   final tune = t.getRect(find.byTooltip('弹幕设置'));
   final full = t.getRect(
     find.byTooltip('全屏').evaluate().isEmpty
@@ -157,7 +162,11 @@ void main() {
     );
     separated(t);
     await t.tap(find.byTooltip('弹幕设置'));
-    await t.tap(find.byKey(const ValueKey('live-quality')));
+    await t.tap(find.byKey(const ValueKey('live-compact-stream')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('线路 · 线路 1'), findsOneWidget);
+    await t.tap(find.textContaining('画质 · 原画'));
+    await t.pumpAndSettle();
     expect(commands, [RoomAction.chatSettings, RoomAction.quality]);
   });
   testWidgets('Retry and line switch are different actions', (t) async {

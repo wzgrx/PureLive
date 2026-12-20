@@ -78,6 +78,21 @@ python -X utf8 design/studio/build.py --evidence "../astra-6.3-max/design" --out
 4. 新增入口先在编辑器试排，明确空态、错误、返回路径、可见范围和键盘或遥控焦点。纳入正式目录时，分别更新基础目录或扩展、画布计划、来源及审阅数据、组件绑定和 [设备矩阵](../native/astra_ui/test/boards.json)。缺少同场景原图时记录参照范围，保留未验收状态。
 5. 运行[针对性验证](../native/astra_ui/README.md)，重建 Studio。对照同一设备、字号和状态，逐一检查受影响页面。新增的审核结论和图像哈希需在目视复核后更新，未变化的记录可保留。
 
+## 刷新组件验证记录
+
+在 `native/astra_ui` 完成离线依赖解析后，用同一次检出的源码生成报告。多人协作或并行用例用 JSON，按测试编号匹配结果。普通的展开日志会重复显示同一用例名，仅适用于串行执行。报告写入本机已有的临时目录。
+
+~~~sh
+flutter --version --machine > "$OUT/sdk.json"
+flutter analyze --no-pub > "$OUT/analysis.log"
+flutter test --no-pub --reporter json > "$OUT/suite.jsonl"
+python -B ../../design/studio/record_components.py "$OUT/sdk.json" "$OUT/analysis.log" "$OUT/suite.jsonl"
+~~~
+
+测试或分析失败时保留日志，修复后再登记。组件记录覆盖基础画布矩阵，另含交互用例。部分用例检查场景数据与焦点几何。翻译适配画布、运行截图和目视复核分别记录。修改 Flutter 包的源码、素材、依赖锁或测试输入都会使旧记录过期。
+
+放大画布后，触屏滑动用于平移，轻点选中图层，拖动选中框上方的「移动」标签调整位置。缩放按钮以视口中心为基准，Ctrl 或 Command 加滚轮围绕指针缩放。点击百分比恢复自适应。
+
 ## 截图与离线交互
 
 在已有 Flutter 环境中，用新的空目录创建一次性桌面预览宿主。先前验证使用 Flutter 3.50.3、Dart 3.14.3。完整仓库默认使用客户端的 35 枚平台徽标和 Astra 的品牌图、字体及语言包。需要对照旧徽标时，在准备命令末尾加 `--evidence ../astra-6.3-max/design`，指向保留旧图的本机设计目录。

@@ -68,8 +68,23 @@ async function roundtrip(page) {
     assert.ok(await tools.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     await tools.locator('.solid').click()
     await page.waitForFunction(() => auditActive && current.key === 'translation.original--sheet01')
+    const shared = await page.evaluate(async () => {
+      const img=$('refPic')
+      await img.decode()
+      const first=img.src, observer=new MutationObserver(()=>{})
+      observer.observe(img,{attributes:true,attributeFilter:['src']})
+      renderReference()
+      const changes=observer.takeRecords().length
+      observer.disconnect()
+      return changes===0 && img.src===first && first===lib.translation.images[0]
+    })
+    assert.ok(shared, 'Redrawing the same reference must keep the displayed image')
     await page.click('#auditPrev')
     await page.waitForFunction(() => current.key === 'translation.original--sheet06')
+    assert.ok(await page.evaluate(async () => {
+      await $('refPic').decode()
+      return $('refPic').src===lib.translation.images[5]
+    }), 'Switching sheets must replace the previous reference')
     await page.click('#auditNext')
     await page.waitForFunction(() => current.key === 'translation.original--sheet01')
     await page.click('#auditNumber')
@@ -148,7 +163,9 @@ async function check() {
       return
     }
     assert.equal(status.status, 0)
-    assert.equal(status.baseline, status.tested)
+    assert.equal(status.tested, status.baseline,
+      'Current Flutter component evidence: '+status.tested+' / '+status.baseline+
+      '. --roundtrip only checks the editor and does not satisfy this gate.')
     if (status.source) {
       assert.equal(status.verified, 0)
       const archive = await page.evaluate(() => Object.values(verification.notes).filter(n => n.archived).length)
@@ -171,7 +188,10 @@ async function check() {
       await page.click('#redo')
       await page.waitForFunction(() => Object.keys(project.copies).length === 1)
     } else {
-      assert.equal(status.verified, status.baseline)
+      assert.equal(status.verified, status.baseline,
+        'Current visual reviews: '+status.verified+' / '+status.baseline+
+        '. Current runtime captures: '+status.captures+' / '+status.baseline+
+        '. Historical images and component test results do not replace them.')
       assert.equal(status.captures, status.baseline)
       await page.waitForFunction(() => auditActive && $('refPic').naturalWidth > 1)
       await page.click('#proofView')

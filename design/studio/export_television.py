@@ -83,7 +83,7 @@ def make(entry,wide):
    if layout=='tags'and b:aicon='price_tag_3'
    if a.startswith(('移出','删除','清空','清除','取消关注','解除关联')):tone='danger'
    else:tone=''
-   emit(kind,x,y+j*step,w,step-(4 if seq==128 else 8),a,act=a,icon=aicon,value=b,tone=tone,sel=j==active,
+   emit(kind,x,y+j*step,w,max(44,step-(4 if seq==128 else 8)),a,act=a,icon=aicon,value=b,tone=tone,sel=j==active,
         size=19 if layout in ('list','settings','about','platform','wall','icons','tags') else 0)
  def grid(x,y,w,bottom,style,offset=0,count=0):
   cols=(5 if wide else 4)if style not in ('wallgrid','landscapes','albums','folders')else 4 if wide else 3

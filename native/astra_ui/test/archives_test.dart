@@ -126,7 +126,7 @@ void main() {
           ? switch (stage) {
               'error' => find.text('重试'),
               'loading' => find.text('正在缓冲回放'),
-              'seek' => find.text('27:00 / 45:00'),
+              'seek' => find.text('定位至 27:00 / 45:00'),
               _ => find.byType(Slider),
             }
           : switch (stage) {
@@ -169,8 +169,8 @@ void main() {
         ),
       ),
     );
-    await t.tap(find.text('−10'));
-    await t.tap(find.text('+10'));
+    await t.tap(find.byTooltip('后退 10 秒'));
+    await t.tap(find.byTooltip('快进 10 秒'));
     expect(seeks, [Duration.zero, const Duration(seconds: 13)]);
   });
 }

@@ -78,10 +78,12 @@ void main() {
           stage == 'error'
               ? '格式有误，请复制完整的 Cookie 后重试。'
               : stage == 'scroll1'
-              ? '立即刷新'
+              ? '定时刷新播放地址'
               : '保存',
       };
-      final box = t.getRect(find.text(target));
+      final box = t.getRect(target == '定时刷新播放地址'
+          ? find.widgetWithText(SwitchListTile, target)
+          : find.text(target));
       expect(box.center.dy, inInclusiveRange(0, t.view.physicalSize.height));
       expect(t.takeException(), isNull);
     });

@@ -399,9 +399,21 @@ function bind(){
  $('upload').onchange=e=>{importProject(e.target.files[0]);e.target.value=''};
  $('replace').onchange=e=>{usePhoto(e.target.files[0]);e.target.value=''};
  $('fit').onclick=()=>{zoom=0;fitBoard()};
- function adjust(v){zoom=Math.max(.1,Math.min(4,zoomValue*v));fitBoard()}
+ function adjust(v,pointer){
+  const view=$('viewport'),box=view.getBoundingClientRect(),paper=$('hit');
+  const x=pointer?.clientX??(box.left+view.clientWidth/2);
+  const y=pointer?.clientY??(box.top+view.clientHeight/2);
+  const before=paper.getBoundingClientRect(),scale=zoomValue;
+  zoom=Math.max(.01,Math.min(4,scale*v));fitBoard();
+  const after=paper.getBoundingClientRect(),ratio=zoomValue/scale;
+  view.scrollLeft+=after.left+(x-before.left)*ratio-x;
+  view.scrollTop+=after.top+(y-before.top)*ratio-y
+ }
  $('less').onclick=()=>adjust(.8);$('more').onclick=()=>adjust(1.25);
- $('viewport').onwheel=e=>{if(e.metaKey||e.ctrlKey){e.preventDefault();adjust(e.deltaY<0?1.1:.9)}};
+ $('viewport').onwheel=e=>{if(e.metaKey||e.ctrlKey){e.preventDefault();adjust(e.deltaY<0?1.1:.9,e)}};
+ $('hit').onclick=e=>{
+  if(e.pointerType==='touch'&&$('viewport').classList.contains('scrollCanvas'))chooseLayer(targetAt(e))
+ };
  $('hit').onpointerdown=dragStart;$('selectBox').onpointerdown=dragStart;
  for(const n of [$('hit'),$('selectBox')]){n.onpointermove=dragMove;n.onpointerup=dragEnd;n.onpointercancel=dragEnd}
  $('hit').onpointerleave=hideHighlight;

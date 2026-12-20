@@ -141,6 +141,8 @@ void main() {
       expect(find.text('没有匹配的版本'), findsOneWidget);
       await t.tap(find.byTooltip('清除搜索'));
       await t.pumpAndSettle();
+      await t.tap(find.text('下载文件'));
+      await t.pumpAndSettle();
       await t.tap(find.text('PureLive-5.8.0-5152-desktop-package.zip'));
       expect(log.last, 'file 5.8.0 0');
     },

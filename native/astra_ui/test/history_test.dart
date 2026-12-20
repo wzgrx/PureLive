@@ -99,7 +99,7 @@ void main() {
       expect(find.text('本地观看记录'), findsOneWidget);
       if (journal) {
         expect(find.text('记录观看事件'), findsOneWidget);
-        expect(find.text('观看事件 · 4 条'), findsOneWidget);
+        expect(find.text('观看事件 · 4 条 · 按平台统计'), findsOneWidget);
       } else if (stage == 'empty' || stage == 'error') {
         final button = find.text(stage == 'error' ? '重试' : '去看热门');
         expect(button.hitTestable(), findsOneWidget);
@@ -109,12 +109,12 @@ void main() {
         expect(actions, [stage == 'error' ? 'refresh' : 'discover']);
       } else if (stage == 'loading') {
         expect(find.text('正在读取观看记录…'), findsOneWidget);
-        expect(find.text('批量关注'), findsNothing);
+        expect(find.text('批量管理关注'), findsNothing);
         expect(find.text('— / 50 条'), findsOneWidget);
       } else {
         if (size.width < 520) {
           final a = t.getCenter(find.text('今天 · 6')).dy;
-          final b = t.getCenter(find.text('批量关注')).dy;
+          final b = t.getCenter(find.text('批量管理关注')).dy;
           expect((a - b).abs(), lessThan(2));
         }
         expect(find.text('10 / 50 条'), findsOneWidget);
@@ -147,7 +147,7 @@ void main() {
     'History selection uses stable room keys until explicit confirmation',
     (t) async {
       final calls = await mountHistory(t);
-      for (final name in ['批量关注', '山野阿澈0', '确认关注']) {
+      for (final name in ['批量管理关注', '山野阿澈0', '管理关注']) {
         await t.tap(find.text(name));
         await t.pumpAndSettle();
       }
@@ -168,12 +168,12 @@ void main() {
         await t.tap(find.text(name));
         await t.pumpAndSettle();
       }
-      expect(find.text('观看事件 · 1 条'), findsOneWidget);
+      expect(find.text('观看事件 · 1 条 · 按平台统计'), findsOneWidget);
       expect(find.text('已暂停记录，仍可查看已有事件。'), findsOneWidget);
       expect(find.text('示例0 · 停止观看'), findsOneWidget);
       await t.tap(find.text('全部时间'));
       await t.pumpAndSettle();
-      expect(find.text('观看事件 · 3 条'), findsOneWidget);
+      expect(find.text('观看事件 · 3 条 · 按平台统计'), findsOneWidget);
     },
   );
   testWidgets(

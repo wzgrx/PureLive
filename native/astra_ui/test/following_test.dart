@@ -159,7 +159,7 @@ void main() {
     expect(find.text('未开播'), findsWidgets);
     await t.tap(find.text('录播 3'));
     await t.pumpAndSettle();
-    expect(find.text('录播'), findsWidgets);
+    expect(find.textContaining('回放'), findsWidgets);
   });
   testWidgets('Compact landscape failure stays actionable', (t) async {
     int count = 0;

@@ -552,7 +552,10 @@ class HistorySurfaceState extends State<HistorySurface> {
               '没有匹配的记录',
               '换个关键词，或清空筛选。',
               '清空筛选',
-              resetFilter,
+        () => setState(() {
+          query.clear();
+          _category = 0;
+        }),
             );
           final gap = rect.maxWidth < 520 ? 9.0 : 12.0;
           final width =

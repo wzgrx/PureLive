@@ -5,6 +5,23 @@ studio=Path(__file__).resolve().parent
 def publish(name):
  assert name in {'shelves','tools','theater'}
  model=json.loads((studio/(name+'-model.json')).read_text('utf8'))
+ if name=='tools':
+  data=json.loads((studio/'tools-catalog.json').read_text('utf8'))
+  for row in model:
+   if row['layout']=='number':
+    default,unit,lo,hi=row['note'].split()
+    # The invalid-input illustration intentionally starts outside the range.
+    choices=row['options'] if row['id']=='detail.transient' else [default,*row['options']]
+    if any(int(x)<int(lo) or int(hi) and int(x)>int(hi) for x in choices):
+     raise ValueError('Invalid numeric input: '+row['id'])
+   if row['layout'] not in ('type','pip','wall','hud','cards','templates','contrast','loaders','motion'):continue
+   sliders={x.split('=',1)[0]:int(x.split('=',1)[1]) for x in row['options'] if '=' in x}
+   if row['layout']=='type' and set(sliders)!={'大标题','标题','大正文','正文','辅助文字'}:
+    raise ValueError('Incomplete typography sample: '+row['id'])
+   for label,value in sliders.items():
+    bounds=data['sizes'].get(label)
+    if not bounds or not bounds[0]<=value<=bounds[1]:
+     raise ValueError('Invalid slider: '+row['id']+' '+label)
  atlas={}
  for item in model:
   key=item['id']+'@'+item['stage']
@@ -16,7 +33,6 @@ def publish(name):
  path=studio.parents[1]/'native/astra_ui/lib/src'/(name+'_index.dart')
  path.write_bytes(("// Generated from design/studio/"+name+"-model.json\nconst "+name+"Scenes = r'''"+raw+"''';\n").encode())
  if name=='tools':
-  data=json.loads((studio/'tools-catalog.json').read_text('utf8'))
   data['qr']=json.loads((studio/'television-model.json').read_text('utf8'))['qr']
   data['files']=[v for v in json.loads((studio/'runtime/releases.json').read_text('utf8'))[0]['files']if v['name'].startswith('PureLive-5.8.0-5152-')]
   data['target']={str(row['seq']):row['id'] for row in model}

@@ -115,6 +115,7 @@ function fitBoard(){
    (v.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom))/h
  );
  zoomValue=zoom||Math.max(.01,Math.min(available,1.75));
+ v.classList.toggle('scrollCanvas',zoomValue>available+.001);
  const paper=document.querySelector('.paper');
  Object.assign(paper.style,{width:w*zoomValue+'px',height:h*zoomValue+'px'});
  $('surface').style.transform='scale('+zoomValue+')';$('fit').textContent=Math.round(zoomValue*100)+'%';
@@ -218,7 +219,10 @@ function offsetXY(x,y,merge=false){
 }
 function dragStart(e){
  if(compare||present||mouse||e.button!==0||!e.isPrimary)return;
- const grip=e.target.dataset.grip||'',id=grip?selected:targetAt(e);
+ // A scroll gesture must not select, move or commit a layer. A clean tap
+ // produces a click after the browser has ruled out native scrolling.
+ if(e.pointerType==='touch'&&e.target===$('hit')&&$('viewport').classList.contains('scrollCanvas'))return;
+ const grip=e.target.dataset.grip||'',id=e.currentTarget===$('selectBox')?selected:targetAt(e);
  if(id!==selected||right!=='props')chooseLayer(id);
  if(!id||id==='root')return;
  const n=layerMap.get(id).el,r=n.getBoundingClientRect(),p=patch();

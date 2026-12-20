@@ -800,7 +800,7 @@ class _View {
           for (final a in v)
             btn(
               i == 204
-                  ? (int.parse(a) ~/ 1024).toString() + ' GB'
+                  ? (int.parse(a) ~/ 1024).toString() + ' GiB'
                   : a + ' ' + units[1],
               active: a == x,
               tap: () => set(key, a),
@@ -811,7 +811,7 @@ class _View {
           !valid
               ? '请输入 $bounds 的整数'
               : i == 204
-              ? '单位 MB。超出上限会优先清理最早完成的录像，正在写入的录像不参与。'
+              ? '单位 MiB。开启自动清理后，超出上限会优先清理最早完成的录像，正在写入的录像不参与。'
               : '范围 $bounds ' + units[1],
           color: valid ? s.dim : s.bad,
           size: 13,
@@ -937,23 +937,23 @@ class _View {
     Widget scale(String x, int n) =>
         x.contains('=') ? range(_name(x), x.split('=').last) : option(x, n);
     final controls = <Widget>[], pre = <Widget>[];
-    if (l == 'type')
+    if (l == 'type') {
+      double sampleSize(String key) => double.parse(value(
+        key,
+        v.firstWhere((item) => item.startsWith('$key=')).split('=').last,
+      ));
       pre.add(
         card(
           group([
-            text(
-              '山野阿澈的直播间',
-              bold: true,
-              size: double.parse(value('标题', i == 8 ? '18' : '22')),
-            ),
-            text(
-              '今天穿过山谷，一起等日落。',
-              size: double.parse(value('正文', i == 8 ? '13' : '18')),
-            ),
-            s.hint('户外旅行 · 18:00'),
+            text('山野阿澈的直播间', bold: true, size: sampleSize('大标题')),
+            text('户外旅行', size: sampleSize('标题')),
+            text('山谷里的日落', size: sampleSize('大正文')),
+            text('今天穿过山谷，一起等日落。', size: sampleSize('正文')),
+            text('直播时间 · 18:00', size: sampleSize('辅助文字')),
           ]),
         ),
       );
+    }
     if (l == 'cards') pre.add(gallery(2));
     if (l == 'wall')
       pre.add(
@@ -2583,14 +2583,14 @@ class _View {
   }
 
   Widget tasks() {
-    const kinds = [1, 2, 3, 4, 5, 1];
+    final states = _items('taskStates');
     final buf = <Widget>[];
     for (int j = 0; j < 6; j++) {
-      if (s.tab != 0 && kinds[j] != s.tab ||
+      if (s.tab != 0 && states[j] != v[s.tab] ||
           s.hidden.contains(j) ||
           i == 211 && j == 0)
         continue;
-      final state = _items('taskStates')[j],
+      final state = states[j],
           cmd = ['停止录制', '取消等待', '播放录像', '进入直播间', '查看原因', ''][j];
       final help = i == 212 && j == 4
           ? '目录不可写'

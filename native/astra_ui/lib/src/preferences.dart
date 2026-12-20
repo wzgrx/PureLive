@@ -438,6 +438,9 @@ class _PreferencesViewState extends State<PreferencesView> {
   }
 
   Widget _inDraftLanguage(BuildContext ctx,Widget child) {
+    // Standalone preview hosts may expose only the default Material locale.
+    // Keep those delegates intact when there is no client language scope.
+    if (Localizations.of<ClientWords>(ctx, ClientWords) == null) return child;
     final value=draft.read('setting.language');
     final locale=ClientLanguage.resolve(value,View.of(ctx).platformDispatcher.locales).locale;
     return Localizations.override(context:ctx,locale:locale,

@@ -88,7 +88,7 @@ void main() {
   });
   testWidgets('sound and current tile are independent', (t) async {
     await pump(t, 'detail.multiMute', size: const Size(840, 390));
-    await t.tap(find.byIcon(Icons.volume_off).first);
+    await t.tap(find.bySemanticsLabel('在此出声 第1格'));
     await t.pump();
     expect(find.text('第 1 格出声'), findsOneWidget);
     await t.tapAt(const Offset(360, 110));

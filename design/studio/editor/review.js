@@ -19,7 +19,7 @@ const pairNotes={
  "ui.tv.playback--tv": "两版都把视频和声音设置分组。Astra 在右侧突出当前值，保留左侧的分类焦点。左图是 Linux 的电视布局，实体遥控器操作仍需单独测试。"
 };
 const reviewLib=lib.audit, reviewSet=new Map(boards.map((b,i)=>[b.key,i]));
-let auditActive=false,reviewKey='',refType='neon',auditCursor,refSelection='',refBase='';
+let auditActive=false,reviewKey='',refType='neon',auditCursor,refSelection='',refBase='',refSource=null;
 const currentReview=()=>project.reviews?.[current.key]||{};
 const evidence=()=>reviewLib?.catalog?.[current.key]||{};
 const realSource=()=>reviewLib?.sources?.[entry.base||entry.id]||[];
@@ -37,7 +37,7 @@ function toggleReview(on){
  document.body.classList.toggle('auditing',on);document.body.classList.remove('auditLarge','widePair');
  $('auditToggle').title=on?'退出双图对比，单独编辑 Astra':'并排对比 Neon 6.0 与 Astra 6.3';
  setAnalysis(on);if(on){renderReview();renderRight()}
- else{refBase='';$('refPic').removeAttribute('src');renderSidebar();renderRight()}
+ else{refSource=null;refBase='';$('refPic').removeAttribute('src');renderSidebar();renderRight()}
  requestAnimationFrame(fitBoard)
 }
 const verification=lib.trace.verification;
@@ -201,6 +201,11 @@ function bindReview(){
 function paneTitle(){
  const {w,h}=vSize(),room=w>=h;
  document.body.classList.toggle('widePair',room);
+ const proof=$('proofView'),hasProof=!!lib.runtime?.items?.[current.key];
+ const badge=hasProof?'实图':lib.audit.sourceOnly?'未载入':lib.runtime?.stale&&!evidence().translation?'待重取':'待采集';
+ proof.lastChild.textContent=badge;
+ proof.setAttribute('aria-label','Flutter 实图 · '+badge);
+ proof.title=hasProof?'Neon、设计稿与 Flutter 组件运行图':'Flutter 实图'+badge+' · 查看说明和逐图进度';
  const item=$('pairJump');item.value=[...item.options].some(x=>x.value===current.key)?current.key:'';
  const translation=translationBoards.info(current);
  $('astraKind').textContent=entry.custom?'自建画布':translation?.original?
@@ -214,34 +219,43 @@ function renderReference(){
  const ev=evidence(),personal=currentReview(),photo=$('refPic'),msg=$('noRef'),caption=$('refLabel');
  if(refType==='user'&&!personal.photo)refType='neon';
  $('auditMode').options[0].textContent=ev.translation&&!personal.ref?'翻译设计稿':'Neon 6.0';
- $('auditMode').value=refType;photo.hidden=msg.hidden=true;photo.removeAttribute('src');$('enlarge').disabled=true;refBase='';
+ $('auditMode').value=refType;msg.hidden=true;
+ // Reuse the displayed bitmap across profiles and review edits. Read a
+ // packed image only when changing the actual source, never on a label change.
+ function showPhoto(source,read){
+   if(source!==refSource||!refBase){
+     refBase=read();refSource=source;photo.src=refBase
+   }
+   photo.hidden=false;$('enlarge').disabled=false
+ }
  $('refVersion').textContent='Neon 6.0';$('refKind').textContent='暂无配图';caption.title='';
  photo.alt='';
- const fail=t=>{msg.hidden=false;msg.textContent=t};
+ const fail=t=>{
+   refSource=null;refBase='';photo.hidden=true;photo.removeAttribute('src');
+   $('enlarge').disabled=true;msg.hidden=false;msg.textContent=t
+ };
  refSelection=hasRef(personal.ref)?personal.ref:ev.image;
  const pic=hasRef(refSelection)?reviewLib.pictures[refSelection]:null;
- if(refType==='user'&&personal.photo){refBase=project.images[personal.photo];caption.textContent='我的参照  ·  仅本机项目'}
+ if(refType==='user'&&personal.photo){showPhoto(project.images[personal.photo],()=>project.images[personal.photo]);caption.textContent='我的参照  ·  仅本机项目'}
  else if(ev.translation&&!pic){
    const tr=translationBoards.info(current);
    const label='翻译原稿 0'+(tr.ref+1)+' · '+profiles['sheet0'+(tr.ref+1)].name.split(' · ').pop();
-   refBase=lib.translation.images[tr.ref];
+   showPhoto(tr.ref,()=>lib.translation.images[tr.ref]);
    caption.textContent=caption.title=photo.alt=label;
    $('refVersion').textContent='Astra 6.3';$('refKind').textContent=tr.original?'归档原图':'设计参照';
-   photo.src=refBase;photo.hidden=false;$('enlarge').disabled=false;return;
+   return;
  }
  else if(pic){
-  refBase=pic.data;caption.textContent=pic.from+'  ·  '+pic.label+'  /  '+(personal.ref?'手动配对':ev.match)
+  showPhoto(pic,()=>pic.data)
  }else{
   const it=realSource()[0];caption.textContent='Neon 6.0  ·  源码对照';if(reviewLib.sourceOnly){fail('当前为源码工作区。请添加本机参照，或使用 --evidence 载入已归档的图像。');return}
   fail('缺少对应截图，暂不判断像素差异。\n\n'+(it?(it.path.split('/').pop()+'  ·  L'+it.line+'\n\n'+it.code.split('\n').slice(0,7).join('\n')):'可在图库手动选择或添加本机截图。'));return
  }
- const text=caption.textContent;
- caption.title=text;photo.alt=text;
  const personalView=refType==='user'&&personal.photo;
  $('refVersion').textContent=personalView?'我的参照':'Neon 6.0';
  $('refKind').textContent=personalView?'本机图片':personal.ref?'手动配对':ev.match||'原版参照';
  if(!personalView)caption.textContent=pic.from+' · '+pic.label;
- photo.src=refBase;photo.hidden=false;$('enlarge').disabled=false;
+ caption.title=photo.alt=caption.textContent;
 }
 function enlargeReference(){
  if(!refBase)return;const img=E('img','evidenceFull');img.src=refBase;img.alt=$('refLabel').textContent;img.onclick=()=>img.classList.toggle('actual');
@@ -401,7 +415,9 @@ function reviewedBoardInfo(p,title,ev,r){
  if(n){
   box.append(E('b',n.active&&!local?'':'needs',!n.active?reviewLib.sourceOnly?(n.archived?'交付稿记录 · 本机证据未载入':'待建立交付记录'):'版本已变化，待复核':local?'当前有改动，以下为交付稿记录':'已看原图和改稿 · #'+n.no));
   if(n.limit)box.append(E('div','quiet',n.limit));
+  if(!n.active)box.append(E('div','quiet','历史交付稿备注'));
   box.append(E('p','observation',n.observation),E('p','decision',n.decision));
+  if(current.id==='ui.record.max-size')box.append(E('p','quiet','当前版本提供 5 档容量，手动输入 1 至 1,048,576 MiB。仅开启自动清理后生效。'));
   box.append(E('div','quiet',(n.test?'Flutter 组件测试通过':n.client.length?'组件待测':'Flutter 待实现')+(lib.trace.clientScreens?.[current.id]?' · 已关联应用源码，待运行核对':' · 待关联应用源码')))
  }else box.append(E('div','quiet',ev.translation?'翻译设计参照 · 待逐图与客户端核对':'本图待逐图查看 · Flutter 待实现'));
  const rt=lib.runtime?.items?.[current.key];
