@@ -1493,7 +1493,10 @@ Future<void> frame(Map spec, Directory dir, bool android) async {
   errors.clear();
   captureKey = GlobalKey();
   final label = spec['key'] as String;
-  runApp(CanvasSample(spec, key: ValueKey(label)));
+  // A desktop mouse parked over the host can trigger a tooltip on a
+  // simulated touch layout. Keep Android's interactive path unchanged.
+  final sample = CanvasSample(spec, key: ValueKey(label));
+  runApp(android ? sample : IgnorePointer(child: sample));
   await WidgetsBinding.instance.endOfFrame;
   final ctx = captureKey.currentContext!;
   await Future.wait(

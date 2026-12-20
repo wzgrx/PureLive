@@ -156,6 +156,19 @@ async function check() {
     assert.equal(status.mapped, status.originals + status.adapted)
     assert.equal(status.originals, 6)
     assert.equal(status.baseline, 8893)
+    const preview = await page.evaluate(() => {
+      const frames=lib.runtime?.previews
+      return frames?.[current.key] && !lib.runtime?.items?.[current.key] ? frames[current.key] : null
+    })
+    if (preview) {
+      await page.evaluate(() => openRuntime())
+      await page.waitForFunction(({w,h}) => {
+        const img=document.querySelector('#modalBody .evidenceFull')
+        return img?.naturalWidth===w && img.naturalHeight===h
+      },preview)
+      assert.equal(await page.evaluate(() => lib.runtime?.counts?.all || 0),status.captures)
+      await page.click('#close')
+    }
     if (process.argv.includes('--roundtrip')) {
       await roundtrip(page)
       assert.deepEqual(errors, [])

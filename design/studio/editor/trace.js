@@ -618,7 +618,7 @@ function showOriginal(initial){
   const tally=bs=>bs.filter(localReviewed).length;
   const sources=bs=>new Set(bs.filter(b=>verified(b.key)).map(b=>reviewLib.catalog[b.key].image)
     .filter(id=>id&&reviewLib.pictures[id])).size;
-  const names={android:'Android 模拟器',windows:'Windows 组件图',linux:'Linux 组件图',layout:'仅 Linux 模拟尺寸',pending:reviewLib.sourceOnly?'未加载本地实图':'实图待采集'};
+  const names={android:'Android 模拟器',windows:'Windows 组件图',linux:'Linux 组件图',layout:'桌面模拟目标尺寸',pending:reviewLib.sourceOnly?'未加载本地实图':'实图待采集'};
   const proof=reviewProof;
   const {totalOnOS,layout}=reviewEvidenceCounts();
   const title=E('b','traceTitle','本机复核 '+localTotal()+' / '+boards.length+' 张');
@@ -718,7 +718,8 @@ function showOriginal(initial){
   panel.append(body);body.append(E('h2','','从设计稿追溯到代码'),
    E('p','',deliveryLabel()+'。本机复核 '+localTotal()+' / '+boards.length+' 张。当前版本有效记录 '+verifiedTotal+' 张，组件测试记录 '+verification.componentCases+' 张。'),
    E('p','',mapped+' 张画布可定位到相关应用源码。共享入口的设备与状态分别验收。'));
-  if(lib.runtime?.counts)body.append(E('p','','本地预览已采集 '+lib.runtime.counts.all+' 张 Linux 组件运行图和 '+lib.runtime.counts.android+' 张 Android 模拟器系统截图，另有 '+lib.runtime.counts.windows+' 张 Windows 组件运行图。点击画布下的 Flutter 实图可查看原图。'));
+  if(lib.runtime?.previews)body.append(E('p','','本机另有 '+Object.keys(lib.runtime.previews).length+' 张 Flutter 渲染预览，待核对，未计入三图对照。'));
+  if(lib.runtime?.counts)body.append(E('p','','三图对照已关联 '+lib.runtime.counts.all+' 张画布，其中包含 '+lib.runtime.counts.android+' 张 Android 模拟器系统截图，另有 '+lib.runtime.counts.windows+' 张 Windows 组件运行图。点击画布下的 Flutter 实图可查看原图。'));
   verification.summary.forEach(([heading,description],i)=>{
    const h=E('h3','',heading);body.append(h,E('p','',description));
    const link=B(String(i+1).padStart(2,'0')+'　'+heading,()=>{body.scrollTop+=h.getBoundingClientRect().top-body.getBoundingClientRect().top-8});

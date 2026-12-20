@@ -1099,6 +1099,7 @@ Future<void> main() async {
       server.listen((req) async {
         if (req.uri.path == '/resume') {
           range = req.headers.value('range');
+          req.response.headers.contentType = ContentType.binary;
           req.response.statusCode = HttpStatus.partialContent;
           req.response.headers.set('Content-Range',
               'bytes 4-' + (payload.length - 1).toString() + '/' + payload.length.toString());

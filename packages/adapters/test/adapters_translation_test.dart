@@ -1398,6 +1398,7 @@ void main() {
           request.response.write('#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:7\n'
               '#EXT-X-MAP:URI="init.mp4"\n#EXTINF:2,\nseg.m4s\n#EXT-X-ENDLIST\n');
         } else {
+          request.response.headers.contentType = ContentType('audio', 'mp4');
           request.response.add(path == '/init.mp4' ? init : fragment);
         }
         await request.response.close();
@@ -1447,6 +1448,8 @@ void main() {
             pending.complete();
             await release.future;
           }
+          req.response.headers.contentType = req.uri.path.endsWith('.vtt')
+              ? ContentType('text', 'vtt') : ContentType('video', 'mp2t');
           req.response.add([1, 2, 3]);
         }
         await req.response.close();

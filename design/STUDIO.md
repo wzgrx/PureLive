@@ -104,6 +104,8 @@ flutter pub get
 STUDIO_OUTPUT="$PWD/captures" STUDIO_KEYS="detail.qualityTight--narrow" flutter run -d linux --release
 ~~~
 
+如需浏览尚未核对的桌面组件图，生成离线页时附加 `--previews <截图目录>`。同一目录放置一次采集的 `run.jsonl` 和对应 PNG，生成器逐项核对画布编号、重复记录、系统类型及图片尺寸。运行图通过相对路径按需读取，移动页面时保留目录相对位置。画布下的「预览」支持翻页、原尺寸查看和定位画布。预览只代表采集当时的画面，修改代码后需重新采集。它不增加当前复核、三图对照或平台验收计数。
+
 网页导出和 Flutter 预览宿主从本地表情包读取斗鱼的「点赞」「调皮」和快手的「赞」「鼓掌」。在悬浮窗和电视聊天画布中可对照文案、图片与连续表情。预览只使用本地样例，缺少表情包时保留文字。
 
 Windows 可选 `--platform windows`，用 PowerShell 设置 `$env:STUDIO_OUTPUT` 和 `$env:STUDIO_KEYS`，运行 `flutter run -d windows --release`。键名以英文逗号分隔，留空会导出全部画布。Android 使用独立的系统截图流程，桌面渲染不会标为手机或电视系统截图。

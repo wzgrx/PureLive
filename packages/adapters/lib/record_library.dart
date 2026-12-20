@@ -47,7 +47,7 @@ Future<bool> _standaloneTs(_ClipStamp source) async {
 
 Future<_ClipStamp?> _stamp(File file,{bool transcript=false}) async {
   if (await FileSystemEntity.type(file.path,followLinks:false)!=FileSystemEntityType.file ||
-      await file.resolveSymbolicLinks()!=file.absolute.path) return null;
+      await file.resolveSymbolicLinks()!=_archivePath(file)) return null;
   final stat=await file.stat();
   if (stat.size<=0 || stat.type!=FileSystemEntityType.file) return null;
   if (transcript) {
@@ -393,7 +393,7 @@ extension _OlderLibrary on DiskArchive {
       }),flush:true);
       if (!await _sameClip(source.media) || text!=null && !await _sameClip(text) ||
           await FileSystemEntity.type(target.path,followLinks:false)!=FileSystemEntityType.notFound ||
-          await target.parent.resolveSymbolicLinks()!=target.parent.absolute.path) {
+          await target.parent.resolveSymbolicLinks()!=_archivePath(target.parent)) {
         throw const Failure(Problem.unavailable,'录制文件或目标目录已变化');
       }
       guard();

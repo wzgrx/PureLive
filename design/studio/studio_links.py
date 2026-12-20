@@ -4,6 +4,30 @@ import json,re,hashlib
 
 def file_hash(f):
  return hashlib.sha256(f.read_bytes()).hexdigest()
+def preview_frames(folder,output,matrix):
+ # An unreviewed host run is useful for inspection even without a signed-off
+ # Studio comparison. Do not put these in items, evidence or platform counts.
+ import os,struct,urllib.parse
+ folder=folder.resolve()
+ sizes={row['key']:(row['width'],row['height']) for row in matrix}
+ frames={}
+ for line in (folder/'run.jsonl').read_text('utf-8-sig').splitlines():
+  row=json.loads(line)
+  key=row['key']
+  if key not in sizes or key in frames or row['os'] not in ('windows','linux','macos'):
+   raise ValueError('Unexpected preview frame '+key)
+  path=(folder/(key+'.png')).resolve()
+  if path.parent!=folder:raise ValueError(key)
+  payload=path.read_bytes()
+  if (payload[:8]!=bytes.fromhex('89504e470d0a1a0a') or payload[12:16]!=b'IHDR'
+      or not payload.endswith(bytes.fromhex('0000000049454e44ae426082'))
+      or struct.unpack('>II',payload[16:24])!=sizes[key] or sizes[key]!=(row['width'],row['height'])):
+   raise ValueError('Wrong preview image '+key)
+  relative=Path(os.path.relpath(path,output.resolve().parent)).as_posix()
+  frames[key]=dict(src=urllib.parse.quote(relative),os=row['os'],sha=hashlib.sha256(payload).hexdigest(),w=row['width'],h=row['height'])
+ if not frames:raise ValueError('Empty runtime preview')
+ return frames
+
 def component_inputs(root):
  # Classes linked from the catalogue are only a subset of the Flutter package.
  # Keep the test fingerprint independent of navigation and code excerpts.
@@ -189,7 +213,7 @@ def combine(base,trace,plans,reviews,pictures,export=False,local=None):
   elif android and 'android' in item:kind='android'
   elif profile in ('windows','miniwin') and 'windows' in item:kind='windows'
   elif profile=='linux' and 'linux' in item:kind='linux'
-  elif 'linux' in item:kind='layout'
+  elif 'linux' in item or 'windows' in item:kind='layout'
   else:continue
   evidence[key]=kind
  captures['evidence']=evidence
@@ -218,7 +242,7 @@ def combine(base,trace,plans,reviews,pictures,export=False,local=None):
    keys=[k for k in plans if k.split('--')[1]==device]
    summary['byProfile'][device]={**facts(keys),'proofs':dict(collections.Counter(evidence.get(k,'pending')for k in keys))}
   summary['proofs']=dict(collections.Counter(evidence.get(k,'pending')for k in plans))
-  proofLabel={'android':'Android 模拟器系统截图','windows':'Windows 组件图','linux':'Linux 组件图','layout':'仅 Linux 模拟尺寸','pending':'待采集'}
+  proofLabel={'android':'Android 模拟器系统截图','windows':'Windows 组件图','linux':'Linux 组件图','layout':'桌面模拟目标尺寸','pending':'待采集'}
   summary['byRoute']={k:facts(keys)for k,keys in groups.items()}
   (base.parent/'audit'/'review-progress.json').write_text(json.dumps(summary,ensure_ascii=False,indent=1),'utf8')
   import csv

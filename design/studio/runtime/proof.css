@@ -46,5 +46,10 @@
  .proofGallery.wideProof .proofPhoto img{max-height:42vh}
 }
 
+.frameViewport{min-height:0;flex:1;overflow:auto;background:#0c1016;border-radius:8px}
+.frameViewport .evidenceFull:not(.actual){width:100%;height:100%;max-height:none;object-fit:contain}
+.frameViewport .evidenceFull:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.proofRoot:has(.frameViewport){min-height:0;overflow:auto}
+.proofRoot .frameViewport{min-height:96px}
 .readRelease{overflow-wrap:anywhere;max-width:82ch;margin:0 auto;white-space:pre-wrap}
 .readRelease button{white-space:normal;text-align:left;overflow-wrap:anywhere}

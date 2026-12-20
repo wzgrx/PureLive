@@ -85,7 +85,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
 
   Future<bool> _sameMedia(File target,CapturedFile file) async {
     if (await FileSystemEntity.type(target.path,followLinks:false)!=FileSystemEntityType.file ||
-        await target.parent.resolveSymbolicLinks()!=target.parent.absolute.path) return false;
+        await target.parent.resolveSymbolicLinks()!=_archivePath(target.parent)) return false;
     final stat=await target.stat();
     return stat.type==FileSystemEntityType.file && stat.size==file.size &&
         (file.modified==null || file.modified==stat.modified);
@@ -359,19 +359,20 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
   /// Never include previous roots, unfinished joins or unmarked imports.
   Future<ArchiveCleanup> _prepare(bool Function(String id) protect,{int? ceiling}) async {
     final selected=folderPath;
-    final root=Directory(selected).absolute.path;
+    final root=_archivePath(Directory(selected));
     final prefix=root.endsWith(Platform.pathSeparator)?root:root+Platform.pathSeparator;
     final groups=<String,List<CapturedFile>>{};
     var total=0;
     for(final file in await _list(recover:false,only:selected)) {
       final key=file.id.split('.').first;
-      if(!inFolder(key,selected) || _folders.paths[key]?.absolute.path.startsWith(prefix)!=true) continue;
+      final location=_folders.paths[key];
+      if(!inFolder(key,selected) || location==null || !_archivePath(location).startsWith(prefix)) continue;
       final group=groups[key]??=[];
       if (group.isEmpty) total+=file.transcript?.bytes??0;
       group.add(file);
       total+=file.size;
     }
-    bool current()=>_folders.current.absolute.path==root;
+    bool current()=>_archivePath(_folders.current)==root;
     bool protected(String key,List<CapturedFile> group)=>!current() || _active.contains(key) ||
         _recovery.containsKey(key) || group.any((f)=>f.incomplete || f.pendingRemux || protect(f.id));
     bool busy(String key,List<CapturedFile> group)=>_mutating.contains(key) || protected(key,group);
@@ -382,7 +383,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
         if(await FileSystemEntity.type(meta.path,followLinks:false)!=FileSystemEntityType.file ||
             await meta.length()>32768) return false;
         final real=await meta.resolveSymbolicLinks();
-        if(!real.startsWith(prefix) || real!=meta.absolute.path) return false;
+        if(!real.startsWith(prefix) || real!=_archivePath(meta)) return false;
         final tag=jsonDecode(await meta.readAsString());
         if(tag is! Map || tag['archive']!='astra-1' || tag['id']!=key) return false;
         final log=await this._inspectTranscript(key,tag);

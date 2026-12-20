@@ -201,11 +201,11 @@ function bindReview(){
 function paneTitle(){
  const {w,h}=vSize(),room=w>=h;
  document.body.classList.toggle('widePair',room);
- const proof=$('proofView'),hasProof=!!lib.runtime?.items?.[current.key];
- const badge=hasProof?'实图':lib.audit.sourceOnly?'未载入':lib.runtime?.stale&&!evidence().translation?'待重取':'待采集';
+ const proof=$('proofView'),hasProof=runtimePlatforms(lib.runtime?.items?.[current.key]).length>0,hasFrame=!!lib.runtime?.previews?.[current.key];
+ const badge=hasProof?'实图':hasFrame?'预览':lib.audit.sourceOnly?'未载入':lib.runtime?.stale&&!evidence().translation?'待重取':'待采集';
  proof.lastChild.textContent=badge;
  proof.setAttribute('aria-label','Flutter 实图 · '+badge);
- proof.title=hasProof?'Neon、设计稿与 Flutter 组件运行图':'Flutter 实图'+badge+' · 查看说明和逐图进度';
+ proof.title=hasProof?'Neon、设计稿与 Flutter 组件运行图':hasFrame?'Flutter 桌面渲染预览 · 待核对':'Flutter 实图'+badge+' · 查看说明和逐图进度';
  const item=$('pairJump');item.value=[...item.options].some(x=>x.value===current.key)?current.key:'';
  const translation=translationBoards.info(current);
  $('astraKind').textContent=entry.custom?'自建画布':translation?.original?
@@ -421,7 +421,8 @@ function reviewedBoardInfo(p,title,ev,r){
   box.append(E('div','quiet',(n.test?'Flutter 组件测试通过':n.client.length?'组件待测':'Flutter 待实现')+(lib.trace.clientScreens?.[current.id]?' · 已关联应用源码，待运行核对':' · 待关联应用源码')))
  }else box.append(E('div','quiet',ev.translation?'翻译设计参照 · 待逐图与客户端核对':'本图待逐图查看 · Flutter 待实现'));
  const rt=lib.runtime?.items?.[current.key];
- if(rt)box.append(B(rt.android?'实图对照 · Android ＋ Linux':rt.windows?'实图对照 · Windows ＋ Linux':'实图对照 · Linux 组件',()=>openRuntime(),'openLedger'));
+ if(lib.runtime?.previews?.[current.key])box.append(B('Flutter 渲染预览 · 待核对',()=>openFramePreview(current.key),'openLedger'));
+ if(runtimePlatforms(rt).length)box.append(B('实图对照 · '+runtimePlatforms(rt).map(id=>({android:'Android',windows:'Windows',linux:'Linux'})[id]).join(' ＋ '),()=>openRuntime(),'openLedger'));
  const tools=E('div','scopeRow reviewLinks');
  tools.append(B('画布与代码',()=>showOriginal('binding')),B('接入方案',()=>showOriginal('roadmap')));box.append(tools);
  p.insertBefore(box,title)

@@ -18,6 +18,12 @@ flutter run -d <设备标识>
 
 Linux 需要 GTK 3、epoxy、mpv 开发包和标准 Flutter 桌面构建工具。x86-64 开发机可先从仓库根目录执行 `source toolchain/linux-mpv.sh`，将已校验的 mpv 0.42.0 引入当前 shell，重新配置 CMake 后随开发包复制 libmpv。独立启动仍需系统音频服务。打包发行前另行核对第三方库和许可证。
 
+## 集中检查
+
+全仓分析前，在 `native/astra_ui` 单独执行 `flutter pub get --enforce-lockfile`，在 `native/ort_shared`、`native/ort_apple`、`native/speech_ai` 分别执行 `dart pub get --enforce-lockfile`。标准版工作区使用 `native/speech_standard`。AI 和 Apple AI 的覆盖文件仅在独立构建副本内复制为 `apps/client/pubspec_overrides.yaml`，各自解析依赖。Apple AI 为兼容 nativeapi 单独固定 code_assets 2.2.0，更新后需检查 ONNX 的构建钩子和 Apple 平台动态库装载。
+
+运行客户端测试前，确保 FFmpeg 在 PATH，设置环境变量 `PURELIVE_TEST_FFMPEG=1` 可包含本地音频解码测试。未启用时该用例会跳过。
+
 ## 客户端入口与证据范围
 
 - 热门页打开哔哩哔哩、斗鱼或虎牙房间，切换线路、关注和返回。可从搜索栏输入房间号、分享链接或媒体直链。

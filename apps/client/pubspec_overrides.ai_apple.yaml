@@ -4,3 +4,7 @@ dependency_overrides:
     path: ../../native/speech_ai
   astra_ort:
     path: ../../native/ort_apple
+  # The ORT 1.29 hook still declares code_assets 1.x. nativeapi needs 2.x.
+  # Keep this exception local to the Apple AI overlay and recheck the hook
+  # when updating either package. Standard and other AI builds do not use it.
+  code_assets: 2.2.0

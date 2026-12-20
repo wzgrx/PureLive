@@ -17,6 +17,13 @@ String _folderLabel(String input,{required bool pinyin}) {
 }
 
 String _under(Directory parent,String name)=>parent.path+Platform.pathSeparator+name;
+
+// Windows accepts both separators, while resolveSymbolicLinks always returns
+// backslashes. Preserve case, segment boundaries and the no-link check.
+String _archivePath(FileSystemEntity entry) {
+  final path=entry.absolute.path;
+  return Platform.isWindows ? path.replaceAll('/', r'\') : path;
+}
 String _two(int v)=>v.toString().padLeft(2,'0');
 
 /// The archive keeps older roots discoverable without copying a user's files.

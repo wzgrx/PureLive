@@ -35,7 +35,7 @@ Future<ThermalSeverity?> readLinuxThermalZones(Directory root) async {
   try {
     await for (final zone in root.list()) {
       if (zone is! Directory ||
-          !RegExp(r'^thermal_zone\d+$').hasMatch(zone.path.split('/').last)) continue;
+          !RegExp(r'^thermal_zone\d+$').hasMatch(zone.path.split(Platform.pathSeparator).last)) continue;
       final temp = int.tryParse(await read(File('${zone.path}/temp')) ?? '');
       if (temp == null) {
         incomplete = true;
@@ -43,7 +43,7 @@ Future<ThermalSeverity?> readLinuxThermalZones(Directory root) async {
       }
       try {
         await for (final entry in zone.list(followLinks: false)) {
-          if (entry is! File || !RegExp(r'/trip_point_\d+_type$').hasMatch(entry.path)) continue;
+          if (entry is! File || !RegExp(r'^trip_point_\d+_type$').hasMatch(entry.uri.pathSegments.last)) continue;
           final type = await read(entry);
           final level = switch (type) {
             'passive' => ThermalSeverity.serious,

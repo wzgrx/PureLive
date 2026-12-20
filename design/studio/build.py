@@ -8,6 +8,7 @@ parser.add_argument('--output',type=Path)
 parser.add_argument('--probe',type=Path)
 parser.add_argument('--project',type=Path)
 parser.add_argument('--evidence',type=Path,help='Optional local design/ directory with full Neon and runtime evidence')
+parser.add_argument('--previews',type=Path,help='Desktop snapshot folder with run.jsonl and PNGs, for inspection only')
 args=parser.parse_args()
 if args.output and args.output.resolve().is_relative_to(here):
  raise SystemExit('Choose a destination outside studio sources.')
@@ -188,6 +189,9 @@ if not local:
 from client_links import attach
 attach(d.parent.resolve(),trace,inv['plans'])
 data['runtime']=trace.pop('runtime',{})
+if args.previews:
+ from studio_links import preview_frames
+ data['runtime']['previews']=preview_frames(args.previews,args.output or d/'PureLive-Studio.html',matrix)
 if args.probe:
  args.probe.write_text(js(dict(styles=data['styles'],code=data['source'],assets=photos,inventory=inv,profiles=data['catalog']['profiles'])),encoding='utf8')
 tpl=read(here/'editor/screen.html').replace('<!--brand-->',read(here/'brand.svg').replace('width="1024" height="1024"','width="32" height="32"'))
