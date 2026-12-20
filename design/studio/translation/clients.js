@@ -5,7 +5,7 @@ const groups={
 '观看与字幕':{live:'双语定稿',off:'关闭',loading:'准备中',draft:'识别草稿',stable:'稳定预览',source:'仅原文',target:'仅译文',vert:'竖屏全屏',long:'长句换行',edit:'调整字幕位置',replay:'回看历史字幕',pause:'暂停播放',locked:'锁屏与后台',typing:'输入弹幕',empty:'暂无字幕',chat:'醒目留言和弹幕',history:'字幕记录',controls:'翻译控制',multi:'多画面单路语音'},
 '服务状态与恢复':{network:'网络中断',auth:'服务鉴权失败',budget:'当日预算耗尽',heat:'温度保护',memory:'内存不足',rtf:'推理过慢',cast:'投屏或独立窗口',none:'无同步音轨',speed:'倍速超限',mixed:'混音未指定',muted:'全部静音',busy:'录制优先',unsupported:'设备不支持',fail:'模型加载失败'},
 '设置与配置':{settings:'标准版设置',ai:'AI 版设置',pair:'局域网配对',lost:'主机离线',glossary:'房间术语表',permission:'云端使用确认'},
-'离线模型':{notInstalled:'尚未安装',downloading:'下载中',paused:'暂停下载',verifying:'校验文件',waitingForResource:'等待资源',loadingTest:'加载自检',ready:'已就绪',updating:'更新中',failed:'安装失败'},
+'离线模型':{unpublished:'模型待提供',notInstalled:'尚未安装',downloading:'下载中',paused:'暂停下载',verifying:'校验文件',waitingForResource:'等待资源',loadingTest:'加载自检',ready:'已就绪',updating:'更新中',failed:'安装失败'},
 '录制中心':{idle:'生成双语字幕',queued:'等待处理',running:'生成中',preempted:'已为录制让出资源',paused:'暂停生成',resuming:'恢复中',completed:'已生成',partialCompleted:'部分完成',failed:'生成失败',cancelled:'已取消'}};
 const guards={
 network:['翻译连接中断，直播继续播放','重新连接'],auth:['服务密钥失效','检查配置'],budget:['已达今日预算，云端请求已停止','查看预算'],
@@ -32,11 +32,15 @@ function panelFor(key,group,label,tv){
  let title=record?'录制中心  /  双语字幕':model?'本机离线模型':key==='glossary'?'术语表':key==='lost'||key==='pair'?'局域网翻译主机':'实时字幕与翻译';
  let content;
  if(record||model){
-  const prog=({notInstalled:0,downloading:64,running:68,preempted:35,completed:100,ready:100,paused:40,verifying:100,partialCompleted:81,updating:15,resuming:41,queued:0,failed:0,cancelled:0,idle:0})[key];
-  const warning=key==='failed'?(record?'音轨解码未完成，原视频保留。':'校验失败，保留上个已验证版本。'):key==='preempted'?'已保存进度，直播录制结束后恢复。':key==='completed'?'已保存双语 .srt 文件。':record?'源文件保持不变。':'只在本机使用，失败后不切换至云端。';
+  const prog=({notInstalled:0,downloading:64,running:68,preempted:35,completed:100,ready:100,paused:record?40:64,verifying:100,partialCompleted:81,updating:15,resuming:41,queued:0,failed:0,cancelled:0,idle:0})[key];
+  const warning=key==='unpublished'?'此版本尚未附带模型下载地址与校验清单。':key==='failed'?(record?'音轨解码未完成，原视频保留。':'校验失败，保留上个已验证版本。'):key==='preempted'?'已保存进度，直播录制结束后恢复。':key==='completed'?'已保存双语 .srt 文件。':record?'源文件保持不变。':'只在本机使用，失败后不切换至云端。';
+  const action=key==='unpublished'?'<button disabled>待提供</button>':
+   model&&['verifying','loadingTest','waitingForResource','updating'].includes(key)?'':
+   button(alt[key]||(key==='failed'?'重试':record?'生成字幕':'下载'),group+'.'+operation);
+  const progress=key==='unpublished'?'':'<progress max="100" '+(prog==null?'':'value="'+prog+'"')+'></progress>';
   content=box(record?'山间漫游 · 上午场.mp4':'Streaming Zipformer INT8',
-   `<div class="cell"><b>${label}</b><progress max="100" ${prog==null?'':'value="'+prog+'"'}></progress>
-    <p class="note">${warning}</p>${button(alt[key]||(key==='failed'?'重试':record?'生成字幕':'下载'),group+'.'+operation)}</div>`)
+   `<div class="cell"><b>${label}</b>${progress}
+    <p class="note">${warning}</p>${action}</div>`)
    +box(record?'导出选项':'运行保护',record?entry('目标语言','简体中文')+entry('双语字幕','开启')+entry('仅原文','关闭'):entry('温度保护','始终开启')+entry('模型自检','必需')+entry('后台切换云端','禁止'));
  }else if(key==='glossary'){
   content=box('当前房间　 / 　主播　 / 　全局',entry('ridge','山脊')+entry('base camp','大本营')+entry('switchback','之字形山路'));
@@ -46,7 +50,7 @@ function panelFor(key,group,label,tv){
   content=box('允许本次使用云端翻译？',`<div class="cell">所选服务将收到音频或字幕，可能产生费用。关闭后停止发送。<p>${button('取消','0.off')}　${button('查看服务设置','2.settings')}</p></div>`);
  }else{
   content=box('双语字幕预览',`<div class="demo">${examples[0]}<small>${originals[0]}</small></div>`+entry('目标语言','简体中文')+entry('优先已有字幕','开启')+
-   `<div class="cell">${button('局域网主机','2.pair')} ${key==='ai'?button('离线模型','3.ready'):button('云端服务','2.permission')}</div>`)
+   `<div class="cell">${button('局域网主机','2.pair')} ${key==='ai'?button('离线模型','3.unpublished'):button('云端服务','2.permission')}</div>`)
    +box('字幕外观',entry('显示方式','双语')+entry('译文字号',tv?'26 px':'16 px')+entry('背景不透明度','74%')+entry('文字描边','开启')+`<div class="cell">${button('术语表','2.glossary')}　${button('预览直播间','0.live')}</div>`)
    +box('用量与预算',entry('当日预算','已开启')+`<div class="cell note">密钥和服务地址仅在本机保存。</div>`);
  }

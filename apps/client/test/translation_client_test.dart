@@ -943,10 +943,17 @@ Future<void> main() async {
         utf8.encode('REAL_ONNX_WEIGHTS_12345'),
       );
       final goodSha = sha256.convert(payload).toString();
+      String? range;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
       server.listen((req) async {
-        if (req.uri.path == '/html') {
+        if (req.uri.path == '/resume') {
+          range = req.headers.value('range');
+          req.response.statusCode = HttpStatus.partialContent;
+          req.response.headers.set('Content-Range',
+              'bytes 4-' + (payload.length - 1).toString() + '/' + payload.length.toString());
+          req.response.add(payload.sublist(4));
+        } else if (req.uri.path == '/html') {
           req.response.headers.contentType = ContentType.html;
           req.response.write('<html><body>Error</body></html>');
         } else {
@@ -1034,6 +1041,29 @@ Future<void> main() async {
       );
       expect(await File('${modelDir.path}/m1.onnx').exists(), isTrue);
       expect(await File('${modelDir.path}/manifest.json').exists(), isTrue);
+
+      final partial = File('${modelDir.path}/resume.onnx.partial');
+      await partial.writeAsBytes(payload.sublist(0, 4));
+      final resumeItem = OfflineModelItem(
+        id: 'resume', title: 'Resume', subtitle: '$baseUrl/resume',
+        diskSizeMb: 1, ramEstimateMb: 1, metadataNote: '',
+        phase: OfflineModelPhase.paused,
+      );
+      Future<bool> resume(OfflineModelTransfer transfer) =>
+          installOfflineModelFromManifest(
+            resumeItem, modelDir, transfer: transfer,
+            expectedSha256: goodSha, expectedBytes: payload.length,
+            allowInsecureLoopbackForTest: true,
+          );
+      expect(await resume(OfflineModelTransfer()..pause()), isFalse);
+      expect(range, isNull);
+      expect(await partial.length(), 4);
+      final transfer = OfflineModelTransfer();
+      expect(await resume(transfer), isTrue);
+      expect(range, 'bytes=4-');
+      expect(transfer.bytes, payload.length);
+      expect(await File('${modelDir.path}/resume.onnx').readAsBytes(), payload);
+      expect(await partial.exists(), isFalse);
 
       // 5) P1-6 upgrade rollback: if manifest.json rename fails while upgrading an existing
       // healthy model, the previous finalWeight MUST be restored from .bak (never deleted)!

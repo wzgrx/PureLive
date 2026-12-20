@@ -1038,4 +1038,5 @@ Android 依赖支持多配置和数据清除的 WebView，Apple 使用独立非�
 - 录制字幕使用独立回读通道。Android 走 [MediaExtractor 和 MediaCodec](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/RecordingPcm.kt)，iOS 走独立 AVAssetReader，两端以 [recording_pcm.dart](../apps/client/lib/recording_pcm.dart) 对齐断点和采样率。桌面依赖本机 FFmpeg。待验 16/24 kHz 协商、暂停恢复、音轨缺失、抢占和双语 SRT 时码。
 - [回放时钟](../packages/application/lib/src/video_annotations.dart) 将正在显示的文字、选轨和分段偏移交给翻译。Android 监听选中的内嵌文字轨，mpv 区分轨道列表和当前选择。切换房间时解除旧输入，切轨及空白区取消过期翻译。待核对字幕延迟加载与语音切换、投屏恢复、小窗、拖动和暂停期间的单层显示。
 - [HLS 中继](../packages/adapters/lib/playlist_relay.dart) 只在完整媒体响应或播放命中的预读缓存上取音。字幕关闭后废弃在途请求，跳过密钥、加密片段、字节范围、初始化段及带初始化段的播放列表。磁盘历史读取仍未接入。待核对中途开启、预读、乱序与跨房间取消。优先原字幕时等待回放选轨加载完成，确认没有可用字幕后再启动语音。
+- [离线模型传输](../apps/client/lib/offline_model_transfer.dart) 按目录清单检查大小与摘要，支持暂停、范围续传和流式校验。五个内置条目仍只有设计参数，缺少可发布权重地址、准确长度及校验值，AI 版本机推理后端也尚未接入。客户端与 Studio 增加“待提供”状态。后续需验证真实模型包、断网续传、取消、校验失败回退和硬件限制。
 - [Studio 翻译映射](../design/studio/translation/mapping.json) 对应设计原稿与共享预览。浏览器组合检查、播放器输出、外部翻译服务和真机验收分别登记。先前 Windows 构建与 124 项测试仅适用于翻译合并时的代码，本批仅完成源码接入与静态复核。

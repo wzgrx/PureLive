@@ -1,10 +1,7 @@
 import 'dart:async';
-
-import 'playback_pcm.dart';
-import 'recording_pcm.dart';
-
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -24,6 +21,11 @@ import 'package:astra_presentation/astra_presentation.dart';
 import 'package:astra_providers/astra_providers.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+
+import 'playback_pcm.dart';
+import 'recording_pcm.dart';
+
+part 'offline_model_transfer.dart';
 
 /// Callback used to export/share a generated `.srt` file path (never the source video).
 typedef ExportSubtitleFileCallback = Future<bool> Function(File subtitleFile);
@@ -344,7 +346,6 @@ final class ClientTranslationHost implements TranslationHost {
   // P1-12 / P1-16: Real manifest + SHA-256 verified offline model state.
   final Map<String, OfflineModelPhase> _modelPhases = {};
   final Map<String, double> _modelDiskBytes = {};
-  double _tempCacheBytes = 0;
 
   bool get isRuntimeInitialized =>
       _liveRuntimeInitialized || _recordingRuntimeInitialized;
@@ -1108,14 +1109,16 @@ final class ClientTranslationHost implements TranslationHost {
       mode == TranslationMode.companion ||
       (mode == TranslationMode.localOffline &&
           flavor == TranslationBuildFlavor.pureLiveAi &&
-          hardwareAdmitted);
+          hardwareAdmitted &&
+          _registry?.resolveSpeechProvider(mode: mode) != null);
 
   @override
   TranslationCapabilities get recordingCapabilities {
     final snap = _cloudConfig;
     final textAllowed =
         _prefs.mode != TranslationMode.localOffline ||
-        (flavor == TranslationBuildFlavor.pureLiveAi && hardwareAdmitted);
+        (flavor == TranslationBuildFlavor.pureLiveAi && hardwareAdmitted &&
+            _registry?.resolveTextTranslator(mode: _prefs.mode) != null);
     final speechAllowed = _supportsRecordingSrtFor(_prefs.mode, snap);
     return TranslationCapabilities(
       supportsCaptionOverlay: true,
@@ -1213,115 +1216,94 @@ final class ClientTranslationHost implements TranslationHost {
 
   static final RegExp _sha256HexPattern = RegExp(r'^[0-9a-f]{64}$');
 
-  Future<({bool valid, double totalBytes})> _verifyModelDirOnDisk(
-    Directory dir, {
-    String? expectedSha256,
-  }) async {
-    final manifestFile = File(
-      '${dir.path}${Platform.pathSeparator}manifest.json',
-    );
-    if (!await manifestFile.exists()) {
-      return (valid: false, totalBytes: 0.0);
+  final _transfers = <String, OfflineModelTransfer>{};
+  final _partialSizes = <String, int>{};
+  final _modelChanges = <String>{};
+  bool _clearingModels = false;
+  int _scanGeneration = 0;
+
+  bool _published(OfflineModelManifest m) {
+    final url = Uri.tryParse(m.source);
+    return _modelName.hasMatch(m.modelId) && m.downloadBytes > 0 &&
+        m.downloadBytes <= _maxWeightSize &&
+        _sha256HexPattern.hasMatch(m.sha256.toLowerCase()) &&
+        url != null && url.scheme == 'https' && url.host.isNotEmpty &&
+        url.userInfo.isEmpty && !url.hasFragment;
+  }
+
+  Directory _modelDir(String id) => Directory.fromUri(
+      _offlineModelRoot().uri.resolve('$id/'));
+
+  Future<int> _verifiedSize(Directory dir, OfflineModelManifest model) async {
+    if (!_published(model) || !await _plainDirectory(dir)) return 0;
+    final manifest = File.fromUri(dir.uri.resolve('manifest.json'));
+    final name = model.modelId + '.onnx';
+    final file = File.fromUri(dir.uri.resolve(name));
+    for (final current in [manifest, file]) {
+      if (await FileSystemEntity.type(current.path, followLinks: false) !=
+          FileSystemEntityType.file) return 0;
     }
+    if (await manifest.length() > 16384 || await file.length() != model.downloadBytes) {
+      return 0;
+    }
+    final Object? data;
     try {
-      final decoded = jsonDecode(await manifestFile.readAsString());
-      if (decoded is! Map<String, Object?>) {
-        return (valid: false, totalBytes: 0.0);
-      }
-      final files = decoded['files'];
-      if (files is! List || files.isEmpty) {
-        return (valid: false, totalBytes: 0.0);
-      }
-      final authExpected = expectedSha256?.trim().toLowerCase() ?? '';
-      if (authExpected.isNotEmpty &&
-          !_sha256HexPattern.hasMatch(authExpected)) {
-        return (valid: false, totalBytes: 0.0);
-      }
-      var matchedAuthoritativeSha = authExpected.isEmpty;
-      int totalBytes = 0;
-      for (final entry in files) {
-        if (entry is! Map<String, Object?>) {
-          return (valid: false, totalBytes: 0.0);
-        }
-        final name = entry['name'];
-        final entrySha = entry['sha256'];
-        if (name is! String ||
-            name.isEmpty ||
-            name.contains('..') ||
-            entrySha is! String ||
-            !_sha256HexPattern.hasMatch(entrySha.trim().toLowerCase())) {
-          return (valid: false, totalBytes: 0.0);
-        }
-        final normalizedEntrySha = entrySha.trim().toLowerCase();
-        final weightFile = File('${dir.path}${Platform.pathSeparator}$name');
-        if (!await weightFile.exists()) {
-          return (valid: false, totalBytes: 0.0);
-        }
-        final bytes = await weightFile.readAsBytes();
-        if (bytes.isEmpty) {
-          return (valid: false, totalBytes: 0.0);
-        }
-        final actualSha = sha256.convert(bytes).toString().toLowerCase();
-        if (actualSha != normalizedEntrySha) {
-          return (valid: false, totalBytes: 0.0);
-        }
-        if (authExpected.isNotEmpty && actualSha == authExpected) {
-          matchedAuthoritativeSha = true;
-        }
-        totalBytes += bytes.length;
-      }
-      if (!matchedAuthoritativeSha) {
-        return (valid: false, totalBytes: 0.0);
-      }
-      return (valid: totalBytes > 0, totalBytes: totalBytes.toDouble());
-    } catch (_) {
-      return (valid: false, totalBytes: 0.0);
+      data = jsonDecode(await manifest.readAsString());
+    } on FormatException {
+      return 0;
     }
+    final digest = model.sha256.toLowerCase();
+    if (data case {'modelId': final String id,
+        'files': [{'name': final String path, 'sha256': final String hash}]}) {
+      if (id == model.modelId && name == path && hash == digest &&
+          await _modelDigest(file) == digest) return model.downloadBytes;
+    }
+    return 0;
   }
 
   Future<void> _refreshOfflineModelDiskState() async {
     if (_disposed || flavor != TranslationBuildFlavor.pureLiveAi) return;
+    final generation = ++_scanGeneration;
     final root = _offlineModelRoot();
-    if (!await root.exists()) {
-      _modelDiskBytes.clear();
-      _tempCacheBytes = 0;
-      _emit();
-      return;
-    }
-    double cacheBytes = 0;
-    for (final m in _prefs.offlineCatalog) {
-      final dir = Directory(
-        '${root.path}${Platform.pathSeparator}${m.modelId}',
-      );
-      if (await dir.exists()) {
-        await for (final entity in dir.list(recursive: true)) {
-          if (entity is File &&
-              (entity.path.endsWith('.partial') ||
-                  entity.path.endsWith('.tmp'))) {
-            cacheBytes += await entity.length();
+    final installed = <String, double>{};
+    final partials = <String, int>{};
+    if (await _plainDirectory(root)) {
+      for (final model in _prefs.offlineCatalog) {
+        if (_disposed || generation != _scanGeneration) return;
+        final id = model.modelId;
+        if (!_published(model) || _modelChanges.contains(id)) continue;
+        final dir = _modelDir(id);
+        try {
+          if (!await _plainDirectory(dir)) continue;
+          final bytes = await _verifiedSize(dir, model);
+          if (bytes > 0) installed[id] = bytes.toDouble();
+          final partial = File.fromUri(dir.uri.resolve('$id.onnx.partial'));
+          if (await FileSystemEntity.type(partial.path, followLinks: false) ==
+              FileSystemEntityType.file) {
+            final size = await partial.length();
+            if (size > 0 && size <= model.downloadBytes) partials[id] = size;
           }
-        }
-        final check = await _verifyModelDirOnDisk(
-          dir,
-          expectedSha256: m.sha256,
-        );
-        if (check.valid) {
-          _modelDiskBytes[m.modelId] = check.totalBytes;
-          _modelPhases[m.modelId] = OfflineModelPhase.ready;
-        } else {
-          _modelDiskBytes.remove(m.modelId);
-          if (_modelPhases[m.modelId] == OfflineModelPhase.ready) {
-            _modelPhases.remove(m.modelId);
-          }
-        }
-      } else {
-        _modelDiskBytes.remove(m.modelId);
-        if (_modelPhases[m.modelId] == OfflineModelPhase.ready) {
-          _modelPhases.remove(m.modelId);
+        } on FileSystemException {
+          // A concurrent removal or unmounted volume invalidates only this model.
         }
       }
     }
-    _tempCacheBytes = cacheBytes;
+    if (_disposed || generation != _scanGeneration) return;
+    for (final model in _prefs.offlineCatalog) {
+      final id = model.modelId;
+      if (_modelChanges.contains(id)) continue;
+      _modelDiskBytes.remove(id);
+      _partialSizes.remove(id);
+      if (installed[id] case final double bytes) {
+        _modelDiskBytes[id] = bytes;
+        _modelPhases[id] = OfflineModelPhase.ready;
+      } else if (partials[id] case final int bytes) {
+        _partialSizes[id] = bytes;
+        _modelPhases[id] = OfflineModelPhase.paused;
+      } else if (_modelPhases[id] != OfflineModelPhase.failed) {
+        _modelPhases.remove(id);
+      }
+    }
     _emit();
   }
 
@@ -1337,6 +1319,13 @@ final class ClientTranslationHost implements TranslationHost {
         metadataNote:
             '${m.isMeasuredLocally ? '本机实测' : '清单参考'}${m.referenceRtf != null ? ' RTF ${m.referenceRtf!.toStringAsFixed(2)}' : ''} · ${m.license}',
         phase: _modelPhases[m.modelId] ?? OfflineModelPhase.notInstalled,
+        downloadAvailable: _published(m),
+        errorReason: !_published(m) ? '此版本尚未附带模型下载地址与校验清单。'
+            : _modelPhases[m.modelId] == OfflineModelPhase.failed
+                ? '下载或校验失败，请检查连接和剩余空间。' : null,
+        downloadedMb: (_partialSizes[m.modelId] ?? 0) / (1024 * 1024),
+        progress: m.downloadBytes <= 0 ? 0.0 :
+            ((_partialSizes[m.modelId] ?? 0) / m.downloadBytes).clamp(0.0, 1.0),
         inActiveUse:
             _prefs.enabled &&
             _prefs.mode == TranslationMode.localOffline &&
@@ -1357,7 +1346,7 @@ final class ClientTranslationHost implements TranslationHost {
 
   @override
   double get diskReservedTotalMb {
-    double mb = diskCommittedMb + (_tempCacheBytes / (1024 * 1024));
+    double mb = diskCommittedMb;
     for (final m in _prefs.offlineCatalog) {
       final p = _modelPhases[m.modelId];
       if (p == OfflineModelPhase.downloading ||
@@ -2232,103 +2221,133 @@ final class ClientTranslationHost implements TranslationHost {
 
   @override
   Future<void> performOfflineModelAction(OfflineModelItem item) async {
-    // P1-5: Ensure real device RAM / decoder hwdec probe has resolved before admission check!
-    await _ensureHardwareProbed();
-    if (_disposed ||
-        !hardwareAdmitted ||
-        flavor != TranslationBuildFlavor.pureLiveAi) {
+    final id = item.id;
+    if (_disposed || _clearingModels || flavor != TranslationBuildFlavor.pureLiveAi) return;
+    final model = _prefs.offlineCatalog.where((m) => m.modelId == id).firstOrNull;
+    if (model == null || !_published(model)) return;
+
+    final active = _transfers[id];
+    if (active != null) {
+      if (item.phase == OfflineModelPhase.downloading &&
+          _modelPhases[id] == OfflineModelPhase.downloading) {
+        active.pause();
+      }
       return;
     }
-    final catalogEntry = _prefs.offlineCatalog
-        .where((m) => m.modelId == item.id)
-        .firstOrNull;
-    final expectedSha = catalogEntry?.sha256;
-    final root = _offlineModelRoot();
-    final modelDir = Directory(
-      '${root.path}${Platform.pathSeparator}${item.id}',
+    if (item.phase == OfflineModelPhase.downloading || !_modelChanges.add(id)) return;
+    ++_scanGeneration;
+    void update(int bytes, OfflineModelPhase phase) {
+      if (_disposed) return;
+      _partialSizes[id] = bytes;
+      _modelPhases[id] = phase;
+      _emit();
+    }
+    final transfer = OfflineModelTransfer(
+      onProgress: (n) => update(n, OfflineModelPhase.downloading),
+      onVerify: (n) => update(n, OfflineModelPhase.verifying),
     );
-    if (item.phase == OfflineModelPhase.downloading) {
-      _modelPhases[item.id] = OfflineModelPhase.paused;
-      _emit();
-      return;
-    }
-    final existing = await _verifyModelDirOnDisk(
-      modelDir,
-      expectedSha256: expectedSha,
-    );
-    if (existing.valid) {
-      _modelDiskBytes[item.id] = existing.totalBytes;
-      _modelPhases[item.id] = OfflineModelPhase.ready;
-      _emit();
-      return;
-    }
-    if (installOfflineModel == null) {
-      _modelPhases[item.id] = OfflineModelPhase.failed;
-      _emit();
-      return;
-    }
-    _modelPhases[item.id] = OfflineModelPhase.downloading;
-    _emit();
+    _transfers[id] = transfer;
     try {
-      await modelDir.create(recursive: true);
-      final downloaded = await installOfflineModel!(item, modelDir);
-      if (!downloaded) {
-        _modelPhases[item.id] = OfflineModelPhase.failed;
-        _emit();
+      await _ensureHardwareProbed();
+      if (_disposed || !hardwareAdmitted) return;
+      final root = _offlineModelRoot();
+      await root.create(recursive: true);
+      if (!await _plainDirectory(root)) throw const FormatException('Invalid model root');
+      final dir = _modelDir(id);
+      await dir.create(recursive: true);
+      if (!await _plainDirectory(dir)) throw const FormatException('Invalid model directory');
+      final existing = await _verifiedSize(dir, model);
+      if (_disposed) return;
+      if (existing > 0) {
+        _modelDiskBytes[id] = existing.toDouble();
+        _modelPhases[id] = OfflineModelPhase.ready;
         return;
       }
-      _modelPhases[item.id] = OfflineModelPhase.verifying;
-      _emit();
-      final verified = await _verifyModelDirOnDisk(
-        modelDir,
-        expectedSha256: expectedSha,
-      );
-      if (verified.valid) {
-        _modelDiskBytes[item.id] = verified.totalBytes;
-        _modelPhases[item.id] = OfflineModelPhase.ready;
-      } else {
-        _modelDiskBytes.remove(item.id);
-        _modelPhases[item.id] = OfflineModelPhase.failed;
+      _modelDiskBytes.remove(id);
+      update(_partialSizes[id] ?? 0, OfflineModelPhase.downloading);
+      final installer = installOfflineModel;
+      final ok = installer == null
+          ? await installOfflineModelFromManifest(item, dir,
+              manifest: model, transfer: transfer)
+          : await installer(item, dir);
+      if (_disposed) return;
+      if (transfer.paused) {
+        _partialSizes[id] = transfer.bytes;
+        _modelPhases[id] = OfflineModelPhase.paused;
+        return;
       }
+      _partialSizes.remove(id);
+      // The built-in transfer checked the file before its atomic rename.
+      // External installers must pass a separate disk check.
+      if (!ok || (installer != null && await _verifiedSize(dir, model) == 0)) {
+        _modelPhases[id] = OfflineModelPhase.failed;
+        return;
+      }
+      _modelDiskBytes[id] = model.downloadBytes.toDouble();
+      _modelPhases[id] = OfflineModelPhase.ready;
     } catch (_) {
-      _modelPhases[item.id] = OfflineModelPhase.failed;
+      _modelPhases[id] = transfer.paused ? OfflineModelPhase.paused : OfflineModelPhase.failed;
+    } finally {
+      _transfers.remove(id);
+      _modelChanges.remove(id);
+      ++_scanGeneration;
+      if (!_disposed) _emit();
     }
-    _emit();
   }
 
   @override
   Future<void> deleteOfflineModel(OfflineModelItem item) async {
-    if (item.inActiveUse) return;
-    final root = _offlineModelRoot();
-    final modelDir = Directory(
-      '${root.path}${Platform.pathSeparator}${item.id}',
-    );
-    if (await modelDir.exists()) {
-      try {
-        await modelDir.delete(recursive: true);
-      } catch (_) {}
+    final id = item.id;
+    if (_disposed || _clearingModels || flavor != TranslationBuildFlavor.pureLiveAi ||
+        !_modelName.hasMatch(id) ||
+        !offlineModels.any((m) => m.id == id && !m.inActiveUse) ||
+        !_modelChanges.add(id)) return;
+    ++_scanGeneration;
+    try {
+      if (!await _plainDirectory(_offlineModelRoot())) return;
+      final dir = _modelDir(id);
+      if (await _plainDirectory(dir)) {
+        if (_disposed || offlineModels.any((m) => m.id == id && m.inActiveUse)) return;
+        await dir.delete(recursive: true);
+      }
+      _partialSizes.remove(id);
+      _modelPhases.remove(id);
+      _modelDiskBytes.remove(id);
+    } on FileSystemException {
+      // Retain installed state if removal was denied by the OS.
+    } finally {
+      _modelChanges.remove(id);
+      ++_scanGeneration;
+      if (!_disposed) _emit();
     }
-    _modelPhases.remove(item.id);
-    _modelDiskBytes.remove(item.id);
-    _emit();
   }
 
   @override
   Future<void> clearOfflineCache() async {
-    final root = _offlineModelRoot();
-    if (await root.exists()) {
-      await for (final entity in root.list(recursive: true)) {
-        if (entity is File &&
-            (entity.path.endsWith('.partial') ||
-                entity.path.endsWith('.tmp'))) {
+    if (_disposed || _clearingModels || flavor != TranslationBuildFlavor.pureLiveAi) return;
+    _clearingModels = true;
+    ++_scanGeneration;
+    try {
+      if (!await _plainDirectory(_offlineModelRoot())) return;
+      for (final model in _prefs.offlineCatalog) {
+        final id = model.modelId;
+        if (_disposed || !_modelName.hasMatch(id) || _modelChanges.contains(id)) continue;
+        final dir = _modelDir(id);
+        if (!await _plainDirectory(dir)) continue;
+        for (final name in ['$id.onnx.partial', 'manifest.json.partial']) {
+          final file = File.fromUri(dir.uri.resolve(name));
           try {
-            await entity.delete();
-          } catch (_) {}
+            if (await FileSystemEntity.type(file.path, followLinks: false) ==
+                FileSystemEntityType.file) await file.delete();
+          } on FileSystemException {
+            // Re-read actual sizes after clearing any accessible files.
+          }
         }
       }
+    } finally {
+      _clearingModels = false;
+      await _refreshOfflineModelDiskState();
     }
-    _tempCacheBytes = 0;
-    await _refreshOfflineModelDiskState();
   }
 
   (Directory dir, String baseName, File mediaFile) _resolveRecordingFile(
@@ -3264,6 +3283,10 @@ final class ClientTranslationHost implements TranslationHost {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    ++_scanGeneration;
+    for (final transfer in _transfers.values) {
+      transfer.pause();
+    }
     _bindReplay(null, null);
     ++_bindingGen;
     ++_multiViewSyncGen;
@@ -3392,161 +3415,4 @@ Future<int> probeDeviceRamBytes() async {
     } catch (_) {}
   }
   return 0;
-}
-
-/// Production offline model installer for the PureLive AI edition (P1-6 / P1-12).
-/// Streams weights from a configured HTTPS model mirror/manifest into `.partial`
-/// files, enforces authoritative SHA-256 verification (NEVER self-hashes an
-/// unverified body!), rejects HTML/text error responses and size mismatches,
-/// writes `manifest.json`, and atomically commits.
-Future<bool> installOfflineModelFromManifest(
-  OfflineModelItem item,
-  Directory targetDir, {
-  Library? settings,
-  OfflineModelManifest? manifest,
-  String? expectedSha256,
-  int? expectedBytes,
-  bool allowInsecureLoopbackForTest = false,
-}) async {
-  final rawUrl = item.subtitle.trim();
-  final uri = Uri.tryParse(rawUrl);
-  final isAllowedLoopbackHttp =
-      allowInsecureLoopbackForTest &&
-      uri != null &&
-      uri.scheme == 'http' &&
-      (uri.host == '127.0.0.1' || uri.host == 'localhost');
-  if (uri == null || (uri.scheme != 'https' && !isAllowedLoopbackHttp)) {
-    return false;
-  }
-
-  // P1-6: Require an authoritative 64-hex expected SHA-256 from catalog/caller!
-  final resolvedManifest =
-      manifest ??
-      (settings != null
-          ? TranslationPreferences.fromLibrary(settings).offlineCatalog
-                .where((m) => m.modelId == item.id)
-                .firstOrNull
-          : null);
-  final authSha = (expectedSha256 ?? resolvedManifest?.sha256 ?? '')
-      .trim()
-      .toLowerCase();
-  if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(authSha)) {
-    return false;
-  }
-  final authBytes = expectedBytes ?? resolvedManifest?.downloadBytes ?? 0;
-
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-  final partialWeight = File(
-    '${targetDir.path}${Platform.pathSeparator}${item.id}.onnx.partial',
-  );
-  final finalWeight = File(
-    '${targetDir.path}${Platform.pathSeparator}${item.id}.onnx',
-  );
-  final partialManifest = File(
-    '${targetDir.path}${Platform.pathSeparator}manifest.json.partial',
-  );
-  final finalManifest = File(
-    '${targetDir.path}${Platform.pathSeparator}manifest.json',
-  );
-  final backupWeight = File('${finalWeight.path}.bak');
-  var backedUpWeight = false;
-  var committedWeight = false;
-  try {
-    final request = await client.getUrl(uri);
-    final response = await request.close().timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200) {
-      await response.drain<void>();
-      return false;
-    }
-    // P1-6: Reject HTML / text / XML / JSON error pages masquerading as HTTP 200!
-    final mime = (response.headers.contentType?.mimeType ?? '').toLowerCase();
-    const rejectedMimes = {
-      'text/html',
-      'application/xhtml+xml',
-      'text/plain',
-      'application/xml',
-      'text/xml',
-      'application/json',
-    };
-    if (rejectedMimes.contains(mime)) {
-      await response.drain<void>();
-      return false;
-    }
-    final sizeTolerance = authBytes > 0
-        ? math.max(65536, (authBytes * 0.25).round())
-        : 0;
-    if (authBytes > 0 &&
-        response.contentLength >= 0 &&
-        (response.contentLength - authBytes).abs() > sizeTolerance) {
-      await response.drain<void>();
-      return false;
-    }
-    await targetDir.create(recursive: true);
-    final sink = partialWeight.openWrite();
-    final bytesBuilder = BytesBuilder(copy: false);
-    final maxAllowedBytes = authBytes > 0
-        ? math.max(authBytes + sizeTolerance, authBytes * 2)
-        : 0;
-    try {
-      await for (final chunk in response) {
-        sink.add(chunk);
-        bytesBuilder.add(chunk);
-        if (maxAllowedBytes > 0 && bytesBuilder.length > maxAllowedBytes) {
-          throw StateError('downloaded model exceeds expected size limit');
-        }
-      }
-      await sink.flush();
-    } finally {
-      await sink.close();
-    }
-    final bytes = bytesBuilder.takeBytes();
-    if (bytes.isEmpty ||
-        (authBytes > 0 && (bytes.length - authBytes).abs() > sizeTolerance)) {
-      if (await partialWeight.exists()) await partialWeight.delete();
-      return false;
-    }
-    // P1-6: Strictly compare downloaded SHA-256 against authoritative expected SHA-256!
-    final actualSha = sha256.convert(bytes).toString().toLowerCase();
-    if (actualSha != authSha) {
-      if (await partialWeight.exists()) await partialWeight.delete();
-      return false;
-    }
-    final manifestJson = jsonEncode({
-      'modelId': item.id,
-      'files': [
-        {'name': '${item.id}.onnx', 'sha256': authSha},
-      ],
-    });
-    await partialManifest.writeAsString(manifestJson, flush: true);
-    // P1-6: Preserve any pre-existing healthy `finalWeight` in `.bak` across dual-rename
-    // so a failed manifest commit restores the previous installation cleanly!
-    if (await finalWeight.exists()) {
-      if (await backupWeight.exists()) await backupWeight.delete();
-      await finalWeight.rename(backupWeight.path);
-      backedUpWeight = true;
-    }
-    await partialWeight.rename(finalWeight.path);
-    committedWeight = true;
-    await partialManifest.rename(finalManifest.path);
-    if (backedUpWeight && await backupWeight.exists()) {
-      try {
-        await backupWeight.delete();
-      } catch (_) {}
-    }
-    return true;
-  } catch (_) {
-    try {
-      if (committedWeight && await finalWeight.exists()) {
-        await finalWeight.delete();
-      }
-      if (backedUpWeight && await backupWeight.exists()) {
-        await backupWeight.rename(finalWeight.path);
-      }
-      if (await partialWeight.exists()) await partialWeight.delete();
-      if (await partialManifest.exists()) await partialManifest.delete();
-    } catch (_) {}
-    return false;
-  } finally {
-    client.close(force: true);
-  }
 }

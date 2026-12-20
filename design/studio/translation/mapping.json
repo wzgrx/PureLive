@@ -122,6 +122,22 @@
       [
         "packages/adapters/lib/translation_secrets.dart",
         "class SealedTranslationSecretStore "
+      ],
+      [
+        "native/astra_ui/lib/src/translation_settings.dart",
+        "Widget _offlineModelRow("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<void> performOfflineModelAction("
+      ],
+      [
+        "apps/client/lib/offline_model_transfer.dart",
+        "Future<bool> installOfflineModelFromManifest("
+      ],
+      [
+        "packages/contracts/lib/src/translation_preferences.dart",
+        "class OfflineModelCatalog "
       ]
     ]
   },

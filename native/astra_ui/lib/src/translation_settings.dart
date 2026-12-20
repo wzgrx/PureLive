@@ -1101,7 +1101,8 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
     final blockedByHardware =
         !widget.hardwareAdmitted &&
         model.phase == OfflineModelPhase.notInstalled;
-    final actionLabel = switch (model.phase) {
+    final unpublished = !model.downloadAvailable && model.phase != OfflineModelPhase.ready;
+    final actionLabel = unpublished ? '待提供' : switch (model.phase) {
       OfflineModelPhase.notInstalled => '下载',
       OfflineModelPhase.downloading => '暂停',
       OfflineModelPhase.paused => '继续',
@@ -1150,7 +1151,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                           .copyWith(fontSize: 12, color: pal.sub),
                     ),
                     if (model.errorReason != null &&
-                        model.phase == OfflineModelPhase.failed)
+                        (unpublished || model.phase == OfflineModelPhase.failed))
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
@@ -1200,7 +1201,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                 )
               else
                 FilledButton.tonal(
-                  onPressed: (blockedByHardware || busy)
+                  onPressed: (unpublished || blockedByHardware || busy)
                       ? null
                       : () => widget.onModelPrimaryAction?.call(model),
                   style: FilledButton.styleFrom(

@@ -378,14 +378,6 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
                 : null;
           },
           flavor: translationFlavor,
-          installOfflineModel:
-              translationFlavor == TranslationBuildFlavor.pureLiveAi
-              ? (item, targetDir) => installOfflineModelFromManifest(
-                  item,
-                  targetDir,
-                  settings: store,
-                )
-              : null,
           exportSubtitleFile: (subtitleFile) async {
             final bytes = await subtitleFile.readAsBytes();
             final name = subtitleFile.uri.pathSegments.isEmpty

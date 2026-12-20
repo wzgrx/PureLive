@@ -755,6 +755,7 @@ final class OfflineModelItem {
     required this.phase,
     this.progress = 0.0,
     this.downloadedMb = 0.0,
+    this.downloadAvailable = true,
     this.inActiveUse = false,
     this.errorReason,
   });
@@ -768,6 +769,7 @@ final class OfflineModelItem {
   final OfflineModelPhase phase;
   final double progress;
   final double downloadedMb;
+  final bool downloadAvailable;
   final bool inActiveUse;
   final String? errorReason;
 }
