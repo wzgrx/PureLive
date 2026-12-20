@@ -233,6 +233,7 @@ final class ReplayProgress {
     _windowTarget=ms;
     _windowFailed=true;
     _arrival=null;
+    _notify();
     final retry=pausedSeek && !wantsPlayback()?onPausedWindowFailure:null;
     (retry??onWindowFailure)?.call();
   }
@@ -344,6 +345,11 @@ final class ReplayProgress {
   bool get episodeEnded=>_ended && files?.last!=false;
   bool get closed=>_closed;
   bool get seeking=>_writing || _pending!=null;
+  // Commands can finish before the first decoded frame at the new time.
+  // Timed consumers must not treat the slider preview as a media sample.
+  // A protected resume mark, however, does not suppress the actual picture.
+  int? get presentationMs=>_closed || _ended || _windowFailed || !_restored ||
+      _restoring || seeking || _arrival!=null || length<=0 ? null : position;
   bool get sampled=>!_closed && !_windowFailed && _arrival==null && _restored && !_restoring && !seeking &&
       position>=_preserveUntil && length>0;
   int? _destination;

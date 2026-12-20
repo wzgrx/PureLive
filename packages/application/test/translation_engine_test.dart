@@ -380,6 +380,38 @@ void main() {
     expect(first.openCount, 1);
   });
 
+  test('a pending replay overrides stale endpoint time, speed and pause snapshots', () async {
+    final controller = TranslationSessionController(
+      initialPreferences: const TranslationPreferences(
+        enabled: true, mode: TranslationMode.cloudByok,
+      ),
+    );
+    final audio = _FakeAudioSource(kind: AudioSourceKind.localMedia);
+    final speech = _FakeSpeechProvider();
+    addTearDown(audio.close);
+    addTearDown(controller.dispose);
+    await controller.enterRoom(roomKey: 'replay:seek');
+    final binding = controller.configureEndpoints(
+      audioSource: audio, speechProvider: speech, playbackRate: 1,
+      playbackPaused: false, initialHistoryPosition: const MediaTimeUs(1000000),
+    );
+    // The provider teardown yields. A newer playback event must win even
+    // when it precedes completion of that original configuration.
+    final pending = controller.onReplayPending();
+    final rate = controller.onPlaybackRateChanged(1.75);
+    final landed = controller.onSeek(const MediaTimeUs(8300000));
+    await Future.wait([binding, pending, rate, landed]);
+    expect(controller.timeline.paused, isTrue);
+    expect(controller.timeline.playbackRate, 1.75);
+    expect(controller.timeline.currentMediaUs(const MonotonicTimeUs(0)).us, 8300000);
+    expect(speech.openCount, 0);
+    await controller.onPlaybackPaused(false);
+    expect(speech.openCount, 1);
+    await controller.onReplayPending();
+    expect(controller.activeSpeechAudioConsumerCount, 0);
+    expect(speech.openCount, 1);
+  });
+
   test('VOD translation shares the visible cue and its next timing boundary', () {
     final index = VideoCueIndex([
       (fromMs: 900, untilMs: 2800, text: 'first'),

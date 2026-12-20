@@ -25,6 +25,36 @@ final class _NativeClock implements ArchiveDecoder {
   Future<void> rate(double value) async {}
 }
 
+final class _Comments implements CursorComments {
+  final reads = <int>[];
+  @override
+  Future<CommentWindow> readFrom(int startMs) async {
+    reads.add(startMs);
+    return (rows: const <VideoComment>[], nextMs: null);
+  }
+}
+
+final class _Cues implements VideoAnnotations {
+  @override
+  int get offsetMs => 0;
+  @override
+  bool get current => true;
+  @override
+  String get discussionId => 'test';
+  @override
+  VideoChapter? get chapter => null;
+  @override
+  Future<List<VideoComment>> comments(int segment) async => const [];
+  @override
+  Future<List<CaptionTrack>> captions() async => [
+    (language: 'zh', label: '中文', automatic: false, load: () async => [
+      (fromMs: 946000, untilMs: 948000, text: 'before'),
+      (fromMs: 957000, untilMs: 958000, text: 'preview'),
+      (fromMs: 958000, untilMs: 960000, text: 'actual'),
+    ]),
+  ];
+}
+
 final class _Windows implements ArchivePlaylist {
   @override
   final entry = Uri.parse('http://127.0.0.1:8080/master.m3u8');
@@ -89,6 +119,36 @@ void main() {
     expect(store.preference(clock.saved), 957480);
   });
 
+  test('subtitles and comment requests follow the observed landing, not the slider', () async {
+    await open();
+    final cursor = _Comments();
+    VideoTextClock attach(VideoTextSource source) {
+      final stream = VideoTextClock(clock, source, store, language: 'zh',
+          present: (_) {}, resetScreen: () {});
+      addTearDown(stream.close);
+      stream.configure(visible: true, playing: true, globalChat: true, portraitHidden: false);
+      return stream;
+    }
+    final cues = attach(_Cues());
+    attach(cursor);
+    await Future<void>.delayed(Duration.zero);
+    expect(cues.caption, 'before');
+    expect(cursor.reads, [947000]);
+
+    expect(await clock.seek(957000), isTrue);
+    expect(clock.target, 957000);
+    expect(clock.presentationMs, isNull);
+    await samples([947000, 957000]);
+    await Future<void>.delayed(Duration.zero);
+    expect(cues.caption, isEmpty);
+    expect(cursor.reads, [947000]);
+    await samples([958040]);
+    await Future<void>.delayed(Duration.zero);
+    expect(clock.presentationMs, 958040);
+    expect(cues.caption, 'actual');
+    expect(cursor.reads, [947000, 958040]);
+  });
+
   test('a sustained reset reanchors once and waits for moving samples', () async {
     await open(indexed: true);
     await samples([500, 980, 1460]);
@@ -110,7 +170,10 @@ void main() {
     expect(native.seeks, isEmpty);
     expect(clock.replacementPosition, 947000);
     expect(await clock.seekChapter(0), isTrue);
-    await samples([947000, 0]);
+    await samples([947000]);
+    expect(clock.presentationMs, isNull);
+    await samples([0]);
+    expect(clock.presentationMs, 0);
     expect(clock.sampled, isTrue);
     expect(clock.position, 0);
     expect(store.preference(clock.saved), 0);

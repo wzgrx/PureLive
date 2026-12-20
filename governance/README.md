@@ -46,6 +46,8 @@
 
 2026-12-20 追加 [#360](https://github.com/wzgrx/PureLive/issues/360)，累计 253 个 issue 和 105 个 PR。附件有 mpv 重新打开媒体的记录，缺少跳转目标和实际落点。[回放时钟](../packages/application/lib/src/replay_progress.dart)隔离异常时间戳，播放中连续三次异常才重新定位；[索引](../packages/adapters/lib/archive_window.dart)覆盖完整的连续 TS 清单。待 Windows 10 长时间观看后比对拖动、连续快进、暂停、切画质和续播。
 
+#161、#162、#360。进度条保留用户目标，[字幕和弹幕](../packages/application/lib/src/video_annotations.dart)只在实际媒体位置确认后恢复。换窗、片尾和连续定位期间清除旧字幕。[翻译宿主](../apps/client/lib/translation_host.dart)等待有效时间后再恢复语音。供应方配置完成时保留更新的暂停、时间和倍速。已补充回放时钟与翻译配置交错的回归用例，尚待集中执行。仍需检查桌面与 iOS 预读分片、暂停恢复和实际取音时序。
+
 历史维护与发布记录中，21 项版本同步已按合并提交对照两个 JSON，版本由 5.4.19+5123 至 5.8.0+5152。其余 11 项分别记录公告、迁仓、文档、Apple 工作流等范围。旧版安装包、附件和作业结果没有代替本轮验收。
 
 [验收主题](acceptance.csv)用于划分后续核对任务。表中原仓库的关闭状态与 Astra 复验分开。首次整理包括编号、主题、讨论统计及历史风险，尚未完成所有正文、补丁、附件和实机逐项复核。

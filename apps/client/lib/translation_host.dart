@@ -332,9 +332,12 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   }
   bool _backgrounded = false;
   bool _screenLocked = false;
-  bool get _suspendPlayer => _playerPaused || (_replayClock?.seeking ?? false);
+  int _replayBinding = 0;
+  bool get _suspendPlayer => _playerPaused ||
+      (_replayClock != null && _replayClock!.presentationMs == null);
 
   void _bindReplay(ReplayProgress? clock, SubtitleTrackSource? subtitles) {
+    final binding = ++_replayBinding;
     _videoSubtitles = subtitles;
     _delayedPosition = null;
     unawaited(_replayChanges?.cancel());
@@ -342,14 +345,17 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _replayClock = clock;
     if (clock == null) return;
     var intent = clock.intent;
-    var moving = clock.seeking;
+    var moving = clock.presentationMs == null;
     var speed = clock.speed;
     _replayChanges = clock.changes.listen((_) {
       final controller = _controller;
       if (_disposed || !_prefs.enabled || controller == null ||
-          clock.closed || !identical(clock, _replayClock)) return;
-      if (clock.seeking) {
-        if (!moving) unawaited(controller.onPlaybackPaused(true));
+          binding != _replayBinding || clock.closed || !identical(clock, _replayClock)) return;
+      // Native seek completion only updates the slider. Wait for a real
+      // frame before resuming subtitle translation or billable speech.
+      final sample = clock.presentationMs;
+      if (sample == null) {
+        if (!moving) unawaited(controller.onReplayPending());
         moving = true;
         return;
       }
@@ -360,10 +366,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         final resume = moving;
         moving = false;
         final seekIntent = intent;
-        unawaited(controller.onSeek(MediaTimeUs(clock.position * 1000)).then<void>((_) async {
-          if (resume && !_disposed && identical(clock, _replayClock) &&
-              identical(controller, _controller) && !clock.seeking &&
-              !clock.closed && clock.intent == seekIntent) {
+        unawaited(controller.onSeek(MediaTimeUs(sample * 1000)).then<void>((_) async {
+          if (resume && !_disposed && _prefs.enabled && binding == _replayBinding &&
+              identical(clock, _replayClock) && identical(controller, _controller) &&
+              clock.presentationMs != null && clock.intent == seekIntent) {
             await controller.onPlaybackPaused(_playerPaused);
           }
         }));
@@ -1092,7 +1098,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       return;
     }
 
-    final delayedAtBind = _delayedPosition;
+    final replayAtBind = _replayClock?.presentationMs;
+    final delayedAtBind = replayAtBind == null
+        ? _delayedPosition
+        : MediaTimeUs(replayAtBind * 1000);
     await _controller!.configureEndpoints(
       playbackPaused: _suspendPlayer,
       initialHistoryPosition: delayedAtBind,

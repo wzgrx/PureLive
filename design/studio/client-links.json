@@ -14067,7 +14067,7 @@
       "ui.replay.seek",
       "detail.seek"
     ],
-    "note": "哔哩哔哩普通视频和平台开放的剧集按分集时钟显示字幕和弹幕。手机竖屏从底部选择，宽屏、横屏和电视使用侧栏。Studio 仅使用本地演示内容。分轨视频由同一播放器同步音画，分轨与普通文件切换后按本集时间定位。实际音画同步待验。播放器优先显示本集标题，有足够宽度时显示平台返回的在线人数。电视示例第 2 集不显示人数，第 3 集恢复显示。",
+    "note": "哔哩哔哩普通视频和平台开放的剧集按分集时钟显示字幕和弹幕。手机竖屏从底部选择，宽屏、横屏和电视使用侧栏。Studio 仅使用本地演示内容。分轨视频由同一播放器同步音画，分轨与普通文件切换后按本集时间定位。实际音画同步待验。播放器优先显示本集标题，有足够宽度时显示平台返回的在线人数。电视示例第 2 集不显示人数，第 3 集恢复显示。分集字幕和弹幕以确认的媒体位置为准。",
     "links": [
       [
         "字幕与弹幕选项",
@@ -14263,6 +14263,11 @@
         "电视示例含未返回人数的分集",
         "native/astra_ui/lib/src/television.dart",
         "void _partHeading(int episode)"
+      ],
+      [
+        "字幕与分段弹幕时钟",
+        "packages/application/lib/src/video_annotations.dart",
+        "final sample=clock.presentationMs;"
       ]
     ]
   },
@@ -18204,7 +18209,7 @@
       "ui.replay.douyu",
       "ui.tv.video-player"
     ],
-    "note": "斗鱼回放按实际毫秒进度读取弹幕。手机窄屏合并入口，宽屏提供快捷切换，电视保留焦点。切集和拖动清除旧帧，本地消息独立保留。Studio 只演示本地样例。",
+    "note": "斗鱼回放按实际毫秒进度读取弹幕。手机窄屏合并入口，宽屏提供快捷切换，电视保留焦点。切集和拖动清除旧帧，本地消息独立保留。Studio 只演示本地样例。跳转期间暂停读取新游标，落点确认后再加载。",
     "links": [
       [
         "时间游标与字幕能力",
@@ -18265,6 +18270,11 @@
         "回放单项弹幕按钮",
         "native/astra_ui/lib/src/archives.dart",
         "_action(widget.commentsOnly?"
+      ],
+      [
+        "丢弃过期游标响应",
+        "packages/application/lib/src/cursor_comments.dart",
+        "owner.clock.presentationMs!=null"
       ]
     ]
   },
@@ -23429,7 +23439,7 @@
       "route.HuyaArchives",
       "site.huya"
     ],
-    "note": "长回放跳转后复用进度采样。暂停时只核对目标，播放时检查时钟推进，超时或换画质时交接本次意图。Android 播放中同时观察视频输出。 虎牙长回放拖动或快进后保留可信位置。持续异常时重新定位一次，暂停时不抢播。Windows 10 长时落点待实测。",
+    "note": "长回放跳转后复用进度采样。暂停时只核对目标，播放时检查时钟推进，超时或换画质时交接本次意图。Android 播放中同时观察视频输出。 虎牙长回放拖动或快进后保留可信位置。持续异常时重新定位一次，暂停时不抢播。Windows 10 长时落点待实测。进度条先显示目标，字幕与翻译等待新位置确认。",
     "links": [
       [
         "分片跳转后核对媒体时钟",
@@ -23485,6 +23495,21 @@
         "快进从最新拖动意图起算",
         "packages/presentation/lib/src/timeline.dart",
         "unawaited(seek(clock.chapterTarget+seconds*1000))"
+      ],
+      [
+        "可呈现的实际位置",
+        "packages/application/lib/src/replay_progress.dart",
+        "int? get presentationMs=>"
+      ],
+      [
+        "翻译跟随落点",
+        "apps/client/lib/translation_host.dart",
+        "final sample = clock.presentationMs;"
+      ],
+      [
+        "跳转时停止旧音频",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "Future<void> onReplayPending()"
       ]
     ]
   },

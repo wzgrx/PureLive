@@ -387,7 +387,7 @@ final class VideoTextClock implements SubtitleTrackDiscovery {
       if (_restricted(error)) _limited=true;
     } finally {
       if (ticket==_commentTicket) _waiting.remove(part);
-      if (valid() && _wantsMessages) {
+      if (valid() && _wantsMessages && clock.presentationMs!=null) {
         // Loading late must not replay a backlog of old comments.
         if (part==_part) _last=_time;
         _status(_part);
@@ -440,14 +440,14 @@ final class VideoTextClock implements SubtitleTrackDiscovery {
     }
     _requestHeader();
     if (_showCaptions && subtitleState==VideoTextStatus.idle) unawaited(_loadCaptions());
-    if (clock.intent!=_intent || clock.seeking) {
+    final sample=clock.presentationMs;
+    if (clock.intent!=_intent || sample==null) {
       _intent=clock.intent;
       if (_last!=null) _clearMessages();
       _line('');
-      if (clock.seeking) return;
+      if (sample==null) return;
     }
-    if (clock.length<=0) return;
-    final now=_time;
+    final now=(_annotations?.offsetMs??0)+sample;
     final cue = _showCaptions ? _index?.cueAt(now) : null;
     _line(cue?.text ?? '',cue);
     if (!_wantsMessages) return;

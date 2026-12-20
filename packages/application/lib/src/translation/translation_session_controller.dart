@@ -855,6 +855,9 @@ final class TranslationSessionController {
   bool _backgrounded = false;
   bool _screenLocked = false;
   bool _playbackPaused = false;
+  // Binding a provider can wait for outstanding audio and subtitle shutdown.
+  // An input snapshot from before that wait must not undo a later player event.
+  int _pauseRevision = 0, _positionRevision = 0, _rateRevision = 0;
   bool _standaloneOrCastWithoutSyncAudio = false;
   bool _multiViewMode = false;
   Set<String> _visibleRoomKeys = const {};
@@ -984,6 +987,9 @@ final class TranslationSessionController {
   }) async {
     // P1-2: Guard concurrent endpoint reconfigurations with a monotonic transition generation!
     final epGen = ++_endpointTransitionGen;
+    final pauseAtBind = _pauseRevision;
+    final positionAtBind = _positionRevision;
+    final rateAtBind = _rateRevision;
     final textChanged = !identical(textTranslator, _textTranslator) ||
         (textModel != null && textModel != _activeTextModel);
     final speechChanged = !identical(speechProvider, _speechProvider);
@@ -1021,15 +1027,15 @@ final class TranslationSessionController {
     _speechProvider = speechProvider;
     _audioSource = audioSource;
     _subtitleSource = subtitleSource;
-    if (initialHistoryPosition != null) {
+    if (initialHistoryPosition != null && positionAtBind == _positionRevision) {
       timeline.updatePlaybackPosition(mediaTimeUs: initialHistoryPosition,
           monotonicTimeUs: _nowMonotonic(), isLiveEdge: false);
     }
-    if (playbackPaused != null) {
+    if (playbackPaused != null && pauseAtBind == _pauseRevision) {
       _playbackPaused = playbackPaused;
       timeline.setPaused(playbackPaused, _nowMonotonic());
     }
-    if (playbackRate != null) {
+    if (playbackRate != null && rateAtBind == _rateRevision) {
       timeline.setPlaybackRate(playbackRate, _nowMonotonic());
     }
     if (playerId != null && playerId.isNotEmpty) {
@@ -1241,6 +1247,7 @@ final class TranslationSessionController {
     _speechStartupGen++;
     _cancelInFlightCaptionTranslations();
     _setActiveCaption(null);
+    _positionRevision++;
     final seekEpoch = timeline.onSeek(targetMediaUs, _nowMonotonic(), isLiveEdge: isLiveEdge);
     _propagateSubtitleEpoch();
     subtitleNormalizer.reset();
@@ -1265,6 +1272,7 @@ final class TranslationSessionController {
   void followHistory(MediaTimeUs position, {bool force = false}) {
     if (_disposed || !_prefs.enabled || _isSuspended() || timeline.isLiveEdge ||
         _hasUsableTextSubtitleTrack || _isAudioSourceEligibleOffLiveEdge()) return;
+    _positionRevision++;
     timeline.updatePlaybackPosition(
       mediaTimeUs: position, monotonicTimeUs: _nowMonotonic(),
     );
@@ -1297,7 +1305,18 @@ final class TranslationSessionController {
     }
   }
 
+  /// Discard text from the outgoing frame without inventing a new media
+  /// timestamp. Only onSeek with a confirmed position starts the new epoch.
+  Future<void> onReplayPending() {
+    _positionRevision++;
+    _dispatchGeneration++;
+    _cancelInFlightCaptionTranslations();
+    _setActiveCaption(null);
+    return onPlaybackPaused(true);
+  }
+
   Future<void> onPlaybackPaused(bool paused) async {
+    _pauseRevision++;
     _playbackPaused = paused;
     timeline.setPaused(paused, _nowMonotonic());
     if (!_prefs.enabled) return;
@@ -1309,6 +1328,7 @@ final class TranslationSessionController {
   }
 
   Future<void> onPlaybackRateChanged(double rate) async {
+    _rateRevision++;
     timeline.setPlaybackRate(rate, _nowMonotonic());
     if (!_prefs.enabled) return;
     await _requestReconcile();

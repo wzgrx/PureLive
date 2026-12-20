@@ -64,8 +64,8 @@ final class _CursorQueue {
     final ticket=++_ticket;
     final origin=_enteredAt??start;
     final intent=owner.clock.intent;
-    bool valid()=>ticket==_ticket && owner._wantsMessages && !owner.clock.ended &&
-        !owner.clock.seeking && owner.clock.intent==intent;
+    bool valid()=>ticket==_ticket && owner._wantsMessages &&
+        owner.clock.presentationMs!=null && owner.clock.intent==intent;
     _loading=true;
     _nextRead=_elapsed.elapsedMilliseconds+400;
     if (_pending.isEmpty) _status(VideoTextStatus.loading);
