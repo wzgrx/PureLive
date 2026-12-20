@@ -6,24 +6,89 @@ const clone=x=>x===undefined?undefined:structuredClone(x);
 const opts=(sel,items,chosen)=>{sel.replaceChildren(...items.map(([id,name])=>new Option(name,id)));if(chosen!=null)sel.value=chosen;return sel};
 const uid=()=>self.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 let msgTimer;function say(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(msgTimer);msgTimer=setTimeout(()=>$('toast').hidden=true,3400)}
-function modal(title,...items){$('modalTitle').textContent=title;$('modalBody').replaceChildren(...items);if(!$('modal').open)$('modal').showModal()}
+// Native loading="lazy" still reads each data URL when assigning src.
+// Keep only nearby thumbnails materialized, independently for each scroll area.
+function thumbnailLoader(){
+ const sources=new WeakMap();
+ const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+   for(const {target,isIntersecting} of entries){
+     if(!target.isConnected)continue;
+     if(!isIntersecting)target.removeAttribute('src');
+     else if(!target.hasAttribute('src'))target.src=sources.get(target)();
+   }
+ },{rootMargin:'280px 0px'}):null;
+ return {
+   add(img,source){
+     img.decoding='async';img.loading='lazy';
+     if(!observer){img.src=source();return}
+     sources.set(img,source);observer.observe(img);
+   },
+   reset(){observer?.disconnect();observer?.takeRecords()}
+ };
+}
+const sidebarThumbs=thumbnailLoader(),dialogThumbs=thumbnailLoader();
+function modal(title,...items){dialogThumbs.reset();$('modalTitle').textContent=title;$('modalBody').replaceChildren(...items);if(!$('modal').open)$('modal').showModal()}
 function closeModal(){$('modal').close()}
 function ask(title,explain,fn,ok='确认'){modal(title,E('p','',explain),B(ok,()=>{closeModal();fn()},'ok wide'),B('取消',closeModal,'wide'))}
-// Serialize only the original editor shell. The atlas is several hundred
-// megabytes. Keep the original text nodes for an optional offline export.
+// Preserve the original payload, including uncached media, for offline saves.
+// Serializing the entire DOM would copy the gallery into one large string.
 const offlineShell=(()=>{
- const payload=$('atlasData'),marker=document.createComment('studio-atlas-'+uid());
+ const payload=$('atlasData'),media=$('atlasMedia');
+ const marker=document.createComment('studio-atlas-'+uid());
  payload.replaceWith(marker);
+ media?.remove();
  try{
    const [head,tail]=('<!doctype html>'+document.documentElement.outerHTML).split('<!--'+marker.data+'-->');
    if(!tail)throw Error('离线编辑器模板不完整');
-   return {head,tail,payload};
- }finally{marker.replaceWith(payload)}
+   return {head,tail,payload,media};
+ }finally{
+   marker.replaceWith(payload);
+   if(media)payload.after(media);
+ }
 })();
-const lib=JSON.parse($('atlasData').textContent),seed=JSON.parse($('seed').textContent);
+const lib=JSON.parse(offlineShell.payload.textContent),seed=JSON.parse($('seed').textContent);
+
+function bindOfflineMedia(data,container){
+ const spec=data.mediaBlocks;
+ if(!spec)return; // Earlier single-block editions still use inline strings.
+ const {width,size}=spec,blocks=container?.children;
+ if(spec.version!==1||!Number.isSafeInteger(width)||width<=0||
+    !Number.isSafeInteger(size)||size<0||blocks?.length!==Math.ceil(size/width)){
+   throw Error('离线素材目录不完整，请重新打开完整的 Studio 文件');
+ }
+ function readSpan(start,length){
+   const parts=[];
+   for(let pos=start;pos<start+length;){
+     const block=blocks[Math.floor(pos/width)],offset=pos%width;
+     const n=Math.min(width-offset,start+length-pos);
+     // Some engines split a long script into several DOM text nodes.
+     const part=block.childNodes.length===1
+       ?block.firstChild.substringData(offset,n)
+       :block.textContent.slice(offset,offset+n);
+     if(part.length!==n)throw Error('离线素材区块不完整');
+     parts.push(part);pos+=n;
+   }
+   return parts.join('');
+ }
+ function bind(obj,key){
+   const span=obj[key];
+   if(!Array.isArray(span))return;
+   const [start,length]=span;
+   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(length)||
+      start<0||length<=0||length>size-start)throw Error('离线素材索引无效');
+   // Do not memoize base64 strings. Images and fonts already have a decoded cache.
+   Object.defineProperty(obj,key,{enumerable:true,configurable:true,get:()=>readSpan(start,length)});
+ }
+ for(const pic of Object.values(data.audit.pictures))bind(pic,'data');
+ for(const unit of Object.values(data.trace.files))bind(unit,'z');
+ for(const table of [data.assets,data.trace.images,data.translation.images]){
+   for(const key of Object.keys(table))bind(table,key);
+ }
+}
+bindOfflineMedia(lib,offlineShell.media);
 for(const [name,target] of Object.entries(lib.assetAliases||{})){
  if(!Object.hasOwn(lib.assets,target))throw Error('缺少素材 '+target);
- lib.assets[name]=lib.assets[target]
+ Object.defineProperty(lib.assets,name,{enumerable:true,get:()=>lib.assets[target]});
 }
 const {entries,boards,groups,kinds,profiles,stateName}=lib.catalog;
 const sourceNames=['哔哩哔哩','斗鱼','虎牙','抖音','快手','网易 CC','Twitch','SOOP','YY','AcFun','Picarto','TwitCasting','猫耳 FM','映客','克拉克拉','小红书','Niconico','微博','SHOWROOM','CHZZK','Kick','LiveMe','TikTok','YouTube','BIGO LIVE','PandaLive','FC2 Live','Steam 直播','京东直播','酷狗直播','百度直播','六间房','LOOK 直播','17LIVE','IPTV'];
@@ -120,7 +185,22 @@ function pending(){
 async function storeOpen(){
  if(!window.indexedDB)return;
  const req=indexedDB.open('PureLiveOfflineArtboards',1);
- await new Promise((ok,no)=>{req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('work'))req.result.createObjectStore('work')};req.onsuccess=()=>{db=req.result;ok()};req.onerror=()=>no(req.error)});
+ await new Promise((ok,no)=>{
+   let abandoned=false;
+   req.onupgradeneeded=()=>{
+     if(abandoned){req.transaction.abort();return}
+     if(!req.result.objectStoreNames.contains('work'))req.result.createObjectStore('work');
+   };
+   req.onblocked=()=>{
+     abandoned=true;
+     no(Error('其他窗口正在使用本机项目，当前窗口将暂停自动保存'));
+   };
+   req.onsuccess=()=>{
+     if(abandoned){req.result.close();return}
+     db=req.result;ok();
+   };
+   req.onerror=()=>no(req.error);
+ });
  db.onversionchange=()=>{db.close();db=null;status('请另存项目文件',true)};
  return new Promise((ok,no)=>{
    const tx=db.transaction('work'),store=tx.objectStore('work');

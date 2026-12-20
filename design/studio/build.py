@@ -1,6 +1,6 @@
 """Build PureLive Studio locally with Python 3.10+ and no network."""
 from pathlib import Path
-import argparse,base64,hashlib,json,mimetypes,re,uuid
+import argparse,base64,hashlib,json,mimetypes,re,tempfile,uuid
 here=Path(__file__).resolve().parent
 d=here.parent
 parser=argparse.ArgumentParser(description=__doc__)
@@ -234,7 +234,31 @@ for key,value in list(photos.items()):
  if owner!=key:
   aliases[key]=owner
   del photos[key]
-tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script>')
+# Keep large ASCII data out of the UTF-16 catalog. Positions count ASCII
+# characters, so offsets agree between Python and DOM text nodes.
+block_size = 512 * 1024
+media = {}
+media_size = 0
+def pack_media(value):
+ global media_size
+ if not isinstance(value, str) or len(value) < 1024:
+  return value
+ if not value.isascii() or any(ch in value for ch in ('<', '\r', '\n', '\0')):
+  return value
+ if value not in media:
+  media[value] = [media_size, len(value)]
+  media_size += len(value)
+ return media[value]
+
+for picture in data['audit']['pictures'].values():
+ if 'data' in picture:picture['data']=pack_media(picture['data'])
+for unit in data['trace']['files'].values():
+ if 'z' in unit:unit['z']=pack_media(unit['z'])
+for table in (data['trace']['images'], data['assets']):
+ for key,value in table.items():table[key]=pack_media(value)
+data['translation']['images']=[pack_media(value) for value in data['translation']['images']]
+data['mediaBlocks']={'version':1,'width':block_size,'size':media_size}
+tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script><!--studio-media-->',1)
 logic='\n;\n'.join(read(here/p) for p in ['editor/state.js','translation/clients.js','translation/artboards.js','translation/boards.js','editor/icon-library.js','editor/stage.js','editor/inspector.js','editor/io.js','editor/review.js','previews/review-preview.js','previews/browse-preview.js','previews/live-preview.js','previews/multiview-preview.js','previews/find-preview.js','previews/options-preview.js','previews/vault-preview.js','previews/remote-preview.js','previews/info-preview.js','previews/history-preview.js','previews/account-preview.js','previews/danmaku-preview.js','previews/platforms-preview.js','previews/archives-preview.js','previews/stations-preview.js','previews/locator-preview.js','previews/preferences-preview.js','previews/utilities-preview.js','previews/television-preview.js','previews/shelves-preview.js','previews/tools-preview.js','previews/theater-preview.js','runtime/proof.js','previews/preview.js','editor/trace.js','editor/main.js'])
 assert '</script' not in logic.lower()
 tpl=tpl.replace('<!--logic-->','<script>'+logic+'</script>')
@@ -254,5 +278,34 @@ if args.project:
     tpl=tpl.replace('<script id="seed" type="application/json">null</script>','<script id="seed" type="application/json">'+js(seed)+'</script>',1)
 if dst.suffix.lower()!='.html':
     raise SystemExit('Use .html for the output')
-dst.write_bytes(tpl.encode())
-print(dst.name,len(tpl.encode()),hashlib.sha256(dst.read_bytes()).hexdigest())
+# Never join the entire binary archive into a single Unicode page.
+head,tail=tpl.split('<!--studio-media-->',1)
+digest=hashlib.sha256()
+tmp=None
+try:
+ with tempfile.NamedTemporaryFile(dir=dst.parent, suffix='.tmp', delete=False) as out:
+  tmp=Path(out.name)
+  def emit(raw):
+   digest.update(raw)
+   out.write(raw)
+  emit(head.encode())
+  emit(b'<div id="atlasMedia" hidden>')
+  used=0
+  for value in media:
+   offset=0
+   while offset<len(value):
+    if not used:emit(b'<script type="application/octet-stream">')
+    size=min(block_size-used,len(value)-offset)
+    emit(value[offset:offset+size].encode('ascii'))
+    used+=size
+    offset+=size
+    if used==block_size:
+     emit(b'</script>')
+     used=0
+  if used:emit(b'</script>')
+  emit(b'</div>')
+  emit(tail.encode())
+ tmp.replace(dst)
+finally:
+ if tmp is not None:tmp.unlink(missing_ok=True)
+print(dst.name,dst.stat().st_size,digest.hexdigest())

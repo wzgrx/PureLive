@@ -37,13 +37,23 @@ function toggleReview(on){
  document.body.classList.toggle('auditing',on);document.body.classList.remove('auditLarge','widePair');
  $('auditToggle').title=on?'退出双图对比，单独编辑 Astra':'并排对比 Neon 6.0 与 Astra 6.3';
  setAnalysis(on);if(on){renderReview();renderRight()}
- else{$('refPic').removeAttribute('src');renderSidebar();renderRight()}
+ else{refBase='';$('refPic').removeAttribute('src');renderSidebar();renderRight()}
  requestAnimationFrame(fitBoard)
 }
 const verification=lib.trace.verification;
 const verifiedTotal=boards.filter(b=>verification.notes[b.key]?.active).length;
 const localReviewed=b=>project.reviews?.[b.key]?.status==='已复核';
-const localTotal=()=>boards.filter(localReviewed).length;
+const reviewCounts=new WeakMap();
+function localTotal(){
+ const cached=reviewCounts.get(project);
+ if(cached?.version===version)return cached.total;
+ let total=0;
+ for(const key of Object.keys(project.reviews||{})){
+   if(reviewSet.has(key)&&project.reviews[key].status==='已复核')total++;
+ }
+ reviewCounts.set(project,{version,total});
+ return total;
+}
 const boardLabel=b=>translationBoards.info(b)?.label||stateName[b.stage]||b.stage;
 const variantLabel=b=>translationBoards.info(b)?.original?profiles[b.profile].name:profiles[b.profile].name+' · '+boardLabel(b);
 function deliveryLabel(){
@@ -53,8 +63,29 @@ function deliveryLabel(){
 const reviewFilters=[['','全部新设计'],['translation','实时字幕与翻译'],['inspected','当前版本有效记录'],['unseen','当前版本缺少记录'],['todo','本机未复核'],['implemented','Flutter 组件已测试'],['allNew','各端场景'],['supplement','直播间'],['direct','同场景参照'],['related','关联参照'],['captured','客户端参照'],['shared','共享画面'],['unique','无重复画面'],['os','需原生复核'],['issues','有布局约束'],['review','我标记待复核'],['done','我已复核']];
 let reviewRange='';
 function inRange(b,k){
- const e=reviewLib.catalog[b.key],r=project.reviews?.[b.key]||{};
- return !!e&&(!k||!!({translation:e.translation,todo:!localReviewed(b),inspected:verification.notes[b.key]?.active,unseen:!verification.notes[b.key]?.active,implemented:verification.notes[b.key]?.test,here:b.profile===current.profile,allNew:b.id.startsWith('detail.'),supplement:['player','provider','chat','playerPanel'].includes(e.reviewClass),direct:e.sameScene,related:!e.translation&&!e.sameScene,captured:e.native,shared:e.shared?.length>0,unique:e.layers>0&&!e.shared?.length,os:e.needSystem,issues:e.flags?.length,review:['需改进','待真机'].includes(r.status),done:r.status==='已复核'})[k])
+ const e=reviewLib.catalog[b.key];
+ if(!e)return false;
+ switch(k){
+   case '':return true;
+   case 'translation':return !!e.translation;
+   case 'todo':return !localReviewed(b);
+   case 'inspected':return !!verification.notes[b.key]?.active;
+   case 'unseen':return !verification.notes[b.key]?.active;
+   case 'implemented':return !!verification.notes[b.key]?.test;
+   case 'here':return b.profile===current.profile;
+   case 'allNew':return b.id.startsWith('detail.');
+   case 'supplement':return ['player','provider','chat','playerPanel'].includes(e.reviewClass);
+   case 'direct':return !!e.sameScene;
+   case 'related':return !e.translation&&!e.sameScene;
+   case 'captured':return !!e.native;
+   case 'shared':return e.shared?.length>0;
+   case 'unique':return e.layers>0&&!e.shared?.length;
+   case 'os':return !!e.needSystem;
+   case 'issues':return !!e.flags?.length;
+   case 'review':return ['需改进','待真机'].includes(project.reviews?.[b.key]?.status);
+   case 'done':return localReviewed(b);
+   default:return false;
+ }
 }
 function stepReview(d){
  let i=reviewSet.get(current.key)??(d>0?-1:0);
@@ -89,7 +120,10 @@ function bindReview(){
  $('enlarge').onclick=$('refPic').onclick=enlargeReference;
  $('pickEvidence').onclick=pictureList;
  $('addRef').onclick=()=>$('newRef').click();$('newRef').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)attachRef(file)};
- $('modal').addEventListener('close',()=>{$('modal').classList.remove('auditModal');if(!$('modal').open)$('modalBody').replaceChildren()});
+ $('modal').addEventListener('close',()=>{
+   if($('modal').open)return;
+   dialogThumbs.reset();$('modal').classList.remove('auditModal');$('modalBody').replaceChildren();
+ });
 
 }
 function paneTitle(){
@@ -168,11 +202,15 @@ function jumpReview(){
  }
  function refresh(){
   const s=q.value.trim().toLowerCase().replace(/^#(?=\d)/,'');
-  items=boards.filter((b,i)=>{
-   const e=reviewLib.catalog[b.key],r=project.reviews?.[b.key]||{};
-   if(!e)return false;
-   if(s&&(/^\d+$/.test(s)?i+1!==+s:!(b.key+getRecord(b.id).title+boardLabel(b)+profiles[b.profile].name+e.match+(e.proof||'')+(reviewLib.pictures[e.image]?.from||'')).toLowerCase().includes(s)))return false;
-   return inRange(b,filter.value)
+  const number=/^\d+$/.test(s);
+  const candidates=number?[boards[Number(s)-1]].filter(Boolean):boards;
+  items=candidates.filter(b=>{
+   if(!inRange(b,filter.value))return false;
+   if(!s||number)return true;
+   const e=reviewLib.catalog[b.key];
+   return [b.key,getRecord(b.id).title,boardLabel(b),profiles[b.profile].name,
+      e.match,e.proof,reviewLib.pictures[e.image]?.from,project.reviews?.[b.key]?.status]
+      .join(' ').toLowerCase().includes(s);
   });limit=0;list.replaceChildren();status.textContent=items.length+' / '+boards.length+' 张';page()
  }
  q.oninput=filter.onchange=refresh;refresh();bigModal('逐张核对',row,status,list);q.focus()
@@ -184,18 +222,17 @@ function pictureList(){
  q.placeholder='按页面、设备或文件名查找';q.type='search';row.append(q,filter);
  const info=E('div','eNote');
  function fill(){
-  grid.replaceChildren();let count=0,limit=80;
+  dialogThumbs.reset();grid.replaceChildren();let count=0,limit=80;
   const found=all.filter(([k,item])=>(!filter.value||item.from===filter.value)&&(k+item.label+item.from).toLowerCase().includes(q.value.toLowerCase()));
   function addPage(){grid.querySelector('.loadPage')?.remove();
   for(const [k,item] of found.slice(count,limit)){
-   if(filter.value&&item.from!==filter.value||!(k+item.label+item.from).toLowerCase().includes(q.value.toLowerCase()))continue;
-   const n=B('',()=>{refType='neon';closeModal();reviewChange('ref',k,'手动匹配 Neon 截图')});const img=E('img');img.alt=item.label;img.loading='lazy';img.src=item.data;
+   const n=B('',()=>{refType='neon';closeModal();reviewChange('ref',k,'手动匹配 Neon 截图')});const img=E('img');img.alt=item.label;dialogThumbs.add(img,()=>item.data);
    n.append(img,E('span','',item.label),E('small','eNote',item.from));grid.append(n);count++
   }if(count<found.length)grid.append(B('继续载入',()=>{limit+=80;addPage()},'loadPage'));info.textContent=count+' / '+found.length+' 张  ·  选择后仅替换当前画布的参照。'}addPage()
  }
- q.oninput=filter.onchange=fill;fill();bigModal('参照图库',B(evidence().translation?'恢复翻译原稿':'恢复默认配对',()=>{
+ q.oninput=filter.onchange=fill;bigModal('参照图库',B(evidence().translation?'恢复翻译原稿':'恢复默认配对',()=>{
    refType='neon';closeModal();reviewChange('ref',undefined,'恢复默认参照')
- },'solid'),row,info,grid)
+ },'solid'),row,info,grid);fill()
 }
 function reviewedBoardInfo(p,title,ev,r){
  const n=verification.notes[current.key],local=Boolean(r.ref||refType==='user'||Object.keys(boardData()).length||theme!=='default');

@@ -498,6 +498,10 @@ function renderNav() {
   `).join("");
 }
 
+function sheetFile(i) {
+  return window.studioReview?.sheetUrl?.(i) ?? SHEETS[i].file;
+}
+
 function renderStage() {
   const stage = document.getElementById("stage");
   stage.scrollTop=0;
@@ -520,7 +524,7 @@ function renderStage() {
       <div class="overview-grid">
         ${SHEETS.map((s, i) => `
           <div class="ov-card" tabindex="0" role="button" onclick="selectSheet(${i})">
-            <img src="${s.file}" alt="${s.title}" loading="lazy"/>
+            <img src="${sheetFile(i)}" alt="${s.title}" loading="lazy"/>
             <div class="ov-meta">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
                 <span class="ov-title">${s.title}</span>
@@ -554,7 +558,7 @@ function renderStage() {
     <section id="sourceInfo" class="trace"></section>
     <div class="preview-card">
       <div class="img-frame" tabindex="0" role="button" aria-label="放大设计稿" onclick="openLightbox()">
-        <img src="${s.file}" alt="${s.title}"/>
+        <img src="${sheetFile(currentIdx)}" alt="${s.title}"/>
         <div class="zoom-hint">点击放大查看 2× HiDPI 细节</div>
       </div>
       <div class="check-grid">
@@ -625,7 +629,7 @@ function openLightbox() {
   document.getElementById("lbCode").textContent = s.code;
   document.getElementById("lbTitle").textContent = s.title;
   const img = document.getElementById("lbImg");
-  img.src = s.file;
+  img.src = sheetFile(currentIdx);
   setZoom("fit");
   document.getElementById("lightbox").classList.add("open");
 }
@@ -671,7 +675,7 @@ document.addEventListener("keydown", e => {
 /*client-script*/
 if(window.studioReview?.readOnly){
   setViewMode('lab');
-}else{
+}else if(!document.documentElement.hasAttribute('data-studio-embed')){
   renderNav();
   renderStage();
 }

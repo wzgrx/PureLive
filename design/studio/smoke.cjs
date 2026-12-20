@@ -1,9 +1,51 @@
 // Offline checkout acceptance. Use a temporary browser profile, never the user's Studio project.
 const {chromium} = require(process.env.PW_MODULE || 'playwright')
 const {pathToFileURL} = require('node:url')
-const {resolve} = require('node:path')
-const {readFile} = require('node:fs/promises')
+const {resolve, join} = require('node:path')
+const {tmpdir} = require('node:os')
+const {readFile, mkdtemp, unlink, rmdir} = require('node:fs/promises')
 const assert = require('node:assert/strict')
+
+// Exercise a full save/reopen without treating editor coverage as Flutter evidence.
+async function roundtrip(page) {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-roundtrip-'))
+  const path = join(dir, 'project.html')
+  try {
+    const before = await page.evaluate(() => {
+      commit([[['notes',current.key],'离线文件 <重开> 🎨']], '离线导出')
+      return {id: project.project, key: current.key, size: lib.mediaBlocks.size}
+    })
+    await page.click('#output')
+    const download = page.waitForEvent('download', {timeout: 120000})
+    await page.getByText('可编辑网页 · HTML', {exact:true}).click({timeout:120000})
+    await (await download).saveAs(path)
+    await page.goto(pathToFileURL(path).href, {timeout:120000})
+    await page.waitForFunction(() => window.studioReady, undefined, {timeout:90000})
+    const after = await page.evaluate(async () => {
+      const pics=Object.values(lib.audit.pictures)
+      const sample=pics.at(-1)
+      if(sample){
+        const bytes=await fromData(sample.data).arrayBuffer()
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+        if(Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')!==sample.sha256)
+          throw Error('导出的参照图与原图摘要不同')
+      }
+      const sheet=new Image()
+      sheet.src=lib.translation.images.at(-1)
+      await sheet.decode()
+      return {id:project.project,key:current.key,note:project.notes[current.key],
+        size:lib.mediaBlocks.size,width:sheet.naturalWidth}
+    })
+    assert.notEqual(after.id,before.id)
+    assert.equal(after.key,before.key)
+    assert.equal(after.note,'离线文件 <重开> 🎨')
+    assert.equal(after.size,before.size)
+    assert.ok(after.width>1)
+  } finally {
+    await unlink(path).catch(e=>{if(e.code!=='ENOENT')throw e})
+    await rmdir(dir)
+  }
+}
 
 async function check() {
   const browser = await chromium.launch({executablePath: process.env.PW_EXE || undefined})
@@ -15,22 +57,34 @@ async function check() {
       if (/^https?:/.test(r.url())) errors.push('External dependency ' + new URL(r.url()).host)
     })
     page.setDefaultTimeout(15000)
-    const file = resolve(process.argv[2] || 'design/PureLive-Studio.html')
+    const file = resolve(process.argv.slice(2).find(arg=>arg!=='--roundtrip') || 'design/PureLive-Studio.html')
     await page.goto(pathToFileURL(file).href + '#detail.qualityTight--narrow', {timeout: 120000})
     await page.waitForFunction(() => window.studioReady, undefined, {timeout: 90000})
     const status = await page.evaluate(() => ({
-      source: !!lib.audit.sourceOnly, boards: boards.length, linked: verification.componentCases,
+      source: !!lib.audit.sourceOnly, boards: boards.length, tested: verification.componentCases,
+      ...translationBoards.counts,
+      mapped: boards.filter(b=>translationBoards.info(b)&&translationBoards.refs(b).length).length,
       verified: verifiedTotal, captures: lib.runtime?.counts?.all || 0,
       key: current.key, status: Object.values(verification.notes).filter(n => !n.client.length).length
     }))
     console.log(status)
     assert.equal(status.key, 'detail.qualityTight--narrow')
+    assert.equal(status.boards, status.baseline + status.originals + status.adapted)
+    assert.equal(status.mapped, status.originals + status.adapted)
+    assert.equal(status.originals, 6)
+    assert.equal(status.baseline, 8893)
+    if (process.argv.includes('--roundtrip')) {
+      await roundtrip(page)
+      assert.deepEqual(errors, [])
+      console.log('OK offline HTML roundtrip only')
+      return
+    }
     assert.equal(status.status, 0)
-    assert.equal(status.boards, status.linked)
+    assert.equal(status.baseline, status.tested)
     if (status.source) {
       assert.equal(status.verified, 0)
       const archive = await page.evaluate(() => Object.values(verification.notes).filter(n => n.archived).length)
-      assert.equal(archive, status.boards)
+      assert.equal(archive, status.baseline)
       assert.equal(status.captures, 0)
       await page.click('#traceOpen')
       await page.click('[data-tab="ledger"]')
@@ -49,8 +103,8 @@ async function check() {
       await page.click('#redo')
       await page.waitForFunction(() => Object.keys(project.copies).length === 1)
     } else {
-      assert.equal(status.verified, status.boards)
-      assert.equal(status.captures, status.boards)
+      assert.equal(status.verified, status.baseline)
+      assert.equal(status.captures, status.baseline)
       await page.waitForFunction(() => auditActive && $('refPic').naturalWidth > 1)
       await page.click('#proofView')
       await page.waitForFunction(() => document.querySelectorAll('.proofPhoto[data-size]').length === 3)

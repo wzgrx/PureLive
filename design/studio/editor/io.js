@@ -9,12 +9,20 @@ function saveProject(){
 function saveHTML(){
  closeModal();
  const copy={...project,project:uid()};const data=JSON.stringify({project:copy,where:current.key}).replaceAll('<','\\u003c');
- const {head,tail,payload}=offlineShell;
+ const {head,tail,payload,media}=offlineShell;
  const begin='<script id="seed" type="application/json">', i=head.indexOf(begin)+begin.length, end=head.indexOf('<'+'/script>',i);
  if(i<begin.length||end<i)throw Error('找不到项目区块');
  const parts=[head.slice(0,i),data,head.slice(end),'<script id="atlasData" type="application/json">'];
  for(const child of payload.childNodes)parts.push(child.textContent);
- parts.push('<'+'/script>',tail);
+ parts.push('<'+'/script>');
+ if(media){
+   parts.push('<div id="atlasMedia" hidden>');
+   for(const block of media.children){
+     parts.push('<script type="application/octet-stream">',block.textContent,'<'+'/script>');
+   }
+   parts.push('</div>');
+ }
+ parts.push(tail);
  download(new Blob(parts,{type:'text/html;charset=utf-8'}),cleanName(project.label)+'-离线编辑版.html');exportedVersion=version;say('已请求下载独立 HTML，请保留下载的文件。')
 }
 function materializeCss(){return mainCSS(frameCSS,lib.assets)+'\n'+tokenSheet.textContent+'\n'+patchSheet.textContent}

@@ -11,8 +11,8 @@ async function openText(path){
  if(Object.hasOwn(lib.translation.sources,path))return lib.translation.sources[path].split('\n');
  if(atlas.renderer[path])return atlas.renderer[path].split('\n');
  if(recentCode.has(path))return recentCode.get(path);
- const unit=fileMeta[path];if(!unit?.z)return [];
- const raw=fromData('data:application/octet-stream;base64,'+unit.z);
+ const compressed=fileMeta[path]?.z;if(!compressed)return [];
+ const raw=fromData('data:application/octet-stream;base64,'+compressed);
  const text=await new Response(raw.stream().pipeThrough(new DecompressionStream('gzip'))).text();
  const l=text.split('\n');if(recentCode.size>=20)recentCode.delete(recentCode.keys().next().value);
  recentCode.set(path,l);return l
@@ -184,6 +184,7 @@ function showOriginal(initial){
   side.append(q);if(labels.length){opts(select,[['','全部分类'],...labels],'');side.append(select)}
   side.append(count,list);
   function fill(){
+   dialogThumbs.reset();
    const matched=items.filter(item=>filterFn(item,q.value,select.value));let offset=0;
    count.textContent=matched.length.toLocaleString()+' 项';list.replaceChildren();
    function next(){
@@ -200,7 +201,7 @@ function showOriginal(initial){
  function tree(){
   const [side,panel]=split(),data=Object.entries(fileMeta).map(([p,v])=>[p,v.f,v.s.map(r=>r[0]).join(' '),v.ids.length]);
   data.push(...Object.keys(atlas.images).map(p=>[p,'art','',0]),...atlas.index.map(a=>[...a,'',0]));
-  searchable(side,'搜文件、类、方法或路径',data,([p,f,sy,n],q,c)=>((!c||c===f)||(c==='loose'&&['view','system','design'].includes(f)&&!n))&&hit(p+' '+sy,q),([p,f,sy,n])=>listItem(base(p),sourceCategories[f]+' · '+p+' · '+n+' 个入口',()=>{if(atlas.images[p])imageView(panel,p);else inspect(panel,p,1,sourceCategories[f])}),[...Object.entries(sourceCategories),['loose','非独立界面与待核对文件']]);
+  searchable(side,'搜文件、类、方法或路径',data,([p,f,sy,n],q,c)=>((!c||c===f)||(c==='loose'&&['view','system','design'].includes(f)&&!n))&&hit(p+' '+sy,q),([p,f,sy,n])=>listItem(base(p),sourceCategories[f]+' · '+p+' · '+n+' 个入口',()=>{if(Object.hasOwn(atlas.images,p))imageView(panel,p);else inspect(panel,p,1,sourceCategories[f])}),[...Object.entries(sourceCategories),['loose','非独立界面与待核对文件']]);
  }
  function calls(){
   const [side,panel]=split(),items=[];
@@ -233,7 +234,7 @@ function showOriginal(initial){
   const [side,panel]=split(),paths=Object.keys(atlas.images),family=p=>p.includes('/emo/')?p.split('/').at(-2):p.includes('/platforms/')?'平台标志':p.includes('/webdav/')?'WebDAV':'客户端图标';
   paths.sort((a,b)=>Number(a.includes('/emo/'))-Number(b.includes('/emo/')));
   searchable(side,'按平台、表情或文件名查找',paths,(p,q,c)=>(!c||family(p)===c)&&hit(p+' '+family(p),q),p=>{
-   const bt=listItem(base(p),family(p),()=>imageView(panel,p)),icon=E('img','assetIcon');icon.alt='';icon.loading='lazy';icon.src=imgUrl(p);bt.classList.add('imageLink');bt.prepend(icon);return bt
+   const bt=listItem(base(p),family(p),()=>imageView(panel,p)),icon=E('img','assetIcon');icon.alt='';dialogThumbs.add(icon,()=>imgUrl(p));bt.classList.add('imageLink');bt.prepend(icon);return bt
   },[...new Set(paths.map(family))].map(k=>[k,k]))
  }
  function coverage(){
@@ -513,6 +514,7 @@ function showOriginal(initial){
   })
  }
  function switchView(tab){
+  dialogThumbs.reset();
   ++token;viewId=tab;
   qa('button',nav).forEach(b=>{b.classList.toggle('on',b.dataset.tab===tab);b.setAttribute('aria-pressed',b.dataset.tab===tab?'true':'false')});
   ({current:localCode,client:applicationCode,binding,ledger,roadmap,layout:renderer,tree,calls,design:specsPage,art:visuals,map:coverage})[tab]()

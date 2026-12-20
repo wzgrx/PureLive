@@ -17,7 +17,7 @@ python -X utf8 design/studio/install.py ../PureLive-Studio-8893 --from-dir ../do
 - [编辑器](studio/editor/)负责页面框架、目录、画布、图层、存储、导入导出、对照审核和源码查看。
 - [交互预览](studio/previews/)负责本地交互和键盘操作。[渲染器](studio/renderer/)负责各页的绘制和布局。
 - [翻译](studio/translation/)保留可编辑原稿、设备适配、设计参照和独立的源码定位。[运行资料](studio/runtime/)负责实图对照。[历史记录](studio/observations/)保留旧版本的审阅依据。
-- [素材](assets/)、[图标](studio/icons/)和[图标镂空层](studio/cutouts/)保留原资源名和授权文件。离线页通过别名复用相同图片。
+- [素材](assets/)、[图标](studio/icons/)和[图标镂空层](studio/cutouts/)保留原资源名和授权文件。离线页通过别名复用相同图片。开发版将大图、字体和压缩源码分成 512 KiB 的数据块，单独保存在同一个 HTML 中。打开目录时读取索引，查看图片或源码时再按偏移取出内容。另存可编辑 HTML 会保留所有数据块，包括尚未打开的图片。原有项目 JSON 仍使用 purelive-studio/1 格式。
 - [构建入口](studio/build.py)、安装器、导出工具及其输入数据仍在原目录，保持脚本路径和历史清单稳定。应用源码通过 [client-links.json](studio/client-links.json) 按入口复用，文件存在时必须有唯一锚点。
 
 「代码 → 逐图进度」分列历史交付、当前版本有效记录和本机复核。只有手动选为「已复核」才计入本机进度。调整对应画布或替换参照会撤回该标记。共享样式变更需另行核对受影响的入口。「导出 → 画布与源码索引」提供当前目录，catalog 中每张画布的 code 使用从零开始的下标指向 links。索引不含个人图片或批注，也不代表真机验收。
@@ -83,10 +83,11 @@ STUDIO_OUTPUT="$PWD/captures" STUDIO_KEYS="detail.qualityTight--narrow" flutter 
 
 Windows 可选 `--platform windows`，用 PowerShell 设置 `$env:STUDIO_OUTPUT` 和 `$env:STUDIO_KEYS`，运行 `flutter run -d windows --release`。键名以英文逗号分隔，留空会导出全部画布。Android 使用独立的系统截图流程，桌面渲染不会标为手机或电视系统截图。
 
-只在改动编辑器或证据加载逻辑时运行下列离线检查。从仓库根目录调用，需已有 Playwright 和 Chromium，可用 `PW_MODULE`、`PW_EXE` 指向现有安装。首条检查创建画布、保存与撤销重做，第二条检查本机对照与窄屏触控。
+只在改动编辑器或证据加载逻辑时运行下列离线检查。从仓库根目录调用，需已有 Playwright 和 Chromium，可用 `PW_MODULE`、`PW_EXE` 指向现有安装。第一条单独检查可编辑 HTML 的保存和重新打开，核对项目副本、批注、译稿解码和有图时的参照摘要。后两条要求 8,893 张历史基线对应的当前组件记录齐全，分别用于源码版和加载完整证据的对照版。翻译画布另查入口与源码映射。请将路径换成本机实际文件名。
 
 ~~~sh
-node design/studio/smoke.cjs
+node design/studio/smoke.cjs --roundtrip
+node design/studio/smoke.cjs design/Source.html
 node design/studio/smoke.cjs design/Compare.html
 ~~~
 
