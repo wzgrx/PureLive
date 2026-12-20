@@ -31,6 +31,8 @@ class TvTranslationMenuDialog extends StatefulWidget {
     required this.onChangeInputOrigin,
     required this.onChangeEngineMode,
     required this.onCycleTargetLanguage,
+    this.sourceLanguageLabel = '自动检测',
+    this.onCycleSourceLanguage,
     required this.onChangeDisplayFormat,
     required this.onAdjustOffsetMs,
     required this.onOpenCompanionPairing,
@@ -50,6 +52,8 @@ class TvTranslationMenuDialog extends StatefulWidget {
   final ValueChanged<TranslationInputOrigin> onChangeInputOrigin;
   final ValueChanged<TranslationEngineMode> onChangeEngineMode;
   final ValueChanged<int> onCycleTargetLanguage;
+  final String sourceLanguageLabel;
+  final ValueChanged<int>? onCycleSourceLanguage;
   final ValueChanged<CaptionDisplayFormat> onChangeDisplayFormat;
   final ValueChanged<int> onAdjustOffsetMs;
   final VoidCallback onOpenCompanionPairing;
@@ -62,7 +66,7 @@ class TvTranslationMenuDialog extends StatefulWidget {
 
 class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
   final List<FocusNode> _nodes = List.generate(
-    7,
+    8,
     (i) => FocusNode(debugLabel: 'tv-tr-$i'),
   );
   int _focusedIndex = 0;
@@ -122,15 +126,17 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
   bool _enabled(int index) => switch (index) {
     2 => widget.availableEngines.length > 1,
     4 => _allowedFormats.length > 1,
+    7 => widget.onCycleSourceLanguage != null,
     _ => true,
   };
 
   void _move(int delta) {
     final current = _nodes.indexWhere((n) => n.hasPrimaryFocus);
-    final from = current < 0 ? _focusedIndex : current;
-    for (var i = from + delta; i >= 0 && i < _nodes.length; i += delta) {
-      if (_enabled(i)) {
-        _nodes[i].requestFocus();
+    const order = [0, 1, 2, 7, 3, 4, 5, 6];
+    final from = order.indexOf(current < 0 ? _focusedIndex : current);
+    for (var i = from + delta; i >= 0 && i < order.length; i += delta) {
+      if (_enabled(order[i])) {
+        _nodes[order[i]].requestFocus();
         return;
       }
     }
@@ -165,6 +171,8 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
         widget.onAdjustOffsetMs(delta * 100);
       case 6:
         widget.onOpenCompanionPairing();
+      case 7:
+        widget.onCycleSourceLanguage?.call(delta);
     }
   }
 
@@ -309,6 +317,15 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                           onFocus: () => _focusedIndex = 2,
                           onActivate: _enabled(2) ? () => _activate(2, 1) : null,
                         ),
+                        if (_enabled(7))
+                          _TvMenuItemRow(
+                            key: const ValueKey('tv-tr-row-source'),
+                            focusNode: _nodes[7],
+                            label: '源语言',
+                            value: '◀ ${widget.sourceLanguageLabel} ▶',
+                            onFocus: () => _focusedIndex = 7,
+                            onActivate: () => _activate(7, 1),
+                          ),
                         _TvMenuItemRow(
                           key: const ValueKey('tv-tr-row-lang'),
                           focusNode: _nodes[3],
@@ -780,6 +797,7 @@ class RecordingSubtitleConfigDialog extends StatefulWidget {
     this.initialTargetLanguage = 'zh-CN',
     this.supportsFastLogMode = false,
     this.canTranscribe = true,
+    this.languageProblem,
   });
 
   final String recordingTitle;
@@ -791,6 +809,7 @@ class RecordingSubtitleConfigDialog extends StatefulWidget {
   final String initialTargetLanguage;
   final bool supportsFastLogMode;
   final bool canTranscribe;
+  final String? Function(String source, String target, bool translate)? languageProblem;
 
   @override
   State<RecordingSubtitleConfigDialog> createState() =>
@@ -853,7 +872,11 @@ class _RecordingSubtitleConfigDialogState
   @override
   Widget build(BuildContext context) {
     final pal = StudioTranslatePalette.of(context);
-    final canSubmit = _budget != null && (_bilingual || _targetOnly || _originalOnly);
+    final problem = widget.canTranscribe
+        ? widget.languageProblem?.call(_sourceLang, _targetLang, _bilingual || _targetOnly)
+        : null;
+    final canSubmit = problem == null && _budget != null &&
+        (_bilingual || _targetOnly || _originalOnly);
     return AlertDialog(
       title: Text(widget.canTranscribe ? '生成双语字幕 (.srt)' : '导出原文字幕'),
       content: SingleChildScrollView(
@@ -934,6 +957,12 @@ class _RecordingSubtitleConfigDialogState
                 },
               ),
               const SizedBox(height: 8),
+              if (problem != null)
+                Semantics(liveRegion: true, child: Text(
+                  problem,
+                  key: const ValueKey('recording-language-notice'),
+                  style: TextStyle(color: pal.red, fontSize: 13),
+                )),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _bilingual,

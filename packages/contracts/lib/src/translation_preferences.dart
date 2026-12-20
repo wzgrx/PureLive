@@ -204,6 +204,69 @@ final class GlossaryEntry {
   );
 }
 
+/// A registry snapshot of verified pairs. Two independent sets would turn
+/// ja→zh-CN and en→zh-TW into four apparently available translations.
+abstract interface class OfflineLanguageAccess {
+  OfflineLanguageMatrix get offlineLanguages;
+}
+
+final class OfflineLanguageMatrix {
+  OfflineLanguageMatrix({
+    required Iterable<OfflineModelManifest> textModels,
+    Iterable<String> speech = const [],
+  }) : speechSources = Set.unmodifiable(speech.map(base)),
+       pairs = Set.unmodifiable({
+         for (final model in textModels)
+           if (model.kind == OfflineModelKind.textTranslation)
+             for (final from in model.supportedSourceLanguages)
+               for (final to in model.supportedTargetLanguages) (base(from), to),
+       });
+
+  final Set<String> speechSources;
+  final Set<(String, String)> pairs;
+  static String base(String language) {
+    final code = language.trim().toLowerCase().split(RegExp('[-_]')).first;
+    return switch (code) {
+      '' || 'und' || 'unknown' => 'auto',
+      'eng' => 'en',
+      'jpn' => 'ja',
+      'kor' => 'ko',
+      'zho' || 'chi' => 'zh',
+      _ => code,
+    };
+  }
+
+  bool canRecognize(String source) => speechSources.isNotEmpty &&
+      (base(source) == 'auto' || speechSources.contains(base(source)));
+
+  bool canTranslate(String source, String target, {bool fromSpeech = false}) {
+    final lang = base(source);
+    return pairs.any((pair) => pair.$2 == target &&
+        (lang == 'auto' || pair.$1 == lang) &&
+        (!fromSpeech || speechSources.contains(pair.$1)));
+  }
+
+  // Explicit settings and track metadata take precedence over script hints.
+  // A Han-only string may be Japanese or Chinese. Never guess from the
+  // installed packages, and never turn a mismatch into a cloud request.
+  static final _kana = RegExp(r'[\u3041-\u3096\u30a1-\u30fa\uff66-\uff9f]');
+  static final _hangul = RegExp(r'[\u3131-\u318e\uac00-\ud7a3]');
+  static final _latin = RegExp('[a-zA-Z]');
+  static final _other = RegExp(r'[\u3400-\u9fff\u0400-\u052f\u0600-\u06ff]');
+
+  static String sourceFor(String requested, String text, {String detected = ''}) {
+    final lang = base(requested);
+    if (lang != 'auto') return lang;
+    final hint = base(detected);
+    if (hint != 'auto') return hint;
+    final kana = _kana.hasMatch(text);
+    final korean = _hangul.hasMatch(text);
+    if (kana != korean) return kana ? 'ja' : 'ko';
+    if (!kana && _latin.hasMatch(text) && !_other.hasMatch(text)) return 'en';
+    return 'auto';
+  }
+}
+
 /// Metadata manifest for one PureLive AI offline model package.
 final class OfflineModelManifest {
   const OfflineModelManifest({

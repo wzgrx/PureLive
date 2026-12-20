@@ -11,7 +11,11 @@ const _stopped = TranslationError(TranslationErrorKind.cancelled, '本机推理�
 
 /// Shared by live speech, recording transcription and installer trial loads.
 /// A permit is held through exit, not just until cancel() is requested.
-final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
+final class OfflineSpeechProvider implements CostEstimatingSpeechProvider, OfflineLanguageAccess {
+  @override
+  OfflineLanguageMatrix get offlineLanguages =>
+      OfflineLanguageMatrix(textModels: const [], speech: languages);
+
   OfflineSpeechProvider({
     required this.worker,
     required this.paths,
@@ -128,8 +132,7 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
       throw const TranslationError(TranslationErrorKind.unsupportedFormat,
           '离线识别需要 16 kHz 单声道 PCM 和可用的推理线程');
     }
-    final source = request.sourceLanguage.toLowerCase().split(RegExp('[-_]')).first;
-    if (source.isNotEmpty && source != 'auto' && !languages.contains(source)) {
+    if (!offlineLanguages.canRecognize(request.sourceLanguage)) {
       throw const TranslationError(TranslationErrorKind.unsupportedLanguage,
           '当前语音模型未声明支持所选语言');
     }

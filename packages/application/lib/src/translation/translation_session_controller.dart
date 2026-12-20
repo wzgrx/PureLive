@@ -1031,6 +1031,8 @@ final class TranslationSessionController {
     }
 
     if (modeChanged || langChanged) {
+      _consecutiveTranslationFailures = 0;
+      _contextWindow.clear();
       _dispatchGeneration++;
       _cancelInFlightCaptionTranslations();
       _pendingSpeechOpenCancelToken?.cancel();
@@ -1526,6 +1528,7 @@ final class TranslationSessionController {
       phase: normalized.isFinal
           ? CaptionPhase.committed
           : CaptionPhase.stabilized,
+      detectedLanguage: cue.language,
       sourceText: normalized.fullText,
       stablePrefix: normalized.fullText,
       unstableTail: '',
@@ -1542,7 +1545,14 @@ final class TranslationSessionController {
     final translator = _compatibleTextTranslator;
     if (translator == null) return Future.value(false);
     final capturedTextEpoch = _textProviderEpoch;
-    final glossary = _resolveCurrentGlossary();
+    var source = _prefs.sourceLanguage;
+    if (translator case final OfflineLanguageAccess local) {
+      source = OfflineLanguageMatrix.sourceFor(source, event.withoutPictures);
+      if (source == 'auto' || !local.offlineLanguages.canTranslate(source, _prefs.targetLanguage)) {
+        return Future.value(false);
+      }
+    }
+    final glossary = _resolveCurrentGlossary(source);
     return _messageBatcher.enqueue(
       event: event,
       presentationId: presentationId,
@@ -1550,7 +1560,7 @@ final class TranslationSessionController {
       epoch: timeline.epoch,
       authorization: _snapshot.authorization,
       translator: translator,
-      sourceLanguage: _prefs.sourceLanguage,
+      sourceLanguage: source,
       targetLanguage: _prefs.targetLanguage,
       model: _activeTextModel,
       glossary: glossary,
@@ -1650,10 +1660,19 @@ final class TranslationSessionController {
               ? speechCaps.forMode(speechPlan.mode)
               : speechCaps);
 
-    final textAvailable =
-        text != null && !(isOffline && _localMtDisabledByGuardrail);
+    final missingPair = switch (text) {
+      OfflineLanguageAccess local =>
+        !local.offlineLanguages.canTranslate(_prefs.sourceLanguage, _prefs.targetLanguage),
+      _ => false,
+    };
+    final missingSpeechLanguage = switch (speech) {
+      OfflineLanguageAccess local => !local.offlineLanguages.canRecognize(_prefs.sourceLanguage),
+      _ => false,
+    };
+    final textAvailable = text != null && !missingPair &&
+        !(isOffline && _localMtDisabledByGuardrail);
     final speechAvailable =
-        speech != null &&
+        speech != null && !missingSpeechLanguage &&
         audioAvailable &&
         speechPlan != null &&
         !(isOffline && _localAsrDisabledByGuardrail) &&
@@ -1676,12 +1695,16 @@ final class TranslationSessionController {
       supportsSourceText: supportsSource,
       supportsTranslatedText: supportsTranslated,
       supportsExistingSubtitles: existingSubtitlesSupported,
-      supportsRecordingSrt: textAvailable || speechAvailable,
+      supportsRecordingSrt: isOffline ? speech != null && !missingSpeechLanguage : textAvailable || speechAvailable,
       supportsNativeFinal: resolvedSpeechCaps?.supportsNativeFinal ?? false,
       supportsGlossary: textCaps?.supportsGlossary ?? false,
       supportsContextWindow: textCaps?.supportsContextWindow ?? false,
       maxInputRealtimeFactor: resolvedSpeechCaps?.maxRealtimeFactor ?? 2.0,
-      unavailableReason: isOffline && speech == null &&
+      unavailableReason: missingSpeechLanguage
+          ? '当前识别模型不支持所选原声语言，请调整源语言或更换识别模型'
+          : missingPair
+          ? '缺少所选语种的本机翻译模型，仍可查看原文'
+          : isOffline && speech == null &&
               _prefs.inputSource == TranslationInputSource.speechOnly
           ? '请安装已校验的 Silero VAD 与 Zipformer，并检查 AI 语音运行库'
           : (audio != null && speech != null && speechPlan == null)
@@ -2869,6 +2892,12 @@ final class TranslationSessionController {
     final now = _nowMonotonic();
 
     final textToSend = isPreview ? stablePrefix : sourceText;
+    final local = translator.mode == TranslationMode.localOffline;
+    final source = translator is OfflineLanguageAccess
+        ? OfflineLanguageMatrix.sourceFor(_prefs.sourceLanguage, textToSend,
+            detected: detectedLanguage)
+        : local && _prefs.sourceLanguage == 'auto' && detectedLanguage.isNotEmpty
+            ? detectedLanguage : _prefs.sourceLanguage;
 
     // P1-10 / P1-14: Typed nullable budget reservation using provider pricing when available!
     final reservedCents = _tryReserveTextCost(
@@ -2885,7 +2914,7 @@ final class TranslationSessionController {
           sourceText: sourceText,
           stableSourcePrefix: sourceText,
           translatedText: null,
-          sourceLanguage: _prefs.sourceLanguage,
+          sourceLanguage: source,
           targetLanguage: _prefs.targetLanguage,
           updatedAtMonotonicUs: now,
           isFromExistingSubtitle: isFromExistingSubtitle,
@@ -2926,7 +2955,7 @@ final class TranslationSessionController {
             sourceText: sourceText,
             stableSourcePrefix: sourceText,
             translatedText: null,
-            sourceLanguage: _prefs.sourceLanguage,
+            sourceLanguage: source,
             targetLanguage: _prefs.targetLanguage,
             updatedAtMonotonicUs: now,
             isFromExistingSubtitle: isFromExistingSubtitle,
@@ -2938,7 +2967,7 @@ final class TranslationSessionController {
           }
           _pendingOfflineMtQueue.add(
             _PendingOfflineMtJob(
-              detectedLanguage: detectedLanguage,
+              detectedLanguage: source,
               identity: identity,
               sourceText: sourceText,
               stablePrefix: stablePrefix,
@@ -2967,7 +2996,7 @@ final class TranslationSessionController {
           sourceText: sourceText,
           stableSourcePrefix: sourceText,
           translatedText: sameUtterancePreview,
-          sourceLanguage: _prefs.sourceLanguage,
+          sourceLanguage: source,
           targetLanguage: _prefs.targetLanguage,
           updatedAtMonotonicUs: now,
           isFromExistingSubtitle: isFromExistingSubtitle,
@@ -2981,10 +3010,7 @@ final class TranslationSessionController {
       requestId: 'cap_${++_requestSeq}',
       epoch: epoch,
       items: [TranslationItem(id: identity.utteranceId, text: textToSend)],
-      sourceLanguage: _prefs.mode == TranslationMode.localOffline &&
-              _prefs.sourceLanguage == 'auto' && detectedLanguage.isNotEmpty
-          ? detectedLanguage
-          : _prefs.sourceLanguage,
+      sourceLanguage: source,
       targetLanguage: _prefs.targetLanguage,
       context: TranslationContext(
         roomId: _roomKey,
@@ -2992,7 +3018,7 @@ final class TranslationSessionController {
         category: _prefs.includeRoomMetadata ? _category : '',
         streamerName: _prefs.includeRoomMetadata ? _streamerName : '',
         recentSentences: List.unmodifiable(_contextWindow),
-        glossary: _resolveCurrentGlossary(),
+        glossary: _resolveCurrentGlossary(source),
         glossaryRevision: _prefs.glossaryRevision,
       ),
       isPreview: isPreview,
@@ -3001,6 +3027,7 @@ final class TranslationSessionController {
     );
 
     String? translated;
+    TranslationError? failure;
     var failed = false;
     var usageSettled = false;
 
@@ -3009,11 +3036,15 @@ final class TranslationSessionController {
     late final _InFlightCaptionTranslation handle;
     late final StreamSubscription<TranslationEvent> sub;
 
-    sub = translator
-        .translate(req)
-        .listen(
+    // A provider may throw before returning a stream. Subscribe first so
+    // the normal completion path also releases the permit in that case.
+    Stream<TranslationEvent> events() async* {
+      if (!cancelToken.isCancelled) yield* translator.translate(req);
+    }
+    sub = events().listen(
           (ev) {
             if (ev is TranslationUsage) {
+              if (usageSettled) return;
               usageSettled = true;
               budgetGuard.settleUsage(
                 costCents: ev.estimatedCostCents,
@@ -3036,17 +3067,21 @@ final class TranslationSessionController {
             }
             switch (ev) {
               case TranslationResult():
-                if (ev.itemId == identity.utteranceId) {
+                if (ev.requestId == req.requestId && ev.itemId == identity.utteranceId) {
                   translated = ev.translatedText.trim();
                 }
               case TranslationFailure():
-                failed = true;
+                if (ev.requestId == req.requestId) {
+                  failure = ev.error;
+                  failed = true;
+                }
               case TranslationPartial():
               case TranslationUsage():
                 break;
             }
           },
-          onError: (_) {
+          onError: (Object error) {
+            if (error is TranslationError) failure = error;
             failed = true;
             _inFlightCaptionTranslations.remove(handle);
             if (!completer.isCompleted) completer.complete();
@@ -3112,7 +3147,7 @@ final class TranslationSessionController {
           sourceText: sourceText,
           stableSourcePrefix: sourceText,
           translatedText: null,
-          sourceLanguage: _prefs.sourceLanguage,
+          sourceLanguage: source,
           targetLanguage: _prefs.targetLanguage,
           updatedAtMonotonicUs: _nowMonotonic(),
           isFromExistingSubtitle: isFromExistingSubtitle,
@@ -3120,17 +3155,22 @@ final class TranslationSessionController {
         _setOverlayCaptionIfNewer(fallback, displaySeq);
         transcriptStore.upsertCommitted(_roomKey, fallback);
       }
-      if (_consecutiveTranslationFailures >= 3) {
+      if (_consecutiveTranslationFailures >= 3 && !isPreview) {
         _emitSnapshot(
           _computeSnapshot(
-            overrideState: TranslationRuntimeState.failed,
-            overrideReason: TranslationStateReason.networkError,
+            overrideState: local ? TranslationRuntimeState.degraded : TranslationRuntimeState.failed,
+            overrideReason: local ? TranslationStateReason.modelLoadFailed
+                : TranslationStateReason.networkError,
+            overrideMessage: local ? failure?.message ?? '本机翻译未返回有效译文' : null,
           ),
         );
       }
       return;
     }
 
+    if (_consecutiveTranslationFailures >= 3 && _prefs.enabled) {
+      _emitSnapshot(_computeSnapshot());
+    }
     _consecutiveTranslationFailures = 0;
     final resolvedTranslation = translated!;
     final entry = LiveCaptionEntry(
@@ -3143,7 +3183,7 @@ final class TranslationSessionController {
       stableSourcePrefix: stablePrefix,
       unstableSourceTail: unstableTail,
       translatedText: resolvedTranslation,
-      sourceLanguage: _prefs.sourceLanguage,
+      sourceLanguage: source,
       targetLanguage: _prefs.targetLanguage,
       updatedAtMonotonicUs: _nowMonotonic(),
       isFromExistingSubtitle: isFromExistingSubtitle,
@@ -3305,9 +3345,9 @@ final class TranslationSessionController {
             lease.inputGeneration == _roomInputGeneration);
   }
 
-  Map<String, String> _resolveCurrentGlossary() => GlossaryResolver.resolve(
+  Map<String, String> _resolveCurrentGlossary([String? language]) => GlossaryResolver.resolve(
     entries: _prefs.glossary,
-    sourceLanguage: _prefs.sourceLanguage,
+    sourceLanguage: language ?? _prefs.sourceLanguage,
     targetLanguage: _prefs.targetLanguage,
     roomKey: _roomKey,
     streamerKey: _streamerName,

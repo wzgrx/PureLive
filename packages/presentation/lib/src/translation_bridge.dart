@@ -1201,7 +1201,28 @@ const Map<String, String> _translationLanguageLabels = {
   'ko': '한국어',
 };
 
+const _sourceLanguageLabels = {'auto': '自动检测', ..._translationLanguageLabels};
 String _langLabel(String code) => _translationLanguageLabels[code] ?? code;
+
+OfflineLanguageMatrix? _offlineLanguages(TranslationHost host) {
+  if (host.preferences.mode != TranslationMode.localOffline) return null;
+  if (host case final OfflineLanguageAccess local) return local.offlineLanguages;
+  return null;
+}
+
+String? _languageNotice(TranslationHost host) {
+  final languages = _offlineLanguages(host);
+  if (languages == null || !host.hardwareAdmitted) return null;
+  final prefs = host.preferences;
+  if (prefs.inputSource == TranslationInputSource.speechOnly &&
+      !languages.canRecognize(prefs.sourceLanguage)) {
+    return '请安装支持所选源语言的语音模型';
+  }
+  if (!languages.canTranslate(prefs.sourceLanguage, prefs.targetLanguage)) {
+    return '未安装匹配的翻译模型';
+  }
+  return null;
+}
 
 TranslationEngineMode _toUiEngineMode(TranslationMode m) => switch (m) {
   TranslationMode.cloudByok => TranslationEngineMode.cloudByok,
@@ -1314,6 +1335,14 @@ CaptionLineModel? _toUiCaptionLine(LiveCaptionEntry? entry) {
 
 GuardBannerModel? _toGuardBanner(TranslationRuntimeSnapshot snap) {
   switch (snap.reason) {
+    case TranslationStateReason.modelLoadFailed:
+      return GuardBannerModel(
+        kind: GuardBannerKind.playbackUnsupported,
+        title: '请检查翻译模型和语言',
+        message: snap.activeMode == TranslationMode.localOffline && snap.message.isNotEmpty
+            ? snap.message : '当前模型未就绪，已生成的字幕仍可查看。',
+        actionLabel: '查看设置',
+      );
     case TranslationStateReason.thermalOrRtf:
       if (snap.thermalSeverity == ThermalSeverity.critical) {
         return const GuardBannerModel(
@@ -1734,6 +1763,14 @@ Future<void> _openTvTranslationMenu(
           inputOrigin: _toUiInputOrigin(p.inputSource),
           engineMode: _toUiEngineMode(p.mode),
           engineLabel: engineLabel,
+          sourceLanguageLabel: _sourceLanguageLabels[p.sourceLanguage] ?? p.sourceLanguage,
+          onCycleSourceLanguage: (delta) {
+            final current = host.preferences;
+            final keys = _sourceLanguageLabels.keys.toList();
+            final i = keys.indexOf(current.sourceLanguage);
+            final next = i < 0 ? 0 : (i + delta) % keys.length;
+            host.updatePreferences(current.copyWith(sourceLanguage: keys[next]));
+          },
           targetLanguageLabel: _langLabel(p.targetLanguage),
           displayFormat: _toUiDisplayFormat(
             p.enabled ? snap.capabilities.resolveDisplayMode(p.displayMode) : p.displayMode,
@@ -1816,6 +1853,7 @@ Future<void> _openRecordingSubtitleConfig(
   final p = host.preferences;
   // P1-29: Resolve recording-specific capabilities independently of live session!
   final caps = host.recordingCapabilities;
+  final languages = _offlineLanguages(host);
   final hasLog = host.supportsFastLogReuseFor(file);
   if (!caps.supportsRecordingSrt && !hasLog) {
     if (context.mounted) {
@@ -1838,6 +1876,15 @@ Future<void> _openRecordingSubtitleConfig(
       initialTargetLanguage: p.targetLanguage,
       supportsFastLogMode: hasLog,
       canTranscribe: caps.supportsRecordingSrt,
+      languageProblem: languages == null ? null : (source, target, translate) {
+        if (!languages.canRecognize(source)) {
+          return '当前语音模型不支持该原声语言，请调整语言或安装识别模型。';
+        }
+        if (translate && !languages.canTranslate(source, target, fromSpeech: true)) {
+          return '识别与翻译模型没有匹配的语对，请调整语言，或取消译文并勾选仅原文。';
+        }
+        return null;
+      },
     ),
   );
   if (options == null) return;
@@ -2105,6 +2152,18 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           isAiEdition: _host.flavor == TranslationBuildFlavor.pureLiveAi,
           mode: _toUiEngineMode(p.mode),
           targetLanguageLabel: _langLabel(p.targetLanguage),
+          sourceLanguageLabel: _sourceLanguageLabels[p.sourceLanguage] ?? p.sourceLanguage,
+          languageNotice: _languageNotice(_host),
+          onPickSourceLanguage: () async {
+            final keys = _sourceLanguageLabels.keys.toList();
+            final choice = await _systemChoice(
+              context, false, '源语言', _sourceLanguageLabels.values.toList(),
+              selected: keys.indexOf(p.sourceLanguage),
+            );
+            if (choice == null || !mounted) return;
+            _host.updatePreferences(_host.preferences.copyWith(sourceLanguage: keys[choice]));
+            widget.onChanged?.call();
+          },
           preferExistingSubtitles: p.preferExistingSubtitles,
           appearance: _toUiAppearance(p),
           silenceGate: p.silenceGateLevel == SilenceGateLevel.strict
@@ -2151,7 +2210,7 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
               selected: keys.indexOf(p.targetLanguage),
             );
             if (choice == null || !mounted) return;
-            _host.updatePreferences(p.copyWith(targetLanguage: keys[choice]));
+            _host.updatePreferences(_host.preferences.copyWith(targetLanguage: keys[choice]));
             widget.onChanged?.call();
           },
           onTogglePreferExistingSubtitles: (v) {
@@ -2163,8 +2222,13 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           onTestConnection: () async {
             setState(() => _testing = true);
             try {
+              final mode = _host.preferences.mode;
               final res = await _host.testConnection();
-              if (mounted) {
+              if (mounted && _host.preferences.mode == mode) {
+                if (mode == TranslationMode.localOffline) {
+                  notice(context, res.message.isEmpty ? '本机模型试加载结束' : res.message);
+                  return;
+                }
                 notice(
                   context,
                   res.ok

@@ -29,6 +29,48 @@ void main() {
     sourceLanguage: language, targetLanguage: target, cancelToken: cancel,
   );
 
+  test('capabilities never invent pairs from independent language sets', () {
+    OfflineModelManifest pair(String from, String to) => OfflineModelManifest(
+      modelId: from, displayName: from, version: '1', runtimeVersion: '1',
+      kind: OfflineModelKind.textTranslation, license: 'fixture',
+      supportedSourceLanguages: [from], supportedTargetLanguages: [to],
+      downloadBytes: 1, installedBytes: 1, estimatedMemoryBytes: 1, minimumRamBytes: 1,
+    );
+    final matrix = OfflineLanguageMatrix(
+      textModels: [pair('ja', 'zh-CN'), pair('en', 'zh-TW')],
+      speech: ['ja'],
+    );
+    expect(matrix.canTranslate('ja-JP', 'zh-CN'), isTrue);
+    expect(matrix.canTranslate('ja', 'zh-TW'), isFalse);
+    expect(matrix.canTranslate('en', 'zh-CN'), isFalse);
+    expect(matrix.canTranslate('auto', 'zh-TW'), isTrue);
+    expect(matrix.canTranslate('auto', 'zh-TW', fromSpeech: true), isFalse);
+    expect(matrix.canTranslate('auto', 'zh-CN', fromSpeech: true), isTrue);
+    expect(matrix.canRecognize('en-US'), isFalse);
+    expect(OfflineLanguageMatrix.sourceFor('auto', '配信', detected: 'jpn'), 'ja');
+    expect(OfflineLanguageMatrix.sourceFor('auto', '配信'), 'auto');
+    expect(OfflineLanguageMatrix.sourceFor('auto', 'hello', detected: 'und'), 'en');
+    expect(OfflineLanguageMatrix.sourceFor('ko', 'hello', detected: 'en'), 'ko');
+  });
+
+  test('one unknown or unsupported chat line cannot swallow later results', () async {
+    final provider = OfflineTextProvider(worker: _worker,
+        models: () => {en.modelId: en}, paths: (_) async => {'id': en.modelId});
+    addTearDown(provider.stop);
+    final events = await provider.translate(const TranslationRequest(
+      requestId: 'chat', epoch: TranslationEpoch(), targetLanguage: 'zh-CN',
+      items: [
+        TranslationItem(id: 'a', text: '配信'),
+        TranslationItem(id: 'b', text: 'first'),
+        TranslationItem(id: 'c', text: 'こんにちは'),
+        TranslationItem(id: 'd', text: 'last'),
+      ],
+    )).toList();
+    expect(events.whereType<TranslationResult>().map((e) => e.itemId), ['b', 'd']);
+    expect(events.whereType<TranslationFailure>(), isEmpty);
+    expect((events.last as TranslationUsage).inputChars, 9);
+  });
+
   test('warm model reuse, longest term and explicit language switching', () async {
     final loads = <String>[];
     final provider = OfflineTextProvider(worker: _worker,

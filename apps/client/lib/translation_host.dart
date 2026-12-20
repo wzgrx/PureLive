@@ -134,7 +134,7 @@ final class HardwareAdmissionProbe {
 /// - **P1-10/11/12 Cast Recovery, Shared Hardware Probe & Offline Model Installer**: Rebinds
 ///   audio on DLNA exit, shares a single hardware probe future before controller creation, verifies
 ///   real decoder hwdec metrics, and supports production offline model installation + SHA-256 check.
-final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl, OfflineModelInventory, OfflineThermalStatus {
+final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl, OfflineModelInventory, OfflineThermalStatus, OfflineLanguageAccess {
   ClientTranslationHost({
     required this.store,
     required this.secrets,
@@ -1091,7 +1091,11 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       initialHistoryPosition: delayedAtBind,
       playbackRate: _replayClock?.speed ?? 1.0,
       textTranslator: resolved.text,
-      textModel: _prefs.mode == TranslationMode.cloudByok ? _cloudConfig.textModel : '',
+      textModel: switch (_prefs.mode) {
+        TranslationMode.cloudByok => _cloudConfig.textModel,
+        TranslationMode.localOffline => _offlineTextKey,
+        TranslationMode.companion => '',
+      },
       speechProvider: resolved.speech,
       audioSource: audioSource,
       subtitleSource: subSource,
@@ -1424,7 +1428,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _modelPhases[id] = OfflineModelPhase.failed;
         _modelFailures[id] = '模型内容已变化，请重新下载校验。';
         _modelDiskBytes.remove(id);
-        _syncLocalSpeech();
+        _syncLocalSpeech(refreshLive: true);
         _emit();
         return null;
       }
@@ -1453,6 +1457,14 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   OfflineTextProvider? _localText;
 
+  @override
+  OfflineLanguageMatrix get offlineLanguages => OfflineLanguageMatrix(
+    textModels: _readyTextModels().values,
+    speech: _canStartSpeech
+        ? _releases[_speechModels.last]!.model.supportedSourceLanguages
+        : const [],
+  );
+
   Map<String, OfflineModelManifest> _readyTextModels() => {
     if (!_disposed && flavor == TranslationBuildFlavor.pureLiveAi &&
         hardwareAdmitted && local_ai.textWorker != null)
@@ -1472,7 +1484,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       _modelPhases[id] = OfflineModelPhase.failed;
       _modelFailures[id] = '模型内容已变化，请重新下载校验。';
       _modelDiskBytes.remove(id);
-      _syncLocalSpeech();
+      _syncLocalSpeech(refreshLive: true);
       _emit();
     }
     return paths;
@@ -1499,18 +1511,27 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   bool _hasWorker(String id) => _speechModels.contains(id)
       ? local_ai.speechWorker != null : local_ai.textWorker != null;
 
-  void _syncLocalSpeech() {
+  String _offlineTextKey = '';
+
+  void _syncLocalSpeech({bool refreshLive = false}) {
     if (_disposed || flavor != TranslationBuildFlavor.pureLiveAi) return;
+    final previous = _registry?.resolveSpeechProvider(mode: TranslationMode.localOffline);
+    final oldKey = _offlineTextKey;
+    _offlineTextKey = (_readyTextModels().keys.toList()..sort()).join('|');
     _syncLocalText();
-    if (!_canStartSpeech) {
-      final previous = _localSpeech;
-      if (previous != null) {
-        _registry?.unregister(previous.id, mode: TranslationMode.localOffline);
-      }
-      return;
+    if (_canStartSpeech) {
+      _registry ??= TranslationProviderRegistry(buildFlavor: flavor);
+      _registry!.registerOfflineBackend(speech: _speechEngine());
+    } else if (_localSpeech case final engine?) {
+      _registry?.unregister(engine.id, mode: TranslationMode.localOffline);
     }
-    _registry ??= TranslationProviderRegistry(buildFlavor: flavor);
-    _registry!.registerOfflineBackend(speech: _speechEngine());
+    // The provider object is shared across all pairs. A second install or
+    // removal can change eligibility without replacing that object.
+    if (refreshLive && _prefs.enabled && _prefs.mode == TranslationMode.localOffline &&
+        _liveRuntimeInitialized && (oldKey != _offlineTextKey ||
+            previous != _registry?.resolveSpeechProvider(mode: TranslationMode.localOffline))) {
+      unawaited(_rebuildProvidersAndBind(expectedGen: _bindingGen));
+    }
   }
 
   Future<void> _prepareLocalSpeech() async {
@@ -1522,16 +1543,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _modelChanges.remove(id);
     _changedModel(id);
     if (_disposed) return;
-    final oldText = _registry?.resolveTextTranslator(mode: TranslationMode.localOffline);
-    final previous = _registry?.resolveSpeechProvider(mode: TranslationMode.localOffline);
-    _syncLocalSpeech();
+    _syncLocalSpeech(refreshLive: true);
     _emit();
-    if (_prefs.enabled && _prefs.mode == TranslationMode.localOffline &&
-        _liveRuntimeInitialized &&
-        (previous != _registry?.resolveSpeechProvider(mode: TranslationMode.localOffline) ||
-         oldText != _registry?.resolveTextTranslator(mode: TranslationMode.localOffline))) {
-      unawaited(_rebuildProvidersAndBind(expectedGen: _bindingGen));
-    }
   }
 
   late final _releases = OfflineModelRelease.forBuild(flavor);
@@ -1676,8 +1689,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _modelPhases.remove(id);
       }
     }
+    final previouslyScanned = _scannedModels;
     _scannedModels = true;
-    _syncLocalSpeech();
+    _syncLocalSpeech(refreshLive: previouslyScanned);
     _emit();
   }
 
@@ -1797,6 +1811,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     final endpointAffected =
         sanitized.mode != _prefs.mode ||
         sanitized.inputSource != _prefs.inputSource ||
+        sanitized.sourceLanguage != _prefs.sourceLanguage ||
         sanitized.targetLanguage != _prefs.targetLanguage ||
         sanitized.enabled != _prefs.enabled;
     _prefs = sanitized;
@@ -3059,6 +3074,19 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       // P0-1: Freeze immutable mode AND resolved credential snapshot at submission time
       // (never re-read mutable secrets or Companion credentials when queued/retried jobs run!).
       final submitMode = _prefs.mode;
+      // Freeze only local terms for this recording, never those of a different
+      // live room that happens to own the player when the queue drains.
+      final streamer = _attachedRoom?.id.key == file.roomKey ? _attachedRoom?.name : null;
+      final localTerms = submitMode == TranslationMode.localOffline &&
+              !options.logOnly && (options.exportBilingual || options.exportTargetOnly)
+          ? List<GlossaryEntry>.unmodifiable(_prefs.glossary.where((g) =>
+              g.targetLanguage.toLowerCase() == options.targetLanguage.toLowerCase() &&
+              (switch (g.scope) {
+                GlossaryScope.global => true,
+                GlossaryScope.room => g.roomKey == file.roomKey,
+                GlossaryScope.streamer => streamer != null && g.streamerKey == streamer,
+              })))
+          : const <GlossaryEntry>[];
       final targetOnTop = _prefs.targetOnTop;
       final submitCloudConfig = _cloudConfig;
       final submitCompanionEndpoint = _companionEndpoint.trim();
@@ -3099,6 +3127,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         baseName: baseName,
         mediaFile: mediaFile,
         mode: submitMode,
+        localTerms: localTerms,
         targetOnTop: targetOnTop,
         budget: _sharedBudgetGuard.recordingJob(limitCents: options.jobBudgetCents),
         cloudConfig: submitCloudConfig,
@@ -3454,6 +3483,16 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     final plan = plans.first;
     final needsTranslation =
         spec.options.exportBilingual || spec.options.exportTargetOnly;
+    if (spec.mode == TranslationMode.localOffline) {
+      final languages = offlineLanguages;
+      if (!languages.canRecognize(spec.options.sourceLanguage)) {
+        throw StateError('已安装的语音模型不支持所选原声语言');
+      }
+      if (needsTranslation && !languages.canTranslate(
+          spec.options.sourceLanguage, spec.options.targetLanguage, fromSpeech: true)) {
+        throw StateError('没有可用于这组语言的识别和翻译模型，请调整语言或仅导出原文');
+      }
+    }
     if (needsTranslation && textTranslator == null) {
       throw StateError('所选格式需要翻译引擎，请配置后重试或仅导出原文');
     }
@@ -3533,11 +3572,18 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
           }
           textReservedCents = estCents;
         }
+        final language = spec.mode == TranslationMode.localOffline
+            ? OfflineLanguageMatrix.sourceFor(spec.options.sourceLanguage,
+                sourceText, detected: f.detectedLanguage)
+            : spec.options.sourceLanguage == 'auto' &&
+                    spec.mode == TranslationMode.companion && f.detectedLanguage.isNotEmpty
+                ? f.detectedLanguage : spec.options.sourceLanguage;
         final req = TranslationRequest(
           requestId: '${spec.jobId}-cue-${cueIndex++}',
-          sourceLanguage: spec.options.sourceLanguage == 'auto' &&
-                  spec.mode == TranslationMode.companion && f.detectedLanguage.isNotEmpty
-              ? f.detectedLanguage : spec.options.sourceLanguage,
+          sourceLanguage: language,
+          context: spec.localTerms.isEmpty
+              ? const TranslationContext()
+              : TranslationContext(glossary: spec.termsFor(language)),
           cancelToken: token,
           epoch: epoch,
           items: [TranslationItem(id: 'cue-$cueIndex', text: sourceText)],
@@ -4011,6 +4057,7 @@ final class _RecordingJobSpec {
     required this.baseName,
     required this.mediaFile,
     required this.targetOnTop,
+    required this.localTerms,
     required this.budget,
     required this.mode,
     required this.cloudConfig,
@@ -4025,7 +4072,16 @@ final class _RecordingJobSpec {
   final String baseName;
   final File mediaFile;
   final bool targetOnTop;
+  final List<GlossaryEntry> localTerms;
   final RecordingTranslationBudget budget;
+  Map<String, String> termsFor(String source) => GlossaryResolver.resolve(
+    entries: localTerms,
+    sourceLanguage: source,
+    targetLanguage: options.targetLanguage,
+    roomKey: file.roomKey,
+    streamerKey: localTerms.where((g) => g.scope == GlossaryScope.streamer)
+        .firstOrNull?.streamerKey ?? '',
+  );
   final TranslationMode mode;
 
   // A restart may resume work with the same provider configuration. Never
@@ -4042,6 +4098,10 @@ final class _RecordingJobSpec {
       TranslationMode.companion => [frozenCompanionCreds?.host, frozenCompanionCreds?.tlsFingerprint],
       TranslationMode.localOffline => [
         'local-v1',
+        if (options.exportBilingual || options.exportTargetOnly) ...[
+          'marian-pair-v2',
+          for (final term in localTerms) term.toJson(),
+        ],
         for (final release in OfflineModelRelease.forBuild(
           TranslationBuildFlavor.pureLiveAi,
         ).values) release.model.sha256,
@@ -4062,6 +4122,7 @@ final class _RecordingJobSpec {
     baseName: baseName,
     mediaFile: mediaFile,
     targetOnTop: targetOnTop,
+    localTerms: localTerms,
     budget: budget,
     mode: mode,
     cloudConfig: cloudConfig,

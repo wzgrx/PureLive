@@ -200,13 +200,21 @@ function translationArtwork(info,client,{w,h}){
    if(tv){
      const modal=one('.tv-modal');
      if(key!=='controls'){modal?.previousElementSibling?.remove();modal?.remove()}
-     else for(const [i,n] of all('.tv-row').entries()){
-       action(n,'tv'+i);
-       if(i===6)n.firstElementChild.textContent='配置局域网翻译主机';
-       if(present){
-         n.classList.toggle('dpad-focus',i===(demoRoom.tvTranslationFocus??0));
-         const value=demoRoom.tvTranslationValues?.[i];
-         if(value!=null&&i<6)n.lastElementChild.textContent=value;
+     else{
+       const rows=all('.tv-row');
+       const source=rows[3].cloneNode(true);
+       source.firstElementChild.textContent='源语言';
+       source.lastElementChild.textContent='◀ 自动检测 ▶';
+       rows[3].before(source);
+       rows.push(source); // Keep the saved actions for offset and pairing stable.
+       for(const [i,n] of rows.entries()){
+         action(n,'tv'+i);
+         if(i===6)n.firstElementChild.textContent='配置局域网翻译主机';
+         if(present){
+           n.classList.toggle('dpad-focus',i===(demoRoom.tvTranslationFocus??0));
+           const value=demoRoom.tvTranslationValues?.[i];
+           if(value!=null&&i!==6)n.lastElementChild.textContent=value;
+         }
        }
      }
      if(!side&&key!=='controls')action(one('.selected-passive'),'0.controls','实时字幕与翻译');
@@ -254,6 +262,20 @@ function translationArtwork(info,client,{w,h}){
      const detail=one('.detail-grid',translationPart('settings'));
      root.lastElementChild.replaceWith(detail);root.classList.add('art-mobile-ai');
      one('.badge').textContent='PureLive AI';
+   }
+   const targetRow=find('默认目标语言')?.closest('.studio-row');
+   const marker=targetRow||find('字幕样式与静音门控')?.closest('.studio-row');
+   if(marker){
+     const template=targetRow||find('默认目标语言',translationPart('settings'))?.closest('.studio-row');
+     if(template)for(const source of [true,false]){
+       const row=template.cloneNode(true);
+       one('.row-title',row).textContent=source?'源语言':'默认目标语言';
+       one('.row-sub',row).textContent=source?'自动检测':'简体中文';
+       for(const svg of all('svg',row))svg.style.stroke='var(--sub)';
+       action(row,source?'langSource':'langTarget');
+       marker.before(row);
+     }
+     targetRow?.remove();
    }
    for(const el of all('.studio-row,.btn,.seg-item')){
      const title=el.textContent;
@@ -549,6 +571,13 @@ function translationInteraction(el){
    button.textContent='本任务预算 · '+choices[(pos+1)%choices.length];
    return;
  }
+ if(act==='langSource'||act==='langTarget'){
+   const values=['简体中文','繁體中文','English','日本語','한국어'];
+   if(act==='langSource')values.unshift('自动检测');
+   const label=button.querySelector('.row-sub');
+   label.textContent=values[(values.indexOf(label.textContent)+1)%values.length];
+   return;
+ }
  if(act==='recLanguage'){
    const source=button.dataset.language==='source';
    const values=['简体中文','繁體中文','English','日本語','한국어'];
@@ -642,7 +671,7 @@ function translationInteraction(el){
 }
 function translateTvStep(row,delta){
  const idx=Number(row.dataset.trAction.at(-1));
- const items=[['开启','关闭'],['自动（优先已有字幕）','仅已有字幕','语音识别'],['局域网翻译主机 (RTX4080)','云端 BYOK'],['简体中文','繁體中文','English','日本語','한국어'],['双语','仅译文','仅原文']][idx];
+ const items=[['开启','关闭'],['自动（优先已有字幕）','仅已有字幕','语音识别'],['局域网翻译主机 (RTX4080)','云端 BYOK'],['简体中文','繁體中文','English','日本語','한국어'],['双语','仅译文','仅原文'],null,null,['自动检测','简体中文','繁體中文','English','日本語','한국어']][idx];
  const value=row.lastElementChild;
  if(items){
    const current=items.findIndex(item=>value.textContent.includes(item));
@@ -653,7 +682,7 @@ function translateTvStep(row,delta){
    const next=Math.max(-3000,Math.min(3000,ms+delta*100))/1000;
    value.textContent='◀ '+(next>=0?'+':'')+next.toFixed(1)+' 秒 ▶';
  }
- if(idx<6)(demoRoom.tvTranslationValues??={})[idx]=value.textContent;
+ if(idx!==6)(demoRoom.tvTranslationValues??={})[idx]=value.textContent;
 }
 function translationRemote(e){
  if(['Escape','BrowserBack','GoBack'].includes(e.key)){
@@ -690,7 +719,7 @@ function translationRemote(e){
  if(focused)for(const row of rows)row.classList.toggle('dpad-focus',row===focused);
  const pos=Math.max(0,rows.findIndex(row=>row.classList.contains('dpad-focus')));
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-   if(!e.repeat||pos===5)translateTvStep(rows[pos],e.key==='ArrowLeft'?-1:1);
+   if(!e.repeat||rows[pos].dataset.trAction==='tv5')translateTvStep(rows[pos],e.key==='ArrowLeft'?-1:1);
  }
  else{
    const next=rows[Math.min(rows.length-1,Math.max(0,pos+(e.key==='ArrowUp'?-1:1)))];

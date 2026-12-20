@@ -192,6 +192,14 @@
       [
         "packages/application/lib/src/translation/translation_timeline.dart",
         "static bool canExportSrt("
+      ],
+      [
+        "packages/application/lib/src/translation/message_batcher.dart",
+        "final explicitJapanese ="
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "final glossary = _resolveCurrentGlossary(source);"
       ]
     ]
   },
@@ -235,7 +243,7 @@
   },
   {
     "file": "translate_sheet_04_studio_settings_ipad.png",
-    "review": "翻译位于弹幕设置下，沿用现有的十二个设置分区。标准版隐藏本地模型入口。",
+    "review": "翻译位于弹幕设置下，沿用现有的十二个设置分区。标准版隐藏本地模型入口。 源语言可自动检测或手动指定。源语言与目标语言独立选择，本机模式按实际语对显示缺失提示。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_settings.dart",
@@ -252,6 +260,22 @@
       [
         "apps/client/lib/translation_host.dart",
         "Future<ProviderHealthResult> testConnection() async"
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "const _sourceLanguageLabels ="
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "String? _languageNotice("
+      ],
+      [
+        "packages/contracts/lib/src/translation_preferences.dart",
+        "final class OfflineLanguageMatrix "
+      ],
+      [
+        "native/astra_ui/lib/src/translation_settings.dart",
+        "final VoidCallback? onPickSourceLanguage;"
       ]
     ]
   },
@@ -405,7 +429,7 @@
       ],
       [
         "apps/client/lib/translation_host.dart",
-        "void _syncLocalSpeech()"
+        "void _syncLocalSpeech("
       ],
       [
         "apps/client/lib/translation_host.dart",
@@ -475,7 +499,7 @@
   },
   {
     "file": "translate_sheet_06_tv_recording.png",
-    "review": "电视方向键逐项移动，仅偏移行支持左右长按连调，关闭后回到原入口。字幕保留 5% 安全区，跳过草稿。录制中心按成片管理字幕，实时录制优先。 原声、目标语言与输出格式独立选择，部分完成时可导出成功文件并重试失败项。",
+    "review": "电视方向键逐项移动，仅偏移行支持左右长按连调，关闭后回到原入口。字幕保留 5% 安全区，跳过草稿。录制中心按成片管理字幕，实时录制优先。 原声、目标语言与输出格式独立选择，部分完成时可导出成功文件并重试失败项。 电视在推理方式和目标语言之间选择源语言。离线转写先核对语音模型和翻译语对，缺少译文模型时仍可只导出原文。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_tv_recording.dart",
@@ -616,6 +640,22 @@
       [
         "apps/client/lib/translation_host.dart",
         "void _pauseRecording("
+      ],
+      [
+        "native/astra_ui/lib/src/translation_tv_recording.dart",
+        "key: const ValueKey('tv-tr-row-source')"
+      ],
+      [
+        "native/astra_ui/lib/src/translation_tv_recording.dart",
+        "key: const ValueKey('recording-language-notice')"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Map<String, String> termsFor("
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "languageProblem: languages == null"
       ]
     ]
   }

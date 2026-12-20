@@ -45,6 +45,9 @@ class TranslationSettingsPanel extends StatefulWidget {
     this.onGuardAction,
     required this.onModeChanged,
     required this.onPickTargetLanguage,
+    this.onPickSourceLanguage,
+    this.sourceLanguageLabel = '自动检测',
+    this.languageNotice,
     required this.onTogglePreferExistingSubtitles,
     this.onToggleAppleTranslation,
     this.onToggleWindowsBridge,
@@ -100,6 +103,9 @@ class TranslationSettingsPanel extends StatefulWidget {
   final VoidCallback? onGuardAction;
   final ValueChanged<TranslationEngineMode> onModeChanged;
   final VoidCallback onPickTargetLanguage;
+  final VoidCallback? onPickSourceLanguage;
+  final String sourceLanguageLabel;
+  final String? languageNotice;
   final ValueChanged<bool> onTogglePreferExistingSubtitles;
   final ValueChanged<bool>? onToggleAppleTranslation;
   final ValueChanged<bool>? onToggleWindowsBridge;
@@ -537,11 +543,21 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
               subtitle: '标准版不含 ONNX。端侧语音识别需要独立 AI 版及对应模型。',
               onTap: widget.onLearnAiEdition,
             ),
+          if (widget.onPickSourceLanguage != null)
+            _row(
+              pal,
+              leading: Icon(Icons.record_voice_over_outlined, size: 20, color: pal.brand),
+              title: '源语言',
+              subtitle: widget.sourceLanguageLabel,
+              onTap: widget.onPickSourceLanguage,
+            ),
           _row(
             pal,
             leading: Icon(Icons.language, size: 20, color: pal.brand),
             title: '默认目标语言',
-            subtitle: '源语言自动检测 · 输出 ${widget.targetLanguageLabel}',
+            subtitle: widget.languageNotice == null
+                ? widget.targetLanguageLabel
+                : '${widget.targetLanguageLabel} · ${widget.languageNotice}',
             onTap: widget.onPickTargetLanguage,
           ),
           SwitchListTile(

@@ -250,7 +250,11 @@ final class MessageBatcher {
     }
 
     final plainText = event.withoutPictures.trim();
-    if (shouldSkipText(plainText, targetLanguage: targetLanguage)) {
+    // A user-selected Japanese source can contain only Han characters.
+    // Keep URL/emoji filtering but do not discard that as already Chinese.
+    final explicitJapanese = OfflineLanguageMatrix.base(sourceLanguage) == 'ja' &&
+        targetLanguage.toLowerCase().startsWith('zh');
+    if (shouldSkipText(plainText, targetLanguage: explicitJapanese ? '' : targetLanguage)) {
       return false;
     }
 
@@ -666,6 +670,7 @@ final class MessageBatcher {
                 return;
               }
               if (ev is TranslationResult) {
+                if (ev.requestId != req.requestId) return;
                 final targets = byItemId[ev.itemId];
                 if (targets == null) return;
                 final translated = ev.translatedText.trim();

@@ -10,7 +10,10 @@ const _unsupportedPair = TranslationError(
 /// One serialized language pair across live captions, chat and recordings.
 /// Keep it warm briefly between utterances. Never overlap native sessions
 /// during cancellation, trial installation or a change of language.
-final class OfflineTextProvider implements CostEstimatingTextTranslator {
+final class OfflineTextProvider implements CostEstimatingTextTranslator, OfflineLanguageAccess {
+  @override
+  OfflineLanguageMatrix get offlineLanguages => OfflineLanguageMatrix(textModels: models().values);
+
   OfflineTextProvider({
     required this.worker,
     required this.models,
@@ -95,8 +98,12 @@ final class OfflineTextProvider implements CostEstimatingTextTranslator {
       final result = await action(check);
       check();
       return result;
-    } catch (_) {
-      await _release();
+    } catch (error) {
+      // A bad sentence does not invalidate the already verified graphs.
+      if (error is! TranslationError || (error.kind != TranslationErrorKind.unsupportedFormat &&
+          error.kind != TranslationErrorKind.unsupportedLanguage)) {
+        await _release();
+      }
       rethrow;
     } finally {
       cancel?.removeListener(abort);
@@ -153,17 +160,6 @@ final class OfflineTextProvider implements CostEstimatingTextTranslator {
       return ProviderHealthResult(ok: false, authenticated: false,
           latencyMs: timer.elapsedMilliseconds, errorKind: e.kind, message: e.message);
     }
-  }
-
-  static String _language(String requested, String text) {
-    final lang = requested.trim().toLowerCase().split(RegExp('[-_]')).first;
-    if (lang.isNotEmpty && lang != 'auto') return lang;
-    final kana = RegExp(r'[\u3041-\u3096\u30a1-\u30fa\uff66-\uff9f]').hasMatch(text);
-    final korean = RegExp(r'[\u3131-\u318e\uac00-\ud7a3]').hasMatch(text);
-    if (kana != korean) return kana ? 'ja' : 'ko';
-    if (!kana && RegExp('[a-zA-Z]').hasMatch(text) &&
-        !RegExp(r'[\u3400-\u9fff\u0400-\u052f\u0600-\u06ff]').hasMatch(text)) return 'en';
-    throw _unsupportedPair;
   }
 
   Future<(String, int, int)> _sentence(TranslationRequest request,
@@ -225,18 +221,30 @@ final class OfflineTextProvider implements CostEstimatingTextTranslator {
         throw const TranslationError(TranslationErrorKind.unsupportedFormat, '本机翻译请求超出范围');
       }
       var input = 0, output = 0, chars = 0;
+      TranslationError? skipped;
       for (final item in request.items) {
         if (request.cancelToken?.isCancelled == true) throw _stopped;
-        final lang = _language(request.sourceLanguage, item.text);
-        final (translated, used, generated) = await _serial(request.cancelToken,
-            (check) => _sentence(request, item, lang, check));
-        if (request.cancelToken?.isCancelled == true) throw _stopped;
-        input += used;
-        output += generated;
-        chars += item.text.length;
-        yield TranslationResult(requestId: request.requestId, itemId: item.id,
-            translatedText: translated, detectedSourceLanguage: lang);
+        final lang = OfflineLanguageMatrix.sourceFor(request.sourceLanguage, item.text);
+        try {
+          if (lang == 'auto' || !offlineLanguages.canTranslate(lang, request.targetLanguage)) {
+            throw _unsupportedPair;
+          }
+          final (translated, used, generated) = await _serial(request.cancelToken,
+              (check) => _sentence(request, item, lang, check));
+          if (request.cancelToken?.isCancelled == true) throw _stopped;
+          input += used;
+          output += generated;
+          chars += item.text.length;
+          yield TranslationResult(requestId: request.requestId, itemId: item.id,
+              translatedText: translated, detectedSourceLanguage: lang);
+        } on TranslationError catch (error) {
+          // Unsupported items stay untranslated. Continue other messages by id.
+          if (error.kind != TranslationErrorKind.unsupportedLanguage &&
+              error.kind != TranslationErrorKind.unsupportedFormat) rethrow;
+          skipped ??= error;
+        }
       }
+      if (chars == 0 && skipped != null) throw skipped;
       yield TranslationUsage(inputChars: chars, inputTokens: input, outputTokens: output);
     } catch (error) {
       yield TranslationFailure(requestId: request.requestId,
