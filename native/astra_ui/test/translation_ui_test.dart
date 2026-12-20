@@ -474,6 +474,7 @@ void main() {
         var offset = 0;
         var pairings = 0;
         var exits = 0;
+        var retries = 0;
         await t.pumpWidget(
           MaterialApp(
             theme: ThemeData.dark(),
@@ -496,6 +497,13 @@ void main() {
                 onCycleTargetLanguage: (_) {},
                 onChangeDisplayFormat: (_) {},
                 onAdjustOffsetMs: (delta) => offset += delta,
+                guardBanner: const GuardBannerModel(
+                  kind: GuardBannerKind.playbackUnsupported,
+                  title: '翻译连接中断',
+                  message: '已有字幕仍可查看',
+                  actionLabel: '重试',
+                ),
+                onGuardAction: () => retries++,
                 onOpenCompanionPairing: () => pairings++,
                 onClose: () => exits++,
               ),
@@ -523,6 +531,11 @@ void main() {
           await t.sendKeyEvent(key);
           await t.pumpAndSettle();
         }
+        await press(LogicalKeyboardKey.arrowRight);
+        expect(retries, 0);
+        await press(LogicalKeyboardKey.select);
+        expect(retries, 1);
+        await press(LogicalKeyboardKey.arrowDown);
         for (var i = 0; i < 5; i++) {
           await press(LogicalKeyboardKey.arrowDown);
         }

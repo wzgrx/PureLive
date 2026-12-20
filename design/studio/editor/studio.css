@@ -29,6 +29,13 @@ main{display:grid;grid-template-columns:clamp(236px,19vw,298px) minmax(0,1fr) cl
 #mobileFiles.unsaved::after{content:'';display:inline-block;margin-left:4px;border-radius:50%;width:7px;height:7px;background:#fdc56c}
 #list .directHit{color:var(--brand)}
 #list.directory{overflow-anchor:none}
+.assetPages{display:grid;grid-template-columns:1fr minmax(32px,46px) auto 1fr;align-items:center;gap:4px;position:sticky;top:0;z-index:1;padding:4px 0 7px;background:var(--surface)}
+.assetPages button,.assetPages input{padding-inline:2px;min-height:36px;text-align:center}
+.assetPages span{font-size:11px;white-space:nowrap;color:var(--sub)}
+#list .media button{white-space:nowrap}
+#list :is(.icons,.media) button{scroll-margin-block:55px 8px}
+#list :is(.icons,.media,.assetPages) button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+@media(max-height:480px){.assetPages{position:static}}
 #list .directoryMore{display:block;width:100%;min-height:42px;font-size:12px;color:var(--sub);white-space:normal}
 #list .directoryMore:focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
 @media(max-height:480px){

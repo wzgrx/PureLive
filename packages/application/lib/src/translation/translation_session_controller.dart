@@ -878,6 +878,99 @@ final class TranslationSessionController {
   int _estimatedAiMemoryBytes = 0;
   ThermalSeverity _thermalSeverity = ThermalSeverity.nominal;
   int _consecutiveTranslationFailures = 0;
+  TranslationEpoch? _textOutcomeEpoch;
+  int _lastTextOutcome = -1;
+  ({TranslationEpoch epoch, TranslationStateReason reason})? _speechFailure;
+  ({TranslationEpoch epoch, TranslationStateReason reason})? _textFailure;
+
+  TranslationStateReason _failureReason(Object? error, {bool audio = false}) {
+    final kind = error is TranslationError ? error.kind : null;
+    if (audio || kind == TranslationErrorKind.audioSourceLost) {
+      return TranslationStateReason.noAudioSource;
+    }
+    if (_prefs.mode == TranslationMode.localOffline) {
+      return TranslationStateReason.modelLoadFailed;
+    }
+    return switch (kind) {
+      TranslationErrorKind.permission || TranslationErrorKind.authentication ||
+      TranslationErrorKind.sessionExpired => TranslationStateReason.authFailed,
+      TranslationErrorKind.quotaExceeded => TranslationStateReason.providerQuota,
+      TranslationErrorKind.rateLimited => TranslationStateReason.providerBusy,
+      TranslationErrorKind.modelUnavailable || TranslationErrorKind.unsupportedLanguage ||
+      TranslationErrorKind.unsupportedFormat => TranslationStateReason.modelLoadFailed,
+      _ => TranslationStateReason.networkError,
+    };
+  }
+
+  void _failSpeech(int generation, Object? error, {bool audio = false}) {
+    if (_disposed || generation != _speechStartupGen || !_prefs.enabled ||
+        _isSuspended()) return;
+    // Settle and detach synchronously. Never publish an error from the old
+    // stream after an asynchronous cancellation or a room handoff.
+    _speechFailure = (epoch: timeline.epoch, reason: _failureReason(error, audio: audio));
+    unawaited(_teardownSpeechPipeline());
+    if (_activeCaption?.phase != CaptionPhase.committed) _setActiveCaption(null);
+    _emitSnapshot(_computeSnapshot());
+  }
+
+  void _resetTextFailures() {
+    _textFailure = null;
+    _consecutiveTranslationFailures = 0;
+    _lastTextOutcome = -1;
+    _textOutcomeEpoch = timeline.epoch;
+  }
+
+  bool canRetryTranslation(String roomKey, TranslationRuntimeSnapshot expected) {
+    if (_disposed || !_prefs.enabled || _isSuspended() || roomKey != _roomKey ||
+        _roomKey.isEmpty || expected.epoch != timeline.epoch ||
+        expected.reason != _snapshot.reason || expected.activeMode != _prefs.mode ||
+        expected.activeLease != _leaseResolver.activeLease ||
+        (_multiViewMode && (_leaseResolver.activeLease == null ||
+            !_leaseMatchesCurrentRoom(_leaseResolver.activeLease!)))) return false;
+    if (expected.reason != TranslationStateReason.networkError &&
+        expected.reason != TranslationStateReason.providerBusy &&
+        expected.reason != TranslationStateReason.noAudioSource &&
+        !(_prefs.mode == TranslationMode.localOffline &&
+            expected.reason == TranslationStateReason.modelLoadFailed)) return false;
+    if (_speechFailure?.epoch == expected.epoch &&
+        _speechFailure?.reason == expected.reason) return true;
+    final line = _activeCaption;
+    return _textFailure?.epoch == expected.epoch && _textFailure?.reason == expected.reason &&
+        line != null && line.identity.epoch == expected.epoch &&
+        line.phase == CaptionPhase.committed &&
+        line.translationStatus == CaptionTranslationStatus.failed &&
+        _compatibleTextTranslator != null && _isBudgetGranted();
+  }
+
+  /// An explicit retry is scoped to the failed playback, never a new room,
+  /// changed provider or different window. Leave a healthy speech tap alone.
+  Future<void> retryTranslation(String roomKey, TranslationRuntimeSnapshot expected) async {
+    if (!canRetryTranslation(roomKey, expected)) return;
+    if (_speechFailure?.epoch == expected.epoch &&
+        _speechFailure?.reason == expected.reason) {
+      _speechFailure = null;
+      await _requestReconcile();
+      return;
+    }
+    final line = _activeCaption!;
+    _resetTextFailures();
+    // Results already in flight can update history, but must not supersede
+    // this explicit retry while its provider request is pending.
+    _lastTextOutcome = _latestDisplaySeq;
+    _emitSnapshot(_computeSnapshot());
+    await _translateUtterance(
+      identity: line.identity,
+      phase: line.phase,
+      sourceText: line.sourceText,
+      detectedLanguage: line.sourceLanguage,
+      stablePrefix: line.sourceText,
+      unstableTail: '',
+      isPreview: false,
+      isFromExistingSubtitle: line.isFromExistingSubtitle,
+      explicitRetry: true,
+    );
+  }
+
   int _requestSeq = 0;
   int _latestDisplaySeq = 0;
   int _activeOverlayDisplaySeq = 0;
@@ -1000,6 +1093,7 @@ final class TranslationSessionController {
 
     // P1-4 / P1-5: Cancel text & subtitle MT work SYNCHRONOUSLY BEFORE any await teardown!
     if (textChanged) {
+      _resetTextFailures();
       _textProviderEpoch++;
       // Reject new work on the previous endpoint while audio tears down.
       _textTranslator = null;
@@ -1014,6 +1108,7 @@ final class TranslationSessionController {
     }
 
     if (speechChanged || audioChanged || playerChanged) {
+      _speechFailure = null;
       await _teardownSpeechPipeline();
       // P1-2: Recheck epGen immediately after FIRST await before touching subtitle pipeline!
       if (_disposed || epGen != _endpointTransitionGen) return;
@@ -1137,7 +1232,11 @@ final class TranslationSessionController {
       return;
     }
 
-    if (modeChanged || langChanged || inputChanged) _setActiveCaption(null);
+    if (modeChanged || langChanged || inputChanged) {
+      _speechFailure = null;
+      _resetTextFailures();
+      _setActiveCaption(null);
+    }
     if (modeChanged || langChanged) {
       _consecutiveTranslationFailures = 0;
       _contextWindow.clear();
@@ -1206,7 +1305,8 @@ final class TranslationSessionController {
     stabilizer.reset();
     _silenceGate.reset();
     _contextWindow.clear();
-    _consecutiveTranslationFailures = 0;
+    _speechFailure = null;
+    _resetTextFailures();
     _activeOverlayDisplaySeq = 0;
     _hasUsableTextSubtitleTrack = false;
     _discoveringSubtitles = false;
@@ -1451,6 +1551,8 @@ final class TranslationSessionController {
     // P1-1 / P1-05: Bump speech startup gen ONLY (never audioTrackEpoch), and always tear down
     // any existing speech session before reconciling so the new lease opens a clean session!
     _speechStartupGen++;
+    _speechFailure = null;
+    _resetTextFailures();
     if (lease == null) {
       unawaited(_teardownSpeechPipeline());
       if (_activeCaption?.phase != CaptionPhase.committed) {
@@ -2131,6 +2233,7 @@ final class TranslationSessionController {
         !_prefs.enabled ||
         _speechSession != null ||
         _audioSub != null ||
+        _speechFailure?.epoch == timeline.epoch ||
         _openingSpeech) {
       return;
     }
@@ -2275,17 +2378,14 @@ final class TranslationSessionController {
       localSender = _SerialAudioSender(
         session: activeSession,
         onFrameDispatched: (f) {
+          if (_disposed || startupGen != _speechStartupGen) return;
           _activeSpeechUnbilledAudioUs += f.durationUs;
         },
         onDropGap: (_) {
           _silenceGate.reset();
           stabilizer.reset();
         },
-        onError: (_) {
-          if (!_disposed && startupGen == _speechStartupGen) {
-            unawaited(_teardownSpeechPipeline());
-          }
-        },
+        onError: (error) => _failSpeech(startupGen, error),
         onBackpressureChanged: (paused) {
           if (_disposed || startupGen != _speechStartupGen) return;
           if (paused) {
@@ -2307,24 +2407,14 @@ final class TranslationSessionController {
             caps: effectiveSpeechCaps,
           ),
         ),
-        onError: (_) {
-          if (!_disposed && startupGen == _speechStartupGen) {
-            unawaited(_teardownSpeechPipeline());
-            _emitSnapshot(
-              _computeSnapshot(
-                overrideState: TranslationRuntimeState.failed,
-                overrideReason: TranslationStateReason.networkError,
-              ),
-            );
-          }
-        },
+        onError: (Object error) => _failSpeech(startupGen, error),
         onDone: () {
-          if (_gracefulIdleCompleter != null &&
-              !_gracefulIdleCompleter!.isCompleted) {
-            _gracefulIdleCompleter!.complete();
-          }
-          if (!_disposed && startupGen == _speechStartupGen) {
-            unawaited(_teardownSpeechPipeline());
+          if (_disposed || startupGen != _speechStartupGen) return;
+          final idle = _gracefulIdleCompleter;
+          if (_gracefulFinishingStartupGen == startupGen && idle != null) {
+            if (!idle.isCompleted) idle.complete();
+          } else {
+            _failSpeech(startupGen, null);
           }
         },
       );
@@ -2347,17 +2437,7 @@ final class TranslationSessionController {
               caps: effectiveSpeechCaps,
               sender: senderRef,
             ),
-            onError: (_) {
-              if (!_disposed && startupGen == _speechStartupGen) {
-                unawaited(_teardownSpeechPipeline());
-                _emitSnapshot(
-                  _computeSnapshot(
-                    overrideState: TranslationRuntimeState.unavailable,
-                    overrideReason: TranslationStateReason.noAudioSource,
-                  ),
-                );
-              }
-            },
+            onError: (Object error) => _failSpeech(startupGen, error, audio: true),
             onDone: () {
               if (!_disposed && startupGen == _speechStartupGen) {
                 unawaited(_gracefulFinishSpeech(startupGen, senderRef));
@@ -2386,31 +2466,8 @@ final class TranslationSessionController {
         _pendingSpeechOpenCancelToken = null;
       }
       installed = true;
-    } on TranslationError catch (e) {
-      if (!_disposed && startupGen == _speechStartupGen) {
-        final reason = e.kind == TranslationErrorKind.authentication
-            ? TranslationStateReason.authFailed
-            : e.kind == TranslationErrorKind.modelUnavailable ||
-                  _prefs.mode == TranslationMode.localOffline
-            ? TranslationStateReason.modelLoadFailed
-            : TranslationStateReason.networkError;
-        _emitSnapshot(
-          _computeSnapshot(
-            overrideState: TranslationRuntimeState.failed,
-            overrideReason: reason,
-            overrideMessage: e.message,
-          ),
-        );
-      }
-    } catch (_) {
-      if (!_disposed && startupGen == _speechStartupGen) {
-        _emitSnapshot(
-          _computeSnapshot(
-            overrideState: TranslationRuntimeState.failed,
-            overrideReason: TranslationStateReason.networkError,
-          ),
-        );
-      }
+    } catch (error) {
+      _failSpeech(startupGen, error);
     } finally {
       _openingSpeech = false;
       if (identical(_pendingSpeechOpenCancelToken, openCancelToken)) {
@@ -2502,26 +2559,13 @@ final class TranslationSessionController {
         if (!event.unexpected) {
           unawaited(_gracefulFinishSpeech(startupGen, sender));
         } else {
-          unawaited(_teardownSpeechPipeline());
-          _emitSnapshot(
-            _computeSnapshot(
-              overrideState: TranslationRuntimeState.unavailable,
-              overrideReason: TranslationStateReason.noAudioSource,
-            ),
-          );
+          _failSpeech(startupGen, null, audio: true);
         }
       case AudioFrameEvent():
         final frame = event.frame;
         if (!timeline.isCurrentEpoch(frame.epoch)) return;
         if (frame.format != expectedFormat) {
-          unawaited(_teardownSpeechPipeline());
-          _emitSnapshot(
-            _computeSnapshot(
-              overrideState: TranslationRuntimeState.unavailable,
-              overrideReason: TranslationStateReason.noAudioSource,
-              overrideMessage: '音频帧格式与当前语音会话不匹配',
-            ),
-          );
+          _failSpeech(startupGen, null, audio: true);
           return;
         }
         if (timeline.anchor == null &&
@@ -2654,21 +2698,7 @@ final class TranslationSessionController {
       case SpeechUsage():
         break;
       case SpeechFailure():
-        await _teardownSpeechPipeline();
-        final reason = event.error.kind == TranslationErrorKind.authentication
-            ? TranslationStateReason.authFailed
-            : event.error.kind == TranslationErrorKind.quotaExceeded
-            ? TranslationStateReason.budgetExhausted
-            : _prefs.mode == TranslationMode.localOffline
-            ? TranslationStateReason.modelLoadFailed
-            : TranslationStateReason.networkError;
-        _emitSnapshot(
-          _computeSnapshot(
-            overrideState: TranslationRuntimeState.failed,
-            overrideReason: reason,
-            overrideMessage: event.error.message,
-          ),
-        );
+        _failSpeech(startupGen, event.error);
       case SpeechEndpoint():
         break;
       case SpeechPartial():
@@ -3016,6 +3046,7 @@ final class TranslationSessionController {
     required String unstableTail,
     required bool isPreview,
     required bool isFromExistingSubtitle,
+    bool explicitRetry = false,
   }) async {
     final translator = _compatibleTextTranslator;
     if (translator == null ||
@@ -3274,8 +3305,13 @@ final class TranslationSessionController {
       return;
     }
 
+    // A slow preview or an older sentence must not clear or reinstate a
+    // newer final sentence's failure. Still preserve its transcript entry.
+    if (_textOutcomeEpoch != epoch) _resetTextFailures();
+    final currentOutcome = !isPreview && displaySeq > _lastTextOutcome;
+    if (currentOutcome) _lastTextOutcome = displaySeq;
     if (failed || translated == null || translated!.isEmpty) {
-      _consecutiveTranslationFailures++;
+      if (currentOutcome) _consecutiveTranslationFailures++;
       if (phase == CaptionPhase.committed) {
         final fallback = LiveCaptionEntry(
           identity: identity,
@@ -3292,23 +3328,24 @@ final class TranslationSessionController {
         _setOverlayCaptionIfNewer(fallback, displaySeq);
         transcriptStore.upsertCommitted(_roomKey, fallback);
       }
-      if (_consecutiveTranslationFailures >= 3 && !isPreview) {
-        _emitSnapshot(
-          _computeSnapshot(
-            overrideState: local ? TranslationRuntimeState.degraded : TranslationRuntimeState.failed,
-            overrideReason: local ? TranslationStateReason.modelLoadFailed
-                : TranslationStateReason.networkError,
-            overrideMessage: local ? failure?.message ?? '本机翻译未返回有效译文' : null,
-          ),
-        );
+      if (currentOutcome) {
+        final reason = _failureReason(failure);
+        if (explicitRetry || _consecutiveTranslationFailures >= 3 ||
+            reason != TranslationStateReason.networkError) {
+          _textFailure = (epoch: epoch, reason: reason);
+          _emitSnapshot(_computeSnapshot());
+        }
       }
       return;
     }
 
-    if (_consecutiveTranslationFailures >= 3 && _prefs.enabled) {
-      _emitSnapshot(_computeSnapshot());
+    if (currentOutcome) {
+      _consecutiveTranslationFailures = 0;
+      if (_textFailure != null) {
+        _textFailure = null;
+        _emitSnapshot(_computeSnapshot());
+      }
     }
-    _consecutiveTranslationFailures = 0;
     final resolvedTranslation = translated!;
     final entry = LiveCaptionEntry(
       identity: identity,
@@ -3583,10 +3620,22 @@ final class TranslationSessionController {
               _estimatedAiMemoryBytes > OfflineGuardrailSpec.targetAiMemoryBytes
           ? TranslationStateReason.memoryLimit
           : TranslationStateReason.thermalOrRtf;
-    } else if (!caps.supportsSpeech &&
-        _prefs.inputSource == TranslationInputSource.speechOnly) {
+    } else if (speechWanted && leaseGranted && _speechFailure?.epoch == timeline.epoch) {
+      state = TranslationRuntimeState.failed;
+      reason = _speechFailure!.reason;
+    } else if (leaseGranted && _textFailure?.epoch == timeline.epoch) {
+      state = _prefs.mode == TranslationMode.localOffline
+          ? TranslationRuntimeState.degraded : TranslationRuntimeState.failed;
+      reason = _textFailure!.reason;
+    } else if (!caps.supportsSpeech && speechWanted && leaseGranted &&
+        (_prefs.inputSource == TranslationInputSource.speechOnly ||
+            (_roomKey.isNotEmpty && timeline.isLiveEdge && _audioSource != null))) {
       state = TranslationRuntimeState.unavailable;
-      reason = TranslationStateReason.noAudioSource;
+      reason = _compatibleSpeechProvider == null
+          ? (_prefs.mode == TranslationMode.localOffline
+              ? TranslationStateReason.modelLoadFailed
+              : TranslationStateReason.providerUnconfigured)
+          : TranslationStateReason.noAudioSource;
     } else {
       state = TranslationRuntimeState.active;
       reason = TranslationStateReason.none;

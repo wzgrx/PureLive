@@ -161,6 +161,22 @@ final class _StubOfflineSpeech implements SpeechProvider {
 }
 
 void main() {
+  test('a structured quota denial is distinct from temporary throttling', () {
+    final quota = mapHttpError(const TranslationHttpResponse(
+      statusCode: 429, body: '{"error":{"code":"insufficient_quota"}}',
+    ));
+    expect(quota.kind, TranslationErrorKind.quotaExceeded);
+    expect(quota.retryable, isFalse);
+    final busy = mapHttpError(const TranslationHttpResponse(
+      statusCode: 429, body: '{"error":{"message":"insufficient_quota"}}',
+      headers: {'retry-after': '15'},
+    ));
+    expect(busy.kind, TranslationErrorKind.rateLimited);
+    expect(busy.retryAfter, const Duration(seconds: 15));
+    expect(translationServiceErrorKind({'code': 'invalid_api_key'}),
+        TranslationErrorKind.authentication);
+  });
+
   group('OpenAiCompatibleTextTranslator', () {
     test('injects 3-5 sentence context + glossary, parses structured JSON, and reports usage', () async {
       final http = _FakeHttpClient()

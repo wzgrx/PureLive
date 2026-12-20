@@ -513,6 +513,9 @@ enum TranslationStateReason {
   modelLoadFailed,
   mixAudioUnassigned,
   allMuted,
+  providerQuota,
+  providerBusy,
+  providerUnconfigured,
 }
 
 /// Device thermal state reported by platform host.

@@ -58,7 +58,7 @@ function afterPreview(){
    const tvRows=targets.filter(el=>el.matches('.tv-row'));
    for(const row of tvRows)row.onfocus=()=>{
      // Source language (tv7) is shown before target language (tv3).
-     demoRoom.tvTranslationFocus=Number(row.dataset.trAction.slice(2));
+     if(!row.classList.contains('tv-recovery'))demoRoom.tvTranslationFocus=Number(row.dataset.trAction.slice(2));
      for(const item of tvRows)item.classList.toggle('dpad-focus',item===row);
      row.scrollIntoView({block:row.offsetHeight>row.closest('.tv-modal').clientHeight?'start':'nearest'});
    };

@@ -30,7 +30,8 @@ const translationBoards=(()=>{
    ['companion','局域网翻译主机','dialog','2.pair 2.lost','Companion 配对'],
    ['glossary','翻译术语表','setting','2.glossary','房间 主播 全局'],
    ['models','离线模型管理','page','3.*','PureLive AI 下载 校验'],
-   ['recording','录制中心 · 双语字幕','page','4.*','SRT 录播 导出']
+   ['recording','录制中心 · 双语字幕','page','4.*','SRT 录播 导出'],
+   ['recovery','翻译服务 · 异常处理','dialog','1.quota 1.limited 1.pairAuth','服务商额度 限流 重新配对']
  ];
  function sceneFor(id,stage){
    const page=pages.get(id);
@@ -59,7 +60,8 @@ const translationBoards=(()=>{
      controls:[1,'TranslateControlSheet','_openTranslationControlSheet'],
      history:[1,'TranscriptDrawerPanel','_transcriptView','CaptionTranscriptStore','canExportSrt','followHistory','syncCursor'],
      chat:[1,'_withTranslation','ChatTranslationNote','_measureViewport','_onChatViewport','_keepCard','retainVisibleChat','handleChatEvent','cancelInvisible','watchRow'],multi:[2,'MultiRoomPanel','_watchCaptionSlot','_syncMultiViewTranslationLease','updateMultiViewState','leaveMultiView'],
-     service:[3,'testConnection','TranslationSettingsPanel','TranslationBudgetGuard'],
+     recovery:[3,'_translationNotice','_failSpeech','retryTranslation','translationServiceErrorKind'],
+     service:[3,'_translationNotice','testConnection','TranslationSettingsPanel','TranslationBudgetGuard'],
      audio:[0,'_resolveAudioSourceForDecoder','notifyUnsupportedPlayback'],
      protection:[0,'reportOfflineTelemetry','_onTemperature','_toGuardBanner','OfflineThermalMonitor','ThermalEvents','DeviceTranslationProfile','TranslationBudgetGuard'],
      settings:[3,'TranslationSettingsPanel','_sourceLanguageLabels','_languageNotice','OfflineLanguageMatrix'],companion:[4,'CompanionPairingPanel','_CompanionPairingPageState','_phoneInput','scanCompanionHosts','BonjourDirectory','handshakeCompanion','_verifyCompanion','_scanPairing','exchangePairingCode','class Pairing:','def application(','class Engine:','cancelCompanionScan'],
@@ -73,7 +75,12 @@ const translationBoards=(()=>{
      else if(page==='live'||page==='player')order.unshift('computeSafeRect','targetSize','_televisionBar');
    }
    const included=new Set([primary,item.ref]);
-   if(page==='service')included.add(0);
+   if(page==='service'||page==='recovery')included.add(0);
+   if(item.scene.startsWith('1.')){
+     included.add(3);
+     order.unshift('_translationNotice','_toGuardBanner');
+     if(item.ref===5)order.unshift('tv-tr-row-recovery','_openTvTranslationMenu');
+   }
    const links=[...included].flatMap(i=>book.links[i]);
    const preferred=order.flatMap(symbol=>links.filter(row=>row[2].includes(symbol)));
    return [...new Set([...preferred,...links])];

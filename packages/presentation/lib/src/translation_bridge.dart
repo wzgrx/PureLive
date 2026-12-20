@@ -1,5 +1,10 @@
 part of '../astra_presentation.dart';
 
+abstract interface class TranslationFailureRecovery {
+  bool canRetryTranslation(String roomKey, TranslationRuntimeSnapshot expected);
+  Future<void> retryTranslation(String roomKey, TranslationRuntimeSnapshot expected);
+}
+
 /// Optional cursor sink for a host bound to the current live decoder.
 abstract interface class LiveTranslationCursor {
   void notifyLiveCursor(LiveBuffer source, Duration? position, {
@@ -1340,7 +1345,39 @@ CaptionLineModel? _toUiCaptionLine(LiveCaptionEntry? entry) {
 }
 
 GuardBannerModel? _toGuardBanner(BuildContext context, TranslationRuntimeSnapshot snap) {
+  GuardBannerModel info(String title, String message) => GuardBannerModel(
+    kind: GuardBannerKind.playbackUnsupported,
+    title: ClientWords.of(context, title),
+    message: ClientWords.of(context, message),
+    actionLabel: ClientWords.of(context, '查看设置'),
+  );
   switch (snap.reason) {
+    case TranslationStateReason.providerUnconfigured:
+      return info('请先配置语音识别服务', snap.activeMode == TranslationMode.companion
+          ? '请重新配对翻译主机。' : '请检查服务地址、密钥和模型权限。');
+    case TranslationStateReason.authFailed:
+      return info('翻译服务验证失败', snap.activeMode == TranslationMode.companion
+          ? '请重新配对翻译主机。' : '请检查服务地址、密钥和模型权限。');
+    case TranslationStateReason.providerBusy:
+      return info('翻译请求过于频繁', '请稍后重试。');
+    case TranslationStateReason.providerQuota:
+      return info('服务商额度不足', '请检查服务商账户。调整本机预算不会增加服务商额度。');
+    case TranslationStateReason.networkError:
+      return info('翻译连接中断', '直播播放不受影响，已有字幕仍可查看。');
+    case TranslationStateReason.hardwareUnsupported:
+      return info('设备不支持本机推理', '请检查设备内存、架构和硬件解码状态。');
+    case TranslationStateReason.mixAudioUnassigned:
+      return info('混音中', '请选择一个窗格作为翻译声源。');
+    case TranslationStateReason.allMuted:
+      return info('所有画面已静音', '请选择一个窗格作为翻译声源。');
+    case TranslationStateReason.speedExceeded:
+      return info('当前倍速不支持实时取音', '恢复原速后将重新检查语音识别。');
+    case TranslationStateReason.standaloneOrCastNoAudio:
+      return info('当前播放模式不支持同步取音', '直播播放不受影响，已有字幕仍可查看。');
+    case TranslationStateReason.noAudioSource:
+      return info('当前线路没有可用的同步音轨', snap.capabilities.unavailableReason.isEmpty
+          ? '直播播放不受影响，已有字幕仍可查看。' : snap.capabilities.unavailableReason);
+
     case TranslationStateReason.modelLoadFailed:
       return GuardBannerModel(
         kind: GuardBannerKind.playbackUnsupported,
@@ -1400,17 +1437,6 @@ GuardBannerModel? _toGuardBanner(BuildContext context, TranslationRuntimeSnapsho
         title: ClientWords.of(context, '已达翻译预算上限'),
         message: ClientWords.of(context, '已停止新增收费请求，已有字幕记录仍可查看。'),
         actionLabel: ClientWords.of(context, '调整预算'),
-      );
-    case TranslationStateReason.standaloneOrCastNoAudio:
-    case TranslationStateReason.speedExceeded:
-    case TranslationStateReason.noAudioSource:
-      return GuardBannerModel(
-        kind: GuardBannerKind.playbackUnsupported,
-        title: '实时语音翻译已暂停',
-        message: snap.message.isEmpty
-            ? '当前播放模式无法获取同步音频，实时翻译已暂停。已生成的字幕仍可查看。'
-            : snap.message,
-        actionLabel: '查看设置',
       );
     default:
       return null;
@@ -1566,6 +1592,99 @@ int? _stepCaptionOffset(TranslationHost host, int? delta) {
   return next;
 }
 
+bool _canRetryTranslation(TranslationHost host, String? roomKey, TranslationRuntimeSnapshot snapshot) =>
+    roomKey != null && host is TranslationFailureRecovery &&
+    (host as TranslationFailureRecovery).canRetryTranslation(roomKey, snapshot);
+
+({GuardBannerModel? banner, VoidCallback? activate}) _translationNotice(
+  BuildContext context, TranslationHost host, TranslationRuntimeSnapshot snap, {
+  required String? roomKey,
+  required VoidCallback openSettings,
+  required VoidCallback openPairing,
+  required VoidCallback openBudget,
+  required VoidCallback dismiss,
+  VoidCallback? transcript,
+  VoidCallback? restoreSpeed,
+}) {
+  final banner = _toGuardBanner(context, snap);
+  if (banner == null || !host.preferences.enabled) return (banner: null, activate: null);
+  var activate = openSettings;
+  var label = '查看设置';
+  if (_canRetryTranslation(host, roomKey, snap)) {
+    label = '重试';
+    activate = () => unawaited(
+        (host as TranslationFailureRecovery).retryTranslation(roomKey!, snap));
+  } else if (snap.reason == TranslationStateReason.standaloneOrCastNoAudio && transcript != null) {
+    label = '字幕记录';
+    activate = transcript;
+  } else if (snap.reason == TranslationStateReason.speedExceeded && restoreSpeed != null) {
+    label = '恢复原速';
+    activate = restoreSpeed;
+  } else if (snap.reason == TranslationStateReason.recordPreempted) {
+    label = '知道了';
+    activate = dismiss;
+  } else if (snap.reason == TranslationStateReason.budgetExhausted && !snap.budgetStorageError) {
+    label = '调整预算';
+    activate = openBudget;
+  } else if ((snap.reason == TranslationStateReason.authFailed ||
+          snap.reason == TranslationStateReason.providerUnconfigured) &&
+      snap.activeMode == TranslationMode.companion) {
+    label = '局域网翻译主机';
+    activate = openPairing;
+  }
+  final dispatch = activate;
+  return (
+    banner: GuardBannerModel(
+      kind: banner.kind,
+      title: ClientWords.of(context, banner.title),
+      message: ClientWords.of(context, banner.message),
+      actionLabel: ClientWords.of(context, label),
+    ),
+    activate: () {
+      final latest = host.snapshot;
+      if (!context.mounted || ModalRoute.isCurrentOf(context) == false ||
+          !host.preferences.enabled || latest.reason != snap.reason ||
+          latest.epoch != snap.epoch || latest.activeMode != snap.activeMode ||
+          latest.activeLease != snap.activeLease) return;
+      dispatch();
+    },
+  );
+}
+
+Future<void> _chooseTranslationBudget(BuildContext context, TranslationHost host,
+    {VoidCallback? onChanged, bool television = false}) async {
+  final choice = await _systemChoice(context, television, ClientWords.of(context, '调整预算'),
+      [ClientWords.of(context, '单次直播会话上限'), ClientWords.of(context, '每日预算上限')]);
+  if (choice == null || !context.mounted || host.preferences.mode != TranslationMode.cloudByok) return;
+  await _changeTranslationBudget(context, host, session: choice == 0, onChanged: onChanged);
+}
+
+Future<void> _changeTranslationBudget(BuildContext context, TranslationHost host,
+    {required bool session, VoidCallback? onChanged}) async {
+    final p = host.preferences;
+    final current = session ? p.sessionBudgetCents : p.dailyBudgetCents;
+    final max = session ? 10000 : 100000;
+    final raw = await ask(
+      context,
+      ClientWords.of(context, session ? '单次直播会话上限' : '每日预算上限') + ' (CNY)',
+      ClientWords.of(context, '0 表示不限，最多两位小数'),
+      initial: current > 0 ? (current / 100).toStringAsFixed(2) : '0',
+    );
+    if (raw == null || !context.mounted) return;
+    final cents = parseTranslationBudgetCents(raw, maxCents: max * 100);
+    if (cents == null) {
+      notice(context, ClientWords.of(context, '请输入 0 至 {max} 元的金额，最多两位小数',
+          args: {'max': max}));
+      return;
+    }
+    // Other settings can change while the dialog is open.
+    host.updatePreferences(host.preferences.copyWith(
+      dailyBudgetCents: session ? null : cents,
+      sessionBudgetCents: session ? cents : null,
+    ));
+    onChanged?.call();
+  }
+
 Future<void> _openTranslationControlSheet(
   BuildContext context,
   Services s, {
@@ -1575,6 +1694,7 @@ Future<void> _openTranslationControlSheet(
   required bool lateral,
   required VoidCallback onEnterPositionEdit,
   required VoidCallback onOpenTranscript,
+  VoidCallback? restoreSpeed,
   VoidCallback? onChanged,
 }) async {
   final host = _translationFor(s);
@@ -1585,6 +1705,7 @@ Future<void> _openTranslationControlSheet(
     return (
       host.preferences, _isSpeechOffsetDomain(host), host.transcriptFor(roomKey).length,
       snap.reason, snap.activeMode, snap.thermalSeverity, snap.budgetStorageError, snap.message,
+      snap.epoch, snap.activeLease, _canRetryTranslation(host, roomKey, snap),
       c.supportsSourceText, c.supportsTranslatedText, c.supportsBilingual,
       c.supportsSpeech, c.unavailableReason,
     );
@@ -1609,6 +1730,22 @@ Future<void> _openTranslationControlSheet(
         Navigator.pop(sheetCtx);
         return context.mounted;
       }
+      void settings() {
+        if (!dismiss()) return;
+        unawaited(_openTranslationSettings(context, s, onChanged: onChanged,
+            currentRoomKey: roomKey, currentStreamerKey: streamerKey));
+      }
+      void history() {
+        if (dismiss()) onOpenTranscript();
+      }
+      final guard = _translationNotice(ctx, host, snap,
+        roomKey: roomKey, dismiss: () { dismiss(); }, openSettings: settings,
+        transcript: history, restoreSpeed: restoreSpeed,
+        openBudget: () => unawaited(_chooseTranslationBudget(sheetCtx, host, onChanged: onChanged)),
+        openPairing: () {
+          if (dismiss()) unawaited(_openCompanionPairingPage(context, s));
+        },
+      );
       return TranslateControlSheet(
         enabled: p.enabled,
         statusBadge: _translationStatusSummary(ctx, host),
@@ -1634,19 +1771,8 @@ Future<void> _openTranslationControlSheet(
         glossaryCount: roomGlossaryCount,
         locked: locked,
         lateral: lateral,
-        guardBanner: _toGuardBanner(ctx, snap),
-        onGuardAction: () {
-          if (!dismiss()) return;
-          unawaited(
-            _openTranslationSettings(
-              context,
-              s,
-              onChanged: onChanged,
-              currentRoomKey: roomKey,
-              currentStreamerKey: streamerKey,
-            ),
-          );
-        },
+        guardBanner: guard.banner,
+        onGuardAction: guard.activate,
         onClose: () { dismiss(); },
         onToggleEnabled: (v) {
           unawaited(host.setSessionEnabled(v));
@@ -1701,10 +1827,7 @@ Future<void> _openTranslationControlSheet(
           host.updateAppearancePreferences(host.preferences.copyWith(translateVisibleChat: v));
           onChanged?.call();
         },
-        onOpenTranscript: () {
-          if (!dismiss()) return;
-          onOpenTranscript();
-        },
+        onOpenTranscript: history,
         onOpenGlossary: () {
           if (!dismiss()) return;
           unawaited(
@@ -1716,18 +1839,7 @@ Future<void> _openTranslationControlSheet(
             ),
           );
         },
-        onOpenSettings: () {
-          if (!dismiss()) return;
-          unawaited(
-            _openTranslationSettings(
-              context,
-              s,
-              onChanged: onChanged,
-              currentRoomKey: roomKey,
-              currentStreamerKey: streamerKey,
-            ),
-          );
-        },
+        onOpenSettings: settings,
       );
     },
   );
@@ -1758,15 +1870,21 @@ Future<void> _openTranslationControlSheet(
 Future<void> _openTvTranslationMenu(
   BuildContext context,
   Services s, {
+  String? roomKey,
+  VoidCallback? restoreSpeed,
   VoidCallback? onChanged,
 }) async {
   final host = _translationFor(s);
   final langKeys = _translationLanguageLabels.keys.toList();
   // Caption drafts, chat and recording progress do not affect the TV menu.
   final updates = host.changes.map((_) {
-    final capabilities = host.snapshot.capabilities;
+    final snap = host.snapshot;
+    final capabilities = snap.capabilities;
     return (
       host.preferences, _isSpeechOffsetDomain(host), host.companionConnectedHost,
+      snap.epoch, snap.activeLease, snap.reason, snap.activeMode,
+      snap.budgetStorageError, snap.thermalSeverity, snap.message,
+      _canRetryTranslation(host, roomKey ?? snap.activeLease?.roomId, snap),
       capabilities.supportsSourceText, capabilities.supportsTranslatedText,
       capabilities.supportsSpeech, capabilities.unavailableReason,
     );
@@ -1789,7 +1907,31 @@ Future<void> _openTvTranslationMenu(
           TranslationMode.cloudByok => ClientWords.of(ctx, '云端 BYOK'),
           TranslationMode.localOffline => ClientWords.of(ctx, '本机离线'),
         };
+        void closeMenu() {
+          if (dialogCtx.mounted && ModalRoute.isCurrentOf(dialogCtx) == true) {
+            Navigator.pop(dialogCtx);
+          }
+        }
+        Future<void> openPairing() async {
+          if (pairing) return;
+          pairing = true;
+          try {
+            await _openCompanionPairingPage(dialogCtx, s, television: true);
+          } finally {
+            pairing = false;
+          }
+        }
+        final activeRoom = roomKey ?? snap.activeLease?.roomId;
+        final guard = _translationNotice(ctx, host, snap,
+          roomKey: activeRoom, openPairing: openPairing, dismiss: closeMenu,
+          restoreSpeed: restoreSpeed,
+          openBudget: () => unawaited(_chooseTranslationBudget(dialogCtx, host, onChanged: onChanged, television: true)),
+          openSettings: () => unawaited(_openTranslationSettings(dialogCtx, s,
+              currentRoomKey: activeRoom, onChanged: onChanged)),
+        );
         return TvTranslationMenuDialog(
+          guardBanner: guard.banner,
+          onGuardAction: guard.activate,
           systemBack: s.operatingSystem == 'android',
           rowStyle: _tvMenuText(ctx),
           headingStyle: _tvMenuHeading(ctx),
@@ -1847,20 +1989,8 @@ Future<void> _openTvTranslationMenu(
           onAdjustOffsetMs: (delta) {
             _stepCaptionOffset(host, delta);
           },
-          onOpenCompanionPairing: () async {
-            if (pairing) return;
-            pairing = true;
-            try {
-              await _openCompanionPairingPage(dialogCtx, s, television: true);
-            } finally {
-              pairing = false;
-            }
-          },
-          onClose: () {
-            if (dialogCtx.mounted && ModalRoute.isCurrentOf(dialogCtx) == true) {
-              Navigator.pop(dialogCtx);
-            }
-          },
+          onOpenCompanionPairing: openPairing,
+          onClose: closeMenu,
         );
       },
     ),
@@ -2141,30 +2271,8 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
     }
   }
 
-  Future<void> _editBudget({bool session = false}) async {
-    final p = _host.preferences;
-    final current = session ? p.sessionBudgetCents : p.dailyBudgetCents;
-    final max = session ? 10000 : 100000;
-    final raw = await ask(
-      context,
-      ClientWords.of(context, session ? '单次直播会话上限' : '每日预算上限') + ' (CNY)',
-      ClientWords.of(context, '0 表示不限，最多两位小数'),
-      initial: current > 0 ? (current / 100).toStringAsFixed(2) : '0',
-    );
-    if (raw == null || !mounted) return;
-    final cents = parseTranslationBudgetCents(raw, maxCents: max * 100);
-    if (cents == null) {
-      notice(context, ClientWords.of(context, '请输入 0 至 {max} 元的金额，最多两位小数',
-          args: {'max': max}));
-      return;
-    }
-    // Other settings can change while the dialog is open.
-    _host.updatePreferences(_host.preferences.copyWith(
-      dailyBudgetCents: session ? null : cents,
-      sessionBudgetCents: session ? cents : null,
-    ));
-    widget.onChanged?.call();
-  }
+  Future<void> _editBudget({bool session = false}) =>
+      _changeTranslationBudget(context, _host, session: session, onChanged: widget.onChanged);
 
   @override
   Widget build(BuildContext context) {
@@ -2190,6 +2298,30 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
                 ClientWords.of(context, snap.serverUsageAvailable
                     ? '含服务端返回的用量' : '本机估算'),
               ].join(' · ');
+        final guard = _toGuardBanner(context, snap);
+        VoidCallback? recover;
+        var label = '查看设置';
+        final currentRoom = widget.currentRoomKey ?? snap.activeLease?.roomId;
+        if (_canRetryTranslation(_host, currentRoom, snap)) {
+          label = '重试';
+          recover = () => unawaited(
+              (_host as TranslationFailureRecovery).retryTranslation(currentRoom!, snap));
+        } else if (snap.reason == TranslationStateReason.budgetExhausted &&
+            !snap.budgetStorageError && p.mode == TranslationMode.cloudByok) {
+          label = '调整预算';
+          recover = () => unawaited(_chooseTranslationBudget(context, _host,
+              onChanged: widget.onChanged, television: widget.services.televisionLayout));
+        } else if (snap.reason == TranslationStateReason.authFailed ||
+            snap.reason == TranslationStateReason.providerUnconfigured) {
+          if (p.mode == TranslationMode.companion) {
+            label = '局域网翻译主机';
+            recover = () => unawaited(_openCompanionPairingPage(context, widget.services,
+                television: widget.services.televisionLayout));
+          } else if (p.mode == TranslationMode.cloudByok) {
+            label = '检查配置';
+            recover = _editApiKeyAndEndpoint;
+          }
+        }
         return TranslationSettingsPanel(
           onBack: () => Navigator.pop(context),
           isAiEdition: _host.flavor == TranslationBuildFlavor.pureLiveAi,
@@ -2238,7 +2370,13 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           companionConnectedHost: _host.companionConnectedHost,
           showAppleTranslationOption: widget.services.operatingSystem == 'ios',
           showWindowsBridgeOption: widget.services.operatingSystem == 'windows',
-          guardBanner: _toGuardBanner(context, snap),
+          guardBanner: guard == null || !p.enabled ? null : GuardBannerModel(
+            kind: guard.kind,
+            title: ClientWords.of(context, guard.title),
+            message: ClientWords.of(context, guard.message),
+            actionLabel: ClientWords.of(context, label),
+          ),
+          onGuardAction: recover,
           onModeChanged: (m) {
             _host.updatePreferences(_host.preferences.copyWith(mode: _fromUiEngineMode(m)));
             widget.onChanged?.call();

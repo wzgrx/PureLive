@@ -175,6 +175,96 @@ function directoryWindow(list,fragment,active){
  }
  edge(fragment,true);addRange(fragment,lo,hi);edge(fragment,false)
 }
+// Keep the sorted catalogue independent of the visible page. Reading an
+// offline image value materializes its base64 payload, so index names only.
+let assetBank,assetIcons,assetPhotos;
+const assetPage={icons:{},images:{}};
+function assetNames(isIcon,q){
+ if(isIcon&&assetBank!==icons){
+   const names=[];
+   for(const [family,bank] of [['ri',icons.ri],['mi',icons.mi]]){
+     for(const id of Object.keys(bank))names.push(family+':'+id);
+   }
+   const order=new Intl.Collator('en');
+   assetIcons=names.sort((a,b)=>order.compare(a.slice(3),b.slice(3)));
+   assetBank=icons;
+ }
+ if(!isIcon)assetPhotos??=Object.keys(lib.assets).filter(k=>/\.(?:jpg|webp)$/i.test(k));
+ const names=isIcon?assetIcons:[...new Set([...Object.keys(project.images),...assetPhotos])];
+ return q?names.filter(k=>k.toLowerCase().includes(q)):names;
+}
+function renderAssets(list,fragment,q){
+ const isIcon=search.asset==='icons',names=assetNames(isIcon,q);
+ const size=isIcon?120:40,pages=Math.ceil(names.length/size);
+ if(!pages)return 0;
+ const grid=E('div',isIcon?'icons':'media'),nav=E('nav','assetPages');
+ const position=assetPage[search.asset];
+ const page=E('input'),total=E('span','', '/ '+pages);
+ let index=1;
+ const back=B('上一页',()=>show(index-1)),next=B('下一页',()=>show(index+1));
+ nav.setAttribute('aria-label','素材翻页');
+ page.type='text';page.inputMode='numeric';page.autocomplete='off';
+ page.setAttribute('aria-label','素材页码，共 '+pages+' 页');
+ total.setAttribute('role','status');
+ page.onfocus=()=>page.select();
+ page.onkeydown=e=>{
+   if(e.isComposing||e.key!=='Enter')return;
+   e.preventDefault();jump();page.select();
+ };
+ const jump=()=>show(/^\d+$/.test(page.value.trim())?Number(page.value):index);
+ page.onchange=jump;
+ nav.append(back,page,total,next);
+ if(pages>1)fragment.append(nav);
+ fragment.append(grid);
+ function show(request){
+   index=Math.max(1,Math.min(pages,request));
+   position.query=q;position.index=index;
+   page.value=String(index);
+   total.setAttribute('aria-label','第 '+index+' 页，共 '+pages+' 页');
+   const atEdge=(index===1&&document.activeElement===back)||(index===pages&&document.activeElement===next);
+   back.disabled=index===1;next.disabled=index===pages;
+   if(atEdge)page.focus({preventScroll:true});
+   sidebarThumbs.reset();
+   const batch=document.createDocumentFragment();
+   for(const k of names.slice((index-1)*size,index*size)){
+     const b=B('',()=>{
+       if(compare)return;
+       const node=layerMap.get(selected)?.el;
+       if(node?.tagName===(isIcon?'I':'IMG')){
+         editLayer(p=>{p[isIcon?'icon':'src']=k},isIcon?'更换图标':'替换图片');mobileOff();
+       }else insert(isIcon?'icon':'image',k);
+     });
+     b.title=k;b.setAttribute('aria-label',k);
+     if(isIcon)b.append(glyph(k));
+     else{
+       const img=E('img');img.alt='';
+       sidebarThumbs.add(img,()=>project.images[k]||lib.assets[k]);
+       b.append(img,document.createTextNode(k.replace(/\.(?:jpg|webp)$/i,'')));
+     }
+     batch.append(b);
+   }
+   grid.replaceChildren(batch);list.scrollTop=0;
+ }
+ // Keep navigation inside the library so arrows never nudge a selected
+ // canvas layer while browsing assets. Read grid geometry only on keydown.
+ grid.onkeydown=e=>{
+   if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+   const key=e.key;
+   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(key))return;
+   const cell=e.target.closest('button'),cells=grid.children;
+   if(!cell)return;
+   e.preventDefault();
+   const i=Array.prototype.indexOf.call(cells,cell);
+   const cols=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+   let target=i;
+   if(key==='Home')target=0;
+   else if(key==='End')target=cells.length-1;
+   else if(key==='PageUp'||key==='PageDown')show(index+(key==='PageUp'?-1:1));
+   else target+=({ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols})[key];
+   cells[Math.max(0,Math.min(target,cells.length-1))].focus();
+ };
+ show(position.query===q?position.index:1);return names.length;
+}
 function renderList(active){
  directoryObserver?.disconnect();directoryObserver=undefined;
  sidebarThumbs.reset();
@@ -195,29 +285,7 @@ function renderList(active){
    b.onpointerenter=()=>boxAt($('highlight'),o.el);b.onpointerleave=hideHighlight;
    listRows.set(o.id,b);fragment.append(b);count++
   }
- }else if(search.asset==='icons'){
-  let keys=[];
-  for(const [family,bank] of [['ri',icons.ri],['mi',icons.mi]])for(const id in bank)if(!q||(family+':'+id).includes(q))keys.push(family+':'+id);
-  keys.sort((a,b)=>a.split(':')[1].localeCompare(b.split(':')[1],'en'));count=keys.length;
-  const grid=E('div','icons');fragment.append(grid);let shown=0;
-  const more=B('查看更多',()=>next(),'solid wide spaced');
-  function next(){
-   for(const k of keys.slice(shown,shown+160)){
-    const b=B('',()=>{if(compare)return;const n=layerMap.get(selected)?.el;if(n?.tagName==='I'){editLayer(p=>p.icon=k,'更换图标');mobileOff()}else insert('icon',k)});
-    b.title=k;b.setAttribute('aria-label',k);b.append(glyph(k));grid.append(b)
-   }
-   shown+=160;more.hidden=shown>=count
-  }
-  next();fragment.append(more)
- }else{
-  const grid=E('div','media');
-  for(const key of [...Object.keys(project.images),...Object.keys(lib.assets).filter(k=>k.endsWith('.jpg')||k.endsWith('.webp'))]){
-   if(!key.toLowerCase().includes(q))continue;
-   const b=B('',()=>{if(compare)return;if(layerMap.get(selected)?.el.tagName==='IMG'){editLayer(p=>p.src=key,'替换图片');mobileOff()}else insert('image',key)});
-   const img=E('img');img.alt='';sidebarThumbs.add(img,()=>project.images[key]||lib.assets[key]);b.append(img,document.createTextNode(key.replace('.jpg','')));grid.append(b);count++
-  }
-  fragment.append(grid)
- }
+ }else count=renderAssets(list,fragment,q);
  if(!count){fragment.append(E('div','empty','没有匹配项，试试其他筛选。'));if(left==='boards'&&(search.group||search.type||search.changed))fragment.append(B('在全部界面中搜索',()=>{Object.assign(search,{group:'',type:'',changed:false});renderSidebar()},'solid wide'))}
  list.classList.toggle('directory',left==='boards');
  list.replaceChildren(fragment);$('summary').textContent=count.toLocaleString('zh-CN')+(left==='boards'?' 个条目':left==='layers'?' 个图层':' 个素材');
@@ -331,6 +399,7 @@ function bind(){
   if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||compare||present)return;
   if(mod&&(key==='z'||key==='y')){e.preventDefault();stepUndo(key==='y'||e.shiftKey);return}
   if(mod||e.altKey)return;
+  if(left==='library'&&$('list').contains(e.target))return;
   if(key==='delete'||key==='backspace'){e.preventDefault();removeOrHide();return}
   if(key.startsWith('arrow')&&selected&&selected!=='root'){
    e.preventDefault();const factor=e.shiftKey?10:1;let dx=key==='arrowleft'?-1:key==='arrowright'?1:0,dy=key==='arrowup'?-1:key==='arrowdown'?1:0;offsetXY((patch().x||0)+dx*factor,(patch().y||0)+dy*factor,true)

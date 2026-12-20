@@ -279,9 +279,13 @@ function translationArtwork(info,client,{w,h}){
      if(status)status.textContent=states[key];
      if(key!=='edit')note(states[key],'0.controls','翻译控制');
    }
-   if(part==='1'){
-     const [msg,btn]=translationScenes.guards[key];
-     note(msg,({cast:'0.history',auth:'2.settings',budget:'2.settings',heat:'3.ready',rtf:'3.ready',memory:'3.ready',fail:'3.failed',unsupported:'2.settings'})[key]||'0.live',btn);
+   const failure=part==='1'?translationScenes.guards[key]:null;
+   if(failure&&!tv){
+     const [title,label,target]=failure;
+     note(captionWord(title),target,captionWord(label));
+     const notice=root.lastElementChild;
+     notice.classList.add('art-recovery');
+     notice.setAttribute('role','status');
    }
    if(key==='typing'){
      const edit=node('art-ime','发送本地弹幕，仅自己可见');
@@ -296,7 +300,7 @@ function translationArtwork(info,client,{w,h}){
    }
    if(tv){
      const modal=one('.tv-modal');
-     if(key!=='controls'){modal?.previousElementSibling?.remove();modal?.remove()}
+     if(key!=='controls'&&!failure){modal?.previousElementSibling?.remove();modal?.remove()}
      else{
        const rows=all('.tv-row');
        const source=rows[3].cloneNode(true);
@@ -304,18 +308,31 @@ function translationArtwork(info,client,{w,h}){
        source.lastElementChild.textContent='◀ 自动检测 ▶';
        rows[3].before(source);
        rows.push(source); // Keep the saved actions for offset and pairing stable.
+       if(failure){
+         const [title,label,target]=failure;
+         const recovery=rows[0].cloneNode(true);
+         recovery.firstElementChild.textContent=captionWord(title);
+         recovery.lastElementChild.textContent=captionWord(label);
+         recovery.classList.add('dpad-focus','tv-recovery');
+         action(recovery,target);
+         rows[0].before(recovery);
+         for(const row of rows)row.classList.remove('dpad-focus');
+       }
        if(present){
          modal.firstElementChild.firstElementChild.lastElementChild.textContent=captionWord('实时字幕与翻译');
-         modal.querySelector('.badge').textContent=captionWord('局域网翻译主机');
+         const engine=['auth','quota','network','budget','limited'].includes(key)?'云端 BYOK':
+           ['heat','memory','rtf','fail','unsupported'].includes(key)?'本机离线':'局域网翻译主机';
+         modal.querySelector('.badge').textContent=captionWord(engine);
+         if(failure)showTvCaptionValue(rows[2],'◀ '+engine+' ▶');
          modal.lastElementChild.textContent=captionWord('上下移动 · 左右切换 · 确定操作 · 返回关闭菜单');
        }
        for(const [i,n] of rows.entries()){
          action(n,'tv'+i);
          if(i===6)n.firstElementChild.textContent='配置局域网翻译主机';
          if(present){
-           n.classList.toggle('dpad-focus',i===(demoRoom.tvTranslationFocus??0));
+           n.classList.toggle('dpad-focus',!failure&&i===(demoRoom.tvTranslationFocus??0));
            n.firstElementChild.textContent=captionWord(n.firstElementChild.textContent.trim());
-           if(i!==6)showTvCaptionValue(n,demoRoom.tvTranslationValues?.[i]??n.lastElementChild.textContent.trim());
+           if(i!==6&&!(failure&&i===2))showTvCaptionValue(n,demoRoom.tvTranslationValues?.[i]??n.lastElementChild.textContent.trim());
          }
        }
      }
@@ -387,7 +404,7 @@ function translationArtwork(info,client,{w,h}){
      for(const row of [limit,session]){
        const daily=row===limit;
        one('.row-title',row).textContent=daily?'每日预算上限':'单次直播会话上限';
-       one('.row-sub',row).textContent=daily?'¥10.00 / 天 · 直播与录播共用':'¥5.00 / 次 · 不含录播';
+       one('.row-sub',row).textContent=present?demoBudgetLabel(daily):daily?'¥10.00 / 天 · 直播与录播共用':'¥5.00 / 次 · 不含录播';
        action(row,daily?'dailyBudget':'sessionBudget');
      }
      for(const svg of all('svg',card))svg.style.stroke='var(--sub)';
@@ -896,6 +913,57 @@ function translationInteraction(el){
  }
  return captionNavigation(act,button)
 }
+function demoBudgetLabel(daily){
+ const value=demoRoom.translationLimits?.[daily?'day':'session']??(daily?1000:500);
+ return (value?'¥'+(value/100).toFixed(2):captionWord('不限'))+(daily?' / 天 · 直播与录播共用':' / 次 · 不含录播');
+}
+function editPreviewBudget(button,scope){
+ const root=button.closest('.trArt');
+ if(!root||root.querySelector('.art-cap-dialog'))return;
+ const dialog=iframeDoc.createElement('dialog');
+ dialog.className='art-cap-dialog';
+ const add=(tag,label='')=>{
+   const el=iframeDoc.createElement(tag);
+   el.textContent=captionWord(label);dialog.append(el);return el;
+ };
+ const title=add('h3','调整预算');
+ dialog.setAttribute('aria-label',title.textContent);
+ const cancel=add('button','取消');
+ cancel.onclick=()=>dialog.close();
+ const limits=demoRoom.translationLimits??={day:1000,session:500};
+ function amount(daily){
+   const name=daily?'day':'session',max=daily?100000:10000;
+   dialog.replaceChildren(title);
+   title.textContent=captionWord(daily?'每日预算上限':'单次直播会话上限')+' (CNY)';
+   const input=add('input');input.type='text';input.inputMode='decimal';
+   input.setAttribute('aria-label',title.textContent);
+   input.value=(limits[name]/100).toFixed(2);
+   const hint=add('small','0 表示不限，最多两位小数');
+   hint.setAttribute('role','status');
+   const save=add('button','确定');
+   save.onclick=()=>{
+     const raw=input.value.trim().replace(',','.');
+     const cents=Math.round(Number(raw)*100);
+     if(!/^\d{1,6}(?:\.\d{1,2})?$/.test(raw)||cents>max*100){
+       hint.textContent=captionWord('请输入 0 至 {max} 元的金额，最多两位小数',{max});
+       input.focus();return;
+     }
+     limits[name]=cents;
+     const summary=button.querySelector('.row-sub');
+     if(summary)summary.textContent=demoBudgetLabel(daily);
+     dialog.close();
+   };
+   dialog.append(cancel);
+   input.focus();input.select();
+ }
+ for(const daily of [false,true]){
+   add('button',daily?'每日预算上限':'单次直播会话上限').onclick=()=>amount(daily);
+ }
+ dialog.append(cancel);
+ dialog.onclose=()=>{dialog.remove();button.focus({preventScroll:true})};
+ root.append(dialog);dialog.showModal();
+ if(scope!=='guardBudget')amount(scope==='dailyBudget');
+}
 function captionNavigation(act,button){
  if(act==='chatAll'||act==='chatHighlights'){
    const tabs=button.parentElement,feed=tabs.nextElementSibling;
@@ -919,13 +987,7 @@ function captionNavigation(act,button){
      '直接转写成片音轨。云端处理可能产生费用。';
    return;
  }
- if(act==='dailyBudget'||act==='sessionBudget'){
-   const daily=act==='dailyBudget',label=button.querySelector('.row-sub');
-   const choices=['不限',...['1','5','10','20'].map(n=>'¥'+n+'.00 / '+(daily?'天':'次'))];
-   const at=choices.indexOf(label.textContent.split(' · ')[0]);
-   label.textContent=choices[(at+1)%choices.length]+(daily?' · 直播与录播共用':' · 不含录播');
-   return;
- }
+ if(['guardBudget','dailyBudget','sessionBudget'].includes(act))return editPreviewBudget(button,act);
  if(act==='recBudget'){
    const choices=['不单独限额','¥1.00','¥5.00','¥10.00'];
    const pos=choices.indexOf(button.textContent.split(' · ')[1]);
@@ -1040,6 +1102,7 @@ function showTvCaptionValue(row,raw){
  row.lastElementChild.textContent=raw.startsWith('◀')?'◀ '+label+' ▶':label
 }
 function translateTvStep(row,delta){
+ if(row.classList.contains('tv-recovery'))return;
  const idx=Number(row.dataset.trAction.at(-1));
  const items=[['开启','关闭'],['自动（优先已有字幕）','仅已有字幕','语音识别'],['局域网翻译主机 (RTX4080)','云端 BYOK'],['简体中文','繁體中文','English','日本語','한국어'],['双语','仅译文','仅原文'],null,null,['自动检测','简体中文','繁體中文','English','日本語','한국어']][idx];
  if(idx===6)return;
@@ -1057,6 +1120,25 @@ function translateTvStep(row,delta){
  showTvCaptionValue(row,value);
 }
 function translationRemote(e){
+ const budget=iframeDoc.querySelector('.art-cap-dialog[open]');
+ if(budget){
+   if(['Escape','BrowserBack','GoBack'].includes(e.key)){
+     if(!e.repeat)budget.close();
+     return true;
+   }
+   const items=qa('input,button',budget);
+   if(['ArrowUp','ArrowDown','Tab'].includes(e.key)){
+     const delta=e.key==='ArrowUp'||(e.key==='Tab'&&e.shiftKey)?-1:1;
+     items[(items.indexOf(e.target)+delta+items.length)%items.length].focus();
+     return true;
+   }
+   if(e.key==='Enter'||e.key==='Select'){
+     if(!e.repeat)(e.target.tagName==='BUTTON'?e.target:budget.querySelector('button')).click();
+     return true;
+   }
+   if(e.target.tagName!=='INPUT'&&e.key.startsWith('Arrow'))return true;
+   return false;
+ }
  const modelDialog=iframeDoc.querySelector('.model-confirm[open]');
  if(modelDialog){
    if(['Escape','BrowserBack','GoBack'].includes(e.key)){

@@ -37,6 +37,8 @@ class TvTranslationMenuDialog extends StatefulWidget {
     required this.onChangeDisplayFormat,
     required this.onAdjustOffsetMs,
     required this.onOpenCompanionPairing,
+    this.guardBanner,
+    this.onGuardAction,
     required this.onClose,
     this.systemBack = false,
     this.rowStyle,
@@ -65,6 +67,8 @@ class TvTranslationMenuDialog extends StatefulWidget {
   final ValueChanged<CaptionDisplayFormat> onChangeDisplayFormat;
   final ValueChanged<int> onAdjustOffsetMs;
   final VoidCallback onOpenCompanionPairing;
+  final GuardBannerModel? guardBanner;
+  final VoidCallback? onGuardAction;
   final VoidCallback onClose;
 
   @override
@@ -74,7 +78,7 @@ class TvTranslationMenuDialog extends StatefulWidget {
 
 class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
   final List<FocusNode> _nodes = List.generate(
-    8,
+    9,
     (i) => FocusNode(debugLabel: 'tv-tr-$i'),
   );
   int _focusedIndex = 0;
@@ -135,6 +139,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
     2 => widget.availableEngines.length > 1,
     4 => _allowedFormats.length > 1,
     7 => widget.onCycleSourceLanguage != null,
+    8 => widget.guardBanner != null && widget.onGuardAction != null,
     _ => true,
   };
 
@@ -166,7 +171,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
 
   void _move(int delta) {
     final current = _nodes.indexWhere((n) => n.hasPrimaryFocus);
-    const order = [0, 1, 2, 7, 3, 4, 5, 6];
+    const order = [8, 0, 1, 2, 7, 3, 4, 5, 6];
     final from = order.indexOf(current < 0 ? _focusedIndex : current);
     for (var i = from + delta; i >= 0 && i < order.length; i += delta) {
       if (_enabled(order[i])) {
@@ -207,6 +212,8 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
         widget.onOpenCompanionPairing();
       case 7:
         widget.onCycleSourceLanguage?.call(delta);
+      case 8:
+        widget.onGuardAction?.call();
     }
   }
 
@@ -240,7 +247,7 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
     // Only horizontal presses on the offset row may repeat. Consume left
     // and right on the last row too, so focus cannot leave this menu.
     final index = _nodes.indexWhere((node) => node.hasPrimaryFocus);
-    if (index < 0 || (horizontal && index == 6)) return KeyEventResult.handled;
+    if (index < 0 || (horizontal && (index == 6 || index == 8))) return KeyEventResult.handled;
     if (!repeat || (horizontal && index == 5)) {
       _activate(index, key == LogicalKeyboardKey.arrowLeft ? -1 : 1);
     }
@@ -335,11 +342,22 @@ class _TvTranslationMenuDialogState extends State<TvTranslationMenuDialog> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_enabled(8))
+                          _TvMenuItemRow(
+                            style: rowStyle,
+                            key: const ValueKey('tv-tr-row-recovery'),
+                            focusNode: _nodes[8],
+                            autofocus: true,
+                            label: widget.guardBanner!.title,
+                            value: widget.guardBanner!.actionLabel,
+                            onFocus: () => _focusedIndex = 8,
+                            onActivate: () => _activate(8, 1),
+                          ),
                         _TvMenuItemRow(
                           style: rowStyle,
                           key: const ValueKey('tv-tr-row-enabled'),
                           focusNode: _nodes[0],
-                          autofocus: true,
+                          autofocus: !_enabled(8),
                           label: ClientWords.of(context, '实时翻译'),
                           value: ClientWords.of(context, widget.enabled ? '开' : '关'),
                           onFocus: () => _focusedIndex = 0,

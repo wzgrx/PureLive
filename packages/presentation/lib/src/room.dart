@@ -417,6 +417,21 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     },
   );
 
+  VoidCallback? _restoreTranslationSpeed() {
+    final replay = session.replay;
+    final decoder = session.active;
+    if (replay == null) return null;
+    return () async {
+      bool current() => mounted && !leaving && identical(replay, session.replay) &&
+          identical(decoder, session.active);
+      if (!current() || replay.speed == 1) return;
+      // Use the same serialized player command as the rate picker. The
+      // translation clock follows the confirmed rate, never the tap.
+      final applied = await replay.changeSpeed(1);
+      if (!applied && current()) notice(context, ClientWords.of(context, '当前解码器不支持该倍速'));
+    };
+  }
+
   Future<void> _openControlSheetForRoom() async {
     final size = MediaQuery.sizeOf(context);
     final lateral = size.width >= 600 || size.width > size.height;
@@ -428,6 +443,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       streamerKey: room.name.isEmpty ? null : '${room.id.source}:${room.name}',
       locked: locked,
       lateral: lateral,
+      restoreSpeed: _restoreTranslationSpeed(),
       onEnterPositionEdit: () {
         if (!locked && mounted) setState(() => _editingCaption = true);
       },
@@ -449,7 +465,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _hide?.cancel();
     setState(() => _tvMenuOpen = true);
     try {
-      await _openTvTranslationMenu(context, widget.s);
+      await _openTvTranslationMenu(context, widget.s, roomKey: room.id.key,
+          restoreSpeed: _restoreTranslationSpeed());
     } finally {
       if (mounted) {
         setState(() => _tvMenuOpen = false);

@@ -134,7 +134,7 @@ final class HardwareAdmissionProbe {
 /// - **P1-10/11/12 Cast Recovery, Shared Hardware Probe & Offline Model Installer**: Rebinds
 ///   audio on DLNA exit, shares a single hardware probe future before controller creation, verifies
 ///   real decoder hwdec metrics, and supports production offline model installation + SHA-256 check.
-final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl, OfflineModelInventory, OfflineThermalStatus, OfflineLanguageAccess, TranslationUsageAccess {
+final class ClientTranslationHost implements TranslationHost, TranslationFailureRecovery, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl, OfflineModelInventory, OfflineThermalStatus, OfflineLanguageAccess, TranslationUsageAccess {
   ClientTranslationHost({
     required this.store,
     required this.secrets,
@@ -1950,6 +1950,20 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       unawaited(_controller!.updatePreferences(_prefs));
     }
     _emit();
+  }
+
+  @override
+  bool canRetryTranslation(String roomKey, TranslationRuntimeSnapshot expected) =>
+      !_disposed && _prefs.enabled && _prefs.mode == expected.activeMode &&
+      _attachedRoomKey == roomKey && _boundRoomKey == roomKey &&
+      identical(_attachedDecoder, _boundDecoder) &&
+      _activeMultiViewLease == expected.activeLease &&
+      _controller?.canRetryTranslation(roomKey, expected) == true;
+
+  @override
+  Future<void> retryTranslation(String roomKey, TranslationRuntimeSnapshot expected) async {
+    if (!canRetryTranslation(roomKey, expected)) return;
+    await _controller!.retryTranslation(roomKey, expected);
   }
 
   @override

@@ -796,49 +796,62 @@ class TranslateGuardBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(13),
           border: Border.all(color: fg.withValues(alpha: 0.24)),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Icon(icon, size: 18, color: fg),
+        child: LayoutBuilder(builder: (context, constraints) {
+          final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final stacked = constraints.maxWidth < 380 * textScale;
+          final action = onAction == null ? null : TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              foregroundColor: fg,
+              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
+            child: Text(model.actionLabel, textAlign: TextAlign.center),
+          );
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    model.title,
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(icon, size: 18, color: fg),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(model.title, style: TextStyle(
+                            color: fg, fontSize: 13, fontWeight: FontWeight.w600,
+                          )),
+                          const SizedBox(height: 2),
+                          Text(model.message, style: TextStyle(
+                            color: pal.dim, fontSize: 12, height: 1.4,
+                          )),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    model.message,
-                    style: TextStyle(color: pal.dim, fontSize: 12, height: 1.4),
-                  ),
+                  if (action != null && !stacked) ...[
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: constraints.maxWidth * .36),
+                      child: action,
+                    ),
+                  ],
                 ],
               ),
-            ),
-            if (onAction != null) ...[
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: onAction,
-                style: TextButton.styleFrom(
-                  foregroundColor: fg,
-                  minimumSize: const Size(44, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                child: Text(model.actionLabel),
-              ),
+              if (action != null && stacked)
+                Align(alignment: AlignmentDirectional.centerEnd, child: action),
             ],
-          ],
-        ),
+          );
+        }),
       ),
     );
   }

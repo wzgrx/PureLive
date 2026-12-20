@@ -229,3 +229,21 @@ body.light .trArt .tr-chat-feed>:not(.sc-card) span[style*="font-weight"]{color:
 .trArt.art-models .model-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .trArt.art-models .model-actions .btn:last-child{background:#b42837;color:white}
 .trArt.art-models .btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.trArt .art-message.art-recovery{flex-wrap:wrap;gap:6px;overflow-wrap:anywhere;max-height:74%;overflow:auto}
+.trArt .art-recovery .art-retry{display:grid;align-items:center;margin-inline-start:auto;min-height:44px;max-width:100%;white-space:normal;padding-inline:8px}
+.trArt .art-cap-dialog{
+ position:fixed;margin:auto;box-sizing:border-box;width:min(360px,94vw);max-height:90vh;overflow:auto;
+ background:var(--canvas);color:var(--ink);border-radius:16px;border:1px solid var(--line);padding:20px
+}
+.trArt .art-cap-dialog::backdrop{background:#0008}
+.trArt .art-cap-dialog h3{font:600 17px/1.4 system-ui;margin:0 0 14px}
+.trArt .art-cap-dialog :is(button,input){
+ display:block;width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;
+ font-size:15px;min-height:44px;white-space:normal;overflow-wrap:anywhere;
+ color:var(--ink);background:var(--bar);margin-top:8px
+}
+.trArt .art-cap-dialog small{display:block;color:var(--sub);line-height:1.5;margin:6px 0 12px}
+.trArt .art-cap-dialog button{cursor:pointer;background:var(--soft);color:var(--brand)}
+.trArt .art-cap-dialog button:last-child{background:transparent;color:var(--ink)}
+.trArt .art-cap-dialog :focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.trArt.art-tv .art-cap-dialog :focus-visible{outline:2px solid white}

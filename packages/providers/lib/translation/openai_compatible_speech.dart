@@ -842,13 +842,11 @@ final class _StreamingSpeechWsSession implements SpeechSession {
         case 'conversation.item.input_audio_transcription.failed':
           _deltas.remove(itemId);
           _revisions.remove(itemId);
-          final errObj = decoded['error'];
-          final msg = errObj is Json
-              ? safeJsonString(errObj['message']) ?? '实时转写失败'
-              : '实时转写失败';
-          _events.add(
-            SpeechFailure(TranslationError(TranslationErrorKind.protocol, msg)),
-          );
+          final failure = translationServiceErrorKind(decoded['error'] ?? decoded);
+          _events.add(SpeechFailure(TranslationError(
+            failure ?? TranslationErrorKind.protocol, '实时转写失败',
+            retryable: failure == TranslationErrorKind.rateLimited,
+          )));
         case 'response.output_text.delta':
         case 'response.text.delta':
         case 'translation.delta':
@@ -936,13 +934,11 @@ final class _StreamingSpeechWsSession implements SpeechSession {
           }
         case 'error':
           _clearPartialState();
-          final errObj = decoded['error'];
-          final msg = errObj is Json
-              ? safeJsonString(errObj['message']) ?? '流式语音协议错误'
-              : safeJsonString(decoded['message']) ?? '流式语音协议错误';
-          _events.add(
-            SpeechFailure(TranslationError(TranslationErrorKind.protocol, msg)),
-          );
+          final failure = translationServiceErrorKind(decoded['error'] ?? decoded);
+          _events.add(SpeechFailure(TranslationError(
+            failure ?? TranslationErrorKind.protocol, '流式语音协议错误',
+            retryable: failure == TranslationErrorKind.rateLimited,
+          )));
       }
     } on FormatException {
       _events.add(

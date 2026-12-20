@@ -475,6 +475,45 @@ final class IoTranslationHttpClient implements TranslationHttpClient {
   }
 }
 
+/// Read machine-readable fields only. Provider messages may contain
+/// arbitrary user text and must not determine the recovery action.
+TranslationErrorKind? translationServiceErrorKind(Object? error) {
+  if (error is! Map) return null;
+  for (final value in [error['code'], error['type']]) {
+    if (value is! String) continue;
+    final kind = switch (value.trim().toLowerCase()) {
+      'invalid_api_key' || 'authentication_error' || 'invalid_authentication' =>
+          TranslationErrorKind.authentication,
+      'permission_denied' || 'permission_error' => TranslationErrorKind.permission,
+      'insufficient_quota' || 'quota_exceeded' || 'billing_hard_limit_reached' =>
+          TranslationErrorKind.quotaExceeded,
+      'rate_limit_exceeded' || 'rate_limit_error' => TranslationErrorKind.rateLimited,
+      'model_not_found' => TranslationErrorKind.modelUnavailable,
+      'session_expired' => TranslationErrorKind.sessionExpired,
+      _ => null,
+    };
+    if (kind != null) return kind;
+  }
+  return null;
+}
+
+TranslationError _tooManyRequests(TranslationHttpResponse response, Duration? retryAfter) {
+  if (response.body.length <= 65536) {
+    try {
+      final body = jsonDecode(response.body);
+      if (body is Map && translationServiceErrorKind(body['error'] ?? body) ==
+          TranslationErrorKind.quotaExceeded) {
+        return const TranslationError(TranslationErrorKind.quotaExceeded,
+            '账户额度已用尽', statusCode: 429);
+      }
+    } on FormatException {
+      // Plain-text 429 responses retain the normal throttling behavior.
+    }
+  }
+  return TranslationError(TranslationErrorKind.rateLimited, '请求过于频繁，已触发限流',
+      statusCode: 429, retryAfter: retryAfter, retryable: true);
+}
+
 /// Maps HTTP error responses into typed [TranslationError] values.
 /// P1-54: Redacts secrets BEFORE truncating the body so partial tokens are never leaked.
 TranslationError mapHttpError(TranslationHttpResponse resp) {
@@ -507,13 +546,7 @@ TranslationError mapHttpError(TranslationHttpResponse resp) {
       '账户额度已用尽',
       statusCode: resp.statusCode,
     ),
-    429 => TranslationError(
-      TranslationErrorKind.rateLimited,
-      '请求过于频繁，已触发限流',
-      statusCode: resp.statusCode,
-      retryAfter: retryAfter,
-      retryable: true,
-    ),
+    429 => _tooManyRequests(resp, retryAfter),
     408 => TranslationError(
       TranslationErrorKind.timeout,
       '服务端响应超时',

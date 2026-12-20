@@ -332,6 +332,46 @@ void main() {
     expect(daily.inFlightEstimatedCents, 0);
   });
 
+  test('unexpected speech close requires a current-room retry and rejects stale callbacks', () async {
+    final speech = _FakeSpeechProvider();
+    final audio = _FakeAudioSource();
+    final ctrl = TranslationSessionController(
+      initialPreferences: const TranslationPreferences(
+        enabled: true, mode: TranslationMode.cloudByok,
+        inputSource: TranslationInputSource.speechOnly,
+      ),
+    );
+    addTearDown(ctrl.dispose);
+    await ctrl.configureEndpoints(speechProvider: speech, audioSource: audio);
+    await ctrl.enterRoom(roomKey: 'room-a');
+    expect(speech.openCount, 1);
+    await speech.lastSession!.controller.close();
+    await Future<void>.delayed(Duration.zero);
+    final failed = ctrl.snapshot;
+    expect(failed.reason, TranslationStateReason.networkError);
+    expect(ctrl.canRetryTranslation('room-a', failed), isTrue);
+    await ctrl.retryTranslation('room-b', failed);
+    await ctrl.onPlaybackRateChanged(1);
+    expect(speech.openCount, 1);
+    expect(ctrl.snapshot.reason, TranslationStateReason.networkError);
+    await ctrl.retryTranslation('room-a', failed);
+    await ctrl.retryTranslation('room-a', failed);
+    expect(speech.openCount, 2);
+    expect(audio.openCount, 2);
+
+    speech.lastSession!.controller.add(const SpeechFailure(
+      TranslationError(TranslationErrorKind.quotaExceeded, 'quota'),
+    ));
+    await Future<void>.delayed(Duration.zero);
+    expect(ctrl.snapshot.reason, TranslationStateReason.providerQuota);
+    expect(ctrl.canRetryTranslation('room-a', ctrl.snapshot), isFalse);
+    await ctrl.enterRoom(roomKey: 'room-b');
+    expect(speech.openCount, 3);
+    await ctrl.retryTranslation('room-a', failed);
+    expect(speech.openCount, 3);
+    expect(ctrl.snapshot.reason, TranslationStateReason.none);
+  });
+
   test('auto input waits for VOD discovery before opening paid speech', () async {
     final source = _FakeSubtitleSource()..subtitleDiscoveryPending = true;
     final speech = _FakeSpeechProvider();
