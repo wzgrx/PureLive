@@ -1503,7 +1503,7 @@
       [
         "接收时刻归属",
         "packages/application/lib/src/conversation.dart",
-        "_buffer.add((event:e,at:received,receivedUs:_listClock.elapsedMicroseconds,window:measuring))"
+        "receivedUs:_listClock.elapsedMicroseconds,window:measuring)"
       ]
     ]
   },
@@ -20121,7 +20121,7 @@
       [
         "缓冲容量未入列",
         "packages/application/lib/src/conversation.dart",
-        "final evicted=_makeSpace(_buffer,e,"
+        "final evicted=_buffer.append((event:e,at:received,"
       ],
       [
         "批次飞行弹幕限流",
@@ -27938,6 +27938,16 @@
         "listGift:(_)=>false"
       ],
       [
+        "按连击标识检查直播和待显示队列",
+        "packages/application/lib/src/conversation.dart",
+        "if (key!=null && (_buffer.contains(key) || _listed.contains(key)))"
+      ],
+      [
+        "同一连击更新保留后到顺序",
+        "packages/application/lib/src/conversation.dart",
+        "T? append(T row)"
+      ],
+      [
         "礼物队列上限",
         "packages/application/lib/src/conversation.dart",
         "int get _giftCapacity=>"
@@ -27950,7 +27960,7 @@
       [
         "保留文字弹幕",
         "packages/application/lib/src/conversation.dart",
-        "_makeSpace(messages,e,"
+        "_listed.append(e);"
       ],
       [
         "列表限流统计",
@@ -40506,7 +40516,7 @@
       [
         "礼物更新保留原位置",
         "packages/application/lib/src/chat_scrollback.dart",
-        "series!=null ? ChatSession._giftKey(old)==series"
+        "void _incoming(ChatEvent event,(String,Object)? series)"
       ],
       [
         "离开场次释放旧消息",

@@ -5,7 +5,15 @@ part of 'conversation.dart';
 /// not an eviction. No second copy of the message text is kept.
 final class ChatScrollback {
   ChatScrollback._(this._session,Iterable<ChatEvent> rows,int limit)
-      :_slots=List<ChatEvent?>.of(rows.take(limit),growable:false);
+      :_slots=List<ChatEvent?>.of(rows.take(limit),growable:false) {
+    for (var i=0;i<_slots.length;i++) {
+      final series=ChatSession._giftKey(_slots[i]!);
+      if (series!=null) _giftSlots[series]=i;
+    }
+  }
+  // A held view never reorders or inserts slots. Keep an index only for
+  // visible combos, independent of the current transcript's evictions.
+  final _giftSlots=<(String,Object),int>{};
   ChatSession? _session;
   final List<ChatEvent?> _slots;
   bool belongsTo(ChatSession session)=>identical(session,_session);
@@ -18,6 +26,7 @@ final class ChatScrollback {
   void release() {
     _session?._readers.remove(this);
     _session=null;
+    _giftSlots.clear();
     _slots.fillRange(0,_slots.length,null);
   }
 
@@ -25,30 +34,29 @@ final class ChatScrollback {
     for (var i=0;i<_slots.length;i++) {
       final value=_slots[i];
       if (value!=null && remove(value)) {
+        final key=ChatSession._giftKey(value);
+        if (key!=null) _giftSlots.remove(key);
         _slots[i]=null;
       }
     }
   }
 
-  void _supplement(ChatEvent Function(ChatEvent) fill) {
-    for (var i=0;i<_slots.length;i++) {
-      final before=_slots[i];
-      if (before==null || before.gift==null) continue;
-      final after=fill(before);
-      if (!identical(before,after)) {
-        _slots[i]=after;
-      }
-    }
+  void _supplement((String,Object) series,ChatEvent Function(ChatEvent) fill) {
+    final i=_giftSlots[series];
+    if (i!=null) _slots[i]=fill(_slots[i]!);
   }
 
   void _incoming(ChatEvent event,(String,Object)? series) {
-    final local=event.kind==ChatKind.local && event.id.isNotEmpty;
-    if (series!=null || local) {
+    if (series!=null) {
+      final i=_giftSlots[series];
+      if (i!=null) {
+        _slots[i]=event;
+        return;
+      }
+    } else if (event.kind==ChatKind.local && event.id.isNotEmpty) {
       for (var i=0;i<_slots.length;i++) {
         final old=_slots[i];
-        if (old==null) continue;
-        if (series!=null ? ChatSession._giftKey(old)==series :
-            old.kind==ChatKind.local && old.id==event.id) {
+        if (old!=null && old.kind==ChatKind.local && old.id==event.id) {
           _slots[i]=event;
           return;
         }

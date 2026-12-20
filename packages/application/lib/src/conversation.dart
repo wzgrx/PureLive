@@ -14,6 +14,89 @@ enum ChatStatus { idle, starting, active, reconnecting, unavailable }
 
 typedef _BufferedChat=({ChatEvent event,DateTime at,int receivedUs,MessageCount? window});
 
+/// Maintain a small index alongside each bounded transcript. Most incoming
+/// sends belong to *new* series. In particular, checking the burst limit
+/// must not walk every ordinary chat row for each discarded gift.
+final class _ChatRows<T extends Object> {
+  _ChatRows(this.capacity,this.giftLimit,this.eventOf);
+  final int capacity,giftLimit;
+  final ChatEvent Function(T) eventOf;
+  final rows=ListQueue<T>();
+  final _series=<(String,Object)>{};
+  int _gifts=0;
+
+  bool contains((String,Object) key)=>_series.contains(key);
+
+  void _forget(T row) {
+    final event=eventOf(row);
+    if (event.kind==ChatKind.gift) _gifts--;
+    final key=ChatSession._giftKey(event);
+    if (key!=null) _series.remove(key);
+  }
+
+  T removeFirst() {
+    final row=rows.removeFirst();
+    _forget(row);
+    return row;
+  }
+
+  void removeWhere(bool Function(T) matches) {
+    rows.removeWhere((row) {
+      if (!matches(row)) return false;
+      _forget(row);
+      return true;
+    });
+  }
+
+  void clear() {
+    rows.clear();
+    _series.clear();
+    _gifts=0;
+  }
+
+  // A coalesced update moves to the tail but is not a dropped message.
+  // Return only an actual capacity eviction for the omission counters.
+  T? append(T row) {
+    final event=eventOf(row);
+    final key=ChatSession._giftKey(event);
+    if (key!=null && _series.contains(key)) {
+      if (ChatSession._giftKey(eventOf(rows.last))==key) {
+        _forget(rows.removeLast());
+      } else {
+        removeWhere((old)=>ChatSession._giftKey(eventOf(old))==key);
+      }
+    }
+    T? evicted;
+    if (event.kind==ChatKind.gift && _gifts>=giftLimit) {
+      final oldest=rows.firstWhere((item)=>eventOf(item).kind==ChatKind.gift);
+      rows.remove(oldest);
+      _forget(oldest);
+      evicted=oldest;
+    } else if (rows.length>=capacity) {
+      evicted=removeFirst();
+    }
+    rows.addLast(row);
+    if (event.kind==ChatKind.gift) _gifts++;
+    if (key!=null) _series.add(key);
+    return evicted;
+  }
+
+  // Amend only metadata. Never reorder an existing row or change its key.
+  void supplement((String,Object) key,T Function(T) fill) {
+    if (!_series.contains(key)) return;
+    if (ChatSession._giftKey(eventOf(rows.last))==key) {
+      final replaced=fill(rows.last);
+      rows.removeLast();
+      rows.addLast(replaced);
+      return;
+    }
+    for (var left=rows.length;left>0;left--) {
+      final row=rows.removeFirst();
+      rows.addLast(ChatSession._giftKey(eventOf(row))==key?fill(row):row);
+    }
+  }
+}
+
 /// Owns a room's chat independently of its rotating media URLs.
 class ChatSession {
   ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts, this.listGift, this.filter, this.showEvent,this.showQueued,this.onHighlight,this.retract,this.discardHistory,this.refilterHistory,Library? preferences,Stream<String>? profileChanges}) : policy = ChatPolicy(preferences) {
@@ -124,10 +207,7 @@ class ChatSession {
     final arrivals=event.replayed?_historyGifts:_newGifts;
     while (arrivals.isNotEmpty && now-arrivals.first>=1000) { arrivals.removeFirst(); }
     final key=_giftKey(event);
-    if (key!=null) {
-      bool same(ChatEvent previous)=>_giftKey(previous)==key;
-      if (_buffer.any((v)=>same(v.event)) || messages.any(same)) return true;
-    }
+    if (key!=null && (_buffer.contains(key) || _listed.contains(key))) return true;
     if (arrivals.length>=10) {
       if (!event.replayed) {
         sessionCount.giftLimited(event,at);
@@ -139,32 +219,13 @@ class ChatSession {
     return true;
   }
 
-  // A new gift replaces the oldest gift once the quota is full. Checking
-  // the quota on gift arrivals keeps the ordinary text path constant-time.
-  T? _makeSpace<T extends Object>(ListQueue<T> queue,ChatEvent incoming,ChatKind Function(T) kind) {
-    if (incoming.kind==ChatKind.gift && queue.length>=_giftCapacity) {
-      T? oldest;
-      var count=0;
-      for (final item in queue) {
-        if (kind(item)!=ChatKind.gift) continue;
-        oldest??=item;
-        if (++count>=_giftCapacity) break;
-      }
-      if (oldest!=null && count>=_giftCapacity) {
-        queue.remove(oldest);
-        return oldest;
-      }
-    }
-    return queue.length>=capacity?queue.removeFirst():null;
-  }
-
   void _removeBlockedRun(ChatEvent event) {
     final removal=event.rejectedGiftRun;
     if (removal==null) return;
     final remove=removal.withdraws;
     retract?.call(removal);
     for (final reader in _readers) { reader._remove(remove); }
-    messages.removeWhere(remove);
+    _listed.removeWhere(remove);
     _buffer.removeWhere((row)=>remove(row.event));
     _summaries.remove(_giftKey(event));
     _drain??=Timer(const Duration(milliseconds:85),_flush);
@@ -187,15 +248,12 @@ class ChatSession {
       return next;
     }
     // A held transcript must retain the same order, timestamps and IDs.
-    for (var left=messages.length;left>0;left--) {
-      messages.addLast(fill(messages.removeFirst()));
-    }
-    for (var left=_buffer.length;left>0;left--) {
-      final row=_buffer.removeFirst();
+    _listed.supplement(key,fill);
+    _buffer.supplement(key,(row) {
       final next=fill(row.event);
-      _buffer.addLast(identical(row.event,next)?row:(event:next,at:row.at,receivedUs:row.receivedUs,window:row.window));
-    }
-    for (final reader in _readers) { reader._supplement(fill); }
+      return identical(row.event,next)?row:(event:next,at:row.at,receivedUs:row.receivedUs,window:row.window);
+    });
+    for (final reader in _readers) { reader._supplement(key,fill); }
     final pending=_summaries[key];
     if (pending!=null) _summaries[key]=(last:fill(pending.last),at:pending.at,shown:pending.shown);
     if (changed) _drain??=Timer(const Duration(milliseconds:85),_flush);
@@ -261,7 +319,8 @@ class ChatSession {
     });
   }
   late ChatReceipts _receipts=ChatReceipts.forSession('',capacity);
-  final messages = ListQueue<ChatEvent>();
+  late final _listed=_ChatRows<ChatEvent>(capacity,_giftCapacity,(event)=>event);
+  ListQueue<ChatEvent> get messages=>_listed.rows;
   int _listEpoch=0;
   int get listEpoch=>_listEpoch;
   final _readers=<ChatScrollback>{};
@@ -423,7 +482,7 @@ class ChatSession {
   RoomId? _retained;
   // Buffered rows belong to the measurement that received them. A flush
   // after the end of a window must not move a message to the next window.
-  final _buffer=ListQueue<_BufferedChat>();
+  late final _buffer=_ChatRows<_BufferedChat>(capacity,_giftCapacity,(row)=>row.event);
   void _omitted(_BufferedChat row,{required bool beforeList}) {
     sessionCount.omitted(row.event,row.at,beforeList:beforeList);
     row.window?.omitted(row.event,row.at,beforeList:beforeList);
@@ -461,7 +520,7 @@ class ChatSession {
     audience.clear();
     _expiredMetrics.clear();
     filter?.counts.clear();
-    messages.removeWhere((e) => e.kind != ChatKind.local);
+    _listed.removeWhere((e) => e.kind != ChatKind.local);
     _discardCards();
   }
 
@@ -636,7 +695,7 @@ class ChatSession {
                   });
                   _scheduleCardExpiry();
                   for (final reader in _readers) { reader._remove(e.withdraws); }
-                  messages.removeWhere(e.withdraws);
+                  _listed.removeWhere(e.withdraws);
                   _buffer.removeWhere((row)=>e.withdraws(row.event));
                   _summaries.removeWhere((_,v)=>e.withdraws(v.last));
                   refresh();
@@ -693,11 +752,9 @@ class ChatSession {
                   return;
                 }
               }
-              final series=_giftKey(e);
-              if (series!=null) _buffer.removeWhere((row)=>_giftKey(row.event)==series);
-              final evicted=_makeSpace(_buffer,e,(item)=>item.event.kind);
+              final evicted=_buffer.append((event:e,at:received,
+                  receivedUs:_listClock.elapsedMicroseconds,window:measuring));
               if (evicted!=null) _omitted(evicted,beforeList:true);
-              _buffer.add((event:e,at:received,receivedUs:_listClock.elapsedMicroseconds,window:measuring));
               _drain ??= Timer(const Duration(milliseconds: 85), _flush);
             },
             onError: ended,
@@ -721,7 +778,7 @@ class ChatSession {
     // fresh volley. Server timestamps and wall-clock changes are irrelevant.
     final nowUs=_listClock.elapsedMicroseconds;
     final visible=<_BufferedChat>[];
-    while (_buffer.isNotEmpty) {
+    while (_buffer.rows.isNotEmpty) {
       final row = _buffer.removeFirst();
       final e=row.event;
       if (e.kind==ChatKind.gift && listGift?.call(e)==false) continue;
@@ -763,16 +820,14 @@ class ChatSession {
   void _retain(ChatEvent e) {
     final series=_giftKey(e);
     for (final reader in _readers) { reader._incoming(e,series); }
-    if (series!=null) messages.removeWhere((old)=>_giftKey(old)==series);
-    _makeSpace(messages,e,(item)=>item.kind);
-    messages.add(e);
+    _listed.append(e);
   }
 
   void reapply() {
     if (_closed || filter == null) return;
     refilterHistory?.call((event) => !filter!.existing(event));
     for (final reader in _readers) { reader._remove((event)=>!filter!.existing(event)); }
-    messages.removeWhere((event) => !filter!.existing(event));
+    _listed.removeWhere((event) => !filter!.existing(event));
     highlights.removeWhere((key,event) {
       if (!event.attributedNotice || filter!.existing(event)) return false;
       readHighlights.remove(key);
@@ -786,7 +841,7 @@ class ChatSession {
 
   void addPrivate(ChatEvent event,{bool overlay = true}) {
     if (_closed || event.kind != ChatKind.local) return;
-    if (event.id.isNotEmpty) messages.removeWhere((e) => e.kind == ChatKind.local && e.id == event.id);
+    if (event.id.isNotEmpty) _listed.removeWhere((e) => e.kind == ChatKind.local && e.id == event.id);
     _retain(event);
     if (overlay) _fly(event);
     refresh();
@@ -844,7 +899,7 @@ class ChatSession {
     _target=null;
     state=ChatStatus.idle;
     _releaseReaders();
-    messages.clear();
+    _listed.clear();
     _newGifts.clear();
     _historyGifts.clear();
     _listClock.stop();

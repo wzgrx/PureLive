@@ -80,4 +80,79 @@ void main() {
       expect(flying.last, 'item249');
     },
   );
+
+  testWidgets('gift bursts replace the same series and evict gifts before ordinary chat', (t) async {
+    final source=_Chat();
+    final s=ChatSession(() {},(_) {},capacity:6);
+    addTearDown(() async {
+      s.close();
+      await source.events.close();
+    });
+    s.attach(RoomId('douyin','1'),source);
+    void gift(String series,int count) {
+      source.events.add(ChatEvent(ChatKind.gift,'gift',senderId:'a',id:'$series-$count',
+          gift:GiftDetail(combo:series,count:count,name:'star')));
+    }
+    void text(String id)=>source.events.add(ChatEvent(ChatKind.text,id,id:id));
+    List<String> ids()=>s.messages.map((e)=>e.id).toList();
+    text('first');
+    gift('a',1);
+    gift('b',1);
+    text('middle');
+    gift('a',2);
+    gift('a',3);
+    gift('c',1);
+    gift('d',1);
+    await t.pump(const Duration(milliseconds:130));
+    expect(ids(),['first','middle','a-3','c-1','d-1']);
+    final held=s.holdList(s.messages);
+    gift('a',4);
+    text('last');
+    gift('e',1);
+    await t.pump(const Duration(milliseconds:130));
+    expect(ids(),['first','middle','d-1','a-4','last','e-1']);
+    expect(held[2]?.gift?.count,4);
+    expect(held.unseen,2);
+    source.events.add(const ChatEvent(ChatKind.deletion,'',id:'a-4'));
+    expect(held[2],isNull);
+    gift('a',5);
+    await t.pump(const Duration(milliseconds:130));
+    expect(held[2],isNull);
+    expect(ids(),['first','middle','d-1','last','e-1','a-5']);
+    s.attach(RoomId('douyin','2'),source);
+    expect(held.remaining,isEmpty);
+    expect(s.messages,isEmpty);
+    gift('a',1);
+    await t.pump(const Duration(milliseconds:130));
+    expect(ids(),['a-1']);
+  });
+
+  testWidgets('CC detail copies fill pending and held rows without moving them', (t) async {
+    final source=_Chat();
+    final s=ChatSession(() {},(_) {},capacity:8);
+    addTearDown(() async {
+      s.close();
+      await source.events.close();
+    });
+    s.attach(RoomId('cc','1'),source);
+    void send({String label='',String recipient=''}) {
+      source.events.add(ChatEvent(ChatKind.gift,'gift',senderId:'a',id:'delivery',
+          gift:GiftDetail(combo:'batch',count:2,name:label,hasLabel:label.isNotEmpty,
+              productId:'123',receiver:recipient,deliveryScope:'scope',perDelivery:true)));
+    }
+    send();
+    source.events.add(const ChatEvent(ChatKind.text,'after'));
+    send(label:'star');
+    await t.pump(const Duration(milliseconds:130));
+    final held=s.holdList(s.messages);
+    expect(held[0]?.gift?.name,'star');
+    expect(held[1]?.text,'after');
+    send(label:'star',recipient:'host');
+    await t.pump(const Duration(milliseconds:130));
+    expect(s.messages.length,2);
+    expect(s.messages.first.gift?.receiver,'host');
+    expect(held[0]?.gift?.receiver,'host');
+    expect(held[0]?.gift?.count,2);
+    expect(held.unseen,0);
+  });
 }
