@@ -15,6 +15,20 @@ mixed:['混音中，请选择一个翻译声源','选择第 1 格'],muted:['所�
 unsupported:['设备不支持本机离线识别','更换模式'],fail:['模型加载失败，未切换至云端','检查模型']};
 let client='android',scene='0.live',fullSize=false,focus=1;
 let observer;
+const standalone=window.studioReview?.readOnly;
+if(standalone){
+ const from=new URLSearchParams(location.search);
+ const device=from.get('client'),state=from.get('scene'),theme=from.get('theme');
+ if(Object.hasOwn(window.studioReview.profiles,device))client=device;
+ if([...Object.values(groups)].some((g,i)=>Object.keys(g).some(k=>state===i+'.'+k)))scene=state;
+ if(['dark','light','oled'].includes(theme))setTheme(theme);
+ document.querySelector('.controls').addEventListener('click',remember);
+}
+function remember(){
+ if(!standalone)return;
+ const next=new URLSearchParams({client,scene,theme:document.body.dataset.theme});
+ history.replaceState(null,'','?'+next);
+}
 const entry=(l,r)=>`<div class="row sep"><span>${l}</span><span class="end author">${r}</span></div>`;
 const button=(title,target)=>`<button data-go="${target}">${title}</button>`;
 const examples=['太阳刚刚越过山顶。','这条小路通向山谷。','我们会在这里停留一会儿。','明天的路线有变化吗？'];
@@ -107,6 +121,7 @@ function draw(){
  }
  main.innerHTML=html;
  id('simInfo').textContent=p.name+' · '+w+' × '+h+'　'+label+'　/　交互设计预览，示例数据';
+ remember();
  id('simRef').textContent='对照设计稿 0'+(ref+1);
  id('simRef').onclick=()=>selectSheet(ref);
  id('simPaths').textContent=window.studioReview.sheets[ref].refs.join('\n');

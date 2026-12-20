@@ -16,6 +16,12 @@ python -X utf8 design/studio/install.py ../PureLive-Studio-8893 --from-dir ../do
 
 维护时在 [translation](studio/translation/) 修改 clients.js 和 clients.css，在 mapping.json 维护六张图的源码定位。重新运行 build.py 会检查文件和符号，并将[设计规格](../docs/live-translate/purelive_studio_translate_ui_spec.md)一起打包。客户端配置来自 Studio 的 catalog.json。20 种配置和 59 个状态是共享布局的预览组合，设备支持及平台功能以实际客户端验证为准。
 
+开发期间可在仓库根目录启动只读预览，在浏览器打开[本机多端状态](http://127.0.0.1:18664/)。刷新即可加载最新源码映射、六张原稿和布局，无需重新打包。复制地址可保留设备、场景和主题。批注仍在完整版 Studio 中保存。按 Ctrl C 停止预览。
+
+~~~sh
+python -X utf8 design/studio/translation_preview.py
+~~~
+
 ## 保留个人修改
 
 在“界面”中搜索标题、功能或 ID。切换设备后可用“复制当前画布”试排，在“我的画布”中保留副本。单击选层，双击改文字，方向键微调。局部属性只作用于当前画布，共享组件与主题会影响其他画布。点击“预览”后用 Esc 退出。
