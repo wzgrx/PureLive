@@ -230,5 +230,5 @@ function bindPreview(){
  window.addEventListener('keyup',arRelease63);
  window.addEventListener('blur',()=>{if(arScrub63&&!document.hasFocus())arFinish63(false)});
  iframeDoc.addEventListener('click',demoClick);iframeDoc.addEventListener('keydown',previewKeys);
- window.addEventListener('keydown',e=>{if(!present||!e.key.startsWith('Arrow')||/SELECT|INPUT|TEXTAREA/.test(e.target.tagName))return;frame.focus();previewKeys(e)})
+ window.addEventListener('keydown',e=>{if(!present||e.defaultPrevented||document.querySelector('dialog[open]')||!e.key.startsWith('Arrow')||/SELECT|INPUT|TEXTAREA/.test(e.target.tagName))return;frame.focus();previewKeys(e)})
 }

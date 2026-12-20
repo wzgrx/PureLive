@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data: blob:; img-src 'self' data: blob:; frame-src 'self' about:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>PureLive Studio · Neon 6.0 与 Astra 6.3 对比</title><!--styles--></head>
 <body><header>
 <div class="identity"><!--brand--><strong>PureLive <span>Studio</span></strong></div>
-<div class="projectTitle"><span id="name">Astra 6.3 · 新绘</span><span id="saveState">载入中</span></div>
+<div class="projectTitle"><span id="name">Astra 6.3 · 新绘</span><span id="saveState" role="status">载入中</span></div>
 <div class="spacer"></div>
 <button data-tip="撤销 Ctrl Z" id="undo" aria-label="撤销">↶</button><button data-tip="重做 Ctrl Y" id="redo" aria-label="重做">↷</button>
 <button id="auditToggle" aria-pressed="false" title="切换双图对比与单图编辑">双图对比</button><button id="compare" title="切换原稿对照">原稿</button><button id="viewOnly">预览</button>
@@ -9,7 +9,7 @@
 </header>
 <main><aside id="left">
 <div class="switch"><button data-left="boards" class="on">界面</button><button data-left="layers">图层</button><button data-left="library">素材</button></div>
-<div id="auditDetails" class="scroll" hidden></div><div id="filters"></div><div id="list" class="scroll"></div><div class="asideFoot"><span id="summary"></span><button id="new">＋ 新画布</button></div>
+<div id="auditDetails" class="scroll" hidden></div><div id="filters"></div><div id="list" class="scroll"></div><div class="asideFoot"><span id="summary" role="status"></span><button id="new">＋ 新画布</button></div>
 </aside>
 <section id="center">
 <div id="top"><div class="headrow"><div class="heading"><span id="crumb"></span><h1 id="title"></h1></div><div class="spacer"></div><button id="prev" aria-label="上一页">‹</button><button id="next" aria-label="下一页">›</button><button id="clone">复制画布</button></div>
@@ -24,7 +24,7 @@
 </aside>
 </main>
 <div id="dock"><button id="mobileList">界面</button><button id="mobileLayers">图层</button><button id="mobileEdit">属性</button><button id="mobileSkin">全局样式</button><button id="mobileFiles">文件</button></div>
-<dialog id="modal"><div class="modalHead"><h2 id="modalTitle"></h2><button id="close" aria-label="关闭">×</button></div><div id="modalBody"></div></dialog>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="modalHead"><h2 id="modalTitle"></h2><button id="close" aria-label="关闭">×</button></div><div id="modalBody"></div></dialog>
 <input id="newRef" type="file" accept="image/png,image/jpeg,image/webp" hidden><input id="upload" type="file" accept=".json,application/json" hidden><input id="replace" type="file" accept="image/png,image/jpeg,image/webp" hidden><div id="toast" role="status" hidden></div>
 <div id="loading">PureLive Studio　·　正在载入 Neon 和 Astra 对比画布</div>
 <script id="seed" type="application/json">null</script>

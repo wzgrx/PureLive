@@ -42,6 +42,22 @@
       [
         "packages/adapters/lib/observed_media.dart",
         "Stream<List<int>> _observeSaved("
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "class DeviceTranslationProfile "
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "class TranslationBudgetGuard "
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<AudioSource?> _resolveAudioSourceForDecoder("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void notifyUnsupportedPlayback("
       ]
     ]
   },
@@ -84,6 +100,14 @@
       [
         "packages/adapters/lib/archive_window.dart",
         "_PlaylistSegmentMeta? mediaFor("
+      ],
+      [
+        "native/astra_ui/lib/src/translation_drawers.dart",
+        "class TranscriptDrawerPanel "
+      ],
+      [
+        "packages/presentation/lib/src/room.dart",
+        "return TranscriptDrawerPanel("
       ]
     ]
   },
@@ -120,6 +144,10 @@
       [
         "packages/presentation/lib/astra_presentation.dart",
         "setting.live_translation"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<ProviderHealthResult> testConnection() async"
       ]
     ]
   },
@@ -192,6 +220,18 @@
       [
         "apps/client/ios/Runner/RecordingPcm.swift",
         "final class RecordingPcm "
+      ],
+      [
+        "native/astra_ui/lib/src/translation_tv_recording.dart",
+        "class RecordingSubtitleConfigDialog "
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<void> startRecordingSubtitleJob("
+      ],
+      [
+        "packages/application/lib/src/translation/bilingual_srt_exporter.dart",
+        "class BilingualSrtExporter "
       ]
     ]
   }

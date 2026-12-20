@@ -3,7 +3,7 @@
 function openRuntime(requested=current.key,backend='android'){
  const state=lib.runtime;
  if(!state?.items?.[requested]){
-   const issue=lib.audit.sourceOnly?'请用 --evidence 加载本机图像库以查看运行截图。':state?.stale?'组件或预览应用已经变化，原截图待重取。':'这张画布还没有绑定 Flutter 实图。';
+   const issue=reviewLib.catalog[requested]?.translation?'这是翻译设计稿，尚未关联 Flutter 运行截图。':lib.audit.sourceOnly?'请用 --evidence 加载本机图像库以查看运行截图。':state?.stale?'组件或预览应用已经变化，原截图待重取。':'这张画布还没有绑定 Flutter 实图。';
    bigModal('Flutter 实图',E('p','eNote',issue),B('查看逐图进度',()=>showOriginal('ledger')));
    return
  }

@@ -244,7 +244,7 @@ function translationArtwork(info,client,{w,h}){
      actionBar.lastElementChild.textContent=next;
    }
    for(const b of all('.rec-card .btn')){
-     const next=({'暂停':'paused','继续生成':'resuming','取消':'cancelled','重试':'running','生成字幕':'running','重新生成':'running'})[b.textContent.trim()];
+     const next=({'暂停生成':'paused','暂停':'paused','继续生成':'resuming','取消任务':'cancelled','取消':'cancelled','重试':'running','生成字幕':'running','重新生成':'running'})[b.textContent.trim()];
      if(next)action(b,'4.'+next);
    }
  }
@@ -308,6 +308,8 @@ function translateTvStep(row,delta){
 function translationRemote(e){
  const rows=qa('.trArt .tv-row',iframeDoc);
  if(!rows.length||!e.key.startsWith('Arrow'))return false;
+ const focused=rows.find(row=>row.contains(iframeDoc.activeElement));
+ if(focused)for(const row of rows)row.classList.toggle('dpad-focus',row===focused);
  const pos=Math.max(0,rows.findIndex(row=>row.classList.contains('dpad-focus')));
  if(e.key==='ArrowLeft'||e.key==='ArrowRight')translateTvStep(rows[pos],e.key==='ArrowLeft'?-1:1);
  else{

@@ -7,8 +7,8 @@ const pretty={
 shell:'应用外壳',work:'工作区',titlebar:'标题栏',vtop:'上方工具栏',vbot:'播放工具栏',quality:'画质按钮',film:'视频画面',canvas:'内容区域',btn:'按钮',act:'操作按钮',card:'房间卡片',cards:'房间网格',feed:'浏览列表',label:'分组标题',cover:'封面',current:'当前项目',profile:'用户',chats:'消息列表',chatBox:'弹幕区',roomWrap:'直播视图',picture:'播放器',bottom:'底部导航',rail:'侧栏',nav:'导航项',logo:'标志',brand:'品牌',deskbar:'窗口栏',chatHead:'聊天标签栏',composer:'弹幕输入栏',send:'发送按钮',input:'输入框',panel:'弹层',sheetHead:'弹层标题',shade:'遮罩',rhead:'主播栏',line:'消息',fly:'画面弹幕',badge:'状态标签',byline:'主播信息',feedtitle:'房间标题',cardinfo:'卡片信息',site:'平台',hot:'热度',ava:'头像',item:'列表行',col:'文字组',identity:'个人信息',hint:'提示',empty:'空状态',liveDot:'直播指示灯',toggle:'开关',slide:'滑块',tabs:'标签栏',chips:'筛选',list:'列表',body:'页面主体',systemline:'手机状态栏',cell:'画面分格',wall:'多画面',searchbox:'搜索框',mediaRow:'媒体行',thumb:'缩略图',swatch:'色块',choice:'选项',meta:'说明文字',progress:'进度',contents:'内容'};
 const tags={I:'图标',H1:'标题',H2:'小标题',H3:'副标题',B:'文字',STRONG:'文字',IMG:'图像',P:'文本',SPAN:'元素',DIV:'容器',ARTICLE:'卡片',ASIDE:'侧栏',MAIN:'画布',EM:'标记',S:'状态点',SECTION:'区域',BR:'换行'};
 const componentClasses=['btn','titlebar','act','quality','rhead','nav','rail','bottom','systemline','toggle','slide','chips','tabs','panel','sheetHead','list','item','card','cover','byline','feedtitle','ava','badge','composer','send','chatBox','line','searchbox','mediaRow','choice','vbot','vtop','label','hint','site','meta','picture','ic'];
-let frameCSS='',frameBlobs={},patchSheet,tokenSheet,loadedProfile,focusLayerAfter='',hitDrag=false;
-function fromData(data){const [hdr,s]=data.split(',');const raw=atob(s);let u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);return new Blob([u],{type:hdr.slice(5).split(';')[0]})}
+let frameCSS='',frameBlobs=Object.create(null),patchSheet,tokenSheet;
+function fromData(data){const [hdr,s]=data.split(',');if(Uint8Array.fromBase64)return new Blob([Uint8Array.fromBase64(s)],{type:hdr.slice(5).split(';')[0]});const raw=atob(s);let u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);return new Blob([u],{type:hdr.slice(5).split(';')[0]})}
 function images(key){return frameBlobs[key]||project.images[key]||frameBlobs['fly_2.jpg']}
 function mainCSS(source,assets){return source.replace(/url\(assets\/([^)]+)\)/g,(all,key)=>'url("'+assets[key]+'")')}
 const cssExtra='.blankBoard{width:100%;height:100%;background:var(--canvas)}.components{overflow:hidden}.components .chatBox{width:100%;margin-top:15px}.components .cards{gap:14px;padding-block:8px}.components .bottom{margin-top:12px}.components .uiShelf{background:var(--canvas);border-radius:14px;gap:0;padding:3px}.providerLabel{position:absolute;right:5%;top:24%;background:#041218a6;color:white;border-radius:7px;padding:4px 11px;font-weight:600}.studio-layer{position:absolute;display:flex;align-items:center;justify-content:center;min-width:1px;min-height:1px;white-space:pre-wrap;overflow-wrap:anywhere;z-index:62}.studio-layer.image{object-fit:cover}*{user-select:none}';
@@ -18,7 +18,15 @@ function useCanvasStyles(css){
  frameCSS=css;canvasStyle.textContent=mainCSS(css,frameBlobs);
 }
 function initFrame(){
- for(const [f,data] of Object.entries(lib.assets))frameBlobs[f]=URL.createObjectURL(fromData(data));
+ // Decode only the images and fonts a canvas uses. Duplicate names share a URL.
+ for(const name of Object.keys(lib.assets)){
+   Object.defineProperty(frameBlobs,name,{configurable:true,get(){
+     const alias=lib.assetAliases?.[name];
+     const value=alias?frameBlobs[alias]:URL.createObjectURL(fromData(lib.assets[name]));
+     Object.defineProperty(frameBlobs,name,{value});
+     return value
+   }})
+ }
  const injection=E('style');injection.textContent=['remix.ttf','material.otf'].map((f,i)=>'@font-face{font-family:'+(i?'MI':'RI')+';src:url("'+frameBlobs[f]+'")}').join('');document.head.appendChild(injection);
  frame=$('surface').contentWindow;iframeDoc=frame.document;
  iframeDoc.open();iframeDoc.write('<!doctype html><html lang="zh"><head><meta charset="utf-8"></head><body><main id="app"></main></body></html>');iframeDoc.close();
@@ -103,7 +111,7 @@ function fitBoard(){
  const v=$('viewport'),{w,h}=vSize();
  const inset=auditActive?2*parseFloat(getComputedStyle($('board')).paddingLeft):null;
  const available=Math.min((v.clientWidth-(inset??46))/w,(v.clientHeight-(inset??52))/h);
- zoomValue=zoom||Math.max(auditActive ? .01 : .08,Math.min(available,1.75));
+ zoomValue=zoom||Math.max(.01,Math.min(available,1.75));
  const paper=document.querySelector('.paper');
  Object.assign(paper.style,{width:w*zoomValue+'px',height:h*zoomValue+'px'});
  $('surface').style.transform='scale('+zoomValue+')';$('fit').textContent=Math.round(zoomValue*100)+'%';
@@ -123,7 +131,7 @@ function render({inspector=true,full=false}={}){
  if(selected&&!layerMap.has(selected))selected='';
  if(compare||present)selected='';
  fitBoard();updateBar();
- if(full||left==='layers')renderSidebar();
+ if(full||left==='layers')renderSidebar(true);
  if(auditActive)renderReview();
  if(present)afterPreview();
  if(inspector)renderRight();
@@ -139,14 +147,19 @@ function viewSelect(){
  $('state').disabled=states.length<2;
  const translation=translationBoards.info(current);
  $('themeMode').querySelector('[value="oled"]').hidden=!translation;
- $('themeMode').value=theme;$('themeMode').disabled=compare||translation?.original||!translation&&['tv','tvwide','fire'].includes(current.profile);
+ $('themeMode').value=theme;
  $('title').textContent=entry.title;$('crumb').textContent=groups[entry.group]+'　/　'+kinds[entry.type]+(entry.custom?'':'　·　'+a.length+' 组');
  document.title=entry.title+' · PureLive Studio';
 }
 function go(b,{retain=false,layer='',replace=false}={}){
  if(!b||!getRecord(b.id))return;
  if(current?.key!==b.key){clearTimeout(msgTimer);$('toast').hidden=true}
- current=b;entry=getRecord(b.id);prof=profiles[b.profile];selected=layer;selectedPseudo='';theme=themeForKey();
+ mouse=null;
+ current=b;entry=getRecord(b.id);
+ if(!present&&left==='boards'&&search.group&&search.group!==entry.group){
+   Object.assign(search,{boards:'',group:'',type:'',changed:false})
+ }
+ prof=profiles[b.profile];selected=layer;selectedPseudo='';theme=compare?'default':themeForKey();
  if(!retain){zoom=0;right='props'}
  hideHighlight();
  if(auditActive)$('viewport').scrollTo(0,0);
@@ -201,17 +214,18 @@ function offsetXY(x,y,merge=false){
  editLayer(p=>{p.x=Math.round(x);p.y=Math.round(y)},'移动图层',true,merge)
 }
 function dragStart(e){
- if(compare||present||e.button!==0)return;
+ if(compare||present||mouse||e.button!==0||!e.isPrimary)return;
  const grip=e.target.dataset.grip||'',id=grip?selected:targetAt(e);
  if(id!==selected||right!=='props')chooseLayer(id);
  if(!id||id==='root')return;
  const n=layerMap.get(id).el,r=n.getBoundingClientRect(),p=patch();
- mouse={id,n,x:e.clientX,y:e.clientY,sx:p.x||0,sy:p.y||0,width:r.width,height:r.height,grip,element:e.target,changed:false};
+ mouse={id,n,pointer:e.pointerId,canvas:current.key,x:e.clientX,y:e.clientY,sx:p.x||0,sy:p.y||0,width:r.width,height:r.height,grip,element:e.target,changed:false};
  e.target.setPointerCapture(e.pointerId);e.preventDefault()
 }
 function dragMove(e){
  if(compare||present)return;
  if(!mouse){const o=layerMap.get(targetAt(e));boxAt($('highlight'),o&&o.id!==selected?o.el:null);return}
+ if(mouse.pointer!==e.pointerId||mouse.canvas!==current.key||mouse.id!==selected)return;
  const m=mouse,dx=Math.round((e.clientX-m.x)/zoomValue),dy=Math.round((e.clientY-m.y)/zoomValue);
  if(!m.changed&&Math.abs(dx)+Math.abs(dy)<3)return;
  m.changed=true;m.tx=m.sx+dx;m.ty=m.sy+dy;
@@ -223,17 +237,19 @@ function dragMove(e){
  m.n.style.translate=m.tx+'px '+m.ty+'px';markBox()
 }
 function dragEnd(e){
- const m=mouse;if(!m)return;
+ const m=mouse;if(!m||m.pointer!==e.pointerId)return;
  mouse=null;
  if(m.element.hasPointerCapture(e.pointerId))m.element.releasePointerCapture(e.pointerId);
+ if(m.canvas!==current.key||m.id!==selected||layerMap.get(m.id)?.el!==m.n)return;
+ if(e.type==='pointercancel'){if(m.changed)render();return}
  if(m.changed)editLayer(p=>{p.x=m.tx;p.y=m.ty;if(m.grip)Object.assign(p.style??={},{width:m.w+'px',height:m.h+'px','flex-grow':'0','flex-shrink':'0','flex-basis':'auto'})},m.grip?'缩放图层':'移动图层')
 }
-function insert(kind,specific){
+function insert(kind,specific,extras=[]){
  if(compare||present)return;
  const id=uid(),sz=vSize(),w=kind==='icon'?48:Math.min(178,sz.w-30),h=kind==='image'||kind==='box'?104:48;
  const style={width:w+'px',height:h+'px',left:Math.round((sz.w-w)/2)+'px',top:Math.round((sz.h-h)/2)+'px','font-size':kind==='icon'?'30px':'17px','border-radius':kind==='box'||kind==='image'?'12px':'0px',color:tokenMode()==='dark'?'#ecfffb':'#0d302b'};
  if(kind==='box')style.background='#55d6bc';
  const item={kind,style};if(kind==='text')item.text='新文字';if(kind==='image')item.src=specific||'fly_2.jpg';if(kind==='icon')item.icon=specific||'ri:heart_3_line';
- commit([[['canvas',current.key,'added',id],item]],'添加元素');
+ commit([...extras,[['canvas',current.key,'added',id],item]],'添加元素');
  selected='new:'+id;selectedPseudo='';right='props';render();mobileOff()
 }

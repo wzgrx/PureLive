@@ -163,7 +163,7 @@ for path in sorted((here/'renderer').iterdir(),key=lambda p:('0' if p.stem in ('
   if m[1] not in ('ic','reflowPage','focusMark'):
    assert m[1] not in traced
    traced[m[1]]=[fn,body[:m.start()].count('\n')+1]
-for s in ['preview.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','runtime/main.dart','runtime/fixtures.dart','stage.js','state.js','main.js']:trace['renderer']['studio/'+s]=read(here/s)
+for s in ['preview.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','runtime/main.dart','runtime/fixtures.dart','stage.js','state.js','main.js','inspector.js','review.js','io.js','trace.js']:trace['renderer']['studio/'+s]=read(here/s)
 data['styles']='\n'.join(css)
 data['source']='\n;\n'.join(code)+';\nwindow.drawnBy=new Set();\n'
 for name in traced:
@@ -171,6 +171,7 @@ for name in traced:
 trace['functions']=traced
 from studio_links import combine
 combine(here,trace,inv['plans'],e,data['audit']['pictures'],export=False,local=local)
+data['audit']['delivery']=json.loads(read(d/'audit/review-progress.json'))
 if not local:
  archives=data['audit']['pictures']
  data['audit']['pictures']={}
@@ -179,7 +180,6 @@ if not local:
   note['archived']=bool(base.get('sha') and note['revised']==base['sha'] and note['ref']==inv['plans'][key]['ref'] and e[key]['image']==note['reference'] and note['referenceSha']==archives[note['reference']]['sha256'])
 
  data['audit']['sourceOnly']=True
- data['audit']['delivery']=json.loads(read(d/'audit/review-progress.json'))
 
  data['audit']['summary'][1]='当前为源码工作区。用 --evidence 指向本地 design 目录可载入 Neon 原图和已核验的运行图。'
 
@@ -225,6 +225,15 @@ data['translation']={'html':translation,'sheets':sheets,'images':sheet_images,
  'originals':[read(view/'originals'/f'sheet_0{i}.html') for i in range(1,7)],
  'renderer':{'studio/translation/'+name:read(view/name) for name in ('boards.js','clients.js','clients.css','artboards.js','artboards.css')},
  'spec':read(d.parent/'docs/live-translate/purelive_studio_translate_ui_spec.md')}
+# Shared samples keep their existing asset keys in project files. Store each
+# identical data URL once, then restore aliases when the editor opens.
+owners={}
+aliases=data['assetAliases']={}
+for key,value in list(photos.items()):
+ owner=owners.setdefault(value,key)
+ if owner!=key:
+  aliases[key]=owner
+  del photos[key]
 tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script>')
 logic='\n;\n'.join(read(here/p) for p in ['state.js','translation/clients.js','translation/artboards.js','translation/boards.js','icon-library.js','stage.js','inspector.js','io.js','review.js','review-preview.js','browse-preview.js','live-preview.js','multiview-preview.js','find-preview.js','options-preview.js','vault-preview.js','remote-preview.js','info-preview.js','history-preview.js','account-preview.js','danmaku-preview.js','platforms-preview.js','archives-preview.js','stations-preview.js','locator-preview.js','preferences-preview.js','utilities-preview.js','television-preview.js','shelves-preview.js','tools-preview.js','theater-preview.js','runtime/proof.js','preview.js','trace.js','main.js'])
 assert '</script' not in logic.lower()

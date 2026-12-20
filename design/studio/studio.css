@@ -25,3 +25,17 @@ main{display:grid;grid-template-columns:clamp(236px,19vw,298px) minmax(0,1fr) cl
 #translationStudio form{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px}
 #translationStudio iframe{width:100%;border:0;min-height:0;flex:1}
 @media(max-width:1020px){#translationOpen{display:none}}
+/* Keep status and long identifiers legible on the compact editor. */
+#mobileFiles.unsaved::after{content:'';display:inline-block;margin-left:4px;border-radius:50%;width:7px;height:7px;background:#fdc56c}
+#list .directHit{color:var(--brand)}
+#modalBody .quiet{overflow-wrap:anywhere}
+@media(max-width:550px){
+ #viewbar select{flex:1 1 0;min-width:0}
+ #viewbar select:first-child{flex-grow:1.24}
+ #dock button{min-height:40px}
+ #modal .modalHead{min-height:42px}
+ #modal .menuItem{white-space:normal}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}

@@ -52,12 +52,28 @@ const translationBoards=(()=>{
    const item=info(b);
    if(!item)return [];
    if(item.original)return book.links[item.ref];
-   const page=getRecord(b.id)?.base||b.id;
-   const primary=page==='translation.multi'?2:page==='translation.recording'?5:
-     ['translation.glossary','translation.models','translation.companion'].includes(page)?4:
-     page==='translation.settings'||item.scene==='2.permission'?3:
-     ['translation.history','translation.controls','translation.chat'].includes(page)?1:0;
-   return [...new Set([primary,item.ref])].flatMap(i=>book.links[i]);
+   const page=(getRecord(b.id)?.base||b.id).split('.')[1];
+   const priorities={
+     live:[0,'LiveCaptionOverlay','_buildCaptionOverlayLayer','LiveControlBar'],
+     player:[0,'_buildCaptionOverlayLayer','LiveControlBar'],
+     controls:[1,'TranslateControlSheet','_openTranslationControlSheet'],
+     history:[1,'TranscriptDrawerPanel','followHistory','syncCursor'],
+     chat:[1,'_withTranslation'],multi:[2,'MultiRoomPanel'],
+     service:[3,'testConnection','TranslationSettingsPanel','TranslationBudgetGuard'],
+     audio:[0,'_resolveAudioSourceForDecoder','notifyUnsupportedPlayback'],
+     protection:[0,'DeviceTranslationProfile','TranslationBudgetGuard'],
+     settings:[3,'TranslationSettingsPanel'],companion:[4,'CompanionPairingPanel'],
+     glossary:[4,'GlossaryManagerPanel'],models:[4,'_offlineModelRow','performOfflineModelAction','OfflineModelCatalog'],
+     recording:[5,'RecordingSubtitleCardSection','RecordingSubtitleConfigDialog','startRecordingSubtitleJob','BilingualSrtExporter']
+   };
+   const [primary,...order]=priorities[page];
+   if(item.scene==='1.budget')order.unshift('TranslationBudgetGuard');
+   if(item.ref===5&&page!=='recording')order.unshift('TvTranslationMenuDialog');
+   const included=new Set([primary,item.ref]);
+   if(page==='service')included.add(0);
+   const links=[...included].flatMap(i=>book.links[i]);
+   const preferred=order.flatMap(symbol=>links.filter(row=>row[2].includes(symbol)));
+   return [...new Set([...preferred,...links])];
  }
  for(const [slug,title,type,keys,terms] of pagesList){
    const id='translation.'+slug;
@@ -79,9 +95,17 @@ const translationBoards=(()=>{
    }
  }
  if(byScene.size!==labels.size)throw Error('翻译状态尚未登记完整');
- lib.catalog.stats.variants=boards.length;
+ const originals=variants(known.get('translation.original')).length;
+ const total=originals+byScene.size*allProfiles.length;
+ const baseline=boards.length-total;
+ if(designs.size!==boards.length||known.size!==entries.length||Object.keys(lib.audit.catalog).length!==boards.length||
+    baseline!==lib.trace.summary.allBoards||boards.some((b,i)=>!lib.audit.catalog[b.key]||
+    !profiles[b.profile]||!known.get(b.id)?.variants.includes(i)))throw Error('画布目录与参照索引不一致');
+ const counts={originals,baseline,adapted:total-originals,scenes:byScene.size,pages:pages.size+1};
+ Object.assign(lib.catalog.stats,{variants:boards.length,total:entries.length});
+ lib.audit.summary[0]=entries.length.toLocaleString()+' 个入口，共 '+boards.length.toLocaleString()+' 张内置画布。自建画布和本机复核单独记录。';
  Object.assign(lib.trace.renderer,book.renderer);
- return {info,refs,byScene};
+ return {info,refs,byScene,counts};
 })();
 
 function paintTranslation(info,sz){

@@ -24611,7 +24611,7 @@
       [
         "别名绑定分片格式",
         "packages/adapters/lib/playlist_relay.dart",
-        "_items[key] = (remote:uri,layout:layout);"
+        "_items[key] = (remote:uri,layout:layout,"
       ],
       [
         "读取实际范围并保留长度",

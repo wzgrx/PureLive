@@ -8,6 +8,10 @@ def attach(root: Path, trace: dict, plans: dict):
     here = Path(__file__).resolve().parent
     groups = json.loads((here / 'client-links.json').read_text('utf-8'))
     by_screen = {}
+    source_groups = []
+    screen_ids = {plan['id'] for plan in plans.values()}
+    line_cache = {}
+    matches_by_anchor = {}
     for group in groups:
         locations = []
         for label, path, anchor in group['links']:
@@ -56,14 +60,23 @@ def attach(root: Path, trace: dict, plans: dict):
                 continue  # Standalone Studio without the development checkout.
             if path not in trace['renderer']:
                 trace['renderer'][path] = file.read_text('utf-8')
-            lines = trace['renderer'][path].splitlines()
-            matches = [i for i, text in enumerate(lines, 1) if anchor in text]
-            if len(matches) == 1:
-                locations.append([label, path, matches[0]])
+            if path not in line_cache:
+                line_cache[path] = trace['renderer'][path].splitlines()
+            key = path, anchor
+            if key not in matches_by_anchor:
+                matches_by_anchor[key] = [i for i, text in enumerate(line_cache[path], 1) if anchor in text]
+            matches = matches_by_anchor[key]
+            if len(matches) != 1:
+                raise ValueError(f'Expected one Studio anchor in {path}: {anchor!r} ({len(matches)} matches)')
+            locations.append([label, path, matches[0]])
         if not locations:
             continue
+        group_id = len(source_groups)
+        source_groups.append(dict(note=group['note'], locations=locations))
         for screen in group['screens']:
-            by_screen.setdefault(screen, []).append(dict(note=group['note'], locations=locations))
+            if screen not in screen_ids:
+                raise ValueError('Unknown Studio screen: ' + screen)
+            by_screen.setdefault(screen, []).append(group_id)
 
     # Keep the original provider inventory intact. A standalone export can
     # omit this local development ledger without fabricating current status.
@@ -74,7 +87,7 @@ def attach(root: Path, trace: dict, plans: dict):
             for record in csv.DictReader(stream):
                 source = record['source_id']
                 mapped = by_screen.get('site.' + source, [])
-                locations = [item for group in mapped for item in group['locations']]
+                locations = [item for index in mapped for item in source_groups[index]['locations']]
                 playback = next((item for item in locations if item[0] == '直播来源'), None)
                 chat = next((item for item in locations if item[0] == '弹幕与消息'), None)
                 progress[source] = dict(status=record['status'], note=record['acceptance'],
@@ -82,7 +95,7 @@ def attach(root: Path, trace: dict, plans: dict):
     trace['sourceProgress'] = progress
 
     # A code link explains where to look. It never updates review or device counts.
-    trace['clientSources'] = {
-        key: by_screen[plan['id']] for key, plan in plans.items()
-        if plan['id'] in by_screen
-    }
+    # Resolve by screen at read time instead of copying source text for every
+    # device and playback state. Neither stable board keys nor order change.
+    trace['clientLinkGroups'] = source_groups
+    trace['clientScreens'] = by_screen

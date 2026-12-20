@@ -26,7 +26,7 @@ function picker(label,value,fn,{alpha=false,id=''}={}){
 }
 function colorsPanel(){const mode=tokenMode(),box=block('颜色变量',tip('修改会应用到所有使用同一主题变量的界面。已单独指定颜色的元素保持原设置。'));
  const tabs=pair(...['light','dark'].map((t,i)=>B(i?'深色':'浅色',()=>{changeSetting('theme',t,'切换主题');theme=t;viewSelect();render()},t===mode?'on':'solid')));
- box.append(tabs);
+ if(!$('themeMode').disabled)box.append(tabs);
  for(const [k,title] of Object.entries(paletteNames)){
   box.append(picker(title,project.tokens[mode]?.[k]||defaultThemes[mode][k],c=>{
    if(!/^#[a-fA-F0-9]{6}$/.test(c)){say('全局主题请使用六位色值');return}
@@ -43,10 +43,10 @@ function colorsPanel(){const mode=tokenMode(),box=block('颜色变量',tip('修�
 function changesPanel(){
  const b=block('本地项目',field('项目名称',input(project.label,v=>{if(v.trim())commit([[['label'],v.trim().slice(0,60)]],'更名项目')})),tip('保存项目包含全部自建画布、图层调整、全局主题与备注。'));
  const all=block('已修改画布');
- const rows=[...new Set([...Object.keys(project.canvas),...Object.keys(project.notes),...Object.values(project.copies).map(c=>c.spec.key)])];
+ const rows=[...new Set([...Object.keys(project.canvas),...Object.keys(project.notes),...Object.keys(project.reviews||{}),...Object.values(project.copies).map(c=>c.spec.key)])];
  if(!rows.length)all.append(tip('暂时没有单独修改的画布。'));
  for(const key of rows){const s=lookup(key);if(!s){all.append(tip('待重新关联 · '+key));continue}
-  all.append(B(getRecord(s.id).title+' · '+profiles[s.profile].name+' · '+stateName[s.stage],()=>{go(s);mobileOff()},'menuItem'))
+  all.append(B(getRecord(s.id).title+' · '+profiles[s.profile].name+' · '+boardLabel(s),()=>{go(s);mobileOff()},'menuItem'))
  }
  const journal=block('本次撤销记录',tip('本次打开期间最多保留 100 步。'));
  for(const h of historyUndo.slice(-16).reverse())journal.append(E('p','',new Date(h.at).toLocaleTimeString()+'　'+h.title));
@@ -88,7 +88,7 @@ function canvasProps(){
  }
  const docs=block('设计依据',...((lib.trace.refs[entry.base||entry.id])?[B('代码与覆盖',()=>showOriginal(),'wide')]:[]),E('p','key',entry.id),tip(entry.parts.join(' · ')),E('p','key',entry.origin));blocks.push(docs);
  const revert=block('',B('还原本画布的修改',()=>ask('还原画布','只还原此设备、此状态的修改，保留备注和全局样式。',()=>{commit([[['canvas',current.key],undefined]],'还原画布');go(current)}),'solid wide'));
- if(entry.custom)revert.append(B('删除自建画布',()=>ask('删除画布',entry.title,()=>{commit([[['canvas',current.key],undefined],[['copies',entry.id],undefined],[['notes',current.key],undefined]],'删除画布');search.group='';go(lookup('route.Favorite--android'))},'删除'),'danger wide spaced'));
+ if(entry.custom)revert.append(B('删除自建画布',()=>ask('删除画布',entry.title,()=>{commit([[['canvas',current.key],undefined],[['copies',entry.id],undefined],[['notes',current.key],undefined],[['reviews',current.key],undefined]],'删除画布');search.group='';go(lookup('route.Favorite--android'))},'删除'),'danger wide spaced'));
  blocks.push(revert);return blocks
 }
 function styleCell(title,prop,css,suffix='px',min=0,max=2048){

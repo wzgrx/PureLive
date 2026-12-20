@@ -9,14 +9,28 @@ let msgTimer;function say(t){$('toast').textContent=t;$('toast').hidden=false;cl
 function modal(title,...items){$('modalTitle').textContent=title;$('modalBody').replaceChildren(...items);if(!$('modal').open)$('modal').showModal()}
 function closeModal(){$('modal').close()}
 function ask(title,explain,fn,ok='确认'){modal(title,E('p','',explain),B(ok,()=>{closeModal();fn()},'ok wide'),B('取消',closeModal,'wide'))}
-const FILE_SOURCE='<!doctype html>'+document.documentElement.outerHTML;
+// Serialize only the original editor shell. The atlas is several hundred
+// megabytes. Keep the original text nodes for an optional offline export.
+const offlineShell=(()=>{
+ const payload=$('atlasData'),marker=document.createComment('studio-atlas-'+uid());
+ payload.replaceWith(marker);
+ try{
+   const [head,tail]=('<!doctype html>'+document.documentElement.outerHTML).split('<!--'+marker.data+'-->');
+   if(!tail)throw Error('离线编辑器模板不完整');
+   return {head,tail,payload};
+ }finally{marker.replaceWith(payload)}
+})();
 const lib=JSON.parse($('atlasData').textContent),seed=JSON.parse($('seed').textContent);
+for(const [name,target] of Object.entries(lib.assetAliases||{})){
+ if(!Object.hasOwn(lib.assets,target))throw Error('缺少素材 '+target);
+ lib.assets[name]=lib.assets[target]
+}
 const {entries,boards,groups,kinds,profiles,stateName}=lib.catalog;
 const sourceNames=['哔哩哔哩','斗鱼','虎牙','抖音','快手','网易 CC','Twitch','SOOP','YY','AcFun','Picarto','TwitCasting','猫耳 FM','映客','克拉克拉','小红书','Niconico','微博','SHOWROOM','CHZZK','Kick','LiveMe','TikTok','YouTube','BIGO LIVE','PandaLive','FC2 Live','Steam 直播','京东直播','酷狗直播','百度直播','六间房','LOOK 直播','17LIVE','IPTV'];
 const known=new Map(entries.map(x=>[x.id,x])),designs=new Map(boards.map(x=>[x.key,x]));
 const format='purelive-studio/1';
 const fresh=()=>({format,project:uid(),label:'Astra 6.3 · 新绘',revision:lib.catalog.revision,updated:'',canvas:{},reviews:{},tokens:{light:{},dark:{}},components:{},copies:{},notes:{},images:{}});
-let project=fresh();
+let project=fresh(),savedStamp=null,writing=false,saveBlocked=false,exportedVersion=-1;
 const storageKey=seed?.project?.project||'astra63-redraw-project-1';
 const screens=new Map(),allProfiles=Object.keys(profiles);
 const defaultThemes={light:{bg:'#f4f6fa',canvas:'#ffffff',ink:'#11141c',dim:'#3f4859',sub:'#536179',line:'#dfe4ec',brand:'#235bc6',soft:'#e2ecff',bar:'#e9eef7',red:'#b82838'},dark:{bg:'#0f1116',canvas:'#161922',ink:'#f2f4f8',dim:'#bdc8db',sub:'#a6b0c3',line:'#2b303d',brand:'#93baff',soft:'#203457',bar:'#1e2330',red:'#ff9aa3'}};
@@ -50,7 +64,7 @@ function lookup(key){return designs.get(key)||Object.values(project.copies).find
 function boardData(){return project.canvas[current.key]||{}}
 function tokenMode(){if(present&&demoRoom.theme)return demoRoom.theme;return (theme==='dark'||theme==='oled'||(theme==='default'&&prof.dark))?'dark':'light'}
 function themeForKey(){return boardData().theme||'default'}
-function matchEdited(r){return r.custom||variants(r).some(b=>project.canvas[b.key]||project.notes[b.key])}
+function matchEdited(r){return r.custom||variants(r).some(b=>project.canvas[b.key]||project.notes[b.key]||project.reviews?.[b.key])}
 function specFor(r,b){
  const original=r.custom?known.get(r.base)||r:r,ref=r.custom?r.base||'blank':r.id;
  return {id:ref,profile:b.profile,stage:b.stage,caption:r.title,dark:tokenMode()==='dark'?1:0,special:r.special||original.special,provider:original.provider}
@@ -61,11 +75,18 @@ function put(path,val){
  let node=project;const chain=[];
  for(const key of path.slice(0,-1)){chain.push([node,key]);if(!Object.hasOwn(node,key))node[key]={};node=node[key]}
  const k=path.at(-1);if(val===undefined)delete node[k];else node[k]=clone(val);
- for(const [o,n] of chain.reverse())if(o[n]&&Object.keys(o[n]).length===0&&!['canvas','tokens','components','images','copies','notes','dark','light'].includes(n))delete o[n]
+ for(const [o,n] of chain.reverse())if(o[n]&&Object.keys(o[n]).length===0&&!['canvas','tokens','components','images','copies','notes','reviews','dark','light'].includes(n))delete o[n]
 }
 function commit(ops,title,merge=false){
  const changes=ops.map(([path,value])=>({path,old:clone(pathRead(project,path)),value:clone(value)})).filter(op=>JSON.stringify(op.old)!==JSON.stringify(op.value));
  if(!changes.length)return false;
+ // Local sign-off follows the exact canvas and reference that were reviewed.
+ const affected=new Set(changes.filter(({path:[area,,field]})=>area==='canvas'||area==='reviews'&&['ref','photo'].includes(field)).map(c=>c.path[1]));
+ for(const id of affected){
+   if(project.reviews?.[id]?.status==='已复核'&&!changes.some(c=>c.path[0]==='reviews'&&c.path[1]===id&&(!c.path[2]||c.path[2]==='status'))){
+     changes.push({path:['reviews',id,'status'],old:'已复核',value:undefined})
+   }
+ }
  const stamp=Date.now(),prev=historyUndo.at(-1),action={changes,title,at:stamp,key:current?.key,layer:selected};
  if(merge&&prev&&prev.key===action.key&&prev.layer===selected&&stamp-prev.at<950&&JSON.stringify(prev.changes.map(c=>c.path))===JSON.stringify(changes.map(c=>c.path))){
   changes.forEach((c,i)=>c.old=prev.changes[i].old);historyUndo.pop()
@@ -84,27 +105,59 @@ function updateBar(){
  $('undo').disabled=!historyUndo.length||compare;$('redo').disabled=!historyRedo.length||compare;$('name').textContent=project.label;
  $('compare').textContent=compare?'回到编辑':'隐藏修改';$('compare').classList.toggle('on',compare);
  $('viewOnly').textContent=present?'退出预览':'预览';$('viewOnly').classList.toggle('on',present);
- $('insert').disabled=compare;$('themeMode').disabled=compare||['tv','tvwide','fire'].includes(current.profile);
+ const tr=translationBoards.info(current);
+ $('insert').disabled=compare;$('themeMode').disabled=compare||!!tr?.original||(!tr&&['tv','tvwide','fire'].includes(current.profile));
 }
-function status(s,warn=false){$('saveState').textContent=s;$('saveState').classList.toggle('warn',warn)}
+function status(s,warn=false){
+ $('saveState').textContent=s;$('saveState').classList.toggle('warn',warn);
+ $('mobileFiles').title=s;$('mobileFiles').classList.toggle('unsaved',warn);
+ $('mobileFiles').setAttribute('aria-label','文件 · '+s)
+}
 function pending(){
- project.updated=new Date().toISOString();version++;dirty=true;status('保存中',true);updateBar();
+ project.updated=new Date().toISOString();version++;dirty=true;status(saveBlocked?'请另存项目文件':'保存中',true);updateBar();
  clearTimeout(saveTimer);saveTimer=setTimeout(persist,150);markRows();
 }
 async function storeOpen(){
  if(!window.indexedDB)return;
  const req=indexedDB.open('PureLiveOfflineArtboards',1);
  await new Promise((ok,no)=>{req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('work'))req.result.createObjectStore('work')};req.onsuccess=()=>{db=req.result;ok()};req.onerror=()=>no(req.error)});
- return await new Promise((ok,no)=>{const r=db.transaction('work').objectStore('work').get(storageKey);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
+ db.onversionchange=()=>{db.close();db=null;status('请另存项目文件',true)};
+ return new Promise((ok,no)=>{
+   const tx=db.transaction('work'),store=tx.objectStore('work');
+   const data=store.get(storageKey),stamp=store.get('revision:'+storageKey);
+   tx.oncomplete=()=>{savedStamp=stamp.result??null;ok(data.result)};
+   tx.onabort=()=>no(tx.error)
+ })
 }
 function persist(){
+ if(!dirty||writing||saveBlocked)return;
  if(!db){status('请保存项目文件',true);return}
- const v=version;
+ const v=version,next=uid(),key='revision:'+storageKey;
+ const failure=()=>{writing=false;status('请另存项目文件',true);say('本机保存失败，请导出项目 JSON。')};
  try{
- const tx=db.transaction('work','readwrite');tx.objectStore('work').put({project,where:current.key},storageKey);
- tx.oncomplete=()=>{if(v===version){dirty=false;status('已存本机')}};
- tx.onabort=tx.onerror=()=>{status('请另存项目文件',true);say('本机保存失败，请导出项目文件。')}
- }catch{status('请另存项目文件',true)}
+   writing=true;let queued=false;
+   const tx=db.transaction('work','readwrite'),store=tx.objectStore('work');
+   const stamp=store.get(key);
+   stamp.onsuccess=()=>{
+     if((stamp.result??null)!==savedStamp){
+       saveBlocked=true;
+       status('多标签冲突，请另存',true);
+       say('其他标签页已保存新版。已保留当前编辑，请导出项目 JSON，再刷新对照。');
+       return;
+     }
+     if(v!==version)return;
+     try{store.put({project,where:current.key},storageKey);store.put(next,key);queued=true}
+     catch{tx.abort()}
+   };
+   tx.oncomplete=()=>{
+     writing=false;
+     if(saveBlocked)return;
+     if(queued)savedStamp=next;
+     if(v===version&&queued){dirty=false;status('已存本机')}
+     else persist();
+   };
+   tx.onabort=failure
+ }catch{failure()}
 }
 function remember(){try{localStorage.setItem('PureLive.view.'+storageKey,current.key)}catch{}}
 function recover(){try{return localStorage.getItem('PureLive.view.'+storageKey)}catch{return null}}
@@ -113,7 +166,7 @@ function changeSetting(prop,v,label,refresh=true){
  if(commit([[['canvas',current.key,prop],v]],label,true))render({inspector:refresh})
 }
 function createBoard(copy){
- let name=E('input');name.value=copy?entry.title+' · 副本':'新界面';name.maxLength=70;
+ let name=E('input');name.setAttribute('aria-label','画布名称');name.value=copy?entry.title+' · 副本':'新界面';name.maxLength=70;
  let view=opts(E('select'),(copy&&translationBoards.info(current)?.original?variants(known.get('translation.original')).map(b=>b.profile):allProfiles).map(k=>[k,profiles[k].name+'　'+profiles[k].w+' × '+profiles[k].h]),prof.id);view.setAttribute('aria-label','新画布的客户端');
  modal(copy?'复制当前画布':'新建空白画布',E('p','',copy?'同设备保留当前调整。换客户端时按新尺寸重新排版，保留全局样式，不迁移原设备的局部改动。跨端试排不代表产品已支持该平台。':'新画布会保留在“我的画布”里，原始清单不变。'),name,view,B('创建',()=>{
  const id='custom.'+uid(),d=view.value,exact=copy&&d===current.profile;let spec={id,key:id+'--'+d,profile:d,stage:copy&&(exact||!current.stage.startsWith('scroll'))?current.stage:'main'};
