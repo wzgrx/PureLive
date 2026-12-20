@@ -743,7 +743,7 @@
       [
         "远端时钟冻结时的固定表情",
         "packages/presentation/lib/src/flight.dart",
-        "(lanes.remotePaused && row.value."
+        "lanes.remotePaused && pin.$1.event.kind!=ChatKind.local) continue;"
       ],
       [
         "固定留言阻挡滚动轨道时的调度",
@@ -22911,7 +22911,7 @@
       "detail.emote",
       "setting.danmaku_max_visible"
     ],
-    "note": "同一画布内复用相同文字和样式的绘制结果。静止固定文字保留到期时钟，动态表情按实际图像变化重绘。普通积压消息在停播时清理，优先消息保留原到期时间，等待高密度及弱网实测。",
+    "note": "同一画布内复用相同文字和样式的绘制结果。静止固定文字保留到期时钟，动态表情按实际图像变化重绘。解码时分开等待首图和完整动画。普通积压消息在停播时清理，优先消息保留原到期时间，等待高密度及弱网实测。",
     "links": [
       [
         "纯文字绘制与尺寸复用",
@@ -33855,7 +33855,7 @@
       "setting.danmaku_auto_fps",
       "setting.danmaku_long_press"
     ],
-    "note": "用入场宽度和可见时间维护弹幕间距。屏幕收窄时按行平移，旋转的临时零尺寸不清空队列。静止且没有动态表情时暂停逐帧调度。",
+    "note": "用入场宽度和可见时间维护弹幕间距。屏幕收窄时按行平移，旋转的临时零尺寸不清空队列。固定弹幕按下一帧表情或到期时间唤醒，滚动与松手仍按实际时钟推进。",
     "links": [
       [
         "固定实际入场位置",
@@ -33900,7 +33900,22 @@
       [
         "静止时停止逐帧请求",
         "packages/presentation/lib/src/flight.dart",
-        "_idle??=Timer(const Duration(milliseconds:250),_wakeCanvas);"
+        "_idle??=Timer(delay,_wakeCanvas);"
+      ],
+      [
+        "按屏幕刷新周期提前唤醒",
+        "packages/application/lib/src/lanes.dart",
+        "Duration? restBefore(int remainingUs)"
+      ],
+      [
+        "下一帧表情的实际剩余时间",
+        "packages/presentation/lib/src/chat_pictures.dart",
+        "int untilChangeUs(int elapsedUs,int index)"
+      ],
+      [
+        "休眠时等首图与完整动画",
+        "packages/presentation/lib/src/flight.dart",
+        "static Future<void> _pinReady("
       ],
       [
         "跟随可见数量调整文字缓存",
@@ -33947,7 +33962,7 @@
       [
         "含表情的条目保持更新",
         "packages/presentation/lib/src/chat_pictures.dart",
-        "bool get animated=>motion && _held.any"
+        "int nextInkChangeUs("
       ]
     ]
   },
@@ -37584,7 +37599,7 @@
       "setting.danmaku_auto_fps",
       "detail.wallpaperPane"
     ],
-    "note": "先释放已离场的轨道再测量，排队的大字不会拉开屏幕上的行。静态固定弹幕降低刷新频率，失焦可见窗口按真实时间推进。",
+    "note": "先释放已离场的轨道再测量，排队的大字不会拉开屏幕上的行。固定表情长帧期间暂停逐帧请求，预留一帧唤醒时间。失焦可见窗口按真实时间推进。",
     "links": [
       [
         "过期与入场分开",
@@ -37617,9 +37632,9 @@
         "lanes.removeWhere((entry)=>portion<=0"
       ],
       [
-        "仅为实际动画连续调度",
+        "避开按住和暂停的固定行",
         "packages/presentation/lib/src/flight.dart",
-        "bool get onlyStaticLabels=>"
+        "Duration? idleDelay(FlightCadence cadence,"
       ],
       [
         "固定图片按帧判断",
@@ -40720,7 +40735,7 @@
       [
         "固定行阻塞后降低扫描频率",
         "packages/presentation/lib/src/flight.dart",
-        "_idle??=Timer(const Duration(milliseconds:250),_wakeCanvas);"
+        "final delay=_model.idleDelay(_cadence,_watchPin);"
       ],
       [
         "弹幕恢复单次重绘",
@@ -45737,7 +45752,7 @@
       [
         "暂停期间显示新到首帧",
         "packages/presentation/lib/src/flight.dart",
-        "await clip.poster;"
+        "static Future<void> _posterReady("
       ],
       [
         "表情索引失败后重新读取",

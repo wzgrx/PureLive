@@ -26,6 +26,16 @@ final class FlightCadence {
   final int stride,fps,_dueUs,_deliveredUs;
   final double periodUs;
 
+  // Fixed labels don't need a scheduling callback on every display
+  // refresh. Leave one display period for the wakeup frame, and stay on
+  // vsync when an alarm would save less than one additional refresh.
+  // The caller still applies due() and uses the ticker's actual delta.
+  Duration? restBefore(int remainingUs) {
+    final refresh=periodUs.ceil();
+    if (remainingUs<=2*refresh) return null;
+    return Duration(microseconds:math.min(250000,remainingUs-refresh));
+  }
+
   // A compositor can deliver 60 callbacks on a nominal 144 Hz display,
   // or just one callback a second in a visible but unfocused window.
   bool due(int ageUs,int deltaUs)=>stride==1 || deltaUs>=_deliveredUs || ageUs>=_dueUs;

@@ -220,6 +220,11 @@ class _Clip {
 
   ui.Image? at(int milliseconds)=>frames.isEmpty?null:frames[indexAt(milliseconds)].$1;
 
+  // Both overlay and transcript use exclusive cumulative frame ends.
+  // Preserve the fractional millisecond so the alarm never drifts.
+  int untilChangeUs(int elapsedUs,int index) =>
+      frames[index].$2*1000-elapsedUs%(duration*1000);
+
   int indexAt(int milliseconds) {
     if (frames.length<=1 || !ready.isCompleted) return 0;
     final t = milliseconds % duration;
@@ -306,12 +311,11 @@ final class _InlineClock extends ChangeNotifier with WidgetsBindingObserver {
   void _step({bool notify=true}) {
     _alarm=null;
     if (!_observing || !_time.isRunning || !clip.alive || clip.frames.length<2) return;
-    final now=_time.elapsedMilliseconds;
-    final next=clip.indexAt(now);
+    final now=_time.elapsedMicroseconds;
+    final next=clip.indexAt(now~/1000);
     final changed=frame!=next;
     frame=next;
-    final remaining=clip.frames[next].$2-now%clip.duration;
-    _alarm=Timer(Duration(milliseconds:remaining),_step);
+    _alarm=Timer(Duration(microseconds:clip.untilChangeUs(now,next)),_step);
     if (notify && changed) notifyListeners();
   }
 
@@ -510,7 +514,20 @@ class _FlightText {
   // Track the actual image identity to notice a late poster and frame changes.
   // Pending, failed and still images can use the fixed-label wake timer.
   // Only a completely decoded animation changes between those wakeups.
-  bool get animated=>motion && _held.any((slot)=>slot.$1.ready.isCompleted && slot.$1.frames.length>1);
+  int nextInkChangeUs(Duration age,int remaining,void Function(_Clip) watch) {
+    if (_held.isEmpty || _boxes==null) return remaining;
+    final count=math.min(_held.length,_boxes!.length);
+    for (var i=0;i<count;i++) {
+      final clip=_held[i].$1;
+      if (!clip.ready.isCompleted) {
+        watch(clip);
+      } else if (motion && clip.frames.length>1) {
+        final index=clip.indexAt(age.inMilliseconds);
+        remaining=math.min(remaining,clip.untilChangeUs(age.inMicroseconds,index));
+      }
+    }
+    return remaining;
+  }
   final _painted=<ui.Image?>[];
   bool needsFrame(Duration now) {
     if (_held.isEmpty || _boxes==null) return false;

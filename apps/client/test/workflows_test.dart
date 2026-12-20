@@ -202,6 +202,54 @@ void main() {
     expect(lanes.visible.first.x(360, lanes.now), closeTo(before - 120, .001));
   });
 
+  test('fixed emote wakeups reserve one display refresh without changing the frame cap', () {
+    final slow = FlightCadence(60, 30);
+    final fast = FlightCadence(120, 60);
+    expect(slow.restBefore(100000), const Duration(microseconds: 83333));
+    expect(fast.restBefore(100000), const Duration(microseconds: 91666));
+    expect(slow.restBefore(30000), isNull);
+    expect(fast.restBefore(30000), const Duration(microseconds: 21666));
+    expect(fast.restBefore(0), isNull);
+    expect(fast.restBefore(3000000), const Duration(milliseconds: 250));
+    expect(fast.due(8334, 8334), isFalse);
+    expect(fast.due(16667, 8333), isTrue);
+  });
+
+  test('sleeping pins never reopen the held row for a same-frame backlog', () {
+    var elapsed = Duration.zero;
+    final lanes = Lanes<int>(gap: 40, waitClock: () => elapsed);
+    lanes.add(1, 80, 120);
+    lanes.advance(Duration.zero, 360, 1);
+    elapsed = const Duration(milliseconds: 1100);
+    lanes.add(2, 60, 220);
+    lanes.advance(elapsed, 360, 1);
+    final lead = lanes.visible.first;
+    lanes.press(lead);
+    final before = lanes.visible.map((f) => f.x(360, lanes.clockOf(f))).toList();
+    expect(before, hasLength(2));
+    lanes.add(3, 80, 180);
+    lanes.add(4, 90, 200, priority: true);
+    // A pin becoming due can wake a held scroll lane. Age admission
+    // independently of visible positions, also across a repeated tick.
+    for (final ms in [1200, 1450, 1450, 4210]) {
+      elapsed = Duration(milliseconds: ms);
+      lanes.advance(elapsed, 360, 1);
+      expect(lanes.visible.map((f) => f.x(360, lanes.clockOf(f))), before);
+      expect(lanes.canWaitForSpace(1, remoteFull: false), isTrue);
+    }
+    expect(lanes.waitingCount, 1);
+    lanes.release();
+    elapsed += const Duration(milliseconds: 1100);
+    lanes.advance(elapsed, 360, 1);
+    final visible = lanes.visible.toList();
+    expect(visible.map((f) => f.value), [1, 2, 4]);
+    for (var i = 1; i < visible.length; i++) {
+      final previous = visible[i - 1];
+      final gap = visible[i].x(360, elapsed) - previous.x(360, elapsed) - previous.width;
+      expect(gap, greaterThanOrEqualTo(39.999));
+    }
+  });
+
   test('waiting rows sleep only while no flight can move or enter', () {
     final lanes = Lanes<int>(gap: 40);
     lanes.add(1, 80, 120);

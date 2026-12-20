@@ -76,6 +76,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
   // A queued clip can lose its last lease before its loader starts. In
   // that case its completion never fires; the observer must not retain it.
   final _pausedPosters=Expando<bool>();
+  final _pendingPins=Expando<bool>();
   late final _model = _FlightModel(() => _emitClock.elapsed);
   late final ticker = createTicker(_tick);
   late StreamSubscription<_ChatPaint> _sub;
@@ -304,6 +305,35 @@ class _FlightCanvasState extends State<_FlightCanvas>
     }
   }
 
+  // A fixed emote may finish loading during a rest. The poster can
+  // become available before the rest of the animation. Wake only its
+  // current owner, without retaining the route while the request runs.
+  void _watchPin(_Clip clip) {
+    if (_pendingPins[clip]==true) return;
+    _pendingPins[clip]=true;
+    unawaited(_pinReady(WeakReference(this),clip));
+  }
+
+  static Future<void> _pinReady(WeakReference<_FlightCanvasState> ref,_Clip clip) async {
+    void wake() {
+      final state=ref.target;
+      if (state==null || !state.mounted || state._idle==null ||
+          !clip.alive || clip.frames.isEmpty) return;
+      if (state._model._fixed.values.any((row)=>
+          row.$1.painter._held.any((item)=>identical(item.$1,clip)))) {
+        state._wakeCanvas();
+      }
+    }
+    if (clip.frames.isEmpty) {
+      await clip.poster;
+      wake();
+    }
+    if (!clip.ready.isCompleted) {
+      await clip.ready.future;
+      if (clip.frames.length>1) wake();
+    }
+  }
+
   // A paused or buffering picture has no tick to reveal an emote that
   // finished loading. Repaint the existing reservations once on completion;
   // neither the motion clock nor the pending queues should advance.
@@ -322,7 +352,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
   static Future<void> _posterReady(WeakReference<_FlightCanvasState> ref,_Clip clip) async {
     await clip.poster;
     final state=ref.target;
-    if (state==null || !state.mounted || !state._drawable || state._running && !state._parked ||
+    if (state==null || !state.mounted || !state._drawable || state._running && !state._parked && state._model._heldBand==null ||
         !clip.alive || clip.frames.isEmpty) return;
     // Another room or the transcript may be the only remaining owner.
     bool uses(_FlightText painter)=>painter._held.any((slot)=>identical(slot.$1,clip));
@@ -618,10 +648,12 @@ class _FlightCanvasState extends State<_FlightCanvas>
         _urgent.isEmpty && _incoming.isEmpty) && _model.canIdle) {
       // Keep ageing the queue even if the only usable row is being held.
       // Elapsed time advances on wake; the held items keep their own clock.
-      if (_localOnly) _watchPausedPosters();
+      final delay=_model.idleDelay(_cadence,_watchPin);
+      if (delay==null) return;
+      if (_localOnly || _model._heldBand!=null) _watchPausedPosters();
       _sleeping=true;
       ticker.muted=true;
-      _idle??=Timer(const Duration(milliseconds:250),_wakeCanvas);
+      _idle??=Timer(delay,_wakeCanvas);
     }
   }
 
@@ -775,14 +807,24 @@ class _FlightModel extends ChangeNotifier {
   void repaintVisible() {
     if (_fixed.isNotEmpty || lanes.visible.isNotEmpty) notifyListeners();
   }
-  bool get onlyStaticLabels=>_fixed.isNotEmpty &&
-      _fixed.entries.every((row)=>row.key==_heldBand?.slot ||
-          (lanes.remotePaused && row.value.$1.event.kind!=ChatKind.local) ||
-          !row.value.$1.painter.animated);
+  // No continuous motion remains. Wake for the first pin expiry or
+  // animated glyph change. Held labels and paused remote rows keep their
+  // own clocks, so only an explicit release can restart those deadlines.
+  Duration? idleDelay(FlightCadence cadence,void Function(_Clip) watch) {
+    var remaining=1000000;
+    for (final row in _fixed.entries) {
+      final pin=row.value;
+      if (row.key==_heldBand?.slot ||
+          lanes.remotePaused && pin.$1.event.kind!=ChatKind.local) continue;
+      final now=_timeFor(pin.$1);
+      remaining=math.min(remaining,(pin.$2-now).inMicroseconds);
+      remaining=pin.$1.painter.nextInkChangeUs(now-pin.$3,remaining,watch);
+    }
+    return cadence.restBefore(remaining);
+  }
 
   int _admissionRows=0;
   bool get canIdle {
-    if (_fixed.isNotEmpty && !onlyStaticLabels) return false;
     if (!lanes.busy) return _fixed.isNotEmpty;
     // A standing band can leave no room for the measured candidate. The
     // painted row height excludes that candidate, so reuse the actual grid.
