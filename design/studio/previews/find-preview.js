@@ -7,15 +7,36 @@ function enterFind(){
   s=frame.searchModel(current.stage);findSessions.set(current.key,s);bindQuery(s)
  }
 }
+function resetFindDraft(s){
+ s.searchVersion=(s.searchVersion||0)+1;
+ s.phase='main';s.submitted='';s.link='';s.limit=6;s.filter='';s.keep=false
+}
 function bindQuery(s){
  const el=iframeDoc.querySelector('.queryText');if(!el)return;
  el.contentEditable='plaintext-only';el.setAttribute('role','textbox');el.setAttribute('aria-label','输入搜索内容');
  el.dataset.hint=prof.w<355?'主播、房间或链接':'主播、直播间或粘贴链接';
  el.textContent=s.query;el.classList.remove('muted');
  el.oninput=()=>{
-  const hadText=!!s.query;
+  const previous=s.query,hadText=!!previous;
   s.query=el.textContent.slice(0,16385);
   if(s.query!==el.textContent)el.textContent=s.query;
+  if(previous.trim()!==s.query.trim()){
+   const stale=s.phase!=='main';
+   resetFindDraft(s);
+   if(stale){
+    // Replace only results and toolbar state, preserving IME composition.
+    const box=iframeDoc.createElement('div');
+    box.innerHTML=frame.searchPage(s);
+    const body=el.closest('.queryBody');
+    body.querySelector('.directoryNote63')?.remove();
+    for(const selector of ['.searchResults','.submitQuery']){
+     body.querySelector(selector).replaceWith(box.querySelector(selector));
+    }
+    for(const node of demoTargets()){
+      node.tabIndex=0;node.style.cursor='pointer';node.setAttribute('role','button');
+    }
+   }
+  }
   if(hadText===!!s.query)return;
   const box=iframeDoc.createElement('div');box.innerHTML=frame.findBar(s);
   const next=box.querySelector('.queryField .act');
@@ -500,10 +521,11 @@ function studioAddresses63(raw,owner,choose,search){
  return true
 }
 function findSubmit(s){
+ const version=s.searchVersion=(s.searchVersion||0)+1;
  s.query=s.query.trim();s.submitted=s.query;s.limit=6;
  if(!s.query){s.phase='main';paintFind(s,true);return}
  const raw=s.query;
- const valid=()=>findSessions.get(current.key)===s&&s.query===raw;
+ const valid=()=>findSessions.get(current.key)===s&&s.searchVersion===version&&s.query===raw;
  if(studioAddresses63(raw,valid,
     label=>{s.phase='link';s.link=label;paintFind(s)},
     text=>{s.phase='results';s.query=s.submitted=text;paintFind(s)}))return;
@@ -515,7 +537,7 @@ function findSubmit(s){
 }
 function findScopeModal(s){
  const ids=frame.findPlatforms(s),initial=frame.findEnabled(s),draft=new Set(initial);
- const choose=site=>{closeModal();s.site=site;if(s.query)findSubmit(s);else paintFind(s)};
+ const choose=site=>{closeModal();s.site=site;if(s.submitted&&s.phase!=='main')findSubmit(s);else paintFind(s)};
  const list=E('div','findSources'),tools=E('div','findTools'),actions=E('div','findTools');
  list.style.cssText='max-height:min(43vh,420px);overflow:auto;overscroll-behavior:contain';
  tools.style.cssText=actions.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px';
@@ -574,7 +596,7 @@ function searchClick(n){
      B('取消',closeModal))
   }
  }
- else if(n.matches('.clearWord')){s.phase='main';s.query='';paintFind(s,true)}
+ else if(n.matches('.clearWord')){resetFindDraft(s);s.query='';paintFind(s,true)}
  else if(n.matches('.submitQuery')){
   if(s.phase==='loading'){s.phase='main';paintFind(s,true)}
   else findSubmit(s)
@@ -582,7 +604,7 @@ function searchClick(n){
  else if(n.matches('.findKind .opt')){
   s.people=qa('.opt',n.parentNode).indexOf(n)===1;
   if(!frame.findPlatforms(s).includes(s.site))s.site=-1;
-  if(s.query)findSubmit(s);else paintFind(s)
+  if(s.submitted&&s.phase!=='main')findSubmit(s);else paintFind(s)
  }
  else if(n.matches('.findScope'))findScopeModal(s);
  else if(n.matches('.findFilter')){

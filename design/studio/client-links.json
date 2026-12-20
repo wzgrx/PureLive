@@ -18352,7 +18352,7 @@
       "ui.search.platforms",
       "ui.search.options"
     ],
-    "note": "同一查询使用独立的翻页位置。站点返回的当前页没有匹配项时仍可继续。单选站名或多选后应用范围，取消不保存。Studio 使用本地示例，统计只计算当前可见结果。",
+    "note": "各站点独立续页。切换账号或目录语言时移除对应站点旧结果，保留其他来源。按房间编号识别新增项，空页可继续。修改关键词会清空前次结果，取消范围选择不保存。Studio 使用本地示例。",
     "links": [
       [
         "搜索分页契约",
@@ -18413,6 +18413,36 @@
         "并行关键词独立续页",
         "packages/providers/lib/search_pages.dart",
         "final _legacyQueries=<String,RoomQuery>{};"
+      ],
+      [
+        "旧请求释放搜索队列",
+        "packages/application/lib/src/live_lookup.dart",
+        "final result=await Future.any<_LookupPage?>("
+      ],
+      [
+        "目录语言更新",
+        "packages/application/lib/src/live_lookup.dart",
+        "Set<String> invalidateLanguages()"
+      ],
+      [
+        "结果排序复用",
+        "packages/application/lib/src/live_lookup.dart",
+        "final snapshot=List<Room>.unmodifiable(rows);"
+      ],
+      [
+        "翻页新增房间",
+        "packages/application/lib/src/live_lookup.dart",
+        "slot.duplicates=additions.any("
+      ],
+      [
+        "局部清空筛选位置",
+        "packages/presentation/lib/src/live_finder.dart",
+        "void _forgetResults("
+      ],
+      [
+        "判断新增可见结果",
+        "packages/presentation/lib/src/live_finder.dart",
+        "if (!_visible().any((room)=>!previous.contains(room.id)))"
       ]
     ]
   },

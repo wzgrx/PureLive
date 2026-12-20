@@ -25,8 +25,19 @@ final class ListingPageState {
   }
 }
 
+typedef _LookupPage = ({List<HostMatch> rows, bool? more});
+
+String _language(Source site) => site is LocalizedDirectory ? site.catalogLanguage : '';
+
 final class _Cursor {
-  _Cursor(this.site,this.account);
+  _Cursor(this.site,this.account) : language = _language(site);
+  String language;
+  Completer<void>? retired;
+  void retire() {
+    final signal = retired;
+    retired = null;
+    if (signal != null && !signal.isCompleted) signal.complete();
+  }
   final revisions=ListingPageState();
   int account;
   final Source site;
@@ -48,11 +59,13 @@ final class LiveLookup {
     slot.revisions.reset();
     slot
       ..account=_profile(source)
+      ..language=_language(slot.site)
       ..page=0
       ..duplicates=0
       ..reader=null
       ..more=true
       ..error=null;
+    _sorted = null;
     _matches.removeWhere((key,_)=>key.source==source);
     _hints.removeWhere((key,_)=>key.source==source);
   }
@@ -61,10 +74,13 @@ final class LiveLookup {
   final _cursors=<String,_Cursor>{};
   final _matches=<RoomId,HostMatch>{};
   final _hints=<RoomId,Room>{};
+  bool get hasAddresses=>_hints.isNotEmpty;
   List<Room> get addresses=>[
     for(final id in _cursors.keys)
       for(final hint in _hints.values) if(hint.id.source==id) hint,
   ];
+  // Only retain the last sort, independent of the UI's text and tag filters.
+  ({LookupOrder order, bool offline, List<Room> rows})? _sorted;
   int _revision=0;
   bool hosts=false;
   String word='';
@@ -76,11 +92,26 @@ final class LiveLookup {
   };
   // Drop the reader itself so an outstanding request cannot publish rows
   // after an account switch. Other providers keep their results and cursors.
-  bool invalidateSite(String site) {
+  bool invalidateSite(String site) =>
+      _invalidate(site, const Failure(Problem.cancelled,'账号已更改，请刷新列表'));
+
+  Set<String> invalidateLanguages() {
+    final changed = <String>{
+      for (final slot in _cursors.values)
+        if (slot.language != _language(slot.site)) slot.site.id,
+    };
+    for (final site in changed) {
+      _invalidate(site, const Failure(Problem.cancelled,'语言已切换，请重新刷新'));
+    }
+    return changed;
+  }
+
+  bool _invalidate(String site, Failure reason) {
     final old=_cursors[site];
     if (old==null) return false;
-    _cursors[site]=_Cursor(old.site,_profile(site))
-      ..error=const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+    old.retire();
+    _sorted = null;
+    _cursors[site]=_Cursor(old.site,_profile(site))..error=reason;
     _matches.removeWhere((key,_)=>key.source==site);
     _hints.removeWhere((key,_)=>key.source==site);
     return true;
@@ -92,6 +123,8 @@ final class LiveLookup {
   String description(RoomId id)=>_matches[id]?.description??'';
   void reset() {
     _revision++;
+    for (final slot in _cursors.values) { slot.retire(); }
+    _sorted = null;
     _cursors.clear();
     _matches.clear();
     _hints.clear();
@@ -135,17 +168,27 @@ final class LiveLookup {
           changed();
           continue;
         }
-        if (slot.account!=_profile(site.id)) _restart(slot);
+        if (slot.account!=_profile(site.id) || slot.language!=_language(site)) _restart(slot);
         final page=slot.page+1;
+        final retired=Completer<void>();
+        slot.retired=retired;
         try {
-          final result=await _fetch(slot,query,page,searchingHosts)
-              .timeout(const Duration(seconds:12));
+          // Release this worker immediately on a profile/locale switch.
+          // Future.any still observes a late failure from the original read.
+          final result=await Future.any<_LookupPage?>([
+            _fetch(slot,query,page,searchingHosts),
+            retired.future.then<_LookupPage?>((_)=>null),
+          ]).timeout(const Duration(seconds:12));
           if(ticket!=_revision) return;
-          if (!identical(slot,_cursors[site.id]) || slot.account!=_profile(site.id)) {
+          if (slot.language!=_language(site)) {
+            throw const Failure(Problem.cancelled,'语言已切换，请重新刷新');
+          }
+          if (result==null || !identical(slot,_cursors[site.id]) || slot.account!=_profile(site.id)) {
             throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
           }
           final pageItems=result.rows;
-          final count=_matches.length;
+          final additions=<RoomId>{};
+          if (pageItems.isNotEmpty) _sorted=null;
           for(final hit in pageItems) {
             if(hit.room.id.source!=site.id) continue;
             if(hit.room.lookupHint) {
@@ -154,6 +197,7 @@ final class LiveLookup {
               }
               continue;
             }
+            if (!_matches.containsKey(hit.room.id)) additions.add(hit.room.id);
             _hints.remove(hit.room.id);
             if (site is ListingRevisions) {
               final id=hit.room.id;
@@ -169,7 +213,7 @@ final class LiveLookup {
           }
           slot.page=page;
           slot.error=null;
-          slot.duplicates=count==_matches.length?slot.duplicates+1:0;
+          slot.duplicates=additions.any(_matches.containsKey)?0:slot.duplicates+1;
           // Explicit continuation belongs to the unfiltered provider feed.
           // An empty match page must still expose the next-page action.
           slot.more=result.more??(pageItems.any((hit)=>hit.room.id.source==site.id && !hit.room.lookupHint) &&
@@ -179,13 +223,16 @@ final class LiveLookup {
         } catch(error) {
           if(ticket!=_revision) return;
           if (identical(slot,_cursors[site.id])) {
-            if (slot.account!=_profile(site.id) || error is Failure && error.kind==Problem.cancelled) {
+            if (slot.account!=_profile(site.id) || slot.language!=_language(site) ||
+                error is Failure && error.kind==Problem.cancelled) {
               _restart(slot);
             }
             slot.error=error is Failure?error:error is FormatException?
                 const Failure(Problem.malformed,'平台结果格式发生变化'):
                 Failure(Problem.transport,error is TimeoutException?'搜索超时':'未能连接该平台');
           }
+        } finally {
+          slot.retire();
         }
         if(ticket!=_revision) return;
         pending--;
@@ -195,7 +242,7 @@ final class LiveLookup {
     await Future.wait([consume(),if(jobs.length>1)consume()]);
   }
 
-  Future<({List<HostMatch> rows,bool? more})> _fetch(
+  Future<_LookupPage> _fetch(
       _Cursor slot,String query,int page,bool streamers) async {
     final site=slot.site;
     if (site is ScopedPresenterLookup) {
@@ -229,6 +276,8 @@ final class LiveLookup {
   }
 
   List<Room> sorted(LookupOrder order,{required bool offline}) {
+    final last=_sorted;
+    if (last!=null && last.order==order && last.offline==offline) return last.rows;
     final ranks={for(final item in _cursors.keys.indexed) item.$2:item.$1};
     final index={for(final item in _matches.keys.indexed) item.$2:item.$1};
     int state(Room r)=>switch(r.status) {
@@ -240,7 +289,7 @@ final class LiveLookup {
     final names=<RoomId,String?>{
       if (byName) for (final row in rows) row.id:DisplayOrder.key(row.name),
     };
-    return rows..sort((a,b) {
+    rows.sort((a,b) {
       final phase=state(a).compareTo(state(b));
       if(phase!=0) return phase;
       if (byName) {
@@ -262,6 +311,9 @@ final class LiveLookup {
       for(final field in fields) { if(field!=0) return field; }
       return index[a.id]!.compareTo(index[b.id]!);
     });
+    final snapshot=List<Room>.unmodifiable(rows);
+    _sorted=(order:order,offline:offline,rows:snapshot);
+    return snapshot;
   }
 }
 

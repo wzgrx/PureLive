@@ -25,7 +25,81 @@ class FakeDecoder implements Decoder {
   }
 }
 
+final class _LookupSite implements LocalizedDirectory, ListingRevisions {
+  _LookupSite(this.id, this.load);
+  final Future<List<Room>> Function(int page) load;
+  @override
+  final String id;
+  @override
+  String get title => id;
+  @override
+  String catalogLanguage = 'zh';
+  @override
+  String get broadcastFilter => '';
+  @override
+  Set<Capability> get capabilities => {Capability.search};
+  @override
+  Room? recognize(String input) => null;
+  @override
+  Future<List<Room>> browse({String keyword = '', int page = 1}) => load(page);
+  @override
+  Future<StreamInfo> resolve(Room room) => throw UnsupportedError('search only');
+  @override
+  Room? reviseListing(Room previous, Room incoming, {required bool search}) =>
+      previous.name == incoming.name ? incoming : null;
+}
+
 void main() {
+  test('switching profiles releases a slow search and language refresh keeps other sites', () async {
+    final stale = Completer<List<Room>>();
+    var revision = 0;
+    final run = LiveLookup(() {}, ensureChannels: () async {},
+        profileRevision: (id) => id == 'a' ? revision : 0);
+    Room hit(String id, String label) =>
+        Room(RoomId(id, '1'), name: label, title: label);
+    final a = _LookupSite('a', (page) async {
+      expect(page, 1);
+      if (revision == 0) return stale.future;
+      return [hit('a', 'new')];
+    });
+    final b = _LookupSite('b', (_) async => [hit('b', 'kept')]);
+    final first = run.start('live', [a, b], streamers: false);
+    await Future<void>.delayed(Duration.zero);
+    revision++;
+    expect(run.invalidateSite('a'), isTrue);
+    await first.timeout(const Duration(seconds: 2));
+    expect(run.busy, isFalse);
+    await run.next(retry: true, only: 'a');
+    final rows = run.sorted(LookupOrder.platform, offline: true);
+    expect(rows.map((r) => r.name), ['new', 'kept']);
+    stale.complete([hit('a', 'old')]);
+    await Future<void>.delayed(Duration.zero);
+    expect(run.sorted(LookupOrder.platform, offline: true), same(rows));
+    a.catalogLanguage = 'en';
+    expect(run.invalidateLanguages(), {'a'});
+    expect(run.sorted(LookupOrder.platform, offline: true).single.name, 'kept');
+    expect(run.failures.keys, ['a']);
+    await run.next(retry: true, only: 'a');
+    expect(run.size, 2);
+  });
+
+  test('a replaced search row counts as progress even when the total stays flat', () async {
+    Room hit(String key, String name) => Room(RoomId('a', key), name: name, title: name);
+    final source = _LookupSite('a', (page) async => switch (page) {
+      1 || 2 => [hit('1', 'first')],
+      3 => [hit('1', 'conflict'), hit('2', 'second')],
+      _ => [hit('3', 'third')],
+    });
+    final run = LiveLookup(() {}, ensureChannels: () async {});
+    await run.start('live', [source], streamers: false);
+    await run.next();
+    await run.next();
+    expect(run.sorted(LookupOrder.smart, offline: true).single.name, 'second');
+    expect(run.hasMore, isTrue);
+    await run.next();
+    expect(run.size, 2);
+  });
+
   test(
     'A slow first frame cannot change a later visit or create phantom history',
     () async {

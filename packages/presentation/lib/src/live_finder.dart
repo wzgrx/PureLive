@@ -52,11 +52,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     super.initState();
     _observeAccounts(s.catalog,(site) {
       if (!run.invalidateSite(site)) return;
-      setState(() {
-        version++;
-        pinned=pinned.where((id)=>id.source!=site).toList(growable:false);
-        if (_expandedHost?.source==site) _expandedHost=null;
-      });
+      setState(() => _forgetResults({site}));
     });
     query.addListener(_editing);
     final initial=widget.initialKeyword.trim();
@@ -72,6 +68,20 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
           s.extractLinks(initial).isNotEmpty || RoomShare.parse(initial).isNotEmpty) return;
       unawaited(submit());
     });
+  }
+
+  void _forgetResults(Set<String> removed) {
+    version++;
+    pinned=pinned.where((id)=>!removed.contains(id.source)).toList(growable:false);
+    if (removed.contains(_expandedHost?.source)) _expandedHost=null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Localizations.maybeLocaleOf(context);
+    final removed=run.invalidateLanguages();
+    if (removed.isNotEmpty) _forgetResults(removed);
   }
 
   @override
@@ -257,11 +267,12 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     final prefs=RoomOrdering.read(store);
     final standard=prefs.order('search');
     final visible=restricted || store.preference('showUnplayableInDiscover')==true;
-    final extra=filter.isNotEmpty && field==KeywordScope.all;
+    final needle=filter.toLowerCase();
+    final extra=needle.isNotEmpty && field==KeywordScope.all;
     final tags=extra?RoomOrdering.labels(store):const <String,List<String>>{};
     final result=sorted.where((room)=>(visible || room.listingNotice==null) &&
-        (filter.isEmpty || field.text(room,extra:[names[room.id.source]??'',...?tags[room.id.key]])
-            .contains(filter.toLowerCase()))).toList();
+        (needle.isEmpty || field.text(room,extra:[names[room.id.source]??'',...?tags[room.id.key]])
+            .contains(needle))).toList();
     final rows=order==LookupOrder.smart && standard!=RoomOrder.legacy?
         prefs.sorted(store,'search',result):result;
     if(pinned.isEmpty) return rows;
@@ -276,7 +287,10 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     pinned=before;
     await run.next(retry:retry,only:only);
     if (!mounted || ticket!=version || retry || !current || before.isEmpty || !run.hasMore) return;
-    if (_visible().length==before.length) notice(context,ClientWords.of(context,'本页没有新匹配项，可继续加载'));
+    final previous=before.toSet();
+    if (!_visible().any((room)=>!previous.contains(room.id))) {
+      notice(context,ClientWords.of(context,'本页没有新匹配项，可继续加载'));
+    }
   }
 
   String _rankLabel(BuildContext context,LookupOrder option)=>ClientWords.of(context,switch(option) {
@@ -584,7 +598,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
           Text(!hidden && problem!=null?ClientWords.of(context,problem.description):_coverage,
               textAlign:TextAlign.center),
           Wrap(alignment:WrapAlignment.center,spacing:6,children:[
-            if(run.addresses.isNotEmpty) FilledButton.tonal(onPressed:_addresses,child:const Text('尝试按编号打开')),
+            if(run.hasAddresses) FilledButton.tonal(onPressed:_addresses,child:const Text('尝试按编号打开')),
             if(hidden) TextButton(onPressed:()=>setState(() {
               restricted=true; offline=true; filter=''; pinned=const [];
             }),child:const Text('显示全部已加载结果')),
@@ -764,7 +778,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
             if(n==null || !current) return;
             if(n==items.length) { await _historyClear(); } else { _reuse(items[n]); }
           },child:const AstraText('最近搜索')),
-          if(matches.isNotEmpty && run.addresses.isNotEmpty) TextButton(onPressed:_addresses,child:const Text('按编号打开')),
+          if(matches.isNotEmpty && run.hasAddresses) TextButton(onPressed:_addresses,child:const Text('按编号打开')),
           if(_webAvailable) TextButton(onPressed:_web,child:const AstraText('网页搜索')),
           if(filter.isNotEmpty) InputChip(label:Text(filter),onDeleted:()=>setState(() {
             filter=''; pinned=const [];
