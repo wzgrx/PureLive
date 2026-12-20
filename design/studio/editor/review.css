@@ -129,3 +129,6 @@
  .auditing .pairTitle span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .auditing .pairTitle strong{flex:none}
 }
+#auditDetails .reviewScope{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 10px}
+#auditDetails .reviewScope span{min-width:0;flex:1 1 128px;font-variant-numeric:tabular-nums}
+#auditDetails .reviewScope button{width:auto;min-height:32px;padding:5px 8px;margin:0;font-size:12px;color:var(--brand)}

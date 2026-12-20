@@ -61,7 +61,7 @@ function showOriginal(initial){
  function jump(id,profile=current.profile,stage='main'){
   const item=getRecord(id);if(!item)return;
   const b=selectSpec(item,profile,stage);if(!b)return;
-  closeModal();reviewRange='';reviewKey='';go(b)
+  closeModal();setReviewRange('');go(b)
  }
  const base=path=>path.split('/').pop(),stack=(...els)=>{const n=E('div','codeStack');n.append(...els);return n};
  const note=t=>E('div','codeNote',t);
@@ -350,7 +350,7 @@ function showOriginal(initial){
    const jumpTools=E('div','traceTools');
    for(const [k,t] of [['translation','翻译设计'],['allNew',stats.addedScenes+' 个专项场景'],['supplement','直播间与弹幕'],['shared','画面相同的入口'],['os','待系统验证']]){
     const set=boards.filter(b=>inRange(b,k));
-    if(set.length)jumpTools.append(B(t+'　'+set.length+' 张',()=>{closeModal();reviewRange=k;reviewKey='';if(!auditActive)toggleReview(true);go(set[0]);setAnalysis(true)}))
+    if(set.length)jumpTools.append(B(t+'　'+set.length+' 张',()=>{closeModal();setReviewRange(k);if(!auditActive)toggleReview(true);go(set[0]);setAnalysis(true)}))
    }
    const items=E('div','traceList');grid.append(jumpTools,items);let start=0;
    function pageItems(){
@@ -401,7 +401,7 @@ function showOriginal(initial){
    const affected=Object.keys(verification.notes).filter(k=>verification.notes[k].client.some(([sym])=>n.client.some(([a])=>sym===a)));
    const select=E('select','sourceJump');select.setAttribute('aria-label','共享组件的画布');
    opts(select,[['','共享组件的画布 · '+affected.length],...affected.map(k=>[k,'#'+verification.notes[k].no+'  '+k])],'');
-   select.onchange=()=>{if(select.value){closeModal();reviewRange='';reviewKey='';go(lookup(select.value))}};list.append(select)
+   select.onchange=()=>{if(select.value){closeModal();setReviewRange('');go(lookup(select.value))}};list.append(select)
   }else list.append(note('尚未绑定 Flutter 实现'));
   group('Studio 绘图函数');
   if(!ev.sha)list.append(note('缺少本版渲染证据'));
@@ -522,44 +522,25 @@ function showOriginal(initial){
   const verified=k=>verification.notes[k]?.active;
   const tally=bs=>bs.filter(localReviewed).length;
   const sources=bs=>new Set(bs.filter(b=>verified(b.key)).map(b=>reviewLib.catalog[b.key].image)).size;
-  const evidence=lib.runtime?.evidence||{};
   const names={android:'Android 模拟器',windows:'Windows 组件图',linux:'Linux 组件图',layout:'仅 Linux 模拟尺寸',pending:reviewLib.sourceOnly?'未加载本地实图':'实图待采集'};
-  const proof=b=>evidence[b.key]||'pending';
-  const matching=b=>['android','windows','linux'].includes(proof(b));
-  const totalOnOS=boards.filter(matching).length,layout=boards.filter(b=>proof(b)==='layout').length;
+  const proof=reviewProof;
+  const {totalOnOS,layout}=reviewEvidenceCounts();
   const title=E('b','traceTitle','本机复核 '+localTotal()+' / '+boards.length+' 张');
   const status=note(deliveryLabel()+'。当前版本有效记录 '+verifiedTotal+' 张，组件测试记录 '+verification.componentCases+' 张。目标平台预览 '+totalOnOS+' 张，模拟尺寸 '+layout+' 张。');
   function selectBoard(b){
-   closeModal();reviewRange='';reviewKey='';go(b);if(!auditActive)toggleReview(true);else setAnalysis(true)
+   closeModal();setReviewRange(filter.value,search.value);go(b);if(!auditActive)toggleReview(true);else setAnalysis(true)
   }
   const resume=B('继续查看',()=>{},'solid');
   side.append(resume);
   search.type='search';search.placeholder='搜索编号、入口、设备或状态';search.setAttribute('aria-label','搜索审核进度');
-  opts(filter,[['','全部画布'],['open','本机未复核'],['seen','本机已复核'],['review','需改进、待真机或样式已变'],['translation','实时字幕与翻译'],['active','当前版本有效记录'],['flutter','有组件测试记录'],['host','目标平台预览 · '+totalOnOS],['layout','仅模拟尺寸 · '+layout],['pending',names.pending+' · '+(boards.length-totalOnOS-layout)]],'');
+  const counts={host:totalOnOS,layout,pending:boards.length-totalOnOS-layout};
+  opts(filter,reviewFilters.map(([k,t])=>[k,Object.hasOwn(counts,k)?t+' · '+counts[k]:t]),reviewRange);
   filter.setAttribute('aria-label','进度范围');
   side.append(search,filter,list);
   panel.append(title,status,note('本机进度只统计手动标记为“已复核”的内置画布。'),target);
-  const searchTerms=new Map();
-  let results=new Map(),page=0,activeId;
+  search.value=reviewQuery;
+  let results=new Map(),page=0,activeId,displayed;
   const pageSize=80;
-  function matchesText(b,q){
-   if(!q)return true;
-   if(!searchTerms.has(b.key))searchTerms.set(b.key,
-     [b.key,getRecord(b.id).title,profiles[b.profile].name,boardLabel(b)].join(' ').toLowerCase());
-   return searchTerms.get(b.key).includes(q);
-  }
-  const keep=b=>{
-   switch(filter.value){
-    case 'open':return !localReviewed(b);
-    case 'seen':return localReviewed(b);
-    case 'review':case 'translation':return inRange(b,filter.value);
-    case 'active':return verified(b.key);
-    case 'flutter':return verification.notes[b.key]?.test;
-    case 'host':return matching(b);
-    case 'layout':case 'pending':return proof(b)===filter.value;
-    default:return true;
-   }
-  };
   function open(id){
    activeId=id;
    const bs=results.get(id);target.replaceChildren();
@@ -591,13 +572,12 @@ function showOriginal(initial){
    list.scrollTop=active?Math.max(0,active.offsetTop-list.offsetTop-40):0;
   }
   function refresh(){
-   const q=search.value.trim().toLowerCase().replace(/^#(?=\d)/,'');
-   const number=/^\d+$/.test(q);
-   const candidates=number?[boards[Number(q)-1]].filter(Boolean):boards;
+   const {items}=filteredReviews(filter.value,search.value);
+   if(displayed===items)return;
+   displayed=items;
    results=new Map();
    let next;
-   for(const b of candidates){
-    if(!keep(b)||(!number&&!matchesText(b,q)))continue;
+   for(const b of items){
     if(!results.has(b.id))results.set(b.id,[]);
     results.get(b.id).push(b);
     if(!next&&!localReviewed(b))next=b;

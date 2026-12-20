@@ -64,8 +64,57 @@ function deliveryLabel(){
  const d=reviewLib.delivery||lib.translation.delivery;
  return d?'历史交付 '+d.reviewed+' / '+d.total+' 张 · 不含后续翻译稿':'未载入历史交付统计';
 }
-const reviewFilters=[['','全部新设计'],['translation','实时字幕与翻译'],['inspected','当前版本有效记录'],['unseen','当前版本缺少记录'],['todo','本机未复核'],['implemented','Flutter 组件已测试'],['allNew','各端场景'],['supplement','直播间'],['direct','同场景参照'],['related','关联参照'],['captured','客户端参照'],['shared','共享画面'],['unique','无重复画面'],['os','需原生复核'],['issues','有布局约束'],['review','我标记待复核'],['done','我已复核']];
-let reviewRange='';
+const reviewFilters=[['','全部新设计'],['translation','实时字幕与翻译'],['inspected','当前版本有效记录'],['unseen','当前版本缺少记录'],['todo','本机未复核'],['implemented','Flutter 组件已测试'],['allNew','各端场景'],['supplement','直播间'],['direct','同场景参照'],['related','关联参照'],['captured','客户端参照'],['shared','共享画面'],['unique','无重复画面'],['os','需原生复核'],['issues','有布局约束'],['review','我标记待复核'],['done','我已复核'],['host','目标平台预览'],['layout','仅模拟尺寸'],['pending',reviewLib?.sourceOnly?'未加载本地实图':'实图待采集'],['here','相同设备']];
+let reviewRange='',reviewQuery='';
+const reviewIndexes=new WeakMap();
+const reviewProof=b=>lib.runtime?.evidence?.[b.key]||'pending';
+const reviewPlatform=b=>['android','windows','linux'].includes(reviewProof(b));
+let reviewEvidence;
+function reviewEvidenceCounts(){
+ if(reviewEvidence)return reviewEvidence;
+ let totalOnOS=0,layout=0;
+ for(const b of boards){
+  if(reviewPlatform(b))totalOnOS++;
+  else if(reviewProof(b)==='layout')layout++
+ }
+ return reviewEvidence={totalOnOS,layout}
+}
+function setReviewRange(kind,query=''){
+ reviewRange=kind;reviewQuery=query.trim();reviewKey='';
+}
+const reviewText=new WeakMap();
+function reviewSearchText(b){
+ let text=reviewText.get(b);
+ if(text===undefined){
+  const e=reviewLib.catalog[b.key];
+  text=[b.key,getRecord(b.id).title,profiles[b.profile].name,boardLabel(b),
+    e.match,e.proof,reviewLib.pictures[e.image]?.from].join(' ').toLowerCase();
+  reviewText.set(b,text);
+ }
+ return text
+}
+// Reuse the same ordered result in the picker, ledger and comparison pane.
+// Static groups survive edits. Local decisions and notes that affect a
+// status search must also follow undo, redo and a project replacement.
+function filteredReviews(kind,query){
+ const q=query.trim().toLowerCase().replace(/^#(?=\d)/,'');
+ const profile=kind==='here'?current.profile:'';
+ const revision=q||['todo','done','review'].includes(kind)?version:0;
+ const prev=reviewIndexes.get(project);
+ if(prev&&prev.revision===revision&&prev.kind===kind&&
+    prev.q===q&&prev.profile===profile)return prev;
+ const number=/^\d+$/.test(q);
+ const candidates=number?[boards[Number(q)-1]].filter(Boolean):boards;
+ const items=[],rank=new Map();
+ for(const b of candidates){
+  if(!inRange(b,kind))continue;
+  if(q&&!number&&!reviewSearchText(b).includes(q)&&!(reviewStatus(b.key)||'未标记').includes(q))continue;
+  rank.set(b.key,items.length);
+  items.push(b);
+ }
+ const result={revision,kind,q,profile,items,rank};
+ reviewIndexes.set(project,result);return result
+}
 function inRange(b,k){
  const e=reviewLib.catalog[b.key];
  if(!e)return false;
@@ -77,6 +126,8 @@ function inRange(b,k){
    case 'unseen':return !verification.notes[b.key]?.active;
    case 'implemented':return !!verification.notes[b.key]?.test;
    case 'here':return b.profile===current.profile;
+   case 'host':return reviewPlatform(b);
+   case 'layout':case 'pending':return reviewProof(b)===k;
    case 'allNew':return b.id.startsWith('detail.');
    case 'supplement':return ['player','provider','chat','playerPanel'].includes(e.reviewClass);
    case 'direct':return !!e.sameScene;
@@ -92,9 +143,21 @@ function inRange(b,k){
  }
 }
 function stepReview(d){
- let i=reviewSet.get(current.key)??(d>0?-1:0);
- for(let n=0;n<boards.length;n++){i=(i+d+boards.length)%boards.length;if(boards[i].key!==current.key&&inRange(boards[i],reviewRange)){go(boards[i]);return}}
- say('当前范围没有其他画布，请点击序号更换筛选。')
+ const {items,rank}=filteredReviews(reviewRange,reviewQuery);
+ const at=rank.get(current.key);
+ if(!items.length||items.length===1&&at===0){
+  say('当前范围没有其他画布，请点击序号更换筛选。');return
+ }
+ if(at!=null){go(items[(at+d+items.length)%items.length]);return}
+ // Signing off a pending board removes it from the result. Continue from
+ // its insertion point rather than restarting at the top of the queue.
+ const index=reviewSet.get(current.key)??(d>0?-1:boards.length);
+ let left=0,right=items.length;
+ while(left<right){
+  const mid=(left+right)>>>1;
+  if(reviewSet.get(items[mid].key)<index)left=mid+1;else right=mid
+ }
+ go(items[(left+(d<0?-1:0)+items.length)%items.length])
 }
 function bindReview(){
  $('auditToggle').hidden=!reviewLib;
@@ -118,7 +181,7 @@ function bindReview(){
   ['route.LivePlay--windows','桌面直播间'],['ui.room.switch--windows','桌面换台'],['ui.tv.settings--tv','电视设置'],['ui.tv.playback--tv','电视播放设置']
  ];
  opts($('pairJump'),[['','常用界面'],...choices.filter(([k])=>lookup(k)&&(reviewLib.catalog[k]?.translation||hasRef(reviewLib.catalog[k]?.image)))],'');
- $('pairJump').onchange=e=>{const b=lookup(e.target.value);if(b){reviewRange='';refType='neon';reviewKey='';go(b)}else paneTitle()};
+ $('pairJump').onchange=e=>{const b=lookup(e.target.value);if(b){setReviewRange('');refType='neon';go(b)}else paneTitle()};
  $('refPic').onerror=()=>{if(!auditActive||!$('refPic').hasAttribute('src'))return;$('refPic').hidden=true;$('noRef').hidden=false;$('noRef').textContent='参照图载入失败，请从图库重新选择。';$('enlarge').disabled=true};
 
  $('enlarge').onclick=$('refPic').onclick=enlargeReference;
@@ -205,31 +268,25 @@ async function attachRef(file){
 function jumpReview(){
  const row=E('div','eNav'),q=E('input'),list=E('div','eList'),filter=E('select'),status=E('div','eNote');
  q.placeholder='输入序号、状态或画布 ID';q.setAttribute('aria-label',q.placeholder);q.type='search';
- opts(filter,[...reviewFilters,['here','相同设备']],reviewRange);
+ opts(filter,reviewFilters,reviewRange);q.value=reviewQuery;
  filter.setAttribute('aria-label','逐张核对范围');
- row.append(q,filter);let items=[],limit=0;
+ row.append(q,filter);let items,limit=0;
  function page(){
   list.querySelector('.loadPage')?.remove();
   for(const b of items.slice(limit,limit+80)){
    const e=reviewLib.catalog[b.key],rec=getRecord(b.id);
-   const bt=B(String(reviewSet.get(b.key)+1).padStart(4,'0')+'　'+rec.title+'  ·  '+variantLabel(b)+'　'+(reviewStatus(b.key)||e.match||'源码'),()=>{reviewRange=filter.value;reviewKey='';closeModal();go(b);setAnalysis(true)},b===current?'on':'');list.append(bt)
+   const bt=B(String(reviewSet.get(b.key)+1).padStart(4,'0')+'　'+rec.title+'  ·  '+variantLabel(b)+'　'+(reviewStatus(b.key)||e.match||'源码'),()=>{setReviewRange(filter.value,q.value);closeModal();go(b);setAnalysis(true)},b===current?'on':'');list.append(bt)
   }
   limit+=80;if(items.length>limit)list.append(B('继续载入',page,'loadPage'))
  }
  function refresh(){
-  const s=q.value.trim().toLowerCase().replace(/^#(?=\d)/,'');
-  const number=/^\d+$/.test(s);
-  const candidates=number?[boards[Number(s)-1]].filter(Boolean):boards;
-  items=candidates.filter(b=>{
-   if(!inRange(b,filter.value))return false;
-   if(!s||number)return true;
-   const e=reviewLib.catalog[b.key];
-   return [b.key,getRecord(b.id).title,boardLabel(b),profiles[b.profile].name,
-      e.match,e.proof,reviewLib.pictures[e.image]?.from,reviewStatus(b.key)]
-      .join(' ').toLowerCase().includes(s);
-  });limit=0;list.replaceChildren();status.textContent=items.length+' / '+boards.length+' 张';page()
+  const result=filteredReviews(filter.value,q.value);
+  if(items===result.items)return;
+  items=result.items;
+  limit=0;list.replaceChildren();status.textContent=items.length+' / '+boards.length+' 张';page()
  }
- q.oninput=filter.onchange=refresh;refresh();bigModal('逐张核对',row,status,list);q.focus()
+ q.oninput=e=>{if(!e.isComposing)refresh()};
+ q.oncompositionend=filter.onchange=refresh;refresh();bigModal('逐张核对',row,status,list);q.focus();q.select()
 }
 function pictureList(){
  const row=E('div','eNav'),filter=E('select'),q=E('input'),grid=E('div','neonGrid'),all=Object.entries(reviewLib.pictures);
@@ -256,7 +313,7 @@ function reviewedBoardInfo(p,title,ev,r){
  function scopeTo(part){
   const first=boards.find(b=>inRange(b,part));
   if(!first){say('这个范围没有画布');return}
-  reviewRange=part===reviewRange?'':part;reviewKey='';
+  setReviewRange(part===reviewRange&&!reviewQuery?'':part);
   if(reviewRange)go(first);else renderReview()
  }
  const tally=(label,num,tag)=>B(label+' '+num,()=>scopeTo(tag),reviewRange===tag?'on':'');
@@ -280,7 +337,7 @@ function renderReview(){
  if(!auditActive)return;
  const ev=evidence(),r=currentReview(),idx=reviewSet.get(current.key);
  const status=reviewStatus(current.key);
- const stamp=JSON.stringify([current.key,r.ref,r.photo,status,project.styleRevision,reviewRange,refType,theme,!!Object.keys(boardData()).length]);
+ const stamp=JSON.stringify([current.key,r.ref,r.photo,status,project.styleRevision,reviewRange,reviewQuery,refType,theme,!!Object.keys(boardData()).length]);
  if(stamp===reviewKey){paneTitle();const note=$('auditDetails').querySelector('textarea');if(note&&document.activeElement!==note)note.value=project.notes[current.key]||'';fitBoard();return}reviewKey=stamp;
  const p=$('auditDetails'),line=E('div','meter'),span=E('span');
  $('auditNumber').textContent=idx==null?'自建画布':(idx+1)+' / '+boards.length;
@@ -290,10 +347,19 @@ function renderReview(){
  const divider=E('div','auditBadge',ev.verdict||'自行对照');span.style.width=100*localTotal()/boards.length+'%';line.title='内置画布本机复核比例';line.append(span);
  p.replaceChildren(divider,title,E('div','quiet',ev.device||prof.name),desc);
  const section=(name,text)=>{p.append(E('h4','',name),E('p','',text))};
- const scope=E('div','scopeRow'),show=B('直播间',()=>{reviewRange=reviewRange==='supplement'?'':'supplement';reviewKey='';if(!inRange(current,reviewRange))stepReview(1);else renderReview()},reviewRange==='supplement'?'on':''),pick=B('筛选',jumpReview);
- const more=B('各端场景',()=>{reviewRange=reviewRange==='allNew'?'':'allNew';reviewKey='';if(!inRange(current,reviewRange))stepReview(1);else renderReview()},reviewRange==='allNew'?'on':'');
+ const scope=E('div','scopeRow'),show=B('直播间',()=>{setReviewRange(reviewRange==='supplement'&&!reviewQuery?'':'supplement');if(!inRange(current,reviewRange))stepReview(1);else renderReview()},reviewRange==='supplement'?'on':''),pick=B('筛选',jumpReview);
+ const more=B('各端场景',()=>{setReviewRange(reviewRange==='allNew'&&!reviewQuery?'':'allNew');if(!inRange(current,reviewRange))stepReview(1);else renderReview()},reviewRange==='allNew'?'on':'');
  scope.append(more,pick,show,B('代码与覆盖',()=>showOriginal()));p.prepend(scope);
- if(reviewRange){const subset=boards.filter(x=>inRange(x,reviewRange)),num=subset.findIndex(x=>x.key===current.key);const tag=E('div','quiet',((reviewFilters.find(x=>x[0]===reviewRange)||[])[1]||'相同设备')+' · '+(num<0?'当前不在筛选内':(num+1)+' / '+subset.length));p.insertBefore(tag,divider)}
+ if(reviewRange||reviewQuery){
+  const {items,rank}=filteredReviews(reviewRange,reviewQuery),num=rank.get(current.key);
+  const name=reviewFilters.find(([id])=>id===reviewRange)?.[1]||'全部新设计';
+  const query=reviewQuery?' · “'+reviewQuery+'”':'';
+  const where=num==null?'当前不在结果内 · 余 '+items.length+' 张':(num+1)+' / '+items.length;
+  const scopeInfo=E('div','reviewScope');
+  scopeInfo.append(E('span','quiet',name+query+' · '+where),
+    B('清除筛选',()=>{setReviewRange('');renderReview()}));
+  p.insertBefore(scopeInfo,divider)
+ }
  if(ev.planned){
   const method=E('div','evidenceLevel'+(ev.sameScene?' matched':''));method.append(E('strong','',personalEvidence()),E('p','',r.ref||refType==='user'?'当前使用个人选择的参照。以下结论来自交付稿。':ev.proof));
   function personalEvidence(){return r.ref||refType==='user'?'个人配对':ev.match}
@@ -307,7 +373,7 @@ function renderReview(){
    const sh=E('div','scopeRow');section('画面相同的入口','本次出图与以下编号内容一致。每张仍可独立编辑，修改后请重新核对。');for(const i of ev.shared)sh.append(B('#'+i,()=>go(boards[i-1])));p.append(sh)
  }
  if(ev.sha)p.append(E('div','quiet','本次截图 SHA-256  ·  '+ev.sha.slice(0,14)));
- if(ev.sourceKey&&lookup(ev.sourceKey))p.append(B('定位原参照画布',()=>{reviewRange='';go(lookup(ev.sourceKey))},'wide'));
+ if(ev.sourceKey&&lookup(ev.sourceKey))p.append(B('定位原参照画布',()=>{setReviewRange('');go(lookup(ev.sourceKey))},'wide'));
  if(ev.match&&ev.match.includes('同组'))p.append(E('p','quiet','同组截图用于比较导航和分区。具体开关以源码为准。'));
  if(ev.check)section('复核要点',ev.check);
 
