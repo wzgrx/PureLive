@@ -124,7 +124,7 @@ function lab(){
  root.innerHTML=`<div class="lab-select"><label>客户端<select id="simClient">${Object.values(profiles).map(p=>opt(p.id,p.name+' · '+p.w+'×'+p.h)).join('')}</select></label>
  <label>界面与状态<select id="simState">${choices}</select></label><button class="btn" id="simScale">原尺寸</button><button class="btn" id="simRef"></button></div>
  <p class="lab-info" id="simInfo"></p><div id="simBox"><div id="simSizer"><div id="sim"></div></div></div>
- <details class="trace"><summary>对应 Flutter 代码</summary><pre id="simPaths"></pre></details>`;
+ <details class="trace"><summary>对应客户端代码</summary><pre id="simPaths"></pre></details>`;
  id('simClient').value=client;id('simState').value=scene;
  id('simClient').onchange=e=>{client=e.target.value;draw()};
  id('simState').onchange=e=>{scene=e.target.value;draw()};

@@ -21,7 +21,9 @@ final class VideoCueIndex {
   }
   final List<VideoCue> _rows;
   final List<int> _until=[];
-  String at(int ms) {
+  String at(int ms) => cueAt(ms)?.text ?? '';
+
+  VideoCue? cueAt(int ms) {
     var left=0,right=_rows.length;
     while (left<right) {
       final mid=(left+right)~/2;
@@ -32,17 +34,24 @@ final class VideoCueIndex {
       }
     }
     final hits=<String>[];
+    int? start,end;
     for (var i=left-1;i>=0 && _until[i]>ms && hits.length<2;i--) {
       final row=_rows[i];
-      if (row.untilMs>ms && !hits.contains(row.text)) hits.add(row.text);
+      if (row.untilMs>ms && !hits.contains(row.text)) {
+        hits.add(row.text);
+        start??=row.fromMs;
+        if (end==null || end>row.untilMs) end=row.untilMs;
+      }
     }
-    return hits.reversed.join('\n');
+    if (start==null || end==null) return null;
+    if (left<_rows.length && _rows[left].fromMs<end) end=_rows[left].fromMs;
+    return (text:hits.reversed.join('\n'),fromMs:start,untilMs:end);
   }
 }
 
 /// The decoder is the only source of time. No periodic timer is started by
 /// this class and no message is forwarded to live chat, logs or gift counters.
-final class VideoTextClock {
+final class VideoTextClock implements SubtitleTrackDiscovery {
   VideoTextClock(this.clock,this.source,this.store,{
       required this.present,required this.resetScreen,required this.language,this.expire}) {
     _showCaptions=hasCaptions && store.preference('video.caption.enabled')!=false;
@@ -131,11 +140,94 @@ final class VideoTextClock {
   void _notify() {
     if (!_dead) _events.add(null);
   }
-  void _line(String text) {
-    if (_dead || _caption==text) return;
+  VideoCue? _currentCue;
+  void _line(String text, [VideoCue? cue]) {
+    if (_dead || (_caption==text && _currentCue==cue)) return;
+    _currentCue=cue;
     _caption=text;
     _frames.add(text);
   }
+  // The VOD player owns language selection, data loading and the presentation
+  // clock. Translation follows that selection without loading a second copy.
+  TranslationEpoch _epoch=const TranslationEpoch();
+  bool _nativeVisible=true;
+  bool get nativeSubtitleVisible=>_nativeVisible;
+  @override
+  bool get subtitleDiscoveryPending=>current && _showCaptions && !clock.ended &&
+      (subtitleState==VideoTextStatus.loading ||
+          (_active && subtitleState==VideoTextStatus.idle));
+  String get _trackId=>'vod.$selected.$_captionTicket';
+  bool get _selectedReady=>current && _showCaptions &&
+      subtitleState==VideoTextStatus.ready && selected>=0 && selected<tracks.length;
+
+  @override
+  Future<List<SubtitleTrackInfo>> listSubtitleTracks() async=>_trackSnapshot();
+  List<SubtitleTrackInfo> _trackSnapshot() {
+    if (!_selectedReady) return const [];
+    final selectedTrack=tracks[selected];
+    return [SubtitleTrackInfo(id:_trackId,language:selectedTrack.language,
+        title:selectedTrack.label,isSelected:true,isExternal:true,codec:'text')];
+  }
+
+  @override
+  Stream<List<SubtitleTrackInfo>> get subtitleTracks=>Stream.multi((out) {
+    var last=(_selectedReady?_trackId:null,subtitleDiscoveryPending);
+    void publish() {
+      final key=(_selectedReady?_trackId:null,subtitleDiscoveryPending);
+      if (key==last) return;
+      last=key;
+      out.add(_trackSnapshot());
+    }
+    final subscription=changes.listen((_)=>publish(),onDone:out.close);
+    out.onCancel=subscription.cancel;
+    // Reconcile the discovery/listen gap without repeating this event on
+    // unrelated comment updates.
+    out.add(_trackSnapshot());
+  });
+
+  @override
+  Future<bool> selectSubtitleTrack(String? trackId) async =>
+      _selectedReady && trackId==_trackId;
+
+  @override
+  Future<bool> setNativeSubtitleVisible(bool visible) async {
+    if (_dead || (!visible && !_selectedReady)) return false;
+    if (_nativeVisible!=visible) {
+      _nativeVisible=visible;
+      _frames.add(_caption);
+    }
+    return true;
+  }
+
+  @override
+  void updateSubtitleEpoch(TranslationEpoch epoch) {
+    if (_dead || _epoch==epoch) return;
+    _epoch=epoch;
+    if (_frames.hasListener) _frames.add(_caption);
+  }
+
+  @override
+  Stream<SubtitleCueEvent> get subtitleCues=>Stream.multi((out) {
+    (String,TranslationEpoch,VideoCue?)? last;
+    void publish() {
+      if (!_selectedReady) return;
+      final cue=_currentCue;
+      final key=(_trackId,_epoch,cue);
+      if (last==key || (cue==null && last==null)) return;
+      last=key;
+      final offset=_annotations?.offsetMs??0;
+      int local(int value)=>value>offset?(value-offset)*1000:0;
+      out.add(SubtitleCueEvent(trackId:_trackId,text:cue?.text??'',
+          startUs:MediaTimeUs(cue==null?clock.position*1000:local(cue.fromMs)),
+          endUs:cue==null?null:MediaTimeUs(local(cue.untilMs)),
+          language:tracks[selected].language,epoch:_epoch,isFromVod:true,
+          clearsScreen:cue==null));
+    }
+    final subscription=captions.listen((_)=>publish(),onDone:out.close);
+    out.onCancel=subscription.cancel;
+    publish();
+  });
+
   void _clearMessages() {
     _last=null;
     _cursor?.reset();
@@ -355,7 +447,8 @@ final class VideoTextClock {
     }
     if (clock.length<=0) return;
     final now=_time;
-    _line(_showCaptions?_index?.at(now)??'':'');
+    final cue = _showCaptions ? _index?.cueAt(now) : null;
+    _line(cue?.text ?? '',cue);
     if (!_wantsMessages) return;
     if (cursor!=null) {
       final before=_last;

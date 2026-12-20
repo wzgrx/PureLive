@@ -12,6 +12,7 @@
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		A573A630F0D0000000000002 /* AstraPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A573A630F0D0000000000001 /* AstraPicture.swift */; };
+		A573A630F0D000000000C002 /* RecordingPcm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A573A630F0D000000000C001 /* RecordingPcm.swift */; };
 		A573A630F0D0000000000004 /* AstraVideoFrames.m in Sources */ = {isa = PBXBuildFile; fileRef = A573A630F0D0000000000003 /* AstraVideoFrames.m */; };
 		9D2906B1776B486C89B0AC02 /* SignInSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D2906B1776B486C89B0AC01 /* SignInSurface.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
@@ -67,6 +68,7 @@
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		A573A630F0D0000000000001 /* AstraPicture.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AstraPicture.swift; sourceTree = "<group>"; };
+		A573A630F0D000000000C001 /* RecordingPcm.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RecordingPcm.swift; sourceTree = "<group>"; };
 		A573A630F0D0000000000003 /* AstraVideoFrames.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = AstraVideoFrames.m; sourceTree = "<group>"; };
 		A573A630F0D0000000000005 /* AstraVideoFrames.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AstraVideoFrames.h; sourceTree = "<group>"; };
 		9D2906B1776B486C89B0AC01 /* SignInSurface.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../apple/SignInSurface.swift"; sourceTree = SOURCE_ROOT; };
@@ -153,6 +155,7 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				A573A630F0D0000000000001 /* AstraPicture.swift */,
+				A573A630F0D000000000C001 /* RecordingPcm.swift */,
 				A573A630F0D0000000000003 /* AstraVideoFrames.m */,
 				A573A630F0D0000000000005 /* AstraVideoFrames.h */,
 				9D2906B1776B486C89B0AC01 /* SignInSurface.swift */,
@@ -348,6 +351,7 @@
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				A573A630F0D0000000000002 /* AstraPicture.swift in Sources */,
+				A573A630F0D000000000C002 /* RecordingPcm.swift in Sources */,
 				A573A630F0D0000000000004 /* AstraVideoFrames.m in Sources */,
 				A573A630F0C0000000000009 /* SharedRoomInbox.swift in Sources */,
 				9D2906B1776B486C89B0AC02 /* SignInSurface.swift in Sources */,

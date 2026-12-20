@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:astra/playback_pcm.dart';
+import 'package:astra/recording_pcm.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_adapters/playlist_relay.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,33 @@ class _Relay implements ObservableLocalPlaylist {
 }
 
 void main() {
+  test('native recording conversion preserves phase across packet boundaries', () {
+    final samples = Int16List(4410 * 2);
+    for (var i = 0; i < samples.length; i += 2) {
+      samples[i] = 1200;
+      samples[i + 1] = -400;
+    }
+    final bytes = samples.buffer.asUint8List();
+    for (final rate in [16000, 24000]) {
+      final reader = RecordingMonoConverter(offsetUs: 0, rate: rate);
+      final out = BytesBuilder();
+      for (var i = 0; i < 4410; i += 147) {
+        out.add(reader.convert(i * 1000000 ~/ 44100, 44100, 2,
+            Uint8List.sublistView(bytes, i * 4, (i + 147) * 4)));
+      }
+      final normalized = Int16List.sublistView(out.takeBytes());
+      expect(normalized.length, rate ~/ 10);
+      expect(normalized, everyElement(400));
+    }
+  });
+
+  test('a recording seek discards preroll and rejects corrupt PCM', () {
+    final reader = RecordingMonoConverter(offsetUs: 50000, rate: 16000);
+    expect(reader.convert(0, 48000, 2, Uint8List(4800 * 4)), hasLength(1600));
+    expect(() => reader.convert(100000, 48000, 2, Uint8List(3)), throwsFormatException);
+    expect(() => reader.convert(4000000, 48000, 2, Uint8List(4)), throwsFormatException);
+  });
+
   test('translation never opens a network address as a local media file', () {
     for (final source in [
       'https://example.org/video.mp4',

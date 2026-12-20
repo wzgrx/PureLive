@@ -7,9 +7,11 @@ import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/foundation.dart' show Factory;
 import 'package:flutter/widgets.dart';
 
+part 'android_subtitles.dart';
+
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder implements Decoder, PlaybackDiagnosticSource, DetectedVoiceInput, CellAwareDecoder, StandbyOutput, VideoSurfaceIdentity, ConfiguredDecoder, ArchiveDecoder, ReplayFrameMonitor, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, ClockedLiveBuffer, LiveWindowRecovery, FrameRateUpdates, AudioTrim, ListeningOutput, AudioFocusOutput {
+final class AndroidDecoder with _AndroidSubtitles implements SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, CellAwareDecoder, StandbyOutput, VideoSurfaceIdentity, ConfiguredDecoder, ArchiveDecoder, ReplayFrameMonitor, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, ClockedLiveBuffer, LiveWindowRecovery, FrameRateUpdates, AudioTrim, ListeningOutput, AudioFocusOutput {
   bool _focus = false;
   bool _watchReplayFrames=false;
   @override
@@ -226,6 +228,10 @@ final class AndroidDecoder implements Decoder, PlaybackDiagnosticSource, Detecte
       final data = call.arguments as Map;
       final instance = _sessions[data['id']];
       if (instance == null || instance._closed) return;
+      if (call.method=='subtitleFrame') {
+        instance._receiveSubtitle(data);
+        return;
+      }
       if (call.method=='frameRate') {
         final milli=data['code'];
         if (milli is int && instance._texture==data['id']) {
@@ -386,6 +392,7 @@ final class AndroidDecoder implements Decoder, PlaybackDiagnosticSource, Detecte
   Future<void> close()=>_release(keep:false);
   Future<void> _release({required bool keep}) => _retiring??=_finishRelease(keep);
   Future<void> _finishRelease(bool keep) async {
+    _closeSubtitles();
     _closed = true;
     _onInterruption=null;
     final id = _texture;

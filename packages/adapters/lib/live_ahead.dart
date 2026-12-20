@@ -199,7 +199,7 @@ final class _PlaybackTrack {
       final part=_pieces[n]!;
       if (part.date.isNotEmpty) extra.writeln('#EXT-X-PROGRAM-DATE-TIME:'+part.date);
       extra.writeln('#EXTINF:'+(part.ms/1000).toStringAsFixed(3)+',');
-      extra.writeln(session.owner._alias(part.uri));
+      extra.writeln(session.owner._alias(part.uri, reuseMedia: true));
     }
     return text.replaceRange(first.start,first.start,extra.toString())
         .replaceRange(seq.start,seq.end,'#EXT-X-MEDIA-SEQUENCE:'+at.toString());

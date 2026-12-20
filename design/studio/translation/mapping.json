@@ -14,6 +14,30 @@
       [
         "packages/presentation/lib/src/room.dart",
         "Widget _buildCaptionOverlayLayer("
+      ],
+      [
+        "packages/media/lib/android_playback_audio.dart",
+        "final class AndroidPlaybackAudio "
+      ],
+      [
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/PlaybackPcmTap.kt",
+        "internal class PlaybackPcmTap "
+      ],
+      [
+        "packages/media/lib/android_subtitles.dart",
+        "mixin _AndroidSubtitles "
+      ],
+      [
+        "packages/media/lib/astra_media.dart",
+        "void _attachPlayerSubtitleListeners("
+      ],
+      [
+        "apps/client/lib/playback_pcm.dart",
+        "Future<void> _convertApple("
+      ],
+      [
+        "apps/client/ios/Runner/RecordingPcm.swift",
+        "class PlaybackFragment:"
       ]
     ]
   },
@@ -32,6 +56,18 @@
       [
         "packages/presentation/lib/src/translation_bridge.dart",
         "Future<void> _openTranslationControlSheet("
+      ],
+      [
+        "packages/application/lib/src/video_annotations.dart",
+        "final class VideoTextClock "
+      ],
+      [
+        "packages/presentation/lib/src/video_captions.dart",
+        "class _TimedSubtitles extends"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void _bindReplay("
       ]
     ]
   },
@@ -104,6 +140,26 @@
       [
         "packages/presentation/lib/src/record.dart",
         "await _openRecordingSubtitleConfig("
+      ],
+      [
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "fun subtitleSnapshot()"
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "Future<void> handleSubtitleCue("
+      ],
+      [
+        "apps/client/lib/recording_pcm.dart",
+        "final class RecordingMonoConverter "
+      ],
+      [
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/RecordingPcm.kt",
+        "internal class RecordingPcm("
+      ],
+      [
+        "apps/client/ios/Runner/RecordingPcm.swift",
+        "final class RecordingPcm "
       ]
     ]
   }

@@ -806,6 +806,9 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
   }
 
   void _foreground() {
+    // Every window owns its own caption session, even without the recorder.
+    s.translation?.notifyScreenLocked(false);
+    s.translation?.notifyAppBackgrounded(false);
     if(s.recorder.owner) _inbox.resumed();
     _displayRates.foreground(true);
     if (s.recorder.owner) _exitTimer.configure();
@@ -820,11 +823,6 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     s.agenda.foreground(true);
     work.foreground(true);
     s.backups.foreground(true,_backupNotice);
-    final tr = s.translation;
-    if (tr != null && tr.activeListenable.value) {
-      tr.notifyScreenLocked(false);
-      tr.notifyAppBackgrounded(false);
-    }
   }
 
   void _suspend({bool locked=false}) {
@@ -842,7 +840,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     work.foreground(false);
     s.backups.foreground(false,_backupNotice);
     final tr = s.translation;
-    if (tr != null && tr.activeListenable.value) {
+    if (tr != null) {
       if (locked) {
         tr.notifyScreenLocked(true);
       } else {

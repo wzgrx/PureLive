@@ -225,7 +225,9 @@ final class _FakeAudioSource implements AudioSource {
   }
 }
 
-final class _FakeSubtitleSource implements SubtitleTrackSource {
+final class _FakeSubtitleSource implements SubtitleTrackDiscovery {
+  @override
+  bool subtitleDiscoveryPending = false;
   _FakeSubtitleSource({this.allowHideNative = true});
 
   final bool allowHideNative;
@@ -237,7 +239,8 @@ final class _FakeSubtitleSource implements SubtitleTrackSource {
       StreamController<List<SubtitleTrackInfo>>.broadcast();
 
   @override
-  Future<List<SubtitleTrackInfo>> listSubtitleTracks() async => const [
+  Future<List<SubtitleTrackInfo>> listSubtitleTracks() async =>
+      subtitleDiscoveryPending ? const [] : const [
     SubtitleTrackInfo(id: 't1', language: 'ja', isSelected: true),
   ];
 
@@ -303,6 +306,67 @@ Uint8List _pcmSamples(int sampleCount, int amplitude) {
 }
 
 void main() {
+  test('auto input waits for VOD discovery before opening paid speech', () async {
+    final source = _FakeSubtitleSource()..subtitleDiscoveryPending = true;
+    final speech = _FakeSpeechProvider();
+    final ctrl = TranslationSessionController(
+      initialPreferences: const TranslationPreferences(
+        enabled: true, mode: TranslationMode.cloudByok, preferExistingSubtitles: true,
+      ),
+    );
+    addTearDown(ctrl.dispose);
+    await ctrl.configureEndpoints(
+      subtitleSource: source, speechProvider: speech, audioSource: _FakeAudioSource(),
+    );
+    await ctrl.enterRoom(roomKey: 'awaiting_track');
+    expect(ctrl.snapshot.state, TranslationRuntimeState.preparing);
+    expect(speech.openCount, 0);
+    source.subtitleDiscoveryPending = false;
+    source.tracks.add(const []);
+    await Future<void>.delayed(Duration.zero);
+    expect(speech.openCount, 1);
+  });
+
+  test('a room handoff drops the previous tap and respects a paused replacement', () async {
+    final controller = TranslationSessionController(
+      initialPreferences: const TranslationPreferences(
+        enabled: true, mode: TranslationMode.cloudByok,
+      ),
+    );
+    final speech = _FakeSpeechProvider();
+    final first = _FakeAudioSource();
+    final next = _FakeAudioSource();
+    addTearDown(first.close);
+    addTearDown(next.close);
+    addTearDown(controller.dispose);
+    await controller.configureEndpoints(speechProvider: speech, audioSource: first);
+    await controller.enterRoom(roomKey: 'live:a');
+    expect(first.openCount, 1);
+    await controller.enterRoom(roomKey: 'live:b', clearPlaybackInputs: true);
+    expect(first.openCount, 1);
+    expect(first.controller.hasListener, isFalse);
+    await controller.configureEndpoints(
+      speechProvider: speech, audioSource: next, playbackPaused: true,
+    );
+    expect(next.openCount, 0);
+    await controller.onPlaybackPaused(false);
+    expect(next.openCount, 1);
+    expect(first.openCount, 1);
+  });
+
+  test('VOD translation shares the visible cue and its next timing boundary', () {
+    final index = VideoCueIndex([
+      (fromMs: 900, untilMs: 2800, text: 'first'),
+      (fromMs: 1200, untilMs: 1600, text: 'second'),
+      (fromMs: 3000, untilMs: 3300, text: 'first'),
+    ]);
+    expect(index.cueAt(1100), (fromMs: 900, untilMs: 1200, text: 'first'));
+    expect(index.cueAt(1200), (fromMs: 1200, untilMs: 1600, text: 'first\nsecond'));
+    expect(index.at(1600), 'first');
+    expect(index.cueAt(2800), isNull);
+    expect(index.cueAt(3000)?.fromMs, 3000);
+  });
+
   group('SubtitleNormalizer & HypothesisStabilizer & GlossaryResolver', () {
     test(
       'deduplicates YouTube roll-up appends and suffix-prefix rolling windows',

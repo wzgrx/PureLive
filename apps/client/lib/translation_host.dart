@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'playback_pcm.dart';
+import 'recording_pcm.dart';
 
 import 'dart:convert';
 import 'dart:io';
@@ -16,6 +17,8 @@ import 'package:astra_adapters/astra_adapters.dart'
         SubtitleResourcePermit;
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
+import 'package:astra_media/android_decoder.dart' show AndroidDecoder;
+import 'package:astra_media/android_playback_audio.dart';
 import 'package:astra_media/astra_media.dart' show MpvDecoder;
 import 'package:astra_presentation/astra_presentation.dart';
 import 'package:astra_providers/astra_providers.dart';
@@ -265,6 +268,53 @@ final class ClientTranslationHost implements TranslationHost {
   String? _attachedRoomKey;
   Room? _attachedRoom;
   Decoder? _attachedDecoder;
+  SubtitleTrackSource? _videoSubtitles;
+  StreamSubscription<void>? _replayChanges;
+  ReplayProgress? _replayClock;
+  bool _playerPaused = false;
+  bool _backgrounded = false;
+  bool _screenLocked = false;
+  bool get _suspendPlayer => _playerPaused || (_replayClock?.seeking ?? false);
+
+  void _bindReplay(ReplayProgress? clock, SubtitleTrackSource? subtitles) {
+    _videoSubtitles = subtitles;
+    unawaited(_replayChanges?.cancel());
+    _replayChanges = null;
+    _replayClock = clock;
+    if (clock == null) return;
+    var intent = clock.intent;
+    var moving = clock.seeking;
+    var speed = clock.speed;
+    _replayChanges = clock.changes.listen((_) {
+      final controller = _controller;
+      if (_disposed || !_prefs.enabled || controller == null ||
+          clock.closed || !identical(clock, _replayClock)) return;
+      if (clock.seeking) {
+        if (!moving) unawaited(controller.onPlaybackPaused(true));
+        moving = true;
+        return;
+      }
+      if (moving || intent != clock.intent) {
+        // Consecutive seeks collapse into one epoch at the accepted position.
+        // A rejected seek resumes at the unchanged player clock.
+        intent = clock.intent;
+        final resume = moving;
+        moving = false;
+        final seekIntent = intent;
+        unawaited(controller.onSeek(MediaTimeUs(clock.position * 1000)).then<void>((_) async {
+          if (resume && !_disposed && identical(clock, _replayClock) &&
+              identical(controller, _controller) && !clock.seeking &&
+              !clock.closed && clock.intent == seekIntent) {
+            await controller.onPlaybackPaused(_playerPaused);
+          }
+        }));
+      }
+      if (speed != clock.speed) {
+        speed = clock.speed;
+        unawaited(controller.onPlaybackRateChanged(speed));
+      }
+    });
+  }
   String? _boundRoomKey;
   Decoder? _boundDecoder;
   AudioSource? _managedAudioSource;
@@ -566,6 +616,13 @@ final class ClientTranslationHost implements TranslationHost {
       resourceArbiter: _arbiter,
       budgetGuard: _sharedBudgetGuard,
     );
+    // Hardware admission may replace the controller while the app is hidden.
+    // Apply suspension before any audio endpoint can be connected.
+    if (_screenLocked) unawaited(_controller!.onScreenLocked(true));
+    if (_backgrounded) unawaited(_controller!.onAppBackgrounded(true));
+    if (_isDlnaOrStandalone) {
+      unawaited(_controller!.onSpecialPlaybackMode(noSyncAudio: true));
+    }
     _stateSub = _controller!.stateStream.listen((_) => _emit());
     _captionSub = _controller!.captionStream.listen((entry) {
       if (entry == null) {
@@ -881,6 +938,14 @@ final class ClientTranslationHost implements TranslationHost {
 
     if (_disposed || !_prefs.enabled || _isDlnaOrStandalone) return null;
     if (decoder is AudioSource) return decoder as AudioSource;
+    if (decoder is AndroidDecoder) {
+      return _managedAudioSource = AndroidPlaybackAudio(() async {
+        await decoder.rendered;
+        if (_disposed || !_prefs.enabled || _isDlnaOrStandalone ||
+            !identical(_attachedDecoder, decoder)) return null;
+        return decoder.outputId;
+      });
+    }
     if (decoder is! MpvDecoder || decoder.standalone) return null;
     final input = await decoder.translationInput().timeout(
       const Duration(seconds: 12),
@@ -929,10 +994,10 @@ final class ClientTranslationHost implements TranslationHost {
       return;
     }
 
-    SubtitleTrackSource? subSource;
-    if (effectiveDecoder case final SubtitleTrackSource src) {
-      subSource = src;
-    }
+    final SubtitleTrackSource? subSource = _videoSubtitles ??
+        (effectiveDecoder is SubtitleTrackSource
+            ? effectiveDecoder as SubtitleTrackSource
+            : null);
     final audioSource = await _resolveAudioSourceForDecoder(
       effectiveDecoder,
       effectiveRoom,
@@ -946,6 +1011,8 @@ final class ClientTranslationHost implements TranslationHost {
     }
 
     await _controller!.configureEndpoints(
+      playbackPaused: _suspendPlayer,
+      playbackRate: _replayClock?.speed ?? 1.0,
       textTranslator: resolved.text,
       speechProvider: resolved.speech,
       audioSource: audioSource,
@@ -1428,6 +1495,7 @@ final class ClientTranslationHost implements TranslationHost {
     if (gen != _bindingGen || _disposed || !_prefs.enabled) return;
     if (_attachedRoom != null) {
       await _controller!.enterRoom(
+        clearPlaybackInputs: true,
         roomKey: _attachedRoom!.id.key,
         roomTitle: _attachedRoom!.title,
         streamerName: _attachedRoom!.name,
@@ -1444,8 +1512,10 @@ final class ClientTranslationHost implements TranslationHost {
   }
 
   @override
-  void attachRoom(Room room, {Decoder? decoder}) {
+  void attachRoom(Room room, {Decoder? decoder, SubtitleTrackSource? subtitles,
+      ReplayProgress? replay}) {
     if (_disposed) return;
+    _bindReplay(replay, subtitles);
     _attachedRoomKey = room.id.key;
     _attachedRoom = room;
     _attachedDecoder = decoder;
@@ -1462,6 +1532,7 @@ final class ClientTranslationHost implements TranslationHost {
       }
       _ensureLiveRuntimeInitialized(probed: probe);
       await _controller!.enterRoom(
+        clearPlaybackInputs: true,
         roomKey: room.id.key,
         roomTitle: room.title,
         streamerName: room.name,
@@ -1485,6 +1556,8 @@ final class ClientTranslationHost implements TranslationHost {
   void detachRoom(String roomKey) {
     if (_disposed) return;
     if (_attachedRoomKey != roomKey) return;
+    _bindReplay(null, null);
+    _playerPaused = false;
     _attachedRoomKey = null;
     _attachedRoom = null;
     _attachedDecoder = null;
@@ -1495,7 +1568,7 @@ final class ClientTranslationHost implements TranslationHost {
     final gen = ++_bindingGen;
     if (!_liveRuntimeInitialized) return;
     unawaited(() async {
-      await _controller!.enterRoom(roomKey: '');
+      await _controller!.enterRoom(clearPlaybackInputs: true,roomKey: '');
       if (_disposed || !_liveRuntimeInitialized) return;
       _controller!.transcriptStore.clearRoom(roomKey);
       _controller!.messageStore.clearRoom(roomKey);
@@ -1514,18 +1587,24 @@ final class ClientTranslationHost implements TranslationHost {
 
   @override
   void notifyPlaybackPaused(bool paused) {
+    if (_playerPaused == paused) return;
+    _playerPaused = paused;
     if (_disposed || !_prefs.enabled || !_liveRuntimeInitialized) return;
-    unawaited(_controller!.onPlaybackPaused(paused));
+    unawaited(_controller!.onPlaybackPaused(_suspendPlayer));
   }
 
   @override
   void notifyAppBackgrounded(bool backgrounded) {
+    if (_backgrounded == backgrounded) return;
+    _backgrounded = backgrounded;
     if (_disposed || !_prefs.enabled || !_liveRuntimeInitialized) return;
     unawaited(_controller!.onAppBackgrounded(backgrounded));
   }
 
   @override
   void notifyScreenLocked(bool locked) {
+    if (_screenLocked == locked) return;
+    _screenLocked = locked;
     if (_disposed || !_prefs.enabled || !_liveRuntimeInitialized) return;
     unawaited(_controller!.onScreenLocked(locked));
   }
@@ -1749,11 +1828,14 @@ final class ClientTranslationHost implements TranslationHost {
                 _boundCaptionLease?.leaseGeneration != lease.leaseGeneration ||
                 _boundCaptionLease?.inputGeneration != lease.inputGeneration);
         if (needsRebind) {
+          _bindReplay(null, null);
+          _playerPaused = false;
           _attachedRoomKey = leasedRoom.id.key;
           _attachedRoom = leasedRoom;
           _attachedDecoder = leasedDecoder;
           final bindGen = ++_bindingGen;
           await _controller!.enterRoom(
+            clearPlaybackInputs: true,
             roomKey: leasedRoom.id.key,
             roomTitle: leasedRoom.title,
             streamerName: leasedRoom.name,
@@ -1772,6 +1854,8 @@ final class ClientTranslationHost implements TranslationHost {
           }
         }
       } else if (_boundRoomKey != null || _attachedRoomKey != null) {
+        _bindReplay(null, null);
+        _playerPaused = false;
         _attachedRoomKey = null;
         _attachedRoom = null;
         _attachedDecoder = null;
@@ -2713,15 +2797,21 @@ final class ClientTranslationHost implements TranslationHost {
     final startOffsetUs = resumeFrom?.completedUpToUs.us ?? 0;
 
     final epoch = const TranslationEpoch().nextSession();
-    final chosenMode =
-        speechProvider.capabilities.modes.contains(SpeechMode.chunkedAsr)
-        ? SpeechMode.chunkedAsr
-        : speechProvider.capabilities.modes.first;
+    final caps = speechProvider.capabilities;
+    final plans = [
+      for (final mode in const [SpeechMode.chunkedAsr, SpeechMode.streamingAsr])
+        if (caps.modes.contains(mode))
+          for (final format in caps.formatsForMode(mode))
+            if (format == AudioFormat.pcm16kMono || format == AudioFormat.pcm24kMono)
+              (mode: mode, format: format),
+    ];
+    if (plans.isEmpty) throw StateError('当前服务不支持录播转写所需的 PCM 音频格式');
+    final plan = plans.first;
     final session = await speechProvider.open(
       SpeechRequest(
         epoch: epoch,
-        mode: chosenMode,
-        format: AudioFormat.pcm16kMono,
+        mode: plan.mode,
+        format: plan.format,
         sourceLanguage: 'auto',
         targetLanguage: spec.options.targetLanguage,
         model: spec.cloudConfig.speechModel,
@@ -2734,11 +2824,17 @@ final class ClientTranslationHost implements TranslationHost {
     var speechReservedCents = 0.0;
 
     Process? ffmpegProc;
+    RecordingPcmReader? recordingReader;
+    bool cancelled = false;
     void cancelAll() {
+      unawaited(recordingReader?.close());
       try {
         ffmpegProc?.kill(ProcessSignal.sigkill);
       } catch (_) {}
-      unawaited(session.cancel());
+      if (!cancelled) {
+        cancelled = true;
+        session.cancel().ignore();
+      }
     }
 
     registerCancel(cancelAll);
@@ -2886,48 +2982,64 @@ final class ClientTranslationHost implements TranslationHost {
       },
     );
 
-    int ffmpegExitCode = 0;
+    var finished = false;
     var timedOut = false;
     try {
       final startOffset = startOffsetUs > 0
           ? Duration(microseconds: startOffsetUs)
           : null;
-      ffmpegProc = recordingAudioExtractor != null
-          ? await recordingAudioExtractor!(mediaFile, startOffset)
-          : await Process.start('ffmpeg', [
-              '-hide_banner',
-              '-loglevel',
-              'error',
-              if (startOffset != null) ...[
-                '-ss',
-                (startOffset.inMicroseconds / 1000000.0).toStringAsFixed(3),
-              ],
-              '-i',
-              mediaFile.path,
-              '-vn',
-              '-ac',
-              '1',
-              '-ar',
-              '16000',
-              '-f',
-              's16le',
-              'pipe:1',
-            ]);
+      final Stream<List<int>> decoded;
+      if (recordingAudioExtractor == null && (Platform.isAndroid || Platform.isIOS)) {
+        final reader = RecordingPcmReader();
+        recordingReader = reader;
+        decoded = reader.read(mediaFile, startOffsetUs, rate: plan.format.sampleRate);
+      } else {
+        final process = recordingAudioExtractor != null
+            ? await recordingAudioExtractor!(mediaFile, startOffset)
+            : await Process.start('ffmpeg', [
+                '-hide_banner',
+                '-loglevel',
+                'error',
+                '-nostdin',
+                '-protocol_whitelist',
+                'file,pipe',
+                if (startOffset != null) ...[
+                  '-ss',
+                  (startOffset.inMicroseconds / 1000000.0).toStringAsFixed(3),
+                ],
+                '-i',
+                mediaFile.path,
+                '-vn',
+                '-ac',
+                '1',
+                '-ar',
+                plan.format.sampleRate.toString(),
+                '-f',
+                's16le',
+                'pipe:1',
+              ]);
 
-      unawaited(ffmpegProc.stderr.drain<void>());
+        ffmpegProc = process;
+        unawaited(process.stderr.drain<void>().catchError((Object _) {}));
+        decoded = process.stdout;
+      }
+      if (isInterrupted()) {
+        cancelAll();
+        return cues;
+      }
 
       var frameSeq = 0;
-      const bytesPerSecond = 16000 * 2;
-      const chunkBytes = 3200; // 100ms chunks
+      final bytesPerSecond = plan.format.bytesPerSecond;
+      final chunkBytes = bytesPerSecond ~/ 10; // 100ms chunks
       final buffer = BytesBuilder(copy: false);
 
-      await for (final data in ffmpegProc.stdout) {
+      await for (final data in decoded) {
         if (isInterrupted() || pipelineError != null) {
           cancelAll();
           break;
         }
         buffer.add(data);
-        while (buffer.length >= chunkBytes) {
+        while (buffer.length >= chunkBytes && !isInterrupted() && pipelineError == null) {
           final all = buffer.takeBytes();
           final frameBytes = Uint8List.sublistView(all, 0, chunkBytes);
           if (all.length > chunkBytes) {
@@ -2947,7 +3059,7 @@ final class ClientTranslationHost implements TranslationHost {
             TimedAudioFrame(
               epoch: epoch,
               sequence: ++frameSeq,
-              format: AudioFormat.pcm16kMono,
+              format: plan.format,
               data: frameBytes,
               mediaStartUs: MediaTimeUs(cursorUs),
               durationUs: durationUs,
@@ -2978,7 +3090,7 @@ final class ClientTranslationHost implements TranslationHost {
             TimedAudioFrame(
               epoch: epoch,
               sequence: ++frameSeq,
-              format: AudioFormat.pcm16kMono,
+              format: plan.format,
               data: Uint8List.sublistView(leftover, 0, alignedLen),
               mediaStartUs: MediaTimeUs(cursorUs),
               durationUs: durationUs,
@@ -2989,11 +3101,13 @@ final class ClientTranslationHost implements TranslationHost {
       }
 
       if (!isInterrupted() && pipelineError == null) {
-        // P1-1: Verify FFmpeg actually succeeded before accepting transcription!
-        ffmpegExitCode = await ffmpegProc.exitCode;
-        if (ffmpegExitCode != 0) {
-          throw StateError('FFmpeg 音轨解码失败 (exitCode=$ffmpegExitCode)');
+        // A native read error is thrown by the stream. For an external decoder
+        // stdout EOF alone does not establish successful completion.
+        final exitCode = await ffmpegProc?.exitCode;
+        if (exitCode != null && exitCode != 0) {
+          throw StateError('FFmpeg 音轨解码失败 (exitCode=$exitCode)');
         }
+        if (frameSeq == 0) throw StateError('录制文件中没有可转写的音频');
         await session.finishInput();
         await eventCompleter.future.timeout(
           const Duration(seconds: 15),
@@ -3003,7 +3117,10 @@ final class ClientTranslationHost implements TranslationHost {
         );
       }
       await cueChain;
+      finished = !isInterrupted() && pipelineError == null && !timedOut;
     } finally {
+      if (!finished) cancelAll();
+      await recordingReader?.close();
       if (isCloudMode && speechReservedCents > 0) {
         _settleRecordingCloudBudget(
           costCents: speechReservedCents,
@@ -3147,6 +3264,7 @@ final class ClientTranslationHost implements TranslationHost {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _bindReplay(null, null);
     ++_bindingGen;
     ++_multiViewSyncGen;
     for (final cancel in _recordingCancelHooks.values.toList()) {

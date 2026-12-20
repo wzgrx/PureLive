@@ -12,7 +12,7 @@ python -X utf8 design/studio/install.py ../PureLive-Studio-8893 --from-dir ../do
 
 ## 实时字幕与翻译
 
-使用当前分支生成的离线版。可在浏览器地址末尾加上 `?translation=lab` 直达多端状态。桌面点工具栏的「翻译设计」，窄屏从「项目文件」打开。单页精览和六图总览保留原稿，批注随项目 JSON 保存。切换「多端状态」后，选择客户端和场景，再切换浅色、深色或 OLED。可以切回原尺寸、对照原稿，或展开「对应 Flutter 代码」。设计预览使用本地示例，不会请求云端服务。
+使用当前分支生成的离线版。可在浏览器地址末尾加上 `?translation=lab` 直达多端状态。桌面点工具栏的「翻译设计」，窄屏从「项目文件」打开。单页精览和六图总览保留原稿，批注随项目 JSON 保存。切换「多端状态」后，选择客户端和场景，再切换浅色、深色或 OLED。可以切回原尺寸、对照原稿，或展开「对应客户端代码」。设计预览使用本地示例，不会请求云端服务。
 
 维护时在 [translation](studio/translation/) 修改 clients.js 和 clients.css，在 mapping.json 维护六张图的源码定位。重新运行 build.py 会检查文件和符号，并将[设计规格](../docs/live-translate/purelive_studio_translate_ui_spec.md)一起打包。客户端配置来自 Studio 的 catalog.json。20 种配置和 58 个状态是共享布局的预览组合，设备支持及平台功能以实际客户端验证为准。
 

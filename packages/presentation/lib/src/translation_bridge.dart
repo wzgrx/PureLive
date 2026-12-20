@@ -41,7 +41,8 @@ abstract interface class TranslationHost {
   void updatePreferences(TranslationPreferences next);
   void updateAppearancePreferences(TranslationPreferences next);
   Future<void> setSessionEnabled(bool enabled);
-  void attachRoom(Room room, {Decoder? decoder});
+  void attachRoom(Room room, {Decoder? decoder, SubtitleTrackSource? subtitles,
+      ReplayProgress? replay});
   void detachRoom(String roomKey);
   void notifyPlaybackPaused(bool paused);
   void notifyAppBackgrounded(bool backgrounded);
@@ -693,7 +694,8 @@ class DefaultTranslationHost implements TranslationHost {
   }
 
   @override
-  void attachRoom(Room room, {Decoder? decoder}) {
+  void attachRoom(Room room, {Decoder? decoder, SubtitleTrackSource? subtitles,
+      ReplayProgress? replay}) {
     final key = room.id.key;
     // P1-9: Detach previous room FIRST, then allocate the replacement generation!
     if (_attachedRoomKey != null && _attachedRoomKey != key) {
@@ -713,7 +715,9 @@ class DefaultTranslationHost implements TranslationHost {
       _enqueueSubtitleOp(() async {
         await _restoreSubtitleLease(prevSrc, prevLease);
         if (_disposed || gen != _subtitleAttachGen) return;
-        if (decoder case final SubtitleTrackSource subSource) {
+        if (subtitles != null) {
+          _ownedSubtitleSource = subtitles;
+        } else if (decoder case final SubtitleTrackSource subSource) {
           _ownedSubtitleSource = subSource;
         } else {
           _ownedSubtitleSource = null;

@@ -201,11 +201,28 @@ extension _VideoTextControls on _Playing {
 }
 
 class _TimedSubtitles extends StatelessWidget {
-  const _TimedSubtitles(this.text,{required this.controls,required this.small,super.key});
+  const _TimedSubtitles(this.text,{required this.controls,required this.small,
+      this.translation,super.key});
   final VideoTextClock text;
+  final TranslationHost? translation;
   final bool controls,small;
+
   @override
-  Widget build(BuildContext context)=>IgnorePointer(child:RepaintBoundary(
+  Widget build(BuildContext context) {
+    final host=translation;
+    if (small || host==null) return _original();
+    return StreamBuilder<void>(stream:host.changes,builder:(context,_) {
+      final line=host.activeCaption;
+      if (host.preferences.enabled && line!=null && (!line.isFromExistingSubtitle ||
+          (!text.nativeSubtitleVisible &&
+           host.snapshot.renderOwner==SubtitleRenderOwner.translationOverlay))) {
+        return const SizedBox.shrink();
+      }
+      return _original();
+    });
+  }
+
+  Widget _original()=>IgnorePointer(child:RepaintBoundary(
     child:StreamBuilder<String>(stream:text.captions,initialData:text.caption,builder:(context,frame){
       final words=frame.data??'';
       if (words.isEmpty || !text.current) return const SizedBox.shrink();

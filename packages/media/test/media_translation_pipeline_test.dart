@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:astra_contracts/astra_contracts.dart';
+import 'package:astra_media/android_playback_audio.dart';
 import 'package:astra_media/audio_pipeline.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:astra_media/subtitle_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -174,6 +176,47 @@ Uint8List _generateSinePcm16({
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('Media3 starts only on listen and releases the same output and token on cancel', () async {
+    const port = MethodChannel('test/astra/pcm');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final stopped = Completer<Map<Object?, Object?>>();
+    final calls = <String>[];
+    int? token;
+    messenger.setMockMethodCallHandler(port, (call) async {
+      calls.add(call.method);
+      final args = call.arguments as Map<Object?, Object?>;
+      switch (call.method) {
+        case 'pcmStart':
+          expect(args['id'], 71);
+          expect(args['rate'], 24000);
+          token = args['token'] as int;
+          return null;
+        case 'pcmRead':
+          return [[2500000, Uint8List(1920), false]];
+        case 'pcmStop':
+          stopped.complete(args);
+          return null;
+        default:
+          throw StateError(call.method);
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(port, null));
+    final source = AndroidPlaybackAudio(() async => 71, channel: port);
+    addTearDown(source.close);
+    final stream = source.open(const AudioRequest(
+      epoch: TranslationEpoch(sessionGeneration: 4),
+      preferredFormat: AudioFormat.pcm24kMono,
+    ));
+    expect(calls, isEmpty);
+    final frames = await stream.where((e) => e is AudioFrameEvent)
+        .cast<AudioFrameEvent>().take(2).toList().timeout(const Duration(seconds: 3));
+    expect(frames.map((e) => e.frame.mediaStartUs.us), [2500000, 2520000]);
+    expect(frames.first.frame.data.length, 960);
+    expect(await stopped.future.timeout(const Duration(seconds: 3)), {'id': 71, 'token': token});
+    expect(calls, ['pcmStart', 'pcmRead', 'pcmStop']);
+  });
+
   group('BoundedAudioQueue (P0-3, P2-11)', () {
     test('healthy consumer draining >5s of audio experiences 0 false overflow gaps', () async {
       final queue = BoundedAudioQueue(

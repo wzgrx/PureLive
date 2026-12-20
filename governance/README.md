@@ -1030,3 +1030,12 @@ Android 依赖支持多配置和数据清除的 WebView，Apple 使用独立非�
 [目标范围](../packages/application/lib/src/live_alerts.dart) 由关注项、选中的房间和标签决定。总开关默认关闭。首次观察和手动刷新只更新历史。自动刷新和自动录制的已确认状态与 Android 后台任务共用记录。设备侧比对规范化的房间标识，请求保留原大小写，忽略未知状态和已处理的旧场次。点击通知重新核对当前关注和提醒范围。
 
 [后台入口](../apps/client/lib/live_alerts.dart) 使用系统周期调度和独立 Flutter 引擎。仅对选中房间查询公开状态，不在后台加载账号库。间隔下限 15 分钟，每轮最多 20 项，设备休眠与应用限制会影响实际频率。Android 权限拒绝、恢复、任务取消和点击冷启动均留待集中验收。
+
+## 翻译与播放时钟
+
+- Android 手机、平板和电视的主播放器在 [VideoSessions](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt) 复用 Media3 当前输出。只在订阅时从已消费的 16 位或浮点 PCM 取样，按输出与订阅编号隔离。待核对 44.1/48 kHz、声道变更、倍速、分离音轨、部分写入、拖动、退后台和核心复用。直通压缩音频和 Android 兼容内核的实时语音仍有覆盖缺口。
+- iPhone 与 iPad 由 [AVFoundation 读取器](../apps/client/ios/Runner/RecordingPcm.swift) 处理本地文件及已到达中继的 AAC、MPEG-TS 音轨和带初始化信息的回退片段。无中继直连、加密片段和分离音轨仍需单独覆盖。待核对 AVAssetReader 接受的真实封装、取消、连续帧和字幕偏移。
+- 录制字幕使用独立回读通道。Android 走 [MediaExtractor 和 MediaCodec](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/RecordingPcm.kt)，iOS 走独立 AVAssetReader，两端以 [recording_pcm.dart](../apps/client/lib/recording_pcm.dart) 对齐断点和采样率。桌面依赖本机 FFmpeg。待验 16/24 kHz 协商、暂停恢复、音轨缺失、抢占和双语 SRT 时码。
+- [回放时钟](../packages/application/lib/src/video_annotations.dart) 将正在显示的文字、选轨和分段偏移交给翻译。Android 监听选中的内嵌文字轨，mpv 区分轨道列表和当前选择。切换房间时解除旧输入，切轨及空白区取消过期翻译。待核对字幕延迟加载与语音切换、投屏恢复、小窗、拖动和暂停期间的单层显示。
+- [HLS 中继](../packages/adapters/lib/playlist_relay.dart) 只在完整媒体响应或播放命中的预读缓存上取音。字幕关闭后废弃在途请求，跳过密钥、加密片段、字节范围、初始化段及带初始化段的播放列表。磁盘历史读取仍未接入。待核对中途开启、预读、乱序与跨房间取消。优先原字幕时等待回放选轨加载完成，确认没有可用字幕后再启动语音。
+- [Studio 翻译映射](../design/studio/translation/mapping.json) 对应设计原稿与共享预览。浏览器组合检查、播放器输出、外部翻译服务和真机验收分别登记。先前 Windows 构建与 124 项测试仅适用于翻译合并时的代码，本批仅完成源码接入与静态复核。

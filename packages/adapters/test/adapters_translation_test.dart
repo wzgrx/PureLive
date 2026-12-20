@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -1092,6 +1093,64 @@ void main() {
   });
 
   group('LocalHls playlist media-sequence, exact discontinuity, and backpressure (P1-24..26)', () {
+    test('late captions use only complete media from their own subscription', () async {
+      final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => upstream.close(force: true));
+      final pending = Completer<void>();
+      final release = Completer<void>();
+      upstream.listen((req) async {
+        if (req.uri.path == '/live.m3u8') {
+          req.response.write(
+            '#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:20\n'
+            '#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n#EXTINF:2,\nprotected.ts\n'
+            '#EXT-X-KEY:METHOD=NONE\n#EXTINF:2,\n#EXT-X-BYTERANGE:8@0\nrange.ts\n'
+            '#EXTINF:2,\nsub.vtt\n#EXTINF:2,\nfirst.ts\n#EXTINF:2,\nlast.ts\n'
+            '#EXT-X-ENDLIST\n',
+          );
+        } else {
+          if (req.uri.path == '/first.ts') {
+            pending.complete();
+            await release.future;
+          }
+          req.response.add([1, 2, 3]);
+        }
+        await req.response.close();
+      });
+      final base = Uri.http('127.0.0.1:' + upstream.port.toString(), '/live.m3u8');
+      final relay = await const LocalHls().open(base,
+          accepts: (u) => u.origin == base.origin, headers: (_) => const {});
+      addTearDown(relay.close);
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final playlist = await utf8.decodeStream(await (await client.getUrl(relay.entry)).close());
+      final urls = RegExp(r'http://[^\s"]+').allMatches(playlist)
+          .map((match) => Uri.parse(match[0]!)).toList();
+      expect(urls, hasLength(6));
+      Future<void> get(Uri url) async {
+        final response = await (await client.getUrl(url)).close();
+        expect(response.statusCode, 200);
+        await response.drain<void>();
+      }
+
+      final seen = <HlsObservedSegment>[];
+      final observer = relay as ObservableLocalPlaylist;
+      observer.setSegmentObserver((_, _, _, _, _) => throw StateError('legacy'));
+      observer.setObservedSegmentObserver(seen.add);
+      for (final url in urls.take(4)) {
+        await get(url);
+      }
+      final first = get(urls[4]);
+      await pending.future.timeout(const Duration(seconds: 3));
+      observer.setObservedSegmentObserver(null);
+      observer.setObservedSegmentObserver(seen.add);
+      release.complete();
+      await first;
+      expect(seen, isEmpty);
+      await get(urls.last);
+      expect(seen.single.sequence, 24);
+      expect(seen.single.mediaStartUs, 8000000);
+    });
+
     test('ignores #EXT-X-DISCONTINUITY-SEQUENCE, orders by media sequence, deduplicates retries, and makes 0 extra upstream requests', () async {
       var seg0Gets = 0;
       var seg1Gets = 0;

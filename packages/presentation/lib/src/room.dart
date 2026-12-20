@@ -94,6 +94,18 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Rect? _captionOccupiedRect;
   double _playerViewportHeight = 0;
   Decoder? _trDecoder;
+  VideoTextClock? _trText;
+  ReplayProgress? _trReplay;
+
+  void _attachTranslationPlayback() {
+    _trAttached = true;
+    _trDecoder = session.active;
+    _trText = _videoText;
+    _trReplay = session.replay;
+    _tr.attachRoom(room, decoder: _trDecoder, replay: _trReplay,
+        subtitles: _trText?.hasCaptions == true ? _trText : null);
+  }
+
   bool _trAttached = false;
   final GlobalKey _playerStackKey = GlobalKey();
   final GlobalKey _topBarKey = GlobalKey();
@@ -106,9 +118,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     if (!mounted) return;
     final active = _tr.activeListenable.value;
     if (active) {
-      _trAttached = true;
-      _trDecoder = session.active;
-      _tr.attachRoom(room, decoder: session.active);
+      _attachTranslationPlayback();
       _tr.notifyPlaybackPaused(session.stage == Stage.paused);
       // P1-11: Always synchronize full casting boolean (including false!).
       _tr.notifyUnsupportedPlayback(
@@ -121,6 +131,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       if (_trAttached) {
         _trAttached = false;
         _trDecoder = null;
+        _trText = null;
+        _trReplay = null;
         _tr.detachRoom(room.id.key);
       }
       _dispatchedChatIds.clear();
@@ -941,10 +953,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         _countTime();
         _rotation?.observe();
         if (_tr.activeListenable.value) {
-          if (!_trAttached || !identical(session.active, _trDecoder)) {
-            _trAttached = true;
-            _trDecoder = session.active;
-            _tr.attachRoom(room, decoder: session.active);
+          if (!_trAttached || !identical(session.active, _trDecoder) ||
+              !identical(_trText, _videoText) || !identical(_trReplay, session.replay)) {
+            _attachTranslationPlayback();
             // P1-11: Synchronize complete casting state on decoder transition.
             _tr.notifyUnsupportedPlayback(
               _casting != null,
@@ -2050,6 +2061,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _captionOccupiedRect = null;
     _dispatchedChatIds.clear();
     _trDecoder = null;
+    _trText = null;
+    _trReplay = null;
     if (_trAttached) {
       _tr.detachRoom(room.id.key);
       if (_tr.activeListenable.value) {
@@ -3234,6 +3247,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                 :cinema && !floating && _listChat?_compactChat(flights,safe):flights(null))),
           if (_videoText case final text? when text.hasCaptions && !_onlySound && !connecting && !dragging)
             Positioned.fill(child:_TimedSubtitles(text,key:ObjectKey(text),
+              translation:_tr.activeListenable.value ? _tr : null,
               controls:controls && !locked && !floating,small:floating)),
           if (!floating && !_editingCaption)
             Positioned.fill(

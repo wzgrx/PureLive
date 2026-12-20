@@ -166,6 +166,12 @@ import MediaPlayer
       connectKeyboard(registrar.messenger())
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraRecording") {
+      let playbackPcm = RecordingPcm()
+      FlutterMethodChannel(name: "astra/playback-pcm", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler(playbackPcm.handle)
+      let recordingPcm = RecordingPcm()
+      FlutterMethodChannel(name: "astra/recording-pcm", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler(recordingPcm.handle)
       FlutterMethodChannel(name: "astra/recording", binaryMessenger: registrar.messenger())
         .setMethodCallHandler(RecordingExport.handle)
     }

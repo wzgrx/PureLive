@@ -643,6 +643,10 @@ final class TranslationSessionController {
   StreamSubscription<List<SubtitleTrackInfo>>? _subtitleTrackSub;
   int _subtitleStartupGen = 0;
   bool _hasUsableTextSubtitleTrack = false;
+  bool _discoveringSubtitles = false;
+
+  bool _pendingTracks(SubtitleTrackSource source) =>
+      source is SubtitleTrackDiscovery && source.subtitleDiscoveryPending;
   String? _selectedSubtitleTrackId;
   bool _startingSubtitle = false;
 
@@ -801,6 +805,8 @@ final class TranslationSessionController {
     SubtitleTrackSource? subtitleSource,
     String? playerId,
     String? textModel,
+    bool? playbackPaused,
+    double? playbackRate,
   }) async {
     // P1-2: Guard concurrent endpoint reconfigurations with a monotonic transition generation!
     final epGen = ++_endpointTransitionGen;
@@ -836,6 +842,13 @@ final class TranslationSessionController {
     _speechProvider = speechProvider;
     _audioSource = audioSource;
     _subtitleSource = subtitleSource;
+    if (playbackPaused != null) {
+      _playbackPaused = playbackPaused;
+      timeline.setPaused(playbackPaused, _nowMonotonic());
+    }
+    if (playbackRate != null) {
+      timeline.setPlaybackRate(playbackRate, _nowMonotonic());
+    }
     if (playerId != null && playerId.isNotEmpty) {
       _playerId = playerId;
     }
@@ -947,6 +960,7 @@ final class TranslationSessionController {
     String streamerName = '',
     String category = '',
     int? inputGeneration,
+    bool clearPlaybackInputs = false,
   }) async {
     final previousRoom = _roomKey;
     final transitionGen = ++_roomTransitionGen;
@@ -962,6 +976,13 @@ final class TranslationSessionController {
     // P1-5: Abort stale overlapping room transition if a newer enterRoom() superseded us!
     if (_disposed || transitionGen != _roomTransitionGen) return;
 
+    // A host which will bind a new decoder must never briefly restart the
+    // previous room's audio under the next room's identity.
+    if (clearPlaybackInputs) {
+      _endpointTransitionGen++;
+      _audioSource = null;
+      _subtitleSource = null;
+    }
     _roomKey = roomKey;
     _roomTitle = roomTitle;
     _streamerName = streamerName;
@@ -977,6 +998,7 @@ final class TranslationSessionController {
     _consecutiveTranslationFailures = 0;
     _activeOverlayDisplaySeq = 0;
     _hasUsableTextSubtitleTrack = false;
+    _discoveringSubtitles = false;
     _selectedSubtitleTrackId = null;
     budgetGuard.resetSession();
 
@@ -1013,6 +1035,7 @@ final class TranslationSessionController {
     _dispatchGeneration++;
     _speechStartupGen++;
     _cancelInFlightCaptionTranslations();
+    _setActiveCaption(null);
     timeline.onSeek(targetMediaUs, _nowMonotonic(), isLiveEdge: isLiveEdge);
     _propagateSubtitleEpoch();
     subtitleNormalizer.reset();
@@ -1025,7 +1048,7 @@ final class TranslationSessionController {
 
     // P1-07: Local/VOD or timeshift-capable audio sources keep live ASR on seek instead of historical-only fallback!
     final canCaptureOffLiveEdge = _isAudioSourceEligibleOffLiveEdge();
-    if (!isLiveEdge && !canCaptureOffLiveEdge) {
+    if (!isLiveEdge && !canCaptureOffLiveEdge && !_hasUsableTextSubtitleTrack) {
       final hit = transcriptStore.lookupAt(
         roomKey: _roomKey,
         mediaTimeUs: targetMediaUs,
@@ -1045,7 +1068,6 @@ final class TranslationSessionController {
       return;
     }
 
-    _setActiveCaption(null);
     await _requestReconcile();
   }
 
@@ -1286,6 +1308,15 @@ final class TranslationSessionController {
     if (!timeline.isCurrentEpoch(cue.epoch)) return;
     if (_prefs.inputSource == TranslationInputSource.speechOnly) return;
 
+    if (cue.clearsScreen) {
+      if (cue.trackId != _selectedSubtitleTrackId ||
+          _activeCaption?.isFromExistingSubtitle != true) return;
+      _subtitleSourceEpoch++;
+      _cancelInFlightSubtitleCaptionTranslations();
+      subtitleNormalizer.reset();
+      _setActiveCaption(null);
+      return;
+    }
     final normalized = subtitleNormalizer.normalize(cue);
     if (normalized == null) return;
 
@@ -1661,7 +1692,8 @@ final class TranslationSessionController {
       _subtitleSub = source.subtitleCues.listen(
         (cue) {
           // P1-4: Fence subtitle cue callbacks against captured startup generation!
-          if (_disposed || gen != _subtitleStartupGen) return;
+          if (_disposed || gen != _subtitleStartupGen ||
+              cue.trackId != _selectedSubtitleTrackId) return;
           unawaited(handleSubtitleCue(cue));
         },
         onError: (_) {
@@ -1688,7 +1720,12 @@ final class TranslationSessionController {
     required int gen,
   }) async {
     final prevUsable = _hasUsableTextSubtitleTrack;
+    final wasDiscovering = _discoveringSubtitles;
     final prevTrackId = _selectedSubtitleTrackId;
+    if (wasDiscovering == _pendingTracks(source) &&
+        prevTrackId == _findSelectedTextTrack(updatedTracks)?.id &&
+        (prevTrackId == null || renderArbiter.ownerFor(playerId) ==
+            SubtitleRenderOwner.translationOverlay)) return;
     await _reconcileSubtitleTrackOwnership(
       updatedTracks,
       source: source,
@@ -1696,7 +1733,8 @@ final class TranslationSessionController {
       gen: gen,
     );
     if (_disposed || gen != _subtitleStartupGen) return;
-    if (prevUsable != _hasUsableTextSubtitleTrack ||
+    if (wasDiscovering != _discoveringSubtitles ||
+        prevUsable != _hasUsableTextSubtitleTrack ||
         prevTrackId != _selectedSubtitleTrackId) {
       await _requestReconcile();
     }
@@ -1710,11 +1748,14 @@ final class TranslationSessionController {
   }) async {
     final prevTrackId = _selectedSubtitleTrackId;
     final selected = _findSelectedTextTrack(tracks);
+    _discoveringSubtitles = _pendingTracks(source);
     _hasUsableTextSubtitleTrack = selected != null;
     _selectedSubtitleTrackId = selected?.id;
     // P1-4: Switching subtitle tracks on the SAME source bumps _subtitleSourceEpoch
     // and synchronously cancels in-flight MT for the previous track!
     if (prevTrackId != null && prevTrackId != _selectedSubtitleTrackId) {
+      subtitleNormalizer.reset();
+      if (_activeCaption?.isFromExistingSubtitle == true) _setActiveCaption(null);
       _subtitleSourceEpoch++;
       _cancelInFlightSubtitleCaptionTranslations();
     }
@@ -3134,7 +3175,12 @@ final class TranslationSessionController {
         _prefs.preferExistingSubtitles &&
         _hasUsableTextSubtitleTrack;
 
+    final awaitingSubtitles = _discoveringSubtitles &&
+        (_prefs.inputSource == TranslationInputSource.existingSubtitleOnly ||
+            (_prefs.inputSource == TranslationInputSource.autoPreferExisting &&
+             _prefs.preferExistingSubtitles));
     final speechWanted =
+        !awaitingSubtitles &&
         _prefs.inputSource != TranslationInputSource.existingSubtitleOnly &&
         !existingSubtitleSatisfies;
     final rateOk = timeline.playbackRate <= caps.maxInputRealtimeFactor;
@@ -3171,6 +3217,9 @@ final class TranslationSessionController {
     } else if (_standaloneOrCastWithoutSyncAudio) {
       state = TranslationRuntimeState.suspended;
       reason = TranslationStateReason.standaloneOrCastNoAudio;
+    } else if (awaitingSubtitles) {
+      state = TranslationRuntimeState.preparing;
+      reason = TranslationStateReason.none;
     } else if (!budgetGranted) {
       state = TranslationRuntimeState.degraded;
       reason = TranslationStateReason.budgetExhausted;
@@ -3346,6 +3395,7 @@ final class TranslationSessionController {
     _subtitleTrackSub = null;
     // P1-08: Reset tracked subtitle state on teardown!
     _hasUsableTextSubtitleTrack = false;
+    _discoveringSubtitles = false;
     _selectedSubtitleTrackId = null;
 
     try {

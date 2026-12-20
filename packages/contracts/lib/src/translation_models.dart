@@ -208,6 +208,7 @@ final class SubtitleCueEvent {
     this.isRollup = false,
     this.isFinal = true,
     this.isFromVod = false,
+    this.clearsScreen = false,
     this.language = '',
   });
 
@@ -219,6 +220,8 @@ final class SubtitleCueEvent {
   final bool isRollup;
   final bool isFinal;
   final bool isFromVod;
+  /// An explicit cue boundary, not a sentence to submit for translation.
+  final bool clearsScreen;
   final String language;
 }
 
@@ -259,6 +262,12 @@ abstract interface class SubtitleTrackSource {
   void updateSubtitleEpoch(TranslationEpoch epoch);
   Stream<SubtitleCueEvent> get subtitleCues;
   Stream<List<SubtitleTrackInfo>> get subtitleTracks;
+}
+
+/// During asynchronous caption discovery, an empty snapshot is provisional.
+/// Emit a subtitleTracks event when this flag changes, even for an empty list.
+abstract interface class SubtitleTrackDiscovery implements SubtitleTrackSource {
+  bool get subtitleDiscoveryPending;
 }
 
 /// Optional combined contract when a `Decoder` directly exposes subtitle tracks.

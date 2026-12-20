@@ -14,6 +14,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -22,6 +24,7 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import io.flutter.embedding.engine.FlutterEngine
@@ -32,6 +35,7 @@ import io.flutter.view.TextureRegistry
 @UnstableApi
 internal class VideoSessions(private val context: Context, private val engine: FlutterEngine) {
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/media")
+    private val recordingPcm = RecordingPcm(engine.dartExecutor.binaryMessenger)
     private val sessions = mutableMapOf<Long, Output>()
     private val wallAudio = WallAudioFocus(context)
     private val otherStreams = StreamPlaybackHost(context, engine, wallAudio)
@@ -121,6 +125,31 @@ internal class VideoSessions(private val context: Context, private val engine: F
             }
             when (call.method) {
                 "open" -> target.open(call)
+                "subtitleSnapshot" -> {
+                    result.success(target.subtitleSnapshot())
+                    return
+                }
+                "subtitleWatch" -> target.watchSubtitles(
+                    requireNotNull(call.argument<Number>("token")).toLong(),
+                    call.argument<Boolean>("enabled") == true
+                )
+                "pcmStart", "pcmRead", "pcmStop" -> {
+                    val token = requireNotNull(call.argument<Number>("token")).toLong()
+                    when (call.method) {
+                        "pcmStart" -> target.pcm.start(token, call.argument<Number>("rate")?.toInt() ?: 0)
+                        "pcmStop" -> target.pcm.stop(token)
+                        else -> {
+                            if (target.player.playbackState == Player.STATE_ENDED) {
+                                result.success(null)
+                            } else if (!target.player.isPlaying) {
+                                result.success(emptyList<Any>())
+                            } else {
+                                result.success(target.pcm.read(token))
+                            }
+                            return
+                        }
+                    }
+                }
                 "bufferLimit" -> target.bufferLimit(
                     call.argument<Number>("cells")?.toInt() ?: 0,
                     call.argument<Number>("forwardBytes")?.toInt() ?: (24 shl 20)
@@ -205,8 +234,14 @@ internal class VideoSessions(private val context: Context, private val engine: F
     private inner class Core(val hardware: Boolean, val direct: Boolean, cells: Int, bytes: Int) {
         val load = PlaybackLoadControl.create(context, cells, bytes)
         val videoCodecs = java.util.concurrent.ConcurrentHashMap<String,String>()
+        val pcm = PlaybackPcmTap()
         val player: ExoPlayer = run {
-            val renderer = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+            val renderer = object : DefaultRenderersFactory(context) {
+                override fun buildAudioSink(
+                    context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean
+                ): AudioSink? = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+                    ?.let(pcm::wrap)
+            }.setEnableDecoderFallback(true)
             renderer.setMediaCodecSelector { mime, secure, tunnel ->
                 val choices = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
                 if (!mime.startsWith("video/")) return@setMediaCodecSelector choices
@@ -260,6 +295,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         private val core: Core,
         private val ticket: Long?
     ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback, WallAudioFocus.Cell {
+        val pcm get() = core.pcm
         fun bufferLimit(cells: Int, bytes: Int) = core.load.adjust(cells, bytes)
 
         private val http = OkHttpDataSource.Factory(client)
@@ -1098,6 +1134,68 @@ internal class VideoSessions(private val context: Context, private val engine: F
             channel.invokeMethod(method,data)
         }
 
+        // The surface-only player has no native subtitle view. Keep selection
+        // in Media3 and observe only the text the user is already playing.
+        private var subtitleToken = 0L
+        private var captionTrack: Map<String, String>? = null
+
+        fun subtitleSnapshot(): Map<String, String>? {
+            for ((groupIndex, group) in player.currentTracks.groups.withIndex()) {
+                if (group.type != C.TRACK_TYPE_TEXT) continue
+                for (index in 0 until group.length) {
+                    if (!group.isTrackSelected(index) || !group.isTrackSupported(index)) continue
+                    val format = group.getTrackFormat(index)
+                    val mime = format.sampleMimeType ?: continue
+                    if (mime != MimeTypes.TEXT_VTT && mime != MimeTypes.TEXT_SSA &&
+                        mime != MimeTypes.APPLICATION_MP4VTT && mime != MimeTypes.APPLICATION_TX3G &&
+                        mime != MimeTypes.APPLICATION_CEA608 && mime != MimeTypes.APPLICATION_CEA708 &&
+                        mime != MimeTypes.APPLICATION_TTML && mime != MimeTypes.APPLICATION_SUBRIP) continue
+                    val language = format.language.orEmpty().take(48)
+                    return mapOf("track" to "media3.$groupIndex.$index.$language",
+                        "language" to language, "codec" to mime)
+                }
+            }
+            return null
+        }
+
+        fun watchSubtitles(token: Long, enabled: Boolean) {
+            if (ended || failed || token <= 0L) return
+            if (!enabled) {
+                if (subtitleToken == token) {
+                    subtitleToken = 0L
+                    captionTrack = null
+                }
+                return
+            }
+            subtitleToken = token
+            captionTrack = subtitleSnapshot()
+            sendCaption(player.currentCues)
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            if (subtitleToken == 0L || ended || failed) return
+            val current = subtitleSnapshot()
+            if (current == captionTrack) return
+            captionTrack = current
+            // An old CueGroup may still belong to the previous selection.
+            sendCaption(null)
+        }
+
+        override fun onCues(cueGroup: CueGroup) {
+            if (subtitleToken == 0L || ended || failed) return
+            sendCaption(cueGroup)
+        }
+
+        private fun sendCaption(group: CueGroup?) {
+            val text = if (captionTrack == null || group == null) "" else
+                group.cues.asSequence().mapNotNull { it.text?.toString()?.trim()?.take(2048) }
+                    .filter { it.isNotEmpty() }.take(4).joinToString("\n").take(4096)
+            val pts = group?.presentationTimeUs?.takeIf { it >= 0 }
+                ?: player.currentPosition.coerceAtLeast(0L) * 1000L
+            channel.invokeMethod("subtitleFrame", mapOf("id" to texture.id(),
+                "token" to subtitleToken, "selection" to captionTrack, "text" to text, "pts" to pts))
+        }
+
         override fun onVideoSizeChanged(size: VideoSize) {
             if (ended || failed || size.width <= 1 || size.height <= 1) return
             val pixelRatio = size.pixelWidthHeightRatio.takeIf { it.isFinite() && it in 0.01f..100f } ?: 1f
@@ -1220,6 +1318,9 @@ internal class VideoSessions(private val context: Context, private val engine: F
         fun close(keep: Boolean=false) {
             if (ended) return
             ended = true
+            pcm.stop()
+            subtitleToken = 0L
+            captionTrack = null
             var pooled = false
             var cleanupError: Exception? = null
             fun cleanup(action: () -> Unit) {
@@ -1274,6 +1375,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
         runCatching { otherStreams.close() }
         wallAudio.close()
         channel.setMethodCallHandler(null)
+        recordingPcm.dispose()
         val pending = sessions.values.toList()
         sessions.clear()
         // One failed codec teardown must not strand the other wall tiles.

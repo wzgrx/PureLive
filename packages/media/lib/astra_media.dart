@@ -910,6 +910,7 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
   StreamController<SubtitleCueEvent>? _subtitleCueController;
   StreamController<List<SubtitleTrackInfo>>? _subtitleTrackController;
   StreamSubscription<Tracks>? _mpvTracksSub;
+  StreamSubscription<String>? _mpvSelectionSub;
   StreamSubscription<List<String>>? _mpvSubtitleSub;
   StreamSubscription<SubtitleCueEvent>? _vodCueSub;
   StreamSubscription<List<SubtitleTrackInfo>>? _vodTracksSub;
@@ -996,10 +997,12 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
   void _detachUnderlyingSubtitleListeners() {
     _subtitleEventSerial++;
     _mpvTracksSub?.cancel().ignore();
+    _mpvSelectionSub?.cancel().ignore();
     _mpvSubtitleSub?.cancel().ignore();
     _vodCueSub?.cancel().ignore();
     _vodTracksSub?.cancel().ignore();
     _mpvTracksSub = null;
+    _mpvSelectionSub = null;
     _mpvSubtitleSub = null;
     _vodCueSub = null;
     _vodTracksSub = null;
@@ -1022,6 +1025,15 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
   void _attachPlayerSubtitleListeners(Player owner) {
     _mpvTracksSub?.cancel();
     _mpvSubtitleSub?.cancel();
+    _mpvSelectionSub?.cancel();
+    var selected = owner.state.track.subtitle.id;
+    _mpvSelectionSub = owner.stream.track.map((track) => track.subtitle.id).listen((id) {
+      if (_closed || !identical(owner, _owner) || selected == id) return;
+      selected = id;
+      _subtitleEventSerial++;
+      _subtitleFilter.reset();
+      unawaited(_emitCurrentTracks());
+    });
     _mpvTracksSub = owner.stream.tracks.listen((_) {
       if (_closed) return;
       unawaited(_emitCurrentTracks());
@@ -1051,6 +1063,16 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
     final text = primary.isNotEmpty ? primary : secondary;
     if (text.isEmpty) {
       _subtitleFilter.reset();
+      final controller = _subtitleCueController;
+      if (controller != null && !controller.isClosed && controller.hasListener) {
+        controller.add(SubtitleCueEvent(
+          trackId: trackId,
+          text: '',
+          startUs: MediaTimeUs(fallbackPositionUs),
+          epoch: capturedEpoch,
+          clearsScreen: true,
+        ));
+      }
       return;
     }
 

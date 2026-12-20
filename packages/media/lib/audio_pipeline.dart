@@ -2430,10 +2430,19 @@ final class LocalMediaAudioSource implements AudioSource {
   }
 
   /// Signals graceful end-of-input, flushing any trailing aligned PCM samples (P1-34).
-  Future<void> finishInput({String reason = 'local_media_eof'}) async {
+  Future<void> finishInput({
+    String reason = 'local_media_eof',
+    bool unexpected = false,
+  }) async {
     if (_closed) return;
     _closed = true;
     _capturing = false;
+    if (unexpected) {
+      await _queue.close(epoch: _bridge?.epoch ?? const TranslationEpoch(),
+          reason: reason, unexpected: true);
+      await _bridge?.close();
+      return;
+    }
     await _bridge?.finishInput(reason: reason);
     if (!_queue.isClosed) {
       await _queue.close(reason: reason, flushQueued: true);
