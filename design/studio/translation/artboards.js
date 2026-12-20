@@ -424,6 +424,7 @@ function translationArtwork(info,client,{w,h}){
    if(!active){
      note(translationScenes.guards[key][0],'mvOwner',translationScenes.guards[key][1]);
      const message=root.lastElementChild;
+     message.setAttribute('aria-live','polite');
      const cancel=node('mv-cancel',captionWord('取消'));action(cancel,'mvCancel');
      message.append(cancel);picker.firstElementChild.after(message);
    }
@@ -1158,7 +1159,8 @@ function captionNavigation(act,button){
      else root.dataset.owner=slot
    }
    focusTranslationSlot(root,Number(slot));
-   if(act==='mvCancel')root.querySelector('.art-retry').focus();
+   if(act==='mvCancel')demoFocus(root.querySelector('.art-retry'));
+   if(act.startsWith('cell'))root.dataset.returnSlot=slot;
  }else if(act.startsWith('tv')){
    demoRoom.tvTranslationFocus=Number(act.at(-1));
    if(act==='tv6')previewTo('translation.companion');
@@ -1195,7 +1197,36 @@ function translateTvStep(row,delta){
  (demoRoom.tvTranslationValues??={})[idx]=value;
  showTvCaptionValue(row,value);
 }
+// Sheet 03 is a 2 × 2 grid. Spatial nearest-neighbour search can jump
+// over the first action in a scrolled picker or change the return tile.
+function moveMultiViewFocus(root, key){
+ const grid=qa('.mv-cell',root),picker=root.querySelector('.mv-picker');
+ const actions=qa('[data-tr-action]',picker).filter(n=>!n.closest('[hidden]')&&n.getClientRects().length);
+ const focused=iframeDoc.activeElement,cell=grid.indexOf(focused),tool=actions.indexOf(focused);
+ const left=key==='ArrowLeft',right=key==='ArrowRight',up=key==='ArrowUp';
+ const back=grid[Number(root.dataset.returnSlot)]||grid[Number(root.dataset.editSlot)]||grid[0];
+ if(cell>=0){
+   const side=right&&cell%2===1;
+   const below=key==='ArrowDown'&&cell>=2&&
+     picker.getBoundingClientRect().top>=grid[0].parentElement.getBoundingClientRect().bottom-1;
+   if(side||below){
+     root.dataset.returnSlot=String(cell);
+     if(actions.length)demoFocus(actions[0]);
+   }else if(!left||cell%2===1){
+     const next=grid[cell+(left?-1:right?1:up?-2:2)];
+     if(next)demoFocus(next);
+   }
+ }else if(tool>=0){
+   if(left||up&&tool===0)demoFocus(back);
+   else if(!right&&actions[tool+(up?-1:1)])demoFocus(actions[tool+(up?-1:1)]);
+ }else demoFocus(back);
+}
 function translationRemote(e){
+ const wall=iframeDoc.querySelector('.art-multi');
+ if(wall&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
+   moveMultiViewFocus(wall,e.key);
+   return true;
+ }
  const confirm=iframeDoc.querySelector('.art-multi[data-confirm-slot] .mv-cancel');
  if(confirm&&['Escape','BrowserBack','GoBack'].includes(e.key)){
    if(!e.repeat)translationInteraction(confirm);

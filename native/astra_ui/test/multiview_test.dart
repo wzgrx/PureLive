@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
@@ -136,6 +137,37 @@ void main() {
     expect(action.hitTestable(), findsOneWidget);
     await t.tap(action);
     expect(taps, 1);
+  });
+
+  testWidgets('TV arrows move the remote focus independently of sound and captions', (t) async {
+    final state = initial('main');
+    int? focused;
+    var tools = 0;
+    int? menu;
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: MultiRoomPanel(
+      value: state, television: true, televisionFrame: (grid) => grid,
+      onFocused: (slot) => focused = slot, onTools: () { tools++; },
+      onSlotMenu: (slot) => menu = slot,
+      translationSlot: 0, translationEnabled: true,
+      video: (id, audible) => Text(audible ? 'Playing $id' : 'Silent $id'),
+      onChange: (_) => fail('Navigation must not change selection or audio'),
+      sources: const {}, catalogue: const [], onBack: () {}, onSettings: () {},
+    ))));
+    await t.pumpAndSettle();
+    expect(focused, 0);
+    for (final key in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight]) {
+      await t.sendKeyEvent(key);
+      await t.pumpAndSettle();
+    }
+    expect(focused, 3);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(menu, 3);
+    expect(find.text('Playing a'), findsOneWidget);
+    expect(find.byKey(const ValueKey('multiview-cc-lease-0')), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pumpAndSettle();
+    expect(tools, 1);
   });
 
   testWidgets('Picker targets the empty cell and can return from fullscreen', (

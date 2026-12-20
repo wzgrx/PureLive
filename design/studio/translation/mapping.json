@@ -281,7 +281,7 @@
   },
   {
     "file": "translate_sheet_03_ipad_desktop_multiview.png",
-    "review": "选台、声音与翻译分别显示。移动焦点不切换译文。混音时选一个有声格，全部静音后确认单格字幕。暂停或换台先停止旧取音。待验证轮播、音量归零、设备中断和短窗字幕避让。",
+    "review": "操作焦点、声音和字幕分别显示。方向键在四格中移动，右侧进入选台栏，左键返回原格。混音指定单格，静音时再次确认。短链接按实际房间查字幕，换节目需重新确认。待验证真机、轮播和中断。",
     "refs": [
       [
         "native/astra_ui/lib/src/multiview.dart",
@@ -366,6 +366,34 @@
       [
         "packages/application/lib/src/translation/translation_session_controller.dart",
         "final reason = input.allMuted"
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "void _panelChange("
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "Room? _captionRoom("
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "void _invalidateCaptionChoice("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "final previousRooms = {"
+      ],
+      [
+        "native/astra_ui/lib/src/multiview.dart",
+        "KeyEventResult _navigate("
+      ],
+      [
+        "packages/presentation/lib/src/tv_wall.dart",
+        "case _WallCommand.transcript:"
+      ],
+      [
+        "packages/presentation/lib/src/tv_wall.dart",
+        "final captionSlot = _tr.activeMultiViewLeaseSlot;"
       ]
     ]
   },

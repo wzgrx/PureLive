@@ -6309,7 +6309,7 @@
       "ui.tv.multi-confirm",
       "ui.tv.multi-options"
     ],
-    "note": "分格操作、换台确认、链接、比例、音量和弹幕。重复房间改为定位到原画面，待验证。",
+    "note": "电视操作菜单显示正在翻译的画面编号，字幕记录只查看本格。移动焦点保留声音来源。待验方向键、短链接、换台确认和长文案。",
     "links": [
       [
         "当前格操作",
@@ -6335,6 +6335,16 @@
         "工具隐藏后保留菜单目标",
         "packages/presentation/lib/src/wall.dart",
         "if (i!=null || !_tv || !hidden) _focusedSlot=i;"
+      ],
+      [
+        "本格字幕记录",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "case _WallCommand.transcript:"
+      ],
+      [
+        "电视翻译归属",
+        "packages/presentation/lib/src/tv_wall.dart",
+        "final captionSlot = _tr.activeMultiViewLeaseSlot;"
       ]
     ]
   },
@@ -45690,7 +45700,7 @@
       "ui.multi.options",
       "ui.multi.selected"
     ],
-    "note": "选台焦点、声音和翻译分别显示。混音只选一个有声格，静音时需要显式指定字幕来源。轮播、换台或恢复布局不继承上一房间的选择。短格保留字幕与声音标识。手机、电视、桌面及系统中断待验。",
+    "note": "操作焦点、声音和字幕独立。静音确认只对当前节目有效，混音限一个有声格。短链接解析后沿用画面位置，字幕跟随实际房间。待验轮播、短窗与系统中断。",
     "links": [
       [
         "焦点与译文来源",
@@ -45746,6 +45756,26 @@
         "全静音优先于混音",
         "packages/application/lib/src/translation/translation_session_controller.dart",
         "final reason = input.allMuted"
+      ],
+      [
+        "仅变更操作焦点",
+        "packages/presentation/lib/src/wall.dart",
+        "void _panelChange("
+      ],
+      [
+        "短链接与真实房间",
+        "packages/presentation/lib/src/wall.dart",
+        "Room? _captionRoom("
+      ],
+      [
+        "换场后重新选择",
+        "packages/presentation/lib/src/wall.dart",
+        "void _invalidateCaptionChoice("
+      ],
+      [
+        "节目切换与字幕保留",
+        "apps/client/lib/translation_host.dart",
+        "final previousRooms = {"
       ]
     ]
   }

@@ -737,7 +737,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
               color: !widget.immersive && hot==i ? Colors.white
                   : !widget.immersive && v.active==i ? const Color(0xff68adff)
                   : style!=null && style.border>0?style.outline(context):Colors.transparent,
-              width: !widget.immersive && hot==i ? 3
+              width: !widget.immersive && hot==i ? (widget.television ? 2 : 3)
                   : !widget.immersive && v.active==i ? 2 : style?.border??0,
             ),
             borderRadius: corners,

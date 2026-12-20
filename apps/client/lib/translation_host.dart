@@ -386,7 +386,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   bool _isDlnaOrStandalone = false;
 
   // P1-5 / P1-6: Per-cell persistent (roomKey, decoder) generations & immutable producing lease!
-  final Map<String, ({String roomKey, Decoder? decoder, int gen})>
+  final Map<String, ({Room room, Decoder? decoder, int gen})>
   _cellInputGens = {};
   int _nextInputGen = 1;
   int? _activeMultiViewLeaseSlot;
@@ -2230,6 +2230,12 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
     final cellRooms = <String, Room>{};
     final cellDecoders = <String, Decoder?>{};
     final activeCellKeys = <String>{};
+    // A live channel may replace its programme without replacing the
+    // decoder. Compare by channel across moves, by cell for lease ownership.
+    final previousRooms = {
+      for (final cell in _cellInputGens.values) cell.room.id.key: cell.room,
+    };
+    final changedProgrammes = <String>{};
     for (int i = 0; i < visibleRooms.length; i++) {
       final r = visibleRooms[i];
       final d = i < visibleDecoders.length ? visibleDecoders[i] : null;
@@ -2237,12 +2243,17 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
       if (r != null) {
         activeCellKeys.add(cellId);
         final prev = _cellInputGens[cellId];
+        final previous = previousRooms[r.id.key];
+        final replaced = previous != null && !identical(previous, r) &&
+            Mixer.changedProgramme(previous, r);
+        if (replaced) changedProgrammes.add(r.id.key);
         final sameInput =
             prev != null &&
-            prev.roomKey == r.id.key &&
+            prev.room.id == r.id &&
+            !replaced &&
             identical(prev.decoder, d);
         final gen = sameInput ? prev.gen : _nextInputGen++;
-        _cellInputGens[cellId] = (roomKey: r.id.key, decoder: d, gen: gen);
+        _cellInputGens[cellId] = (room: r, decoder: d, gen: gen);
         cells[cellId] = (roomId: r.id.key, inputGeneration: gen);
         cellRooms[cellId] = r;
         cellDecoders[cellId] = d;
@@ -2352,6 +2363,10 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
         ctrl.leaveMultiView();
         await applyLease(null);
         return;
+      }
+      for (final key in changedProgrammes) {
+        ctrl.clearTranscript(key);
+        ctrl.messageStore.clearRoom(key);
       }
       final handoff = ctrl.updateMultiViewState(
         MultiViewLeaseInput(

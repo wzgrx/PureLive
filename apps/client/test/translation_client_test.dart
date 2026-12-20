@@ -221,6 +221,43 @@ void main() {
       expect(probes, 0);
     });
 
+    test('same decoder keeps captions for title changes but retires the previous programme', () async {
+      final host = ClientTranslationHost(
+        store: store, secrets: secrets, recorder: recorder,
+        dataDirectory: tempDir, recordingDirectory: recDir,
+        deviceRamGbOverride: 8, isArm64Override: true,
+      );
+      addTearDown(host.dispose);
+      await host.setSessionEnabled(true);
+      final decoder = _FakeAndroidMetricsDecoder('software');
+      final id = RoomId('twitch', 'studio');
+      void select(String show, String title) => host.updateMultiViewLease(
+        soundSlot: 0, mixAudio: false, visibleDecoders: [decoder],
+        visibleRooms: [
+          Room(id, name: 'Studio', title: title,
+              status: Broadcast.live, broadcastId: show),
+        ],
+      );
+      Future<void> granted() => host.changes
+          .firstWhere((_) => host.activeMultiViewLeaseSlot == 0)
+          .timeout(const Duration(seconds: 3));
+      final first = granted();
+      select('101', 'Opening');
+      await first;
+      final old = host.activeMultiViewLease!;
+      select('101', 'Updated title');
+      await Future<void>.delayed(Duration.zero);
+      expect(host.activeMultiViewLease, same(old));
+      select('102', 'Next show');
+      expect(host.activeMultiViewLeaseSlot, isNull);
+      expect(host.activeCaptionBinding, isNull);
+      await granted();
+      final next = host.activeMultiViewLease!;
+      expect(next.roomId, old.roomId);
+      expect(next.inputGeneration, greaterThan(old.inputGeneration));
+      expect(next.leaseGeneration, greaterThan(old.leaseGeneration));
+    });
+
     test('R2 lazy startup (P1-6), P0-2 Standard disables restored localOffline, and P0-1 isolates DeepL vs speech credentials', () async {
       // Pre-seed enabled localOffline preference (simulating restored PureLive AI backup).
       const TranslationPreferences(

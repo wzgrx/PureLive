@@ -100,6 +100,12 @@ extension _TvWallTools on _WallState {
       Stage.playing=>'正在播放',Stage.paused=>'已暂停',Stage.failed=>'播放失败',
       _=>room==null?'添加直播间':'正在连接',
     };
+    final captionSlot = _tr.activeMultiViewLeaseSlot;
+    final captionStatus = !_tr.activeListenable.value
+        ? ClientWords.of(context, '已关闭')
+        : captionSlot == null
+            ? ClientWords.of(context, '已暂停')
+            : ClientWords.of(context, '译 · {index} 号', args: {'index': captionSlot + 1});
     final items=<_WallAction>[
       (_WallCommand.tune,room==null?'选择房间':'更换房间',AstraIcons.switchRoom),
       (_WallCommand.link,'链接与手机输入',Icons.add_link),
@@ -138,6 +144,7 @@ extension _TvWallTools on _WallState {
           const SizedBox(height:12),
           for(final entry in items)
             _TvRow(entry.$2,()=>Navigator.pop(ctx,entry.$1),
+                value:entry.$1==_WallCommand.translate?captionStatus:null,
                 icon:entry.$3,autofocus:entry.$1==_WallCommand.tune,translate:true),
         ])))),width:430,label:ClientWords.of(context,'关闭画面操作'));
   }
@@ -149,6 +156,7 @@ extension _TvWallTools on _WallState {
     hide?.cancel();
     final slot=selection.active;
     final request=_searchVersion;
+    final captionRevision=_captionRevisions[slot];
     final key=selected;
     final session=key==null?null:mixer[key];
     final room=session?.room??rooms[key];
@@ -208,7 +216,10 @@ extension _TvWallTools on _WallState {
         case _WallCommand.translate:
           await _openWallTranslation();
         case _WallCommand.transcript:
-          if (room != null) await _openWallTranscript(room.id.key);
+          if (room != null && captionRevision == _captionRevisions[slot] &&
+              _captionRoom(key)?.id == room.id) {
+            await _openWallTranscript(room.id.key);
+          }
         case _WallCommand.options:
           if(key!=null && room!=null) await _tvOptions(slot,key,room,current);
         case _WallCommand.promote:

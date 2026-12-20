@@ -119,7 +119,18 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   }
   int? _mixTranslationSlot, _mutedTranslationSlot;
   TranslationHost get _tr => _translationFor(s);
-  final Map<String, Decoder?> _lastObservedDecoders = {};
+  // Slot IDs own the decoder even when a short link resolves to a
+  // different channel. Captions and history use the resolved room ID.
+  Room? _captionRoom(String? key) =>
+      key == null ? null : mixer[key]?.room ?? rooms[key];
+  final _observedInputs = <String, ({Room room, Decoder? decoder})>{};
+  final _captionRevisions = <int, int>{};
+
+  void _invalidateCaptionChoice(int slot) {
+    _captionRevisions[slot] = (_captionRevisions[slot] ?? 0) + 1;
+    if (_mutedTranslationSlot == slot) _mutedTranslationSlot = null;
+    if (_mixTranslationSlot == slot) _mixTranslationSlot = null;
+  }
   StreamSubscription<int?>? _leaseChanges;
   int? _captionSlot;
 
@@ -178,7 +189,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
       soundSlot: ready || mix ? audio : null,
       visibleRooms: [
         for (int i = 0; i < selection.count; i++)
-          selection.slots[i] == null ? null : rooms[selection.slots[i]!],
+          _captionRoom(selection.slots[i]),
       ],
       visibleDecoders: [
         for (int i = 0; i < selection.count; i++)
@@ -268,23 +279,26 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   String? get _translationRoom {
     final slot = _tr.activeMultiViewLeaseSlot;
     if (slot != null && slot >= 0 && slot < selection.count) {
-      final key = selection.slots[slot];
+      final key = _captionRoom(selection.slots[slot])?.id.key;
       if (key != null && key == _tr.activeMultiViewLease?.roomId) return key;
     }
     final target = !_hasSound ? _mutedTranslationSlot
         : (mix ? _mixTranslationSlot : _audibleSource);
-    return target == null || target >= selection.count ? selected : selection.slots[target];
+    final key = target == null || target >= selection.count ? selected : selection.slots[target];
+    return _captionRoom(key)?.id.key;
   }
 
   Future<void> _openWallTranslation() async {
     final slotKey = _translationRoom;
+    final revisions = Map<int, int>.of(_captionRevisions);
     final audible = _hasSound;
     final before = selection;
     String label(String key, [int? slot]) => slot == null
         ? ClientWords.of(context, key)
         : ClientWords.of(context, key, args: {'index': slot + 1});
-    bool current() => mounted && !_closingWall && identical(selection, before) &&
-        audible == _hasSound;
+    bool current([int? slot]) => mounted && !_closingWall &&
+        identical(selection, before) && audible == _hasSound &&
+        (slot == null || revisions[slot] == _captionRevisions[slot]);
     if (mix && audible) {
       final slots = [
         for (int i = 0; i < selection.count; i++)
@@ -297,12 +311,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         label('暂停混音翻译'),
         if (enabled) label('关闭实时翻译'),
         for (final i in slots)
-          label('第 {index} 格', i) + ' · ' + (rooms[selection.slots[i]]?.name ?? ''),
+          label('第 {index} 格', i) + ' · ' + (_captionRoom(selection.slots[i])?.name ?? ''),
       ], selected: pin < 0 ? -1 : pin + (enabled ? 3 : 2));
       if (picked == null || !current() || !mix) return;
       if (picked == 0) {
-        if (slotKey != null) {
-          await _openWallControlSheet(slotKey);
+        final owner = _translationRoom;
+        if (owner != null) {
+          await _openWallControlSheet(owner);
         } else if (_tv) {
           await _openTvTranslationMenu(context, s);
         } else {
@@ -316,7 +331,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         return;
       }
       final selectedSlot = picked == 1 ? null : slots[picked - (enabled ? 3 : 2)];
-      if (selectedSlot != null && !_slotAudible(selectedSlot)) return;
+      if (selectedSlot != null && (!current(selectedSlot) || !_slotAudible(selectedSlot))) return;
       setState(() => _mixTranslationSlot = selectedSlot);
       if (_mixTranslationSlot != null && !_tr.preferences.enabled) {
         await _tr.setSessionEnabled(true);
@@ -331,7 +346,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         label('静音时仅翻译第 {index} 格？', selection.active),
         [label('暂停'), label('仅翻译第 {index} 格', selection.active), label('实时字幕与翻译')],
       );
-      if (confirm == null || !current()) return;
+      if (confirm == null || !current(before.active)) return;
       if (confirm == 0) {
         setState(() => _mutedTranslationSlot = null);
         _syncMultiViewTranslationLease();
@@ -342,7 +357,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         }
         if (current()) _syncMultiViewTranslationLease();
       } else if (confirm == 2) {
-        await _openWallControlSheet(slotKey ?? selected!);
+        final room = _translationRoom;
+        if (room != null) await _openWallControlSheet(room);
       }
       return;
     }
@@ -604,7 +620,9 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     return advance;
   }
 
-  void _observe() {
+  void _observe() => _observeWall(selectionChanged: false);
+
+  void _observeWall({required bool selectionChanged}) {
     final keys = visible.toSet();
     _applyVisibility(keys);
     _updateComments(keys);
@@ -612,15 +630,24 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     for (final key in _advances.keys.where((k) => !keys.contains(k)).toList()) {
       _advances.remove(key)?.dispose();
     }
-    var decodersChanged = _lastObservedDecoders.length != keys.length;
-    _lastObservedDecoders.removeWhere((k, _) => !keys.contains(k));
+    var inputsChanged = _observedInputs.length != keys.length;
+    _observedInputs.removeWhere((k, _) => !keys.contains(k));
     for (final key in keys) {
       final session = mixer[key];
-      final activeDecoder = _captionDecoder(key);
-      if (!_lastObservedDecoders.containsKey(key) ||
-          !identical(_lastObservedDecoders[key], activeDecoder)) {
-        _lastObservedDecoders[key] = activeDecoder;
-        decodersChanged = true;
+      final decoder = _captionDecoder(key);
+      final room = _captionRoom(key);
+      final previous = _observedInputs[key];
+      if (room == null) {
+        if (_observedInputs.remove(key) != null) inputsChanged = true;
+      } else if (previous == null || !identical(previous.room, room) ||
+          !identical(previous.decoder, decoder)) {
+        final replaced = previous != null && (previous.room.id != room.id ||
+            Mixer.changedProgramme(previous.room, room));
+        if (replaced) _invalidateCaptionChoice(selection.slots.indexOf(key));
+        _observedInputs[key] = (room: room, decoder: decoder);
+        if (previous == null || replaced || !identical(previous.decoder, decoder)) {
+          inputsChanged = true;
+        }
       }
       if (session == null) continue;
       if (_mayReplace(selection.slots.indexOf(key))) {
@@ -629,7 +656,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         _advances.remove(key)?.dispose();
       }
     }
-    if (decodersChanged) _syncMultiViewTranslationLease();
+    if (selectionChanged || inputsChanged) _syncMultiViewTranslationLease();
   }
 
   late final Mixer mixer = Mixer(s.catalog, store, s.player, () {
@@ -769,8 +796,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     return null;
   }
 
-  Channel _channel(Room room,{bool thumbnail=false})=>Channel(
-    room.id.key,room.name,room.title.isEmpty?room.name:room.title,
+  Channel _channel(Room room,{bool thumbnail=false,String? slotKey})=>Channel(
+    slotKey??room.id.key,room.name,room.title.isEmpty?room.name:room.title,
     visiblePreview:thumbnail?_VisibleCover(s.covers,room.cover,160):null,
     description:room.id.source=='direct'?room.name:room.id.value,
     live:room.status==Broadcast.live,
@@ -937,8 +964,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     mixer.retainLevels(placed);
     for (final key in visible) { _loadLevel(key); }
     _rememberWall();
-    mixer.setHidden(_silence);
-    _observe();
+    _observeWall(selectionChanged: true);
     updateScreen();
     final audio = selection.sound;
     unawaited(
@@ -951,7 +977,24 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
           ?selection.slots.take(selection.count).skip(1).whereType<String>().toSet()
           :const <String>{}),
     );
-    _syncMultiViewTranslationLease();
+  }
+
+  // A panel highlight is not an audio or decoder operation. Keep the
+  // active-only chat scope, external display and saved selection in sync.
+  void _panelChange(ViewingSelection next) {
+    if (!mounted || _closingWall) return;
+    if (selection.active == next.active || selection.sound != next.sound ||
+        selection.layout != next.layout || selection.full != next.full ||
+        selection.rail != next.rail || selection.auxiliary != next.auxiliary ||
+        !listEquals(selection.slots, next.slots)) {
+      change(next);
+      return;
+    }
+    setState(() => selection = next);
+    _rememberWall();
+    _updateComments(visible.toSet());
+    _sendSelection();
+    wake();
   }
 
   void change(ViewingSelection next) {
@@ -1211,6 +1254,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         !Mixer.changedProgramme(mixer[key]?.room??rooms[key],candidate)) return false;
     _rotationEpoch++;
     final index=selection.slots.indexOf(key);
+    _invalidateCaptionChoice(index);
     _recordRevisions[index]=(_recordRevisions[index]??0)+1;
     _advances.remove(key)?.dispose();
     _chat.remove(key)?.dispose();
@@ -1277,8 +1321,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   Future<void> settings([int? index,String? initialSource]) async {
     if (!mounted || _closingWall || _inMenu || ModalRoute.isCurrentOf(context)!=true) return;
     _rotationEpoch++;
-    if (index != null && index >= 0 && index < selection.count) {
-      change(selection.copy(active:index));
+    if (index != null && index >= 0 && index < selection.count && index != selection.active) {
+      _panelChange(selection.copy(active:index));
     }
     if(_tv) { await _tvActions(); return; }
     if (index!=null) {
@@ -1664,10 +1708,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
                 builder: (ctx, _) {
                   final p = _tr.preferences;
                   final lease = _tr.activeMultiViewLease;
+                  final roomKey = _captionRoom(id)?.id.key;
                   final leaseMatches =
                       lease != null &&
                       lease.cellId == 'slot-$index' &&
-                      lease.roomId == id;
+                      lease.roomId == roomKey;
                   if (!p.enabled ||
                       _tr.activeMultiViewLeaseSlot != index ||
                       !leaseMatches) {
@@ -1679,7 +1724,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
                   // against current roomId + leaseGeneration + inputGeneration!
                   final bindingMatches =
                       capBinding != null &&
-                      capBinding.roomKey == id &&
+                      capBinding.roomKey == roomKey &&
                       capBinding.leaseGeneration != null &&
                       capBinding.leaseGeneration == lease.leaseGeneration &&
                       capBinding.inputGeneration != null &&
@@ -1779,10 +1824,11 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
           onProjection:_link == null ? null : () => _project(),
           pickDisplay:_link == null ? null : () => _project(choose:true),
           value: selection,
-          onChange: change,
+          onChange: _panelChange,
           video: video,
           sources: groups,
-          catalogue: [for (final r in rooms.values) _channel(mixer[r.id.key]?.room??r)],
+          catalogue: [for (final entry in rooms.entries)
+            _channel(mixer[entry.key]?.room??entry.value,slotKey:entry.key)],
           browseChannels:_browseChannels,
           onBack: back,
           onSettings: settings,
