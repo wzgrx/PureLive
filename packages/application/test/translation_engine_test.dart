@@ -1363,6 +1363,24 @@ void main() {
 
       await ai.reportOfflineTelemetry(thermalSeverity: ThermalSeverity.serious);
       expect(ai.snapshot.previewDisabledByGuardrail, isTrue);
+      expect(ai.snapshot.localAsrDisabledByGuardrail, isFalse);
+      await ai.reportOfflineTelemetry(thermalSeverity: ThermalSeverity.critical);
+      expect(ai.snapshot.localAsrDisabledByGuardrail, isTrue);
+      expect(ai.snapshot.localMtDisabledByGuardrail, isTrue);
+      expect(await ai.recheckOfflineGuardrails(), isFalse);
+      await ai.reportOfflineTelemetry(thermalSeverity: ThermalSeverity.fair);
+      expect(ai.snapshot.localMtDisabledByGuardrail, isFalse);
+      expect(ai.snapshot.localAsrDisabledByGuardrail, isFalse);
+      expect(ai.snapshot.previewDisabledByGuardrail, isFalse);
+      await ai.reportOfflineTelemetry(
+        estimatedAiMemoryBytes: 510 * mib,
+        thermalSeverity: ThermalSeverity.critical,
+      );
+      await ai.reportOfflineTelemetry(thermalSeverity: ThermalSeverity.nominal);
+      expect(ai.snapshot.localAsrDisabledByGuardrail, isFalse);
+      expect(ai.snapshot.localMtDisabledByGuardrail, isTrue);
+      expect(ai.snapshot.previewDisabledByGuardrail, isTrue);
+      expect(ai.snapshot.activeMode, TranslationMode.localOffline);
       await ai.dispose();
     });
 

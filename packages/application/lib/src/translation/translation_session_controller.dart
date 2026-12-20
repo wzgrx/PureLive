@@ -570,12 +570,14 @@ final class _InFlightCaptionTranslation {
     required this.subscription,
     required this.completer,
     required this.cancelToken,
+    required this.isPreview,
     required this.isFromExistingSubtitle,
   });
 
   final StreamSubscription<TranslationEvent> subscription;
   final Completer<void> completer;
   final TranslationCancelToken cancelToken;
+  final bool isPreview;
   final bool isFromExistingSubtitle;
 
   void cancelSynchronously() {
@@ -754,9 +756,17 @@ final class TranslationSessionController {
   bool _multiViewMode = false;
   Set<String> _visibleRoomKeys = const {};
   void Function(TranslationLease)? _deferredGrant;
-  bool _previewDisabledByGuardrail = false;
-  bool _localMtDisabledByGuardrail = false;
-  bool _localAsrDisabledByGuardrail = false;
+  // A cooler OS reading removes only the thermal restriction. Memory and
+  // sustained RTF failures remain latched until a successful recheck.
+  bool _previewLimited = false;
+  bool _mtLimited = false;
+  bool _asrLimited = false;
+  bool get _thermalCritical => _thermalSeverity == ThermalSeverity.critical;
+  bool get _thermalPreviewBlocked =>
+      _thermalCritical || _thermalSeverity == ThermalSeverity.serious;
+  bool get _previewDisabledByGuardrail => _previewLimited || _thermalPreviewBlocked;
+  bool get _localMtDisabledByGuardrail => _mtLimited || _thermalCritical;
+  bool get _localAsrDisabledByGuardrail => _asrLimited || _thermalCritical;
   double _currentRtf = 0.0;
   MonotonicTimeUs? _rtfOverloadSinceUs;
   int _estimatedAiMemoryBytes = 0;
@@ -986,6 +996,9 @@ final class TranslationSessionController {
       if (next.mode != TranslationMode.localOffline) {
         _offlineAsrWaitingForBudget = false;
         _resetOfflineGuardrailFlags();
+        _thermalSeverity = ThermalSeverity.nominal;
+        _estimatedAiMemoryBytes = 0;
+        _currentRtf = 0;
       }
       timeline.onProviderChanged();
       _propagateSubtitleEpoch();
@@ -1354,7 +1367,7 @@ final class TranslationSessionController {
     double? rtf,
     ThermalSeverity? thermalSeverity,
   }) async {
-    if (_prefs.mode != TranslationMode.localOffline) return;
+    if (_disposed || _prefs.mode != TranslationMode.localOffline) return;
 
     if (estimatedAiMemoryBytes != null) {
       _estimatedAiMemoryBytes = estimatedAiMemoryBytes;
@@ -1366,36 +1379,46 @@ final class TranslationSessionController {
         _rtfOverloadSinceUs ??= now;
         if (now.us - _rtfOverloadSinceUs!.us >=
             OfflineGuardrailSpec.rtfSustainWindow.inMicroseconds) {
-          _previewDisabledByGuardrail = true;
+          _previewLimited = true;
         }
       } else {
         _rtfOverloadSinceUs = null;
       }
     }
-    if (thermalSeverity != null) {
+    if (thermalSeverity != null && thermalSeverity != _thermalSeverity) {
       _thermalSeverity = thermalSeverity;
-      if (thermalSeverity == ThermalSeverity.serious ||
-          thermalSeverity == ThermalSeverity.critical) {
-        _previewDisabledByGuardrail = true;
-        if (thermalSeverity == ThermalSeverity.critical) {
-          _localMtDisabledByGuardrail = true;
-          _pendingOfflineMtQueue.clear();
+      if (_thermalPreviewBlocked) {
+        // Only committed translations enter the pending queue.
+        for (final job in _inFlightCaptionTranslations.where((job) => job.isPreview).toList()) {
+          _inFlightCaptionTranslations.remove(job);
+          job.cancelSynchronously();
         }
+        if (_activeCaption?.phase != CaptionPhase.committed) {
+          _setActiveCaption(null);
+        }
+      }
+      if (_thermalCritical) {
+        // Invalidate running inference even when reconcile is waiting on open().
+        _dispatchGeneration++;
+        _cancelInFlightCaptionTranslations();
+        _messageBatcher.suspendAndClear();
+        _emitSnapshot(_computeSnapshot());
+        await _teardownSpeechPipeline();
       }
     }
 
     if (_estimatedAiMemoryBytes > OfflineGuardrailSpec.degradeAiMemoryBytes) {
-      _previewDisabledByGuardrail = true;
-      _localMtDisabledByGuardrail = true;
+      _previewLimited = true;
+      _mtLimited = true;
       _pendingOfflineMtQueue.clear();
       if (_estimatedAiMemoryBytes >
           OfflineGuardrailSpec.degradeAiMemoryBytes + 100 * 1024 * 1024) {
-        _localAsrDisabledByGuardrail = true;
+        _asrLimited = true;
         await _teardownSpeechPipeline();
       }
     } else if (_estimatedAiMemoryBytes >
         OfflineGuardrailSpec.targetAiMemoryBytes) {
-      _previewDisabledByGuardrail = true;
+      _previewLimited = true;
     }
 
     if (_prefs.enabled) {
@@ -1420,9 +1443,9 @@ final class TranslationSessionController {
   }
 
   void _resetOfflineGuardrailFlags() {
-    _previewDisabledByGuardrail = false;
-    _localMtDisabledByGuardrail = false;
-    _localAsrDisabledByGuardrail = false;
+    _previewLimited = false;
+    _mtLimited = false;
+    _asrLimited = false;
     _rtfOverloadSinceUs = null;
   }
 
@@ -1510,7 +1533,10 @@ final class TranslationSessionController {
   }
 
   Future<bool> handleChatEvent(ChatEvent event, String presentationId) {
-    if (!_prefs.enabled || _isSuspended()) return Future.value(false);
+    if (!_prefs.enabled || _isSuspended() ||
+        (_prefs.mode == TranslationMode.localOffline && _localMtDisabledByGuardrail)) {
+      return Future.value(false);
+    }
     final translator = _compatibleTextTranslator;
     if (translator == null) return Future.value(false);
     final capturedTextEpoch = _textProviderEpoch;
@@ -2484,6 +2510,7 @@ final class TranslationSessionController {
       case SpeechEndpoint():
         break;
       case SpeechPartial():
+        if (_thermalPreviewBlocked && _prefs.mode == TranslationMode.localOffline) return;
         final textGate = _silenceGate.evaluateTranscript(
           text: event.text,
           capabilities: caps,
@@ -2827,7 +2854,9 @@ final class TranslationSessionController {
     required bool isFromExistingSubtitle,
   }) async {
     final translator = _compatibleTextTranslator;
-    if (translator == null) return;
+    if (translator == null ||
+        (_prefs.mode == TranslationMode.localOffline && _localMtDisabledByGuardrail) ||
+        (isPreview && _isPreviewDisabled())) return;
     final epoch = identity.epoch;
     final dispatchGen = _dispatchGeneration;
     final textEpoch = _textProviderEpoch;
@@ -3025,6 +3054,7 @@ final class TranslationSessionController {
       subscription: sub,
       completer: completer,
       cancelToken: cancelToken,
+      isPreview: isPreview,
       isFromExistingSubtitle: isFromExistingSubtitle,
     );
     _inFlightCaptionTranslations.add(handle);
@@ -3047,7 +3077,7 @@ final class TranslationSessionController {
       }
     }
 
-    if (_disposed ||
+    if (_disposed || cancelToken.isCancelled ||
         dispatchGen != _dispatchGeneration ||
         textEpoch != _textProviderEpoch ||
         (isFromExistingSubtitle && subSourceEpoch != _subtitleSourceEpoch) ||
@@ -3363,8 +3393,8 @@ final class TranslationSessionController {
             _localMtDisabledByGuardrail ||
             _localAsrDisabledByGuardrail)) {
       state = TranslationRuntimeState.degraded;
-      reason =
-          _estimatedAiMemoryBytes > OfflineGuardrailSpec.targetAiMemoryBytes
+      reason = !_thermalPreviewBlocked &&
+              _estimatedAiMemoryBytes > OfflineGuardrailSpec.targetAiMemoryBytes
           ? TranslationStateReason.memoryLimit
           : TranslationStateReason.thermalOrRtf;
     } else if (!caps.supportsSpeech &&

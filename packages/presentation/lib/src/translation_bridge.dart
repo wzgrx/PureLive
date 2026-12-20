@@ -20,6 +20,11 @@ abstract interface class CompanionScanControl {
   void cancelCompanionConnection();
 }
 
+/// OS pressure is local to this device and deliberately absent from backups.
+abstract interface class OfflineThermalStatus {
+  String get thermalStatus;
+}
+
 /// Opening AI settings does not acquire an audio or recording lease.
 abstract interface class OfflineModelInventory {
   String? get offlineAdmissionNote;
@@ -1310,8 +1315,15 @@ CaptionLineModel? _toUiCaptionLine(LiveCaptionEntry? entry) {
 GuardBannerModel? _toGuardBanner(TranslationRuntimeSnapshot snap) {
   switch (snap.reason) {
     case TranslationStateReason.thermalOrRtf:
-      if (snap.thermalSeverity == ThermalSeverity.serious ||
-          snap.thermalSeverity == ThermalSeverity.critical) {
+      if (snap.thermalSeverity == ThermalSeverity.critical) {
+        return const GuardBannerModel(
+          kind: GuardBannerKind.thermalProtection,
+          title: '设备过热 · 本机推理已暂停',
+          message: '降温后会重新检查直播字幕。录播转写可在录制中心继续。',
+          actionLabel: '查看状态',
+        );
+      }
+      if (snap.thermalSeverity == ThermalSeverity.serious) {
         return const GuardBannerModel(
           kind: GuardBannerKind.thermalProtection,
           title: '设备温度偏高 · 已启用保护',
@@ -2109,6 +2121,10 @@ class _TranslationSettingsPageState extends State<_TranslationSettingsPage> {
           offlineModels: _host.offlineModels,
           deviceRamGb: _host.deviceRamGb,
           hardwareAdmitted: _host.hardwareAdmitted,
+          thermalStatus: switch (_host) {
+            OfflineThermalStatus source => source.thermalStatus,
+            _ => null,
+          },
           hardwareAdmissionNote: switch (_host) {
             OfflineModelInventory inventory => inventory.offlineAdmissionNote,
             _ => null,

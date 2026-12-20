@@ -30,6 +30,7 @@ class TranslationSettingsPanel extends StatefulWidget {
     required this.deviceRamGb,
     required this.hardwareAdmitted,
     this.hardwareAdmissionNote,
+    this.thermalStatus,
     required this.estimatedRuntimeRamMb,
     required this.diskCommittedMb,
     required this.diskReservedTotalMb,
@@ -80,6 +81,7 @@ class TranslationSettingsPanel extends StatefulWidget {
   final int deviceRamGb;
   final bool hardwareAdmitted;
   final String? hardwareAdmissionNote;
+  final String? thermalStatus;
   final double estimatedRuntimeRamMb;
 
   /// P2 fix: explicitly distinguish committed on-disk bytes vs total reserved
@@ -735,7 +737,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                       Expanded(
                         child: Text(
                           widget.hardwareAdmitted
-                              ? '性能与温控护栏（强制生效 · 不可关闭）'
+                              ? (widget.thermalStatus ?? '性能与温控护栏已启用')
                               : (widget.hardwareAdmissionNote ?? '设备尚未通过离线检查'),
                           style: TextStyle(
                             fontSize: 13.5,

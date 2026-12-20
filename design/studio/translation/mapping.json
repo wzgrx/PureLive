@@ -62,6 +62,42 @@
       [
         "packages/application/lib/src/translation/translation_session_controller.dart",
         "Future<void> reportOfflineTelemetry("
+      ],
+      [
+        "apps/client/lib/offline_thermal.dart",
+        "final class OfflineThermalMonitor "
+      ],
+      [
+        "apps/client/lib/offline_thermal.dart",
+        "Stream<ThermalSeverity> deviceThermalEvents()"
+      ],
+      [
+        "apps/client/lib/offline_thermal.dart",
+        "Future<ThermalSeverity?> readLinuxThermalZones("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void _onTemperature("
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "GuardBannerModel? _toGuardBanner("
+      ],
+      [
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/DeviceControls.kt",
+        "private class ThermalEvents("
+      ],
+      [
+        "apps/client/apple/ThermalEvents.swift",
+        "final class ThermalEvents:"
+      ],
+      [
+        "apps/client/ios/Runner/AppDelegate.swift",
+        "FlutterEventChannel(name: \"astra/thermal\""
+      ],
+      [
+        "apps/client/macos/Runner/MainFlutterWindow.swift",
+        "FlutterEventChannel(name: \"astra/thermal\""
       ]
     ]
   },
@@ -378,6 +414,18 @@
       [
         "apps/client/lib/translation_host.dart",
         "void _retryDecoderEvidence("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "String get thermalStatus {"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<T> _withThermalProbe<T>("
+      ],
+      [
+        "apps/client/lib/offline_speech.dart",
+        "void restrictForHeat("
       ]
     ]
   },
@@ -516,6 +564,14 @@
       [
         "packages/presentation/lib/src/translation_bridge.dart",
         "Future<void> _openRecordingSubtitleConfig("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void _pauseHotRecording()"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void _pauseRecording("
       ]
     ]
   }

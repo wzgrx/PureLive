@@ -7,6 +7,8 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
+import io.flutter.plugin.common.EventChannel
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -19,7 +21,12 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
     private var previous: Float? = null
     private val displayRate = DisplayRate(host)
     private var closed=false
-    init { channel.setMethodCallHandler(::handle) }
+    private val thermal = ThermalEvents(host)
+    private val thermalChannel = EventChannel(messenger, "astra/thermal")
+    init {
+        channel.setMethodCallHandler(::handle)
+        thermalChannel.setStreamHandler(thermal)
+    }
 
     // Called only for a prior session that had opted into local diagnostics.
     // Android retains more details than we need. Do not read traces, messages,
@@ -118,8 +125,70 @@ internal class DeviceControls(private val host: Activity, messenger: BinaryMesse
     }
     fun close() {
         closed=true
+        thermal.stop()
+        thermalChannel.setStreamHandler(null)
         channel.setMethodCallHandler(null)
         runCatching { displayRate.apply(false,null) }
         restore()
+    }
+}
+
+/// Registered only for an active AI workload. Older Android releases expose no
+/// equivalent OS severity, so never report a fabricated cool reading there.
+private class ThermalEvents(private val host: Activity) : EventChannel.StreamHandler {
+    private var disposeListener: (() -> Unit)? = null
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+        stop()
+        if (Build.VERSION.SDK_INT < 29) {
+            events.endOfStream()
+            return
+        }
+        try {
+            start(events)
+        } catch (_: RuntimeException) {
+            stop()
+            events.endOfStream()
+        }
+    }
+
+    @android.annotation.TargetApi(29)
+    private fun start(events: EventChannel.EventSink) {
+        val power = host.getSystemService(Context.POWER_SERVICE) as PowerManager
+        var active = true
+        var last: String? = null
+        fun publish(level: Int) {
+            if (!active) return
+            val severity = when (level) {
+                PowerManager.THERMAL_STATUS_NONE -> "nominal"
+                PowerManager.THERMAL_STATUS_LIGHT, PowerManager.THERMAL_STATUS_MODERATE -> "fair"
+                PowerManager.THERMAL_STATUS_SEVERE -> "serious"
+                PowerManager.THERMAL_STATUS_CRITICAL, PowerManager.THERMAL_STATUS_EMERGENCY,
+                PowerManager.THERMAL_STATUS_SHUTDOWN -> "critical"
+                else -> return
+            }
+            if (last != severity) {
+                last = severity
+                events.success(severity)
+            }
+        }
+        // This overload delivers changes on the main thread. Ignore already
+        // queued callbacks from an earlier subscription after cancellation.
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            if (active) publish(status)
+        }
+        disposeListener = {
+            active = false
+            runCatching { power.removeThermalStatusListener(listener) }
+        }
+        power.addThermalStatusListener(listener)
+        publish(power.currentThermalStatus)
+    }
+
+    override fun onCancel(arguments: Any?) = stop()
+
+    fun stop() {
+        disposeListener?.invoke()
+        disposeListener = null
     }
 }

@@ -184,7 +184,7 @@ function translationArtwork(info,client,{w,h}){
    }
    if(part==='1'){
      const [msg,btn]=translationScenes.guards[key];
-     note(msg,({cast:'0.history',auth:'2.settings',budget:'2.settings',memory:'3.ready',fail:'3.failed',unsupported:'2.settings'})[key]||'0.live',btn);
+     note(msg,({cast:'0.history',auth:'2.settings',budget:'2.settings',heat:'3.ready',rtf:'3.ready',memory:'3.ready',fail:'3.failed',unsupported:'2.settings'})[key]||'0.live',btn);
    }
    if(key==='typing'){
      const edit=node('art-ime','发送本地弹幕，仅自己可见');
@@ -264,6 +264,8 @@ function translationArtwork(info,client,{w,h}){
    }
  }
  if(kind==='models'){
+   const guard=find('性能与温控护栏（强制生效 · 不可关闭）');
+   if(guard)guard.textContent=key==='ready'?'设备温度偏高，直播仅保留句末识别':'系统温控正常';
    const row=one('.prog-track')?.closest('.studio-row');
    if(row){
      const percent=({ready:100,paused:64,downloading:64,verifying:100,loadingTest:100,updating:15})[key]??0;
@@ -371,7 +373,7 @@ function translationArtwork(info,client,{w,h}){
      status.lastElementChild.textContent=({
        idle:'原声语言、目标语言和字幕格式可单独选择。',
        queued:'录制结束后自动开始。',
-       paused:'已保存当前进度，可继续生成。',
+       paused:'设备温度偏高，已暂停本机转写。降温后可继续。',
        resuming:'正在核对成片和上次保存的进度…',
        partialCompleted:'已生成双语字幕。简体中文文件写入失败，请检查剩余空间。',
        cancelled:'已取消任务，原录播文件保留。'

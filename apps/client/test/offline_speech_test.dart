@@ -18,10 +18,10 @@ void _echoWorker(List<Object> init) async {
     if (command == 'finish') {
       rows.add((++count, 1, start, start + 100000, 'final', true));
     } else {
-      final (bytes, pts, _) = command as (TransferableTypedData, int, bool);
+      final (bytes, pts, _, preview) = command as (TransferableTypedData, int, bool, bool);
       if (bytes.materialize().lengthInBytes != 3200) break;
       start = pts;
-      rows.add((count + 1, 1, start, start + 100000, 'partial', false));
+      if (preview) rows.add((count + 1, 1, start, start + 100000, 'partial', false));
     }
     parent.send((rows, 1000));
   }
@@ -70,6 +70,34 @@ void main() {
     await recording.finishInput();
     expect((await cues).single, isA<SpeechFinal>());
     expect(speech.busy, isFalse);
+  });
+
+  test('heat limits previews and trials without losing the live final', () async {
+    var hot = false, critical = false;
+    final speech = OfflineSpeechProvider(
+      worker: _echoWorker, paths: () async => {'tokens.txt': 'fixture'},
+      languages: const ['en'], allowPreview: () => !hot,
+      allowStart: ({required bool live}) => live ? !critical : !hot,
+    );
+    addTearDown(speech.stop);
+    final live = await speech.open(request());
+    final events = live.events.toList();
+    await live.send(frame(100000));
+    hot = true;
+    speech.restrictForHeat(critical: false);
+    await live.send(frame(200000));
+    await live.finishInput();
+    critical = true;
+    speech.restrictForHeat(critical: true);
+    final rows = await events;
+    expect(rows.whereType<SpeechPartial>().length, 1);
+    expect(rows.last, isA<SpeechFinal>());
+    expect((await speech.testConnection()).errorKind, TranslationErrorKind.overloaded);
+    await expectLater(speech.open(request()), throwsA(isA<TranslationError>()));
+    critical = false;
+    await expectLater(speech.open(request(recording: true)), throwsA(isA<TranslationError>()));
+    hot = false;
+    expect((await speech.testConnection()).ok, isTrue);
   });
 
   test('health probe reserves before verification, stop closes an idle stream', () async {

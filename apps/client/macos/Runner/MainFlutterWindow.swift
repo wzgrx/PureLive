@@ -17,6 +17,8 @@ class MainFlutterWindow: NSWindow {
       sharedDocuments = DesktopDocumentInbox(flutterViewController)
     }
     RegisterGeneratedPlugins(registry: flutterViewController)
+    FlutterEventChannel(name: "astra/thermal", binaryMessenger: flutterViewController.engine.binaryMessenger)
+      .setStreamHandler(ThermalEvents())
     let signIn = flutterViewController.registrar(forPlugin: "AstraAccountBrowser")
     signIn.register(SignInSurfaceFactory(flutterViewController.engine.binaryMessenger), withId: "astra/account")
     FlutterMethodChannel(name: "astra/vault", binaryMessenger: flutterViewController.engine.binaryMessenger)

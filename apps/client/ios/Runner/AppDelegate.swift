@@ -178,6 +178,8 @@ import MediaPlayer
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AstraControls") {
       let controls = ScreenControls(registrar: registrar)
       screenControls = controls
+      FlutterEventChannel(name: "astra/thermal", binaryMessenger: registrar.messenger())
+        .setStreamHandler(ThermalEvents())
       FlutterMethodChannel(name: "astra/controls", binaryMessenger: registrar.messenger())
         .setMethodCallHandler { [weak controls] call, result in
           guard let controls else { result(nil); return }

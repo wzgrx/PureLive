@@ -28,6 +28,7 @@ import 'package:astra_adapters/local_exchange.dart' show LocalDirectory, LocalSe
 
 import 'local_discovery.dart';
 import 'offline_device.dart';
+import 'offline_thermal.dart';
 import 'offline_model_catalog.dart';
 import 'playback_pcm.dart';
 import 'recording_pcm.dart';
@@ -132,7 +133,7 @@ final class HardwareAdmissionProbe {
 /// - **P1-10/11/12 Cast Recovery, Shared Hardware Probe & Offline Model Installer**: Rebinds
 ///   audio on DLNA exit, shares a single hardware probe future before controller creation, verifies
 ///   real decoder hwdec metrics, and supports production offline model installation + SHA-256 check.
-final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl, OfflineModelInventory {
+final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport, CompanionScanControl, OfflineModelInventory, OfflineThermalStatus {
   ClientTranslationHost({
     required this.store,
     required this.secrets,
@@ -148,6 +149,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     this.installOfflineModel,
     this.recordingAudioExtractor,
     this.recordingPostProcessor,
+    this.thermalEvents = deviceThermalEvents,
     int? deviceRamGbOverride,
     bool? hardwareAdmittedOverride,
     bool? isArm64Override,
@@ -207,6 +209,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   final OfflineModelInstallerCallback? installOfflineModel;
   final RecordingAudioExtractor? recordingAudioExtractor;
   final RecordingAudioPostProcessor? recordingPostProcessor;
+  final Stream<ThermalSeverity> Function() thermalEvents;
 
   final TranslationHttpClient? _injectedHttp;
   final int? _deviceRamGbOverride;
@@ -965,6 +968,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       }
     } else if (mode == TranslationMode.localOffline &&
         flavor == TranslationBuildFlavor.pureLiveAi) {
+      await _watchTemperature();
+      _stopIdleThermalMonitor();
       await _prepareLocalSpeech();
       text = _registry!.resolveTextTranslator(
         mode: TranslationMode.localOffline,
@@ -1308,6 +1313,93 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   static final RegExp _sha256HexPattern = RegExp(r'^[0-9a-f]{64}$');
 
+  OfflineThermalMonitor? _thermalMonitor;
+  int _thermalProbes = 0;
+
+  @override
+  String get thermalStatus {
+    final monitor = _thermalMonitor;
+    if (monitor == null || !monitor.listening) return '启用本机推理时检查系统温控';
+    if (!monitor.sampled) {
+      return monitor.hot ? '暂无新读数，保留上次温控保护' : '系统暂未报告温控等级';
+    }
+    return switch (monitor.latest) {
+      ThermalSeverity.nominal => '系统温控正常',
+      ThermalSeverity.fair => '设备温度上升',
+      ThermalSeverity.serious => '设备温度偏高，直播仅保留句末识别',
+      ThermalSeverity.critical => '设备过热，本机推理已暂停',
+      null => '系统暂未报告温控等级',
+    };
+  }
+
+  Future<void> _watchTemperature() async {
+    if (_disposed || flavor != TranslationBuildFlavor.pureLiveAi) return;
+    final monitor = _thermalMonitor ??= OfflineThermalMonitor(_onTemperature, events: thermalEvents);
+    await monitor.start();
+    if (_disposed) return;
+    // Reapply the last level to a replacement controller, even if no OS
+    // notification arrived while switching providers.
+    final level = monitor.latest;
+    final ctrl = _controller;
+    if (level != null && ctrl != null && _prefs.enabled &&
+        _prefs.mode == TranslationMode.localOffline &&
+        ctrl.snapshot.thermalSeverity != level) {
+      await ctrl.reportOfflineTelemetry(thermalSeverity: level);
+    }
+  }
+
+  void _stopIdleThermalMonitor() {
+    if (_thermalProbes > 0 ||
+        (_prefs.enabled && _prefs.mode == TranslationMode.localOffline) ||
+        _recordingJobSpecs[_runningRecordingId]?.mode == TranslationMode.localOffline) return;
+    _thermalMonitor?.stop();
+  }
+
+  Future<T> _withThermalProbe<T>(Future<T> Function() run) async {
+    _thermalProbes++;
+    try {
+      await _watchTemperature();
+      if (_disposed) throw _stopped;
+      return await run();
+    } on TranslationError catch (error) {
+      if (error.kind == TranslationErrorKind.cancelled && _thermalMonitor?.hot == true) {
+        throw const TranslationError(TranslationErrorKind.overloaded,
+            '设备温度偏高，已中止试加载，请在降温后重试');
+      }
+      rethrow;
+    } finally {
+      _thermalProbes--;
+      _stopIdleThermalMonitor();
+    }
+  }
+
+  void _onTemperature(ThermalSeverity severity) {
+    if (_disposed) return;
+    if (_prefs.enabled && _prefs.mode == TranslationMode.localOffline) {
+      unawaited(_controller?.reportOfflineTelemetry(thermalSeverity: severity));
+    }
+    if (severity == ThermalSeverity.critical || severity == ThermalSeverity.serious) {
+      _pauseHotRecording();
+      _localSpeech?.restrictForHeat(critical: severity == ThermalSeverity.critical);
+    }
+    _emit();
+  }
+
+  void _pauseHotRecording() {
+    final id = _runningRecordingId;
+    final spec = _recordingJobSpecs[id];
+    final job = _recordingJobs[id];
+    // Only pause the actual local inference step. Re-exporting a saved
+    // transcript, the live recorder and jobs using other providers continue.
+    if (id == null || job == null || spec == null ||
+        spec.mode != TranslationMode.localOffline ||
+        job.jobId != _runningRecordingJobId || job.jobId != spec.jobId ||
+        !_recordingCancelHooks.containsKey(job.jobId) ||
+        (job.phase != RecordingSubtitlePhase.running &&
+            job.phase != RecordingSubtitlePhase.resuming)) return;
+    _pauseRecording(id, job, '设备温度偏高，已暂停本机转写。降温后可继续。');
+  }
+
   static const _speechModels = ['silero-vad-v5', 'streaming-zipformer-int8'];
   final _modelFailures = <String, String>{};
   OfflineSpeechProvider? _localSpeech;
@@ -1341,6 +1433,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   OfflineSpeechProvider _speechEngine() => _localSpeech ??= OfflineSpeechProvider(
     worker: local_ai.speechWorker!,
+    allowPreview: () => _thermalMonitor?.hot != true &&
+        !snapshot.previewDisabledByGuardrail,
+    allowStart: ({required bool live}) => !_disposed &&
+        (live ? _thermalMonitor?.critical : _thermalMonitor?.hot) != true,
     languages: _releases[_speechModels.last]?.model.supportedSourceLanguages ?? const [],
     paths: _verifiedSpeechFiles,
     onActivity: _emit,
@@ -1642,6 +1738,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         sanitized.targetLanguage != _prefs.targetLanguage ||
         sanitized.enabled != _prefs.enabled;
     _prefs = sanitized;
+    _stopIdleThermalMonitor();
     _prefs.saveToLibrary(store);
     _activeNotifier.value = _prefs.enabled;
 
@@ -1682,6 +1779,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (_disposed) return;
     final sanitized = _sanitizePrefsForFlavor(next, flavor);
     _prefs = sanitized;
+    _stopIdleThermalMonitor();
     _prefs.saveToLibrary(store);
     if (_liveRuntimeInitialized) {
       unawaited(_controller!.updatePreferences(_prefs));
@@ -1697,6 +1795,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       flavor,
     );
     _prefs = next;
+    _stopIdleThermalMonitor();
     _prefs.saveToLibrary(store);
     _activeNotifier.value = _prefs.enabled;
 
@@ -2132,7 +2231,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   Future<ProviderHealthResult> testConnection() async {
     if (_prefs.mode == TranslationMode.localOffline) {
       await _prepareLocalSpeech();
-      if (_canStartSpeech) return _speechEngine().testConnection();
+      if (_canStartSpeech) {
+        return _withThermalProbe(() => _speechEngine().testConnection());
+      }
       return ProviderHealthResult(
         ok: false, authenticated: false, latencyMs: 0,
         errorKind: TranslationErrorKind.modelUnavailable,
@@ -2643,7 +2744,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
                   trial: !_speechModels.contains(id) ? null : (files) async {
                     if (_disposed || transfer.paused) throw _stopped;
                     update(model.downloadBytes, OfflineModelPhase.loadingTest);
-                    await _speechEngine().trial(files);
+                    await _withThermalProbe(() async {
+                      if (transfer.paused) throw _stopped;
+                      await _speechEngine().trial(files);
+                    });
                   },
                 )
               : await installOfflineModelFromManifest(item, dir,
@@ -3054,48 +3158,46 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
               onCheckpoint,
             }) async {
               var cancelled = false;
-              void cancelNow() => cancelled = true;
-              registerCancel(cancelNow);
-              _recordingCancelHooks[spec.jobId] = cancelNow;
-              if (recordingPostProcessor != null) {
-                return recordingPostProcessor!(
+              bool stopped() =>
+                  cancelled || isInterrupted() || !_isAuthoritativeRunningJob(spec);
+              void register(void Function() cancel) {
+                void combined() {
+                  cancelled = true;
+                  cancel();
+                }
+                _recordingCancelHooks[spec.jobId] = combined;
+                registerCancel(combined);
+              }
+              // Keep the hook only for inference. A later export/rename must
+              // not be paused as if it still owned a model.
+              register(() {});
+              try {
+                if (spec.mode == TranslationMode.localOffline) {
+                  await _watchTemperature();
+                  if (_thermalMonitor?.hot == true) _pauseHotRecording();
+                }
+                if (stopped()) return const <RecordingSubtitleCue>[];
+                final process = recordingPostProcessor;
+                if (process != null) {
+                  return await process(
+                    mediaFile: mediaFile,
+                    resumeFrom: resumeFrom,
+                    isInterrupted: stopped,
+                    registerCancel: register,
+                    onCheckpoint: onCheckpoint,
+                  );
+                }
+                return await _defaultRecordingPostProcess(
+                  spec: spec,
                   mediaFile: mediaFile,
                   resumeFrom: resumeFrom,
-                  isInterrupted: () =>
-                      cancelled ||
-                      isInterrupted() ||
-                      !_isAuthoritativeRunningJob(spec),
-                  registerCancel: (cb) {
-                    void combined() {
-                      cancelled = true;
-                      cb();
-                    }
-
-                    registerCancel(combined);
-                    _recordingCancelHooks[spec.jobId] = combined;
-                  },
+                  isInterrupted: stopped,
+                  registerCancel: register,
                   onCheckpoint: onCheckpoint,
                 );
+              } finally {
+                _recordingCancelHooks.remove(spec.jobId);
               }
-              return _defaultRecordingPostProcess(
-                spec: spec,
-                mediaFile: mediaFile,
-                resumeFrom: resumeFrom,
-                isInterrupted: () =>
-                    cancelled ||
-                    isInterrupted() ||
-                    !_isAuthoritativeRunningJob(spec),
-                registerCancel: (cb) {
-                  void combined() {
-                    cancelled = true;
-                    cb();
-                  }
-
-                  registerCancel(combined);
-                  _recordingCancelHooks[spec.jobId] = combined;
-                },
-                onCheckpoint: onCheckpoint,
-              );
             },
       );
       if (_isAuthoritativeRunningJob(spec)) {
@@ -3125,6 +3227,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _runningRecordingId = null;
         _runningRecordingJobId = null;
       }
+      _stopIdleThermalMonitor();
       if (!_disposed) _updateRecordingJobsActiveFlag();
       if (!_disposed && !_arbiter!.hasActiveRecording) {
         _drainRecordingQueue();
@@ -3641,9 +3744,14 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   Future<void> pauseRecordingSubtitleJob(String recordingId) async {
     final cur = _recordingJobs[recordingId];
     if (_disposed || cur == null || cur.phase != RecordingSubtitlePhase.running) return;
+    _pauseRecording(recordingId, cur, '');
+  }
+
+  void _pauseRecording(String recordingId, RecordingSubtitleJobState cur, String reason) {
     _recordingQueue.remove(recordingId);
     _recordingJobs[recordingId] = cur.copyWith(
       phase: RecordingSubtitlePhase.paused,
+      errorMessage: reason,
     );
     _recordingCancelHooks.remove(cur.jobId)?.call();
     _updateRecordingJobsActiveFlag();
@@ -3759,6 +3867,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _thermalMonitor?.stop();
     unawaited(_localSpeech?.stop());
     cancelCompanionScan();
     cancelCompanionConnection();

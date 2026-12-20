@@ -42,4 +42,14 @@ VAD 和 ASR 在安装前分别试加载。VAD 接受静音采样，ASR 走一次
 
 直播和录播共用单一端侧语音租约。输入为 16 kHz 单声道有符号小端 PCM16，512 样本一窗。Silero 检出说话后回送最多 320 毫秒上下文。Zipformer 逐块解码，直播允许多次断句，录播只在输入结束时关闭结果流。字幕时间取自播放器或文件音频时间轴。补齐的静音不增加字幕时长。硬件准入后仍需用所选权重实测语种、静音、长句、断流和时间轴跳变。
 
-内存保护取整个进程相对会话启动时的常驻内存增量，可能含播放器等其他分配。实时系数使用识别线程处理时间与输入音频时长的比值。原生温控上报、本机 Marian 文本翻译和各平台实机运行仍待完成。试加载和文件校验均不代表语音质量验收。
+内存保护取整个进程相对会话启动时的常驻内存增量，可能含播放器等其他分配。实时系数使用识别线程处理时间与输入音频时长的比值。本机 Marian 文本翻译和各平台实机运行仍待完成。试加载和文件校验均不代表语音质量验收。
+
+## 系统温控
+
+直播离线推理、录播音频转写和模型试加载共用[温控监听](lib/offline_thermal.dart)。只在需要时订阅。通过系统压力等级判断负载，不显示猜测的摄氏温度。
+
+- Android 10 起和对应 Android TV 使用 [PowerManager 热状态](https://developer.android.com/reference/android/os/PowerManager#addThermalStatusListener(android.os.PowerManager.OnThermalStatusChangedListener))。严重级别立即停预览，临界及更高等级停止本机推理。
+- iOS、iPadOS、macOS 共用 [ProcessInfo 温控通知](https://developer.apple.com/documentation/foundation/processinfo/thermalstatedidchangenotification)。订阅时读取当前等级。
+- Linux 按 [thermal sysfs](https://docs.kernel.org/driver-api/thermal/sysfs-api.html) 中各区域的内核阈值采样，间隔三秒。主动散热对应升温，被动降频对应严重，hot 或 critical 对应临界。缺少可用阈值时保留未上报状态。Windows 和 Android 10 以下尚无温控来源。读数缺失不会解除已经触发的温控保护。
+
+严重时保留直播句末识别，暂停预览、录播转写和模型试加载。临界时取消本机推理和等待中的翻译。降温后直播重新检查设备和会话许可，原有内存和持续高负载限制独立保留。录播在录制中心手动继续，从最近可用检查点恢复。已存字幕导出和直播录制不受本机转写暂停影响。需用各平台实测升降级、会话切换、断点恢复与监听释放。

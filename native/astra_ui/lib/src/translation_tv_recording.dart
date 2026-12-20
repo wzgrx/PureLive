@@ -649,6 +649,11 @@ class RecordingSubtitleCardSection extends StatelessWidget {
             const SizedBox(height: 6),
             Text(reason, style: TextStyle(fontSize: 12, color: pal.dim)),
           ],
+          if (job.phase == StudioRecordingSubtitlePhase.paused &&
+              job.errorReason != null) ...[
+            const SizedBox(height: 6),
+            Text(job.errorReason!, style: TextStyle(fontSize: 12, color: pal.dim)),
+          ],
           if (job.phase == StudioRecordingSubtitlePhase.failed) ...[
             const SizedBox(height: 6),
             Text(

@@ -61,10 +61,10 @@ const translationBoards=(()=>{
      chat:[1,'_withTranslation','ChatTranslationNote','_measureViewport','_onChatViewport','_keepCard','retainVisibleChat','handleChatEvent','cancelInvisible','watchRow'],multi:[2,'MultiRoomPanel','_watchCaptionSlot','_syncMultiViewTranslationLease','updateMultiViewState','leaveMultiView'],
      service:[3,'testConnection','TranslationSettingsPanel','TranslationBudgetGuard'],
      audio:[0,'_resolveAudioSourceForDecoder','notifyUnsupportedPlayback'],
-     protection:[0,'DeviceTranslationProfile','TranslationBudgetGuard'],
+     protection:[0,'reportOfflineTelemetry','_onTemperature','_toGuardBanner','OfflineThermalMonitor','ThermalEvents','DeviceTranslationProfile','TranslationBudgetGuard'],
      settings:[3,'TranslationSettingsPanel'],companion:[4,'CompanionPairingPanel','_CompanionPairingPageState','_phoneInput','scanCompanionHosts','BonjourDirectory','handshakeCompanion','_verifyCompanion','_scanPairing','exchangePairingCode','class Pairing:','def application(','class Engine:','cancelCompanionScan'],
-     glossary:[4,'GlossaryManagerPanel'],models:[4,'_offlineModelRow','OfflineSpeechProvider','_Pipeline','_syncLocalSpeech','performOfflineModelAction','OfflineModelRelease','OfflineModelBundle','_receiveModelFile','inspectOfflineModels','physicalMemoryBytes','offlineAdmissionNote','OfflineModelCatalog'],
-     recording:[5,'RecordingSubtitleCardSection','RecordingSubtitleConfigDialog','startRecordingSubtitleJob','_executeRecordingJob','RecordingSubtitleExporter','RecordingSrtWriter','recordingMovieDurationUs','_FlvCaptionTrack','_LocalMovie','_remux','matchesRecordedText','RecordingSubtitleFastModeValidator','_CompanionSpeechSession','class Audio:','RecordingTranslationBudget','BilingualSrtExporter']
+     glossary:[4,'GlossaryManagerPanel'],models:[4,'_offlineModelRow','thermalStatus','_withThermalProbe','OfflineSpeechProvider','_Pipeline','_syncLocalSpeech','performOfflineModelAction','OfflineModelRelease','OfflineModelBundle','_receiveModelFile','inspectOfflineModels','physicalMemoryBytes','offlineAdmissionNote','OfflineModelCatalog'],
+     recording:[5,'RecordingSubtitleCardSection','_pauseHotRecording','RecordingSubtitleConfigDialog','startRecordingSubtitleJob','_executeRecordingJob','RecordingSubtitleExporter','RecordingSrtWriter','recordingMovieDurationUs','_FlvCaptionTrack','_LocalMovie','_remux','matchesRecordedText','RecordingSubtitleFastModeValidator','_CompanionSpeechSession','class Audio:','RecordingTranslationBudget','BilingualSrtExporter']
    };
    const [primary,...order]=priorities[page];
    if(item.scene==='1.budget')order.unshift('TranslationBudgetGuard');

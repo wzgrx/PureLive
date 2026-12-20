@@ -18,6 +18,8 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
     required this.languages,
     this.onActivity,
     this.telemetry,
+    this.allowPreview,
+    this.allowStart,
   });
 
   final OfflineSpeechWorker worker;
@@ -25,9 +27,23 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
   final List<String> languages;
   final void Function()? onActivity;
   final void Function(int bytes, double rtf)? telemetry;
+  final bool Function()? allowPreview;
+  final bool Function({required bool live})? allowStart;
+
+  void _checkTemperature({required bool live}) {
+    if (allowStart?.call(live: live) == false) {
+      throw const TranslationError(TranslationErrorKind.overloaded,
+          '设备温度偏高，请在降温后重试本机推理');
+    }
+  }
 
   _SpeechPort? _owner;
   bool get busy => _owner != null;
+  bool _live = false;
+
+  void restrictForHeat({required bool critical}) {
+    if (critical || !_live) unawaited(stop());
+  }
   @override
   String get id => 'local-zipformer';
   @override
@@ -45,12 +61,14 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
     silencePolicy: SilenceHandlingPolicy.sendExplicitEndOfSpeech,
   );
 
-  _SpeechPort _claim() {
+  _SpeechPort _claim({bool live = false}) {
+    _checkTemperature(live: live);
     if (busy) {
       throw const TranslationError(TranslationErrorKind.overloaded, '本机语音识别正在使用中');
     }
     final port = _SpeechPort(worker);
     _owner = port;
+    _live = live;
     unawaited(port.done.then((_) {
       if (identical(_owner, port)) {
         _owner = null;
@@ -70,6 +88,7 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
     final port = _claim();
     try {
       await port.start(files, trial: true);
+      _checkTemperature(live: false);
     } finally {
       await port.close();
     }
@@ -85,6 +104,7 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
         if (port.closing) throw _stopped;
         if (files == null) throw _loadFailure;
         await port.start(files, trial: true);
+        _checkTemperature(live: false);
       } finally {
         await port.close();
       }
@@ -113,9 +133,13 @@ final class OfflineSpeechProvider implements CostEstimatingSpeechProvider {
       throw const TranslationError(TranslationErrorKind.unsupportedLanguage,
           '当前语音模型未声明支持所选语言');
     }
+    // Cooling or switching rooms can request a new stream while the former
+    // worker is still releasing native handles. Never wait on a live owner.
+    final retiring = _owner;
+    if (retiring != null && retiring.closing) await retiring.done;
     if (request.cancelToken?.isCancelled == true) throw _stopped;
-    final port = _claim();
-    final session = _OfflineSession(port, request, languages, telemetry);
+    final port = _claim(live: !request.recording);
+    final session = _OfflineSession(port, request, languages, telemetry, allowPreview);
     request.cancelToken?.addListener(session.abort);
     try {
       final files = await paths();
@@ -251,7 +275,8 @@ final class _SpeechPort {
 }
 
 final class _OfflineSession implements SpeechSession {
-  _OfflineSession(this.port, this.request, this.languages, this.telemetry);
+  _OfflineSession(this.port, this.request, this.languages, this.telemetry, this.allowPreview);
+  final bool Function()? allowPreview;
   final _SpeechPort port;
   final SpeechRequest request;
   final List<String> languages;
@@ -278,7 +303,8 @@ final class _OfflineSession implements SpeechSession {
     if (frame.data.isEmpty) return;
     _audioUs += frame.data.length * 1000000 ~/ request.format.bytesPerSecond;
     await _dispatch((TransferableTypedData.fromList([frame.data]),
-        frame.mediaStartUs.us, frame.discontinuity));
+        frame.mediaStartUs.us, frame.discontinuity,
+        !request.recording && (allowPreview?.call() ?? true)));
   }
 
   Future<void> _fail(TranslationError error) async {
@@ -305,7 +331,7 @@ final class _OfflineSession implements SpeechSession {
             startUs: MediaTimeUs(start), endUs: MediaTimeUs(end),
             detectedLanguage: languages.length == 1 ? languages.first : '',
           ));
-        } else if (!request.recording) {
+        } else if (!request.recording && (allowPreview?.call() ?? true)) {
           _events.add(SpeechPartial(
             utteranceId: 'zip-$index', revision: revision, text: text,
             startUs: MediaTimeUs(start), endUs: MediaTimeUs(end),

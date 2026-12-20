@@ -250,6 +250,80 @@ void main() {
       expect(portable.toString(), isNot(contains('sk-speech-only')));
     });
 
+    test('local heat pauses running and resuming jobs at a saved checkpoint', () async {
+      const TranslationPreferences(
+        enabled: false,
+        mode: TranslationMode.localOffline,
+      ).saveToLibrary(store);
+      final file = File.fromUri(recDir.uri.resolve('hot.mp4'))..writeAsBytesSync([1, 2, 3]);
+      final captured = CapturedFile('hot.mp4', 'Host', 'direct:test',
+          DateTime.now(), file.lengthSync());
+      var level = ThermalSeverity.nominal;
+      final readings = StreamController<ThermalSeverity>.broadcast(sync: true);
+      addTearDown(readings.close);
+      var calls = 0;
+      final saved = Completer<void>();
+      final interrupted = Completer<void>();
+      const cue = RecordingSubtitleCue(
+        startUs: RecordTimeUs(0), endUs: RecordTimeUs(1000000), sourceText: 'first',
+      );
+      final host = ClientTranslationHost(
+        store: store,
+        secrets: secrets,
+        recorder: recorder,
+        dataDirectory: tempDir,
+        recordingDirectory: recDir,
+        flavor: TranslationBuildFlavor.pureLiveAi,
+        thermalEvents: () async* {
+          yield level;
+          yield* readings.stream;
+        },
+        recordingPostProcessor: ({
+          required mediaFile, required resumeFrom, required isInterrupted,
+          required registerCancel, required onCheckpoint,
+        }) async {
+          if (++calls == 1) {
+            registerCancel(() {
+              if (!interrupted.isCompleted) interrupted.complete();
+            });
+            await onCheckpoint(const RecordingSubtitleCheckpoint(
+              recordingId: 'hot.mp4', completedUpToUs: RecordTimeUs(1000000),
+              completedCueCount: 1,
+            ), 0.5, completedCues: const [cue]);
+            saved.complete();
+            await interrupted.future;
+            expect(isInterrupted(), isTrue);
+            return const <RecordingSubtitleCue>[];
+          }
+          expect(resumeFrom?.completedUpToUs.us, 1000000);
+          return const [RecordingSubtitleCue(
+            startUs: RecordTimeUs(1000000), endUs: RecordTimeUs(2000000),
+            sourceText: 'second',
+          )];
+        },
+      );
+      addTearDown(host.dispose);
+      expect(readings.hasListener, isFalse);
+      await host.startRecordingSubtitleJob(captured, const RecordingSubtitleExportOptions(
+        targetLanguage: 'zh-CN', exportBilingual: false, exportOriginalOnly: true,
+        exportTargetOnly: false, preferFastLogReuse: false,
+      ));
+      await saved.future.timeout(const Duration(seconds: 10));
+      readings.add(level = ThermalSeverity.serious);
+      await _waitForJob(host, captured.id, RecordingSubtitlePhase.paused);
+      expect(host.recordingSubtitleJob(captured.id)?.errorMessage, contains('温度'));
+      await host.resumeRecordingSubtitleJob(captured.id);
+      await _waitForJob(host, captured.id, RecordingSubtitlePhase.paused);
+      expect(calls, 1);
+      level = ThermalSeverity.nominal;
+      readings.add(level);
+      await host.resumeRecordingSubtitleJob(captured.id);
+      await _waitForJob(host, captured.id, RecordingSubtitlePhase.completed);
+      expect(calls, 2);
+      expect(await File.fromUri(recDir.uri.resolve('hot.original.srt')).readAsString(),
+          allOf(contains('first'), contains('second')));
+    });
+
     test('P1-2/3/4 real RecordingSubtitleExporter execution, preemption with checkpoint, auto-drain on recording finish, and P1-27 conservative hardware admission', () async {
       // Create real dummy media file on disk so RecordingSubtitleExporter validates it.
       final mediaFile = File('${recDir.path}/clip1.mp4')

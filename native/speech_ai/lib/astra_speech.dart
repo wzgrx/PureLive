@@ -80,9 +80,11 @@ void _run(List<Object> init) async {
       if (message == 'finish') {
         pipeline!.finish(rows);
       } else {
-        final (audio, startUs, discontinuity) =
-            message as (TransferableTypedData, int, bool);
-        pipeline!.send(audio.materialize().asByteData(), startUs, discontinuity, rows);
+        final (audio, startUs, discontinuity, preview) =
+            message as (TransferableTypedData, int, bool, bool);
+        final active = pipeline!;
+        active.allowPreview = preview;
+        active.send(audio.materialize().asByteData(), startUs, discontinuity, rows);
       }
       output.send((rows, work.elapsedMicroseconds));
     }
@@ -102,6 +104,7 @@ final class _Pipeline {
   final sherpa.VoiceActivityDetector vad;
   final sherpa.OnlineRecognizer asr;
   final bool recording;
+  bool allowPreview = true;
   static const _window = 512;
   final _history = Queue<Float32List>();
   Float32List _buffer = Float32List(_window);
@@ -154,7 +157,7 @@ final class _Pipeline {
     if (_total - _streamStart >= 12 * 16000) {
       // Bound a continuous speech run even if VAD never finds a gap.
       finish(out);
-    } else if (!recording && _total - _lastPreview >= 3200) {
+    } else if (!recording && allowPreview && _total - _lastPreview >= 3200) {
       _lastPreview = _total;
       final text = asr.getResult(stream).text.trim();
       if (text.isNotEmpty && text != _preview) {
