@@ -246,6 +246,15 @@ final class Lanes<T> {
   bool get allHeld=>_pressed!=null && _tail.length==1 && _visible.isNotEmpty &&
       identical(_visible.first,_pressed);
 
+  /// Called after admission. An empty queue is not enough to infer that
+  /// movement stopped, and queued work alone need not consume a vsync.
+  /// Local posts are not subject to the remote message limit.
+  bool canWaitForSpace(int rows,{required bool remoteFull}) {
+    if (_visible.isNotEmpty && !allHeld) return false;
+    if (rows<=0 || waitingCount==0 || remoteFull && _local.isEmpty) return true;
+    return rows==1 && _pressed?.lane==0;
+  }
+
   void press(Flight<T> item) {
     if (_frozenAt!=null || _pressed != null || !_visible.contains(item)) return;
     _pressed = item;

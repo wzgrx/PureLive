@@ -683,7 +683,7 @@
       "setting.danmaku_font_weight",
       "setting.danmaku_scroll_enabled"
     ],
-    "note": "#355 同一批弹幕按帧预算排版，进入轨道前复查时限。自动和手动上限都按刷新周期分配，设置项显示当前屏幕的目标帧率。Studio 对照 90 Hz 和 144 Hz，真机仍需验证。",
+    "note": "#355 同一批弹幕按帧预算排版，进入轨道前复查时限。自动和手动上限都按刷新周期分配，设置项显示当前屏幕的目标帧率。Studio 对照 90 Hz 和 144 Hz，真机仍需验证。 #356 静态留言占满时降低检查频率，移动项和动态表情保持原有时钟。",
     "links": [
       [
         "弹幕绘制",
@@ -734,6 +734,11 @@
         "Studio 两种刷新率预览",
         "native/astra_ui/lib/src/danmaku.dart",
         "hint:sample(90)"
+      ],
+      [
+        "固定留言阻挡滚动轨道时的调度",
+        "packages/application/lib/src/lanes.dart",
+        "bool canWaitForSpace("
       ]
     ]
   },
@@ -42359,7 +42364,7 @@
       "ui.multi.danmaku",
       "ui.room.mini-player"
     ],
-    "note": "仅有一条轨道且整行都被按住时暂停逐帧绘制。其他轨道、正在移动的前方消息与固定弹幕不受影响。新消息和松手会唤醒画面。",
+    "note": "仅有一条轨道且整行都被按住时暂停逐帧绘制。其他轨道、正在移动的前方消息与固定弹幕不受影响。新消息和松手会唤醒画面。 低频唤醒时先结算按住的时长，再恢复移动。",
     "links": [
       [
         "判断整行是否都已冻结",
@@ -42389,7 +42394,12 @@
       [
         "按住唯一轨道时保留队列过期计时",
         "packages/presentation/lib/src/flight.dart",
-        "return lanes.allHeld && capacity<=1;"
+        "return lanes.canWaitForSpace(_admissionRows,remoteFull:remoteFull);"
+      ],
+      [
+        "松手前先结算休眠时间",
+        "packages/presentation/lib/src/flight.dart",
+        "if (_releaseAfterAdvance) release();"
       ]
     ]
   },

@@ -81,6 +81,9 @@ class _FlightCanvasState extends State<_FlightCanvas>
   late StreamSubscription<_ChatPaint> _sub;
   Duration? _previous;
   Timer? _idle;
+  // Muting a ticker preserves its elapsed time. Keep this true until the
+  // first actual step even after the timer has already requested a frame.
+  bool _sleeping=false;
   bool _foreground = true, _visible = true;
   // Only the OS-owned picture can remain visible after the application
   // hides. Desktop mini windows and in-app docked players use the same
@@ -286,6 +289,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
       _nextMessage=Duration.zero;
     }
     if (!_animate || !ticker.isActive) {
+      _sleeping=false;
       _previous=null;
       _lastPeriod=_paintAge=0;
       _repeated=false;
@@ -604,15 +608,17 @@ class _FlightCanvasState extends State<_FlightCanvas>
       final waiting=_local.length+_urgent.length+_incoming.length+_model.lanes.waitingCount;
       // A standing label can intentionally sleep for 250 ms. Do not
       // misreport that as a skipped rolling frame.
-      _model._trace.tick(_model.lanes.visible.isEmpty?0:advance.inMicroseconds,waiting,_fps);
+      _model._trace.tick(_sleeping || _model.lanes.visible.isEmpty?0:advance.inMicroseconds,waiting,_fps);
     }
     _model.step(advance,localOnly:_localOnly,prepare:_prepareFrame);
+    _sleeping=false;
     if (!_animate) {
       _sync();
     } else if (_local.isEmpty && (_model.remoteFull || _blockedModes!=0 ||
         _urgent.isEmpty && _incoming.isEmpty) && _model.canIdle) {
       // Keep ageing the queue even if the only usable row is being held.
       // Elapsed time advances on wake; the held items keep their own clock.
+      _sleeping=true;
       ticker.muted=true;
       _idle??=Timer(const Duration(milliseconds:250),_wakeCanvas);
     }
@@ -629,7 +635,9 @@ class _FlightCanvasState extends State<_FlightCanvas>
   }
   void release() {
     final resume=_parked;
-    _model.release();
+    // When there is a sleeping frame, account for its elapsed hold before
+    // release. Otherwise the first resumed frame jumps by up to 250 ms.
+    _model.release(afterSleep:_sleeping && !resume);
     if (resume && mounted) {
       _sync();
     } else if (_idle!=null) {
@@ -769,12 +777,13 @@ class _FlightModel extends ChangeNotifier {
   bool get onlyStaticLabels=>_fixed.isNotEmpty &&
       _fixed.entries.every((row)=>row.key==_heldBand?.slot || !row.value.$1.painter.animated);
 
+  int _admissionRows=0;
   bool get canIdle {
     if (_fixed.isNotEmpty && !onlyStaticLabels) return false;
     if (!lanes.busy) return _fixed.isNotEmpty;
-    // An existing flight in a second row may still be moving. Also wake at
-    // full cadence whenever another lane is free to take a waiting message.
-    return lanes.allHeld && capacity<=1;
+    // A standing band can leave no room for the measured candidate. The
+    // painted row height excludes that candidate, so reuse the actual grid.
+    return lanes.canWaitForSpace(_admissionRows,remoteFull:remoteFull);
   }
   bool get localWork=>lanes.localWork || _fixed.values.any((row)=>row.$1.event.kind==ChatKind.local);
   Duration _mediaTime=Duration.zero,_localTime=Duration.zero;
@@ -850,7 +859,13 @@ class _FlightModel extends ChangeNotifier {
     _pinnedThisFrame++;
   }
 
-  void release() {
+  bool _releaseAfterAdvance=false;
+  void release({bool afterSleep=false}) {
+    if (afterSleep && (lanes.allHeld || _heldBand!=null)) {
+      _releaseAfterAdvance=true;
+      return;
+    }
+    _releaseAfterAdvance=false;
     lanes.release();
     final held=_heldBand;
     if (held==null) return;
@@ -970,6 +985,7 @@ class _FlightModel extends ChangeNotifier {
     if (_fixed.length!=previousPins) _measureBands();
     final restored=_restoreBands();
     lanes.advanceClock(next,sized?size.width:0.0,localOnly:localOnly);
+    if (_releaseAfterAdvance) release();
     if (sized && lanes.busy) {
       // Filter against the full viewport, never the temporary gift bands.
       // Dropping all lanes on a zero-row estimate would also retire shorter
@@ -986,7 +1002,8 @@ class _FlightModel extends ChangeNotifier {
     try {
       prepare();
       final pending=lanes.waitingCount;
-      lanes.admit(sized?capacity:0,maximum:maximum-_remotePins,perFrame:math.max(0,4-_pinnedThisFrame),
+      _admissionRows=sized?capacity:0;
+      lanes.admit(_admissionRows,maximum:maximum-_remotePins,perFrame:math.max(0,4-_pinnedThisFrame),
           retainRows:unpinned,preferLane:giftClearance==EdgeInsets.zero && transcript==null?null:_clearOfBars);
       // Most messages share a font. Keep the cached maximum when none
       // of the admitted items could have grown it.
@@ -1101,6 +1118,7 @@ class _FlightModel extends ChangeNotifier {
   }
 
   void _clearPinned() {
+    _releaseAfterAdvance=false;
     _heldBand=null;
     for (final e in _covered.values) { e.$1.painter.dispose(); }
     _covered.clear();

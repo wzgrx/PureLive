@@ -79,6 +79,35 @@ void main() {
     );
     expect(store.favorites.length, 3);
   });
+  test('waiting rows sleep only while no flight can move or enter', () {
+    final lanes = Lanes<int>(gap: 40);
+    lanes.add(1, 80, 120);
+    lanes.advance(Duration.zero, 360, 0, retainRows: 2);
+    expect(lanes.canWaitForSpace(0, remoteFull: false), isTrue);
+    expect(lanes.canWaitForSpace(1, remoteFull: false), isFalse);
+    lanes.advance(const Duration(milliseconds: 250), 360, 1);
+    final first = lanes.visible.single;
+    expect(lanes.canWaitForSpace(0, remoteFull: true), isFalse);
+
+    lanes.press(first);
+    lanes.add(2, 90, 160);
+    expect(lanes.canWaitForSpace(1, remoteFull: false), isTrue);
+    expect(lanes.canWaitForSpace(2, remoteFull: false), isFalse);
+    expect(lanes.canWaitForSpace(2, remoteFull: true), isTrue);
+    lanes.add(3, 60, 110, local: true);
+    expect(lanes.canWaitForSpace(2, remoteFull: true), isFalse);
+
+    // A wakeup settles the held interval before the release is applied.
+    final x = first.x(360, lanes.clockOf(first));
+    lanes.advanceClock(const Duration(milliseconds: 3500), 360);
+    lanes.release();
+    final resumed = lanes.visible.single;
+    expect(resumed.x(360, lanes.clockOf(resumed)), x);
+    expect(lanes.waitingCount, 1); // ordinary message expired, local retained
+    lanes.admit(2);
+    expect(lanes.visible.map((item) => item.value), [1, 3]);
+  });
+
   test(
     'burst, variable speeds and duplicate frames retain 16 pixels of clearance',
     () {
