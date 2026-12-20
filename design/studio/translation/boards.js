@@ -59,7 +59,7 @@ const translationBoards=(()=>{
      player:[0,'_buildCaptionOverlayLayer','LiveControlBar'],
      controls:[1,'TranslateControlSheet','_openTranslationControlSheet'],
      history:[1,'TranscriptDrawerPanel','_transcriptView','CaptionTranscriptStore','canExportSrt','followHistory','syncCursor'],
-     chat:[1,'_withTranslation','ChatTranslationNote','_measureViewport','_onChatViewport','_keepCard','retainVisibleChat','handleChatEvent','cancelInvisible','watchRow'],multi:[2,'MultiRoomPanel','_watchCaptionSlot','_syncMultiViewTranslationLease','updateMultiViewState','leaveMultiView'],
+     chat:[1,'_withTranslation','ChatTranslationNote','_measureViewport','_onChatViewport','_keepCard','retainVisibleChat','handleChatEvent','cancelInvisible','watchRow'],multi:[2,'MultiRoomPanel','_pickerTitle','_openWallTranslation','_translationRoom','translationInsets','_watchCaptionSlot','_syncMultiViewTranslationLease','updateMultiViewState','leaveMultiView'],
      recovery:[3,'_translationNotice','_failSpeech','retryTranslation','translationServiceErrorKind'],
      service:[3,'_translationNotice','testConnection','TranslationSettingsPanel','TranslationBudgetGuard'],
      audio:[0,'_resolveAudioSourceForDecoder','notifyUnsupportedPlayback'],

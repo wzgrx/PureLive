@@ -30803,7 +30803,7 @@
       [
         "格内标题避让",
         "native/astra_ui/lib/src/multiview.dart",
-        "final showCaption=(!widget.immersive"
+        "captionStyle.showLabel(immersive:widget.immersive"
       ],
       [
         "电视恢复上次聚焦画面",
@@ -45678,6 +45678,74 @@
         "区分连续请求的下一页",
         "packages/providers/lib/youtube_catalog.dart",
         "pending.cursor==cursor"
+      ]
+    ]
+  },
+  {
+    "screens": [
+      "route.Multiview",
+      "ui.multi.picker",
+      "ui.multi.area",
+      "ui.multi.chrome",
+      "ui.multi.options",
+      "ui.multi.selected"
+    ],
+    "note": "选台焦点、声音和翻译分别显示。混音只选一个有声格，静音时需要显式指定字幕来源。轮播、换台或恢复布局不继承上一房间的选择。短格保留字幕与声音标识。手机、电视、桌面及系统中断待验。",
+    "links": [
+      [
+        "焦点与译文来源",
+        "native/astra_ui/lib/src/multiview.dart",
+        "Widget _pickerTitle()"
+      ],
+      [
+        "多画面标题与字幕避让",
+        "native/astra_ui/lib/src/wall_plan.dart",
+        "translationInsets({required double height"
+      ],
+      [
+        "字幕窗格的可用空间",
+        "packages/presentation/lib/src/wall.dart",
+        "final safe = _plan.captionFor(selection.full).translationInsets("
+      ],
+      [
+        "暂停与播放器就绪状态",
+        "packages/presentation/lib/src/wall.dart",
+        "Decoder? _captionDecoder("
+      ],
+      [
+        "实际有声画面",
+        "packages/presentation/lib/src/wall.dart",
+        "int? get _audibleSource"
+      ],
+      [
+        "字幕记录的目标房间",
+        "packages/presentation/lib/src/wall.dart",
+        "String? get _translationRoom"
+      ],
+      [
+        "混音、静音与显式选格",
+        "packages/presentation/lib/src/wall.dart",
+        "Future<void> _openWallTranslation()"
+      ],
+      [
+        "轮播和手动换台共同清除旧格授权",
+        "packages/presentation/lib/src/wall.dart",
+        "set selection(ViewingSelection value)"
+      ],
+      [
+        "先结束旧声源再检查新播放器",
+        "apps/client/lib/translation_host.dart",
+        "final handoff = ctrl.updateMultiViewState("
+      ],
+      [
+        "同一字幕来源等待原绑定",
+        "apps/client/lib/translation_host.dart",
+        "final pending = _bindingMultiView;"
+      ],
+      [
+        "全静音优先于混音",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "final reason = input.allMuted"
       ]
     ]
   }

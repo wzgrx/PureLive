@@ -104,7 +104,10 @@ body.trBlack{--bg:#000;--canvas:#0b0c0e;--bar:#121316;--ink:#fff;--sub:#9ca7ba;-
 .art-multi .mv-cell:not(.focus-ring) .mv-num:first-of-type{background:#151922c9!important}
 .art-multi .mv-cell.focus-ring .mv-num:first-of-type{background:#235bc6!important}
 .art-multi .mv-cell .mv-name{right:40px}
-.art-multi .mv-picker .art-retry{min-height:36px;display:flex;align-items:center;color:var(--brand);white-space:normal}
+.art-multi .mv-picker .mv-cc:not(.neutral){background:var(--brand);color:var(--canvas)}
+.art-multi .mv-picker .mv-cancel{font-weight:500}
+.art-multi .mv-picker .mv-cancel,.art-multi .mv-picker .art-retry{min-height:36px;display:flex;align-items:center;white-space:normal}
+.art-multi .mv-picker .art-retry{color:var(--brand)}
 .art-multi.mv-short .sysbar{height:18px;min-height:18px}
 .art-multi:is([data-client=tv],[data-client=tvwide],[data-client=fire]) [data-tr-action]:focus-visible{
  outline:2px solid white;outline-offset:-4px;box-shadow:inset 0 0 0 5px #121722

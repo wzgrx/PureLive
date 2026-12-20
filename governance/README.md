@@ -1078,3 +1078,7 @@ Android 依赖支持多配置和数据清除的 WebView，Apple 使用独立非�
 [热门](../packages/presentation/lib/src/directory.dart)与[分区](../packages/presentation/lib/src/areas.dart)恢复时核对实际目录语言。Twitch 直播语言单独影响房间列表。#73、#82 待核对标签、换台、快速切换和迟到响应。[Studio 目录](../design/studio/editor/main.js)按窗口高度回收远端条目，需核对连续滚动、反向加载、键盘首尾、抽屉退回及大字号。此批仅作静态核对。
 
 [多画面翻译稿](../design/studio/translation/artboards.js)区分选中格、声音格与字幕。混音和静音提示进入选台栏。短横屏保留左右分栏，手机竖屏按上下排列。原稿保留。需按三种状态和 20 种尺寸核对实际渲染、方向键与选台同步。
+
+### 多画面声音和字幕
+
+[选台](../native/astra_ui/lib/src/multiview.dart)分别显示焦点、声音和字幕来源。[多画面](../packages/presentation/lib/src/wall.dart)在静音、暂停、轮播与换台时重新核对房间和播放状态。[翻译宿主](../apps/client/lib/translation_host.dart)先停旧取音，再检查新解码器。Studio 第三组补齐混音选格及静音确认，6 张原稿不变。#21、#87、#106、#270、#352 待核对连续切换、最小化、中断恢复、窄屏、电视按键和真实取音。新增的客户端与界面用例尚未执行。

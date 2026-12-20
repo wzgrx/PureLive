@@ -130,19 +130,44 @@ function positionCaption(root,cap,kind,editing,action){
 // remain attached to their original source until explicitly reassigned.
 function focusTranslationSlot(root,index){
  const cells=root.querySelectorAll('.mv-cell'),rows=root.querySelectorAll('[data-mv-slot]');
- const picker=root.querySelector('.mv-picker');
- picker.firstElementChild.querySelector('span').textContent='更换第 '+(index+1)+' 格';
+ const picker=root.querySelector('.mv-picker'),owner=Number(root.dataset.owner);
+ const audio=root.dataset.audio,active=owner>=0;
+ root.dataset.editSlot=index;
+ const args={index:index+1};
+ picker.firstElementChild.querySelector('span').textContent=captionWord('更换第 {index} 格',args);
+ const cc=picker.querySelector('.mv-cc');
+ cc.textContent=active?captionWord('译 · {index} 号',{index:owner+1}):captionWord('已暂停');
+ cc.classList.toggle('neutral',!active);
+ root.querySelector('.mv-layout .badge').textContent=active?cc.textContent:
+   captionWord(audio==='mixed'?'请选择一个窗格作为翻译声源。':'所有画面已静音');
+ const status=picker.querySelector('.art-message');
+ if(status){
+   const same=owner===index,confirming=root.dataset.confirmSlot===String(index);
+   status.firstChild.nodeValue=confirming?captionWord('静音时仅翻译第 {index} 格？',args):
+     same?cc.textContent:captionWord(audio==='mixed'?'请选择一个窗格作为翻译声源。':'所有画面已静音');
+   status.querySelector('.art-retry').textContent=same?captionWord('暂停'):
+     confirming?captionWord('确认'):captionWord('仅翻译第 {index} 格',args);
+   status.querySelector('.mv-cancel').hidden=!confirming;
+ }
+ const overlay=root.querySelector('.mv-caption'),badge=root.querySelector('.mv-owner');
+ overlay.hidden=badge.hidden=!active;
+ if(active){
+   cells[owner].querySelector('.mv-num').after(badge);
+   cells[owner].append(overlay)
+ }
  for(const [i,cell] of cells.entries()){
-  const row=rows[i],selected=i===index,audio=root.dataset.audio;
-  const state=audio==='mixed'?'混音':audio==='multi'&&i===0?'声音与译文活跃':'静音';
+  const row=rows[i],selected=i===index;
+  const state=captionWord(audio==='mixed'||audio==='multi'&&i===0?'正在出声':'已静音')+
+    (owner===i?' · '+captionWord('实时翻译'):'');
+  const slot=captionWord('第 {index} 格',{index:i+1});
   const name=cell.querySelector('.mv-name').textContent.trim();
   cell.classList.toggle('focus-ring',selected);
   cell.classList.toggle('art-current',selected);
   cell.querySelector('.mv-num').textContent=i+1;
-  row.children[1].lastElementChild.textContent='第 '+(i+1)+' 格 · '+state;
+  row.children[1].lastElementChild.textContent=slot+' · '+state;
   for(const element of [cell,row]){
    element.setAttribute('aria-pressed',String(selected));
-   element.setAttribute('aria-label','第 '+(i+1)+' 格，'+name+'，'+state);
+   element.setAttribute('aria-label',slot+'，'+name+'，'+state);
   }
  }
 }
@@ -378,7 +403,12 @@ function translationArtwork(info,client,{w,h}){
    root.dataset.audio=key;
    const [voice,translation]=all('.badge',picker);
    const active=key==='multi',mixed=key==='mixed';
-   one('.badge',bar).textContent=active?'译文跟随 1 号格':mixed?'混音 · 请选择译文声源':'全静音 · 译文暂停';
+   root.dataset.owner=active?'0':'-1';
+   one('.cap-overlay').parentElement.classList.add('mv-caption');
+   one('.mv-num + .mv-num').classList.add('mv-owner');
+   voice.textContent=active?captionWord('声音 · {index} 号',{index:1}):captionWord(mixed?'多路声音':'已静音');
+   translation.classList.add('mv-cc');
+   translation.removeAttribute('style');
    const rows=picker.lastElementChild;
    rows.lastElementChild.remove(); // Design explanation stays on the full reference sheet.
    const icons=all('.mv-spk');
@@ -392,13 +422,10 @@ function translationArtwork(info,client,{w,h}){
      icons[i].replaceWith((mixed||active&&i===0?audible:silent).cloneNode(true));
    });
    if(!active){
-     one('.cap-overlay')?.parentElement.remove();
-     one('.mv-num + .mv-num')?.remove();
-     voice.textContent=mixed?'混音':'静音';
-     translation.textContent='译文暂停';
-     translation.classList.add('neutral');translation.removeAttribute('style');
-     note(translationScenes.guards[key][0],'0.multi',translationScenes.guards[key][1]);
-     picker.firstElementChild.after(root.lastElementChild);
+     note(translationScenes.guards[key][0],'mvOwner',translationScenes.guards[key][1]);
+     const message=root.lastElementChild;
+     const cancel=node('mv-cancel',captionWord('取消'));action(cancel,'mvCancel');
+     message.append(cancel);picker.firstElementChild.after(message);
    }
    focusTranslationSlot(root,1);
  }
@@ -1120,8 +1147,18 @@ function captionNavigation(act,button){
    const step=button.parentElement.children[1];
    const next=(parseFloat(step.textContent)||0)+(act==='later'?.1:-.1);
    step.textContent=(next>=0?'+':'')+next.toFixed(1)+' 秒';
- }else if(act.startsWith('cell')){
-   focusTranslationSlot(button.closest('.art-multi'),Number(act.slice(4)));
+ }else if(act==='mvOwner'||act==='mvCancel'||act.startsWith('cell')){
+   const root=button.closest('.art-multi');
+   const slot=act.startsWith('cell')?act.slice(4):root.dataset.editSlot;
+   const confirmed=root.dataset.confirmSlot===slot;
+   delete root.dataset.confirmSlot;
+   if(act==='mvOwner'){
+     if(root.dataset.owner===slot)root.dataset.owner='-1';
+     else if(root.dataset.audio==='muted'&&!confirmed)root.dataset.confirmSlot=slot;
+     else root.dataset.owner=slot
+   }
+   focusTranslationSlot(root,Number(slot));
+   if(act==='mvCancel')root.querySelector('.art-retry').focus();
  }else if(act.startsWith('tv')){
    demoRoom.tvTranslationFocus=Number(act.at(-1));
    if(act==='tv6')previewTo('translation.companion');
@@ -1159,6 +1196,11 @@ function translateTvStep(row,delta){
  showTvCaptionValue(row,value);
 }
 function translationRemote(e){
+ const confirm=iframeDoc.querySelector('.art-multi[data-confirm-slot] .mv-cancel');
+ if(confirm&&['Escape','BrowserBack','GoBack'].includes(e.key)){
+   if(!e.repeat)translationInteraction(confirm);
+   return true;
+ }
  const budget=iframeDoc.querySelector('.art-cap-dialog[open]');
  if(budget){
    if(['Escape','BrowserBack','GoBack'].includes(e.key)){

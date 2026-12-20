@@ -143,11 +143,39 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     });
   }
 
+  // A retained decoder can still be present while paused, interrupted,
+  // reconnecting or minimized. It must not authorize a new audio tap.
+  Decoder? _captionDecoder(String? key) {
+    if (key == null || _silence) return null;
+    final session = mixer[key];
+    if (session == null || session.stage != Stage.playing ||
+        session.pausedByWindow || session.systemPausing) return null;
+    return session.active;
+  }
+
+  int? get _audibleSource {
+    if (_slotAudible(selection.sound)) return selection.sound;
+    if (mix) {
+      for (var i = 0; i < selection.count; i++) {
+        if (_slotAudible(i)) return i;
+      }
+    }
+    return null;
+  }
+
   void _syncMultiViewTranslationLease() {
-    if (!mounted || !_tr.activeListenable.value) return;
-    final audio = selection.sound;
+    if (!mounted || _closingWall || !_tr.activeListenable.value) return;
+    final audio = _audibleSource;
+    // Consent is scoped to this continuous mute interval and room.
+    if (audio != null) _mutedTranslationSlot = null;
+    final pin = _mixTranslationSlot;
+    if (!mix || pin != null && !_slotAudible(pin)) _mixTranslationSlot = null;
+    final target = audio == null
+        ? _mutedTranslationSlot : (mix ? _mixTranslationSlot : audio);
+    final ready = target != null && target < selection.count &&
+        _captionDecoder(selection.slots[target]) != null;
     _tr.updateMultiViewLease(
-      soundSlot: audio >= 0 ? audio : null,
+      soundSlot: ready || mix ? audio : null,
       visibleRooms: [
         for (int i = 0; i < selection.count; i++)
           selection.slots[i] == null ? null : rooms[selection.slots[i]!],
@@ -158,11 +186,12 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
               ? null
               : mixer[selection.slots[i]!]?.active,
       ],
-      mixAudio: mix,
-      pinnedMixSlot: _mixTranslationSlot,
-      explicitMutedSlot: _mutedTranslationSlot,
+      mixAudio: mix && audio != null,
+      pinnedMixSlot: ready ? _mixTranslationSlot : null,
+      explicitMutedSlot: ready ? _mutedTranslationSlot : null,
     );
   }
+
   void _onTranslationActiveChanged() {
     if (!mounted || _closingWall) return;
     _watchCaptionSlot();
@@ -170,6 +199,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     if (_tr.activeListenable.value) {
       _syncMultiViewTranslationLease();
     } else {
+      _mutedTranslationSlot = null;
+      _mixTranslationSlot = null;
       _tr.updateMultiViewLease(
         soundSlot: null,
         visibleRooms: const [],
@@ -232,23 +263,42 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     );
   }
 
+  // The highlighted tile edits a room. Transcript and retry actions
+  // belong to the speech owner even when the selection is elsewhere.
+  String? get _translationRoom {
+    final slot = _tr.activeMultiViewLeaseSlot;
+    if (slot != null && slot >= 0 && slot < selection.count) {
+      final key = selection.slots[slot];
+      if (key != null && key == _tr.activeMultiViewLease?.roomId) return key;
+    }
+    final target = !_hasSound ? _mutedTranslationSlot
+        : (mix ? _mixTranslationSlot : _audibleSource);
+    return target == null || target >= selection.count ? selected : selection.slots[target];
+  }
+
   Future<void> _openWallTranslation() async {
-    final slotKey = selected;
+    final slotKey = _translationRoom;
+    final audible = _hasSound;
     final before = selection;
-    bool current() => mounted && !_closingWall && identical(selection, before);
-    if (mix && selection.sound >= 0) {
+    String label(String key, [int? slot]) => slot == null
+        ? ClientWords.of(context, key)
+        : ClientWords.of(context, key, args: {'index': slot + 1});
+    bool current() => mounted && !_closingWall && identical(selection, before) &&
+        audible == _hasSound;
+    if (mix && audible) {
       final slots = [
         for (int i = 0; i < selection.count; i++)
-          if (selection.slots[i] != null) i,
+          if (_slotAudible(i)) i,
       ];
       final enabled = _tr.preferences.enabled;
-      final picked = await _systemChoice(context, _tv, '混音时仅翻译一个画面', [
-        '打开实时翻译控制',
-        '暂停混音翻译',
-        if (enabled) '关闭实时翻译',
+      final pin = slots.indexOf(_mixTranslationSlot ?? -1);
+      final picked = await _systemChoice(context, _tv, label('请选择一个窗格作为翻译声源。'), [
+        label('实时字幕与翻译'),
+        label('暂停混音翻译'),
+        if (enabled) label('关闭实时翻译'),
         for (final i in slots)
-          '第 ${i + 1} 格 · ${rooms[selection.slots[i]]?.name ?? ''}',
-      ]);
+          label('第 {index} 格', i) + ' · ' + (rooms[selection.slots[i]]?.name ?? ''),
+      ], selected: pin < 0 ? -1 : pin + (enabled ? 3 : 2));
       if (picked == null || !current() || !mix) return;
       if (picked == 0) {
         if (slotKey != null) {
@@ -266,6 +316,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         return;
       }
       final selectedSlot = picked == 1 ? null : slots[picked - (enabled ? 3 : 2)];
+      if (selectedSlot != null && !_slotAudible(selectedSlot)) return;
       setState(() => _mixTranslationSlot = selectedSlot);
       if (_mixTranslationSlot != null && !_tr.preferences.enabled) {
         await _tr.setSessionEnabled(true);
@@ -273,12 +324,12 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
       if (current()) _syncMultiViewTranslationLease();
       return;
     }
-    if (selection.sound < 0 && slotKey != null) {
+    if (!audible && selected != null) {
       final confirm = await _systemChoice(
         context,
         _tv,
-        '当前全部静音 · 是否为第 ${selection.active + 1} 格开启静音看字幕？',
-        ['保持暂停', '仅为第 ${selection.active + 1} 格启用', '打开实时翻译控制'],
+        label('静音时仅翻译第 {index} 格？', selection.active),
+        [label('暂停'), label('仅翻译第 {index} 格', selection.active), label('实时字幕与翻译')],
       );
       if (confirm == null || !current()) return;
       if (confirm == 0) {
@@ -291,7 +342,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         }
         if (current()) _syncMultiViewTranslationLease();
       } else if (confirm == 2) {
-        await _openWallControlSheet(slotKey);
+        await _openWallControlSheet(slotKey ?? selected!);
       }
       return;
     }
@@ -565,7 +616,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     _lastObservedDecoders.removeWhere((k, _) => !keys.contains(k));
     for (final key in keys) {
       final session = mixer[key];
-      final activeDecoder = session?.active;
+      final activeDecoder = _captionDecoder(key);
       if (!_lastObservedDecoders.containsKey(key) ||
           !identical(_lastObservedDecoders[key], activeDecoder)) {
         _lastObservedDecoders[key] = activeDecoder;
@@ -603,6 +654,13 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   late ViewingSelection _selection;
   ViewingSelection get selection=>_selection;
   set selection(ViewingSelection value) {
+    // Rotation and restore assign directly, bypassing change(). Neither
+    // may transfer consent for a silent or mixed stream to a new room.
+    bool replaced(int? slot) => slot != null && (slot < 0 ||
+        slot >= value.count || slot >= _selection.count ||
+        value.slots[slot] == null || value.slots[slot] != _selection.slots[slot]);
+    if (replaced(_mutedTranslationSlot)) _mutedTranslationSlot = null;
+    if (replaced(_mixTranslationSlot)) _mixTranslationSlot = null;
     _selection=value;
     if ((_focusedSlot??-1)>=value.count) _focusedSlot=null;
     _wallBack.canPopNotifier.value=!value.full;
@@ -838,7 +896,10 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   void _adjustLevel(String key,double value) {
     final room=rooms[key];
     if (room==null || !value.isFinite) return;
+    final previous = mixer.level(key);
     mixer.setLevel(key,value);
+    // Never wait for the volume write throttle when muting the last source.
+    if ((previous > 0) != (mixer.level(key) > 0)) _syncMultiViewTranslationLease();
     // Persist manual changes only. Rotation can inherit this level without
     // changing the next host's own saved volume.
     _pendingLevels[room.id]=mixer.level(key);
@@ -895,22 +956,6 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
 
   void change(ViewingSelection next) {
     if (!mounted || _closingWall) return;
-    if (_mutedTranslationSlot != null) {
-      final slot = _mutedTranslationSlot!;
-      if (slot >= next.count ||
-          next.slots[slot] == null ||
-          next.slots[slot] != selection.slots[slot]) {
-        _mutedTranslationSlot = null;
-      }
-    }
-    if (_mixTranslationSlot != null) {
-      final slot = _mixTranslationSlot!;
-      if (slot >= next.count ||
-          next.slots[slot] == null ||
-          next.slots[slot] != selection.slots[slot]) {
-        _mixTranslationSlot = null;
-      }
-    }
     for (var i=0;i<selection.count;i++) {
       if (i>=next.count || selection.slots[i]!=next.slots[i]) {
         _recordRevisions[i]=(_recordRevisions[i]??0)+1;
@@ -1005,10 +1050,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     final key=selection.slots[index];
     return key!=null && (mix || selection.sound==index) && mixer.level(key)>0;
   }
-  bool get _hasSound {
-    for(var i=0;i<selection.count;i++) { if(_slotAudible(i)) return true; }
-    return false;
-  }
+  bool get _hasSound => _audibleSource != null;
 
   void _chooseAudio(int index,{bool mixed=false}) {
     if (index<0) { change(selection.copy(sound:-1));return; }
@@ -1442,7 +1484,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
                   ListTile(leading:Icon(_projecting?AstraIcons.displaysActive:AstraIcons.displays),title:const AstraText('选择联动显示器'),
                     subtitle:const AstraText('工具栏单击开关，右键或长按重新选择'),
                     onTap:() { Navigator.pop(ctx); unawaited(_project(choose:true)); }),
-                ListTile(leading:const Icon(Icons.subtitles_outlined),title:const Text('实时字幕与翻译'),
+                ListTile(leading:const Icon(Icons.subtitles_outlined),title:const AstraText('实时字幕与翻译'),
                   onTap:(){Navigator.pop(ctx);unawaited(_openWallTranslation());}),
                 option('mixAudio', '同时播放各格声音', mix, (v) => mix = v),
                 option('wallLabels', '显示格号和主播名', labels, (v) => labels = v),
@@ -1648,39 +1690,32 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
                       (!rawCap.isFromExistingSubtitle ||
                           _tr.snapshot.renderOwner ==
                               SubtitleRenderOwner.translationOverlay);
-                  return LayoutBuilder(
-                    builder: (_, box) => LiveCaptionOverlay(
+                  return LayoutBuilder(builder: (_, box) {
+                    final safe = _plan.captionFor(selection.full).translationInsets(
+                      height: box.maxHeight, immersive: hidden,
+                      hidden: _captionHidden, showNames: labels,
+                    );
+                    final rect = Rect.fromLTWH(0, 0, box.maxWidth, box.maxHeight);
+                    return LiveCaptionOverlay(
                       enabled: true,
                       geometry: CaptionLayoutGeometry(
-                        viewport: Rect.fromLTWH(
-                          0,
-                          0,
-                          box.maxWidth,
-                          box.maxHeight,
-                        ),
-                        videoContent: Rect.fromLTWH(
-                          0,
-                          0,
-                          box.maxWidth,
-                          box.maxHeight,
-                        ),
-                        bottomControls: Rect.fromLTWH(
-                          0,
-                          math.max(0, box.maxHeight - 36),
-                          box.maxWidth,
-                          36,
-                        ),
+                        viewport: rect,
+                        videoContent: rect,
+                        topControls: safe.top == 0 ? null :
+                            Rect.fromLTWH(0, 0, box.maxWidth, safe.top),
+                        bottomControls: safe.bottom == 0 ? null :
+                            Rect.fromLTWH(0, math.max(0.0, box.maxHeight - safe.bottom),
+                                box.maxWidth, safe.bottom),
                       ),
                       isTelevision: _tv,
-                      // The shared TV toolbar is outside the cell. Reserve
-                      // only its local controls, already measured above.
+                      // Only the local title and badges occupy this tile.
                       controlsVisible: false,
                       appearance: _toUiAppearance(p,
                           effectiveMode: _tr.snapshot.activeDisplayMode),
                       caption: allowCap ? _toUiCaptionLine(rawCap) : null,
                       fontFamily: s.activeFont(true),
-                    ),
-                  );
+                    );
+                  });
                 },
               );
             },
@@ -1726,7 +1761,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
           onComments:_editWallChat,onMode:_displayMode,
           chatActive:_onPicture(store) && _scope!=_CommentScope.none,
           translationSlot:_captionSlot,
-          translationBadgeLabel:'实时翻译',onTranslation:_openWallTranslation,
+          translationEnabled:_tr.activeListenable.value,
+          translationBadgeLabel:ClientWords.of(context,'实时翻译'),onTranslation:_openWallTranslation,
           onTools:_tools.requestFocus,
           record:_selectedRecorder(),
           onFocused:(i) {

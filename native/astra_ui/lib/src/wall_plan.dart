@@ -49,6 +49,23 @@ final class WallCaption {
   LabelPlace place=LabelPlace.lowerLeft;
   bool _keep=false,_hide=false;
 
+  bool get labelAtTop=>place==LabelPlace.upperLeft || place==LabelPlace.upperRight;
+
+  bool showLabel({required bool immersive,required bool hidden,
+      required bool showNames,required bool translating,required double height}) =>
+      (!immersive || keepCaption) && (!autoHide || !hidden) &&
+      (showNames || titles) && (!translating || height >= (immersive ? 84 : 112));
+
+  // Match the 36px title cap plus 4px inset and the opposite 24px CC badge.
+  // CaptionLayoutGeometry adds the final gap around each occupied edge.
+  ({double top,double bottom}) translationInsets({required double height,
+      required bool immersive,required bool hidden,required bool showNames}) {
+    final label=showLabel(immersive:immersive,hidden:hidden,showNames:showNames,
+        translating:true,height:height)?40.0:0.0;
+    final badges=immersive?0.0:28.0;
+    return labelAtTop?(top:label,bottom:badges):(top:badges,bottom:label);
+  }
+
   bool get keepCaption=>_keep;
   set keepCaption(bool value) {
     _keep=value;

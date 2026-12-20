@@ -15,12 +15,14 @@ ViewingSelection initial(String stage) => ViewingSelection(
   },
   full: stage == 'full',
 );
-Future<void> display(WidgetTester t, String stage, Size size, bool dark) async {
+Future<void> display(WidgetTester t, String stage, Size size, bool dark,
+    {VoidCallback? translate}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.resetPhysicalSize);
   addTearDown(t.view.resetDevicePixelRatio);
   var state = initial(stage);
+  if (translate != null) state = state.copy(active: 1);
   await t.pumpWidget(
     MaterialApp(
       theme: ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
@@ -28,6 +30,9 @@ Future<void> display(WidgetTester t, String stage, Size size, bool dark) async {
         body: StatefulBuilder(
           builder: (_, setState) => MultiRoomPanel(
             value: state,
+            translationSlot: translate == null ? null : 0,
+            translationEnabled: translate != null,
+            onTranslation: translate,
             onChange: (v) => setState(() => state = v),
             video: (id, audible) => ColoredBox(
               color: Colors.blueGrey,
@@ -119,6 +124,20 @@ void main() {
     expect(original.changeLayout(MatrixLayout.duo).sound, -1);
     expect(original.select(3).changeLayout(MatrixLayout.single).sound, 0);
   });
+  testWidgets('narrow wall keeps translation on the sound tile while editing another', (t) async {
+    var taps = 0;
+    await display(t, 'duo', const Size(320, 680), true, translate: () { taps++; });
+    expect(find.text('声音 · 1 号'), findsOneWidget);
+    expect(find.text('译 · 1 号'), findsOneWidget);
+    expect(find.textContaining('更换第 2 格'), findsOneWidget);
+    expect(find.byKey(const ValueKey('multiview-cc-lease-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('multiview-cc-lease-1')), findsNothing);
+    final action = find.byKey(const ValueKey('multiview-translate-button'));
+    expect(action.hitTestable(), findsOneWidget);
+    await t.tap(action);
+    expect(taps, 1);
+  });
+
   testWidgets('Picker targets the empty cell and can return from fullscreen', (
     t,
   ) async {

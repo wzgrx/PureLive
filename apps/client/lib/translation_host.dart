@@ -398,6 +398,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   Future<void>? _roomEntry;
 
   void _retireInput() {
+    _bindingMultiView = null;
     _roomEntry = null;
     _boundCaptionLease = null;
     _boundRoomKey = null;
@@ -425,6 +426,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   }
 
   int _multiViewSyncGen = 0;
+  ({TranslationLease lease, int generation})? _bindingMultiView;
 
   // P1-1 / P1-2 / P1-3 / P1-4: Real recording subtitle jobs with immutable jobId guards.
   final Map<String, RecordingSubtitleJobState> _recordingJobs = {};
@@ -2250,20 +2252,6 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
     }
     _cellInputGens.removeWhere((k, _) => !activeCellKeys.contains(k));
 
-    final prevLease = _activeMultiViewLease;
-    if (prevLease != null) {
-      final curCell = cells[prevLease.cellId];
-      if (curCell == null ||
-          curCell.roomId != prevLease.roomId ||
-          curCell.inputGeneration != prevLease.inputGeneration) {
-        _activeMultiViewLease = null;
-        _activeMultiViewLeaseSlot = null;
-        ++_bindingGen;
-        _retireInput();
-        _emit();
-      }
-    }
-
     final syncGen = ++_multiViewSyncGen;
     Future<void> applyLease(TranslationLease? lease) async {
       if (_disposed ||
@@ -2291,6 +2279,11 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
                 _boundCaptionLease?.leaseGeneration != lease.leaseGeneration ||
                 _boundCaptionLease?.inputGeneration != lease.inputGeneration);
         if (needsRebind) {
+          // A focus move or volume tick must not restart a pending bind.
+          // Only the lease identity and input generation own this operation.
+          final pending = _bindingMultiView;
+          if (pending != null && identical(pending.lease, lease) &&
+              pending.generation == _bindingGen) return;
           _bindReplay(null, null);
           _playerPaused = false;
           _attachedRoomKey = leasedRoom.id.key;
@@ -2298,17 +2291,21 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
           _attachedDecoder = leasedDecoder;
           final bindGen = ++_bindingGen;
           _retireInput();
-          await _enterAttachedRoom();
-          if (syncGen == _multiViewSyncGen &&
-              bindGen == _bindingGen &&
-              !_disposed &&
-              _prefs.enabled) {
-            await _rebuildProvidersAndBind(
-              decoder: leasedDecoder,
-              room: leasedRoom,
-              lease: lease,
-              expectedGen: bindGen,
-            );
+          _bindingMultiView = (lease: lease, generation: bindGen);
+          try {
+            await _enterAttachedRoom();
+            if (bindGen == _bindingGen && !_disposed && _prefs.enabled &&
+                identical(_activeMultiViewLease, lease) &&
+                identical(_controller?.leaseResolver.activeLease, lease)) {
+              await _rebuildProvidersAndBind(
+                decoder: leasedDecoder,
+                room: leasedRoom,
+                lease: lease,
+                expectedGen: bindGen,
+              );
+            }
+          } finally {
+            if (_bindingMultiView?.generation == bindGen) _bindingMultiView = null;
           }
         }
       } else if (_boundRoomKey != null || _attachedRoomKey != null) {
@@ -2335,15 +2332,20 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
     }
 
     unawaited(() async {
-      // P1-11: Await shared hardware probe before creating live controller in MultiView!
-      final candidate = soundSlot == null || soundSlot < 0
-          ? explicitMutedSlot : (mixAudio ? pinnedMixSlot : soundSlot);
-      if (candidate != null) {
-        await _probeVerifiedDecoderHardwareEvidence(cellDecoders['slot-$candidate']);
+      // Revoke/replace an existing owner before the first await. Decoder
+      // metrics can take seconds. _bindInput probes the granted decoder
+      // after the handoff, so only a cold runtime needs the early probe.
+      if (!_liveRuntimeInitialized) {
+        if (visibleRooms.isEmpty) return;
+        final candidate = soundSlot == null || soundSlot < 0
+            ? explicitMutedSlot : (mixAudio ? pinnedMixSlot : soundSlot);
+        if (candidate != null) {
+          await _probeVerifiedDecoderHardwareEvidence(cellDecoders['slot-$candidate']);
+        }
+        final probe = await _ensureHardwareProbed();
+        if (_disposed || syncGen != _multiViewSyncGen || !_prefs.enabled) return;
+        _ensureLiveRuntimeInitialized(probed: probe);
       }
-      final probe = await _ensureHardwareProbed();
-      if (_disposed || syncGen != _multiViewSyncGen || !_prefs.enabled) return;
-      _ensureLiveRuntimeInitialized(probed: probe);
 
       final ctrl = _controller!;
       if (visibleRooms.isEmpty) {
@@ -2351,7 +2353,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
         await applyLease(null);
         return;
       }
-      final lease = await ctrl.updateMultiViewState(
+      final handoff = ctrl.updateMultiViewState(
         MultiViewLeaseInput(
           cells: cells,
           soundCellId: soundSlot == null ? null : 'slot-$soundSlot',
@@ -2364,6 +2366,17 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
         ),
         onDeferredGrant: (granted) => unawaited(applyLease(granted)),
       );
+      // The resolver revokes synchronously. Invalidate the UI and any
+      // pending provider bind in this same turn, including mute-only changes.
+      if (_activeMultiViewLease != null &&
+          !identical(_activeMultiViewLease, ctrl.leaseResolver.activeLease)) {
+        _activeMultiViewLease = null;
+        _activeMultiViewLeaseSlot = null;
+        ++_bindingGen;
+        _retireInput();
+        _emit();
+      }
+      final lease = await handoff;
       if (identical(ctrl, _controller)) await applyLease(lease);
     }());
   }

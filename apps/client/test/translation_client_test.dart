@@ -59,12 +59,15 @@ final class _RecordingSpyHttpClient implements TranslationHttpClient {
 }
 
 final class _FakeAndroidMetricsDecoder implements MediaMetrics {
-  _FakeAndroidMetricsDecoder(this.hardwareValue);
+  _FakeAndroidMetricsDecoder(this.hardwareValue, {this.onRead});
+  final void Function()? onRead;
   final String hardwareValue;
 
   @override
-  Future<VideoMetrics?> metrics() async =>
-      VideoMetrics(engine: 'Android · Media3', hardware: hardwareValue);
+  Future<VideoMetrics?> metrics() async {
+    onRead?.call();
+    return VideoMetrics(engine: 'Android · Media3', hardware: hardwareValue);
+  }
 
   @override
   Future<void> open(Line line) async {}
@@ -180,6 +183,42 @@ void main() {
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);
       }
+    });
+
+    test('wall revokes before probing another source and mute cancels a pending handoff', () async {
+      final host = ClientTranslationHost(
+        store: store, secrets: secrets, recorder: recorder,
+        dataDirectory: tempDir, recordingDirectory: recDir,
+        deviceRamGbOverride: 8, isArm64Override: true,
+      );
+      addTearDown(host.dispose);
+      await host.setSessionEnabled(true);
+      final rooms = [
+        Room(RoomId('direct', 'a'), name: 'A', title: 'First'),
+        Room(RoomId('direct', 'b'), name: 'B', title: 'Second'),
+      ];
+      var probes = 0;
+      final decoders = [
+        _FakeAndroidMetricsDecoder('software'),
+        _FakeAndroidMetricsDecoder('software', onRead: () { probes++; }),
+      ];
+      void select(int? slot) => host.updateMultiViewLease(
+        soundSlot: slot, visibleRooms: rooms, visibleDecoders: decoders, mixAudio: false,
+      );
+      final acquired = host.changes.firstWhere((_) => host.activeMultiViewLeaseSlot == 0);
+      select(0);
+      await acquired.timeout(const Duration(seconds: 3));
+      final original = host.activeMultiViewLease;
+      select(0);
+      await Future<void>.delayed(Duration.zero);
+      expect(host.activeMultiViewLease, same(original));
+      select(1);
+      expect(host.activeMultiViewLeaseSlot, isNull);
+      expect(host.activeCaptionBinding, isNull);
+      select(null);
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      expect(host.activeMultiViewLease, isNull);
+      expect(probes, 0);
     });
 
     test('R2 lazy startup (P1-6), P0-2 Standard disables restored localOffline, and P0-1 isolates DeepL vs speech credentials', () async {

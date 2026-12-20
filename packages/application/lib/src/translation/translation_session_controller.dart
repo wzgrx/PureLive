@@ -72,10 +72,10 @@ final class MultiViewLeaseResolver {
     );
     if (desired == null) {
       _cancelPending();
-      final reason = input.mixAudio
-          ? TranslationStateReason.mixAudioUnassigned
-          : input.allMuted
+      final reason = input.allMuted
           ? TranslationStateReason.allMuted
+          : input.mixAudio
+          ? TranslationStateReason.mixAudioUnassigned
           : TranslationStateReason.none;
       if (_activeLease != null) {
         _activeLease = null;

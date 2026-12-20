@@ -281,7 +281,7 @@
   },
   {
     "file": "translate_sheet_03_ipad_desktop_multiview.png",
-    "review": "焦点与声音独立。只有当前语音窗格订阅字幕更新，切换声音保留可见房间记录。全静音时先明确选格。电视可从画面菜单查看本格记录。 换房或更换发声窗格时撤下之前的字幕，同一输入的引擎切换共用进房过程。",
+    "review": "选台、声音与翻译分别显示。移动焦点不切换译文。混音时选一个有声格，全部静音后确认单格字幕。暂停或换台先停止旧取音。待验证轮播、音量归零、设备中断和短窗字幕避让。",
     "refs": [
       [
         "native/astra_ui/lib/src/multiview.dart",
@@ -322,6 +322,50 @@
       [
         "apps/client/lib/translation_host.dart",
         "Future<void> _bindInput("
+      ],
+      [
+        "native/astra_ui/lib/src/multiview.dart",
+        "Widget _pickerTitle()"
+      ],
+      [
+        "native/astra_ui/lib/src/wall_plan.dart",
+        "translationInsets({required double height"
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "final safe = _plan.captionFor(selection.full).translationInsets("
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "Decoder? _captionDecoder("
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "int? get _audibleSource"
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "String? get _translationRoom"
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "Future<void> _openWallTranslation()"
+      ],
+      [
+        "packages/presentation/lib/src/wall.dart",
+        "set selection(ViewingSelection value)"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "final handoff = ctrl.updateMultiViewState("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "final pending = _bindingMultiView;"
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "final reason = input.allMuted"
       ]
     ]
   },

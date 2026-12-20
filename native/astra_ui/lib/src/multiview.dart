@@ -154,6 +154,7 @@ class MultiRoomPanel extends StatefulWidget {
     this.focusRevision=0,
     this.onTools,
     this.translationSlot,
+    this.translationEnabled=false,
     this.translationBadgeLabel,
     this.onTranslation,
     this.corner = Alignment.topLeft,
@@ -173,6 +174,7 @@ class MultiRoomPanel extends StatefulWidget {
   final int focusRevision;
   final VoidCallback? onTools;
   final int? translationSlot;
+  final bool translationEnabled;
   final String? translationBadgeLabel;
   final VoidCallback? onTranslation;
   final WallPlan? plan;
@@ -437,13 +439,17 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         PopupMenuItem(value:(-1,v),child:const AstraText('移除当前画面')),
     ],
   );
+  String get _translationLabel {
+    final slot=widget.translationSlot;
+    return slot==null ? ClientWords.of(context,'实时字幕与翻译')
+        : ClientWords.of(context,'实时翻译')+' · '+_slotLabel(slot);
+  }
+
   Widget get translationButton => SizedBox.square(
     dimension: 44,
     child: IconButton(
       key: const ValueKey('multiview-translate-button'),
-      tooltip: widget.translationSlot != null
-          ? '实时翻译 · 第 ${widget.translationSlot! + 1} 格'
-          : '实时字幕与翻译',
+      tooltip: _translationLabel,
       onPressed: widget.onTranslation,
       icon: StudioTranslateIcon(
         StudioTranslateGlyph.translateCaption,
@@ -460,6 +466,41 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     v.full ? '退出全屏' : '全屏',
     () => widget.onChange(v.copy(full: !v.full)),
   );
+  Widget _pickerTitle() {
+    final host=catalogue[v.slots[v.active]]?.host??'';
+    final slot=widget.translationSlot;
+    final title=host.isEmpty?caption:caption+' · '+host;
+    if (!widget.translationEnabled && slot==null) {
+      return Row(children:[
+        Expanded(child:Text(caption,maxLines:1,overflow:TextOverflow.ellipsis,
+            style:const TextStyle(fontWeight:FontWeight.w600))),
+        if(host.isNotEmpty) Flexible(child:Text(host,maxLines:1,
+            overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13))),
+      ]);
+    }
+    final short=slot==null?'CC —':ClientWords.of(context,'译 · {index} 号',args:{'index':slot+1});
+    final audio=sound;
+    final detail=audio+'   '+short;
+    final text=Theme.of(context).textTheme;
+    // Keep both owners independent of the highlighted replacement slot.
+    // Large type gets one horizontally scrollable line within the same bar.
+    final large=MediaQuery.textScalerOf(context).scale(16)>20;
+    return Tooltip(message:title+' · '+detail,child:
+      large?SingleChildScrollView(scrollDirection:Axis.horizontal,child:Text(
+        title+'   '+detail,style:text.titleSmall,maxLines:1)):
+      Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Flexible(child:Text(title,maxLines:1,overflow:TextOverflow.ellipsis,
+            style:text.titleSmall?.copyWith(fontWeight:FontWeight.w600,height:1.2))),
+        Flexible(child:Row(children:[
+          Flexible(child:Text(audio,maxLines:1,overflow:TextOverflow.ellipsis,
+              style:text.labelMedium?.copyWith(height:1.2))),
+          const SizedBox(width:8),
+          Flexible(child:Text(short,maxLines:1,overflow:TextOverflow.ellipsis,
+              style:text.labelMedium?.copyWith(height:1.2,color:Theme.of(context).colorScheme.primary))),
+        ])),
+      ]));
+  }
+
   Widget picker(double available) {
     final group = widget.sources.containsKey(source)
         ? source
@@ -486,17 +527,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             height: 48,
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    caption,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                if(v.slots[v.active]!=null)
-                  Flexible(child:Text(catalogue[v.slots[v.active]]?.host??'',maxLines:1,
-                      overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13))),
+                Expanded(child:_pickerTitle()),
                 if(widget.onSlotMenu!=null)
                   button(AstraIcons.switchRoom,'换台',()=>widget.onSlotMenu!(v.active)),
                 actions,
@@ -650,10 +681,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     final style=isAux?appearance.look(i):null;
     final corners=isAux?appearance.corners(i):BorderRadius.circular(6);
     final captionStyle=appearance.captionFor(v.full);
-    final topCaption=captionStyle.place==LabelPlace.upperLeft || captionStyle.place==LabelPlace.upperRight;
+    final topCaption=captionStyle.labelAtTop;
     final audible=_audible(i);
-    final showCaption=(!widget.immersive || captionStyle.keepCaption) &&
-        (!captionStyle.autoHide || !widget.captionHidden);
     return Semantics(
       selected: v.active == i,
       label:_slotLabel(i),
@@ -753,18 +782,20 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                         horizontal: 6,
                         vertical: 2,
                       ),
-                      child: Text(
-                        (i + 1).toString(),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.white,
-                        ),
+                      child: ConstrainedBox(
+                        constraints:const BoxConstraints(maxWidth:14,maxHeight:20),
+                        child:FittedBox(fit:BoxFit.scaleDown,child:Text(
+                          (i + 1).toString(),
+                          style:const TextStyle(fontSize:11,color:Colors.white),
+                        )),
                       ),
                     ),
                   ),
                 ),
-              if (id!=null && showCaption && (!widget.obscureLabels || captionStyle.titles) &&
-                  bounds.maxHeight>=36 && bounds.maxWidth>=66)
+              if (id!=null && bounds.maxHeight>=36 && bounds.maxWidth>=66 &&
+                  captionStyle.showLabel(immersive:widget.immersive,hidden:widget.captionHidden,
+                    showNames:!widget.obscureLabels,translating:widget.translationSlot==i,
+                    height:bounds.maxHeight))
                 _caption(id,i,bounds,isAux),
               // Sound remains visible when titles are disabled or time out.
               if (audible && !widget.immersive && bounds.biggest.shortestSide>=30)
@@ -973,6 +1004,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         Offstage(offstage:compact || c.maxHeight<250,
             child:Row(children:[
               Expanded(child:modes(portrait)),
+              if(c.maxWidth>=270 && c.maxWidth<414 && widget.onTranslation!=null)
+                translationButton,
               if(c.maxWidth>=220 && widget.onMix!=null) mixToggle,
               if(c.maxWidth>=220 && widget.onMute!=null) muteToggle,
               soundPicker,
