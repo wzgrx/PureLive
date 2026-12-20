@@ -822,65 +822,67 @@ class ChatTranslationNote extends StatelessWidget {
     final pal = StudioTranslatePalette.of(context);
     final text = translatedText.trim();
     if (text.isEmpty) return const SizedBox.shrink();
+    final largeText = MediaQuery.textScalerOf(context).scale(12) > 15;
     return Padding(
-      padding: const EdgeInsets.only(left: 12, top: 4),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: 2,
+      padding: const EdgeInsetsDirectional.only(start: 12, top: 4),
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            bottom: 0,
+            width: 2,
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                color: isSuperChat
-                    ? pal.brand.withValues(alpha: 0.55)
-                    : pal.line,
+                color: isSuperChat ? pal.brand.withValues(alpha: 0.55) : pal.line,
                 borderRadius: BorderRadius.circular(1),
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    WidgetSpan(
-                      alignment: PlaceholderAlignment.middle,
-                      child: Container(
-                        margin: const EdgeInsets.only(right: 5),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSuperChat ? pal.soft : pal.bar,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          '译',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: isSuperChat ? pal.brand : pal.sub,
-                            height: 1.1,
-                          ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 10),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Container(
+                      margin: const EdgeInsetsDirectional.only(end: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSuperChat ? pal.soft : pal.bar,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        '译',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: isSuperChat ? pal.brand : pal.sub,
+                          height: 1.1,
                         ),
                       ),
                     ),
-                    TextSpan(
-                      text: text,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: pal.sub,
-                      ),
+                  ),
+                  TextSpan(
+                    text: text,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.4,
+                      color: pal.sub,
                     ),
-                  ],
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
+              softWrap: true,
+              maxLines: largeText ? null : 2,
+              overflow: largeText ? TextOverflow.visible : TextOverflow.ellipsis,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

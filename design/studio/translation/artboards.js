@@ -84,6 +84,29 @@ function translationArtwork(info,client,{w,h}){
    root.append(panel);
  }
  if(side)displayPanel(key==='replay'?'history':key);
+ if(key==='chat'){
+   const chat=side?one('.art-drawer'):root;
+   const feed=one('.sc-card',chat).parentElement,tabs=feed.previousElementSibling;
+   feed.setAttribute('aria-label','直播间聊天示例');
+   feed.tabIndex=0;
+   tabs.classList.add('tr-chat-tabs');feed.classList.add('tr-chat-feed');
+   // Keep design annotations in the original sheet, outside the app preview.
+   one('.badge',tabs)?.remove();
+   if(feed.lastElementChild?.textContent.includes('LiveMessage'))feed.lastElementChild.remove();
+   for(const [i,tab] of all(':scope > span',tabs).entries()){
+     action(tab,i?'chatHighlights':'chatAll');
+     tab.setAttribute('aria-pressed',String(i===0));
+   }
+   action(one('svg',tabs),'0.controls','实时翻译控制');
+   const composer=feed.nextElementSibling;
+   if(tv){
+     composer.remove();
+     for(const note of all(':scope > :not(.sc-card) > .chat-trans-note',feed))note.remove();
+   }else{
+     composer.classList.add('tr-chat-compose');
+     action(composer.firstElementChild,'0.typing','输入本地弹幕');
+   }
+ }
  if(kind==='controls'||side&&key==='controls'){
    const sheet=one('.sheet-panel');
    action(one('.drag-handle + div svg',sheet),'back','关闭');
@@ -380,6 +403,13 @@ function translationInteraction(el){
  const button=el.closest('[data-tr-action]');
  if(!button)return;
  const act=button.dataset.trAction;
+ if(act==='chatAll'||act==='chatHighlights'){
+   const tabs=button.parentElement,feed=tabs.nextElementSibling;
+   for(const tab of qa('[aria-pressed]',tabs))tab.setAttribute('aria-pressed',String(tab===button));
+   for(const row of feed.children)row.hidden=act==='chatHighlights'&&!row.classList.contains('sc-card');
+   feed.scrollTop=0;
+   return;
+ }
  if(transcriptDemo(act,button))return;
  if(act==='phoneAddress'){say('手机传入主机地址。设计预览不会打开接收服务。');return}
  if(act==='back'){if(trail.length)backPreview();else previewTo('translation.live');return}
@@ -421,6 +451,20 @@ function translateTvStep(row,delta){
  if(idx<6)(demoRoom.tvTranslationValues??={})[idx]=value.textContent;
 }
 function translationRemote(e){
+ const discussion=iframeDoc.querySelector('.tr-chat-feed');
+ if(discussion&&['ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.key)){
+   const up=e.key.endsWith('Up'),step=e.key.startsWith('Page')?discussion.clientHeight:64;
+   if(e.target.closest?.('.tr-chat-tabs,.tr-chat-feed')&&
+      (up?discussion.scrollTop>0:discussion.scrollTop+discussion.clientHeight<discussion.scrollHeight-1)){
+     discussion.scrollTop+=up?-step:step;
+     return true;
+   }
+ }
+ if(e.target.closest?.('.tr-chat-tabs')&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
+   const tabs=e.target.closest('.tr-chat-tabs');
+   const tab=tabs.querySelector(e.key==='ArrowLeft'?'[data-tr-action="chatAll"]':'[data-tr-action="chatHighlights"]');
+   tab.focus({preventScroll:true});translationInteraction(tab);return true;
+ }
  const pop=iframeDoc.querySelector('.trArt .popover-menu');
  if(pop&&e.key==='Escape'&&!pop.hidden){
    transcriptDemo('export',pop);pop.previousElementSibling.lastElementChild.focus();return true;

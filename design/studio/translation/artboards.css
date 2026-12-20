@@ -120,3 +120,23 @@ body.light .trArt .popover-menu .tr-clear{color:#b12430}
 .trArt .row-text:has(.prog-track){min-width:0}
 .trArt .row-text:has(.prog-track)>div:first-child{gap:6px;flex-wrap:wrap}
 .trArt.art-multi .mv-num,.trArt.art-multi .mv-name{white-space:nowrap;max-width:90%;text-overflow:ellipsis;overflow:hidden}
+
+/* Keep the two controls fixed while the conversation itself scrolls. */
+.trArt .tr-chat-tabs,.trArt .tr-chat-compose{flex:none;min-width:0;gap:12px!important;background:var(--bg)!important;border-color:var(--line)!important}
+.trArt .tr-chat-tabs [aria-pressed]{white-space:nowrap;display:flex;align-items:center;height:46px;border-bottom:3px solid transparent!important;color:var(--sub)!important}
+.trArt .tr-chat-tabs [aria-pressed=true]{color:var(--brand)!important;border-color:var(--brand)!important}
+.trArt .tr-chat-tabs svg,.trArt .tr-chat-compose svg{flex:none}
+.trArt .tr-chat-tabs svg{color:var(--sub)}
+.trArt .tr-chat-tabs svg [stroke]{stroke:currentColor}
+.trArt .tr-chat-feed{min-height:0;overflow:auto!important;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere}
+.trArt .tr-chat-feed>div{flex:none;min-width:0}
+.trArt .tr-chat-compose>div:first-child{min-width:0;overflow:hidden;white-space:nowrap;color:var(--sub)!important;background:var(--canvas)!important;border-color:var(--line)!important}
+.trArt .tr-chat-compose>div:last-child{flex:none}
+.trArt .tr-chat-feed .chat-trans-note{margin-inline-start:12px;padding-inline-start:8px;border-color:var(--line);color:var(--sub)}
+.trArt .tr-chat-feed .trans-tag{font-size:10.5px;background:var(--soft);color:var(--brand)}
+.trArt .tr-chat-feed .sc-card>div:first-child{flex-wrap:wrap;gap:4px}
+body.light .trArt .tr-chat-feed .sc-card{background:var(--soft);border-color:var(--line)}
+body.light .trArt .tr-chat-feed .sc-card.gold{background:#fff5df;border-color:#efd69c}
+body.light .trArt .tr-chat-feed .sc-card span:not([style*="background"]){color:var(--ink)!important}
+body.light .trArt .tr-chat-feed .sc-card.gold :is(.trans-tag,.tnum){color:#795314!important}
+body.light .trArt .tr-chat-feed>:not(.sc-card) span[style*="font-weight"]{color:var(--brand)!important}

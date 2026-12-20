@@ -63,7 +63,7 @@
   },
   {
     "file": "translate_sheet_02_drawers_chat.png",
-    "review": "字幕记录支持搜索、复制和清空。只有起止时间明确且时间轴一致时才显示 SRT 导出。示例记录与录制成片分开。聊天译文保留原文和长按操作。",
+    "review": "字幕记录支持搜索、复制和清空。只有起止时间明确且时间轴一致时才显示 SRT 导出。示例记录与录制成片分开。聊天可切换列表和醒目留言。普通弹幕按可见范围翻译，电视仅显示醒目留言译文。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_drawers.dart",
@@ -72,6 +72,38 @@
       [
         "packages/presentation/lib/src/room.dart",
         "Widget _withTranslation("
+      ],
+      [
+        "native/astra_ui/lib/src/live_caption_overlay.dart",
+        "class ChatTranslationNote "
+      ],
+      [
+        "packages/presentation/lib/src/chat_list.dart",
+        "void _measureViewport()"
+      ],
+      [
+        "packages/presentation/lib/src/room.dart",
+        "void _onChatViewport("
+      ],
+      [
+        "packages/application/lib/src/conversation.dart",
+        "void _keepCard("
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void retainVisibleChat("
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "Future<bool> handleChatEvent("
+      ],
+      [
+        "packages/application/lib/src/translation/message_batcher.dart",
+        "int cancelInvisible("
+      ],
+      [
+        "packages/application/lib/src/translation/message_batcher.dart",
+        "Stream<void> watchRow("
       ],
       [
         "packages/presentation/lib/src/translation_bridge.dart",

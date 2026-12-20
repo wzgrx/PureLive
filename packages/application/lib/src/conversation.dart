@@ -16,7 +16,7 @@ typedef _BufferedChat=({ChatEvent event,DateTime at,int receivedUs,MessageCount?
 
 /// Owns a room's chat independently of its rotating media URLs.
 class ChatSession {
-  ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts, this.listGift, this.filter, this.showEvent,this.showQueued,this.retract,this.discardHistory,this.refilterHistory,Library? preferences,Stream<String>? profileChanges}) : policy = ChatPolicy(preferences) {
+  ChatSession(this.refresh, this.show, {this.capacity = 300, this.flyGifts, this.listGift, this.filter, this.showEvent,this.showQueued,this.onHighlight,this.retract,this.discardHistory,this.refilterHistory,Library? preferences,Stream<String>? profileChanges}) : policy = ChatPolicy(preferences) {
     policy.reload();
     if (capacity < 1) throw ArgumentError.value(capacity);
     _profileEvents=profileChanges?.listen(_profileChanged);
@@ -84,6 +84,9 @@ class ChatSession {
   final ChatFilter? filter;
   final void Function(ChatEvent)? showEvent;
   final void Function(ChatEvent,Duration queuedFor)? showQueued;
+  /// Receives accepted live highlights before flight limits or list batching.
+  /// A synthesized card deadline can make card a copy of source.
+  final void Function(ChatEvent source, ChatEvent card)? onHighlight;
   final void Function(ChatEvent)? retract;
   final void Function()? discardHistory;
   final void Function(bool Function(ChatEvent))? refilterHistory;
@@ -404,13 +407,18 @@ class ChatSession {
   void _keepCard(ChatEvent event,DateTime received) {
     final key = event.id.isEmpty ? 'private-no-id-'+(++_anonymous).toString() :
         event.membership?'membership:'+event.id:event.id;
-    highlights.putIfAbsent(key,()=>_timedCard(event,received));
+    if (highlights.containsKey(key)) return;
+    final card = _timedCard(event, received);
+    highlights[key] = card;
     while (highlights.length > highlightLimit) {
       final oldest=highlights.keys.first;
       readHighlights.remove(oldest);
       highlights.remove(oldest);
     }
     _scheduleCardExpiry();
+    if (!event.replayed && event.kind == ChatKind.highlight) {
+      onHighlight?.call(event, card);
+    }
   }
   RoomId? _retained;
   // Buffered rows belong to the measurement that received them. A flush

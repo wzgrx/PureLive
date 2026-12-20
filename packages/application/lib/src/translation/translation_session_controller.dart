@@ -726,6 +726,15 @@ final class TranslationSessionController {
   TranslationPreferences get preferences => _prefs;
   LiveCaptionEntry? get activeCaption => _activeCaption;
   MessageBatcher get messageBatcher => _messageBatcher;
+
+  int _chatGeneration = 0;
+
+  int? chatGenerationFor(String roomKey) {
+    if (_disposed || !_prefs.enabled || _isSuspended() ||
+        roomKey != _roomKey || _compatibleTextTranslator == null) return null;
+    return _chatGeneration;
+  }
+
   MultiViewLeaseResolver get leaseResolver => _leaseResolver;
 
   int get sharedOfflineThreadBudget => offlineExecutionBudget.maxSharedThreads;
@@ -813,7 +822,8 @@ final class TranslationSessionController {
   }) async {
     // P1-2: Guard concurrent endpoint reconfigurations with a monotonic transition generation!
     final epGen = ++_endpointTransitionGen;
-    final textChanged = !identical(textTranslator, _textTranslator);
+    final textChanged = !identical(textTranslator, _textTranslator) ||
+        (textModel != null && textModel != _activeTextModel);
     final speechChanged = !identical(speechProvider, _speechProvider);
     final audioChanged = !identical(audioSource, _audioSource);
     final subtitleChanged = !identical(subtitleSource, _subtitleSource);
@@ -823,6 +833,10 @@ final class TranslationSessionController {
     // P1-4 / P1-5: Cancel text & subtitle MT work SYNCHRONOUSLY BEFORE any await teardown!
     if (textChanged) {
       _textProviderEpoch++;
+      // Reject new work on the previous endpoint while audio tears down.
+      _textTranslator = null;
+      _chatGeneration++;
+      messageStore.clearAll();
       _cancelInFlightCaptionTranslations();
       _messageBatcher.suspendAndClear();
     }
@@ -897,6 +911,13 @@ final class TranslationSessionController {
       }
     }
 
+    if (!next.enabled || modeChanged || langChanged ||
+        prev.glossaryRevision != next.glossaryRevision) {
+      _chatGeneration++;
+      _messageBatcher.suspendAndClear();
+      messageStore.clearAll();
+    }
+
     // P1-12: Clear disabled chat channels immediately without disturbing enabled channels.
     if (prev.translateSuperChat && !next.translateSuperChat) {
       _messageBatcher.clearChannel(superChat: true);
@@ -936,7 +957,6 @@ final class TranslationSessionController {
       _cancelInFlightCaptionTranslations();
       _pendingSpeechOpenCancelToken?.cancel();
       _activeSpeechCancelToken?.cancel();
-      _messageBatcher.suspendAndClear();
       _setActiveCaption(null);
       _emitSnapshot(_computeSnapshot());
       if (wasEnabled || _speechSession != null || _subtitleSub != null) {
@@ -950,7 +970,6 @@ final class TranslationSessionController {
       _dispatchGeneration++;
       _cancelInFlightCaptionTranslations();
       _pendingSpeechOpenCancelToken?.cancel();
-      _messageBatcher.suspendAndClear();
       await _teardownSpeechPipeline();
     }
     if (inputChanged && next.inputSource == TranslationInputSource.speechOnly) {
@@ -1000,6 +1019,7 @@ final class TranslationSessionController {
       _audioSource = null;
       _subtitleSource = null;
     }
+    _chatGeneration++;
     _roomKey = roomKey;
     _roomTitle = roomTitle;
     _streamerName = streamerName;

@@ -77,7 +77,9 @@ class _ChatSurfaceState extends State<_ChatSurface> with WidgetsBindingObserver 
 /// highlighted messages retain their own seeking/expiry behaviour.
 class _ChatLines extends StatefulWidget {
   const _ChatLines({super.key,required this.position,required this.session,
-    required this.lines,required this.refresh,required this.visible,required this.row});
+    required this.lines,required this.refresh,required this.visible,required this.row,
+    this.onViewport});
+  final void Function(ChatSession, List<ChatEvent>)? onViewport;
   final _ChatReadingPosition? position;
   final ChatSession session;
   final List<ChatEvent> lines;
@@ -87,18 +89,81 @@ class _ChatLines extends StatefulWidget {
   @override State<_ChatLines> createState()=>_ChatLinesState();
 }
 
-class _ChatLinesState extends State<_ChatLines> {
+class _ChatLinesState extends State<_ChatLines> with WidgetsBindingObserver {
   late final ScrollController _scroll;
   static const _bottom=24.0;
   bool _queued=false;
   ChatScrollback? get _held=>widget.position?.forSession(widget.session);
+  final _rows = <_ViewportChatRowState>{};
+  List<ChatEvent> _reported = const [];
+  bool _measuring = false;
+  bool _onstage = false;
+
+  void _report(List<ChatEvent> rows) {
+    if (listEquals(rows, _reported)) return;
+    _reported = rows;
+    widget.onViewport?.call(widget.session, rows);
+  }
+
+  void _measureViewport() {
+    if (_measuring || widget.onViewport == null) return;
+    _measuring = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measuring = false;
+      if (!mounted || widget.onViewport == null) return;
+      final clip = context.findRenderObject();
+      if (!_onstage || !_foreground || clip is! RenderBox || !clip.attached ||
+          !clip.hasSize || clip.size.isEmpty) {
+        _report(const []);
+        return;
+      }
+      // The reverse list can cache rows above and below a frozen scrollback.
+      // Mounted children alone are not evidence of visibility.
+      final visible = <ChatEvent>[];
+      for (final row in _rows) {
+        final box = row.context.findRenderObject();
+        if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) continue;
+        final top = box.localToGlobal(Offset.zero, ancestor: clip).dy;
+        if (top < clip.size.height && top + box.size.height > 0) {
+          visible.add(row.widget.event);
+        }
+      }
+      _report(visible);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void didUpdateWidget(_ChatLines oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onViewport == null && _reported.isNotEmpty) {
+      _reported = const [];
+      oldWidget.onViewport?.call(oldWidget.session, const []);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final offset=_held==null?0.0:widget.position!.pixels;
     _scroll=ScrollController(initialScrollOffset:offset,keepScrollOffset:false)
       ..addListener(_moved);
+  }
+
+  bool get _foreground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state != AppLifecycleState.hidden && state != AppLifecycleState.paused &&
+        state != AppLifecycleState.detached;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_foreground) {
+      _measureViewport();
+    } else {
+      _report(const []);
+    }
   }
 
   void _refreshAfterLayout() {
@@ -119,6 +184,7 @@ class _ChatLinesState extends State<_ChatLines> {
   }
 
   void _moved() {
+    _measureViewport();
     if (!_scroll.hasClients || widget.position==null) return;
     final offset=math.max(0.0,_scroll.offset);
     if (offset>_bottom) _hold();
@@ -144,12 +210,18 @@ class _ChatLinesState extends State<_ChatLines> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _report(const []);
     _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.onViewport != null) {
+      _onstage = TickerMode.valuesOf(context).enabled && ModalRoute.isCurrentOf(context) != false;
+      _measureViewport();
+    }
     final held=_held;
     final count=held?.length??widget.lines.length;
     final list=NotificationListener<ScrollNotification>(onNotification:_scrolling,
@@ -163,10 +235,25 @@ class _ChatLinesState extends State<_ChatLines> {
             return Padding(padding:const EdgeInsets.symmetric(vertical:4),
               child:AstraText('消息已移除',style:TextStyle(color:Theme.of(ctx).colorScheme.onSurfaceVariant)));
           }
-          return widget.row(item);
+          final child = widget.row(item);
+          if (widget.onViewport == null || item.kind != ChatKind.text ||
+              item.interfaceNotice || item.replayed) return child;
+          return _ViewportChatRow(owner: this, event: item, child: child);
         }));
     return RepaintBoundary(child:Stack(fit:StackFit.expand,children:[
-      list,
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (_) {
+          _measureViewport();
+          return false;
+        },
+        child: NotificationListener<SizeChangedLayoutNotification>(
+          onNotification: (_) {
+            _measureViewport();
+            return false;
+          },
+          child: list,
+        ),
+      ),
       if (held!=null) PositionedDirectional(bottom:6,start:12,end:12,
         child:Center(child:Tooltip(message:ClientWords.of(context,'回到最新'),
           child:FilledButton.tonalIcon(onPressed:_follow,
@@ -176,4 +263,35 @@ class _ChatLinesState extends State<_ChatLines> {
             label:Text(_latestLabel(context,held.unseen),maxLines:1,overflow:TextOverflow.ellipsis)))))
     ]));
   }
+}
+
+/// Track only materialized, eligible rows without allocating a global key for
+/// every message in history. The owner is the enclosing list for this lifetime.
+class _ViewportChatRow extends StatefulWidget {
+  const _ViewportChatRow({required this.owner, required this.event, required this.child});
+  final _ChatLinesState owner;
+  final ChatEvent event;
+  final Widget child;
+
+  @override
+  State<_ViewportChatRow> createState() => _ViewportChatRowState();
+}
+
+class _ViewportChatRowState extends State<_ViewportChatRow> {
+  @override
+  void initState() {
+    super.initState();
+    widget.owner._rows.add(this);
+    widget.owner._measureViewport();
+  }
+
+  @override
+  void dispose() {
+    widget.owner._rows.remove(this);
+    widget.owner._measureViewport();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizeChangedLayoutNotifier(child: widget.child);
 }

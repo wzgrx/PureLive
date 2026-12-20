@@ -114,6 +114,51 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Rect? _measuredTopBarRect;
   Rect? _measuredBottomBarRect;
   final Set<String> _dispatchedChatIds = {};
+  StreamSubscription<void>? _chatPolicySub;
+  Object? _chatPolicy;
+  Map<String, ChatEvent> _visibleChat = const {};
+
+  void _resetChatTranslation() {
+    _chatPolicy = null;
+    _visibleChat = const {};
+    _dispatchedChatIds.clear();
+  }
+
+  void _syncChatTranslation() {
+    if (!mounted || leaving || !_tr.activeListenable.value) return;
+    final host = _tr;
+    final prefs = host.preferences;
+    final auth = host.snapshot.authorization;
+    final binding = switch (host) {
+      ChatTranslationViewport viewport => viewport.chatBindingFor(room.id.key),
+      _ => null,
+    };
+    final policy = (room.id.key, binding, prefs.translateVisibleChat,
+        prefs.translateSuperChat, prefs.targetLanguage, prefs.glossaryRevision,
+        auth.effectiveSuperChat, auth.effectiveVisibleChat);
+    if (_chatPolicy == policy) return;
+    _chatPolicy = policy;
+    _dispatchedChatIds.clear();
+    if (host is! ChatTranslationViewport || binding != null) {
+      _dispatchVisibleChatForTranslation();
+    }
+    revision.value++;
+  }
+
+  void _onChatViewport(ChatSession source, List<ChatEvent> rows) {
+    if (!mounted || leaving || !identical(source, conversation)) return;
+    final next = {for (final row in rows) _stableChatMsgId(row): row};
+    for (final id in _visibleChat.keys) {
+      if (!next.containsKey(id)) _dispatchedChatIds.remove(id);
+    }
+    _visibleChat = next;
+    if (_tr case ChatTranslationViewport viewport) {
+      viewport.retainVisibleChat(room.id.key, next.keys.toSet());
+    }
+    for (final row in next.values) {
+      _dispatchChatEventIfEligible(row, isSuperChat: false);
+    }
+  }
 
   void _onTranslationActiveChanged() {
     if (!mounted) return;
@@ -126,7 +171,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         _casting != null,
         reason: _casting != null ? 'DLNA 投屏模式不支持同步取音' : '',
       );
-      _dispatchVisibleChatForTranslation();
+      _syncChatTranslation();
       setState((){});
     } else {
       if (_trAttached) {
@@ -136,7 +181,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         _trReplay = null;
         _tr.detachRoom(room.id.key);
       }
-      _dispatchedChatIds.clear();
+      _resetChatTranslation();
       setState(() {
         _captionOccupiedRect = null;
         _editingCaption = false;
@@ -203,9 +248,13 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     return (viewport, null);
   }
 
-  String _stableChatMsgId(ChatEvent e) =>
-      e.id.isNotEmpty ? '${e.kind.name}:${e.id}' :
-      '${e.senderId}:${e.kind.name}:${e.text.hashCode}:${identityHashCode(e)}';
+  final _anonymousChatIds = Expando<String>();
+  int _chatSequence = 0;
+
+  String _stableChatMsgId(ChatEvent e) {
+    if (e.id.isNotEmpty) return '${e.kind.name}:${e.id}';
+    return _anonymousChatIds[e] ??= 'anonymous:${identityHashCode(this)}:${e.kind.name}:${++_chatSequence}';
+  }
 
   void _dispatchChatEventIfEligible(ChatEvent e, {required bool isSuperChat}) {
     if (!_tr.activeListenable.value || e.interfaceNotice || e.replayed ||
@@ -235,16 +284,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final p = _tr.preferences;
     if (p.translateSuperChat) {
       for (final sc in conversation.highlights.values) {
-        _dispatchChatEventIfEligible(sc, isSuperChat: true);
+        if (_visibleMessage(sc)) _dispatchChatEventIfEligible(sc, isSuperChat: true);
       }
     }
     if (p.translateVisibleChat && !widget.s.televisionLayout) {
-      final visible = conversation.messages.where(_visibleMessage).toList();
-      final start = math.max(0, visible.length - 40);
-      for (int i = start; i < visible.length; i++) {
-        final e = visible[i];
-        final isSc = e.kind == ChatKind.highlight;
-        _dispatchChatEventIfEligible(e, isSuperChat: isSc);
+      for (final e in _visibleChat.values) {
+        _dispatchChatEventIfEligible(e, isSuperChat: false);
       }
     }
   }
@@ -1778,6 +1823,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       floating=desktop.miniature;
     }
     _tr.activeListenable.addListener(_onTranslationActiveChanged);
+    _chatPolicySub = _tr.changes.listen((_) => _syncChatTranslation());
     if (_tr.activeListenable.value) {
       _trAttached = true;
       _tr.attachRoom(widget.initial);
@@ -1831,13 +1877,14 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   @override
   void dispose() {
     if(_volumeWrite!=null || _volumeDrag!=null) rememberVolume();
+    unawaited(_chatPolicySub?.cancel());
     _tr.activeListenable.removeListener(_onTranslationActiveChanged);
     if (_trAttached) {
       _trAttached = false;
       _tr.detachRoom(room.id.key);
     }
     _captionOccupiedRect = null;
-    _dispatchedChatIds.clear();
+    _resetChatTranslation();
     _volumeDrag=null;
     _rotation?.cancel();
     _watchGeometry(null);
@@ -2075,7 +2122,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _editingCaption = false;
     _transcriptPane = false;
     _captionOccupiedRect = null;
-    _dispatchedChatIds.clear();
+    _resetChatTranslation();
     _trDecoder = null;
     _trText = null;
     _trReplay = null;
@@ -3614,10 +3661,14 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       _invalidateActions(removal.withdraws);
       if (!input.isClosed) input.add(_ChatPaint(removal,null));
     },
-    showQueued:(event,age) {
-      if (mounted && !leaving && _visibleMessage(event)) {
-        _dispatchChatEventIfEligible(event,isSuperChat:event.kind==ChatKind.highlight);
+    onHighlight: (event, card) {
+      if (!mounted || leaving) return;
+      if (event.id.isEmpty && !identical(event, card)) {
+        _anonymousChatIds[card] = _stableChatMsgId(event);
       }
+      if (_visibleMessage(event)) _dispatchChatEventIfEligible(event, isSuperChat: true);
+    },
+    showQueued:(event,age) {
       if (!chat || !mounted || leaving) return;
       _rewindComments.add(event,onLive:()=>_presentComment(event,queuedFor:age));
     },
@@ -3887,16 +3938,42 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   final _discussionKey=GlobalKey(debugLabel:'Room discussion');
   final _readingPosition=_ChatReadingPosition();
   Widget _withTranslation(ChatEvent e,bool feature,Widget original) {
-    if (!_tr.activeListenable.value) return original;
-    final roomKey=room.id.key;
-    final id=_stableChatMsgId(e);
-    return ValueListenableBuilder<int>(valueListenable:_tr.chatTranslationRevision,
-      child:original,builder:(_,_,child) {
-        final note=_tr.messageTranslation(roomKey,id);
-        if (note==null) return child!;
-        return Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,
-          children:[child!,ChatTranslationNote(translatedText:note.translatedText,isSuperChat:feature)]);
-      });
+    final host = _tr;
+    if (!host.activeListenable.value || e.interfaceNotice || e.replayed ||
+        (e.kind != ChatKind.text && e.kind != ChatKind.highlight)) return original;
+    final sc = e.kind == ChatKind.highlight;
+    final prefs = host.preferences;
+    if (sc ? !prefs.translateSuperChat
+        : (widget.s.televisionLayout || !prefs.translateVisibleChat)) return original;
+    final roomKey = room.id.key;
+    final id = _stableChatMsgId(e);
+
+    Widget annotated() {
+      final note = host.messageTranslation(roomKey, id);
+      if (note == null || note.targetLanguage != prefs.targetLanguage ||
+          note.isSuperChat != sc) return original;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          original,
+          ChatTranslationNote(translatedText: note.translatedText, isSuperChat: feature),
+        ],
+      );
+    }
+
+    if (host case ChatTranslationViewport viewport) {
+      final binding = viewport.chatBindingFor(roomKey);
+      if (binding == null) return original;
+      return StreamBuilder<void>(
+        stream: binding.store.watchRow(roomKey, id),
+        builder: (_, _) => annotated(),
+      );
+    }
+    return ValueListenableBuilder<int>(
+      valueListenable: host.chatTranslationRevision,
+      builder: (_, _, _) => annotated(),
+    );
   }
 
   Widget _transcriptView() => _RoomTranscriptPane(
@@ -4054,6 +4131,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                     key:ValueKey((conversation,conversation.listEpoch,special,timed)),
                     position:reading,session:conversation,lines:entries,
                     visible:_visibleMessage,
+                    onViewport: !special && !_transcriptPane && !widget.s.televisionLayout &&
+                        _tr.activeListenable.value && _tr.preferences.translateVisibleChat
+                        ? _onChatViewport : null,
                     refresh:(){ if (mounted) revision.value++; },
                     row:(e) {
                       final feature = e.kind == ChatKind.highlight || (special && e.membership);
@@ -4081,7 +4161,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                           vertical: feature ? 9 : 4,
                           horizontal: feature ? 10 : 1,
                         ),
-  child: _withTranslation(e,feature,Text.rich(
+                          child: _withTranslation(e,feature,Text.rich(
                           TextSpan(
                             children: [
                               ?_questionSpan(e,20),

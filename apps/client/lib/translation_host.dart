@@ -123,7 +123,7 @@ final class HardwareAdmissionProbe {
 /// - **P1-10/11/12 Cast Recovery, Shared Hardware Probe & Offline Model Installer**: Rebinds
 ///   audio on DLNA exit, shares a single hardware probe future before controller creation, verifies
 ///   real decoder hwdec metrics, and supports production offline model installation + SHA-256 check.
-final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor {
+final class ClientTranslationHost implements TranslationHost, LiveTranslationCursor, ChatTranslationViewport {
   ClientTranslationHost({
     required this.store,
     required this.secrets,
@@ -211,6 +211,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   // 3) Live translation runtime (torn down when OFF)
   TranslationSessionController? _controller;
   StreamSubscription<TranslationRuntimeSnapshot>? _stateSub;
+  StreamSubscription<MessageTranslation>? _chatSub;
   StreamSubscription<LiveCaptionEntry?>? _captionSub;
   bool _liveRuntimeInitialized = false;
   HardwareAdmissionProbe? _controllerHardwareProfile;
@@ -629,6 +630,12 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       unawaited(_controller!.onSpecialPlaybackMode(noSyncAudio: true));
     }
     _stateSub = _controller!.stateStream.listen((_) => _emit());
+    _chatSub = _controller!.messageStore.updates.listen((note) {
+      // Legacy listeners also need the actual result, not the enqueue receipt.
+      if (!_disposed && note.roomKey == _boundRoomKey) {
+        _chatRevisionNotifier.value++;
+      }
+    });
     _captionSub = _controller!.captionStream.listen((entry) {
       if (entry == null) {
         _activeCaptionBinding = null;
@@ -646,6 +653,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _liveRuntimeInitialized = false;
     _controllerHardwareProfile = null;
     final stateSub = _stateSub;
+    unawaited(_chatSub?.cancel());
+    _chatSub = null;
     final captionSub = _captionSub;
     final ctrl = _controller;
     final audio = _managedAudioSource;
@@ -1028,6 +1037,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       initialHistoryPosition: delayedAtBind,
       playbackRate: _replayClock?.speed ?? 1.0,
       textTranslator: resolved.text,
+      textModel: _prefs.mode == TranslationMode.cloudByok ? _cloudConfig.textModel : '',
       speechProvider: resolved.speech,
       audioSource: audioSource,
       subtitleSource: subSource,
@@ -1659,30 +1669,36 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   }
 
   @override
+  ({MessageTranslationStore store, int generation})? chatBindingFor(String roomKey) {
+    final controller = _controller;
+    if (_disposed || !_prefs.enabled || controller == null ||
+        roomKey != _attachedRoomKey || roomKey != _boundRoomKey) return null;
+    final generation = controller.chatGenerationFor(roomKey);
+    return generation == null ? null : (store: controller.messageStore, generation: generation);
+  }
+
+  @override
+  void retainVisibleChat(String roomKey, Set<String> ids) {
+    if (!_disposed && roomKey == _attachedRoomKey) {
+      _controller?.messageBatcher.cancelInvisible(ids, roomKey: roomKey);
+    }
+  }
+
+  @override
   bool enqueueChatMessage(
     Room room,
     ChatEvent event, {
     required bool isSuperChat,
     String? presentationId,
   }) {
-    if (_disposed || !_prefs.enabled || !_liveRuntimeInitialized) return false;
-    if (_attachedRoomKey != null && _attachedRoomKey != room.id.key) {
-      return false;
-    }
+    if (chatBindingFor(room.id.key) == null) return false;
     final auth = _controller!.snapshot.authorization;
     if (isSuperChat && !auth.effectiveSuperChat) return false;
     if (!isSuperChat && !auth.effectiveVisibleChat) return false;
     final msgId =
         presentationId ??
         '${event.senderId}:${event.kind.name}:${event.text.hashCode}';
-    unawaited(
-      _controller!.handleChatEvent(event, msgId).then((_) {
-        if (!_disposed) {
-          _chatRevisionNotifier.value++;
-          _emit();
-        }
-      }),
-    );
+    unawaited(_controller!.handleChatEvent(event, msgId));
     return true;
   }
 
@@ -3373,6 +3389,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     _recordingQueue.clear();
     _submittingRecordingIds.clear();
     unawaited(_stateSub?.cancel());
+    unawaited(_chatSub?.cancel());
     unawaited(_captionSub?.cancel());
     unawaited(_recorderSub?.cancel());
     if (_recordingRegistered && _arbiter != null) {

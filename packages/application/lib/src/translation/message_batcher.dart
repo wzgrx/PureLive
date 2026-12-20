@@ -18,6 +18,28 @@ final class MessageTranslationStore {
 
   Stream<MessageTranslation> get updates => _updates.stream;
 
+  // Allocate only for mounted rows. Keep the stream stable across parent builds.
+  final _rows = <(String, String), StreamController<void>>{};
+
+  Stream<void> watchRow(String roomKey, String presentationId) {
+    if (_updates.isClosed) return const Stream<void>.empty();
+    final key = (roomKey, presentationId);
+    return _rows.putIfAbsent(key, () {
+      late final StreamController<void> row;
+      row = StreamController<void>.broadcast(onCancel: () {
+        // A reverse list may move the same message between slots in one frame.
+        scheduleMicrotask(() {
+          if (row.hasListener || !identical(_rows[key], row)) return;
+          _rows.remove(key);
+          unawaited(row.close());
+        });
+      });
+      return row;
+    }).stream;
+  }
+
+  void _notify(String roomKey, String id) => _rows[(roomKey, id)]?.add(null);
+
   MessageTranslation? lookup(String roomKey, String presentationId) =>
       _byRoom[roomKey]?[presentationId];
 
@@ -32,19 +54,37 @@ final class MessageTranslationStore {
     map.remove(item.presentationId);
     map[item.presentationId] = item;
     while (map.length > maxEntriesPerRoom) {
-      map.remove(map.keys.first);
+      final oldest = map.keys.first;
+      map.remove(oldest);
+      _notify(item.roomKey, oldest);
     }
+    _notify(item.roomKey, item.presentationId);
     if (!_updates.isClosed) {
       _updates.add(item);
     }
   }
 
-  void clearRoom(String roomKey) => _byRoom.remove(roomKey);
+  void clearRoom(String roomKey) {
+    if (_byRoom.remove(roomKey) == null) return;
+    for (final key in _rows.keys) {
+      if (key.$1 == roomKey) _notify(roomKey, key.$2);
+    }
+  }
 
-  void clearAll() => _byRoom.clear();
+  void clearAll() {
+    _byRoom.clear();
+    for (final row in _rows.values) {
+      row.add(null);
+    }
+  }
 
   Future<void> dispose() async {
     _byRoom.clear();
+    final rows = _rows.values.toList();
+    _rows.clear();
+    for (final row in rows) {
+      unawaited(row.close());
+    }
     await _updates.close();
   }
 }
@@ -98,7 +138,7 @@ final class MessageTranslationConfig {
 
 final class _InFlightBatch {
   _InFlightBatch({
-    required this.subscription,
+    required this.targets,
     required this.completer,
     required this.cancelToken,
     required this.onCancelSettle,
@@ -106,7 +146,8 @@ final class _InFlightBatch {
     required this.roomKey,
   });
 
-  final StreamSubscription<TranslationEvent> subscription;
+  final Map<String, List<_PendingMessage>> targets;
+  StreamSubscription<TranslationEvent>? subscription;
   final Completer<void> completer;
   final TranslationCancelToken cancelToken;
   final void Function() onCancelSettle;
@@ -116,7 +157,7 @@ final class _InFlightBatch {
   void cancelSynchronously() {
     // P0-3: Abort underlying pending HTTP transport synchronously on cancellation!
     cancelToken.cancel();
-    unawaited(subscription.cancel().catchError((Object _) {}));
+    unawaited(subscription?.cancel().catchError((Object _) {}));
     onCancelSettle();
     if (!completer.isCompleted) {
       completer.complete();
@@ -248,6 +289,20 @@ final class MessageBatcher {
       glossaryFingerprint: glossaryFingerprint,
     );
 
+    final existing = store.lookup(roomKey, presentationId);
+    if (existing?.cacheKey == cacheKey && existing?.isSuperChat == isSuperChat) {
+      return false;
+    }
+    // Changing one channel's settings can re-announce the other channel's
+    // visible rows. Do not reserve or send the same work a second time.
+    bool same(_PendingMessage other) =>
+        other.presentationId == presentationId && other.epoch == epoch &&
+        other.roomKey == roomKey && other.cacheKey == cacheKey;
+    final pendingChannel = isSuperChat ? _pendingSuperChat : _pendingChat;
+    if (pendingChannel.any(same) || _inFlight.any((batch) =>
+        batch.isSuperChat == isSuperChat && batch.roomKey == roomKey &&
+        batch.targets.values.any((rows) => rows.any(same)))) return false;
+
     final cached = _lookupCache(cacheKey);
     if (cached != null) {
       store.put(
@@ -315,19 +370,34 @@ final class MessageBatcher {
     return true;
   }
 
-  /// Cancels any queued (not yet dispatched) regular chat items that scrolled out of viewport.
-  int cancelInvisible(Set<String> visiblePresentationIds) {
+  /// Retain only rows still visible. A shared transport remains active until
+  /// its last target disappears, including when several rows share one text.
+  int cancelInvisible(Set<String> visiblePresentationIds, {String? roomKey}) {
+    bool hidden(_PendingMessage item) =>
+        (roomKey == null || roomKey == item.roomKey) &&
+        !visiblePresentationIds.contains(item.presentationId);
+
     final before = _pendingChat.length;
-    _pendingChat.removeWhere(
-      (item) =>
-          !item.isSuperChat &&
-          !visiblePresentationIds.contains(item.presentationId),
-    );
+    _pendingChat.removeWhere(hidden);
+    var removed = before - _pendingChat.length;
     if (_pendingChat.isEmpty) {
       _flushTimer?.cancel();
       _flushTimer = null;
     }
-    return before - _pendingChat.length;
+    for (final batch in _inFlight.toList(growable: false)) {
+      if (batch.isSuperChat || (roomKey != null && batch.roomKey != roomKey)) continue;
+      batch.targets.removeWhere((_, rows) {
+        final count = rows.length;
+        rows.removeWhere(hidden);
+        removed += count - rows.length;
+        return rows.isEmpty;
+      });
+      if (batch.targets.isEmpty) {
+        _inFlight.remove(batch);
+        batch.cancelSynchronously();
+      }
+    }
+    return removed;
   }
 
   /// Clears queued & in-flight work for a single channel (`superChat` or `regularChat`, P1-12).
@@ -352,15 +422,17 @@ final class MessageBatcher {
   /// and cancels + completes every active batch so OFF emits ZERO outbound requests
   /// and never leaves `_flushingRegular` or SC slots stuck (P0-7 / P1-11).
   void suspendAndClear([String? roomKey]) {
-    _dispatchGeneration++;
-    _flushTimer?.cancel();
-    _flushTimer = null;
     if (roomKey == null) {
+      _dispatchGeneration++;
       _pendingChat.clear();
       _pendingSuperChat.clear();
     } else {
       _pendingChat.removeWhere((m) => m.roomKey == roomKey);
       _pendingSuperChat.removeWhere((m) => m.roomKey == roomKey);
+    }
+    if (_pendingChat.isEmpty) {
+      _flushTimer?.cancel();
+      _flushTimer = null;
     }
     final batches = _inFlight
         .where((b) => roomKey == null || b.roomKey == roomKey)
@@ -550,66 +622,8 @@ final class MessageBatcher {
     );
 
     final completer = Completer<void>();
-    late final _InFlightBatch handle;
-    late final StreamSubscription<TranslationEvent> sub;
-
-    sub = head.translator
-        .translate(req)
-        .listen(
-          (ev) {
-            if (ev is TranslationUsage) {
-              settle(ev);
-              return;
-            }
-            final stillAuthorized =
-                !_disposed &&
-                gen == _dispatchGeneration &&
-                (head.isAuthorized == null || head.isAuthorized!()) &&
-                (head.isAuthorizedForChannel == null ||
-                    head.isAuthorizedForChannel!(
-                      isSuperChat: head.isSuperChat,
-                    )) &&
-                (head.isEpochCurrent == null ||
-                    head.isEpochCurrent!(head.epoch));
-            if (!stillAuthorized) {
-              _inFlight.remove(handle);
-              handle.cancelSynchronously();
-              return;
-            }
-            if (ev is TranslationResult) {
-              final targets = byItemId[ev.itemId];
-              if (targets == null) return;
-              final translated = ev.translatedText.trim();
-              if (translated.isEmpty) return;
-              _putCache(targets.first.cacheKey, translated);
-              for (final msg in targets) {
-                store.put(
-                  MessageTranslation(
-                    presentationId: msg.presentationId,
-                    roomKey: msg.roomKey,
-                    translatedText: translated,
-                    targetLanguage: msg.config.targetLanguage,
-                    phase: CaptionPhase.committed,
-                    isSuperChat: msg.isSuperChat,
-                    cacheKey: msg.cacheKey,
-                  ),
-                );
-              }
-            }
-          },
-          onError: (_) {
-            _inFlight.remove(handle);
-            if (!completer.isCompleted) completer.complete();
-          },
-          onDone: () {
-            _inFlight.remove(handle);
-            if (!completer.isCompleted) completer.complete();
-          },
-          cancelOnError: true,
-        );
-
-    handle = _InFlightBatch(
-      subscription: sub,
+    final handle = _InFlightBatch(
+      targets: byItemId,
       completer: completer,
       cancelToken: cancelToken,
       isSuperChat: head.isSuperChat,
@@ -628,7 +642,64 @@ final class MessageBatcher {
     _inFlight.add(handle);
 
     try {
+      handle.subscription = head.translator
+          .translate(req)
+          .listen(
+            (ev) {
+              if (ev is TranslationUsage) {
+                settle(ev);
+                return;
+              }
+              final stillAuthorized =
+                  !_disposed &&
+                  gen == _dispatchGeneration &&
+                  (head.isAuthorized == null || head.isAuthorized!()) &&
+                  (head.isAuthorizedForChannel == null ||
+                      head.isAuthorizedForChannel!(
+                        isSuperChat: head.isSuperChat,
+                      )) &&
+                  (head.isEpochCurrent == null ||
+                      head.isEpochCurrent!(head.epoch));
+              if (!stillAuthorized) {
+                _inFlight.remove(handle);
+                handle.cancelSynchronously();
+                return;
+              }
+              if (ev is TranslationResult) {
+                final targets = byItemId[ev.itemId];
+                if (targets == null) return;
+                final translated = ev.translatedText.trim();
+                if (translated.isEmpty) return;
+                _putCache(targets.first.cacheKey, translated);
+                for (final msg in targets) {
+                  store.put(
+                    MessageTranslation(
+                      presentationId: msg.presentationId,
+                      roomKey: msg.roomKey,
+                      translatedText: translated,
+                      targetLanguage: msg.config.targetLanguage,
+                      phase: CaptionPhase.committed,
+                      isSuperChat: msg.isSuperChat,
+                      cacheKey: msg.cacheKey,
+                    ),
+                  );
+                }
+              }
+            },
+            onError: (_) {
+              _inFlight.remove(handle);
+              if (!completer.isCompleted) completer.complete();
+            },
+            onDone: () {
+              _inFlight.remove(handle);
+              if (!completer.isCompleted) completer.complete();
+            },
+            cancelOnError: true,
+          );
       await completer.future;
+    } catch (_) {
+      // Some providers reject a request before returning a stream.
+      handle.cancelSynchronously();
     } finally {
       _inFlight.remove(handle);
       releasePermitOnce();

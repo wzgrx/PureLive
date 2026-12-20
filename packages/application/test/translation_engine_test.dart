@@ -839,6 +839,86 @@ void main() {
   group(
     'MessageBatcher (SC priority, visible chat batch, LRU, zero-mutation)',
     () {
+      test('a shared batch keeps visible duplicates and only refreshes their rows', () async {
+        final store = MessageTranslationStore();
+        final batcher = MessageBatcher(store: store);
+        final gate = Completer<void>();
+        final translator = _FakeTextTranslator(translateGate: gate);
+        final changed = <String>[];
+        final subscriptions = [
+          for (final id in ['gone', 'kept', 'other'])
+            store.watchRow('r1', id).listen((_) => changed.add(id)),
+          store.watchRow('r2', 'kept').listen((_) => changed.add('wrong room')),
+        ];
+        for (final id in ['gone', 'kept', 'other']) {
+          await batcher.enqueue(
+            event: ChatEvent(ChatKind.text, id == 'other' ? 'Great job!' : 'Nice play!'),
+            presentationId: id,
+            roomKey: 'r1',
+            epoch: const TranslationEpoch(),
+            authorization: const TranslationAuthorization(effectiveVisibleChat: true,
+                effectiveCaption: true, effectiveSuperChat: true, effectiveSpeech: false),
+            translator: translator,
+            targetLanguage: 'zh-CN',
+          );
+        }
+        final pending = batcher.flush();
+        expect(translator.requests.single.items, hasLength(2));
+        expect(changed, isEmpty);
+        expect(batcher.cancelInvisible({'kept'}, roomKey: 'r1'), 2);
+        expect(translator.requests.single.cancelToken!.isCancelled, isFalse);
+        gate.complete();
+        await pending;
+        await Future<void>.delayed(Duration.zero);
+        expect(store.snapshotForRoom('r1').keys, ['kept']);
+        expect(changed, ['kept']);
+        expect(batcher.cacheSize, 1);
+        for (final sub in subscriptions) {
+          await sub.cancel();
+        }
+        batcher.dispose();
+        await store.dispose();
+      });
+
+      test('leaving the viewport cancels only that room and settles once', () async {
+        final store = MessageTranslationStore();
+        final batcher = MessageBatcher(store: store);
+        final gate = Completer<void>();
+        final translator = _FakeTextTranslator(translateGate: gate);
+        final settled = <String>[];
+        Future<bool> enqueue(String room, String id, ChatKind kind) => batcher.enqueue(
+          event: ChatEvent(kind, 'Thank you!'),
+          presentationId: id,
+          roomKey: room,
+          epoch: const TranslationEpoch(),
+          authorization: const TranslationAuthorization(effectiveVisibleChat: true,
+              effectiveCaption: true, effectiveSuperChat: true, effectiveSpeech: false),
+          translator: translator,
+          targetLanguage: 'zh-CN',
+          reserveBudget: (_, _) => 1.0,
+          onSettleUsage: (_, _) => settled.add(id),
+        );
+        await enqueue('r1', 'first', ChatKind.text);
+        final pending = batcher.flush();
+        final sc = enqueue('r1', 'sc', ChatKind.highlight);
+        await enqueue('r2', 'second', ChatKind.text);
+        expect(batcher.cancelInvisible({}, roomKey: 'r1'), 1);
+        expect(batcher.cancelInvisible({}, roomKey: 'r1'), 0);
+        expect(translator.requests.first.cancelToken!.isCancelled, isTrue);
+        expect(translator.requests.last.cancelToken!.isCancelled, isFalse);
+        expect(settled, ['first']);
+        gate.complete();
+        await pending;
+        await sc;
+        expect(settled, unorderedEquals(['first', 'sc', 'second']));
+        expect(store.lookup('r1', 'first'), isNull);
+        expect(store.lookup('r1', 'sc')?.isSuperChat, isTrue);
+        expect(store.lookup('r2', 'second'), isNotNull);
+        expect(batcher.activeInFlightCount, 0);
+        batcher.dispose();
+        await store.dispose();
+      });
+
       test('does zero work when disabled, prioritizes SC, skips emoji/same-lang, and caches LRU', () async {
         final store = MessageTranslationStore();
         final batcher = MessageBatcher(

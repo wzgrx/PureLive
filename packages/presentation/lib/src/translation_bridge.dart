@@ -7,6 +7,13 @@ abstract interface class LiveTranslationCursor {
   });
 }
 
+/// Optional for hosts with live chat translation. The binding becomes usable
+/// only after the translator and the room agree on the same session.
+abstract interface class ChatTranslationViewport {
+  ({MessageTranslationStore store, int generation})? chatBindingFor(String roomKey);
+  void retainVisibleChat(String roomKey, Set<String> ids);
+}
+
 /// Host-provided translation runtime bridge injected via [Services.translation].
 /// Presentation widgets never import providers, adapters, or media backends directly.
 abstract interface class TranslationHost {
