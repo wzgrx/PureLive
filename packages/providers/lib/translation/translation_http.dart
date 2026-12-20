@@ -332,6 +332,9 @@ final class IoTranslationHttpClient implements TranslationHttpClient {
         );
       }
 
+      // Keep pairing material, authorization headers and speech uploads on
+      // the endpoint the user approved. The provider must return its own reply.
+      req.followRedirects = false;
       headers.forEach(req.headers.set);
       if (contentType != null) {
         req.headers.set(HttpHeaders.contentTypeHeader, contentType);
@@ -591,8 +594,5 @@ Uri joinApiPath(Uri baseUri, String relativePath) {
 /// Returns `true` if [uri] targets local loopback (`127.0.0.1`, `localhost`, `::1`).
 bool isLoopbackUri(Uri uri) {
   final h = uri.host.toLowerCase();
-  return h == 'localhost' ||
-      h == '127.0.0.1' ||
-      h == '::1' ||
-      h.startsWith('127.');
+  return h == 'localhost' || InternetAddress.tryParse(h)?.isLoopback == true;
 }

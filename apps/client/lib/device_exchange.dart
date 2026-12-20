@@ -375,13 +375,13 @@ class _PairImage extends CustomPainter {
   bool shouldRepaint(_PairImage old) => old.data != data;
 }
 
-MaterialPageRoute<String> _scannerPage({bool room=false})=>MaterialPageRoute<String>(
+MaterialPageRoute<String> _scannerPage({bool room=false,bool companion=false})=>MaterialPageRoute<String>(
     settings:const RouteSettings(name:'/qr_scan'),fullscreenDialog:true,
-    builder:(_)=>_PairScan(room:room));
+    builder:(_)=>_PairScan(room:room,companion:companion));
 
 class _PairScan extends StatefulWidget {
-  const _PairScan({this.room=false});
-  final bool room;
+  const _PairScan({required this.room,required this.companion});
+  final bool room,companion;
   @override
   State<_PairScan> createState() => _PairScanState();
 }
@@ -400,7 +400,7 @@ class _PairScanState extends State<_PairScan> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar:AppBar(title:Text(widget.room?'扫描直播间二维码':'扫描对方的同步二维码')),
+    appBar:AppBar(title:Text(widget.companion?'扫描翻译主机配对码':widget.room?'扫描直播间二维码':'扫描对方的同步二维码')),
     body:!widget.room?_camera():SafeArea(child:LayoutBuilder(builder:(ctx,bounds) {
       final span=(bounds.maxWidth-44).clamp(1.0,460.0).toDouble();
       final size=span.clamp(1.0,(bounds.maxHeight*.62).clamp(1.0,460.0)).toDouble();

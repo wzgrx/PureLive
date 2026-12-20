@@ -802,8 +802,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _companionConnectedHost = null;
         _companionHosts = _companionHosts.where((entry) => !entry.configured).toList();
       } else {
+        if (_companionEndpoint != comp.host) _companionConnectedHost = null;
         _companionEndpoint = comp.host;
-        _companionConnectedHost = Uri.tryParse(comp.host)?.host ?? comp.host;
       }
       _emit();
     } catch (_) {}
@@ -2257,6 +2257,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     final local = await health;
     if (!current()) return const [];
     if (local != null && local.ok) add(loopback, local: local);
+    _companionConnectedHost = null;
     _companionHosts = List.unmodifiable(candidates.values);
     _emit();
     return _companionHosts;
@@ -2271,7 +2272,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   @override
   Future<String> handshakeCompanion(String endpoint, String pairingCode) async {
     final code = pairingCode.trim();
-    if (code.length < 4) return '请输入主机提供的配对码';
+    if (!RegExp(r'^(?:[0-9]{6}|qr1_[A-Za-z0-9_-]{32}|token:[!-~]{4,512})$').hasMatch(code)) {
+      return '请填写主机显示的 6 位配对码。旧版主机长期凭据需加 token: 前缀。';
+    }
     return (await _verifyCompanion(endpoint, code: code)).message;
   }
 
@@ -2297,13 +2300,30 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       final existing = await _runConfigTxn(() => secrets.readCompanionCredentials());
       if (!current()) return cancelled;
       final sameHost = existing?.host == address;
-      final credential = code ?? (sameHost ? existing!.token : '');
+      // Never save a PIN/QR grant or send it as an Authorization header.
+      // Legacy hosts require explicit opt-in instead of an automatic fallback.
+      _ensureHttpAndRegistry();
+      final fingerprint = sameHost ? existing!.tlsFingerprint : '';
+      final String credential;
+      if (code == null) {
+        credential = sameHost ? existing!.token : '';
+      } else if (code.startsWith('token:')) {
+        credential = code.substring(6);
+      } else {
+        try {
+          credential = await CompanionTranslationClient(
+            baseUri: uri, tlsFingerprint: fingerprint,
+            httpClient: _companionTransport(fingerprint),
+          ).exchangePairingCode(code, cancelToken: probe);
+        } on TranslationError catch (error) {
+          if (!current()) return cancelled;
+          return (ok: false, message: error.message);
+        }
+      }
+      if (!current()) return cancelled;
       if (credential.trim().isEmpty) {
         return (ok: false, message: '尚未配对，请输入主机提供的配对码');
       }
-      // A handshake must never attach a decoder or start a recording.
-      _ensureHttpAndRegistry();
-      final fingerprint = sameHost ? existing!.tlsFingerprint : '';
       final client = CompanionTranslationClient(
         baseUri: uri,
         pairingToken: credential,
@@ -2314,6 +2334,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       if (!current()) return cancelled;
       if (!result.ok) {
         if (sameHost) {
+          _companionConnectedHost = null;
           _companionHosts = [
             for (final entry in _companionHosts)
               if (entry.endpoint == address)
@@ -3037,7 +3058,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         sourceLanguage: spec.options.sourceLanguage,
         cancelToken: token,
         targetLanguage: spec.options.targetLanguage,
-        model: spec.cloudConfig.speechModel,
+        model: spec.mode == TranslationMode.cloudByok ? spec.cloudConfig.speechModel : '',
+        recording: true,
       ),
     );
 
@@ -3103,7 +3125,9 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         }
         final req = TranslationRequest(
           requestId: '${spec.jobId}-cue-${cueIndex++}',
-          sourceLanguage: spec.options.sourceLanguage,
+          sourceLanguage: spec.options.sourceLanguage == 'auto' &&
+                  spec.mode == TranslationMode.companion && f.detectedLanguage.isNotEmpty
+              ? f.detectedLanguage : spec.options.sourceLanguage,
           cancelToken: token,
           epoch: epoch,
           items: [TranslationItem(id: 'cue-$cueIndex', text: sourceText)],
@@ -3352,7 +3376,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         if (frameSeq == 0) throw StateError('录制文件中没有可转写的音频');
         await session.finishInput();
         await eventCompleter.future.timeout(
-          const Duration(seconds: 15),
+          Duration(seconds: spec.mode == TranslationMode.companion ? 90 : 15),
           onTimeout: () {
             timedOut = true;
           },

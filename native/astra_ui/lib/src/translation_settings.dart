@@ -1384,6 +1384,7 @@ class CompanionPairingPanel extends StatefulWidget {
     required this.pairingCode,
     this.qrWidget,
     this.onReceiveEndpoint,
+    this.onScanPairing,
     this.scanning = false,
     this.handshaking = false,
     this.handshakeResult,
@@ -1399,6 +1400,7 @@ class CompanionPairingPanel extends StatefulWidget {
   final String pairingCode;
   final Widget? qrWidget;
   final Future<String?> Function()? onReceiveEndpoint;
+  final Future<String?> Function()? onScanPairing;
   final bool scanning;
   final bool handshaking;
   final String? handshakeResult;
@@ -1430,6 +1432,54 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
       }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _scanPairing() async {
+    if (_busy || widget.onScanPairing == null) return;
+    _code.clear();
+    setState(() => _receiving = true);
+    try {
+      final raw = await widget.onScanPairing!();
+      if (!mounted || raw == null || ModalRoute.isCurrentOf(context) != true) return;
+      final grant = Uri.tryParse(raw);
+      final address = grant?.queryParameters['endpoint'];
+      final uri = address == null ? null : Uri.tryParse(address);
+      if (grant == null || grant.scheme != 'purelive-companion' || grant.host != 'pair' ||
+          grant.userInfo.isNotEmpty || grant.hasPort || grant.path.isNotEmpty ||
+          grant.queryParametersAll.length != 1 ||
+          grant.queryParametersAll['endpoint']?.length != 1 ||
+          !RegExp(r'^qr1_[A-Za-z0-9_-]{32}$').hasMatch(grant.fragment) ||
+          uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+          uri.hasQuery || uri.hasFragment || uri.path.isNotEmpty ||
+          uri.port < 1 || uri.port > 65535) {
+        throw const FormatException();
+      }
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('连接翻译主机？'),
+          content: SingleChildScrollView(child: Text(
+            '请与主机终端显示的地址核对。\n\n${uri.authority}\n\n'
+            '确认后使用本次扫码授权。启用主机翻译时，所选音频和文字将在这台主机处理。',
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('验证并连接')),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted || ModalRoute.isCurrentOf(context) != true) return;
+      _endpoint.text = uri.toString();
+      widget.onManualHandshake(uri.toString(), grant.fragment);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('请扫描翻译主机终端显示的配对二维码，或手动输入地址和配对码')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _receiving = false);
+    }
   }
 
   Future<void> _receiveEndpoint() async {
@@ -1637,6 +1687,17 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                         ),
                 ),
                 const SizedBox(height: 16),
+                if (widget.onScanPairing != null) ...[
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text('扫描主机配对码'),
+                    onPressed: _busy ? null : _scanPairing,
+                  ),
+                  const SizedBox(height: 6),
+                  Text('请扫描主机终端上的二维码，核对地址后确认连接。',
+                      style: TextStyle(fontSize: 13, color: pal.sub)),
+                  const SizedBox(height: 16),
+                ],
                 if (widget.onReceiveEndpoint != null) ...[
                   OutlinedButton.icon(
                     autofocus: widget.television,
@@ -1764,6 +1825,8 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                           onSubmitted: (_) => _submit(),
                           decoration: const InputDecoration(
                             labelText: '主机配对码',
+                            helperText: '输入主机显示的 6 位一次性配对码。旧版长期凭据请加 token: 前缀。',
+                            helperMaxLines: 4,
                             border: OutlineInputBorder(),
                             isDense: true,
                           ),

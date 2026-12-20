@@ -25,7 +25,8 @@ def sheet_links():
         links = []
         for name, anchor in sheet['refs']:
             path = (ROOT / name).resolve()
-            if not path.is_relative_to(ROOT) or path.suffix not in {'.dart', '.kt', '.swift'}:
+            companion_source = path.parent == (ROOT/'apps/companion').resolve() and path.name in {'engine.py','pairing.py','server.py'}
+            if not path.is_relative_to(ROOT) or (not companion_source and path.suffix not in {'.dart', '.kt', '.swift'}):
                 raise ValueError('Unexpected reference source')
             source = read(path)
             if not anchor or source.count(anchor) != 1:

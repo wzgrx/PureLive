@@ -418,6 +418,8 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
           extractLinks:shareLinks,
           mediaForUri:(uri)=>DirectSource.media(uri),handleLink:host.handleLink,
           qr:(data)=>CustomPaint(painter:_PairImage(data)),
+          scanCompanion:(Platform.isAndroid || Platform.isIOS || Platform.isMacOS)?
+              (context)=>Navigator.of(context).push<String>(_scannerPage(companion:true)):null,
           scanRoom:(Platform.isAndroid || Platform.isIOS || Platform.isMacOS)?
               (context)=>Navigator.of(context).push<String>(_scannerPage(room:true)):null,
           webSearch:(context,site,page)=>_searchBrowser(context,catalog,site,page),

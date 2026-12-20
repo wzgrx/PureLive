@@ -150,6 +150,7 @@ class Services {
     this.webSearch,
     this.qr,
     this.scanRoom,
+    this.scanCompanion,
     required this.readFollowFile,
     required this.saveFollowFile,
     this.desktop,
@@ -220,6 +221,7 @@ class Services {
   final Future<Room?> Function(BuildContext,String,Uri)? webSearch;
   final Widget Function(String)? qr;
   final Future<String?> Function(BuildContext)? scanRoom;
+  final Future<String?> Function(BuildContext)? scanCompanion;
   final Future<String?> Function() readFollowFile;
   final Future<bool> Function(String) saveFollowFile;
   final ReleaseChannel releases;

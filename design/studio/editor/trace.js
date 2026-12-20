@@ -87,7 +87,7 @@ function showOriginal(initial){
   const find=E('input','codeFind');find.type='search';find.placeholder='在文件中查找';find.setAttribute('aria-label','在文件中查找');
   const sym=E('select','sourceJump');sym.setAttribute('aria-label','定位定义和条件');
   const where=[...(meta?.s||[]).map(v=>[v[1],v[0]]),...(meta?.c||[]).map(v=>[v[0],'分支 · '+v[1]]),...(meta?.a||[]).map(v=>[v[0],v[1]+' '+v[2]])].sort((a,b)=>a[0]-b[0]);
-  if(!meta)lines.forEach((v,i)=>{let s=v.match(/^(?:function |const |async function |class |enum |abstract class )(\w+)/);if(s)where.push([i+1,s[1]])});
+  if(!meta)lines.forEach((v,i)=>{let s=v.match(/^(?:function |const |async function |class |enum |abstract class |\s*(?:async )?def )(\w+)/);if(s)where.push([i+1,s[1]])});
   opts(sym,[['','定义、分支与调用 · '+where.length],...where.map(([n,t])=>[n,n+'  '+t.slice(0,84)])],'');
   if(where.length)controls.append(sym);controls.append(find,jumpLine);
   const count=E('span','codeCount','／'+lines.length);controls.append(count);quickjump(top,related.concat(meta?.ids||[]));

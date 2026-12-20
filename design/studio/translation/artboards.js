@@ -306,7 +306,7 @@ function translationArtwork(info,client,{w,h}){
    const address=one('.tnum',manual),credential=all('.tnum',manual)[1];
    address.classList.add('pair-address');
    address.textContent='https://studio-rtx4080.local:9420';
-   credential.textContent='请输入主机配对码';
+   credential.textContent='请输入 6 位一次性配对码';
    const tryConnect=one('.btn',manual);
    tryConnect.textContent='验证并连接';
    action(tryConnect,'pairDemo','预览握手提示');
@@ -323,6 +323,22 @@ function translationArtwork(info,client,{w,h}){
        action(btn,'phoneAddress');
        prompt.replaceChildren(btn,node('row-sub','手机只发送地址。请在电视核对地址，再输入主机提供的配对码。'));
        prompt.style.flexWrap='wrap';
+     }else if(!['windows','linux','miniwin'].includes(client)){
+       if(title)title.textContent='扫码配对';
+       const scanCode=node('btn soft','扫描主机配对码');
+       action(scanCode,'hostQr');scanCode.setAttribute('aria-expanded','false');
+       const help=node('row-sub','请扫描主机终端上的二维码，核对地址后确认连接。');
+       const approval=node('pair-confirm');
+       const cancel=node('btn','取消'),approve=node('btn primary','验证并连接');
+       action(cancel,'hostCancel');action(approve,'hostApprove');
+       approval.setAttribute('role','group');
+       approval.setAttribute('aria-label','确认主机地址');
+       approval.append(node('row-title','连接翻译主机？'),
+         node('row-sub','studio-rtx4080.local:18765 · 请与终端核对。启用主机翻译时，所选音频和文字将在这台主机处理。'),
+         cancel,approve);
+       approval.hidden=true;
+       prompt.classList.add('pair-scan');
+       prompt.replaceChildren(scanCode,help,approval);
      }else{
        prompt.parentElement.remove();
      }
@@ -556,6 +572,19 @@ function translationInteraction(el){
    return;
  }
  if(act==='4.queued'&&button.getAttribute('aria-disabled')==='true'){say('请至少选择一种字幕格式');return}
+ if(['hostQr','hostCancel','hostApprove'].includes(act)){
+   const card=button.closest('.pair-scan'),confirm=card.querySelector('.pair-confirm');
+   const scan=card.querySelector('[data-tr-action="hostQr"]'),help=scan.nextElementSibling;
+   const opening=act==='hostQr'&&confirm.hidden;
+   confirm.hidden=!opening;help.hidden=opening;
+   scan.setAttribute('aria-expanded',String(opening));
+   if(!opening)help.textContent=act==='hostApprove'?
+      (card.closest('.art-pair').querySelector('.art-message')?
+        '示例主机离线。原有配置保留，请检查连接并重新扫码。':'已确认示例地址。预览不会打开相机、配对或保存凭据。'):
+      '请扫描主机终端上的二维码，核对地址后确认连接。';
+   const focus=opening?confirm.querySelector('[data-tr-action="hostCancel"]'):scan;
+   focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'});return;
+ }
  if(act==='pairScan'||act==='pairFill'||act==='pairCheck'||act==='pairDemo'){
    const root=button.closest('.art-pair'),status=root.querySelector('.pair-feedback');
    if(act==='pairScan'){
@@ -620,6 +649,10 @@ function translateTvStep(row,delta){
  if(idx<6)(demoRoom.tvTranslationValues??={})[idx]=value.textContent;
 }
 function translationRemote(e){
+ if(['Escape','BrowserBack','GoBack'].includes(e.key)){
+   const cancel=iframeDoc.querySelector('.pair-confirm:not([hidden]) [data-tr-action="hostCancel"]');
+   if(cancel){translationInteraction(cancel);return true}
+ }
  const discussion=iframeDoc.querySelector('.tr-chat-feed');
  if(discussion&&['ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.key)){
    const up=e.key.endsWith('Up'),step=e.key.startsWith('Page')?discussion.clientHeight:64;

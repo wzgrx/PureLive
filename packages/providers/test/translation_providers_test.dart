@@ -410,6 +410,61 @@ void main() {
   });
 
   group('CompanionTranslationClient (/v1/health|capabilities|models|translate & WS /v1/speech)', () {
+    test('one-time grants are exchanged without sending existing credentials', () async {
+      final token = 'plct1_${List.filled(43, 'a').join()}';
+      final http = _FakeHttpClient()
+        ..handler = (_, _, _) async => TranslationHttpResponse(
+          statusCode: 200, latencyMs: 1,
+          body: jsonEncode({'token': token, 'token_type': 'Bearer'}),
+        );
+      final api = CompanionTranslationClient(
+        baseUri: Uri.parse('https://studio.local:18765'),
+        pairingToken: 'fixture-device', httpClient: http,
+      );
+      expect(await api.exchangePairingCode('012345'), token);
+      expect(http.calls.single.headers.containsKey('Authorization'), isFalse);
+      expect(http.calls.single.uri.path, '/v1/pair');
+      expect(http.calls.single.body, {'code': '012345'});
+      final insecure = CompanionTranslationClient(
+        baseUri: Uri.parse('http://127.example.invalid'), httpClient: http,
+      );
+      await expectLater(insecure.exchangePairingCode('012345'), throwsA(isA<TranslationError>()));
+      expect(http.calls, hasLength(1));
+    });
+
+    test('recording carries its resume clock and waits for progress and the final byte count', () async {
+      for (final complete in [true, false]) {
+        final duplex = _FakeTextDuplex();
+        final client = CompanionTranslationClient(
+          sockets: _FakeSockets(duplex),
+          pairingToken: 'plct1_${List.filled(43, 'x').join()}',
+        );
+        final session = await client.open(const SpeechRequest(
+          epoch: TranslationEpoch(), mode: SpeechMode.chunkedAsr, recording: true,
+        ));
+        final events = session.events.toList();
+        Future<void> send(int i) => session.send(TimedAudioFrame(
+          epoch: const TranslationEpoch(), sequence: i, format: AudioFormat.pcm16kMono,
+          mediaStartUs: MediaTimeUs(9000000 + i * 1000000),
+          durationUs: 1000000, data: Uint8List(32000),
+        ));
+        for (var i = 0; i < 3; i++) {
+          await send(i);
+        }
+        final fourth = send(3);
+        await Future<void>.delayed(Duration.zero);
+        expect(duplex.sentBytes.length, 3);
+        expect(jsonDecode(duplex.sentTexts[1]), {'type': 'input.clock', 'start_us': 9000000});
+        duplex.pushJson({'type': 'input.ack', 'received_bytes': 96000});
+        await fourth;
+        await session.finishInput();
+        if (complete) duplex.pushJson({'type': 'session.done', 'received_bytes': 128000});
+        await duplex.close();
+        expect((await events).whereType<SpeechFailure>().length, complete ? 0 : 1);
+        await session.cancel();
+      }
+    });
+
     test('completes full handshake, POST /v1/translate, and WS /v1/speech lifecycle', () async {
       final http = _FakeHttpClient()
         ..handler = (method, uri, body) async {

@@ -86,13 +86,13 @@ final class CompanionTranslationClient implements SpeechProvider {
   final TranslationHttpClient _http;
   final Sockets? _sockets;
 
-  SpeechCapabilities _speechCapabilities = const SpeechCapabilities(
-    modes: {SpeechMode.streamingAsr, SpeechMode.chunkedAsr},
-    acceptedFormats: [AudioFormat.pcm16kMono],
+  late SpeechCapabilities _speechCapabilities = SpeechCapabilities(
+    modes: const {SpeechMode.streamingAsr, SpeechMode.chunkedAsr},
+    acceptedFormats: const [AudioFormat.pcm16kMono],
     timestamps: TimestampSupport.segment,
     emitsSourceText: true,
     emitsTranslatedText: false,
-    supportsInterim: true,
+    supportsInterim: !_timedProtocol,
     supportsNativeFinal: true,
     supportsResume: false,
     requiresContinuousAudio: false,
@@ -102,10 +102,10 @@ final class CompanionTranslationClient implements SpeechProvider {
     providesAvgLogProb: true,
   );
 
-  TextCapabilities _textCapabilities = const TextCapabilities(
+  late TextCapabilities _textCapabilities = TextCapabilities(
     supportsStreaming: false,
     supportsBatch: true,
-    supportsContextWindow: true,
+    supportsContextWindow: !_timedProtocol,
     supportsGlossary: true,
     supportsSourceLanguageDetection: true,
     maxBatchItems: 16,
@@ -121,6 +121,44 @@ final class CompanionTranslationClient implements SpeechProvider {
   TextTranslator asTextTranslator() => _CompanionTextAdapter(this);
 
   SpeechProvider asSpeechProvider() => this;
+
+  static final _deviceToken = RegExp(r'^plct1_[A-Za-z0-9_-]{43}$');
+  static final _claim = RegExp(r'^(?:[0-9]{6}|qr1_[A-Za-z0-9_-]{32})$');
+  bool get _timedProtocol => _deviceToken.hasMatch(pairingToken);
+
+  /// Redeem an explicit grant, never a saved token. Error bodies can contain
+  /// echoed form values, so they must not become diagnostics or UI text.
+  Future<String> exchangePairingCode(String code, {TranslationCancelToken? cancelToken}) async {
+    if (!_claim.hasMatch(code) || baseUri.userInfo.isNotEmpty ||
+        baseUri.host.isEmpty || baseUri.hasFragment || baseUri.hasQuery ||
+        !(baseUri.scheme == 'https' || (baseUri.scheme == 'http' && isLoopbackUri(baseUri)))) {
+      throw const TranslationError(TranslationErrorKind.permission, '请核对主机地址和一次性配对码');
+    }
+    final reply = await _http.postJson(
+      joinApiPath(baseUri, '/v1/pair'), {'code': code},
+      headers: const {'Accept': 'application/json'},
+      timeout: connectTimeout, cancelToken: cancelToken,
+    );
+    if (cancelToken?.isCancelled == true) {
+      throw const TranslationError(TranslationErrorKind.cancelled, '配对已取消');
+    }
+    if (!reply.isSuccess) {
+      throw TranslationError(TranslationErrorKind.authentication,
+          reply.statusCode == 404 || reply.statusCode == 405
+              ? '主机未开启一次性配对，请检查主机版本'
+              : '配对码错误、已用或已过期，请在主机重新生成');
+    }
+    try {
+      final data = jsonDecode(reply.body);
+      if (data is Json && data['token_type'] == 'Bearer') {
+        final token = data['token'];
+        if (token is String && _deviceToken.hasMatch(token)) return token;
+      }
+    } on FormatException {
+      // Never echo a malformed grant or token.
+    }
+    throw const TranslationError(TranslationErrorKind.protocol, '主机未返回有效的设备凭据');
+  }
 
   /// Enforces LAN pairing and TLS policy before opening any HTTP or WS call (P1-55).
   void _validateConnectionPolicy() {
@@ -207,6 +245,13 @@ final class CompanionTranslationClient implements SpeechProvider {
         if (parsed != null) modes.add(parsed);
       }
     }
+    if (_timedProtocol &&
+        (speechRaw is! Json || textRaw is! Json ||
+         !modes.containsAll(const {SpeechMode.streamingAsr, SpeechMode.chunkedAsr}) ||
+         speechRaw['emits_source_text'] != true || speechRaw['supports_native_final'] != true ||
+         textRaw['language_pairs'] is! List || (textRaw['language_pairs'] as List).isEmpty)) {
+      throw const TranslationError(TranslationErrorKind.protocol, '主机缺少必需的转写模式或翻译语言对');
+    }
     if (modes.isEmpty) modes.add(SpeechMode.streamingAsr);
 
     final sampleRates = <int>[];
@@ -215,6 +260,9 @@ final class CompanionTranslationClient implements SpeechProvider {
         final sr = safeJsonInt(rawSr);
         if (sr != null && sr > 0) sampleRates.add(sr);
       }
+    }
+    if (_timedProtocol && !sampleRates.contains(16000)) {
+      throw const TranslationError(TranslationErrorKind.unsupportedFormat, '主机未提供 16 kHz 单声道识别');
     }
     final formats = [
       for (final sr in (sampleRates.isEmpty ? const [16000] : sampleRates))
@@ -333,11 +381,11 @@ final class CompanionTranslationClient implements SpeechProvider {
         for (final item in request.items) {'id': item.id, 'text': item.text},
       ],
       'context': {
-        if (request.context.roomTitle.isNotEmpty)
+        if (!_timedProtocol && request.context.roomTitle.isNotEmpty)
           'room_title': request.context.roomTitle,
-        if (request.context.streamerName.isNotEmpty)
+        if (!_timedProtocol && request.context.streamerName.isNotEmpty)
           'streamer_name': request.context.streamerName,
-        'recent': [
+        if (!_timedProtocol) 'recent': [
           for (final s in tail)
             {'source': s.sourceText, 'target': s.translatedText},
         ],
@@ -444,10 +492,13 @@ final class CompanionTranslationClient implements SpeechProvider {
       final session = _CompanionSpeechSession(
         duplex,
         expectedFormat: request.format,
+        timed: _timedProtocol,
+        recording: request.recording,
         cancelToken: cancelToken,
       );
       await session.sendConfigAsync({
         'type': 'session.start',
+        if (_timedProtocol) 'recording': request.recording,
         'mode': request.mode.name,
         'sample_rate': request.format.sampleRate,
         'channels': request.format.channels,
@@ -455,7 +506,7 @@ final class CompanionTranslationClient implements SpeechProvider {
         'source_language': request.sourceLanguage,
         'target_language': request.targetLanguage,
         if (request.model.isNotEmpty) 'model': request.model,
-        if (request.glossary.isNotEmpty) 'glossary': request.glossary,
+        if (!_timedProtocol && request.glossary.isNotEmpty) 'glossary': request.glossary,
         'silence_gate': request.silenceGateLevel.name,
       });
       // Handed off to session's own lifetime cancelToken listener; remove open-phase listener.
@@ -503,6 +554,15 @@ final class CompanionTranslationClient implements SpeechProvider {
       }
       final caps = await fetchCapabilities(cancelToken: cancelToken);
       final models = await fetchModels(cancelToken: cancelToken);
+      if (_timedProtocol && (!models.any((m) => m.startsWith('asr/')) ||
+          !models.any((m) => m.startsWith('mt/')) ||
+          !caps.speech.acceptedFormats.contains(AudioFormat.pcm16kMono) ||
+          !caps.speech.supportsNativeFinal)) {
+        return ProviderHealthResult(
+          ok: false, authenticated: true, latencyMs: health.latencyMs,
+          message: '主机的语音或翻译模型未就绪', errorKind: TranslationErrorKind.protocol,
+        );
+      }
       return ProviderHealthResult(
         ok: true,
         authenticated: true,
@@ -572,6 +632,8 @@ final class _CompanionSpeechSession implements SpeechSession {
   _CompanionSpeechSession(
     this._duplex, {
     required this.expectedFormat,
+    required this.timed,
+    required this.recording,
     this.cancelToken,
   }) {
     // P0-2: Retain cancelToken listener for entire session lifetime to abort queued writes & close socket immediately!
@@ -593,12 +655,35 @@ final class _CompanionSpeechSession implements SpeechSession {
           );
         }
       },
-      onDone: _closeEventsSafely,
+      onDone: () {
+        if (!_closed && timed && recording && !_completed && !_events.isClosed &&
+            cancelToken?.isCancelled != true) {
+          _events.add(const SpeechFailure(TranslationError(
+            TranslationErrorKind.network, '录播音频未获主机完整确认，请重试', retryable: true,
+          )));
+        }
+        _closed = true;
+        cancelToken?.removeListener(_onExternalCancelled);
+        _closeEventsSafely();
+        unawaited(_duplex.close().catchError((Object _) {}));
+      },
     );
   }
 
   final Duplex _duplex;
   final AudioFormat expectedFormat;
+  final bool timed;
+  final bool recording;
+  int? _nextUs;
+  int _sent = 0, _ack = 0;
+  bool _committing = false, _completed = false;
+  Completer<void>? _ackNeeded;
+
+  void _wakeSender() {
+    final waiting = _ackNeeded;
+    _ackNeeded = null;
+    if (waiting != null && !waiting.isCompleted) waiting.complete();
+  }
   final TranslationCancelToken? cancelToken;
   final StreamController<SpeechEvent> _events = StreamController<SpeechEvent>();
   StreamSubscription<List<int>>? _sub;
@@ -654,6 +739,21 @@ final class _CompanionSpeechSession implements SpeechSession {
       final compression = safeJsonDouble(decoded['compression_ratio']);
 
       switch (type) {
+        case 'input.ack':
+        case 'session.done':
+          if (!timed || !recording) return;
+          final count = safeJsonInt(decoded['received_bytes']);
+          if (count == null || count < _ack || count > _sent ||
+              (type == 'session.done' && (!_committing || count != _sent))) {
+            _events.add(const SpeechFailure(TranslationError(
+              TranslationErrorKind.protocol, '主机确认的录播长度与发送内容不符',
+            )));
+            _wakeSender();
+            return;
+          }
+          _ack = count;
+          _completed = type == 'session.done';
+          _wakeSender();
         case 'partial':
           final text = safeJsonString(decoded['text']) ?? '';
           _events.add(
@@ -728,11 +828,32 @@ final class _CompanionSpeechSession implements SpeechSession {
   @override
   Future<void> send(TimedAudioFrame frame) async {
     if (_closed || cancelToken?.isCancelled == true) return;
-    if (frame.format != expectedFormat) {
+    if (frame.format != expectedFormat || (timed && (expectedFormat != AudioFormat.pcm16kMono ||
+        frame.data.isEmpty || frame.data.length.isOdd))) {
       throw TranslationError(
         TranslationErrorKind.unsupportedFormat,
         'Companion 音频帧格式不匹配: 期望 $expectedFormat，收到 ${frame.format}',
       );
+    }
+    if (timed) {
+      if (_committing) {
+        throw const TranslationError(TranslationErrorKind.protocol, '录播输入已经结束');
+      }
+      // Bound the amount a fast file decoder can submit ahead of inference.
+      // ACKs cover consumed PCM bytes, independent of recognition results.
+      while (recording && _sent - _ack >= expectedFormat.bytesPerSecond * 3) {
+        if (_closed || cancelToken?.isCancelled == true) return;
+        final wait = _ackNeeded ??= Completer<void>();
+        await wait.future.timeout(const Duration(seconds: 90));
+      }
+      if (_closed || cancelToken?.isCancelled == true) return;
+      final start = frame.mediaStartUs.us;
+      if (_nextUs == null || frame.discontinuity || (start - _nextUs!).abs() > (recording ? 2000 : 100000)) {
+        await sendConfigAsync({'type': 'input.clock', 'start_us': start < 0 ? 0 : start});
+        if (_closed || cancelToken?.isCancelled == true) return;
+      }
+      _nextUs = start + frame.durationUs;
+      _sent += frame.data.length;
     }
     // P0-2 / P0-4: Recheck cancellation and use awaitable bounded write!
     if (_duplex is BackpressureDuplex) {
@@ -745,6 +866,9 @@ final class _CompanionSpeechSession implements SpeechSession {
   @override
   Future<void> finishInput() async {
     if (_closed || cancelToken?.isCancelled == true) return;
+    if (_committing) return;
+    _committing = timed && recording;
+    _nextUs = null;
     await sendConfigAsync({'type': 'input.commit'});
   }
 
@@ -774,6 +898,7 @@ final class _CompanionSpeechSession implements SpeechSession {
   }
 
   void _closeEventsSafely() {
+    _wakeSender();
     if (!_events.isClosed) {
       unawaited(_events.close());
     }

@@ -210,7 +210,8 @@ for item in sheets:
  targets=[]
  for file,anchor in item['refs']:
   path=(d.parent/file).resolve()
-  if not path.is_relative_to(d.parent.resolve()) or path.suffix not in ('.dart','.kt','.swift'):
+  companion_source = path.parent == (d.parent/'apps/companion').resolve() and path.name in {'engine.py','pairing.py','server.py'}
+  if not path.is_relative_to(d.parent.resolve()) or (not companion_source and path.suffix not in ('.dart','.kt','.swift')):
    raise ValueError('Invalid translation source path')
   source=read(path)
   sources[file]=source

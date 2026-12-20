@@ -278,6 +278,34 @@
       [
         "apps/client/lib/translation_host.dart",
         "message})> _verifyCompanion("
+      ],
+      [
+        "native/astra_ui/lib/src/translation_settings.dart",
+        "Future<void> _scanPairing()"
+      ],
+      [
+        "apps/client/lib/device_exchange.dart",
+        "class _PairScan "
+      ],
+      [
+        "packages/providers/lib/translation/companion_client.dart",
+        "Future<String> exchangePairingCode("
+      ],
+      [
+        "packages/providers/lib/translation/translation_http.dart",
+        "bool isLoopbackUri("
+      ],
+      [
+        "apps/companion/pairing.py",
+        "class Pairing:"
+      ],
+      [
+        "apps/companion/server.py",
+        "def application("
+      ],
+      [
+        "apps/companion/engine.py",
+        "class Engine:"
       ]
     ]
   },
@@ -396,6 +424,18 @@
       [
         "packages/adapters/lib/recording_subtitles.dart",
         "final class RecordingSubtitleFastModeValidator "
+      ],
+      [
+        "packages/providers/lib/translation/companion_client.dart",
+        "final class _CompanionSpeechSession "
+      ],
+      [
+        "packages/contracts/lib/src/translation_providers.dart",
+        "final class SpeechRequest "
+      ],
+      [
+        "apps/companion/server.py",
+        "class Audio:"
       ]
     ]
   }

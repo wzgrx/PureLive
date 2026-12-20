@@ -353,6 +353,7 @@ final class SpeechRequest {
     this.prompt = '',
     this.glossary = const {},
     this.silenceGateLevel = SilenceGateLevel.standard,
+    this.recording = false,
     this.maxThreads = OfflineGuardrailSpec.maxSharedThreads,
     this.cancelToken,
   });
@@ -366,6 +367,9 @@ final class SpeechRequest {
   final String prompt;
   final Map<String, String> glossary;
   final SilenceGateLevel silenceGateLevel;
+
+  /// A recording commits once at EOF. Live input can commit many utterances.
+  final bool recording;
 
   /// Enforced thread budget for offline backends (`<= 2` shared across VAD+ASR+MT).
   final int maxThreads;

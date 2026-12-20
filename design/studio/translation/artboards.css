@@ -142,6 +142,11 @@ body.light .trArt .tr-chat-feed .sc-card.gold :is(.trans-tag,.tnum){color:#79531
 body.light .trArt .tr-chat-feed>:not(.sc-card) span[style*="font-weight"]{color:var(--brand)!important}
 .trArt.art-pair :is(.row-title,.row-sub,.pair-address,.tnum){white-space:normal;overflow-wrap:anywhere}
 .trArt.art-pair .studio-row .btn{flex:none}
+.trArt.art-pair :is(.pair-scan,.pair-confirm){display:flex;flex-wrap:wrap;gap:10px;min-width:0}
+.trArt.art-pair .pair-confirm{flex:1 1 100%;justify-content:flex-end}
+.trArt.art-pair .pair-confirm :is(.row-title,.row-sub){flex-basis:100%}
+.trArt.art-pair .pair-scan .btn{height:auto;min-height:42px;max-width:100%;white-space:normal}
+.trArt.art-pair .pair-scan>.row-sub{flex:1 1 150px}
 .trArt.art-pair .pair-feedback:not(:empty){color:var(--brand);padding:8px 0}
 .trArt.art-pair.art-narrow .studio-row{flex-wrap:wrap;align-items:flex-start;gap:8px}
 .trArt.art-pair.art-narrow .studio-row .row-text{flex:1 1 78%}

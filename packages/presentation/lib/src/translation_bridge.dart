@@ -2308,6 +2308,8 @@ class _CompanionPairingPageState extends State<_CompanionPairingPage> {
         Uri(scheme: 'purelive-companion', host: 'pair',
             queryParameters: {'code': code.replaceAll(' ', '')}).toString(),
       ),
+      onScanPairing: widget.television || widget.services.scanCompanion == null
+          ? null : () => widget.services.scanCompanion!(context),
       onReceiveEndpoint: widget.television
           ? () => widget.services.receiveText(context) : null,
       scanning: _scanning,
