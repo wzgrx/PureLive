@@ -59,7 +59,17 @@ enum SystemEvent {
   tvBackHome('tv-back · 主页返回一层',ReportLevel.debug),
   tvBackPrompt('tv-back · 显示退出确认',ReportLevel.debug),
   tvBackDismissed('tv-back · 关闭退出确认',ReportLevel.debug),
-  enabled('启用本地日志',ReportLevel.info);
+  enabled('启用本地日志',ReportLevel.info),
+  // Record phases, never a recording ID, media URI or viewing position.
+  replaySeekForward('replay-seek · 向前快进',ReportLevel.debug),
+  replaySeekBack('replay-seek · 向后回退',ReportLevel.debug),
+  replaySeekDirect('replay-seek · 在当前媒体定位',ReportLevel.debug),
+  replaySeekWindow('replay-seek · 重新打开分片窗口',ReportLevel.debug),
+  replaySeekConfirmed('replay-seek · 确认实际落点',ReportLevel.debug),
+  replaySeekDrift('replay-seek · 仍沿旧时间轴播放',ReportLevel.debug),
+  replaySeekPaused('replay-seek · 暂停时落点未改变',ReportLevel.debug),
+  replaySeekExpired('replay-seek · 等待实际落点超时',ReportLevel.debug),
+  replaySeekRejected('replay-seek · 播放器定位命令失败',ReportLevel.debug);
   const SystemEvent(this.title,this.level);
   final String title;
   final ReportLevel level;

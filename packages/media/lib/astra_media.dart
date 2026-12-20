@@ -285,14 +285,16 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
     }
     _bufferState(false);
     _resetEstimate();
-    final endedAtEntry=player.state.completed;
     // Set the initial offset as part of the load. A separate late seek
     // could position the previous document or transiently play from zero.
     await player.open(Media(uri.toString(),start:slice.start),play:false);
     if (_closed) return;
     if (_speed!=1) await player.setRate(_speed);
     if (_closed) return;
-    if (!endedAtEntry && !_userPaused) await player.play();
+    // completed belongs to the previous manifest. In particular a late
+    // EOF may be discarded by ReplayProgress while the new window opens.
+    // Honour the latest pause, including one issued during open/setRate.
+    if (!_userPaused) await player.play();
     if (!_closed && !_userPaused) _bufferState(player.state.buffering);
   }
   @override

@@ -1792,7 +1792,7 @@ function tvBackLog63(s,button){
  }
  if(a!=='刷新')return false;
  if(row('启用本地日志')?.value!=='开'){
-  say('先开启本地日志再刷新。调试级别演示遥控器返回，其他级别演示播放失败。');return true
+  say('先开启本地日志再刷新。调试级别演示遥控器返回和回放跳转，其他级别演示播放失败。');return true
  }
  if(row('记录级别')?.value==='调试')tvBackExample63(s,0);
  else playbackLogSample63(0);
@@ -1814,14 +1814,16 @@ function tvBackExample63(parent,mode){
   ['设置页快速返回','右键选择分组后立刻返回，取消待执行的转焦。',4,
     ['右键选择分组','等待内容布局','立即按返回','保留当前分组','再次独立按下','关闭设置']],
   ['录制弹窗交接','重投给新窗口的同一次按键只处理一遍。',4,
-    ['选择录制位置','按键关闭弹窗','新窗口接到同一按键','不再触发返回','再次独立按下','正常返回上一级']]
+    ['选择录制位置','按键关闭弹窗','新窗口接到同一按键','不再触发返回','再次独立按下','正常返回上一级']],
+  ['回放快进后仍在原处','检测到旧进度继续前进后，按原目标重新打开分片窗口。',2,
+    ['向前快进','在当前媒体定位','仍沿旧时间轴播放','回放时钟连续异常，重新定位','重新打开分片窗口','确认实际落点'],'replay-seek']
  ];
  child.parent=parent;child.backLog=true;child.traceMode=mode;child.nextTrace=(mode+1)%examples.length;
- const [,hint,split,steps]=examples[mode];
- child.nodes[0].t='返回键事件 · Studio 示例';
+ const [,hint,split,steps,kind='tv-back']=examples[mode];
+ child.nodes[0].t=kind==='tv-back'?'返回键事件 · Studio 示例':'回放跳转 · Studio 示例';
  child.nodes[2].t=hint;
  const rows=child.interactive;
- const entries=steps.map((word,i)=>['tv-back · '+word,'12:28:0'+(i<split?0:2),'tvTraceStep']);
+ const entries=steps.map((word,i)=>[kind==='replay-seek'&&i===3?word:kind+' · '+word,'12:28:0'+(i<split?0:2),'tvTraceStep']);
  entries.push(['查看'+examples[child.nextTrace][0],'示例','tvTraceNext'],['返回日志管理','','tvTraceClose']);
  const unused=new Set(rows.slice(entries.length));
  child.nodes=child.nodes.filter(n=>!unused.has(n));

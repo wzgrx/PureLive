@@ -113,6 +113,13 @@ function utilityPage63(s=utilitySession63()){
    const sample=i%12===3?utilityFault63(Math.floor(i/12)):null;
    return {i,t:sample?.title||utilitiesSpec63.lines[i%12],level:[1,1,1,3,2,1,1,1,2,1,0,1][i%12]}
   });
+  // The log view is newest first. Keep the old error rows and their
+  // detail actions in place, replacing repeated filler with a seek trace.
+  const seekTrace=['确认实际落点','重新打开分片窗口',null,'仍沿旧时间轴播放','在当前媒体定位','向前快进'];
+  seekTrace.forEach((step,n)=>{
+    const i=5+n;
+    logs[i]={i,t:step?'replay-seek · '+step:'回放时钟连续异常，重新定位',level:step?0:2};
+  });
   const levels=['调试','信息','警告','错误'];
   if(s.tab===1&&!desktop&&!apple){
    logs.push({i:24,t:'Android · 系统因内存不足回收应用',level:2},

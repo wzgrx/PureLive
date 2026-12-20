@@ -2008,7 +2008,7 @@
       "ui.data.logs-clear",
       "ui.data.log-level"
     ],
-    "note": "本地日志须手动启用。播放最终失败时仅记录预定义类别、解码请求、输出方式、听播状态和有效尺寸。列表显示摘要，点开查看技术字段。电视可按完整或筛选范围扫码。Studio 示例不读取设备日志。",
+    "note": "本地日志须手动启用。调试级别下，replay-seek 只记录快进、回退、定位和确认等阶段。播放最终失败时仅记录预定义类别、解码请求、输出方式、听播状态和有效尺寸。列表显示摘要，点开查看技术字段。电视可按完整或筛选范围扫码。Studio 示例不读取设备日志。",
     "links": [
       [
         "日志管理",
@@ -2074,6 +2074,16 @@
         "启动时读取退出类别",
         "apps/client/lib/main.dart",
         "unawaited(store.previousAndroidExit("
+      ],
+      [
+        "回放定位调试阶段",
+        "packages/contracts/lib/src/diagnostics.dart",
+        "replaySeekForward('replay-seek"
+      ],
+      [
+        "回放日志按实际落点记录",
+        "packages/application/lib/src/replay_progress.dart",
+        "_seekEvent(SystemEvent.replaySeekConfirmed);"
       ],
       [
         "系统退出分类",
@@ -23444,7 +23454,7 @@
       "route.HuyaArchives",
       "site.huya"
     ],
-    "note": "长回放跳转后复用进度采样。暂停时只核对目标，播放时检查时钟推进，超时或换画质时交接本次意图。Android 播放中同时观察视频输出。 虎牙长回放拖动或快进后保留可信位置。持续异常时重新定位一次，暂停时不抢播。Windows 10 长时落点待实测。进度条先显示目标，字幕与翻译等待新位置确认。",
+    "note": "长回放跳转后复用进度采样。暂停时只核对目标，播放时检查时钟推进，超时或换画质时交接本次意图。Android 播放中同时观察视频输出。 虎牙长回放拖动或快进后保留可信位置。识别快进后沿旧时间轴继续播放，按用户目标重新定位一次，暂停时不抢播。Windows 10 长时落点待实测。进度条先显示目标，字幕与翻译等待新位置确认。",
     "links": [
       [
         "分片跳转后核对媒体时钟",
@@ -23490,6 +23500,16 @@
         "识别时钟突变并保留上次落点",
         "packages/application/lib/src/replay_progress.dart",
         "bool _clockJump(int stamp,int now)"
+      ],
+      [
+        "跳转后识别旧时间轴继续播放",
+        "packages/application/lib/src/replay_progress.dart",
+        "bool _oldTrajectory(int? position,int gap,double speed,"
+      ],
+      [
+        "跳转失败按原目标纠正一次",
+        "packages/application/lib/src/replay_progress.dart",
+        "Future<void> _correctOnce(int trusted)"
       ],
       [
         "连续异常只重定位一次",
@@ -34732,7 +34752,7 @@
       [
         "跨窗口后保留最新暂停状态",
         "packages/media/lib/astra_media.dart",
-        "if (!endedAtEntry && !_userPaused) await player.play();"
+        "if (!_userPaused) await player.play();"
       ],
       [
         "清除已过期的云进度",

@@ -76,6 +76,7 @@ void main() {
   late ReplayProgress clock;
   bool playing = true;
   var failures = 0;
+  var now = 0;
 
   Future<void> open({bool indexed = false}) async {
     native = _NativeClock();
@@ -83,11 +84,13 @@ void main() {
     addTearDown(store.close);
     playing = true;
     failures = 0;
+    now = 0;
     clock = ReplayProgress(
       native,
       Room(RoomId('replay', 'huya:123'), name: '主播', title: '回放'),
       store,
       archive: indexed ? _Windows() : null,
+      monotonicMs: () => now,
       wantsPlayback: () => playing,
       onWindowFailure: () => failures++,
       onResume: () {},
@@ -202,5 +205,107 @@ void main() {
     expect(native.seeks.last, 967000);
     await samples([947000, 967000, 967480]);
     expect(clock.position, 967480);
+  });
+
+  Future<void> timedSamples(List<int> values,{int interval=480}) async {
+    for (final ms in values) {
+      now+=interval;
+      native.ms=ms;
+      await clock.poll();
+    }
+  }
+
+  test('continued playback after +10s reissues the intended move, not the bookmark', () async {
+    await open();
+    expect(await clock.seekChapter(clock.chapterTarget+10000),isTrue);
+    await timedSamples([947480,947960,948440,948920]);
+    expect(native.seeks,[957000,957000]);
+    expect(clock.chapterTarget,957000);
+    expect(clock.presentationMs,isNull);
+    expect(store.preference(clock.saved),947000);
+    await timedSamples([957010,957490]);
+    expect(clock.presentationMs,957490);
+    expect(store.preference(clock.saved),957490);
+    expect(failures,0);
+  });
+
+  test('seek diagnostics use fixed categories and respect the local log level', () async {
+    await open();
+    store.setPreference('enableLocalLog',true);
+    store.setPreference('logLevel','info');
+    await clock.seekChapter(957000);
+    await timedSamples([957000,957480]);
+    List<SystemRow> seekEvents()=>store.entries(session:true)
+        .where((row)=>row.event.name.startsWith('replaySeek')).toList();
+    expect(seekEvents(),isEmpty);
+    store.setPreference('logLevel','debug');
+    await clock.seekChapter(947480);
+    await timedSamples([947480,947960]);
+    final events=seekEvents();
+    expect(events.map((row)=>row.event),unorderedEquals([
+      SystemEvent.replaySeekBack,SystemEvent.replaySeekDirect,SystemEvent.replaySeekConfirmed,
+    ]));
+    expect(events.every((row)=>row.status==null && row.playback==null),isTrue);
+  });
+
+  test('a second ignored seek hands off the target once and preserves the old mark', () async {
+    await open();
+    await clock.seekChapter(957000);
+    await timedSamples(List.generate(16,(i)=>947000+(i+1)*480));
+    expect(native.seeks,[957000,957000]);
+    expect(failures,1);
+    expect(clock.presentationMs,isNull);
+    expect(clock.replacementPosition,957000);
+    expect(store.preference(clock.saved),947000);
+  });
+
+  test('a new relative move supersedes the previous corrective move', () async {
+    await open();
+    await clock.seekChapter(957000);
+    await timedSamples([947480,947960,948440,948920]);
+    await clock.seekChapter(clock.chapterTarget+10000);
+    await timedSamples([957000,957480,967120,967600]);
+    expect(native.seeks,[957000,957000,967000]);
+    expect(clock.presentationMs,967600);
+    expect(failures,0);
+  });
+
+  test('a distant reset while entering an indexed window reopens the requested slice', () async {
+    await open(indexed:true);
+    await clock.seekChapter(957000);
+    await timedSamples([0,480,960,1440]);
+    expect(native.entries.length,2);
+    for (final entry in native.entries) {
+      expect(entry.offset,const Duration(minutes:15));
+      expect(entry.start,const Duration(seconds:57));
+    }
+    expect(store.preference(clock.saved),947000);
+    await timedSamples([57000,57480]);
+    expect(clock.position,957480);
+    expect(clock.sampled,isTrue);
+    expect(failures,0);
+  });
+
+  test('a held buffer and sparse reads are not a moving old timeline', () async {
+    await open();
+    await clock.seekChapter(937000);
+    await timedSamples(List.filled(5,947000));
+    await timedSamples([947100,947290],interval:1600);
+    await timedSamples([937000,937480]);
+    expect(native.seeks,[937000]);
+    expect(clock.presentationMs,937480);
+    expect(failures,0);
+  });
+
+  test('paused samples never trigger an automatic playing seek', () async {
+    await open();
+    await clock.seekChapter(957000);
+    playing=false;
+    await timedSamples([947480,947960,948440,948920,949400]);
+    expect(native.seeks,[957000]);
+    expect(clock.presentationMs,isNull);
+    await timedSamples([957000]);
+    expect(clock.presentationMs,957000);
+    expect(failures,0);
   });
 }

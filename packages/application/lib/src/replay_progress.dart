@@ -10,7 +10,12 @@ import 'cloud_progress.dart';
 /// Follow the new media clock using the existing progress samples. Account
 /// for keyframe rounding and playback speed, excluding time while paused.
 final class _ArchiveArrival {
-  _ArchiveArrival(this.target,this._last,this._running,this.before,{required this.checkPaused});
+  _ArchiveArrival(this.target,this._last,this._running,this.before,
+      {required this.checkPaused,required this.guardClock,this.retryOrigin});
+  final bool guardClock;
+  // An untrusted sample can help detect continued drift after the one
+  // retry. It must never replace the observed bookmark or paused reference.
+  final int? retryOrigin;
   final int target;
   final int? before;
   final bool checkPaused;
@@ -21,6 +26,38 @@ final class _ArchiveArrival {
   int? _sample;
   int? _stuckAt;
   int _stuckMs=0;
+
+  // Some decoders accept seekTo but keep playing the previous timeline.
+  // Ordinary playback eventually crosses a +10 s target. Crossing the
+  // keyframe tolerance along that old path is not a confirmed landing.
+  int? _wrongPosition;
+  int _wrongSteps=0,_wrongElapsed=0,_wrongAdvance=0;
+  bool get followingOldClock=>_wrongSteps>=3 && _wrongElapsed>=1200 && _wrongAdvance>=200;
+
+  bool _oldTrajectory(int? position,int gap,double speed,{required bool outside}) {
+    final previous=_wrongPosition;
+    final delta=position==null || previous==null ? -1 : position-previous;
+    if (guardClock && position!=null && previous!=null && gap>0 && gap<=1500 &&
+        delta>=0 && delta<=gap*speed+350) {
+      _wrongPosition=position;
+      _wrongElapsed+=gap;
+      _wrongAdvance+=delta;
+      if (delta>0) _wrongSteps++;
+      // Buffering may hold a wrong sample indefinitely. A real jump away
+      // from that position must still be able to confirm immediately.
+      return true;
+    }
+    _wrongPosition=null;
+    _wrongSteps=_wrongElapsed=_wrongAdvance=0;
+    if (guardClock && outside && position!=null) {
+      final origin=retryOrigin??before;
+      // A decoder may legitimately decode a short pre-roll from the
+      // preceding segment. Track only the old clock or a distant reset.
+      if ((origin!=null && (position-origin).abs()<=1200+_advance) ||
+          (position-target).abs()>30000) _wrongPosition=position;
+    }
+    return false;
+  }
 
   bool get expired=>_playing>=10000;
   bool get pausedStall=>_stuckMs>=5000;
@@ -48,9 +85,11 @@ final class _ArchiveArrival {
       _playing+=dt;
       _advance+=dt*speed;
     }
+    final outside=position==null || position<target-3500 || position>target+3500+_advance;
+    final stale=_oldTrajectory(playing && !atEnd?position:null,now-_last,speed,outside:outside);
     _last=now;
     _running=playing;
-    if (position==null || position<target-3500 || position>target+3500+_advance) {
+    if (position==null || outside || stale) {
       _sample=null;
       return false;
     }
@@ -81,8 +120,9 @@ final class ReplayProgress {
       required this.onResume,required this.onFinish,Duration? musicStart,VideoChapter? chapter,
       VideoBookmark? opening,bool fromBeginning=false,VideoProgressVisit? videoVisit,
       this.cloud,this.files,this.changeFile,
-      int? localStartMs,double? retainedSpeed})
-      : _guardClock=musicStart==null && files==null &&
+      int? localStartMs,double? retainedSpeed,int Function()? monotonicMs})
+      : _monotonicMs=monotonicMs,
+        _guardClock=musicStart==null && files==null &&
             (archive!=null || room.huyaRecording ||
              room.id.source=='replay' && room.id.value.startsWith('huya:')),
         _song=musicStart!=null,id=identity(room),rateIdentity=rateKey(room),
@@ -228,6 +268,11 @@ final class ReplayProgress {
   int? _windowTarget;
   _ArchiveArrival? _arrival;
 
+  void _seekEvent(SystemEvent event) {
+    if (!_guardClock || _closed) return;
+    try { store.recordEvent(event); } catch (_) {}
+  }
+
   void _rejectWindow(int ms,{bool pausedSeek=false}) {
     if (_closed || _windowFailed) return;
     _windowTarget=ms;
@@ -243,11 +288,14 @@ final class ReplayProgress {
     if (watch==null) return true;
     if (watch.arrived(now,observed,wantsPlayback(),speed,atEnd:atEnd)) {
       _arrival=null;
+      _seekEvent(SystemEvent.replaySeekConfirmed);
       return true;
     }
     if (watch.pausedStall) {
+      _seekEvent(SystemEvent.replaySeekPaused);
       _rejectWindow(watch.target,pausedSeek:true);
     } else if (watch.expired) {
+      _seekEvent(SystemEvent.replaySeekExpired);
       _rejectWindow(watch.target);
     }
     return false;
@@ -293,6 +341,7 @@ final class ReplayProgress {
     const deadline=Duration(seconds:6);
     if (source==null || decoder is! ArchiveDecoder) {
       try {
+        _seekEvent(SystemEvent.replaySeekDirect);
         await decoder.seek(at).timeout(deadline);
       } on TimeoutException {
         // A timed-out native seek may land after the next request. Do not
@@ -306,8 +355,10 @@ final class ReplayProgress {
     final cut=source.locate(at);
     try {
       if (cut.offset==_base && _retriedAt==null) {
+        _seekEvent(SystemEvent.replaySeekDirect);
         await decoder.seek(cut.start).timeout(deadline);
       } else {
+        _seekEvent(SystemEvent.replaySeekWindow);
         await decoder.enterArchive(cut).timeout(deadline);
         // A queued seek still needs the actual native origin, even if the
         // earlier user's target is no longer the one we will display.
@@ -356,6 +407,8 @@ final class ReplayProgress {
   ({int ms,Completer<bool> result})? _pending;
   int get target=>_pending?.ms??_destination??position;
   final _elapsed=Stopwatch()..start();
+  final int Function()? _monotonicMs;
+  int get _nowMs=>_monotonicMs?.call()??_elapsed.elapsedMilliseconds;
   int? _settleAt,_endingAt;
   int _acceptedAt=0;
 
@@ -486,8 +539,13 @@ final class ReplayProgress {
     _badClocks=last==null || now-last>1500?1:_badClocks+1;
     if (_badClocks<3) return;
     _clearClockNoise();
-    // One local correction per incident. If the same window resets
-    // again, let the session's finite retry policy replace the decoder.
+    await _correctOnce(trusted);
+  }
+
+  // Never correct a failed user seek back to the pre-seek bookmark.
+  // A second failure belongs to the session's bounded line recovery.
+  Future<void> _correctOnce(int trusted) async {
+    if (_closed || _ended || _windowFailed || seeking || !wantsPlayback()) return;
     if (_retriedAt!=null) {
       _rejectWindow(trusted);
       return;
@@ -495,7 +553,9 @@ final class ReplayProgress {
     _retriedAt=trusted;
     try { store.recordEvent(SystemEvent.replayClock); } catch (_) {}
     _checkpoint(flush:false);
+    final retryingDrag=_arrival!=null && _manualIntent==_intent;
     final ticket=_intent+1;
+    if (retryingDrag) _manualIntent=ticket;
     final ok=await _enqueueSeek(trusted,manual:false);
     if (!ok && !_closed && !_ended && _intent==ticket) _rejectWindow(trusted);
   }
@@ -508,12 +568,17 @@ final class ReplayProgress {
       final observed=await _read().timeout(const Duration(seconds:3));
       if (_closed || _ended || ticket!=_intent || seeking) return;
       final duration=observed.length.inMilliseconds;
-      final now=_elapsed.elapsedMilliseconds;
+      final now=_nowMs;
       final raw=observed.position.inMilliseconds;
       final arriving=_arrival!=null;
       final valid=duration>0 && raw>=0 && (!_guardClock || raw<=duration+750);
       if (!_checkArrival(now,valid?raw:null,atEnd:raw>=duration-750) || !valid) {
         _clearClockNoise();
+        final watch=_arrival;
+        if (watch!=null && watch.followingOldClock) {
+          _seekEvent(SystemEvent.replaySeekDrift);
+          await _correctOnce(watch.target);
+        }
         return;
       }
       final stamp=raw.clamp(0,duration).toInt();
@@ -575,7 +640,7 @@ final class ReplayProgress {
     } catch (_) {
       if (!_closed && !_ended && ticket==_intent && !seeking) {
         _clearClockNoise();
-        _checkArrival(_elapsed.elapsedMilliseconds,null);
+        _checkArrival(_nowMs,null);
       }
     } finally {
       _readBusy=false;
@@ -597,6 +662,7 @@ final class ReplayProgress {
     _intent++;
     _clearClockNoise();
     if (manual) {
+      if (ms!=target) _seekEvent(ms>target?SystemEvent.replaySeekForward:SystemEvent.replaySeekBack);
       _manualIntent=_intent;
       _retriedAt=null;
     }
@@ -640,17 +706,20 @@ final class ReplayProgress {
           _preserveUntil=0;
           _freshStart=false;
           position=request.ms;
-          _acceptedAt=_elapsed.elapsedMilliseconds;
+          _acceptedAt=_nowMs;
           _settleAt=_acceptedAt+2400;
           applied=true;
           // Native players can acknowledge a seek while still reporting the
           // previous clock. Keep the last confirmed mark through close/pause.
           if (!_ended) {
             _arrival=_ArchiveArrival(position,_acceptedAt,wantsPlayback(),_lastObserved,
+                guardClock:_guardClock,
+                retryOrigin:_retriedAt==null?null:_arrival?._wrongPosition,
                 checkPaused:_manualIntent==ticket && onPausedWindowFailure!=null);
           }
         } catch (_) {
           // The user may already have queued a newer independent target.
+          if (ticket==_intent) _seekEvent(SystemEvent.replaySeekRejected);
         } finally {
           _destination=null;
           request.result.complete(applied);
@@ -700,7 +769,7 @@ final class ReplayProgress {
     try {
       if (seeking) await _flush;
       if (!current()) return;
-      final settling=_arrival!=null || _settling(_elapsed.elapsedMilliseconds);
+      final settling=_arrival!=null || _settling(_nowMs);
       if (settling || length<=0 || length-position>750 || _restoring) {
         if (settling || _restoring) await Future<void>.delayed(const Duration(milliseconds:220));
         if (!current()) return;
@@ -710,7 +779,7 @@ final class ReplayProgress {
         final stamp=observed.position.inMilliseconds;
         if (duration<=0 || stamp<0 || (duration-stamp).abs()>750) return;
         if (length>0 && (duration-length).abs()>1000) return;
-        final now=_elapsed.elapsedMilliseconds;
+        final now=_nowMs;
         if ((settling || length>0 && now-_acceptedAt<2400) && !_consistent(stamp,now)) return;
         if ((!_restored || _restoring) && _previous>0 && _previous<duration-750) return;
         if (_arrival==null && _clockJump(stamp,now)) return;
