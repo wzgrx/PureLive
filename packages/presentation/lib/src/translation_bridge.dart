@@ -1795,6 +1795,12 @@ Future<void> _openRecordingSubtitleConfig(
   CapturedFile file,
 ) async {
   final host = _translationFor(s);
+  if (host.preferences.mode == TranslationMode.localOffline) {
+    if (host case final OfflineModelInventory inventory) {
+      await inventory.inspectOfflineModels();
+      if (!context.mounted) return;
+    }
+  }
   final p = host.preferences;
   // P1-29: Resolve recording-specific capabilities independently of live session!
   final caps = host.recordingCapabilities;

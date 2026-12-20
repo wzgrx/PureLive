@@ -58,6 +58,10 @@
       [
         "apps/client/lib/translation_host.dart",
         "void notifyUnsupportedPlayback("
+      ],
+      [
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "Future<void> reportOfflineTelemetry("
       ]
     ]
   },
@@ -342,6 +346,38 @@
       [
         "packages/presentation/lib/src/translation_bridge.dart",
         "abstract interface class OfflineModelInventory "
+      ],
+      [
+        "native/speech_ai/lib/astra_speech.dart",
+        "final class _Pipeline "
+      ],
+      [
+        "native/speech_ai/lib/astra_speech.dart",
+        "void _run("
+      ],
+      [
+        "native/speech_standard/lib/astra_speech.dart",
+        "get speechWorker => null"
+      ],
+      [
+        "apps/client/lib/offline_speech.dart",
+        "final class OfflineSpeechProvider "
+      ],
+      [
+        "apps/client/lib/offline_speech.dart",
+        "final class _SpeechPort "
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void _syncLocalSpeech()"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "Future<Map<String, String>?> _verifiedSpeechFiles()"
+      ],
+      [
+        "apps/client/lib/translation_host.dart",
+        "void _retryDecoderEvidence("
       ]
     ]
   },
@@ -472,6 +508,14 @@
       [
         "apps/companion/server.py",
         "class Audio:"
+      ],
+      [
+        "apps/client/lib/offline_speech.dart",
+        "final class _OfflineSession "
+      ],
+      [
+        "packages/presentation/lib/src/translation_bridge.dart",
+        "Future<void> _openRecordingSubtitleConfig("
       ]
     ]
   }

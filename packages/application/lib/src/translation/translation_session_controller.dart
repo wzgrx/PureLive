@@ -1653,7 +1653,10 @@ final class TranslationSessionController {
       supportsGlossary: textCaps?.supportsGlossary ?? false,
       supportsContextWindow: textCaps?.supportsContextWindow ?? false,
       maxInputRealtimeFactor: resolvedSpeechCaps?.maxRealtimeFactor ?? 2.0,
-      unavailableReason: (audio != null && speech != null && speechPlan == null)
+      unavailableReason: isOffline && speech == null &&
+              _prefs.inputSource == TranslationInputSource.speechOnly
+          ? '请安装已校验的 Silero VAD 与 Zipformer，并检查 AI 语音运行库'
+          : (audio != null && speech != null && speechPlan == null)
           ? '当前音源格式与语音引擎不兼容，暂不支持语音识别'
           : '',
     );
@@ -2199,7 +2202,8 @@ final class TranslationSessionController {
       if (!_disposed && startupGen == _speechStartupGen) {
         final reason = e.kind == TranslationErrorKind.authentication
             ? TranslationStateReason.authFailed
-            : e.kind == TranslationErrorKind.modelUnavailable
+            : e.kind == TranslationErrorKind.modelUnavailable ||
+                  _prefs.mode == TranslationMode.localOffline
             ? TranslationStateReason.modelLoadFailed
             : TranslationStateReason.networkError;
         _emitSnapshot(
@@ -2467,6 +2471,8 @@ final class TranslationSessionController {
             ? TranslationStateReason.authFailed
             : event.error.kind == TranslationErrorKind.quotaExceeded
             ? TranslationStateReason.budgetExhausted
+            : _prefs.mode == TranslationMode.localOffline
+            ? TranslationStateReason.modelLoadFailed
             : TranslationStateReason.networkError;
         _emitSnapshot(
           _computeSnapshot(

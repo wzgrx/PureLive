@@ -1,0 +1,4 @@
+# Copy to pubspec_overrides.yaml in a separate AI build worktree only.
+dependency_overrides:
+  astra_speech:
+    path: ../../native/speech_ai

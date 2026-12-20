@@ -519,7 +519,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
                 active: true,
               ),
               title: '了解 PureLive AI 手机离线增强版',
-              subtitle: '标准版零 ONNX 增量 · 手机端侧全离线识别与直译由独立变体提供',
+              subtitle: '标准版不含 ONNX。端侧语音识别需要独立 AI 版及对应模型。',
               onTap: widget.onLearnAiEdition,
             ),
           _row(
@@ -1111,7 +1111,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
       OfflineModelPhase.paused => '继续',
       OfflineModelPhase.verifying => '校验中',
       OfflineModelPhase.waitingForResource => '等待资源',
-      OfflineModelPhase.loadingTest => '试加载',
+      OfflineModelPhase.loadingTest => '试加载中',
       OfflineModelPhase.ready => model.inActiveUse ? '使用中' : '已安装',
       OfflineModelPhase.updating => '更新中',
       OfflineModelPhase.failed => '重试',

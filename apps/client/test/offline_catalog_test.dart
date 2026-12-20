@@ -68,6 +68,13 @@ void main() {
     final paths = (await v1.verifiedPaths())!;
     expect(paths.keys, unorderedEquals(names));
 
+    final blocked = await stage('trial');
+    await expectLater(blocked.install(OfflineModelTransfer(), trial: (paths) async {
+      expect(paths.keys, unorderedEquals(names));
+      throw StateError('Incompatible graph');
+    }), throwsStateError);
+    expect(await blocked.verifiedPaths(), isNull);
+    expect(await v1.verifiedPaths(), paths);
     final v2 = await stage('2', corrupt: true);
     expect(await v2.install(OfflineModelTransfer()), isFalse);
     expect(await v2.verifiedPaths(), isNull);

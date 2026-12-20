@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Variant selection belongs to a dedicated AI build worktree.
+/pubspec_overrides.yaml

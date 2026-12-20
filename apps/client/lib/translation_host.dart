@@ -14,6 +14,7 @@ import 'package:astra_adapters/astra_adapters.dart'
         SubtitleResourceGate,
         SubtitleResourcePermit;
 import 'package:astra_application/astra_application.dart';
+import 'package:astra_speech/astra_speech.dart' as local_ai;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_media/android_decoder.dart' show AndroidDecoder;
 import 'package:astra_media/android_playback_audio.dart';
@@ -33,6 +34,7 @@ import 'recording_pcm.dart';
 
 part 'offline_model_transfer.dart';
 part 'offline_model_bundle.dart';
+part 'offline_speech.dart';
 
 /// Callback used to export/share a generated `.srt` file path (never the source video).
 typedef ExportSubtitleFileCallback = Future<bool> Function(File subtitleFile);
@@ -540,7 +542,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (decoder is! MediaMetrics) return;
     try {
       final m = await decoder.metrics().timeout(const Duration(seconds: 2));
-      if (_disposed) return;
+      final attached = _cellInputGens.isEmpty
+          ? identical(_attachedDecoder, decoder)
+          : _cellInputGens.values.any((cell) => identical(cell.decoder, decoder));
+      if (_disposed || !attached) return;
       final hw = m?.hardware?.trim().toLowerCase() ?? '';
       const rejected = {
         '',
@@ -572,6 +577,31 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     } catch (_) {
       // Conservative: unavailable metrics never grant hardware admission.
     }
+  }
+
+  int? _retryingHardware;
+  void _retryDecoderEvidence(MediaMetrics decoder, int generation) {
+    if (_retryingHardware == generation) return;
+    _retryingHardware = generation;
+    bool current() => !_disposed && _prefs.enabled &&
+        _prefs.mode == TranslationMode.localOffline && _bindingGen == generation &&
+        identical(decoder, _attachedDecoder);
+    unawaited(() async {
+      try {
+        for (final ms in [500, 1500, 3500]) {
+          await Future<void>.delayed(Duration(milliseconds: ms));
+          if (!current()) return;
+          await _probeVerifiedDecoderHardwareEvidence(decoder);
+          if (!current()) return;
+          if (hardwareAdmitted) {
+            await _rebuildProvidersAndBind(expectedGen: generation);
+            return;
+          }
+        }
+      } finally {
+        if (_retryingHardware == generation) _retryingHardware = null;
+      }
+    }());
   }
 
   /// P1-7: Pure HTTP + Registry lazy init (ZERO recorder subscription!).
@@ -935,6 +965,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       }
     } else if (mode == TranslationMode.localOffline &&
         flavor == TranslationBuildFlavor.pureLiveAi) {
+      await _prepareLocalSpeech();
       text = _registry!.resolveTextTranslator(
         mode: TranslationMode.localOffline,
       );
@@ -1019,6 +1050,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     if (gen != _bindingGen || _disposed || !_prefs.enabled) return;
     _ensureLiveRuntimeInitialized(probed: probe);
 
+    if (_prefs.mode == TranslationMode.localOffline &&
+        effectiveDecoder is MediaMetrics && !probe.hardwareVideoDecodeVerified) {
+      _retryDecoderEvidence(effectiveDecoder, gen);
+    }
     final resolved = await _resolveProvidersAtomically(_prefs.mode);
     if (gen != _bindingGen ||
         resolved.configRevision != _cloudConfig.revision ||
@@ -1273,6 +1308,83 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   static final RegExp _sha256HexPattern = RegExp(r'^[0-9a-f]{64}$');
 
+  static const _speechModels = ['silero-vad-v5', 'streaming-zipformer-int8'];
+  final _modelFailures = <String, String>{};
+  OfflineSpeechProvider? _localSpeech;
+  bool _scannedModels = false;
+
+  bool get _canStartSpeech =>
+      !_disposed && flavor == TranslationBuildFlavor.pureLiveAi &&
+      hardwareAdmitted && local_ai.speechWorker != null &&
+      _speechModels.every((id) => _releases.containsKey(id) &&
+          _modelPhases[id] == OfflineModelPhase.ready && !_modelChanges.contains(id));
+
+  Future<Map<String, String>?> _verifiedSpeechFiles() async {
+    if (!_canStartSpeech || !await _plainDirectory(_offlineModelRoot())) return null;
+    final paths = <String, String>{};
+    for (final id in _speechModels) {
+      final bundle = OfflineModelBundle(_modelDir(id), _releases[id]!);
+      final verified = await bundle.verifiedPaths();
+      if (!_canStartSpeech) return null;
+      if (verified == null) {
+        _modelPhases[id] = OfflineModelPhase.failed;
+        _modelFailures[id] = '模型内容已变化，请重新下载校验。';
+        _modelDiskBytes.remove(id);
+        _syncLocalSpeech();
+        _emit();
+        return null;
+      }
+      paths.addAll(verified);
+    }
+    return paths;
+  }
+
+  OfflineSpeechProvider _speechEngine() => _localSpeech ??= OfflineSpeechProvider(
+    worker: local_ai.speechWorker!,
+    languages: _releases[_speechModels.last]?.model.supportedSourceLanguages ?? const [],
+    paths: _verifiedSpeechFiles,
+    onActivity: _emit,
+    telemetry: (bytes, rtf) {
+      if (!_disposed && _liveRuntimeInitialized) {
+        unawaited(_controller?.reportOfflineTelemetry(
+          estimatedAiMemoryBytes: bytes, rtf: rtf,
+        ));
+      }
+    },
+  );
+
+  void _syncLocalSpeech() {
+    if (_disposed || flavor != TranslationBuildFlavor.pureLiveAi) return;
+    if (!_canStartSpeech) {
+      final previous = _localSpeech;
+      if (previous != null) {
+        _registry?.unregister(previous.id, mode: TranslationMode.localOffline);
+      }
+      return;
+    }
+    _registry ??= TranslationProviderRegistry(buildFlavor: flavor);
+    _registry!.registerOfflineBackend(speech: _speechEngine());
+  }
+
+  Future<void> _prepareLocalSpeech() async {
+    if (!_scannedModels) await inspectOfflineModels();
+    _syncLocalSpeech();
+  }
+
+  void _afterModelChange(String id) {
+    _modelChanges.remove(id);
+    _changedModel(id);
+    if (_disposed) return;
+    final previous = _registry?.resolveSpeechProvider(mode: TranslationMode.localOffline);
+    _syncLocalSpeech();
+    _emit();
+    if (_prefs.enabled && _prefs.mode == TranslationMode.localOffline &&
+        _liveRuntimeInitialized && _speechModels.contains(id) &&
+        previous != _registry?.resolveSpeechProvider(mode: TranslationMode.localOffline)) {
+      unawaited(_rebuildProvidersAndBind(expectedGen: _bindingGen));
+    }
+  }
+
   late final _releases = OfflineModelRelease.forBuild(flavor);
 
   Iterable<OfflineModelManifest> get _catalog sync* {
@@ -1415,6 +1527,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
         _modelPhases.remove(id);
       }
     }
+    _scannedModels = true;
+    _syncLocalSpeech();
     _emit();
   }
 
@@ -1433,17 +1547,20 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
             ? '${_releases[m.modelId]!.files.length} 个文件 · v${m.version} · ${m.license}'
             : '${m.isMeasuredLocally ? '本机实测' : '清单参考'}${m.referenceRtf != null ? ' RTF ${m.referenceRtf!.toStringAsFixed(2)}' : ''} · ${m.license}',
         phase: _modelPhases[m.modelId] ?? OfflineModelPhase.notInstalled,
-        downloadAvailable: _published(m),
+        downloadAvailable: _published(m) &&
+            (!_speechModels.contains(m.modelId) || local_ai.speechWorker != null),
         errorReason: !_published(m) ? '此版本尚未附带模型下载地址与校验清单。'
-            : _modelPhases[m.modelId] == OfflineModelPhase.failed
-                ? '下载或校验失败，请检查连接和剩余空间。' : null,
+            : _speechModels.contains(m.modelId) && local_ai.speechWorker == null
+                ? '此客户端未包含离线语音运行库。'
+                : _modelPhases[m.modelId] == OfflineModelPhase.failed
+                    ? _modelFailures[m.modelId] ?? '下载或校验失败，请检查连接和剩余空间。'
+                    : null,
         downloadedMb: (_partialSizes[m.modelId] ?? 0) / (1024 * 1024),
         progress: m.downloadBytes <= 0 ? 0.0 :
             ((_partialSizes[m.modelId] ?? 0) / m.downloadBytes).clamp(0.0, 1.0),
         inActiveUse:
             (_offlineRecordingActive ||
-                (_prefs.enabled && _prefs.mode == TranslationMode.localOffline &&
-                    _registry?.resolveSpeechProvider(mode: _prefs.mode) != null)) &&
+                (_speechModels.contains(m.modelId) && _localSpeech?.busy == true)) &&
             _modelPhases[m.modelId] == OfflineModelPhase.ready,
       ),
   ];
@@ -1466,7 +1583,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       final p = _modelPhases[m.modelId];
       if (p == OfflineModelPhase.downloading ||
           p == OfflineModelPhase.paused ||
-          p == OfflineModelPhase.verifying) {
+          p == OfflineModelPhase.verifying || p == OfflineModelPhase.loadingTest) {
         mb += m.downloadBytes / (1024 * 1024);
       }
     }
@@ -2013,6 +2130,15 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
 
   @override
   Future<ProviderHealthResult> testConnection() async {
+    if (_prefs.mode == TranslationMode.localOffline) {
+      await _prepareLocalSpeech();
+      if (_canStartSpeech) return _speechEngine().testConnection();
+      return ProviderHealthResult(
+        ok: false, authenticated: false, latencyMs: 0,
+        errorKind: TranslationErrorKind.modelUnavailable,
+        message: offlineAdmissionNote ?? '需要已安装的 Silero VAD、Zipformer 和 AI 语音运行库',
+      );
+    }
     // P1-7: Pure HTTP probe — NEVER creates a persistent recorder subscription while OFF!
     _ensureHttpAndRegistry();
     // P0-2: Read immutable config + credentials inside unified transaction boundary!
@@ -2464,7 +2590,8 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     final id = item.id;
     if (_disposed || _clearingModels || flavor != TranslationBuildFlavor.pureLiveAi) return;
     final model = _catalog.where((m) => m.modelId == id).firstOrNull;
-    if (model == null || !_published(model)) return;
+    if (model == null || !_published(model) ||
+        (_speechModels.contains(id) && local_ai.speechWorker == null)) return;
 
     final active = _transfers[id];
     if (active != null) {
@@ -2487,6 +2614,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       onVerify: (n) => update(n, OfflineModelPhase.verifying),
     );
     _transfers[id] = transfer;
+    _modelFailures.remove(id);
     try {
       await _ensureHardwareProbed();
       if (_disposed || !hardwareAdmitted || transfer.paused) return;
@@ -2511,7 +2639,13 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       final ok = installer != null
           ? await installer(item, dir)
           : release != null
-              ? await OfflineModelBundle(dir, release).install(transfer)
+              ? await OfflineModelBundle(dir, release).install(transfer,
+                  trial: !_speechModels.contains(id) ? null : (files) async {
+                    if (_disposed || transfer.paused) throw _stopped;
+                    update(model.downloadBytes, OfflineModelPhase.loadingTest);
+                    await _speechEngine().trial(files);
+                  },
+                )
               : await installOfflineModelFromManifest(item, dir,
                   manifest: model, transfer: transfer);
       if (_disposed) return;
@@ -2529,13 +2663,12 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
       }
       _modelDiskBytes[id] = model.downloadBytes.toDouble();
       _modelPhases[id] = OfflineModelPhase.ready;
-    } catch (_) {
+    } catch (error) {
+      if (error is TranslationError) _modelFailures[id] = error.message;
       _modelPhases[id] = transfer.paused ? OfflineModelPhase.paused : OfflineModelPhase.failed;
     } finally {
       _transfers.remove(id);
-      _modelChanges.remove(id);
-      _changedModel(id);
-      if (!_disposed) _emit();
+      _afterModelChange(id);
     }
   }
 
@@ -2560,9 +2693,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
     } on FileSystemException {
       // Retain installed state if removal was denied by the OS.
     } finally {
-      _modelChanges.remove(id);
-      _changedModel(id);
-      if (!_disposed) _emit();
+      _afterModelChange(id);
     }
   }
 
@@ -3094,6 +3225,10 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   }) async {
     // P0-1: Evaluate capabilities & build providers strictly from the immutable
     // credential snapshot frozen at submission time (never mutable secrets/prefs!).
+    if (spec.mode == TranslationMode.localOffline) {
+      await _prepareLocalSpeech();
+      if (isInterrupted() || _disposed) return const [];
+    }
     if (!_supportsRecordingSrtFor(spec.mode, spec.cloudConfig)) {
       throw StateError('当前引擎组合不支持录播音轨转写');
     }
@@ -3624,6 +3759,7 @@ final class ClientTranslationHost implements TranslationHost, LiveTranslationCur
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    unawaited(_localSpeech?.stop());
     cancelCompanionScan();
     cancelCompanionConnection();
     ++_scanGeneration;

@@ -277,7 +277,7 @@ function translationArtwork(info,client,{w,h}){
      }
      if(key!=='downloading'){
        const sub=one('.row-sub',row);
-       if(sub)sub.textContent=({unpublished:'当前发行版未附带下载清单',failed:'校验失败 · 保留上一版',ready:'4 个文件校验通过 · 推理能力单独检查',paused:'保留下载进度'})[key]||info.label;
+       if(sub)sub.textContent=({unpublished:'当前发行版未附带下载清单',failed:'校验失败 · 保留上一版',ready:'4 个文件已安装 · 识别还需 Silero VAD',loadingTest:'正在本机试运行 · 通过后切换版本',paused:'保留下载进度'})[key]||info.label;
      }
    }
  }

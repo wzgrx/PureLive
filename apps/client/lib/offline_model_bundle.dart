@@ -60,7 +60,9 @@ final class OfflineModelBundle {
     return Map.unmodifiable(paths);
   }
 
-  Future<bool> install(OfflineModelTransfer transfer) async {
+  Future<bool> install(OfflineModelTransfer transfer, {
+    Future<void> Function(Map<String, String> paths)? trial,
+  }) async {
     if (transfer.paused) return false;
     await _ensurePlain(directory);
     await _ensurePlain(_pending);
@@ -93,6 +95,13 @@ final class OfflineModelBundle {
           type != FileSystemEntityType.file) return false;
       await receipt.writeAsString(release.receipt, flush: true);
       if (transfer.paused || !await _onlyExpectedFiles(_pending)) return false;
+      if (trial != null) {
+        await trial({
+          for (final file in release.files)
+            file.name: File.fromUri(_pending.uri.resolve(file.name)).path,
+        });
+        if (transfer.paused) return false;
+      }
       // An earlier verified release has a different digest and stays intact.
       // Only a damaged copy of this exact release may be replaced.
       if (await _plainDirectory(_ready)) {
