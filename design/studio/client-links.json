@@ -683,7 +683,7 @@
       "setting.danmaku_font_weight",
       "setting.danmaku_scroll_enabled"
     ],
-    "note": "#355 同一批弹幕按帧预算排版，进入轨道前复查时限。自动和手动上限都按刷新周期分配，设置项显示当前屏幕的目标帧率。Studio 对照 90 Hz 和 144 Hz，真机仍需验证。 #356 静态留言占满时降低检查频率，移动项和动态表情保持原有时钟。",
+    "note": "#355 同一批弹幕按帧预算排版，进入轨道前复查时限。自动和手动上限都按刷新周期分配，设置项显示当前屏幕的目标帧率。Studio 对照 90 Hz 和 144 Hz，竖屏堆叠可模拟等待 4 秒、分段等待及 7 秒超时。真机仍需验证。 #356 静态留言占满时降低检查频率，移动项和动态表情保持原有时钟。",
     "links": [
       [
         "弹幕绘制",
@@ -734,6 +734,16 @@
         "Studio 两种刷新率预览",
         "native/astra_ui/lib/src/danmaku.dart",
         "hint:sample(90)"
+      ],
+      [
+        "暂停时只追踪可移动的本地消息",
+        "packages/application/lib/src/lanes.dart",
+        "bool get _movingLocal=>"
+      ],
+      [
+        "远端时钟冻结时的固定表情",
+        "packages/presentation/lib/src/flight.dart",
+        "(lanes.remotePaused && row.value."
       ],
       [
         "固定留言阻挡滚动轨道时的调度",
@@ -42629,9 +42639,19 @@
         "if (mounted && identical(menu.portraitSession,_portraits))"
       ],
       [
+        "同帧保留醒目留言与可替补的普通行",
+        "packages/application/lib/src/lanes.dart",
+        "final class PortraitFlightBatch<T>"
+      ],
+      [
+        "竖屏入场时复核总等待时间",
+        "packages/presentation/lib/src/portrait_flights.dart",
+        "final frame = _pending.takeFrame(now, _limit);"
+      ],
+      [
         "竖屏先暂存同帧到达的消息",
         "packages/presentation/lib/src/portrait_flights.dart",
-        "final added = _pending.length;"
+        "final added = frame.length;"
       ],
       [
         "堆叠区域高度预算",
@@ -43751,7 +43771,7 @@
       [
         "竖屏堆叠扣除上游等待",
         "packages/presentation/lib/src/portrait_flights.dart",
-        "_PortraitEntry(event, tint, _now(local) + _lifetime-age)"
+        "_PortraitEntry(event, data.tint, _now(isLocal) + _lifetime - age)"
       ],
       [
         "视频评论在时间轴触发时计时",

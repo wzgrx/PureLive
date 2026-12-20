@@ -10,9 +10,9 @@ final class _ChatPaint {
   final ChatEvent event;
   final Color? tint;
   final Duration arrival;
-  Duration get lifetime=>event.kind==ChatKind.local || event.kind==ChatKind.highlight ||
-      event.kind==ChatKind.gift && event.gift?.tier==GiftTier.premium
-      ?flightQueueLifetime*2:flightQueueLifetime;
+  bool get priority=>event.kind==ChatKind.local || event.kind==ChatKind.highlight ||
+      event.kind==ChatKind.gift && event.gift?.tier==GiftTier.premium;
+  Duration get lifetime=>priority?flightQueueLifetime*2:flightQueueLifetime;
 }
 /// Both display surfaces use the same gift wording, name visibility and
 /// image-free fallback. No room address or message metadata is forwarded.
@@ -618,6 +618,7 @@ class _FlightCanvasState extends State<_FlightCanvas>
         _urgent.isEmpty && _incoming.isEmpty) && _model.canIdle) {
       // Keep ageing the queue even if the only usable row is being held.
       // Elapsed time advances on wake; the held items keep their own clock.
+      if (_localOnly) _watchPausedPosters();
       _sleeping=true;
       ticker.muted=true;
       _idle??=Timer(const Duration(milliseconds:250),_wakeCanvas);
@@ -775,7 +776,9 @@ class _FlightModel extends ChangeNotifier {
     if (_fixed.isNotEmpty || lanes.visible.isNotEmpty) notifyListeners();
   }
   bool get onlyStaticLabels=>_fixed.isNotEmpty &&
-      _fixed.entries.every((row)=>row.key==_heldBand?.slot || !row.value.$1.painter.animated);
+      _fixed.entries.every((row)=>row.key==_heldBand?.slot ||
+          (lanes.remotePaused && row.value.$1.event.kind!=ChatKind.local) ||
+          !row.value.$1.painter.animated);
 
   int _admissionRows=0;
   bool get canIdle {

@@ -58,6 +58,57 @@ final class _Pending<T> {
 /// A highlighted or locally composed message gets twice this duration.
 const flightQueueLifetime=Duration(seconds:3);
 
+/// Portrait rows compete for a frame, not for an animation lane. Keep a
+/// bounded reserve of ordinary messages so a retracted or expired highlight
+/// cannot leave a blank row. The frame clock, not receipt, decides admission.
+final class PortraitFlightBatch<T> {
+  static const maxRows = 6;
+  final _entries = <({T value, Duration deadline, bool priority})>[];
+
+  void add(T value, {required Duration deadline, required bool priority}) {
+    if (_entries.length >= maxRows) {
+      var count = 0;
+      for (var i = _entries.length - 1; i >= 0; i--) {
+        if (_entries[i].priority == priority && ++count == maxRows) {
+          _entries.removeAt(i);
+          break;
+        }
+      }
+    }
+    _entries.add((value: value, deadline: deadline, priority: priority));
+  }
+
+  void clear() => _entries.clear();
+
+  void removeWhere(bool Function(T) remove) =>
+      _entries.removeWhere((entry) => remove(entry.value));
+
+  List<T> takeFrame(Duration now, int limit) {
+    _entries.removeWhere((entry) => now > entry.deadline);
+    final slots = limit.clamp(0, maxRows).toInt();
+    final result = <T>[];
+    // Drop the oldest ordinary rows first, then excess highlights. Emit
+    // directly in arrival order without creating a second list per frame.
+    var excess = _entries.length - slots;
+    var excessPriority = -slots;
+    if (excess > 0) {
+      for (final entry in _entries) {
+        if (entry.priority) excessPriority++;
+      }
+    }
+    for (final entry in _entries) {
+      if (excess > 0 && (!entry.priority || excessPriority > 0)) {
+        if (entry.priority) excessPriority--;
+        excess--;
+        continue;
+      }
+      result.add(entry.value);
+    }
+    clear();
+    return result;
+  }
+}
+
 /// All positions use the rendering clock, not arrival timestamps or frame counts.
 /// A stalled source may deliver a burst. Reserve the lane on each insertion so
 /// other messages in the same frame see its measured width immediately.
@@ -205,8 +256,10 @@ final class Lanes<T> {
     final cutoff=_stoppedRows[item.lane];
     return cutoff!=null && item.start>=cutoff;
   }
-  bool get localWork=>_local.isNotEmpty || _localCount>0 &&
-      _visible.any((item)=>item.local && !_frozen(item));
+  bool get _movingLocal=>_localCount>0 &&
+      (_stoppedRows.isEmpty || _visible.any((item)=>item.local && !_frozen(item)));
+  bool get localWork=>_local.isNotEmpty || _movingLocal;
+  bool get remotePaused=>_frozenAt!=null;
 
   void _pauseRemote(bool freeze) {
     if (freeze==(_frozenAt!=null)) return;
@@ -250,6 +303,16 @@ final class Lanes<T> {
   /// movement stopped, and queued work alone need not consume a vsync.
   /// Local posts are not subject to the remote message limit.
   bool canWaitForSpace(int rows,{required bool remoteFull}) {
+    if (remotePaused) {
+      // A paused remote blocks the rest of its lane, including local
+      // followers. Only a moving local or an open row needs another vsync.
+      if (_movingLocal) return false;
+      if (_local.isEmpty || rows<=0) return true;
+      for (var lane=0; lane<rows; lane++) {
+        if (!_stoppedRows.containsKey(lane)) return false;
+      }
+      return true;
+    }
     if (_visible.isNotEmpty && !allHeld) return false;
     if (rows<=0 || waitingCount==0 || remoteFull && _local.isEmpty) return true;
     return rows==1 && _pressed?.lane==0;

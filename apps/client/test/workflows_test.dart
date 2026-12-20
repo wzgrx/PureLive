@@ -153,6 +153,55 @@ void main() {
     );
     expect(store.favorites.length, 3);
   });
+  test('portrait rechecks total age before choosing the visible rows', () {
+    final batch = PortraitFlightBatch<String>();
+    // A message arrives after 2.5 s upstream, then misses 1.5 s of frames.
+    batch.add('old', deadline: flightQueueLifetime, priority: false);
+    batch.add('highlight', deadline: flightQueueLifetime * 2, priority: true);
+    batch.add('new', deadline: const Duration(seconds: 7), priority: false);
+    expect(batch.takeFrame(const Duration(seconds: 4), 3), ['highlight', 'new']);
+    expect(batch.takeFrame(const Duration(seconds: 4), 3), isEmpty);
+    batch.add('boundary', deadline: flightQueueLifetime, priority: false);
+    expect(batch.takeFrame(flightQueueLifetime, 1), ['boundary']);
+  });
+
+  test('portrait burst preserves recent ordinary replacements and order', () {
+    final batch = PortraitFlightBatch<int>();
+    for (var i = 0; i < 80; i++) {
+      batch.add(i, deadline: flightQueueLifetime, priority: i.isEven);
+    }
+    batch.removeWhere((i) => i.isEven && i != 78);
+    expect(batch.takeFrame(Duration.zero, 4), [75, 77, 78, 79]);
+    batch.add(1, deadline: const Duration(seconds: 6), priority: true);
+    batch.add(2, deadline: const Duration(seconds: 8), priority: false);
+    expect(batch.takeFrame(const Duration(seconds: 7), 1), [2]);
+    batch.add(3, deadline: flightQueueLifetime, priority: true);
+    batch.add(4, deadline: flightQueueLifetime, priority: false);
+    expect(batch.takeFrame(Duration.zero, 1), [3]);
+  });
+
+  test('paused rows sleep until a local message can move or enter', () {
+    final lanes = Lanes<int>(gap: 40);
+    lanes.add(1, 80, 120);
+    lanes.advance(Duration.zero, 360, 1);
+    lanes.add(2, 80, 120, local: true);
+    lanes.advance(const Duration(milliseconds: 1100), 360, 1);
+    lanes.advanceClock(const Duration(seconds: 2), 360, localOnly: true);
+    final follower = lanes.visible.last;
+    expect(follower.value, 2);
+    final before = follower.x(360, lanes.clockOf(follower));
+    lanes.add(3, 90, 120, local: true);
+    expect(lanes.canWaitForSpace(1, remoteFull: false), isTrue);
+    expect(lanes.canWaitForSpace(2, remoteFull: true), isFalse);
+    lanes.advance(const Duration(seconds: 4), 360, 1, localOnly: true);
+    expect(follower.x(360, lanes.clockOf(follower)), before);
+    lanes.removeWhere((id) => id == 1);
+    expect(lanes.canWaitForSpace(1, remoteFull: true), isFalse);
+    lanes.advance(const Duration(seconds: 5), 360, 1, localOnly: true);
+    expect(lanes.visible.map((row) => row.value), [2, 3]);
+    expect(lanes.visible.first.x(360, lanes.now), closeTo(before - 120, .001));
+  });
+
   test('waiting rows sleep only while no flight can move or enter', () {
     final lanes = Lanes<int>(gap: 40);
     lanes.add(1, 80, 120);

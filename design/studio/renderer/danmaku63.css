@@ -5,6 +5,10 @@
 .dm63 .dmSampleArea{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;justify-items:center;padding:4px 0;box-sizing:border-box}
 .dm63 .dmSamples{position:relative;display:block;max-width:100%;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dm63 .dmMoving{justify-self:start;left:10px}
+.dm63 .dmStack63{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:4px;min-height:96px;box-sizing:border-box;padding:12px 10px;overflow:hidden}
+.dm63 .dmStackRow63{box-sizing:border-box;max-width:min(83%,360px);padding:2px 8px;line-height:1.32;border-radius:8px;color:#fff;background:rgba(0,0,0,.36);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.dm63 .dmStackRow63 b{font-weight:500;color:#c0d7ff}
+.dm63 .dmStack63.cards .dmStackRow63{padding-block:4px;background:rgba(0,0,0,.58)}
 .dm63 .dmPinnedTop,.dm63 .dmPinnedBottom{max-width:calc(100% - 20px)}
 .dm63 .dmRecent{display:flex;justify-content:flex-end;align-items:center;padding:0 9px 4px;box-sizing:border-box}
 .dm63 .dmRecent span{padding:0 7px;line-height:1.25;border-radius:7px;background:rgba(0,0,0,.36);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

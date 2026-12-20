@@ -19,13 +19,25 @@ function dmFrameGuide63(s){
 }
 function dmRange63(key,s){
  const [name,min,max,,unit]=dmRanges63[key],value=s[key];
- const amount=key==='textSize'&&value===11?'跟随系统':(key==='size'?value.toFixed(1):value)+unit;
+ const amount=key==='textSize'&&value===11?'自动':(key==='size'?value.toFixed(1):value)+unit;
  return '<div data-dm-range="'+key+'" class="dmLine">'+row(txt(name,'name')+spacer+txt(amount,'dmValue'))+track(100*(value-min)/(max-min))+'</div>'
 }
 function dmSwitch63(key,name,s,hint=''){
  return item('',name,hint,toggle(s[key]),'dmSwitch').replace('<div ','<div data-dm-switch="'+key+'" ')
 }
 function dmSample63(s){
+ // The lower-left stack replaces flying text and the right-hand list in
+ // portrait fullscreen. Its geometry follows list style and font size.
+ if(s.stacked&&s.enabled&&s.onVideo&&s.area>0&&s.opacity>0){
+  const size=s.textSize>11?s.textSize:Math.max(12,Math.min(22,s.size));
+  const pitch=Math.ceil(size*1.32)+(s.style?8:4);
+  const count=Math.max(1,Math.min(3,Math.floor((Math.min(36,s.area)*4+4)/(pitch+4))));
+  const style='font-size:'+size+'px;opacity:'+s.opacity/100+';text-shadow:'+(s.stroke?'0 2px 2px #000':'none');
+  const labels=[['星河','刚进来'],['小岛','画面很清晰'],['阿澈','晚上好']];
+  const lines=labels.slice(-count).map(([author,text])=>'<div class="dmStackRow63"><b>'+author+'：</b><span>'+text+'</span></div>').join('');
+  const detail='左下向上滚动   ·   '+size+' sp   ·   '+s.opacity+'%';
+  return '<section class="dmPreview" aria-label="竖屏全屏弹幕预览"><div class="dmStack63'+(s.style?' cards':'')+'" style="'+style+'">'+lines+'</div>'+txt(detail,'dmStats')+'</section>'
+ }
  const show=s.enabled&&s.onVideo&&s.area>0&&s.opacity>0&&(s.top||s.bottom||s.scroll);
  const label=!s.enabled?'弹幕连接已关闭':'画面弹幕已隐藏';
  const detail=Math.round(s.size)+' sp   ·   '+s.area+'%   ·   '+s.opacity+'%';

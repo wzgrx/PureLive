@@ -24,18 +24,19 @@ function bindDm(s){
  const d=iframeDoc,q=sel=>d.querySelector(sel);
  // Live mode only. Offline boards remain still and readable when exported.
  const animateSample=()=>{
-  const el=q('.dmMoving');
-  if(el){
+  const el=q('.dmMoving'),stack=q('.dmStack63');
+  if(el||stack){
    // Interactive Studio only. The source rows, clock and prior backlog
    // are simulated locally and never enter a real room or transcript.
    const button=d.createElement('button');
    button.type='button';button.className='dmRecovery63';
-   button.textContent=s.splitDelay?'恢复普通示例':s.burst?'模拟分段等待':'模拟卡顿 4 秒';
+   button.textContent=s.expiredBurst?'恢复普通示例':s.splitDelay?'模拟等待 7 秒':s.burst?'模拟分段等待':'模拟卡顿 4 秒';
    button.setAttribute('aria-pressed',String(!!s.burst));
    button.onkeydown=e=>{if([' ','Enter'].includes(e.key))e.stopPropagation()};
    button.onclick=e=>{
     e.stopPropagation();
-    if(s.splitDelay){s.burst=false;s.splitDelay=false}
+    if(s.expiredBurst){s.burst=false;s.splitDelay=false;s.expiredBurst=false}
+    else if(s.splitDelay)s.expiredBurst=true;
     else if(s.burst)s.splitDelay=true;
     else s.burst=true;
     q('.dmPreview').outerHTML=frame.dmSample63(s);
@@ -47,18 +48,29 @@ function bindDm(s){
     const info=d.createElement('div');
     info.className='dmBurstInfo63';info.setAttribute('role','status');
     const listWait=s.splitDelay?2500:4000;
-    const laneWait=s.splitDelay?1500:0;
-    const age=listWait+laneWait;
-    info.textContent=(s.splitDelay?'列表等了 2.5 秒，排轨又等了 1.5 秒。':'列表等待 4 秒。')+
-      '普通留言超过 3 秒只留在列表，醒目留言最多等待 6 秒。';
+    const frameWait=s.expiredBurst?4500:s.splitDelay?1500:0;
+    const age=listWait+frameWait;
+    info.textContent=(frameWait?'列表等待 2.5 秒，'+(stack?'下一帧':'排轨')+'又等了 '+frameWait/1000+' 秒。':'列表等待 4 秒。')+
+      (age>6000?'普通和醒目留言均已超时，只在列表保留。':'普通留言超过 3 秒只留在列表，醒目留言最多等待 6 秒。');
     sample.append(info);
     const recent=sample.querySelector('.dmRecent span');
     if(recent)recent.textContent='较早的留言 · 仍在列表中';
-    el.textContent=age<=3000?'较早的留言':age<=6000?'醒目留言':'新消息'
+    const visible=age<=3000?'较早的留言':age<=6000?'醒目留言':'画面恢复了';
+    if(el)el.textContent=visible;
+    if(stack)stack.querySelector('.dmStackRow63:last-child span').textContent=visible
    }
   }
   if(d.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches){
    if(el&&s.reverse){el.style.justifySelf='end';el.style.left='-10px'}
+   return
+  }
+  if(stack){
+   const newest=stack.lastElementChild;
+   if(!newest||!stack.animate||stack.childElementCount<2)return;
+   const shift=newest.getBoundingClientRect().height+4;
+   // Move the labels inside the clipped viewport.
+   for(const line of stack.children)line.animate([{transform:'translateY('+shift+'px)'},{transform:'translateY(0)'}],
+    {duration:180,easing:'cubic-bezier(.215,.61,.355,1)'});
    return
   }
   // A stationary row expires independently of the scrolling copy. The
@@ -78,7 +90,7 @@ function bindDm(s){
   // real width of every label, including the wrap from last to first.
   const gap=40,items=[el];
   if(s.burst||width>=el.offsetWidth+gap*2){
-   for(const text of s.burst?['画面恢复了','新消息']:['弹幕预览']){
+   for(const text of s.burst?(s.expiredBurst?['新消息']:['画面恢复了','新消息']):['弹幕预览']){
     const next=el.cloneNode(true);next.textContent=text;next.setAttribute('aria-hidden','true');
     area.append(next);items.push(next)
    }
@@ -165,7 +177,7 @@ function bindDm(s){
    s[key]=Math.max(min,Math.min(max,Math.round(v/step)*step));
    const percent=(s[key]-min)/(max-min)*100;
    slide.firstElementChild.style.width=percent+'%';line.setAttribute('aria-valuenow',s[key]);
-   line.querySelector('.dmValue').textContent=key==='textSize'&&s[key]===11?'跟随系统':(key==='size'?s[key].toFixed(1):s[key])+unit;
+   line.querySelector('.dmValue').textContent=key==='textSize'&&s[key]===11?'自动':(key==='size'?s[key].toFixed(1):s[key])+unit;
    const sample=q('.dmPreview');if(sample){sample.outerHTML=frame.dmSample63(s);animateSample()}
    if(q('.dmPresets')){const active=frame.dmPresetIndex63(s);qa('.dmPresets .opt',d).forEach((v,i)=>v.classList.toggle('on',i===active))}
    if(key==='fps'){

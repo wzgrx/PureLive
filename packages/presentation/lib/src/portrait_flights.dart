@@ -41,7 +41,7 @@ class _PortraitFlightsState extends State<_PortraitFlights>
   final _rows = <_PortraitEntry>[];
   // A burst may arrive between the last painted frame and a stall. Do not
   // evict visible rows until that frame can actually be presented.
-  final _pending = <_PortraitEntry>[];
+  final _pending = PortraitFlightBatch<_ChatPaint>();
   final _live = Stopwatch();
   final _local = Stopwatch();
   late final _rise = AnimationController(
@@ -54,7 +54,7 @@ class _PortraitFlightsState extends State<_PortraitFlights>
   bool _hasSpace = true;
   int? _frame;
   int _rising = 0;
-  int get _limit => widget.areaLimit > 0 ? widget.limit.clamp(0, 6).toInt() : 0;
+  int get _limit => widget.areaLimit > 0 ? widget.limit.clamp(0, PortraitFlightBatch.maxRows).toInt() : 0;
   bool get _visible => _front && _ticking && _hasSpace;
   bool get _frozen => _held != null || _sheet;
   Duration _now(bool local) => (local ? _local : _live).elapsed;
@@ -112,7 +112,6 @@ class _PortraitFlightsState extends State<_PortraitFlights>
       (widget.textOnly ? event.withoutPictures : event.text).trim().isNotEmpty;
 
   void _trim() {
-    if (_pending.length > _limit) _pending.removeRange(0, _pending.length - _limit);
     if (_rows.length > _limit) _rows.removeRange(0, _rows.length - _limit);
     if (_held != null && !_rows.contains(_held)) _held = null;
   }
@@ -134,20 +133,16 @@ class _PortraitFlightsState extends State<_PortraitFlights>
 
   void _receive(_ChatPaint data) {
     if (!mounted) return;
-    final event=data.event,tint=data.tint;
+    final event=data.event;
     if (event.kind == ChatKind.deletion) {
       removeWhere(event.withdraws);
       return;
     }
     final local = event.kind == ChatKind.local;
     if (!_visible || _frozen || _limit == 0 || (!local && !widget.running) || !_readable(event)) return;
-    final age=_ChatPaint.clock.elapsed-data.arrival;
-    if (age>data.lifetime || age>=_lifetime) return;
-    if (local && event.id.isNotEmpty) {
-      _rows.removeWhere((row) => row.local && row.event.id == event.id);
-    }
-    if (_pending.length == _limit) _pending.removeAt(0);
-    _pending.add(_PortraitEntry(event, tint, _now(local) + _lifetime-age));
+    final deadline = data.arrival + data.lifetime;
+    if (_ChatPaint.clock.elapsed > deadline) return;
+    _pending.add(data, deadline: deadline, priority: data.priority);
     if (local) {
       _cancelFrame();
       _flush();
@@ -160,14 +155,24 @@ class _PortraitFlightsState extends State<_PortraitFlights>
   }
 
   void _flush() {
-    _pending.removeWhere((row) => (!row.local && !widget.running) || row.until <= _now(row.local));
-    if (_pending.isEmpty) return;
-    final added = _pending.length;
-    final local = _pending.last.local;
+    // Admission includes upstream queuing AND the wait for a display frame.
+    // A row already on screen keeps its own pause-aware eight-second clock.
+    final now = _ChatPaint.clock.elapsed;
+    final frame = _pending.takeFrame(now, _limit);
+    if (frame.isEmpty || !_visible || _frozen) return;
+    final added = frame.length;
+    final local = frame.last.event.kind == ChatKind.local;
     // Under load a frame can run before the previous expiry timer.
     _rows.removeWhere(_expired);
-    _rows.addAll(_pending);
-    _pending.clear();
+    for (final data in frame) {
+      final event = data.event;
+      final isLocal = event.kind == ChatKind.local;
+      if (isLocal && event.id.isNotEmpty) {
+        _rows.removeWhere((row) => row.local && row.event.id == event.id);
+      }
+      final age = now - data.arrival;
+      _rows.add(_PortraitEntry(event, data.tint, _now(isLocal) + _lifetime - age));
+    }
     _trim();
     // An empty stack has nothing to move. A second burst during a rise
     // must not keep restarting the motion and hiding the newest line.
