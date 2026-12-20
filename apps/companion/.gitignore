@@ -1,0 +1,12 @@
+# Local host state and model files are never client assets.
+/.venv/
+/models/
+/certs/
+*.key
+*.pem
+*.p12
+*.pfx
+*.onnx
+*.safetensors
+*.bin
+*.pyc
