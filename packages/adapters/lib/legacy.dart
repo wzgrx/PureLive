@@ -20,45 +20,135 @@ final class PriorInstallation {
     }
   }
 
-  static const _limit = 512 * 1024 * 1024;
-  static const _changed = FormatException('旧版资料仍在使用或已变化。请关闭旧客户端后重新选择。');
+  Future<TransferPlan> preview(RoomStore store) async {
+    if (await find(_file.parent)==null) throw _LegacySnapshot.changed;
+    return store.readLegacy(_file);
+  }
+}
 
-  Future<(int, DateTime, DateTime)?> _stamp(String suffix) async {
-    final path = _file.path + suffix;
-    final type = await FileSystemEntity.type(path, followLinks: false);
-    if (type == FileSystemEntityType.notFound && suffix.isNotEmpty) return null;
-    if (type != FileSystemEntityType.file) throw _changed;
-    final stat = await FileStat.stat(path);
-    if (stat.type != FileSystemEntityType.file) throw _changed;
-    return (stat.size, stat.modified, stat.changed);
+/// Both the profile importer and recording matcher use this boundary.
+/// Never let SQLite recover a journal or create shared memory in the source.
+abstract final class _LegacySnapshot {
+  static const changed=FormatException('旧版资料仍在使用或已变化。请关闭旧客户端后重新选择。');
+  static const _limit=512*1024*1024;
+  static const _invalid=FormatException('请检查所选的旧版数据库');
+
+  static (int,DateTime,DateTime)? _stat(String path,{bool optional=false}) {
+    final type=FileSystemEntity.typeSync(path,followLinks:false);
+    if (optional && type==FileSystemEntityType.notFound) return null;
+    if (type!=FileSystemEntityType.file) throw changed;
+    final stat=FileStat.statSync(path);
+    if (stat.type!=FileSystemEntityType.file) throw changed;
+    return (stat.size,stat.modified,stat.changed);
   }
 
-  Future<TransferPlan> preview(RoomStore store) async {
-    final database = (await _stamp(''))!;
-    final wal = await _stamp('-wal');
-    final journal = await _stamp('-journal');
-    if ((journal?.$1 ?? 0) > 0) throw _changed;
-    final walBytes = wal?.$1 ?? 0;
-    if (database.$1 < 16 || database.$1 + walBytes > _limit) {
+  static ((int,DateTime,DateTime),(int,DateTime,DateTime)?) _inspect(File file) {
+    final main=_stat(file.path)!;
+    final wal=_stat(file.path+'-wal',optional:true);
+    final journal=_stat(file.path+'-journal',optional:true);
+    _stat(file.path+'-shm',optional:true);
+    if ((journal?.$1??0)>0) throw changed;
+    if (main.$1<16 || main.$1+(wal?.$1??0)>_limit) {
       throw const FormatException('文件为空或超出大小限制');
     }
-    if (walBytes == 0) return store.readClosedLegacy(_file);
+    return (main,wal);
+  }
 
-    // An interrupted upgrade can leave committed rows only in the WAL.
-    // SQLite reconstructs the shared-memory index next to a private copy.
-    // Never open the original for recovery, or fall back to stale main data.
-    final scratch = await Directory.systemTemp.createTemp('astra-upgrade-');
+  static T read<T>(File source,T Function(Database) decode,{bool closed=false}) {
+    final file=closed?source:File(source.resolveSymbolicLinksSync());
+    final before=_inspect(file);
+    final bytes=before.$2?.$1??0;
+    Directory? scratch;
     try {
-      final copy = await _file.copy(scratch.path + '/pure_live.db');
-      final log = await File(_file.path + '-wal').copy(copy.path + '-wal');
-      if (await _stamp('') != database || await _stamp('-wal') != wal ||
-          await _stamp('-journal') != journal ||
-          await copy.length() != database.$1 || await log.length() != walBytes) {
-        throw _changed;
+      var snapshot=file;
+      if (bytes>0) {
+        if (closed) throw changed;
+        if (bytes<=32) throw _invalid;
+        scratch=Directory.systemTemp.createTempSync('astra-upgrade-');
+        final buffer=Uint8List(256*1024);
+        snapshot=_copy(file,scratch.path+'/pure_live.db',before.$1.$1,buffer);
+        final wal=_copy(File(file.path+'-wal'),snapshot.path+'-wal',bytes,buffer);
+        if (_inspect(file)!=before) throw changed;
+        _recover(snapshot,wal);
       }
-      return await store.readLegacy(copy);
+      final name=snapshot.uri.replace(queryParameters:const {'immutable':'1'}).toString();
+      final db=sqlite3.open(name,mode:OpenMode.readOnly,uri:true);
+      final T result;
+      try {
+        db.execute('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
+        result=decode(db);
+      } finally {
+        db.close();
+      }
+      if (_inspect(file)!=before) throw changed;
+      return result;
     } finally {
-      await scratch.delete(recursive: true);
+      scratch?.deleteSync(recursive:true);
+    }
+  }
+
+  // File.copy can preserve read-only permissions. Create writable private
+  // files, and never copy beyond the bounds checked before opening them.
+  static File _copy(File source,String path,int remaining,Uint8List buffer) {
+    final target=File(path);
+    final input=source.openSync();
+    try {
+      final output=target.openSync(mode:FileMode.write);
+      try {
+        while (remaining>0) {
+          final n=input.readIntoSync(buffer,0,remaining.clamp(0,buffer.length));
+          if (n==0) throw changed;
+          output.writeFromSync(buffer,0,n);
+          remaining-=n;
+        }
+        if (input.readByteSync()!=-1) throw changed;
+      } finally {
+        output.closeSync();
+      }
+    } finally {
+      input.closeSync();
+    }
+    return target;
+  }
+
+  // SQLite may silently ignore a damaged WAL and return a perfectly healthy
+  // but obsolete main database. Checkpoint only the disposable copy and
+  // require evidence of a complete commit before exposing any selection.
+  static void _recover(File copy,File wal) {
+    final db=sqlite3.open(copy.path,mode:OpenMode.readWrite);
+    try {
+      db.execute('PRAGMA trusted_schema=OFF');
+      final size=db.select('PRAGMA main.page_size').single.values.single as int;
+      final row=db.select('PRAGMA main.wal_checkpoint(PASSIVE)').single;
+      final frames=row['log'] as int;
+      if (row['busy']!=0 || frames<=0 || frames!=row['checkpointed']) throw _invalid;
+      final frameSize=size+24;
+      final used=32+frames*frameSize;
+      final length=wal.lengthSync();
+      if (length==used) return;
+      if (length<used || (length-used)%frameSize!=0) throw _invalid;
+      // WAL files can retain frames from a previous checkpoint cycle.
+      // Reject an unverified suffix of the current cycle, not recycled space.
+      final input=wal.openSync();
+      try {
+        int word(int offset) {
+          input.setPositionSync(offset);
+          final bytes=input.readSync(4);
+          if (bytes.length!=4) throw _invalid;
+          return ByteData.sublistView(bytes).getUint32(0);
+        }
+        // Reset increments the first salt and randomizes the second.
+        // A single damaged salt is not evidence of an older WAL cycle.
+        if (word(used)==0 || word(16)==word(used+8) || word(20)==word(used+12)) {
+          throw _invalid;
+        }
+      } finally {
+        input.closeSync();
+      }
+    } on SqliteException {
+      throw _invalid;
+    } finally {
+      db.close();
     }
   }
 }
@@ -951,8 +1041,7 @@ extension Transfer on RoomStore {
   Future<TransferPlan> readLegacy(File source) =>
       _decodeDatabase(source.absolute.path,preference('themeColorMigration')==1);
 
-  // Directory imports require a settled database. File imports may also
-  // attach to a live database using SQLite's normal read transaction.
+  // Strict mode is for callers that require a checkpointed file.
   Future<TransferPlan> readClosedLegacy(File source) =>
       _decodeDatabase(source.absolute.path,preference('themeColorMigration')==1,closed:true);
 
@@ -992,42 +1081,7 @@ extension Transfer on RoomStore {
       input.closeSync();
     }
     if (!sqlite) return _ClassicBox.load(source,migrated);
-    // Inspect the actual database directory even if the file picker
-    // returned a symlink. Never ignore uncheckpointed transactions.
-    final database = closed ? source : File(source.resolveSymbolicLinksSync());
-    final stamp = _settledDatabase(database);
-    const changed = FormatException('旧版资料仍在使用或已变化。请关闭旧客户端后重新选择。');
-    if (closed && stamp == null) throw changed;
-    final plan = _readSqlite(database, migrated, immutable: stamp != null);
-    if (stamp != null && _settledDatabase(database) != stamp) throw changed;
-    return plan;
-  }
-
-  // SQLite can create -wal and -shm even with OpenMode.readOnly. Use
-  // immutable only for a stable snapshot and verify it again after close.
-  static (int, DateTime, DateTime)? _settledDatabase(File database) {
-    final stat = database.statSync();
-    if (stat.type != FileSystemEntityType.file) return null;
-    var pending = false;
-    for (final suffix in const ['-wal', '-journal', '-shm']) {
-      final path = database.path + suffix;
-      final type = FileSystemEntity.typeSync(path, followLinks: false);
-      if (type == FileSystemEntityType.notFound) continue;
-      if (type != FileSystemEntityType.file) {
-        throw const FormatException('旧库日志文件异常');
-      }
-      if (suffix != '-shm' && File(path).lengthSync() > 0) pending = true;
-    }
-    return pending ? null : (stat.size, stat.modified, stat.changed);
-  }
-
-  static TransferPlan _readSqlite(File database, bool migrated, {required bool immutable}) {
-    final name = immutable
-        ? database.uri.replace(queryParameters: const {'immutable': '1'}).toString()
-        : database.path;
-    final old = sqlite3.open(name, mode: OpenMode.readOnly, uri: immutable);
-    try {
-      old.execute('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
+    return _LegacySnapshot.read(source,(old) {
       if (old.select('PRAGMA quick_check').first.values.first != 'ok')
         throw const FormatException('旧库校验未通过');
       final tables = old
@@ -1301,9 +1355,7 @@ extension Transfer on RoomStore {
         plan._fileServers,
         plan._presenters,plan._replayOrigins,
       );
-    } finally {
-      old.close();
-    }
+    },closed:closed);
   }
 
   static Map<String, List<String>> _index(

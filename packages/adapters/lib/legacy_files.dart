@@ -4,7 +4,13 @@ import 'dart:io';
 /// The directory picker is the only source of a root. Never enumerate the
 /// user's other installations, follow a link or retain a chosen directory.
 final class LegacyDataFile {
-  const LegacyDataFile._(this.root, this.relative, this.stamp);
+  const LegacyDataFile._(this.root, this.relative, this.stamp, this._wal);
+  final (int, DateTime, DateTime)? _wal;
+  int get totalBytes => stamp.bytes + (_wal?.$1 ?? 0);
+  DateTime get lastModified {
+    final time = _wal?.$2;
+    return time != null && time.isAfter(stamp.modified) ? time : stamp.modified;
+  }
   final Directory root;
   final String relative;
   final ({int bytes, DateTime modified, DateTime changed}) stamp;
@@ -86,11 +92,22 @@ final class LegacyDataFile {
       return null;
     final stat = await candidate.stat();
     if (stat.type != FileSystemEntityType.file) return null;
+    (int, DateTime, DateTime)? wal;
+    if (!relative.endsWith('.hive')) {
+      final path = candidate.path + '-wal';
+      final type = await FileSystemEntity.type(path, followLinks: false);
+      if (type != FileSystemEntityType.notFound) {
+        if (type != FileSystemEntityType.file) return null;
+        final log = await FileStat.stat(path);
+        if (log.type != FileSystemEntityType.file) return null;
+        wal = (log.size, log.modified, log.changed);
+      }
+    }
     return LegacyDataFile._(root, relative, (
       bytes: stat.size,
       modified: stat.modified,
       changed: stat.changed,
-    ));
+    ), wal);
   }
 
   static Future<List<LegacyDataFile>> find(Directory root) async {
@@ -129,11 +146,11 @@ final class LegacyDataFile {
   Future<bool> unchanged() async {
     try {
       if (await FileSystemEntity.type(root.path, followLinks: false) !=
-              FileSystemEntityType.directory ||
-          (await _inspect(root, relative))?.stamp != stamp)
-        return false;
+          FileSystemEntityType.directory) return false;
+      final now = await _inspect(root, relative);
+      if (now == null || now.stamp != stamp || now._wal != _wal) return false;
       if (!settings) {
-        for (final suffix in const ['-wal', '-journal', '-shm']) {
+        for (final suffix in const ['-journal', '-shm']) {
           final sidecar = File(file.path + suffix);
           final type = await FileSystemEntity.type(
             sidecar.path,

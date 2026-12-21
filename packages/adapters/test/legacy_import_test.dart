@@ -492,6 +492,65 @@ void main() {
     }
   });
 
+  test('desktop preview and recording resume recover a reused WAL without touching its directory', () async {
+    final root = await Directory.systemTemp.createTemp('astra WAL #');
+    addTearDown(() => root.delete(recursive: true));
+    final folder = await Directory.fromUri(root.uri.resolve('UserData/')).create();
+    final main = File.fromUri(folder.uri.resolve('pure_live.db'));
+    final wal = File('${main.path}-wal');
+    final original = File.fromUri(root.uri.resolve('writer.db'));
+    final writer = sqlite3.open(original.path);
+    try {
+      // Keep old frames past the final commit, like a reused WAL at exit.
+      writer.execute('''
+        PRAGMA page_size=1024;
+        PRAGMA user_version=4;
+        PRAGMA journal_mode=WAL;
+        PRAGMA wal_autocheckpoint=0;
+        CREATE TABLE follows (identity TEXT, position INTEGER, room TEXT);
+        CREATE TABLE history (identity TEXT, seq INTEGER, room TEXT);
+        CREATE TABLE settings (key TEXT, value TEXT);
+        CREATE TABLE meta (key TEXT, value TEXT);
+        INSERT INTO follows VALUES ('douyu:23', 0,
+          '{"platform":"douyu","roomId":"23","nick":"前一场","title":"直播间"}');
+        PRAGMA wal_checkpoint(RESTART);
+        INSERT INTO follows VALUES ('douyu:24', 1,
+          '{"platform":"douyu","roomId":"24","nick":"最新场","title":"直播间"}');
+        INSERT INTO meta VALUES ('recording.position.42','75000');
+      ''');
+      await original.copy(main.path);
+      await File('${original.path}-wal').copy(wal.path);
+    } finally {
+      writer.close();
+    }
+    final store = RoomStore.open(':memory:');
+    addTearDown(store.close);
+    final data = await main.readAsBytes(), log = await wal.readAsBytes();
+    final entry = (await LegacyDataFile.find(root)).single;
+    expect(entry.totalBytes, data.length + log.length);
+    expect(await entry.unchanged(), isTrue);
+    final plan = await store.readLegacy(entry.file);
+    expect(plan.favorites.map((room) => room.id.key), ['douyu:23', 'douyu:24']);
+    const keys = {'recording.position.42': 0};
+    expect(await RecordingImport.matchPositions(entry.file, keys), {0: 75000});
+    expect(await entry.unchanged(), isTrue);
+    expect(await main.readAsBytes(), data);
+    expect(await wal.readAsBytes(), log);
+    expect(folder.listSync().map((file) => file.path), unorderedEquals([main.path, wal.path]));
+
+    // Even a healthy main database cannot attest to missing commits.
+    const secondFrame = 32 + 1024 + 24;
+    final damaged = log.toList();
+    damaged[secondFrame + 8] ^= 1;
+    for (final broken in [log.sublist(0, secondFrame + 10), damaged, List.filled(log.length, 0x42)]) {
+      await wal.writeAsBytes(broken);
+      await expectLater(store.readLegacy(entry.file), throwsFormatException);
+      await expectLater(RecordingImport.matchPositions(entry.file, keys), throwsFormatException);
+    }
+    expect(store.favorites, isEmpty);
+    expect(await main.readAsBytes(), data);
+  });
+
   test(
     'import sees committed WAL rows and leaves a closed database alone',
     () async {

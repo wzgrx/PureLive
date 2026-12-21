@@ -31,9 +31,7 @@ final class RecordingImport {
         throw const FormatException('请选择旧版数据库');
       }
     } finally {input.closeSync();}
-    final db=sqlite3.open(path,mode:OpenMode.readOnly);
-    try {
-      db.execute('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
+    return _LegacySnapshot.read(File(path),(db) {
       final tables=db.select("SELECT name FROM sqlite_master WHERE type='table' AND "
           "name IN ('meta','settings','history','follows')").map((r)=>r['name']).toSet();
       if (db.userVersion<1 || db.userVersion>4 || tables.length!=4 ||
@@ -58,7 +56,7 @@ final class RecordingImport {
         }
       }
       return Map<int,int>.unmodifiable(positions);
-    } finally {db.close();}
+    });
   }
 
   static RecordingImport read(Database db,Set<String> tables) {

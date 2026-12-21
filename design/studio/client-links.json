@@ -44056,7 +44056,7 @@
       "category.backupSync",
       "ui.data.preview"
     ],
-    "note": "桌面仅在所选目录内查找便携版、Windows Roaming、Linux 数据目录和 macOS 应用支持目录中的旧库。先退出旧版，再选择一份主库、Hive 或电视库预览。移动端继续走单文件入口。",
+    "note": "桌面仅在所选目录内查找便携版、Windows Roaming、Linux 数据目录和 macOS 应用支持目录中的旧库。先退出旧版，再选择一份主库、Hive 或电视库预览。主库大小和时间包含同目录的 WAL 日志。桌面、移动端及录制续播都在临时副本中恢复未写回主库的提交，原文件保持只读。",
     "links": [
       [
         "选择旧安装或资料目录",
@@ -44091,12 +44091,27 @@
       [
         "选择后读取一份旧版资料",
         "apps/client/lib/legacy_directory.dart",
-        "final plan=await store.readClosedLegacy(selected.file);"
+        "final plan=await store.readLegacy(selected.file);"
       ],
       [
         "关闭的旧库免建辅助文件",
         "packages/adapters/lib/legacy.dart",
-        "final plan = _readSqlite(database, migrated, immutable: stamp != null);"
+        "final db=sqlite3.open(name,mode:OpenMode.readOnly,uri:true);"
+      ],
+      [
+        "只在临时副本恢复已提交的 WAL",
+        "packages/adapters/lib/legacy.dart",
+        "static void _recover(File copy,File wal)"
+      ],
+      [
+        "录制续播沿用同一份旧库读取逻辑",
+        "packages/adapters/lib/record_import.dart",
+        "return _LegacySnapshot.read(File(path),(db)"
+      ],
+      [
+        "选择资料时把日志计入大小",
+        "packages/adapters/lib/legacy_files.dart",
+        "int get totalBytes => stamp.bytes"
       ]
     ]
   },
