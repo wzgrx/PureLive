@@ -186,6 +186,8 @@ abstract final class _TvArchive {
   }
 
   static Json encode(RoomStore store) {
+    // Use the same SQLite snapshot as the platform follows in this export.
+    store._observeFollowWrites();
     var omitted=0;
     final refs=<String,_GuideRef>{
       for (final r in store._db.select('SELECT * FROM guide_bindings'))

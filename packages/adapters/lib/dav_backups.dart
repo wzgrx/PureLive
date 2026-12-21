@@ -167,19 +167,32 @@ final class DavBackups implements ForegroundBackup {
   }
 
   Future<Uint8List> snapshot({required bool onlyFollows,bool includeSettings=true,
-      bool includeTv=false,bool includeWall=false,bool includeInteractions=false}) {
-    final data=onlyFollows ? store.exportFavorites() : store.exportProfile(
-        includeSettings:includeSettings,includeTv:includeTv,includeWall:includeWall,
-        includeInteractions:includeInteractions);
-    return _compress(data);
+      bool includeTv=false,bool includeWall=false,bool includeInteractions=false,
+      BackupLock? lock,bool Function()? current}) async {
+    if (lock == null) {
+      final data=onlyFollows ? store.exportFavorites() : store.exportProfile(
+          includeSettings:includeSettings,includeTv:includeTv,includeWall:includeWall,
+          includeInteractions:includeInteractions);
+      return _compress(data);
+    }
+    if (onlyFollows) throw const FormatException('仅关注备份不包含账号记录');
+    // Collect the opted-in envelopes at the same revision as the profile.
+    // Compression may take long enough for a different account to sign in.
+    // Release the SQLite snapshot before serialization or any async work.
+    final data = store._readTransfer(() => (
+      profile: store._profileData(includeSettings:includeSettings, includeTv:includeTv,
+          includeWall:includeWall, includeInteractions:includeInteractions),
+      accounts: _accountRecords(),
+    ));
+    final content = await _compress(jsonEncode(data.profile));
+    if (current?.call() == false) throw const Failure(Problem.cancelled,'已取消备份');
+    return lock._pack(content, data.accounts);
   }
 
   Future<Uint8List> localArchive(BackupLock lock,{required bool includeSettings,required bool includeTv,
-      bool includeWall=false,bool includeInteractions=false}) async {
-    final content=await snapshot(onlyFollows:false,includeSettings:includeSettings,
-        includeTv:includeTv,includeWall:includeWall,includeInteractions:includeInteractions);
-    return lock._pack(content,_accountRecords());
-  }
+      bool includeWall=false,bool includeInteractions=false}) =>
+      snapshot(onlyFollows:false,includeSettings:includeSettings,includeTv:includeTv,
+          includeWall:includeWall,includeInteractions:includeInteractions,lock:lock);
 
   static Future<Uint8List> _compress(String payload)=>Isolate.run(() {
     final data=utf8.encode(payload);
@@ -208,10 +221,9 @@ final class DavBackups implements ForegroundBackup {
     if (includeWall && (onlyFollows || !includeSettings || remote.server.base.scheme!='https')) {
       throw const FormatException('多画面布局需要使用 HTTPS 手动备份');
     }
-    final raw=await snapshot(onlyFollows:onlyFollows,includeSettings:includeSettings,
-        includeTv:includeTv,includeWall:includeWall,includeInteractions:includeInteractions);
-    if (current?.call()==false) throw const Failure(Problem.cancelled,'已取消备份');
-    final bytes=lock==null?raw:await lock._pack(raw,_accountRecords());
+    final bytes=await snapshot(onlyFollows:onlyFollows,includeSettings:includeSettings,
+        includeTv:includeTv,includeWall:includeWall,includeInteractions:includeInteractions,
+        lock:lock,current:current);
     if (current?.call()==false || profiles.selected?.id!=remote.server.id) {
       throw const Failure(Problem.cancelled,'备份位置已更改，请重新选择');
     }
@@ -398,9 +410,7 @@ final class DavBackups implements ForegroundBackup {
         final Uint8List bytes;
         try {
           if (!allowed()) return;
-          final raw=await snapshot(onlyFollows:onlyFollows);
-          if (!allowed()) return;
-          bytes=lock==null?raw:await lock._pack(raw,_accountRecords());
+          bytes=await snapshot(onlyFollows:onlyFollows,lock:lock,current:allowed);
         } finally {
           lock?.dispose();
         }

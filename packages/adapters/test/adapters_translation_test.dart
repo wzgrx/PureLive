@@ -146,6 +146,28 @@ void main() {
   );
 
   group('7-Class Bidirectional Isolation (P0-5) & Legacy Flat Object Backup (P1-53)', () {
+    test('a local archive captures account slots before compression starts', () async {
+      final store = RoomStore.open(':memory:');
+      addTearDown(store.close);
+      final vault = SealedStore(store, _InMemorySecretBox());
+      final backups = DavBackups(DavProfiles(store, vault));
+      addTearDown(backups.dispose);
+      final first = SignInSite.supported.first.id, later = SignInSite.supported.last.id;
+      await vault.put('account/1/$first', 'fixture A');
+      store.favorite(Room(RoomId('douyu', '777'), name: 'A', title: ''), true);
+      const phrase = 'offline fixture for archive tests';
+      final lock = await BackupLock.create(phrase);
+      addTearDown(lock.dispose);
+      final pending = backups.localArchive(lock, includeSettings: true, includeTv: false);
+      // Account B did not exist when the user started the backup.
+      await vault.put('account/1/$later', 'fixture B');
+      final opened = await BackupLock.open(await pending, phrase);
+      expect(opened.sites.map((site) => site.id), [first]);
+      final text = utf8.decode(WebTransport.unpack(opened.profile));
+      expect(store.previewBackup(text).favorites.single.id.key, 'douyu:777');
+      expect(text, isNot(contains('fixture')));
+    });
+
     test('recursively strips secrets & blocked translation items inside nested Lists and non-translation maps in both directions (P0-5)', () {
       final hostileNested = <String, Object?>{
         'backupVersion': 4,

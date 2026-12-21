@@ -528,6 +528,22 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     db.execute(_schemaSql);
   }
 
+  // One synchronous list build or status pass may query thousands of rooms.
+  // Share one SQLite version check across those lookups. A second RoomStore
+  // can commit in the same Dart turn, so its writes expire the check early.
+  // The token only requests a recheck. SQLite decides which store changed.
+  static int _followWrites = 0;
+  int? _checkedWrites;
+
+  void _checkFollowIndex() {
+    if (_checkedWrites == _followWrites) return;
+    _observeFollowWrites();
+    if (_checkedWrites == null) {
+      scheduleMicrotask(() => _checkedWrites = null);
+    }
+    _checkedWrites = _followWrites;
+  }
+
   // data_version advances only for other connections. total_changes()
   // also observes local updates to a title, cover, note or watch time that
   // do not change membership. Never publish a partially applied import.
@@ -628,6 +644,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   }
 
   void _selectionUpdated() {
+    _followWrites++;
     _markInput(SwitchInput.follows);
     selectionChanged?.call();
   }
@@ -824,7 +841,10 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
     return result;
   }
   @override
-  Room? redFollow(Room room)=>(_redIndex??=_readRedFollows()).match(room);
+  Room? redFollow(Room room) {
+    _checkFollowIndex();
+    return (_redIndex ??= _readRedFollows()).match(room);
+  }
 
   Set<String>? _cachedFollowKeys;
   Set<String>? get _followKeys=>_cachedFollowKeys;
@@ -833,10 +853,13 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
     if (value==null) _redIndex=null;
   }
   @override
-  bool follows(RoomId id) => (_followKeys ??= _db
-      .select("SELECT identity FROM library WHERE kind='follow'")
-      .map((row) => row['identity'] as String)
-      .toSet()).contains(id.key);
+  bool follows(RoomId id) {
+    _checkFollowIndex();
+    return (_followKeys ??= _db
+        .select("SELECT identity FROM library WHERE kind='follow'")
+        .map((row) => row['identity'] as String)
+        .toSet()).contains(id.key);
+  }
   @override
   void favorite(Room room, bool value) {
     _followKeys = null;
@@ -1009,7 +1032,10 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
         _db.execute("UPDATE library SET data=? WHERE kind='follow' AND identity=? AND at IS ? AND data=?",
             [replacement,identity,added,data]);
         final applied=_db.select('SELECT changes() AS changed').single['changed']==1;
-        if (applied && room.id.source=='xiaohongshu') _redIndex=null;
+        if (applied && room.id.source=='xiaohongshu') {
+          _redIndex=null;
+          _followWrites++;
+        }
         if (applied && (room.status!=fresh.status || room.liveOccurrence!=fresh.liveOccurrence ||
             room.listingNotice!=fresh.listingNotice)) _markInput(SwitchInput.follows);
         return applied;
@@ -1036,6 +1062,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
       previous=_localRoom(row['data'] as String);
       if (!_acceptRedUpdate(previous,room)) return;
       _redIndex=null;
+      _followWrites++;
     }
     _db.execute("UPDATE library SET data=? WHERE kind='follow' AND identity=?",
         [_localRoomData(room,previous:previous),room.id.key]);

@@ -220,6 +220,21 @@ final class TransferPlan {
 }
 
 extension Transfer on RoomStore {
+  // Read one revision across all selected sections, including the data
+  // used for a destructive preview. A merge already owns a write transaction.
+  T _readTransfer<T>(T Function() read) {
+    if (!_db.autocommit) return read();
+    _db.execute('BEGIN DEFERRED');
+    try {
+      final result = read();
+      _db.execute('COMMIT');
+      return result;
+    } catch (_) {
+      if (!_db.autocommit) _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   // No cookies, secrets, request headers, arbitrary file names or authenticated URLs.
   static const _publicKeys = {
     'clipLimitMB',
@@ -1576,10 +1591,19 @@ extension Transfer on RoomStore {
     return applied;
   }
 
-  Json _portableDates() {
-    final dates = followDates();
-    return {for(final room in favorites.where(_portable))
-      if(dates[room.id.key] case final at?) room.id.key:at};
+  ({List<Json> rooms, Json dates}) _portableFollows() {
+    final rooms = <Json>[], dates = <String, Object?>{};
+    // The row owns the follow date. Most providers do not keep this
+    // timestamp on the decoded Room, and watch times mean something else.
+    for (final row in _db.select(
+        "SELECT identity,data,at FROM library WHERE kind='follow' ORDER BY seq DESC")) {
+      final at = row['at'];
+      final room = RoomStore._localRoom(row['data'] as String, libraryTimeMs: at is int ? at : 0);
+      if (!_portable(room)) continue;
+      rooms.add(_ref(room));
+      if (at is int && at > 0 && row['identity'] == room.id.key) dates[room.id.key] = at;
+    }
+    return (rooms: rooms, dates: dates);
   }
 
   bool get hasWallBackup=>WallLayoutBackup.capture(this)!=null;
@@ -1597,7 +1621,8 @@ extension Transfer on RoomStore {
       includeTv:false,includeWall:false,includeInteractions:true));
 
   Json _profileData({required bool includeSettings,required bool includeTv,required bool includeWall,
-      required bool includeInteractions}) {
+      required bool includeInteractions}) => _readTransfer(() {
+    final follows = _portableFollows();
     // Device exchange filters the snapshot by the sender's chosen parts.
     // A file or WebDAV archive only reads private text on explicit opt-in.
     final events=includeInteractions?records():const <InteractionRecord>[];
@@ -1658,7 +1683,7 @@ extension Transfer on RoomStore {
       'settingsIncluded': includeSettings,
       'roomListPreferences': {
         'version':1,
-        'followAddedAt':_portableDates(),
+        'followAddedAt':follows.dates,
         if (includeSettings) ...{
           'preferences':{...order.encode(ids:ids),
             'hideEmptyFavoritePlatforms':preference('hideEmptyFavoritePlatforms')==true},
@@ -1669,7 +1694,7 @@ extension Transfer on RoomStore {
       },
       'favorite': {
         ...?sections['favorite'],
-        'favoriteRooms': favorites.where(_portable).map(_ref).toList(),
+        'favoriteRooms': follows.rooms,
         if (areas is List) 'favoriteAreas': [
           for (final row in areas.whereType<Json>())
             _exportArea(row),
@@ -1732,23 +1757,24 @@ extension Transfer on RoomStore {
         ],
       },
     };
-  }
+  });
 
-  String exportFavorites() {
+  String exportFavorites() => jsonEncode(_readTransfer(() {
+    final follows = _portableFollows();
     final raw = preference('savedAreas');
-    return jsonEncode({
+    return {
       'backupVersion': 4,
       'backupScope': 'favorites',
-      'roomListPreferences':{'version':1,'followAddedAt':_portableDates()},
+      'roomListPreferences':{'version':1,'followAddedAt':follows.dates},
       'favorite': {
-        'favoriteRooms': favorites.where(_portable).map(_ref).toList(),
+        'favoriteRooms': follows.rooms,
         if (raw is List) 'favoriteAreas': [
           for (final row in _areas(raw))
             _exportArea(row),
         ],
       },
-    });
-  }
+    };
+  }));
 }
 
 /// Explicit options on a local file preview. These records are not public

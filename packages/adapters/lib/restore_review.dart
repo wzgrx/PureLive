@@ -181,7 +181,10 @@ extension RestoreReview on RoomStore {
     return _HistoryRestore(existing,additions,conflicts);
   }
 
-  TransferReview reviewTransfer(TransferPlan plan,{bool replacing=false}) {
+  TransferReview reviewTransfer(TransferPlan plan,{bool replacing=false}) =>
+      _readTransfer(() => _reviewTransfer(plan, replacing));
+
+  TransferReview _reviewTransfer(TransferPlan plan, bool replacing) {
     final differences=<NoteDifference>[];
     if (plan.notes.isNotEmpty) {
       final local={for(final r in _db.select('SELECT identity,note,updated FROM room_notes'))

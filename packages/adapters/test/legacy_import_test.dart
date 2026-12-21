@@ -3,11 +3,97 @@ import 'dart:io';
 
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/legacy_files.dart';
-import 'package:astra_contracts/astra_contracts.dart' show RoomId;
+import 'package:astra_contracts/astra_contracts.dart' show Room, RoomId;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  test('peer follow replacement invalidates membership and presenter lookups without opening the list', () async {
+    final root = await Directory.systemTemp.createTemp('astra-follow-peer-');
+    addTearDown(() => root.delete(recursive: true));
+    final path = root.uri.resolve('library.db').toFilePath();
+    final viewer = RoomStore.open(path), importer = RoomStore.open(path);
+    addTearDown(viewer.close);
+    addTearDown(importer.close);
+    final source = RoomStore.open(':memory:');
+    addTearDown(source.close);
+
+    final old = Room(RoomId('douyu', '1234'), name: 'A', title: '');
+    final next = Room(RoomId('douyu', '5678'), name: 'B', title: '');
+    final host = Room(RoomId('xiaohongshu', '123'), name: 'C', title: '',
+        userId: '123456781234567812345678', broadcastId: '456', redHostVerified: true);
+    final live = Room(RoomId('xiaohongshu', '456'), name: 'C', title: '');
+    viewer.favorite(old, true);
+    viewer.favorite(host, true);
+    source.favorite(next, true);
+    final plan = importer.previewBackup(source.exportFavorites());
+    final preview = importer.reviewTransfer(plan);
+    expect(viewer.follows(old.id), isTrue);
+    expect(viewer.follows(next.id), isFalse);
+    expect(viewer.redFollow(live)?.id, host.id);
+    expect(importer.merge(plan, reviewed: preview, replaceFollows: true), isTrue);
+    expect(viewer.redFollow(live), isNull);
+    expect(viewer.follows(old.id), isFalse);
+    expect(viewer.follows(next.id), isTrue);
+
+    // A connection outside this isolate has no access to its in-memory signal.
+    final other = sqlite3.open(path);
+    try {
+      other.execute("DELETE FROM library WHERE kind='follow'");
+    } finally {
+      other.close();
+    }
+    await Future<void>.value();
+    expect(viewer.follows(next.id), isFalse);
+  });
+
+  test('a stale preview preserves peer edits and a failed export releases its snapshot', () async {
+    final root = await Directory.systemTemp.createTemp('astra-follow-review-');
+    addTearDown(() => root.delete(recursive: true));
+    final path = root.uri.resolve('library.db').toFilePath();
+    final store = RoomStore.open(path);
+    addTearDown(store.close);
+    final incoming = RoomStore.open(':memory:');
+    addTearDown(incoming.close);
+    final first = Room(RoomId('douyu', '1234'), name: 'A', title: '');
+    final second = Room(RoomId('douyu', '5678'), name: 'B', title: '');
+    incoming.favorite(first, true);
+    final plan = store.previewBackup(incoming.exportFavorites());
+    final review = store.reviewTransfer(plan, replacing: true);
+    final peer = RoomStore.open(path);
+    addTearDown(peer.close);
+    peer.favorite(second, true);
+    expect(() => store.merge(plan, reviewed: review, replaceSelected: true),
+        throwsA(isA<TransferChanged>()));
+    expect(store.favorites.single.id, second.id);
+    expect(store.merge(plan), isTrue);
+    final db = sqlite3.open(path);
+    try {
+      db.execute("UPDATE library SET at=1780000000000 WHERE identity=?", [first.id.key]);
+      db.execute("UPDATE library SET at=1780000000123 WHERE identity=?", [second.id.key]);
+      db.execute("INSERT INTO preferences(name,data) VALUES('language','{')");
+      expect(() => store.exportProfile(), throwsFormatException);
+      db.execute("DELETE FROM preferences WHERE name='language'");
+    } finally {
+      db.close();
+    }
+    final backups = [store.exportFavorites(), store.exportProfile(includeTv: true)];
+    for (final (i, file) in backups.indexed) {
+      final target = root.uri.resolve('restored-$i.db').toFilePath();
+      final restored = RoomStore.open(target);
+      try {
+        expect(restored.merge(restored.previewBackup(file)), isTrue);
+      } finally {
+        restored.close();
+      }
+      final reopened = RoomStore.open(target);
+      addTearDown(reopened.close);
+      expect(reopened.favorites.map((r) => r.id), [second.id, first.id]);
+      expect(reopened.followDates(), {first.id.key: 1780000000000, second.id.key: 1780000000123});
+      expect(reopened.merge(reopened.previewBackup(file)), isFalse);
+    }
+  });
+
   test('only known desktop paths are offered and changes invalidate selection', () async {
     final root = await Directory.systemTemp.createTemp('astra #100% ');
     addTearDown(() => root.delete(recursive: true));
