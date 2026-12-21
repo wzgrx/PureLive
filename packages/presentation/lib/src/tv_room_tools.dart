@@ -335,13 +335,13 @@ class _RoomTranscriptState extends State<_RoomTranscript> {
               final event=current??const ChatEvent(ChatKind.system,'');
               final visible=current!=null && player._visibleMessage(current);
               final key=current==null?ValueKey((held,i)):ObjectKey(_slot(current));
-              final name=visible && player.showNames?event.author:'';
+              final name=visible && player.showNames?_chatAuthor(ctx,event):'';
               final giftText=visible?_chatPresentationText(ctx,event,player.room,player.showNames):null;
               final price=visible?event.gift?.displayValue(asYuan:player._gifts.yuan)??'':'';
               final badge=visible && player.showNames && event.badge.isNotEmpty;
               final rank=visible && player.showNames ? event.userLevel??0 : 0;
-              final medal=badge && (event.fansLevel??0)>0
-                  ? event.badge+' '+event.fansLevel.toString():event.badge;
+              final medal=badge?_chatBadge(ctx,event)+
+                  ((event.fansLevel??0)>0?' '+event.fansLevel.toString():''):'';
               return Padding(key:key,padding:const EdgeInsets.symmetric(vertical:3),
                 child:Material(color:const Color(0xff242e40),borderRadius:BorderRadius.circular(10),
                 child:InkWell(focusColor:_tvActiveColor(ctx),borderRadius:BorderRadius.circular(10),
@@ -358,8 +358,7 @@ class _RoomTranscriptState extends State<_RoomTranscript> {
                     child:Text.rich(TextSpan(children:[
                       if (rank>0) TextSpan(text:'Lv.'+rank.toString()+'  ',
                         style:const TextStyle(fontSize:16,fontWeight:FontWeight.w700,color:Color(0xffb8d8ff))),
-                      if (badge) WidgetSpan(alignment:ui.PlaceholderAlignment.middle,
-                        child:_ChatMedal(player.room.id.source,event)),
+                      if (badge) _chatMedalSpan(player.room.id.source,event),
                       if (name.isNotEmpty) TextSpan(text:name+'  ',style:const TextStyle(
                         fontWeight:FontWeight.w600,color:Color(0xffa9caff))),
                       if (visible) _chatContent(event,player.widget.s.covers,textOnly:player._plainChat,size:21,giftText:giftText)

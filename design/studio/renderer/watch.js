@@ -8,7 +8,7 @@ function headerRoom(p=0){
  return row(act('arrow_left','返回','back')+avatar((p+6)%11)+box(txt(s[1],'feedtitle')+row(logo(p)+txt(s[2]+' · '+name,'cut')+ic('arrow_down_s',15),'byline'),'cardinfo')+(wide&&!fold?btn('查看回放','film','plain'):'')+btn(narrow||large?'关注':'已关注','heart_fill','pale follow')+act('roomMenu','房间菜单','moreRoom'),'rhead')
 }
 function composer(value=''){
- return row(row(ic('localTools',18)+txt(value||'发送本地弹幕，只有你看得到','cut single '+(!value?'muted':''))+spacer,'input')+'<span class="send" title="发送本地弹幕">'+mediaGlyph(value?'sendActive':'send',22)+'</span>','composer')
+ return row(row(ic('localTools',18)+txt(value||'仅自己可见','cut single '+(!value?'muted':''))+spacer,'input')+'<span class="send" title="发送本地弹幕">'+mediaGlyph(value?'sendActive':'send',22)+'</span>','composer')
 }
 const talk=[
  ['一只海盐','这一路的景色也太好了吧'],['南方的云','来啦！'],['路过的小林','这是在哪儿拍的呀'],['二月飞鸟','光正好，像电影一样'],['咖啡加奶','这里海拔有多高？'],['小山羊','欢迎回来'],['想去旅行的阿澈','从清晨走到这里，终于看到雪山露出山尖了。'],['夜航','上次去一直在下雨'],['蓝莓汽水','今天的风好大！'],['一颗星球','镜头往左一点，看到了！'],['晴空','太美了'],['橙子','下次想看日落'],['布丁','记得多穿一件衣服'],['月亮邮局','云层散开的一瞬好漂亮'],['米粒','赶上直播啦！']

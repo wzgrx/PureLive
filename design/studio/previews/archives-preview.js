@@ -211,7 +211,7 @@ function archiveBind(s){
   d.onvisibilitychange=()=>{if(iframeDoc===d&&archiveDemo.get(current?.key)===s)arFill63(s,d)};
   arFill63(s,d)
  }
- text('.arLocal','draft','本地弹幕',()=>d.querySelector('.arPublish')?.click());
+ text('.arLocal','draft','本地弹幕，仅自己可见',()=>d.querySelector('.arPublish')?.click());
  archiveGesture63(s,d)
 }
 

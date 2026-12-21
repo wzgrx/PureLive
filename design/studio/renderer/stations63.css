@@ -24,7 +24,7 @@
 .station63 .stField{flex:1;gap:8px;border-radius:28px;border:1px solid var(--line);padding:0 12px;background:var(--canvas);min-height:44px}
 .station63 .stField:focus-within{border-color:var(--brand)}
 .station63 .stDraft{white-space:pre-wrap;min-height:36px;max-height:76px;overflow:auto;font-size:13px;flex:1;outline:none;line-height:1.5;overflow-wrap:anywhere;padding-block:8px}
-.station63 .stDraft:empty:before{content:'发送本地弹幕，仅自己可见';color:var(--sub)}
+.station63 .stDraft:empty:before{content:'仅自己可见';color:var(--sub)}
 .station63 .stField>.ic{color:var(--brand)}
 .station63 .stSend{border-radius:50%;width:44px;height:44px;flex:none;color:#fff;background:#275bbd}
 .dark .station63 .stSend{color:#111f3c;background:#b8cbff}
@@ -106,7 +106,6 @@
  .station63 .stPlayer .miniHud{flex:none}
  .station63 .stContent .stHost .ava{width:48px;height:48px}
  .station63 .stContent .stMsg{font-size:13px;padding:3px 0}
- .station63 .stContent .stDraft:empty:before{content:'本地弹幕，仅自己可见'}
  .ios.land .station63 .stPlayer.full .vtop,.ios.land .station63 .stPlayer.full .transport{padding-inline:43px}
 }
 .station63 .stPreview{text-align:center;padding:8px 12px;box-sizing:border-box;overflow:auto}

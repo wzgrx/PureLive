@@ -91,7 +91,7 @@ function localText63(value){
 }
 function quickMessage63(owner,publish){
  const board=current.key,doc=iframeDoc,field=E('input');
- field.placeholder='本地弹幕，仅自己可见';field.setAttribute('aria-label','本地弹幕');
+ field.placeholder='仅自己可见';field.setAttribute('aria-label','本地弹幕，仅自己可见');
  field.value=owner.draft||'';
  let composing=false;
  const valid=()=>present&&current.key===board&&doc===iframeDoc;
@@ -109,7 +109,7 @@ function quickMessage63(owner,publish){
  field.onkeydown=e=>{
   if(e.key==='Enter'&&!e.isComposing&&!composing){e.preventDefault();e.stopPropagation();send()}
  };
- modal('发送本地弹幕',field,B('发送',send,'solid'));field.focus()
+ modal('发送本地弹幕 · 仅自己可见',field,B('发送',send,'solid'));field.focus()
 }
 // Share the actual command handlers with the full-size toolbar. A
 // visible line selector on a wide player never opens this overflow.

@@ -1,5 +1,5 @@
 import 'media_icons.dart';
-import 'live_room.dart' show canSubmitLocalMessage;
+import 'live_room.dart' show LocalMessageVisibility, canSubmitLocalMessage;
 import 'words.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -1144,7 +1144,7 @@ class _View {
             '',
             bare: true,
             controller: draft, limit: 120,
-            prompt: '发送本地弹幕，仅自己可见',
+            label: const LocalMessageVisibility(),
             submit: (_) {
               if (canSubmitLocalMessage(draft.value)) sendLocal();
             },

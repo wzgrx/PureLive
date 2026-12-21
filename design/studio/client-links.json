@@ -12546,8 +12546,43 @@
       "detail.localSend",
       "kit.chat"
     ],
-    "note": "本地输入与发送私有消息分离，空白或输入法组词中禁用发送，使用 A 组纸飞机双态。输入法及小屏键盘待验。",
+    "note": "本地弹幕仅自己可见。输入时标签浮到边框，组词和空白时禁用发送。Android 17 模拟器已核对 320 dp 窄屏、系统键盘和两倍字号，厂商输入法待验。",
     "links": [
+      [
+        "自动连播前保护未发草稿",
+        "packages/presentation/lib/src/room.dart",
+        "bool canContinue()=>_automaticEpisode"
+      ],
+      [
+        "键盘弹出后按可用高度显示提示",
+        "packages/presentation/lib/src/room_layout.dart",
+        "class _DiscussionHint"
+      ],
+      [
+        "输入时保留可见范围",
+        "native/astra_ui/lib/src/live_room.dart",
+        "class LocalMessageVisibility"
+      ],
+      [
+        "本地昵称与历史标记",
+        "packages/application/lib/src/interaction.dart",
+        "author:nickname,replayed:earlier"
+      ],
+      [
+        "本地称号选择",
+        "packages/presentation/lib/src/interaction.dart",
+        "ChoiceChip(label:AstraText(pair.value)"
+      ],
+      [
+        "昵称与本地来源",
+        "packages/presentation/lib/src/room.dart",
+        "String _chatAuthor("
+      ],
+      [
+        "徽章跟随正文缩放",
+        "packages/presentation/lib/src/room.dart",
+        "WidgetSpan _chatMedalSpan("
+      ],
       [
         "本机输入栏",
         "native/astra_ui/lib/src/live_room.dart",
@@ -31354,7 +31389,7 @@
       [
         "电视粉丝牌",
         "packages/presentation/lib/src/tv_room_tools.dart",
-        "_ChatMedal(player.room.id.source,event)"
+        "_chatMedalSpan(player.room.id.source,event)"
       ],
       [
         "电视礼物面额",

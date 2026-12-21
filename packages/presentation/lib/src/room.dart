@@ -585,7 +585,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
           color: color.computeLuminance() < .22 ? Color.lerp(color, Colors.white, .48) : color,
           shadows: _stroke ? const [Shadow(blurRadius: 2, color: Colors.black)] : null,
         );
-        final author = showNames ? event.author.trim() : '';
+        final author = showNames ? _chatAuthor(ctx,event).trim() : '';
         return Opacity(opacity: _opacity, child: DecoratedBox(
           decoration: BoxDecoration(
             color: Colors.black.withValues(alpha: _listCards ? .58 : .36),
@@ -829,19 +829,24 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _updateWindow();
     _reveal();
     if (!_mayAdvance(player,clock)) return;
-    if (!_automaticEpisode) {
-      notice(context,ClientWords.of(context,'已播放完毕'));
-      return;
+    // switchTo starts a new room generation and clears its predecessor's
+    // draft. Check again after loading the list: typing may have begun then.
+    bool canContinue()=>_automaticEpisode && !_composingLocal && _localDraft.isEmpty;
+    if (canContinue()) {
+      final id=room.id;
+      final list=await _getEpisodes();
+      if (!_mayAdvance(player,clock) || room.id!=id || !_finished ||
+          _episodeIntent!=revision || clock.intent!=seekRevision) return;
+      final index=list.indexWhere(room.sameEpisode);
+      if (canContinue() && index>=0 && index+1<list.length) {
+        notice(context,ClientWords.of(context,'开始播放第 {i} 集',args:{'i':(index+2).toString()}));
+        await switchTo(list[index+1]);
+        return;
+      }
     }
-    final id=room.id;
-    final list=await _getEpisodes();
-    if (!_mayAdvance(player,clock) || room.id!=id || !_finished ||
-        _episodeIntent!=revision || clock.intent!=seekRevision ||
-        !_automaticEpisode) return;
-    final index=list.indexWhere(room.sameEpisode);
-    if (index>=0 && index+1<list.length) {
-      notice(context,ClientWords.of(context,'开始播放第 {i} 集',args:{'i':(index+2).toString()}));
-      await switchTo(list[index+1]);
+    // A bottom snackbar would cover the editor above the system keyboard.
+    if (_discussionKey.currentContext!=null && _local.enabled) {
+      _input._tell(ClientWords.of(context,'已结束'));
     } else {
       notice(context,ClientWords.of(context,'已播放完毕'));
     }
@@ -1769,7 +1774,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         if (_mark(entry) case final mark?)
                           _senderStar(ctx,textSize,_markColor(mark.style,Theme.of(ctx).colorScheme)),
                         ?_questionSpan(entry,textSize),
-                        if (showNames && entry.author.isNotEmpty) TextSpan(text:entry.author+'  '),
+                        if (showNames && entry.author.isNotEmpty) TextSpan(text:_chatAuthor(ctx,entry)+'  '),
                         _chatContent(entry,widget.s.covers,textOnly:_plainChat,size:textSize*1.15,
                             giftText:_chatPresentationText(context,entry,room,showNames)),
                       ]),maxLines:1,overflow:TextOverflow.ellipsis,
@@ -4139,7 +4144,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                             onPressed: () => _insights(1, true),
                             label: Text('查看本次观看历史 · $earlier 条'),
                           )
-                        : AstraText(
+                        : _DiscussionHint(
                             special
                                 ? '暂无醒目留言'
                                 : online
@@ -4147,8 +4152,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                                 : timed && _videoText?.commentsEnabled==true
                                 ? '等待新弹幕'
                                 : _local.enabled?'本地弹幕，仅自己可见':'当前时段没有弹幕',
-                            textAlign:TextAlign.center,
-                            style: TextStyle(color: c.onSurfaceVariant),
                           ),
                   )
                 : _ChatLines(
@@ -4165,9 +4168,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                       final mark = _mark(e);
                       final highlight = mark == null ? null : _markColor(mark.style,c);
                       final price = e.gift?.displayValue(asYuan:!feature && _gifts.yuan) ?? '';
-                      final named=showNames && e.author.isNotEmpty;
+                      final author=showNames?_chatAuthor(context,e):'';
+                      final named=author.isNotEmpty;
                       final hasBadge=showNames && (e.badge.isNotEmpty || (e.userLevel??0)>0);
-                      final split=named && (hasBadge || e.author.characters.length>12 || feature ||
+                      final split=named && (hasBadge || author.characters.length>12 || feature ||
                           MediaQuery.textScalerOf(context).scale(14)>18);
                       return InkWell(
                         onTap:widget.s.desktop!=null && (e.kind==ChatKind.text || e.kind==ChatKind.gift)?
@@ -4205,20 +4209,19 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                                 if (mark.note.isNotEmpty)
                                   TextSpan(text:mark.note+'  ',style:TextStyle(color:highlight,fontWeight:FontWeight.w700)),
                               ],
-                              if (e.kind == ChatKind.local && (!named || !e.author.contains('本机')))
-                                TextSpan(text:'本机  ',style:TextStyle(color:c.primary,fontWeight:FontWeight.w600)),
+                              if (e.kind == ChatKind.local && !named)
+                                TextSpan(text:ClientWords.of(context,'本地')+'  ',style:TextStyle(color:c.primary,fontWeight:FontWeight.w600)),
                               if (showNames && (e.userLevel ?? 0) > 0)
                                 TextSpan(text:'Lv.' + e.userLevel.toString() + ' ',
                                     style:TextStyle(color:c.primary,fontWeight:FontWeight.w600,fontSize:12)),
                               if (showNames && e.badge.isNotEmpty)
-                                WidgetSpan(
-                                  alignment:ui.PlaceholderAlignment.middle,
-                                  child:_ChatMedal(room.id.source,e),
-                                ),
+                                _chatMedalSpan(room.id.source,e),
                               if (named)
                                 WidgetSpan(alignment:ui.PlaceholderAlignment.middle,child:ConstrainedBox(
                                   constraints:BoxConstraints(maxWidth:math.min(260.0,MediaQuery.sizeOf(context).width*.52)),
-                                  child:Padding(padding:const EdgeInsets.only(right:6),child:Text(e.author,
+                                  child:Padding(padding:const EdgeInsets.only(right:6),child:Text(author,
+                                    // WidgetSpan already scales its entire child with the paragraph.
+                                    textScaler:TextScaler.noScaling,
                                     maxLines:1,softWrap:false,overflow:TextOverflow.ellipsis,
                                     style:TextStyle(fontWeight:FontWeight.w600,
                                       color:feature?c.onTertiaryContainer:c.primary))))),
@@ -4368,6 +4371,20 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
 /// Reserve the level before ellipsizing the name. A narrow gradient keeps the
 /// source colours visible even when the two ends need different contrast.
+String _chatAuthor(BuildContext context,ChatEvent event) {
+  if (event.kind!=ChatKind.local || event.id.isEmpty || event.author.isEmpty) return event.author;
+  return ClientWords.of(context,event.replayed?'之前发的':'本地')+' · '+event.author;
+}
+
+String _chatBadge(BuildContext context,ChatEvent event) =>
+    event.kind==ChatKind.local?ClientWords.of(context,event.badge):event.badge;
+
+// A WidgetSpan scales its child once. Inheriting the same text scaler in
+// the medal would multiply the user's accessibility setting a second time.
+WidgetSpan _chatMedalSpan(String source,ChatEvent event)=>WidgetSpan(
+    alignment:ui.PlaceholderAlignment.middle,
+    child:MediaQuery.withNoTextScaling(child:_ChatMedal(source,event)));
+
 class _ChatMedal extends StatelessWidget {
   const _ChatMedal(this.source,this.message);
   final String source;
@@ -4391,7 +4408,7 @@ class _ChatMedal extends StatelessWidget {
     final edge = from(palette?.edge,a);
     final dark = c.brightness == Brightness.dark;
     Color tint(Color value) => Color.alphaBlend(value.withValues(alpha:dark ? .22 : .13),c.surface);
-    final label = message.badge.trim().replaceAll(RegExp(r'\s+'),' ');
+    final label = _chatBadge(context,message).trim().replaceAll(RegExp(r'\s+'),' ');
     final ink = dark ? Colors.white : Colors.black;
     final foreground = Color.lerp(a,ink,dark ? .69 : .64)!;
     return Semantics(

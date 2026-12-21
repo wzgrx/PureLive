@@ -88,8 +88,6 @@ function currentPlayer(app){
   if(!full&&W<385)quality.querySelector('.contentText').textContent=W<345?'原画':'1080P'
  }
  livePlacement63(root);
- const label=root.querySelector('.composer .single');
- if(label)label.textContent=W<365?'发本地弹幕 · 仅自己可见':'发送本地弹幕，仅自己可见';
  if(chatArea){
   if(is('super')){
    chatArea.insertAdjacentHTML('beforebegin',row(txt('本场 3 条','strong')+spacer+btn('本场记录','history','plain superOpen'),'superSummary'))

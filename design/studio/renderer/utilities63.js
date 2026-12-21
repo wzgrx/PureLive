@@ -140,7 +140,7 @@ function utilityPage63(s=utilitySession63()){
  if(has('chat')){
   intro=sub(['弹幕列表','醒目留言'],s.tab,'tab');
   tail=s.tab?empty('chat_3','暂无醒目留言','本场直播的醒目留言会显示在这里。'):list(['北辰　画质清晰，声音也很稳','小屿　这段海浪声真好听','阿杰　送出鲜花 × 6','无声剧场　晚安，明天见',...s.messages.map(m=>'我　'+m)].map((m,i)=>row(avatar(i)+txt(m,'words'),'uChat')).join(''));
-  foot=row(doIt('local',row(ic('localTools',18)+txt(s.draft||'本地弹幕，仅自己可见','cut'),'uMessage'))+op('send',s.draft.trim()?'send_plane_2_fill':'send_plane_2','发送本地弹幕'),'uCompose')
+  foot=row(doIt('local',row(ic('localTools',18)+txt(s.draft||'仅自己可见','cut'),'uMessage'+(s.draft?' hasDraft':'')))+op('send',s.draft.trim()?'send_plane_2_fill':'send_plane_2','发送本地弹幕'),'uCompose')
  }
  if(has('notice'))intro=sub(['空列表','加载失败'],s.tab,'tab')+box(empty(s.tab?'error_warning':'history',s.tab?'暂时没有获取到记录':'还没有观看记录',s.tab?'请稍后再试':'观看直播后，最近浏览的房间会出现在这里。')+tap('visit',s.tab?'重试':'去看直播','','primary'),'uVacant');
  const byId=Object.fromEntries(spec.groups.flatMap(g=>g.rows.map(x=>[x.id,x])));

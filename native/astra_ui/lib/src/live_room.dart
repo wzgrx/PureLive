@@ -745,6 +745,19 @@ bool canSubmitLocalMessage(TextEditingValue value) =>
     value.text.trim().isNotEmpty &&
     (!value.composing.isValid || value.composing.isCollapsed);
 
+/// A short, floating audience label stays visible while typing. Keep the
+/// full instruction for screen readers, even when the chat is not empty.
+class LocalMessageVisibility extends StatelessWidget {
+  const LocalMessageVisibility({super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(
+    ClientWords.of(context,'仅自己可见'),
+    semanticsLabel:ClientWords.of(context,'本地弹幕，仅自己可见'),
+    softWrap:true,
+  );
+}
+
 class LocalMessageBar extends StatefulWidget {
   const LocalMessageBar({super.key,required this.onSend,this.onTools})
       : _submit=null,initialDraft='',onDraftChanged=null,autofocus=false;
@@ -824,10 +837,9 @@ class _LocalMessageBarState extends State<LocalMessageBar> {
             decoration: InputDecoration(
               counterText: '',
               isDense: true,
-              hintMaxLines: 1,
               errorText:_problem,
               errorMaxLines:2,
-              hintText:ClientWords.of(context,'本地弹幕，仅自己可见'),
+              label:const LocalMessageVisibility(),
               prefixIcon: widget.onTools == null
                   ? const Icon(AstraIcons.localTools, size:19)
                   : ListenableBuilder(listenable:_inputFocus, builder:(ctx,_) =>

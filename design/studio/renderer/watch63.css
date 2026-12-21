@@ -54,6 +54,20 @@
 .livePage .send{color:white;background:#235bc6;box-shadow:none;flex:none}
 .livePage .send i{font-size:21px!important;transform:none}
 .composer .single[contenteditable]:empty:before{content:attr(data-hint);color:var(--sub);pointer-events:none}
+/* The label is outside the editable value. Neither paste nor send includes it. */
+.composer .input,.station63 .stField,.arWatch .arCompose,.v63Composer .s63query,.ut63 .uMessage{position:relative;overflow:visible}
+.composer .input:focus-within .single:empty:before,.station63 .stField .stDraft:focus:empty:before,.arWatch .arCompose .arLocal:focus:empty:before{content:none}
+.v63Composer .s63query input:focus::placeholder{color:transparent}
+.composer .input:is(:focus-within,:has(.single:not(.muted)))::after,
+.station63 .stField:is(:focus-within,:has(.stDraft:not(:empty)))::after,
+.arWatch .arCompose:has(.arLocal:is(:focus,:not(:empty)))::after,
+.v63Composer .s63query:is(:focus-within,:has(input:not(:placeholder-shown)))::after,
+.ut63 .uMessage.hasDraft::after{
+ content:'仅自己可见';position:absolute;inset-inline-start:16px;top:0;transform:translateY(-50%);padding:0 4px;
+ font-size:11px;line-height:1.2;color:var(--brand);background:var(--canvas);border-radius:5px;pointer-events:none
+}
+.arWatch .arCompose:has(.arLocal)::after{top:6px;inset-inline-start:26px}
+
 .composer .send[aria-disabled=true],.station63 .stSend[aria-disabled=true]{background:var(--soft);color:var(--brand)}
 .livePage .composer{padding-inline:12px;gap:10px}
 .livePage .composer .input{border-width:1px;padding-inline:13px}

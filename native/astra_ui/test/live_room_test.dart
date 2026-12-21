@@ -181,6 +181,49 @@ void main() {
     await t.tap(find.text('换线路'));
     expect(commands, [RoomAction.retry, RoomAction.lines]);
   });
+  testWidgets('Local draft keeps its audience visible at large text sizes', (t) async {
+    final sent = <String>[];
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: SizedBox(
+              width: 280,
+              child: LocalMessageBar.checked(
+                onTools: () {},
+                onSend: (value) {
+                  sent.add(value);
+                  return null;
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    final audience = find.text('仅自己可见');
+    final editor = find.byType(EditableText);
+    final submit = find.byTooltip('发送本地弹幕');
+    expect(audience, findsOneWidget);
+    expect(t.getRect(audience).right, lessThan(t.getRect(submit).left));
+    await t.showKeyboard(editor);
+    t.testTextInput.updateEditingValue(const TextEditingValue(
+      text: '山顶见',
+      composing: TextRange(start: 0, end: 3),
+    ));
+    await t.pumpAndSettle();
+    expect(t.getRect(audience).bottom, lessThanOrEqualTo(t.getRect(editor).top + 2));
+    await t.tap(submit);
+    expect(sent, isEmpty);
+    await t.enterText(editor, '山顶见');
+    await t.pumpAndSettle();
+    await t.tap(submit);
+    await t.pumpAndSettle();
+    expect(sent, ['山顶见']);
+    expect(audience, findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
   testWidgets('Local send trims and clears once', (t) async {
     final values = <String>[];
     await display(t, const Size(393, 852), LiveState.main, local: values.add);

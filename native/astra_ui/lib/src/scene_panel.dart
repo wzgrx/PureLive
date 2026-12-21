@@ -244,6 +244,7 @@ class SceneState extends State<ScenePanel> {
     String title,
     String value, {
     String? prompt,
+    Widget? label,
     bool bare = false,
     int? limit,
     bool secret = false,
@@ -274,7 +275,8 @@ class SceneState extends State<ScenePanel> {
             style: TextStyle(fontSize: 14, color: ink),
             decoration: InputDecoration(
               counterText: controller == null ? null : '',
-              hintText: prompt ?? '请输入$title',
+              label: label,
+              hintText: prompt ?? (label == null ? '请输入$title' : null),
               hintStyle: TextStyle(color: dim),
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(

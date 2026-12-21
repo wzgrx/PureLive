@@ -28,6 +28,38 @@ class _DiscussionBands extends MultiChildLayoutDelegate {
   bool shouldRelayout(_DiscussionBands oldDelegate)=>false;
 }
 
+/// The keyboard can leave less than one line between the tabs and the
+/// composer. Keep the audience label in the field and omit a partial hint.
+class _DiscussionHint extends StatelessWidget {
+  const _DiscussionHint(this.message);
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final text=ClientWords.of(context,message);
+    final style=DefaultTextStyle.of(context).style.copyWith(
+      color:Theme.of(context).colorScheme.onSurfaceVariant,
+      fontWeight:MediaQuery.boldTextOf(context)?FontWeight.bold:null,
+    );
+    final scale=MediaQuery.textScalerOf(context);
+    return Padding(padding:const EdgeInsets.symmetric(horizontal:12),
+      child:LayoutBuilder(builder:(ctx,box) {
+        if (box.biggest.isEmpty) return const SizedBox.shrink();
+        final lines=TextPainter(text:TextSpan(text:text,style:style),
+          textAlign:TextAlign.center,textDirection:Directionality.of(ctx),
+          locale:Localizations.maybeLocaleOf(ctx),textScaler:scale);
+        try {
+          lines.layout(maxWidth:box.maxWidth);
+          if (lines.height>box.maxHeight) return const SizedBox.shrink();
+        } finally {
+          lines.dispose();
+        }
+        return Text(text,style:style,textAlign:TextAlign.center);
+      }),
+    );
+  }
+}
+
 enum _PlayerBand { header, transport }
 
 /// Reserve the actual transport height first. With the keyboard open a

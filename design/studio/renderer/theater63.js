@@ -97,7 +97,7 @@ function theater63(s=theaterState63()){
   return css('Stage',layer+fade+(top?stripe(top,'v63Top'):'')+middle+(bottom?css('Bottom',bottom):'')+actions);
  }
  function compose(){
-  return stripe(go('本地互动',99,'localTools')+entry('弹幕','','发送本地弹幕，仅自己可见')+lock(b('发送本地弹幕','sendLocal','v63Send',mediaGlyph(draft.trim()?'sendActive':'send',22)),draft.trim()),'v63Composer')
+  return stripe(go('本地互动',99,'localTools')+entry('弹幕','','仅自己可见')+lock(b('发送本地弹幕','sendLocal','v63Send',mediaGlyph(draft.trim()?'sendActive':'send',22)),draft.trim()),'v63Composer')
  }
  function messages(){
   let body='',notice='',head=stripe(tabs(['弹幕列表','醒目留言'],'paid',Number(s.paid))+(wide&&i!==52?ico('收起侧栏','hideSide','close'):go('弹幕设置',76,'settings_3')),'v63Head s63head');

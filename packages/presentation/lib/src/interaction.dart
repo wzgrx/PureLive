@@ -242,7 +242,8 @@ class _LocalToolsState extends State<_LocalTools> {
       if (error!=null) Padding(padding:const EdgeInsets.all(12),child:Text(error!)),
       if (local.enabled) ...[
         _systemLine(true,'本地昵称',_editNickname,value:local.nickname),
-        pick('title','本地称号',LocalInteraction.titles),
+        pick('title',ClientWords.of(context,'本地称号'),
+          LocalInteraction.titles.map((key,value)=>MapEntry(key,ClientWords.of(context,value)))),
         _systemLine(true,'礼物预览平台',_choosePreview,
           value:widget.s.catalog.all.where((v)=>v.id==source).firstOrNull?.title??'通用'),
         _systemLine(true,'增加本地余额',credit,value:local.coins.toString()+'  ·  仅用于本机模拟'),
@@ -338,9 +339,9 @@ class _LocalToolsState extends State<_LocalTools> {
       if (local.enabled) ...[
         ListTile(contentPadding:EdgeInsets.zero,title:const AstraText('本地昵称'),subtitle:Text(local.nickname),
           trailing:const Icon(Icons.edit_outlined),onTap:_editNickname),
-        const Text('本地称号'),
+        const AstraText('本地称号'),
         Wrap(spacing:6,children:[for(final pair in LocalInteraction.titles.entries)
-          ChoiceChip(label:Text(pair.value),selected:local.read('title') == pair.key,onSelected:(_) => save('title',pair.key))]),
+          ChoiceChip(label:AstraText(pair.value),selected:local.read('title') == pair.key,onSelected:(_) => save('title',pair.key))]),
         const Divider(),
         Text('Lv.' + local.level.toString() + '    ' + (local.xp % 500).toString() + ' / 500'),
         Padding(padding:const EdgeInsets.symmetric(vertical:8),child:LinearProgressIndicator(value:(local.xp % 500) / 500)),

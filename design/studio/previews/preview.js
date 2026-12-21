@@ -103,12 +103,12 @@ function afterPreview(){
  if(input){
   input.contentEditable='plaintext-only';
   input.setAttribute('role','textbox');
-  input.setAttribute('aria-label','本地弹幕');
+  input.setAttribute('aria-label','本地弹幕，仅自己可见');
   input.style.cssText='flex:1;user-select:text;outline:none;min-width:0;overflow:hidden;white-space:nowrap;cursor:text';
   const send=input.closest('.composer').querySelector('.send');
   if(input.classList.contains('muted'))input.textContent='';
   if(current.id==='route.LivePlay'&&demoRoom.draft!=null)input.textContent=demoRoom.draft;
-  input.dataset.hint='发送本地弹幕，只有你看得到';
+  input.dataset.hint='仅自己可见';
   const refresh=()=>{
    if(!input.composing&&current.id==='route.LivePlay')demoRoom.draft=input.textContent;
    const ready=Boolean(input.textContent.trim())&&!input.composing;

@@ -87,7 +87,7 @@ function stationDraw(s,focus='',again=true){
  }
  const input=app.querySelector('.stDraft');
  if(input){
-  input.contentEditable='plaintext-only';input.setAttribute('role','textbox');input.setAttribute('aria-label','本地弹幕');
+  input.contentEditable='plaintext-only';input.setAttribute('role','textbox');input.setAttribute('aria-label','本地弹幕，仅自己可见');
   input.textContent=s.draft||'';
   const send=app.querySelector('.stSend');
   const sync=()=>{

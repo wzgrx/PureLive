@@ -190,7 +190,9 @@ class LocalInteraction {
 
   ChatEvent display(InteractionRecord record,{bool earlier = false}) => ChatEvent(
     ChatKind.local,description(record),id:record.key,
-    author:(earlier ? '之前发的 · ' : '本机 · ') + nickname,
+    // Keep the nickname verbatim. The client labels the message in its
+    // current language, including when the room restores earlier messages.
+    author:nickname,replayed:earlier,
     color:LocalItem.lookup(record.gift)?.argb ?? (record.style['danmakuColor'] as int? ?? 0xffffff),
     userLevel:read('showLevelBadge') == true ? level : null,
     badge:read('showPlatformBadge') == true ? (titles[read('title')] ?? '') : '',

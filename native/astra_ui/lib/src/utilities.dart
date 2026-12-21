@@ -1,6 +1,6 @@
 import 'media_icons.dart';
 import 'record_selection.dart';
-import 'live_room.dart' show canSubmitLocalMessage;
+import 'live_room.dart' show LocalMessageVisibility, canSubmitLocalMessage;
 import 'words.dart';
 import 'dart:convert';
 
@@ -1429,7 +1429,7 @@ class _WorkspacePanelState extends State<WorkspacePanel> {
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => send(),
             decoration: InputDecoration(
-              hintText: '本地弹幕，仅自己可见',
+              label: const LocalMessageVisibility(),
               counterText: '',
               prefixIcon: const Icon(AstraIcons.localTools, size: 18),
               filled: true,

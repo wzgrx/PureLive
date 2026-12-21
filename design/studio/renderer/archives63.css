@@ -119,7 +119,7 @@
 .arWatch .arCurrent{background:var(--soft);color:var(--brand)}
 .arWatch .arCompose{padding:6px 12px;gap:12px}
 .arWatch .arLocal{background:var(--canvas);border:1px solid var(--line);border-radius:18px;padding:10px 12px}
-.arWatch .arLocal:empty:before{content:'发送本地弹幕';color:var(--sub)}
+.arWatch .arLocal:empty:before{content:'仅自己可见';color:var(--sub)}
 .arWatch .arPublish{border-radius:22px;color:var(--brand);background:var(--soft)}
 .arWatch .arPopup{color:var(--ink);background:var(--bg);width:min(100%,414px);max-height:100%;overflow:auto;position:absolute;right:0;bottom:0;padding:6px 12px 12px;border-radius:16px 0 0 0;z-index:4}
 .arWatch .arPopup>.arSidebar>.tabs{display:none}
