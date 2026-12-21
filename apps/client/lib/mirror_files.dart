@@ -28,6 +28,24 @@ extension _MirrorFiles on _ScreenLink {
   }
 
   Future<Uint8List> _readMirrorPng(_MirrorCall call) async {
+    final renderer=call.renderer;
+    if (Platform.isWindows && renderer!=null && _canSave(call) &&
+        identical(renderer.srcObject,call.incoming)) {
+      // The Windows plugin uses fopen with a narrow path. Avoid that path
+      // and the platform-thread wait for another frame on a static screen.
+      final rotation=renderer.value.rotation;
+      final swap=rotation==90 || rotation==270;
+      final width=swap?renderer.videoHeight:renderer.videoWidth;
+      final height=swap?renderer.videoWidth:renderer.videoHeight;
+      if (width>0 && height>0 && width*height<=16777216) {
+        try {
+          return await _mirrorPixels(renderer,width,height,png:true);
+        } on Exception {
+          // Retain native capture for backends without texture readback.
+          if (!_canSave(call)) rethrow;
+        }
+      }
+    }
     final temp=await getTemporaryDirectory();
     final work=await temp.createTemp('purelive-mirror-');
     final image=File.fromUri(work.uri.resolve('frame.png'));
@@ -254,44 +272,48 @@ final class _MirrorMovie {
     return clip.encodeDesktop(
       width:width,height:height,
       active:()=>!stopping && link._owns(call),
-      readFrame:()=>_pixels(renderer,width,height),
+      readFrame:()=>_mirrorPixels(renderer,width,height),
       onStarted:()=>_watch(clip.pending),
     );
   }
+}
 
-  Future<Uint8List> _pixels(rtc.RTCVideoRenderer renderer,int width,int height) async {
-    final id=renderer.textureId;
-    final aspect=renderer.value.aspectRatio;
-    if (id==null || !aspect.isFinite || aspect<=0) throw const FormatException();
-    final w=math.min(width.toDouble(),height*aspect);
-    final h=w/aspect;
-    final builder=ui.SceneBuilder();
-    final root=builder.pushOffset(0,0);
-    builder.addTexture(id,width:w,height:h,offset:ui.Offset((width-w)/2,(height-h)/2));
-    builder.pop();
-    final scene=builder.build();
+// Capture the remote texture alone, never the Flutter view or desktop.
+Future<Uint8List> _mirrorPixels(rtc.RTCVideoRenderer renderer,int width,int height,{bool png=false}) async {
+  final id=renderer.textureId;
+  final aspect=renderer.value.aspectRatio;
+  if (id==null || !aspect.isFinite || aspect<=0) throw const FormatException();
+  final w=math.min(width.toDouble(),height*aspect);
+  final h=w/aspect;
+  final builder=ui.SceneBuilder();
+  final root=builder.pushOffset(0,0);
+  builder.addTexture(id,width:w,height:h,offset:ui.Offset((width-w)/2,(height-h)/2));
+  builder.pop();
+  final scene=builder.build();
+  try {
+    final request=scene.toImage(width,height);
+    final ui.Image pixels;
     try {
-      final request=scene.toImage(width,height);
-      final ui.Image pixels;
-      try {
-        pixels=await request.timeout(const Duration(seconds:4));
-      } on TimeoutException {
-        request.then((image)=>image.dispose()).ignore();
-        rethrow;
-      }
-      try {
-        final data=await pixels.toByteData(format:ui.ImageByteFormat.rawRgba);
-        if (data==null || data.lengthInBytes!=width*height*4 ||
-            data.getUint8(((height~/2)*width+(width~/2))*4+3)==0) {
-          throw const Failure(Problem.unavailable,'桌面渲染器未提供镜像像素，请在浏览器接收时录像');
-        }
-        return Uint8List.sublistView(data);
-      } finally {
-        pixels.dispose();
-      }
-    } finally {
-      scene.dispose();
-      root.dispose();
+      pixels=await request.timeout(const Duration(seconds:4));
+    } on TimeoutException {
+      request.then((image)=>image.dispose()).ignore();
+      rethrow;
     }
+    try {
+      final data=await pixels.toByteData(format:ui.ImageByteFormat.rawRgba);
+      if (data==null || data.lengthInBytes!=width*height*4 ||
+          data.getUint8(((height~/2)*width+(width~/2))*4+3)==0) {
+        throw const Failure(Problem.unavailable,'桌面渲染器未提供镜像像素，请在浏览器接收时录像');
+      }
+      if (!png) return Uint8List.sublistView(data);
+      final encoded=await pixels.toByteData(format:ui.ImageByteFormat.png);
+      if (encoded==null || encoded.lengthInBytes>67108864) throw const FormatException();
+      return Uint8List.sublistView(encoded);
+    } finally {
+      pixels.dispose();
+    }
+  } finally {
+    scene.dispose();
+    root.dispose();
   }
 }

@@ -288,16 +288,20 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
       peer.onDataChannel=(channel)=>_observe(call,channel);
       peer.onTrack=(event) {
         if (!_owns(call)) return;
-        if (event.track.kind!='video' || event.streams.length!=1 || call.incoming!=null ||
+        final trackId=event.track.id;
+        if (event.track.kind!='video' || trackId==null || trackId.isEmpty ||
+            event.streams.length!=1 || call.incoming!=null ||
             event.streams.single.getAudioTracks().isNotEmpty ||
             event.streams.single.getVideoTracks().length!=1 ||
-            event.streams.single.getVideoTracks().single.id!=event.track.id) {
+            event.streams.single.getVideoTracks().single.id!=trackId) {
           unawaited(stop(reason:'接收端只支持单路视频'));return;
         }
         call.track=event.track;
         call.incoming=event.streams.single;
         event.track.onEnded=() {if (_owns(call)) unawaited(stop());};
-        call.renderer!.setSrcObject(stream:call.incoming).catchError((Object _) {
+        // The binding defaults to "0", which the desktop renderer treats
+        // as a literal track ID. Bind the exact track validated above.
+        call.renderer!.setSrcObject(stream:call.incoming,trackId:trackId).catchError((Object _) {
           if (_owns(call)) unawaited(stop(reason:'镜像画面加载失败'));
         }).ignore();
       };

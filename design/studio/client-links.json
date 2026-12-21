@@ -6097,7 +6097,7 @@
       "ui.remote.screen-notice",
       "ui.remote.capture-hint"
     ],
-    "note": "屏幕共享按配对目标逐次确认。接收端可保存无声画面。系统撤销、连接和布局待验。",
+    "note": "屏幕共享按配对目标逐次确认。接收端将通过单轨检查的视频编号直接交给渲染器。Windows 同机 WebRTC 已验证首帧、截图、录制和断开入库。跨设备配对及系统权限撤销待验。",
     "links": [
       [
         "本机授权",
@@ -13850,6 +13850,11 @@
         "if (event.track.kind!='video'"
       ],
       [
+        "绑定已确认的视频轨",
+        "apps/client/lib/mirror_session.dart",
+        "setSrcObject(stream:call.incoming,trackId:trackId)"
+      ],
+      [
         "停止与收尾",
         "apps/client/lib/mirror_session.dart",
         "Future<void> stop({String reason="
@@ -13870,7 +13875,7 @@
     "screens": [
       "route.ScreenMirror"
     ],
-    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。首帧失败不启动编码，后续取帧中断时先收尾已有画面。已验证本机 FFmpeg，真实跨设备纹理和手机编码待验。",
+    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。首帧失败不启动编码，后续取帧中断时先收尾已有画面。Windows 已通过本机 WebRTC 验证中文目录截图、纹理取帧与横竖屏切换成片。跨设备共享和手机编码待验。",
     "links": [
       [
         "截图与格式识别",
@@ -13910,7 +13915,12 @@
       [
         "仅合成镜像纹理",
         "apps/client/lib/mirror_files.dart",
-        "Future<Uint8List> _pixels("
+        "Future<Uint8List> _mirrorPixels("
+      ],
+      [
+        "Windows 内存 PNG",
+        "apps/client/lib/mirror_files.dart",
+        "return await _mirrorPixels(renderer,width,height,png:true)"
       ]
     ]
   },
