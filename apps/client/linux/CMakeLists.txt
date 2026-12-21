@@ -92,6 +92,26 @@ set_target_properties(${BINARY_NAME}
 set(MIMALLOC_USE_STATIC_LIBS OFF CACHE BOOL "Use the platform allocator" FORCE)
 include("${CMAKE_CURRENT_BINARY_DIR}/astra_plugins.cmake")
 
+# Flutter installs plugin binaries as files, so CMake never replaces their
+# build RUNPATH. Load Flutter, WebRTC and mpv beside each plugin in lib/.
+foreach(plugin IN LISTS FLUTTER_PLUGIN_LIST)
+  set(target "${plugin}_plugin")
+  get_target_property(kind ${target} TYPE)
+  if(kind STREQUAL "SHARED_LIBRARY" OR kind STREQUAL "MODULE_LIBRARY")
+    set_target_properties(${target} PROPERTIES
+      BUILD_WITH_INSTALL_RPATH TRUE
+      INSTALL_RPATH "$ORIGIN")
+    # Before installation the plugin's private libraries (e.g. libwebrtc)
+    # are still in the package cache. Expose them only to the linker.
+    foreach(dependency IN LISTS ${plugin}_bundled_libraries)
+      if(IS_ABSOLUTE "${dependency}")
+        get_filename_component(lib_dir "${dependency}" DIRECTORY)
+        target_link_options(${BINARY_NAME} PRIVATE "LINKER:-rpath-link,${lib_dir}")
+      endif()
+    endforeach()
+  endif()
+endforeach()
+
 
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build
@@ -153,19 +173,6 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
 endif()
 
 if(DEFINED ENV{ASTRA_MPV_ROOT})
-  # Flutter copies plugin files with install(FILES), so it does not rewrite
-  # their build RUNPATH on install. They already live inside lib/ beside
-  # libmpv.so.2. Avoid retaining the build host's mpv development path.
-  foreach(mpv_plugin media_kit_libs_linux_plugin media_kit_video_plugin)
-    if(TARGET ${mpv_plugin})
-      get_target_property(mpv_plugin_type ${mpv_plugin} TYPE)
-      if(mpv_plugin_type STREQUAL "SHARED_LIBRARY" OR mpv_plugin_type STREQUAL "MODULE_LIBRARY")
-        set_target_properties(${mpv_plugin} PROPERTIES
-          BUILD_WITH_INSTALL_RPATH TRUE
-          INSTALL_RPATH "$ORIGIN")
-      endif()
-    endif()
-  endforeach()
   install(FILES "$ENV{ASTRA_MPV_ROOT}/lib/libmpv.so.2"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
 endif()

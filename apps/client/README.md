@@ -16,7 +16,18 @@ flutter pub get --enforce-lockfile
 flutter run -d <设备标识>
 ~~~
 
-Linux 需要 GTK 3、epoxy、mpv 开发包和标准 Flutter 桌面构建工具。x86-64 开发机可先从仓库根目录执行 `source toolchain/linux-mpv.sh`，将已校验的 mpv 0.42.0 引入当前 shell，重新配置 CMake 后随开发包复制 libmpv。独立启动仍需系统音频服务。打包发行前另行核对第三方库和许可证。
+## Linux x64 便携包
+
+在 Linux x86-64 上准备 Flutter 桌面工具链、Python 3.10 以上、binutils、GTK 3、epoxy、PulseAudio 和 WebKitGTK 4.1 开发包。完整包包含账号与访客网页进程，要求 WebKitGTK 2.40 以上。在仓库根目录运行以下命令。
+
+~~~sh
+source toolchain/linux-mpv.sh
+python3 toolchain/linux_build.py
+~~~
+
+[打包工具](../../toolchain/linux_build.py)按锁文件解析依赖，构建 Release，从成品读取版本和构建号，核对 pubspec、插件加载路径和本机动态库依赖。默认输出至 `apps/client/build/installers/` 并打印 SHA-256。仅在刚刚完成同一份源码的 Linux Release 构建后使用 `--pack-only`，版本一致本身无法证明源码一致。正式分发前仍需核对目标发行版、第三方库及许可证。
+
+解压并进入应用目录后可直接运行 `./astra`。可选的 `python3 desktop.py install` 注册当前用户的菜单入口和“打开方式”，支持带空格的文件路径。移动或换版前先在原目录运行 `python3 desktop.py remove`。如菜单已由其他安装或用户修改，工具会保留现有文件。独立启动还需要系统图形、音频和桌面会话服务。
 
 ## Android 覆盖升级
 
