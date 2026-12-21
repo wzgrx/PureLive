@@ -13,6 +13,9 @@
 
 ## 2026-12-21 工作区集中验收
 
+- 上述测试策略在[旧库导入](../packages/adapters/lib/legacy.dart)的应用。文件选择器预览已关闭的 WAL 库曾在原目录留下两个辅助文件。[回归](../packages/adapters/test/legacy_import_test.dart)在 Ubuntu 先复现，修复后 Windows 和 Ubuntu 均通过。未写回主库的已提交记录可通过文件选择器读取，目录入口拒绝活跃日志。关闭后原文件字节一致且未新增辅助文件。
+- Ubuntu 另按 Neon 固定基线的 22 张表建空库，填入两个直播间的合成样本，核对保留已有关注、历史顺序、标签、备注、关联、线路偏好、重复合并和重开，secrets 与 legacy_values 保留在源端。此项和 13 项现有档案测试均通过。只覆盖上述数据路径，未使用用户资料或做真机迁移。下列安装包早于本次导入修复。
+
 - 客户端源码 `2ce72066c`，版本 `6.3.0-dev.1+6300`。Windows x64 Release 编译通过。[安装器](../apps/client/windows/packaging/astra.iss) 从 EXE 读取版本，修正与[更新器](../packages/adapters/lib/releases.dart)不匹配的前缀、构建号和后缀。实包保留 dev.1，模拟正式版本资源产生 `PureLive-6.3.0-6300-windows-x64-setup.exe`。隔离运行安装目录判定，10 种输入覆盖新建、空目录、合法更新和修复、旧版、混装、无标识、错误标识、其他数据和同名文件。未运行完整安装、升级或卸载。未签名安装包 SHA-256 `1a7485e8c5ddf1e9f7fd63339e8d13dd836c8abbdbfe20759c9e538064169ce3`。
 - 同一客户端源码的 Android Release APK 编译通过。API 24–37，手机与 TV 入口均有声明，三种 ABI 各 12 个原生库。zipalign 16 KB 和 64 位 ELF 对齐检查通过，签名校验明确报缺少 MANIFEST.MF。开发标识 `com.mystyle.purelive.astra` 与 Neon 正式包并存，未做覆盖升级。APK SHA-256 `524a16ddc58d56bf4a90509e644395f894b8798cb417ddd5d4635b26598f4bbb`。以上两包只记录该次构建，后续源码变化须按影响复验。
 

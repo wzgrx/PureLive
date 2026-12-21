@@ -854,9 +854,8 @@ extension Transfer on RoomStore {
   Future<TransferPlan> readLegacy(File source) =>
       _decodeDatabase(source.absolute.path,preference('themeColorMigration')==1);
 
-  // Only the directory picker uses this after excluding active journals.
-  // A file from the system picker can still have a live WAL, so keep the
-  // normal SQLite read transaction for that separate path.
+  // Directory imports require a settled database. File imports may also
+  // attach to a live database using SQLite's normal read transaction.
   Future<TransferPlan> readClosedLegacy(File source) =>
       _decodeDatabase(source.absolute.path,preference('themeColorMigration')==1,closed:true);
 
@@ -896,12 +895,40 @@ extension Transfer on RoomStore {
       input.closeSync();
     }
     if (!sqlite) return _ClassicBox.load(source,migrated);
-    // Open and release the read-only handle in the same worker. Nothing from
-    // the active RoomStore or its connections crosses the isolate boundary.
-    // A read-only connection may otherwise create -shm / -wal files next
-    // to a closed legacy database that was last in WAL mode.
-    final name=closed?source.uri.replace(queryParameters:const {'immutable':'1'}).toString():path;
-    final old = sqlite3.open(name, mode: OpenMode.readOnly,uri:closed);
+    // Inspect the actual database directory even if the file picker
+    // returned a symlink. Never ignore uncheckpointed transactions.
+    final database = closed ? source : File(source.resolveSymbolicLinksSync());
+    final stamp = _settledDatabase(database);
+    const changed = FormatException('旧版资料仍在使用或已变化。请关闭旧客户端后重新选择。');
+    if (closed && stamp == null) throw changed;
+    final plan = _readSqlite(database, migrated, immutable: stamp != null);
+    if (stamp != null && _settledDatabase(database) != stamp) throw changed;
+    return plan;
+  }
+
+  // SQLite can create -wal and -shm even with OpenMode.readOnly. Use
+  // immutable only for a stable snapshot and verify it again after close.
+  static (int, DateTime, DateTime)? _settledDatabase(File database) {
+    final stat = database.statSync();
+    if (stat.type != FileSystemEntityType.file) return null;
+    var pending = false;
+    for (final suffix in const ['-wal', '-journal', '-shm']) {
+      final path = database.path + suffix;
+      final type = FileSystemEntity.typeSync(path, followLinks: false);
+      if (type == FileSystemEntityType.notFound) continue;
+      if (type != FileSystemEntityType.file) {
+        throw const FormatException('旧库日志文件异常');
+      }
+      if (suffix != '-shm' && File(path).lengthSync() > 0) pending = true;
+    }
+    return pending ? null : (stat.size, stat.modified, stat.changed);
+  }
+
+  static TransferPlan _readSqlite(File database, bool migrated, {required bool immutable}) {
+    final name = immutable
+        ? database.uri.replace(queryParameters: const {'immutable': '1'}).toString()
+        : database.path;
+    final old = sqlite3.open(name, mode: OpenMode.readOnly, uri: immutable);
     try {
       old.execute('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
       if (old.select('PRAGMA quick_check').first.values.first != 'ok')

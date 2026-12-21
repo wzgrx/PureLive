@@ -43510,7 +43510,7 @@
       [
         "关闭的旧库免建辅助文件",
         "packages/adapters/lib/legacy.dart",
-        "final name=closed?source.uri.replace("
+        "final plan = _readSqlite(database, migrated, immutable: stamp != null);"
       ]
     ]
   },
