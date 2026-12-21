@@ -354,13 +354,16 @@ class _ProjectionState extends State<_Projection> {
 
   // Quit and source replacement may overlap the same surface retirement.
   // Neither may start a second native disposal, or exit ahead of the first.
-  Future<void> _release() {
+  Future<void> _release({bool switching=false}) {
     final pending=_retiring;
     if (pending!=null) return pending;
-    return _retiring=_detachPlayer().whenComplete(() { _retiring=null; });
+    // Only hand off a fully started, healthy surface to the next stream.
+    // Cancelled opens, empty slots, disconnects and failures still close it.
+    final reuse=Platform.isWindows && switching && _source!=null && !_failed;
+    return _retiring=_detachPlayer(reuse).whenComplete(() { _retiring=null; });
   }
 
-  Future<void> _detachPlayer() async {
+  Future<void> _detachPlayer(bool reuse) async {
     _failed=false;
     final old = _decoder;
     _decoder = null;
@@ -377,7 +380,8 @@ class _ProjectionState extends State<_Projection> {
       await WidgetsBinding.instance.endOfFrame.timeout(const Duration(milliseconds:400),onTimeout:() {});
     }
     try {
-      await old.close().timeout(Duration(seconds:_closing?2:6));
+      final retire=reuse && !_closing ? old.retireForReuse() : old.close();
+      await retire.timeout(Duration(seconds:_closing?2:6));
     } catch (_) {
       // Schedule shutdown after the retirement Future unwinds. Waiting for
       // _quit here would wait on this same Future. Do not restart while a
@@ -398,6 +402,7 @@ class _ProjectionState extends State<_Projection> {
         _next = null;
         final source=data.source,paused=data.paused;
         if (source==null) {
+          if (Platform.isWindows) MpvDecoder.discardStandby();
           await _release();
           if (!_closing) setState(() => _status='请选择有画面的直播间');
           continue;
@@ -410,9 +415,11 @@ class _ProjectionState extends State<_Projection> {
           continue;
         }
         _status = '正在切换画面';
-        await _release();
+        await _release(switching:true);
         if (_closing || _next != null) continue;
         final player = _decoder = MpvDecoder(silentDisplay:true);
+        // Listening for failures below creates the native player.
+        if (Platform.isWindows) player.allowReuse();
         _opening=source;
         final start = _awaiting = DecoderStart();
         _failures = player.failures.listen((error) {
@@ -454,6 +461,8 @@ class _ProjectionState extends State<_Projection> {
   Future<void> _quit({bool missing=false,bool failed=false}) async {
     if (_closing) return;
     _closing = true;
+    // Invalidate a pending handoff before waiting on the retiring decoder.
+    if (Platform.isWindows) MpvDecoder.discardStandby();
     _poll?.cancel();
     _awaiting?.cancel();
     _next = null;

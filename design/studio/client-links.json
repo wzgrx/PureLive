@@ -25016,7 +25016,7 @@
       "ui.multi.selected",
       "ui.system.native-window"
     ],
-    "note": "Windows 按播放器和窗口隔离通知。占位纹理不宣告首帧。新尺寸绘制成功后才换纹理，注销回调保留读者的数据。设备不可用时尝试软件输出，释放完成后再通知播放器。",
+    "note": "Windows 按播放器和窗口隔离通知。占位纹理不宣告首帧。新尺寸绘制成功后才换纹理，显卡帧的尺寸与句柄保留到注销完成。设备不可用时尝试软件输出，释放完成后再通知播放器。",
     "links": [
       [
         "Windows 依赖接入",
@@ -25047,6 +25047,11 @@
         "Windows 纹理引导",
         "apps/client/windows/video/video_output_manager.cc",
         "bool Bootstrap()"
+      ],
+      [
+        "显卡帧尺寸与纹理共用生命周期",
+        "apps/client/windows/video/video_output_manager.cc",
+        "return &frame->gpu;"
       ],
       [
         "显卡和软件帧切换",
@@ -43241,7 +43246,7 @@
       "ui.room.external",
       "detail.desktopNew"
     ],
-    "note": "桌面副屏移动和全屏后再次检查目标显示器。等待首帧时调整显示比例或暂停，共用正在打开的解码器。主窗口独立接收文件。",
+    "note": "桌面副屏移动和全屏后再次检查目标显示器。等待首帧时调整显示比例或暂停，共用正在打开的解码器。主窗口独立接收文件。Windows 副屏仅在换源时复用正常出画的静音播放器。空画面、打开未完成、故障和退出走释放流程。",
     "links": [
       [
         "副屏连接独立释放",
@@ -43264,9 +43269,19 @@
         "if role != \"playback\" && role != \"display\" {"
       ],
       [
+        "Windows 副屏换源",
+        "apps/client/lib/projection.dart",
+        "final reuse=Platform.isWindows && switching"
+      ],
+      [
+        "静音输出复用边界",
+        "packages/media/lib/astra_media.dart",
+        "_output.vo,_output.enhance,silentDisplay);"
+      ],
+      [
         "副屏中断释放旧播放器",
         "apps/client/lib/projection.dart",
-        "Future<void> _detachPlayer() async"
+        "Future<void> _detachPlayer(bool reuse) async"
       ],
       [
         "副屏不打开独立音轨",

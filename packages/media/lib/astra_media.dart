@@ -534,7 +534,7 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
   }
 
   Object get _config=>(_output.host,_output.hwdec,_output.hardware,_output.gpuTexture,
-      _output.ao,_output.vo,_output.enhance);
+      _output.ao,_output.vo,_output.enhance,silentDisplay);
   int? _ticket;
   Player? _owner;
   bool _reused=false;
@@ -547,7 +547,10 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
   }
   @override
   void allowReuse() {
-    if (!silentDisplay && !standalone && !_picture && !_output.videoDisabled && _owner==null) _ticket=++_generation;
+    // The Windows display process has its own isolate and a permanently
+    // silent player. Its output must never be handed to an audible session.
+    if (silentDisplay && !Platform.isWindows) return;
+    if (!standalone && !_picture && !_output.videoDisabled && _owner==null) _ticket=++_generation;
   }
 
   Player get player=>_owner??_create();
@@ -1445,7 +1448,7 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
           await core.setProperty('sub-visibility', 'no');
           await core.setProperty('secondary-sub-visibility', 'no');
           await owner.setRate(1);
-          await owner.setVolume(100);
+          await owner.setVolume(silentDisplay?0:100);
           if (_ticket==_generation && _idle==null && !owner.state.playing &&
               owner.state.playlist.medias.isEmpty) {
             _idle=_IdleMpv(owner,controller,_config);

@@ -112,11 +112,6 @@ struct Frame {
     return &lease->view;
   }
 
-  struct ReadGpu {
-    Gpu view{};
-    std::shared_ptr<Frame> frame;
-  };
-
   static const Gpu* surface(const std::shared_ptr<Frame>& frame) {
     // A paused video may get no further mpv updates. Never export a dead
     // handle to Flutter; wake the serial worker once to replace this frame.
@@ -125,15 +120,10 @@ struct Frame {
       if (!frame->removed.exchange(true) && frame->wake) frame->wake();
       return nullptr;
     }
-    auto* lease = new (std::nothrow) ReadGpu;
-    if (!lease) return nullptr;
-    lease->frame = frame;
-    lease->view = frame->gpu;
-    lease->view.release_context = lease;
-    lease->view.release_callback = [](void* context) {
-      delete static_cast<ReadGpu*>(context);
-    };
-    return &lease->view;
+    // Flutter Windows reads visible_width/height after importing the handle
+    // and invoking the optional release callback. Keep the descriptor with
+    // its immutable resource until Retire's unregister callback completes.
+    return &frame->gpu;
   }
 };
 
