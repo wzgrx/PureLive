@@ -165,18 +165,48 @@ final class RoomStatusChecks {
   Future<_Reply> _direct(StatusSource site,Room room,{required bool monitor})=>
       _request(site,[room],group:false,forceSingle:true,monitor:monitor).single;
 
+  static bool _outage(_Reply reply)=>
+      reply.error==Problem.malformed || reply.error==Problem.transport;
+
   /// Resolve in user order. A later fast response cannot displace the
   /// preferred channel. Do not start the next platform until it is needed.
-  Stream<Room> ranked(List<Room> candidates,{
+  Stream<Room> ranked(Iterable<Room> candidates,{
+    int maximum=0,
+    bool Function(String source)? hasAlternative,
     required bool Function() current,
     required bool Function(Room) wanted,
     required Set<String> blocked,
     void Function(RoomId)? checked,
   }) async* {
-    final replies=<RoomId,_Reply>{};
-    // Per switch attempt only. A healthy direct answer clears the streak;
-    // an empty batch does not count as a malformed individual response.
     final broken=<String,int>{};
+    final rows=candidates.iterator;
+    var remaining=maximum;
+    while (current()) {
+      final window=<Room>[];
+      while ((maximum==0 || window.length<remaining) && rows.moveNext()) {
+        if (!blocked.contains(rows.current.id.source)) window.add(rows.current);
+      }
+      if (window.isEmpty) return;
+      final last=maximum==0 || window.length<remaining;
+      final source=window.first.id.source;
+      final reserve=!last && remaining>=3 && _sites[source] is BatchStatusSource &&
+          window.every((room)=>room.id.source==source) && (hasAlternative?.call(source)??true);
+      yield* _rankedWindow(window,current:current,wanted:wanted,blocked:blocked,
+          broken:broken,checked:checked,reserve:reserve,issued:(count)=>remaining-=count);
+      if (last || remaining<=0) return;
+    }
+  }
+
+  Stream<Room> _rankedWindow(List<Room> candidates,{
+    required bool Function() current,
+    required bool Function(Room) wanted,
+    required Set<String> blocked,
+    required Map<String,int> broken,
+    required void Function(RoomId)? checked,
+    required bool reserve,
+    required void Function(int) issued,
+  }) async* {
+    final replies=<RoomId,_Reply>{};
     final groups=<String,Queue<Room>>{};
     for(final room in candidates) {
       (groups[room.id.source]??=Queue<Room>()).add(room);
@@ -193,14 +223,21 @@ final class RoomStatusChecks {
       if(!replies.containsKey(room.id)) {
         while(todo.isNotEmpty && todo.first.id!=room.id) { todo.removeFirst(); }
         final batch=<Room>[];
-        final limit=_limit(site,todo.length,monitor:true);
+        // A full first batch on one platform must leave a slot for
+        // failover. If healthy, the last room still keeps its priority.
+        final cap=reserve && todo.length==candidates.length ? todo.length-1 : todo.length;
+        final limit=min(cap,_limit(site,todo.length,monitor:true));
         while(todo.isNotEmpty && batch.length<limit) {
           final next=todo.removeFirst();
           if(eligible(next)) batch.add(next);
         }
         if(batch.isNotEmpty) {
+          issued(batch.length);
           final all=await Future.wait(_request(site,batch,group:batch.length>1,monitor:true));
           if(!current()) return;
+          // A failed batch followed by a failed independent lookup is
+          // sufficient evidence. Missing rows in a valid batch are not.
+          if (all.every((r)=>r.batch && _outage(r))) broken[source]=1;
           for(var i=0;i<batch.length;i++) {
             final response=all[i];
             if(response.error==Problem.cancelled) throw const Failure(Problem.cancelled,'来源已切换');
@@ -211,6 +248,11 @@ final class RoomStatusChecks {
       }
       if(!current() || !eligible(room)) continue;
       var answer=replies.remove(room.id);
+      if ((broken[source]??0)>=2 && answer?.batch==true && answer?.room==null) {
+        // Skip further omissions until the next verified row in this batch.
+        checked?.call(room.id);
+        continue;
+      }
       // A shared read might have started well before this worker joined.
       // Waiting for the rest of a batch must not renew that answer's age.
       final age=answer==null?null:DateTime.now().difference(answer.requested);
@@ -221,9 +263,16 @@ final class RoomStatusChecks {
       if(!current()) return;
       if(accounts[source]!=_revision(source) || answer.error==Problem.cancelled) throw const Failure(Problem.cancelled,'来源已切换');
       if(answer.error==Problem.throttled) blocked.add(source);
-      if (!answer.batch && answer.error==Problem.malformed) {
-        if (broken.update(source,(n)=>n+1,ifAbsent:()=>1)>=2) blocked.add(source);
-      } else if (answer.room!=null) {
+      // Only consecutive failed confirmations count. A batch omission,
+      // an offline room or a private room is not a platform outage.
+      if (!answer.batch && _outage(answer)) {
+        if (broken.update(source,(n)=>n+1,ifAbsent:()=>1)>=2) {
+          // Do not throw away a healthy result already in this same batch.
+          if (!replies.entries.any((e)=>e.key.source==source && e.value.room!=null)) {
+            blocked.add(source);
+          }
+        }
+      } else {
         broken.remove(source);
       }
       // Only a candidate actually reached in rank order counts. A later

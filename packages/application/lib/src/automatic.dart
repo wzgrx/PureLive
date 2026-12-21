@@ -777,18 +777,21 @@ final class AutoAdvance {
           if (step!=null && step.platform.isNotEmpty && candidate.id.source!=step.platform) return false;
           return catalog.statusChecks.supports(candidate);
         }
-        final candidates=<Room>[];
-        for (final candidate in rank(pool)) {
-          if (maximum!=0 && candidates.length>=maximum) break;
-          if (!eligible(candidate) || !checked.add(candidate.id)) continue;
-          remember(candidate.id.source);
-          candidates.add(candidate);
+        // Pull replacements only when an earlier platform stops answering.
+        // Never assign the whole layer's budget to unissued checks.
+        Iterable<Room> candidates() sync* {
+          for (final candidate in rank(pool)) {
+            if (!eligible(candidate) || !checked.add(candidate.id)) continue;
+            remember(candidate.id.source);
+            yield candidate;
+          }
         }
         // Follow membership is indexed. Queue and history require loading
         // the collection, so re-read those only for a verified live result.
         bool wanted(Room room)=>!occupied(room) && (step!=null || library.follows(room.id)) &&
             (step?.mode!=FallbackMode.queue || !_removedDuringCheck.contains(room.id));
-        await for(final fresh in catalog.statusChecks.ranked(candidates,
+        await for(final fresh in catalog.statusChecks.ranked(candidates(),maximum:maximum,
+            hasAlternative:(site)=>pool.any((r)=>r.id.source!=site && !checked.contains(r.id) && eligible(r)),
             current:valid,wanted:wanted,blocked:failedSites,checked:(id) {
               if (turn==_epoch) _probed.add(id);
             })) {

@@ -137,7 +137,89 @@ final class _VideoOutput extends Output implements Timeline {
   Future<void> rate(double value) async {}
 }
 
+final class _SwitchSite extends Example implements BatchStatusSource {
+  _SwitchSite(this.id);
+  @override
+  final String id;
+  final batches = <List<Room>>[];
+  final singles = <RoomId>[];
+  Room? confirmed;
+
+  @override
+  Future<StreamInfo> resolve(Room r) async {
+    if (id == 'origin') throw const Failure(Problem.offline, 'offline');
+    return super.resolve(r);
+  }
+
+  @override
+  Future<Map<RoomId, Room>> statusBatch(List<Room> rooms) async {
+    batches.add(rooms);
+    if (confirmed case final live?) return {live.id: live};
+    return Completer<Map<RoomId, Room>>().future;
+  }
+
+  @override
+  Future<Room> status(Room r) async {
+    singles.add(r.id);
+    if (id == 'backup') return r;
+    if (confirmed != null) throw const Failure(Problem.malformed, 'response');
+    return Completer<Room>().future;
+  }
+
+  Room channel(int n) => Room(RoomId(id, '$n'), name: id, title: 'Live', status: Broadcast.live);
+}
+
 void main() {
+  testWidgets('an unresponsive platform cannot take every switch slot before a healthy follow', (t) async {
+    final db = RoomStore.open(':memory:');
+    final first = _SwitchSite('origin');
+    final broken = _SwitchSite('slow');
+    final next = _SwitchSite('backup');
+    final catalog = Catalog([first, broken, next]);
+    final origin = first.channel(1);
+    db.writeFollowing([
+      origin,
+      for (var i = 1; i <= 23; i++) broken.channel(i),
+      next.channel(1),
+    ], remove: false);
+    db.setPreference('autoSwitchLiveFollows', true);
+    db.setPreference('autoSwitchCandidateLimit', 20);
+    late WatchSession session;
+    final advance = AutoAdvance(catalog, db, canMove: () => true, occupied: (_) => false,
+        replace: (fresh) => unawaited(session.enter(fresh)), exhausted: () {});
+    session = WatchSession(catalog, db, () => Output(false), () => advance.observe(session));
+    try {
+      await session.enter(origin);
+      await t.pump(const Duration(seconds: 5)); // Original room retries.
+      expect(broken.batches.single.length, 19);
+      expect(next.singles, isEmpty);
+      await t.pump(const Duration(seconds: 5)); // Batch deadline.
+      expect(broken.singles, [broken.channel(1).id]);
+      expect(next.singles, isEmpty);
+      await t.pump(const Duration(seconds: 9)); // Independent confirmation.
+      expect(next.singles, [next.channel(1).id]);
+      expect(session.room?.id, next.channel(1).id);
+      expect(session.stage, Stage.playing);
+    } finally {
+      advance.dispose();
+      await session.dispose();
+      db.close();
+    }
+  });
+
+  test('failed lookups for missing rows preserve a verified room in the batch', () async {
+    final site = _SwitchSite('partial');
+    final next = _SwitchSite('backup');
+    final rooms = [for (var i = 1; i <= 6; i++) site.channel(i)];
+    site.confirmed = rooms.last;
+    final checks = RoomStatusChecks([site, next]);
+    final selected = await checks.ranked([...rooms, next.channel(1)],
+        current: () => true, wanted: (_) => true, blocked: {}).first;
+    expect(selected.id, rooms.last.id);
+    expect(site.singles, [rooms.first.id, rooms[1].id]);
+    expect(next.singles, isEmpty);
+  });
+
   test('Douyu recommendations identify the card author only when unambiguous', () async {
     final api = ReplayArchive(_DouyuSearch());
     final batch = await api.douyuVideos(const DouyuListing(), 1);

@@ -766,7 +766,7 @@
       "ui.room.rotation",
       "ui.room.rotation-list"
     ],
-    "note": "一级和备用来源按用户顺序核验，候选以平台最新在播状态为准。临时弹窗和手势占用期间等待，自动切换保留插播的返回路径。断网、多格竞争与遥控器待验。",
+    "note": "关注和备用来源分层按用户顺序核验。接口连续异常时，剩余检查名额由后续平台补位，批量结果里已确认的在播房间仍按优先级处理。临时失焦恢复后复核，手动切换撤销旧结果。真实断网、多画面与遥控器待验。",
     "links": [
       [
         "换台策略",
@@ -797,6 +797,11 @@
         "候选按顺序复核",
         "packages/application/lib/src/status_checks.dart",
         "Stream<Room> ranked("
+      ],
+      [
+        "连续故障与剩余检查名额",
+        "packages/application/lib/src/status_checks.dart",
+        "Stream<Room> _rankedWindow("
       ],
       [
         "临时失焦后重新检查",
