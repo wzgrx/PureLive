@@ -1204,8 +1204,8 @@ extension Transfer on RoomStore {
       if (tables.contains('watch_journal')) {
         final now = DateTime.now();
         final rows = old.select(
-          'SELECT at,kind,room_key,platform,label,session,reason FROM watch_journal WHERE at >= ? AND at <= ? ORDER BY at DESC,id DESC LIMIT 10000',
-          [now.subtract(const Duration(days:366)).millisecondsSinceEpoch,now.millisecondsSinceEpoch]);
+          'SELECT at,kind,room_key,platform,label,session,reason FROM watch_journal WHERE at >= ? AND at <= ? ORDER BY at DESC,id DESC LIMIT ?',
+          [now.subtract(_HistoryStore._retention).millisecondsSinceEpoch,now.millisecondsSinceEpoch,_HistoryStore._observationLimit]);
         for (final row in rows) {
           if (!['started','stopped'].contains(row['kind'])) continue;
           final key = row['room_key'], platform = row['platform'], at = row['at'], session = row['session'];
@@ -1478,6 +1478,9 @@ extension Transfer on RoomStore {
         throw const TransferChanged();
       }
       if (reviewed!=null) {
+        if (withLocalEvents && !live._observations.matches(reviewed._observations)) {
+          throw const TransferChanged();
+        }
         live._check(reviewed,replaceNotes,joinGroups,growHistory,
             replaceFollows || parts.contains(DataPart.follows));
       }
@@ -1514,13 +1517,9 @@ extension Transfer on RoomStore {
       if (plan.previous != null) {
         applied = plan.previous!._apply(this,plan.signature,withServers) || applied;
       }
-      if (withLocalEvents && plan.observations.isNotEmpty) {
-        final before = _db.select('SELECT total_changes() AS n').first['n'];
-        for (final event in plan.observations.reversed) {
-          _insertObservation(event);
-        }
-        applied = applied || before != _db.select('SELECT total_changes() AS n').first['n'];
-        _expireObservations();
+      if (withLocalEvents && live.addedObservations>0) {
+        _writeObservations(live._observations.accepted.reversed);
+        applied=true;
       }
       if (withInteractions && plan.interactions.isNotEmpty) {
         applied=_restoreInteractions(plan.interactions) || applied;

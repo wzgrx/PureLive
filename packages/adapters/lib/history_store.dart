@@ -1,5 +1,22 @@
 part of 'astra_adapters.dart';
 
+typedef _ObservationKey = (String,String,bool);
+
+final class _ObservationMerge {
+  const _ObservationMerge(this.accepted,this.displaced);
+  final List<WatchObservation> accepted;
+  final List<(_ObservationKey,int)> displaced;
+
+  // The preview may remain open while another window is watching. Compare
+  // the rows affected by this decision, not just the numbers shown.
+  bool matches(_ObservationMerge previous) =>
+      TransferReview._same(displaced,previous.displaced) &&
+      TransferReview._same(accepted.map(_identity),previous.accepted.map(_identity));
+
+  static (String,String,bool,int) _identity(WatchObservation e) =>
+      (e.roomHash,e.session,e.stopped,e.at.millisecondsSinceEpoch);
+}
+
 /// Room recents and opt-in observations have different retention, clear
 /// and export rules. Never put observation tokens into a profile backup.
 mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory, RoomJournal, RoomObservationReader, JournalDocuments {
@@ -190,37 +207,72 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
         preference(reason == null ? 'localWatchJournalStarts' : 'localWatchJournalStops') == false) return;
     final site=WatchObservation.origin(room.id);
     if (site==null || at.millisecondsSinceEpoch<=0 || session.isEmpty || session.length>128) return;
-    _insertObservation(WatchObservation(
+    if (at.isBefore(DateTime.now().subtract(_retention))) return;
+    final event=WatchObservation(
       at:at, stopped:reason != null, platform:site,
       roomHash:observationKey(room.id),
       label:_display(room.name),session:session,
       reason:reason ?? '',
-    ));
-    _expireObservations();
+    );
+    _write(()=>_writeObservations([event]));
   }
 
-  void _insertObservation(WatchObservation record) {
-    if (!WatchObservation.supported(record.platform) ||
-        !RegExp(r'^[0-9a-f]{64}$').hasMatch(record.roomHash) ||
-        record.session.isEmpty || record.session.length > 200) return;
-    _db.execute('''INSERT OR IGNORE INTO local_watch(at,ended,platform,room_hash,label,session,reason)
-      VALUES (?,?,?,?,?,?,?)''',[
-      record.at.millisecondsSinceEpoch,record.stopped ? 1 : 0,record.platform,record.roomHash,
-      _display(record.label),record.session,_journalReasons.contains(record.reason) ? record.reason : '',
-    ]);
+  static const _observationLimit=10000;
+  static const _retention=Duration(days:366);
+  static final _roomHash=RegExp(r'^[0-9a-f]{64}$');
+
+  _ObservationMerge _reviewObservations(List<WatchObservation> incoming) {
+    if (incoming.isEmpty) return const _ObservationMerge([],[]);
+    final now=DateTime.now();
+    final since=now.subtract(_retention).millisecondsSinceEpoch;
+    final rows=_db.select('SELECT room_hash,session,ended,at FROM local_watch '
+        'WHERE at>=? ORDER BY at DESC,rowid DESC',[since]);
+    final current=<(_ObservationKey,int)>[
+      for (final row in rows)
+        ((row['room_hash'] as String,row['session'] as String,row['ended']==1),row['at'] as int),
+    ];
+    final seen={for (final row in current) row.$1};
+    final candidates=incoming.where((e)=>e.at.millisecondsSinceEpoch>=since && !e.at.isAfter(now) &&
+        WatchObservation.supported(e.platform) && _roomHash.hasMatch(e.roomHash) &&
+        e.session.isNotEmpty && e.session.length<=200 &&
+        seen.add((e.roomHash,e.session,e.stopped)));
+    final accepted=_admitRecent(candidates,(e)=>e.at.millisecondsSinceEpoch,
+        [for (final row in current) row.$2],_observationLimit);
+    return _ObservationMerge(accepted,current.skip(_observationLimit-accepted.length).toList());
   }
 
-  void _expireObservations() {
-    final then = DateTime.now().subtract(const Duration(days:366)).millisecondsSinceEpoch;
+  void _writeObservations(Iterable<WatchObservation> events) {
+    // Discard expired keys before deduplication, matching the preview.
+    _expireObservationsByDate();
+    final insert=_db.prepare('''INSERT OR IGNORE INTO local_watch(at,ended,platform,room_hash,label,session,reason)
+      VALUES (?,?,?,?,?,?,?)''');
+    try {
+      for (final record in events) {
+        insert.execute([
+          record.at.millisecondsSinceEpoch,record.stopped ? 1 : 0,record.platform,record.roomHash,
+          _display(record.label),record.session,_journalReasons.contains(record.reason) ? record.reason : '',
+        ]);
+      }
+    } finally {
+      insert.close();
+    }
+    _trimObservations();
+  }
+
+  void _expireObservationsByDate() {
+    final then = DateTime.now().subtract(_retention).millisecondsSinceEpoch;
     _db.execute('DELETE FROM local_watch WHERE at < ?',[then]);
+  }
+
+  void _trimObservations() {
     _db.execute('''DELETE FROM local_watch WHERE rowid IN
-        (SELECT rowid FROM local_watch ORDER BY at DESC,rowid DESC LIMIT -1 OFFSET 10000)''');
+        (SELECT rowid FROM local_watch ORDER BY at DESC,rowid DESC LIMIT -1 OFFSET ?)''',[_observationLimit]);
   }
 
   @override
   List<RoomVisitEvent> eventsFor(RoomId room) {
     final id=observationKey(room);
-    final since=DateTime.now().subtract(const Duration(days:366)).millisecondsSinceEpoch;
+    final since=DateTime.now().subtract(_retention).millisecondsSinceEpoch;
     return [for (final row in _db.select('''
       SELECT at,ended FROM local_watch WHERE room_hash=? AND platform IN (?,?) AND at>=?
       ORDER BY at DESC,rowid DESC LIMIT 6
@@ -230,17 +282,18 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
 
   @override
   List<WatchObservation> observationsFor(RoomId room) {
-    final since=DateTime.now().subtract(const Duration(days:366)).millisecondsSinceEpoch;
+    final since=DateTime.now().subtract(_retention).millisecondsSinceEpoch;
     // room_hash is the leftmost field of the existing unique index.
     return _readObservations(_db.select('''
       SELECT * FROM local_watch WHERE room_hash=? AND platform IN (?,?) AND at>=?
-      ORDER BY at DESC,rowid DESC LIMIT 10000
-    ''',[observationKey(room),room.source,WatchObservation.origin(room)??room.source,since]));
+      ORDER BY at DESC,rowid DESC LIMIT ?
+    ''',[observationKey(room),room.source,WatchObservation.origin(room)??room.source,since,_observationLimit]));
   }
 
   @override
   List<WatchObservation> observations() {
-    _expireObservations();
+    _expireObservationsByDate();
+    _trimObservations();
     return _readObservations(_db.select('SELECT * FROM local_watch ORDER BY at DESC,rowid DESC'));
   }
 

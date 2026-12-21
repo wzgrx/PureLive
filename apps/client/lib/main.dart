@@ -1604,6 +1604,7 @@ class Host {
         final activity=plan.activity;
         final canSearch=activity.canRestoreSearch(store),canLayout=activity.canRestoreWall(store);
         final canTvLayout=activity.canRestoreWall(store,tv:true);
+        withLocalEvents=withLocalEvents && review.addedObservations>0;
         withSearch=withSearch && canSearch;
         withLayout=withLayout && canLayout;
         withTvLayout=withTvLayout && canTvLayout;
@@ -1758,10 +1759,14 @@ class Host {
               if (plan.observations.isNotEmpty)
                 StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
-                  title:Text('同时导入 ' + plan.observations.length.toString() + ' 条本地观看事件'),
-                  subtitle:const Text('只保存在本机，不会开启后续记录'),
+                  title:Text(review.addedObservations==0?'本地观看事件没有新增内容':
+                      '导入 ${review.addedObservations} 条本地观看事件'),
+                  subtitle:Text(review.addedObservations==0?'重复或超出保留范围的事件已跳过。':
+                      review.displacedObservations>0
+                          ?'仅保留最近 10,000 条，将移除本机最早的 ${review.displacedObservations} 条事件。'
+                          :'只保存在本机，不会开启后续记录'),
                   value:withLocalEvents,
-                  onChanged:(v) => refresh(() => withLocalEvents = v == true),
+                  onChanged:review.addedObservations==0?null:(v) => refresh(() => withLocalEvents = v == true),
                 )),
             ])),
             actions: [

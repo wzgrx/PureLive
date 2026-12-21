@@ -1,5 +1,28 @@
 part of 'astra_adapters.dart';
 
+// Both device journals retain the newest events. The caller supplies
+// unique candidates, ordered by source preference for ties. Never count
+// an insertion which would be pruned again in the same transaction.
+List<T> _admitRecent<T>(Iterable<T> incoming, int Function(T) timestamp,
+    List<int> existing, int limit) {
+  final rows=incoming.indexed.toList();
+  rows.sort((a,b) {
+    final order=timestamp(b.$2).compareTo(timestamp(a.$2));
+    return order==0?a.$1.compareTo(b.$1):order;
+  });
+  final accepted=<T>[];
+  var retained=0;
+  for (final (_,event) in rows) {
+    final at=timestamp(event);
+    while (retained<existing.length && existing[retained]>=at) {
+      retained++;
+    }
+    if (retained+accepted.length>=limit) break;
+    accepted.add(event);
+  }
+  return accepted;
+}
+
 mixin _InteractionStore implements InteractionJournal {
   Database get _db;
   void _write(void Function() run);
@@ -54,29 +77,13 @@ mixin _InteractionStore implements InteractionJournal {
     final firstLegacy=current.indexWhere((row)=>row['undated']==1);
     final timedCount=firstLegacy<0?current.length:firstLegacy;
     final seen={for (final row in current) row['identity'] as String};
-    final dated=<(int,InteractionRecord)>[],legacy=<InteractionRecord>[];
-    for (final (index,event) in incoming.indexed) {
+    final dated=<InteractionRecord>[],legacy=<InteractionRecord>[];
+    for (final event in incoming) {
       if (!seen.add(event.key)) continue;
-      if (event.type==InteractionType.legacy) {
-        legacy.add(event);
-      } else {
-        dated.add((index,event));
-      }
+      (event.type==InteractionType.legacy?legacy:dated).add(event);
     }
-    dated.sort((a,b) {
-      final order=b.$2.at.compareTo(a.$2.at);
-      return order==0?a.$1.compareTo(b.$1):order;
-    });
-    final accepted=<InteractionRecord>[];
-    var retained=0;
-    for (final (_,event) in dated) {
-      final time=event.at.millisecondsSinceEpoch;
-      while (retained<timedCount && (current[retained]['at'] as int)>=time) {
-        retained++;
-      }
-      if (retained+accepted.length>=limit) break;
-      accepted.add(event);
-    }
+    final accepted=_admitRecent(dated,(event)=>event.at.millisecondsSinceEpoch,
+        [for (final row in current.take(timedCount)) row['at'] as int],limit);
     // Neon adopted old text in newest-first order *below* every timed row.
     // Legacy records have no real date. Their synthetic preview timestamps
     // are not grounds for evicting an entry already on this device.

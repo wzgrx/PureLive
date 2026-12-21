@@ -43502,6 +43502,49 @@
   },
   {
     "screens": [
+      "route.Backup",
+      "route.UserManage",
+      "ui.data.restore-mode",
+      "tv.shell.Backup",
+      "route.WatchJournal",
+      "setting.local_watch_journal"
+    ],
+    "note": "旧版本地观看事件需主动勾选。预览排除重复与过期事件，按最近 366 天、最多 10,000 条核算可新增数和将移除的本机事件数。同一时间优先保留本机事件，提交时复核具体记录。导入不会开启后续记录。",
+    "links": [
+      [
+        "按用户选择读取旧库本地事件",
+        "packages/adapters/lib/legacy.dart",
+        "final observationRows = <WatchObservation>[];"
+      ],
+      [
+        "按房间、会话和起止状态去重",
+        "packages/adapters/lib/history_store.dart",
+        "seen.add((e.roomHash,e.session,e.stopped))"
+      ],
+      [
+        "与本地互动共用时间及容量规则",
+        "packages/adapters/lib/interactions.dart",
+        "List<T> _admitRecent<T>("
+      ],
+      [
+        "比较当前批次和预览",
+        "packages/adapters/lib/legacy.dart",
+        "if (withLocalEvents && !live._observations.matches(reviewed._observations))"
+      ],
+      [
+        "没有可导入的事件时停用选择",
+        "apps/client/lib/main.dart",
+        "onChanged:review.addedObservations==0?null:"
+      ],
+      [
+        "达到上限显示移除数量",
+        "apps/client/lib/main.dart",
+        "review.displacedObservations>0"
+      ]
+    ]
+  },
+  {
+    "screens": [
       "route.WatchJournal",
       "route.History",
       "detail.journal",

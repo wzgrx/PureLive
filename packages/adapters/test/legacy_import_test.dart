@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/legacy_files.dart';
+import 'package:astra_contracts/astra_contracts.dart' show RoomId;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -107,6 +108,64 @@ void main() {
     expect(other.preference('tvPlaybackMode'), 'video');
     expect(other.preference('tvMenuOrder'), app['tvMenuOrder']);
     expect(other.preference('textScaleFactor'), 1.5);
+  });
+
+  test('full watch journal keeps local ties and only admits events that survive', () async {
+    final root = await Directory.systemTemp.createTemp('astra-observations-');
+    addTearDown(() => root.delete(recursive: true));
+    final path = root.uri.resolve('astra.db').toFilePath();
+    final store = RoomStore.open(path);
+    addTearDown(store.close);
+    final at = DateTime.now().millisecondsSinceEpoch - 60000;
+    final key = store.observationKey(RoomId('douyu', '123'));
+    final db = sqlite3.open(path);
+    addTearDown(db.close);
+    db.execute("""
+      WITH RECURSIVE ids(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM ids WHERE n<9999)
+      INSERT INTO local_watch(at,ended,platform,room_hash,label,session,reason)
+      SELECT ?+n,0,'douyu',?,'local','local-'||n,'' FROM ids
+    """, [at, key]);
+    final source = File.fromUri(root.uri.resolve('pure_live.db'));
+    final old = sqlite3.open(source.path);
+    old.execute("""
+      PRAGMA user_version=4;
+      CREATE TABLE follows (identity, position, room);
+      CREATE TABLE history (identity, seq, room);
+      CREATE TABLE settings (key, value);
+      INSERT INTO settings VALUES('localWatchJournalEnabled','true');
+      CREATE TABLE watch_journal (id INTEGER PRIMARY KEY, at, kind, room_key, platform, label, session, reason);
+    """);
+    void event(int time) => old.execute(
+      "INSERT INTO watch_journal VALUES(NULL,?,'started',?,'douyu','old',?,'')",
+      [time, key, 'old-$time'],
+    );
+    event(at - 1);
+    event(at);
+    old.close();
+    final stale = await store.readClosedLegacy(source);
+    expect(stale.observations, hasLength(2));
+    expect(store.reviewTransfer(stale).addedObservations, 0);
+    expect(store.merge(stale, withLocalEvents: true), isFalse);
+    expect(db.select("SELECT session FROM local_watch ORDER BY at LIMIT 1").single['session'], 'local-0');
+    final latest = sqlite3.open(source.path);
+    latest.execute("INSERT INTO watch_journal VALUES(NULL,?,'started',?,'douyu','fresh','new','')", [at+20000,key]);
+    latest.close();
+    final plan = await store.readClosedLegacy(source);
+    final review = store.reviewTransfer(plan);
+    expect(review.addedObservations, 1);
+    expect(review.displacedObservations, 1);
+    // Another window rotates the oldest row, leaving the count unchanged.
+    db.execute("UPDATE local_watch SET at=? WHERE session='local-0'", [at+15000]);
+    expect(() => store.merge(plan, reviewed: review, withLocalEvents: true), throwsA(isA<TransferChanged>()));
+    final updated = store.reviewTransfer(plan);
+    expect(updated.displacedObservations, 1);
+    expect(store.merge(plan, reviewed: updated, withLocalEvents: true), isTrue);
+    expect(store.merge(plan, withLocalEvents: true), isFalse);
+    final rows = store.observations();
+    expect(rows, hasLength(10000));
+    expect(rows.first.label, 'fresh');
+    expect(rows.last.session, 'local-2');
+    expect(store.preference('localWatchJournalEnabled'), isNull);
   });
 
   test('two guide identities on one feed keep their own locked programmes', () async {

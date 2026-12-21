@@ -27,7 +27,7 @@ final class _HistoryRestore {
 
 final class TransferReview {
   TransferReview._(this._signature,this._snapshotAtPreview,this.notes,this.associations,this._newGroups,
-      this._history,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported,
+      this._history,this._observations,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported,
       this._followMatches,this.sameIdConflicts,this._tagMatches,this._alertMatches,
       this.keepsAlertScope,this.alertImpact);
 
@@ -47,6 +47,9 @@ final class TransferReview {
   final List<NoteDifference> notes;
   final List<AssociationProposal> associations, _newGroups;
   final _HistoryRestore _history;
+  final _ObservationMerge _observations;
+  int get addedObservations=>_observations.accepted.length;
+  int get displacedObservations=>_observations.displaced.length;
   int get historyConflicts=>_history.conflicts.length;
 
   // Replacements are evaluated against their own preview. In particular
@@ -275,7 +278,7 @@ extension RestoreReview on RoomStore {
     final retained=_retainedTagInfo(plan,parts);
     final snapshot=replacing?_snapshot(plan,parts,retainedTags:retained):'';
     return TransferReview._(plan.signature,snapshot,List.unmodifiable(differences),List.unmodifiable(links),
-        fresh,history,limit,favorites,Map.unmodifiable(retained),
+        fresh,history,_reviewObservations(plan.observations),limit,favorites,Map.unmodifiable(retained),
         _db.select('SELECT 1 FROM imports WHERE hash=?',[plan.signature]).isNotEmpty,
         Map.unmodifiable(matches),sameIdConflicts,Map.unmodifiable(tagMatches),
         Map.unmodifiable(alertMatches),keepsAlertScope,impact);
