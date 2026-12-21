@@ -2567,6 +2567,8 @@ final class Programme {
   final String catchupId;
   final DateTime start, end;
   final String name, detail;
+  bool sameSlot(Programme? other) => other!=null &&
+      start.isAtSameMomentAs(other.start) && end.isAtSameMomentAs(other.end);
   bool contains(DateTime instant) =>
       !instant.isBefore(start) && instant.isBefore(end);
   List<Object> encode() => [

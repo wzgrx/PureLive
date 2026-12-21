@@ -25,13 +25,8 @@ final class CastPlan {
     return words.toSet().join(' - ');
   }
 
-  static bool sameProgramme(Room sent,Room current) {
-    if (sent.finitePlayback || current.finitePlayback) {
-      return FreshLine.sameVariant(sent,current) &&
-          sent.timeshift?.start==current.timeshift?.start;
-    }
-    return FreshLine.sameShow(sent,current);
-  }
+  static bool sameProgramme(Room sent,Room current) =>
+      FreshLine.sameVariant(sent,current);
   static bool _usable(Line item) => item.carousel==null &&
       MediaLink._usable(item) && CastTarget.accepts(item.uri);
   bool get available => media.videoFiles==null && _usable(line);

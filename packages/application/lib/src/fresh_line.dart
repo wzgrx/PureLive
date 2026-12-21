@@ -121,6 +121,11 @@ final class FreshLine {
   /// Chapter continuity belongs to the VOD player. A live variant, on the
   /// other hand, must still refer to the broadcast that offered the choice.
   static bool sameVariant(Room before,Room after) {
+    // Live and every catch-up slot share the same IPTV channel id.
+    if (before.timeshift!=null || after.timeshift!=null) {
+      return before.id==after.id && before.playlist==after.playlist &&
+          before.timeshift?.sameSlot(after.timeshift)==true;
+    }
     if (before.huyaRecording || after.huyaRecording) {
       return before.hasHuyaVideo && after.hasHuyaVideo && before.id==after.id &&
           before.broadcastId==after.broadcastId;

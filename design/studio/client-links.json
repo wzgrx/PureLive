@@ -26192,6 +26192,44 @@
   },
   {
     "screens": [
+      "ui.iptv.guide",
+      "ui.iptv.catchup",
+      "ui.tv.iptv",
+      "ui.record.task",
+      "ui.record.running",
+      "ui.tv.room-record"
+    ],
+    "note": "网络电视回看录制按频道和节目起止时间匹配。切换节目后需重新选择录制。启用启动恢复时，按时间提供回看的频道可以恢复原时段。依赖节目单标识的频道需找到唯一匹配项，缺失时停止恢复，避免误录直播。",
+    "links": [
+      [
+        "恢复录制时段",
+        "packages/application/lib/src/recorder.dart",
+        "Room _readJobRoom(Json item)"
+      ],
+      [
+        "比较节目起止时间",
+        "packages/contracts/lib/astra_contracts.dart",
+        "bool sameSlot(Programme? other)"
+      ],
+      [
+        "节目单接入",
+        "apps/client/lib/main.dart",
+        "programmes:host.guide.programmes"
+      ],
+      [
+        "切换节目后核对录制和投屏",
+        "packages/application/lib/src/fresh_line.dart",
+        "before.timeshift?.sameSlot(after.timeshift)"
+      ],
+      [
+        "投屏节目核对",
+        "packages/application/lib/src/cast_plan.dart",
+        "static bool sameProgramme(Room sent,Room current)"
+      ]
+    ]
+  },
+  {
+    "screens": [
       "ui.record.reason",
       "ui.record.running",
       "ui.record.task",

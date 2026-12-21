@@ -229,7 +229,8 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
     );
     final alerts=Platform.isAndroid ? _AndroidAlerts(store) : null;
     final secondary=DesktopShell.playbackWindow;
-    final recorder = Recorder(catalog,store,archive,chats,owner:!secondary);
+    final recorder = Recorder(catalog,store,archive,chats,
+        owner:!secondary,programmes:host.guide.programmes);
     if (!secondary) recorder.beginMonitorObservation=host.agenda.beginMonitorObservation;
     recorder.onObservation=(room,requested) {
       alerts?.observed(room,quiet:false,requested:requested);

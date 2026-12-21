@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
+import 'package:astra_providers/astra_providers.dart' show PlaylistSource;
 import 'package:flutter_test/flutter_test.dart';
 
 final _room = Room(
@@ -57,6 +58,7 @@ class _Live extends _Ended {
 }
 
 class _Interrupted implements ArchivePort, CaptureHandle {
+  Line? input;
   final _flush = Completer<CapturedFile>();
   final encoding = Completer<void>();
   final publish = Completer<void>();
@@ -76,7 +78,11 @@ class _Interrupted implements ArchivePort, CaptureHandle {
     required int limit,
     Stream<ChatEvent>? messages,
     required bool gifts,
-  }) => this;
+  }) {
+    input = line;
+    return this;
+  }
+
   @override
   int get bytes => raw.size;
   @override
@@ -97,6 +103,81 @@ class _Interrupted implements ArchivePort, CaptureHandle {
 }
 
 void main() {
+  test(
+    'restore a catch-up slot from the guide without recording the live channel',
+    () async {
+      final library = RoomStore.open(':memory:');
+      addTearDown(library.close);
+      library.setPreference('remuxMP4', false);
+      library.setPreference('auto_start_on_boot', true);
+      final base = Room(
+        RoomId('iptv', '19'),
+        name: 'Station',
+        title: 'Live',
+        link: Uri.https('example.invalid', '/live.m3u8'),
+        station: const Station(mode: 'vod'),
+        status: Broadcast.live,
+      );
+      final first = Programme(
+        DateTime.utc(2026),
+        DateTime.utc(2026, 1, 1, 1),
+        'First',
+        catchupId: 'https://example.invalid/first.m3u8',
+      );
+      final next = Programme(
+        first.end,
+        DateTime.utc(2026, 1, 1, 2),
+        'Next',
+        catchupId: 'https://example.invalid/next.m3u8',
+      );
+      final selected = base.atProgramme(first);
+      expect(Recorder.matchesPlayerRoom(selected, base), isFalse);
+      expect(Recorder.matchesPlayerRoom(base, selected), isFalse);
+      expect(
+        Recorder.matchesPlayerRoom(selected, base.atProgramme(next)),
+        isFalse,
+      );
+      final catalog = Catalog([
+        PlaylistSource(() => [base]),
+      ]);
+      final original = _Interrupted();
+      final initial = Recorder(catalog, library, original, {});
+      await initial.start(selected, fromPlayer: true);
+      expect(original.input?.uri.toString(), first.catchupId);
+      await initial.prepareExit();
+      await initial.dispose();
+      final jobs = library.preference('recordJobs');
+      expect(jobs.toString(), isNot(contains('first.m3u8')));
+      for (final available in [true, false]) {
+        library.setPreference('recordJobs', jobs);
+        final archive = _Interrupted();
+        final restored = Recorder(
+          catalog,
+          library,
+          archive,
+          {},
+          programmes: (_) => [next, if (available) first],
+        );
+        addTearDown(restored.dispose);
+        final ready = restored.changes.firstWhere(
+          (_) =>
+              archive.input != null ||
+              restored.tasks.single.lastFailure != null,
+        );
+        restored.restore();
+        await ready.timeout(const Duration(seconds: 3));
+        expect(
+          archive.input?.uri.toString(),
+          available ? first.catchupId : null,
+        );
+        if (!available)
+          expect(restored.tasks.single.lastFailure, Problem.unsupported);
+        await restored.prepareExit();
+        await restored.dispose();
+      }
+    },
+  );
+
   for (final exit in [false, true]) {
     test(
       'interrupted monitor waits for export or shutdown (exit $exit)',
