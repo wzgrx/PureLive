@@ -16,9 +16,18 @@ final class AssociationProposal {
   List<Room> get _members => [for(final rows in existing) ...rows,...additions];
 }
 
+// A room card and its journal form one identity decision. Applying a
+// journal alone would also change the date shown by recentVisits().
+final class _HistoryRestore {
+  _HistoryRestore(this.existing,this.additions,this.conflicts);
+  final Map<String,int?> existing;
+  final List<Room> additions;
+  final Set<String> conflicts;
+}
+
 final class TransferReview {
   TransferReview._(this._signature,this._snapshotAtPreview,this.notes,this.associations,this._newGroups,
-      this._history,this._historyAdditions,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported,
+      this._history,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported,
       this._followMatches,this.sameIdConflicts,this._tagMatches,this._alertMatches,
       this.keepsAlertScope,this.alertImpact);
 
@@ -37,8 +46,17 @@ final class TransferReview {
   final String _signature, _snapshotAtPreview;
   final List<NoteDifference> notes;
   final List<AssociationProposal> associations, _newGroups;
-  final Map<String,int?> _history;
-  final List<Room> _historyAdditions;
+  final _HistoryRestore _history;
+  int get historyConflicts=>_history.conflicts.length;
+
+  // Replacements are evaluated against their own preview. In particular
+  // replacing follows can change the destinations of tags and alerts.
+  Set<DataPart> get replacementConflicts=>{
+    if (historyConflicts>0) DataPart.history,
+    if (sameIdConflicts>0) DataPart.follows,
+    if (hasTagConflicts) DataPart.tags,
+    if (hasAlertConflicts) DataPart.settings,
+  };
   final int historyLimit;
   final String _favorites;
   final Map<String,String> _retainedTags;
@@ -49,10 +67,10 @@ final class TransferReview {
   // Used only by the two destructive follow-replacement confirmations.
   final ({int removed,bool pauses}) alertImpact;
   int get retainedTagCount=>_retainedTags.length;
-  int get historyCount => _history.length;
-  int get fullHistoryCount => historyCount+_historyAdditions.length;
+  int get historyCount => _history.existing.length;
+  int get fullHistoryCount => historyCount+_history.additions.length;
   int get omitted => historyLimit==0 ? 0 :
-      (fullHistoryCount-historyLimit).clamp(0,_historyAdditions.length).toInt();
+      (fullHistoryCount-historyLimit).clamp(0,_history.additions.length).toInt();
 
   // Compare only the data on which an explicit destructive choice depended.
   // A new visit in another window need not prevent importing a note.
@@ -75,8 +93,10 @@ final class TransferReview {
     checkTargets(_tagMatches,before._tagMatches);
     checkTargets(_alertMatches,before._alertMatches);
     if (sameIdConflicts!=before.sameIdConflicts) throw const TransferChanged();
+    if (historyConflicts!=before.historyConflicts ||
+        !_history.conflicts.containsAll(before._history.conflicts)) throw const TransferChanged();
     if (increase && (before.historyLimit!=historyLimit ||
-        !_same(before._history.keys,_history.keys))) throw const TransferChanged();
+        !_same(before._history.existing.keys,_history.existing.keys))) throw const TransferChanged();
     if (notesToReplace.isNotEmpty) {
       final old={for(final n in before.notes) n.room.id.key:n};
       final now={for(final n in notes) n.room.id.key:n};
@@ -112,6 +132,49 @@ final class TransferChanged implements Exception {
 }
 
 extension RestoreReview on RoomStore {
+  _HistoryRestore _reviewHistory(TransferPlan plan) {
+    final existing=<String,int?>{
+      for (final row in _db.select("SELECT identity,at FROM library WHERE kind='history' ORDER BY seq DESC"))
+        row['identity'] as String:row['at'] as int?,
+    };
+    final cards={for (final room in plan.history) room.id.key:room};
+    final keys={...cards.keys,for (final (key,_) in plan.visits)
+      if (plan._presenters.containsKey(key)) key};
+    final conflicts=<String>{};
+    // Check even an older or undated card. Its visits can be more recent
+    // than the stored card. A selected journal may also have an owner
+    // constraint from an unselected Red follow in the same backup.
+    final check=<String>[];
+    for (final key in keys) {
+      if (plan._presenters.containsKey(key) && plan._presenters[key]==null) {
+        conflicts.add(key);
+      } else if (existing.containsKey(key) &&
+          (plan._presenters.containsKey(key) || cards[key]?.userId.isNotEmpty==true ||
+           key.startsWith('xiaohongshu:') && cards.containsKey(key))) {
+        check.add(key);
+      }
+    }
+    // Read only overlapping cards, bounded per query even for a large library.
+    for (var start=0;start<check.length;start+=256) {
+      final batch=check.sublist(start,start+256<check.length?start+256:check.length);
+      final slots=List.filled(batch.length,'?').join(',');
+      for (final row in _db.select("SELECT identity,data FROM library WHERE kind='history' AND identity IN ($slots)",batch)) {
+        final key=row['identity'] as String;
+        final local=RoomStore._localRoom(row['data'] as String);
+        if (local.id.key!=key) throw const FormatException('房间数据无效');
+        final card=cards[key];
+        final host=plan._presenters[key]??card?.userId??'';
+        if (local.userId.isNotEmpty && host.isNotEmpty && local.userId!=host ||
+            local.redHostVerified && card!=null && local.broadcastId!=card.broadcastId) {
+          conflicts.add(key);
+        }
+      }
+    }
+    final additions=plan.history.where((room)=>
+        !existing.containsKey(room.id.key) && !conflicts.contains(room.id.key)).toList();
+    return _HistoryRestore(existing,additions,conflicts);
+  }
+
   TransferReview reviewTransfer(TransferPlan plan,{bool replacing=false}) {
     final differences=<NoteDifference>[];
     if (plan.notes.isNotEmpty) {
@@ -124,13 +187,9 @@ extension RestoreReview on RoomStore {
         }
       }
     }
-    final existing=<String,int?>{
-      for (final row in _db.select("SELECT identity,at FROM library WHERE kind='history' ORDER BY seq DESC"))
-        row['identity'] as String:row['at'] as int?,
-    };
+    final history=_reviewHistory(plan);
     final limit=preferenceRules['historyLimit']!.normalize(
         preference('historyLimit') ?? plan.settings['historyLimit']) as int;
-    final additions=plan.history.where((room)=>!existing.containsKey(room.id.key)).toList();
     final links=<AssociationProposal>[], fresh=<AssociationProposal>[];
     if (plan.groups.isNotEmpty) {
       for (final proposal in _linkComponents(plan.groups)) {
@@ -216,7 +275,7 @@ extension RestoreReview on RoomStore {
     final retained=_retainedTagInfo(plan,parts);
     final snapshot=replacing?_snapshot(plan,parts,retainedTags:retained):'';
     return TransferReview._(plan.signature,snapshot,List.unmodifiable(differences),List.unmodifiable(links),
-        fresh,existing,additions,limit,favorites,Map.unmodifiable(retained),
+        fresh,history,limit,favorites,Map.unmodifiable(retained),
         _db.select('SELECT 1 FROM imports WHERE hash=?',[plan.signature]).isNotEmpty,
         Map.unmodifiable(matches),sameIdConflicts,Map.unmodifiable(tagMatches),
         Map.unmodifiable(alertMatches),keepsAlertScope,impact);
@@ -290,7 +349,7 @@ extension RestoreReview on RoomStore {
 
   // Only a newer, dated room card may replace a programme. A journal-only
   // timestamp cannot change which recording or YouTube video is opened.
-  bool _refreshHistoryCard(Room incoming) {
+  void _refreshHistoryCard(Room incoming) {
     final id=incoming.id;
     final current=_db.select("SELECT data FROM library WHERE kind='history' AND identity=?",
         [id.key]).single['data'] as String;
@@ -298,11 +357,6 @@ extension RestoreReview on RoomStore {
     if (data is! Json) throw const FormatException('房间数据无效');
     final before=Room.read(data,localSnapshot:true);
     if (before.id!=id) throw const FormatException('房间数据无效');
-    // An external row cannot replace the local presenter's confirmed
-    // identity or attach their observation to a different person.
-    if (before.userId.isNotEmpty && incoming.userId.isNotEmpty && before.userId!=incoming.userId) return false;
-    if (id.source=='xiaohongshu' && data['_checkedRedHost']==true &&
-        before.broadcastId!=incoming.broadcastId) return false;
     if (incoming.name.isNotEmpty && incoming.name!=id.value) data['nick']=incoming.name;
     if (incoming.title.isNotEmpty) data['title']=incoming.title;
     if (id.source=='douyin' && incoming.publicHandle.isNotEmpty) data['publicHandle']=incoming.publicHandle;
@@ -326,15 +380,15 @@ extension RestoreReview on RoomStore {
     if (encoded!=current) {
       _db.execute("UPDATE library SET data=? WHERE kind='history' AND identity=?",[encoded,id.key]);
     }
-    return true;
   }
 
   /// Carry the display timestamp without inventing a journal entry. New items
   /// fill free slots only. Existing rows are never trimmed as an import side effect.
   bool _restoreRecent(TransferPlan plan,TransferReview live,bool grow) {
     if (plan.history.isEmpty && plan.visits.isEmpty) return false;
-    final old=live._history;
-    final add=live._historyAdditions;
+    final old=live._history.existing;
+    final add=live._history.additions;
+    final conflicts=live._history.conflicts;
     final count=grow ? add.length : add.length-live.omitted;
     final cards={for (final room in plan.history) room.id.key:room};
     final dated=<String,int>{...plan.historyDates};
@@ -348,10 +402,11 @@ extension RestoreReview on RoomStore {
     }
     final dates=<String,int?>{...old};
     for (final key in old.keys) {
+      if (conflicts.contains(key)) continue;
       final at=dated[key];
       if (at==null || at<=(old[key]??0)) continue;
       final card=cards[key];
-      if (card!=null && (plan.historyDates[key]??0)>(old[key]??0) && !_refreshHistoryCard(card)) continue;
+      if (card!=null && (plan.historyDates[key]??0)>(old[key]??0)) _refreshHistoryCard(card);
       _db.execute("UPDATE library SET at=? WHERE kind='history' AND identity=?",[at,key]);
       dates[key]=at;
       changed=true;
@@ -371,7 +426,7 @@ extension RestoreReview on RoomStore {
       final insert=_db.prepare('INSERT OR IGNORE INTO watch_journal(identity,at) VALUES (?,?)');
       try {
         for (final (id,at) in plan.visits) {
-          insert.execute([id,at]);
+          if (!conflicts.contains(id)) insert.execute([id,at]);
         }
       } finally {
         insert.close();

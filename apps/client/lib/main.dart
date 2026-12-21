@@ -1530,10 +1530,7 @@ class Host {
         String label(String key)=>ClientWords.of(ctx,key);
         final labels=counts.keys.map((part)=>label(part.title)).join(' / ');
         final review=store.reviewTransfer(plan,replacing:replaceSelected);
-        final blockedReplacement=replaceSelected && (
-            counts.containsKey(DataPart.tags) && review.hasTagConflicts ||
-            counts.containsKey(DataPart.settings) && review.hasAlertConflicts ||
-            counts.containsKey(DataPart.follows) && review.sameIdConflicts>0);
+        final blockedReplacement=replaceSelected && counts.keys.any(review.replacementConflicts.contains);
         final retained=review.retainedTagCount==0?'':ClientWords.of(ctx,
             '仍在本机使用的 {count} 个标签会保留名称和说明。',args:{'count':review.retainedTagCount});
         // The store has already committed when these listeners run. Refresh
@@ -1576,6 +1573,9 @@ class Host {
                 args:{'count':review.ambiguousFollows}),
           if (review.sameIdConflicts>0)
             label('平台关注')+' · '+label('场次返回的主播资料有冲突')+' · '+label('仅可合并'),
+          if (review.historyConflicts>0)
+            label('观看历史')+' · '+label('场次返回的主播资料有冲突')+' · '+
+                (replaceSelected?label('仅可合并'):label('已跳过')+' '+review.historyConflicts.toString()),
           if (review.hasAlertConflicts)
             label('开播提醒')+' · '+label('场次返回的主播资料有冲突')+' · '+
                 label(replaceSelected?'仅可合并':'已跳过'),
@@ -1662,7 +1662,8 @@ class Host {
                 autofocus:blockedReplacement && TelevisionSettings.active(c),
                 trailing:const Icon(Icons.chevron_right),
                 onTap:() async {
-                  final next=await _chooseRestore(c,full,counts.keys.toSet(),replaceSelected,routes:routes);
+                  final next=await _chooseRestore(c,full,counts.keys.toSet(),replaceSelected,
+                      conflicts:review.replacementConflicts,routes:routes);
                   if (!c.mounted || next==null) return;
                   decide(c,next:next);
                 }),

@@ -198,7 +198,7 @@ final class TransferPlan {
           tagRules:schedule.where((r)=>r['kind']=='tag').length),
       recording,active(DataPart.history)?historyDates:const {},
       incomplete.intersection(chosen),activity,music,video,classic,_fileServers,
-      active(DataPart.tags)||active(DataPart.settings)?_presenters:const {},
+      active(DataPart.tags)||active(DataPart.settings)||active(DataPart.history)?_presenters:const {},
     );
   }
 
@@ -1463,10 +1463,9 @@ extension Transfer on RoomStore {
     _write(() {
       var live=reviewTransfer(plan,replacing:replaceSelected);
       final parts=replaceSelected?plan.sections.keys.toSet():const <DataPart>{};
-      // Do not erase unresolvable label associations before a partial restore.
-      if (parts.contains(DataPart.tags) && live.hasTagConflicts ||
-          parts.contains(DataPart.settings) && live.hasAlertConflicts ||
-          (replaceFollows || parts.contains(DataPart.follows)) && live.sameIdConflicts>0) {
+      // Recheck the same conflicts as the preview before deleting any rows.
+      if (parts.any(live.replacementConflicts.contains) ||
+          replaceFollows && live.sameIdConflicts>0) {
         throw const TransferChanged();
       }
       if (parts.any(plan.incomplete.contains) ||

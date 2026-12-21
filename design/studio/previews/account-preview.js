@@ -137,7 +137,9 @@ function studioLegacySongs63(){
   return row
  });
  const group=E('div','wide');group.style.maxHeight='46vh';group.style.overflowY='auto';group.append(...entries);
- modal('导入预览',title,group,status,B('取消',closeModal),submit)
+ const warning=E('p','','观看历史 · 场次返回的主播资料有冲突 · 已跳过 1');
+ warning.title='同一个房号对应两位主播，保留本机观看时间与次数。';
+ modal('导入预览',title,warning,group,status,B('取消',closeModal),submit)
 }
 function accountAction(n){
  if(n.matches('.hubLegacyDirectory')){directoryImport63();return true}

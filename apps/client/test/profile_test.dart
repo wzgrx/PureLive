@@ -310,6 +310,59 @@ void main() {
       },
     }));
 
+    test('history restores keep visits and room cards with the same presenter', () {
+      final peer=RoomStore.open(':memory:');
+      addTearDown(peer.close);
+      final local=red('123',alice), other=red('123',bob), stable=red('456',bob);
+      final start=DateTime.utc(2026,1,1);
+      store.watched(local,start);
+      peer.watched(other,start.add(const Duration(hours:1)));
+      peer.watched(stable,start.add(const Duration(hours:2)));
+      final plan=store.previewBackup(peer.exportProfile()).selecting({DataPart.history});
+      expect(plan.visits,hasLength(2));
+      final review=store.reviewTransfer(plan);
+      expect(review.historyConflicts,1);
+      expect(store.merge(plan,reviewed:review),isTrue);
+      expect(store.visits(local.id).visits,1);
+      expect(store.visits(local.id).last!.isAtSameMomentAs(start),isTrue);
+      expect(store.recentVisits().last.room.userId,alice);
+      expect(store.visits(stable.id).visits,1);
+      expect(store.merge(plan),isFalse);
+      final replace=store.reviewTransfer(plan,replacing:true);
+      expect(()=>store.merge(plan,reviewed:replace,replaceSelected:true),
+          throwsA(isA<TransferChanged>()));
+      expect(store.recentVisits().last.room.userId,alice);
+    });
+
+    test('a changed conflict invalidates a journal-only preview before writes', () {
+      final first=red('123',alice), second=red('456',bob);
+      final at=DateTime.utc(2026,1,1);
+      store.watched(first,at);
+      store.watched(second,at);
+      final plan=store.previewBackup(jsonEncode({
+        'backupVersion':4,
+        'favoriteRooms':[red('123',bob).toJson(),second.toJson()],
+        'astraVisits':{'version':1,'items':[
+          for (final room in [first,second])
+            {'key':room.id.key,'at':at.millisecondsSinceEpoch+1000},
+        ]},
+      })).selecting({DataPart.history});
+      expect(plan.favorites,isEmpty);
+      expect(plan.history,isEmpty);
+      final review=store.reviewTransfer(plan);
+      expect(review.historyConflicts,1);
+      store.clearHistory();
+      store.watched(red('123',bob),at);
+      store.watched(red('456',alice),at);
+      final next=store.reviewTransfer(plan);
+      expect(next.historyConflicts,1);
+      expect(()=>store.merge(plan,reviewed:review),throwsA(isA<TransferChanged>()));
+      expect(store.visits(first.id).visits,1);
+      expect(store.merge(plan,reviewed:next),isTrue);
+      expect(store.visits(first.id).visits,2);
+      expect(store.visits(second.id).visits,1);
+    });
+
     test('same number with a different presenter cannot inherit notifications', () {
       store.favorite(red('123',alice),true);
       final plan=backup([red('123',bob)]);

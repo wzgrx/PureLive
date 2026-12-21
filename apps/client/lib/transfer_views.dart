@@ -59,7 +59,7 @@ Future<T?> _transferDialog<T>({required BuildContext context,required WidgetBuil
 }
 
 Future<_RestoreSelection?> _chooseRestore(BuildContext context,TransferPlan full,
-    Set<DataPart> selected,bool replace,{Set<Route<dynamic>>? routes}) {
+    Set<DataPart> selected,bool replace,{required Set<DataPart> conflicts,Set<Route<dynamic>>? routes}) {
   final counts=full.sections;
   if (counts.isEmpty || !context.mounted || ModalRoute.of(context)?.isCurrent==false) {
     return Future<_RestoreSelection?>.value();
@@ -67,12 +67,15 @@ Future<_RestoreSelection?> _chooseRestore(BuildContext context,TransferPlan full
   final chosen=selected.intersection(counts.keys.toSet());
   final previousReplace=replace;
   var resetToMerge=false;
-  if (chosen.isEmpty || chosen.any(full.incomplete.contains)) replace=false;
+  // Tag and alert destinations may change when the user selects follows.
+  // Only preclude replacements independent of the other sections here.
+  final mergeOnly={...full.incomplete,...conflicts.intersection({DataPart.history,DataPart.follows})};
+  if (chosen.isEmpty || chosen.any(mergeOnly.contains)) replace=false;
   final tv=TelevisionSettings.active(context);
   return _transferDialog<_RestoreSelection>(context:context,routes:routes,builder:(dialog)=>StatefulBuilder(
     builder:(ctx,redraw) {
       final all=chosen.length==counts.length;
-      final affected=chosen.intersection(full.incomplete);
+      final affected=chosen.intersection(mergeOnly);
       final replaceable=chosen.isNotEmpty && affected.isEmpty;
       final canPreview=chosen.isNotEmpty || full.hasAttachments;
       void select(VoidCallback change)=>redraw((){
@@ -291,7 +294,10 @@ class _RestoreOptionsState extends State<_RestoreOptions> {
       if (review.associations.isNotEmpty) action(false),
       if (review.omitted>0) ...[
         const SizedBox(height:8),
-        Text(choices.grow?'将保留所有本机和备份历史。':'按当前上限会跳过备份中的 '+review.omitted.toString()+' 条历史。本机已有记录保留。'),
+        if (choices.grow)
+          Text(review.historyConflicts>0?'将保留本机历史和没有主播冲突的备份历史。':'将保留所有本机和备份历史。')
+        else
+          Text('按当前上限会跳过备份中的 '+review.omitted.toString()+' 条历史。本机已有记录保留。'),
         if (tv) TelevisionSettings.row(limit,grow,checked:choices.grow)
         else CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(limit),
           value:choices.grow,onChanged:(_)=>grow()),
