@@ -1038,7 +1038,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         _updateWindow();
         if (_minimized || _outside || _policyOwner!=null) scheduleMicrotask(_applyMinimize);
         scheduleMicrotask(_syncListening);
-        scheduleMicrotask(bindChat);
+        scheduleMicrotask(_bindPlayer);
         _countTime();
         _rotation?.observe();
         if (_tr.activeListenable.value) {
@@ -3758,6 +3758,17 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _attachLiveChat(confirmed,source);
   }
 
+  // A manual episode or quality change can open the replacement decoder
+  // paused. Its geometry and episode controls must follow that decoder
+  // immediately, without starting the chat or waiting for a Play command.
+  void _bindPlayer() {
+    if (!mounted || leaving) return;
+    final ready=session.stage==Stage.playing || session.stage==Stage.paused;
+    _watchGeometry(ready?session.active:null);
+    if (ready) _attachEpisodes();
+    bindChat();
+  }
+
   void bindChat() {
     if (!mounted || leaving) return;
     if (session.stage==Stage.buffering) {
@@ -3772,7 +3783,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       return;
     }
     _bufferingChat=null;
-    _watchGeometry(session.active);
     if(_firstLayout) {
       _firstLayout=false;
       if(!seekable && !widget.s.televisionLayout && !full &&
@@ -3786,7 +3796,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         });
       }
     }
-    _attachEpisodes();
     if (_appliedSound!=session.active) {
       _appliedSound=session.active;
       if (_trim!=0) unawaited(applyVolume());

@@ -266,7 +266,8 @@ function arMemo63(s,value){
  s.dirty=true;
  if(s.pos===arLimit63(s)){
   const next=frame.arNextPart63(s.entry,s.scene);
-  if(!s.paused&&s.auto&&!frame.arSingle63(s.site)&&next!=null){s.scene=next;s.pos=s.marks[s.scene]??0;s.paused=false;s.lines=[];s.draft=''}
+  const canAdvance=!s.paused&&s.auto&&!s.draft&&!s.menu&&!s.readingParts;
+  if(canAdvance&&!frame.arSingle63(s.site)&&next!=null){s.scene=next;s.pos=s.marks[s.scene]??0;s.lines=[]}
   else s.paused=true
  }
  if(s.entry)s.entry.scene=s.scene;

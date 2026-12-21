@@ -11440,7 +11440,7 @@
     "screens": [
       "ui.replay.scenes"
     ],
-    "note": "分集列表与自动连播共用当前位置。重复行合并，同一视频文件用于不同分集时保留各集。返回直播保留原房间。Windows 本地样本通过，在线和其他平台待验。",
+    "note": "分集列表与自动连播共用当前位置。重复行合并，同一视频文件用于不同分集时保留各集。返回直播保留原房间。暂停切集或换画质后仍可选集，片尾有本地弹幕草稿时留在当前集。Windows 已验斗鱼访客回放和本地电视布局模拟按键，电视真机待验。",
     "links": [
       [
         "分集入口",
@@ -11456,6 +11456,11 @@
         "当前标识",
         "packages/presentation/lib/src/archives.dart",
         "if (ArchiveStart.playing(v.id,widget.playing))"
+      ],
+      [
+        "播放与暂停时绑定画面和分集",
+        "packages/presentation/lib/src/room.dart",
+        "void _bindPlayer()"
       ],
       [
         "合并重复行并区分同源分集",
