@@ -2712,7 +2712,7 @@
       "setting.desktop_pause_when_minimized",
       "route.LivePlay"
     ],
-    "note": "桌面区分真正最小化与窗口遮挡。还原仅恢复策略暂停的同一个播放器。侧键返回服从弹窗及窗口内全屏层级。",
+    "note": "桌面区分真正最小化与窗口遮挡。单间与多画面进入时读取当前隐藏状态。还原时仅恢复由窗口暂停的播放，分段回放更换画质后也保留手动暂停。侧键返回服从弹窗及窗口内全屏层级。",
     "links": [
       [
         "最小化",
@@ -2728,6 +2728,16 @@
         "鼠标后退",
         "packages/presentation/lib/astra_presentation.dart",
         "Future<void> _mouseBack("
+      ],
+      [
+        "窗口当前隐藏状态",
+        "apps/client/lib/desktop_shell.dart",
+        "bool get playbackHidden=>_presentationHidden;"
+      ],
+      [
+        "分段回放沿用手动暂停",
+        "packages/application/lib/astra_application.dart",
+        "if (current.videoFiles!=null || updated.videoFiles!=null) _filePaused=_deliberatelyPaused;"
       ]
     ]
   },
@@ -10746,7 +10756,7 @@
     "screens": [
       "detail.desktopHide"
     ],
-    "note": "桌面仅在实际最小化或托盘隐藏时按偏好暂停。单间与每个画面只恢复仍属于窗口暂停的播放，手动暂停和到时关闭保留。待验遮挡、快速切换与录制中最小化。",
+    "note": "启用最小化暂停后，窗口隐藏时新开的单间在打开媒体前静音，已加载的解码器同步静音。还原使用最新房间音量和多画面声音选择，手动暂停和到时关闭保留。Windows 最小化已验证，其他桌面宿主、录制中最小化及托盘操作待验。",
     "links": [
       [
         "窗口事件",
@@ -10772,6 +10782,26 @@
         "多画面",
         "packages/presentation/lib/src/wall.dart",
         "void _desktopMode("
+      ],
+      [
+        "直播间初始窗口状态",
+        "packages/presentation/lib/src/room.dart",
+        "_minimized=desktop.playbackHidden;"
+      ],
+      [
+        "多画面初始窗口状态",
+        "packages/presentation/lib/src/wall.dart",
+        "_pausedForWindow=desktop.playbackHidden"
+      ],
+      [
+        "暂停前与首帧前静音",
+        "packages/application/lib/astra_application.dart",
+        "if (_startingMuted || _windowSilent) return commands.apply(0,0);"
+      ],
+      [
+        "多画面恢复最新声音选择",
+        "packages/application/lib/src/mixer.dart",
+        "initialVolume: () => _volumes[id]??0,"
       ]
     ]
   },

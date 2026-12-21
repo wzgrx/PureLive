@@ -120,6 +120,8 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
   void Function(CloseChoice)? _pendingMinimize;
   Timer? _minimizeDeadline;
   bool _presentationHidden=false;
+  @override
+  bool get playbackHidden=>_presentationHidden;
   void _visibility(bool hidden) {
     if (_released || _closing || hidden==_presentationHidden) return;
     _presentationHidden=hidden;

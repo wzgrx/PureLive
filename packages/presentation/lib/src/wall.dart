@@ -828,7 +828,12 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     _tr.activeListenable.addListener(_onTranslationActiveChanged);
     _watchCaptionSlot();
     s.desktop?.caption(this,'多画面');
-    if (s.desktop!=null) _desktopEvents=s.window.modes.listen(_desktopMode);
+    final desktop=s.desktop;
+    if (desktop!=null) {
+      _desktopEvents=s.window.modes.listen(_desktopMode);
+      _pausedForWindow=desktop.playbackHidden && store.preference('desktopPauseWhenMinimized')==true;
+      if (_pausedForWindow) mixer.setHidden(true);
+    }
     _link = s.desktop?.createDisplayLink();
     group('关注', store.favorites);
     group('轮播列表', RoomQueue(store).read());

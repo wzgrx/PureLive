@@ -1823,6 +1823,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       desktop.caption(this,first.link?.scheme=='file' || first.id.source=='direct'?'':first.name);
       systemFull=desktop.systemFull;
       floating=desktop.miniature;
+      _minimized=desktop.playbackHidden;
+      if (_minimized) session.setWindowPaused(_needsSilence);
     }
     _tr.activeListenable.addListener(_onTranslationActiveChanged);
     _chatPolicySub = _tr.changes.listen((_) => _syncChatTranslation());

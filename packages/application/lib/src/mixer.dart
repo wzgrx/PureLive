@@ -137,7 +137,6 @@ final class Mixer {
         unawaited(session.sleep());
         continue;
       }
-      if (session.active!=null) unawaited(_adjust(session));
       if (!value && identical(_resumeOnShow.remove(key),session) &&
           identical(_playing[key],session) && session.stage==Stage.paused && session.active==null) {
         unawaited(session.retry());
@@ -207,7 +206,7 @@ final class Mixer {
         changed();
       },
       software: software,retireDecoder:_trackRelease,decoderWait:_waitForDecoder,
-      initialVolume: () => _hidden?0:_volumes[id]??0,
+      initialVolume: () => _volumes[id]??0,
       initialTrim: () => RoomAudio(library).trim(entry.value.id),
     );
     fresh.setWindowPaused(_hidden);

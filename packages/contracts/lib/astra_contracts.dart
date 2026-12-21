@@ -2937,6 +2937,9 @@ abstract interface class DesktopHost {
   Future<String?> chooseMediaProgram();
   Future<void> openMediaProgram(String path,Line line);
   void playbackKeys(Object scope,bool enabled);
+  /// Last confirmed minimize or tray-hide state. A new route can miss the
+  /// corresponding event, and merely losing focus does not count.
+  bool get playbackHidden;
   bool get systemFull;
   bool get miniature;
   bool get traySupported;

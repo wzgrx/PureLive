@@ -209,7 +209,160 @@ class _ConcurrentSettings extends Fake implements Library, ConditionalPreference
   }
 }
 
+class _WindowOutput extends Output {
+  _WindowOutput() : super(false);
+  final frame = Completer<void>();
+  final opened = Completer<void>();
+  final levels = <double>[];
+  double? levelAtOpen;
+  double? get level => levels.lastOrNull;
+  int resumes = 0;
+  bool stopped = false;
+
+  @override
+  Future<void> get rendered => frame.future;
+  @override
+  Future<void> open(Line line) async {
+    levelAtOpen = level;
+    opened.complete();
+  }
+  @override
+  Future<void> volume(double percent) async {
+    levels.add(percent);
+  }
+  @override
+  Future<void> pause(bool paused) async {
+    stopped = paused;
+    if (!paused) resumes++;
+  }
+}
+
+final class _SegmentSource extends Example {
+  @override
+  Future<StreamInfo> resolve(Room r) async => media(r, 0);
+  StreamInfo media(Room target, int index) => StreamInfo(
+    target, [Line(Uri.https('example.invalid', '/$index.mp4'))],
+    videoFiles: VideoFiles(cid: 'part', index: index, count: 2,
+        boundaries: const [0, 120000, 240000], open: (i) => media(target, i)),
+  );
+}
+
 void main() {
+  test('a minimized room stays muted from open through first frame and level changes', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final output = _WindowOutput();
+    var level = 76.0;
+    final session = WatchSession(Catalog([Example()]), db, () => output, () {},
+        singleRoom: true, initialVolume: () => level);
+    addTearDown(session.dispose);
+    session.setWindowPaused(true);
+    final opening = session.enter(room);
+    await output.opened.future;
+    level = 38;
+    await session.adjustAudio(previewLevel: 82);
+    output.frame.complete();
+    await opening;
+    await Future<void>.delayed(Duration.zero);
+    expect(output.levelAtOpen, 0);
+    expect(output.levels, everyElement(0));
+    expect(session.pausedByWindow, isTrue);
+    expect(output.stopped, isTrue);
+    session.setWindowPaused(false);
+    await Future<void>.delayed(Duration.zero);
+    expect(output.level, 38);
+    expect(output.stopped, isFalse);
+    expect(output.resumes, 1);
+  });
+
+  test('a window hidden during open cannot unmute or claim a manual pause', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final output = _WindowOutput();
+    final session = WatchSession(Catalog([Example()]), db, () => output, () {},
+        singleRoom: true, initialVolume: () => 65);
+    addTearDown(session.dispose);
+    final opening = session.enter(room);
+    await output.opened.future;
+    session.setWindowPaused(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(output.level, 0);
+    session.setWindowPaused(false);
+    output.frame.complete();
+    await opening;
+    await Future<void>.delayed(Duration.zero);
+    expect(output.level, 65);
+    expect(session.stage, Stage.playing);
+    await session.toggle();
+    session.setWindowPaused(true);
+    await Future<void>.delayed(Duration.zero);
+    session.setWindowPaused(false);
+    await Future<void>.delayed(Duration.zero);
+    expect(output.stopped, isTrue);
+    expect(session.pausedByWindow, isFalse);
+    expect(output.resumes, 0);
+  });
+
+  test('late replay quality switch preserves the owner of a pause', () async {
+    for (final manual in [false, true]) {
+      final db = RoomStore.open(':memory:');
+      final api = _SegmentSource();
+      final item = Room(room.id, name: 'Test', title: 'Replay',
+          status: Broadcast.replay, link: Uri.file('/example.mp4'));
+      final session = WatchSession(Catalog([api]), db, _VideoOutput.new, () {},
+          singleRoom: true, initialVolume: () => 42);
+      try {
+        await session.enter(item);
+        expect(session.stage, Stage.playing);
+        final choice = session.changeVariant(level: 'high');
+        if (manual) await session.toggle();
+        session.setWindowPaused(true);
+        await Future<void>.delayed(Duration.zero);
+        expect(session.stage, Stage.paused);
+        final first = session.active;
+        api.pending.complete(await api.resolve(item));
+        await choice;
+        await Future<void>.delayed(Duration.zero);
+        expect(session.active, isNot(same(first)));
+        expect(session.stage, Stage.paused);
+        expect(session.pausedByWindow, !manual);
+        session.setWindowPaused(false);
+        await Future<void>.delayed(Duration.zero);
+        expect(session.stage, manual ? Stage.paused : Stage.playing);
+      } finally {
+        await session.dispose();
+        db.close();
+      }
+    }
+  });
+
+  test('a hidden wall restores only the newly selected audio source', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final mixer = Mixer(Catalog([Example()]), db,
+        () => _WindowOutput()..frame.complete(), () {});
+    addTearDown(mixer.dispose);
+    final other = Room(RoomId('local', '2'), name: 'B', title: 'Live');
+    final a = room.id.key, b = other.id.key;
+    mixer.setHidden(true);
+    await mixer.reconcile([room, other], {a: 75, b: 0});
+    expect((mixer[a]!.active, mixer[b]!.active), (null, null));
+    mixer.setHidden(false);
+    await Future<void>.delayed(Duration.zero);
+    final left = mixer[a]!.active! as _WindowOutput;
+    final right = mixer[b]!.active! as _WindowOutput;
+    expect((left.level, right.level), (75, 0));
+    mixer.setHidden(true);
+    await mixer.reconcile([room, other], {a: 0, b: 55});
+    await Future<void>.delayed(Duration.zero);
+    expect((left.level, right.level), (0, 0));
+    expect((left.stopped, right.stopped), (true, true));
+    mixer.setHidden(false);
+    await Future<void>.delayed(Duration.zero);
+    expect((left.level, right.level), (0, 55));
+    expect((left.stopped, right.stopped), (false, false));
+  });
+
   test('LOOK keeps a good feed and retries the missing one without reopening finished pages', () async {
     final transport = _LookLists();
     final read = LookLive(transport).openDirectory();

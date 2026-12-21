@@ -283,7 +283,9 @@ final class WatchSession {
   Future<bool> adjustAudio({int? previewTrim,double? previewLevel}) async {
     final commands=_sound;
     if (commands==null || initialVolume==null) return true;
-    if (_startingMuted) return commands.apply(0,0);
+    // A newly opened decoder may produce audio before its first video
+    // frame. Enforce window silence here, including previews and retries.
+    if (_startingMuted || _windowSilent) return commands.apply(0,0);
     return commands.apply(previewLevel??initialVolume!(),previewTrim??initialTrim?.call()??0);
   }
   final bool singleRoom,recordHistory;
@@ -539,7 +541,9 @@ final class WatchSession {
       if (updated.unratedFallback && !current.unratedFallback) return '原画质或线路已变化，请重新选择';
       final savedStart=_fileStartMs,pausedBeforeChoice=_filePaused;
       updated=this._keepChapter(current,updated,this._chapterPosition(current));
-      if (current.videoFiles!=null || updated.videoFiles!=null) _filePaused=stage==Stage.paused;
+      // A variant request may finish after the window has been minimized.
+      // Only a deliberate pause belongs to the replacement file.
+      if (current.videoFiles!=null || updated.videoFiles!=null) _filePaused=_deliberatelyPaused;
       final active=current.lines[selected];
       final track=active.audioIdentity??_interruptedAudio;
       final preferred=choices.read(updated.room);
@@ -859,6 +863,9 @@ final class WatchSession {
     if (_windowSilent==silent || _disposed) return;
     _liveSeekVersion++;
     _windowSilent=silent;
+    // Pause cannot run until the decoder is ready. Mute an in-flight open
+    // immediately and restore the latest room/mixer settings on return.
+    if (_sound!=null) adjustAudio().ignore();
     scheduleMicrotask(_syncWindowPause);
     if (!silent && _resumeRecommended) scheduleMicrotask(_syncInterruption);
   }

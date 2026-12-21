@@ -53,6 +53,8 @@ class _MemLibrary implements Library, InteractionJournal {
 
 class _CloseWindow implements DesktopHost {
   @override
+  bool get playbackHidden => false;
+  @override
   bool get systemFull => false;
   @override
   bool get pinned => false;
