@@ -31,6 +31,15 @@
 
 ## 2026-12-21 工作区集中验收
 
+### Apple 升级标识、版本和资料预览
+
+- [6.0 预发布](https://github.com/wzgrx/PureLive/releases/tag/v6.0.0%2B6000)没有 Apple 安装包。核验 [5.9.0 发布附件](https://github.com/wzgrx/PureLive/releases/tag/v5.9.0%2B5153)中两份 IPA 和 macOS 通用 ZIP 的 SHA-256 及 Info.plist。三份构建号均为 5153。iOS 主程序为 `com.mystyle.purelive.liu`，扩展后缀为 `.ShareExtension`。macOS 为 `com.mystyle.pureLive`。仅在 [Release 升级构建](../apps/client/README.md#apple-构建和旧版资料)选择对应标识。普通开发包继续隔离。
+- Apple 系统版本采用三段数字，构建号取 pubspec。客户端另外保留开发版后缀，避免将开发版误判为同构建号的正式版。本地 Dart 版本比较、诊断及升级入口分析通过。通过配置展开与合成包检查两套标识，故意混入错误主程序标识或不同分享组均被拒绝。
+- macOS 增加同一应用支持目录下的旧库预览，仍提供文件和目录选择。旧库导入 3 项回归通过。另用 Windows 上模拟的 macOS 目录和 5.9.0 表结构，核对仅预览、只合并关注、再完整合并、重复合并和重启。已有主播名、关注时间和本地开关保留，旧库字节不变。离线 Studio 在 Mac 的迁移页和备份页、Windows 备份页、Linux 迁移页与 iOS 备份页验证各自入口及取消操作。
+- [首次 Apple 作业](https://github.com/wzgrx/PureLive/actions/runs/50754538824/job/156618925322)在 `4c1ed24dc` 上完成 iOS 未签名 Release 编译和成品检查。Runner.app 92.4 MB，主程序与分享扩展版本均为 6.3.0+16300，标识与 5.9.0 匹配。该作业整体失败，原因是 macOS 的 Finder 回调仍使用 Objective-C 方法名。按编译器要求换成 Swift 的 `handleOpen(_:)`。
+- [macOS 单端复验](https://github.com/wzgrx/PureLive/actions/runs/50757248336/job/156627733121)在 `f50a73e02` 上通过，Release 产物 PureLive Astra.app 192.8 MB，标识 `com.mystyle.pureLive`，版本 6.3.0+16300。iOS 跳过。保留 [手动作业](../.github/workflows/apple.yml)，按平台选择，普通推送不触发。
+- 两次作业只检查构建输出，未上传应用。iOS 尚未复编后续的开发版后缀调整。正式交付前还需同一候选提交构建、签名及 App Group 权限、真机覆盖升级、实际资料保留、分享文档与 Finder 打开文件验证。
+
 ### 房间卡片与关注空页面
 
 - [卡片编辑器](../packages/presentation/lib/src/card_style.dart)和关注列表共用尺寸与密度规则。14 份语言资源各补 17 项，在线、热度、人气和已播前缀按界面语言显示。隐藏的字段保留滚动选择。电视仅焦点卡片按所选字段滚动，默认保留 #112 焦点长标题行为，减少动态效果时静止。
@@ -42,7 +51,7 @@
 - [#188](https://github.com/wzgrx/PureLive/issues/188) 涉及安装标识。按 GitHub 附件摘要核验 [5.9.0](https://github.com/wzgrx/PureLive/releases/tag/v5.9.0%2B5153) ARM64、[6.0.0](https://github.com/wzgrx/PureLive/releases/tag/v6.0.0%2B6000) ARM64 和 x86_64。三个预发布包均为 `com.mystyle.purelive`，签名证书 SHA-256 相同。实际版本号依次为 7153、8000、10000，旧文件名里的构建号遗漏了 Flutter 分架构偏移。6300 低于三者。新客户端从 16300 起统一构建号，分架构包不再累加偏移。默认开发标识继续独立，只有显式指定[升级构建参数](../apps/client/README.md#android-覆盖升级)的 Release 使用旧包名。
 - [移动端迁移](../apps/client/lib/transfer_views.dart)仅在用户选择读取旧库时探测本应用支持目录中的 `pure_live.db`。沿用导入预览、范围选择和确认，不主动导入。旧库存在已提交的 WAL 日志时，在临时副本重建索引。独立目录选择仍只接受已关闭的库。[旧库测试](../packages/adapters/test/legacy_import_test.dart)验证 WAL 独有记录、主库与日志字节不变及回滚日志拒绝，文件内 3 项通过。
 - Android 9 x86_64 模拟器使用单独包名和临时证书，先安装无业务代码的 5153 样本并写入合成 v4 SQLite，再覆盖为开发包 6300。取消预览后零导入，确认并重启后保留 1 个关注和 5 项设置，旧库摘要不变。第二次独立模拟核对了英文导入提示及主题设置。以上是过渡构建，正式签名和真机另验。
-- **真实预发布包覆盖**。独立 Android 9 x86_64 模拟器安装 GitHub 的 6.0.0+6000 x86_64 APK，SHA-256 `fb17595fb039600d4b52c284072760c01b65b2f4b524bc59e6050c043d47b76a`。在旧版选取[深色和纯黑背景](upgrade/android9/neon-theme.png)，[关闭多画面、打开平板底栏](upgrade/android9/neon-layout.png)。本机环境变量尝试仍输出独立包名，改用显式 `--android-project-arg=pureliveReleaseIdentity=upgrade`，实际产物为 `com.mystyle.purelive`，版本 16300。隔离构建副本仅额外指定与旧预发布包一致的调试签名，APK SHA-256 `bf54bc863c9d1430c588833d1e5a122bd1cb31940bc8fe227e562915e3af4104`。覆盖安装成功，UID 10071 保持不变。[选择本机旧库](upgrade/android9/source.png)后[预览](upgrade/android9/preview.png)显示 7 项设置、2 张表保留在旧库。手动合并并强制停止后重启，[底栏](upgrade/android9/home.png)、[深色与纯黑](upgrade/android9/astra-theme.png)和[多画面关闭](upgrade/android9/astra-layout.png)仍生效。另见英文环境下房间卡片编辑器仍显示中文，定位至 `card_style.dart`，待单独处理。
+- **真实预发布包覆盖**。独立 Android 9 x86_64 模拟器安装 GitHub 的 6.0.0+6000 x86_64 APK，SHA-256 `fb17595fb039600d4b52c284072760c01b65b2f4b524bc59e6050c043d47b76a`。在旧版选取[深色和纯黑背景](upgrade/android9/neon-theme.png)，[关闭多画面、打开平板底栏](upgrade/android9/neon-layout.png)。本机环境变量尝试仍输出独立包名，改用显式 `--android-project-arg=pureliveReleaseIdentity=upgrade`，实际产物为 `com.mystyle.purelive`，版本 16300。隔离构建副本仅额外指定与旧预发布包一致的调试签名，APK SHA-256 `bf54bc863c9d1430c588833d1e5a122bd1cb31940bc8fe227e562915e3af4104`。覆盖安装成功，UID 10071 保持不变。[选择本机旧库](upgrade/android9/source.png)后[预览](upgrade/android9/preview.png)显示 7 项设置、2 张表保留在旧库。手动合并并强制停止后重启，[底栏](upgrade/android9/home.png)、[深色与纯黑](upgrade/android9/astra-theme.png)和[多画面关闭](upgrade/android9/astra-layout.png)仍生效。当时发现的英文卡片编辑器中文残留，已在后续的房间卡片回归中处理。
 - 以上只验证 x86_64 模拟器上的一条升级路径。未验证正式签名、旧账号、生产资料、其他 ABI 实机或 Apple 升级。仓库未加入签名材料，未上传测试包。
 - [Studio 代码定位](../design/studio/client-links.json)同步本机与文件两条路径。离线浏览器复验发现另选文件引用了未定义的菜单函数。改用现有弹窗，平板备份页、手机迁移页均能预览、取消、另选示例文件并查看 SQLite 内容。离线编辑保存与重开通过。14 份语言资源更新后，组件包 8,893 个设计场景和 95 个行为用例通过。Dart 相关 5 个文件和组件包静态分析通过。
 
@@ -153,7 +162,7 @@
 
 - 在 Linux 的 Swift 6.1.3 隔离环境中，以临时目录代替 App Group，适配 Darwin 文件接口。修复前，12 个文件暂存后仍能插入文字，导致整批提交失败。修复后，其他分享占不到预留位置，原批按顺序发布、读取、确认并释放，源文件保留。[名额回归测试](../apps/client/ios/RunnerTests/RunnerTests.swift)通过。
 - 解析两个 Xcode 工程，核对 iOS、RoomShare、macOS 各自打包一份隐私清单，按 [Apple API 用途说明](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons?language=objc) 区分文件元数据、可用空间和播放计时。13 个 Swift 文件通过语法检查。
-- [旧提交的构建](https://github.com/wzgrx/PureLive/actions/runs/49018444829)早于本次改动，[后一次作业](https://github.com/wzgrx/PureLive/actions/runs/49029642043)取消。当前版本还需 Apple SDK 编译、签名、App Group 与分享扩展实机验证。
+- [旧提交的构建](https://github.com/wzgrx/PureLive/actions/runs/49018444829)早于本次改动，[后一次作业](https://github.com/wzgrx/PureLive/actions/runs/49029642043)取消。后续 Release 构建记录见[Apple 升级验收](#apple-升级标识版本和资料预览)。签名、App Group 与分享扩展仍待实机验证。
 
 ### 公开直播与分享入口
 
