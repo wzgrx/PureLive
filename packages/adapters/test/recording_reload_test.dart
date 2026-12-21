@@ -69,7 +69,14 @@ void main() {
           }
           await reply.close();
         });
-        job = DiskArchive(root).begin(
+        // Exercise both a fresh directory and a reused host whose display
+        // name differs only by case. Directory URIs include a trailing slash.
+        if (renew) {
+          await Directory.fromUri(root.uri.resolve('direct/local/'))
+              .create(recursive: true);
+        }
+        final archive = DiskArchive(renew ? Directory.fromUri(root.uri) : root);
+        job = archive.begin(
           Room(RoomId('direct', 'fixture'), name: 'Local', title: 'Live'),
           Line(url),
           limit: 0,
@@ -80,6 +87,12 @@ void main() {
         expect(media, ['a.ts', 'b.ts', if (!renew) 'b.ts']);
         expect(take.size, 376);
         expect(take.incomplete, isFalse);
+        expect((await archive.list()).single.id, take.id);
+        final reopened = DiskArchive(root);
+        final saved = (await reopened.list()).single;
+        expect(saved.id, take.id);
+        expect(saved.size, take.size);
+        expect(reopened.open(saved).link, archive.open(take).link);
         expect((job as CaptureOutcome).unexpectedEnd, !renew);
       },
     );

@@ -50,7 +50,96 @@ class _Recovery implements ArchivePort {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Live extends _Ended {
+  @override
+  Future<StreamInfo> resolve(Room room) async =>
+      StreamInfo(room, [Line(Uri.https('example.invalid', '/live'))]);
+}
+
+class _Interrupted implements ArchivePort, CaptureHandle {
+  final _flush = Completer<CapturedFile>();
+  final encoding = Completer<void>();
+  final publish = Completer<void>();
+  final raw = CapturedFile(
+    '123.ts',
+    _room.id.key,
+    'Test',
+    DateTime(2026),
+    96,
+    pendingRemux: true,
+  );
+
+  @override
+  CaptureHandle begin(
+    Room room,
+    Line line, {
+    required int limit,
+    Stream<ChatEvent>? messages,
+    required bool gifts,
+  }) => this;
+  @override
+  int get bytes => raw.size;
+  @override
+  Future<CapturedFile> get result => _flush.future;
+  @override
+  void stop() => _flush.complete(raw);
+  @override
+  Future<List<CapturedFile>> list() async => [if (_flush.isCompleted) raw];
+  @override
+  Future<CapturedFile> remux(CapturedFile file) async {
+    encoding.complete();
+    await publish.future;
+    return CapturedFile('123.mp4', file.roomKey, 'Test', DateTime(2026), 96);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  for (final exit in [false, true]) {
+    test(
+      'interrupted monitor waits for export or shutdown (exit $exit)',
+      () async {
+        final library = RoomStore.open(':memory:');
+        addTearDown(library.close);
+        final archive = _Interrupted();
+        final jobs = Recorder(Catalog([_Live()]), library, archive, {});
+        addTearDown(() async {
+          if (!archive.publish.isCompleted) archive.publish.complete();
+          await jobs.dispose();
+        });
+        await jobs.start(_room);
+        jobs.automatic(_room, true);
+        final task = jobs.tasks.single;
+        final flushed = jobs.changes.firstWhere(
+          (_) => task.lastFile == archive.raw.id,
+        );
+        jobs.interruptForSystem();
+        await flushed.timeout(const Duration(seconds: 3));
+        expect(archive.encoding.isCompleted, isFalse);
+        if (exit) {
+          await jobs.prepareExit().timeout(const Duration(seconds: 3));
+          expect(archive.encoding.isCompleted, isFalse);
+          expect(task.lastFile, archive.raw.id);
+          return;
+        }
+        jobs.resumeAfterSystemInterruption();
+        await archive.encoding.future.timeout(const Duration(seconds: 3));
+        await jobs.check();
+        expect(task.exporting, isTrue);
+        expect(task.nextCheck, isNull);
+        final ready = jobs.changes.firstWhere(
+          (_) => task.lastFile == '123.mp4',
+        );
+        archive.publish.complete();
+        await ready.timeout(const Duration(seconds: 3));
+        expect(task.phase, RecordPhase.waiting);
+        expect(task.nextCheck, isNotNull);
+      },
+    );
+  }
+
   test(
     'recovering the old file preserves the failed restart and paused monitors',
     () async {

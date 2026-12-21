@@ -31,6 +31,12 @@
 
 ## 2026-12-21 工作区集中验收
 
+### 录制目录与系统中断恢复
+
+- [#19](https://github.com/wzgrx/PureLive/issues/19) 在 Windows 用临时 SQLite 与本机 HLS 验证。关闭监控后迟到的开播结果未启动写入，重开仍保留房间、画质与弹幕。手动开始可接替等待中的查询，关闭监控不打断本场，手动暂停跨重开保持有效。
+- [#239](https://github.com/wzgrx/PureLive/issues/239) 的同类现象可由目录末尾分隔符或主播目录大小写变化分别触发。修复前原片存在，列表空且导出报告原片变化。[目录实现](../packages/adapters/lib/record_storage.dart)统一根路径，核实同一目录后采用磁盘拼写。两项条件叠加复验，重开后找到 190444 字节 TS 与 174602 字节 MP4，FFmpeg 解码 H.264 与 AAC 通过。未取得原反馈样本，尚未确认同源。
+- [调度实现](../packages/application/lib/src/recorder.dart)在恢复监控前先登记待导出原片。分别在写完前后模拟回到前台，暂缓 MP4 产出并立即检查，修复前两种时序各多查一次，修复后均为零。正常产出后恢复监控，导出中关闭则保持关闭，后台退出不等待前台。相关 Dart 分析通过，四份录制测试共 8 项通过（含启用 FFmpeg 后单独执行的两项分轨测试）。系统事件为本地调用，Android 实际服务回收、进程被杀、长时直播、外置卷和 Apple 宿主待验。
+
 ### WebDAV 自动备份与旧文件保留
 
 - 复核 [PR #51](https://github.com/wzgrx/PureLive/pull/51)。Windows 本机以 WsgiDAV 4.4.1、临时 SQLite 库和中文含空格的二级目录实测。设置只保留一份，连续两次自动上传后仍保留两份。PUT 的 ETag 带引号，PROPFIND 的同一标识省略引号。[目录解析](../packages/adapters/lib/dav_remote.dart)只补齐单个明确的标识，删除仍携带 If-Match。

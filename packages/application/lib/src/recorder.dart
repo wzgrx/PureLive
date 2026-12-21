@@ -205,6 +205,14 @@ final class Recorder {
   // schedules in memory and on disk, but don't start fresh writers or
   // remuxes until the application has returned to the foreground.
   bool _systemHold=false;
+  // A terminal take can own the export slot before Android allows the
+  // encoder to run again. Shutdown must also release this wait.
+  Completer<void>? _encoderResume;
+  void _wakeEncoder() {
+    _encoderResume?.complete();
+    _encoderResume=null;
+  }
+
   // The service can be withdrawn immediately before process death. Keep
   // only real capture intents for the user's opt-in next-launch recovery.
   final _systemJobs=<RoomId>{};
@@ -230,6 +238,7 @@ final class Recorder {
   void resumeAfterSystemInterruption() {
     if (!_systemHold || _disposed) return;
     _systemHold=false;
+    _wakeEncoder();
     // Returning to this process is not a new launch. Manual captures stay
     // stopped. Independent monitors and queued requests can run again.
     if (_systemJobs.isNotEmpty) {
@@ -564,6 +573,7 @@ final class Recorder {
 
   Future<void> _prepareExit() async {
     _draining=true;
+    _wakeEncoder();
     _retention?.cancel();
     _pollTimer?.cancel();
     _endedJobs.addAll(tasks.where(_shouldResume).map((t)=>t.room.id));
@@ -1051,6 +1061,12 @@ final class Recorder {
     task.phase=task._packing!=null?RecordPhase.stopping:
         task.exportFailed || task.lastFile?.endsWith('.part')==true?RecordPhase.failed:
         task.lastFile==null?RecordPhase.idle:RecordPhase.saved;
+  }
+
+  void _resumeMonitor(RecordTask task) {
+    if (!task._monitorAfterFlush || task.exporting) return;
+    task._monitorAfterFlush=false;
+    _waitForLive(task);
   }
 
   void _waitForLive(RecordTask t) {
@@ -1641,14 +1657,11 @@ final class Recorder {
         task._chatIssue=task.chatIssue;
         task._handle=null;
         task._writerRoom=null;
-        if (task._monitorAfterFlush) {
-          task._monitorAfterFlush=false;
-          _waitForLive(task);
-        }
-        // Claim the export before notifying the controls or dispatching
-        // another writer. The encoder queue has its own concurrency limit.
-        final packing=saved!=null && !_draining && !_systemHold
+        // Claim a stopped take before rearming its monitor. A live retry
+        // or an ordinary stream ending keeps its independent schedule.
+        final packing=saved!=null && !_draining && (!_systemHold || task._monitorAfterFlush)
             ?_convert(saved,automatic:true):null;
+        _resumeMonitor(task);
         if (!task.exporting) _save();
         _wake();
         if (packing!=null) {
@@ -1762,6 +1775,12 @@ final class Recorder {
     Problem? problem;
     try {
       await prior;
+      if (_systemHold && automatic && linked.any((t)=>t.exporting && t._monitorAfterFlush)) {
+        unawaited(refresh());
+        while (_systemHold && !_disposed && !_draining) {
+          await (_encoderResume??=Completer<void>()).future;
+        }
+      }
       if (_systemHold || automatic && !automaticExport) {
         _attemptedExports.remove(file.id);
         return automatic?null:'原片已保留';
@@ -1829,10 +1848,7 @@ final class Recorder {
           task.phase=file.incomplete || task.exportFailed?RecordPhase.failed:RecordPhase.saved;
           if (!task.exportFailed) task.note='原片已保留';
         }
-        if (held && task._monitorAfterFlush) {
-          task._monitorAfterFlush=false;
-          _waitForLive(task);
-        }
+        if (held) _resumeMonitor(task);
         changed=true;
       }
       if (changed) { _save(); _wake(); } else { _changed(); }
@@ -1878,6 +1894,7 @@ final class Recorder {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _wakeEncoder();
     _pending.clear();
     _retention?.cancel();
     _pollTimer?.cancel();

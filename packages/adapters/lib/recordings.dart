@@ -36,7 +36,7 @@ part 'mirror_clip.dart';
 typedef PackageVideo = Future<void> Function(File source, File temporary);
 
 final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptArchive,OlderRecordingArchive {
-  DiskArchive(this.folder,{this.packager,this.settings,this.findOlder,this.canBrowseOlder=false,
+  DiskArchive(Directory folder,{this.packager,this.settings,this.findOlder,this.canBrowseOlder=false,
       Future<Directory?> Function()? pick})
       :_folders=_ArchiveFolders(folder,settings,pick);
   final _ArchiveFolders _folders;
@@ -65,7 +65,7 @@ final class DiskArchive implements PairedHlsArchive,ArchiveRetention,TranscriptA
     return _lastKey.toString();
   }
   final Library? settings;
-  final Directory folder;
+  Directory get folder=>_folders.fallback;
   final PackageVideo? packager;
   final _active = <String>{};
   final _recovery=<String,Future<void>>{};

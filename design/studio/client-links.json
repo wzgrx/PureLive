@@ -3527,7 +3527,7 @@
       "ui.record.filters",
       "route.Multiview"
     ],
-    "note": "录制中心和选中画面共享任务。关闭监控保留主播，设置支持开播检测、重试、上限与每房间选项。待录制并发、多设备和转封装验收。",
+    "note": "录制中心和选中画面共享任务。关闭开播监控会保留主播、画质和弹幕选项，也会继续写入本场。系统中断后，有待导出的录制先处理 MP4，再按最新选择恢复监控。手动暂停保持有效。",
     "links": [
       [
         "任务调度",
@@ -3550,6 +3550,11 @@
         "Widget _recordOptions("
       ],
       [
+        "中断后恢复监控",
+        "packages/application/lib/src/recorder.dart",
+        "void _resumeMonitor(RecordTask task)"
+      ],
+      [
         "转封装恢复",
         "packages/application/lib/src/recorder.dart",
         "Future<void> _recoverExports()"
@@ -3567,6 +3572,11 @@
     ],
     "note": "录制按平台、主播、日期和时间分组。桌面可选择专用子目录，启用清理时在本机按目录确认。分段复原、容量边界及外置盘待集中验收。",
     "links": [
+      [
+        "录制保存路径",
+        "packages/adapters/lib/record_storage.dart",
+        "Future<Directory> destination("
+      ],
       [
         "目录选择",
         "packages/adapters/lib/record_storage.dart",
@@ -28583,9 +28593,9 @@
         "void _endTask(RecordTask t,"
       ],
       [
-        "落盘后恢复开播计划",
+        "转封装结束后恢复开播计划",
         "packages/application/lib/src/recorder.dart",
-        "if (task._monitorAfterFlush)"
+        "if (held) _resumeMonitor(task);"
       ],
       [
         "服务结束期间暂停调度",

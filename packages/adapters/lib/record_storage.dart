@@ -16,7 +16,10 @@ String _folderLabel(String input,{required bool pinyin}) {
   return label;
 }
 
-String _under(Directory parent,String name)=>parent.path+Platform.pathSeparator+name;
+String _under(Directory parent,String name) {
+  final slash=Platform.pathSeparator;
+  return parent.path.endsWith(slash)?parent.path+name:parent.path+slash+name;
+}
 
 // Windows accepts both separators, while resolveSymbolicLinks always returns
 // backslashes. Preserve case, segment boundaries and the no-link check.
@@ -29,7 +32,10 @@ String _two(int v)=>v.toString().padLeft(2,'0');
 /// The archive keeps older roots discoverable without copying a user's files.
 /// A picked directory is only a parent. Its unrelated contents are never indexed.
 class _ArchiveFolders {
-  _ArchiveFolders(this.fallback,this.store,this.picker);
+  // Use one root spelling for allocation, receipts and directory scans.
+  // Taking the marker's parent strips trailing separators, preserving '/' and drive roots.
+  _ArchiveFolders(Directory folder,this.store,this.picker)
+      :fallback=File(_under(Directory(_archivePath(folder)),marker)).parent;
   final Directory fallback;
   final Library? store;
   final Future<Directory?> Function()? picker;
@@ -125,6 +131,7 @@ class _ArchiveFolders {
     if(await FileSystemEntity.type(parent.path,followLinks:false)!=FileSystemEntityType.directory) {
       throw const Failure(Problem.unsupported,'录制目录不可用');
     }
+    final root=parent;
     final date=[now.year.toString(),_two(now.month),_two(now.day)].join('-');
     final time=[_two(now.hour),_two(now.minute),_two(now.second),id.substring(id.length-6)].join('-');
     for(final name in [_folderLabel(room.id.source,pinyin:false),
@@ -136,6 +143,19 @@ class _ArchiveFolders {
       if(await FileSystemEntity.type(parent.path,followLinks:false)!=FileSystemEntityType.directory) {
         throw const Failure(Problem.unsupported,'录制目录发生变化');
       }
+    }
+    // On case-insensitive volumes a renamed host may reuse a directory
+    // with the old spelling. Bind tickets to the path the next scan will see.
+    final actual=await parent.resolveSymbolicLinks();
+    final requested=_archivePath(parent);
+    if (actual!=requested) {
+      final resolved=Directory(actual);
+      if (resolved.parent.parent.parent.path!=_archivePath(root) ||
+          actual.toLowerCase()!=requested.toLowerCase() ||
+          !await FileSystemEntity.identical(actual,requested)) {
+        throw const Failure(Problem.unsupported,'录制目录发生变化');
+      }
+      parent=resolved;
     }
     return Directory(_under(parent,time));
   }
