@@ -81,7 +81,18 @@ final class _PacketWindow {
   }
 
   LiveWindow? read(NativePlayer player,Duration now) {
-    if (closed || player.ctx==nullptr) return null;
+    if (closed) return null;
+    final range=rangeAt(player,now,rewind:true);
+    if (range==null) return null;
+    return LiveWindow(range.first,now,range.edge,bytes:bytes,limit:limit,
+        capped:capped,mediaTime:now);
+  }
+
+  // The demuxer can have packets well beyond its last complete, seekable
+  // GOP. Live rewind and paused archive loads need the actual range.
+  static ({Duration first,Duration edge})? rangeAt(NativePlayer player,Duration target,
+      {bool rewind=false}) {
+    if (player.disposed || player.ctx==nullptr) return null;
     final name='demuxer-cache-state'.toNativeUtf8();
     final node=calloc<libmpv.mpv_node>();
     var owns=false;
@@ -95,14 +106,17 @@ final class _PacketWindow {
           ranges.u.list==nullptr) return null;
       final list=ranges.u.list.ref;
       if(list.num<1 || list.num>512 || list.values==nullptr) return null;
-      LiveWindow? best;
+      ({Duration first,Duration edge})? best;
       for(int i=0;i<list.num;i++) {
         final item=list.values[i];
         final a=_seconds(item,'start'),b=_seconds(item,'end');
         if(a==null || b==null) continue;
-        final candidate=LiveWindow(Duration(milliseconds:(a*1000).ceil()),now,
-            Duration(milliseconds:(b*1000).floor()),bytes:bytes,limit:limit,capped:capped,mediaTime:now);
-        if(candidate.valid && (best==null || candidate.edge>best.edge)) best=candidate;
+        final first=Duration(milliseconds:(a*1000).ceil());
+        final edge=Duration(milliseconds:(b*1000).floor());
+        if (rewind && !LiveWindow(first,target,edge).valid) continue;
+        if (first<=target && target<=edge && (best==null || edge>best.edge)) {
+          best=(first:first,edge:edge);
+        }
       }
       return best;
     } finally {

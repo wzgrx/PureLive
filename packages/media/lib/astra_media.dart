@@ -287,13 +287,18 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
     }
     _bufferState(false);
     _resetEstimate();
-    // Set the initial offset as part of the load. A separate late seek
-    // could position the previous document or transiently play from zero.
-    // An explicit start=0 is a native seek. On an HLS timestamp reset
-    // this can skip the first GOP even while the clock reports zero.
-    // Opening without a start position decodes the first packet instead.
-    final start=slice.start==Duration.zero?null:slice.start;
-    await player.open(Media(uri.toString(),start:start),play:false);
+    // A non-zero loadfile start can jump to the *next* TS keyframe.
+    // Open at the first packet, then seek inside the new window only.
+    // At a timestamp reset even an explicit seek to zero loses a GOP.
+    final watch=Stopwatch()..start();
+    _openingArchive=true;
+    try {
+      await player.open(Media(uri.toString()),play:false);
+      if (_closed) return;
+      if (slice.start.inMilliseconds>0) await _seekInArchive(slice,watch);
+    } finally {
+      _openingArchive=false;
+    }
     if (_closed) return;
     if (_speed!=1) await player.setRate(_speed);
     if (_closed) return;
@@ -303,6 +308,30 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
     if (!_userPaused) await player.play();
     if (!_closed && !_userPaused) _bufferState(player.state.buffering);
   }
+
+  bool _openingArchive=false;
+  Future<void> _seekInArchive(ArchiveSlice slice,Stopwatch watch) async {
+    final api=player.platform;
+    final target=Duration(milliseconds:slice.start.inMilliseconds);
+    // ReplayProgress serializes opens with a six second deadline. Never
+    // leave a detached seek running against the next media or a pooled player.
+    while (!_closed && watch.elapsedMilliseconds<5000) {
+      if (player.state.duration>Duration.zero &&
+          await property('path')==slice.entry.toString() &&
+          await property('seeking')=='no' && !_closed) {
+        final range=api is NativePlayer?_PacketWindow.rangeAt(api,target):null;
+        // A paused demuxer may stop filling before a full GOP (small
+        // cache or last segment). Keep one bounded native seek in that case.
+        if ((range!=null && range.edge>target) || watch.elapsedMilliseconds>=4500) {
+          await player.seek(target);
+          return;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds:50));
+    }
+    if (!_closed) throw TimeoutException('回放分片未就绪');
+  }
+
   @override
   Future<void> seek(Duration target) async {
     if (_closed) return;
@@ -882,6 +911,7 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
     if (_userPaused!=paused) _resetEstimate();
     _userPaused = paused;
     _bufferState(false);
+    if (_openingArchive) return;
     await (paused ? player.pause() : player.play());
     if (!_closed && !paused) _bufferState(player.state.buffering);
   }
