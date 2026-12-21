@@ -15,6 +15,24 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
+final class _DelayedVault extends SealedStore {
+  _DelayedVault(RoomStore store, DeviceCipher cipher) : super(store, cipher);
+
+  final started = Completer<void>();
+  final release = Completer<void>();
+  int reads = 0;
+
+  @override
+  Future<String?> read(String purpose) async {
+    if (!started.isCompleted) {
+      started.complete();
+      await release.future;
+    }
+    reads++;
+    return super.read(purpose);
+  }
+}
+
 final class _RecordingSpyHttpClient implements TranslationHttpClient {
   final List<Uri> requestedUris = [];
 
@@ -183,6 +201,29 @@ void main() {
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);
       }
+    });
+
+    test('dispose drains the full configuration snapshot before database close', () async {
+      final vault = _DelayedVault(store, DeviceCipher(tempDir));
+      final host = ClientTranslationHost(
+        store: store,
+        secrets: SealedTranslationSecretStore(vault),
+        recorder: recorder,
+        dataDirectory: tempDir,
+        recordingDirectory: recDir,
+        flavor: TranslationBuildFlavor.standard,
+      );
+      expect(host.maskedApiKey, isNotEmpty);
+      await vault.started.future;
+      var closed = false;
+      final drain = host.dispose();
+      expect(host.dispose(), same(drain));
+      final finished = drain.then((_) => closed = true);
+      await Future<void>.value();
+      expect(closed, isFalse);
+      vault.release.complete();
+      await finished;
+      expect(vault.reads, greaterThanOrEqualTo(2));
     });
 
     test('wall revokes before probing another source and mute cancels a pending handoff', () async {

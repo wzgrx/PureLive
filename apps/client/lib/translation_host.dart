@@ -789,26 +789,13 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   String _speechSecretProviderKey(String speechProviderId) =>
       'speech_$speechProviderId';
 
-  /// P0-2: Unified serialized transaction boundary for ALL cloud config reads & writes!
+  /// Return each result to its caller, but keep the FIFO tail usable after
+  /// a rejected write. The storage owner can await this tail before closing
+  /// SQLite, even if a provider was reading a multi-field snapshot.
   Future<T> _runConfigTxn<T>(Future<T> Function() action) {
-    final completer = Completer<T>();
-    _configOp = _configOp.then(
-      (_) async {
-        try {
-          completer.complete(await action());
-        } catch (err, st) {
-          completer.completeError(err, st);
-        }
-      },
-      onError: (_, _) async {
-        try {
-          completer.complete(await action());
-        } catch (err, st) {
-          completer.completeError(err, st);
-        }
-      },
-    );
-    return completer.future;
+    final result = _configOp.then<T>((_) => action());
+    _configOp = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
   }
 
   TranslationBudgetGuard get sharedBudgetGuard => _sharedBudgetGuard;
@@ -4159,9 +4146,11 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
     }
   }
 
+  /// Cancel observers synchronously. Callers that also own the database
+  /// must await the outstanding configuration transactions before closing it.
   @override
-  void dispose() {
-    if (_disposed) return;
+  Future<void> dispose() {
+    if (_disposed) return _configOp;
     _disposed = true;
     _thermalMonitor?.stop();
     unawaited(_localText?.stop());
@@ -4212,6 +4201,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
     _recordingJobsActiveNotifier.dispose();
     _chatRevisionNotifier.dispose();
     unawaited(_changes.close());
+    return _configOp;
   }
 }
 

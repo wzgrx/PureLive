@@ -365,6 +365,20 @@ void main() {
     expect(failures, 0);
   });
 
+  test('a native PTS wrap remains detectable after changing the playlist origin', () async {
+    await open(indexed: true, decoder: _ReloadClock());
+    expect(await clock.seek(946000), isTrue);
+    expect(native.entries.single.offset, const Duration(minutes: 15));
+    await timedSamples([46000, 46480, 47000]);
+    expect(clock.presentationMs, 947000);
+    await timedSamples([95443800, 95444280, 95444760]);
+    expect(native.entries.last.entry.path, '/158.m3u8');
+    expect(clock.target, 948000);
+    await timedSamples([0, 480, 960]);
+    expect(clock.presentationMs, 948960);
+    expect(failures, 0);
+  });
+
   test('a running clock reset at an unmarked cut restarts without preroll', () async {
     await open(indexed: true, decoder: _ReloadClock());
     await timedSamples([0, 2648, 4398]);
