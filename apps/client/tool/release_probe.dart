@@ -52,11 +52,23 @@ Future<void> main(List<String> args) async {
     final feed = ReleaseFeed(platform, abi, preferPortable: portable);
     final history = feed.history(rows);
     if (selected.isEmpty) {
+      _check(
+        rows.isNotEmpty && feed.history([rows.first]).single.number.id == target.number.id,
+        'First history entry must be the release being distributed',
+      );
       final count = rows.fold<int>(0, (sum, row) => sum + ((row['files'] as List?)?.length ?? 0));
       _check(
         history.length == rows.length && history.expand((r) => r.resources).length == count,
         'Unrecognized or duplicate releases or files',
       );
+      // The client requires a higher build even across marketing versions.
+      // Include same-version rebuilds and feeds checked without a prior file.
+      for (final older in history.skip(1)) {
+        _check(
+          ReleaseSnapshot(older.number, target).canInstall,
+          '${target.number.id} cannot upgrade ${older.number.id}',
+        );
+      }
       stdout.writeln('${history.length} versions, $count files');
     }
     final current = feed.pointer(manifest).match(history);

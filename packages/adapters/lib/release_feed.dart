@@ -40,32 +40,37 @@ final class ReleaseFeed {
     return ReleaseNumber.read(parts.last, null) == null ? null : parts.last;
   }
 
+  // The version/build prefix is validated before matching the entire target.
+  // Earlier official APKs carry a debug-signed marker ahead of the platform.
   static final _androidPackage = RegExp(
-    r'-android-(arm64-v8a|armeabi-v7a|x86_64|universal)(?:-release)?\.apk$',
+    r'^(?:(?:debug-)?signed-)?android-(arm64-v8a|armeabi-v7a|x86_64|universal)(?:-release)?\.apk$',
   );
-  static String? _androidAbi(String name) => _androidPackage.firstMatch(name.toLowerCase())?.group(1);
 
-  PackageAction? _action(String name) {
-    final lower = name.toLowerCase();
+  static bool _universal(ReleaseAsset file) =>
+      file.action == PackageAction.android && file.name.toLowerCase().contains('-android-universal');
+
+  PackageAction? _action(String target) {
     if (platform == 'android') {
-      final target = _androidAbi(lower);
-      return target == abi || target == 'universal' ? PackageAction.android : null;
+      final arch = _androidPackage.firstMatch(target)?.group(1);
+      return arch == abi || arch == 'universal' ? PackageAction.android : null;
     }
-    if (platform == 'windows') {
-      if (lower.endsWith('-windows-$abi-setup.exe')) return PackageAction.setup;
-      if (lower.endsWith('-windows-$abi-portable.zip') || lower.endsWith('-windows-$abi.msix'))
-        return PackageAction.reveal;
+    if (platform == 'ios') {
+      return const {'ios-trollstore.ipa', 'ios-unsigned.ipa', 'ios-signed.ipa'}.contains(target)
+          ? PackageAction.export
+          : null;
     }
-    if (platform == 'macos' &&
-        (lower.contains('-macos-universal.') || lower.contains('-macos-$abi.')) &&
-        (lower.endsWith('.dmg') || lower.endsWith('.zip')))
+    if (platform == 'macos' && const {'macos-universal.dmg', 'macos-universal.zip'}.contains(target)) {
       return PackageAction.reveal;
-    if (platform == 'linux' &&
-        lower.contains('-linux-$abi.') &&
-        (lower.endsWith('.tar.gz') || lower.endsWith('.deb') || lower.endsWith('.appimage')))
-      return PackageAction.reveal;
-    if (platform == 'ios' && lower.contains('-ios-') && lower.endsWith('.ipa')) return PackageAction.export;
-    return null;
+    }
+    if (abi != 'x64' && abi != 'arm64') return null;
+    if (target == 'windows-$abi-setup.exe' && platform == 'windows') return PackageAction.setup;
+    final formats = switch (platform) {
+      'windows' => const ['-portable.zip', '.msix'],
+      'macos' => const ['.dmg', '.zip'],
+      'linux' => const ['.tar.gz', '.deb', '.appimage'],
+      _ => const <String>[],
+    };
+    return formats.any((suffix) => target == '$platform-$abi$suffix') ? PackageAction.reveal : null;
   }
 
   // A history link stays attached to the repository and tag that originally
@@ -101,14 +106,15 @@ final class ReleaseFeed {
   ReleaseAsset? _asset(Map item, Uri url, ReleaseNumber number) {
     final name = item['name'] as String;
     final bytes = item['size_bytes'], digest = item['sha256'];
-    if (!name.startsWith('PureLive-' + number.version + '-' + number.build.toString() + '-') ||
+    final prefix = 'PureLive-${number.version}-${number.build}-';
+    if (!name.startsWith(prefix) ||
         bytes is! int ||
         bytes < 1 ||
         bytes > 2147483648 ||
         digest is! String ||
         !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(digest))
       return null;
-    final action = _action(name);
+    final action = _action(name.substring(prefix.length).toLowerCase());
     return action == null ? null : ReleaseAsset(name, url, bytes, digest.toLowerCase(), action);
   }
 
@@ -176,7 +182,7 @@ final class ReleaseFeed {
       final action = a.action.index.compareTo(b.action.index);
       if (action != 0) return action;
       if (platform == 'android') {
-        final genericA = _androidAbi(a.name) == 'universal', genericB = _androidAbi(b.name) == 'universal';
+        final genericA = _universal(a), genericB = _universal(b);
         if (genericA != genericB) return genericA ? 1 : -1;
       }
       return a.name.compareTo(b.name);
@@ -201,7 +207,7 @@ final class ReleaseFeed {
       final abis = manifest['android_abis'];
       if (abis != null && abis is! List) return false;
       final available = abis is List ? abis : const ['arm64-v8a'];
-      if (_androidAbi(file.name) == 'universal') return true;
+      if (_universal(file)) return true;
       return available.contains(abi);
     }
     if (file.name.toLowerCase().endsWith('.msix')) return manifest['windows_msix_available'] == true;

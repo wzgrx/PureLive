@@ -56,6 +56,37 @@ void main() {
     expect(feed.pointer({...pointer, 'download_url': '$live/tag/v6.3.0'}).match(history), isNull);
   });
 
+  test('ambiguous targets stay visible in history but are never recommended', () {
+    for (final (platform, abi, valid, ambiguous) in const [
+      (
+        'android',
+        'x86_64',
+        'debug-signed-android-x86_64-release.apk',
+        'android-arm64-v8a-android-x86_64.apk',
+      ),
+      ('windows', 'x64', 'windows-x64-setup.exe', 'unsigned-windows-x64-setup.exe'),
+      ('macos', 'arm64', 'macos-universal.zip', 'macos-universal.linux-x64.zip'),
+      ('linux', 'x64', 'linux-x64.tar.gz', 'linux-x64.arm64.tar.gz'),
+      ('ios', 'unknown', 'ios-unsigned.ipa', 'ios-unsigned-simulator.ipa'),
+    ]) {
+      final client = ReleaseFeed(platform, abi);
+      final names = [
+        for (final target in [valid, ambiguous]) 'PureLive-6.3.0-16300-$target',
+      ];
+      final rows = client.history([
+        {
+          'version': '6.3.0',
+          'github': page,
+          'files': [
+            for (final name in names) {'name': name, 'url': '$live/download/v6.3.0+16300/$name', ...identity},
+          ],
+        },
+      ]);
+      expect(client.pointer(pointer).match(rows)!.assets.map((f) => f.name), [names.first], reason: platform);
+      expect(rows.single.resources.singleWhere((f) => f.name == names.last).verified, isNull);
+    }
+  });
+
   test('specific APK takes precedence over universal and history is export-only', () {
     final files = [
       for (final abi in ['universal', 'arm64-v8a', 'x86_64']) 'PureLive-6.3.0-16300-android-$abi-release.apk',

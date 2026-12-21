@@ -83,7 +83,7 @@ python3 toolchain/apple_build.py macos --identity upgrade
 
 ## 全平台更新清单核验
 
-在仓库根目录完成依赖解析后，运行 `dart apps/client/tool/release_probe.dart <清单目录> [上一版releases.json [成品目录]]`。清单目录包含 `version.json` 和 `releases.json`，最新版本排在首位。工具只读取本地文件，复用客户端解析器核对各端默认安装包、版本、下载地址和历史文件数量。全端发版时保留 Android 三个分架构包，旧版客户端不会选择通用包。
+在仓库根目录完成依赖解析后，运行 `dart apps/client/tool/release_probe.dart <清单目录> [上一版releases.json [成品目录]]`。清单目录包含 `version.json` 和 `releases.json`，最新版本排在首位。工具只读取本地文件，复用客户端解析器核对各端默认安装包、版本、下载地址和历史文件数量。首条记录须与发布目标一致，新构建号须高于历史记录，避免版本号更高但客户端拒绝安装。平台、架构和发行格式按完整包名核对，额外标记须先纳入选包规则。全端发版时保留 Android 三个分架构包，旧版客户端不会选择通用包。
 
 传入上一版清单可核对旧记录是否按原顺序完整保留。再传入成品目录，工具会逐个比对所选文件的字节数和 SHA-256。仅检查清单时会显示 `metadata only`。正式签名、线上下载和安装升级需另行验证。
 
