@@ -16,6 +16,12 @@ flutter pub get --enforce-lockfile
 flutter run -d <设备标识>
 ~~~
 
+## Android 手机、平板与电视
+
+完成上述依赖解析，在仓库根目录设置好 `ANDROID_HOME`，运行 `python toolchain/android_build.py`。一次 Release 构建生成 ARMv7、ARM64、x86_64 和通用四个独立 APK，均使用同一个构建号。[打包脚本](../../toolchain/android_build.py)核对实际包名、版本、手机和电视入口、各架构原生库、ZIP 对齐和 64 位库的 16 KB 加载段对齐。相同源码和环境下已有本次四包产物时，可用 `--pack-only` 重新核验和导出。
+
+默认输出至 `apps/client/build/installers/android/astra/`。仅在准备旧版升级包时显式传 `--identity upgrade`，输出至独立的 `upgrade/`。两者都是未签名中间产物。正式升级需使用原签名，并复验安装、数据迁移和更新清单。
+
 ## Windows x64 安装版和便携版
 
 在仓库根目录运行 `python toolchain/windows_build.py --iscc "Inno Setup 的 ISCC.exe 完整路径"`。也可以预设环境变量 `PURELIVE_ISCC`。使用 Python 3.10 以上，安装 Visual Studio C++ 工具链，将 Flutter 和 NuGet 加入 PATH。[打包脚本](../../toolchain/windows_build.py)按 CMake 安装清单提取运行文件，补齐主程序、WebView2 加载器和项目许可证。安装器核对 EXE 版本与构建号，两个包输出至 `apps/client/build/installers/`。仅在同一源码已构建 Release 时使用 `--pack-only`。

@@ -132,8 +132,8 @@ extension _Appearance on _ClientState {
 
   Widget _fontButton(BuildContext ctx,bool overlay) {
     final caption=overlay?'弹幕字体':'应用字体';
-    return ListTile(leading:const Icon(Icons.font_download_outlined),title:Text(caption),
-      subtitle:Text(s.fonts.choices[s.fonts.selected(overlay)]??'系统默认'),
+    return ListTile(leading:const Icon(Icons.font_download_outlined),title:AstraText(caption),
+      subtitle:Text(s.fonts.choices[s.fonts.selected(overlay)]??ClientWords.of(ctx,'系统默认')),
       trailing:const Icon(Icons.chevron_right),
       onTap:()=>Navigator.push(ctx,MaterialPageRoute<void>(builder:(_)=>_FontManager(
         s,overlay,(){if (mounted) _updateView((){});}))));
@@ -151,18 +151,19 @@ extension _Appearance on _ClientState {
           'themeColorSwitch':_argb(value)});
       }
       _updateView((){});
-    } catch (_) { notice(ctx,'颜色保存失败，已保留原设置'); }
+    } catch (_) { notice(ctx,ClientWords.of(ctx,'颜色保存失败，已保留原设置')); }
   }
 
   Future<void> _resetTypography(BuildContext ctx) async {
-    final action=await _systemChoice(ctx,tv,'恢复默认字号和缩放？',['取消','恢复默认'],
-      info:'只恢复应用文字缩放和五档字号。字体、弹幕、主题与其他显示选项保持原样。');
+    final action=await _systemChoice(ctx,tv,ClientWords.of(ctx,'恢复默认字号和缩放？'),
+      [ClientWords.of(ctx,'取消'),ClientWords.of(ctx,'恢复默认')],
+      info:ClientWords.of(ctx,'只恢复应用文字缩放和五档字号。字体、弹幕、主题与其他显示选项保持原样。'));
     if (action!=1 || !mounted || !ctx.mounted) return;
     try {
       savePreferenceGroup(store,{for(final key in ['textScaleFactor','fontSizeBodySmall',
         'fontSizeBodyMedium','fontSizeBodyLarge','fontSizeTitleMedium','fontSizeTitleLarge']) key:null});
       _updateView((){});
-    } catch (_) { notice(ctx,'字号重置失败，请重试'); }
+    } catch (_) { notice(ctx,ClientWords.of(ctx,'字号重置失败，请重试')); }
   }
 
   Widget _switch(String key,String label,IconData icon,{bool initial=false})=>SwitchListTile(
@@ -266,7 +267,7 @@ class _TypeSample extends StatelessWidget {
           const SizedBox(width:12),
           Flexible(child:Row(mainAxisSize:MainAxisSize.min,children:[
             Icon(Icons.circle,size:14,color:scheme.primary),const SizedBox(width:6),
-            Flexible(child:Text('主题强调色',style:Theme.of(context).textTheme.bodySmall)),
+            Flexible(child:AstraText('主题强调色',style:Theme.of(context).textTheme.bodySmall)),
           ])),
         ]),
         const SizedBox(height:12),
@@ -274,7 +275,7 @@ class _TypeSample extends StatelessWidget {
           ('TitleLarge','今晚的海边慢直播'),('TitleMedium','沿海公路 · 从日落到星空的六小时旅程'),
           ('BodyLarge','海岸观察站 · 正在直播'),('BodyMedium','这是一条弹幕和列表正文示例。'),
           ('BodySmall','19:30  ·  1080P60  ·  12.8 万人观看'),
-        ]) Padding(padding:const EdgeInsets.only(bottom:6),child:Text(label,
+        ]) Padding(padding:const EdgeInsets.only(bottom:6),child:AstraText(label,
             style:TextStyle(fontSize:_metric(store,'fontSize'+name),height:1.45,
               fontWeight:name.startsWith('Title')?FontWeight.w600:FontWeight.w400,
               color:name=='BodySmall'?scheme.onSurfaceVariant:scheme.onSurface))),
@@ -302,8 +303,9 @@ Future<bool> _activityPicker(BuildContext context,Services s) async {
       if (ctx.mounted && value!=null) redraw(()=>color=value<0?'':_argb(value));
     }
     Future<void> reset() async {
-      final result=await _systemChoice(ctx,s.televisionLayout,'恢复默认加载样式？',['取消','恢复默认'],
-        info:'恢复圆环和跟随主题色。保存后生效，应用的主题色保持不变。');
+      final result=await _systemChoice(ctx,s.televisionLayout,ClientWords.of(ctx,'恢复默认加载样式？'),
+        [ClientWords.of(ctx,'取消'),ClientWords.of(ctx,'恢复默认')],
+        info:ClientWords.of(ctx,'恢复圆环和跟随主题色。保存后生效，应用的主题色保持不变。'));
       if (ctx.mounted && result==1) redraw(() { style='default';color=''; });
     }
     return AlertDialog(scrollable:true,title:const AstraText('加载样式'),content:SizedBox(width:528,
@@ -344,7 +346,7 @@ Future<bool> _activityPicker(BuildContext context,Services s) async {
     savePreferenceGroup(s.library,{'loadingStyle':style,'loadingStyleColorSwitch':color});
     return true;
   } catch (_) {
-    notice(context,'加载样式保存失败');
+    notice(context,ClientWords.of(context,'加载样式保存失败'));
     return false;
   }
 }

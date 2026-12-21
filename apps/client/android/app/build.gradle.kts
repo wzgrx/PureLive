@@ -41,7 +41,20 @@ val releaseIdentity = providers.gradleProperty("pureliveReleaseIdentity").orElse
 require(releaseIdentity == "astra" || releaseIdentity == "upgrade") {
     "pureliveReleaseIdentity must be astra or upgrade"
 }
+// A single release invocation shares AOT compilation and R8 across the
+// standalone ABI packages and the universal fallback. Normal builds keep
+// Flutter's default output set, including single-device debug builds.
+val allApks = providers.gradleProperty("pureliveAllApks").orNull == "true"
 androidComponents {
+    if (allApks) {
+        finalizeDsl { app ->
+            require(app.splits.abi.isEnable) { "pureliveAllApks requires --split-per-abi" }
+            app.splits.abi.isUniversalApk = true
+            // Plugins ship partial x86 libraries. Flutter has no 32-bit x86
+            // release engine, so the universal APK must not advertise it.
+            app.packaging.jniLibs.excludes.add("lib/x86/**")
+        }
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         if (releaseIdentity == "upgrade") {
             // The last Neon x86_64 package was 6000 + the old 4000 ABI offset.
