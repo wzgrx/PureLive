@@ -3,9 +3,9 @@
 > [!NOTE]
 > - **文档版本**：`v1.1 — Architecture & Studio Conformance Revision`（已完整吸收 **Astra 6.3 (`gpt-6.3-astra`, `effort=high`)** 交叉评审全部 **15 项 P0、14 项 P1、6 项 P2** 修订意见，详见 §8 评审修订追踪）。
 > - **适用基线**：PureLive Studio `origin/astra-6.3-max` (`3d2ec4f9e9e7ff779c27a8acf1986781e707ad14`) · 目标分支 `feat/live-translate`
-> - **架构蓝图真源**：[purelive_v6_translation_architecture.md](file:///C:/Users/123/.gemini/antigravity/brain/9fba44fa-5126-4474-954e-3662eb88fe09/purelive_v6_translation_architecture.md)
-> - **Studio 视觉指纹真源**：[studio_ui_fingerprint.md](file:///C:/Users/123/.gemini/antigravity/brain/9fba44fa-5126-4474-954e-3662eb88fe09/scratch/studio_ui_fingerprint.md)
-> - **真实受控目录分层**：`apps/client/`、`native/astra_ui/lib/src/`、`packages/{presentation,application,adapters,contracts,media,providers}/`、`packages/live_translate/`（新建纯 Dart 核心）及 `design/studio/`。**严禁引用已淘汰的 `apps/pure_live/` 或 `packages/live_ui/`。**
+> - [翻译架构与分期验收](purelive_v6_translation_architecture.md)
+> - [Studio 原稿与渲染脚本](../../design/studio/translation/originals/) · [客户端视觉参数](../../native/astra_ui/lib/src/translation_tokens.dart) · [六张图与实现对应表](../../design/studio/translation/mapping.json)
+> - **真实受控目录分层**：`apps/client/`、`native/astra_ui/lib/src/`、`packages/{presentation,application,adapters,contracts,media,providers}/`及 `design/studio/`。**严禁引用已淘汰的 `apps/pure_live/` 或 `packages/live_ui/`。**
 > - **演示数据声明**：文中出现的具体数值（如 `118 MB`、`RTF 0.18`、`182 ms`、`¥1.42`、`42 条` 等）均为**设计视觉样例**；运行时必须读取真实模型清单（`ModelManifest`）、设备实测值或服务端返回，严禁将示例硬编码为产品常量。
 
 ---
@@ -30,7 +30,7 @@
 | :--- | :--- |
 | `native/astra_ui/lib/src/` | 纯表现层组件（预览窗、字幕浮层、模型卡、控制抽屉、TV 菜单、录播字幕卡片状态视图）；**严禁**直接初始化推理运行时、申请音频订阅、访问凭据存储或发起网络请求 |
 | `packages/presentation/lib/src/` | 路由与导航状态（设置树与返回栈、播放器控件宽度预算、快捷键与焦点管理、MultiView 视图映射、侧栏状态） |
-| `packages/live_translate/` | 纯 Dart 业务核心（全局运行授权、能力矩阵、`TranslationLease`、四时间域与代次隔离、三态字幕状态机、四层静音治理、资源仲裁与预算守卫） |
+| [业务核心](../../packages/application/lib/src/translation/)与[数据契约](../../packages/contracts/lib/src/translation_models.dart) | 纯 Dart 业务核心（全局运行授权、能力矩阵、`TranslationLease`、四时间域与代次隔离、三态字幕状态机、四层静音治理、资源仲裁与预算守卫） |
 | `packages/contracts/lib/src/` | 偏好键白名单、双向同步分类、数据隔离契约（`preferences.dart`、`preference_rules.dart`） |
 | `packages/adapters/lib/` | 备份导出/导入过滤（`legacy.dart`）、局域网设备交换过滤（`local_exchange.dart`） |
 | `apps/client/lib/` | 发行版变体隔离（`Standard` vs `PureLive AI`）、平台安全凭据库、硬件准入探测、云同步与宿主生命周期 |
@@ -677,7 +677,7 @@ final bool pair = twoColumns && detailWidth >= 600.0;                  // 扣除
 
 ### 8.2 Astra 6.3 交叉评审全量采纳记录（15 P0 + 14 P1 + 6 P2 = 100% 闭合）
 
-> 评审来源：`run-codex.ps1 -Mode exec -Model astra -Effort high -Sandbox read-only`（`thread_id=01a27446-77fe-79b3-9faf-8a6b65f5e4e0`，完整原始评审见 [astra_ui_spec_review_reply.md](file:///C:/Users/123/.gemini/antigravity/brain/9fba44fa-5126-4474-954e-3662eb88fe09/scratch/astra_ui_spec_review_reply.md)）。
+> 下表保留设计评审的修订记录。当前实现可对照[翻译组件测试](../../native/astra_ui/test/translation_ui_test.dart)与[客户端集成测试](../../apps/client/test/translation_client_test.dart)。
 
 | 编号 | Astra 评审发现摘要 | v1.1 采纳与修订落点 |
 | :---: | :--- | :--- |

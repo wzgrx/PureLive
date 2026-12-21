@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > 本文档综合了 **GitHub 开源生态调研** 与 **Astra 6.3 (`gpt-6.3-astra`) 基于 PureLive `v6.0.0+6000` 真实源码的深度架构评审**。
-> 完整 2,820 行 Astra 原始逐行源码核验、Dart 完整契约草图与测试矩阵详见：[astra_translate_review.md](file:///C:/Users/123/.gemini/antigravity/brain/9fba44fa-5126-4474-954e-3662eb88fe09/scratch/astra_translate_review.md)。
+> 本文保留 6.0 架构评审与计划中的性能指标。Astra 的[客户端接入](../../apps/client/lib/translation_host.dart)、[会话逻辑](../../packages/application/lib/src/translation/)和[界面规格](purelive_studio_translate_ui_spec.md)可分别查看。验收进度见[项目记录](../../governance/README.md)。
 
 ---
 
@@ -59,7 +59,7 @@ flowchart TD
         S4["LiveMessage 流<br/>(只读旁路，严禁修改原对象)"]
     end
 
-    subgraph Core["packages/live_translate（纯 Dart 核心）"]
+    subgraph Core["packages/application/lib/src/translation（纯 Dart 核心）"]
         T1["SubtitleNormalizer<br/>(YouTube Roll-up 去重 / 稳定分句)"]
         T2["BoundedAudioQueue + VAD + 四层静音幻觉门控"]
         T3["SpeechProvider<br/>(StreamingASR / ChunkedASR / DirectTranslation)"]
@@ -120,7 +120,7 @@ flowchart TD
 
 | 阶段 | 核心交付范围 | 关键硬性验收目标 |
 | :--- | :--- | :--- |
-| **Phase 1<br/>字幕与文本底座** | `packages/live_translate` 核心、`live_player` 字幕轨封装、复用 `VodSubtitleCue`、`SubtitleNormalizer`（含 Roll-up 去重）、首个 `TextTranslator`、SC/可见聊天微批翻译、`LiveCaptionOverlay`、WebDAV 密钥隔离 | • 关闭功能时新增连接/FFmpeg = **0**<br/>• 已有字幕本地处理 P95 **< 30ms**<br/>• 单核等效新增 CPU **≤ 3%**、RSS **≤ 20 MiB**<br/>• Android 单 ABI 增量 **≤ 1 MiB**、串房污染 **0** |
+| **Phase 1<br/>字幕与文本底座** | [字幕与会话核心](../../packages/application/lib/src/translation/)、`live_player` 字幕轨封装、复用 `VodSubtitleCue`、`SubtitleNormalizer`（含 Roll-up 去重）、首个 `TextTranslator`、SC/可见聊天微批翻译、`LiveCaptionOverlay`、WebDAV 密钥隔离 | • 关闭功能时新增连接/FFmpeg = **0**<br/>• 已有字幕本地处理 P95 **< 30ms**<br/>• 单核等效新增 CPU **≤ 3%**、RSS **≤ 20 MiB**<br/>• Android 单 ABI 增量 **≤ 1 MiB**、串房污染 **0** |
 | **Phase 2A<br/>4 项技术 Spike** | 独立验证：① FLV 音频 Tag 订阅（0 额外连接）② FFmpegKit PCM 带时间戳回传 ③ 录制与翻译并发仲裁 ④ `libmpv` 原生 PCM tap 原型 | Spike A/B/C 通过即可交付 2B；Spike D 决定 Phase 3 长期统一取音路线 |
 | **Phase 2B<br/>受控云端语音上线** | `AudioSourceResolver`、FLV AAC & HLS TS 旁路、`TimedAudioFrame`、VAD + 四层幻觉过滤、流式 ASR + 端到端语音直译 Provider、MultiView 单会话归属、预算熔断与字幕历史抽屉 | • 首个草稿 P50 **≤ 800ms**，句末稳定译文 P50 **≤ 1.8s**<br/>• 30 分钟纯静音误定稿 **0**<br/>• 连续播录 8 小时无崩溃、切房 100 次无泄漏<br/>• 播放丢帧率增量 **≤ 0.5%**、主包累计增量 **≤ 2 MiB** |
 | **Phase 3<br/>统一取音·离线·录播** | `libmpv` 原生 PCM tap（覆盖 DASH / IPTV / 时移 / VOD）、`PureLive Translate Companion` 离线推理协议与模型管理、录制最终 MP4 后处理双语 `.srt` 与 `SegmentClock` 实时字幕日志、TV 低性能模式 | • 标准主包累计增量 **≤ 3 MiB**（0 ONNX / 0 模型）<br/>• 原生 tap 新增 CPU **≤ 5%**、RSS **≤ 10 MiB**<br/>• 离线推理 RTF **≤ 0.7**<br/>• 双语 SRT 对齐误差 P95 **≤ 300ms**、翻译异常致录制失败 **0** |
