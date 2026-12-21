@@ -403,6 +403,40 @@ void main() {
     expect(failures, 0);
   });
 
+  test('a wrap before seek confirmation uses the requested cut, never the old mark', () async {
+    await open(indexed: true, decoder: _ReloadClock()..ms = 123000);
+    await clock.seek(947990);
+    await timedSamples([47875, 94544300, 94544780]);
+    expect(native.entries, hasLength(1));
+    await timedSamples([94545260]);
+    expect(native.entries.last.entry.path, '/158.m3u8');
+    expect(clock.target, 948000);
+    expect(clock.presentationMs, isNull);
+    expect(store.preference(clock.saved), 123000);
+    await timedSamples([0, 480]);
+    expect(clock.presentationMs, 948480);
+    expect(await clock.seekChapter(clock.chapterTarget + 10000), isTrue);
+    expect(clock.target, 958480);
+    expect(failures, 0);
+  });
+
+  test('a pending wrap cannot skip on pause, stale samples or a distant cut', () async {
+    await open(indexed: true, decoder: _ReloadClock());
+    playing = false;
+    await clock.seek(947990);
+    await timedSamples([94544400, 94544880, 94545360]);
+    playing = true;
+    await timedSamples([94545840, 94546320, 6000000, 94546800]);
+    expect(native.entries, hasLength(1));
+    await clock.seek(941000);
+    await timedSamples([94544400, 94544880, 94545360]);
+    expect(native.entries, hasLength(2));
+    expect(clock.target, 941000);
+    await timedSamples([41000, 41480]);
+    expect(clock.presentationMs, 941480);
+    expect(failures, 0);
+  });
+
   test('a native PTS wrap remains detectable after changing the playlist origin', () async {
     await open(indexed: true, decoder: _ReloadClock());
     expect(await clock.seek(946000), isTrue);

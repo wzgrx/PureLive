@@ -186,10 +186,14 @@ final class _ReplayClock {
   // this same sequence. No I/O or player commands happen during sampling.
   ({int target,ArchiveSlice? restart})? correction(int now,int stamp,{
     required bool playing, required int origin, required double speed,
-    required ArchivePlaylist? archive,
+    required ArchivePlaylist? archive, int? pending,
   }) {
-    final last=trusted;
-    if (last==null || !playing) {
+    // Playback can cross a TS reset before the second sample confirms a
+    // seek. Only an impossible, wrapped PTS can qualify that pending target.
+    // Neither a transient duration nor the pre-seek bookmark is a new origin.
+    final last=pending??trusted;
+    if (last==null || !playing || pending!=null &&
+        (retrying || !reloadable || !_wrappedPts(stamp,origin,last))) {
       discardNoise();
       return null;
     }
@@ -211,18 +215,21 @@ final class _ReplayClock {
         if (gap>0 && gap<=1000+(speed*500).round()) return (target:target,restart:next);
       }
     }
-    return (target:last,restart:null);
+    return pending==null?(target:last,restart:null):null;
   }
 
   // Some demuxers wrap a 33-bit 90 kHz PTS, others restart at zero.
   // A native window can start well into the programme. Compare the
   // window clock and absolute clock in their own coordinate systems.
-  static bool _discontinuity(int first,int stamp,int origin,int last) {
+  static bool _wrappedPts(int stamp,int origin,int last) {
     const periodMs=95443718;
+    return stamp>last+60000 &&
+        ((stamp-periodMs).abs()<=15000 || (stamp-origin-periodMs).abs()<=15000);
+  }
+
+  static bool _discontinuity(int first,int stamp,int origin,int last) {
+    if (_wrappedPts(stamp,origin,last)) return true;
     final local=stamp-origin;
-    if (stamp>last+60000) {
-      return (stamp-periodMs).abs()<=15000 || (local-periodMs).abs()<=15000;
-    }
     // Repeated zeroes during buffering are not a running clock.
     return last-stamp>60000 && first>=origin && first-origin<=5000 &&
         stamp>first && local<=15000;
@@ -689,7 +696,7 @@ final class ReplayProgress {
 
   Future<void> _recoverClock(int now,int stamp) async {
     final move=_clock.correction(now,stamp,playing:wantsPlayback(),
-        origin:_base.inMilliseconds,speed:speed,archive:archive);
+        origin:_base.inMilliseconds,speed:speed,archive:archive,pending:_arrival?.target);
     if (move!=null) await _correctOnce(move.target,restart:move.restart);
   }
 
@@ -725,8 +732,10 @@ final class ReplayProgress {
       // Do not silently discard an out-of-range timestamp forever. The
       // picture may still be playing while the controls stay minutes behind.
       // Never replace a pending user seek with the old bookmark.
-      if (!arriving && _restored && !_restoring && archive!=null &&
+      if (_restored && !_restoring && archive!=null &&
           duration>0 && raw>duration+750) {
+        if (arriving) _checkArrival(now,null);
+        if (_windowFailed) return;
         await _recoverClock(now,raw);
         return;
       }
