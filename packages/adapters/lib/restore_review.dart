@@ -359,7 +359,7 @@ extension RestoreReview on RoomStore {
 
   // Only a newer, dated room card may replace a programme. A journal-only
   // timestamp cannot change which recording or YouTube video is opened.
-  void _refreshHistoryCard(Room incoming) {
+  void _refreshHistoryCard(Room incoming,bool? replayOrigin) {
     final id=incoming.id;
     final current=_db.select("SELECT data FROM library WHERE kind='history' AND identity=?",
         [id.key]).single['data'] as String;
@@ -370,6 +370,17 @@ extension RestoreReview on RoomStore {
     if (incoming.name.isNotEmpty && incoming.name!=id.value) data['nick']=incoming.name;
     if (incoming.title.isNotEmpty) data['title']=incoming.title;
     if (id.source=='douyin' && incoming.publicHandle.isNotEmpty) data['publicHandle']=incoming.publicHandle;
+    // A replay ID already names the video. Keep local artwork; update only
+    // the entry context when the newer card actually records that choice.
+    if (id.source=='replay' && incoming.status==Broadcast.replay) {
+      data['broadcast']=Broadcast.replay.name;
+      if (before.userId.isEmpty && incoming.userId.isNotEmpty) data['userId']=incoming.userId;
+      if (replayOrigin==true) {
+        data['fromArchive']=true;
+      } else if (replayOrigin==false) {
+        data.remove('fromArchive');
+      }
+    }
     if (const {'baidulive','jdlive','youtube'}.contains(id.source) &&
         incoming.status!=Broadcast.unknown) {
       final replacement=incoming.toJson(history:true);
@@ -416,7 +427,9 @@ extension RestoreReview on RoomStore {
       final at=dated[key];
       if (at==null || at<=(old[key]??0)) continue;
       final card=cards[key];
-      if (card!=null && (plan.historyDates[key]??0)>(old[key]??0)) _refreshHistoryCard(card);
+      if (card!=null && (plan.historyDates[key]??0)>(old[key]??0)) {
+        _refreshHistoryCard(card,plan._replayOrigins[key]);
+      }
       _db.execute("UPDATE library SET at=? WHERE kind='history' AND identity=?",[at,key]);
       dates[key]=at;
       changed=true;

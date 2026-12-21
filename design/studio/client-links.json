@@ -34515,7 +34515,7 @@
       [
         "京东回放入口导入",
         "packages/adapters/lib/legacy.dart",
-        "fromArchive:history && r.jdRecording && r.fromArchive,"
+        "fromArchive:history && r.fromArchive,"
       ]
     ]
   },
@@ -37860,9 +37860,10 @@
       "site.xiaohongshu",
       "site.youtube",
       "site.baidulive",
+      "site.bilibili",
       "site.jdlive"
     ],
-    "note": "较新的历史卡可更新节目，访问日志只补时间和次数。保留回放入口与 YouTube 节目的公开标识。同一房号的主播或已核实场次有冲突时，跳过该房间的卡片和访问日志，保留本机历史。提交前重新核对冲突房间。",
+    "note": "较新的历史卡可更新节目，访问日志只补时间和次数。保留回放入口与 YouTube 节目的公开标识。哔哩哔哩同一分集按最近一次观看区分主播回放和普通投稿。合并时，旧备份未注明入口就保留本机选择。同一房号的主播或已核实场次有冲突时，跳过该房间的卡片和访问日志，保留本机历史。提交前重新核对冲突房间。",
     "links": [
       [
         "历史与关注分开读取节目",
@@ -37882,7 +37883,7 @@
       [
         "更新已有历史的节目",
         "packages/adapters/lib/restore_review.dart",
-        "void _refreshHistoryCard(Room incoming)"
+        "void _refreshHistoryCard(Room incoming,bool? replayOrigin)"
       ],
       [
         "冲突主播不覆盖历史",
@@ -37892,7 +37893,22 @@
       [
         "合并前核对节目自身时间",
         "packages/adapters/lib/restore_review.dart",
-        "(plan.historyDates[key]??0)>(old[key]??0)) _refreshHistoryCard(card);"
+        "(plan.historyDates[key]??0)>(old[key]??0)) {"
+      ],
+      [
+        "按分集保留备份中的回放来源",
+        "packages/adapters/lib/legacy.dart",
+        "replayOrigins[room.id.key]=room.fromArchive;"
+      ],
+      [
+        "旧格式缺少入口时保留本机选择",
+        "packages/adapters/lib/classic_settings.dart",
+        "row['fromArchive'] is! bool) saved.remove('fromArchive')"
+      ],
+      [
+        "仅主播回放显示哔哩哔哩作者回放目录",
+        "packages/presentation/lib/src/douyu_archives.dart",
+        "if (source=='bilibili' && !item.fromArchive) return null;"
       ],
       [
         "冲突时跳过对应访问日志",

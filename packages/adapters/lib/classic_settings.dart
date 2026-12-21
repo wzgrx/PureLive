@@ -265,6 +265,7 @@ final class _ClassicProfile {
             }
           }
           saved.addAll(Transfer._historyProgramme(room));
+          if (id.source=='replay' && row['fromArchive'] is! bool) saved.remove('fromArchive');
         }
         final older=history && !first && !newer && saved.containsKey('lastWatchedAt');
         if (!older && room.status!=Broadcast.unknown) saved.putIfAbsent('broadcast',()=>room.status.name);

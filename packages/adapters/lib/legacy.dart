@@ -88,12 +88,15 @@ final class TransferPlan {
     this.classic,
     this._fileServers=const [],
     this._presenters=const {},
+    this._replayOrigins=const {},
   ]);
   final String signature;
   final List<Room> favorites, history;
   // Last seen is a property of the history row. It isn't a new visit or an
   // observation, and must never be counted as either during a restore.
   final Map<String,int> historyDates;
+  // A missing origin in a dated legacy card means unknown, not an upload.
+  final Map<String,bool> _replayOrigins;
   final ClassicImport? classic;
   final Set<DataPart> _incomplete;
   // A truncated old log may contain a valid prefix but no proof that
@@ -199,6 +202,7 @@ final class TransferPlan {
       recording,active(DataPart.history)?historyDates:const {},
       incomplete.intersection(chosen),activity,music,video,classic,_fileServers,
       active(DataPart.tags)||active(DataPart.settings)||active(DataPart.history)?_presenters:const {},
+      active(DataPart.history)?_replayOrigins:const {},
     );
   }
 
@@ -468,7 +472,8 @@ extension Transfer on RoomStore {
       publicHandle:r.publicHandle,
       link:video.isEmpty?null:YouTubeAddress.page(video),
       facts:upcoming?r.facts:null,
-      fromArchive:history && r.jdRecording && r.fromArchive,
+      // Room.read restricts this flag to replay IDs and JD recordings.
+      fromArchive:history && r.fromArchive,
       // A portable occurrence is only a hint for the provider to recheck.
       broadcastId:history && r.hasBaiduRecording?r.broadcastId:
           youtube && !upcoming?video:RedLiveLink.successor(r),
@@ -524,6 +529,12 @@ extension Transfer on RoomStore {
     final video=room.id.source=='youtube'?YouTubeAddress.selected(room):'';
     return {
       ...room.replayReference,
+      // A BV page can be opened as an upload or from the creator's archive.
+      // Never infer that context from the video ID or copy a temporary CID.
+      if (room.id.source=='replay' && room.status==Broadcast.replay) ...{
+        'broadcast':Broadcast.replay.name,
+        'fromArchive':room.fromArchive,
+      },
       if (const {'baidulive','jdlive','youtube'}.contains(room.id.source) &&
           room.status!=Broadcast.unknown) 'broadcast':room.status.name,
       if (video.isNotEmpty && (room.status==Broadcast.live || room.facts?.upcoming==true)) ...{
@@ -590,6 +601,7 @@ extension Transfer on RoomStore {
     // selection. Keep no card, URL or nickname from an unchecked section.
     final presenters=<String,String?>{};
     final historyDates=<String,int>{};
+    final replayOrigins=<String,bool>{};
     List<Room> section(String name, String key) {
       final nested = obj[name];
       if (nested != null && nested is! Json)
@@ -623,6 +635,13 @@ extension Transfer on RoomStore {
           if (data['lastWatchedAt']!=null && at==null) incomplete.add(DataPart.history);
           if (at!=null && at>(historyDates[room.id.key]??0)) {
             historyDates[room.id.key]=at;
+            if (room.id.source=='replay') {
+              // Never combine an older duplicate's entry point with a newer date.
+              replayOrigins.remove(room.id.key);
+              if (room.status==Broadcast.replay && data['fromArchive'] is bool) {
+                replayOrigins[room.id.key]=room.fromArchive;
+              }
+            }
             result[room.id]=room;
           }
         }
@@ -912,7 +931,7 @@ extension Transfer on RoomStore {
       recording,
       Map.unmodifiable(historyDates),
       Set.unmodifiable(incomplete),activity,MusicTransfer.none,VideoTransfer.none,classic,servers,
-      Map.unmodifiable(presenters),
+      Map.unmodifiable(presenters),Map.unmodifiable(replayOrigins),
     );
   }
 
@@ -1280,7 +1299,7 @@ extension Transfer on RoomStore {
         video,
         plan.classic,
         plan._fileServers,
-        plan._presenters,
+        plan._presenters,plan._replayOrigins,
       );
     } finally {
       old.close();

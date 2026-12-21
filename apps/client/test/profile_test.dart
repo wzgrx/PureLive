@@ -455,6 +455,81 @@ void main() {
     expect(store.preference('liveAlertRoomKeys'), isNull);
   });
 
+  group('replay history transfers', () {
+    late RoomStore source, target;
+    final at=DateTime.utc(2026,1,2);
+    Room video({bool archive=true,String author='91',int page=2})=>Room(
+      RoomId('replay','bilibili:BV1ab411c7mD~p$page'),name:'作者',title:'分集 $page',
+      userId:author,fromArchive:archive,status:Broadcast.replay,
+      link:Uri.https('example.invalid','/media'),cover:Uri.https('example.invalid','/poster'),
+    );
+    setUp(() {
+      source=RoomStore.open(':memory:');
+      target=RoomStore.open(':memory:');
+    });
+    tearDown(() { source.close(); target.close(); });
+
+    test('profile and device copies preserve archive origin without promoting uploads', () async {
+      source.watched(video(),at);
+      source.watched(video(page:3,archive:false),at.add(const Duration(minutes:1)));
+      final file=source.exportProfile();
+      expect(file,isNot(contains('example.invalid')));
+      final packet=source.deviceSnapshot().select({DataPart.history});
+      for (final plan in [
+        target.previewBackup(file).selecting({DataPart.history}),
+        await target.readTransfer(packet.data),
+      ]) {
+        final review=target.reviewTransfer(plan,replacing:true);
+        expect(target.merge(plan,reviewed:review,replaceSelected:true),isTrue);
+        final cards=target.history;
+        expect(cards.map((r)=>r.id),[video(page:3).id,video().id]);
+        expect(cards.map((r)=>[r.fromArchive,r.status,r.userId]),[
+          [false,Broadcast.replay,'91'],[true,Broadcast.replay,'91'],
+        ]);
+        expect(target.visits(video().id).visits,1);
+      }
+    });
+
+    test('only a newer dated replay with the same author can change archive context', () {
+      target.watched(video(archive:false),at.subtract(const Duration(minutes:1)));
+      TransferPlan incoming(Room room,DateTime time) {
+        source.watched(room,time);
+        return target.previewBackup(source.exportProfile()).selecting({DataPart.history});
+      }
+      final archive=incoming(video(),at);
+      expect(target.merge(archive),isTrue);
+      expect(target.history.single.fromArchive,isTrue);
+      expect(target.merge(archive),isFalse);
+      final newer=at.add(const Duration(minutes:2));
+      final other=incoming(video(archive:false,author:'42'),newer);
+      expect(target.reviewTransfer(other).historyConflicts,1);
+      expect(target.merge(other),isFalse);
+      expect(target.history.single.fromArchive,isTrue);
+      // A legacy "recording" flag alone does not identify uploads vs archives.
+      for (final recorded in [false,true]) {
+        final legacy=target.previewBackup(jsonEncode({'historyRooms':[{
+          'platform':'replay','roomId':video().id.value,if (recorded) 'isRecord':true,
+          'lastWatchedAt':at.millisecondsSinceEpoch+(recorded?2:1),
+        }]}));
+        expect(target.merge(legacy),isTrue);
+        expect(target.history.single.fromArchive,isTrue);
+      }
+      final duplicate=target.previewBackup(jsonEncode({
+        'backupVersion':4,
+        'historyRooms':[
+          {...video().toJson(),'fromArchive':false,'lastWatchedAt':at.millisecondsSinceEpoch+3},
+          {...video(archive:false).toJson(),'lastWatchedAt':at.millisecondsSinceEpoch+4},
+        ],
+      }));
+      expect(target.merge(duplicate),isTrue);
+      expect(target.history.single.fromArchive,isTrue);
+      expect(target.merge(incoming(video(archive:false),newer)),isTrue);
+      expect(target.history.single.fromArchive,isFalse);
+      target.merge(archive);
+      expect(target.history.single.fromArchive,isFalse);
+    });
+  });
+
   test('Neon dates do not mint visits and overlapping links need an explicit union', () {
     final store=RoomStore.open(':memory:');
     addTearDown(store.close);
