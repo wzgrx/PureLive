@@ -16,7 +16,8 @@ function vaultPage(state=vaultModel()){
  const local=label('本地备份')+list(
   link('file_add','创建备份','可另选互动记录、多画面布局和网络电视','saveBackup')+
   link('history','恢复备份','先预览文件，再选择恢复范围','loadBackup')+
-  (desktop?link('folder_open','选择旧版资料目录','从安装目录或资料目录中选择要预览的文件。','openLegacyDir'):'')+
+  (desktop?link('folder_open','选择旧版资料目录','从安装目录或资料目录中选择要预览的文件。','openLegacyDir'):
+   link('folder','读取旧版数据库或 Hive 文件','在本机预览旧版资料或选择文件','openInstalledLegacy'))+
   link('heart_3','仅导出关注','保存关注的房间和分组','sendFollowing')+
   link('upload','仅导入关注','保留本机其他设置','loadFollowing'));
  const folder=label('保存位置')+list(link('folder','备份目录',state.folder,'pickBackupDir')+

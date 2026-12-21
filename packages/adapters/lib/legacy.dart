@@ -1,5 +1,68 @@
 part of 'astra_adapters.dart';
 
+/// The previous mobile client used the application support folder itself.
+/// Only inspect the single known path, and only on a migration request.
+final class PriorInstallation {
+  PriorInstallation._(this._file);
+  final File _file;
+
+  static Future<PriorInstallation?> find(Directory support) async {
+    if (!support.isAbsolute) return null;
+    final file = File.fromUri(support.uri.resolve('pure_live.db'));
+    try {
+      if (await FileSystemEntity.type(support.path, followLinks: false) !=
+              FileSystemEntityType.directory ||
+          await FileSystemEntity.type(file.path, followLinks: false) !=
+              FileSystemEntityType.file) return null;
+      return PriorInstallation._(file);
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  static const _limit = 512 * 1024 * 1024;
+  static const _changed = FormatException('旧版资料仍在使用或已变化。请关闭旧客户端后重新选择。');
+
+  Future<(int, DateTime, DateTime)?> _stamp(String suffix) async {
+    final path = _file.path + suffix;
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    if (type == FileSystemEntityType.notFound && suffix.isNotEmpty) return null;
+    if (type != FileSystemEntityType.file) throw _changed;
+    final stat = await FileStat.stat(path);
+    if (stat.type != FileSystemEntityType.file) throw _changed;
+    return (stat.size, stat.modified, stat.changed);
+  }
+
+  Future<TransferPlan> preview(RoomStore store) async {
+    final database = (await _stamp(''))!;
+    final wal = await _stamp('-wal');
+    final journal = await _stamp('-journal');
+    if ((journal?.$1 ?? 0) > 0) throw _changed;
+    final walBytes = wal?.$1 ?? 0;
+    if (database.$1 < 16 || database.$1 + walBytes > _limit) {
+      throw const FormatException('文件为空或超出大小限制');
+    }
+    if (walBytes == 0) return store.readClosedLegacy(_file);
+
+    // An interrupted upgrade can leave committed rows only in the WAL.
+    // SQLite reconstructs the shared-memory index next to a private copy.
+    // Never open the original for recovery, or fall back to stale main data.
+    final scratch = await Directory.systemTemp.createTemp('astra-upgrade-');
+    try {
+      final copy = await _file.copy(scratch.path + '/pure_live.db');
+      final log = await File(_file.path + '-wal').copy(copy.path + '-wal');
+      if (await _stamp('') != database || await _stamp('-wal') != wal ||
+          await _stamp('-journal') != journal ||
+          await copy.length() != database.$1 || await log.length() != walBytes) {
+        throw _changed;
+      }
+      return await store.readLegacy(copy);
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  }
+}
+
 final class TransferPlan {
   const TransferPlan._(
     this.signature,

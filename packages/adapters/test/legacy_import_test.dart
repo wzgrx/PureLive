@@ -152,6 +152,7 @@ void main() {
       final store = RoomStore.open(':memory:');
       addTearDown(store.close);
 
+      expect(await PriorInstallation.find(root), isNull);
       final writer = sqlite3.open(file.path);
       try {
         writer.execute('''
@@ -170,6 +171,17 @@ void main() {
           store.readClosedLegacy(file),
           throwsA(isA<FormatException>()),
         );
+        // After an upgrade the original WAL may be the only copy of the
+        // latest commit. Rebuild its transient index outside the old folder.
+        final installed = (await PriorInstallation.find(root))!;
+        final wal = File('${file.path}-wal');
+        final before = await file.readAsBytes();
+        final log = await wal.readAsBytes();
+        final preview = await installed.preview(store);
+        expect(preview.favorites.single.id.key, 'douyu:24');
+        expect(store.favorites, isEmpty);
+        expect(await file.readAsBytes(), before);
+        expect(await wal.readAsBytes(), log);
         final live = await store.readLegacy(file);
         expect(live.favorites.single.id.key, 'douyu:24');
       } finally {
@@ -177,10 +189,13 @@ void main() {
       }
 
       final before = await file.readAsBytes();
-      final closed = await store.readLegacy(file);
+      final installed = (await PriorInstallation.find(root))!;
+      final closed = await installed.preview(store);
       expect(closed.favorites.single.id.key, 'douyu:24');
       expect(await file.readAsBytes(), before);
       expect(root.listSync().map((item) => item.path), [file.path]);
+      await File('${file.path}-journal').writeAsBytes([1]);
+      await expectLater(installed.preview(store), throwsFormatException);
     },
   );
 }

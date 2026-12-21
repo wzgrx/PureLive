@@ -1954,7 +1954,7 @@ function tvAction63(n){
   return true
  }
  if([124,125].includes(num)&&a==='弹幕模板'){tvChatTemplate63(s);return true}
- if(a==='读取旧版数据库或 Hive 文件'){classicImport63();return true}
+ if(a==='读取旧版数据库或 Hive 文件'){installedImport63();return true}
  if(num===253){
   if(a==='emptySearch'){previewTo('ui.tv.search');return true}
   s.emptyLane=s.index;

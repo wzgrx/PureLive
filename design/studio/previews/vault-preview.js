@@ -43,6 +43,7 @@ function vaultClick(n){
  else if(n.matches('.saveBackup'))previewTo('ui.data.contents');
  else if(n.matches('.loadBackup'))choose(false);
  else if(n.matches('.openLegacyDir'))directoryImport63();
+ else if(n.matches('.openInstalledLegacy'))installedImport63();
  else if(n.matches('.sendFollowing'))modal('仅导出关注',E('p','','包含已关注的房间和分组，不含观看记录与设置。'),open('生成示例',()=>{
   v.files.unshift({id:'sample-'+(++v.next),name:'关注备份 '+v.next,stamp:'刚刚',size:'32 KB',follows:true});
   paintVault(v);say('示例已添加，没有创建真实文件。')

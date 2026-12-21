@@ -23465,7 +23465,7 @@
       [
         "按写入结果刷新界面",
         "apps/client/lib/main.dart",
-        "bool finish(String message,List<void Function()> refresh)"
+        "bool finish(String message,List<void Function()> refresh,{int skipped=0})"
       ],
       [
         "Flutter 再次导入示例",
@@ -34740,8 +34740,18 @@
       "ui.data.files",
       "detail.restoreWindow"
     ],
-    "note": "导入旧版副本先选择本地文件。兼容 app_settings.hive、独立 pure_live_tv.db 和主 SQLite 库，按格式读取。保留原文件及登录资料，忽略未列入可迁移设置的值。",
+    "note": "手机、平板和电视在本应用目录发现旧库时，可直接预览或另选文件。桌面保留目录选择。兼容 app_settings.hive、独立 pure_live_tv.db 和主 SQLite 库，按格式读取。保留原文件及登录资料，忽略未列入可迁移设置的值。",
     "links": [
+      [
+        "覆盖安装后选择本机旧库或其他文件",
+        "apps/client/lib/transfer_views.dart",
+        "final previous=await PriorInstallation.find(root.parent);"
+      ],
+      [
+        "只读取本应用旧库并保留已提交的日志记录",
+        "packages/adapters/lib/legacy.dart",
+        "final class PriorInstallation {"
+      ],
       [
         "旧版文件选择入口",
         "packages/presentation/lib/src/settings_workspace.dart",

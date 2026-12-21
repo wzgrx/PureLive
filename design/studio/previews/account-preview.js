@@ -50,6 +50,13 @@ function directoryImport63(){
   ...picks,B('示例 · 旧版仍在使用',()=>{closeModal();say('旧版资料仍在使用或已变化。请关闭旧客户端后重新选择。')}),
   B('取消',closeModal))
 }
+// Demo of an in-place mobile upgrade. Desktop keeps the directory picker.
+function installedImport63(){
+ modal('旧版数据迁移',E('p','','导入时先查看预览，再选择合并范围。'),
+  B('预览本机旧版资料',()=>{closeModal();studioLegacySongs63()},'wide'),
+  B('选择其他文件',()=>{closeModal();classicImport63()},'wide'),
+  B('取消',closeModal,'wide'))
+}
 function classicImport63(initial){
  const names=['SQLite · 旧版主库','app_settings.hive · 完整','app_settings.hive · 尾部不完整','pure_live_tv.db · 网络电视','v4 · 完整备份'];
  function review(index){
@@ -89,7 +96,9 @@ function classicImport63(initial){
   modal(tv?'3.x 网络电视导入预览':'导入预览 · '+names[index],text,note,select,status,B('取消',closeModal),apply)
  }
  if(Number.isInteger(initial))review(initial);
- else menu('选择示例副本',names,name=>review(names.indexOf(name)))
+ else modal('选择示例副本',
+  ...names.map((name,index)=>B(name,()=>{closeModal();review(index)},'wide')),
+  B('取消',closeModal,'wide'))
 }
 
 function studioLegacySongs63(){
@@ -129,7 +138,7 @@ function studioLegacySongs63(){
 }
 function accountAction(n){
  if(n.matches('.hubLegacyDirectory')){directoryImport63();return true}
- if(n.matches('.hubLegacy')){classicImport63();return true}
+ if(n.matches('.hubLegacy')){if(n.closest('.hub63')?.querySelector('.hubLegacyDirectory'))classicImport63();else installedImport63();return true}
  if(n.matches('.hubAction')){
   const target=n.matches('.hubMigration')?'route.UserManage':n.matches('.hubBackup')?'route.Backup':n.matches('.hubPlatform')?'route.SettingsAccount':n.matches('.hubSync')?'route.RemoteSync':'route.WebDavPage';
   previewTo(target);return true

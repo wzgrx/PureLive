@@ -182,19 +182,19 @@ extension _Appearance on _ClientState {
       onTap:() async { if (await _activityPicker(ctx,s) && mounted) _updateView((){}); }),
     ListTile(leading:Icon(Icons.palette_outlined,color:Theme.of(ctx).progressIndicatorTheme.color),
       title:const AstraText('加载颜色'),
-      subtitle:Text((store.preference('loadingStyleColorSwitch')??'')==''?'跟随主题':'自定义颜色'),
+      subtitle:AstraText((store.preference('loadingStyleColorSwitch')??'')==''?'跟随主题':'自定义颜色'),
       onTap:()=>_pickTheme(ctx,loading:true)),
     ListTile(leading:const Icon(Icons.brightness_medium_outlined),title:const AstraText('主题模式'),
-      subtitle:Text(_modes[_themeChoice(store)]!),trailing:const Icon(Icons.chevron_right),
+      subtitle:AstraText(_modes[_themeChoice(store)]!),trailing:const Icon(Icons.chevron_right),
       onTap:() async {
-        final selected=await _systemChoice(ctx,false,ClientWords.of(ctx,'主题模式'),_modes.values.toList(),
+        final selected=await _systemChoice(ctx,false,ClientWords.of(ctx,'主题模式'),[for(final value in _modes.values) ClientWords.of(ctx,value)],
              selected:_modes.keys.toList().indexOf(_themeChoice(store)));
         if (selected==null || !mounted) return;
         _updateView(()=>store.setPreference('themeMode',_modes.keys.elementAt(selected)));
       }),
     _switch('pureBlackTheme','深色模式使用纯黑背景',Icons.contrast),
     ListTile(leading:Icon(Icons.circle,color:Theme.of(ctx).colorScheme.primary),title:const AstraText('主题色'),
-      subtitle:Text(store.preference('enableDynamicTheme')==true && _accent!=null?'系统强调色':'选择颜色或输入色值'),
+      subtitle:AstraText(store.preference('enableDynamicTheme')==true && _accent!=null?'系统强调色':'选择颜色或输入色值'),
       onTap:()=>_pickTheme(ctx)),
     if (Theme.of(ctx).platform!=TargetPlatform.iOS)
       _switch('enableDynamicTheme','使用系统强调色',Icons.palette_outlined),
@@ -206,7 +206,7 @@ extension _Appearance on _ClientState {
         'TitleLarge':'大标题字号','TitleMedium':'标题字号','BodyLarge':'大正文字号',
         'BodyMedium':'正文字号','BodySmall':'辅助文字字号'}.entries)
       _range('fontSize'+entry.key,entry.value),
-    ListTile(leading:const Icon(Icons.restart_alt),title:const Text('恢复默认字号和缩放'),
+    ListTile(leading:const Icon(Icons.restart_alt),title:const AstraText('恢复默认字号和缩放'),
       onTap:()=>_resetTypography(ctx)),
   ];
 

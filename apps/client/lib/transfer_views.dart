@@ -374,6 +374,40 @@ class _DavDiagramState extends State<_DavDiagram> {
 /// no document UI can also navigate a single, already accessible directory.
 extension _BackupFileSource on Host {
   Future<TransferPlan?> _readBackup(BuildContext context,bool legacy) async {
+    if (legacy && (Platform.isAndroid || Platform.isIOS)) {
+      final previous=await PriorInstallation.find(root.parent);
+      if (!context.mounted || !recorder.owner || ModalRoute.isCurrentOf(context)==false) return null;
+      if (previous!=null) {
+        final local=await showDialog<bool>(context:context,builder:(ctx)=>SimpleDialog(
+          title:const AstraText('旧版数据迁移'),
+          children:[
+            ListTile(autofocus:true,leading:const Icon(Icons.storage_outlined),
+              title:const AstraText('预览本机旧版资料'),
+              subtitle:const AstraText('导入时先查看预览，再选择合并范围。'),
+              onTap:()=>_closeBackupDialog(ctx,true)),
+            ListTile(leading:const Icon(Icons.folder_open_outlined),
+              title:const AstraText('选择其他文件'),
+              onTap:()=>_closeBackupDialog(ctx,false)),
+            ListTile(title:const AstraText('取消'),onTap:()=>_closeBackupDialog<bool>(ctx)),
+          ],
+        ));
+        if (local==null || !context.mounted || !recorder.owner ||
+            ModalRoute.isCurrentOf(context)==false) return null;
+        if (local) {
+          try {
+            final plan=await previous.preview(store);
+            if (!context.mounted || !recorder.owner || ModalRoute.isCurrentOf(context)==false) return null;
+            return plan;
+          } on FormatException catch (e) {
+            if (context.mounted) {
+              notice(context,ClientWords.of(context,e.message=='旧版资料仍在使用或已变化。请关闭旧客户端后重新选择。' ||
+                  e.message=='文件为空或超出大小限制' ? e.message : '请检查所选的旧版数据库'));
+            }
+            return null;
+          }
+        }
+      }
+    }
     final limit=legacy?512*1024*1024:32*1024*1024;
     Future<TransferPlan?> decode(File file,String name) async {
       if (await file.length()>limit) throw const Failure(Problem.malformed,'所选文件超过大小限制');

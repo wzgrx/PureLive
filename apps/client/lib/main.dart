@@ -1537,14 +1537,16 @@ class Host {
             '仍在本机使用的 {count} 个标签会保留名称和说明。',args:{'count':review.retainedTagCount});
         // The store has already committed when these listeners run. Refresh
         // each independently and never report a rolled-back import on failure.
-        bool finish(String message,List<void Function()> refresh) {
+        bool finish(String message,List<void Function()> refresh,{int skipped=0}) {
           var retry=false;
           for (final effect in refresh) {
             try { effect(); } catch (_) { retry=true; }
           }
           if (ctx.mounted) {
             try {
-              notice(ctx,retry?ClientWords.of(ctx,'已导入，部分内容需重启应用后刷新。'):message);
+              final result=retry?label('已导入，部分内容需重启应用后刷新。'):label(message);
+              final details=skipped>0?ClientWords.of(ctx,'已按上限跳过 {count} 条历史',args:{'count':skipped}):'';
+              notice(ctx,details.isEmpty?result:result+' · '+details);
             } catch (_) { /* The presenting route may have closed. */ }
           }
           return true;
@@ -1859,14 +1861,13 @@ class Host {
           replaceSelected:replaceSelected,
           video:video,videoParts:videoParts,music:withMusic?music:null,
           recordSources:withRecordings?sources:const <String>{});
-        final skipped=!replaceSelected && review.omitted>0 && !picks.grow ? '，已按上限跳过 '+review.omitted.toString()+' 条历史' : '';
-        return finish((added ? '导入完成' : '没有新增内容')+skipped,[
+        return finish(added?'导入完成':'没有新增内容',[
           if (added && withTv) ()=>guide.restored(channels:(tv?.playlists??0)>0),
           if (added && withRecordings) recorder.attachImported,
           if (added && hasAgenda) () {
             if (generation!=store.preference('watchAgendaGeneration')) agenda.reload();
           },
-        ]);
+        ],skipped:replaceSelected || picks.grow?0:review.omitted);
       }
     } on TransferChanged {
       if (ctx.mounted) notice(ctx,ClientWords.of(ctx,'本机资料已变化，请重新预览。'));

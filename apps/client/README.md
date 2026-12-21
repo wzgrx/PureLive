@@ -18,6 +18,18 @@ flutter run -d <设备标识>
 
 Linux 需要 GTK 3、epoxy、mpv 开发包和标准 Flutter 桌面构建工具。x86-64 开发机可先从仓库根目录执行 `source toolchain/linux-mpv.sh`，将已校验的 mpv 0.42.0 引入当前 shell，重新配置 CMake 后随开发包复制 libmpv。独立启动仍需系统音频服务。打包发行前另行核对第三方库和许可证。
 
+## Android 覆盖升级
+
+常规构建保留 `com.mystyle.purelive.astra`。需要生成与旧版同包名的 APK 时，在客户端目录显式指定发行标识。此参数仅影响 Release 包。仓库没有配置生产签名。
+
+~~~sh
+flutter build apk --release --split-per-abi --android-project-arg=pureliveReleaseIdentity=upgrade
+~~~
+
+- 核对每份成品的包名 `com.mystyle.purelive`、实际版本号、ABI 和签名证书。旧版按架构增加偏移，6.0 x86_64 的实际版本号为 10000。新包从 16300 起，通用包和分架构包使用同一个构建号。后续每次发版都要递增，包括相同版本名的重发。
+- 同包覆盖后，打开“备份与同步”中的“读取旧版数据库或 Hive 文件”，选择“预览本机旧版资料”。确认合并范围前，旧库保持原状，新库保留已有数据。已登录账号和仅限本机的凭据需单独处理。
+- 两个包名并存时，先在旧版导出备份，再到 Astra 导入。请保留旧版，直到确认关注、历史和设置已恢复。
+
 ## 集中检查
 
 全仓分析前，在 `native/astra_ui` 单独执行 `flutter pub get --enforce-lockfile`，在 `native/ort_shared`、`native/ort_apple`、`native/speech_ai` 分别执行 `dart pub get --enforce-lockfile`。标准版工作区使用 `native/speech_standard`。AI 和 Apple AI 的覆盖文件仅在独立构建副本内复制为 `apps/client/pubspec_overrides.yaml`，各自解析依赖。Apple AI 为兼容 nativeapi 单独固定 code_assets 2.2.0，更新后需检查 ONNX 的构建钩子和 Apple 平台动态库装载。

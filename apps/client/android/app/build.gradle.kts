@@ -25,15 +25,30 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = 37
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        // Keep the same build number for universal and architecture-specific
+        // packages so upgrades can switch between them in either direction.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
 
+}
+
+// Keep every normal build isolated, including unsigned local release builds.
+// Only the release packaging job may opt into the existing installation ID.
+// The Kotlin namespace and every debug/profile application ID stay unchanged.
+val releaseIdentity = providers.gradleProperty("pureliveReleaseIdentity").orElse("astra").get()
+require(releaseIdentity == "astra" || releaseIdentity == "upgrade") {
+    "pureliveReleaseIdentity must be astra or upgrade"
+}
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        if (releaseIdentity == "upgrade") {
+            // The last Neon x86_64 package was 6000 + the old 4000 ABI offset.
+            require(flutter.versionCode > 10000) { "Upgrade build must exceed all Neon APK version codes" }
+            variant.applicationId.set("com.mystyle.purelive")
+        }
+    }
 }
 
 kotlin {
