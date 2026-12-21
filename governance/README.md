@@ -31,6 +31,13 @@
 
 ## 2026-12-22 工作区集中验收
 
+### Android 17 应用内覆盖升级与系统导航栏
+
+- 独立 API 37 x86_64 模拟器，`com.mystyle.purelive.astra`，720×1440、290 dpi。以 `226b5bc82` 加本批打包修正构建。16300 调试入口仅为更新请求提供本地清单与下载文件，客户端完成选包、下载、摘要及签名检查。退到桌面后没有弹出安装器。重新点击进入系统设置，允许来源并返回，主动重试后由 [Android 系统安装器](upgrade/android17/installer.png)完成升级。已恢复该模拟器的安装来源设置。
+- 16301 是标准入口的本地 Release，两个包用相同临时签名，v2/v3 验证通过。[升级后](upgrade/android17/afterVersion.png) appId 10162、首次安装时间、关闭自动检查的设置保留，手动检查读到线上 5.8.0+5152。系统安装后的 base.apk 与下载文件 SHA-256 均为 `a9f12b1537cf398071d14c0823971292ace3903a0879901b11470b08395a4450`。模拟器 UWB 系统服务在启动应用前已反复中止，崩溃日志无此应用记录。未验证生产签名、ARM 真机或 Windows 安装。
+- [单包打包](../apps/client/android/app/build.gradle.kts)按 Flutter 目标过滤原生库。相同 x64 构建参数下，未签名 APK 从 140,076,872 降到 100,262,764 字节，去掉两组不含引擎的 ARM 库。保留的 12 个库逐项同摘要，手机、电视入口及 16 KiB 对齐通过。四包模式本批只做 Gradle 任务配置检查。
+- 升级时发现英文页混用中文，三键导航遮挡取消按钮。模拟器原图见[来源](upgrade/android17/sourceMenu.png)、[目录](upgrade/android17/folder.png)。后续[修正](../packages/presentation/lib/src/versions.dart)以 Flutter 组件在相同逻辑宽度与底部留白下复验[来源](upgrade/android17/render-source.png)、[目录](upgrade/android17/render-folder.png)。定向分析和四项交互测试通过，14 份词典各补 13 个键。修正后的弹窗未重新装机。
+
 ### #132、#169 校验期间离开更新页
 
 [更新页](../packages/presentation/lib/src/versions.dart)统一安装、导出和另存请求。切页、退后台或退出后，[校验器](../packages/adapters/lib/releases.dart)保留文件并放弃原请求，重新进入时需再次操作。[Android 安装器](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/UpdatePackage.kt)在后台核对签名、包名和版本，返回一次性标识。[宿主](../apps/client/lib/update_host.dart)确认页面和录制、转码状态后才能交给系统。

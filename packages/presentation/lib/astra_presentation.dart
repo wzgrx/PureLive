@@ -1812,7 +1812,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
           Icons.content_paste_search,
         ),
         ListTile(leading:const Icon(Icons.folder_open_outlined),title:const AstraText('下载目录'),
-          subtitle:AstraText('更新包 · {path}',args:{'path':s.releases.storage.label},
+          subtitle:AstraText('更新包 · {path}',args:{'path':_downloadLabel(ctx,s.releases.storage)},
             maxLines:2,overflow:TextOverflow.ellipsis),
           onTap:() async {if (await _downloadFolder(ctx,s) && mounted) setState((){});}),
         if (s.releases.storage.custom)

@@ -3492,5 +3492,18 @@
   "海岸观察站 · 正在直播": "Küstenwache · Live",
   "辅助文字字号": "Größe für Zusatztext",
   "这是一条弹幕和列表正文示例。": "Beispieltext für Chat und Listen.",
-  "颜色保存失败，已保留原设置": "Farbe nicht gespeichert. Bisherige Einstellungen bleiben erhalten."
+  "颜色保存失败，已保留原设置": "Farbe nicht gespeichert. Bisherige Einstellungen bleiben erhalten.",
+  "开发版": "Entwicklung",
+  "应用默认目录": "Standardordner der App",
+  "下载来源 · GitHub 官方源": "Downloadquelle · GitHub",
+  "当前为 {folder}。断点续传保留在应用目录，校验后可另存副本。更换目录会保留已有文件。": "Aktueller Ordner: {folder}. Unvollständige Downloads bleiben in der App. Nach der Prüfung kannst du eine Kopie speichern. Vorhandene Dateien bleiben am bisherigen Ort.",
+  "恢复默认下载目录？": "Standardordner wiederherstellen?",
+  "之前保存的文件会留在原处。": "Vorhandene Dateien bleiben an ihrem Speicherort.",
+  "允许安装后，请返回此处重新选择安装": "Erlaube die Installation, kehre zurück und wähle erneut „Installieren“.",
+  "已打开系统安装界面": "Systeminstallation geöffnet.",
+  "未找到浏览器，可复制下载链接": "Kein Browser gefunden. Du kannst den Downloadlink kopieren.",
+  "已复制 GitHub 下载链接": "GitHub-Downloadlink kopiert.",
+  "已复制发布页地址": "Link zur Release-Seite kopiert.",
+  "安装包与当前应用的包名、签名或构建号不匹配": "Paketname, Signatur oder Buildnummer passen nicht zur App.",
+  "未找到系统安装器，请在发布页选择适配的安装包": "Kein Installationsprogramm gefunden. Wähle auf der Release-Seite ein passendes Paket."
 }

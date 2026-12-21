@@ -5769,8 +5769,13 @@
       "search.online_update_entry",
       "search.auto_update"
     ],
-    "note": "官方源应用内校验、浏览器和复制共用已解析的包。首次下载和遥控待验",
+    "note": "官方源应用内校验、浏览器和复制共用已解析的包。来源与目录弹窗底部避开系统导航，文件大小与单位同排。手机模拟器已验证首次下载，英文布局已按 48 逻辑像素底部留白复验。",
     "links": [
+      [
+        "来源与目录弹窗的底部留白",
+        "packages/presentation/lib/src/versions.dart",
+        "SafeArea(top:false,left:false,right:false,child:content(ctx))"
+      ],
       [
         "官方源操作",
         "packages/presentation/lib/src/versions.dart",
@@ -11043,7 +11048,7 @@
     "screens": [
       "ui.system.installer-permission"
     ],
-    "note": "安卓校验包名、版本和签名后，页面仍在前台且没有录制或转码才发起安装。切页或退到后台会取消本次请求，已下载文件保留。缺少来源授权时打开系统设置。返回后需用户再次发起安装。真实签名包和安装器待验。",
+    "note": "安卓校验包名、版本和签名后，页面仍在前台且没有录制或转码才发起安装。切页或退到后台会取消本次请求，已下载文件保留。缺少来源授权时打开系统设置。返回后需用户再次发起安装。API 37 手机模拟器完成同一测试签名 16300 → 16301 覆盖升级。正式签名与电视待验。",
     "links": [
       [
         "进入安装",
@@ -42096,6 +42101,11 @@
         "兼容内核延迟初始化",
         "packages/media/lib/android_stream.dart",
         "static Future<void> _prepare()"
+      ],
+      [
+        "Android 播放器和 Flutter 目标架构",
+        "apps/client/android/app/build.gradle.kts",
+        "val targetAbis ="
       ],
       [
         "兼容内核打包校验",

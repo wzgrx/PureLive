@@ -3492,5 +3492,18 @@
   "海岸观察站 · 正在直播": "Coast Watch · Live",
   "辅助文字字号": "Caption size",
   "这是一条弹幕和列表正文示例。": "Sample text for chat and lists.",
-  "颜色保存失败，已保留原设置": "Couldn’t save the color. Previous settings kept."
+  "颜色保存失败，已保留原设置": "Couldn’t save the color. Previous settings kept.",
+  "开发版": "Dev",
+  "应用默认目录": "Default app folder",
+  "下载来源 · GitHub 官方源": "Download source · GitHub",
+  "当前为 {folder}。断点续传保留在应用目录，校验后可另存副本。更换目录会保留已有文件。": "Current folder: {folder}. Partial downloads stay in the app. You can save a copy after verification. Existing files stay in place.",
+  "恢复默认下载目录？": "Restore the default download folder?",
+  "之前保存的文件会留在原处。": "Existing files will stay where they are.",
+  "允许安装后，请返回此处重新选择安装": "After allowing installs, return here and tap Install again.",
+  "已打开系统安装界面": "System installer opened.",
+  "未找到浏览器，可复制下载链接": "No browser found. You can copy the download link.",
+  "已复制 GitHub 下载链接": "GitHub download link copied.",
+  "已复制发布页地址": "Release page link copied.",
+  "安装包与当前应用的包名、签名或构建号不匹配": "Package name, signature or build number does not match this app.",
+  "未找到系统安装器，请在发布页选择适配的安装包": "No system installer found. Choose a compatible package on the release page."
 }

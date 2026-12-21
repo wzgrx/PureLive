@@ -3492,5 +3492,18 @@
   "海岸观察站 · 正在直播": "Observatório costeiro · Ao vivo",
   "辅助文字字号": "Tamanho do texto auxiliar",
   "这是一条弹幕和列表正文示例。": "Exemplo de texto do chat e das listas.",
-  "颜色保存失败，已保留原设置": "Erro ao salvar a cor. As configurações anteriores foram mantidas."
+  "颜色保存失败，已保留原设置": "Erro ao salvar a cor. As configurações anteriores foram mantidas.",
+  "开发版": "Desenvolvimento",
+  "应用默认目录": "Pasta padrão do aplicativo",
+  "下载来源 · GitHub 官方源": "Fonte do download · GitHub",
+  "当前为 {folder}。断点续传保留在应用目录，校验后可另存副本。更换目录会保留已有文件。": "Pasta atual: {folder}. Os downloads parciais ficam no aplicativo. Após a verificação, você pode salvar uma cópia. Os arquivos existentes permanecem no lugar.",
+  "恢复默认下载目录？": "Restaurar a pasta de download padrão?",
+  "之前保存的文件会留在原处。": "Os arquivos salvos permanecerão no local original.",
+  "允许安装后，请返回此处重新选择安装": "Permita a instalação, volte aqui e toque em Instalar novamente.",
+  "已打开系统安装界面": "Instalador do sistema aberto.",
+  "未找到浏览器，可复制下载链接": "Nenhum navegador encontrado. Você pode copiar o link de download.",
+  "已复制 GitHub 下载链接": "Link de download do GitHub copiado.",
+  "已复制发布页地址": "Link da página de versões copiado.",
+  "安装包与当前应用的包名、签名或构建号不匹配": "O nome do pacote, a assinatura ou o número da compilação não corresponde ao aplicativo.",
+  "未找到系统安装器，请在发布页选择适配的安装包": "Instalador não encontrado. Escolha um pacote compatível na página de versões."
 }

@@ -3492,5 +3492,18 @@
   "海岸观察站 · 正在直播": "Trạm quan sát ven biển · Trực tiếp",
   "辅助文字字号": "Cỡ chữ phụ",
   "这是一条弹幕和列表正文示例。": "Văn bản mẫu cho trò chuyện và danh sách.",
-  "颜色保存失败，已保留原设置": "Lưu màu thất bại. Đã giữ lại cài đặt cũ."
+  "颜色保存失败，已保留原设置": "Lưu màu thất bại. Đã giữ lại cài đặt cũ.",
+  "开发版": "Bản phát triển",
+  "应用默认目录": "Thư mục mặc định của ứng dụng",
+  "下载来源 · GitHub 官方源": "Nguồn tải xuống · GitHub",
+  "当前为 {folder}。断点续传保留在应用目录，校验后可另存副本。更换目录会保留已有文件。": "Thư mục hiện tại: {folder}. Các tệp tải dở vẫn nằm trong ứng dụng. Bạn có thể lưu bản sao sau khi xác minh. Tệp hiện có vẫn ở vị trí cũ.",
+  "恢复默认下载目录？": "Khôi phục thư mục tải xuống mặc định?",
+  "之前保存的文件会留在原处。": "Các tệp đã lưu sẽ ở nguyên vị trí.",
+  "允许安装后，请返回此处重新选择安装": "Cho phép cài đặt, quay lại đây và chọn Cài đặt lần nữa.",
+  "已打开系统安装界面": "Đã mở trình cài đặt hệ thống.",
+  "未找到浏览器，可复制下载链接": "Không tìm thấy trình duyệt. Bạn có thể sao chép liên kết tải xuống.",
+  "已复制 GitHub 下载链接": "Đã sao chép liên kết tải xuống từ GitHub.",
+  "已复制发布页地址": "Đã sao chép liên kết trang phát hành.",
+  "安装包与当前应用的包名、签名或构建号不匹配": "Tên gói, chữ ký hoặc số bản dựng không khớp với ứng dụng.",
+  "未找到系统安装器，请在发布页选择适配的安装包": "Không tìm thấy trình cài đặt. Chọn gói tương thích trên trang phát hành."
 }

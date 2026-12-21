@@ -44,7 +44,7 @@ Future<void> _announce(BuildContext context,Services s,ReleaseSnapshot snapshot)
   if (answer==0 && !navigator.canPop()) await _versions(context,s,initial:snapshot);
   if (answer==2) {
     try { s.library.setPreference('skippedUpdateVersion',release.number.id); }
-    catch (_) { if(context.mounted) notice(context,'保存失败'); }
+    catch (_) { if(context.mounted) notice(context,ClientWords.of(context,'保存失败')); }
   }
   if(tv && previous!=null) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -121,14 +121,21 @@ Future<int?> _packageMenu(BuildContext context,Services s,String title,String de
         onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消'))),
     ]));
   return showModalBottomSheet<int>(context:context,useSafeArea:true,isScrollControlled:true,
-    showDragHandle:true,constraints:const BoxConstraints(maxWidth:560),builder:content);
+    showDragHandle:true,constraints:const BoxConstraints(maxWidth:560),
+    // The modal route protects the top and sides only. Reserve the bottom
+    // outside the scroll view so Cancel stays above Android navigation.
+    builder:(ctx)=>SafeArea(top:false,left:false,right:false,child:content(ctx)));
 }
+
+String _downloadLabel(BuildContext context,ReleaseStorage options) =>
+    options.custom && !options.systemPicker ? options.label : ClientWords.of(context,options.label);
 
 Future<bool> _downloadFolder(BuildContext context,Services s,{bool reset=false}) async {
   final options=s.releases.storage;
   final choice=await _packageMenu(context,s,reset?'恢复默认下载目录？':'选择下载目录',
-    reset?'之前保存的文件会留在原处。':
-      '当前为 '+options.label+'。断点续传保留在应用目录，校验后可另存副本。更换目录会保留已有文件。',
+    reset?ClientWords.of(context,'之前保存的文件会留在原处。'):
+      ClientWords.of(context,'当前为 {folder}。断点续传保留在应用目录，校验后可另存副本。更换目录会保留已有文件。',
+        args:{'folder':_downloadLabel(context,options)}),
     [
       ('使用默认目录',Icons.folder_outlined),
       if (!reset) (options.systemPicker?'每次选择副本位置':'选择其他目录',Icons.create_new_folder_outlined),
@@ -137,7 +144,7 @@ Future<bool> _downloadFolder(BuildContext context,Services s,{bool reset=false})
   try {
     return await options.choose(useDefault:choice==0);
   } catch (e) {
-    if (context.mounted) notice(context,_releaseProblem(e));
+    if (context.mounted) notice(context,ClientWords.of(context,_releaseProblem(e)));
     return false;
   }
 }
@@ -282,7 +289,7 @@ class _VersionsState extends State<_Versions> with WidgetsBindingObserver {
       final origin=s.library.preference('useGitHubOriginForUpdates')==true;
       // Neon retired its mirror list. Both legacy preferences resolve to GitHub.
       selected=await _packageMenu(context,s,origin?'GitHub 官方源':'下载来源 · GitHub 官方源',
-          asset.name+'  ·  '+asset.size+'\n'+asset.uri.host+'/wzgrx/PureLive/releases',
+          asset.name+'\n'+asset.uri.host+'/wzgrx/PureLive/releases  ·  '+asset.size.replaceAll(' ','\u00a0'),
           const [('在应用内下载并校验',Icons.download_outlined),('在浏览器中下载',Icons.open_in_new),
             ('复制下载链接',Icons.copy)]);
     } finally {
@@ -297,11 +304,11 @@ class _VersionsState extends State<_Versions> with WidgetsBindingObserver {
     try {
       if (selected==1) {
         if (!await s.releases.externalDownload(asset) && mounted) {
-          notice(context,'未找到浏览器，可复制下载链接');
+          notice(context,ClientWords.of(context,'未找到浏览器，可复制下载链接'));
         }
       } else {
         await Clipboard.setData(ClipboardData(text:asset.uri.toString()));
-        if (mounted) notice(context,'已复制 GitHub 下载链接');
+        if (mounted) notice(context,ClientWords.of(context,'已复制 GitHub 下载链接'));
       }
     } catch (e) {
       if (mounted) setState(()=>error=_releaseProblem(e));
@@ -434,7 +441,7 @@ class _VersionsState extends State<_Versions> with WidgetsBindingObserver {
           Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(
             color:tv?_tvPanel:color.primaryContainer,borderRadius:BorderRadius.circular(16)),
             child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text(archive==null?'PureLive Astra  '+(installed?.label??''):word(heading)+'  '+archive.number.label,style:TextStyle(
+              Text(archive==null?'PureLive Astra  '+(installed?.displayLabel(word('开发版'))??''):word(heading)+'  '+archive.number.label,style:TextStyle(
                 fontWeight:FontWeight.bold,fontSize:tv?21:17,color:tv?_tvInk:color.onPrimaryContainer)),
               const SizedBox(height:5),
               Semantics(liveRegion:true,child:Text(archive==null?status:
@@ -483,11 +490,10 @@ class _VersionsState extends State<_Versions> with WidgetsBindingObserver {
                 (s.releases.storage.custom || s.releases.storage.systemPicker))
               row('保存更新包副本',Icons.save_alt,()=>_saveCopy(asset)),
             if ((ready || received>0) && !saving)
-              row('其他下载方式',Icons.open_in_new,()=>_source(asset),value:'GitHub 官方源'),
+              row('其他下载方式',Icons.open_in_new,()=>_source(asset),value:word('GitHub 官方源')),
           ],
           const SizedBox(height:12),
-          row('下载目录',Icons.folder_open_outlined,_folder,value:s.releases.storage.custom && !s.releases.storage.systemPicker ?
-              s.releases.storage.label:word(s.releases.storage.label)),
+          row('下载目录',Icons.folder_open_outlined,_folder,value:_downloadLabel(context,s.releases.storage)),
           if (!historical) ...[
             row('自动检查更新',Icons.update,()=>setState((){
               s.library.setPreference('enableAutoCheckUpdate',!auto);
@@ -497,11 +503,11 @@ class _VersionsState extends State<_Versions> with WidgetsBindingObserver {
           row('在浏览器中查看发布页',Icons.open_in_new,()=>_visitRelease(context,s,page),value:'GitHub'),
           row('复制发布页地址',Icons.copy,() async {
             await Clipboard.setData(ClipboardData(text:page.toString()));
-            if (context.mounted) notice(context,'已复制发布页地址');
+            if (context.mounted) notice(context,ClientWords.of(context,'已复制发布页地址'));
           }),
         ]))));
     return tv?_TvLayout(word(heading),body):Scaffold(
-      appBar:AppBar(title:AstraText(historical?heading:'检查与安装更新')),body:SafeArea(child:body));
+      appBar:AppBar(title:AstraText(heading)),body:SafeArea(child:body));
   }
 }
 

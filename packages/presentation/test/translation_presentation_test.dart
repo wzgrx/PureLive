@@ -312,7 +312,7 @@ class _TvUpdates extends _FakeReleases implements ReleaseStorage {
   @override
   ReleaseStorage get storage => this;
   @override
-  String get label => '应用目录';
+  String get label => '应用默认目录';
   @override
   bool get custom => false;
   @override
@@ -365,6 +365,47 @@ void main() {
       await t.pumpAndSettle();
     }
   }
+
+  testWidgets('update sheets translate the current folder and clear Android navigation', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(397, 794);
+    t.view.padding = const FakeViewPadding(top: 75, bottom: 48);
+    t.view.viewPadding = const FakeViewPadding(top: 75, bottom: 48);
+    addTearDown(t.view.reset);
+    final store = _MemLibrary()
+      ..setPreference('language', 'en')
+      ..setPreference('enableAutoCheckUpdate', false);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.runAsync(() async {
+      await t.pumpWidget(PureClient(_buildTestServices(store,
+          operatingSystem: 'android', releases: _TvUpdates())));
+      for (var i = 0; i < 120 && find.byType(Navigator).evaluate().isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 16));
+        await t.pump();
+      }
+    });
+    await t.pumpAndSettle();
+    unawaited(t.state<NavigatorState>(find.byType(Navigator).first).pushNamed<void>('/version_page'));
+    await t.pumpAndSettle();
+    final transfer = find.byKey(const ValueKey('release-download'));
+    await t.ensureVisible(transfer);
+    await t.pumpAndSettle();
+    await t.tap(transfer);
+    await t.pumpAndSettle();
+    void checkSheet() {
+      final cancel = find.widgetWithText(TextButton, 'Cancel');
+      expect(t.getRect(cancel).bottom, lessThanOrEqualTo(746));
+    }
+    checkSheet();
+    expect(find.text('Download source · GitHub'), findsOneWidget);
+    await t.tap(find.text('Download and verify in the app'));
+    await t.pumpAndSettle();
+    checkSheet();
+    expect(find.textContaining('Current folder: Default app folder'), findsOneWidget);
+    await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await t.pumpAndSettle();
+    expect(transfer, findsOneWidget);
+  });
 
   testWidgets('TV update keeps a moved focus fully visible when download actions appear', (t) async {
     final updates = await _openUpdates(t, '/version_page', const Size(640, 360), scale: 1.5);

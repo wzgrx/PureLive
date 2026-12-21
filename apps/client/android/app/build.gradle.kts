@@ -41,18 +41,31 @@ val releaseIdentity = providers.gradleProperty("pureliveReleaseIdentity").orElse
 require(releaseIdentity == "astra" || releaseIdentity == "upgrade") {
     "pureliveReleaseIdentity must be astra or upgrade"
 }
-// A single release invocation shares AOT compilation and R8 across the
-// standalone ABI packages and the universal fallback. Normal builds keep
-// Flutter's default output set, including single-device debug builds.
+// Flutter defaults to these three architectures. Its non-split filter
+// includes all three even when only one engine was built. Keep plugin
+// libraries, the media runtime and the actual Flutter target set together.
+val flutterAbis = mapOf(
+    "android-arm" to "armeabi-v7a",
+    "android-arm64" to "arm64-v8a",
+    "android-x64" to "x86_64",
+)
+val targetAbis = providers.gradleProperty("target-platform").orNull
+    ?.split(',')?.map { flutterAbis.getValue(it.trim()) }?.toSet() ?: flutterAbis.values.toSet()
 val allApks = providers.gradleProperty("pureliveAllApks").orNull == "true"
 androidComponents {
-    if (allApks) {
-        finalizeDsl { app ->
-            require(app.splits.abi.isEnable) { "pureliveAllApks requires --split-per-abi" }
+    finalizeDsl { app ->
+        if (allApks) {
+            require(app.splits.abi.isEnable && targetAbis == flutterAbis.values.toSet()) {
+                "pureliveAllApks requires --split-per-abi and all three Flutter targets"
+            }
             app.splits.abi.isUniversalApk = true
-            // Plugins ship partial x86 libraries. Flutter has no 32-bit x86
-            // release engine, so the universal APK must not advertise it.
             app.packaging.jniLibs.excludes.add("lib/x86/**")
+        } else if (!app.splits.abi.isEnable) {
+            // AGP rejects an NDK filter combined with ABI splits.
+            app.defaultConfig.ndk.abiFilters.apply {
+                clear()
+                addAll(targetAbis)
+            }
         }
     }
     onVariants(selector().withBuildType("release")) { variant ->
@@ -121,18 +134,13 @@ repositories {
         filter { includeGroup(streamGroup) }
     }
 }
-val streamTargets = mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a",
-    "android-x64" to "x86_64", "android-x86" to "x86")
-val selectedStreams = providers.gradleProperty("target-platform").orNull.orEmpty()
-    .split(',').mapNotNull { streamTargets[it.trim()] }.toSet()
 val streamDigests = mapOf(
     "arm64-v8a" to "2a906875af68be8c98c4a83c236bc24053f46e0accf62b115993ef1d740e98cc",
     "armeabi-v7a" to "a9926cb4f8f42032769d411390b812f08a10a8048c67518e1e325803468da047",
-    "x86" to "5eaf7658a72f44ca4983b269c276fdb2c7ccb5cc0278c288a296d7729ada8e64",
     "x86_64" to "afe9aed06498a04b9b9655b0ad812dd29f864dcb6f735ab7df3900082bcb713d",
 )
 streamDigests.forEach { (abi, sha) ->
-    if (selectedStreams.isEmpty() || abi in selectedStreams) {
+    if (abi in targetAbis) {
         val binary = configurations.detachedConfiguration(
             dependencies.create("$streamGroup:$abi:1.1.11@jar")
         ).apply { isTransitive = false }

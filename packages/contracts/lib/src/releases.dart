@@ -6,7 +6,9 @@ final class ReleaseNumber implements Comparable<ReleaseNumber> {
   final int major,minor,patch,build;
   final bool preview;
   String get version => '$major.$minor.$patch';
-  String get label => version + (preview ? ' 开发版' : '') + (build == 0 ? '' : ' · $build');
+  String get label => displayLabel('开发版');
+  String displayLabel(String previewLabel) =>
+      version + (preview ? ' $previewLabel' : '') + (build == 0 ? '' : ' · $build');
   String get id => '$version+$build';
 
   static ReleaseNumber? read(String value,Object? number,{bool local=false}) {
