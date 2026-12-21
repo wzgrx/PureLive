@@ -1061,6 +1061,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     replayFinished:(player)=>unawaited(_ended(player)),replayResumed:_seekResumed,
   );
   Room get room => session.room ?? widget.initial;
+  // Only the archive's own placeholder is a UI label. A provider title
+  // or an imported recording's custom name must stay verbatim.
+  String get _roomHeading=>_clipId!=null && room.title=='本地录制'
+      ?ClientWords.of(context,'录制文件'):room.title;
   Timer? _hide;
   Timer? _sleepTimer;
   DateTime? _deadline, _notifiedDeadline;
@@ -3439,12 +3443,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         : cinema && _videoText?.hasCaptions==true
                         ? _PartHeading(session.info?.room??room,_videoText!,tv:widget.s.televisionLayout)
                         : cinema && widget.s.televisionLayout
-                        ? Text(room.name.isEmpty ? room.title : room.name,
+                        ? Text(room.name.isEmpty ? _roomHeading : room.name,
                             maxLines:1,overflow:TextOverflow.ellipsis,
                             style:TextStyle(fontSize:bar.maxWidth >= 1100 ? 23 : 19,
                               fontWeight:FontWeight.w700,color:Colors.white))
                         : cinema ? Text(
-                            room.title,
+                            _roomHeading,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: Colors.white),
@@ -4135,14 +4139,15 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                             onPressed: () => _insights(1, true),
                             label: Text('查看本次观看历史 · $earlier 条'),
                           )
-                        : Text(
+                        : AstraText(
                             special
-                                ? '本场暂无醒目留言'
+                                ? '暂无醒目留言'
                                 : online
-                                ? (_masterChat?'等待弹幕':'暂无历史弹幕')
+                                ? (_masterChat?'等待新弹幕':'当前时段没有弹幕')
                                 : timed && _videoText?.commentsEnabled==true
-                                ? '等待弹幕'
-                                : '发送的消息仅自己可见',
+                                ? '等待新弹幕'
+                                : _local.enabled?'本地弹幕，仅自己可见':'当前时段没有弹幕',
+                            textAlign:TextAlign.center,
                             style: TextStyle(color: c.onSurfaceVariant),
                           ),
                   )
@@ -4306,7 +4311,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        room.title,
+                        _roomHeading,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium,

@@ -6958,12 +6958,22 @@
       "ui.record.delete",
       "ui.record.reason"
     ],
-    "note": "队列任务删除不清理文件；只保存上次最终失败类型及时间，详细信息仅在当前会话展示。退出与启动恢复待验。",
+    "note": "移除任务保留文件。跨启动保留失败类别、时间和换场标记，来源报错原文仅在当前会话显示。换场后可进入直播间，旧片恢复提示随文件展示。",
     "links": [
       [
         "移除任务确认",
         "packages/presentation/lib/src/record.dart",
         "Future<void> _forgetTask("
+      ],
+      [
+        "任务状态与筛选分组",
+        "packages/presentation/lib/src/record.dart",
+        "String _recordStatus("
+      ],
+      [
+        "按故障类型显示操作",
+        "packages/presentation/lib/src/record.dart",
+        "if (fileIssue && jobs.storage!=null"
       ],
       [
         "查看录制详情",
@@ -7006,8 +7016,18 @@
       "ui.record.player",
       "ui.record.speed"
     ],
-    "note": "同次原片与转封装文件在选集时合为一项，当前文件优先。保留倍速、进度、遥控和全屏控制。文件变动与实际解码待验。",
+    "note": "同次原片与转封装文件在选集时合为一项，当前文件优先。保留倍速、进度、遥控和全屏控制。Android 模拟器已播放中断后恢复的 MP4 至末帧，文件变动和实体机待验。",
     "links": [
+      [
+        "录像标题与原始房名",
+        "packages/presentation/lib/src/room.dart",
+        "String get _roomHeading"
+      ],
+      [
+        "本地弹幕空态",
+        "packages/presentation/lib/src/room.dart",
+        "_local.enabled?'本地弹幕，仅自己可见'"
+      ],
       [
         "同直播间录制列表",
         "packages/application/lib/src/recorder.dart",
@@ -13227,7 +13247,7 @@
       [
         "目录入口",
         "packages/presentation/lib/src/record.dart",
-        "label:const Text('检查录制目录')"
+        "label:const AstraText('检查录制目录')"
       ],
       [
         "录制上限",
@@ -21837,7 +21857,7 @@
       [
         "录制详情单独提示恢复文件",
         "packages/presentation/lib/src/record.dart",
-        "if(recovered && reason!=recoveryNote)"
+        "if (recovered) TextSpan("
       ],
       [
         "取消等待时重读手势",
@@ -27995,7 +28015,7 @@
       [
         "录制失败说明本地化",
         "packages/presentation/lib/src/record.dart",
-        "ClientWords.of(ctx,task.failureDetail!)"
+        "for (final note in notes) TextSpan("
       ]
     ]
   },
@@ -43171,7 +43191,7 @@
       [
         "原片核对使用规范房号",
         "packages/presentation/lib/src/record.dart",
-        "previous.roomKey==t.recordingRoomKey"
+        "file.roomKey==task.recordingRoomKey"
       ],
       [
         "多画面录制显示打包阶段",

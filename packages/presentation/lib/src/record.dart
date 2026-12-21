@@ -604,6 +604,16 @@ String _recordGroup(RecordTask t) {
   return _states[t.phase]!;
 }
 
+String _recordStatus(Recorder jobs,RecordTask task) {
+  final group=_recordGroup(task);
+  return switch(group) {
+    '正在保存'=>_savingLabel(jobs,task),
+    '录制中'=>_states[task.phase]!,
+    '重试中'=>'等待重试',
+    _=>group,
+  };
+}
+
 int _recordRank(RecordTask task)=>switch (_recordGroup(task)) {
   '录制中'=>task.phase==RecordPhase.recording?0:task.reconnecting?1:3,
   '重试中'=>1,'正在保存'=>2,'排队中'=>4,'待开播'=>5,'异常'=>6,'已保存'=>7,_=>8,
@@ -699,31 +709,64 @@ class _RecordsState extends State<_Records> {
     jobs.forget(task);
   }
 
+  CapturedFile? _taskFile(RecordTask task) {
+    final file=_byId[task.lastFile];
+    return file!=null && file.roomKey==task.recordingRoomKey?file:null;
+  }
+
   Future<void> _failureReason(RecordTask task) async {
-    final reason=task.note?.trim();
-    final recovered=jobs.files.any((file)=>file.recovered && file.id==task.lastFile &&
-        file.roomKey==task.recordingRoomKey);
-    const recoveryNote='来自中断录制，尾部可能不完整';
+    // Capture one attempt. A retry or export may finish while the dialog is open.
+    final file=_taskFile(task);
+    final reason=task.note?.trim()??'';
+    final detail=task.failureDetail?.trim()??'';
     final category=switch(task.lastFailure) {
       Problem.transport=>'网络连接中断或超时',Problem.login=>'平台登录状态不可用',
       Problem.throttled=>'平台暂时限制请求频率',Problem.unsupported=>'录制格式暂不支持',
       Problem.malformed=>'来源返回的数据不完整',Problem.decoder=>'媒体处理未完成',
-      Problem.offline=>reason==null || reason.isEmpty?'主播未开播':null,Problem.cancelled=>'任务取消',
+      Problem.offline=>reason.isEmpty && detail.isEmpty?'主播未开播':null,Problem.cancelled=>'任务取消',
       Problem.unavailable=>'取流或文件保存未完成',null=>null,
     };
-    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
-      scrollable:true,title:const Text('录制详情'),
-      content:SelectableText([
-        task.room.name+' · '+ClientWords.of(ctx,task.exporting?_savingLabel(jobs,task):_states[task.phase]!),
-        if(reason!=null && reason.isNotEmpty) ClientWords.of(ctx,reason),
-        if(category!=null) '上次失败 · '+category,
-        if(task.failedAt!=null) task.failedAt!.toLocal().toString().split('.').first,
-        if(task.failureDetail!=null && task.failureDetail!=reason) ClientWords.of(ctx,task.failureDetail!),
-        if(task.nextCheck!=null) '下次检查 '+task.nextCheck!.toLocal().toString().split('.').first,
-        if(task.lastFile!=null) '上次保存 '+task.lastFile!,
-        if(recovered && reason!=recoveryNote) ClientWords.of(ctx,recoveryNote),
-      ].join('\n\n')),
-      actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('关闭'))]));
+    const recoveryNote='来自中断录制，尾部可能不完整';
+    final recovered=file?.recovered==true;
+    final status=_recordStatus(jobs,task);
+    final room=task.room.name;
+    final failedAt=task.failedAt;
+    final next=task.nextCheck;
+    final filename=task.lastFile;
+    final fileLabel=file?.incomplete==true?'中断原片':file==null?'文件':'上次保存';
+    String timestamp(DateTime time)=>time.toLocal().toString().split('.').first;
+    await showDialog<void>(context:context,builder:(ctx) {
+      String word(String key)=>ClientWords.of(ctx,key);
+      final theme=Theme.of(ctx);
+      final heading=theme.textTheme.labelLarge?.copyWith(color:theme.colorScheme.primary);
+      final notes=<String>{
+        if (reason.isNotEmpty) reason,
+        if (category!=null) category,
+        if (detail.isNotEmpty) detail,
+      };
+      if (recovered) notes.remove(recoveryNote);
+      return AlertDialog(
+        scrollable:true,insetPadding:const EdgeInsets.symmetric(horizontal:20,vertical:24),
+        title:const AstraText('录制详情'),
+        content:SelectableText.rich(TextSpan(children:[
+          TextSpan(text:room+' · '+word(status),style:theme.textTheme.titleSmall),
+          for (final note in notes) TextSpan(text:'\n'+word(note)),
+          if (failedAt!=null) ...[
+            TextSpan(text:'\n\n'+word('上次失败'),style:heading),
+            TextSpan(text:'\n'+timestamp(failedAt)),
+          ],
+          if (next!=null) ...[
+            TextSpan(text:'\n\n'+word('下次检查'),style:heading),
+            TextSpan(text:'\n'+timestamp(next)),
+          ],
+          if (filename!=null) ...[
+            TextSpan(text:'\n\n'+word(fileLabel),style:heading),
+            TextSpan(text:'\n'+filename),
+            if (recovered) TextSpan(text:'\n'+word(recoveryNote),style:theme.textTheme.bodySmall),
+          ],
+        ])),
+        actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('关闭'))]);
+    });
   }
 
   Future<void> _retryExport(RecordTask task) async {
@@ -755,15 +798,13 @@ class _RecordsState extends State<_Records> {
     final savingLabel=_savingLabel(jobs,t);
     final progress=exporting?null:t.joinProgress;
     final join=progress!=null && progress.isFinite?progress.clamp(0.0,1.0).toDouble():null;
-    final previous=_byId[t.lastFile];
-    final source=previous!=null && previous.roomKey==t.recordingRoomKey?previous:null;
+    final source=_taskFile(t);
     final last=!t.running && source!=null && !source.incomplete?source:null;
     final label=finishing?savingLabel:retryExport?'重试转封装':t.queued?'取消排队':t.running?'停止录制':t.cancellable?'取消重试':
         waiting?(t.suspended?'继续等待':'立即录制'):t.phase==RecordPhase.failed?'重试':'开始录制';
     final next=t.nextCheck?.toLocal();
     final nextTime=next==null?null:_clockText(next.hour*60+next.minute)+':'+next.second.toString().padLeft(2,'0');
-    final status=finishing?savingLabel:retryExport?'异常':t.queued?'排队中':t.suspended?'已暂停':
-        t.retries>0 && next!=null?'等待重试':_states[t.phase]!;
+    final status=_recordStatus(jobs,t);
     final start = t.started;
     final details = exporting
         ? (source==null?null:_bytes(source.size))
@@ -771,6 +812,9 @@ class _RecordsState extends State<_Records> {
         ? _duration(DateTime.now().difference(start)) + ' · ' + _bytes(t.bytes)
         : t.note==null?null:ClientWords.of(context,t.note!);
     final picture=t.room.cover;
+    final showFailure=t.lastFailure!=null || t.phase==RecordPhase.failed || t.note!=null && t.retries>0;
+    final fileIssue=retryExport || t.lastFailure==Problem.unavailable || t.lastFailure==null && t.phase==RecordPhase.failed;
+    void openRoom() { if(current()) unawaited(widget.open(t.room)); }
     return Card(
       key:ValueKey('recorder-card-'+t.room.id.key),
       clipBehavior: Clip.antiAlias,
@@ -786,10 +830,10 @@ class _RecordsState extends State<_Records> {
                       child:_VisibleCover(widget.s.covers,picture,180)),
                   ),
             title:t.room.name,subtitle:t.room.title,
-            open:() { if(current()) unawaited(widget.open(t.room)); },
+            open:openRoom,
             onSelected: (v) {
                 if (!current()) return;
-                if(v=='open') unawaited(widget.open(t.room));
+                if(v=='open') openRoom();
                 if (v == 'auto') {
                   jobs.automatic(t.room, !t.automatic);
                 }
@@ -801,11 +845,11 @@ class _RecordsState extends State<_Records> {
               },
             items:[
                 const PopupMenuItem(value:'open',key:ValueKey('recorder-menu-open'),child:AstraText('进入直播间')),
-                if(t.note!=null || t.lastFailure!=null || t.phase==RecordPhase.failed)
-                  const PopupMenuItem(value:'reason',child:Text('查看完整原因')),
+                if(t.note!=null || showFailure || source?.recovered==true)
+                  const PopupMenuItem(value:'reason',child:AstraText('录制详情')),
                 const PopupMenuItem(value:'settings',child:AstraText('本房间录制参数')),
                 if(waiting && !t.suspended)
-                  const PopupMenuItem(value:'pause',child:Text('暂停等待开播')),
+                  const PopupMenuItem(value:'pause',child:AstraText('暂停等待开播')),
                 if(retryExport || waiting && t.suspended)
                   const PopupMenuItem(value:'record',child:AstraText('开始录制')),
                 if (!['direct', 'iptv'].contains(t.room.id.source))
@@ -817,7 +861,7 @@ class _RecordsState extends State<_Records> {
                 if (!t.running)
                   const PopupMenuItem(
                     value: 'remove',key:ValueKey('recorder-menu-delete'),
-                    child: Text('移除任务，保留文件'),
+                    child: AstraText('移除任务，保留文件'),
                   ),
             ],
           ),
@@ -829,9 +873,9 @@ class _RecordsState extends State<_Records> {
                 Text(
                   [
                     ClientWords.of(context,status),
-                    if (t.automatic) '自动',
+                    if (t.automatic) ClientWords.of(context,'自动'),
                     if(t.running && t.actualQuality!=null) t.actualQuality!,
-                    if(t.retries>0) '重试 '+t.retries.toString(),
+                    if(t.retries>0) ClientWords.of(context,'重试')+' '+t.retries.toString(),
                     if(nextTime!=null) nextTime,
                     ?details,
                   ].join('  '),
@@ -849,7 +893,7 @@ class _RecordsState extends State<_Records> {
                       style:Theme.of(context).textTheme.bodySmall)),
                 if (t.writtenChat case final total?)
                   Padding(padding:const EdgeInsets.only(top:4),
-                    child:Text('已保存弹幕及互动 '+total.toString()+' 条',
+                    child:AstraText('已保存弹幕及互动 {count} 条',args:{'count':total},
                       style:Theme.of(context).textTheme.bodySmall)),
                 if (t.chatIssue case final issue?)
                   Semantics(liveRegion:true,child:Padding(padding:const EdgeInsets.only(top:4),
@@ -857,21 +901,24 @@ class _RecordsState extends State<_Records> {
                 if(finishing) ...[
                   const SizedBox(height:8),
                   LinearProgressIndicator(key:ValueKey('recorder-finalization-'+t.room.id.key),value:join,
-                    semanticsLabel:ClientWords.of(context,exporting?savingLabel:'正在写入最后一段录像')),
+                    semanticsLabel:ClientWords.of(context,exporting?savingLabel:'正在写入最后一段录像，完成后即可播放。')),
                   if(exporting) const AstraText('原片已保留')
                   else if(join!=null) AstraText('正在合并分段 {percent}%',args:{'percent':(join*100).floor()})
                   else const AstraText('正在写入最后一段录像，完成后即可播放。'),
                 ] else if (retryExport && t.note==null)
                   const AstraText('转封装失败，原片已保留，可稍后重试')
                 else if (monitor)
-                  Text(jobs.policy.polling?'检测到开播后将自动录制，可随时取消等待。':'开播检测已暂停，恢复检测后将继续等待。'),
-                if(t.lastFailure!=null || t.phase==RecordPhase.failed || t.note!=null && t.retries>0)
+                  AstraText(jobs.policy.polling?'检测到开播后将自动录制，可随时取消等待。':'开播检测已暂停，恢复检测后将继续等待。'),
+                if(showFailure)
                   Wrap(crossAxisAlignment:WrapCrossAlignment.center,spacing:6,children:[
                     TextButton.icon(onPressed:()=>_failureReason(t),icon:const Icon(Icons.info_outline),
                         label:const AstraText('查看原因')),
-                    if (jobs.storage!=null && !t.running)
+                    if (t.lastFailure==Problem.offline && !t.running)
+                      TextButton.icon(onPressed:openRoom,icon:const Icon(Icons.live_tv),
+                        label:const AstraText('进入直播间')),
+                    if (fileIssue && jobs.storage!=null && !t.running)
                       TextButton.icon(onPressed:()=>_openRecordOptions(context,widget.s,target:'recordSavePath'),
-                        icon:const Icon(Icons.folder_outlined),label:const Text('检查录制目录')),
+                        icon:const Icon(Icons.folder_outlined),label:const AstraText('检查录制目录')),
                   ]),
                 const Divider(),
                 OverflowBar(
@@ -880,15 +927,15 @@ class _RecordsState extends State<_Records> {
                     if(monitor)
                       TextButton(onPressed:(){
                         if(current() && t.phase==RecordPhase.waiting && !t.running && !t.queued) jobs.automatic(t.room,false);
-                      },child:const Text('取消等待')),
+                      },child:const AstraText('取消等待')),
                     if (t.queued && jobs.atCapacity)
                       TextButton(onPressed:()=>_openRecordOptions(context,widget.s,target:'maxTaskCount'),
                         child:const AstraText('最大同时录制任务数')),
                     if(last!=null)
                       TextButton.icon(onPressed:()=>_fileAction('play',last,current:current),icon:const Icon(AstraIcons.play),
-                        label:const Text('播放录像'))
+                        label:const AstraText('播放录像'))
                     else if(!finishing && !monitor)
-                      TextButton(onPressed:()=>_selectFiles(true),child:const Text('查看文件')),
+                      TextButton(onPressed:()=>_selectFiles(true),child:const AstraText('查看文件')),
                     FilledButton.tonal(
                       key:ValueKey(stamp),
                       onPressed: finishing || retryExport && _acting.contains(t.lastFile?.split('.').first)
@@ -1296,11 +1343,11 @@ class _RecordsState extends State<_Records> {
               AstraText(alert,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
             if(!saved && !jobs.policy.polling && cards.any((t)=>t.automatic))
               ListTile(leading:const Icon(Icons.notifications_paused_outlined),
-                title:const Text('开播检测已暂停'),
+                title:const AstraText('开播检测已暂停'),
                 trailing:TextButton(onPressed:() {
                   widget.s.library.setPreference('enable_polling',true);
                   jobs.optionsChanged('enable_polling');
-                },child:const Text('开启检测'))),
+                },child:const AstraText('开启检测'))),
             if (!saved)
               row([
                 for (final e in groups.entries)
