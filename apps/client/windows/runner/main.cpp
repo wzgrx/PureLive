@@ -1,7 +1,9 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <cstdio>
 
+#include "debug_media_session.h"
 #include "flutter_window.h"
 #include "utils.h"
 #include "install_session.h"
@@ -19,6 +21,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
     CreateAndAttachConsole();
   }
+
+#ifdef _DEBUG
+  DebugMediaSession media;
+  if (!media.ready()) {
+    std::fputs("Astra: failed to reset media_kit debug state in TEMP.\n", stderr);
+    return EXIT_FAILURE;
+  }
+#endif
 
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
