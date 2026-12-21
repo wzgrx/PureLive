@@ -100,6 +100,7 @@ final class _MirrorMovie {
   String label(BuildContext context)=>ClientWords.of(context,stopping?'正在保存镜像录像':
       !elapsed.isRunning?'正在开始镜像录像':'无声录像 · {time}',args:{'time':duration});
   Timer? _timer;
+  bool _writerStarted=false;
   bool _measuring=false;
   bool _atLimit=false;
 
@@ -114,6 +115,7 @@ final class _MirrorMovie {
   }
 
   void _watch(File file) {
+    _writerStarted=true;
     if (stopping) return;
     elapsed.start();
     link._refresh();
@@ -161,6 +163,7 @@ final class _MirrorMovie {
         await _desktop(clip.pending);
       }
       await clip.finish(keep:true);
+      clip=null;
       message=_atLimit?'达到录像上限，已保存至录制中心':'镜像录像已保存至录制中心';
       try {await recorder.refresh();} catch (_) {
         message='已保存镜像录像，请在录制中心刷新文件列表';
@@ -174,8 +177,18 @@ final class _MirrorMovie {
     } finally {
       _timer?.cancel();
       elapsed.stop();
-      if (clip!=null) await clip.finish(keep:false);
-      link.host.recorder.releaseMirror(this);
+      try {
+        if (clip!=null) {
+          if (!_writerStarted) {
+            await clip.finish(keep:false);
+          } else if (await clip.interrupt()) {
+            message='镜像录像中断，原片已保留在录制中心';
+            await link.host.recorder.refresh();
+          }
+        }
+      } finally {
+        link.host.recorder.releaseMirror(this);
+      }
       if (identical(call.movie,this)) {
         call.movie=null;
         if (link._owns(call)) {

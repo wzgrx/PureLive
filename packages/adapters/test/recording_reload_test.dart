@@ -5,6 +5,66 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'a blocked mirror movie keeps both files and retries after restart',
+    () async {
+      final root = await Directory.systemTemp.createTemp('astra-mirror-');
+      addTearDown(() => root.delete(recursive: true));
+      final archive = DiskArchive(root);
+      final clip = await archive.createMirrorClip();
+      List<int> box(String name, List<int> data) => [
+        0,
+        0,
+        0,
+        8 + data.length,
+        ...name.codeUnits,
+        ...data,
+      ];
+      final handler = box('hdlr', [...List.filled(8, 0), ...'vide'.codeUnits]);
+      final movie = [
+        ...box('ftyp', 'isom0000'.codeUnits),
+        ...box('moov', box('trak', box('mdia', handler))),
+        ...box('mdat', [1, 2, 3]),
+      ];
+      await clip.pending.writeAsBytes(movie);
+      expect(await archive.list(), isEmpty);
+      final target = File.fromUri(
+        clip.pending.parent.uri.resolve('${clip.id}.mp4'),
+      );
+      await target.writeAsString('existing');
+      await expectLater(clip.finish(keep: true), throwsA(isA<Failure>()));
+      expect(await clip.interrupt(), isTrue);
+      final reopened = DiskArchive(root);
+      expect((await reopened.list()).where((f) => f.incomplete), hasLength(1));
+      expect(await target.readAsString(), 'existing');
+      await target.rename('${target.path}.other');
+      expect((await reopened.list()).single.incomplete, isFalse);
+      expect(await target.readAsBytes(), movie);
+    },
+  );
+
+  test(
+    'unsealed mirror data stays incomplete, an empty start leaves no tag',
+    () async {
+      final root = await Directory.systemTemp.createTemp('astra-interrupted-');
+      addTearDown(() => root.delete(recursive: true));
+      final archive = DiskArchive(root);
+      final empty = await archive.createMirrorClip();
+      await empty.pending.create();
+      expect(await empty.interrupt(), isFalse);
+      expect(await empty.pending.parent.list().toList(), isEmpty);
+
+      final clip = await archive.createMirrorClip();
+      await clip.pending.writeAsBytes([0, 0, 0, 8]);
+      // Another process opens the archive without a successful encoder close.
+      expect((await DiskArchive(root).list()).single.incomplete, isTrue);
+      await expectLater(clip.finish(keep: true), throwsA(isA<Failure>()));
+      await clip.finish(keep: false);
+      expect((await archive.list()).single.incomplete, isTrue);
+      expect(await clip.pending.readAsBytes(), [0, 0, 0, 8]);
+    },
+  );
+
   for (final renew in [true, false]) {
     test(
       renew

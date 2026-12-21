@@ -1114,14 +1114,8 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
     if(await archive._path(finalId).exists()) {
       throw const Failure(Problem.decoder,'同名原片已存在，当前录制已单独保留');
     }
-    await archive._sealExport(archive._path(id),finalId,bytes,paired:_readingPair);
-    if (await FileSystemEntity.type(archive._path(finalId).path,followLinks:false)!=FileSystemEntityType.notFound ||
-        await archive._path(id).length()!=bytes) {
-      throw const Failure(Problem.decoder,'原片已发生变化，已保留录制文件');
-    }
-    await archive._path(id).rename(archive._path(finalId).path);
+    await archive._publishCapture(archive._path(id),finalId,bytes,paired:_readingPair);
     if (_joinProgress!=null) _joinProgress=1.0;
-    await archive._clearSeal(finalId);
     await _journal?.retire();
     return archive.info(finalId);
   }

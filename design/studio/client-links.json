@@ -13959,12 +13959,32 @@
       "route.Recorder",
       "ui.system.quit-record"
     ],
-    "note": "镜像录像至文件发布完成前，保护手机和电视退出，拦截更新并暂停录播字幕导出。桌面预览可切换单独镜像、直播与镜像、镜像与转封装。实际两端录像入库及托盘联动待验。",
+    "note": "镜像录像在写入前登记，保存期间保护退出，拦截更新并暂停录播字幕导出。中断时保留非空原片。已封装完成且有匹配凭据的录像可在移走冲突文件后重新扫描入库。桌面预览可切换单独镜像、直播与镜像、镜像与转封装。实际两端录像入库及托盘联动待验。",
     "links": [
       [
         "录制中心暂存",
         "packages/adapters/lib/mirror_clip.dart",
         "Future<MirrorClip> createMirrorClip()"
+      ],
+      [
+        "中断原片提示",
+        "apps/client/lib/mirror_files.dart",
+        "await clip.interrupt()"
+      ],
+      [
+        "iOS 暂存文件校验",
+        "apps/client/ios/Runner/AstraVideoFrames.m",
+        "stringWithFormat:@\"%@.mp4.part\""
+      ],
+      [
+        "共享成片保存",
+        "packages/adapters/lib/record_tickets.dart",
+        "Future<void> _publishCapture("
+      ],
+      [
+        "重扫与冲突恢复",
+        "packages/adapters/lib/record_tickets.dart",
+        "Future<bool> _publishSealed("
       ],
       [
         "MP4 容器检查",

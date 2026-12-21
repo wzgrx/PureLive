@@ -106,6 +106,22 @@ extension _ExportTickets on DiskArchive {
     }
   }
 
+  // Both encoders publish through the same receipt and recovery protocol.
+  // A completed take blocked by a collision can be retried on the next scan.
+  Future<void> _publishCapture(File partial,String id,int length,{required bool paired}) async {
+    final target=_path(id);
+    await _sealExport(partial,id,length,paired:paired);
+    if (await FileSystemEntity.type(partial.path,followLinks:false)!=FileSystemEntityType.file ||
+        await partial.length()!=length) {
+      throw const Failure(Problem.decoder,'原片已发生变化，已保留录制文件');
+    }
+    if (await FileSystemEntity.type(target.path,followLinks:false)!=FileSystemEntityType.notFound) {
+      throw const Failure(Problem.decoder,'同名原片已存在，当前录制已单独保留');
+    }
+    await partial.rename(target.path);
+    await _clearSeal(id);
+  }
+
   Future<void> _sealExport(File source,String id,int length,{required bool paired}) async {
     final pending=!id.endsWith('.mp4') && _wantsRemux;
     try {

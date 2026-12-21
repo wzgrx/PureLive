@@ -3369,6 +3369,7 @@
   "锁定频道信息": "Kanal bilgilerini kilitle",
   "错误": "Hata",
   "镜像录像": "Kaydet",
+  "镜像录像中断，原片已保留在录制中心": "Ekran yansıtma kaydı kesildi. Orijinal dosya Kayıtlar bölümünde saklandı.",
   "镜像录像已保存至录制中心": "Video Kayıt Merkezine kaydedildi.",
   "镜像录像未保存，请检查设备支持和可用空间": "Video kaydedilmedi. Cihaz desteğini ve boş alanı kontrol edin.",
   "镜像截图": "Ekran görüntüsü",

@@ -174,7 +174,8 @@
     if (self.writer || self.draining || ![path isKindOfClass:NSString.class] ||
         ![peer isKindOfClass:NSString.class] || !peer.length ||
         ![track isKindOfClass:NSString.class] || !track.length ||
-        ![path.lastPathComponent isEqualToString:[NSString stringWithFormat:@".mirror-%@.mp4",owner]] ||
+        [owner rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789"].invertedSet].location != NSNotFound ||
+        ![path.lastPathComponent isEqualToString:[NSString stringWithFormat:@"%@.mp4.part",owner]] ||
         ![path.stringByResolvingSymlinksInPath hasPrefix:
             [NSHomeDirectory().stringByResolvingSymlinksInPath stringByAppendingString:@"/"]] ||
         [[NSFileManager defaultManager] fileExistsAtPath:path]) {

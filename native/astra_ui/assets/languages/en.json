@@ -3369,6 +3369,7 @@
   "锁定频道信息": "Lock channel details",
   "错误": "Error",
   "镜像录像": "Record",
+  "镜像录像中断，原片已保留在录制中心": "Screen mirroring recording interrupted. The original is in Recordings.",
   "镜像录像已保存至录制中心": "Clip saved to the Record Center.",
   "镜像录像未保存，请检查设备支持和可用空间": "Recording not saved. Check device support and free space.",
   "镜像截图": "Screenshot",

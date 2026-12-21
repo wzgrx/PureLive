@@ -3369,6 +3369,7 @@
   "锁定频道信息": "Bloquear datos del canal",
   "错误": "Error",
   "镜像录像": "Grabar",
+  "镜像录像中断，原片已保留在录制中心": "Se interrumpió la grabación de la pantalla duplicada. El original está en Grabaciones.",
   "镜像录像已保存至录制中心": "Vídeo guardado en el Centro de grabación.",
   "镜像录像未保存，请检查设备支持和可用空间": "No se guardó el vídeo. Revisa la compatibilidad y el espacio libre.",
   "镜像截图": "Captura",

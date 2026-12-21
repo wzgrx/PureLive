@@ -3369,6 +3369,7 @@
   "锁定频道信息": "Khóa thông tin kênh",
   "错误": "Lỗi",
   "镜像录像": "Ghi hình",
+  "镜像录像中断，原片已保留在录制中心": "Ghi hình phản chiếu màn hình bị gián đoạn. Bản gốc đã được giữ trong trung tâm ghi hình.",
   "镜像录像已保存至录制中心": "Đã lưu video vào Trung tâm ghi hình.",
   "镜像录像未保存，请检查设备支持和可用空间": "Chưa lưu video. Kiểm tra khả năng hỗ trợ của thiết bị và dung lượng trống.",
   "镜像截图": "Chụp màn hình",

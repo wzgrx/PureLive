@@ -3369,6 +3369,7 @@
   "锁定频道信息": "Verrouiller les données de la chaîne",
   "错误": "Erreur",
   "镜像录像": "Enregistrer",
+  "镜像录像中断，原片已保留在录制中心": "Enregistrement de la recopie d’écran interrompu. L’original est dans les enregistrements.",
   "镜像录像已保存至录制中心": "Vidéo sauvegardée dans le Centre d’enregistrement.",
   "镜像录像未保存，请检查设备支持和可用空间": "Vidéo non enregistrée. Vérifiez la compatibilité de l’appareil et l’espace libre.",
   "镜像截图": "Capture",
