@@ -3017,12 +3017,27 @@
       "ui.room.external",
       "setting.audio_output"
     ],
-    "note": "Windows 与 Linux 单房间可选独立 mpv，桌面也可交给 mpv 或 VLC。内置独立窗口以输出状态和时钟判断就绪。音频自动探测保留系统默认。外部进程、退出和实际声音待验。",
+    "note": "Windows 与 Linux 单房间可选独立 mpv。主画面在实际播放时显示独立窗口提示，缓冲或暂停时只显示当前状态。关闭独立窗口后主界面可继续播放。Linux 允许软件 OpenGL 渲染，自动声音输出沿用系统选择。桌面另可交给外部 mpv 或 VLC，外部进程需单独验证。",
     "links": [
       [
-        "独立输出",
+        "独立输出和关闭按键",
         "packages/media/lib/astra_media.dart",
-        "final bool standalone,hardware;"
+        "Future<void> _configureWindow(NativePlayer backend) async {"
+      ],
+      [
+        "关闭时释放画面",
+        "packages/media/lib/astra_media.dart",
+        "await backend.setProperty('force-window','no')"
+      ],
+      [
+        "仅暂停当前会话",
+        "packages/application/lib/astra_application.dart",
+        "(device as WindowedOutput).onWindowDismissed=() {"
+      ],
+      [
+        "独立窗口状态提示",
+        "packages/presentation/lib/src/room.dart",
+        "画面正在独立 mpv 窗口播放"
       ],
       [
         "播放器选择",

@@ -1606,6 +1606,11 @@ final class WatchSession {
       // A retained timer pause invalidates work in progress, not this decoder.
       final generation=_decoderGeneration;
       bool activeOwner()=>!_disposed && generation==_decoderGeneration && identical(device,_active);
+      if (device case WindowedOutput(standalone:true)) {
+        (device as WindowedOutput).onWindowDismissed=() {
+          if (activeOwner()) unawaited(sleep());
+        };
+      }
       if (singleRoom && musicStart==null && !result.lines[index].audioOnly && device is PictureOutput &&
           (store.preference('useSystemPip') ?? store.preference('autoPip')) == true) {
         (device as PictureOutput).enablePicture();

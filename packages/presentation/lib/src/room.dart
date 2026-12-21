@@ -3300,7 +3300,11 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (player != null)
+          if (player case WindowedOutput(standalone:true)) ...[
+            if (session.stage==Stage.playing && !_onlySound && !_finished)
+              const Center(child:AstraText('画面正在独立 mpv 窗口播放',textAlign:TextAlign.center,
+                  style:TextStyle(color:Color(0xffccd6ec),fontSize:16))),
+          ] else if (player != null)
             _input.transform(Transform.flip(flipX:mirror,child:_videoFit(player,portraitFull))),
           if (_onlySound) _audioPoster(),
           if (!floating && !locked && !_onlySound && !connecting && widget.s.screen!=null &&

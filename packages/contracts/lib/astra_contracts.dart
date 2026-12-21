@@ -2105,6 +2105,13 @@ abstract interface class VideoGeometry implements Decoder {
   void Function() watchSize(void Function(int width,int height) changed);
 }
 
+/// A user closed the decoder's own window. This is neither EOF nor an
+/// interruption that should recover automatically.
+abstract interface class WindowedOutput {
+  bool get standalone;
+  set onWindowDismissed(void Function()? callback);
+}
+
 abstract interface class MediaCompletion {
   Stream<void> get completed;
 }

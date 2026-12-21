@@ -209,7 +209,11 @@ class _ConcurrentSettings extends Fake implements Library, ConditionalPreference
   }
 }
 
-class _WindowOutput extends Output {
+class _WindowOutput extends Output implements WindowedOutput {
+  @override
+  bool get standalone => true;
+  @override
+  void Function()? onWindowDismissed;
   _WindowOutput() : super(false);
   final frame = Completer<void>();
   final opened = Completer<void>();
@@ -248,6 +252,35 @@ final class _SegmentSource extends Example {
 }
 
 void main() {
+  test('closing an mpv window retires only its own playback until explicit resume', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final first = _WindowOutput(), second = _WindowOutput();
+    final outputs = [first, second];
+    final session = WatchSession(Catalog([Example()]), db,
+        () => outputs.removeAt(0), () {}, singleRoom: true);
+    addTearDown(session.dispose);
+    final opening = session.enter(room);
+    await first.opened.future;
+    final dismiss = first.onWindowDismissed!;
+    dismiss();
+    await opening;
+    expect(first.disposed, isTrue);
+    expect(session.stage, Stage.paused);
+    expect(session.active, isNull);
+    expect(session.problem, isNull);
+    second.frame.complete();
+    await session.toggle();
+    dismiss();
+    expect(session.active, same(second));
+    expect(session.stage, Stage.playing);
+    second.onWindowDismissed!();
+    expect(second.disposed, isTrue);
+    expect(session.stage, Stage.paused);
+    expect(session.active, isNull);
+    first.frame.complete();
+  });
+
   test('a minimized room stays muted from open through first frame and level changes', () async {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);

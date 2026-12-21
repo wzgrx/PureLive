@@ -80,7 +80,7 @@ final class _IdleMpv {
   final Object config;
 }
 
-class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ReloadingArchiveDecoder, MediaCompletion, VideoGeometry, PreviewFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
+class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ReloadingArchiveDecoder, MediaCompletion, VideoGeometry, PreviewFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -369,7 +369,9 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
   }
 
   final Library? settings;
-  final bool standalone,hardware;
+  @override
+  final bool standalone;
+  final bool hardware;
   late final _output = PlaybackOutput(Platform.operatingSystem,settings,
       allowHardware:hardware,detached:standalone);
   @override
@@ -398,7 +400,35 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
     }
   }
 
+  @override
+  void Function()? onWindowDismissed;
+
   Future<void> _configureWindow(NativePlayer backend) async {
+    if (Platform.isLinux) {
+      // Allow mpv to use Mesa software GL when no GPU context is available.
+      // This does not force software decoding or override the selected VO.
+      try { await backend.setProperty('gpu-sw','yes'); } catch (_) {}
+    }
+    if (_closed) return;
+    // libmpv's default quit command shuts down the engine without notifying
+    // the session. Pause immediately, then release through the owning session.
+    const signal='user-data/astra-window-dismissed';
+    await backend.observeProperty(signal,(value) async {
+      if (_closed || value.isEmpty) return;
+      // Never dispose a player inside its native event dispatcher.
+      Timer.run(() {
+        if (!_closed) onWindowDismissed?.call();
+      });
+    });
+    if (_closed) return;
+    const action='set pause yes ; set $signal yes';
+    await backend.command(['define-section','astra-window',
+      'CLOSE_WIN $action\nq $action\nQ $action','force']);
+    if (!_closed) await backend.command(['enable-section','astra-window']);
+    if (_closed) return;
+    await backend.setProperty('input-default-bindings','yes');
+    await backend.setProperty('input-vo-keyboard','yes');
+    if (_closed || !Platform.isLinux) return;
     final graphics=_output.windowGraphics(Platform.environment);
     if (graphics==null || _closed) return;
     // Set both before force-window creates a surface. An older bundled
@@ -648,19 +678,11 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
       }
       if (standalone && !_closed) {
         await api.setProperty('hwdec',_output.hwdec);
-        // media_kit 1.2.6 starts with vid=no. Only an attached controller
-        // normally enables video, and a standalone player never gets one.
-        if (_output.canDetach && !line.audioOnly && !_closed) {
-          if (Platform.isLinux) {
-            await _configureWindow(api);
-            if (_closed) return;
-          }
-          await api.setProperty('vid','auto');
-        }
+        await _configureWindow(api);
         if (_closed) return;
-        await api.setProperty('force-window','yes');
-        await api.setProperty('input-default-bindings','yes');
-        await api.setProperty('input-vo-keyboard','yes');
+        // media_kit starts with vid=no. A detached output has no controller.
+        if (_output.canDetach && !line.audioOnly) await api.setProperty('vid','auto');
+        if (!_closed) await api.setProperty('force-window','yes');
       }
       if (!_closed && !_nativeSubtitleVisible.value) {
         await api.setProperty('sub-visibility', 'no');
@@ -1340,8 +1362,7 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
     if (_output.videoDisabled) {
       return const Center(child:Icon(Icons.volume_up_outlined,color:Color(0xffccd6ec),size:48));
     }
-    if (standalone) return const Center(child:Text('画面正在独立 mpv 窗口播放',textAlign:TextAlign.center,
-          style:TextStyle(color:Color(0xffccd6ec),fontSize:16)));
+    if (standalone) return const SizedBox.expand();
     Widget view = ValueListenableBuilder<bool>(
       valueListenable: _nativeSubtitleVisible,
       builder: (_, showNativeSubtitles, __) => Video(
@@ -1393,6 +1414,7 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
     _waitingTranslation?.complete(null);
     _waitingTranslation=null;
     _translationInput=null;
+    onWindowDismissed=null;
     _windowTexture?.removeListener(_watchWindowTexture);
     _windowTexture=null;
     _viewport?.close(reusable:keep);
@@ -1434,6 +1456,12 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
       } catch (_) {
         // Only a completely stopped and cleared player is eligible.
       }
+    }
+    final backend=owner.platform;
+    if (standalone && backend is NativePlayer) {
+      // media_kit stops playback immediately but defers mpv destruction.
+      // Let the stop close the surface instead of keeping a black window.
+      try { await backend.setProperty('force-window','no'); } catch (_) {}
     }
     await owner.dispose();
   }
