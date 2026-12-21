@@ -61,6 +61,8 @@ const _tvGlyphs=<String,(String,IconData)>{
   'sun':('太阳',Icons.wb_sunny_outlined),'moon':('月亮',Icons.dark_mode_outlined),
 };
 
+enum _RailEdit { order, visibility, icons, reset }
+
 class _TvRailPlan {
   _TvRailPlan(this.store,{_TvMode? group}) : mode=group??_TvMode.read(store) {
     final byName={for(final pane in entries) pane.key:pane};
@@ -105,15 +107,30 @@ class _TvRailPlan {
     return list is List ? list.whereType<String>().take(256).toList() : const [];
   }
 
-  void save() {
-    // Preserve entries from other modes when editing a single rail.
-    final names={for(final pane in order) pane.key};
+  // All modes share one list. Only permute this editor's slots, leaving
+  // temporarily disabled entries (e.g. multiview) in their original positions.
+  List<String> _mergedOrder() {
+    final current=[for (final pane in order) pane.key];
+    final editable=current.toSet();
+    var next=0;
+    return [
+      for (final key in _read('tvMenuOrder').toSet())
+        if (editable.contains(key)) current[next++] else key,
+      ...current.skip(next),
+    ];
+  }
+
+  void save(_RailEdit edit) {
+    final reset=edit==_RailEdit.reset;
     final patch=<String,Object>{
-      'tvMenuOrder':[for(final item in order) item.key,
-        ..._read('tvMenuOrder').where((name)=>!names.contains(name))],
-      'tvMenuHidden':[for(final item in hidden) item.key,
-        ..._read('tvMenuHidden').where((name)=>!names.contains(name))],
-      'tvMenuIcons':[for(final e in icons.entries) e.key+':'+e.value],
+      if (reset || edit==_RailEdit.order) 'tvMenuOrder':_mergedOrder(),
+      if (reset || edit==_RailEdit.visibility) 'tvMenuHidden':[
+        for (final item in hidden) item.key,
+        for (final key in _read('tvMenuHidden'))
+          if (!order.any((item)=>item.key==key)) key,
+      ],
+      if (reset || edit==_RailEdit.icons)
+        'tvMenuIcons':[for(final e in icons.entries) e.key+':'+e.value],
     };
     final db=store;
     if (db is PreferenceBatch) {
@@ -188,7 +205,7 @@ class _TvRailEditorState extends State<_TvRailEditor> {
     _back.canPopNotifier.value=true;
     if (save && !listEquals(draft,model.order)) {
       model.order..clear()..addAll(draft);
-      commit(pane);
+      commit(pane,_RailEdit.order);
     } else {
       setState((){});
       _restoreFocus(focus[pane]);
@@ -222,9 +239,9 @@ class _TvRailEditorState extends State<_TvRailEditor> {
     return KeyEventResult.handled;
   }
 
-  void commit(_TvPane? pane) {
+  void commit(_TvPane? pane,_RailEdit edit) {
     try {
-      model.save();
+      model.save(edit);
       widget.changed();
     } catch (_) {
       model=_TvRailPlan(widget.s.library,group:model.mode);
@@ -247,7 +264,7 @@ class _TvRailEditorState extends State<_TvRailEditor> {
       }
       model.hidden.add(pane);
     }
-    commit(pane);
+    commit(pane,_RailEdit.visibility);
   }
 
   Future<void> edit(_TvPane pane) async {
@@ -264,16 +281,20 @@ class _TvRailEditorState extends State<_TvRailEditor> {
       final picked=await _systemChoice(context,true,ClientWords.of(context,pane.title,role:'nav'),
           [for(final choice in choices) ClientWords.of(context,choice)]);
       if (!mounted || picked==null) return;
+      var change=_RailEdit.order;
       switch(choices[picked]) {
         case '上移': model.order.insert(at-1,model.order.removeAt(at));
         case '下移': model.order.insert(at+1,model.order.removeAt(at));
         case '移至顶部': model.order.insert(0,model.order.removeAt(at));
-        case '恢复图标': model.icons.remove(pane.key);
+        case '恢复图标':
+          model.icons.remove(pane.key);
+          change=_RailEdit.icons;
         case '更换图标':
           if (!await pickIcon(pane)) return;
+          change=_RailEdit.icons;
       }
       saved=true;
-      commit(pane);
+      commit(pane,change);
     } finally {
       choosing=false;
       if (!saved) _restoreFocus(focus[pane]);
@@ -313,7 +334,7 @@ class _TvRailEditorState extends State<_TvRailEditor> {
             final item=FocusManager.instance.primaryFocus;
             try {
               if (await pickIcon(pane) && mounted) {
-                commit(null);
+                commit(null,_RailEdit.icons);
                 if (ctx.mounted) update((){});
               }
             } finally {
@@ -339,7 +360,7 @@ class _TvRailEditorState extends State<_TvRailEditor> {
       model.order..clear()..addAll(model.entries);
       for (final e in model.order) { model.icons.remove(e.key); }
       applied=true;
-      commit(model.order.first);
+      commit(model.order.first,_RailEdit.reset);
     } finally {
       choosing=false;
       if (!applied) _restoreFocus(origin);

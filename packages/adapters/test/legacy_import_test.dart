@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:astra_adapters/astra_adapters.dart';
@@ -5,6 +6,71 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  test('v4 TV settings survive SQLite import and a sectioned backup round trip', () async {
+    final root = await Directory.systemTemp.createTemp('astra-tv-rail-');
+    addTearDown(() => root.delete(recursive: true));
+    final source = File.fromUri(root.uri.resolve('pure_live.db'));
+    const app = {
+      'tvMode': 'video',
+      'tvMenuAlwaysExpanded': true,
+      'enableMultiView': false,
+      'tvMenuOrder': ['popular', 'multiview', 'videoMine', 'favorites', 'musicMine'],
+      'tvMenuHidden': ['history', 'musicSearch'],
+      'tvMenuIcons': ['multiview:star', 'musicMine:moon'],
+    };
+    const font = {'textScaleFactor': 1.5, 'fontSizeTitleMedium': 19.0};
+    final old = sqlite3.open(source.path);
+    try {
+      old.execute('''
+        PRAGMA user_version=4;
+        CREATE TABLE follows (identity TEXT NOT NULL PRIMARY KEY, position INTEGER NOT NULL, room TEXT NOT NULL);
+        CREATE TABLE history (identity TEXT NOT NULL PRIMARY KEY, seq INTEGER NOT NULL, room TEXT NOT NULL);
+        CREATE TABLE settings (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL);
+      ''');
+      for (final entry in {...app, ...font}.entries) {
+        old.execute('INSERT INTO settings VALUES (?, ?)', [entry.key, jsonEncode(entry.value)]);
+      }
+    } finally {
+      old.close();
+    }
+
+    final path = root.uri.resolve('astra.db').toFilePath();
+    final store = RoomStore.open(path);
+    try {
+      store.setPreference('uiMode', 'tv');
+      final plan = await store.readClosedLegacy(source);
+      expect(store.preference('tvMenuOrder'), isNull);
+      expect(store.merge(plan), isTrue);
+      expect(store.merge(plan), isFalse);
+    } finally {
+      store.close();
+    }
+
+    final reopened = RoomStore.open(path);
+    addTearDown(reopened.close);
+    expect(reopened.preference('uiMode'), 'tv');
+    expect(reopened.preference('tvPlaybackMode'), 'video');
+    final backup = jsonDecode(reopened.exportProfile()) as Map<String, dynamic>;
+    for (final section in {'app': app, 'font': font}.entries) {
+      for (final entry in section.value.entries) {
+        expect(backup[section.key][entry.key], entry.value, reason: entry.key);
+      }
+    }
+    // Neon exports sections only. The receiving device keeps its own layout.
+    final other = RoomStore.open(root.uri.resolve('peer.db').toFilePath());
+    addTearDown(other.close);
+    other.setPreference('uiMode', 'phone');
+    final profile = jsonEncode({
+      'backupVersion': 4, 'settingsIncluded': true,
+      'app': backup['app'], 'font': backup['font'],
+    });
+    expect(other.merge(other.previewBackup(profile)), isTrue);
+    expect(other.preference('uiMode'), 'phone');
+    expect(other.preference('tvPlaybackMode'), 'video');
+    expect(other.preference('tvMenuOrder'), app['tvMenuOrder']);
+    expect(other.preference('textScaleFactor'), 1.5);
+  });
+
   test('two guide identities on one feed keep their own locked programmes', () async {
     final root = await Directory.systemTemp.createTemp('astra-epg-');
     addTearDown(() => root.delete(recursive: true));

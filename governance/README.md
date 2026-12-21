@@ -31,6 +31,12 @@
 
 ## 2026-12-21 工作区集中验收
 
+### 旧版电视菜单迁移与编辑
+
+- 对照 5.9 的 `385bd41cb` 和 Neon 的 `9e67030e1`，两者都用 v4 SQLite 和分段备份。[隔离样本](../packages/adapters/test/legacy_import_test.dart)覆盖预览、合并、重复导入、关闭重开、导出和跨设备恢复。核对电视模式、菜单顺序、隐藏项、图标、多画面开关和字号。视频模式迁入 `tvPlaybackMode`，保留本机 `uiMode`。
+- [组件回归](../packages/presentation/test/translation_presentation_test.dart)修复前在隐藏“热门”后失败，暂时停用的“多画面”从第二位移到可用菜单之后。[菜单编辑器](../packages/presentation/lib/src/tv_menu.dart)现在按修改项保存，移动时只替换当前组可编辑的位置。原用例及方向键移动确认通过。展示层所在测试文件 6 项、旧库导入文件 3 项和三份 Dart 文件静态分析通过。
+- Android 旧包为 `com.mystyle.purelive`，当前开发包为 `com.mystyle.purelive.astra`，新库位于 `astra-v1/rooms.db`。本批验证手动导入路径。正式覆盖升级仍需核对发行包名、签名、版本号和原数据目录，在隔离环境验证升级后资料保留。
+
 ### 电视设置的焦点边界与返回
 
 - 针对 [#357](https://github.com/wzgrx/PureLive/issues/357) 和 [#358](https://github.com/wzgrx/PureLive/issues/358) 补查方向键，复现独立的焦点问题。备份页只有四项，按到末项再向下，Flutter 空间导航会选中左下方的“系统与诊断”，下一次返回直接退出设置。短屏放大时外观页也能复现。[内容区单独管理方向导航](../packages/presentation/lib/src/television.dart)，保留左键、返回、Tab 和重入逻辑。展示层声明自己的 Material 图标资源。[回归用例](../packages/presentation/test/translation_presentation_test.dart)修复前失败，修复后展示层 5 项通过，相关静态分析通过。

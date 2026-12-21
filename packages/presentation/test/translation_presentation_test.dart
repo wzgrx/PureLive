@@ -279,6 +279,48 @@ Services _buildTestServices(
 }
 
 void main() {
+  testWidgets('TV menu edits preserve disabled and other-mode slots from a backup', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(960, 540);
+    addTearDown(t.view.reset);
+    const saved = ['popular', 'multiview', 'videoMine', 'favorites', 'musicMine'];
+    final store = _MemLibrary()
+      ..setPreference('language', 'zh')
+      ..setPreference('enableMultiView', false)
+      ..setPreference('tvMenuOrder', saved)
+      ..setPreference('tvMenuIcons', ['multiview:star', 'musicMine:moon']);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpWidget(PureClient(_buildTestServices(store, television: true, operatingSystem: 'android')));
+    await t.pumpAndSettle();
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(nav.pushNamed<void>('/settings'));
+    await t.pumpAndSettle();
+    Future<void> press(LogicalKeyboardKey key) async {
+      await t.sendKeyEvent(key);
+      await t.pumpAndSettle();
+    }
+
+    final editor = find.text('导航显示');
+    await t.ensureVisible(editor);
+    await t.pumpAndSettle();
+    await t.tap(editor);
+    await t.pumpAndSettle();
+    expect(find.text('编辑内容模式'), findsOneWidget);
+    expect(find.text('多画面'), findsNothing);
+    final item = find.text('热门');
+    await t.tap(item);
+    await t.pumpAndSettle();
+    expect(store.preference('tvMenuHidden'), ['popular']);
+    expect(store.preference('tvMenuOrder'), saved);
+    await press(LogicalKeyboardKey.contextMenu);
+    await press(LogicalKeyboardKey.arrowDown);
+    await press(LogicalKeyboardKey.enter);
+    final order = store.preference('tvMenuOrder') as List;
+    expect(order.take(5), ['favorites', 'multiview', 'videoMine', 'popular', 'musicMine']);
+    expect(order.toSet(), hasLength(order.length));
+    expect(store.preference('tvMenuIcons'), ['multiview:star', 'musicMine:moon']);
+  });
+
   testWidgets('TV settings stay in the action pane at its lower edge', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(960, 540);

@@ -42685,6 +42685,16 @@
     "note": "电视导航长按确认或按菜单键开始移动，上下键预览，确认保存，返回撤销。右键可单步移动或更换图标。直播、视频和音乐分别编辑，保留至少一个内容页。开始移动和撤销时立即更新返回规则，连按与重复投递仍待遥控器验证。",
     "links": [
       [
+        "排序保留暂时停用和其他模式的位置",
+        "packages/presentation/lib/src/tv_menu.dart",
+        "List<String> _mergedOrder()"
+      ],
+      [
+        "显示、图标和顺序分别保存",
+        "packages/presentation/lib/src/tv_menu.dart",
+        "void save(_RailEdit edit)"
+      ],
+      [
         "移动前保留已存顺序",
         "packages/presentation/lib/src/tv_menu.dart",
         "void _pickUp(_TvPane pane)"
