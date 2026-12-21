@@ -594,9 +594,12 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     final compact = size.width < 520 ||
         store.preference('tvMenuAlwaysExpanded')!=true && (_inContent || size.width<760);
     final margin = size.width < 520 ? 4.0 : 14.0;
+    // Grow within the existing rail bounds. At 960 dp a fixed 158 dp
+    // leaves only 85 dp after the icon and splits words like Recordings.
+    final railWidth=compact?62.0:(size.width*.20).clamp(158.0,185.0).toDouble();
     return Scaffold(backgroundColor:background == null ? null : Colors.transparent,body:SafeArea(
       child:Padding(padding:EdgeInsets.fromLTRB(margin,8,margin,8),child:Row(children:[
-        SizedBox(width:compact ? 62 : size.width >= 1000 ? 185 : 158,
+        SizedBox(width:railWidth,
           child:Focus(skipTraversal:true,canRequestFocus:false,onFocusChange:(value) {
             if (mounted && _railFocused!=value) setState(()=>_railFocused=value);
           },onKeyEvent:(_,e) {
@@ -630,7 +633,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
               for (final e in visible)
                 _TvRow(e==_TvPane.mode?ClientWords.of(context,plan.mode.title,role:'nav')+' · '+
                     ClientWords.of(context,'切换'):ClientWords.of(context,e.title,role:'nav'),
-                  () => _intoPage(e.id),key:ValueKey(e.key),icon:plan.icon(e),compact:compact,
+                  () => _intoPage(e.id),key:ValueKey(e.key),icon:plan.icon(e),compact:compact,wrapTitle:true,
                   firstInPane:e==visible.first,focus:_tvRail[e.id],autofocus:e.id==tab,selected:e.id==tab && !_railFocused),
             ])))),
         SizedBox(width:compact ? 6 : 16),

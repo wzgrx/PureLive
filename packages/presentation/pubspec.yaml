@@ -12,4 +12,6 @@ dependencies:
   purelive_astra_ui: {path: ../../native/astra_ui}
 dev_dependencies:
   flutter_test: {sdk: flutter}
+flutter:
+  uses-material-design: true
 resolution: workspace

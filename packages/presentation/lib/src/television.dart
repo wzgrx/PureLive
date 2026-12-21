@@ -533,7 +533,12 @@ class _TvSettingsState extends State<_TvSettings> {
   final first = FocusNode();
   final recordRow=FocusNode(debugLabel:'电视录制设置');
   final rail = List.generate(6, (_) => FocusNode());
-  final _actions=FocusNode(debugLabel:'电视设置内容',skipTraversal:true,canRequestFocus:false);
+  // Directional search must not jump diagonally into the rail at the end
+  // of a short list. Tab can still leave the pane, Left and Back return
+  // explicitly to the selected group.
+  final _actions=FocusScopeNode(debugLabel:'电视设置内容',
+      directionalTraversalEdgeBehavior:TraversalEdgeBehavior.stop,
+      traversalEdgeBehavior:TraversalEdgeBehavior.parentScope);
   final _lastAction = <int, FocusNode>{};
   final _lastRow=<int,Object>{};
   bool _inActions=false;
@@ -1054,9 +1059,8 @@ class _TvSettingsState extends State<_TvSettings> {
         ),
         SizedBox(width: narrowRail ? 12 : 23),
         Expanded(
-          child: Focus(
-            focusNode:_actions,
-            canRequestFocus:false,skipTraversal:true,
+          child: FocusScope(
+            node:_actions,
             onFocusChange:(inside) {
               // Preserve the active pane while a modal or a native picker has focus.
               if (mounted && inside) {

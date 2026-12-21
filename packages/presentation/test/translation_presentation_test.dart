@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_presentation/astra_presentation.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
@@ -278,6 +279,51 @@ Services _buildTestServices(
 }
 
 void main() {
+  testWidgets('TV settings stay in the action pane at its lower edge', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(960, 540);
+    addTearDown(t.view.reset);
+    final store = _MemLibrary()..setPreference('language', 'zh');
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final services = _buildTestServices(store, television: true, operatingSystem: 'android');
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(nav.pushNamed<void>('/settings'));
+    await t.pumpAndSettle();
+    Future<void> press(LogicalKeyboardKey key) async {
+      await t.sendKeyEvent(key);
+      await t.pumpAndSettle();
+    }
+
+    // The backup group has fewer actions than the rail has groups. The next
+    // rail icon may be physically below the last action, across the gutter.
+    for (var i = 0; i < 4; i++) {
+      await press(LogicalKeyboardKey.arrowDown);
+    }
+    final group = FocusManager.instance.primaryFocus!;
+    await press(LogicalKeyboardKey.arrowRight);
+    for (var i = 0; i < 3; i++) {
+      await press(LogicalKeyboardKey.arrowDown);
+    }
+    final last = FocusManager.instance.primaryFocus!;
+    expect(last, isNot(same(group)));
+    expect(Focus.of(t.element(find.text('导入与备份'))).hasFocus, isTrue);
+    await press(LogicalKeyboardKey.arrowDown);
+    expect(FocusManager.instance.primaryFocus, same(last));
+
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus, same(group));
+    await press(LogicalKeyboardKey.arrowRight);
+    expect(FocusManager.instance.primaryFocus, same(last));
+    await press(LogicalKeyboardKey.arrowLeft);
+    expect(FocusManager.instance.primaryFocus, same(group));
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(nav.canPop(), isFalse);
+  });
+
   testWidgets('TV Back before the exit dialog builds stays in the app', (t) async {
     final store = _MemLibrary()..setPreference('language', 'zh');
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

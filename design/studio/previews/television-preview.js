@@ -1629,9 +1629,12 @@ function tvKey63(e){
   }
  }
  if(s.page.num===37&&b&&['ContextMenu','m','M'].includes(k))return localBackup63(s,b.action,true);
- if(k==='Escape'||k==='BrowserBack'||k==='GoBack'){
+ // Left and Back have the same owner in the settings pane. Letting
+ // spatial search choose the closest rail row can change the group.
+ const toGroup=s.page.type==='settings'&&s.index>=6;
+ if(k==='Escape'||k==='BrowserBack'||k==='GoBack'||(toGroup&&k==='ArrowLeft')){
   if(e.repeat)return true;
-  if(s.page.type==='settings'&&s.index>=6){
+  if(toGroup){
    s.lastMenuRow=s.index;
    s.index=Math.max(0,s.interactive.slice(0,6).findIndex(n=>n.selected));
    paintTv63(s);return true

@@ -31,6 +31,12 @@
 
 ## 2026-12-21 工作区集中验收
 
+### 电视设置的焦点边界与返回
+
+- 针对 [#357](https://github.com/wzgrx/PureLive/issues/357) 和 [#358](https://github.com/wzgrx/PureLive/issues/358) 补查方向键，复现独立的焦点问题。备份页只有四项，按到末项再向下，Flutter 空间导航会选中左下方的“系统与诊断”，下一次返回直接退出设置。短屏放大时外观页也能复现。[内容区单独管理方向导航](../packages/presentation/lib/src/television.dart)，保留左键、返回、Tab 和重入逻辑。展示层声明自己的 Material 图标资源。[回归用例](../packages/presentation/test/translation_presentation_test.dart)修复前失败，修复后展示层 5 项通过，相关静态分析通过。
+- 中文 Flutter 测试宿主在 960×540 默认字号、640×360 的 150% 字号下，分别遍历六组共 81 个可聚焦选项，记录行边界和返回位置。各组末项向下均留在本组，返回一次均回到原分类。此项仅覆盖测试服务提供的设置行。Studio 的左键原先会从“聚焦时放大”跳到“导航与平台”。[预览](../design/studio/previews/television-preview.js)现在与返回键共用分组定位。浏览器在 tv、tvwide、fire 三种设置预览验证右、下、左、右、返回的实际焦点。
+- API 28 AOSP x86_64 电视配置预置识别标志，英文调试包 6.3.0-dev.1+6300。系统按键在[内容末行](tv/android9/settings-edge.png)继续向下，返回一次到[原分组](tv/android9/settings-group.png)，右键恢复到同一项，前后截图哈希一致。960 dp 宽时[侧栏](tv/android9/rail-en.png)完整显示 Recordings。首页单次返回保留退出弹窗，取消后恢复同一侧栏项。APK v2 签名通过，SHA-256 `21e3fc9ca09cfa0dddda127c442557ea6e4ba996bb5454f3ab599a6a86b978a1`。Sony 实体遥控器单次按键是否被重复分发、设备自动识别和 5.x 数据升级仍需实测。
+
 ### B 站共用文件的分集续播
 
 - [#161](https://github.com/wzgrx/PureLive/issues/161) 相关复核。不同分 P 共用同一 CID 时，旧记录只有内容编号和可能已变化的页码。详情页会拒绝有歧义的记录，但播放器仍可能跳到另一集的进度。用本地响应经过实际来源解析和会话，复现第二集误跳 30 秒、分段视频误开第二个文件。两个唯一 CID 重排对照正常。

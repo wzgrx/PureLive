@@ -4369,8 +4369,13 @@
       "ui.tv.menu-settings",
       "ui.tv.followed-areas"
     ],
-    "note": "侧栏用可见顺序导航，设置常驻，分区收藏与普通分区区分。缩放、长按、遥控器焦点和恢复顺序待验。",
+    "note": "侧栏用可见顺序导航，设置常驻，分区收藏与普通分区区分。展开宽度按屏幕适配，长标题可换行。Android 9 模拟器 960 dp 英文录制入口已核对，实体遥控器待验。",
     "links": [
+      [
+        "电视侧栏宽度与长标题换行",
+        "packages/presentation/lib/astra_presentation.dart",
+        "final railWidth=compact?62.0:"
+      ],
       [
         "电视侧栏",
         "packages/presentation/lib/src/tv_menu.dart",
@@ -23103,7 +23108,7 @@
       "ui.tv.settings",
       "detail.tvReturn"
     ],
-    "note": "旧版 Android 电视对同一按键的重复和释放只处理一次，焦点交给原生控件后保持原先分发路径。内容、分类和退出确认逐级返回。退出确认刚打开就再次按返回时，待首帧完成后只关闭原弹窗。若期间切换页面，保留新页面。键盘和手柄优先交给当前面板处理，退出取消后恢复原侧栏焦点。Sony 原机按键序列待验。",
+    "note": "旧版 Android 电视对同一按键的重复和释放只处理一次，焦点交给原生控件后保持原先分发路径。内容、分类和退出确认逐级返回。设置中上下键停在内容区边界，左键和返回键回到原分类，右键恢复原选项。退出确认刚打开就再次按返回时，待首帧完成后只关闭原弹窗。若期间切换页面，保留新页面。键盘和手柄优先交给当前面板处理，退出取消后恢复原侧栏焦点。Sony 原机按键序列待验。",
     "links": [
       [
         "Android 电视旧系统分发",
@@ -23144,6 +23149,11 @@
         "退出取消后恢复相同的侧栏项",
         "packages/presentation/lib/astra_presentation.dart",
         "final origin=_tvRail.indexWhere((node)=>node.hasFocus);"
+      ],
+      [
+        "设置方向键停在内容区边界",
+        "packages/presentation/lib/src/television.dart",
+        "final _actions=FocusScopeNode("
       ],
       [
         "设置返回当前分类",
