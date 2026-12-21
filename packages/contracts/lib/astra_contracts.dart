@@ -2021,6 +2021,13 @@ abstract interface class VideoFrameReader implements Decoder {
   Future<Uint8List?> frame();
 }
 
+/// Optional hint for small background posters. An ordinary frame() call
+/// still requests the original resolution, including on older decoders.
+abstract interface class PreviewFrameReader implements VideoFrameReader {
+  @override
+  Future<Uint8List?> frame({int? maxEdge});
+}
+
 abstract interface class DirectVideoOutput implements Decoder {
   void preferSurface(bool enabled);
   Future<void> useTexture();

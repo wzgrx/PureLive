@@ -13367,7 +13367,7 @@
       "detail.tvMotion",
       "detail.wallpaperPane"
     ],
-    "note": "壁纸设置保留侧栏和导航缩略预览。前景播放时释放背景解码器，在内存中保留可用静帧，无可用封面时使用纯色。设备资源竞争和恢复待验。",
+    "note": "壁纸设置保留侧栏和导航缩略预览。前景播放时释放背景解码器，在内存中保留可用静帧，无可用封面时使用纯色。壁纸预览优先在编码前缩至长边 840 像素，手动截图保留原尺寸。真机资源竞争和恢复待验。",
     "links": [
       [
         "预览导航",
@@ -16574,7 +16574,7 @@
       [
         "客户端接收截图",
         "packages/media/lib/android_decoder.dart",
-        "Future<Uint8List?> frame() async"
+        "Future<Uint8List?> frame({int? maxEdge}) async"
       ]
     ]
   },
@@ -24652,6 +24652,11 @@
         "Media3 设备内存上限",
         "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/PlaybackLoadControl.kt",
         "val ceilingMiB = when"
+      ],
+      [
+        "Media3 启播与回看缓冲",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/PlaybackLoadControl.kt",
+        "override fun getBackBufferDurationUs("
       ],
       [
         "低内存多画面读取",
@@ -42950,6 +42955,21 @@
         "按当前解码器提取有界封面",
         "packages/presentation/lib/src/backdrops.dart",
         "Future<void> remember(_WallpaperMovieState owner,Decoder decoder)"
+      ],
+      [
+        "按解码器能力请求预览",
+        "packages/presentation/lib/src/backdrops.dart",
+        "final request=decoder is PreviewFrameReader?"
+      ],
+      [
+        "mpv 取帧与行跨度检查",
+        "packages/media/lib/frame_png.dart",
+        "Future<Uint8List?> captureMpvFrame("
+      ],
+      [
+        "Android 预览目标尺寸",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "val scale = if (maxEdge"
       ],
       [
         "等待期间显示原有封面",

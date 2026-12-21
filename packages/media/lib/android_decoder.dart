@@ -11,7 +11,7 @@ part 'android_subtitles.dart';
 
 /// Each decoder owns a texture. Android is authoritative for readiness:
 /// allocation, stream metadata and audio progress do not count as video.
-final class AndroidDecoder with _AndroidSubtitles implements SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, CellAwareDecoder, StandbyOutput, VideoSurfaceIdentity, ConfiguredDecoder, ArchiveDecoder, ReplayFrameMonitor, MediaCompletion, VideoGeometry, DirectVideoOutput, VideoFrameReader, InputMeter, ClockedLiveBuffer, LiveWindowRecovery, FrameRateUpdates, AudioTrim, ListeningOutput, AudioFocusOutput {
+final class AndroidDecoder with _AndroidSubtitles implements SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, CellAwareDecoder, StandbyOutput, VideoSurfaceIdentity, ConfiguredDecoder, ArchiveDecoder, ReplayFrameMonitor, MediaCompletion, VideoGeometry, DirectVideoOutput, PreviewFrameReader, InputMeter, ClockedLiveBuffer, LiveWindowRecovery, FrameRateUpdates, AudioTrim, ListeningOutput, AudioFocusOutput {
   bool _focus = false;
   bool _watchReplayFrames=false;
   @override
@@ -99,10 +99,12 @@ final class AndroidDecoder with _AndroidSubtitles implements SubtitleDecoderBrid
     } on PlatformException {return null;}
   }
   @override
-  Future<Uint8List?> frame() async {
+  Future<Uint8List?> frame({int? maxEdge}) async {
     final id=_texture;
     if (_closed || id==null || !_ready.isCompleted || _size.value.isEmpty) return null;
-    final bytes=await _port.invokeMethod<Uint8List>('frame',{'id':id});
+    final bytes=await _port.invokeMethod<Uint8List>('frame',{
+      'id':id,if (maxEdge!=null && maxEdge>0) 'maxEdge':maxEdge,
+    });
     return !_closed && _texture==id?bytes:null;
   }
 

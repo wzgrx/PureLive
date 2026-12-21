@@ -86,35 +86,37 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 return
             }
             if (call.method == "create") {
-                val producer = engine.renderer.createSurfaceProducer()
-                try {
-                    val hardware = call.argument<Boolean>("hardware") != false
-                    val enabled = television || call.argument<Boolean>("compatible") == true
-                    val direct = hardware && enabled && call.argument<Boolean>("direct") == true
-                    val host = call.argument<String>("proxyHost")
-                    val client = if (host == null) mediaHttp else {
-                        val port = call.argument<Number>("proxyPort")?.toInt() ?: 0
-                        require(port in 1..65535 && host.length in 1..253)
-                        val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP,
-                            java.net.InetSocketAddress.createUnresolved(host,port))
-                        mediaHttp.newBuilder().proxy(proxy).build()
-                    }
-                    val cells = (call.argument<Number>("cells")?.toInt() ?: 0).coerceIn(0, 9)
-                    val bytes = call.argument<Number>("forwardBytes")?.toInt() ?: (24 shl 20)
-                    val reuse = cells == 0 && call.argument<Boolean>("standby") == true
-                    val core = acquire(hardware,direct,reuse,cells,bytes)
-                    val output = try {
-                        Output(producer, hardware, direct, client, core, if (reuse) generation else null)
-                    } catch (e: Exception) {
-                        core.player.release()
-                        throw e
-                    }
-                    sessions[producer.id()] = output
-                    result.success(producer.id())
-                } catch (err: Exception) {
-                    producer.release()
-                    throw err
+                val hardware = call.argument<Boolean>("hardware") != false
+                val enabled = television || call.argument<Boolean>("compatible") == true
+                val direct = hardware && enabled && call.argument<Boolean>("direct") == true
+                val host = call.argument<String>("proxyHost")
+                val client = if (host == null) mediaHttp else {
+                    val port = call.argument<Number>("proxyPort")?.toInt() ?: 0
+                    require(port in 1..65535 && host.length in 1..253)
+                    val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP,
+                        java.net.InetSocketAddress.createUnresolved(host,port))
+                    mediaHttp.newBuilder().proxy(proxy).build()
                 }
+                val cells = (call.argument<Number>("cells")?.toInt() ?: 0).coerceIn(0, 9)
+                val bytes = call.argument<Number>("forwardBytes")?.toInt() ?: (24 shl 20)
+                val reuse = cells == 0 && call.argument<Boolean>("standby") == true
+                val core = acquire(hardware,direct,reuse,cells,bytes)
+                var producer: TextureRegistry.SurfaceProducer? = null
+                val session = try {
+                    val texture = engine.renderer.createSurfaceProducer()
+                    producer = texture
+                    texture.setSize(16, 16)
+                    // Flutter's GL producer lazily creates its Surface, but release()
+                    // assumes it exists even when TV output never used the texture.
+                    if (texture is TextureRegistry.GLTextureConsumer) texture.surface
+                    val output = Output(texture, hardware, direct, client, core, if (reuse) generation else null)
+                    texture.id().also { sessions[it] = output }
+                } catch (error: Exception) {
+                    try { core.player.release() } catch (cleanup: Exception) { error.addSuppressed(cleanup) }
+                    try { producer?.release() } catch (cleanup: Exception) { error.addSuppressed(cleanup) }
+                    throw error
+                }
+                result.success(session)
                 return
             }
             val target = sessions[id]
@@ -155,7 +157,10 @@ internal class VideoSessions(private val context: Context, private val engine: F
                     call.argument<Number>("forwardBytes")?.toInt() ?: (24 shl 20)
                 )
                 "texture" -> target.useTexture()
-                "frame" -> { target.capture(result); return }
+                "frame" -> {
+                    target.capture(result, call.argument<Number>("maxEdge")?.toInt())
+                    return
+                }
                 "input" -> { result.success(target.inputRate());return }
                 "metrics" -> { result.success(target.metrics());return }
                 "fit" -> target.fit(call.argument<String>("fit") ?: "contain")
@@ -920,7 +925,7 @@ internal class VideoSessions(private val context: Context, private val engine: F
 
         private var capturing = false
 
-        fun capture(result: MethodChannel.Result) {
+        fun capture(result: MethodChannel.Result, maxEdge: Int?) {
             if (android.os.Build.VERSION.SDK_INT < 24 || capturing || ended || failed || !outputReady || !hasOutput() ||
                 width < 2 || height < 2 || width.toLong() * height > 8847360L || audioOnly) {
                 result.success(null)
@@ -933,8 +938,17 @@ internal class VideoSessions(private val context: Context, private val engine: F
                 result.success(null)
                 return
             }
+            // PixelCopy scales to the destination. A backdrop needs neither
+            // a second full-size bitmap nor a full-resolution PNG.
+            val longest = maxOf(width, height)
+            val scale = if (maxEdge != null && maxEdge in 1 until longest)
+                maxEdge.toDouble() / longest else 1.0
             val buffer = try {
-                android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888)
+                android.graphics.Bitmap.createBitmap(
+                    (width * scale).roundToInt().coerceAtLeast(1),
+                    (height * scale).roundToInt().coerceAtLeast(1),
+                    android.graphics.Bitmap.Config.ARGB_8888
+                )
             } catch (_: OutOfMemoryError) {
                 result.success(null)
                 return
@@ -991,7 +1005,6 @@ internal class VideoSessions(private val context: Context, private val engine: F
 
         init {
             texture.setCallback(this)
-            texture.setSize(16, 16)
             player.addAnalyticsListener(decoderListener)
             player.addListener(this)
             if (!direct) bindTexture(creating = true)

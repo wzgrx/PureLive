@@ -14,6 +14,7 @@ import 'package:flutter/services.dart' show MethodChannel, StandardMessageCodec;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'frame_png.dart';
 import 'subtitle_bridge.dart';
 
 export 'audio_pipeline.dart';
@@ -79,7 +80,7 @@ final class _IdleMpv {
   final Object config;
 }
 
-class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ReloadingArchiveDecoder, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
+class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ReloadingArchiveDecoder, MediaCompletion, VideoGeometry, PreviewFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -248,13 +249,14 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
 
   bool _snapshotting=false;
   @override
-  Future<Uint8List?> frame() async {
-    if (_snapshotting || _closed || _audio || _output.videoDisabled) return null;
+  Future<Uint8List?> frame({int? maxEdge}) async {
+    final owner=_owner;
+    if (owner==null || _snapshotting || _closed || _audio || _output.videoDisabled) return null;
+    bool current()=>!_closed && identical(owner,_owner) && !_audio && !_output.videoDisabled;
     _snapshotting=true;
     try {
-      final data=await player.screenshot(format:'image/png',includeLibassSubtitles:false);
-      if (_closed) return null;
-      return data;
+      final data=await captureMpvFrame(owner,current,maxEdge:maxEdge);
+      return current()?data:null;
     } finally { _snapshotting=false; }
   }
   @override

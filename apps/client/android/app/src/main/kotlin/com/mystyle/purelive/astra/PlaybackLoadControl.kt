@@ -3,9 +3,14 @@ package com.mystyle.purelive.astra
 import android.app.ActivityManager
 import android.content.Context
 import androidx.media3.common.C
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.analytics.PlayerId
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 
 /**
@@ -20,7 +25,31 @@ internal class PlaybackLoadControl private constructor(
     private val ceiling: Int,
     private val heapMiB: Int,
     private val wall: Boolean
-) : LoadControl by policy {
+) : LoadControl {
+    // Kotlin delegation skips Java default methods. Media3's compatibility
+    // defaults can throw before the first frame. Keep the entire lifecycle,
+    // including track selection and the per-player allocator, on one policy.
+    override fun onPrepared(playerId: PlayerId) = policy.onPrepared(playerId)
+    override fun onStopped(playerId: PlayerId) = policy.onStopped(playerId)
+    override fun onReleased(playerId: PlayerId) = policy.onReleased(playerId)
+    override fun getAllocator(playerId: PlayerId) = policy.getAllocator(playerId)
+    override fun getBackBufferDurationUs(playerId: PlayerId) = policy.getBackBufferDurationUs(playerId)
+    override fun retainBackBufferFromKeyframe(playerId: PlayerId) =
+        policy.retainBackBufferFromKeyframe(playerId)
+
+    override fun onTracksSelected(
+        parameters: LoadControl.Parameters, groups: TrackGroupArray, selections: Array<out ExoTrackSelection?>
+    ) = policy.onTracksSelected(parameters, groups, selections)
+
+    override fun shouldStartPlayback(parameters: LoadControl.Parameters) =
+        policy.shouldStartPlayback(parameters)
+
+    override fun shouldContinuePreloading(
+        playerId: PlayerId, timeline: Timeline, mediaPeriodId: MediaSource.MediaPeriodId,
+        bufferedDurationUs: Long
+    ) = policy.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
+
+
     @Volatile private var requested = ceiling
     private var applied = 0
 

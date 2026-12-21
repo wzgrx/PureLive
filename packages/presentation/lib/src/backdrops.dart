@@ -399,7 +399,9 @@ final class _WallpaperHandoff {
     ui.Codec? codec;
     ui.Image? frame;
     try {
-      final bytes=await decoder.frame().timeout(const Duration(seconds:2));
+      const edge=840;
+      final request=decoder is PreviewFrameReader?decoder.frame(maxEdge:edge):decoder.frame();
+      final bytes=await request.timeout(const Duration(seconds:2));
       if (!current() || bytes==null || bytes.length<24 ||
           bytes.length>8388608 || ByteData.sublistView(bytes).getUint32(0)!=0x89504e47) return;
       buffer=await ui.ImmutableBuffer.fromUint8List(bytes);
@@ -407,12 +409,12 @@ final class _WallpaperHandoff {
       info=await ui.ImageDescriptor.encoded(buffer);
       final w=info.width,h=info.height;
       if (!current() || w<1 || h<1 || w>32768 || h>32768 || w*h>120000000) return;
-      final scale=math.min(1.0,840/math.max(w,h));
+      final scale=math.min(1.0,edge/math.max(w,h));
       codec=await info.instantiateCodec(targetWidth:math.max(1,(w*scale).round()),
           targetHeight:math.max(1,(h*scale).round()));
       if (!current()) return;
       frame=(await codec.getNextFrame()).image;
-      if (!current() || frame.width>840 || frame.height>840 || _posters.length>=2) return;
+      if (!current() || frame.width>edge || frame.height>edge || _posters.length>=2) return;
       _posters[source]=frame;
       frame=null;
     } catch (_) { /* Solid backdrop if the platform cannot export a frame. */ }
