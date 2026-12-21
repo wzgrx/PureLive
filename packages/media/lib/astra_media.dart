@@ -319,10 +319,18 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
       if (player.state.duration>Duration.zero &&
           await property('path')==slice.entry.toString() &&
           await property('seeking')=='no' && !_closed) {
-        final range=api is NativePlayer?_PacketWindow.rangeAt(api,target):null;
+        final range=api is NativePlayer
+            ?_PacketWindow.rangeAt(api,target,archiveBuffer:player.state.buffer):null;
+        // The paused open already shows the earliest frame. A forced
+        // seek before it can discard that frame or skip the whole GOP.
+        if (range!=null && target<range.first) return;
+        if (range!=null && range.edge>range.first) {
+          await player.seek(target>range.edge?range.edge:target);
+          return;
+        }
         // A paused demuxer may stop filling before a full GOP (small
         // cache or last segment). Keep one bounded native seek in that case.
-        if ((range!=null && range.edge>target) || watch.elapsedMilliseconds>=4500) {
+        if (watch.elapsedMilliseconds>=4500) {
           await player.seek(target);
           return;
         }

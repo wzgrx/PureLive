@@ -82,7 +82,7 @@ final class _PacketWindow {
 
   LiveWindow? read(NativePlayer player,Duration now) {
     if (closed) return null;
-    final range=rangeAt(player,now,rewind:true);
+    final range=rangeAt(player,now);
     if (range==null) return null;
     return LiveWindow(range.first,now,range.edge,bytes:bytes,limit:limit,
         capped:capped,mediaTime:now);
@@ -91,7 +91,7 @@ final class _PacketWindow {
   // The demuxer can have packets well beyond its last complete, seekable
   // GOP. Live rewind and paused archive loads need the actual range.
   static ({Duration first,Duration edge})? rangeAt(NativePlayer player,Duration target,
-      {bool rewind=false}) {
+      {Duration? archiveBuffer}) {
     if (player.disposed || player.ctx==nullptr) return null;
     final name='demuxer-cache-state'.toNativeUtf8();
     final node=calloc<libmpv.mpv_node>();
@@ -106,19 +106,31 @@ final class _PacketWindow {
           ranges.u.list==nullptr) return null;
       final list=ranges.u.list.ref;
       if(list.num<1 || list.num>512 || list.values==nullptr) return null;
-      ({Duration first,Duration edge})? best;
+      final eof=archiveBuffer==null?null:_field(node.ref,'eof');
+      final ended=eof!=null && eof.format==libmpv.mpv_format.MPV_FORMAT_FLAG && eof.u.flag!=0;
+      const margin=Duration(milliseconds:250);
+      ({Duration first,Duration edge})? best, boundary;
       for(int i=0;i<list.num;i++) {
         final item=list.values[i];
         final a=_seconds(item,'start'),b=_seconds(item,'end');
         if(a==null || b==null) continue;
         final first=Duration(milliseconds:(a*1000).ceil());
         final edge=Duration(milliseconds:(b*1000).floor());
-        if (rewind && !LiveWindow(first,target,edge).valid) continue;
-        if (first<=target && target<=edge && (best==null || edge>best.edge)) {
-          best=(first:first,edge:edge);
+        if (first<=target && target<=edge) {
+          if (archiveBuffer==null && !LiveWindow(first,target,edge).valid) continue;
+          if (best==null || edge>best.edge) best=(first:first,edge:edge);
+        } else if (archiveBuffer!=null && edge>first && first<=margin) {
+          // An indexed window may begin a fraction after zero or end a
+          // frame before EOF or a PTS wrap. Never round a live rewind or skip
+          // across a gap just because the next GOP is still downloading.
+          final tail=target-edge;
+          final gap=archiveBuffer-edge>const Duration(seconds:30);
+          if (target<first || (tail>Duration.zero && tail<=margin && (ended || gap))) {
+            if (boundary==null || edge>boundary.edge) boundary=(first:first,edge:edge);
+          }
         }
       }
-      return best;
+      return best ?? boundary;
     } finally {
       if (owns) player.mpv.mpv_free_node_contents(node.cast());
       calloc.free(node);
