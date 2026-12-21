@@ -590,12 +590,16 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
   ({String id,GuideRevision? before}) guideSlot(String label,{Uri? feed,String? fileName}) {
     final saved=store.guideRevisions();
     final names={_fold(label),if(fileName!=null && label==SharedDocument.suggestedName(fileName)) _fold(fileName)};
-    // Reject a match by address and a different match by name. Neither
-    // record should win just because it appears first in a query.
-    final hits=saved.where((r)=>names.contains(_fold(r.label)) ||
-        feed!=null && r.feed==feed).toList();
-    if (hits.length>1) throw const Failure(Problem.malformed,'存在多个同名来源，请换一个名称');
-    final old=hits.singleOrNull;
+    // Restored guides can share a URL. A unique name can disambiguate
+    // them, but a name and address pointing at different guides cannot.
+    final named=saved.where((r)=>names.contains(_fold(r.label))).toList();
+    final linked=feed==null?const <GuideRevision>[]:saved.where((r)=>r.feed==feed).toList();
+    final match=named.singleOrNull;
+    if (named.length>1) throw const Failure(Problem.malformed,'存在多个同名来源，请换一个名称');
+    if (linked.isNotEmpty && (match==null?linked.length>1:match.feed!=feed)) {
+      throw const Failure(Problem.malformed,'节目源名称与订阅地址匹配到多个来源，请填写要更新的节目源原名');
+    }
+    final old=match??linked.singleOrNull;
     final id=old?.id??(feed!=null?feedKey(feed):'tv-'+PlaylistSource.identifier('local:'+_fold(label)));
     if (old==null && saved.any((r)=>r.id==id)) {
       throw const Failure(Problem.malformed,'存在多个同名来源，请换一个名称');

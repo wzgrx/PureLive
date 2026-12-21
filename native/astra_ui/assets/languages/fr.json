@@ -1055,6 +1055,7 @@
   "字重与样式": "Graisse et style",
   "存储卷暂不可用，请使用应用默认目录": "Stockage indisponible. Utilisez le dossier par défaut.",
   "存在多个同名来源，请换一个名称": "Plusieurs sources portent ce nom. Choisissez-en un autre.",
+  "节目源名称与订阅地址匹配到多个来源，请填写要更新的节目源原名": "Plusieurs guides correspondent au nom ou à l’URL d’abonnement. Saisissez le nom actuel du guide à mettre à jour.",
   "安排统计": "Planifier le comptage",
   "安装包校验未通过，请重新下载": "Échec de la vérification. Téléchargez le fichier à nouveau.",
   "安装并退出": "Installer et quitter",

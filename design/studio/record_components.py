@@ -27,9 +27,16 @@ def record(filename,title):
 def read_machine(lines):
  suites={};running={};seen=set();finished=False;count=0
  for line in lines:
-  event=json.loads(line)
-  kind=event['type']
   if finished:raise ValueError('More than one report')
+  event=json.loads(line)
+  # flutter test --machine also emits daemon process notifications.
+  # They are not test cases. Reject every other non-reporter envelope.
+  if isinstance(event,list):
+   if (len(event)==1 and isinstance(event[0],dict) and
+       event[0].get('event')=='test.startedProcess' and isinstance(event[0].get('params'),dict)):
+    continue
+   raise ValueError('Unexpected Flutter daemon notification')
+  kind=event['type']
   if kind=='suite':
    suite=event['suite']
    suites[suite['id']]=Path(suite['path'].replace(chr(92),'/')).name
@@ -51,8 +58,8 @@ def read_machine(lines):
  if running or not finished:raise ValueError('Missing successful end of suite')
  return count
 
-lines=args.results.read_text('utf-8-sig').splitlines()
-if lines and lines[0].startswith('{'):
+lines=[line.strip() for line in args.results.read_text('utf-8-sig').splitlines() if line.strip()]
+if lines and lines[0].startswith(('{','[')):
  end=read_machine(lines)
 else:
  for line in lines:

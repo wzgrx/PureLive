@@ -1055,6 +1055,7 @@
   "字重与样式": "Weight and style",
   "存储卷暂不可用，请使用应用默认目录": "Storage is unavailable. Use the default app folder.",
   "存在多个同名来源，请换一个名称": "Several sources have this name. Choose another.",
+  "节目源名称与订阅地址匹配到多个来源，请填写要更新的节目源原名": "More than one guide matches the name or subscription URL. Enter the current name of the guide you want to update.",
   "安排统计": "Schedule count",
   "安装包校验未通过，请重新下载": "Package verification failed. Download it again.",
   "安装并退出": "Install and quit",

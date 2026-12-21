@@ -402,18 +402,26 @@ final class TvTransfer {
       lists[entry.key]=name;
     }
     final usedGuides=labels.values.map(_sourceName).toSet();
-    final byFeed=<Uri,String>{};
+    // Neon permits more than one named guide for the same URL. Match by
+    // address only across a one-to-one pair, never between two incoming
+    // guides. Otherwise a locked channel can silently play the wrong replay.
     final feeds=<String,Uri?>{};
+    final uniqueLocal=<Uri,String?>{};
     for (final row in store.guideRevisions()) {
       final feed=row.feed;
       feeds[row.id]=feed;
-      if (feed!=null) byFeed.putIfAbsent(feed,()=>row.id);
+      if (feed!=null) uniqueLocal[feed]=uniqueLocal.containsKey(feed)?null:row.id;
+    }
+    final seen=<Uri>{};
+    for (final guide in _schedules.values) {
+      final feed=guide.feed;
+      if (feed!=null && !seen.add(feed)) uniqueLocal.remove(feed);
     }
     for (final entry in _schedules.entries) {
       final incoming=entry.key,guide=entry.value;
       final feed=guide.feed;
       final same=feeds.containsKey(incoming) && feeds[incoming]==feed;
-      final prior=same?incoming:byFeed[feed];
+      final prior=same?incoming:uniqueLocal[feed];
       var scope=prior??incoming;
       if (prior==null && labels.containsKey(incoming)) {
         // The original ID may now point to a subscription instead of a
@@ -425,7 +433,6 @@ final class TvTransfer {
       scopes[incoming]=scope;
       if (feeds.containsKey(scope)) continue;
       feeds[scope]=feed;
-      if (feed!=null) byFeed[feed]=scope;
       final name=_availableName(guide.label,usedGuides);
       if (name!=guide.label) renamed++;
       guides[scope]=name;

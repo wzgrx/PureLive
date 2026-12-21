@@ -43557,12 +43557,22 @@
       "tv.shell.Backup",
       "route.Backup"
     ],
-    "note": "同名列表或节目源在合并时加序号。导出有遗漏或者导入发现重复与无效内容时保留有效项，仅合并。",
+    "note": "同名列表或节目源在合并时加序号。导出有遗漏或者导入发现重复与无效内容时保留有效项，仅合并。同一订阅地址下的多个节目源各自保留默认选择与锁定频道。手动更新时按原名和地址确定目标。",
     "links": [
       [
         "同名列表和节目源预览计数",
         "packages/adapters/lib/tv_transfer.dart",
         "int renamedSources(RoomStore store)"
+      ],
+      [
+        "同地址节目源的合并边界",
+        "packages/adapters/lib/tv_transfer.dart",
+        "final uniqueLocal=<Uri,String?>{};"
+      ],
+      [
+        "手动更新同址节目源",
+        "apps/client/lib/guide.dart",
+        "final old=match??linked.singleOrNull;"
       ],
       [
         "合并时重新核对来源",

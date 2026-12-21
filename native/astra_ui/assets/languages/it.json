@@ -1055,6 +1055,7 @@
   "字重与样式": "Spessore e stile",
   "存储卷暂不可用，请使用应用默认目录": "Memoria non disponibile. Usa la cartella predefinita.",
   "存在多个同名来源，请换一个名称": "Più sorgenti hanno questo nome. Scegline un altro.",
+  "节目源名称与订阅地址匹配到多个来源，请填写要更新的节目源原名": "Più guide corrispondono al nome o all’URL dell’abbonamento. Inserisci il nome attuale della guida da aggiornare.",
   "安排统计": "Pianifica conteggio",
   "安装包校验未通过，请重新下载": "Verifica del pacchetto non riuscita. Scaricalo di nuovo.",
   "安装并退出": "Installa ed esci",

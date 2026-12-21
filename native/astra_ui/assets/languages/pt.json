@@ -1055,6 +1055,7 @@
   "字重与样式": "Peso e estilo",
   "存储卷暂不可用，请使用应用默认目录": "Armazenamento indisponível. Use a pasta padrão.",
   "存在多个同名来源，请换一个名称": "Várias fontes têm este nome. Escolha outro.",
+  "节目源名称与订阅地址匹配到多个来源，请填写要更新的节目源原名": "Vários guias correspondem ao nome ou ao URL da assinatura. Digite o nome atual do guia que deseja atualizar.",
   "安排统计": "Agendar contagem",
   "安装包校验未通过，请重新下载": "Falha na verificação do pacote. Baixe novamente.",
   "安装并退出": "Instalar e sair",

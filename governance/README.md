@@ -13,6 +13,13 @@
 
 ## 2026-12-21 工作区集中验收
 
+### 网络电视旧库与节目源
+
+[Neon 节目表导入](https://github.com/wzgrx/PureLive/blob/9e67030e1059b07fceb4c97540c06ff318ae108e/packages/live_iptv/lib/src/importer.dart#L519-L543)按名称匹配，允许同一个地址存在多个来源。旧版 Astra 在[合并预览和写入](../packages/adapters/lib/tv_transfer.dart)时按地址取首个来源。复现了导入前选中 B，关库重开却得到 A。现在优先按来源标识匹配，只有本机和导入文件的地址均唯一时才按地址复用。已有手动绑定保留，先前已合并错的记录缺少来源依据，不自动改写。
+
+- [旧库回归](../packages/adapters/test/legacy_import_test.dart)覆盖同址同台号的两份不同节目表、默认来源、锁定频道、跨午夜时间、回看标识、重复合并及重开。[客户端回归](../apps/client/test/guide_test.dart)用本地 XMLTV 响应验证只更新指定来源。
+- Ubuntu 另按固定基线的 22 张表和 8 个索引生成合成数据库。便携备份恢复后先保留来源与映射，原库可补齐节目。确认前改动隐藏状态会阻止过期替换，重新预览后可正常替换。未使用个人资料，未验证远端节目表内容、回看解码和真机覆盖升级。
+
 ### Android 9 电视返回与设置字号
 
 在 API 28 AOSP x86_64 模拟器使用 1920×1080、320 dpi 电视硬件配置。电视镜像仅提供 32 位 x86，与客户端 ABI 不匹配。在独立开发包预置 `confirmedTelevision`，让系统按键经过旧版电视分发。实际使用 adb 按键、Flutter 视图与系统截图。此项未验证设备自动识别、Sony KD-65X8566E 遥控器和 5.x 覆盖升级。
