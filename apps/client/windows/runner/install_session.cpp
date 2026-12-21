@@ -16,10 +16,12 @@ InstallSession::InstallSession() {
   key_ = L"Local\\PureLive.Astra." + std::to_wstring(info.dwVolumeSerialNumber)
        + L"." + std::to_wstring(info.nFileIndexHigh)
        + L"." + std::to_wstring(info.nFileIndexLow);
+  gate_ = ::CreateMutexW(nullptr, FALSE, (key_ + L".setup").c_str());
   request_ = ::CreateEventW(nullptr, TRUE, FALSE, (key_ + L".request").c_str());
 }
 
 InstallSession::~InstallSession() {
+  if (gate_) ::CloseHandle(gate_);
   if (request_) ::CloseHandle(request_);
   if (running_) ::CloseHandle(running_);
 }
@@ -30,19 +32,35 @@ bool InstallSession::Join() {
   if (!request_) return true;
   running_ = ::CreateEventW(nullptr, TRUE, FALSE, (key_ + L".running").c_str());
   if (!running_) return false;
-  return ::WaitForSingleObject(request_, 0) == WAIT_TIMEOUT;
+  return !ExitRequested();
+}
+
+// Every client keeps the broadcast event alive. The helper alone keeps
+// the lease alive. A second client cleaning up an abandoned broadcast must
+// never be mistaken for the installer.
+bool InstallSession::ExitRequested() const {
+  if (!request_ || !gate_ || ::WaitForSingleObject(request_, 0) != WAIT_OBJECT_0) return false;
+  HANDLE lease = ::OpenEventW(SYNCHRONIZE, FALSE, (key_ + L".lease").c_str());
+  if (lease) {
+    ::CloseHandle(lease);
+    return ::WaitForSingleObject(request_, 0) == WAIT_OBJECT_0;
+  }
+  // Serialize cleanup with the next helper, without blocking the UI thread.
+  const DWORD state = ::WaitForSingleObject(gate_, 0);
+  if (state == WAIT_OBJECT_0 || state == WAIT_ABANDONED) {
+    ::ResetEvent(request_);
+    ::ReleaseMutex(gate_);
+  }
+  return false;
 }
 
 int InstallSession::RequestExit() {
-  if (!request_) return 1;
-  const auto gate = ::CreateMutexW(nullptr, TRUE, (key_ + L".setup").c_str());
-  if (!gate) return 1;
-  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
-    ::CloseHandle(gate);
-    return 1;
-  }
+  if (!request_ || !gate_) return 1;
+  const DWORD state = ::WaitForSingleObject(gate_, 0);
+  if (state != WAIT_OBJECT_0 && state != WAIT_ABANDONED) return 1;
   int result = 1;
-  if (::SetEvent(request_)) {
+  HANDLE lease = ::CreateEventW(nullptr, TRUE, FALSE, (key_ + L".lease").c_str());
+  if (lease && ::SetEvent(request_)) {
     const auto until = ::GetTickCount64() + 30000;
     const auto running = key_ + L".running";
     while (::GetTickCount64() < until) {
@@ -56,13 +74,13 @@ int InstallSession::RequestExit() {
     }
     ::ResetEvent(request_);
   }
-  ::ReleaseMutex(gate);
-  ::CloseHandle(gate);
+  if (lease) ::CloseHandle(lease);
+  ::ReleaseMutex(gate_);
   return result;
 }
 
 bool InstallSession::ReadMessage(MSG* message, HWND window) {
-  if (!request_) return ::GetMessageW(message, nullptr, 0, 0) > 0;
+  if (!request_ || !gate_) return ::GetMessageW(message, nullptr, 0, 0) > 0;
   for (;;) {
     if (delivered_ && ::WaitForSingleObject(request_, 0) == WAIT_TIMEOUT) {
       delivered_ = false;
@@ -71,9 +89,13 @@ bool InstallSession::ReadMessage(MSG* message, HWND window) {
     const DWORD state = ::MsgWaitForMultipleObjectsEx(count, &request_,
         delivered_ ? 250 : INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     if (state == WAIT_FAILED) return false;
+    if (state == WAIT_TIMEOUT && delivered_) {
+      delivered_ = ExitRequested();
+      continue;
+    }
     if (!delivered_ && state == WAIT_OBJECT_0) {
       delivered_ = true;
-      ::PostMessageW(window, kExit, 0, 0);
+      if (ExitRequested()) ::PostMessageW(window, kExit, 0, 0);
       continue;
     }
     if (::PeekMessageW(message, nullptr, 0, 0, PM_REMOVE)) {

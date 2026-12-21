@@ -45,6 +45,7 @@ def attach(root: Path, trace: dict, plans: dict):
                 'apps/client/macos/Runner/Info.plist',
                 'apps/client/linux/purelive-astra.desktop',
                 'apps/client/windows/runner/flutter_window.h',
+                'apps/client/windows/runner/install_session.h',
                 'apps/client/windows/video/media_kit_video_plugin.cc',
                 'apps/client/windows/video/video_output_manager.cc',
             'apps/client/windows/video/video_output_manager.h',

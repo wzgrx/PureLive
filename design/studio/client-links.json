@@ -10541,7 +10541,7 @@
       "ui.system.close",
       "ui.system.quit-record"
     ],
-    "note": "普通关闭可记住选择，安装请求单独走退出流程。转换中保留应用，关闭确认后新增录制需要再次决定。待验证多实例、超时和取消后继续录制。",
+    "note": "普通关闭可记住选择，安装请求单独走退出流程。转换中保留应用，关闭确认后新增录制需要再次决定。Windows 隔离安装已验证双窗口退出，原生进程已验证安装助手超时。取消后继续录制待验。",
     "links": [
       [
         "关闭选择",
@@ -10873,7 +10873,7 @@
       "ui.system.windows-install",
       "ui.system.windows-blocked"
     ],
-    "note": "安装向导提供中英文和快捷方式选择。先核对目录与数字版本，拦截降级后保留运行实例。隔离安装实测托盘退出、同目录升级和已有快捷方式保留。并行窗口及退出取消待验。",
+    "note": "安装向导提供中英文和快捷方式选择。先核对目录与数字版本，拦截降级后保留运行实例。隔离安装实测托盘退出、同目录升级和已有快捷方式保留。同一目录的主窗口与独立播放窗口共同退出，另一目录继续运行。安装助手中断或超时后，原生窗口忽略尚未分发的退出请求。录制确认取消待验。",
     "links": [
       [
         "安装请求",
@@ -10909,6 +10909,26 @@
         "保留已有快捷方式",
         "apps/client/windows/packaging/astra.iss",
         "function WriteShortcut:"
+      ],
+      [
+        "区分安装助手与客户端启动",
+        "apps/client/windows/runner/main.cpp",
+        "if (!session.Join()) return EXIT_FAILURE;"
+      ],
+      [
+        "安装会话的窗口与进程信号",
+        "apps/client/windows/runner/install_session.h",
+        "class InstallSession {"
+      ],
+      [
+        "检查安装助手是否仍在等待",
+        "apps/client/windows/runner/install_session.cpp",
+        "bool InstallSession::ExitRequested() const"
+      ],
+      [
+        "重新确认排队的退出请求",
+        "apps/client/windows/runner/flutter_window.cpp",
+        "if (!session_.ExitRequested()) return 0;"
       ],
       [
         "通知运行实例",

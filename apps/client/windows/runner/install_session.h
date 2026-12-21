@@ -15,6 +15,7 @@ class InstallSession {
 
   bool Join();
   int RequestExit();
+  bool ExitRequested() const;
   bool ReadMessage(MSG* message, HWND window);
   static constexpr UINT kExit = WM_APP + 0x353;
 
@@ -22,5 +23,6 @@ class InstallSession {
   std::wstring key_;
   HANDLE running_ = nullptr;
   HANDLE request_ = nullptr;
+  HANDLE gate_ = nullptr;
   bool delivered_ = false;
 };

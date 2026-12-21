@@ -47,8 +47,9 @@ Value TrayMetrics() {
 
 #include "flutter/generated_plugin_registrant.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             const InstallSession& session)
+    : session_(session), project_(project) {}
 
 FlutterWindow::~FlutterWindow() {
   // Keep the derived teardown path available even on failed startup.
@@ -343,6 +344,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
   if (message == InstallSession::kExit) {
+    if (!session_.ExitRequested()) return 0;
     if (!owns_close_) {
       setup_pending_ = true;
     } else if (desktop_ && !closing_ && !ending_) {
