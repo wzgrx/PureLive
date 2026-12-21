@@ -91,6 +91,7 @@ void main() {
   var now = 0;
 
   Future<void> open({bool indexed = false, int? resumeMs, int? initialDuration,
+      int? savedMs, void Function()? finished,
       bool paused = false, void Function()? pausedRetry, _NativeClock? decoder}) async {
     native = decoder ?? _NativeClock();
     if (initialDuration != null) {
@@ -99,12 +100,14 @@ void main() {
     }
     store = RoomStore.open(':memory:');
     addTearDown(store.close);
+    final room = Room(RoomId('replay', 'huya:123'), name: '主播', title: '回放');
+    if (savedMs != null) store.setPreference('resume.' + room.id.key, savedMs);
     playing = !paused;
     failures = 0;
     now = 0;
     clock = ReplayProgress(
       native,
-      Room(RoomId('replay', 'huya:123'), name: '主播', title: '回放'),
+      room,
       store,
       archive: indexed ? _Windows() : null,
       localStartMs: resumeMs,
@@ -113,7 +116,7 @@ void main() {
       wantsPlayback: () => playing,
       onWindowFailure: () => failures++,
       onResume: () {},
-      onFinish: () => fail('unexpected EOF'),
+      onFinish: finished ?? () => fail('unexpected EOF'),
     );
     addTearDown(clock.close);
     await clock.poll();
@@ -411,6 +414,80 @@ void main() {
     expect(clock.target, 1300000);
     await timedSamples([40000, 40480]);
     expect(clock.presentationMs, 1300480);
+    expect(failures, 0);
+  });
+
+  test('a provisional segment cannot erase a stored resume point on cold open', () async {
+    await open(savedMs: 947000, initialDuration: 5000);
+    clock.checkpoint();
+    expect(store.preference(clock.saved), 947000);
+    await clock.complete();
+    await timedSamples([5000, 5000]);
+    expect(clock.presentationMs, isNull);
+    expect(clock.ended, isFalse);
+    native.duration = 3600000;
+    await timedSamples([0, 947000, 947480]);
+    expect(native.seeks, [947000]);
+    expect(clock.presentationMs, 947480);
+    expect(await clock.seekChapter(clock.chapterTarget + 10000), isTrue);
+    expect(native.seeks.last, 957480);
+    expect(failures, 0);
+  });
+
+  test('a genuinely shorter replay still finishes once after duration stabilizes', () async {
+    var finished = 0;
+    await open(savedMs: 947000, initialDuration: 5000, finished: () => finished++);
+    await clock.complete();
+    expect(finished, 0);
+    await timedSamples(List.filled(14, 5000));
+    expect(clock.ended, isTrue);
+    expect(finished, 1);
+    expect(store.preference(clock.saved), 0);
+    expect(failures, 0);
+    expect(native.seeks, isEmpty);
+  });
+
+  test('a seek reporting its target as duration cannot truncate subsequent jumps', () async {
+    await open();
+    await clock.seekChapter(957000);
+    native.duration = 957000;
+    await timedSamples([957000]);
+    expect(clock.length, 3600000);
+    expect(clock.presentationMs, isNull);
+    expect(store.preference(clock.saved), 947000);
+    await clock.seekChapter(clock.chapterTarget + 10000);
+    expect(native.seeks.last, 967000);
+    native.duration = 3600000;
+    await timedSamples([967000, 967480]);
+    expect(clock.presentationMs, 967480);
+    expect(failures, 0);
+  });
+
+  test('a paused seek cannot commit the temporary end of a shortened timeline', () async {
+    await open(paused: true);
+    await clock.seekChapter(957000);
+    native.duration = 957000;
+    await timedSamples([957000, 957000]);
+    clock.checkpoint();
+    expect(clock.presentationMs, isNull);
+    expect(store.preference(clock.saved), 947000);
+    native.duration = 3600000;
+    await timedSamples([957000]);
+    expect(clock.presentationMs, 957000);
+    expect(store.preference(clock.saved), 957000);
+    expect(failures, 0);
+  });
+
+  test('a sustained duration and position reset can still recover the last good clock', () async {
+    await open();
+    native.duration = 5000;
+    await timedSamples(List.filled(15, 5000));
+    expect(native.seeks, [947000]);
+    expect(clock.chapterTarget, 947000);
+    expect(store.preference(clock.saved), 947000);
+    native.duration = 3600000;
+    await timedSamples([947000, 947480]);
+    expect(clock.presentationMs, 947480);
     expect(failures, 0);
   });
 

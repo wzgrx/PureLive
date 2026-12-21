@@ -229,6 +229,30 @@ final class _ReplayClock {
   }
 }
 
+/// The decoder can temporarily report a segment length, even after a
+/// seek. Only consecutive reads can establish that a shorter file is real.
+/// A target inherited from a live session gets a bounded recovery instead.
+final class _DurationGuard {
+  int? _since,_last,_length;
+  int? deferredEnd;
+
+  void reset() {
+    _since=_last=_length=deferredEnd=null;
+  }
+
+  bool sustained(int now,int duration,{required bool requireStableLength}) {
+    final last=_last;
+    final changed=_length!=null && (duration-_length!).abs()>1000;
+    if (changed) deferredEnd=null;
+    if (last==null || now<last || now-last>1500 || changed && requireStableLength) {
+      _since=now;
+      _length=duration;
+    }
+    _last=now;
+    return now-_since!>=5000;
+  }
+}
+
 /// The clock belongs to a decoder, not to its controls. PiP, locking,
 /// rotation and a temporarily hidden toolbar must not trigger a second restore.
 final class ReplayProgress {
@@ -318,24 +342,29 @@ final class ReplayProgress {
   final VideoFiles? files;
   final Future<bool> Function(int index,int localMs)? changeFile;
   bool _exactStart=false;
-  int? _shortHandoffAt;
-  int _shortHandoffMs=0;
+  final _durationGuard=_DurationGuard();
 
-  // A replacement surface may briefly expose only a segment duration.
-  // Never convert the intended whole-programme offset into a fresh zero
-  // or treat the end of that provisional segment as the end of the show.
-  bool _shortHandoff(int duration) => _clock.guarded && _exactStart && !_restored &&
-      _previous>duration+1000;
+  // An index owns the full length. Without it, wait for a credible duration
+  // before discarding a saved mark or shortening an established timeline.
+  bool _provisionalDuration(int duration) => _clock.guarded &&
+      (_restored ? duration<length-1000 :
+          _exactStart ? _previous>duration+1000 : archive==null && _previous>=duration);
 
-  void _waitForDuration(int now) {
-    final last=_shortHandoffAt;
-    _shortHandoffAt=now;
-    _shortHandoffMs=last!=null && now>last && now-last<=1500
-        ? _shortHandoffMs+now-last : 0;
-    if (_shortHandoffMs>=5000) {
+  bool get _pendingTarget => _restored ? _arrival!=null : _exactStart;
+
+  bool _deferShortRead(int now,int duration,int stamp) {
+    if (!_durationGuard.sustained(now,duration,requireStableLength:!_pendingTarget)) return true;
+    if (_pendingTarget) {
       _seekEvent(SystemEvent.replaySeekExpired);
-      _rejectWindow(_previous);
+      _rejectWindow(_restored?target:_previous,pausedSeek:_restored && _manualIntent==_intent);
+      return true;
     }
+    final end=_durationGuard.deferredEnd;
+    if (end==null || (duration-end).abs()>1000 || (duration-stamp).abs()>750 ||
+        _clock.jumps(stamp,now)) return false;
+    length=duration;
+    _finish();
+    return true;
   }
 
   // The decoder, subtitle reader and native EOF guard use local time.
@@ -699,11 +728,14 @@ final class ReplayProgress {
         await _recoverClock(now,raw);
         return;
       }
-      if (valid && _shortHandoff(duration)) {
-        _waitForDuration(now);
-        return;
+      if (valid && _provisionalDuration(duration)) {
+        // Keep a sustained short read qualified through clock recovery.
+        // Restarting the wait between samples would space them five seconds
+        // apart, so even a permanent position reset could never be detected.
+        if (_deferShortRead(now,duration,raw)) return;
+      } else {
+        _durationGuard.reset();
       }
-      _shortHandoffAt=null;
       if (!_checkArrival(now,valid?raw:null,atEnd:raw>=duration-750) || !valid) {
         _clock.discardNoise();
         final watch=_arrival;
@@ -721,6 +753,7 @@ final class ReplayProgress {
         await _recoverClock(now,stamp);
         return;
       }
+      _durationGuard.reset();
       _clock.accept(stamp,now);
       length=duration;
       position=stamp;
@@ -767,7 +800,7 @@ final class ReplayProgress {
       _notify();
     } catch (_) {
       if (!_closed && !_ended && ticket==_intent && !seeking) {
-        _shortHandoffAt=null;
+        _durationGuard.reset();
         _clock.discardNoise();
         _checkArrival(_nowMs,null);
       }
@@ -789,6 +822,7 @@ final class ReplayProgress {
     // overwrite the existing bookmark with the decoder's initial zero.
     if (manual && !_song && sampled && position!=_written) _checkpoint(flush:false);
     _intent++;
+    _durationGuard.reset();
     _clock.request(manual:manual);
     if (manual) {
       if (ms!=target) _seekEvent(ms>target?SystemEvent.replaySeekForward:SystemEvent.replaySeekBack);
@@ -906,8 +940,11 @@ final class ReplayProgress {
         if (!current()) return;
         final duration=observed.length.inMilliseconds;
         final stamp=observed.position.inMilliseconds;
-        if (duration<=0 || stamp<0 || (duration-stamp).abs()>750 ||
-            _shortHandoff(duration)) return;
+        if (duration<=0 || stamp<0 || (duration-stamp).abs()>750) return;
+        if (_provisionalDuration(duration)) {
+          if (!_pendingTarget) _durationGuard.deferredEnd=duration;
+          return;
+        }
         if (length>0 && (duration-length).abs()>1000) return;
         final now=_nowMs;
         if ((settling || length>0 && _clock.recent(now)) && !_clock.consistent(stamp,now,position,speed)) return;
@@ -926,7 +963,11 @@ final class ReplayProgress {
         if (!_closed && !_ended && _timer==null) start();
       });
     }
-    if (!current()) return;
+    if (current()) _finish();
+  }
+
+  void _finish() {
+    _durationGuard.reset();
     _arrival=null;
     _ended=true;
     _restored=true;
