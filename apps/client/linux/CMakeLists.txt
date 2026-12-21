@@ -54,6 +54,22 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 
+# Linux opens official login and public pages in dedicated WebKitGTK
+# helpers below. The federated web view also pulls in WPE on Linux, even
+# though only the other platforms use the embedded browser. Filter both
+# generated inputs in the build tree, never in Flutter's managed directory.
+function(astra_linux_plugins source output)
+  set(input "${FLUTTER_MANAGED_DIR}/${source}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${input}")
+  file(READ "${input}" contents)
+  string(REGEX REPLACE "[^\n]*(flutter_inappwebview_linux|FlutterInappwebviewLinuxPlugin)[^\n]*\n"
+    "" contents "${contents}")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${output}" "${contents}")
+endfunction()
+astra_linux_plugins(generated_plugins.cmake astra_plugins.cmake)
+astra_linux_plugins(generated_plugin_registrant.cc astra_registrant.cc)
+set(ASTRA_REGISTRANT "${CMAKE_CURRENT_BINARY_DIR}/astra_registrant.cc")
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
@@ -74,15 +90,17 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 # Keep Flutter's allocator and use the selected mpv development environment.
 set(MIMALLOC_USE_STATIC_LIBS OFF CACHE BOOL "Use the platform allocator" FORCE)
-include(flutter/generated_plugins.cmake)
+include("${CMAKE_CURRENT_BINARY_DIR}/astra_plugins.cmake")
 
 
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build
 # directory.
 set(BUILD_BUNDLE_DIR "${PROJECT_BINARY_DIR}/bundle")
-if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-  set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "..." FORCE)
+# A failed plugin configure leaves the system default cached but clears
+# INITIALIZED_TO_DEFAULT on retry. Keep Flutter rebuilds in the bundle.
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT OR CMAKE_INSTALL_PREFIX STREQUAL "/usr/local")
+  set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "Portable application bundle" FORCE)
 endif()
 
 # Start with a clean build bundle directory every time.
