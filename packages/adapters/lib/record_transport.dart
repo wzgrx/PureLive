@@ -182,6 +182,7 @@ final class _TsPayload {
     }
     _previous=counter;
     _stuffed=stuffed;
+    owner._lastPayload=this;
     if (_bytes.length+end-p>(video?16*1024*1024:1024*1024)) {
       throw const FormatException('媒体包边界异常');
     }
@@ -199,7 +200,13 @@ final class _TsPayload {
     final declared=(data[4]<<8)|data[5];
     // An exactly full packet need not be the end of an unbounded PES.
     // Do not report success after omitting a possibly complete last frame.
-    if (declared>0 && data.length!=declared+6 || declared==0 && (!video || end && !_stuffed)) {
+    // Stopping a direct TS capture ends on a packet boundary, which may
+    // cut through the last AAC PES. Only its verified ADTS prefix is usable.
+    // Keep the original bytes and reject gaps inside either stream.
+    final shortAudio=end && !video && !_stuffed && identical(owner._lastPayload,this) &&
+        declared>0 && data.length<declared+6;
+    if (declared>0 && data.length!=declared+6 && !shortAudio ||
+        declared==0 && (!video || end && !_stuffed)) {
       throw const FormatException('媒体包不完整');
     }
     final header=9+data[8],times=data[7]>>6;
@@ -221,7 +228,7 @@ final class _TsPayload {
       owner.video(payload,stamp,delta);
     } else {
       if (pts!=raw) throw const FormatException('媒体包时间不连续');
-      owner.audio(payload,stamp);
+      owner.audio(payload,stamp,partialLength:shortAudio?declared+6-header:null);
     }
   }
 }
@@ -230,6 +237,7 @@ final class _TsMovie {
   _TsMovie(this.movie);
   final _LocalMovie movie;
   final program=_TsProgram();
+  _TsPayload? _lastPayload;
   late final picture=_TsPayload(this,true),sound=_TsPayload(this,false);
   int? anchor;
   int? _audioStart,_audioConfig;
@@ -269,16 +277,21 @@ final class _TsMovie {
 
   int _ms(int ticks)=>((ticks-(anchor??ticks))/90).round();
 
-  void audio(Uint8List bytes,int ticks) {
+  void audio(Uint8List bytes,int ticks,{int? partialLength}) {
     final start=_audioStart??=ticks;
     final track=movie.audio;
     int p=0;
     while (p<bytes.length) {
+      if (partialLength!=null && p+7>bytes.length && partialLength-p>=8 &&
+          bytes[p]==255 && (p+1==bytes.length || _AdtsHeader.starts(bytes,p))) return;
       final frame=_AdtsHeader.read(bytes,p);
       final stop=p+frame.size;
-      if (stop>bytes.length || frame.profile!=2 || frame.blocks!=1 ||
-          frame.format!=(_audioConfig??=frame.format)) {
+      if (frame.profile!=2 || frame.blocks!=1 || frame.format!=(_audioConfig??=frame.format)) {
         throw const FormatException('此 AAC 配置需要系统转封装');
+      }
+      if (stop>bytes.length) {
+        if (partialLength!=null && stop<=partialLength) return;
+        throw const FormatException('媒体包不完整');
       }
       if (track.config==null) track.configure(frame.config);
       final elapsed=(track.samples*1024*90000+frame.rate~/2)~/frame.rate;

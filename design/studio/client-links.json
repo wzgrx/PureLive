@@ -44978,7 +44978,7 @@
       "ui.record.player",
       "ui.system.record-notice"
     ],
-    "note": "#42、#239。单节目 TS 的内置转封装与 FLV、ADTS 共用写入器。按节目表核对轨道，保留 90 kHz 视频时间及 AAC 帧长。多音轨或无法确认的尾包交给系统，时间线不相交或缺轨时保留原片。Studio 只演示重试状态。",
+    "note": "#42、#239。单节目 TS 的内置转封装与 FLV、ADTS 共用写入器。按节目表核对轨道，保留 90 kHz 视频时间及 AAC 帧长。停录落在最后一个 AAC 包内时，只写入完整帧。多音轨或无法确认的尾包交给系统，时间线不相交或缺轨时保留原片。Studio 只演示重试状态。",
     "links": [
       [
         "单节目 TS 输入处理",
@@ -45014,6 +45014,11 @@
         "拒绝无明确边界的末包",
         "packages/adapters/lib/record_transport.dart",
         "declared==0 && (!video || end && !_stuffed)"
+      ],
+      [
+        "仅末尾截断的 AAC 包可保留完整帧",
+        "packages/adapters/lib/record_transport.dart",
+        "final shortAudio=end && !video"
       ],
       [
         "音频样本用实际采样率",
