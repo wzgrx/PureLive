@@ -30,6 +30,71 @@ class _Delayed extends WebTransport {
 }
 
 void main() {
+  test('an unmatched station respects the guide interval without blocking a manual refresh', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final net = _Delayed();
+    final guide = ChannelGuide(db, net);
+    final station = PlaylistSource.parse('Other,https://example.org/live', 'tv').single;
+    db.savePlaylist('tv', 'TV', [station]);
+    guide.setMaster(true);
+    guide.toggleGuide('shared');
+    expect(guide.availabilityFor(station).automatic, isTrue);
+    const xml = '<tv><programme channel="one" start="20261220010000 +0800" '
+        'stop="20261220020000 +0800"><title>News</title></programme></tv>';
+    net.ready.complete(xml);
+    await guide.refreshFor(station);
+    expect(guide.programmes(station), isEmpty);
+    expect(guide.availabilityFor(station).automatic, isFalse);
+    expect(guide.availabilityFor(station).refresh, isTrue);
+    await guide.refreshFor(station);
+    expect(net.calls, 2);
+    final expired = DateTime.now().subtract(Duration(hours: guide.syncHours + 1));
+    db.setPreference('guideTime.shared', expired.millisecondsSinceEpoch);
+    expect(guide.availabilityFor(station).automatic, isTrue);
+    guide.toggleGuide('shared');
+    expect(guide.availabilityFor(station).automatic, isFalse);
+    final feed = Uri.parse('https://example.org/second.xml');
+    final slot = guide.guideSlot('Second', feed: feed);
+    await guide.addGuide('Second', slot: slot, current: () => true, feed: feed);
+    guide.forList('tv', slot.id);
+    if (!guide.guideEnabled(slot.id)) guide.toggleGuide(slot.id);
+    expect(guide.availabilityFor(station).automatic, isFalse);
+    db.setPreference('guideTime.' + slot.id, expired.millisecondsSinceEpoch);
+    expect(guide.availabilityFor(station).automatic, isTrue);
+    guide.setMaster(false);
+    expect(guide.availabilityFor(station).automatic, isFalse);
+  });
+
+  test('an open station reads the refreshed guide identity and respects its manual binding', () {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final guide = ChannelGuide(db, WebTransport());
+    final old = PlaylistSource.parse('Old,https://example.org/live', 'tv').single;
+    db.savePlaylist('tv', 'TV', [old]);
+    final parsed = parseGuide('<tv>'
+        '<programme channel="Old" start="20261220010000 +0800" stop="20261220020000 +0800">'
+        '<title>Previous</title></programme>'
+        '<programme channel="金鹰卡通" start="20261220010000 +0800" stop="20261220020000 +0800">'
+        '<title>Current</title></programme></tv>');
+    db.replaceGuide('shared', parsed.programmes, parsed.names, parsed.count);
+    expect(guide.programmes(old).single.name, 'Previous');
+    const fresh = '''#EXTM3U
+#EXTINF:-1 tvg-id="GoldenEagleCartoon.cn@SD" catchup-days="0",Golden Eagle Cartoon (576p)
+https://example.org/live''';
+    db.savePlaylist('tv', 'TV', PlaylistSource.parse(fresh, 'tv'));
+    final channel = db.channels('tv').single;
+    expect(channel.id, old.id);
+    expect(guide.programmes(channel).single.name, 'Current');
+    final snapshot = guide.scheduleFor(old);
+    expect(snapshot.entries.single.name, 'Current');
+    expect(snapshot.channel.station.days, 0);
+    guide.map(old, 'Old');
+    expect(guide.programmes(old).single.name, 'Previous');
+    guide.map(old, null);
+    expect(guide.programmes(old).single.name, 'Current');
+  });
+
   test('a refreshed live station replaces VOD metadata except on locked channels', () {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);

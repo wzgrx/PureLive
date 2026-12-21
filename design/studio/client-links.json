@@ -31930,8 +31930,33 @@
       "ui.tv.room-tools",
       "tv.shell.Iptv"
     ],
-    "note": "#48 节目源改变后重新选择数据，只有手动或锁定绑定优先于现选节目源。按日显示节目、定位直播与回看项目，切台或节目变更后放弃过期操作。",
+    "note": "#48 节目源改变后重新选择数据，只有手动或锁定绑定优先于现选节目源。按日显示节目、定位直播与回看项目，切台或节目变更后放弃过期操作。未匹配频道遵守自动同步间隔，可手动刷新。确认回看前重新核对节目和频道规则。",
     "links": [
+      [
+        "节目和频道使用同一份配置",
+        "apps/client/lib/guide.dart",
+        "ChannelSchedule scheduleFor(Room requested)"
+      ],
+      [
+        "自动更新间隔",
+        "apps/client/lib/guide.dart",
+        "bool _guideDue(String scope)"
+      ],
+      [
+        "金鹰卡通台号匹配",
+        "packages/providers/lib/guide.dart",
+        "'GoldenEagleCartoon': '金鹰卡通'"
+      ],
+      [
+        "频道回看规则变化后更新",
+        "packages/presentation/lib/src/guide.dart",
+        "static Object _stationKey(Room room)"
+      ],
+      [
+        "确认前读取最新节目表",
+        "packages/presentation/lib/src/guide.dart",
+        "latest=_localSchedule();"
+      ],
       [
         "节目源选择身份",
         "packages/contracts/lib/astra_contracts.dart",
@@ -31965,7 +31990,7 @@
       [
         "仅在频道选择器打开直播",
         "packages/presentation/lib/src/guide.dart",
-        "!live || channel.timeshift!=null || widget.standalone"
+        "!live || playing!=null || widget.standalone"
       ],
       [
         "电视的节目单直接入口",

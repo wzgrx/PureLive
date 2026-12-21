@@ -281,6 +281,7 @@ String? cnStation(String raw) {
     'CHCAction': 'CHC动作电影',
     'CHCHomeTheater': 'CHC家庭影院',
     'ChinaWeatherChannel': '中国天气',
+    'GoldenEagleCartoon': '金鹰卡通',
     'GuangdongSatelliteTV': '广东卫视',
     'GuangxiSatelliteTV': '广西卫视',
     'GuizhouTV': '贵州卫视',

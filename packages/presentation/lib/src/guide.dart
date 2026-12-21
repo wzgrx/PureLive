@@ -11,7 +11,13 @@ class _ProgrammeList extends StatefulWidget {
 }
 
 class _ProgrammeListState extends State<_ProgrammeList> {
-  List<Programme> entries = [];
+  late ChannelSchedule _schedule;
+  List<Programme> get entries=>_schedule.entries;
+  ChannelSchedule _localSchedule() {
+    final guide=widget.guide;
+    if (guide is GuideSchedules) return (guide as GuideSchedules).scheduleFor(widget.channel);
+    return (channel:widget.channel,entries:guide.programmes(widget.channel));
+  }
   bool loading = false, earlier = false;
   DateTime? selectedDate;
   Timer? tick;
@@ -68,9 +74,9 @@ class _ProgrammeListState extends State<_ProgrammeList> {
     });
   }
 
-  void _replace(List<Programme> value) {
-    if (entries.isEmpty && value.isNotEmpty) _position=true;
-    entries=value;
+  void _replace(ChannelSchedule value) {
+    if (entries.isEmpty && value.entries.isNotEmpty) _position=true;
+    _schedule=value;
     _revision++;
     if (selectedDate!=null && !_hasDay(selectedDate!)) {
       selectedDate=null;
@@ -130,7 +136,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
             _attach();
             return;
           }
-          final rows=guide.programmes(widget.channel);
+          final rows=_localSchedule();
           setState((){
             _replace(rows);
             _access=_availability();
@@ -144,18 +150,25 @@ class _ProgrammeListState extends State<_ProgrammeList> {
     selectedDate=null;
     earlier=widget.channel.timeshift!=null;
     _position=true;
-    _replace(const []);
+    _schedule=(channel:widget.channel,entries:const <Programme>[]);
+    _revision++;
+    _tick();
     _requested=null;
     _failure=null;
     unawaited(_read());
   }
 
+  // A parent may replace the channel without publishing a guide event.
+  // The archive policy can change even if the display name stays the same.
+  static Object _stationKey(Room room)=>(
+    room.id,room.playlist,room.programmeId,room.name,room.station.alias,room.link,
+    room.station.mode,room.station.template,room.station.days,room.station.correction,
+  );
+
   @override
   void didUpdateWidget(_ProgrammeList old) {
     super.didUpdateWidget(old);
-    if (!identical(old.guide,widget.guide) || old.channel.id!=widget.channel.id ||
-        old.channel.playlist!=widget.channel.playlist || old.channel.programmeId!=widget.channel.programmeId ||
-        old.channel.name!=widget.channel.name || old.channel.station.alias!=widget.channel.station.alias) {
+    if (!identical(old.guide,widget.guide) || _stationKey(old.channel)!=_stationKey(widget.channel)) {
       _attach();
     } else if (old.channel.timeshift?.start!=widget.channel.timeshift?.start) {
       selectedDate=null;
@@ -179,13 +192,13 @@ class _ProgrammeListState extends State<_ProgrammeList> {
     if (loading) return;
     final guide=widget.guide,room=widget.channel,ticket=_generation;
     try {
-      final cached=guide.programmes(room);
+      final cached=_localSchedule();
       final policy=_availability();
       setState((){
         _replace(cached);
         _failure=null;
         _access=policy;
-        loading=force?policy.refresh:policy.automatic && _stale(cached);
+        loading=force?policy.refresh:policy.automatic && _stale(cached.entries);
         if (!loading && !policy.automatic) _requested=DateTime.now();
       });
       if (!loading) return;
@@ -196,11 +209,11 @@ class _ProgrammeListState extends State<_ProgrammeList> {
         await guide.reload(channels:false);
       }
       if (!mounted || ticket!=_generation) return;
-      final rows=guide.programmes(room);
+      final rows=_localSchedule();
       setState((){
         _replace(rows);
         _access=_availability();
-        if (guide.error!=null && (force || rows.isEmpty)) _failure=guide.error;
+        if (guide.error!=null && (force || rows.entries.isEmpty)) _failure=guide.error;
       });
     } catch (_) {
       if (mounted && ticket==_generation) setState(()=>_failure='节目单更新失败，原数据已保留');
@@ -216,7 +229,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
       child:Column(mainAxisSize:MainAxisSize.min,children:[
         if (!loading) AstraStateMark(problem!=null?AstraIcons.loadError:AstraIcons.emptySearch,size:42),
         const SizedBox(height:8),
-        Text(widget.channel.name,maxLines:1,overflow:TextOverflow.ellipsis,
+        Text(_schedule.channel.name,maxLines:1,overflow:TextOverflow.ellipsis,
             style:Theme.of(context).textTheme.titleSmall),
         const SizedBox(height:5),
         AstraText(loading?'正在读取节目单':problem??(unmatched?_access.hint:null)??(unmatched?'暂未匹配此频道，可手动选择对应电视台。':
@@ -294,12 +307,12 @@ class _ProgrammeListState extends State<_ProgrammeList> {
   }
 
   Future<void> _details(Programme entry) async {
-    final ticket=_generation,channel=widget.channel;
+    final ticket=_generation,channel=_schedule.channel,playing=widget.channel.timeshift;
     final now=DateTime.now();
     final live=entry.contains(now),upcoming=entry.start.isAfter(now),here=_playing(entry);
     final reason=live || upcoming || here?null:channel.station.unavailable(entry,now,live:channel.link);
     final canPlay=!upcoming && !here && reason==null &&
-        (!live || channel.timeshift!=null || widget.standalone);
+        (!live || playing!=null || widget.standalone);
     final confirmed=await showDialog<bool>(context:context,builder:(ctx) {
       final dates=MaterialLocalizations.of(ctx);
       final start=dates.formatMediumDate(entry.start.toLocal())+' '+time(entry.start);
@@ -321,10 +334,19 @@ class _ProgrammeListState extends State<_ProgrammeList> {
         ]);
     });
     if (!mounted || confirmed!=true || ticket!=_generation ||
-        widget.channel.timeshift?.start!=channel.timeshift?.start) return;
+        widget.channel.timeshift?.start!=playing?.start) return;
     // The guide can refresh, arrive late or cross a programme boundary while
     // the user is reading the synopsis. Never play a replacement by row index.
-    final matches=entries.where((row)=>row.start==entry.start && row.end==entry.end &&
+    // A different window may commit a new schedule without a local event.
+    final ChannelSchedule latest;
+    try {
+      latest=_localSchedule();
+    } catch (_) {
+      notice(context,ClientWords.of(context,'节目单读取失败'));
+      return;
+    }
+    setState(()=>_replace(latest));
+    final matches=latest.entries.where((row)=>row.start==entry.start && row.end==entry.end &&
         row.name==entry.name && row.catchupId==entry.catchupId).take(2).toList();
     final at=DateTime.now();
     if (matches.length!=1 || entry.contains(at)!=live) {
@@ -332,10 +354,16 @@ class _ProgrammeListState extends State<_ProgrammeList> {
       return;
     }
     if (!live) {
-      final link=widget.channel.link;
+      final link=latest.channel.link;
       if (link==null) return;
       try {
-        widget.channel.station.playback(link,matches.single,at);
+        final station=latest.channel.station;
+        final reason=station.unavailable(matches.single,at,live:link);
+        if (reason!=null) {
+          notice(context,ClientWords.of(context,reason));
+          return;
+        }
+        station.playback(link,matches.single,at);
       } catch (_) {
         notice(context,ClientWords.of(context,'频道回看地址无效'));
         return;
@@ -352,7 +380,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
     final today=_day(now);
     final selected=selectedDate;
     final replay=widget.channel.timeshift;
-    final station=widget.channel.station;
+    final station=_schedule.channel.station;
     final colors=Theme.of(context).colorScheme;
     final scale=MediaQuery.textScalerOf(context);
     final locale=MaterialLocalizations.of(context);
@@ -444,7 +472,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
                     style:TextStyle(fontSize:13,color:colors.onSurfaceVariant,fontWeight:FontWeight.w600))))));
             }
             final active=info.contains(now),playing=_playing(info),past=!info.end.isAfter(now);
-            final available=past && station.unavailable(info,now,live:widget.channel.link)==null;
+            final available=past && station.unavailable(info,now,live:_schedule.channel.link)==null;
             final status=playing?'回看中':active?'直播中':available?
                 (station.implicitReplay?'尝试回看':'可回看'):null;
             final accent=playing || active && replay==null;

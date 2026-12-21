@@ -13,7 +13,7 @@ import 'package:flutter/services.dart' show rootBundle;
 Future<List<Room>> parsePlaylist(String text,String id,Uri? base)=>
     Isolate.run(()=>PlaylistSource.parse(text,id,base:base));
 
-class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscriptions,PlaylistNavigation,GuideEvents,PlaylistEvents,GuideSelection {
+class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscriptions,PlaylistNavigation,GuideEvents,PlaylistEvents,GuideSelection,GuideSchedules {
   final _changes=StreamController<RoomId?>.broadcast();
   @override Stream<RoomId?> get guideChanges=>_changes.stream;
   final _playlists=StreamController<void>.broadcast();
@@ -158,14 +158,14 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
       // Keep first-use setup separate from a recurring subscription. A
       // populated schedule with its switch off is refreshed only on demand.
       final initial=explicit==null && store.preference('guideTime.shared')==null;
-      return (automatic:initial || explicit==true && _enabled,refresh:true,hint:null);
+      return (automatic:initial || explicit==true && _enabled && _guideDue('shared'),refresh:true,hint:null);
     }
     if (store.guideFeed(scope)==null) {
       return (automatic:false,refresh:false,hint:'此频道绑定了本地节目单，请重新导入 XMLTV 或 JSON 文件，或改用自动匹配。');
     }
     final pending=store.preference('guideCount.'+scope)==0;
     final paused=!guideEnabled(scope) || !_enabled;
-    return (automatic:!paused,refresh:true,hint:paused && pending?
+    return (automatic:!paused && _guideDue(scope),refresh:true,hint:paused && pending?
         '节目源已恢复，同步已暂停。点击更新节目单获取节目。':null);
   }
 
@@ -190,17 +190,21 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
   }
 
   @override
-  List<Programme> programmes(Room channel) => store.guideRows(
-    channel.playlist.isEmpty ? current : channel.playlist,
-    channel,
-    [
+  List<Programme> programmes(Room channel)=>scheduleFor(channel).entries;
+
+  @override
+  ChannelSchedule scheduleFor(Room requested) {
+    final channel=store.currentChannel(requested);
+    final entries=store.guideRows(_scope(channel),channel,[
       normalizedName(channel.programmeId),
       normalizedName(channel.name),
       channel.station.alias,
       normalizedName(channel.station.alias),
       ?cnStation(channel.programmeId),
-    ],
-  );
+    ]);
+    return (channel:channel,entries:entries);
+  }
+
   @override
   void map(Room room, String? name) {
     store.setMapping(room.id,name,playlist:_scope(room));
@@ -315,6 +319,10 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
     store.setPreference('guideSync.'+scope,!guideEnabled(scope));
     _changes.add(null);
   }
+  // A missing match on one station does not invalidate an entire feed.
+  // Automatic checks in the player and the background use the same clock.
+  bool _guideDue(String scope)=>_expired('guideTime.'+scope);
+
   bool _expired(String key) {
     final t=store.preference(key);
     // Called only after the per-source opt-in check. A restored source
@@ -393,7 +401,7 @@ class ChannelGuide implements Guide,ScopedGuide,GuideRefreshPolicy,GuideSubscrip
         step();
         if ((_guideVersions[scope]??0)!=versions[scope]) continue;
         if(scope=='shared'?store.sharedGuideRemoved:store.guideFeed(scope)==null)continue;
-        if(!manual && (!guideEnabled(scope) || !_expired('guideTime.'+scope))) continue;
+        if(!manual && (!guideEnabled(scope) || !_guideDue(scope))) continue;
         final before=store.preference('guideTime.'+scope);
         final label=scope=='shared'?'默认节目单':(external[scope]??'节目单');
         try {

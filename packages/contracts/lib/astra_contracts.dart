@@ -2571,6 +2571,13 @@ abstract interface class GuideEvents {
 /// An imported address may only be fetched by an explicit action. A channel
 /// pinned to a local XMLTV file has no remote refresh action at all.
 typedef GuideAvailability=({bool automatic,bool refresh,String? hint});
+/// The playlist may have changed since a card or player opened. Display
+/// replay controls from the same station that supplied the guide aliases.
+typedef ChannelSchedule=({Room channel,List<Programme> entries});
+abstract interface class GuideSchedules {
+  ChannelSchedule scheduleFor(Room channel);
+}
+
 abstract interface class GuideSelection {
   /// Local selection identity only. No source address is exposed to the UI.
   Object? selectionFor(Room channel);
