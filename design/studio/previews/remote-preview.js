@@ -81,9 +81,11 @@ function bindPeerForm(s){
 }
 function paintPeer(s,reset=false){
  const app=iframeDoc.querySelector('#app'),pos=app.querySelector('.peerBody')?.scrollTop||0;
+ const keep=['mirrorRecord','mirrorShot','mirrorExpand'].find(key=>iframeDoc.activeElement?.classList.contains(key));
  app.innerHTML=frame.remotePage63(s);
  for(const img of app.querySelectorAll('img[data-media]'))img.src=images(img.dataset.media);
  for(const x of demoTargets()){x.tabIndex=0;x.setAttribute('role','button');x.style.cursor='pointer'}
+ if(keep)app.querySelector('.'+keep)?.focus({preventScroll:true});
  const feed=app.querySelector('.peerBody');if(feed)feed.scrollTop=reset?0:pos;
  bindPeerForm(s);
  bindMirrorClock63(app,s,()=>{s.recordAt=0;s.last='达到录像上限，已保存至录制中心';paintPeer(s)})

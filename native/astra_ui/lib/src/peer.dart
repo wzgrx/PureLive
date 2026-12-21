@@ -820,7 +820,8 @@ class _IncomingMirrorState extends State<IncomingMirror> {
                       record == null ? '镜像录像' : widget.saving ? '正在保存' : '停止并保存',
                       widget.saving ? null : widget.onMovie, hot: record != null),
                 ],
-                action(Icons.stop_circle_outlined, '停止接收', _confirm, stop: true),
+                // The adjacent recording toggle already uses a stop-in-circle.
+                action(Icons.close_rounded, '停止接收', _confirm, stop: true),
               ])),
               Expanded(child: Stack(fit: StackFit.expand, children: [
                 if (widget.frame != null) widget.frame!,
@@ -854,7 +855,8 @@ class _IncomingMirrorState extends State<IncomingMirror> {
                         Text(widget.source + ' · ' + ClientWords.of(context,ready ? '正在接收' : '正在连接'),
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: ink)),
-                      Semantics(liveRegion: widget.note.isNotEmpty, child: AstraText(description,
+                      Semantics(liveRegion: widget.note.isNotEmpty, child: Text(
+                            ClientWords.of(context, description).replaceAll(' MiB', '\u00a0MiB'),
                             maxLines: small ? 1 : 2, overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: Color(0xffcad3de), fontSize: 13))),
                     ]))),

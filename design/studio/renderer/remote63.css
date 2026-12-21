@@ -46,7 +46,8 @@
 .mirrorClock{font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap}
 .mirrorClock::before{content:"";display:inline-block;background:#ed3652;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .mirroring63 .mirrorBottom .col{flex:1;min-width:0}
-.mirroring63 .mirrorBottom .meta{white-space:normal;line-height:1.4;overflow-wrap:anywhere}
+.mirroring63 .mirrorBottom .meta{white-space:normal;text-wrap:balance;line-height:1.4;overflow-wrap:anywhere}
+.mirroring63 .mirrorNote{position:absolute;inset-inline:12px 70px;bottom:12px;background:#0009;color:white;font-size:14px;line-height:1.4;padding:8px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .mirroring63 .mirrorRestore{position:absolute;right:12px;bottom:10px;background:#14151dd9;border-radius:50%;width:44px;height:44px;display:grid;place-items:center}
 .mirroring63 .act:focus-visible,.mirroring63 .btn:focus-visible{outline:2px solid #bedaff}
 @media(max-width:400px){.mirroring63 .titlebar{padding-inline:5px}.mirroring63 .titlebar h1{font-size:14px}}

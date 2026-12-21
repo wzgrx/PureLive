@@ -37,6 +37,12 @@
 
 ## 2026-12-22 工作区集中验收
 
+### [#139](https://github.com/wzgrx/PureLive/pull/139) iOS 镜像接收录像与保存操作
+
+- [3eea8a934 的 iOS 手动作业](https://github.com/wzgrx/PureLive/actions/runs/50920599760/job/157188080206)通过。无签名 Release 的 com.mystyle.purelive.liu 与其 ShareExtension 均为 6.3.0+16300。未构建 macOS 客户端，未发布应用。
+- Mac 宿主复用 iOS 的 AstraMirrorWriter，测试无帧停止和结束后拒收新帧。将四种方向和竖屏尺寸切换写入同一份 320×180 无声 MP4，解码得到 RRBB、-RB-、BBRR、-BR-、-RB-，时间戳递增，立即停止后末帧仍在。日志有 AppleM2ScalerParavirtDriver 匹配提示。未覆盖 iPhone 和 iPad 上的 WebRTC 实际取帧、硬件编码、配对、权限与断开归档。
+- 随后更新 Flutter 与 Studio 的接收操作。叉号结束接收，方块停止并保存当前录像。容量数值和单位连排。定向分析及 82 项组件测试通过，含 320×568 下放大后取消退出、单次保存、保留接收和按钮位置检查。Studio 离线预览按 iOS 390×844 检查接收、录像、放大、取消退出和保存，键盘焦点与保存状态可见。预览仅模拟录像，未覆盖真实读屏。界面改动晚于上述 iOS 构建，需随候选复编。
+
 ### [#139](https://github.com/wzgrx/PureLive/pull/139) Android 镜像录像转屏变形
 
 - Windows Chromium 发送带有移动标记的合成画面，Android 16 x86_64 模拟器接收。在 320×180 的成片中，原生插件将转屏后的 180×320 视频拉满画布，24×48 的标记被压成 42×26。现在 Android 与桌面端共用尺寸计算，Android 优先使用收到的分辨率，通过 WebRTC 渲染器逐帧等比居中。断开先解绑接收轨，再结束无声 MP4 并交回录制库。
@@ -438,7 +444,7 @@ Windows 的[资料测试](../apps/client/test/profile_test.dart)与旧库导入�
 - macOS 增加同一应用支持目录下的旧库预览，仍提供文件和目录选择。旧库导入 3 项回归通过。另用 Windows 上模拟的 macOS 目录和 5.9.0 表结构，核对仅预览、只合并关注、再完整合并、重复合并和重启。已有主播名、关注时间和本地开关保留，旧库字节不变。离线 Studio 在 Mac 的迁移页和备份页、Windows 备份页、Linux 迁移页与 iOS 备份页验证各自入口及取消操作。
 - [首次 Apple 作业](https://github.com/wzgrx/PureLive/actions/runs/50754538824/job/156618925322)在 `4c1ed24dc` 上完成 iOS 未签名 Release 编译和成品检查。Runner.app 92.4 MB，主程序与分享扩展版本均为 6.3.0+16300，标识与 5.9.0 匹配。该作业整体失败，原因是 macOS 的 Finder 回调仍使用 Objective-C 方法名。按编译器要求换成 Swift 的 `handleOpen(_:)`。
 - [macOS 单端复验](https://github.com/wzgrx/PureLive/actions/runs/50757248336/job/156627733121)在 `f50a73e02` 上通过，Release 产物 PureLive Astra.app 192.8 MB，标识 `com.mystyle.pureLive`，版本 6.3.0+16300。iOS 跳过。保留 [手动作业](../.github/workflows/apple.yml)，按平台选择，普通推送不触发。
-- 两次作业只检查构建输出，未上传应用。iOS 尚未复编后续的开发版后缀调整。正式交付前还需同一候选提交构建、签名及 App Group 权限、真机覆盖升级、实际资料保留、分享文档与 Finder 打开文件验证。
+- 两次作业只检查构建输出，未上传应用。后续 iOS 编译与验证见本页镜像接收记录。正式交付前还需同一候选提交构建、签名及 App Group 权限、真机覆盖升级、实际资料保留、分享文档与 Finder 打开文件验证。
 
 ### 房间卡片与关注空页面
 

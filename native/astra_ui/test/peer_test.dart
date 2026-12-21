@@ -216,6 +216,49 @@ void main() {
       expect(find.text('正在连接镜像画面…'), findsOneWidget);
     },
   );
+  testWidgets('Saving a take keeps the expanded receiver open', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 568);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    var quits = 0;
+    var saves = 0;
+    var recording = true;
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
+      builder: (context, update) => IncomingMirror(
+        source: '客厅电视',
+        frame: const ColoredBox(color: Colors.black),
+        localTools: true,
+        movieLabel: recording ? '无声录像 · 00:05' : null,
+        elapsedLabel: recording ? '00:05' : null,
+        note: recording ? '' : '镜像录像已保存至录制中心',
+        onMovie: () => update(() {
+          saves++;
+          recording = false;
+        }),
+        onStop: () async { quits++; },
+      ),
+    ))));
+    await t.tap(find.byTooltip('放大画面'));
+    await t.pumpAndSettle();
+    final close = find.byTooltip('停止接收');
+    final save = find.byTooltip('停止并保存');
+    expect(find.descendant(of: close, matching: find.byIcon(Icons.close_rounded)), findsOneWidget);
+    expect(t.getRect(save).overlaps(t.getRect(close)), isFalse);
+    await t.tap(close);
+    await t.pumpAndSettle();
+    await t.tap(find.text('取消'));
+    await t.pumpAndSettle();
+    expect(saves, 0);
+    await t.tap(save);
+    await t.pumpAndSettle();
+    final status = find.text('镜像录像已保存至录制中心');
+    expect(saves, 1);
+    expect(quits, 0);
+    expect(t.getRect(status).overlaps(t.getRect(find.byTooltip('还原画面'))), isFalse);
+    expect(find.byTooltip('镜像录像'), findsOneWidget);
+  });
+
   testWidgets('Mirror returns a single stop command after confirmation', (
     t,
   ) async {

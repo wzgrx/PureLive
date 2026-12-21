@@ -80,7 +80,8 @@ function controlFace(s){
  return label('遥控器')+box(receiverDeck63(s)+(s.deck?.picker||s.deck?.music?'':volume),'controllerCard');
 }
 function mirrorStage63(s){
- const picture=box(media('fly_2.jpg','receiveFrame')+(s.big?act('fullscreen_exit',uiText63('还原画面'),'mirrorExpand mirrorRestore'):''),'frameArea');
+ const note=s.big&&s.last&&s.last!=='录制中'?'<div role="status" class="mirrorNote">'+safe(uiText63(s.last))+'</div>':'';
+ const picture=box(media('fly_2.jpg','receiveFrame')+note+(s.big?act('fullscreen_exit',uiText63('还原画面'),'mirrorExpand mirrorRestore'):''),'frameArea');
  const shot=uiText63(apple||desktop?'镜像截图':'截图存相册');
  const movie=uiText63(s.recordAt?'停止并保存':'镜像录像'),stop=uiText63('停止接收');
  const named=W>=850&&!large;
@@ -91,13 +92,13 @@ function mirrorStage63(s){
  const space=(W-240)/3;
  const actions=command(shot,s.last==='镜像截图已保存'?'snapshotActive':'snapshot','mirrorShot',named,space)+
    command(movie,s.recordAt?'stop_circle':'record','mirrorRecord',named,space)+
-   command(stop,'stop','stopMirror',W>=550&&!large,W<850?W-360:space);
+   command(stop,'close','stopMirror',W>=550&&!large,W<850?W-360:space);
  const clock='<time class="mirrorClock" role="timer">00:00</time>';
  const title=s.recordAt?(W<550?clock:safe(uiText63('无声录像 · {time}')).replace('{time}',clock)):
    safe(W<550?s.peer:uiText63('接收屏幕镜像'));
- const bar=row(act('arrow_left',uiText63('返回'),'back')+'<h1>'+title+'</h1>'+actions,'titlebar');
- const desc=uiText63(s.last||'无声录像保存至录制中心，单段最多 10 分钟或约 128 MiB');
- const foot=s.big?'':row(ic('shareScreenActive',18)+col(s.peer+' · '+uiText63('正在接收'),desc)+act('fullscreen',uiText63('放大画面'),'mirrorExpand'),'mirrorBottom');
+ const bar=row((W>=335?act('arrow_left',uiText63('返回'),'back'):'')+'<h1>'+title+'</h1>'+actions,'titlebar');
+ const desc=uiText63(s.last||'无声录像保存至录制中心，单段最多 10 分钟或约 128 MiB').replaceAll(' MiB','\u00a0MiB');
+ const foot=s.big?'':row((W>=550&&!large?ic('shareScreenActive',18):'')+col(s.peer+' · '+uiText63('正在接收'),desc)+act('fullscreen',uiText63('放大画面'),'mirrorExpand'),'mirrorBottom');
  return shell(bar+picture+foot,-1,'remote63 mirroring63')
 }
 function remotePage63(s=remoteState63()){
