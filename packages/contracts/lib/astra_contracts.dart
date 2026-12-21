@@ -2007,6 +2007,15 @@ abstract interface class SwitchInputs {
   Stream<SwitchInput> get switchInputs;
 }
 
+/// A null set invalidates the full shelf. Otherwise only these rooms
+/// changed in this commit. Other connections are tracked independently.
+typedef SwitchUpdate = ({SwitchInput input, Set<RoomId>? rooms});
+
+abstract interface class SwitchDeltas implements SwitchInputs, FollowSubset {
+  Stream<SwitchUpdate> get switchUpdates;
+  int get externalFollowVersion;
+}
+
 abstract interface class Library {
   List<Room> get favorites;
   List<Room> get history;

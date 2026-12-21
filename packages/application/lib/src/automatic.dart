@@ -366,7 +366,10 @@ final class AutoAdvance {
 
   // Subscribe only after normal recovery has run out. A stopped round
   // waits for a real change to the available candidates, never a poll.
-  StreamSubscription<SwitchInput>? _inputs;
+  StreamSubscription<SwitchUpdate>? _inputs;
+  final _changedFollows=<RoomId>{};
+  bool _reloadFollows=false;
+  int? _externalVersion;
   Timer? _afterRefresh;
   Map<RoomId,String> _online={};
   Set<RoomId> _queued={};
@@ -376,7 +379,7 @@ final class AutoAdvance {
   bool _policyChanged=false,_onlyNew=false,_usesQueue=false;
   String _policy='';
 
-  Map<RoomId,String> _liveFollows(List<Room> follows)=><RoomId,String>{
+  Map<RoomId,String> _liveFollows(Iterable<Room> follows)=><RoomId,String>{
     for (final room in follows)
       if (room.status==Broadcast.live && room.listingNotice==null)
         room.id:room.liveOccurrence,
@@ -390,14 +393,22 @@ final class AutoAdvance {
     prefs.special,prefs.primary.encode(),prefs.secondary.encode(),
   ]);
 
-  void _monitorInputs(List<FallbackTarget> steps,RoomOrdering prefs,List<Room> follows) {
+  void _monitorInputs(List<FallbackTarget> steps,RoomOrdering prefs,List<Room> follows,{required bool incremental}) {
     final store=library;
     if (store is! SwitchInputs) return;
     _policy=_policyKey(steps,prefs);
     _usesQueue=steps.any((e)=>e.mode==FallbackMode.queue);
-    _online=_liveFollows(follows);
+    // A retry restricted to A must not acknowledge B's pending notification.
+    // Its snapshot is only for ranking A, not the baseline of all follows.
+    if (!incremental) {
+      _online=_liveFollows(follows);
+      _externalVersion=store is SwitchDeltas?(store as SwitchDeltas).externalFollowVersion:null;
+    }
     _queued=_usesQueue?_queueKeys():<RoomId>{};
-    _inputs??=(store as SwitchInputs).switchInputs.listen(_inputChanged);
+    if (_inputs!=null) return;
+    final updates=store is SwitchDeltas?(store as SwitchDeltas).switchUpdates:
+        (store as SwitchInputs).switchInputs.map<SwitchUpdate>((input)=>(input:input,rooms:null));
+    _inputs=updates.listen(_inputChanged);
   }
 
   void _releaseInputs() {
@@ -405,6 +416,9 @@ final class AutoAdvance {
     _afterRefresh=null;
     unawaited(_inputs?.cancel());
     _inputs=null;
+    _changedFollows.clear();
+    _reloadFollows=false;
+    _externalVersion=null;
     _online.clear();
     _queued.clear();
     _newCandidates.clear();
@@ -413,12 +427,17 @@ final class AutoAdvance {
     _policy='';
   }
 
-  void _inputChanged(SwitchInput input) {
+  void _inputChanged(SwitchUpdate event) {
     if (_closed || _inputs==null || _current?.stage!=Stage.failed) return;
     try {
-      switch (input) {
+      switch (event.input) {
         case SwitchInput.follows:
-          // Do not read a large library for each row of a batch refresh.
+          final ids=event.rooms;
+          if (ids==null) {
+            _reloadFollows=true;
+          } else if (!_reloadFollows) {
+            _changedFollows.addAll(ids);
+          }
           if (_afterRefresh?.isActive!=true) {
             _afterRefresh=Timer(const Duration(milliseconds:180),_updatedFollows);
           }
@@ -444,14 +463,28 @@ final class AutoAdvance {
   void _updatedFollows() {
     if (_closed || _inputs==null || _current?.stage!=Stage.failed) return;
     try {
-      final current=_liveFollows(library.liveFavorites());
+      final store=library;
+      final index=store is SwitchDeltas?store as SwitchDeltas:null;
+      final version=index?.externalFollowVersion;
+      final partial=index!=null && !_reloadFollows && version==_externalVersion;
+      final current=_liveFollows(partial
+          ?index.selectedFollows({for (final id in _changedFollows) id.key})
+          :store.liveFavorites());
       for (final entry in current.entries) {
         final old=_online[entry.key];
         if (old==null || entry.value.isNotEmpty && old!=entry.value) {
           _newCandidates.add(entry.key);
         }
       }
-      _online=current;
+      if (partial) {
+        for (final id in _changedFollows) { _online.remove(id); }
+        _online.addAll(current);
+      } else {
+        _online=current;
+      }
+      _externalVersion=version;
+      _changedFollows.clear();
+      _reloadFollows=false;
       _wakeOnChange();
     } on Object {
       // No new online evidence if the snapshot failed.
@@ -681,10 +714,21 @@ final class AutoAdvance {
       };
       final checked=<RoomId>{};
       final prefs=RoomOrdering.read(library);
-      List<Room> candidatesForVisit()=>probeAll?library.favorites:
-          library.liveFavorites(anchor:owner.room?.id);
+      final anchor=owner.room?.id;
+      List<Room> candidatesForVisit() {
+        final store=library;
+        if (additions==null || store is! FollowSubset) {
+          return probeAll?store.favorites:store.liveFavorites(anchor:anchor);
+        }
+        // Retain the anchor for wraparound ordering, including when offline.
+        final selected=(store as FollowSubset).selectedFollows({
+          if (anchor!=null) anchor.key,for (final id in additions) id.key,
+        });
+        return [for (final r in selected)
+          if (probeAll || r.id==anchor || r.status==Broadcast.live) r];
+      }
       final follows=candidatesForVisit();
-      _monitorInputs(steps,prefs,follows);
+      _monitorInputs(steps,prefs,follows,incremental:additions!=null);
       // A slow secondary lookup can finish before a batched follow update
       // reaches the listener. Compare against the original snapshot, not
       // untried entries past the primary budget.

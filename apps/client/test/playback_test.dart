@@ -145,6 +145,7 @@ final class _SwitchSite extends Example implements BatchStatusSource {
   final batches = <List<Room>>[];
   final singles = <RoomId>[];
   Room? confirmed;
+  RoomId? offline;
 
   @override
   Future<StreamInfo> resolve(Room r) async {
@@ -162,6 +163,7 @@ final class _SwitchSite extends Example implements BatchStatusSource {
   @override
   Future<Room> status(Room r) async {
     singles.add(r.id);
+    if (r.id == offline) return Room(r.id, name: r.name, title: r.title, status: Broadcast.offline);
     if (id == 'backup') return r;
     if (confirmed != null) throw const Failure(Problem.malformed, 'response');
     return Completer<Room>().future;
@@ -260,6 +262,49 @@ void main() {
       await t.pump(const Duration(seconds: 9)); // Independent confirmation.
       expect(next.singles, [next.channel(1).id]);
       expect(session.room?.id, next.channel(1).id);
+      expect(session.stage, Stage.playing);
+    } finally {
+      advance.dispose();
+      await session.dispose();
+      db.close();
+    }
+  });
+
+  testWidgets('a second live follow survives an earlier auto-switch retry timer', (t) async {
+    final db = RoomStore.open(':memory:');
+    final first = _SwitchSite('origin');
+    final next = _SwitchSite('backup');
+    final catalog = Catalog([first, next]);
+    final origin = first.channel(1);
+    final a = next.channel(2), b = next.channel(3);
+    next.offline = a.id;
+    Room idle(Room r) => Room(r.id, name: r.name, title: r.title, status: Broadcast.offline);
+    db.writeFollowing([origin, idle(a), idle(b)], remove: false);
+    db.setPreference('autoSwitchLiveFollows', true);
+    late WatchSession session;
+    final chosen = <RoomId>[];
+    final advance = AutoAdvance(catalog, db, canMove: () => true, occupied: (_) => false,
+        replace: (fresh) { chosen.add(fresh.id); unawaited(session.enter(fresh)); }, exhausted: () {});
+    session = WatchSession(catalog, db, () => Output(false), () => advance.observe(session));
+    try {
+      await session.enter(origin);
+      await t.pump(const Duration(seconds: 5));
+      expect(session.stage, Stage.failed);
+      void update(Room fresh) {
+        final row = db.readForRefresh({fresh.id}).single;
+        db.commitRefresh(() => expect(row.apply(fresh), isTrue));
+      }
+      update(a);
+      await t.pump(const Duration(milliseconds: 180));
+      await t.pump(const Duration(milliseconds: 950));
+      // The second status lands before A is checked, but its batched
+      // notification isn't due until after A's negative reply.
+      update(b);
+      await t.pump(const Duration(milliseconds: 50));
+      expect(next.singles, [a.id]);
+      await t.pump(const Duration(seconds: 2));
+      expect(chosen, [b.id]);
+      expect(next.singles, [a.id, b.id]);
       expect(session.stage, Stage.playing);
     } finally {
       advance.dispose();

@@ -101,6 +101,32 @@ void main() {
     expect(queue.adjacentLive(first, forward: true), isNull);
   });
 
+  test('auto-switch receives one committed set of changed follows and no rolled-back rows', () {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    Room channel(int id, Broadcast status) =>
+        Room(RoomId('douyu', '$id'), name: 'Host', title: 'Live', status: status);
+    db.writeFollowing([for (var i = 1; i <= 3; i++) channel(i, Broadcast.offline)], remove: false);
+    final changes = <SwitchUpdate>[];
+    final subscription = db.switchUpdates.listen(changes.add);
+    addTearDown(subscription.cancel);
+    void refresh() {
+      for (final row in db.readForRefresh(null)) {
+        final id = int.parse(row.room.id.value);
+        expect(row.apply(channel(id, id == 2 ? Broadcast.offline : Broadcast.live)), isTrue);
+      }
+      expect(changes, isEmpty);
+    }
+    expect(() => db.commitRefresh(() {
+      refresh();
+      throw StateError('aborted');
+    }), throwsStateError);
+    expect(db.liveFavorites(), isEmpty);
+    db.commitRefresh(refresh);
+    expect(changes.single.input, SwitchInput.follows);
+    expect(changes.single.rooms, {RoomId('douyu', '1'), RoomId('douyu', '3')});
+  });
+
   test('a second window can stop automatic writes without disabling page refresh', () async {
     final dir = await Directory.systemTemp.createTemp('astra-follows-');
     addTearDown(() => dir.delete(recursive: true));

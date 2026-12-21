@@ -340,7 +340,7 @@ class WebTransport with _PublicStreams, _DouyuCatalogueTransport implements Dead
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, TranslationDailyLedger, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, FollowCursor, RedFollowSource, RoomSettingReader, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, TranslationDailyLedger, SwitchDeltas, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, FollowCursor, RedFollowSource, RoomSettingReader, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
   @override
   void arrange(List<String> expected,List<String> ordered) {
     final keys = ordered.toSet();
@@ -586,16 +586,22 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     }
   }
   final Database _db;
-  final _switchSignals=StreamController<SwitchInput>.broadcast(sync:true);
-  Set<SwitchInput>? _switchBatch;
-  @override Stream<SwitchInput> get switchInputs=>_switchSignals.stream;
-  void _markInput(SwitchInput input) {
+  final _switchSignals=StreamController<SwitchUpdate>.broadcast(sync:true);
+  Map<SwitchInput,Set<RoomId>?>? _switchBatch;
+  @override Stream<SwitchInput> get switchInputs=>switchUpdates.map((event)=>event.input);
+  @override Stream<SwitchUpdate> get switchUpdates=>_switchSignals.stream;
+  @override int get externalFollowVersion=>_observeFollowWrites();
+
+  void _markInput(SwitchInput input,{RoomId? room}) {
     if (!_switchSignals.hasListener || _switchSignals.isClosed) return;
     final batch=_switchBatch;
-    if (batch!=null) {
-      batch.add(input);
+    if (batch==null) {
+      _switchSignals.add((input:input,rooms:room==null?null:Set<RoomId>.unmodifiable([room])));
+    } else if (room==null) {
+      batch[input]=null;
     } else {
-      _switchSignals.add(input);
+      // A full invalidation takes precedence over all individual changes.
+      batch.putIfAbsent(input,()=><RoomId>{})?.add(room);
     }
   }
 
@@ -657,7 +663,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
 
   void _write(void Function() run) {
     _db.execute('BEGIN IMMEDIATE');
-    final changes=<SwitchInput>{};
+    final changes=<SwitchInput,Set<RoomId>?>{};
     _switchBatch=changes;
     try {
       run();
@@ -672,7 +678,10 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     }
     // Dispatch only committed state. Consumers may read the queue immediately
     // to distinguish a remove followed by a re-add in the same event loop.
-    for (final input in changes) {_markInput(input);}
+    for (final entry in changes.entries) {
+      final rooms=entry.value;
+      _switchSignals.add((input:entry.key,rooms:rooms==null?null:Set<RoomId>.unmodifiable(rooms)));
+    }
   }
 
   // Only local library rows carry these fields. Room.toJson, portable
@@ -1084,7 +1093,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
           _followWrites++;
         }
         if (applied && (room.status!=fresh.status || room.liveOccurrence!=fresh.liveOccurrence ||
-            room.listingNotice!=fresh.listingNotice)) _markInput(SwitchInput.follows);
+            room.listingNotice!=fresh.listingNotice)) _markInput(SwitchInput.follows,room:room.id);
         return applied;
       }
       yield (room:room,apply:apply);
@@ -1113,7 +1122,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     }
     _db.execute("UPDATE library SET data=? WHERE kind='follow' AND identity=?",
         [_localRoomData(room,previous:previous),room.id.key]);
-    if (_switchSignals.hasListener && follows(room.id)) _markInput(SwitchInput.follows);
+    if (_switchSignals.hasListener && follows(room.id)) _markInput(SwitchInput.follows,room:room.id);
   }
   @override
   void watched(Room visited, DateTime at) {

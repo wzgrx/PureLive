@@ -32935,7 +32935,7 @@
       "ui.room.rotation",
       "ui.multi.area"
     ],
-    "note": "自动换台按来源控制数量，推荐从有限页中随机排序。找不到可用房间时等待新开播和轮播变更，已检查的房间不反复请求。",
+    "note": "自动换台按来源控制数量，推荐从有限页中随机排序。找不到可用房间时等待开播和轮播变更。逐批核对新开播的房间，重试期间到达的下一批仍会检查。其他窗口提交后重新核对在播列表。",
     "links": [
       [
         "候选变化通知",
@@ -32945,7 +32945,7 @@
       [
         "提交后通知自动换台",
         "packages/adapters/lib/astra_adapters.dart",
-        "for (final input in changes) {_markInput(input);}"
+        "_switchSignals.add((input:entry.key,rooms:"
       ],
       [
         "成功刷新后识别开播",
@@ -32956,6 +32956,21 @@
         "耗尽后监听开播与轮播",
         "packages/application/lib/src/automatic.dart",
         "void _monitorInputs("
+      ],
+      [
+        "合并同一批关注状态变更",
+        "packages/contracts/lib/astra_contracts.dart",
+        "typedef SwitchUpdate ="
+      ],
+      [
+        "按房间复核并保留稍后到达的开播通知",
+        "packages/application/lib/src/automatic.dart",
+        "void _updatedFollows()"
+      ],
+      [
+        "仅按候选和当前房间读取排序",
+        "packages/application/lib/src/automatic.dart",
+        "final selected=(store as FollowSubset).selectedFollows("
       ],
       [
         "只检查新增候选",
@@ -46298,7 +46313,7 @@
       [
         "保留原房间作为开播列表定位点",
         "packages/application/lib/src/automatic.dart",
-        "library.liveFavorites(anchor:owner.room?.id);"
+        "store.liveFavorites(anchor:anchor);"
       ],
       [
         "按在播状态缩小关注读取范围",
