@@ -90,6 +90,9 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 # Keep Flutter's allocator and use the selected mpv development environment.
 set(MIMALLOC_USE_STATIC_LIBS OFF CACHE BOOL "Use the platform allocator" FORCE)
+# path_provider_android pulls in the optional jni FFI plugin on desktop.
+# Neither desktop client runs a JVM. Keep a build host's JDK out of the bundle.
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 include("${CMAKE_CURRENT_BINARY_DIR}/astra_plugins.cmake")
 
 # Flutter installs plugin binaries as files, so CMake never replaces their

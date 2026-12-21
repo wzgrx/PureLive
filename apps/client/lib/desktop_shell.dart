@@ -434,8 +434,26 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
 
   bool _nativeLayout = false;
   bool _awaitingHome = true;
-  void afterFrame() {
-    if (_closing || _released || !_awaitingHome) return;
+  Rect? _pendingPlacement;
+  Future<void> afterFrame() async {
+    if (_retired() || !_awaitingHome) return;
+    final placement=_pendingPlacement;
+    if (placement!=null) {
+      // GTK measures the header only after mapping the first Flutter frame.
+      // Before that, setting outer bounds resizes the content instead and
+      // adds another title bar to the saved height on every launch.
+      try {
+        final mapped=await waitForDesktopWindow(
+            ()=>_window.isVisible && _window.bounds.height>_window.contentSize.height,
+            retired:_retired);
+        if (_retired() || !_awaitingHome) return;
+        if (mapped && !_window.isMinimized && !_window.isFullScreen && !miniature) {
+          _window.bounds=placement.toNative();
+        }
+      } catch (_) { /* A window manager may own initial placement. */ }
+      _pendingPlacement=null;
+    }
+    if (_retired() || !_awaitingHome) return;
     _awaitingHome = false;
     if (!secondary && !_nativeLayout && store.preference('rememberWindowGeometry')!=false && store.preference('desktop.max')==true) {
       try { _window.maximize(); } catch (_) {}
@@ -572,12 +590,12 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
     return active??screens.where((e)=>e.primary).firstOrNull??screens.firstOrNull;
   }
 
-  static Rect _reachable(Rect box,{required bool small,String? preferred,bool offscreenOnly=false}) {
+  static Rect _reachable(Rect box,{required bool small,String? preferred,bool offscreenOnly=false,bool centered=false}) {
     final area=_display(box,desktopMonitors(),preferred:preferred)?.work;
     if (area==null || offscreenOnly && area.overlaps(box)) return box;
     final w=math.min(area.width,math.max(small?240.0:440.0,box.width));
     final h=math.min(area.height,math.max(small?135.0:320.0,box.height));
-    final center=!area.overlaps(box);
+    final center=centered || !area.overlaps(box);
     final left=center?area.center.dx-w/2:box.left;
     final top=center?area.center.dy-h/2:box.top;
     return Rect.fromLTWH(left.clamp(area.left,math.max(area.left,area.right-w)).toDouble(),
@@ -590,15 +608,24 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
   }
   void _restoreBounds() {
     _window.minimumSize=const Size(440,320).toNative();
-    if (secondary || store.preference('rememberWindowGeometry')==false) {
-      final dimensions=DesktopSizing.initial(store);
-      final desired=Rect.fromLTWH(_window.bounds.toRect().left,_window.bounds.toRect().top,
-          dimensions.width.toDouble(),dimensions.height.toDouble());
-      _window.bounds=_reachable(desired,small:false).toNative();
-      _window.center();
-      return;
-    }
     final initial=_window.bounds.toRect();
+    final fixed=secondary || store.preference('rememberWindowGeometry')==false;
+    final target=_startupBounds(initial,fixed);
+    if (Platform.isLinux) {
+      _pendingPlacement=target;
+    } else {
+      _window.bounds=target.toNative();
+      if (fixed) _window.center();
+    }
+  }
+  Rect _startupBounds(Rect initial,bool fixed) {
+    if (fixed) {
+      final dimensions=DesktopSizing.initial(store);
+      final desired=Rect.fromLTWH(initial.left,initial.top,
+          dimensions.width.toDouble(),dimensions.height.toDouble());
+      // GTK's asynchronous resize leaves center() looking at the old size.
+      return _reachable(desired,small:false,centered:Platform.isLinux);
+    }
     final rect=Rect.fromLTWH(_number('desktop.x',initial.left),_number('desktop.y',initial.top),
       _number('desktop.width',_number('window_width',1280)),
       _number('desktop.height',_number('window_height',720)));
@@ -607,7 +634,7 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
         (rect.topLeft-reachable.topLeft).distance>1) {
       _relocated='上次的窗口位置超出当前工作区，已将窗口移回屏幕。';
     }
-    _window.bounds=reachable.toNative();
+    return reachable;
   }
   void _remember() {
     if (secondary || _awaitingHome || _transition || _inSystem) return;

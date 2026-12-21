@@ -359,12 +359,12 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
       MediaKit.ensureInitialized();
       return;
     }
-    // media_kit normally checks the unversioned development name first.
-    // In an Astra bundle the GL plugin links to the versioned runtime.
-    final bundled=File.fromUri(File(Platform.resolvedExecutable).parent.uri.resolve('lib/libmpv.so.2'));
-    final custom=Platform.environment['LIBMPV_LIBRARY_PATH'];
-    MediaKit.ensureInitialized(libmpv:(custom==null || custom.isEmpty) && bundled.existsSync()
-        ?bundled.path:null);
+    // The video plugin already links this SONAME. Reuse its loaded instance:
+    // opening an absolute path can load a second engine under LD_LIBRARY_PATH
+    // and passing handles between the two aborts inside mpv_render_context_create.
+    const soname='libmpv.so.2';
+    final bundled=File(Platform.resolvedExecutable).parent.uri.resolve('lib/$soname');
+    MediaKit.ensureInitialized(libmpv:File.fromUri(bundled).existsSync()?soname:null);
     PlaybackOutput.setLinuxDevices(_linuxDeviceTypes());
   }
 

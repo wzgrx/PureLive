@@ -27,7 +27,8 @@ def inspect_bundle(bundle):
         raise ValueError(f'Unexpected or stale Linux client version {label}')
 
     programs = ['astra', 'astra-guest', 'astra-account']
-    for name in programs + ['lib/libapp.so', 'lib/libmpv.so.2', 'lib/libflutter_linux_gtk.so',
+    for name in programs + ['lib/libapp.so', 'lib/libmpv.so.2', 'lib/libmedia_kit_video_plugin.so',
+                            'lib/libflutter_linux_gtk.so',
                             'data/icudtl.dat', 'data/flutter_assets/NOTICES.Z', 'data/purelive.png',
                             'share/applications/com.mystyle.purelive.astra.desktop']:
         file = bundle / name
@@ -42,6 +43,10 @@ def inspect_bundle(bundle):
     libraries = bundle / 'lib'
     for binary in [*(bundle / name for name in programs), *sorted(libraries.glob('*.so*'))]:
         dynamic = subprocess.check_output(['readelf', '-d', binary], text=True, env=env)
+        # Dart reopens the video plugin's SONAME to share its mpv instance.
+        if (binary.name == 'libmedia_kit_video_plugin.so' and
+                not re.search(r'\(NEEDED\).*?\[libmpv\.so\.2\]', dynamic)):
+            raise ValueError('Linux video plugin must link libmpv.so.2')
         for paths in re.findall(r'\((?:RUNPATH|RPATH)\).*?\[(.*?)\]', dynamic):
             if any(not path.startswith(('$ORIGIN', '/usr/lib/')) for path in paths.split(':')):
                 raise ValueError(f'Build-specific search path in {binary.name}: {paths}')

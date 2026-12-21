@@ -60,6 +60,9 @@ add_subdirectory("runner")
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# path_provider_android pulls in the optional jni FFI plugin on desktop.
+# Neither desktop client runs a JVM. Keep a build host's JDK out of the bundle.
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 include(flutter/generated_plugins.cmake)
 
 # C++/WinRT must select standard coroutines with the VS 2026 STL.
