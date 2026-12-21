@@ -1,5 +1,8 @@
 """Transport and timing fixtures. No model weights, microphones or external hosts."""
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
+import threading
 import tempfile
 import unittest
 
@@ -103,6 +106,38 @@ class CompanionProtocol(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((after["start_us"], after["end_us"]), (31_000_000, 32_000_000))
         self.assertEqual(b"".join(self.engine.audio), pcm + voiced)
         await ws.close()
+
+    async def test_cuda_warmup_is_once_per_worker_and_failure_preserves_real_audio(self):
+        calls = []
+        original = self.engine.transcribe
+
+        def prepare():
+            calls.append(("warm", threading.get_ident()))
+            raise RuntimeError("warmup only")
+
+        def transcribe(pcm, source):
+            calls.append(("audio", threading.get_ident()))
+            return original(pcm, source)
+
+        self.engine.device = "cuda"
+        self.engine.prepare_speech = prepare
+        self.engine.transcribe = transcribe
+        pin, _ = self.auth.begin()
+        headers = {"Authorization": "Bearer " + self.auth.exchange(pin)}
+        with redirect_stderr(StringIO()) as errors:
+            for recording in (True, False, False):
+                async with self.client.ws_connect("/v1/speech", headers=headers) as ws:
+                    await ws.send_json(dict(type="session.start", mode="chunkedAsr", recording=recording,
+                                            encoding="pcmS16le", sample_rate=16000, channels=1))
+                    await ws.send_bytes(bytes(3200))
+                    await ws.send_json(dict(type="input.commit"))
+                    cue = await ws.receive_json(timeout=3)
+                    self.assertEqual((cue["type"], cue["start_us"], cue["end_us"]), ("final", 0, 100000))
+        self.assertIn("语音预热失败", errors.getvalue())
+        self.assertEqual([name for name, _ in calls], ["audio", "warm", "audio", "audio"])
+        self.assertEqual(len({thread for _, thread in calls}), 1)
+        self.assertNotEqual(calls[0][1], threading.get_ident())
+        self.assertEqual(self.engine.audio, [bytes(3200)] * 3)
 
     async def test_live_silence_does_not_close_the_session(self):
         pin, _ = self.auth.begin()

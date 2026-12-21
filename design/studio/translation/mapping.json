@@ -612,6 +612,14 @@
         "class Engine:"
       ],
       [
+        "apps/companion/server.py",
+        "def prepare_live_speech("
+      ],
+      [
+        "apps/companion/engine.py",
+        "def prepare_speech("
+      ],
+      [
         "apps/client/lib/offline_model_catalog.dart",
         "final class OfflineModelRelease "
       ],

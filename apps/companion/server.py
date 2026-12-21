@@ -30,8 +30,9 @@ class Scheduler:
     def __init__(self):
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="inference")
         self.pending = set()
+        self._speech_prepared = False
 
-    async def run(self, operation, *args):
+    def _submit(self, operation, *args):
         if len(self.pending) >= 8:
             raise web.HTTPServiceUnavailable()
         future = asyncio.get_running_loop().run_in_executor(self.worker, operation, *args)
@@ -42,8 +43,25 @@ class Scheduler:
                 done.exception()  # Also observe native failures after a peer has left.
 
         future.add_done_callback(retire)
+        return future
+
+    async def run(self, operation, *args):
         # Do not release capacity until a running native operation actually ends.
-        return await asyncio.shield(future)
+        return await asyncio.shield(self._submit(operation, *args))
+
+    def prepare_live_speech(self, engine):
+        if engine.device != "cuda" or self._speech_prepared or self.pending:
+            return
+        # Submit once before the first live PCM. Keep reading the socket while
+        # the same serial worker initializes. Real inference can always retry.
+        future = self._submit(engine.prepare_speech)
+        self._speech_prepared = True
+
+        def report(done):
+            if not done.cancelled() and done.exception() is not None:
+                print("语音预热失败，将直接处理实际音频。", file=sys.stderr)
+
+        future.add_done_callback(report)
 
 
 # Use a pause near the end of a full window, rather than cutting through
@@ -131,6 +149,8 @@ class Audio:
             return False
         if kind == "session.start":
             self.start(msg)
+            if not self.recording:
+                self.scheduler.prepare_live_speech(self.engine)
         elif not self.started:
             raise ValueError
         elif kind == "input.clock":

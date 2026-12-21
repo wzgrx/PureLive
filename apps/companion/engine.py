@@ -139,6 +139,21 @@ class Engine:
                 output[i] = dict(id=items[i]["id"], text=text, detected_language=pair[0])
         return output
 
+    def prepare_speech(self):
+        """Run once on the inference worker, while the first utterance arrives."""
+        import numpy as np
+        from faster_whisper.vad import get_speech_timestamps
+
+        silence = np.zeros(8000, dtype=np.float32)
+        get_speech_timestamps(silence)
+        # VAD would skip the entire sample. Drive the lazy decoder explicitly,
+        # with a bounded token count and no path to a client or transcript.
+        segments, _ = self.whisper.transcribe(
+            silence, language="en", beam_size=1, temperature=0.0,
+            condition_on_previous_text=False, vad_filter=False, max_new_tokens=2,
+        )
+        next(iter(segments), None)
+
     def transcribe(self, pcm, source):
         import numpy as np
 
