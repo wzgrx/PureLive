@@ -2219,6 +2219,7 @@
   "本次更新说明": "What's new",
   "本次观看": "This session",
   "本次观看历史": "This viewing session",
+  "接收端需更新才能核对小红书主播。此次已排除 {parts}。": "Update the receiving device to verify Xiaohongshu streamers. Excluded this time: {parts}.",
   "本次请求最多保留 {seconds} 秒，超时后请重新配对。": "This request lasts up to {seconds} seconds. Pair again if it expires.",
   "本段无声录像将结束并尝试保存至录制中心。": "The silent recording will stop. PureLive will try to save it to the Record Center.",
   "本轮房间均未能播放，已停止轮播": "No room in this cycle could play. Rotation stopped.",

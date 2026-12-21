@@ -477,6 +477,50 @@ void main() {
       expect(store.preference('liveAlertRoomKeys'),[original.id.key]);
     });
 
+    test('older peers cannot attach unowned room references to another presenter', () async {
+      final local=red('123',bob);
+      final now=DateTime.utc(2026,1,1);
+      store.favorite(local,true);
+      store.watched(local,now);
+      final old=DeviceData({
+        'backupVersion':4,'settingsIncluded':true,
+        'settings':{'liveAlertEnabled':true,'liveAlertRoomKeys':[local.id.key],'detailedLines':true},
+        'tags':{
+          'tags':[{'id':'t','name':'dance'}],
+          'roomTagsMap':{local.id.key:['t'],'douyu:77':['t']},
+        },
+        'astraVisits':{'version':1,'items':[
+          {'key':local.id.key,'at':now.millisecondsSinceEpoch+1000},
+        ]},
+      });
+      final affected={DataPart.settings,DataPart.tags,DataPart.history};
+      expect(old.needsPresenterChecks,affected);
+      final plan=await store.readTransfer(old.select(affected).data);
+      final review=store.reviewTransfer(plan);
+      expect(review.replacementConflicts,affected);
+      store.merge(plan,reviewed:review);
+      expect(store.tagsFor(local.id),isEmpty);
+      expect(store.visits(local.id).visits,1);
+      expect(store.preference('liveAlertRoomKeys'),isNull);
+      expect(store.tagsFor(RoomId('douyu','77')),['dance']);
+      expect(store.preference('detailedLines'),isTrue);
+      // A complete history card stays in the same section as its own visits.
+      final history=store.deviceSnapshot().select({DataPart.history});
+      expect(history.needsPresenterChecks,isEmpty);
+
+      final fresh=RoomStore.open(':memory:');
+      addTearDown(fresh.close);
+      final journal=await fresh.readTransfer(old.select({DataPart.history}).data);
+      expect(fresh.merge(journal),isFalse);
+      fresh.watched(local,now);
+      expect(fresh.visits(local.id).visits,1);
+      final unknown=red('456','');
+      fresh.watched(unknown,now);
+      final card=await store.readTransfer(fresh.deviceSnapshot().select({DataPart.history}).data);
+      expect(store.merge(card),isTrue);
+      expect(store.visits(unknown.id).visits,1);
+    });
+
     test('contradictory cards still block tag replacement after both cards are deselected', () async {
       final one=red('123',alice), other=red('123',bob);
       final source=RoomStore.open(':memory:');

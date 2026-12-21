@@ -2219,6 +2219,7 @@
   "本次更新说明": "Novidades",
   "本次观看": "Esta sessão",
   "本次观看历史": "Mostrar histórico",
+  "接收端需更新才能核对小红书主播。此次已排除 {parts}。": "Atualize o dispositivo de destino para verificar os criadores do Xiaohongshu. Itens excluídos desta vez: {parts}.",
   "本次请求最多保留 {seconds} 秒，超时后请重新配对。": "A solicitação dura até {seconds} segundos. Se expirar, faça o pareamento novamente.",
   "本段无声录像将结束并尝试保存至录制中心。": "A gravação sem áudio vai parar. O aplicativo tentará salvá-la na Central de gravação.",
   "本轮房间均未能播放，已停止轮播": "Nenhuma sala pôde ser reproduzida. Rotação interrompida.",

@@ -2219,6 +2219,7 @@
   "本次更新说明": "Neuigkeiten",
   "本次观看": "Diese Sitzung",
   "本次观看历史": "Verlauf anzeigen",
+  "接收端需更新才能核对小红书主播。此次已排除 {parts}。": "Aktualisiere das Empfangsgerät, um Xiaohongshu-Streamer zu prüfen. Diesmal ausgeschlossen: {parts}.",
   "本次请求最多保留 {seconds} 秒，超时后请重新配对。": "Die Anfrage gilt bis zu {seconds} Sekunden. Kopple die Geräte danach erneut.",
   "本段无声录像将结束并尝试保存至录制中心。": "Die Aufnahme ohne Ton endet und wird nach Möglichkeit in der Aufnahmezentrale gespeichert.",
   "本轮房间均未能播放，已停止轮播": "Kein Raum konnte abgespielt werden. Wechsel beendet.",

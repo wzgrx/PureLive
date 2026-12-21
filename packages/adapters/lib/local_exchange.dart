@@ -72,6 +72,45 @@ abstract final class RedTransferOwners {
     }
   }
 
+  static Iterable<(DataPart,String)> _references(Json data) sync* {
+    final links=_value(data,'tags','roomTagsMap');
+    if (links is Json) {
+      for (final key in links.keys.where(_valid)) { yield (DataPart.tags,key); }
+    }
+    for (final section in ['refresh','settings']) {
+      final alerts=_value(data,section,'liveAlertRoomKeys');
+      if (alerts is List) {
+        for (final key in alerts.whereType<String>().where(_valid)) {
+          yield (DataPart.settings,key);
+        }
+      }
+    }
+    for (final row in _rows(data,'astraVisits','items')) {
+      final key=row['key'];
+      if (key is String && _valid(key)) yield (DataPart.history,key);
+    }
+  }
+
+  // Old receivers can independently uncheck follows after the sender's
+  // selection. Only a history card travels inseparably with its own visits.
+  static Set<DataPart> requiringChecks(Json data) {
+    final result=<DataPart>{};
+    final cards=<String,String?>{};
+    for (final room in _cards(data,'history','historyRooms')) { add(cards,room); }
+    for (final (part,key) in _references(data)) {
+      if (part!=DataPart.history || cards[key]==null) result.add(part);
+    }
+    if (cards.isNotEmpty) {
+      for (final room in _cards(data,'favorite','favoriteRooms')) {
+        if (cards.containsKey(room.id.key)) add(cards,room);
+      }
+      final prior=read(data[field]);
+      if (cards.entries.any((e)=>e.value==null ||
+          prior.containsKey(e.key) && prior[e.key]!=e.value)) result.add(DataPart.history);
+    }
+    return result;
+  }
+
   // Both the sender and the receiver may narrow a snapshot. Never forward
   // the entire incoming map, even if the original selection included it.
   static Map<String,String?> select(Json source,Json selected) {
@@ -82,22 +121,10 @@ abstract final class RedTransferOwners {
           _cards(source,section,key),
     ];
     if (omitted.isEmpty && !source.containsKey(field)) return {};
-    final wanted=<String>{};
-    void need(Object? key) {
-      if (key is String && _valid(key)) wanted.add(key);
-    }
-    final links=_value(selected,'tags','roomTagsMap');
-    if (links is Json) links.keys.forEach(need);
-    for (final section in ['refresh','settings']) {
-      final alerts=_value(selected,section,'liveAlertRoomKeys');
-      if (alerts is List) alerts.forEach(need);
-    }
-    for (final item in _rows(selected,'astraVisits','items')) {
-      need(item['key']);
-    }
-    for (final room in _cards(selected,'history','historyRooms')) {
-      need(room.id.key);
-    }
+    final wanted={
+      for (final (_,key) in _references(selected)) key,
+      for (final room in _cards(selected,'history','historyRooms')) room.id.key,
+    };
     if (wanted.isEmpty) return {};
     final checks=read(source[field])..removeWhere((key,_)=>!wanted.contains(key));
     for (final room in omitted.expand((cards)=>cards)) {
@@ -170,6 +197,7 @@ class DeviceData {
     return result;
   }
   final Json data;
+  Set<DataPart> get needsPresenterChecks=>RedTransferOwners.requiringChecks(data);
   static const _meta = {'backupVersion','settingsIncluded','sensitiveDataIncluded','backupScope',RedTransferOwners.field};
   static const _special = {
     'tags':DataPart.tags,'roomNotes':DataPart.roomNotes,'roomAssociations':DataPart.roomAssociations,
@@ -492,6 +520,10 @@ typedef SyncGive = Future<DeviceData?> Function(String peer);
 /// access or command endpoint. An accepted request consumes the code.
 class LocalExchange {
   static const _status = '/api/remote-sync/status';
+  static const _ownerHeader='x-purelive-red-owners';
+  static const _ownerCapability='redOwnerChecks';
+  bool _requestChecksOwners=false;
+  bool get requesterChecksOwners=>reviewing && _requestChecksOwners;
   static const _settings = '/api/remote-sync/settings';
   static const _pair = 'x-purelive-pairing';
   static const _kind = 'pure_live_sync';
@@ -767,7 +799,7 @@ class LocalExchange {
         reply(403);
       } else if (request.uri.path == _status && request.method == 'GET') {
         reply(200,{'id':_identity,'name':name,'platform':Platform.operatingSystem,'version':'6.3.0',
-          'ip':_server!.address.address,'port':_server!.port,'syncParts':DataPart.values.map((p) => p.name).toList()});
+          _ownerCapability:1,'ip':_server!.address.address,'port':_server!.port,'syncParts':DataPart.values.map((p) => p.name).toList()});
       } else if (request.uri.path != _settings || !{'GET','POST'}.contains(request.method)) {
         reply(404);
       } else if (_busy) {
@@ -779,9 +811,13 @@ class LocalExchange {
         reserved = _busy = true;
         rotate();
         if (request.method == 'GET') {
+          final supportsOwners=request.headers.value(_ownerHeader)=='1';
+          _requestChecksOwners=supportsOwners;
           final outgoing = await review<DeviceData>(()=>onSend(peer.address));
           if (ticket != _generation || outgoing == null) {
             reply(403);
+          } else if (!supportsOwners && outgoing.needsPresenterChecks.isNotEmpty) {
+            reply(409);
           } else {
             final body=await _encode({'code':200,'data':outgoing.data,'msg':'ok'});
             if (ticket!=_generation) return;
@@ -815,7 +851,10 @@ class LocalExchange {
     } catch (_) {
       try { reply(400); } catch (_) {}
     } finally {
-      if (reserved && ticket == _generation) _busy = false;
+      if (reserved && ticket == _generation) {
+        _busy=false;
+        _requestChecksOwners=false;
+      }
       try { await response.close(); } catch (_) {}
     }
   }
@@ -834,6 +873,7 @@ class LocalExchange {
       if (bytes!=null && bytes.length>_limit) throw const Failure(Problem.unavailable,'同步内容超过 32 MB，请减少选择项');
       final request = await client.openUrl(document == null ? 'GET' : 'POST',parsed.replace(path:route));
       request.followRedirects = false;
+      if (route==_settings && document==null) request.headers.set(_ownerHeader,'1');
       if (pin != null) {
         if (!RegExp(r'^\d{6}$').hasMatch(pin)) throw const Failure(Problem.malformed,'请输入六位配对码');
         request.headers.set(_pair,pin);
@@ -870,11 +910,22 @@ class LocalExchange {
   }
 
   Future<void> send(Uri endpoint,String pin,DeviceData snapshot) async {
+    await sendSelected(endpoint,pin,(_) async=>snapshot);
+  }
+
+  Future<bool> sendSelected(Uri endpoint,String pin,
+      Future<DeviceData?> Function(bool checksOwners) choose) async {
     final epoch = _generation;
     final remote = (await _call(endpoint,_status))['data'];
     if (epoch != _generation) throw const Failure(Problem.cancelled,'已取消');
     if (remote is! Json || remote['syncParts'] is! List) {
       throw const Failure(Problem.unsupported,'此设备缺少分项合并能力，请使用完整备份文件');
+    }
+    final checksOwners=remote[_ownerCapability]==1;
+    final snapshot=await choose(checksOwners);
+    if (snapshot==null || epoch!=_generation) return false;
+    if (!checksOwners && snapshot.needsPresenterChecks.isNotEmpty) {
+      throw const Failure(Problem.unsupported,'请先更新接收端，再同步涉及小红书主播的资料');
     }
     final accepts = remote['syncParts'] as List;
     if (snapshot.counts.keys.any((v) => !accepts.contains(v.name))) {
@@ -884,6 +935,7 @@ class LocalExchange {
       'type':_kind,'version':1,'settings':snapshot.data,'sections':snapshot.sections,
     });
     if (reply['data'] != true) throw const Failure(Problem.transport,'对方未确认导入');
+    return true;
   }
 
   Future<void> sendLegacyTv(Uri endpoint,DeviceData all) async {
@@ -914,6 +966,7 @@ class LocalExchange {
     for (final client in _clients.toList()) { client.close(force:true); }
     _clients.clear();
     _busy = false;
+    _requestChecksOwners=false;
     _invalid = 0;
     code = '';
     _seen.clear();

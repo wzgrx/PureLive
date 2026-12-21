@@ -57,7 +57,8 @@ class _SyncPageState extends State<_SyncPage> {
   }
 
   bool current(int stamp) => mounted && stamp == revision;
-  bool get ready => mounted && !working && _prompts.isEmpty && ModalRoute.of(context)?.isCurrent == true &&
+  bool get ready => !working && _canPrompt;
+  bool get _canPrompt => mounted && _prompts.isEmpty && ModalRoute.of(context)?.isCurrent == true &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   Future<T?> _dialog<T>(WidgetBuilder builder) async {
     if (!mounted || _prompts.isNotEmpty) return null;
@@ -79,11 +80,13 @@ class _SyncPageState extends State<_SyncPage> {
 
   DeviceData _mine() => host.store.deviceSnapshot();
 
-  Future<DeviceData?> _pick(String peer,DeviceData data,bool incoming) async {
+  Future<DeviceData?> _pick(String peer,DeviceData data,bool incoming,{bool checksOwners=true}) async {
     final totals = data.counts;
+    if (totals.isEmpty) throw const Failure(Problem.unavailable,'没有可以同步的资料');
+    final omitted=checksOwners?const <DataPart>{}:data.needsPresenterChecks.intersection(totals.keys.toSet());
+    for (final part in omitted) { totals.remove(part); }
     final ordinary = totals.keys.where((key)=>key!=DataPart.localEvents).toSet();
     final enabled = {...ordinary};
-    if (totals.isEmpty) throw const Failure(Problem.unavailable,'没有可以同步的资料');
     return _dialog<DeviceData>((ctx) => StatefulBuilder(builder:(ctx,refresh) {
       final all=enabled.containsAll(ordinary);
       final tv=TelevisionSettings.active(ctx);
@@ -108,6 +111,10 @@ class _SyncPageState extends State<_SyncPage> {
         title:Text(ClientWords.of(ctx,incoming?'接收自 {peer}':'发送给 {peer}',args:{'peer':peer})),
         content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
           const AstraText('仅在可信局域网中使用。资料通过 HTTP 传输，排除登录信息。'),
+          if (omitted.isNotEmpty) Padding(padding:const EdgeInsets.only(top:10),
+            child:Text(ClientWords.of(ctx,'接收端需更新才能核对小红书主播。此次已排除 {parts}。',
+                args:{'parts':omitted.map((part)=>ClientWords.of(ctx,part.title)).join(' / ')}),
+                style:TextStyle(color:Theme.of(ctx).colorScheme.primary,fontWeight:FontWeight.w600))),
           if (answering) Text(ClientWords.of(ctx,'本次请求最多保留 {seconds} 秒，超时后请重新配对。',
               args:{'seconds':LocalExchange.reviewWindow.inSeconds})),
           if (ordinary.isNotEmpty) TextButton(onPressed:()=>refresh(() {
@@ -157,7 +164,7 @@ class _SyncPageState extends State<_SyncPage> {
   });
 
   Future<DeviceData?> _offer(String peer) => _respond<DeviceData?>(null,(stamp) async {
-    final kept=await _pick(peer,_mine(),false);
+    final kept=await _pick(peer,_mine(),false,checksOwners:_exchange.requesterChecksOwners);
     return current(stamp) && _exchange.reviewing ? kept : null;
   });
 
@@ -242,9 +249,12 @@ class _SyncPageState extends State<_SyncPage> {
         await _reviewIncoming(label,snapshot,()=>current(stamp));
         return;
       } else {
-        final packet = await _pick(label,_mine(),false);
-        if (!current(stamp) || packet == null) return;
-        await _exchange.send(remote,code,packet);
+        final sent=await _exchange.sendSelected(remote,code,(checksOwners) async {
+          if (!current(stamp) || !_canPrompt) return null;
+          final packet=await _pick(label,_mine(),false,checksOwners:checksOwners);
+          return current(stamp)?packet:null;
+        });
+        if (!sent) return;
       }
       if (current(stamp)) setState(() => hint = '对方已确认接收');
     });

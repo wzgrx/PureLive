@@ -2219,6 +2219,7 @@
   "本次更新说明": "Nouveautés",
   "本次观看": "Cette session",
   "本次观看历史": "Afficher l’historique",
+  "接收端需更新才能核对小红书主播。此次已排除 {parts}。": "Mettez à jour l’appareil destinataire pour vérifier les créateurs Xiaohongshu. Éléments exclus cette fois-ci : {parts}.",
   "本次请求最多保留 {seconds} 秒，超时后请重新配对。": "La demande reste valide jusqu’à {seconds} secondes. Recommencez le jumelage si elle expire.",
   "本段无声录像将结束并尝试保存至录制中心。": "L’enregistrement sans son va s’arrêter. PureLive tentera de le sauvegarder dans le Centre d’enregistrement.",
   "本轮房间均未能播放，已停止轮播": "Aucun salon disponible. Rotation arrêtée.",

@@ -138,25 +138,28 @@ final class TransferChanged implements Exception {
 }
 
 extension RestoreReview on RoomStore {
-  _HistoryRestore _reviewHistory(TransferPlan plan) {
+  _HistoryRestore _reviewHistory(TransferPlan plan,String? Function(String) resolveOwner) {
     final existing=<String,int?>{
       for (final row in _db.select("SELECT identity,at FROM library WHERE kind='history' ORDER BY seq DESC"))
         row['identity'] as String:row['at'] as int?,
     };
     final cards={for (final room in plan.history) room.id.key:room};
     final keys={...cards.keys,for (final (key,_) in plan.visits)
-      if (plan._presenters.containsKey(key)) key};
+      if (plan._presenters.containsKey(key) || plan._unattributed(key)) key};
     final conflicts=<String>{};
     // Check even an older or undated card. Its visits can be more recent
     // than the stored card. A selected journal may also have an owner
     // constraint from an unselected Red follow in the same backup.
     final check=<String>[];
     for (final key in keys) {
-      if (plan._presenters.containsKey(key) && plan._presenters[key]==null) {
+      // A journal entry can silently attach to the next visit even if
+      // this device has no matching history yet. Check follows as well.
+      final detached=plan._deviceTransfer && !cards.containsKey(key);
+      if (detached ? resolveOwner(key)==null :
+          plan._presenters.containsKey(key) && plan._presenters[key]==null) {
         conflicts.add(key);
       } else if (existing.containsKey(key) &&
-          (plan._presenters.containsKey(key) || cards[key]?.userId.isNotEmpty==true ||
-           key.startsWith('xiaohongshu:') && cards.containsKey(key))) {
+          (key.startsWith('xiaohongshu:') || cards[key]?.userId.isNotEmpty==true)) {
         check.add(key);
       }
     }
@@ -172,7 +175,7 @@ extension RestoreReview on RoomStore {
         final mark=plan._presenters[key];
         final otherOwner=mark!=null
             ?RedTransferOwners.fingerprint(key,local.userId)!=mark
-            :card!=null && card.userId.isNotEmpty && local.userId!=card.userId;
+            :plan._unattributed(key) || card!=null && card.userId.isNotEmpty && local.userId!=card.userId;
         if (local.userId.isNotEmpty && otherOwner ||
             local.redHostVerified && card!=null && local.broadcastId!=card.broadcastId) {
           conflicts.add(key);
@@ -199,7 +202,6 @@ extension RestoreReview on RoomStore {
         }
       }
     }
-    final history=_reviewHistory(plan);
     final limit=preferenceRules['historyLimit']!.normalize(
         preference('historyLimit') ?? plan.settings['historyLimit']) as int;
     final links=<AssociationProposal>[], fresh=<AssociationProposal>[];
@@ -235,28 +237,27 @@ extension RestoreReview on RoomStore {
         matches[room.id.key]=existing?.id.key;
       }
     }
-    void resolveTargets(Iterable<String> keys,Map<String,String?> targets) {
+    String? resolveOwner(String key) {
       const prefix='xiaohongshu:';
+      if (!key.startsWith(prefix)) return key;
+      if (plan._unknownOwner(key)) return null;
+      if (replacingFollows) return key;
+      final room=Room(RoomId('xiaohongshu',key.substring(prefix.length)),name:'',title:'');
+      final local=index??=_readRedFollows();
+      if (!local.contains(room)) return key;
+      final target=local.match(room);
+      final mark=plan._presenters[key];
+      if (target==null || mark!=null && target.userId.isNotEmpty &&
+          RedTransferOwners.fingerprint(key,target.userId)!=mark) return null;
+      return target.id.key;
+    }
+    void resolveTargets(Iterable<String> keys,Map<String,String?> targets) {
       for (final key in keys) {
-        if (!key.startsWith(prefix)) continue;
-        final mark=plan._presenters[key];
-        if (mark==null && plan._presenters.containsKey(key)) {
-          targets[key]=null;
-          continue;
-        }
-        if (replacingFollows) continue;
-        final room=Room(RoomId('xiaohongshu',key.substring(prefix.length)),name:'',title:'');
-        final local=index??=_readRedFollows();
-        if (!local.contains(room)) continue;
-        final target=local.match(room);
-        if (target==null || mark!=null && target.userId.isNotEmpty &&
-            RedTransferOwners.fingerprint(key,target.userId)!=mark) {
-          targets[key]=null;
-        } else if (target.id!=room.id) {
-          targets[key]=target.id.key;
-        }
+        final resolved=resolveOwner(key);
+        if (resolved!=key) targets[key]=resolved;
       }
     }
+    final history=_reviewHistory(plan,resolveOwner);
     resolveTargets(plan.tags.keys,tagMatches);
     final keepsAlertScope=!parts.contains(DataPart.settings) &&
         plan.settings.keys.any(PortablePreferences.alertScopeKeys.contains) &&

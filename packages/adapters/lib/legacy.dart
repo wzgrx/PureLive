@@ -179,6 +179,7 @@ final class TransferPlan {
     this._fileServers=const [],
     this._presenters=const {},
     this._replayOrigins=const {},
+    this._deviceTransfer=false,
   ]);
   final String signature;
   final List<Room> favorites, history;
@@ -208,6 +209,13 @@ final class TransferPlan {
   // Room-scoped presenter digests. Even standalone labels and notification
   // rules must respect conflicting claims in unselected follow/history rows.
   final Map<String,String?> _presenters;
+  // Older devices may remove the only presenter card during selection.
+  // Keep a missing owner distinct from two explicitly contradictory cards.
+  final bool _deviceTransfer;
+  bool _unattributed(String key)=>_deviceTransfer && key.startsWith('xiaohongshu:') &&
+      !_presenters.containsKey(key);
+  bool _unknownOwner(String key)=>_presenters[key]==null &&
+      (_presenters.containsKey(key) || _unattributed(key));
   List<DavEndpoint> get serverAddresses=>previous?.endpoints??_fileServers;
   final RoomAutomation automation;
   final RecordingImport recording;
@@ -292,7 +300,7 @@ final class TransferPlan {
       recording,active(DataPart.history)?historyDates:const {},
       incomplete.intersection(chosen),activity,music,video,classic,_fileServers,
       active(DataPart.tags)||active(DataPart.settings)||active(DataPart.history)?_presenters:const {},
-      active(DataPart.history)?_replayOrigins:const {},
+      active(DataPart.history)?_replayOrigins:const {},_deviceTransfer,
     );
   }
 
@@ -1018,7 +1026,7 @@ extension Transfer on RoomStore {
       recording,
       Map.unmodifiable(historyDates),
       Set.unmodifiable(incomplete),activity,MusicTransfer.none,VideoTransfer.none,classic,servers,
-      Map.unmodifiable(presenters),Map.unmodifiable(replayOrigins),
+      Map.unmodifiable(presenters),Map.unmodifiable(replayOrigins),!allowAttachments,
     );
   }
 
@@ -1524,7 +1532,7 @@ extension Transfer on RoomStore {
     final attach=_db.prepare('INSERT OR IGNORE INTO room_labels(identity,tag) VALUES (?,?)');
     try {
       for (final entry in plan.tags.entries) {
-        if (plan._presenters.containsKey(entry.key) && plan._presenters[entry.key]==null) continue;
+        if (plan._unknownOwner(entry.key)) continue;
         if (aliases.containsKey(entry.key) && aliases[entry.key]==null) continue;
         for (final label in entry.value) {
           attach.execute([aliases[entry.key]??entry.key,label]);

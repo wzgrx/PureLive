@@ -2219,6 +2219,7 @@
   "本次更新说明": "Có gì mới",
   "本次观看": "Phiên xem này",
   "本次观看历史": "Hiện lịch sử",
+  "接收端需更新才能核对小红书主播。此次已排除 {parts}。": "Hãy cập nhật thiết bị nhận để xác minh người phát trực tiếp trên Xiaohongshu. Các mục được loại trừ lần này: {parts}.",
   "本次请求最多保留 {seconds} 秒，超时后请重新配对。": "Yêu cầu có hiệu lực tối đa {seconds} giây. Hãy ghép nối lại nếu hết hạn.",
   "本段无声录像将结束并尝试保存至录制中心。": "Bản ghi không âm thanh sẽ kết thúc và ứng dụng sẽ thử lưu vào Trung tâm ghi hình.",
   "本轮房间均未能播放，已停止轮播": "Không phát được phòng nào. Đã dừng luân phiên.",

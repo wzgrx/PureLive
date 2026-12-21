@@ -2219,6 +2219,7 @@
   "本次更新说明": "Yang baru",
   "本次观看": "Sesi ini",
   "本次观看历史": "Tampilkan riwayat",
+  "接收端需更新才能核对小红书主播。此次已排除 {parts}。": "Perbarui perangkat penerima untuk memverifikasi penyiar Xiaohongshu. Dikecualikan kali ini: {parts}.",
   "本次请求最多保留 {seconds} 秒，超时后请重新配对。": "Permintaan berlaku hingga {seconds} detik. Pasangkan ulang jika kedaluwarsa.",
   "本段无声录像将结束并尝试保存至录制中心。": "Rekaman tanpa suara akan berhenti dan aplikasi akan mencoba menyimpannya ke Pusat Rekaman.",
   "本轮房间均未能播放，已停止轮播": "Semua ruang gagal diputar. Rotasi dihentikan.",

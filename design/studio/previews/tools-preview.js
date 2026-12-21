@@ -68,7 +68,36 @@ function desktopCloseSample63(el,s){
  }
  el.append(panel)
 }
+// Preview the sender after capability negotiation. Keep the catalogue
+// immutable and preserve explicit selections by name when indices change.
+function syncPeerSample63(el,s){
+ const bar=el.querySelector('[data-sc="pickAll"]')?.closest('.s63bar');
+ if(!bar)return;
+ const sample=el.ownerDocument.createElement('button'),legacy=!!s.flags.oldSyncPeer;
+ sample.type='button';sample.className='s63btn '+(legacy?'s63pick':'t63chip');
+ sample.textContent='Studio · 模拟旧接收端';
+ sample.setAttribute('aria-pressed',String(legacy));
+ sample.onclick=e=>{
+  e.stopPropagation();
+  const all=s.syncOptions??=s.p.options;
+  const chosen=new Set([...s.picked].map(k=>s.p.options[k]));
+  const options=legacy?all:all.filter(x=>!['应用设置','关注标签'].includes(x.split('=')[0]));
+  s.p={...s.p,options};
+  s.picked=new Set(options.map((_,j)=>j).filter(j=>chosen.has(options[j])));
+  s.flags.oldSyncPeer=!legacy;
+  paintScene63(s);
+ };
+ bar.before(sample);
+ if(legacy){
+  const notice=el.ownerDocument.createElement('div');
+  notice.className='t63msg';notice.setAttribute('role','status');
+  const parts=['关注标签','应用设置'].map(k=>frame.uiText63(k)).join(' / ');
+  notice.textContent=frame.uiText63('接收端需更新才能核对小红书主播。此次已排除 {parts}。').replace('{parts}',parts);
+  bar.before(notice)
+ }
+}
 function bindTools63(el,s){
+ if(s.p.seq===153)syncPeerSample63(el,s);
  if(s.p.seq===91){
   const panel=el.ownerDocument.createElement('button');
   panel.className='t63RecorderSample s63btn';panel.type='button';
