@@ -416,6 +416,6 @@ function stationStage63(s,full){
 function clientStation63(s=stationState63()){
  const full=tv||s.expanded,body=stationStage63(s,full);
  if(full)return box(body,'shell livePage station63 stCinema'+(tv?' stTv':''));
- return box(status()+stHeader63(s)+box(body+stMessages63(s),'stContent'),'shell station63 livePage')
+ return box(status()+stHeader63(s)+box(box(body,'stMedia63')+stMessages63(s),'stContent'),'shell station63 livePage')
 }
 

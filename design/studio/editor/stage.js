@@ -11,7 +11,6 @@ let frameCSS='',frameBlobs=Object.create(null),patchSheet,tokenSheet;
 function fromData(data){const [hdr,s]=data.split(',');if(Uint8Array.fromBase64)return new Blob([Uint8Array.fromBase64(s)],{type:hdr.slice(5).split(';')[0]});const raw=atob(s);let u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);return new Blob([u],{type:hdr.slice(5).split(';')[0]})}
 function images(key){return frameBlobs[key]||project.images[key]||frameBlobs['fly_2.jpg']}
 function mainCSS(source,assets){return source.replace(/url\(assets\/([^)]+)\)/g,(all,key)=>'url("'+assets[key]+'")')}
-const cssExtra='.blankBoard{width:100%;height:100%;background:var(--canvas)}.components{overflow:hidden}.components .chatBox{width:100%;margin-top:15px}.components .cards{gap:14px;padding-block:8px}.components .bottom{margin-top:12px}.components .uiShelf{background:var(--canvas);border-radius:14px;gap:0;padding:3px}.providerLabel{position:absolute;right:5%;top:24%;background:#041218a6;color:white;border-radius:7px;padding:4px 11px;font-weight:600}.studio-layer{position:absolute;display:flex;align-items:center;justify-content:center;min-width:1px;min-height:1px;white-space:pre-wrap;overflow-wrap:anywhere;z-index:62}.studio-layer.image{object-fit:cover}*{user-select:none}';
 let canvasStyle,standardCSS;
 function useCanvasStyles(css){
  if(frameCSS===css)return;
@@ -30,7 +29,7 @@ function initFrame(){
  const injection=E('style');injection.textContent=['remix.ttf','material.otf'].map((f,i)=>'@font-face{font-family:'+(i?'MI':'RI')+';src:url("'+frameBlobs[f]+'")}').join('');document.head.appendChild(injection);
  frame=$('surface').contentWindow;iframeDoc=frame.document;
  iframeDoc.open();iframeDoc.write('<!doctype html><html lang="zh"><head><meta charset="utf-8"></head><body><main id="app"></main></body></html>');iframeDoc.close();
- const st=canvasStyle=iframeDoc.createElement('style');standardCSS=frameCSS=lib.styles+cssExtra;st.textContent=mainCSS(frameCSS,frameBlobs);iframeDoc.head.appendChild(st);
+ const st=canvasStyle=iframeDoc.createElement('style');standardCSS=frameCSS=lib.styles;st.textContent=mainCSS(frameCSS,frameBlobs);iframeDoc.head.appendChild(st);
  tokenSheet=iframeDoc.createElement('style');patchSheet=iframeDoc.createElement('style');iframeDoc.head.append(tokenSheet,patchSheet);
  const scr=iframeDoc.createElement('script');scr.textContent=lib.source.replaceAll('src="assets/','data-media="')+dmPreviewBridge+plBridge;iframeDoc.body.appendChild(scr);
  icons=frame.studioInit(lib.inventory);icons.reverse={};for(const [t,d] of [['ri',icons.ri],['mi',icons.mi]])for(const [k,v] of Object.entries(d))icons.reverse[t+':'+parseInt(v,16)]=t+':'+k;

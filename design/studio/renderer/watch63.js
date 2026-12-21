@@ -10,12 +10,14 @@ function livePlacement63(root,preferences={}){
  const separate=!desktop||(W>=1000&&preferences['setting.live_play_desktop_split_pickers']);
  group.classList.toggle('plCombined',!separate);
  const old=root.querySelector('.plExternal');
+ // Anchor to the video column. A landscape phone can use a two-pane
+ // station layout even when its device profile is still a phone.
  const slot=film.closest('.playerSlot');
- const target=slot||film;
+ const media=film.closest('.stMedia63');
  if(!outside){
   if(old){buttons.querySelector('.screen').before(group);old.remove()}
   buttons.classList.remove('plBare');
-  target.classList.remove('plWithFooter');
+  slot?.classList.remove('plWithFooter');
   return
  }
  if(old)return;
@@ -24,12 +26,10 @@ function livePlacement63(root,preferences={}){
  strip.className='row plExternal';
  strip.innerHTML=txt(film.classList.contains('stPlayer')?'直播信息':'观众 · '+show(0)[3],'cut muted');
  strip.append(group);
- if(slot&&(wide||tablet||fold||desktop)){
-  target.classList.add('plWithFooter');target.append(strip)
- }else if(!slot&&(wide||tablet||fold||desktop)){
-  const sidebar=root.querySelector('.stPanel');
-  if(sidebar)sidebar.prepend(strip);else target.after(strip)
- }else target.after(strip)
+ if(media)media.append(strip);
+ else if(slot&&wide){
+  slot.classList.add('plWithFooter');slot.append(strip)
+ }else (slot||film).after(strip)
 }
 // This implementation is shared by the 118 live-room route states only.
 // Keep the controls outside the source rectangle and the message list independently scrollable.

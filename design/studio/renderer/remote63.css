@@ -84,7 +84,7 @@
 .r63deck .r63demo{justify-content:center;gap:6px;margin:0 auto 10px;flex-wrap:wrap}
 .r63deck .r63key{display:inline-flex;justify-content:center;align-items:center;gap:3px;min-width:0;min-height:46px;height:auto;padding:7px 6px;border:0;border-radius:14px;color:var(--ink);background:var(--bar);font:inherit;font-size:14px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
 .r63deck .r63key:disabled{cursor:default;opacity:.4}
-.r63deck .r63demo .r63key{padding:6px 13px;min-height:38px;border-radius:22px}
+.r63deck .r63demo .r63key{padding:6px 13px;min-height:max(38px,var(--touch));border-radius:22px}
 .r63deck .r63on{background:var(--soft);color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
 .r63deck .r63main{background:var(--brand);color:var(--canvas)}
 .r63deck .r63key:focus-visible{outline:2px solid var(--brand);outline-offset:2px}

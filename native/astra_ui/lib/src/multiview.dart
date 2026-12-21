@@ -350,37 +350,53 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
 
   Widget button(IconData i, String tip, VoidCallback action) =>
       IconButton(tooltip:ClientWords.of(context,tip),icon:Icon(i),onPressed:action);
-  Widget modes(bool portrait) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        if(widget.onPlan!=null)
-          button(Icons.layers_outlined,'主辅叠加与画面标题',widget.onPlan!),
-        for (final layout in MatrixLayout.values.where(v.supports))
-          TextButton(
-            style: TextButton.styleFrom(
-              backgroundColor: v.layout == layout
-                  ? Theme.of(context).colorScheme.secondaryContainer
-                  : null,
-              minimumSize: const Size(40, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-            onPressed: () => widget.onChange(v.changeLayout(layout)),
-            child: Text(
-              [
-                '单画面',
-                portrait ? '左右' : '左右双画面',
-                portrait ? '四格' : '四宫格',
-                portrait ? '叠加' : '主辅叠加',
-                portrait ? '上下' : '上下双画面',
-                '主次分栏',
-                portrait?'1×4':ClientWords.of(context,'1×4 竖排'),
-              ][layout.index],
-            ),
-          ),
-      ],
-    ),
-  );
+  Widget _layoutChoice(MatrixLayout layout, {required bool short}) {
+    final title=ClientWords.of(context, switch(layout) {
+      MatrixLayout.single=>'单画面',
+      MatrixLayout.duo=>'左右双画面',
+      MatrixLayout.grid=>'四宫格',
+      MatrixLayout.overlay=>'主辅叠加',
+      MatrixLayout.stacked=>'上下双画面',
+      MatrixLayout.focus=>'主次分栏',
+      MatrixLayout.vertical=>'1×4 竖排',
+    });
+    final selected=v.layout==layout;
+    return Semantics(selected:selected,child:Tooltip(message:title,child:TextButton(
+      key:ValueKey('wall-layout-${layout.name}'),
+      style:TextButton.styleFrom(
+        backgroundColor:selected?Theme.of(context).colorScheme.secondaryContainer:null,
+        minimumSize:const Size(44,44),
+        padding:EdgeInsets.symmetric(horizontal:short?0:8),
+      ),
+      onPressed:()=>widget.onChange(v.changeLayout(layout)),
+      child:Text(short?const ['单屏','左右','四格','叠加','上下','主次','1×4'][layout.index]:title,
+          maxLines:1,softWrap:false),
+    )));
+  }
+
+  Widget get _planButton =>
+      button(Icons.layers_outlined,'主辅叠加与画面标题',widget.onPlan!);
+
+  Widget modes(bool portrait, {required bool separate}) {
+    final available=MatrixLayout.values.where(v.supports);
+    if(separate && MediaQuery.textScalerOf(context).scale(14)<=18) {
+      return Row(children:[
+        for(final layout in available) Expanded(child:_layoutChoice(layout,short:true)),
+      ]);
+    }
+    return SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+      if(!separate && widget.onPlan!=null) _planButton,
+      for(final layout in available) _layoutChoice(layout,short:portrait),
+    ]));
+  }
+
+  List<Widget> _audioTools(double width) => [
+    if(width>=270 && width<414 && widget.onTranslation!=null) translationButton,
+    if(width>=220 && widget.onMix!=null) mixToggle,
+    if(width>=220 && widget.onMute!=null) muteToggle,
+    soundPicker,
+  ];
+
   Widget get mixToggle=>Semantics(toggled:widget.mixed,child:IconButton(
     key:ValueKey(v.full?'multiview-bare-mix-audio':'multiview-mix-audio'),
     tooltip:ClientWords.of(context,'同时播放各格声音'),
@@ -756,8 +772,9 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                   child: Icon(Icons.add_circle_outline, color: Colors.white),
                 ),
               if(id!=null && widget.translationSlot==i && !widget.immersive &&
-                  bounds.maxWidth>=(audible?92:64) && bounds.maxHeight>=64)
-                Positioned(key:ValueKey('multiview-cc-lease-$i'),left:34,
+                  // In short stacked tiles the number badge yields its left slot.
+                  bounds.maxWidth>=(audible?92:64) && bounds.maxHeight>=36)
+                Positioned(key:ValueKey('multiview-cc-lease-$i'),left:bounds.maxHeight<55?5:34,
                     top:topCaption ? null : 4,bottom:topCaption ? 4 : null, child:IgnorePointer(child:Tooltip(
                   message:widget.translationBadgeLabel??'实时翻译',
                   child:const DecoratedBox(decoration:BoxDecoration(color:Colors.black87,
@@ -999,16 +1016,16 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         ]);
       }
       final compact = c.maxHeight < 190 || editing && c.maxHeight < 320;
+      // Give layout selection its own row above the wall. Keep the slot
+      // editor mounted when the keyboard takes back the audio row.
+      final separate=portrait && !editing && c.maxHeight>=560 &&
+          c.maxWidth>=44*MatrixLayout.values.where(v.supports).length;
       return Column(children:[
         Offstage(offstage:compact,child:_toolbar(c.maxWidth)),
         Offstage(offstage:compact || c.maxHeight<250,
             child:Row(children:[
-              Expanded(child:modes(portrait)),
-              if(c.maxWidth>=270 && c.maxWidth<414 && widget.onTranslation!=null)
-                translationButton,
-              if(c.maxWidth>=220 && widget.onMix!=null) mixToggle,
-              if(c.maxWidth>=220 && widget.onMute!=null) muteToggle,
-              soundPicker,
+              Expanded(child:modes(portrait,separate:separate)),
+              if(!separate)..._audioTools(c.maxWidth),
             ])),
         Expanded(child:LayoutBuilder(builder:(_,body) {
           final double panelWidth = portrait ? body.maxWidth : body.maxWidth<600
@@ -1021,13 +1038,23 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             _=>9/16,
           });
           final height = portrait && !compact
-              ? math.min(natural,math.min(c.maxHeight*.5,math.max(body.maxHeight*.34,body.maxHeight-194)))
+              ? math.min(natural,math.min(c.maxHeight*.5,math.max(body.maxHeight*.34,body.maxHeight-(separate?264:194))))
               : portrait ? 0.0 : body.maxHeight;
           final panelHeight = portrait ? body.maxHeight-height : body.maxHeight;
+          final audioHeight=separate?48.0:0.0;
           return Flex(direction:portrait?Axis.vertical:Axis.horizontal,children:[
             SizedBox(width:portrait?body.maxWidth:body.maxWidth-panelWidth,height:height,
                 child:height < 1 ? const SizedBox.shrink() : wall(portrait)),
-            SizedBox(width:panelWidth,height:panelHeight,child:picker(panelHeight)),
+            SizedBox(width:panelWidth,height:panelHeight,child:Column(children:[
+              SizedBox(height:audioHeight,child:separate?Row(
+                mainAxisAlignment:MainAxisAlignment.spaceEvenly,
+                children:[
+                  if(widget.onPlan!=null) _planButton,
+                  ..._audioTools(c.maxWidth),
+                ],
+              ):null),
+              Expanded(child:picker(panelHeight-audioHeight)),
+            ])),
           ]);
         })),
       ]);

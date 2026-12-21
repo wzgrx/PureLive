@@ -50,6 +50,11 @@ function viewingList(model){
   return '<div data-candidate="'+i+'" class="row mediaRow'+(slot===model.active?' nowSelected':'')+'">'+media(show(i)[0]+'.jpg','thumb')+col(show(i)[1],where+' · '+(i+10001))+ic(slot<0?'add_circle':slot===model.active?'checkbox_circle_fill':'exchange',20)+'</div>'
  }).join('')||empty('search','未找到直播间','试试主播名或房间号。','清除搜索')
 }
+function viewModes63(){
+ const modes=['single','duo','grid','floating','stacked'];
+ if(phone&&!land)modes.push('focus');
+ return [...modes,'vertical']
+}
 function viewing(model=viewingData()){
  const {layout,sound,active,rooms,full}=model;
  const compact=phone&&!land;
@@ -63,11 +68,13 @@ function viewing(model=viewingData()){
  const soundText=txt(sound<0?'已静音':model.mixed?'多路声音':'声音 · '+(sound+1)+' 号','soundAt');
  const wall=viewingTiles(model);
  if(full)return box(wall+row(row(choose+mute+mix+audio+soundText+settings,'wallFullTools63')+fullKey,'fullBar'),'shell multi63 isWideView'+(compact?' portraitWall':''));
- const modes=chips(compact?'单画面|左右|四格|主辅|上下|1×4':'单画面|左右双画面|四宫格|主辅叠加|上下双画面|1×4 竖排',
-  viewCount63(layout)>4?3:['single','duo','grid','floating','stacked','vertical'].indexOf(layout),'modeStrip');
- const tools=row(modes+spacer+mix+mute+audio+act('stack',layout==='focus'?'主次分栏 · 更多布局':'更多布局','moreLayouts'+(layout==='focus'?' focusMode':'')),'viewTools');
+ const modes=chips(compact?'单屏|左右|四格|叠加|上下|主次|1×4':'单画面|左右双画面|四宫格|主辅叠加|上下双画面|1×4 竖排',
+  viewCount63(layout)>4?3:viewModes63().indexOf(layout),'modeStrip');
+ const audioKeys=mix+mute+audio;
+ const extra=act('stack',layout==='focus'?'主次分栏 · 更多布局':'更多布局','moreLayouts'+(!compact&&layout==='focus'?' focusMode':''));
+ const tools=row(modes+(compact?'':spacer+audioKeys+extra),'viewTools');
  const request=rooms[active]==null?'添加到第 '+(active+1)+' 格':'更换第 '+(active+1)+' 格';
- const heading=row(txt(request,'strong')+spacer+soundText,'pickHeading');
+ const heading=row(txt(request,'strong cut')+spacer+soundText+(compact?extra+audioKeys:''),'pickHeading');
  const sortable=![2,3].includes(model.source);
  const names=chips('关注|历史记录|轮播列表|网络电视|热门|分区|关注的分区',model.source,'sourceChoice');
  const controls=row(box(names,'wallSourceRail63')+(sortable?act('sort_desc','排序','wallSort63'):'')+

@@ -4,6 +4,7 @@
 .station63 .rhead .byline .logo{height:15px;width:15px}
 .station63 .stFollow{flex:none}
 .station63 .stContent{display:flex;flex:1;min-height:0;flex-direction:column}
+.station63 .stMedia63{display:flex;flex-direction:column;flex:none;min-height:0}
 .station63 .stContent .stPlayer{width:100%;height:auto;aspect-ratio:16/9;flex:none}
 .station63 .stPanel{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
 .station63 .stPanel .chatHead{position:static;flex:none}
@@ -93,6 +94,7 @@
 }
 @media(min-width:700px){
  .station63 .stContent{flex-direction:row}
+ .station63 .stMedia63{flex:1}
  .station63 .stContent .stPlayer{flex:1;width:auto;height:100%;aspect-ratio:auto}
  .station63 .stContent .stPanel{width:clamp(295px,30vw,395px);flex:none;border-left:1px solid var(--line)}
 }

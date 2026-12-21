@@ -137,19 +137,7 @@ stamp=here/'render-proof.json'
 matrix=json.loads(read(here.parents[1]/'native/astra_ui/test/boards.json'))
 if len(inv['plans'])!=len(matrix) or {b['key'] for b in matrix}!=set(inv['plans']):
  raise ValueError('Duplicate, missing or unexpected Flutter board key')
-if stamp.is_file():
- proof=load('render-proof')
- current=hashlib.sha256()
- assets={p.name:p for p in (d/'assets').glob('*')}
- if local:
-  for p in (local/'assets').glob('*'):
-   if p.name.startswith('mark_')or p.name in ('CustomIcons.ttf','sources.json'):assets[p.name]=p
- for path in [here/'blueprints.json',here/'inventory.json',here/'neon-symbols.json',here/'providers.json',*sorted((here/'renderer').glob('*'),key=lambda p:p.name.casefold()),*[assets[k] for k in sorted(assets,key=str.casefold)]]:
-  if path.is_file() and path.suffix not in ('.png','.svg'):current.update(path.read_bytes())
- if local and current.hexdigest()==proof['renderer']:
-  for key,row in proof['checks'].items():e[key].update(row)
- elif local:print('Design changed. Hiding stale geometry results until refreshed.')
- else:print('Source edition: letter badges and code index. Use --evidence for the original reference comparison.')
+proof=load('render-proof') if stamp.is_file() else {}
 if not e or list(inv['plans'])!=list(e):raise ValueError('Inconsistent design and review keys')
 data['audit']=dict(pictures=load('reference-library'),sources=load('sources'),catalog=e,rev=trace['summary']['rev'],summary=[format(len(e),',')+' 张图按设备、状态和源码入口重排。每张图都可单独编辑，标记与备注只随本机项目保存。','Neon 参照包含客户端截图、组件测试和同类入口。配对图不能证明该设备已运行。','设计分析依赖源码、原图与布局规则。自动检查不会标为人工已复核。系统菜单、权限、外部登录与真实播放仍需原生验收。'])
 assert all(r['image'] in data['audit']['pictures'] for r in e.values())
@@ -170,6 +158,29 @@ data['source']='\n;\n'.join(code)+';\nwindow.drawnBy=new Set();\n'
 for name in traced:
  data['source']+=f'{{const render={name};{name}=function(...args){{const result=render.apply(this,args);if(result)window.drawnBy.add("{name}");return result}}}}\n'
 trace['functions']=traced
+
+# Hash the exact browser input, including the current client artwork, fonts,
+# instrumentation and profiles. Do this before media packing replaces data URIs.
+probe=js(dict(styles=data['styles'],code=data['source'],assets=photos,
+              inventory=inv,profiles=data['catalog']['profiles'])).encode('utf8')
+if args.probe:args.probe.write_bytes(probe)
+renderer=hashlib.sha256(probe).hexdigest()
+del probe
+layout=load('layout-proof') if (here/'layout-proof.json').is_file() else {}
+def current_report(report):
+ return (report.get('renderer')==renderer and
+         report.get('rules')==hashlib.sha256(read(here/'measure.cjs').encode()).hexdigest() and
+         report.get('paths')==hashlib.sha256(read(here/'drawn.json').encode()).hexdigest())
+if current_report(proof):
+ if list(proof['checks'])!=list(e):raise ValueError('Incomplete screenshot evidence')
+ for key,row in proof['checks'].items():e[key].update(row)
+elif current_report(layout):
+ if list(layout['checks'])!=list(e):raise ValueError('Incomplete layout evidence')
+ for key,(layers,tested) in layout['checks'].items():
+  e[key].update(layers=layers,tested=tested)
+ print('Verified browser layout measurements:',len(e),'(no screenshot credit)')
+elif local:print('Design changed. Hiding stale geometry results until refreshed.')
+else:print('Source edition: letter badges and code index. Use --evidence for the original reference comparison.')
 from studio_links import combine
 combine(here,trace,inv['plans'],e,data['audit']['pictures'],export=False,local=local)
 data['audit']['delivery']=json.loads(read(d/'audit/review-progress.json'))
@@ -192,8 +203,6 @@ data['runtime']=trace.pop('runtime',{})
 if args.previews:
  from studio_links import preview_frames
  data['runtime']['previews']=preview_frames(args.previews,args.output or d/'PureLive-Studio.html',matrix)
-if args.probe:
- args.probe.write_text(js(dict(styles=data['styles'],code=data['source'],assets=photos,inventory=inv,profiles=data['catalog']['profiles'])),encoding='utf8')
 tpl=read(here/'editor/screen.html').replace('<!--brand-->',read(here/'brand.svg').replace('width="1024" height="1024"','width="32" height="32"'))
 marks={fn.stem:read(fn) for fn in sorted((here/'icons').glob('*.svg'))}
 data['iconCutouts']={name:read(here/'cutouts'/f'{name}.svg') for name,src in marks.items() if '#fff' in src}

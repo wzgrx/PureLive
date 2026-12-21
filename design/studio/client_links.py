@@ -54,6 +54,7 @@ def attach(root: Path, trace: dict, plans: dict):
                 'apps/client/assets/remote.html', 'apps/client/assets/guest/xhs.js',
                 'apps/client/assets/guest/room_text.js', 'apps/client/assets/guest/public_videos.js',
                 'apps/client/assets/guest/tiktok_live.js', 'apps/client/assets/guest/baidu_live.js',
+                'native/astra_ui/test/multiview_test.dart',
             }
             if path not in projected and not path.startswith(allowed.get(file.suffix, ())):
                 raise ValueError('Unexpected client source type ' + path)

@@ -17,13 +17,13 @@ ViewingSelection initial(String stage) => ViewingSelection(
   full: stage == 'full',
 );
 Future<void> display(WidgetTester t, String stage, Size size, bool dark,
-    {VoidCallback? translate}) async {
+    {VoidCallback? translate, VoidCallback? audio, bool replaceSecond=true}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.resetPhysicalSize);
   addTearDown(t.view.resetDevicePixelRatio);
   var state = initial(stage);
-  if (translate != null) state = state.copy(active: 1);
+  if (translate != null && replaceSecond) state = state.copy(active: 1);
   await t.pumpWidget(
     MaterialApp(
       theme: ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
@@ -34,6 +34,9 @@ Future<void> display(WidgetTester t, String stage, Size size, bool dark,
             translationSlot: translate == null ? null : 0,
             translationEnabled: translate != null,
             onTranslation: translate,
+            onMix: audio,
+            onMute: audio,
+            onPlan: audio,
             onChange: (v) => setState(() => state = v),
             video: (id, audible) => ColoredBox(
               color: Colors.blueGrey,
@@ -124,6 +127,38 @@ void main() {
     final original = initial('main').copy(sound: 3);
     expect(original.changeLayout(MatrixLayout.duo).sound, -1);
     expect(original.select(3).changeLayout(MatrixLayout.single).sound, 0);
+  });
+  testWidgets('portrait layout choices remain reachable with the complete audio bar', (t) async {
+    var audioTaps=0;
+    var translationTaps=0;
+    await display(t,'main',const Size(320,568),false,replaceSecond:false,
+        translate:()=>translationTaps++,audio:()=>audioTaps++);
+    for(final mode in MatrixLayout.values) {
+      final button=find.byKey(ValueKey('wall-layout-${mode.name}'));
+      final rect=t.getRect(button);
+      expect(rect.left,greaterThanOrEqualTo(0));
+      expect(rect.right,lessThanOrEqualTo(320));
+      expect(rect.shortestSide,greaterThanOrEqualTo(44));
+      await t.tap(button);
+      await t.pumpAndSettle();
+      expect(t.widget<MultiRoomPanel>(find.byType(MultiRoomPanel)).value.layout,mode);
+      final cc=t.getRect(find.byKey(const ValueKey('multiview-cc-lease-0')));
+      final sound=t.getRect(find.byKey(const ValueKey('multiview-audio-badge')));
+      expect(cc.overlaps(sound),isFalse,reason:mode.name);
+      expect(t.getRect(find.byKey(const ValueKey('slot-0'))).contains(cc.center),isTrue);
+      expect(find.text('发声'),findsOneWidget);
+      expect(t.takeException(),isNull);
+    }
+    await t.tap(find.byKey(const ValueKey('multiview-translate-button')));
+    await t.tap(find.byKey(const ValueKey('multiview-mix-audio')));
+    await t.tap(find.byKey(const ValueKey('multiview-mute-all')));
+    expect(translationTaps,1);
+    expect(audioTaps,2);
+    final search=find.byKey(const ValueKey('multiview-picker-search'));
+    await t.enterText(search,'客厅');
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(search).focusNode!.hasFocus,isTrue);
+    expect(find.text('客厅'),findsOneWidget);
   });
   testWidgets('narrow wall keeps translation on the sound tile while editing another', (t) async {
     var taps = 0;

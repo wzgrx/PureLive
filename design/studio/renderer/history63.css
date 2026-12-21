@@ -61,7 +61,7 @@
 }
 @media(max-width:350px){.past63 .journalEvents .opt{padding-inline:10px}.past63 .pastRoom .identity{gap:5px;padding-inline:6px}}
 .past63 .journalTools{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;margin:8px 0}
-.past63 .journalTools .btn{max-width:100%;min-height:38px}
+.past63 .journalTools .btn{max-width:100%;min-height:max(38px,var(--touch))}
 .past63 .journalTools .contentText{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .past63 .pastSelected{flex-wrap:wrap;gap:6px}
 .past63 .pastRemove,.past63 .logDelete{color:var(--danger,#ba3434)}

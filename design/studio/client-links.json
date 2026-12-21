@@ -3361,7 +3361,7 @@
       "ui.multi.options",
       "route.Multiview"
     ],
-    "note": "多画面右键或长按时锁定目标格。宽屏从右侧选台，音量下方提供关注、历史、轮播和电视节目源；选择已在播的房间只定位原格。窄屏沿用底部入口，待跨端验收。",
+    "note": "多画面右键或长按时锁定目标格。宽屏从右侧选台，音量下方提供关注、历史、轮播和电视节目源；选择已在播的房间只定位原格。竖屏手机在高度允许时单行展示七种布局，音频操作靠近选台区。320×568 Flutter 组件已复验，实机和大字模式待验。",
     "links": [
       [
         "选台侧栏",
@@ -3377,6 +3377,16 @@
         "失败格长按重试核对",
         "packages/presentation/lib/src/wall.dart",
         "VoidCallback? _retryTile(int slot,String key)"
+      ],
+      [
+        "窄屏布局选择与独立声音操作",
+        "native/astra_ui/lib/src/multiview.dart",
+        "Widget _layoutChoice("
+      ],
+      [
+        "七种布局与翻译标记回归",
+        "native/astra_ui/test/multiview_test.dart",
+        "portrait layout choices remain reachable"
       ],
       [
         "按下后换台取消旧操作",
@@ -40700,7 +40710,7 @@
       [
         "多画面竖排标签",
         "native/astra_ui/lib/src/multiview.dart",
-        "portrait?'1×4':ClientWords.of("
+        "MatrixLayout.vertical=>'1×4 竖排'"
       ],
       [
         "布局编辑器竖排选项",

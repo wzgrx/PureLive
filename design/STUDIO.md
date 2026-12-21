@@ -78,6 +78,21 @@ python -X utf8 design/studio/build.py --evidence "../astra-6.3-max/design" --out
 4. 新增入口先在编辑器试排，明确空态、错误、返回路径、可见范围和键盘或遥控焦点。纳入正式目录时，分别更新基础目录或扩展、画布计划、来源及审阅数据、组件绑定和 [设备矩阵](../native/astra_ui/test/boards.json)。缺少同场景原图时记录参照范围，保留未验收状态。
 5. 运行[针对性验证](../native/astra_ui/README.md)，重建 Studio。对照同一设备、字号和状态，逐一检查受影响页面。新增的审核结论和图像哈希需在目视复核后更新，未变化的记录可保留。
 
+## 复核默认画布布局
+
+对共享布局、播放器控件或素材做成批修改后，可用本机 Playwright 和 Chromium 复核基础画布。把输出放在本机临时目录，测量目录每次使用新名称。可用环境变量 `PW_MODULE` 指定 Playwright 模块，`PW_EXE` 指定浏览器。以下命令在仓库根目录执行。
+
+~~~sh
+python -B design/studio/build.py --evidence "../astra-6.3-max/design" --probe .local/probe.json --output .local/Compare.html
+node design/studio/measure.cjs .local/probe.json .local/layout-run
+python -B design/studio/checks.py .local/layout-run --layout
+python -B design/studio/build.py --evidence "../astra-6.3-max/design" --output design/Compare.html
+~~~
+
+脚本离线检查裁切、操作区重叠、部分触控尺寸、纯色文字对比和电视焦点。先查看 `issues.json`，有异常时回到对应画布核实。全量通过后，`--layout` 只刷新 `layout-proof.json` 与 `drawn.json` 中的测量结果和绘图路径。打包时校验实际输入、测量规则与路径摘要。源码版和带对照资料的版本可能使用不同字体及图片，只有输入一致时才显示结果。
+
+需要更新全部默认画布的 JPEG 时才给测量命令加 `--shots`，再去掉检查命令的 `--layout`。只有逐张校验了 JPEG 的尺寸和内容摘要，才会更新 `render-proof.json`。两种操作均保留人工批注，不会增加人工审核数、Flutter 实图数或真机验证数。翻译附加画布、个人编辑和交互后的状态需单独检查。
+
 ## 刷新组件验证记录
 
 在 `native/astra_ui` 完成离线依赖解析后，用同一次检出的源码生成报告。多人协作或并行用例用 JSON，按测试编号匹配结果。普通的展开日志会重复显示同一用例名，仅适用于串行执行。报告写入本机已有的临时目录。

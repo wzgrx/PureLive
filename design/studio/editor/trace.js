@@ -497,7 +497,7 @@ function showOriginal(initial){
    select.onchange=()=>{if(select.value){closeModal();setReviewRange('');go(lookup(select.value))}};list.append(select)
   }else list.append(note('尚未绑定 Flutter 实现'));
   group('Studio 绘图函数');
-  if(!ev.sha)list.append(note('缺少本版渲染证据'));
+  if(!ev.layers)list.append(note('缺少本版渲染证据'));
   else for(const fn of [...(verification.drawn[snap]||[])].reverse()){
    const [path,line]=atlas.functions[fn];location(fn,path,line,'本图渲染时调用')
   }

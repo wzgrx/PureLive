@@ -254,6 +254,6 @@ def combine(base,trace,plans,reviews,pictures,export=False,local=None):
     active=n.get('active')
     app=' | '.join(f'{symbol} @ {file}:{line}'for symbol,file,line in n.get('client',[]))
     matrix=(con['matrix']+':'+str(n['testLine'])) if n.get('testLine') else ''
-    funcs=' | '.join(f"{fn} @ {trace['functions'][fn][0]}:{trace['functions'][fn][1]}" for fn in reversed(drawn[k])) if r.get('sha') else '需重新渲染'
+    funcs=' | '.join(f"{fn} @ {trace['functions'][fn][0]}:{trace['functions'][fn][1]}" for fn in reversed(drawn[k])) if r.get('layers') else '需重新渲染'
     out.writerow([p['no'],k,'已看原图和改稿'if active else '版本变化待复核'if n else '待逐图查看',n.get('observation',''),n.get('decision',''),r['match']+(' · '+n['limit'] if n.get('limit') else ''),p['ref'],p['source']+':'+str(p['line']),funcs,app or '待实现',matrix,'通过' if n.get('test')else '待验证','待接入','PureLive-Studio.html?review=1#'+k,*[captures.get('items',{}).get(k,{}).get(platform,{}).get('src','待采集')for platform in ('linux','android','windows')],'Android TV 36 模拟器系统截图' if captures.get('items',{}).get(k,{}).get('android',{}).get('environment')=='android-tv' else proofLabel[evidence.get(k,'pending')]])
  return trace

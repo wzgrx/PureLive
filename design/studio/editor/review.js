@@ -139,7 +139,7 @@ function inRange(b,k){
    case 'related':return !e.translation&&!e.sameScene;
    case 'captured':return !!e.native;
    case 'shared':return e.shared?.length>0;
-   case 'unique':return e.layers>0&&!e.shared?.length;
+   case 'unique':return !!e.sha&&!e.shared?.length;
    case 'os':return !!e.needSystem;
    case 'issues':return !!e.flags?.length;
    case 'review':return ['需改进','待真机','样式已变，待复核'].includes(reviewStatus(b.key));
@@ -471,7 +471,7 @@ function renderReview(){
  if(ev.match&&ev.match.includes('同组'))p.append(E('p','quiet','同组截图用于比较导航和分区。具体开关以源码为准。'));
  if(ev.check)section('复核要点',ev.check);
 
- if(ev.layers)p.append(E('div','quiet','交付稿检查 · '+ev.layers+' 个图层，'+ev.tested+' 处纯色文字对比。'+(ev.now?.length?'需检查 '+ev.now.join('、'):'规则未报异常。')+'手动修改后需复查。'));
+ if(ev.layers)p.append(E('div','quiet','默认画布自动检查 · '+ev.layers+' 个图层，'+ev.tested+' 处纯色文字对比。'+(ev.now?.length?'需检查 '+ev.now.join('、'):'规则未报异常。')+'手动修改后需复查。'));
  if(realSource().length)p.append(B('查看源码  ↗  L'+realSource()[0].line,showOriginal));
  p.append(E('hr'),E('h4','','本图审阅'));if(idx!=null)p.append(line);
  if(status==='样式已变，待复核')p.append(E('p','quiet','全局配色或共享样式已变更。请核对当前画面，再标记为已复核。'));

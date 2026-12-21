@@ -140,7 +140,7 @@
 .vbot.plControls.plBare>.act:is(.refresh,.stRefresh,.chatSwitch){display:flex}
 .livePage .playerSlot.plWithFooter{display:flex;flex-direction:column}
 .livePage .playerSlot.plWithFooter>.picture{flex:1;height:auto;min-height:0}
-.plExternal{flex:none;height:48px;gap:8px;justify-content:space-between;padding-inline:12px;background:var(--panel);font-size:13px;overflow:hidden}
+.plExternal{flex:none;height:48px;gap:8px;justify-content:space-between;padding-inline:12px;background:var(--canvas);color:var(--ink);font-size:13px;overflow:hidden}
 .plExternal>.cut{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plExternal .plSelect{display:flex;justify-content:flex-end;min-width:0;max-width:83%;gap:5px}
 .plExternal .plSelect>.act{font-size:14px;color:var(--brand);font-weight:600;display:flex;align-items:center;box-sizing:border-box;width:auto;min-width:44px;max-width:62%;height:44px;padding:0 8px}

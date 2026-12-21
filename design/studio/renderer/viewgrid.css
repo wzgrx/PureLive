@@ -58,13 +58,22 @@
 .multi63 .viewWall.stacked{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
 .multi63 .viewWall.vertical{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(4,minmax(0,1fr))}
 .phone:not(.land) .multi63 .opt{padding:6px 10px}
-.phone:not(.land) .multi63 .viewTools{padding:0 5px 3px 9px;gap:1px}
+.phone:not(.land) .multi63 .viewTools{padding:0 6px 3px;gap:0}
+.phone:not(.land) .multi63 .viewTools .modeStrip{flex:1;gap:0;padding:0}
+.phone:not(.land) .multi63 .viewTools .modeStrip .opt{flex:1 0 44px;padding-inline:0;min-height:44px}
+.phone:not(.land) .multi63 .pickHeading{gap:0}
+.phone:not(.land) .multi63 .pickHeading .act{flex:none}
+.phone:not(.land) .multi63 .pickHeading .soundAt{margin-inline:4px}
+@media(max-width:360px){
+ .phone:not(.land) .multi63 .pickList{padding-inline:6px}
+ .phone:not(.land) .multi63 .pickHeading .strong{font-size:13px}
+ .phone:not(.land) .multi63 .pickHeading .soundAt{font-size:11px;margin-inline:2px}
+}
 .phone:not(.land) .multi63 .fullBar{gap:1px;padding-inline:7px;padding-bottom:16px}
 .phone:not(.land) .multi63 .fullBar .btn{font-size:13px;padding-inline:5px}
 .phone:not(.land) .multi63 .cellLabel{font-size:12px;padding:15px 7px 5px}
 .phone:not(.land) .multi63 .floating .cell:not(:first-child) .cellLabel{font-size:11px;padding:7px 4px 3px}
 .phone:not(.land) .multi63 .floating .cell:not(:first-child) .slotNo{min-width:16px;height:16px;top:4px;left:4px}
-.narrow .multi63 .viewTools .opt{padding-inline:6px}
 .land .multi63 .titlebar,.land .multi63 .viewTools{min-height:44px;padding-block:0}
 .land .multi63 .pickHeading{min-height:35px}
 .land .multi63 .viewTools .modeStrip{min-height:44px}

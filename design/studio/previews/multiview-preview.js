@@ -98,7 +98,7 @@ function multiClick(n){
   }
   if(s.active>=max)s.active=0;
   if(hadSound&&(s.sound<0||s.sound>=max))s.sound=firstSound();
-  redrawMulti(s,l==='focus'?'.moreLayouts':'.modeStrip .on')
+  redrawMulti(s,l==='focus'&&!frame.viewModes63().includes(l)?'.moreLayouts':'.modeStrip .on')
  };
  const focusPlan=()=>{
   let low=!!s.smallCellsLowQuality;
@@ -165,7 +165,7 @@ function multiClick(n){
  };
  if(n.matches('.cell')){s.active=+n.dataset.slot;if(s.rooms[s.active]===null)s.full=false;redrawMulti(s,'.active')}
  else if(n.matches('[data-candidate]'))select(+n.dataset.candidate);
- else if(n.matches('.modeStrip .opt'))layout(['single','duo','grid','floating','stacked','vertical'][qa('.opt',n.parentNode).indexOf(n)]);
+ else if(n.matches('.modeStrip .opt'))layout(frame.viewModes63()[qa('.opt',n.parentNode).indexOf(n)]);
  else if(n.matches('.moreLayouts')){
   const labels=['单画面','左右双画面','四宫格','主辅叠加','上下双画面','1×4 竖排','主次分栏 · 1 主 3 小'];
   const layouts=['single','duo','grid','floating','stacked','vertical','focus'];
