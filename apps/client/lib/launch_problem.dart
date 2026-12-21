@@ -54,7 +54,7 @@ class _LaunchProblemState extends State<_LaunchProblem> {
       final data={...widget.record};
       try {
         final package=await PackageInfo.fromPlatform().timeout(const Duration(seconds:2));
-        data['version']=package.version+'+'+package.buildNumber;
+        data['version']=_installedVersion(package)+'+'+package.buildNumber;
       } catch (_) { /* Package metadata is optional at startup. */ }
       if (!mounted) return;
       final content=const JsonEncoder.withIndent('  ').convert(data);

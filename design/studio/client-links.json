@@ -41533,7 +41533,7 @@
       [
         "Finder 文档投递",
         "apps/client/macos/Runner/MainFlutterWindow.swift",
-        "func handleOpenURLs(_ urls: [URL])"
+        "func handleOpen(_ urls: [URL])"
       ],
       [
         "macOS 分块读取",

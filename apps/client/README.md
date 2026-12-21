@@ -39,7 +39,7 @@ python3 toolchain/apple_build.py ios --identity upgrade
 python3 toolchain/apple_build.py macos --identity upgrade
 ~~~
 
-- [构建脚本](../../toolchain/apple_build.py)从 pubspec 取三段版本和构建号。它检查成品的可执行文件、版本、主程序和扩展标识、分享组配置及旧链接入口。iOS 构建不签名。手动工作流仅编译和检查，不上传或发布应用。
+- [构建脚本](../../toolchain/apple_build.py)从 pubspec 取三段版本和构建号。开发版后缀单独传给客户端，用于版本比较和诊断。它检查成品的可执行文件、版本、主程序和扩展标识、分享组配置及旧链接入口。iOS 构建不签名。手动工作流仅编译和检查，不上传或发布应用。
 - 标识以 [5.9.0 发布附件](https://github.com/wzgrx/PureLive/releases/tag/v5.9.0%2B5153)为准。iOS 使用 `com.mystyle.purelive.liu`，扩展后缀为 `.ShareExtension`。macOS 使用 `com.mystyle.pureLive`，保留原大小写。开发包继续使用 `com.mystyle.purelive.astra`。
 - 覆盖前先导出备份，核对原安装实际标识和签名团队。用户重新签名的安装包可能使用其他标识。iOS 分享还须核对主程序和扩展实际签名中的 App Group 及共享文件读写。仅检查 Info.plist 不足以验证签名和原数据容器。
 - 在原容器内可通过“读取旧版数据库或 Hive 文件”预览本机旧库，选择范围后再确认。macOS 仍可选择旧版资料目录。未找到原资料时可另选备份文件。

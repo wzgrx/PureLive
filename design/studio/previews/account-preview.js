@@ -138,7 +138,7 @@ function studioLegacySongs63(){
 }
 function accountAction(n){
  if(n.matches('.hubLegacyDirectory')){directoryImport63();return true}
- if(n.matches('.hubLegacy')){if(n.matches('.hubInstalled')||!n.closest('.hub63')?.querySelector('.hubLegacyDirectory'))installedImport63();else classicImport63();return true}
+ if(n.matches('.hubLegacy')){if(n.matches('.hubInstalled'))installedImport63();else classicImport63();return true}
  if(n.matches('.hubAction')){
   const target=n.matches('.hubMigration')?'route.UserManage':n.matches('.hubBackup')?'route.Backup':n.matches('.hubPlatform')?'route.SettingsAccount':n.matches('.hubSync')?'route.RemoteSync':'route.WebDavPage';
   previewTo(target);return true

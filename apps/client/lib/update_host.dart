@@ -1,5 +1,12 @@
 part of 'main.dart';
 
+String _installedVersion(PackageInfo package) {
+  const suffix = String.fromEnvironment('PURELIVE_PRERELEASE');
+  final version = package.version;
+  if (!suffix.startsWith('-') || version.contains('-')) return version;
+  return version + suffix;
+}
+
 String _architecture() {
   if (Platform.isAndroid) {
     return switch (ffi.Abi.current()) {
@@ -23,7 +30,7 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
       settings:host.store,platform:Platform.operatingSystem,abi:_architecture(),
       identify:() async {
         final meta=await PackageInfo.fromPlatform();
-        final local=ReleaseNumber.read(meta.version,meta.buildNumber,local:true);
+        final local=ReleaseNumber.read(_installedVersion(meta),meta.buildNumber,local:true);
         if (local==null || local.build==0) {
           throw const Failure(Problem.unavailable,'本机版本信息不完整，请在发布页核对版本');
         }

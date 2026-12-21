@@ -225,13 +225,12 @@ private final class DesktopDocumentInbox: NSObject, FlutterAppLifecycleDelegate 
     }
   }
 
-  @objc(handleOpenURLs:)
-  func handleOpenURLs(_ urls: [URL]) -> Bool {
+  func handleOpen(_ urls: [URL]) -> Bool {
     let formats: Set<String> = ["m3u", "m3u8", "txt", "xml", "gz", "json"]
     let files = urls.lazy.filter { $0.isFileURL && formats.contains($0.pathExtension.lowercased()) }
     let requests = Array(files.prefix(13))
     guard !requests.isEmpty else { return false }
-    io.async {
+    io.async { [self] in
       self.expire()
       for file in requests {
         guard self.items.count < 12 else {

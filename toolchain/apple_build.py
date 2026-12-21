@@ -16,7 +16,7 @@ IDS = {
 
 def version():
     spec = (CLIENT / 'pubspec.yaml').read_text(encoding='utf-8')
-    match = re.search(r'^version:\s*(\d+\.\d+\.\d+)(?:-[\w.-]+)?\+(\d+)\s*$', spec, re.M)
+    match = re.search(r'^version:\s*(\d+\.\d+\.\d+)(-[\w.-]+)?\+(\d+)\s*$', spec, re.M)
     if not match:
         raise ValueError('Expected a three-part version and build number in pubspec.yaml')
     return match.groups()
@@ -24,7 +24,7 @@ def version():
 
 def check_bundle(app, platform, identity):
     ios, suffix, mac = IDS[identity]
-    name, number = version()
+    name, _, number = version()
 
     def inspect(root, bundle_id, kind):
         with (root / 'Info.plist').open('rb') as source:
@@ -60,9 +60,13 @@ def main():
     parser.add_argument('platform', choices=['ios', 'macos'])
     parser.add_argument('--identity', choices=IDS, default='standalone')
     args = parser.parse_args()
-    name, number = version()
+    name, suffix, number = version()
     command = ['flutter', 'build', args.platform, '--release', '--no-pub',
                '--build-name=' + name, '--build-number=' + number]
+    # The OS receives a numeric bundle version. Keep the preview label for
+    # the app's About screen, diagnostics and update comparison.
+    if suffix:
+        command.append('--dart-define=PURELIVE_PRERELEASE=' + suffix)
     if args.platform == 'ios':
         command.append('--no-codesign')
         app = CLIENT / 'build/ios/iphoneos/Runner.app'
