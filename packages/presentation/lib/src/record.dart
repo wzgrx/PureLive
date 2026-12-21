@@ -701,11 +701,14 @@ class _RecordsState extends State<_Records> {
 
   Future<void> _failureReason(RecordTask task) async {
     final reason=task.note?.trim();
+    final recovered=jobs.files.any((file)=>file.recovered && file.id==task.lastFile &&
+        file.roomKey==task.recordingRoomKey);
+    const recoveryNote='来自中断录制，尾部可能不完整';
     final category=switch(task.lastFailure) {
       Problem.transport=>'网络连接中断或超时',Problem.login=>'平台登录状态不可用',
       Problem.throttled=>'平台暂时限制请求频率',Problem.unsupported=>'录制格式暂不支持',
       Problem.malformed=>'来源返回的数据不完整',Problem.decoder=>'媒体处理未完成',
-      Problem.offline=>'主播未开播',Problem.cancelled=>'任务取消',
+      Problem.offline=>reason==null || reason.isEmpty?'主播未开播':null,Problem.cancelled=>'任务取消',
       Problem.unavailable=>'取流或文件保存未完成',null=>null,
     };
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
@@ -718,6 +721,7 @@ class _RecordsState extends State<_Records> {
         if(task.failureDetail!=null && task.failureDetail!=reason) ClientWords.of(ctx,task.failureDetail!),
         if(task.nextCheck!=null) '下次检查 '+task.nextCheck!.toLocal().toString().split('.').first,
         if(task.lastFile!=null) '上次保存 '+task.lastFile!,
+        if(recovered && reason!=recoveryNote) ClientWords.of(ctx,recoveryNote),
       ].join('\n\n')),
       actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const AstraText('关闭'))]));
   }

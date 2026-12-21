@@ -651,6 +651,7 @@ final class Recorder {
           if (t._takeRoom!=null) 'takeRoom':t._takeRoom,
           if (t.exportFailed) 'exportFailed':true,
           if(t.lastFailure!=null) 'lastFailure':t.lastFailure!.name,
+          if(t.lastFailure==Problem.offline && t.failureDetail==_showChanged) 'showChanged':true,
           if(t.failedAt!=null) 'failedAt':t.failedAt!.millisecondsSinceEpoch,
           if(t.quality!=null) 'quality':t.quality,
           if(t.recordMessages!=null) 'recordChat':t.recordMessages,
@@ -722,6 +723,9 @@ final class Recorder {
         task.automatic=item['auto']==true;
         task.suspended=item['paused']==true;
         task.lastFailure=Problem.values.asNameMap()[item['lastFailure']];
+        if (task.lastFailure==Problem.offline) {
+          task.failureDetail=item['showChanged']==true?_showChanged:'主播未开播';
+        }
         final stamp=item['failedAt'];
         if(stamp is int && stamp>0 && stamp<=8640000000000000) {
           task.failedAt=DateTime.fromMillisecondsSinceEpoch(stamp);
@@ -746,10 +750,10 @@ final class Recorder {
           task.phase = RecordPhase.waiting;
         } else if (item['writing']==true || task.lastFile?.endsWith('.part')==true) {
           task.phase=RecordPhase.failed;
-          task.note='上次录制中断，请查看录制文件';
+          task.note=task.failureDetail??'上次录制中断，请查看录制文件';
         } else if(task.exportFailed || task.lastFailure!=null && !task.suspended) {
           task.phase=RecordPhase.failed;
-          task.note=task.exportFailed?'MP4 转封装未完成，已保留原片':'上次录制未完成，可查看原因';
+          task.note=task.exportFailed?'MP4 转封装未完成，已保留原片':task.failureDetail??'上次录制未完成，可查看原因';
         } else if (task.lastFile != null) {
           task.phase = RecordPhase.saved;
         }
@@ -1338,12 +1342,14 @@ final class Recorder {
     }
   }
 
+  // Only a local reason flag is persisted. Never store a provider's raw error text or URL.
+  static const _showChanged='直播场次已变化，请刷新房间';
   int _failures=0;
   int get terminalFailures=>_failures;
 
-  void _reportFailure(RecordTask task,Problem? problem) {
+  void _reportFailure(RecordTask task,Problem? problem,{bool notify=true}) {
     if(problem==Problem.cancelled) return;
-    _failures++;
+    if (notify) _failures++;
     task._exportFailed=false;
     task.lastFailure=problem??Problem.unavailable;
     task.failedAt=DateTime.now();
@@ -1371,6 +1377,10 @@ final class Recorder {
       if (t._cleanEnd && t.lastFile!=null) {
         _restingPhase(t);
         t.note=t.exportFailed?t.failureDetail:null;
+      } else if (t._opening!=null && !t._checkingLive && !t.automatic && !t.exportFailed) {
+        // Recovering a previous file must not mark a failed start as saved.
+        // Offline shows are normal and should not send a failure notification.
+        _reportFailure(t,problem,notify:false);
       }
       _waitForLive(t);
       return;
@@ -1474,7 +1484,7 @@ final class Recorder {
       if (!t._sameCapture(current)) {
         // Do this before acquiring a transport, attaching chat or opening a
         // file. Only a separately armed monitor may start the next live show.
-        throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
+        throw const Failure(Problem.offline,_showChanged);
       }
       if (intent!=_Intent.user && (current.status==Broadcast.offline ||
           current.listingNotice==ListingNotice.carousel || line.carousel!=null ||

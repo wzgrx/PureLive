@@ -13,6 +13,13 @@
 
 ## 2026-12-21 工作区集中验收
 
+### Android 录制服务超时与进程中断
+
+- Android 17 AOSP x86_64 模拟器，独立调试包调用实际录制调度、磁盘库、Android 前台服务和通知桥。用本机 HTTP 提供合成 H.264/AAC 直播流。按 [Android 前台服务超时调试说明](https://developer.android.com/develop/background-work/services/fgs/timeout) 临时将数据同步服务时限调为 11 秒。系统触发超时后，后台保存 TS 并结束服务，返回同一进程后转封装为 12.29 秒 MP4，未重新取流。手动暂停的监控保持暂停。已恢复系统原值 21,600,000 毫秒，关闭模拟器。
+- [任务恢复](../packages/application/lib/src/recorder.dart)与旧片导出分开判断。原先换场时虽拒绝写入新节目，旧片稍后导出成功却把续录失败改成已保存。现保留续录失败状态及原因，正常下播不发送失败通知。记录换场标志，避免存入来源的原始报错。旧数据只有离线类别时显示通用离线原因。[详情](../packages/presentation/lib/src/record.dart)单列恢复文件提示。中断进程后，同场且开启恢复时新建文件续录，主动停止后复启未再取流。换场或关闭恢复时只找回旧片。再次启动仍可读到换场原因。
+- [TS 中断恢复](../packages/adapters/lib/record_transport.dart)实测一个 113,176 字节的本机保存点停在新视频帧的第一个传输包内。原内置转换报媒体包不完整。仅在已核对的保存点恢复副本中，末尾无法确认完整的视频帧留在原片，导出此前完整视频。模拟器保留应用数据升级后自动恢复为 4.223 秒 MP4，63 帧与测试视频开头逐帧一致，196,084 字节原片与输入前缀逐字节相同。无保存记录的相同样本和中途断包样本仍未通过内置转换。
+- [回归用例](../apps/client/test/recorder_recovery_test.dart)覆盖旧片晚于换场判定、用户暂停、重启时任务仍指向临时文件及扫描后更新。定向分析和音频尾帧用例通过。最后针对临时文件状态提示的调整由客户端测试验证。尚未在正式客户端目视核对详情窗口，未覆盖厂商后台策略、实体机或线上账号。
+
 ### Android 四路同时播放与停录
 
 - 针对 [#340](https://github.com/wzgrx/PureLive/issues/340) 的 1+3 场景，在 Android 17（API 37.2）AOSP x86_64 模拟器发现另一项故障。副画面停录后进程仍在，MP4 转封装失败。80,276 字节 TS 原片按 188 字节对齐，但最后一个音频 PES 只收到 2,206 / 2,341 字节，最后一帧 AAC 只收到 15 / 150 字节。旧内置转换器拒绝整个包，系统转换也未交付成片。
@@ -658,7 +665,7 @@ FC2 和 Niconico 的播放、录制各持有一次连接引用，最后一个使
 
 - [#237](https://github.com/wzgrx/PureLive/issues/237) 涉及 Windows 11 24H2 多屏播放。[Windows 软件帧](../apps/client/windows/video/video_output_manager.cc) 使用整行字节数作 [mpv SW_STRIDE](https://github.com/mpv-player/mpv/blob/master/include/mpv/render.h#L390-L429)，发布到 [Flutter RGBA 纹理](https://github.com/flutter/flutter/blob/master/engine/src/flutter/shell/platform/windows/external_texture_pixelbuffer.cc#L58-L60)前补齐不透明度。缓冲区忙时跳过一帧，GPU 失效只转软件一次，终止输出交给对应播放会话。旧基线按行计算，Astra 的步长错误不足以解释旧报告。
 - [#49](https://github.com/wzgrx/PureLive/issues/49) 和 [#339](https://github.com/wzgrx/PureLive/pull/339) 的 [Android 画面](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt) 随可见窗口和当前输出重新计时。原生画面丢失后尝试纹理。退出仅听、归还悬浮窗和纹理重绑后等待当前帧。持续采样只用于已启用监测的会话，缓存至少 2 秒且连续八次时钟与帧均未前进才判为共同停滞。暂停、拖动、变速、借用小窗及长采样间隔重置判断。低帧率、Sony Android 9 和 MT9655 待真机。
-- [#340](https://github.com/wzgrx/PureLive/issues/340) 的 [Android 输出](../packages/media/lib/android_decoder.dart) 持有关闭回执，迟到的纹理也要释放。解绑失败时逐个清理，保留其他格子的释放机会。[录制](../packages/application/lib/src/recorder.dart)区分用户暂停和系统服务中断，保留其他房间的开播计划。系统中断暂停新调度及自动转封装，回前台再续。启动恢复取流计入服务准备。Android 17 模拟器已覆盖主辅 1+3 停录和换台，原机闪退、系统超时、恢复及 #239 原片封装仍待实测。
+- [#340](https://github.com/wzgrx/PureLive/issues/340) 的 [Android 输出](../packages/media/lib/android_decoder.dart) 持有关闭回执，迟到的纹理也要释放。解绑失败时逐个清理，保留其他格子的释放机会。[录制](../packages/application/lib/src/recorder.dart)区分用户暂停和系统服务中断，保留其他房间的开播计划。系统中断暂停新调度及自动转封装，回前台再续。启动恢复取流计入服务准备。Android 17 模拟器已覆盖主辅 1+3 停录和换台，系统超时与进程中断恢复见本页 Android 17 模拟器记录。原机闪退及 #239 原始样本仍待实测。
 - Studio 播放信息可选择纹理重建与时钟停滞示例，录制通知可模拟服务中断及返回前台。以上均为静态代码和示例资料，尚未确认原设备故障根因。
 
 ## 网易 CC 房号、画质和礼物计数

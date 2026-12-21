@@ -60,7 +60,7 @@ final class _LocalMovie with _FlvReader {
           var remaining=limit??before.size;
           if (remaining<=0 || remaining>before.size) throw const FormatException('原片长度有变化');
           if (transport) {
-            _TsMovie(this).copy(input,remaining);
+            _TsMovie(this,fromCheckpoint:limit!=null).copy(input,remaining);
             return;
           }
           final _DirectFrames framer=adts?_AdtsFrames():_FlvFrames();

@@ -21802,7 +21802,7 @@
       "ui.tv.room-record",
       "ui.tv.multi-record"
     ],
-    "note": "用户停止与程序退出分开。取消等待保留任务与选项，启动暂缓不改变用户的暂停状态。关掉自动重连可取消还在取流的重试。",
+    "note": "用户停止与程序退出分开。取消等待保留任务与选项，启动暂缓不改变用户的暂停状态。关掉自动重连可取消还在取流的重试。中断恢复时，场次变化会阻止续录。即使旧片成功找回，任务仍保留未能续录的原因，详情分别显示原因和旧片提示。",
     "links": [
       [
         "恢复意图与后台检查",
@@ -21823,6 +21823,21 @@
         "录制与文件关联",
         "packages/application/lib/src/recorder.dart",
         "bool _reconcileTakes("
+      ],
+      [
+        "续录失败独立于旧片导出",
+        "packages/application/lib/src/recorder.dart",
+        "_reportFailure(t,problem,notify:false)"
+      ],
+      [
+        "重启时恢复场次变化标记",
+        "packages/application/lib/src/recorder.dart",
+        "task.failureDetail=item['showChanged']"
+      ],
+      [
+        "录制详情单独提示恢复文件",
+        "packages/presentation/lib/src/record.dart",
+        "if(recovered && reason!=recoveryNote)"
       ],
       [
         "取消等待时重读手势",
@@ -44978,7 +44993,7 @@
       "ui.record.player",
       "ui.system.record-notice"
     ],
-    "note": "#42、#239。单节目 TS 的内置转封装与 FLV、ADTS 共用写入器。按节目表核对轨道，保留 90 kHz 视频时间及 AAC 帧长。停录落在最后一个 AAC 包内时，只写入完整帧。多音轨或无法确认的尾包交给系统，时间线不相交或缺轨时保留原片。Studio 只演示重试状态。",
+    "note": "#42、#239。单节目 TS 的内置转封装与 FLV、ADTS 共用写入器。按节目表核对轨道，保留 90 kHz 视频时间及 AAC 帧长。停录落在最后一个 AAC 包内时，只写入完整帧。从本机确认的中断位置恢复时，末尾视频帧不完整则保留此前完整帧，原片不变。多音轨或无法确认的尾包交给系统，时间线不相交或缺轨时保留原片。Studio 只演示重试状态。",
     "links": [
       [
         "单节目 TS 输入处理",
@@ -45016,9 +45031,14 @@
         "declared==0 && (!video || end && !_stuffed)"
       ],
       [
+        "仅从已核实的保存位置恢复视频尾部",
+        "packages/adapters/lib/record_transport.dart",
+        "if (lastPacket && video && owner.fromCheckpoint"
+      ],
+      [
         "仅末尾截断的 AAC 包可保留完整帧",
         "packages/adapters/lib/record_transport.dart",
-        "final shortAudio=end && !video"
+        "final shortAudio=lastPacket && !video && shortPacket;"
       ],
       [
         "音频样本用实际采样率",
@@ -45048,7 +45068,7 @@
       [
         "只处理约定的输入范围",
         "packages/adapters/lib/record_flv.dart",
-        "_TsMovie(this).copy(input,remaining);"
+        "_TsMovie(this,fromCheckpoint:limit!=null).copy(input,remaining);"
       ]
     ]
   },

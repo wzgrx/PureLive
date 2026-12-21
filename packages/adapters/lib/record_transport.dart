@@ -198,13 +198,15 @@ final class _TsPayload {
       throw const FormatException('媒体包头无效');
     }
     final declared=(data[4]<<8)|data[5];
-    // An exactly full packet need not be the end of an unbounded PES.
-    // Do not report success after omitting a possibly complete last frame.
-    // Stopping a direct TS capture ends on a packet boundary, which may
-    // cut through the last AAC PES. Only its verified ADTS prefix is usable.
-    // Keep the original bytes and reject gaps inside either stream.
-    final shortAudio=end && !video && !_stuffed && identical(owner._lastPayload,this) &&
-        declared>0 && data.length<declared+6;
+    // A checkpoint proves whole TS packets, not a complete last PES.
+    // A recovery copy may end at the previous verified video frame. Never
+    // drop an ambiguous video frame from an ordinary, finalized recording.
+    final lastPacket=end && !_stuffed && identical(owner._lastPayload,this);
+    final shortPacket=declared>0 && data.length<declared+6;
+    if (lastPacket && video && owner.fromCheckpoint && (declared==0 || shortPacket) &&
+        owner.movie.video.samples>0) return;
+    // AAC has its own lengths. Keep every complete ADTS frame in the tail.
+    final shortAudio=lastPacket && !video && shortPacket;
     if (declared>0 && data.length!=declared+6 && !shortAudio ||
         declared==0 && (!video || end && !_stuffed)) {
       throw const FormatException('媒体包不完整');
@@ -234,7 +236,8 @@ final class _TsPayload {
 }
 
 final class _TsMovie {
-  _TsMovie(this.movie);
+  _TsMovie(this.movie,{required this.fromCheckpoint});
+  final bool fromCheckpoint;
   final _LocalMovie movie;
   final program=_TsProgram();
   _TsPayload? _lastPayload;
