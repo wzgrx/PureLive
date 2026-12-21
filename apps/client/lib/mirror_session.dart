@@ -31,6 +31,12 @@ class _MirrorCall {
 class _ScreenLink extends ChangeNotifier implements MirrorSignals {
   _ScreenLink(this.host) {
     host.mediaRemote.mirror=this;
+    if (Platform.isAndroid) _movieChannel.setMethodCallHandler((event) async {
+      final movie=current?.movie;
+      if (event.method=='failed' && movie!=null && event.arguments==movie._nativeOwner) {
+        await movie.stop();
+      }
+    });
     if (Platform.isAndroid) _native.setMethodCallHandler((call) async {
       if (call.method=='stop' && current?.serial==call.arguments) await stop();
     });
@@ -39,6 +45,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
       if (call!=null && !choosing) unawaited(stop());
     });
   }
+  static const _movieChannel=MethodChannel('astra/mirror_movie');
   static const _native=MethodChannel('astra/screen_share');
   final Host host;
   late final AppLifecycleListener _life;
@@ -478,6 +485,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
     _life.dispose();
     unawaited(_windowModes?.cancel());
     host.mediaRemote.mirror=null;
+    if (Platform.isAndroid) _movieChannel.setMethodCallHandler(null);
     if (Platform.isAndroid) _native.setMethodCallHandler(null);
     unawaited(stop());
     super.dispose();

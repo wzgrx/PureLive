@@ -14025,7 +14025,7 @@
     "screens": [
       "route.ScreenMirror"
     ],
-    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。首帧失败不启动编码，后续取帧中断时先收尾已有画面。Windows 已通过本机 WebRTC 验证中文目录截图、纹理取帧与横竖屏切换成片。跨设备共享和手机编码待验。",
+    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。首帧失败不启动编码，后续取帧中断时先收尾已有画面。Windows 已通过本机 WebRTC 验证中文目录截图、纹理取帧与横竖屏切换成片。Android 按首帧确定录像尺寸，转屏后等比居中，留黑补齐。Android 16 模拟器已验证双向转屏、截图和对端断开入库。跨设备授权、手机硬件和 iOS 编码待验。",
     "links": [
       [
         "截图与格式识别",
@@ -14046,6 +14046,31 @@
         "Android 与 iOS",
         "apps/client/lib/mirror_files.dart",
         "Future<void> _mobile(MirrorClip clip)"
+      ],
+      [
+        "画布尺寸",
+        "apps/client/lib/mirror_files.dart",
+        "(int,int) _canvas("
+      ],
+      [
+        "Android 等比转屏",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MirrorRecorder.kt",
+        "private class FitFrame"
+      ],
+      [
+        "Android 接收轨绑定",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MirrorRecorder.kt",
+        "video.addSink(take.renderer)"
+      ],
+      [
+        "Android 收尾",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MirrorRecorder.kt",
+        "private fun finish(take: Take,"
+      ],
+      [
+        "录制库路径校验",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/RecordingFolders.kt",
+        "internal fun recordingLocation("
       ],
       [
         "iOS 单轨写入",

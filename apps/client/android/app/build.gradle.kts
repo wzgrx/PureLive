@@ -157,6 +157,8 @@ streamDigests.forEach { (abi, sha) ->
 dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("io.github.thibaultbee.srtdroid:srtdroid-core:1.10.1")
+    // Compile against the WebRTC types already shipped by the pinned Flutter plugin.
+    compileOnly("io.github.webrtc-sdk:android:150.7871.09")
     val media3 = "1.11.1"
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
     implementation("androidx.media3:media3-transformer:$media3")

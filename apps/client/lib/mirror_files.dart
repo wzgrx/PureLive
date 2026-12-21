@@ -118,6 +118,7 @@ final class _MirrorMovie {
   String label(BuildContext context)=>ClientWords.of(context,stopping?'正在保存镜像录像':
       !elapsed.isRunning?'正在开始镜像录像':'无声录像 · {time}',args:{'time':duration});
   Timer? _timer;
+  String? _nativeOwner;
   bool _writerStarted=false;
   bool _measuring=false;
   bool _atLimit=false;
@@ -223,22 +224,18 @@ final class _MirrorMovie {
   }
 
   Future<void> _mobile(MirrorClip clip) async {
-    final android=Platform.isAndroid ? rtc.MediaRecorder() : null;
-    const apple=MethodChannel('astra/mirror_movie');
+    const channel=_ScreenLink._movieChannel;
     final file=clip.pending;
     final owner=clip.id;
-    Future<void> finish() async {
-      if (android!=null) {
-        await android.stop();
-      } else {
-        await apple.invokeMethod<void>('stop',{'owner':owner});
-      }
-    }
-    final pending=android!=null
-        ? android.start(file.path,videoTrack:call.track!)
-        : apple.invokeMethod<void>('start',{
-            'path':file.path,'owner':owner,'peer':call.incoming!.ownerTag,'track':call.track!.id,
-          });
+    _nativeOwner=owner;
+    Future<void> finish()=>channel.invokeMethod<void>('stop',{'owner':owner});
+    final size=Platform.isAndroid?_canvas(call.renderer!,maxEdge:8192):null;
+    final pending=channel.invokeMethod<void>('start',{
+      'path':file.path,'owner':owner,'peer':call.incoming!.ownerTag,'track':call.track!.id,
+      if (size!=null) ...{
+        'width':size.$1,'height':size.$2,'library':link.host._recordingLibrary(file),
+      },
+    });
     try {
       await pending.timeout(const Duration(seconds:6));
     } on TimeoutException {
@@ -255,20 +252,27 @@ final class _MirrorMovie {
     await finish().timeout(const Duration(seconds:12));
   }
 
-  // The desktop plug-in provides texture rendering and snapshots but no
-  // recorder. Composite only the incoming texture. An even canvas keeps phone
-  // rotations inside one playable clip. Back pressure limits us to one frame.
-  Future<MirrorCaptureEnd> _desktop(MirrorClip clip) async {
-    final renderer=call.renderer!;
+  // Fix the canvas for the entire file. Both renderers fit each incoming
+  // frame inside it, including after a rotation or a source size change.
+  (int,int) _canvas(rtc.RTCVideoRenderer renderer,{int maxEdge=1280}) {
     final ratio=renderer.value.aspectRatio;
     if (!ratio.isFinite || ratio<=0 || renderer.textureId==null ||
         renderer.videoWidth<2 || renderer.videoHeight<2) {
       throw const Failure(Problem.unavailable,'画面尚未就绪，请稍后重试');
     }
-    final longest=math.max(renderer.videoWidth,renderer.videoHeight).clamp(2,1280).toInt();
+    final longest=math.max(renderer.videoWidth,renderer.videoHeight).clamp(2,maxEdge).toInt();
     int even(double v)=>math.max(2,(v/2).round()*2);
     final width=even(ratio>=1?longest.toDouble():longest*ratio);
     final height=even(ratio>=1?longest/ratio:longest.toDouble());
+    return (width,height);
+  }
+
+  // The desktop plug-in provides texture rendering and snapshots but no
+  // recorder. Composite only the incoming texture. An even canvas keeps phone
+  // rotations inside one playable clip. Back pressure limits us to one frame.
+  Future<MirrorCaptureEnd> _desktop(MirrorClip clip) async {
+    final renderer=call.renderer!;
+    final (width,height)=_canvas(renderer);
     return clip.encodeDesktop(
       width:width,height:height,
       active:()=>!stopping && link._owns(call),

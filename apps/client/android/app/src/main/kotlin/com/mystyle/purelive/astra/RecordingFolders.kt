@@ -205,10 +205,8 @@ internal class RecordingFolders(
 /// document export and MP4 conversion must resolve that same recording.
 internal fun recordingInput(context: android.content.Context, path: String,
                             selected: String?, allowText: Boolean): File {
-    val local = File(context.filesDir, "astra-v1/recordings").canonicalFile
     val source = File(path)
     val file = source.canonicalFile
-    val take = file.name.substringBefore('.')
     require(file.isFile && file.name == source.name)
     val message = file.extension == "xml" || file.extension == "jsonl"
     if (message) {
@@ -218,7 +216,16 @@ internal fun recordingInput(context: android.content.Context, path: String,
         val prefix = !allowText && file.name.matches(Regex("[0-9]+[.]recover-[0-9]+[.](flv|ts|aac)"))
         require(prefix || file.name.matches(Regex("[0-9]+\\.(flv|ts|mp4|mkv|aac|webm|m4a|mp3)(\\.part)?")))
     }
-    if (file.path.startsWith(local.path + File.separator)) return file
+    recordingLocation(context, file, selected)
+    return file
+}
+
+// Shared by readers and the exclusive mirror writer. The archive has registered
+// the take before opening its pending file, even on a picked volume.
+internal fun recordingLocation(context: android.content.Context, file: File, selected: String?) {
+    val local = File(context.filesDir, "astra-v1/recordings").canonicalFile
+    if (file.path.startsWith(local.path + File.separator)) return
+    val take = file.name.substringBefore('.')
     val root = File(requireNotNull(selected)).absoluteFile
     require(root.canonicalFile == root && file.path.startsWith(root.path + File.separator))
     val marker = File(root, ".purelive-recordings-v1")
@@ -231,8 +238,7 @@ internal fun recordingInput(context: android.content.Context, path: String,
     require(metadata.isFile && metadata.canonicalFile == metadata && metadata.length() in 1L..32768L)
     val entry = org.json.JSONObject(metadata.readText(Charsets.UTF_8))
     require(entry.optString("archive") == "astra-1" && entry.optString("id") == take)
-    if (message) {
+    if (file.extension == "xml" || file.extension == "jsonl") {
         require((entry.optString("transcript") in setOf("xml-1", "legacy-xml")) == (file.extension == "xml"))
     }
-    return file
 }

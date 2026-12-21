@@ -746,6 +746,7 @@ class MainActivity : FlutterActivity() {
     private var publicHttp: PublicSiteHttp? = null
     private var videos: VideoSessions? = null
     private var movies: ScreenMoviePrompt? = null
+    private var mirrorRecorder: MirrorRecorder? = null
     private var mirrorIndicator: MethodChannel? = null
     private var controls: DeviceControls? = null
 
@@ -803,6 +804,8 @@ class MainActivity : FlutterActivity() {
         visitors = null
         controls?.close()
         controls=null
+        mirrorRecorder?.detach()
+        mirrorRecorder = null
         MirrorIndicator.detach(mirrorIndicator)
         mirrorIndicator=null
         movies?.detach()
@@ -858,6 +861,7 @@ class MainActivity : FlutterActivity() {
         controls = DeviceControls(this,engine.dartExecutor.binaryMessenger)
         videos = VideoSessions(applicationContext, engine)
         movies = ScreenMoviePrompt(this,engine.dartExecutor.binaryMessenger)
+        mirrorRecorder = MirrorRecorder(applicationContext, engine)
         mirrorIndicator=MirrorIndicator.bind(applicationContext,engine.dartExecutor.binaryMessenger)
         floating = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/window").apply {
             PlaybackService.attach(this@MainActivity,this)
