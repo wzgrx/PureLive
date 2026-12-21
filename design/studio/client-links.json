@@ -2747,6 +2747,16 @@
         "关闭超时后才到达的连接",
         "packages/adapters/lib/astra_adapters.dart",
         "dial.then<void>((lateSocket)"
+      ],
+      [
+        "保留断开确认与暂停控制",
+        "packages/adapters/lib/astra_adapters.dart",
+        "Stream<Object> _incoming()"
+      ],
+      [
+        "离开房间时释放心跳",
+        "packages/adapters/lib/astra_adapters.dart",
+        "_socket.pingInterval=null;"
       ]
     ]
   },
@@ -45349,7 +45359,7 @@
       [
         "保留消息帧类型",
         "packages/adapters/lib/astra_adapters.dart",
-        "Stream<Object> get messages => _socket.cast<Object>();"
+        "late final Stream<Object> messages = _incoming();"
       ],
       [
         "多类型公屏传输接口",

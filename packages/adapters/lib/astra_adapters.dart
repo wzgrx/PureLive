@@ -1656,7 +1656,6 @@ final class WebSockets with _GuestMessaging implements Sockets, ProtocolSockets 
         throw TimeoutException('弹幕连接超时');
       });
       acquired=socket;
-      socket.pingInterval=const Duration(seconds:35);
       settings?.recordEvent(SystemEvent.chat);
       return _Connection(socket,url==Uri.parse('wss://irc-ws.chat.twitch.tv/'));
     } catch (_) {
@@ -1694,19 +1693,58 @@ class _Connection implements MessageDuplex {
   @override
   void sendText(String text) => _socket.add(text);
 
-  _Connection(this._socket,this.twitchIrc);
+  _Connection(this._socket,this.twitchIrc) {
+    _socket.pingInterval=const Duration(seconds:35);
+  }
+  Future<void>? _closing;
   final bool twitchIrc;
   final WebSocket _socket;
+  // Keep the transport reader attached until the peer acknowledges close
+  // (or dart:io times out). Cancelling the room subscription directly on
+  // the socket would also cancel the reader for that control frame.
   @override
-  Stream<Object> get messages => _socket.cast<Object>();
+  late final Stream<Object> messages = _incoming();
+
+  Stream<Object> _incoming() {
+    late final StreamController<Object> output;
+    late final StreamSubscription<Object> input;
+    output = StreamController<Object>(
+      sync: true,
+      onListen: () {
+        input = _socket.cast<Object>().listen(
+          (event) {
+            if (output.hasListener) output.add(event);
+          },
+          onError: (Object error, StackTrace stack) {
+            if (output.hasListener) output.addError(error, stack);
+          },
+          onDone: output.close,
+        );
+      },
+      onPause: () => input.pause(),
+      onResume: () => input.resume(),
+      onCancel: () async {
+        if (output.isClosed) return;
+        if (input.isPaused) input.resume();
+        await close();
+      },
+    );
+    return output.stream;
+  }
+
   @override
   Stream<List<int>> get frames =>
-      _socket.map((d) => d is String ? utf8.encode(d) : d as List<int>);
+      messages.map((d) => d is String ? utf8.encode(d) : d as List<int>);
   @override
   void write(List<int> data) =>
       _socket.add(data is Uint8List ? data : Uint8List.fromList(data));
   @override
-  Future<void> close() async {
+  Future<void> close() => _closing ??= _shutdown();
+
+  Future<void> _shutdown() async {
+    // Cancelling input can detach the listener before the peer sends its
+    // close frame. Stop both ping and pong timers before closing the sink.
+    _socket.pingInterval=null;
     await _socket.close();
   }
 }
