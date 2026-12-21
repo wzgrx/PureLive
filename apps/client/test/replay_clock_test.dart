@@ -437,6 +437,39 @@ void main() {
     expect(failures, 0);
   });
 
+  test('non-zero TS reset at a cut keeps the episode clock and following +10s', () async {
+    await open(indexed: true, decoder: _ReloadClock());
+    // mpv wrapped from 15:48 back to a 02:00 PTS, with no manifest tag.
+    await timedSamples([95563718, 95564198]);
+    expect(native.entries, isEmpty);
+    await timedSamples([95564678]);
+    expect(native.entries.single.entry.path, '/158.m3u8');
+    expect(clock.target, 948000);
+    expect(store.preference(clock.saved), 947000);
+    await timedSamples([0, 480]);
+    expect(await clock.seekChapter(clock.chapterTarget + 10000), isTrue);
+    expect(clock.target, 958480);
+    expect(failures, 0);
+  });
+
+  test('pending seek requires a moving non-zero wrap in the current window', () async {
+    await open(indexed: true, decoder: _ReloadClock()..ms = 123000);
+    expect(await clock.seek(947990), isTrue);
+    // The decoder starts at 900 s. Frozen, mixed, and unrelated clocks
+    // must not be combined into three observations of the same reset.
+    const wrapped = 95443718 + 120000 - 900000;
+    await timedSamples([wrapped, wrapped, wrapped]);
+    await timedSamples([wrapped, wrapped + 480, wrapped + 9000]);
+    await timedSamples([wrapped, wrapped + 480, 6000000]);
+    expect(native.entries, hasLength(1));
+    expect(clock.target, 947990);
+    await timedSamples([wrapped, wrapped + 480, wrapped + 960]);
+    expect(native.entries.last.entry.path, '/158.m3u8');
+    expect(clock.target, 948000);
+    expect(store.preference(clock.saved), 123000);
+    expect(failures, 0);
+  });
+
   test('a native PTS wrap remains detectable after changing the playlist origin', () async {
     await open(indexed: true, decoder: _ReloadClock());
     expect(await clock.seek(946000), isTrue);

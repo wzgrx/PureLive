@@ -129,7 +129,7 @@ final class _ReplayClock {
   static const settlingMs=2400;
   int _settleUntil=0;
   int? _retryFrom;
-  ({int first,int time,int count})? _noise;
+  ({int first,int latest,int time,int count,bool shifted})? _noise;
 
   bool get retrying=>_retryFrom!=null;
   bool settling(int now)=>now<_settleUntil;
@@ -192,22 +192,32 @@ final class _ReplayClock {
     // seek. Only an impossible, wrapped PTS can qualify that pending target.
     // Neither a transient duration nor the pre-seek bookmark is a new origin.
     final last=pending??trusted;
-    if (last==null || !playing || pending!=null &&
-        (retrying || !reloadable || !_wrappedPts(stamp,origin,last))) {
+    if (last==null || !playing || pending!=null && (retrying || !reloadable)) {
       discardNoise();
       return null;
     }
-    final previous=_noise;
-    final prior=previous!=null && now-previous.time<=1500?previous:null;
-    final first=prior?.first??stamp;
-    final count=(prior?.count??0)+1;
+    final shifted=reloadable && archive is ArchiveBoundaryIndex &&
+        _shiftedWrap(stamp,last,archive.length.inMilliseconds);
+    if (pending!=null && !shifted && !_wrappedPts(stamp,origin,last)) {
+      discardNoise();
+      return null;
+    }
+    final prior=_noise;
+    final gap=prior==null?0:now-prior.time;
+    // Do not combine a stray PTS or an unrelated position with a running
+    // non-zero reset. Only count samples that can belong to the same clock.
+    final continuous=prior!=null && gap<=1500 && shifted==prior.shifted &&
+        (!shifted || gap>0 && stamp>=prior.latest && stamp-prior.latest<=gap*speed+500);
+    final first=continuous?prior.first:stamp;
+    final count=continuous?prior.count+1:1;
     if (count<3) {
-      _noise=(first:first,time:now,count:count);
+      _noise=(first:first,latest:stamp,time:now,count:count,shifted:shifted);
       return null;
     }
     discardNoise();
     if (reloadable && archive is ArchiveBoundaryIndex) {
-      final wrapped=_discontinuity(first,stamp,origin,last);
+      final wrapped=shifted ? stamp>first : _discontinuity(first,stamp,origin,last);
+      if (pending!=null && !wrapped) return null;
       final next=archive.restartAfter(Duration(milliseconds:last),wrapped:wrapped);
       if (next!=null) {
         final target=next.offset.inMilliseconds;
@@ -221,10 +231,18 @@ final class _ReplayClock {
   // Some demuxers wrap a 33-bit 90 kHz PTS, others restart at zero.
   // A native window can start well into the programme. Compare the
   // window clock and absolute clock in their own coordinate systems.
+  static const _periodMs=95443718;
+  static bool _shiftedWrap(int stamp,int last,int length) {
+    // mpv may wrap to a non-zero timestamp from an earlier part of the
+    // recording. Subtract one PTS period in episode time, not window time.
+    // This is evidence for a nearby cut only, never a playback destination.
+    final earlier=stamp-_periodMs;
+    return stamp>length+750 && earlier>15000 && earlier<last-60000;
+  }
+
   static bool _wrappedPts(int stamp,int origin,int last) {
-    const periodMs=95443718;
     return stamp>last+60000 &&
-        ((stamp-periodMs).abs()<=15000 || (stamp-origin-periodMs).abs()<=15000);
+        ((stamp-_periodMs).abs()<=15000 || (stamp-origin-_periodMs).abs()<=15000);
   }
 
   static bool _discontinuity(int first,int stamp,int origin,int last) {
