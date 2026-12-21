@@ -941,7 +941,7 @@ void main() {
     await recorder.dispose();
   });
 
-  testWidgets('desktop cancel keeps the mirror writer and the close preference', (t) async {
+  testWidgets('desktop mirror stays active through cancellation and until the window hides', (t) async {
     final store = _MemLibrary()
       ..setPreference('language', 'zh')
       ..setPreference('dontAskExit', true)
@@ -965,6 +965,15 @@ void main() {
       await t.pumpAndSettle();
       expect(await decision, CloseChoice.cancel);
     }
+    expect(stopped, isFalse);
+    expect(recorder.mirrorWriter, same(clip));
+    // The dialog only approves the request. A failed native hide must
+    // leave the movie running until the window confirms its transition.
+    final hide = desktop.confirm!(false);
+    await t.pumpAndSettle();
+    await t.tap(find.text('最小化到托盘'));
+    await t.pumpAndSettle();
+    expect(await hide, CloseChoice.minimize);
     expect(stopped, isFalse);
     expect(recorder.mirrorWriter, same(clip));
     expect(store.preference('exitChoose'), 'minimize');

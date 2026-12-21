@@ -42,6 +42,22 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
   static const _native=MethodChannel('astra/screen_share');
   final Host host;
   late final AppLifecycleListener _life;
+  DesktopHost? _desktop;
+  StreamSubscription<WindowMode>? _windowModes;
+  bool get _foreground=>_desktop?.playbackHidden!=true &&
+      WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed;
+
+  // On Windows minimizing can leave Flutter at inactive. Unlike ordinary
+  // focus changes, the shell's minimize event confirms the view is hidden.
+  void bindDesktop(DevicePlayback playback) {
+    if (_disposed) return;
+    unawaited(_windowModes?.cancel());
+    _desktop=playback.desktop;
+    _windowModes=playback.modes.listen((mode) {
+      if (mode==WindowMode.minimized && current!=null) unawaited(stop());
+    });
+  }
+
   int _serial=0;
   bool _disposed=false,choosing=false,closing=false;
   _MirrorCall? current;
@@ -93,7 +109,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
       ]));
     if (answer!=true || !context.mounted || occupied || _disposed ||
         ModalRoute.of(context)?.isCurrent!=true ||
-        WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed ||
+        !_foreground ||
         host.movie?.active==true || device!=null && !host.mediaRemote.devices.contains(device)) return;
     final call=_MirrorCall(++_serial,sending,device,client,name,Navigator.of(context,rootNavigator:true));
     current=call;
@@ -106,7 +122,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
         finally {choosing=false;_refresh();}
       }
       _guard(call);
-      if (WidgetsBinding.instance.lifecycleState==AppLifecycleState.hidden ||
+      if (_desktop?.playbackHidden==true || WidgetsBinding.instance.lifecycleState==AppLifecycleState.hidden ||
           WidgetsBinding.instance.lifecycleState==AppLifecycleState.paused) {
         throw const Failure(Problem.cancelled,'应用已离开前台');
       }
@@ -358,7 +374,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
   Future<Json> exchange(MirrorPeer peer,String operation,Json data) async {
     final call=current;
     if (call==null || !identical(call.device,peer) ||
-        (operation!='stop' && WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)) {
+        (operation!='stop' && !_foreground)) {
       throw const FormatException();
     }
     if (operation=='stop' || operation=='answer') {
@@ -460,6 +476,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
   void dispose() {
     _disposed=true;
     _life.dispose();
+    unawaited(_windowModes?.cancel());
     host.mediaRemote.mirror=null;
     if (Platform.isAndroid) _native.setMethodCallHandler(null);
     unawaited(stop());

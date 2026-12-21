@@ -393,6 +393,8 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
           openSubtitleFolder: (dir) async =>
               launchUrl(dir.uri, mode: LaunchMode.externalApplication),
         );
+        final playbackWindow=DevicePlayback(desktop,iosPicture:iosPicture,covers:covers,overlayFace:fonts.overlayFace);
+        if (!secondary && desktop!=null) host.mirror.bindDesktop(playbackWindow);
         final services = Services(
           operatingSystem:Platform.operatingSystem,
           visitVideos:(site) async {
@@ -541,7 +543,7 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
           inboxSignals:inboxSignals.stream,importDocument:host.importDocument,
           launcherSignals:shortcutChanges.stream,launcher:mobile?updateLauncher:null,
           localizeSystem:(mobile || (Platform.isAndroid && !secondary))?localizeSystem:null,
-          window: DevicePlayback(desktop,iosPicture:iosPicture,covers:covers,overlayFace:fonts.overlayFace),
+          window: playbackWindow,
           screen:(Platform.isAndroid || Platform.isIOS) && !tv ? MobileScreen():null,
           catalog: catalog,
           publicSource:(site)=>publicSources.all.firstWhere((source)=>source.id==site),

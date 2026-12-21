@@ -918,6 +918,17 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
     if (hidden) _didMinimize();
   }
 
+  // The tray's Hide command normally needs no dialog. A mirror movie
+  // ends on hide, so it must use the same confirmation as the close button.
+  Future<void> requestHide() async {
+    if (_asking || _retired() || secondary) return;
+    if (recorder.mirrorWriter!=null) {
+      await _ask(false);
+      return;
+    }
+    _hideToTray();
+  }
+
   void _hideToTray({void Function(CloseChoice)? applied}) {
     if (_closing || _released || secondary || _macHidePending) return;
     _hideEpoch++;
@@ -1323,7 +1334,7 @@ class _Tray with WidgetsBindingObserver {
     showItem=row(host._labels.show,host.show);
     centre=row(host._labels.recordings,()=>unawaited(_openRecordings()));
     if (!Platform.isLinux) hideItem=row(host._labels.hide,(){
-      if (!host._asking) host._hideToTray();
+      unawaited(host.requestHide());
     });
     list.addSeparator();
     exitItem=row(host._labels.exit,()=>unawaited(host.requestExit()));

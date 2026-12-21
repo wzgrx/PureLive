@@ -8,7 +8,7 @@ extension _MirrorFiles on _ScreenLink {
       call.incoming!=null && call.incoming!.getAudioTracks().isEmpty &&
       call.incoming!.getVideoTracks().length==1 &&
       call.incoming!.getVideoTracks().single.id==call.track!.id &&
-      WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed;
+      _foreground;
 
   Future<void> snapshot(_MirrorCall call) async {
     if (!_canSave(call) || call.takingPicture) return;

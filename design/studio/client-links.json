@@ -10626,7 +10626,7 @@
       "ui.system.close",
       "ui.system.quit-record"
     ],
-    "note": "普通关闭可记住选择，安装请求单独走退出流程。转换中保留应用，关闭确认后新增录制需要再次决定。Windows 隔离安装已验证双窗口退出，原生进程已验证安装助手超时。镜像录像时隐藏窗口也会结束录像，普通关闭和显式退出均须提示。组件测试已验证取消保留当前录像和原有偏好。",
+    "note": "普通关闭可记住选择，安装请求单独走退出流程。转换中保留应用，关闭确认后新增录制需要再次决定。Windows 隔离安装已验证双窗口退出，原生进程已验证安装助手超时。镜像录像时隐藏窗口也会结束录像，普通关闭和显式退出均须提示。组件测试已验证取消保留当前录像和原有偏好。托盘菜单的隐藏操作也先确认镜像录像。取消保留写入，确认后等窗口实际隐藏再结束。",
     "links": [
       [
         "关闭选择",
@@ -10647,6 +10647,11 @@
         "停止写入",
         "packages/application/lib/src/recorder.dart",
         "Future<void> prepareExit()"
+      ],
+      [
+        "隐藏前确认镜像录像",
+        "apps/client/lib/desktop_shell.dart",
+        "Future<void> requestHide() async"
       ]
     ]
   },
@@ -10756,7 +10761,7 @@
     "screens": [
       "detail.desktopHide"
     ],
-    "note": "启用最小化暂停后，窗口隐藏时新开的单间在打开媒体前静音，已加载的解码器同步静音。还原使用最新房间音量和多画面声音选择，手动暂停和到时关闭保留。Windows 最小化已验证，其他桌面宿主、录制中最小化及托盘操作待验。",
+    "note": "启用最小化暂停后，窗口隐藏时新开的单间在打开媒体前静音，已加载的解码器同步静音。还原使用最新房间音量和多画面声音选择，手动暂停和到时关闭保留。Windows 最小化时直播录制继续，镜像录像收尾。其他桌面宿主和实际通知区交互待验。",
     "links": [
       [
         "窗口事件",
@@ -10802,6 +10807,11 @@
         "多画面恢复最新声音选择",
         "packages/application/lib/src/mixer.dart",
         "initialVolume: () => _volumes[id]??0,"
+      ],
+      [
+        "托盘菜单隐藏操作",
+        "apps/client/lib/desktop_shell.dart",
+        "unawaited(host.requestHide());"
       ]
     ]
   },
@@ -14094,7 +14104,7 @@
       "route.Recorder",
       "ui.system.quit-record"
     ],
-    "note": "镜像录像在写入前登记，保存期间保护退出，拦截更新并暂停录播字幕导出。中断时保留非空原片。已封装完成且有匹配凭据的录像可在移走冲突文件后重新扫描入库。桌面预览可切换单独镜像、直播与镜像、镜像与转封装。实际两端录像入库及托盘联动待验。",
+    "note": "镜像录像在写入前登记，保存期间保护退出，拦截更新并暂停录播字幕导出。中断时保留非空原片。已封装完成且有匹配凭据的录像可在移走冲突文件后重新扫描入库。桌面预览可切换单独镜像、直播与镜像、镜像与转封装。Windows 同机混合录制核对了取消、确认隐藏和两份成片。外部设备与通知区点击待验。",
     "links": [
       [
         "录制中心暂存",
@@ -14165,6 +14175,21 @@
         "字幕任务让出资源",
         "apps/client/lib/translation_host.dart",
         "void _syncRecordingPreemption()"
+      ],
+      [
+        "订阅主窗口显隐",
+        "apps/client/lib/main.dart",
+        "host.mirror.bindDesktop(playbackWindow);"
+      ],
+      [
+        "系统最小化时停止镜像",
+        "apps/client/lib/mirror_session.dart",
+        "if (mode==WindowMode.minimized && current!=null)"
+      ],
+      [
+        "前台接收与取帧条件",
+        "apps/client/lib/mirror_session.dart",
+        "bool get _foreground=>_desktop?.playbackHidden"
       ]
     ]
   },
