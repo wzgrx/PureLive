@@ -259,10 +259,10 @@ final class ReplayProgress {
   ReplayProgress(this.owner,Room room,this.store,{this.archive,this.onWindowFailure,this.onPausedWindowFailure,
       required this.wantsPlayback,
       required this.onResume,required this.onFinish,Duration? musicStart,VideoChapter? chapter,
-      VideoBookmark? opening,bool fromBeginning=false,VideoProgressVisit? videoVisit,
+      VideoBookmark? opening,bool fromBeginning=false,bool allowBookmarks=true,VideoProgressVisit? videoVisit,
       this.cloud,this.files,this.changeFile,
       int? localStartMs,double? retainedSpeed,int Function()? monotonicMs})
-      : _monotonicMs=monotonicMs,
+      : _chapter=chapter,_monotonicMs=monotonicMs,
         _clock=_ReplayClock(
           reloadable:archive!=null && owner is ReloadingArchiveDecoder,
           guarded:musicStart==null && files==null &&
@@ -281,17 +281,17 @@ final class ReplayProgress {
     }
     // Resolution may have changed the page or the media file. Apply an
     // explicit cloud/local choice only after matching the actual media clock.
-    if (!fromBeginning && opening!=null && chapter!=null && opening.resumable &&
+    if (allowBookmarks && !fromBeginning && opening!=null && chapter!=null && opening.resumable &&
         chapter.series==opening.series && chapter.cid==opening.cid &&
         chapter.episode==opening.episode && opening.positionMs>=chapter.offsetMs) {
       _previous=opening.positionMs-chapter.offsetMs;
     }
     // A room can play a new VOD tomorrow. Without a verified video ID we
     // can seek in memory, but cannot read or replace a bookmark by room ID.
-    final persist=(!room.huyaRecording || room.hasHuyaVideo) &&
+    final persist=allowBookmarks && (!room.huyaRecording || room.hasHuyaVideo) &&
           (!room.baiduReplay || room.hasBaiduRecording);
     try {
-      if (chapter!=null) {
+      if (persist && chapter!=null) {
         _catalog=VideoProgress(store,chapter,fromArchive:room.fromArchive,visit:videoVisit);
       } else if (persist && videoVisit?.current!=false) {
         _local=ReplayMarkWriter(store,id,saved);
@@ -396,7 +396,7 @@ final class ReplayProgress {
       return at==null?null:at-next.start;
     }
     if (_song) return wholePosition;
-    final saved=_catalog?.chapter;
+    final saved=_chapter;
     if (saved==null && chapter==null) return replacementPosition;
     if (saved==null || chapter==null || saved.series!=chapter.series ||
         saved.episode!=chapter.episode || saved.cid!=chapter.cid ||
@@ -423,6 +423,8 @@ final class ReplayProgress {
     if (move==null || _windowFailed) return Future.value(false);
     return move(index,local);
   }
+  // Keep timing and decoder handoff independent of durable progress.
+  final VideoChapter? _chapter;
   VideoProgress? _catalog;
   ReplayMarkWriter? _local;
   final Timeline owner;
@@ -490,7 +492,7 @@ final class ReplayProgress {
   // successor decoder may, however, retry the newest intent in this visit.
   // Multipart videos use their own CID and absolute time conversion.
   int? get replacementPosition {
-    if (_closed || _song || files!=null || _catalog!=null) return null;
+    if (_closed || _song || files!=null || _chapter!=null) return null;
     if (_windowFailed) return _windowTarget;
     if (seeking || _arrival!=null) return target;
     if (_ended || restartPending) return null;
@@ -651,7 +653,7 @@ final class ReplayProgress {
 
   void _report({bool flush=false}) {
     if (cloud==null || _freshStart && position<=5000) return;
-    final chapter=_catalog?.chapter;
+    final chapter=_chapter;
     if (!_song && chapter==null) return;
     cloud!.sample((chapter?.offsetMs??0)+_filePosition,flush:flush);
   }
@@ -680,7 +682,7 @@ final class ReplayProgress {
       :ms<length-_tail;
 
   bool get _localRecording=>speedKey=='recordingRate';
-  int get _tail=>_localRecording?5000:_catalog!=null?0:(length~/10).clamp(0,_song?3000:8000).toInt();
+  int get _tail=>_localRecording?5000:_chapter!=null?0:(length~/10).clamp(0,_song?3000:8000).toInt();
   bool _restoring=false;
 
   final _ReplayClock _clock;

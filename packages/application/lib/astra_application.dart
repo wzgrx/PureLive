@@ -1694,7 +1694,7 @@ final class WatchSession {
       }
       if (singleRoom && result.room.finitePlayback && device is Timeline) {
         final window=_playlist;
-        final progressTarget=result.cloudProgress;
+        final progressTarget=result.sharedVideoPage?null:result.cloudProgress;
         if (_timelineVisit!=visit) {
           _timelineVisit=visit;
           _cloudPlayback=recordHistory || musicStart!=null?
@@ -1705,7 +1705,7 @@ final class WatchSession {
             savedRate.id==ReplayProgress.rateKey(result.room)?savedRate.speed:null;
         _replay=ReplayProgress(device as Timeline,result.room,store,
           archive:window is ArchivePlaylist?window:null,musicStart:_songPosition(result),
-          chapter:result.annotations?.chapter,
+          chapter:result.annotations?.chapter,allowBookmarks:!result.sharedVideoPage,
           opening:_openingMark,fromBeginning:_fromBeginning,videoVisit:_videoVisit,
           files:result.videoFiles,localStartMs:_fileStartMs,retainedSpeed:retainedSpeed,
           onPausedWindowFailure:_canRefreshArchive(result.room)?(){

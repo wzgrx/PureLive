@@ -1100,6 +1100,25 @@ final class StreamInfo {
   final Future<List<Room>> Function()? episodes;
   final VideoFiles? videoFiles;
   final Map<RoomId,String> episodeContentIds;
+
+  // A page selection has a current ordinal, but a saved CID may predate
+  // a reorder. Index the current response once for playback and the menu.
+  // Season episodes have their own stable episode ID even if files repeat.
+  late final Set<String> _sharedPageCids=_findSharedPages();
+  Set<String> _findSharedPages() {
+    if (episodeContentIds.length<2) return const {};
+    final seen=<String>{},shared=<String>{};
+    for (final entry in episodeContentIds.entries) {
+      if (entry.key.source=='replay' && entry.key.value.startsWith('bilibili:') &&
+          entry.value.isNotEmpty && !seen.add(entry.value)) shared.add(entry.value);
+    }
+    return shared;
+  }
+
+  bool sharedPageFile(String? cid)=>cid!=null && _sharedPageCids.contains(cid);
+  bool get sharedVideoPage=>sharedPageFile(episodeContentIds[room.id]??
+      annotations?.chapter?.cid??videoFiles?.cid??room.episodeCid);
+
   /// Current provider response only. Never resolve a page from a stored
   /// music position or use the queue's page number as a content id.
   String? get songContentId=>videoFiles?.cid??annotations?.chapter?.cid??

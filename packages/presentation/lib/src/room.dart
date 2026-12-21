@@ -824,7 +824,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final clock=session.replay;
     if (!mounted || leaving || clock==null || !clock.episodeEnded || !identical(player,session.active)) return;
     final chapter=session.info?.annotations?.chapter;
-    if (chapter!=null) widget.onVideoEnded?.call(chapter);
+    if (chapter!=null && session.info?.sharedVideoPage!=true) widget.onVideoEnded?.call(chapter);
     _attachEpisodes();
     final revision=++_episodeIntent,seekRevision=clock.intent;
     setState(()=>_finished=true);
@@ -942,9 +942,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       _armHide();
       return;
     }
-    final menu=_EpisodeMenu(widget.s.library,queue,
-        video:info?.annotations!=null || info?.videoFiles!=null,creator:_archiveCreator,
-        contentIds:info?.episodeContentIds??const {},series:info?.annotations?.chapter?.series);
+    final menu=_EpisodeMenu(widget.s.library,queue,info,creator:_archiveCreator);
     final size=MediaQuery.sizeOf(context);
     final side=widget.s.televisionLayout || size.width>=720 || size.width>size.height;
     final selected=side

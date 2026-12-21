@@ -128,6 +128,9 @@ extension _ChapterFiles on WatchSession {
       _fileStartMs=0;
       return _locateChapter(resolved,0);
     }
+    // A shared file cannot identify the page that owned a previous time.
+    // Keep the resolved file (including an explicit segment link).
+    if (resolved.sharedVideoPage) return resolved;
     if (requested.id.value.contains('~s') && _openingMark==null) {
       _fileStartMs??=0;
       return resolved;

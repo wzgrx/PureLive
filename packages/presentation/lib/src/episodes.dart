@@ -1,12 +1,10 @@
 part of '../astra_presentation.dart';
 
 class _EpisodeMenu extends StatefulWidget {
-  const _EpisodeMenu(this.store,this.queue,{super.key,this.inlineSelection,this.creator,this.video=false,
-      this.contentIds=const {},this.series});
+  const _EpisodeMenu(this.store,this.queue,this.media,{super.key,this.inlineSelection,this.creator});
   final ValueChanged<Room?>? inlineSelection;
-  final Map<RoomId,String> contentIds;
-  final String? series;
-  final bool video;
+  final StreamInfo? media;
+  bool get video=>media?.annotations!=null || media?.videoFiles!=null;
   final Room? creator;
   final Library store;
   final EpisodeQueue queue;
@@ -25,7 +23,7 @@ class _EpisodeMenuState extends State<_EpisodeMenu> with _PlaybackPanel<_Episode
   // number, but not their content id. Never show a mark on the wrong row.
   late final VideoBookmark? _mark=_readMark();
   VideoBookmark? _readMark() {
-    final series=widget.series;
+    final series=widget.media?.annotations?.chapter?.series;
     if (series==null) return null;
     try {
       final raw=widget.store.preference(VideoBookmark.key);
@@ -37,7 +35,8 @@ class _EpisodeMenuState extends State<_EpisodeMenu> with _PlaybackPanel<_Episode
 
   int? _savedAt(Room item) {
     final mark=_mark;
-    final cid=item.episodeCid.isNotEmpty?item.episodeCid:widget.contentIds[item.id];
+    final cid=item.episodeCid.isNotEmpty?item.episodeCid:widget.media?.episodeContentIds[item.id];
+    if (widget.media?.sharedPageFile(cid)==true) return null;
     if (mark!=null && cid==mark.cid) {
       if (!mark.resumable) return null;
       if (mark.season) return item.id.value=='episode:'+mark.episode?mark.positionMs:null;

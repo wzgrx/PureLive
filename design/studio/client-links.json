@@ -19507,7 +19507,7 @@
       [
         "首次进度与分段偏移",
         "packages/application/lib/src/replay_progress.dart",
-        "if (!fromBeginning && opening!=null && chapter!=null"
+        "if (allowBookmarks && !fromBeginning && opening!=null && chapter!=null"
       ],
       [
         "开场切换画质",
@@ -19710,7 +19710,7 @@
       "ui.replay.seek",
       "detail.seek"
     ],
-    "note": "时间轴与遥控器都使用整集时间。横屏、宽屏与电视使用侧栏，手机竖屏保留底部选集。选集时按内容编号标记进度。",
+    "note": "时间轴与遥控器都使用整集时间。横屏、宽屏与电视使用侧栏，手机竖屏保留底部选集。选集时按唯一内容编号标记进度。多个分 P 共用同一文件时仍可单独选择，隐藏有歧义的旧进度，保留原记录。从不同编码取回同一集时，仍沿用本次播放位置。",
     "links": [
       [
         "整集时间与原生时间",
@@ -19746,6 +19746,16 @@
         "底层文件切换保留选集",
         "packages/presentation/lib/src/room.dart",
         "final sameChapter=info?.videoFiles"
+      ],
+      [
+        "区分可选分集和唯一续播位置",
+        "packages/contracts/lib/astra_contracts.dart",
+        "Set<String> _findSharedPages()"
+      ],
+      [
+        "同一文件用于多集时保留本次选段",
+        "packages/application/lib/src/video_segments.dart",
+        "if (resolved.sharedVideoPage) return resolved;"
       ],
       [
         "分集进度指示",
@@ -23688,7 +23698,7 @@
       [
         "无录像编号不复用进度",
         "packages/application/lib/src/replay_progress.dart",
-        "final persist=(!room.huyaRecording"
+        "final persist=allowBookmarks && (!room.huyaRecording"
       ]
     ]
   },

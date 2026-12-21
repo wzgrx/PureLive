@@ -110,9 +110,7 @@ extension _TvReplayWindow on _Playing {
       },
       child:Material(color:Theme.of(context).colorScheme.surface,
         child:canList
-          ?_EpisodeMenu(widget.s.library,_episodeQueue,key:_tvEpisodes,
-              video:info?.annotations!=null || info?.videoFiles!=null,creator:_archiveCreator,
-              contentIds:info?.episodeContentIds??const {},series:info?.annotations?.chapter?.series,
+          ?_EpisodeMenu(widget.s.library,_episodeQueue,info,key:_tvEpisodes,creator:_archiveCreator,
               inlineSelection:_pickInlinePart)
           :SingleChildScrollView(primary:false,padding:const EdgeInsets.all(12),
             child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
