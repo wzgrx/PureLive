@@ -5,6 +5,7 @@ from pathlib import Path
 import plistlib
 import re
 import subprocess
+import tempfile
 
 CLIENT = Path(__file__).resolve().parents[1] / 'apps/client'
 # Independent expectations taken from the public 5.9.0+5153 archives.
@@ -55,6 +56,21 @@ def check_bundle(app, platform, identity):
         raise ValueError('Incorrect share extension type')
 
 
+def check_mirror_encoder():
+    """Use the Apple host to exercise the same AVFoundation writer built into Runner."""
+    runner = CLIENT / 'ios/Runner'
+    with tempfile.TemporaryDirectory(prefix='purelive-mirror-') as work:
+        binary = Path(work) / 'mirror'
+        subprocess.run([
+            'xcrun', '--sdk', 'macosx', 'clang', '-fobjc-arc', '-fmodules', '-Wno-deprecated-declarations',
+            '-I', runner, runner / 'AstraMirrorWriter.m', Path(__file__).with_name('apple_mirror_test.m'),
+            '-framework', 'Foundation', '-framework', 'CoreGraphics', '-framework', 'CoreImage',
+            '-framework', 'CoreMedia', '-framework', 'CoreVideo', '-framework', 'AVFoundation',
+            '-o', binary,
+        ], check=True)
+        subprocess.run([binary, Path(work) / '1.mp4.part'], timeout=45, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('platform', choices=['ios', 'macos'])
@@ -75,6 +91,8 @@ def main():
     env = dict(os.environ, FLUTTER_XCODE_ASTRA_RELEASE_IDENTITY=args.identity)
     subprocess.run(command, cwd=CLIENT, env=env, check=True)
     check_bundle(app, args.platform, args.identity)
+    if args.platform == 'ios':
+        check_mirror_encoder()
 
 
 if __name__ == '__main__':

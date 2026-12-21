@@ -14,6 +14,7 @@
 		A573A630F0D0000000000002 /* AstraPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A573A630F0D0000000000001 /* AstraPicture.swift */; };
 		A573A630F0D000000000C002 /* RecordingPcm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A573A630F0D000000000C001 /* RecordingPcm.swift */; };
 		A573A630F0D0000000000004 /* AstraVideoFrames.m in Sources */ = {isa = PBXBuildFile; fileRef = A573A630F0D0000000000003 /* AstraVideoFrames.m */; };
+		A573A630F0D0000000000014 /* AstraMirrorWriter.m in Sources */ = {isa = PBXBuildFile; fileRef = A573A630F0D0000000000013 /* AstraMirrorWriter.m */; };
 		9D2906B1776B486C89B0AC02 /* SignInSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D2906B1776B486C89B0AC01 /* SignInSurface.swift */; };
 		9D2906B1776B486C89B0AC04 /* ThermalEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D2906B1776B486C89B0AC03 /* ThermalEvents.swift */; };
 		9D2906B1776B486C89B0AC0A /* ModelStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D2906B1776B486C89B0AC09 /* ModelStorage.swift */; };
@@ -74,7 +75,9 @@
 		A573A630F0D0000000000001 /* AstraPicture.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AstraPicture.swift; sourceTree = "<group>"; };
 		A573A630F0D000000000C001 /* RecordingPcm.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RecordingPcm.swift; sourceTree = "<group>"; };
 		A573A630F0D0000000000003 /* AstraVideoFrames.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = AstraVideoFrames.m; sourceTree = "<group>"; };
+		A573A630F0D0000000000013 /* AstraMirrorWriter.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = AstraMirrorWriter.m; sourceTree = "<group>"; };
 		A573A630F0D0000000000005 /* AstraVideoFrames.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AstraVideoFrames.h; sourceTree = "<group>"; };
+		A573A630F0D0000000000015 /* AstraMirrorWriter.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AstraMirrorWriter.h; sourceTree = "<group>"; };
 		9D2906B1776B486C89B0AC01 /* SignInSurface.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../apple/SignInSurface.swift"; sourceTree = SOURCE_ROOT; };
 		9D2906B1776B486C89B0AC03 /* ThermalEvents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../apple/ThermalEvents.swift"; sourceTree = SOURCE_ROOT; };
 		9D2906B1776B486C89B0AC09 /* ModelStorage.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../apple/ModelStorage.swift"; sourceTree = SOURCE_ROOT; };
@@ -165,7 +168,9 @@
 				A573A630F0D0000000000001 /* AstraPicture.swift */,
 				A573A630F0D000000000C001 /* RecordingPcm.swift */,
 				A573A630F0D0000000000003 /* AstraVideoFrames.m */,
+				A573A630F0D0000000000013 /* AstraMirrorWriter.m */,
 				A573A630F0D0000000000005 /* AstraVideoFrames.h */,
+				A573A630F0D0000000000015 /* AstraMirrorWriter.h */,
 				9D2906B1776B486C89B0AC01 /* SignInSurface.swift */,
 				9D2906B1776B486C89B0AC03 /* ThermalEvents.swift */,
 				9D2906B1776B486C89B0AC09 /* ModelStorage.swift */,
@@ -366,6 +371,7 @@
 				A573A630F0D0000000000002 /* AstraPicture.swift in Sources */,
 				A573A630F0D000000000C002 /* RecordingPcm.swift in Sources */,
 				A573A630F0D0000000000004 /* AstraVideoFrames.m in Sources */,
+				A573A630F0D0000000000014 /* AstraMirrorWriter.m in Sources */,
 				A573A630F0C0000000000009 /* SharedRoomInbox.swift in Sources */,
 				9D2906B1776B486C89B0AC02 /* SignInSurface.swift in Sources */,
 				9D2906B1776B486C89B0AC04 /* ThermalEvents.swift in Sources */,

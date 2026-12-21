@@ -2,7 +2,8 @@
 #import "GeneratedPluginRegistrant.h"
 #import <Accelerate/Accelerate.h>
 #import <flutter_webrtc/FlutterWebRTCPlugin.h>
-#import <flutter_webrtc/FlutterRTCMediaRecorder.h>
+#import <WebRTC/RTCYUVHelper.h>
+#import "AstraMirrorWriter.h"
 
 @implementation AstraVideoFrames
 - (instancetype)init {
@@ -111,11 +112,70 @@
 - (NSObject *)valuePublishedByPlugin:(NSString *)key { return [self.base valuePublishedByPlugin:key]; }
 @end
 
-// Resolve exactly one incoming track on this engine. The generic recorder
-// looks for a corresponding audio track, but this connection has none.
+// A native decoder can hand off its CVPixelBuffer directly. WebRTC software
+// frames and adapted (cropped/scaled) buffers expose their visible pixels as I420.
+static CIImage *MirrorImage(RTCVideoFrame *frame) {
+    if ([frame.buffer isKindOfClass:RTCCVPixelBuffer.class]) {
+        CVPixelBufferRef native = ((RTCCVPixelBuffer *)frame.buffer).pixelBuffer;
+        if (native && CVPixelBufferGetWidth(native) == frame.width &&
+            CVPixelBufferGetHeight(native) == frame.height) {
+            return [CIImage imageWithCVPixelBuffer:native];
+        }
+    }
+    id<RTCI420Buffer> source = [frame.buffer toI420];
+    if (source.width <= 0 || source.height <= 0) return nil;
+    CVPixelBufferRef pixels = NULL;
+    NSDictionary *attributes = @{(id)kCVPixelBufferIOSurfacePropertiesKey: @{}};
+    if (CVPixelBufferCreate(kCFAllocatorDefault, source.width, source.height, kCVPixelFormatType_32BGRA,
+            (__bridge CFDictionaryRef)attributes, &pixels) != kCVReturnSuccess) return nil;
+    CIImage *image = nil;
+    if (CVPixelBufferLockBaseAddress(pixels, 0) == kCVReturnSuccess) {
+        [RTCYUVHelper I420ToARGB:source.dataY srcStrideY:source.strideY
+                           srcU:source.dataU srcStrideU:source.strideU
+                           srcV:source.dataV srcStrideV:source.strideV
+                        dstARGB:CVPixelBufferGetBaseAddress(pixels)
+                  dstStrideARGB:(int)CVPixelBufferGetBytesPerRow(pixels)
+                          width:source.width height:source.height];
+        CVPixelBufferUnlockBaseAddress(pixels, 0);
+        image = [CIImage imageWithCVPixelBuffer:pixels];
+    }
+    CVPixelBufferRelease(pixels);
+    return image;
+}
+
+// Keep one renderer per take. A callback from a retiring peer must never
+// append to the next file, even if the same remote track is reused.
+@interface AstraMirrorSink : NSObject <RTCVideoRenderer>
+@property(nonatomic, strong) RTCVideoTrack *track;
+@property(nonatomic, strong) AstraMirrorWriter *writer;
+@end
+
+@implementation AstraMirrorSink
+- (void)setSize:(CGSize)size {}
+- (void)renderFrame:(RTCVideoFrame *)frame {
+    if (!frame) return;
+    CGImagePropertyOrientation orientation = kCGImagePropertyOrientationUp;
+    switch (frame.rotation) {
+        case RTCVideoRotation_90: orientation = kCGImagePropertyOrientationRight; break;
+        case RTCVideoRotation_180: orientation = kCGImagePropertyOrientationDown; break;
+        case RTCVideoRotation_270: orientation = kCGImagePropertyOrientationLeft; break;
+        default: break;
+    }
+    [self.writer offer:^CIImage *{ return MirrorImage(frame); } orientation:orientation];
+}
+
+- (void)finish:(void (^)(BOOL))completion {
+    [self.track removeRenderer:self];
+    self.track = nil;
+    [self.writer finish:completion];
+}
+@end
+
+// Resolve only the incoming video selected on this engine. No local capture or audio.
 @interface AstraMirrorMovie : NSObject <FlutterPlugin>
 @property(nonatomic, weak) NSObject<FlutterBinaryMessenger> *messenger;
-@property(nonatomic, strong) FlutterRTCMediaRecorder *writer;
+@property(nonatomic, strong) FlutterMethodChannel *channel;
+@property(nonatomic, strong) AstraMirrorSink *writer;
 @property(nonatomic, copy) NSString *owner;
 @property(nonatomic) BOOL draining;
 @end
@@ -126,6 +186,7 @@
     movie.messenger = registrar.messenger;
     FlutterMethodChannel *channel = [FlutterMethodChannel
         methodChannelWithName:@"astra/mirror_movie" binaryMessenger:registrar.messenger];
+    movie.channel = channel;
     [registrar addMethodCallDelegate:movie channel:channel];
     [registrar publish:movie];
 }
@@ -146,22 +207,16 @@
             result([FlutterError errorWithCode:@"inactive" message:@"Recording ended" details:nil]);
             return;
         }
-        FlutterRTCMediaRecorder *writer = self.writer;
+        AstraMirrorSink *writer = self.writer;
         self.owner = nil;
         self.writer = nil;
-        // Detach synchronously before examining the writer, which is created
-        // lazily on the first frame. A stop on a nil AVAssetWriter never calls back.
-        [writer.videoTrack removeRenderer:writer];
-        writer.videoTrack = nil;
-        if (!writer.assetWriter || writer.assetWriter.status != AVAssetWriterStatusWriting) {
-            result([FlutterError errorWithCode:@"no_frame" message:@"No video frame" details:nil]);
-            return;
-        }
         self.draining = YES;
-        [writer stop:^(id status) {
+        [writer finish:^(BOOL saved) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 self.draining = NO;
-                result(status);
+                if (!self.channel) return;
+                result(saved ? nil : [FlutterError errorWithCode:@"unfinished"
+                    message:@"No complete mirror video" details:nil]);
             });
         }];
         return;
@@ -192,20 +247,23 @@
         return;
     }
     self.owner = owner;
-    self.writer = [[FlutterRTCMediaRecorder alloc] initWithVideoTrack:(RTCVideoTrack *)video
-        audioTrack:nil outputFile:[NSURL fileURLWithPath:path]];
+    AstraMirrorSink *sink = [AstraMirrorSink new];
+    sink.track = (RTCVideoTrack *)video;
+    __weak AstraMirrorMovie *weakSelf = self;
+    sink.writer = [[AstraMirrorWriter alloc] initWithURL:[NSURL fileURLWithPath:path] failure:^{
+        AstraMirrorMovie *movie = weakSelf;
+        if ([movie.owner isEqualToString:owner]) [movie.channel invokeMethod:@"failed" arguments:owner];
+    }];
+    self.writer = sink;
+    [sink.track addRenderer:sink];
     result(nil);
 }
 
 - (void)detachFromEngineForRegistrar:(NSObject<FlutterPluginRegistrar> *)registrar {
-    FlutterRTCMediaRecorder *writer = self.writer;
-    self.writer = nil;
+    self.channel = nil;
     self.owner = nil;
-    [writer.videoTrack removeRenderer:writer];
-    writer.videoTrack = nil;
-    if (writer.assetWriter.status == AVAssetWriterStatusWriting) {
-        [writer stop:^(id status) {}];
-    }
+    [self.writer finish:^(BOOL saved) {}];
+    self.writer = nil;
 }
 @end
 

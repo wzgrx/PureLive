@@ -31,7 +31,7 @@ class _MirrorCall {
 class _ScreenLink extends ChangeNotifier implements MirrorSignals {
   _ScreenLink(this.host) {
     host.mediaRemote.mirror=this;
-    if (Platform.isAndroid) _movieChannel.setMethodCallHandler((event) async {
+    if (Platform.isAndroid || Platform.isIOS) _movieChannel.setMethodCallHandler((event) async {
       final movie=current?.movie;
       if (event.method=='failed' && movie!=null && event.arguments==movie._nativeOwner) {
         await movie.stop();
@@ -485,7 +485,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
     _life.dispose();
     unawaited(_windowModes?.cancel());
     host.mediaRemote.mirror=null;
-    if (Platform.isAndroid) _movieChannel.setMethodCallHandler(null);
+    if (Platform.isAndroid || Platform.isIOS) _movieChannel.setMethodCallHandler(null);
     if (Platform.isAndroid) _native.setMethodCallHandler(null);
     unawaited(stop());
     super.dispose();
