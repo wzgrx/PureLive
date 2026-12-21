@@ -517,7 +517,7 @@
   },
   {
     "file": "translate_sheet_05_offline_ai_companion.png",
-    "review": "扫描仅展示候选主机，保存过的地址仍需检查连接。Android 手机与平板、iPhone、iPad 和 macOS 接入主机扫码与地址确认。Windows 和 Linux 手动配对。电视仅由手机代填地址，配对码在电视输入。Studio 仅展示示例，实际扫码与连接待验。图中模型、下载进度和温度是示例。进度条对应日译中六文件包。仅文字翻译可独立使用，窄屏时操作区换行。 设备适配稿按五项状态计算磁盘和内存。交互预览中可排队、暂停、取消、重试、清缓存和删除。示例仅在当前画面内变化。客户端按实际剩余下载量检查空间，校验和自检完成后才可使用。",
+    "review": "扫描仅展示候选主机，保存过的地址仍需检查连接。Android 手机与平板、iPhone、iPad 和 macOS 接入主机扫码与地址确认。Windows 和 Linux 手动配对。电视仅由手机代填地址，配对码在电视输入。Windows 客户端与 WSL 主机已通过回环地址验证一次性配对和英译中。实际扫码和跨设备网络仍待验。图中模型、下载进度和温度是示例。进度条对应日译中六文件包。仅文字翻译可独立使用，窄屏时操作区换行。 设备适配稿按五项状态计算磁盘和内存。交互预览中可排队、暂停、取消、重试、清缓存和删除。示例仅在当前画面内变化。客户端按实际剩余下载量检查空间，校验和自检完成后才可使用。",
     "refs": [
       [
         "native/astra_ui/lib/src/translation_settings.dart",
@@ -602,6 +602,10 @@
       [
         "apps/companion/server.py",
         "def application("
+      ],
+      [
+        "apps/companion/server.py",
+        "def speech_boundary("
       ],
       [
         "apps/companion/engine.py",

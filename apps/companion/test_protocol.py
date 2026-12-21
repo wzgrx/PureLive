@@ -6,7 +6,7 @@ import unittest
 from aiohttp.test_utils import TestClient, TestServer
 
 from pairing import Pairing
-from server import application, SECOND
+from server import application, SECOND, speech_boundary
 
 
 class FixtureEngine:
@@ -14,7 +14,11 @@ class FixtureEngine:
     models = ["asr/fixture", "mt/ja:zh/fixture"]
     pairs = {("ja", "zh"): None}
 
+    def __init__(self):
+        self.audio = []
+
     def transcribe(self, pcm, source):
+        self.audio.append(pcm)
         return [dict(text="おはよう", language="ja", start_us=0,
                      end_us=len(pcm) * 1_000_000 // SECOND)]
 
@@ -28,7 +32,8 @@ class CompanionProtocol(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(root.cleanup)
         self.time = 0
         self.auth = Pairing(Path(root.name) / "devices.json", clock=lambda: self.time)
-        self.client = TestClient(TestServer(application(FixtureEngine(), self.auth)))
+        self.engine = FixtureEngine()
+        self.client = TestClient(TestServer(application(self.engine, self.auth)))
         await self.client.start_server()
         self.addAsyncCleanup(self.client.close)
 
@@ -71,6 +76,32 @@ class CompanionProtocol(unittest.IsolatedAsyncioTestCase):
         cue = await ws.receive_json()
         self.assertEqual((cue["type"], cue["start_us"], cue["end_us"]), ("final", 92000000, 93000000))
         self.assertEqual(await ws.receive_json(), dict(type="session.done", received_bytes=SECOND))
+        await ws.close()
+
+    async def test_pause_cut_preserves_samples_and_flushes_tail_before_seek(self):
+        pin, _ = self.auth.begin()
+        headers = {"Authorization": "Bearer " + self.auth.exchange(pin)}
+        ws = await self.client.ws_connect("/v1/speech", headers=headers)
+        await ws.send_json(dict(type="session.start", mode="streamingAsr",
+                                encoding="pcmS16le", sample_rate=16000, channels=1))
+        voiced = b"\x00\x20" * (SECOND // 2)
+        pcm = voiced * 2 + bytes(SECOND // 2) + voiced * 2
+        self.assertEqual(speech_boundary(voiced * 4), 4 * SECOND)
+        self.assertEqual(speech_boundary(bytes(4 * SECOND)), 4 * SECOND)
+        await ws.send_json(dict(type="input.clock", start_us=7_000_000))
+        for pos in range(0, len(pcm), 7778):
+            await ws.send_bytes(pcm[pos:pos + 7778])
+        first = await ws.receive_json(timeout=3)
+        self.assertEqual(first["start_us"], 7_000_000)
+        self.assertTrue(9_000_000 < first["end_us"] < 9_500_000)
+        await ws.send_json(dict(type="input.clock", start_us=31_000_000))
+        tail = await ws.receive_json(timeout=3)
+        self.assertEqual((tail["start_us"], tail["end_us"]), (first["end_us"], 11_500_000))
+        await ws.send_bytes(voiced)
+        await ws.send_json(dict(type="input.commit"))
+        after = await ws.receive_json(timeout=3)
+        self.assertEqual((after["start_us"], after["end_us"]), (31_000_000, 32_000_000))
+        self.assertEqual(b"".join(self.engine.audio), pcm + voiced)
         await ws.close()
 
     async def test_live_silence_does_not_close_the_session(self):

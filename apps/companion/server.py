@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import ssl
+import struct
 import sys
 import threading
 from urllib.parse import urlencode
@@ -45,13 +46,38 @@ class Scheduler:
         return await asyncio.shield(future)
 
 
+# Use a pause near the end of a full window, rather than cutting through
+# a word. A hard deadline still applies to continuous speech/noisy audio.
+_BLOCK = struct.Struct(f"<{RATE // 50}h")  # 20 ms of mono PCM16
+_PAUSE_BLOCKS = 10
+_QUIET_PEAK = 384
+
+
+def speech_boundary(pcm):
+    """Choose a non-overlapping cut; keep 100 ms of lead-in for the next word."""
+    end = len(pcm)
+    search = min(end // 2, 3 * SECOND)
+    quiet = 0
+    for pos in range(end - _BLOCK.size, end - search - 1, -_BLOCK.size):
+        samples = _BLOCK.unpack_from(pcm, pos)
+        if max(samples) > _QUIET_PEAK or min(samples) < -_QUIET_PEAK:
+            quiet = 0
+            continue
+        quiet += 1
+        if quiet == _PAUSE_BLOCKS:
+            if pos + quiet * _BLOCK.size == end:
+                return end
+            return pos + quiet // 2 * _BLOCK.size
+    return end
+
+
 class Audio:
     def __init__(self, engine, scheduler, ws):
         self.engine = engine
         self.scheduler = scheduler
         self.ws = ws
         self.pcm = bytearray()
-        self.origin = self.consumed = self.next_ack = self.sequence = 0
+        self.origin = self.clock_bytes = self.consumed = self.next_ack = self.sequence = 0
         self.started = self.recording = False
 
     def start(self, msg):
@@ -65,19 +91,22 @@ class Audio:
         self.started = True
         self.next_ack = SECOND
 
-    async def flush(self):
+    async def flush(self, count=None):
         if not self.pcm:
             return
-        raw = bytes(self.pcm)
-        self.pcm.clear()
+        raw = bytes(memoryview(self.pcm)[:count])
+        del self.pcm[:count]
+        # One clock anchor per uninterrupted span. Rounding each chunk
+        # independently loses half a microsecond per odd sample count.
+        offset = self.origin + self.clock_bytes * 1_000_000 // SECOND
         events = await self.scheduler.run(self.engine.transcribe, raw, self.source)
         for event in events:
             self.sequence += 1
-            event["start_us"] += self.origin
-            event["end_us"] += self.origin
+            event["start_us"] += offset
+            event["end_us"] += offset
             await self.ws.send_json(dict(type="final", native_final=True,
                                          utterance_id=f"u{self.sequence}", **event))
-        self.origin += len(raw) * 1_000_000 // SECOND
+        self.clock_bytes += len(raw)
 
     async def push(self, data):
         if not self.started or not data or len(data) % 2:
@@ -89,7 +118,7 @@ class Audio:
             offset += count
             self.consumed += count
             if len(self.pcm) == self.window:
-                await self.flush()
+                await self.flush(speech_boundary(self.pcm))
         if self.recording and self.consumed >= self.next_ack:
             await self.ws.send_json(dict(type="input.ack", received_bytes=self.consumed))
             self.next_ack = self.consumed + SECOND
@@ -110,6 +139,7 @@ class Audio:
                 raise ValueError
             await self.flush()
             self.origin = origin
+            self.clock_bytes = 0
         elif kind == "input.commit":
             await self.flush()
             if self.recording:
