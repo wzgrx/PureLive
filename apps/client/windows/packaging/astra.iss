@@ -61,6 +61,8 @@ Name: "chinesesimp"; MessagesFile: "compiler:Default.isl,astra.zh-CN.isl"
 [CustomMessages]
 english.WrongFolder=This folder contains a different installation. Choose an empty folder or the existing PureLive Astra directory.
 chinesesimp.WrongFolder=这个目录中的程序与当前安装标识不符。请选择空目录或原有的 PureLive Astra 安装目录。
+english.VersionConflict=The installed version could not be verified or this installer would downgrade PureLive Astra. Use the same or a newer installer.
+chinesesimp.VersionConflict=已安装版本无法核实，或此次安装会降级 PureLive Astra。请使用相同版本或更新的安装包。
 english.AppBusy=PureLive Astra is still open. Finish any recordings or conversions and close all playback windows and the tray app. Retry the update. No application files have been replaced.
 chinesesimp.AppBusy=PureLive Astra 仍在运行。请先完成录制或转码，关闭所有播放窗口并从托盘退出应用，再重试更新。此次尚未替换应用文件。
 english.UninstallBusy=Finish recordings and close the tray app and additional playback windows, then retry the uninstall.
@@ -132,6 +134,32 @@ begin
   end;
 end;
 
+function CompatibleVersion: Boolean;
+var
+  Client: String;
+  MajorMinor, PatchBuild, Patch, Build: Cardinal;
+begin
+  Client := ExpandConstant('{app}\astra.exe');
+  Result := not FileExists(Client);
+  if Result then exit;
+  if not GetVersionNumbers(Client, MajorMinor, PatchBuild) then begin
+    Log('No readable version in the installed Astra executable.');
+    exit;
+  end;
+
+  { Compare FILEVERSION before requesting shutdown. An exact build may be
+    repaired. Updates must advance the build without rolling back X.Y.Z. }
+  Patch := PatchBuild shr 16;
+  Build := PatchBuild and $FFFF;
+  if Build = {#Build} then
+    Result := (MajorMinor = {#Major * 65536 + Minor}) and (Patch = {#Patch})
+  else
+    Result := (Build < {#Build}) and
+              ((MajorMinor < {#Major * 65536 + Minor}) or
+               ((MajorMinor = {#Major * 65536 + Minor}) and (Patch <= {#Patch})));
+  if not Result then Log('Rejected Astra downgrade or conflicting build.');
+end;
+
 function ReadyForMaintenance: Boolean;
 var
   Client: String;
@@ -155,6 +183,8 @@ begin
   Result := '';
   if not CanInstallInto(ExpandConstant('{app}')) then
     Result := CustomMessage('WrongFolder')
+  else if not CompatibleVersion then
+    Result := CustomMessage('VersionConflict')
   else if not ReadyForMaintenance then
     Result := CustomMessage('AppBusy');
 end;

@@ -10873,7 +10873,7 @@
       "ui.system.windows-install",
       "ui.system.windows-blocked"
     ],
-    "note": "安装向导提供中英文和快捷方式选择。安装及卸载先核对安装标记，按同一程序实例请求退出。待验证实际升级、并行窗口及取消退出。",
+    "note": "安装向导提供中英文和快捷方式选择。先核对目录与数字版本，拦截降级后保留运行实例。隔离安装实测托盘退出、同目录升级和已有快捷方式保留。并行窗口及退出取消待验。",
     "links": [
       [
         "安装请求",
@@ -10901,7 +10901,12 @@
         "function PrepareToInstall("
       ],
       [
-        "同目录快捷方式",
+        "覆盖安装版本检查",
+        "apps/client/windows/packaging/astra.iss",
+        "function CompatibleVersion:"
+      ],
+      [
+        "保留已有快捷方式",
         "apps/client/windows/packaging/astra.iss",
         "function WriteShortcut:"
       ],

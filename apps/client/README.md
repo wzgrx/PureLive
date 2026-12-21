@@ -28,7 +28,7 @@ flutter run -d <设备标识>
 
 在仓库根目录运行 `python toolchain/windows_build.py --iscc "Inno Setup 的 ISCC.exe 完整路径"`。也可以预设环境变量 `PURELIVE_ISCC`。使用 Python 3.10 以上，安装 Visual Studio C++ 工具链，将 Flutter 和 NuGet 加入 PATH。[打包脚本](../../toolchain/windows_build.py)按 CMake 安装清单提取运行文件，补齐主程序、WebView2 加载器和项目许可证。安装器核对 EXE 版本与构建号，两个包输出至 `apps/client/build/installers/`。仅在同一源码已构建 Release 时使用 `--pack-only`。
 
-- 安装版沿用 Astra 用户资料目录，与旧版 PureLive 分开。退出录制和转码任务后再更新。安装器仅维护自己的安装目录。
+- 安装版沿用 Astra 用户资料目录，与旧版 PureLive 分开。退出录制和转码任务后再更新。安装器仅维护自己的安装目录。新版安装器会在请求退出前核对程序文件的四段数字版本。允许同版本修复，升级时构建号须递增且主、次、修订版本组成的版本号不得回退。读取版本失败时保留原文件。
 - 便携 ZIP 完整解压后保留 `PureLive-Astra-Portable.txt`，本地资料位于程序旁的 `UserData/astra-v1`。请使用可写目录，避免资料不可写时误开另一份档案。两种更新包都存在时，便携版优先选择 ZIP，安装版优先选择安装器。
 - 移动或升级便携版前退出全部窗口和托盘，备份 `UserData`。将新版本完整解压至另一目录，再复制原来的 `UserData`。勿转发个人资料。系统凭据和外部文件路径需单独核对。旧版 Neon 数据通过下方的迁移入口导入。
 
