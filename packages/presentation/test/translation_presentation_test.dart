@@ -228,6 +228,7 @@ Services _buildTestServices(
   Library store, {
   TranslationHost? translation,
   bool television = false,
+  String operatingSystem = '',
 }) {
   final catalog = Catalog(const [_FakeSource()]);
   return Services(
@@ -272,10 +273,48 @@ Services _buildTestServices(
     receiveText: (_) async => null,
     translation: translation,
     television: television,
+    operatingSystem: operatingSystem,
   );
 }
 
 void main() {
+  testWidgets('TV Back before the exit dialog builds stays in the app', (t) async {
+    final store = _MemLibrary()..setPreference('language', 'zh');
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final services = _buildTestServices(store, television: true, operatingSystem: 'android');
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+
+    // Two independent presses, with no Flutter frame in between.
+    expect(await t.binding.handlePopRoute(), isTrue);
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(find.text('退出 PureLive？'), findsNothing);
+
+    // A later single press must still show the prompt until explicitly dismissed.
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(find.text('退出 PureLive？'), findsOneWidget);
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(find.text('退出 PureLive？'), findsNothing);
+
+    // Another navigation can take ownership before the first frame.
+    expect(await t.binding.handlePopRoute(), isTrue);
+    expect(await t.binding.handlePopRoute(), isTrue);
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(nav.push<void>(MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(body: Text('New page')),
+    )));
+    await t.pumpAndSettle();
+    expect(find.text('New page'), findsOneWidget);
+    nav.pop();
+    await t.pumpAndSettle();
+    expect(find.text('退出 PureLive？'), findsOneWidget);
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+  });
+
   group('Presentation Translation Host & Settings Tree Invariants', () {
     test('DefaultTranslationHost starts OFF with zero overhead and <=1 MultiView lease', () async {
       final store = _MemLibrary();

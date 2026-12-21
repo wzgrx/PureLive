@@ -23018,7 +23018,7 @@
       "ui.tv.settings",
       "detail.tvReturn"
     ],
-    "note": "旧版 Android 电视对同一按键的重复和释放只处理一次，焦点交给原生控件后保持原先分发路径。内容、分类和退出确认逐级返回。键盘和手柄优先交给当前面板处理，退出取消后恢复原侧栏焦点。Sony 原机按键序列待验。",
+    "note": "旧版 Android 电视对同一按键的重复和释放只处理一次，焦点交给原生控件后保持原先分发路径。内容、分类和退出确认逐级返回。退出确认刚打开就再次按返回时，待首帧完成后只关闭原弹窗。若期间切换页面，保留新页面。键盘和手柄优先交给当前面板处理，退出取消后恢复原侧栏焦点。Sony 原机按键序列待验。",
     "links": [
       [
         "Android 电视旧系统分发",
@@ -23044,6 +23044,11 @@
         "电视键盘与手柄返回",
         "packages/presentation/lib/src/tv_back.dart",
         "KeyEventResult _tvFallbackBack("
+      ],
+      [
+        "新页面首帧前的返回",
+        "packages/presentation/lib/astra_presentation.dart",
+        "bool _deferBackUntilBuilt()"
       ],
       [
         "启用方向导航",
@@ -33416,7 +33421,7 @@
       "setting.font_sizes",
       "setting.text_scale"
     ],
-    "note": "旧版 Android 按键、嵌套页面和电视菜单回焦。当前活动窗口接收返回，平台、背景与频道使用同一文字样式。",
+    "note": "旧版 Android 按键、嵌套页面和电视菜单回焦。当前活动窗口接收返回，平台、背景与频道使用同一文字样式。Android 9 模拟器中文焦点行在 150% 缩放下字形均高 55 像素，截图见 governance/tv/android9。Sony 原机待验。",
     "links": [
       [
         "嵌套页面返回目标",

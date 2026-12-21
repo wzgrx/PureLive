@@ -74,7 +74,7 @@ extension _TelevisionBack on _ClientState {
     if (nav == null || !nav.mounted || _exitInProgress) return KeyEventResult.handled;
     // Never try a second navigator after a pop or a veto.
     store.recordEvent(SystemEvent.tvBackKeyboard);
-    unawaited(_tvBackOwner(nav).maybePop());
+    if (!_deferBackUntilBuilt()) unawaited(_tvBackOwner(nav).maybePop());
     return KeyEventResult.handled;
   }
 }

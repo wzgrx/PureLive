@@ -443,6 +443,26 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
   }
   final _areas = GlobalKey<_CategoryState>();
   final _settingsPage=GlobalKey<_SettingsWorkspaceState>();
+  // The Navigator sees a pushed route immediately. Its modal scope and
+  // PopScope handlers only exist after the first build. A second Back in
+  // this gap must target that route, never fall through to platform exit.
+  bool _deferBackUntilBuilt() {
+    final route=_dock._top;
+    if (route is! ModalRoute || !route.isCurrent || route.subtreeContext!=null) return false;
+    final revision=_dock._routeRevision;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revision!=_dock._routeRevision || !route.isCurrent ||
+          route.subtreeContext?.mounted!=true || _exitInProgress || this._tvEditorOwnsBack ||
+          WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
+      unawaited(route.navigator!.maybePop());
+    });
+    return true;
+  }
+
+  @override
+  Future<bool> didPopRoute() async =>
+      mounted && s.operatingSystem=='android' && _deferBackUntilBuilt();
+
   // A single Android Back dispatch must either unwind one home level or
   // present one question. A modal route owns its own subsequent Back.
   bool _promptingExit = false;

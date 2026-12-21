@@ -13,6 +13,21 @@
 
 ## 2026-12-21 工作区集中验收
 
+### Android 9 电视返回与设置字号
+
+在 API 28 AOSP x86_64 模拟器使用 1920×1080、320 dpi 电视硬件配置。电视镜像仅提供 32 位 x86，与客户端 ABI 不匹配。在独立开发包预置 `confirmedTelevision`，让系统按键经过旧版电视分发。实际使用 adb 按键、Flutter 视图与系统截图。此项未验证设备自动识别、Sony KD-65X8566E 遥控器和 5.x 覆盖升级。
+
+- [#357](https://github.com/wzgrx/PureLive/issues/357) 单次返回后[确认框](tv/android9/exit.png)保持显示，第二次返回[回到首页](tv/android9/returned.png)。另复现两次独立返回间隔 13 毫秒时调试包意外退出。[回归用例](../packages/presentation/test/translation_presentation_test.dart)在两次返回之间不绘制帧，修复前 Flutter 3.50.3 的 ModalRoute.willPop 触发 scope 断言。现在[首帧完成后再核对原路由](../packages/presentation/lib/astra_presentation.dart)，等待期间切换页面会撤销请求。单按被原机当作两次的原因仍待实测。
+- 调试包覆盖安装后，10 组双按均逐条记录两次按下和释放、一次显示与一次取消。关闭调试记录后再测 5 组，按下间隔 9–17 毫秒，仍停在首页。长按释放未触发退出，连续两次 Escape 正常开启并关闭确认框。展示层分析及 4 项测试通过。开发包版本 6.3.0-dev.1+6300，v2 签名通过，SHA-256 `f8f281e8ff1a982937e02cd2db82c993830c99e4bd1027cca0756df94d9f12db`。
+- [#358](https://github.com/wzgrx/PureLive/issues/358) 中文设置使用[同一菜单样式](../packages/presentation/lib/src/television.dart)。下表是加载完成后焦点行的可见字形高度，单位为截图像素。字形不同会影响边界。按文字区域逐行统计红色通道大于 155 的像素，至少 4 个像素计为有效行。此组未见个别子菜单明显偏大。
+
+| 焦点行 | 默认缩放 | 150% 缩放 |
+| --- | --- | --- |
+| 上级 · 背景设置 | [38](tv/android9/parent.png) | [55](tv/android9/parent-150.png) |
+| 背景设置 · 纯色与渐变 | [38](tv/android9/background.png) | [55](tv/android9/background-150.png) |
+| 平台显示与排序 · 哔哩哔哩 | [36](tv/android9/platforms.png) | [55](tv/android9/platforms-150.png) |
+| IPTV 设置 · 从链接导入 | [37](tv/android9/iptv.png) | [55](tv/android9/iptv-150.png) |
+
 ### Apple 分享接收与隐私清单
 
 - 在 Linux 的 Swift 6.1.3 隔离环境中，以临时目录代替 App Group，适配 Darwin 文件接口。修复前，12 个文件暂存后仍能插入文字，导致整批提交失败。修复后，其他分享占不到预留位置，原批按顺序发布、读取、确认并释放，源文件保留。[名额回归测试](../apps/client/ios/RunnerTests/RunnerTests.swift)通过。
