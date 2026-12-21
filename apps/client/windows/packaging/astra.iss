@@ -3,14 +3,37 @@
 #ifndef Bundle
   #define Bundle "..\..\build\windows\x64\runner\Release"
 #endif
+#define ClientExe Bundle + "\astra.exe"
+#define Major
+#define Minor
+#define Patch
+#define Build
+#define NumericVersion GetVersionComponents(ClientExe, Major, Minor, Patch, Build)
+#define BaseVersion Str(Major) + "." + Str(Minor) + "." + Str(Patch)
+#define ProductLabel Trim(GetFileProductVersion(ClientExe))
+#if NumericVersion == "" || ProductLabel == ""
+  #error Missing Astra version information
+#endif
+; Use the same version-build pair as the release feed. A preview keeps
+; its suffix so it can never be selected as the stable installer.
+#define Separator Pos("+", ProductLabel)
+#define ReleaseLabel (Separator > 0 ? Copy(ProductLabel, 1, Separator - 1) : ProductLabel)
+#if (ReleaseLabel != BaseVersion && Pos(BaseVersion + "-", ReleaseLabel) != 1) || (Separator > 0 && Copy(ProductLabel, Separator + 1) != Str(Build))
+  #error Inconsistent Astra product and numeric versions
+#endif
 #ifndef ClientVersion
-  #define ClientVersion GetFileVersion(Bundle + "\astra.exe")
+  #define ClientVersion ProductLabel
+#elif ClientVersion != ProductLabel
+  #error ClientVersion must match the packaged Astra binary
 #endif
 
 [Setup]
 AppId={{E9969C4A-0737-4130-B583-29A9F4CF04A5}
 AppName=PureLive Astra
 AppVersion={#ClientVersion}
+VersionInfoVersion={#NumericVersion}
+VersionInfoTextVersion={#ClientVersion}
+VersionInfoProductTextVersion={#ClientVersion}
 AppPublisher=PureLive
 DefaultDirName={localappdata}\Programs\PureLive Astra
 DefaultGroupName=PureLive Astra
@@ -19,7 +42,7 @@ PrivilegesRequired=lowest
 ChangesAssociations=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputBaseFilename=PureLive-Astra-{#ClientVersion}-windows-x64
+OutputBaseFilename=PureLive-{#ReleaseLabel}-{#Build}-windows-x64-setup
 OutputDir=..\..\build\installers
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\astra.exe
@@ -71,32 +94,42 @@ Filename: "{app}\astra.exe"; Description: "{cm:LaunchProgram,PureLive Astra}"; F
 
 [Code]
 function WriteShortcut: Boolean;
-var
-  Shortcut, Target: String;
-  Automation, Existing: Variant;
 begin
-  Shortcut := ExpandConstant('{userdesktop}\PureLive Astra.lnk');
-  Result := True;
-  if FileExists(Shortcut) then begin
-    try
-      Automation := CreateOleObject('WScript.Shell');
-      Existing := Automation.CreateShortcut(Shortcut);
-      Target := Automation.ExpandEnvironmentStrings(Existing.TargetPath);
-      Result := CompareText(ExpandFileName(Target), ExpandConstant('{app}\astra.exe')) <> 0;
-    except
-      Log('Kept the existing unreadable desktop shortcut.');
-      Result := False;
-    end;
-  end;
+  { Keep existing shortcuts, including those owned by a different copy. }
+  Result := not FileExists(ExpandConstant('{userdesktop}\PureLive Astra.lnk'));
 end;
 
-function IsAstraFolder: Boolean;
+function IsAstraFolder(const Folder: String): Boolean;
 var
   Identity: AnsiString;
 begin
-  Result := LoadStringFromFile(ExpandConstant('{app}\.purelive-astra-install'), Identity);
-  if Result then
+  Result := False;
+  if FileExists(AddBackslash(Folder) + 'pure_live.exe') then exit;
+  if LoadStringFromFile(AddBackslash(Folder) + '.purelive-astra-install', Identity) then
     Result := Trim(String(Identity)) = 'PureLive Astra / E9969C4A-0737-4130-B583-29A9F4CF04A5';
+end;
+
+function CanInstallInto(const Folder: String): Boolean;
+var
+  Entry: TFindRec;
+begin
+  if not DirExists(Folder) then begin
+    Result := not FileExists(Folder);
+    exit;
+  end;
+  Result := IsAstraFolder(Folder);
+  if Result then exit;
+  { An unrelated Flutter app may share data\ and DLLs without astra.exe. }
+  if FindFirst(AddBackslash(Folder) + '*', Entry) then begin
+    try
+      repeat
+        if (Entry.Name <> '.') and (Entry.Name <> '..') then exit;
+      until not FindNext(Entry);
+      Result := True;
+    finally
+      FindClose(Entry);
+    end;
+  end;
 end;
 
 function ReadyForMaintenance: Boolean;
@@ -107,7 +140,7 @@ begin
   Client := ExpandConstant('{app}\astra.exe');
   Result := not FileExists(Client);
   if Result then exit;
-  if not IsAstraFolder then begin
+  if not IsAstraFolder(ExpandConstant('{app}')) then begin
     Log('The chosen folder contains a different application.');
     exit;
   end;
@@ -120,7 +153,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if FileExists(ExpandConstant('{app}\astra.exe')) and not IsAstraFolder then
+  if not CanInstallInto(ExpandConstant('{app}')) then
     Result := CustomMessage('WrongFolder')
   else if not ReadyForMaintenance then
     Result := CustomMessage('AppBusy');
