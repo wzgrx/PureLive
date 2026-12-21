@@ -135,19 +135,19 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _configure();
     if (_layoutRules!=before) {
       _resetFlights();
-    } else {
-      final turn=reverse!=_model.reverse;
-      final disable=(!_top?_upperMode:0)|(!_bottom?_lowerMode:0)|(!_scroll||turn?_moveMode:0);
-      if (disable!=0) {
-        for (final queue in [_incoming,_urgent]) {
-          queue.removeWhere((entry) {
-            if (entry.data.event.kind==ChatKind.gift) return false;
-            entry.remaining&=~disable;
-            return entry.remaining==0;
-          });
-        }
-        _model.updateModes(upper:_top,lower:_bottom,moving:_scroll,flip:turn);
+      return;
+    }
+    final turn=reverse!=_model.reverse;
+    final disable=(!_top?_upperMode:0)|(!_bottom?_lowerMode:0)|(!_scroll||turn?_moveMode:0);
+    if (disable!=0) {
+      for (final queue in [_incoming,_urgent]) {
+        queue.removeWhere((entry) {
+          if (entry.data.event.kind==ChatKind.gift) return false;
+          entry.remaining&=~disable;
+          return entry.remaining==0;
+        });
       }
+      _model.updateModes(upper:_top,lower:_bottom,moving:_scroll,flip:turn);
     }
     _sync();
   }
@@ -211,21 +211,20 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _model.giftClearance=widget.giftClearance;
     _model.transcript=widget.transcript;
     _model.rowHint=math.max(14.0,(widget.floating?_pipFont:widget.size)*1.45);
-    if (old.input != widget.input) {
-      _nextMessage = Duration.zero;
-      unawaited(_sub.cancel());
+    final changedInput=old.input!=widget.input;
+    final changedLayout=old.floating!=widget.floating || old.areaLimit!=widget.areaLimit ||
+        old.opacityOverride!=widget.opacityOverride || old.previewArea!=widget.previewArea;
+    if (changedInput) unawaited(_sub.cancel());
+    if (changedLayout) _configure();
+    if (changedInput || changedLayout || old.family!=widget.family || old.covers!=widget.covers) {
       _resetFlights();
-      _sub = widget.input.listen(_receive);
+      if (changedInput) _sub=widget.input.listen(_receive);
+      return;
     }
-    if(old.opacityOverride!=widget.opacityOverride || old.previewArea!=widget.previewArea) _resetFlights();
-    if(old.floating!=widget.floating || old.areaLimit!=widget.areaLimit ||
-        old.opacityOverride!=widget.opacityOverride || old.previewArea!=widget.previewArea) _configure();
     if (old.showNames && !widget.showNames || old.showGifts && !widget.showGifts) {
       refilter((event)=>event.kind==ChatKind.gift);
     }
-    if (old.floating != widget.floating || old.family != widget.family ||
-        old.areaLimit != widget.areaLimit || old.covers != widget.covers) _resetFlights();
-    if (old.running!=widget.running || old.floating!=widget.floating || old.systemPip!=widget.systemPip ||
+    if (old.running!=widget.running || old.systemPip!=widget.systemPip ||
         old.localWhenPaused!=widget.localWhenPaused) {
       // A local message can keep the ticker active across both playback
       // states. Never apply an old partial frame to the new clock.
@@ -247,9 +246,13 @@ class _FlightCanvasState extends State<_FlightCanvas>
       _applyCadence();
     }
     final motion = !MediaQuery.disableAnimationsOf(context);
-    if (motion != _motion) _resetFlights();
-    _motion = motion;
-    _sync();
+    final changedMotion=motion!=_motion;
+    _motion=motion;
+    if (changedMotion) {
+      _resetFlights();
+    } else {
+      _sync();
+    }
     if (!wasVisible && _drawable) {
       _readFrameLimit();
       _model.repaintVisible();
@@ -387,6 +390,11 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _discardPending();
     _nextMessage=Duration.zero;
     _model.clear();
+    // A fixed label may have muted an active ticker until its wake timer.
+    // Clearing the last label must retire both, even for a replay seek or
+    // chat reset that does not rebuild the widget or change playback state.
+    _blockedModes=0;
+    _sync();
   }
 
   void refilter(bool Function(ChatEvent) remove) {
