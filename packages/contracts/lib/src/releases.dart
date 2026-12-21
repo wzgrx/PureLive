@@ -108,12 +108,14 @@ abstract interface class ReleaseStorage {
 abstract interface class ReleaseChannel {
   ReleaseStorage get storage;
   Future<bool> externalDownload(ReleaseAsset asset);
-  Future<String?> saveCopy(ReleaseAsset asset);
+  // Recheck the initiating view after asynchronous verification, immediately
+  // before handing control to a picker, installer or file manager.
+  Future<String?> saveCopy(ReleaseAsset asset,{required bool Function() stillRequested});
   Future<ReleaseNumber> installed();
   Future<ReleaseSnapshot> check();
   Future<List<PublishedRelease>> history({bool refresh=false});
   Future<void> download(ReleaseAsset asset,void Function(int bytes) progress);
   void cancel();
-  Future<String?> open(ReleaseAsset asset);
+  Future<String?> open(ReleaseAsset asset,{required bool Function() stillRequested});
   Future<bool> browse(Uri page);
 }

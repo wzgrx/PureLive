@@ -152,7 +152,7 @@ class _Versions extends StatefulWidget {
   @override
   State<_Versions> createState()=>_VersionsState();
 }
-class _VersionsState extends State<_Versions> {
+class _VersionsState extends State<_Versions> with WidgetsBindingObserver {
   Services get s=>widget.s;
   bool get tv=>s.televisionLayout;
   late ReleaseSnapshot? snapshot=widget.initial;
@@ -161,6 +161,25 @@ class _VersionsState extends State<_Versions> {
   String? error;
   bool busy=false,saving=false,ready=false,opening=false;
   int received=0;
+  // Once covered or backgrounded, an earlier tap cannot launch anything
+  // even if the user returns while a large package is still being hashed.
+  int _intent=0;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context)!=true) _intent++;
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state!=AppLifecycleState.resumed) _intent++;
+  }
+  bool Function() _requestFor(ReleaseAsset asset) {
+    final route=ModalRoute.of(context);
+    final intent=_intent;
+    return () => mounted && _intent==intent && route?.isCurrent==true &&
+        choice==asset && WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed;
+  }
+
   final _primary=FocusNode(debugLabel:'version primary');
   final _transferAction=FocusNode(debugLabel:'version file action');
   bool get historical=>widget.archive!=null;
@@ -168,6 +187,7 @@ class _VersionsState extends State<_Versions> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if(!historical) context.findAncestorStateOfType<_ClientState>()?._manualUpdateOpened();
     if(tv) {
       WidgetsBinding.instance.addPostFrameCallback((_)=>_restoreMenuFocus());
@@ -186,6 +206,7 @@ class _VersionsState extends State<_Versions> {
   }
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (saving) s.releases.cancel();
     _primary.dispose();
     _transferAction.dispose();
@@ -287,25 +308,7 @@ class _VersionsState extends State<_Versions> {
     }
   }
 
-  Future<void> _saveCopy(ReleaseAsset asset) async {
-    if (!mounted || !ready || saving || busy || opening || choice!=asset ||
-        ModalRoute.isCurrentOf(context)!=true) return;
-    setState(() { opening=true; error=null; });
-    try {
-      final message=await s.releases.saveCopy(asset);
-      if (message!=null && mounted && choice==asset && ModalRoute.isCurrentOf(context)==true) {
-        notice(context,ClientWords.of(context,message));
-      }
-    } catch (e) {
-      if (e is Failure && e.kind==Problem.malformed) {
-        ready=false;
-        received=0;
-      }
-      error=_releaseProblem(e);
-    } finally {
-      if (mounted) setState(()=>opening=false);
-    }
-  }
+  Future<void> _saveCopy(ReleaseAsset asset) => _handoff(asset,copy:true);
 
   Future<void> _download(ReleaseAsset asset) async {
     if (busy || opening || choice!=asset || ModalRoute.isCurrentOf(context)!=true) return;
@@ -325,6 +328,7 @@ class _VersionsState extends State<_Versions> {
       if (mounted) setState(()=>opening=false);
     }
     if (!mounted || ModalRoute.isCurrentOf(context)!=true || choice!=asset) return;
+    final requested=_requestFor(asset);
     setState(() { saving=true; error=null; ready=false; });
     try {
       await s.releases.download(asset,(count) {
@@ -339,8 +343,7 @@ class _VersionsState extends State<_Versions> {
     } finally {
       if (mounted) setState(()=>saving=false);
     }
-    if (mounted && ready && s.releases.storage.custom && (!historical || !s.releases.storage.systemPicker) &&
-        ModalRoute.isCurrentOf(context)==true) {
+    if (requested() && ready && s.releases.storage.custom && (!historical || !s.releases.storage.systemPicker)) {
       await _saveCopy(asset);
     }
     if (mounted && tv) {
@@ -354,11 +357,13 @@ class _VersionsState extends State<_Versions> {
     }
   }
 
-  Future<void> _open(ReleaseAsset asset) async {
+  Future<void> _open(ReleaseAsset asset) => _handoff(asset,copy:false);
+
+  Future<void> _handoff(ReleaseAsset asset,{required bool copy}) async {
     if (saving || busy || opening || !ready || choice!=asset || ModalRoute.isCurrentOf(context)!=true) return;
     setState(() { opening=true; error=null; });
     try {
-      if (asset.action==PackageAction.setup) {
+      if (!copy && asset.action==PackageAction.setup) {
         final accepted=await showDialog<bool>(context:context,requestFocus:true,builder:(ctx) {
           void finish(bool value) {
             if(ctx.mounted && ModalRoute.isCurrentOf(ctx)==true) Navigator.pop(ctx,value);
@@ -374,7 +379,11 @@ class _VersionsState extends State<_Versions> {
         if(accepted!=true || !mounted || choice!=asset || !ready ||
             ModalRoute.isCurrentOf(context)!=true) return;
       }
-      final info=await s.releases.open(asset);
+      final requested=_requestFor(asset);
+      if (!requested()) return;
+      final info=copy
+          ? await s.releases.saveCopy(asset,stillRequested:requested)
+          : await s.releases.open(asset,stillRequested:requested);
       if (mounted && info!=null && choice==asset && ModalRoute.isCurrentOf(context)==true) {
         notice(context,ClientWords.of(context,info));
       }

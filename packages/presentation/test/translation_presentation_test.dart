@@ -293,6 +293,18 @@ Services _buildTestServices(
 }
 
 class _TvUpdates extends _FakeReleases implements ReleaseStorage {
+  final pending = <Completer<void>>[];
+  int launched = 0;
+
+  @override
+  Future<String?> open(ReleaseAsset asset, {required bool Function() stillRequested}) async {
+    final verified = Completer<void>();
+    pending.add(verified);
+    await verified.future;
+    if (stillRequested()) launched++;
+    return null;
+  }
+
   final finish = Completer<void>();
   final asset = ReleaseAsset('PureLive-6.3.0-16300-android-armeabi-v7a-release.apk',
       Uri.parse('https://example.org/sample.apk'), 100, 'a' * 64, PackageAction.android);
@@ -372,6 +384,48 @@ void main() {
     expect(Focus.of(t.element(directory)).hasFocus, isTrue);
     final row = find.ancestor(of: directory, matching: find.byType(InkWell)).first;
     expect(t.getRect(row).bottom, lessThanOrEqualTo(360));
+  });
+
+  testWidgets('leaving an update during verification revokes that tap but permits retry', (t) async {
+    final updates = await _openUpdates(t, '/version_page', const Size(960, 540));
+    updates.finish.complete();
+    await press(t, LogicalKeyboardKey.arrowDown, 3);
+    await press(t, LogicalKeyboardKey.enter, 2);
+    await press(t, LogicalKeyboardKey.arrowLeft);
+    await press(t, LogicalKeyboardKey.enter);
+    final install = find.text('打开系统安装器');
+    Future<void> start() async {
+      await t.ensureVisible(install);
+      await t.tap(install);
+      await t.pumpAndSettle();
+      expect(updates.pending.last.isCompleted, isFalse);
+    }
+    Future<void> finish(int expected) async {
+      updates.pending.last.complete();
+      await t.pumpAndSettle();
+      expect(updates.launched, expected);
+    }
+
+    await start();
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(nav.pushNamed<void>('/version_history'));
+    await t.pumpAndSettle();
+    nav.pop();
+    await t.pumpAndSettle();
+    await finish(0);
+
+    await start();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    await finish(0);
+
+    await start();
+    await finish(1);
+    await start();
+    nav.pop();
+    await t.pumpAndSettle();
+    await finish(1);
   });
 
   testWidgets('TV release details keep vertical traversal local and return to the chosen release', (t) async {

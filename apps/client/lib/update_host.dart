@@ -37,14 +37,19 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop,{requ
         return local;
       },
       visit:(uri)=>launchUrl(uri,mode:LaunchMode.externalApplication),
-      handle:(file,asset) async {
+      handle:(file,asset,stillRequested) async {
         bool busy() => recorder.converting.isNotEmpty || recorder.activeRecordingCount>0;
-        if ((asset.action==PackageAction.android || asset.action==PackageAction.setup) && busy()) {
-          throw const Failure(Problem.unavailable,'录制或转码进行中，请完成后再安装');
+        void requireIdle() {
+          if (busy()) throw const Failure(Problem.unavailable,'录制或转码进行中，请完成后再安装');
         }
         switch (asset.action) {
           case PackageAction.android:
-            final mode=await const MethodChannel('astra/host').invokeMethod<String>('install',file.path);
+            requireIdle();
+            const channel=MethodChannel('astra/host');
+            final ticket=await channel.invokeMethod<String>('prepareInstall',file.path);
+            if (!stillRequested() || ticket==null) return null;
+            requireIdle();
+            final mode=ticket=='incompatible' ? ticket : await channel.invokeMethod<String>('install',ticket);
             return switch (mode) {
               'settings'=>'允许安装后，请返回此处重新选择安装',
               'opened'=>'已打开系统安装界面',
@@ -54,6 +59,7 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop,{requ
           case PackageAction.export:
             return folders.save(file,asset);
           case PackageAction.setup:
+            requireIdle();
             // Windows ShellExecute handles the elevation prompt. Only exit
             // after the OS accepted a user-confirmed launch.
             if (!await launchUrl(file.uri,mode:LaunchMode.externalApplication)) {

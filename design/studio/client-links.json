@@ -11043,7 +11043,7 @@
     "screens": [
       "ui.system.installer-permission"
     ],
-    "note": "安卓校验安装包包名、版本和签名，缺少来源授权时让系统显示设置。返回后需用户再次发起安装。真实签名包和安装器待验。",
+    "note": "安卓校验包名、版本和签名后，页面仍在前台且没有录制或转码才发起安装。切页或退到后台会取消本次请求，已下载文件保留。缺少来源授权时打开系统设置。返回后需用户再次发起安装。真实签名包和安装器待验。",
     "links": [
       [
         "进入安装",
@@ -11058,7 +11058,7 @@
       [
         "安装来源",
         "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/UpdatePackage.kt",
-        "internal fun Activity.installUpdate("
+        "internal class UpdateInstaller("
       ]
     ]
   },
@@ -21266,7 +21266,7 @@
       "route.VersionPage",
       "tv.shell.VersionPage"
     ],
-    "note": "任务暂停后等待旧写入结束。恢复时核对文件响应和完整文件摘要。电视目录、来源和下载操作保持可见焦点，Windows 安装前复核录制。",
+    "note": "任务暂停后等待旧写入结束。恢复时核对文件响应和完整文件摘要。电视目录、来源和下载操作保持可见焦点，安装或导出前复核页面和前台状态，启动安装前再次确认没有录制或转码。",
     "links": [
       [
         "重开下载等待前一任务完成",

@@ -23,7 +23,7 @@ final class GithubReleases implements ReleaseChannel {
   final Future<ReleaseNumber> Function() identify;
   final String platform,abi;
   final bool preferPortable;
-  final Future<String?> Function(File,ReleaseAsset) handle;
+  final Future<String?> Function(File,ReleaseAsset,bool Function()) handle;
   final Future<bool> Function(Uri) visit;
   static const _repo = ReleaseFeed.repository;
   static const _bad = ReleaseFeed.malformed;
@@ -209,13 +209,18 @@ final class GithubReleases implements ReleaseChannel {
   }
 
   @override
-  Future<String?> saveCopy(ReleaseAsset asset) async {
+  Future<String?> saveCopy(ReleaseAsset asset,{required bool Function() stillRequested}) async {
     final file=await _verified(asset);
+    if (!stillRequested()) return null;
     return copyVerified(file,asset);
   }
 
   @override
-  Future<String?> open(ReleaseAsset asset) async => handle(await _verified(asset),asset);
+  Future<String?> open(ReleaseAsset asset,{required bool Function() stillRequested}) async {
+    final file=await _verified(asset);
+    if (!stillRequested()) return null;
+    return handle(file,asset,stillRequested);
+  }
 
   Future<File> _verified(ReleaseAsset asset) async {
     _allow(asset);

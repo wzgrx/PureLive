@@ -40,6 +40,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private val legacyTvBack = LegacyTvBack()
+    private val updates = UpdateInstaller(this)
     private var dispatchingNativeBack = false
 
     private fun cancelBackPresses() = legacyTvBack.cancel()
@@ -59,6 +60,7 @@ class MainActivity : FlutterActivity() {
     private fun legacyBackWindow() = activeBackWindow() && !recordingFolders.showing
 
     override fun onPause() {
+        updates.cancel()
         resumedForBack = false
         cancelBackPresses()
         super.onPause()
@@ -748,6 +750,7 @@ class MainActivity : FlutterActivity() {
     private var controls: DeviceControls? = null
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        updates.cancel()
         resumedForBack = false
         cancelBackPresses()
         permissionReply?.success(false)
@@ -1063,7 +1066,8 @@ class MainActivity : FlutterActivity() {
                 "exportPackage" -> saveDocument(call.arguments as? String ?: "",result,update = true)
                 "shareFrame" -> shareFrame(call.arguments as? ByteArray,result)
                 "saveFrame" -> saveFrame(call.arguments as? ByteArray,result)
-                "install" -> installUpdate(call.arguments as? String ?: "", result)
+                "prepareInstall" -> updates.prepare(call.arguments as? String ?: "", result)
+                "install" -> result.success(updates.launch(call.arguments as? String))
                 "convert" -> export.convert(call, result)
                 "accent" -> result.success(if (Build.VERSION.SDK_INT >= 31)
                     getColor(android.R.color.system_accent1_500).toLong() and 0xffffffffL else null)

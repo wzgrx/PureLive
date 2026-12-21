@@ -31,6 +31,13 @@
 
 ## 2026-12-22 工作区集中验收
 
+### #132、#169 校验期间离开更新页
+
+[更新页](../packages/presentation/lib/src/versions.dart)统一安装、导出和另存请求。切页、退后台或退出后，[校验器](../packages/adapters/lib/releases.dart)保留文件并放弃原请求，重新进入时需再次操作。[Android 安装器](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/UpdatePackage.kt)在后台核对签名、包名和版本，返回一次性标识。[宿主](../apps/client/lib/update_host.dart)确认页面和录制、转码状态后才能交给系统。
+
+- Dart 定向分析和 3 项 Flutter 测试通过，覆盖遥控焦点、切页返回、离开前台、重试与退出。Windows 本地 HTTP 样本经实际文件摘要校验，失效请求未调用安装或另存，有效请求各执行一次。
+- 直接运行离线 Gradle 未传目标架构时因 32 位 x86 的 mpv 依赖未缓存而失败。按正式目标 android-arm、android-arm64、android-x64 指定后，Release Kotlin 编译通过，跳过 Flutter 打包。JVM 模拟系统验证错包、旧构建、签名不符、校验中撤销、文件变化、过期请求、授权后手动重试与重复提交。真实 Android 安装器及 Windows 安装退出仍待验证。
+
 ### 更新包选型与跨版本安装条件
 
 [选包器](../packages/adapters/lib/release_feed.dart)按完整发行格式匹配，历史页保留未识别文件的原始链接。[清单检查](../apps/client/tool/release_probe.dart)要求首条记录与发布目标一致，复用客户端安装条件检查已有构建。旧检查接受五种混合架构、发行标记或格式的包名，也接受 5.8.0+5152 升到 6.3.0+4152，修正后六种输入均被拒绝。
