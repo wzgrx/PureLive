@@ -13,6 +13,13 @@
 
 ## 2026-12-21 工作区集中验收
 
+### M3U 点播与节目回看
+
+对照 [Neon 导入规则](https://github.com/wzgrx/PureLive/blob/9e67030e1059b07fceb4c97540c06ff318ae108e/packages/live_iptv/lib/src/playlist/m3u_parser.dart)，在 [频道导入](../packages/providers/lib/station_playlist.dart) 统一解析分组、路径和回看属性。刷新可更新的列表后生效，锁定频道保留原配置。既有库不批量改写。
+
+- [Windows 节目表测试](../apps/client/test/guide_test.dart) 新增的两例在 0b67d406b 上分别复现 4 天有效期丢失和点播、剧集均标为直播。修复后 6 项通过，覆盖空值继承、显式零值、旧式回看参数、刷新后频道身份和跨午夜查询。providers 和该测试静态分析通过。
+- Windows Flutter Debug 宿主加载本批代码，使用本机 HTTP、内存库和 4 秒合成视频。XMLTV 23:45 至次日 00:15（UTC+8）加半小时修正，对应 UTC 16:15 至 16:45。服务器核对起止秒、30 分钟、节目标识和重复参数，回看与点播各由 libmpv 解码出帧并正常结束，各创建一次解码器。线上源、旧库真实样本及其他平台待验。
+
 ### 网络电视旧库与节目源
 
 [Neon 节目表导入](https://github.com/wzgrx/PureLive/blob/9e67030e1059b07fceb4c97540c06ff318ae108e/packages/live_iptv/lib/src/importer.dart#L519-L543)按名称匹配，允许同一个地址存在多个来源。旧版 Astra 在[合并预览和写入](../packages/adapters/lib/tv_transfer.dart)时按地址取首个来源。复现了导入前选中 B，关库重开却得到 A。现在优先按来源标识匹配，只有本机和导入文件的地址均唯一时才按地址复用。已有手动绑定保留，先前已合并错的记录缺少来源依据，不自动改写。

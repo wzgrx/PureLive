@@ -31695,8 +31695,18 @@
       "detail.iptvRtp",
       "search.iptv_sources_link"
     ],
-    "note": "#6、#48 M3U 分组与选项隔离，TXT 多线路按有效地址编号，保留 RTP。截断时不覆盖旧列表。重名替换前检查目标版本。",
+    "note": "#6、#48 M3U 按分组和地址路径识别点播、剧集，空白回看属性继承列表默认值，显式零天关闭回看。TXT 多线路按有效地址编号，保留 RTP。截断时不覆盖旧列表。重名替换前检查目标版本。",
     "links": [
+      [
+        "点播与剧集识别",
+        "packages/providers/lib/station_playlist.dart",
+        "static String _streamType(String group, Uri uri)"
+      ],
+      [
+        "频道回看参数与列表默认值",
+        "packages/providers/lib/station_playlist.dart",
+        "Json _replayOptions()"
+      ],
       [
         "M3U 逐条解析",
         "packages/providers/lib/station_playlist.dart",

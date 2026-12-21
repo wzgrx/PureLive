@@ -111,6 +111,49 @@ final class _StationPlaylist {
     }
   }
 
+  static final _vodGroup = RegExp(r'\b(?:vod|movies?)\b', caseSensitive: false);
+  static final _seriesGroup = RegExp(r'\bseries\b', caseSensitive: false);
+
+  // A nested address in a live URL's query is not the channel's media path.
+  static String _streamType(String group, Uri uri) {
+    final path = uri.path.toLowerCase();
+    if (path.contains('/movie/')) return 'vod';
+    if (path.contains('/series/')) return 'series';
+    if (_vodGroup.hasMatch(group)) return 'vod';
+    if (_seriesGroup.hasMatch(group)) return 'series';
+    return 'live';
+  }
+
+  // Resolve aliases at each level before falling back to the playlist.
+  // Empty placeholders and invalid numbers inherit defaults. Zero is explicit.
+  Json _replayOptions() {
+    String? text(Map<String, String> fields, String key) {
+      final value = fields[key];
+      return value == null || value.isEmpty ? null : value;
+    }
+    double? number(Map<String, String> fields, String key) {
+      final value = fields[key];
+      if (value == null || value.isEmpty) return null;
+      final n = double.tryParse(value);
+      return n != null && n.isFinite ? n : null;
+    }
+    String? mode(Map<String, String> fields) =>
+        text(fields, 'catchup') ?? text(fields, 'catchup-type');
+    double? window(Map<String, String> fields) =>
+        number(fields, 'timeshift') ?? number(fields, 'tvg-rec');
+
+    final legacy = window(_entry) ?? window(_header);
+    final days = number(_entry, 'catchup-days') ?? number(_header, 'catchup-days') ?? legacy;
+    final source = text(_entry, 'catchup-source') ?? text(_header, 'catchup-source');
+    final fallback = (legacy ?? 0) > 0 ? 'shift' : source != null ? 'default' : '';
+    return {
+      'mode': days == 0 ? 'disabled' : mode(_entry) ?? mode(_header) ?? fallback,
+      'template': source,
+      'days': days,
+      'adjust': number(_entry, 'catchup-correction') ?? number(_header, 'catchup-correction'),
+    };
+  }
+
   bool _line(String url,String label,String category,{String alias='',bool absolute=false}) {
     final cut=url.indexOf('|');
     final raw=(cut<0?url:url.substring(0,cut)).trim();
@@ -122,19 +165,14 @@ final class _StationPlaylist {
     final link=origin==null?ref:origin.resolveUri(ref);
     if (!PlaylistSource._validChannel(link)) return false;
     final name=label.isEmpty?link.host:label;
-    final meta={..._header,..._entry};
     final epg=_entry['tvg-id']??'';
-    final window=meta['timeshift']??meta['tvg-rec'];
-    final days=meta['catchup-days']??window;
-    final mode=_entry['catchup']??_entry['catchup-type']??_header['catchup']??_header['catchup-type']??
-        (window!=null?'shift':meta.containsKey('catchup-source')?'default':'');
     final headers={
       ...Station.cleanHeaders(_header),...Station.cleanHeaders(_entry),..._options,
       if (cut>=0) ..._queryFields(url.substring(cut+1)),
     };
     final station=Station.read({
-      'mode':double.tryParse(days??'')==0?'disabled':mode,
-      'template':meta['catchup-source'],'days':days,'adjust':meta['catchup-correction'],
+      ..._replayOptions(),
+      if (_waiting) 'type':_streamType(category,link),
       'number':_entry['tvg-chno'],'alias':_entry['tvg-name']??alias,
       'headers':{for(final key in const ['Referer','Origin','User-Agent']) if (headers.containsKey(key)) key:headers[key]},
     });

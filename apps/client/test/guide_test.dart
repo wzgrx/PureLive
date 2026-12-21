@@ -30,6 +30,71 @@ class _Delayed extends WebTransport {
 }
 
 void main() {
+  test('M3U channel overrides keep valid replay defaults across midnight', () {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    const list = '''#EXTM3U catchup="append" catchup-days="4" catchup-correction="0.5" catchup-source="?begin={utc}&end={utcend}&minutes={duration:60}&id={catchup-id}"
+#EXTINF:-1 tvg-id="One" catchup="" catchup-source=" " catchup-days="NaN" catchup-correction="bad",One
+https://example.org/live.ts?keep=one&keep=two#player
+#EXTINF:-1 catchup-days="0",Off
+https://example.org/off
+#EXTINF:-1 catchup-type="shift" catchup-correction="0",Shift
+https://example.org/shift''';
+    db.savePlaylist('list', 'list', PlaylistSource.parse(list, 'list'));
+    final rows = parseGuide(
+      '<tv><programme channel="One" start="20261220234500 +0800" '
+      'stop="20261221001500 +0800" catchup-id="ep42"><title>夜间</title></programme></tv>',
+    );
+    db.replaceGuide('list', rows.programmes, rows.names, rows.count);
+    final rooms = db.channels('list');
+    final room = rooms.singleWhere((r) => r.name == 'One');
+    final item = ChannelGuide(db, WebTransport()).programmes(room).single;
+    final now = DateTime.utc(2026, 12, 21, 1);
+    expect(room.station.days, 4);
+    final url = room.station.playback(room.link!, item, now);
+    String epoch(int minute) =>
+        (DateTime.utc(2026, 12, 20, 16, minute).millisecondsSinceEpoch ~/ 1000).toString();
+    expect(url.queryParametersAll, {
+      'keep': ['one', 'two'],
+      'begin': [epoch(15)],
+      'end': [epoch(45)],
+      'minutes': ['30'],
+      'id': ['ep42'],
+    });
+    expect(url.fragment, 'player');
+    expect(rooms.singleWhere((r) => r.name == 'Off').station.unavailable(item, now), '此频道已关闭回看');
+    final shift = rooms.singleWhere((r) => r.name == 'Shift').station;
+    expect(shift.mode, 'shift');
+    expect(shift.correction, 0);
+    final legacy = PlaylistSource.parse('''#EXTM3U
+#EXTINF:-1 timeshift="" tvg-rec="2",Old
+https://example.org/old''', 'old').single.station;
+    expect(legacy.mode, 'shift');
+    expect(legacy.days, 2);
+  });
+
+  test('M3U finite streams survive refresh without changing live channels', () {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    const list = '''#EXTM3U
+#EXTINF:-1 group-title="VOD 电影",A
+https://example.org/a
+#EXTINF:-1,B
+https://example.org/SERIES/b.mp4
+#EXTINF:-1 group-title="Vodafone",C
+https://example.org/live/c?next=/movie/c
+#EXTINF:-1,D
+https://example.org/movie/d.mp4''';
+    final rows = PlaylistSource.parse(list, 'tv');
+    db.savePlaylist('tv', 'tv', rows);
+    db.savePlaylist('tv', 'tv', PlaylistSource.parse(list, 'tv'));
+    final saved = db.channels('tv');
+    expect({for (final r in saved) r.name: r.station.type},
+        {'A': 'vod', 'B': 'series', 'C': 'live', 'D': 'vod'});
+    expect(saved.where((r) => r.finitePlayback).map((r) => r.name), unorderedEquals(['A', 'B', 'D']));
+    expect(saved.map((r) => r.id), unorderedEquals(rows.map((r) => r.id)));
+  });
+
   test('a shared guide URL needs a unique matching label before replacement', () async {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);
