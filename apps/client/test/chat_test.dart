@@ -18,6 +18,54 @@ class _Chat implements LiveChat {
 }
 
 void main() {
+  test('Kugou chat accepts the implicit secure port and preserves the route', () {
+    final address = KugouChat.chatEndpoint('chat.kugou.com/socket');
+    expect(address, Uri.parse('wss://chat.kugou.com:443/socket'));
+    expect(KugouChat.chatEndpoint('chat.kugou.com:443/socket'), address);
+    expect(KugouChat.chatEndpoint('chat.kugou.com:80'), isNull);
+    expect(KugouChat.chatEndpoint('chat.example.com'), isNull);
+  });
+
+  testWidgets('CHZZK reconnect history stays in the list without replaying alerts or flights', (t) async {
+    final chat = _Chat(), flying = <String>[], alerts = <String>[];
+    final session = ChatSession(() {}, flying.add, onHighlight: (e, _) => alerts.add(e.text));
+    addTearDown(() async {
+      session.close();
+      await chat.events.close();
+    });
+    session.attach(RoomId('chzzk', 'channel'), chat);
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final history = ChzzkChat.messages(15101, {
+      'messageList': [
+        for (final code in [1, 10, 11, 12])
+          {'userId': 'viewer', 'messageTime': stamp - code, 'messageTypeCode': code, 'content': 'past $code'},
+      ],
+    }).toList();
+    expect(history.map((e) => e.kind), [
+      ChatKind.text, ChatKind.highlight, ChatKind.system, ChatKind.text, ChatKind.system,
+    ]);
+    expect(history.every((e) => e.replayed && e.sentAt != null), isTrue);
+    for (final e in [...history, ...history]) { chat.events.add(e); }
+    await t.pump(const Duration(milliseconds: 150));
+    expect(session.messages.where((e) => e.replayed), hasLength(5));
+    expect(flying, isEmpty);
+    expect(alerts, isEmpty);
+
+    for (final e in ChzzkChat.messages(94008, {'userId': 'viewer', 'messageTime': stamp - 1})) {
+      chat.events.add(e);
+    }
+    for (final e in ChzzkChat.messages(93101, [
+      {'uid': 'viewer', 'msgTime': stamp - 1, 'msg': 'past 1'},
+      {'uid': 'viewer', 'msgTime': stamp, 'msg': 'now'},
+    ])) { chat.events.add(e); }
+    for (final e in ChzzkChat.messages(93102, [
+      {'uid': 'viewer', 'msgTime': stamp + 1, 'msgTypeCode': 10, 'msg': 'new alert'},
+    ])) { chat.events.add(e); }
+    await t.pump(const Duration(milliseconds: 150));
+    expect(session.messages.map((e) => e.text), isNot(contains('past 1')));
+    expect(flying, ['now', 'new alert']);
+    expect(alerts, ['new alert']);
+  });
   test('guest names survive compressed Bilibili frames; malformed lengths stop parsing', () {
     final api = BiliChat(Bilibili(WebTransport()), WebSockets());
     final body = BiliChat.packet(

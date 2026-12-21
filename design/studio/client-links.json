@@ -9243,7 +9243,7 @@
     "screens": [
       "site.chzzk"
     ],
-    "note": "已注册独立的播放与消息入口。平台返回、断线恢复及各端表现待验。",
+    "note": "进房和重连时，近期消息保留在列表中，避免重复飘过或再次提醒。Windows 实播复验已区分历史和实时文字。",
     "links": [
       [
         "直播来源",
@@ -9259,6 +9259,11 @@
         "订阅和赠送订阅",
         "packages/providers/lib/visitor_channels.dart",
         "if (type==11 || type==12)"
+      ],
+      [
+        "历史与实时投递",
+        "packages/providers/lib/visitor_channels.dart",
+        "final backlog = cmd == 15101;"
       ]
     ]
   },
@@ -9463,7 +9468,7 @@
     "screens": [
       "site.kugoulive"
     ],
-    "note": "已注册独立的播放与消息入口。平台返回、断线恢复及各端表现待验。",
+    "note": "聊天地址省略端口时使用安全连接的默认端口。Windows 已收到入房确认，实际文字和礼物待验。",
     "links": [
       [
         "直播来源",
@@ -9474,6 +9479,11 @@
         "弹幕与消息",
         "packages/providers/lib/kugou_chat.dart",
         "class KugouChat "
+      ],
+      [
+        "聊天地址与默认端口",
+        "packages/providers/lib/kugou_chat.dart",
+        "static Uri? chatEndpoint(String address)"
       ]
     ]
   },

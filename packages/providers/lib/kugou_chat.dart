@@ -47,6 +47,15 @@ class KugouChat extends _ProgrammeChat {
   final Sockets socket;
   final List<int> Function(Uint8List) gunzip;
 
+  // Uri.port returns zero for wss without an explicit port. The scheduler
+  // normally omits :443. Resolve it before the transport sees the address.
+  static Uri? chatEndpoint(String address) {
+    final uri = Uri.tryParse('wss://' + address);
+    if (uri == null || !uri.host.endsWith('.kugou.com') || uri.userInfo.isNotEmpty ||
+        uri.hasFragment || uri.hasQuery || uri.hasPort && uri.port != 443) return null;
+    return uri.hasPort ? uri : uri.replace(port:443);
+  }
+
   static Uint8List _send(int cmd,Map<int,Object> values) {
     final body = _Packet.encode({7:_Packet.encode({1:cmd,...values})});
     final bytes = Uint8List(body.length+18);
@@ -81,9 +90,8 @@ class KugouChat extends _ProgrammeChat {
         if (!RegExp(r'^[!-~]{1,1024}$').hasMatch(guest)) throw const Failure(Problem.unavailable,'酷狗聊天未开放');
         for (final addr in _rows(info['addrs']).take(4)) {
           ensureSubscribed();
-          final endpoint = Uri.tryParse('wss://' + _str(addr['host']));
-          if (endpoint == null || !endpoint.host.endsWith('.kugou.com') || endpoint.userInfo.isNotEmpty ||
-              endpoint.hasFragment || endpoint.hasQuery || endpoint.port != 443) continue;
+          final endpoint = chatEndpoint(_str(addr['host']));
+          if (endpoint == null) continue;
           try {
             return await socket.dial(endpoint,headers:{'User-Agent':site.headers['User-Agent']!,
               'Origin':'https://' + site.home});

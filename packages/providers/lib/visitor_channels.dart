@@ -422,55 +422,64 @@ class ChzzkChat extends _ProgrammeChat {
           }
           return;
         }
-        if (cmd == 94008 && body is Json && body['blindType'] != 'CANCEL') {
-          final who = _str(body['userId']),time = _number(body['messageTime']);
-          if (who.isNotEmpty && time > 0) yield ChatEvent(ChatKind.deletion,'',id:who + ':' + time.toString());
-          return;
-        }
-        final backlog = cmd == 15101 && packet['retCode'] == 0;
-        if (!backlog && cmd != 93101 && cmd != 93102) return;
-        for (final item in _rows(backlog ? _map(body)['messageList'] : body).take(1000)) {
-          final status = item[backlog ? 'messageStatusType' : 'msgStatusType'];
-          if (status != null && status != 'NORMAL') continue;
-          final when = _number(item[backlog ? 'messageTime' : 'msgTime']);
-          final type = _number(item[backlog ? 'messageTypeCode' : 'msgTypeCode'] ?? 1);
-          final sender = _str(item[backlog ? 'userId' : 'uid']);
-          final text = _str(item[backlog ? 'content' : 'msg']);
-          final profile = _map(_looseJson(item['profile'])),extras = _map(_looseJson(item['extras']));
-          final channelGift=extras['giftType']=='SUBSCRIPTION_GIFT';
-          final anonymous = sender == 'anonymous' || extras['isAnonymous'] == true ||
-              type==12 && (channelGift?extras.containsKey('anonymousToken'):profile.isEmpty);
-          final author = anonymous ? '匿名' : _firstLabel([profile['nickname'],extras['nickname']]);
-          final uid = anonymous ? '' : sender;
-          final key = when <= 0 ? '' : (anonymous ? 'anonymous' : sender) + ':' + when.toString();
-          if (type==11 || type==12) {
-            final tier=_str(extras[type==11?'tierName':'giftTierName']);
-            final String message;
-            if (type==11) {
-              final months=_number(extras['month']);
-              message='订阅了'+(tier.isEmpty?'频道':'「'+tier+'」')+
-                  (months>0?' · 已订阅 '+months.toString()+' 个月':'');
-            } else {
-              final receiver=channelGift?'频道':_str(extras['receiverNickname']);
-              final quantity=channelGift?_number(extras['quantity']):0;
-              message=(receiver.isEmpty?'':'向 '+receiver+' ')+'赠送了'+
-                  (quantity>0?quantity.toString()+' 张':'')+(tier.isEmpty?'':'「'+tier+'」')+'订阅券';
-            }
-            yield ChatEvent(ChatKind.system,message,author:author,senderId:uid,
-                id:key.isEmpty?'':'subscription:'+key,membership:true,estimatedStart:_time(when));
-          }
-          if (type == 10) {
-            final price = _number(extras['payAmount']);
-            if (price < 1 && text.isEmpty) continue;
-            yield ChatEvent(ChatKind.highlight,text.isEmpty ? '赞助' : text,id:key,author:author,senderId:uid,
-              estimatedStart:_time(when),
-              gift:GiftDetail(count:1,unitPrice:price > 0 ? price : null,currency:'奶酪'));
-          } else if ((type == 1 || type == 11) && text.isNotEmpty) {
-            yield ChatEvent(ChatKind.text,text,author:author,senderId:uid,id:key,
-              emotes:_chzzkPictures(text,extras['emojis']));
-          }
-        }
+        if (cmd == 15101 && packet['retCode'] != 0) return;
+        yield* messages(cmd,body);
       },
     );
+  }
+
+  /// After every join, 15101 supplies the recent transcript. Its timestamps
+  /// can overlap live delivery, so classify the batch by command, not age.
+  static Iterable<ChatEvent> messages(int cmd,Object? body) sync* {
+    if (cmd == 94008 && body is Json && body['blindType'] != 'CANCEL') {
+      final who = _str(body['userId']),time = _number(body['messageTime']);
+      if (who.isNotEmpty && time > 0) yield ChatEvent(ChatKind.deletion,'',id:who + ':' + time.toString());
+      return;
+    }
+    final backlog = cmd == 15101;
+    if (!backlog && cmd != 93101 && cmd != 93102) return;
+    for (final item in _rows(backlog ? _map(body)['messageList'] : body).take(1000)) {
+      final status = item[backlog ? 'messageStatusType' : 'msgStatusType'];
+      if (status != null && status != 'NORMAL') continue;
+      final when = _number(item[backlog ? 'messageTime' : 'msgTime']);
+      final type = _number(item[backlog ? 'messageTypeCode' : 'msgTypeCode'] ?? 1);
+      final sender = _str(item[backlog ? 'userId' : 'uid']);
+      final text = _str(item[backlog ? 'content' : 'msg']);
+      final profile = _map(_looseJson(item['profile'])),extras = _map(_looseJson(item['extras']));
+      final channelGift=extras['giftType']=='SUBSCRIPTION_GIFT';
+      final anonymous = sender == 'anonymous' || extras['isAnonymous'] == true ||
+          type==12 && (channelGift?extras.containsKey('anonymousToken'):profile.isEmpty);
+      final author = anonymous ? '匿名' : _firstLabel([profile['nickname'],extras['nickname']]);
+      final uid = anonymous ? '' : sender;
+      final key = when <= 0 ? '' : (anonymous ? 'anonymous' : sender) + ':' + when.toString();
+      final sentAt = _time(when);
+      if (type==11 || type==12) {
+        final tier=_str(extras[type==11?'tierName':'giftTierName']);
+        final String message;
+        if (type==11) {
+          final months=_number(extras['month']);
+          message='订阅了'+(tier.isEmpty?'频道':'「'+tier+'」')+
+              (months>0?' · 已订阅 '+months.toString()+' 个月':'');
+        } else {
+          final receiver=channelGift?'频道':_str(extras['receiverNickname']);
+          final quantity=channelGift?_number(extras['quantity']):0;
+          message=(receiver.isEmpty?'':'向 '+receiver+' ')+'赠送了'+
+              (quantity>0?quantity.toString()+' 张':'')+(tier.isEmpty?'':'「'+tier+'」')+'订阅券';
+        }
+        yield ChatEvent(ChatKind.system,message,author:author,senderId:uid,
+            id:key.isEmpty?'':'subscription:'+key,membership:true,
+            replayed:backlog,sentAt:sentAt,estimatedStart:sentAt);
+      }
+      if (type == 10) {
+        final price = _number(extras['payAmount']);
+        if (price < 1 && text.isEmpty) continue;
+        yield ChatEvent(ChatKind.highlight,text.isEmpty ? '赞助' : text,id:key,author:author,senderId:uid,
+          replayed:backlog,sentAt:sentAt,estimatedStart:sentAt,
+          gift:GiftDetail(count:1,unitPrice:price > 0 ? price : null,currency:'奶酪'));
+      } else if ((type == 1 || type == 11) && text.isNotEmpty) {
+        yield ChatEvent(ChatKind.text,text,author:author,senderId:uid,id:key,
+          replayed:backlog,sentAt:sentAt,emotes:_chzzkPictures(text,extras['emojis']));
+      }
+    }
   }
 }
