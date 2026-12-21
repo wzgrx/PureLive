@@ -192,8 +192,7 @@ class RecordTask {
 /// Recording is scoped to the application. Leaving or rearranging a room
 /// doesn't transfer ownership of its capture or its optional chat subscription.
 final class Recorder {
-  Recorder(this.catalog, this.library, this.archive, this.chat,{this.owner=true,this.programmes});
-  final List<Programme> Function(Room)? programmes;
+  Recorder(this.catalog, this.library, this.archive, this.chat,{this.owner=true});
   /// The main process alone owns capture tasks, cleanup and recovery.
   final bool owner;
   final Catalog catalog;
@@ -646,9 +645,7 @@ final class Recorder {
           'room': t.room.toJson(),
           // Channel snapshots deliberately omit the visit. This private job
           // keeps only its time range, never a guide URL or catch-up id.
-          if (t.room.timeshift case final show?) 'programmeUs':[
-            show.start.microsecondsSinceEpoch,show.end.microsecondsSinceEpoch,
-          ],
+          if (t.room.timeshift case final show?) 'programmeUs':show.slotUs,
           'auto': t.automatic,
           'file': t.lastFile,
           'open':_shouldResume(t),
@@ -712,10 +709,8 @@ final class Recorder {
   Room _readJobRoom(Json item) {
     final channel=Room.read(item['room'] as Json);
     if (!item.containsKey('programmeUs')) return channel;
-    if (item['programmeUs'] case [int start,int end] when channel.id.source=='iptv' && end>start) {
-      return channel.atProgramme(Programme(DateTime.fromMicrosecondsSinceEpoch(start),
-          DateTime.fromMicrosecondsSinceEpoch(end),''));
-    }
+    final slot=Programme.readSlot(item['programmeUs']);
+    if (channel.id.source=='iptv' && slot!=null) return channel.atProgramme(slot);
     // Preserve a damaged row with the other unreadable jobs. Never let
     // invalid catch-up data silently request the live channel.
     throw const FormatException('录制节目时间无效');
@@ -1207,14 +1202,6 @@ final class Recorder {
   Future<_RecordSource> _source(RecordTask task,int ticket,
       {Line? selected,StreamInfo? playback}) async {
     var room=task.room;
-    // Rehydrate on demand so startup need not read every stored guide.
-    // Missing entries still allow time-based playback. An id-based station
-    // rejects the empty id in Station.playback instead of falling back to live.
-    final slot=room.timeshift;
-    if (slot!=null && slot.catchupId.isEmpty && slot.name.isEmpty && programmes!=null) {
-      final matches=programmes!(room).where(slot.sameSlot).take(2).toList();
-      if (matches.length==1) room=room.atProgramme(matches.single);
-    }
     final site=catalog.lookup(room.id.source,Capability.playback);
     final revision=catalog.profileRevision?.call(site.id);
     const wait=Duration(seconds:20);

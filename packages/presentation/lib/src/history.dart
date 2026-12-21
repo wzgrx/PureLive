@@ -348,7 +348,7 @@ class _WatchHistoryState extends State<_WatchHistory> with WidgetsBindingObserve
       final stamp=_when(item,now),at=stamp.day;
       if (at!=null) age[room.id.key]=_days(at,now);
       visits.add((
-        room:FollowRoom(id:room.id.key,host:room.name,title:room.title,
+        room:FollowRoom(id:room.id.key,host:room.name,title:room.playbackTitle,
           platform:_roomSource(widget.s,room),
           visibleCover:_VisibleCover(widget.s.covers,room.cover,480,allowRetry:true),
           visibleAvatar:room.avatar==null?null:_portraitImage(widget.s.covers,room.avatar,26),

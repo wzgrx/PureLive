@@ -152,11 +152,10 @@ void main() {
         library.setPreference('recordJobs', jobs);
         final archive = _Interrupted();
         final restored = Recorder(
-          catalog,
+          Catalog([PlaylistSource(()=>[base],programmes: (_) => [next, if (available) first])]),
           library,
           archive,
           {},
-          programmes: (_) => [next, if (available) first],
         );
         addTearDown(restored.dispose);
         final ready = restored.changes.firstWhere(

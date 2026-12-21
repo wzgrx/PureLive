@@ -2145,7 +2145,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     // A different page can intentionally reuse the same video file.
     if (!mounted || !next.hasVideoPosition && next.id==room.id && next.sameEpisode(room) &&
         (room.chatRoom==next.chatRoom || room.episodeCid.isNotEmpty && next.episodeCid.isNotEmpty) &&
-        next.timeshift?.start == room.timeshift?.start && !_newBroadcast(next)) return;
+        (next.id.source!='iptv' || next.sameChannelSelection(room)) && !_newBroadcast(next)) return;
     _focusCommand++;
     _editingCaption = false;
     _transcriptPane = false;
@@ -3850,8 +3850,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final selected=await _roomSheet<Room>(context,Builder(builder:(ctx)=>
         _ProgrammeList(widget.s.guide,original,(value)=>Navigator.pop(ctx,original.atProgramme(value)),
           directFocus:tv)),width:tv?530:440,label:ClientWords.of(context,'关闭'));
-    if (!mounted || leaving || selected==null || remoteGeneration!=visit || room.id!=original.id ||
-        room.timeshift?.start!=original.timeshift?.start || floating || locked) return;
+    if (!mounted || leaving || selected==null || remoteGeneration!=visit ||
+        !room.sameChannelSelection(original) || floating || locked) return;
     _selectShow(selected.timeshift);
   }
 

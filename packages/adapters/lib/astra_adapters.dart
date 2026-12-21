@@ -679,6 +679,13 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   // exports and Room.read on externally supplied data never transfer it.
   static String _localRoomData(Room room,{Room? previous,bool history=false}) {
     final data=room.toJson(history:history)..addAll(room.localObservation);
+    // A viewing choice belongs only to this local history card. Keep
+    // favourites, channel refreshes and exported room references independent.
+    final show=room.timeshift;
+    if (history && room.id.source=='iptv' && show!=null) {
+      data['_iptvSlot']=show.slotUs;
+      data['_iptvTitle']=String.fromCharCodes(show.name.runes.take(256));
+    }
     if (room.id.source=='xiaohongshu' && RedLiveLink.valid(room.id.value) &&
         RedLiveLink.presenter(room.userId).isNotEmpty &&
         (room.broadcastId.isEmpty || RedLiveLink.successor(room).isNotEmpty) &&
@@ -692,8 +699,15 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
 
   static Room _localRoom(String raw,{int? libraryTimeMs}) {
     final data=jsonDecode(raw) as Json;
-    return Room.read(data,libraryTimeMs:libraryTimeMs,localSnapshot:true,
+    final room=Room.read(data,libraryTimeMs:libraryTimeMs,localSnapshot:true,
         redHostVerified:data['_checkedRedHost']==true);
+    final slot=room.id.source=='iptv'?_historySlot(data):null;
+    return slot==null?room:room.atProgramme(slot);
+  }
+
+  static Programme? _historySlot(Json data) {
+    final name=data['_iptvTitle'];
+    return Programme.readSlot(data['_iptvSlot'],name:name is String?name:'');
   }
 
   static bool _acceptRedUpdate(Room previous,Room fresh) =>
@@ -1415,8 +1429,23 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
     if (previous.isEmpty) return fresh;
     final matches=_StationRefresh.match(previous,fresh);
     final reserved=previous.map((r)=>r.id.value).toSet();
-    final known=_db.select("SELECT identity FROM library WHERE identity LIKE 'iptv:%'")
-        .map((r)=>r['identity'] as String).toSet();
+    final known=<String>{};
+    final visits=<String,Programme>{};
+    for (final entry in _db.select(
+        "SELECT identity, CASE WHEN kind='history' THEN data END AS visit "
+        "FROM library WHERE identity GLOB 'iptv:*'")) {
+      final key=entry['identity'] as String;
+      known.add(key);
+      final raw=entry['visit'];
+      if (raw is! String || !raw.contains('"_iptvSlot"')) continue;
+      try {
+        final data=jsonDecode(raw);
+        if (data is Json) {
+          final slot=_historySlot(data);
+          if (slot!=null) visits[key]=slot;
+        }
+      } on FormatException {continue;}
+    }
     final retained=<Room>[];
     final used=<RoomId>{};
     for (final (index,row) in fresh.indexed) {
@@ -1441,8 +1470,11 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
       retained.add(next);
       if (known.contains(old.id.key)) {
         final updated=jsonEncode(next.toJson());
-        _db.execute('UPDATE library SET data=? WHERE identity=? AND data IS NOT ?',
-            [updated,old.id.key,updated]);
+        final slot=visits[old.id.key];
+        final visit=slot==null?updated:_localRoomData(next.atProgramme(slot),history:true);
+        _db.execute("UPDATE library SET data=CASE WHEN kind='history' THEN ? ELSE ? END "
+            "WHERE identity=? AND data IS NOT CASE WHEN kind='history' THEN ? ELSE ? END",
+            [visit,updated,old.id.key,visit,updated]);
       }
     }
     for (final old in previous) {

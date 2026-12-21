@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:astra_adapters/astra_adapters.dart';
+import 'package:astra_application/astra_application.dart' show Mixer;
 import 'package:astra_contracts/astra_contracts.dart' show Failure, Json, Programme, RequestDeadline;
 import 'package:astra_providers/astra_providers.dart';
 import 'package:astra_providers/guide.dart';
@@ -152,6 +153,25 @@ https://example.org/old''';
     final now = DateTime.utc(2026, 12, 21);
     player.watched(playing, now);
     editor.savePlaylist('tv', 'TV', PlaylistSource.parse(list.replaceAll('old', 'new'), 'tv'));
+    // The history card is a visit. A follow is always the live channel.
+    final visit = editor.recentVisits().single.room;
+    expect(visit.playbackTitle, 'Show');
+    expect(item.sameSlot(visit.timeshift), isTrue);
+    expect(visit.timeshift!.catchupId, isEmpty);
+    expect(editor.favorites.single.timeshift, isNull);
+    final revised = Programme(item.start, item.end.add(const Duration(minutes: 5)), 'Show');
+    expect(Mixer.changedProgramme(playing, old.atProgramme(revised)), isTrue);
+    expect(Mixer.changedProgramme(playing, visit), isFalse);
+    var current = item;
+    final refreshed = PlaylistSource(() => const [], currentChannel: player.currentChannel,
+        programmes: (_) => [revised, current]);
+    final restored = await refreshed.resolve(visit);
+    expect(restored.lines.single.uri.toString(), 'https://example.org/new?new=one');
+    current = Programme(item.start, item.end, item.name, catchupId: 'renewed');
+    final retry = await refreshed.resolve(restored.room);
+    expect(retry.lines.single.uri.toString(), 'https://example.org/new?new=renewed');
+    final ambiguous = PlaylistSource(() => const [], programmes: (_) => [item, item]);
+    await expectLater(ambiguous.resolve(visit), throwsA(isA<Failure>()));
     expect(player.favorites.single.link!.path, '/new');
     player.watched(playing, now.add(const Duration(seconds: 1)));
     expect(player.history.single.link!.path, '/new');
@@ -163,6 +183,11 @@ https://example.org/old''';
     expect(replay.lines.single.uri.toString(), 'https://example.org/new?new=one');
     final live = await source.resolve(old);
     expect(live.room.timeshift, isNull);
+    final previous = editor.recentVisits();
+    // Equal timestamps must not let an old selection delete the new visit.
+    player.watched(live.room, now.add(const Duration(seconds: 1)));
+    expect(() => editor.removeVisits(previous), throwsA(isA<TransferChanged>()));
+    expect(editor.history.single.timeshift, isNull);
     expect(live.lines.single.uri.toString(), 'https://example.org/new');
     player.favorite(old, false);
     player.favorite(old, true);

@@ -123,8 +123,7 @@ final class FreshLine {
   static bool sameVariant(Room before,Room after) {
     // Live and every catch-up slot share the same IPTV channel id.
     if (before.timeshift!=null || after.timeshift!=null) {
-      return before.id==after.id && before.playlist==after.playlist &&
-          before.timeshift?.sameSlot(after.timeshift)==true;
+      return before.sameChannelSelection(after);
     }
     if (before.huyaRecording || after.huyaRecording) {
       return before.hasHuyaVideo && after.hasHuyaVideo && before.id==after.id &&

@@ -65,7 +65,7 @@ final class Mixer {
     if (changed!=null) return changed;
     final occurrence=next.streamOccurrence;
     if (occurrence.isNotEmpty && current.streamOccurrence!=occurrence) return true;
-    if (next.id.source=='iptv') return current.timeshift?.start!=next.timeshift?.start;
+    if (next.id.source=='iptv') return !current.sameChannelSelection(next);
     return false;
   }
 

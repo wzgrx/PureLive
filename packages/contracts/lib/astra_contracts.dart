@@ -415,6 +415,13 @@ final class Room {
   }
   final Station station;
   final Programme? timeshift;
+  String get playbackTitle {
+    final programme=timeshift?.name.trim();
+    return programme==null || programme.isEmpty?title:programme;
+  }
+
+  bool sameChannelSelection(Room other)=>id==other.id && playlist==other.playlist &&
+      (timeshift?.sameSlot(other.timeshift)??other.timeshift==null);
 
   // The original room remains the follow/share target. A numeric broadcast
   // ID is present only when the platform also identified a particular VOD.
@@ -2567,6 +2574,18 @@ final class Programme {
   final String catchupId;
   final DateTime start, end;
   final String name, detail;
+  // Local visits and recording tasks keep the same interval. A guide's
+  // catch-up key may be a temporary URL, so never copy it into either.
+  List<int> get slotUs=>[start.microsecondsSinceEpoch,end.microsecondsSinceEpoch];
+  static Programme? readSlot(Object? data,{String name=''}) {
+    const max=8640000000000000000;
+    if (data case [int start,int end] when start>=-max && end<=max && end>start) {
+      return Programme(DateTime.fromMicrosecondsSinceEpoch(start),
+          DateTime.fromMicrosecondsSinceEpoch(end),name);
+    }
+    return null;
+  }
+
   bool sameSlot(Programme? other) => other!=null &&
       start.isAtSameMomentAs(other.start) && end.isAtSameMomentAs(other.end);
   bool contains(DateTime instant) =>

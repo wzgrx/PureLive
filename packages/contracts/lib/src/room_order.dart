@@ -17,9 +17,9 @@ enum KeywordScope {
   const KeywordScope(this.label);
   final String label;
   String text(Room room,{Iterable<String> extra=const []}) => switch(this) {
-    KeywordScope.title=>room.title.toLowerCase(),
+    KeywordScope.title=>room.playbackTitle.toLowerCase(),
     KeywordScope.host=>room.name.toLowerCase(),
-    KeywordScope.all=>[room.title,room.name,room.id.key,room.group,...extra].join('\n').toLowerCase(),
+    KeywordScope.all=>[room.playbackTitle,room.name,room.id.key,room.group,...extra].join('\n').toLowerCase(),
   };
 }
 

@@ -48,8 +48,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
     final local=at.toLocal();
     return DateTime(local.year,local.month,local.day);
   }
-  bool _playing(Programme row)=>widget.channel.timeshift?.start==row.start &&
-      widget.channel.timeshift?.end==row.end;
+  bool _playing(Programme row)=>row.sameSlot(widget.channel.timeshift);
 
   void _tick() {
     tick?.cancel();
@@ -170,7 +169,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
     super.didUpdateWidget(old);
     if (!identical(old.guide,widget.guide) || _stationKey(old.channel)!=_stationKey(widget.channel)) {
       _attach();
-    } else if (old.channel.timeshift?.start!=widget.channel.timeshift?.start) {
+    } else if (!old.channel.sameChannelSelection(widget.channel)) {
       selectedDate=null;
       earlier=widget.channel.timeshift!=null;
       _position=true;
@@ -307,7 +306,8 @@ class _ProgrammeListState extends State<_ProgrammeList> {
   }
 
   Future<void> _details(Programme entry) async {
-    final ticket=_generation,channel=_schedule.channel,playing=widget.channel.timeshift;
+    final ticket=_generation,channel=_schedule.channel,original=widget.channel;
+    final playing=original.timeshift;
     final now=DateTime.now();
     final live=entry.contains(now),upcoming=entry.start.isAfter(now),here=_playing(entry);
     final reason=live || upcoming || here?null:channel.station.unavailable(entry,now,live:channel.link);
@@ -334,7 +334,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
         ]);
     });
     if (!mounted || confirmed!=true || ticket!=_generation ||
-        widget.channel.timeshift?.start!=playing?.start) return;
+        !widget.channel.sameChannelSelection(original)) return;
     // The guide can refresh, arrive late or cross a programme boundary while
     // the user is reading the synopsis. Never play a replacement by row index.
     // A different window may commit a new schedule without a local event.
@@ -346,7 +346,7 @@ class _ProgrammeListState extends State<_ProgrammeList> {
       return;
     }
     setState(()=>_replace(latest));
-    final matches=latest.entries.where((row)=>row.start==entry.start && row.end==entry.end &&
+    final matches=latest.entries.where((row)=>entry.sameSlot(row) &&
         row.name==entry.name && row.catchupId==entry.catchupId).take(2).toList();
     final at=DateTime.now();
     if (matches.length!=1 || entry.contains(at)!=live) {

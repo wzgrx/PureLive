@@ -242,7 +242,8 @@ final class DirectSource implements Source {
 }
 
 final class PlaylistSource implements Source {
-  PlaylistSource(this.channels,{this.defaults,this.currentChannel});
+  PlaylistSource(this.channels,{this.defaults,this.currentChannel,this.programmes});
+  final List<Programme> Function(Room)? programmes;
   final Room Function(Room)? currentChannel;
   final Map<String,String> Function()? defaults;
   final List<Room> Function() channels;
@@ -271,7 +272,22 @@ final class PlaylistSource implements Source {
 
   @override
   Future<StreamInfo> resolve(Room requested) async {
-    final room = currentChannel?.call(requested) ?? requested;
+    var room = currentChannel?.call(requested) ?? requested;
+    if (!requested.sameChannelSelection(room)) {
+      throw const Failure(Problem.unavailable,'节目单已更新，请重新选择');
+    }
+    // History and recording recovery share the current playlist and guide.
+    // Never guess between two entries or substitute a live stream.
+    final slot=room.timeshift;
+    if (slot!=null && room.station.needsProgrammeId && programmes!=null) {
+      // A retry may retain the previous response, including an expired
+      // address. Resolve the slot again even if the earlier key is present.
+      final matches=programmes!(room).where(slot.sameSlot).take(2).toList();
+      if (matches.length!=1) {
+        throw const Failure(Problem.unsupported,'节目单已更新，请重新选择');
+      }
+      room=room.atProgramme(matches.single);
+    }
     final link = room.link;
     if (link == null || !_validChannel(link))
       throw const Failure(Problem.malformed, '频道缺少有效播放地址');

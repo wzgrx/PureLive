@@ -26192,6 +26192,48 @@
   },
   {
     "screens": [
+      "route.History",
+      "ui.iptv.guide",
+      "ui.iptv.catchup",
+      "ui.tv.iptv",
+      "route.Multiview"
+    ],
+    "note": "观看记录显示上次回看的节目标题，按完整起止时间回到该时段。一个频道只保留最近一次观看，回到直播后更新记录。关注始终指向频道。切换和重试使用当前播放列表，需要回看标识时从最新节目单查找唯一匹配项。",
+    "links": [
+      [
+        "本机历史与频道资料分开保存",
+        "packages/adapters/lib/astra_adapters.dart",
+        "static Programme? _historySlot(Json data)"
+      ],
+      [
+        "菜单与多画面共用时段判断",
+        "packages/contracts/lib/astra_contracts.dart",
+        "bool sameChannelSelection(Room other)"
+      ],
+      [
+        "刷新回看地址",
+        "packages/providers/lib/astra_providers.dart",
+        "programmes!(room).where(slot.sameSlot)"
+      ],
+      [
+        "选择新的节目时段",
+        "packages/application/lib/src/mixer.dart",
+        "return !current.sameChannelSelection(next);"
+      ],
+      [
+        "历史卡片标题",
+        "packages/presentation/lib/src/history.dart",
+        "title:room.playbackTitle,"
+      ],
+      [
+        "电视卡片节目标题",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "final title=item.playbackTitle;"
+      ]
+    ]
+  },
+  {
+    "screens": [
       "ui.iptv.guide",
       "ui.iptv.catchup",
       "ui.tv.iptv",
@@ -26219,7 +26261,7 @@
       [
         "切换节目后核对录制和投屏",
         "packages/application/lib/src/fresh_line.dart",
-        "before.timeshift?.sameSlot(after.timeshift)"
+        "return before.sameChannelSelection(after);"
       ],
       [
         "投屏节目核对",
@@ -32037,7 +32079,7 @@
       [
         "播放前核对最新频道配置",
         "packages/providers/lib/astra_providers.dart",
-        "final room = currentChannel?.call(requested) ?? requested;"
+        "var room = currentChannel?.call(requested) ?? requested;"
       ],
       [
         "多轮唯一频道匹配",
@@ -32233,7 +32275,7 @@
       [
         "直播间节目单防止旧房间写回",
         "packages/presentation/lib/src/room.dart",
-        "remoteGeneration!=visit || room.id!=original.id"
+        "!room.sameChannelSelection(original)"
       ],
       [
         "无参数时尝试按时间回看",
@@ -35584,7 +35626,7 @@
       [
         "恢复频道时核对主播与场次",
         "packages/adapters/lib/astra_adapters.dart",
-        "return Room.read(data,libraryTimeMs:libraryTimeMs,localSnapshot:true,"
+        "final room=Room.read(data,libraryTimeMs:libraryTimeMs,localSnapshot:true,"
       ],
       [
         "同一场次不因时间精度不同重开",

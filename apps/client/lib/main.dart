@@ -153,7 +153,7 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
       unzip: (data) => WebTransport.unpack(data, limit: 4194304),
       channelHeaders:() => Station.cleanHeaders({'User-Agent':store.preference('customIptvUserAgent')}),
       channels:()=>host.guide.popularChannels,
-      currentChannel:store.currentChannel,
+      currentChannel:store.currentChannel,programmes:host.guide.programmes,
     );
     // Resolve copyable media separately from account-backed playback.
     late final publicSources=SourceRegistry(transport,sockets,playlists,HttpDate.parse,
@@ -229,8 +229,7 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
     );
     final alerts=Platform.isAndroid ? _AndroidAlerts(store) : null;
     final secondary=DesktopShell.playbackWindow;
-    final recorder = Recorder(catalog,store,archive,chats,
-        owner:!secondary,programmes:host.guide.programmes);
+    final recorder = Recorder(catalog,store,archive,chats,owner:!secondary);
     if (!secondary) recorder.beginMonitorObservation=host.agenda.beginMonitorObservation;
     recorder.onObservation=(room,requested) {
       alerts?.observed(room,quiet:false,requested:requested);

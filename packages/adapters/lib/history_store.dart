@@ -317,7 +317,7 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
       final current={for (final visit in recentVisits()) visit.room.id:visit};
       for (final item in expected) {
         final found=current.remove(item.room.id);
-        if (found==null || found.seen!=item.seen ||
+        if (found==null || found.seen!=item.seen || !found.room.sameChannelSelection(item.room) ||
             jsonEncode(found.room.localObservation)!=jsonEncode(item.room.localObservation) ||
             jsonEncode(found.room.toJson(history:true))!=jsonEncode(item.room.toJson(history:true))) {
           throw const TransferChanged();

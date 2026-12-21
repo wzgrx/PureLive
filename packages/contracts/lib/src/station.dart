@@ -79,6 +79,7 @@ final class Station {
   /// The original player tries a local-clock playseek request on untagged
   /// streams. Only an explicit user choice should ever open that address.
   bool get implicitReplay=>mode.isEmpty && template.isEmpty;
+  bool get needsProgrammeId=>template.contains('{catchup-id}') || mode=='vod' && template.isEmpty;
 
   String? unavailable(Programme programme,DateTime now,{Uri? live}) {
     if (!programme.end.isAfter(programme.start)) return '节目时间无效';
@@ -86,8 +87,7 @@ final class Station {
     if (days == 0 || const {'off','none','disabled','0','false'}.contains(mode)) return '此频道已关闭回看';
     if (days != null && programme.end.isBefore(now.subtract(
       Duration(microseconds:(days! * Duration.microsecondsPerDay).round())))) return '已超出频道回看期限';
-    if ((template.contains('{catchup-id}') || (mode == 'vod' && template.isEmpty)) &&
-        programme.catchupId.trim().isEmpty) return '节目单缺少回看标识';
+    if (needsProgrammeId && programme.catchupId.trim().isEmpty) return '节目单缺少回看标识';
     // These transports need a separate archive target. Appending playseek
     // or changing transport options would just reconnect to the live stream.
     if (live!=null && const {'udp','rtp','mms','srt'}.contains(live.scheme) &&

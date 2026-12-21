@@ -9,7 +9,8 @@ String _primaryRoomLabel(Room item) {
 String _secondRoomLabel(Room item) {
   final text = _primaryRoomLabel(item);
   if (item.name.isNotEmpty && item.name != text) return item.name;
-  if (item.title.isNotEmpty && item.title != text) return item.title;
+  final title=item.playbackTitle;
+  if (title.isNotEmpty && title != text) return title;
   return item.group;
 }
 
