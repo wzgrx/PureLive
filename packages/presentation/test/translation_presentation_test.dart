@@ -8,7 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
-class _MemLibrary implements Library {
+class _MemLibrary implements Library, InteractionJournal {
+  @override
+  List<InteractionRecord> records({RoomId? room, int limit = 2000}) => const [];
+
   final Map<String, Object?> _prefs = {};
   final List<Room> _favorites = [];
   final List<Room> _history = [];
@@ -73,7 +76,17 @@ final class _FakeSource implements Source {
       StreamInfo(room, [Line(Uri.parse('https://example.invalid/live.m3u8'))]);
 }
 
-class _FakeDecoder implements Decoder {
+class _FakeDecoder implements Decoder, Timeline {
+  @override
+  Future<({Duration position, Duration length})> readPosition() async =>
+      (position: Duration.zero, length: const Duration(minutes: 30));
+
+  @override
+  Future<void> seek(Duration target) async {}
+
+  @override
+  Future<void> rate(double value) async {}
+
   @override
   Future<void> open(Line line) async {}
 
@@ -510,6 +523,71 @@ void main() {
     await t.pumpAndSettle();
     expect(nav.canPop(), isFalse);
   });
+
+  for (final replay in [false, true]) {
+    testWidgets('TV Back stays in the ${replay ? "replay" : "live"} player during toolbar focus changes', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(960, 540);
+      addTearDown(t.view.reset);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final store = _MemLibrary()..setPreference('language', 'zh');
+      final services = _buildTestServices(store, television: true, operatingSystem: 'android');
+      await t.pumpWidget(PureClient(services));
+      await t.pumpAndSettle();
+      final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      final dynamic client = t.state(find.byType(PureClient));
+      final room = Room(RoomId('direct', 'demo'), name: 'Host', title: 'Test',
+          link: replay ? Uri.https('example.invalid', '/video.mp4') : null,
+          status: replay ? Broadcast.replay : Broadcast.live);
+      var returned = false;
+      unawaited((client.open(room) as Future<void>).then((_) { returned = true; }));
+      Future<void> paint() async {
+        for (var i = 0; i < 9; i++) {
+          await t.pump(const Duration(milliseconds: 90));
+        }
+      }
+      String? focus() => FocusManager.instance.primaryFocus?.debugLabel;
+      const canvas = 'Player canvas';
+      await paint();
+      expect(focus(), canvas);
+
+      // The button has focus, but the player has not rebuilt for that new focus.
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pump();
+      expect(focus(), replay ? 'Replay actions' : '电视直播播放暂停');
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await paint();
+      expect(nav.canPop(), isTrue);
+      expect(focus(), canvas);
+
+      // The toolbar is now hidden. Back may arrive before its reveal frame.
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await paint();
+      expect(focus(), canvas);
+      expect(nav.canPop(), isTrue);
+      // A focus request must not survive a loss of foreground between frames.
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await paint();
+      expect(focus(), canvas);
+      if (!replay) {
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await paint();
+        expect(focus(), '房间列表');
+        expect(await t.binding.handlePopRoute(), isTrue);
+        await paint();
+        expect(focus(), canvas);
+        expect(nav.canPop(), isTrue);
+      }
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await paint();
+      expect(nav.canPop(), isFalse);
+      expect(returned, isTrue);
+    });
+  }
+
 
   testWidgets('TV Back before the exit dialog builds stays in the app', (t) async {
     final store = _MemLibrary()..setPreference('language', 'zh');

@@ -1412,24 +1412,34 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _armHide();
   }
 
-  // A network button press and a physical Down/OK enter the same toolbar.
-  // An offstage timeline becomes focusable only after the reveal frame.
+  // A physical or paired remote can request Back between revealing the
+  // toolbar and the frame where its first button becomes focusable.
   int _focusCommand=0;
+  int? _enteringBar;
+  void _requestBarFocus({required bool ready,required VoidCallback focus}) {
+    final owner=session.active,command=++_focusCommand;
+    _reveal();
+    if (ready && _cinemaFocus.hasPrimaryFocus) {
+      focus();
+      return;
+    }
+    _enteringBar=command;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_enteringBar!=command) return;
+      _enteringBar=null;
+      if (mounted && _front && command==_focusCommand && controls && !locked && !floating && !leaving &&
+          !this._onReplayShelf && identical(session.active,owner) &&
+          ModalRoute.isCurrentOf(context)==true) focus();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   bool _enterReplayActions() {
     final bar=timeline.currentState;
     if (!mounted || leaving || locked || floating || !seekable || bar==null) return false;
-    final owner=session.active,command=++_focusCommand;
-    _reveal();
-    if (bar.visible && _cinemaFocus.hasPrimaryFocus) {
-      bar.focusActions();
-      return true;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && command==_focusCommand && controls && !locked && !floating && !leaving &&
-          !this._onReplayShelf && identical(session.active,owner) && identical(timeline.currentState,bar) &&
-          ModalRoute.isCurrentOf(context)==true) bar.focusActions();
+    _requestBarFocus(ready:bar.visible,focus:() {
+      if (identical(timeline.currentState,bar)) bar.focusActions();
     });
-    WidgetsBinding.instance.ensureVisualUpdate();
     return true;
   }
 
@@ -1821,6 +1831,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       _front = state == AppLifecycleState.resumed;
       _rotation?.observe();
       if (!_front) {
+        _focusCommand++;
         _episodeIntent++;
         _cancelEpisodeLoad();
         timeline.currentState?.cancel();
@@ -2207,6 +2218,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
 
   void back() {
+    final enteringBar=widget.s.televisionLayout && _enteringBar==_focusCommand;
     _focusCommand++;
     if (leaving || _cancelEpisodeLoad()) return;
     if (_editingCaption || _transcriptPane) {
@@ -2216,7 +2228,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _episodeIntent++;
     if (timeline.currentState?.cancel()==true) { _reveal();return; }
     if (this._onReplayShelf) {this._tvPicture();return;}
-    if (_backToPicture) {
+    if (enteringBar || _backToPicture) {
       _cinemaFocus.requestFocus();
       setState(()=>controls=false);
       return;
@@ -2452,7 +2464,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Widget _liveTransport(bool cinema) {
     if (widget.s.televisionLayout) {
       return Focus(focusNode:_replayFocus,canRequestFocus:false,skipTraversal:true,
-          onFocusChange:(_) { if (mounted && !leaving) setState(() {}); },
           child:ExcludeFocus(excluding:_tvMenuOpen,child:this._televisionBar()));
     }
     final buttons=SizedBox(height:56,child:bar(cinema));
@@ -3508,10 +3519,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
               LayoutId(id:_PlayerBand.transport,
               child: Focus(focusNode:_replayFocus,canRequestFocus:false,skipTraversal:true,
                 descendantsAreFocusable:controls,
-                onFocusChange:(_) {
-                  // PopScope must see the same owner as the keyboard handler.
-                  if (mounted && !leaving && widget.s.televisionLayout) setState(() {});
-                },
                 child:Offstage(
                 offstage: !controls,
                 child: _TimelineControls(
@@ -4248,10 +4255,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final wide = size.width >= 780 || hinge!=null;
     final followed = FollowIdentity.followed(widget.s.library,room);
     return PopScope(
-      canPop: !_transcriptPane && !_editingCaption && !_episodeLoading && !this._onReplayShelf && !_backToPicture && !dragging && !_dockOnBack &&
+      // On TV the focused layer can change before another frame builds.
+      // Let back() inspect it at dispatch, just as Escape and remote Back do.
+      canPop: !widget.s.televisionLayout && !_transcriptPane && !_editingCaption && !_episodeLoading && !dragging && !_dockOnBack &&
           !locked && !full && !systemFull && !(floating && widget.s.desktop!=null) && _interruptedFrom == null && room.timeshift == null,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) back();
+        if (!popped && ModalRoute.isCurrentOf(context)==true) back();
       },
       child: Focus(
         canRequestFocus:false,skipTraversal:true,

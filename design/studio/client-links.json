@@ -18477,7 +18477,7 @@
       [
         "电视返回画面",
         "packages/presentation/lib/src/room.dart",
-        "if (_backToPicture) {"
+        "if (enteringBar || _backToPicture) {"
       ],
       [
         "前后集边界",
@@ -29685,9 +29685,14 @@
         "child: Focus(focusNode:_replayFocus"
       ],
       [
-        "只在没有前置动作时退出路由",
+        "电视按返回当下的焦点处理，其他布局沿用页面返回规则",
         "packages/presentation/lib/src/room.dart",
-        "canPop: !_transcriptPane && !_editingCaption && !_episodeLoading && !this._onReplayShelf && !_backToPicture"
+        "canPop: !widget.s.televisionLayout && !_transcriptPane"
+      ],
+      [
+        "直播和回放共用底栏转焦，返回时撤销未完成的请求",
+        "packages/presentation/lib/src/room.dart",
+        "void _requestBarFocus("
       ],
       [
         "持焦控件保留显示",

@@ -375,12 +375,9 @@ class _RoomTranscriptState extends State<_RoomTranscript> {
 
 extension _TvPlaybackBar on _Playing {
   void _focusLiveBar() {
-    _reveal();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && controls && !locked && !leaving && !seekable &&
-          ModalRoute.of(context)?.isCurrent==true && _livePlay.context!=null) {
-        _livePlay.requestFocus();
-      }
+    if (!mounted || leaving || locked || floating || seekable) return;
+    _requestBarFocus(ready:controls && _livePlay.context!=null,focus:() {
+      if (!seekable && _livePlay.context!=null && _livePlay.canRequestFocus) _livePlay.requestFocus();
     });
   }
 
