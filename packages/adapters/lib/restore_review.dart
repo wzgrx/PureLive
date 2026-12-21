@@ -437,6 +437,7 @@ extension RestoreReview on RoomStore {
     for (final room in add.take(count)) {
       final key=room.id.key;
       dates[key]=dated[key];
+      _retireDouyuCard(key);
       _db.execute("INSERT INTO library(kind,identity,data,seq,at) VALUES ('history',?,?,0,?)",
           [key,jsonEncode(room.toJson(history:true)),dated[key]]);
       changed=true;

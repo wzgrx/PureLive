@@ -1534,6 +1534,11 @@ extension Transfer on RoomStore {
         live=reviewTransfer(plan);
       }
       applied=_restoreDetails(plan,live,replaceNotes,joinGroups) || applied;
+      // Merge local VOD metadata first. A regular card for the same video wins.
+      if (videoParts.isNotEmpty) {
+        if (video==null) throw const TransferChanged();
+        applied=video._commit(this,plan.video,videoParts) || applied;
+      }
       applied=_restoreRecent(plan,live,growHistory || parts.contains(DataPart.history)) || applied;
       if (withSearch || withLayout || withTvLayout) {
         applied=plan.activity._apply(this,search:withSearch,layout:withLayout,
@@ -1541,10 +1546,6 @@ extension Transfer on RoomStore {
       }
       if (withTv) applied = (plan.television?._apply(this) ?? false) || applied;
       if (music!=null) applied=music._commit(this,plan.music) || applied;
-      if (videoParts.isNotEmpty) {
-        if (video==null) throw const TransferChanged();
-        applied=video._commit(this,plan.video,videoParts) || applied;
-      }
       if(recordSources.isNotEmpty && !plan.recording.empty) {
         applied=plan.recording.merge(this,recordSources)||applied;
       }

@@ -48,6 +48,11 @@ main{display:grid;grid-template-columns:clamp(236px,19vw,298px) minmax(0,1fr) cl
 }
 #list .itemBtn{content-visibility:auto;contain-intrinsic-block-size:auto 39px}
 #modalBody .quiet{overflow-wrap:anywhere}
+#modalBody .importChoice{display:grid;grid-template-columns:18px minmax(0,1fr);gap:3px 10px;align-content:center;padding:9px 6px;min-height:44px;color:var(--ink);line-height:1.5;cursor:pointer;border-radius:6px;overflow-wrap:anywhere}
+#modalBody .importChoice input{width:18px;height:18px;min-height:0;margin:1px 0 0;padding:0;accent-color:var(--brand);cursor:pointer}
+#modalBody .importChoice p{grid-column:2;margin:0;line-height:1.55;color:var(--sub)}
+#modalBody .importChoice:hover{background:var(--alt)}
+#modalBody .importChoice:has(input:checked){background:var(--soft)}
 @media(max-width:550px){
  #viewbar select{flex:1 1 0;min-width:0}
  #viewbar select:first-child{flex-grow:1.24}

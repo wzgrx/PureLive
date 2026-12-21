@@ -21975,7 +21975,7 @@
       "route.ReplayArchives",
       "ui.tv.video-history"
     ],
-    "note": "本机旧数据库可选合并五个平台的回放进度，初始未选中。仅补缺失的记录，已有进度保留。提交前复核选择和本机记录。",
+    "note": "旧数据库的回放进度和斗鱼回看记录可以分别勾选，默认均关闭。斗鱼记录仅补充本机缺失的标题、作者和观看时间，包含已看完的视频。已有进度保留，提交前复核本机变化。",
     "links": [
       [
         "回放可选合并",
@@ -21986,6 +21986,26 @@
         "旧版分段记录",
         "packages/adapters/lib/video_transfer.dart",
         "('soop','soop-archive-progress-v1')"
+      ],
+      [
+        "单独选择斗鱼回看记录",
+        "apps/client/lib/main.dart",
+        "VideoImportPart.douyuHistory=>ClientWords.of(ctx,'合并斗鱼回看记录"
+      ],
+      [
+        "按观看时间导入缺失的本机记录",
+        "packages/adapters/lib/history_store.dart",
+        "_pendingDouyu(List<_DouyuVisit> input)"
+      ],
+      [
+        "播放后仅保留新历史卡",
+        "packages/adapters/lib/astra_adapters.dart",
+        "_retireDouyuCard(room.id.key);"
+      ],
+      [
+        "跨库合并同一视频时保留普通历史",
+        "packages/adapters/lib/restore_review.dart",
+        "_retireDouyuCard(key);"
       ],
       [
         "按斗鱼更新时间去重",

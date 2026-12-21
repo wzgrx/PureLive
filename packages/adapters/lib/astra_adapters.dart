@@ -1119,6 +1119,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   void watched(Room visited, DateTime at) {
     _write(() {
       final room=currentChannel(visited);
+      _retireDouyuCard(room.id.key);
       _save('history', room, at: at.millisecondsSinceEpoch);
       _trimHistory();
       _db.execute('INSERT OR IGNORE INTO watch_journal VALUES (?,?)', [
@@ -1135,7 +1136,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
 
   @override
   void clearHistory() => _write(() {
-    _db.execute("DELETE FROM library WHERE kind='history'");
+    _db.execute("DELETE FROM library WHERE kind IN ('history','douyuReplay')");
     _db.execute('DELETE FROM watch_journal');
   });
   @override

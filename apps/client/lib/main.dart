@@ -1719,12 +1719,14 @@ class Host {
                   value:videoParts.contains(row.key),contentPadding:EdgeInsets.zero,
                   title:Text(switch(row.key) {
                     VideoImportPart.replays=>ClientWords.of(ctx,'合并直播回放进度 · {count} 条',args:{'count':row.value}),
+                    VideoImportPart.douyuHistory=>ClientWords.of(ctx,'合并斗鱼回看记录 · {count} 条',args:{'count':row.value}),
                     VideoImportPart.progress=>'合并视频观看进度 · '+row.value.toString()+' 条',
                     VideoImportPart.search=>'补充视频搜索记录 · '+row.value.toString()+' 条',
                     VideoImportPart.preferences=>'恢复视频播放器偏好 · '+row.value.toString()+' 项',
                   }),
                   subtitle:Text(switch(row.key) {
                     VideoImportPart.replays=>ClientWords.of(ctx,'仅补充缺失的回放编号和进度，保留本机记录。'),
+                    VideoImportPart.douyuHistory=>ClientWords.of(ctx,'仅在本机补充标题、作者和观看时间，包含已看完的视频。'),
                     VideoImportPart.progress=>'保留本机进度。续播时核对分集和时间。',
                     VideoImportPart.search=>'已有关键词优先，最多保留 20 条。',
                     VideoImportPart.preferences=>'只填补未设置的画质、字幕、视频弹幕和自动连播选项。',

@@ -72,6 +72,28 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
     return cleared;
   }
 
+  // Imported cards have their own bounded, local shelf. They never count
+  // as new visits and must not displace or get exported with normal history.
+  ({List<_DouyuVisit> cards,int overflow}) _pendingDouyu(List<_DouyuVisit> input) {
+    if (input.isEmpty) return (cards:const [],overflow:0);
+    final known=<String>{};
+    var used=0;
+    for (final row in _db.select("SELECT kind,identity FROM library "
+        "WHERE kind IN ('history','douyuReplay') AND identity GLOB 'replay:douyu:*'")) {
+      known.add(row['identity'] as String);
+      if (row['kind']=='douyuReplay') used++;
+    }
+    final missing=input.where((e)=>!known.contains(e.room.id.key));
+    final cards=missing.take((200-used).clamp(0,200)).toList();
+    return (cards:cards,overflow:missing.length-cards.length);
+  }
+
+  void _retireDouyuCard(String key) {
+    if (key.startsWith('replay:douyu:')) {
+      _db.execute("DELETE FROM library WHERE kind='douyuReplay' AND identity=?",[key]);
+    }
+  }
+
   @override
   List<RecentVisit> douyuVisits() {
     // A general history limit can evict the card before its saved position.
@@ -81,8 +103,8 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
       SELECT l.identity,l.data,CASE WHEN l.at IS NULL THEN MAX(w.at)
              WHEN MAX(w.at)>l.at THEN MAX(w.at) ELSE l.at END AS seen
       FROM library l LEFT JOIN watch_journal w ON w.identity=l.identity
-      WHERE l.kind='history' AND l.identity GLOB 'replay:douyu:*'
-      GROUP BY l.identity ORDER BY l.seq DESC
+      WHERE l.kind IN ('history','douyuReplay') AND l.identity GLOB 'replay:douyu:*'
+      GROUP BY l.identity ORDER BY seen DESC,l.seq DESC
     """)) {
       try {
         final item=RoomStore._localRoom(row['data'] as String);
@@ -117,7 +139,9 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
     // alone miss a replaced visit, a new timestamp or an updated position.
     final rows=_db.select("""
       SELECT 0 AS kind,identity AS entry,seq AS revision,at AS value
-      FROM library WHERE kind='history' AND identity GLOB 'replay:douyu:*'
+      FROM library WHERE kind IN ('history','douyuReplay') AND identity GLOB 'replay:douyu:*'
+      UNION ALL SELECT 3,identity,kind,data FROM library
+        WHERE kind IN ('history','douyuReplay') AND identity GLOB 'replay:douyu:*'
       UNION ALL SELECT 1,identity,at,NULL FROM watch_journal WHERE identity GLOB 'replay:douyu:*'
       UNION ALL SELECT 2,name,0,data FROM preferences WHERE name GLOB 'resume.replay:douyu:*'
       ORDER BY 1,2,3
@@ -147,7 +171,7 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
   ReplayFootprint douyuFootprint() {
     final counts=_db.select('''
       SELECT (SELECT count(*) FROM library
-              WHERE kind='history' AND identity GLOB 'replay:douyu:*') AS visits,
+              WHERE kind IN ('history','douyuReplay') AND identity GLOB 'replay:douyu:*') AS visits,
              (SELECT count(*) FROM preferences
               WHERE name GLOB 'resume.replay:douyu:*' AND CAST(data AS INTEGER)>0) AS positions
     ''').single;
@@ -161,7 +185,7 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
     // A player opened before the clear may still be reporting its position.
     _db.execute('INSERT OR REPLACE INTO preferences(name,data) VALUES(?,?)',
         [ReplayParts.douyuEpoch,DateTime.now().microsecondsSinceEpoch.toString()]);
-    _db.execute("DELETE FROM library WHERE kind='history' AND identity GLOB 'replay:douyu:*'");
+    _db.execute("DELETE FROM library WHERE kind IN ('history','douyuReplay') AND identity GLOB 'replay:douyu:*'");
     _db.execute("DELETE FROM watch_journal WHERE identity GLOB 'replay:douyu:*'");
     _db.execute("DELETE FROM preferences WHERE name GLOB 'resume.replay:douyu:*'");
   }

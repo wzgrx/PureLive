@@ -8,6 +8,96 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  group('legacy Douyu watch history', () {
+    const replays=VideoImportPart.replays;
+    late RoomStore store, viewer;
+    late TransferPlan plan;
+    setUp(() async {
+      final root=await Directory.systemTemp.createTemp('astra-douyu-');
+      addTearDown(() => root.delete(recursive:true));
+      final path=root.uri.resolve('library.db').toFilePath();
+      store=RoomStore.open(path);
+      viewer=RoomStore.open(path);
+      addTearDown(store.close);
+      addTearDown(viewer.close);
+      final file=File.fromUri(root.uri.resolve('pure_live.db'));
+      final old=sqlite3.open(file.path);
+      try {
+        old.execute('''
+          PRAGMA user_version=4;
+          CREATE TABLE follows (identity TEXT PRIMARY KEY, position INTEGER, room TEXT);
+          CREATE TABLE history (identity TEXT PRIMARY KEY, seq INTEGER, room TEXT);
+          CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+          CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+        ''');
+        old.execute('INSERT INTO meta VALUES (?,?)',['douyu-vod-history-v1',jsonEncode([
+          {'id':'A1234567','title':'赛后复盘','authorName':'远山','authorId':'Up99',
+            'position':0,'updated':'2026-12-16T09:00:00Z','replay':true},
+          {'id':'B1234567','title':'周末户外','authorName':'远山','authorId':'Up99',
+            'position':75000,'updated':'2026-12-15T09:00:00Z'},
+          {'id':'A1234567','title':'更早的标题','position':10000,'updated':'2026-12-14T09:00:00Z'},
+        ])]);
+      } finally { old.close(); }
+      plan=await store.readClosedLegacy(file);
+    });
+
+    test('Douyu cards are opt-in, independent of positions and absent from portable history', () {
+      const history=VideoImportPart.douyuHistory;
+      final choices=plan.video.preview(store);
+      expect(choices.counts,{history:2,replays:2});
+      expect(store.merge(plan),isFalse);
+      expect(viewer.douyuVisits(),isEmpty);
+      expect(store.merge(plan,video:choices,videoParts:{history}),isTrue);
+      final rows=viewer.douyuVisits();
+      expect(rows.map((r)=>r.room.title),['赛后复盘','周末户外']);
+      expect(rows.first.room.userId,'Up99');
+      expect(rows.first.room.fromArchive,isTrue);
+      expect(rows.first.seen!.toUtc(),DateTime.utc(2026,12,16,9));
+      expect(viewer.douyuFootprint(),(visits:2,positions:0));
+      expect(viewer.recentVisits(),isEmpty);
+      expect(viewer.visits(rows.first.room.id).visits,0);
+      expect(viewer.exportProfile(),isNot(contains('A1234567')));
+      expect(jsonEncode(viewer.deviceSnapshot().data),isNot(contains('远山')));
+
+      final before=viewer.douyuSnapshot();
+      final positions=plan.video.preview(store);
+      expect(positions.counts,{replays:2});
+      expect(store.merge(plan,video:positions,videoParts:{replays}),isTrue);
+      expect(viewer.preference('resume.replay:douyu:A1234567'),0);
+      expect(viewer.preference('resume.replay:douyu:B1234567'),75000);
+      expect(plan.video.preview(store).counts,isEmpty);
+      expect(viewer.clearExpectedDouyu(before.fingerprint),isFalse);
+      final after=viewer.douyuSnapshot();
+      expect(after.counts,(visits:2,positions:1));
+      expect(viewer.clearExpectedDouyu(after.fingerprint),isTrue);
+      expect(viewer.douyuVisits(),isEmpty);
+      expect(viewer.preference('resume.replay:douyu:A1234567'),isNull);
+    });
+
+    test('another player or a clear retires a pending Douyu import', () {
+      const history=VideoImportPart.douyuHistory;
+      final before=plan.video.preview(store);
+      final watched=Room(RoomId('replay','douyu:A1234567'),name:'本机',title:'本机标题');
+      viewer.watched(watched,DateTime.utc(2026,12,18));
+      expect(()=>store.merge(plan,video:before,videoParts:{history,replays}),
+          throwsA(isA<TransferChanged>()));
+      expect(viewer.douyuVisits().single.room.title,'本机标题');
+      expect(viewer.preference('resume.replay:douyu:B1234567'),isNull);
+      final retry=plan.video.preview(store);
+      expect(retry.counts[history],1);
+      viewer.clearDouyuReplays();
+      expect(()=>store.merge(plan,video:retry,videoParts:{history}),throwsA(isA<TransferChanged>()));
+      expect(store.merge(plan,video:plan.video.preview(store),videoParts:{history}),isTrue);
+      viewer.watched(watched,DateTime.utc(2026,12,18));
+      expect(store.douyuFootprint().visits,2);
+      expect(store.douyuVisits().first.room.title,'本机标题');
+      viewer.removeRecent(watched.id);
+      expect(store.douyuVisits().single.room.title,'周末户外');
+      viewer.clearHistory();
+      expect(store.douyuVisits(),isEmpty);
+    });
+  });
+
   group('legacy video and replay positions', () {
     late RoomStore store, viewer;
     late TransferPlan plan;

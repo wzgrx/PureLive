@@ -1,6 +1,8 @@
 part of 'astra_adapters.dart';
 
-enum VideoImportPart { progress, search, preferences, replays }
+enum VideoImportPart { progress, search, preferences, replays, douyuHistory }
+
+typedef _DouyuVisit = ({Room room,int at});
 
 /// Catalogue marks take precedence over archived parts and old page keys.
 /// Check the fallback keys as well, including zero (finished or restarted).
@@ -42,12 +44,13 @@ final class _VideoPositions {
 
 /// Only explicit local SQLite restores can contain these device-only sections.
 final class VideoTransfer {
-  const VideoTransfer._(this.marks,this.searches,this.options,this.ignored,this.replays,this.recent);
-  static const none=VideoTransfer._([],[],{},0,{},{});
+  const VideoTransfer._(this.marks,this.searches,this.options,this.ignored,this.replays,this.recent,this._douyuVisits);
+  static const none=VideoTransfer._([],[],{},0,{},{},[]);
   static const _bili='resume.replay:bilibili:';
   static const _douyu='resume.replay:douyu:';
   final Map<String,int> replays;
   final Map<String,String> recent;
+  final List<_DouyuVisit> _douyuVisits;
   final List<VideoBookmark> marks;
   final List<String> searches;
   final Json options;
@@ -138,10 +141,16 @@ final class VideoTransfer {
         recent.putIfAbsent(index.recentKey,()=>parts.last);
       }
     }
+    final visits=<String,_DouyuVisit>{};
     final douyu=value('douyu-vod-history-v1',524288);
     if (douyu is List) {
       final code=RegExp(r'^[A-Za-z0-9]{1,64}$');
       final dates=<String,DateTime>{};
+      final videoId=RegExp(r'^[A-Za-z0-9]{8,64}$');
+      String label(Object? value,String fallback) {
+        final text=value is String?_HistoryStore._display(value):'';
+        return text.isEmpty?fallback:text;
+      }
       if (douyu.length>200) skipped+=douyu.length-200;
       for (final row in douyu.take(200)) {
         if (row is! Json) { skipped++;continue; }
@@ -156,9 +165,23 @@ final class VideoTransfer {
         if (previous!=null && !time.isAfter(previous)) continue;
         dates[id]=time;
         replays['resume.replay:douyu:'+id]=pos;
+        // Position-only imports retain their existing compatibility. Only
+        // valid Neon video IDs can also create a local, dated history card.
+        final at=time.millisecondsSinceEpoch;
+        if (!videoId.hasMatch(id) || at<=0 || at>=253402300800000) {
+          visits.remove(id);
+          continue;
+        }
+        final author=row['authorId'];
+        final room=Room(RoomId('replay','douyu:'+id),status:Broadcast.replay,
+            title:label(row['title'],'斗鱼回放 · '+id),name:label(row['authorName'],'斗鱼'),
+            userId:author is String && author!='0' && code.hasMatch(author)?author:'',
+            fromArchive:row['replay']==true);
+        visits[id]=(room:room,at:at);
       }
     } else if (douyu!=null) { skipped++; }
-    return VideoTransfer._(rows,words.toList(),values,skipped,replays,recent);
+    final ordered=visits.values.toList()..sort((a,b)=>b.at.compareTo(a.at));
+    return VideoTransfer._(rows,words.toList(),values,skipped,replays,recent,ordered);
   }
 
   VideoMerge preview(Library store) => store is RoomStore
@@ -247,12 +270,17 @@ final class VideoTransfer {
         changes[VideoImportPart.replays]=updates;
       }
     }
-    return VideoMerge._(this,expected,changes,Map.unmodifiable(counts),skipped);
+    final pending=store is RoomStore?store._pendingDouyu(_douyuVisits):null;
+    final visits=pending?.cards??const <_DouyuVisit>[];
+    skipped+=pending?.overflow??0;
+    if (visits.isNotEmpty) counts[VideoImportPart.douyuHistory]=visits.length;
+    return VideoMerge._(this,expected,changes,Map.unmodifiable(counts),skipped,visits);
   }
 }
 
 final class VideoMerge {
-  const VideoMerge._(this._source,this._before,this._changes,this.counts,this.skipped);
+  const VideoMerge._(this._source,this._before,this._changes,this.counts,this.skipped,this._visits);
+  final List<_DouyuVisit> _visits;
   final VideoTransfer _source;
   final Json _before;
   final Map<VideoImportPart,Json> _changes;
@@ -264,13 +292,15 @@ final class VideoMerge {
       throw const TransferChanged();
     }
     final progress=parts.contains(VideoImportPart.progress);
+    final history=parts.contains(VideoImportPart.douyuHistory);
+    final preferences=parts.where((p)=>p!=VideoImportPart.progress && p!=VideoImportPart.douyuHistory);
     final replays=parts.contains(VideoImportPart.replays)
         ?_changes[VideoImportPart.replays]!:const <String,Object?>{};
     final bili=replays.keys.where((key)=>key.startsWith(VideoTransfer._bili));
     final keys=<String>{
-      for (final part in parts) if (part!=VideoImportPart.progress) ..._changes[part]!.keys,
+      for (final part in preferences) ..._changes[part]!.keys,
       if (progress || bili.isNotEmpty) VideoBookmark.epoch,
-      if (replays.keys.any((key)=>key.startsWith(VideoTransfer._douyu))) ReplayParts.douyuEpoch,
+      if (history || replays.keys.any((key)=>key.startsWith(VideoTransfer._douyu))) ReplayParts.douyuEpoch,
     };
     for (final key in keys) {
       if (jsonEncode(store.preference(key))!=jsonEncode(_before[key])) {
@@ -302,8 +332,15 @@ final class VideoMerge {
         store.setPreference(VideoBookmark.key,{...additions,...catalog});
       }
     }
-    for (final part in parts) {
-      if (part!=VideoImportPart.progress) _changes[part]!.forEach(store.setPreference);
+    if (history) {
+      final pending=store._pendingDouyu(_visits).cards;
+      if (pending.length!=_visits.length) throw const TransferChanged();
+      for (final entry in pending.reversed) {
+        store._save('douyuReplay',entry.room,keep:true,at:entry.at);
+      }
+    }
+    for (final part in preferences) {
+      _changes[part]!.forEach(store.setPreference);
     }
     return parts.isNotEmpty;
   }

@@ -89,8 +89,7 @@ function classicImport63(initial){
    if(chosen.has('可迁移设置'))status.textContent+='。合并设置时保留本机开播提醒开关和范围。'
   };
   for(const name of [...options,...optional]){
-   const line=E('label','wide'),input=E('input','');input.type='checkbox';input.checked=chosen.has(name);
-   line.style.display='block';line.style.padding='8px 0';
+   const line=E('label','wide importChoice'),input=E('input','');input.type='checkbox';input.checked=chosen.has(name);
    input.onchange=()=>{if(input.checked)chosen.add(name);else chosen.delete(name);update()};
    line.append(input,E('span','',' '+name));select.append(line)
   }
@@ -116,6 +115,7 @@ function studioLegacySongs63(){
   ['补充视频搜索记录 · 3 条','已有关键词优先，最多保留 20 条。'],
   ['恢复视频播放器偏好 · 4 项','只填补未设置的画质、字幕、视频弹幕和自动连播选项。'],
   ['合并直播回放进度 · 12 条','仅补充缺失的回放编号和进度，保留本机记录。'],
+  ['合并斗鱼回看记录 · 8 条','仅在本机补充标题、作者和观看时间，包含已看完的视频。'],
   ['合并音乐资料 · 新增 32 首','3 个歌单、2 位歌手、6 首喜欢、4 条最近播放。同名歌单保留本机顺序，旧队列另存为歌单。']
  ];
  const status=E('p','','尚未选择要导入的资料');
@@ -127,9 +127,8 @@ function studioLegacySongs63(){
  },'solid');
  submit.disabled=true;
  const entries=choices.map(([name,note],i)=>{
-  const row=E('label','wide'),box=E('input',''),caption=E('strong','',' '+name);
+  const row=E('label','wide importChoice'),box=E('input',''),caption=E('strong','',' '+name);
   box.type='checkbox';box.checked=false;
-  row.style.display='block';row.style.cursor='pointer';row.style.padding='6px 0';
   row.append(box,caption,E('p','',note));
   box.onchange=()=>{
    if(box.checked)selected.add(i);else selected.delete(i);
