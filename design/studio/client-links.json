@@ -4464,7 +4464,7 @@
       "ui.tv.wallpaper-preview",
       "ui.tv.wallpaper-display"
     ],
-    "note": "#356 手机与电视背景分开保存。导航器使用不透明底，转场和应用内小窗期间暂停首页实时模糊。全屏、分屏、缩放切换和真机帧时待验。",
+    "note": "#356 手机与电视背景分开保存。导航器使用不透明底，转场和应用内小窗期间暂停首页实时模糊。手机与电视的图片适配选项共用壁纸专用翻译，窄屏或大字时菜单另起一行。全屏、分屏、缩放切换和真机帧时待验。",
     "links": [
       [
         "背景读取保存",
@@ -4490,6 +4490,21 @@
         "壁纸独立绘制",
         "packages/presentation/lib/src/backdrops.dart",
         "class _WallpaperLayer extends"
+      ],
+      [
+        "按面板宽度与系统字号排列图片适配菜单",
+        "packages/presentation/lib/src/backdrops.dart",
+        "final stacked=box.maxWidth<360"
+      ],
+      [
+        "展示图库分类时保留原分类标识",
+        "packages/presentation/lib/src/backdrops.dart",
+        "String _wallpaperTitle("
+      ],
+      [
+        "先保留说明文字高度，再排预览导航",
+        "packages/presentation/lib/src/backdrops.dart",
+        "Expanded(child:_WallpaperNavigation(widget.s))"
       ]
     ]
   },
@@ -7585,6 +7600,11 @@
         "单站搜索失败显示具体原因",
         "packages/presentation/lib/src/live_finder.dart",
         "Text(!hidden && problem!=null?"
+      ],
+      [
+        "媒体直链与播放列表提示",
+        "packages/presentation/lib/src/live_finder.dart",
+        "ClientWords.of(context,'识别到媒体直链')"
       ]
     ]
   },
@@ -23346,7 +23366,7 @@
       "detail.wallpaperPane",
       "ui.room.portrait"
     ],
-    "note": "Android 手机和平板启用壁纸后，普通不透明页面与直播间共用实色底和滑入转场。静态图片不订阅前台路由变化，玻璃导航在切换期间暂停模糊。系统返回手势和 GPU 合成待验证。",
+    "note": "Android 手机和平板启用壁纸时，普通页面和播放器沿用实色底与滑入转场。返回手势从页面挂载起接收，滑动时由系统控制。取消滑动保留页面，确认只回退一层。原机 GPU 与直播帧时待验。",
     "links": [
       [
         "壁纸页面转场",
@@ -23372,6 +23392,11 @@
         "导航模糊开关",
         "native/astra_ui/lib/src/home.dart",
         "void _transition(AnimationStatus status)"
+      ],
+      [
+        "返回手势与转场共用入口",
+        "packages/presentation/lib/src/appearance.dart",
+        "Widget _androidBack<T>("
       ]
     ]
   },
@@ -29933,7 +29958,7 @@
       [
         "画面适配选项翻译",
         "packages/presentation/lib/src/backdrops.dart",
-        "[for (final name in _fits.values) ClientWords.of(context,name)]"
+        "[for (final name in _fits.values) ClientWords.of(context,name,role:'wallpaper')]"
       ],
       [
         "网络电视设置标题",

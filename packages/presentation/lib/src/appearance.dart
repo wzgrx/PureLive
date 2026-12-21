@@ -40,11 +40,26 @@ class _QuietPages extends PageTransitionsBuilder {
   @override
   Widget buildTransitions<T>(PageRoute<T> route,BuildContext context,Animation<double> animation,
       Animation<double> secondaryAnimation,Widget child) {
+    if (Theme.of(context).platform==TargetPlatform.android) {
+      return _androidBack(route,context,animation,secondaryAnimation,child);
+    }
     if (route.popGestureInProgress) {
       return const PageTransitionsTheme().buildTransitions(route,context,animation,secondaryAnimation,child);
     }
     return child;
   }
+}
+
+// Android dispatches gesture start to the observers already mounted. Keep the
+// platform detector alive even at rest, with its fallback fades at their final
+// values so ordinary navigation never snapshots or fades the video surface.
+Widget _androidBack<T>(PageRoute<T> route,BuildContext context,Animation<double> animation,
+    Animation<double> secondary,Widget child,{bool slide=false}) {
+  final gesture=route.popGestureInProgress;
+  return const PredictiveBackPageTransitionsBuilder(allowSnapshotting:false).buildTransitions(
+      route,context,gesture?animation:kAlwaysCompleteAnimation,
+      gesture?secondary:kAlwaysDismissedAnimation,
+      slide && !gesture?_WallpaperPages.slide(context,animation,child):child);
 }
 
 /// During an ordinary push the page underneath remains exactly where it
@@ -55,12 +70,18 @@ class _WallpaperPages extends PageTransitionsBuilder {
   static final _slide=Tween<Offset>(begin:const Offset(1,0),end:Offset.zero)
       .chain(CurveTween(curve:Curves.easeOutCubic));
 
-  static Widget page(BuildContext context,Animation<double> animation,Widget child) {
+  static Widget page<T>(PageRoute<T> route,BuildContext context,Animation<double> animation,
+      Animation<double> secondary,Widget child) {
     final surface=ColoredBox(
       color:Theme.of(context).colorScheme.surface.withAlpha(255),
       child:child,
     );
-    if (MediaQuery.disableAnimationsOf(context)) return surface;
+    final quiet=MediaQuery.disableAnimationsOf(context) ||
+        Theme.of(context).pageTransitionsTheme.builders[TargetPlatform.android] is _QuietPages;
+    return _androidBack(route,context,animation,secondary,surface,slide:!quiet);
+  }
+
+  static Widget slide(BuildContext context,Animation<double> animation,Widget surface) {
     return SlideTransition(
       textDirection:Directionality.of(context),
       position:animation.drive(_slide),
@@ -71,10 +92,10 @@ class _WallpaperPages extends PageTransitionsBuilder {
   @override
   Widget buildTransitions<T>(PageRoute<T> route,BuildContext context,Animation<double> animation,
       Animation<double> secondaryAnimation,Widget child) {
-    if (!route.opaque || route.popGestureInProgress) {
+    if (!route.opaque) {
       return const PageTransitionsTheme().buildTransitions(route,context,animation,secondaryAnimation,child);
     }
-    return page(context,animation,child);
+    return page(route,context,animation,secondaryAnimation,child);
   }
 }
 

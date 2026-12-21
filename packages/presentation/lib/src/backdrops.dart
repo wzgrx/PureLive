@@ -620,7 +620,7 @@ class _WallpaperMovieState extends State<_WallpaperMovie> {
     return Stack(fit:StackFit.expand,children:[
       if (player!=null && !_broken) widget.s.display(player,widget.fit),
       if (player==null || !_presented || _broken) _pool.poster(widget.uri,widget.fit),
-      if (_broken) const Center(child:Text('视频背景播放失败')),
+      if (_broken) const Center(child:AstraText('视频背景播放失败')),
     ]);
   }
 }
@@ -659,9 +659,11 @@ class _BackgroundPageState extends State<_BackgroundPage> {
   String? _message;
 
   String _label(WallpaperScene? scene) {
-    if(scene==null) return '跟随主题';
-    return _swatches[scene.id]?.$1 ?? (scene.source.isNotEmpty ? scene.source :
-        scene.video==null?'图片背景':'视频背景');
+    if(scene==null) return ClientWords.of(context,'跟随主题');
+    final swatch=_swatches[scene.id];
+    if (swatch!=null) return ClientWords.of(context,swatch.$1);
+    if (scene.source.isNotEmpty) return _wallpaperTitle(context,scene.source);
+    return ClientWords.of(context,scene.video==null?'图片背景':'视频壁纸');
   }
 
   @override
@@ -747,7 +749,7 @@ class _BackgroundPageState extends State<_BackgroundPage> {
               Container(width:27,height:27,decoration:BoxDecoration(
                   borderRadius:BorderRadius.circular(7),gradient:LinearGradient(
                       colors:[Color(entry.value.$2),Color(entry.value.$3)]))),
-              const SizedBox(width:6),Flexible(child:Text(entry.value.$1,maxLines:1)),
+              const SizedBox(width:6),Flexible(child:AstraText(entry.value.$1,maxLines:2,overflow:TextOverflow.ellipsis)),
               if(entry.key==_draft?.id) const Icon(Icons.check,size:16),
             ]))),
         ]))),
@@ -757,15 +759,17 @@ class _BackgroundPageState extends State<_BackgroundPage> {
   Future<WallpaperScene?> _url() async {
     String address='';
     final input=widget.s.televisionLayout
-        ? await _TvEditor.of(widget.s).askFor(context,widget.s,'网络图片','HTTPS 原图地址',limit:4096)
+        ? await _TvEditor.of(widget.s).askFor(context,widget.s,
+            ClientWords.of(context,'网络图片'),ClientWords.of(context,'HTTPS 原图地址'),limit:4096)
         : await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
       scrollable:true,title:const AstraText('网络图片'),
       content:TextField(autofocus:true,keyboardType:TextInputType.url,
         autocorrect:false,enableSuggestions:false,maxLength:4096,
-        decoration:const InputDecoration(labelText:'HTTPS 原图地址',helperText:'仅下载当前图片，不保存地址'),
+        decoration:InputDecoration(labelText:ClientWords.of(ctx,'HTTPS 原图地址'),
+            helperText:ClientWords.of(ctx,'仅下载当前图片，不保存地址'),helperMaxLines:3),
         onChanged:(v)=>address=v.trim(),onSubmitted:(v)=>Navigator.pop(ctx,v.trim())),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,address),child:const Text('预览'))],
+        FilledButton(onPressed:()=>Navigator.pop(ctx,address),child:const AstraText('预览'))],
     ));
     if(input==null || !mounted) return null;
     return shelf.fetch(Uri.parse(input),'网络图片');
@@ -780,8 +784,8 @@ class _BackgroundPageState extends State<_BackgroundPage> {
 
   Future<void> _clear() async {
     final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('恢复主题背景？'),
-      content:const Text('点击应用后清除已保存的背景副本，原文件会保留。'),
+      title:const AstraText('恢复主题背景？'),
+      content:const AstraText('点击应用后清除已保存的背景副本，原文件会保留。'),
       actions:[TextButton(autofocus:true,onPressed:()=>Navigator.pop(ctx,false),child:const AstraText('取消')),
         TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const AstraText('恢复'))],
     ));
@@ -832,12 +836,12 @@ class _BackgroundPageState extends State<_BackgroundPage> {
           if (draft!=null) ...[
             if (media) mark('fit',_TvRow('图片适配方式',() async {
               final index=await _systemChoice(context,true,ClientWords.of(context,'图片适配方式'),
-                  [for (final name in _fits.values) ClientWords.of(context,name)],
+                  [for (final name in _fits.values) ClientWords.of(context,name,role:'wallpaper')],
                   selected:_fits.keys.toList().indexOf(draft.fit));
               if (mounted && index!=null && draft==_draft && !_loading && !_saving) {
                 _adjust(draft.display(fit:_fits.keys.elementAt(index)));
               }
-            },translate:true,enabled:!_loading && !_saving,value:ClientWords.of(context,_fits[draft.fit]??'覆盖'))),
+            },translate:true,enabled:!_loading && !_saving,value:ClientWords.of(context,_fits[draft.fit]??'覆盖',role:'wallpaper'))),
             mark('mask',_TvRow('遮罩浓度',()=>level(false),translate:true,enabled:!_loading && !_saving,
                 value:'${(draft.mask*100).round()}%')),
             if (draft.image!=null)
@@ -854,22 +858,29 @@ class _BackgroundPageState extends State<_BackgroundPage> {
     return SingleChildScrollView(padding:const EdgeInsets.symmetric(vertical:8),
       child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         if(needsMedia || needsScene) mark(pending!,ListTile(
-          title:Text(needsMedia?'图片适配方式':pending=='clear'?'清除背景':'主题遮罩'),
-          subtitle:Text(needsMedia?'先选择图片或视频，随后可调整适配方式。':
+          title:AstraText(needsMedia?'图片适配方式':pending=='clear'?'清除背景':'主题遮罩'),
+          subtitle:AstraText(needsMedia?'先选择图片或视频，随后可调整适配方式。':
               pending=='clear'?'当前没有设置背景。':'先选择背景，随后可调整遮罩。'))),
         for(final option in options)
           mark(option.$1,ListTile(autofocus:pending==null && option.$1=='color',
               enabled:!_loading && !_saving,leading:Icon(option.$2),
-              title:Text(option.$3),onTap:()=>_load(option.$4))),
+              title:AstraText(option.$3),onTap:()=>_load(option.$4))),
         if(draft!=null)...[
           const Divider(),
-          if(media) mark('fit',ListTile(title:const Text('适配方式'),trailing:DropdownButton<BoxFit>(
-              value:draft.fit,items:[for(final e in _fits.entries) DropdownMenuItem(value:e.key,child:Text(e.value))],
-              onChanged:(v) { if(v!=null) _adjust(draft.display(fit:v)); }))),
-          mark('mask',ListTile(title:Text('遮罩浓度  '+(draft.mask*100).round().toString()+'%'),
+          if(media) mark('fit',LayoutBuilder(builder:(context,box) {
+            final stacked=box.maxWidth<360 || MediaQuery.textScalerOf(context).scale(16)>18;
+            final menu=DropdownButton<BoxFit>(
+              value:draft.fit,isExpanded:true,itemHeight:null,
+              items:[for(final e in _fits.entries) DropdownMenuItem(value:e.key,
+                  child:AstraText(e.value,role:'wallpaper',maxLines:2,overflow:TextOverflow.ellipsis))],
+              onChanged:_loading || _saving?null:(v) { if(v!=null) _adjust(draft.display(fit:v)); });
+            return ListTile(title:const AstraText('图片适配方式'),subtitle:stacked?menu:null,
+                trailing:stacked?null:SizedBox(width:math.min(220.0,box.maxWidth*.48),child:menu));
+          })),
+          mark('mask',ListTile(title:Text(ClientWords.of(context,'遮罩浓度')+'  '+(draft.mask*100).round().toString()+'%'),
             subtitle:Slider(value:draft.mask,divisions:20,onChanged:(v)=>_adjust(draft.display(mask:v))))),
           if(draft.image!=null)
-            ListTile(title:Text('模糊程度  '+draft.blur.round().toString()),
+            ListTile(title:Text(ClientWords.of(context,'模糊程度')+'  '+draft.blur.round().toString()),
               subtitle:Slider(max:48,divisions:24,value:draft.blur,
                 onChanged:(v)=>_adjust(draft.display(blur:v)))),
           if(draft.video!=null) const Padding(padding:EdgeInsets.symmetric(horizontal:16),
@@ -887,17 +898,22 @@ class _BackgroundPageState extends State<_BackgroundPage> {
         child:Stack(fit:StackFit.expand,children:[
           if (draft!=null) _WallpaperLayer(widget.s,draft,preview:true)
           else ColoredBox(color:Theme.of(context).colorScheme.surfaceContainer),
-          _WallpaperNavigation(widget.s),
-          Align(alignment:Alignment.bottomLeft,child:Container(
-              padding:const EdgeInsets.all(12),color:Colors.black54,
+          // Reserve the actual localized caption height before laying out
+          // the sample. A two-line label must never cover its navigation.
+          LayoutBuilder(builder:(_,box)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Expanded(child:_WallpaperNavigation(widget.s)),
+            Container(constraints:BoxConstraints(maxHeight:box.maxHeight),
+              padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),color:Colors.black54,
               child:Text(draft?.video!=null && _handoff(widget.s).holds>0?
-                '正在播放媒体 · 视频壁纸已暂停，结束后恢复':(_modified?'预览 · ':'当前背景 · ')+_label(draft),
-                style:const TextStyle(color:Colors.white),maxLines:2,overflow:TextOverflow.ellipsis))),
+                ClientWords.of(context,'正在播放媒体 · 视频壁纸已暂停，结束后恢复'):
+                ClientWords.of(context,_modified?'预览':'当前背景')+' · '+_label(draft),
+                style:const TextStyle(color:Colors.white),maxLines:2,overflow:TextOverflow.ellipsis)),
+          ])),
         ])));
     final content=Column(children:[
         if(_loading || _saving) const LinearProgressIndicator(),
         if(_message case final message?) Padding(padding:const EdgeInsets.all(8),
-            child:Text(message,style:TextStyle(color:Theme.of(context).colorScheme.error))),
+            child:AstraText(message,style:TextStyle(color:Theme.of(context).colorScheme.error))),
         Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),
           child:LayoutBuilder(builder:(_,c) {
             final minimum=widget.s.televisionLayout?math.max(296.0,_tvMenuUnit(context)*7+76):296.0;
@@ -914,12 +930,29 @@ class _BackgroundPageState extends State<_BackgroundPage> {
       return PopScope(canPop:!_saving,child:_TvLayout(ClientWords.of(context,'背景设置'),content));
     }
     return PopScope(canPop:!_saving,child:Scaffold(
-      appBar:AppBar(title:const AstraText('背景设置'),actions:[
-        Padding(padding:const EdgeInsets.only(right:12),child:FilledButton(
-          onPressed:!_modified||_saving||_loading?null:_save,child:const AstraText('应用')))]),
+      appBar:AppBar(titleSpacing:8,title:const FittedBox(fit:BoxFit.scaleDown,
+        alignment:AlignmentDirectional.centerStart,child:AstraText('背景设置')),actions:[
+        Padding(padding:const EdgeInsets.only(right:12),child:ConstrainedBox(
+          constraints:BoxConstraints(maxWidth:MediaQuery.sizeOf(context).width*.36),
+          child:FilledButton(onPressed:!_modified||_saving||_loading?null:_save,
+              child:const FittedBox(fit:BoxFit.scaleDown,child:AstraText('应用')))))]),
       body:SafeArea(child:content),
     ));
   }
+}
+
+// Keep provider categories and stored titles stable across locale changes.
+// Only generated category / resolution labels have translatable components.
+String _wallpaperTitle(BuildContext context,String text) {
+  final parts=text.split(' · ');
+  if (parts.length==2 && _WallLibraryState._tabs.contains(parts.first)) {
+    final resolution=parts.last=='高清'?ClientWords.of(context,'高清'):parts.last;
+    return ClientWords.of(context,parts.first)+' · '+resolution;
+  }
+  if (const {'本地图片','本地视频','手机发送','网络图片','每日一图'}.contains(text)) {
+    return ClientWords.of(context,text);
+  }
+  return text;
 }
 
 class _WallLibrary extends StatefulWidget {
@@ -958,23 +991,23 @@ class _WallLibraryState extends State<_WallLibrary> {
       page=next;
       more=result.isNotEmpty && next<(category=='每日一图'?2:100);
     } on Failure catch (e) {
-      if (ticket==revision) error='图库列表读取失败 · '+e.description;
+      if (ticket==revision) error=e.description;
     } on FormatException catch (e) {
       if (ticket==revision) error=e.message;
     } catch (_) {
-      if (ticket==revision) error='图库列表连接失败，请检查网络或更换图库';
+      if (ticket==revision) error='网络连接失败，请稍后重试';
     } finally {
       if(mounted && ticket==revision) setState(()=>busy=false);
     }
   }
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:Text(category=='每日一图'?'必应每日一图':'Wallhaven · '+category),
-      actions:[IconButton(tooltip:'重新加载',onPressed:busy?null:()=>_load(replace:true),icon:const Icon(AstraIcons.refresh))]),
+    appBar:AppBar(title:Text((category=='每日一图'?'Bing':'Wallhaven')+' · '+ClientWords.of(context,category)),
+      actions:[IconButton(tooltip:ClientWords.of(context,'重新加载'),onPressed:busy?null:()=>_load(replace:true),icon:const Icon(AstraIcons.refresh))]),
     body:SafeArea(child:Column(children:[
       SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
         for(final tab in _tabs) Padding(padding:const EdgeInsets.symmetric(horizontal:4),
-          child:ChoiceChip(label:Text(tab),selected:category==tab,autofocus:tab==_tabs.first,
+          child:ChoiceChip(label:AstraText(tab),selected:category==tab,autofocus:tab==_tabs.first,
             onSelected:(_) { if (category!=tab) { category=tab; unawaited(_load(replace:true)); } })),
       ])),
       Expanded(child:GridView.builder(
@@ -988,9 +1021,9 @@ class _WallLibraryState extends State<_WallLibrary> {
               Image(image:ResizeImage(NetworkImage(item.preview.toString()),
                 width:420,height:420,policy:ResizeImagePolicy.fit),fit:BoxFit.cover,
                 excludeFromSemantics:true,errorBuilder:(_,_,_)=>const Center(
-                  child:Text('缩略图失败，仍可预览原图',textAlign:TextAlign.center))),
+                  child:AstraText('缩略图失败，仍可预览原图',textAlign:TextAlign.center))),
               Align(alignment:Alignment.bottomLeft,child:Container(color:Colors.black54,width:double.infinity,
-                padding:const EdgeInsets.all(7),child:Text(item.title,maxLines:1,overflow:TextOverflow.ellipsis,
+                padding:const EdgeInsets.all(7),child:Text(_wallpaperTitle(context,item.title),maxLines:1,overflow:TextOverflow.ellipsis,
                 style:const TextStyle(color:Colors.white,fontSize:12)))),
               Material(color:Colors.transparent,child:InkWell(
                 focusColor:Theme.of(context).colorScheme.primary.withValues(alpha:.48),
@@ -999,7 +1032,8 @@ class _WallLibraryState extends State<_WallLibrary> {
         })),
       if(busy) const LinearProgressIndicator() else if(error!=null || more || items.isEmpty)
         TextButton(onPressed:()=>_load(replace:items.isEmpty),child:Text(
-          error!=null?error!+' · 重试':items.isEmpty?'暂无图片 · 重新加载':'加载更多')),
+          error!=null?ClientWords.of(context,error!)+' · '+ClientWords.of(context,'重试'):
+              ClientWords.of(context,items.isEmpty?'重新加载':'加载更多'))),
     ])),
   );
 }
@@ -1019,17 +1053,17 @@ class _WallpaperNavigation extends StatelessWidget {
       else for(final slot in slots.take(4)) (_homePages[slot].$2,_homePages[slot].$3),
     ];
     return IgnorePointer(child:ExcludeSemantics(child:LayoutBuilder(builder:(ctx,box){
-      if (box.maxHeight<116 || box.maxWidth<190 || items.isEmpty) return const SizedBox.shrink();
+      if (box.maxHeight<76 || box.maxWidth<190 || items.isEmpty) return const SizedBox.shrink();
       final columns=box.maxWidth>=410?3:2;
       final rail=tv || MediaQuery.sizeOf(ctx).width>=600 && s.library.preference('homeBottomBarOnWide')!=true;
       Widget nav(bool side)=>DecoratedBox(
         decoration:BoxDecoration(color:colors.surface.withValues(alpha:.80),
           borderRadius:BorderRadius.circular(10)),
         child:Flex(direction:side?Axis.vertical:Axis.horizontal,children:[
-          for(final (i,item) in items.take(side?((box.maxHeight-50)/29).floor().clamp(1,5):4).indexed)
+          for(final (i,item) in items.take(side?((box.maxHeight-15)/29).floor().clamp(1,5):4).indexed)
             Expanded(child:Center(child:Icon(item.$2,size:17,color:i==0?colors.primary:colors.onSurfaceVariant))),
         ]));
-      return Padding(padding:const EdgeInsets.fromLTRB(10,9,10,48),child:Row(children:[
+      return Padding(padding:const EdgeInsets.fromLTRB(10,9,10,6),child:Row(children:[
         if (rail) ...[SizedBox(width:36,child:nav(true)),const SizedBox(width:10)],
         Expanded(child:Column(children:[
           Expanded(child:Row(children:[

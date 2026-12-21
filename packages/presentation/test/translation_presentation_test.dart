@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_presentation/astra_presentation.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel, SystemChannels;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodCall, MethodChannel, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
@@ -91,6 +91,18 @@ final class _FakeSource implements Source {
   @override
   Future<StreamInfo> resolve(Room room) async =>
       StreamInfo(room, [Line(Uri.parse('https://example.invalid/live.m3u8'))]);
+}
+
+final class _ReplaySource extends _FakeSource implements ReplayDirectory {
+  const _ReplaySource();
+  @override
+  String get id => 'replay';
+  @override
+  Set<Capability> get capabilities => const {Capability.replay};
+  @override
+  Set<String> get sites => const {};
+  @override
+  Future<List<Room>> archives(Room room, int page) async => const [];
 }
 
 class _FakeDecoder implements Decoder, Timeline {
@@ -248,8 +260,10 @@ class _FakeReleases implements ReleaseChannel {
 }
 
 class _FakeWallpapers implements WallpaperShelf {
+  _FakeWallpapers(this.scene);
+  final WallpaperScene? scene;
   @override
-  WallpaperScene? current() => null;
+  WallpaperScene? current() => scene;
 
   @override
   void noSuchMethod(Invocation invocation) {}
@@ -257,6 +271,7 @@ class _FakeWallpapers implements WallpaperShelf {
 
 Services _buildTestServices(
   Library store, {
+  WallpaperScene? background,
   TranslationHost? translation,
   DesktopHost? desktop,
   bool recordingOwner = false,
@@ -264,7 +279,7 @@ Services _buildTestServices(
   bool television = false,
   String operatingSystem = '',
 }) {
-  final catalog = Catalog(const [_FakeSource()]);
+  final catalog = Catalog(const [_FakeSource(), _ReplaySource()]);
   return Services(
     catalog: catalog,
     localDevices: (_,_) async => false,
@@ -304,7 +319,7 @@ Services _buildTestServices(
     saveDiagnostic: (_) async => false,
     reportQr: (_, {bool favorites = false}) async =>
         (image: const SizedBox.shrink(), stop: () {}),
-    wallpapers: _FakeWallpapers(),
+    wallpapers: _FakeWallpapers(background),
     receiveText: (_) async => null,
     translation: translation,
     television: television,
@@ -384,6 +399,80 @@ void main() {
       await t.sendKeyEvent(key);
       await t.pumpAndSettle();
     }
+  }
+
+  for (final mode in ['wallpaper', 'quiet', 'player']) {
+    testWidgets('Android predictive back cancels and commits once on $mode', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(400, 820);
+      addTearDown(t.view.reset);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final store = _MemLibrary()
+        ..setPreference('language', 'zh')
+        ..setPreference('reduceMotion', mode == 'quiet');
+      final services = _buildTestServices(store, operatingSystem: 'android',
+          background: mode == 'wallpaper' ? const WallpaperScene('color', 'marine') : null);
+      await t.pumpWidget(PureClient(services));
+      await t.pumpAndSettle();
+      final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      final dynamic client = t.state(find.byType(PureClient));
+      var returns = 0;
+      final allowed = ValueNotifier(mode != 'wallpaper');
+      addTearDown(allowed.dispose);
+      if (mode == 'player') {
+        final room = Room(RoomId('direct', 'demo'), name: 'Host', title: 'Test', status: Broadcast.live);
+        unawaited((client.open(room) as Future<void>).then((_) { returns++; }));
+      } else {
+        unawaited(nav.push(MaterialPageRoute<void>(
+          builder: (_) => ValueListenableBuilder<bool>(
+            valueListenable: allowed,
+            builder: (_, canPop, child) => PopScope(canPop: canPop, child: child!),
+            child: const Scaffold(body: Text('Details')),
+          ),
+        )).then((_) { returns++; }));
+      }
+      Future<void> paint() async {
+        for (var i = 0; i < 8; i++) {
+          await t.pump(const Duration(milliseconds: 90));
+        }
+      }
+      Future<void> gesture(String action, [double progress = 0]) async {
+        const channel = SystemChannels.backGesture;
+        final data = channel.codec.encodeMethodCall(MethodCall(action, {
+          'touchOffset': [5.0 + progress * 180, 300.0], 'progress': progress, 'swipeEdge': 0,
+        }));
+        await t.binding.defaultBinaryMessenger.handlePlatformMessage(channel.name, data, (_) {});
+        await t.pump();
+      }
+      await paint();
+      if (!allowed.value) {
+        await gesture('startBackGesture');
+        expect(nav.userGestureInProgress, isFalse);
+        await gesture('commitBackGesture');
+        await paint();
+        expect(returns, 0);
+        allowed.value = true;
+        await t.pump();
+      }
+      expect(nav.canPop(), isTrue);
+      await gesture('startBackGesture');
+      await gesture('updateBackGestureProgress', .45);
+      expect(nav.userGestureInProgress, isTrue);
+      await gesture('cancelBackGesture');
+      await paint();
+      expect(nav.userGestureInProgress, isFalse);
+      expect(returns, 0);
+      expect(nav.canPop(), isTrue);
+      await gesture('startBackGesture');
+      await gesture('updateBackGestureProgress', .65);
+      await gesture('commitBackGesture');
+      await paint();
+      expect(returns, 1);
+      expect(nav.canPop(), isFalse);
+      expect(nav.userGestureInProgress, isFalse);
+      await t.pumpWidget(const SizedBox.shrink());
+      await paint();
+    });
   }
 
   testWidgets('update sheets translate the current folder and clear Android navigation', (t) async {

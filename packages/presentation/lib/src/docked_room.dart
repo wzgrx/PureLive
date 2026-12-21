@@ -198,10 +198,10 @@ final class _PlayerRoute extends MaterialPageRoute<void> {
       Animation<double> secondaryAnimation,Widget child) {
     // iOS installs its interactive back recognizer in the transition
     // builder itself. Keep the native wrapper before the gesture begins.
-    if (!android || popGestureInProgress) {
+    if (!android) {
       return super.buildTransitions(context,animation,secondaryAnimation,child);
     }
-    return _WallpaperPages.page(context,animation,child);
+    return _WallpaperPages.page(this,context,animation,secondaryAnimation,child);
   }
 }
 

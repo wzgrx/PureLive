@@ -574,7 +574,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
         child:Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:3),child:Row(children:[
           Expanded(child:Text(text,maxLines:2,overflow:TextOverflow.ellipsis,
               style:TextStyle(color:palette.onSecondaryContainer))),
-          if(action!=null) TextButton(onPressed:onTap,child:Text(action)),
+          if(action!=null) TextButton(onPressed:onTap,child:AstraText(action)),
         ])));
   }
 
@@ -586,7 +586,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
       final label=names[room.id.source]??room.id.source;
       return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(12),child:_notice(
         room.id.source=='direct'
-            ?(room.link?.path.toLowerCase().endsWith('.m3u8')==true?ClientWords.of(context,'播放列表'):'识别到媒体直链')
+            ?(room.link?.path.toLowerCase().endsWith('.m3u8')==true?ClientWords.of(context,'播放列表'):ClientWords.of(context,'识别到媒体直链'))
             :label+' · '+room.name,
         action:'打开',onTap:submit)));
     }
