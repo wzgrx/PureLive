@@ -17,6 +17,33 @@ void main() {
   });
 
   group('LiveCaptionOverlay & Geometry', () {
+    testWidgets('captions clear an expanding replay bar on its first frame', (t) async {
+      const viewport = Rect.fromLTWH(0, 0, 800, 600);
+      Rect? occupied;
+      Widget scene(double height) => MaterialApp(
+        home: LiveCaptionOverlay(
+          enabled: true,
+          geometry: CaptionLayoutGeometry(
+            viewport: viewport,
+            videoContent: viewport,
+            bottomControls: Rect.fromLTWH(0, 600 - height, 800, height),
+          ),
+          appearance: const CaptionAppearanceConfig(),
+          caption: const CaptionLineModel(
+            utteranceId: 'same',
+            phase: StudioCaptionPhase.committed,
+            sourceText: 'Evening news',
+            targetText: '晚间新闻',
+          ),
+          onOccupiedRectChanged: (rect) => occupied = rect,
+        ),
+      );
+      for (final height in [76.0, 101.0, 76.0]) {
+        await t.pumpWidget(scene(height));
+        expect(occupied!.bottom, closeTo(600 - height - 8, .5));
+      }
+    });
+
     test('TV letterbox respects overscan and measured playback controls', () {
       const geometry = CaptionLayoutGeometry(
         viewport: Rect.fromLTWH(0, 0, 1920, 1080),

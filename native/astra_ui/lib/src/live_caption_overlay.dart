@@ -667,7 +667,9 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
           _scheduleMeasureCardRect(fallbackOccupiedRect);
         }
       },
-      duration: disableAnimations || effectiveEditing
+      // Never slide through a newly visible bar or an expanding seek preview.
+      duration: disableAnimations || effectiveEditing ||
+              widget.geometry.topControls != null || widget.geometry.bottomControls != null
           ? Duration.zero
           : const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,

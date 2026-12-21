@@ -60,24 +60,45 @@ class _DiscussionHint extends StatelessWidget {
   }
 }
 
-enum _PlayerBand { header, transport }
+enum _PlayerBand { header, transport, captions }
+
+/// Same viewport, different space for text when the seek preview grows.
+/// Include the controls in equality so LayoutBuilder also sees those changes.
+final class _CaptionBounds extends BoxConstraints {
+  _CaptionBounds(Size size,this.header,this.transport):super.tight(size);
+  final Rect? header,transport;
+
+  @override
+  bool operator ==(Object other)=>other is _CaptionBounds && super==other &&
+      header==other.header && transport==other.transport;
+  @override
+  int get hashCode=>Object.hash(super.hashCode,header,transport);
+}
 
 /// Reserve the actual transport height first. With the keyboard open a
 /// short video can still show transport controls but not two hit regions.
 class _PlayerBands extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
+    Rect? top,bottom;
     var remaining=size.height;
     if (hasChild(_PlayerBand.transport)) {
       final transport=layoutChild(_PlayerBand.transport,BoxConstraints(
         minWidth:size.width,maxWidth:size.width,maxHeight:math.max(size.height,96.0)));
       remaining=size.height-transport.height;
-      positionChild(_PlayerBand.transport,Offset(0,remaining));
+      final offset=Offset(0,remaining);
+      positionChild(_PlayerBand.transport,offset);
+      if (!transport.isEmpty) bottom=offset & transport;
     }
     if (hasChild(_PlayerBand.header)) {
-      layoutChild(_PlayerBand.header,BoxConstraints(minWidth:size.width,maxWidth:size.width,
+      final header=layoutChild(_PlayerBand.header,BoxConstraints(minWidth:size.width,maxWidth:size.width,
           maxHeight:math.max(0.0,remaining)));
       positionChild(_PlayerBand.header,Offset.zero);
+      if (!header.isEmpty) top=Offset.zero & header;
+    }
+    if (hasChild(_PlayerBand.captions)) {
+      layoutChild(_PlayerBand.captions,_CaptionBounds(size,top,bottom));
+      positionChild(_PlayerBand.captions,Offset.zero);
     }
   }
   @override

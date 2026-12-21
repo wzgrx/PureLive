@@ -493,7 +493,10 @@ class _ProgrammeListState extends State<_ProgrammeList> {
                           style:TextStyle(color:colors.onSurfaceVariant,fontSize:12))),
                       if (status!=null) ...[
                         const SizedBox(width:8),
-                        Flexible(child:AstraText(status,maxLines:1,overflow:TextOverflow.ellipsis,
+                        // A short status should not reserve half the line at large text sizes.
+                        ConstrainedBox(
+                          constraints:BoxConstraints(maxWidth:math.max(0.0,(box.maxWidth-36)/2)),
+                          child:AstraText(status,maxLines:1,overflow:TextOverflow.ellipsis,
                             style:TextStyle(color:colors.primary,fontSize:12,fontWeight:FontWeight.w600))),
                       ],
                     ]),

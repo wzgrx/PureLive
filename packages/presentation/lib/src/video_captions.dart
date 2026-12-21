@@ -201,11 +201,12 @@ extension _VideoTextControls on _Playing {
 }
 
 class _TimedSubtitles extends StatelessWidget {
-  const _TimedSubtitles(this.text,{required this.controls,required this.small,
+  const _TimedSubtitles(this.text,{required this.bounds,required this.small,
       this.translation,super.key});
   final VideoTextClock text;
   final TranslationHost? translation;
-  final bool controls,small;
+  final _CaptionBounds bounds;
+  final bool small;
 
   @override
   Widget build(BuildContext context) {
@@ -227,13 +228,15 @@ class _TimedSubtitles extends StatelessWidget {
       final words=frame.data??'';
       if (words.isEmpty || !text.current) return const SizedBox.shrink();
       return LayoutBuilder(builder:(ctx,box) {
-        final bottom=controls?92.0:small?5.0:math.max(11.0,box.maxHeight*.048);
-        final height=box.maxHeight-bottom;
+        final top=bounds.header==null?0.0:bounds.header!.bottom+8;
+        final bottom=math.max(small?5.0:math.max(11.0,box.maxHeight*.048),
+            bounds.transport==null?0.0:box.maxHeight-bounds.transport!.top+8);
+        final height=box.maxHeight-top-bottom;
         if (height<25 || box.maxWidth<80) return const SizedBox.shrink();
         final font=small?12.0:(box.maxWidth*.027).clamp(14.0,31.0).toDouble();
         final scaled=MediaQuery.textScalerOf(ctx).scale(font);
         final lines=((height-8)/(1.28*scaled)).floor().clamp(1,small?2:3);
-        return Padding(padding:EdgeInsets.only(bottom:bottom),child:Align(
+        return Padding(padding:EdgeInsets.only(top:top,bottom:bottom),child:Align(
           alignment:Alignment.bottomCenter,
           child:ConstrainedBox(constraints:BoxConstraints(maxWidth:box.maxWidth*.92,maxHeight:height),
             child:DecoratedBox(decoration:BoxDecoration(

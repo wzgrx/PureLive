@@ -92,6 +92,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   bool _editingCaption = false;
   bool _tvMenuOpen = false;
   Rect? _captionOccupiedRect;
+  int _captionLayoutId = 0, _lastCaptionReport = 0;
   double _playerViewportHeight = 0;
   Decoder? _trDecoder;
   VideoTextClock? _trText;
@@ -108,11 +109,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
 
   bool _trAttached = false;
-  final GlobalKey _playerStackKey = GlobalKey();
-  final GlobalKey _topBarKey = GlobalKey();
-  final GlobalKey _bottomBarKey = GlobalKey();
-  Rect? _measuredTopBarRect;
-  Rect? _measuredBottomBarRect;
   final Set<String> _dispatchedChatIds = {};
   StreamSubscription<void>? _chatPolicySub;
   Object? _chatPolicy;
@@ -187,37 +183,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         _editingCaption = false;
       });
     }
-  }
-
-  Rect? _measureLocalRect(GlobalKey targetKey) {
-    final stackBox =
-        _playerStackKey.currentContext?.findRenderObject() as RenderBox?;
-    final targetBox =
-        targetKey.currentContext?.findRenderObject() as RenderBox?;
-    if (stackBox == null ||
-        targetBox == null ||
-        !stackBox.attached ||
-        !targetBox.attached ||
-        !targetBox.hasSize) {
-      return null;
-    }
-    final topLeft = targetBox.localToGlobal(Offset.zero, ancestor: stackBox);
-    return topLeft & targetBox.size;
-  }
-
-  void _scheduleObstructionMeasurement() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final top = _measureLocalRect(_topBarKey);
-      final bottom = _measureLocalRect(_bottomBarKey);
-      if (top != _measuredTopBarRect ||
-          bottom != _measuredBottomBarRect) {
-        setState(() {
-          _measuredTopBarRect = top;
-          _measuredBottomBarRect = bottom;
-        });
-      }
-    });
   }
 
   (Rect videoContent, Rect? letterboxBottom) _computeVideoBounds(
@@ -305,7 +270,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       ? 'wide'
       : 'phone_portrait';
   Widget _buildCaptionOverlayLayer(
-    BuildContext context, {
+    _CaptionBounds box, {
     required bool cinema,
     required bool portraitFull,
     required bool editing,
@@ -316,102 +281,95 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       if (!p.enabled && !editing) {
         return const SizedBox.shrink();
       }
-      if (controls && !locked) {
-        _scheduleObstructionMeasurement();
-      }
-      return LayoutBuilder(
-        builder: (ctx, box) {
-          final w = box.maxWidth;
-          final h = box.maxHeight;
-          _playerViewportHeight = h;
-          final isDouyinVert = portraitFull && _upright;
-          final wideRoom = MediaQuery.sizeOf(ctx).width >= 780;
-          final formKey = _captionFormKey(cinema, portraitFull, wideRoom);
-          final savedAnchor = p.captionAnchors[formKey];
-          final (videoContent, letterboxBottom) = _computeVideoBounds(w, h);
-          final mediaPadding = MediaQuery.paddingOf(ctx);
-          final viewInsets = MediaQuery.viewInsetsOf(ctx);
-          final keyboardRect = viewInsets.bottom > 0
-              ? Rect.fromLTWH(
-                  0,
-                  math.max(0, h - viewInsets.bottom),
-                  w,
-                  viewInsets.bottom,
-                )
-              : null;
-          // The current host puts follow controls in the header. Vertical video still reserves 152 px below.
-          final measuredTop = controls && !locked ? _measuredTopBarRect : null;
-          final measuredBottom = controls && !locked
-              ? _measuredBottomBarRect
-              : null;
-          final geom = CaptionLayoutGeometry(
-            viewport: Rect.fromLTWH(0, 0, w, h),
-            videoContent: videoContent,
-            systemInsets: mediaPadding,
-            topControls: measuredTop,
-            bottomControls: measuredBottom,
-            keyboard: keyboardRect,
-            letterboxBottom: letterboxBottom,
-            lockButton: cinema
-                ? Rect.fromLTWH(
-                    math.max(0, w - 72),
-                    math.max(0, h * 0.5 - 24),
-                    72,
-                    48,
-                  )
-                : null,
-          );
-          final binding = _tr.activeCaptionBinding;
-          final rawCap = _trAttached && binding != null &&
-              binding.roomKey == room.id.key && binding.leaseGeneration == null &&
-              identical(session.active, _trDecoder) ? _tr.activeCaption : null;
-          // P1-10: Existing-subtitle captions render ONLY when renderOwner == translationOverlay.
-          final allowCap =
-              rawCap != null &&
-              (!rawCap.isFromExistingSubtitle ||
-                  _tr.snapshot.renderOwner ==
-                      SubtitleRenderOwner.translationOverlay);
-          return LiveCaptionOverlay(
-            anchorScope: (room.id.key, formKey),
-            enabled: p.enabled || editing,
-            geometry: geom,
-            appearance: _toUiAppearance(p,
-                effectiveMode: editing ? null : _tr.snapshot.activeDisplayMode),
-            caption: allowCap ? _toUiCaptionLine(rawCap) : null,
-            isDouyinVertical: isDouyinVert,
-            isTelevision: widget.s.televisionLayout,
-            controlsVisible: controls && !locked,
-            locked: locked,
-            editing: editing && !locked,
-            anchor: savedAnchor == null
-                ? const Offset(0.5, 1.0)
-                : Offset(savedAnchor.anchorX, savedAnchor.anchorY),
-            fontFamily: widget.s.activeFont(true),
-            onAnchorChanged: (next) {
-              // P1-23: Committed once on Done; appearance-only update (no provider rebind).
-              final current = _tr.preferences;
-              final map = Map<String, CaptionAnchor>.of(current.captionAnchors)
-                ..[formKey] = CaptionAnchor(
-                  anchorX: next.dx,
-                  anchorY: next.dy,
-                ).clamped();
-              _tr.updateAppearancePreferences(current.copyWith(captionAnchors: map));
-            },
-            onEditComplete: () => setState(() => _editingCaption = false),
-            onEditCancel: () => setState(() => _editingCaption = false),
-            onEditReset: () {
-              final current = _tr.preferences;
-              final map = Map<String, CaptionAnchor>.of(current.captionAnchors)
-                ..remove(formKey);
-              _tr.updateAppearancePreferences(current.copyWith(captionAnchors: map));
-            },
-            onOpenTranscript: () => setState(() => _transcriptPane = true),
-            onOccupiedRectChanged: (rect) {
-              if (_captionOccupiedRect != rect && mounted) {
-                setState(() => _captionOccupiedRect = rect);
-              }
-            },
-          );
+      final w = box.maxWidth;
+      final h = box.maxHeight;
+      _playerViewportHeight = h;
+      final isDouyinVert = portraitFull && _upright;
+      final wideRoom = MediaQuery.sizeOf(ctx).width >= 780;
+      final formKey = _captionFormKey(cinema, portraitFull, wideRoom);
+      final savedAnchor = p.captionAnchors[formKey];
+      final (videoContent, letterboxBottom) = _computeVideoBounds(w, h);
+      final mediaPadding = MediaQuery.paddingOf(ctx);
+      final viewInsets = MediaQuery.viewInsetsOf(ctx);
+      final keyboardRect = viewInsets.bottom > 0
+          ? Rect.fromLTWH(
+              0,
+              math.max(0, h - viewInsets.bottom),
+              w,
+              viewInsets.bottom,
+            )
+          : null;
+      final geom = CaptionLayoutGeometry(
+        viewport: Rect.fromLTWH(0, 0, w, h),
+        videoContent: videoContent,
+        systemInsets: mediaPadding,
+        topControls: box.header,
+        bottomControls: box.transport,
+        keyboard: keyboardRect,
+        letterboxBottom: letterboxBottom,
+        lockButton: locked
+            ? Rect.fromLTWH(
+                math.max(0, w - 72),
+                math.max(0, h * 0.5 - 24),
+                72,
+                48,
+              )
+            : null,
+      );
+      final binding = _tr.activeCaptionBinding;
+      final rawCap = _trAttached && binding != null &&
+          binding.roomKey == room.id.key && binding.leaseGeneration == null &&
+          identical(session.active, _trDecoder) ? _tr.activeCaption : null;
+      // P1-10: Existing-subtitle captions render ONLY when renderOwner == translationOverlay.
+      final allowCap =
+          rawCap != null &&
+          (!rawCap.isFromExistingSubtitle ||
+              _tr.snapshot.renderOwner ==
+                  SubtitleRenderOwner.translationOverlay);
+      final layoutId = ++_captionLayoutId;
+      return LiveCaptionOverlay(
+        anchorScope: (room.id.key, formKey),
+        enabled: p.enabled || editing,
+        geometry: geom,
+        appearance: _toUiAppearance(p,
+            effectiveMode: editing ? null : _tr.snapshot.activeDisplayMode),
+        caption: allowCap ? _toUiCaptionLine(rawCap) : null,
+        isDouyinVertical: isDouyinVert,
+        isTelevision: widget.s.televisionLayout,
+        controlsVisible: controls && !locked,
+        locked: locked,
+        editing: editing && !locked,
+        anchor: savedAnchor == null
+            ? const Offset(0.5, 1.0)
+            : Offset(savedAnchor.anchorX, savedAnchor.anchorY),
+        fontFamily: widget.s.activeFont(true),
+        onAnchorChanged: (next) {
+          // P1-23: Committed once on Done; appearance-only update (no provider rebind).
+          final current = _tr.preferences;
+          final map = Map<String, CaptionAnchor>.of(current.captionAnchors)
+            ..[formKey] = CaptionAnchor(
+              anchorX: next.dx,
+              anchorY: next.dy,
+            ).clamped();
+          _tr.updateAppearancePreferences(current.copyWith(captionAnchors: map));
+        },
+        onEditComplete: () => setState(() => _editingCaption = false),
+        onEditCancel: () => setState(() => _editingCaption = false),
+        onEditReset: () {
+          final current = _tr.preferences;
+          final map = Map<String, CaptionAnchor>.of(current.captionAnchors)
+            ..remove(formKey);
+          _tr.updateAppearancePreferences(current.copyWith(captionAnchors: map));
+        },
+        onOpenTranscript: () => setState(() => _transcriptPane = true),
+        onOccupiedRectChanged: (rect) {
+          // Lock and fullscreen can replace the entire player subtree. An
+          // outgoing overlay clears its bounds after the new one reports.
+          if (!mounted || layoutId < _lastCaptionReport) return;
+          _lastCaptionReport = layoutId;
+          if (_captionOccupiedRect != rect) {
+            setState(() => _captionOccupiedRect = rect);
+          }
         },
       );
     },
@@ -3272,6 +3230,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
 
   Widget _picture(bool cinema) {
     final player = session.active;
+    final connecting =
+        session.stage == Stage.resolving || session.stage == Stage.buffering;
+    final text = _videoText;
+    final original = text!=null && text.hasCaptions && !_onlySound && !connecting && !dragging;
+    final editing = _editingCaption && !locked;
+    final translate = !floating && (editing || _tr.activeListenable.value);
     final portraitFull = cinema && !floating && MediaQuery.orientationOf(context) == Orientation.portrait;
     final portraitMode = _upright && !floating ? _portraitChat : 'followGlobal';
     final showChat = _overlayRelay==null && chat && session.stage!=Stage.resolving && session.stage!=Stage.failed && portraitMode != 'hidden' && (!floating || widget.s.library.preference('pipChat') != false);
@@ -3281,8 +3245,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final safe=cinema?MediaQuery.paddingOf(context):EdgeInsets.zero;
     final giftBars=floating?EdgeInsets.zero:EdgeInsets.only(
         top:safe.top+56,bottom:safe.bottom+(seekable?88:widget.s.televisionLayout?72:_showRuler?100:56));
-    final connecting =
-        session.stage == Stage.resolving || session.stage == Stage.buffering;
     Widget flights(Rect? transcript) => KeyedSubtree(
       key: ValueKey(room.id),
       child: _FlightCanvas(
@@ -3319,7 +3281,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     );
     return ColoredBox(
       color: Colors.black,
-      child: Stack(key:_playerStackKey,
+      child: Stack(
         fit: StackFit.expand,
         children: [
           if (player != null)
@@ -3337,26 +3299,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
           if (showChat) Positioned.fill(child:RepaintBoundary(key:_pictureComments,
             child:stacked?_portraitMessages(safe,running,portraitMode)
                 :cinema && !floating && _listChat?_compactChat(flights,safe):flights(null))),
-          if (_videoText case final text? when text.hasCaptions && !_onlySound && !connecting && !dragging)
-            Positioned.fill(child:_TimedSubtitles(text,key:ObjectKey(text),
-              translation:_tr.activeListenable.value ? _tr : null,
-              controls:controls && !locked && !floating,small:floating)),
-          if (!floating && !_editingCaption)
-            Positioned.fill(
-              child: ValueListenableBuilder<bool>(
-                valueListenable: _tr.activeListenable,
-                builder: (ctx, active, _) {
-                  // P1-7: Zero StreamBuilder subscriptions while OFF.
-                  if (!active) return const SizedBox.shrink();
-                  return _buildCaptionOverlayLayer(
-                    ctx,
-                    cinema: cinema,
-                    portraitFull: portraitFull,
-                    editing: false,
-                  );
-                },
-              ),
-            ),
           Listener(onPointerSignal:_wheel,onPointerDown:_touchDown,onPointerUp:_touchEnd,onPointerCancel:_touchEnd,
             onPointerMove:(event) {
               final from = _pressFrom;
@@ -3431,11 +3373,11 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             })),
           if (controls && floating && widget.s.desktop!=null)
             Align(alignment:Alignment.topRight,child:_miniActions()),
-          if (!locked && !floating) ClipRect(child:CustomMultiChildLayout(
+          if (!floating || original) ClipRect(child:CustomMultiChildLayout(
             delegate:_PlayerBands(),
             children:[
-            if (controls) LayoutId(id:_PlayerBand.header,
-              child: LayoutBuilder(key:_topBarKey,builder:(context,bar) {
+            if (!locked && !floating && controls) LayoutId(id:_PlayerBand.header,
+              child: LayoutBuilder(builder:(context,bar) {
                 if (bar.maxHeight<48 || bar.maxWidth<(cinema?96:48)) return const SizedBox.shrink();
                 return DecoratedBox(
                   decoration:const BoxDecoration(gradient:LinearGradient(
@@ -3557,11 +3499,11 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                 ]));
               }),
             ),
-            if (controls && !seekable && !connecting && session.stage != Stage.failed)
+            if (!locked && !floating && controls && !seekable && !connecting && session.stage != Stage.failed)
               LayoutId(id:_PlayerBand.transport,
-                child:KeyedSubtree(key:_bottomBarKey,child:_liveTransport(cinema)),
+                child:_liveTransport(cinema),
               ),
-            if (seekable && player is Timeline && session.replay!=null &&
+            if (!locked && !floating && seekable && player is Timeline && session.replay!=null &&
                 !connecting && session.stage != Stage.failed)
               LayoutId(id:_PlayerBand.transport,
               child: Focus(focusNode:_replayFocus,canRequestFocus:false,skipTraversal:true,
@@ -3600,6 +3542,16 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                 ),
               )),
             ),
+            if (original || translate)
+              LayoutId(id:_PlayerBand.captions,child:LayoutBuilder(builder:(context,constraints) {
+                final bounds=constraints as _CaptionBounds;
+                return Stack(fit:StackFit.expand,children:[
+                  if (original) _TimedSubtitles(text,key:ObjectKey(text),
+                    translation:translate?_tr:null,bounds:bounds,small:floating),
+                  if (translate) _buildCaptionOverlayLayer(bounds,cinema:cinema,
+                    portraitFull:portraitFull,editing:editing),
+                ]);
+              })),
           ])),
           if (_showEntry && _mayRestoreChat && !connecting && session.stage!=Stage.failed)
             Positioned(left:12,right:12,bottom:controls?(_showRuler?114:70):20,child:IgnorePointer(
@@ -3629,15 +3581,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                 constraints:const BoxConstraints(maxWidth:440),child:Material(
                   child:SafeArea(child:_transcriptView())))),
             ])),
-          if (!floating && _editingCaption && !locked)
-            Positioned.fill(
-              child: _buildCaptionOverlayLayer(
-                context,
-                cinema: cinema,
-                portraitFull: portraitFull,
-                editing: true,
-              ),
-            ),
         ],
       ),
     );
