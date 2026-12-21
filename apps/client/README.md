@@ -79,6 +79,12 @@ python3 toolchain/apple_build.py macos --identity upgrade
 - 覆盖前先导出备份，核对原安装实际标识和签名团队。用户重新签名的安装包可能使用其他标识。iOS 分享还须核对主程序和扩展实际签名中的 App Group 及共享文件读写。仅检查 Info.plist 不足以验证签名和原数据容器。
 - 在原容器内可通过“读取旧版数据库或 Hive 文件”预览本机旧库，选择范围后再确认。macOS 仍可选择旧版资料目录。未找到原资料时可另选备份文件。
 
+## 全平台更新清单核验
+
+在仓库根目录完成依赖解析后，运行 `dart apps/client/tool/release_probe.dart <清单目录> [上一版releases.json [成品目录]]`。清单目录包含 `version.json` 和 `releases.json`，最新版本排在首位。工具只读取本地文件，复用客户端解析器核对各端默认安装包、版本、下载地址和历史文件数量。全端发版时保留 Android 三个分架构包，旧版客户端不会选择通用包。
+
+传入上一版清单可核对旧记录是否按原顺序完整保留。再传入成品目录，工具会逐个比对所选文件的字节数和 SHA-256。仅检查清单时会显示 `metadata only`。正式签名、线上下载和安装升级需另行验证。
+
 ## 集中检查
 
 全仓分析前，在 `native/astra_ui` 单独执行 `flutter pub get --enforce-lockfile`，在 `native/ort_shared`、`native/ort_apple`、`native/speech_ai` 分别执行 `dart pub get --enforce-lockfile`。标准版工作区使用 `native/speech_standard`。AI 和 Apple AI 的覆盖文件仅在独立构建副本内复制为 `apps/client/pubspec_overrides.yaml`，各自解析依赖。Apple AI 为兼容 nativeapi 单独固定 code_assets 2.2.0，更新后需检查 ONNX 的构建钩子和 Apple 平台动态库装载。

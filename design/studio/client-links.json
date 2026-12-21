@@ -1886,7 +1886,17 @@
       [
         "更新清单失效处理",
         "packages/adapters/lib/releases.dart",
-        "if (release==null) return _known=ReleaseSnapshot("
+        "final remote = pointer.match(historyRows);"
+      ],
+      [
+        "历史文件名称与原始下载地址",
+        "packages/adapters/lib/release_feed.dart",
+        "final name = url.pathSegments.last;"
+      ],
+      [
+        "平台更新清单与构建号匹配",
+        "packages/adapters/lib/release_feed.dart",
+        "PublishedRelease? match("
       ],
       [
         "清单重试提示",
@@ -5718,7 +5728,7 @@
       ],
       [
         "包的适配与来源",
-        "packages/adapters/lib/releases.dart",
+        "packages/adapters/lib/release_feed.dart",
         "ReleaseAsset? _asset("
       ],
       [
@@ -21034,18 +21044,18 @@
       ],
       [
         "平台和架构筛选",
-        "packages/adapters/lib/releases.dart",
+        "packages/adapters/lib/release_feed.dart",
         "bool _offered("
       ],
       [
         "版本标签与构建号一致",
-        "packages/adapters/lib/releases.dart",
-        "final named = tag==null"
+        "packages/adapters/lib/release_feed.dart",
+        "final named = tag == null"
       ],
       [
         "多端覆盖字段合并",
-        "packages/adapters/lib/releases.dart",
-        "final manifest={...data"
+        "packages/adapters/lib/release_feed.dart",
+        "final manifest = {...data"
       ],
       [
         "电视检查更新入口",
@@ -21097,7 +21107,7 @@
       ],
       [
         "原仓库与原标签绑定",
-        "packages/adapters/lib/releases.dart",
+        "packages/adapters/lib/release_feed.dart",
         "Uri? _resourceUrl("
       ],
       [

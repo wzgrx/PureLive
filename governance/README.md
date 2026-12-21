@@ -31,6 +31,11 @@
 
 ## 2026-12-21 工作区集中验收
 
+### 历史下载与多端选包
+
+- 取默认分支 [dd13848fc 的两份清单](https://github.com/wzgrx/PureLive/tree/dd13848fc75c8e8ffdb5cc60ffded30ddff1f933/assets)，通过本地回送服务调用客户端。修复前 231 个版本只识别 975 个文件，4 个版本的文件列表被清空。旧库 APK 曾以架构、无后缀包名或电视型号作为显示名。[解析器](../packages/adapters/lib/release_feed.dart)按原仓库与标签核对旧格式，界面显示实际文件名。修复后识别全部 1,170 个文件。两个旧库的 706 个文件均仅可在浏览器打开。当前仓库和有摘要的条目仍要求名称精确匹配。
+- [三项回归](../packages/adapters/test/release_feed_test.dart)覆盖历史别名、跨仓库和标签不匹配、分架构选择和通用回退。静态分析通过。[全端检查](../apps/client/tool/release_probe.dart)在正式 5.8.0 清单选出 10 个包。另用本地 6.3.0+16300 样例保留原 231 条记录并验证 9 个模拟文件的大小和摘要，拒绝乱序历史和等长内容变化。提取同一默认分支的旧版 Dart 版本比较与选包函数，以 6.0.0+10000 为输入，Android、Windows、Linux、macOS 样例选包通过。未验证旧版端到端安装、历史链接在线可用性或正式成品，未修改线上清单。
+
 ### Android 分架构升级和外观设置
 
 - [四包构建](../toolchain/android_build.py)共用一次 Release 编译。初版通用包多带了六个 x86 插件库，缺少该架构的 Flutter 引擎和应用代码。[限定四包任务](../apps/client/android/app/build.gradle.kts)排除 32 位 x86 后，通用包由 268,615,594 缩至 243,343,490 字节。ARMv7、ARM64、x86_64、通用四包均为 Astra 6.3.0-dev.1+16300。手机和电视入口、版本、ZIP 对齐及 64 位 ELF 加载段对齐通过。每个架构的 12 个原生库与通用包逐个同哈希。

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart';
+import 'release_feed.dart';
 
 /// Only public release data is sent over this transport. Never attach a
 /// broadcaster's cookies, referer or credentials to update requests.
@@ -24,8 +25,9 @@ final class GithubReleases implements ReleaseChannel {
   final bool preferPortable;
   final Future<String?> Function(File,ReleaseAsset) handle;
   final Future<bool> Function(Uri) visit;
-  static const _repo = '/wzgrx/PureLive';
-  static const _bad = Failure(Problem.malformed,'更新数据格式异常，请稍后重试');
+  static const _repo = ReleaseFeed.repository;
+  static const _bad = ReleaseFeed.malformed;
+  late final _feed = ReleaseFeed(platform, abi, preferPortable:preferPortable);
   static const _cancelled = Failure(Problem.cancelled,'下载已暂停，可继续下载');
   static const _corrupt = Failure(Problem.malformed,'安装包校验未通过，请重新下载');
   static const _network = Failure(Problem.transport,'连接 GitHub 失败，请检查网络后重试');
@@ -76,157 +78,13 @@ final class GithubReleases implements ReleaseChannel {
     }
   }
 
-  static const _historyRepositories = {
-    'wzgrx/PureLive', 'wzgrx/pure_live', 'liuchuancong/pure_live',
-  };
-  static final _filename = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,179}$');
-
-  bool _official(Uri? page) => page != null && page.scheme=='https' &&
-      page.host=='github.com' && page.port==443 && page.userInfo.isEmpty &&
-      !page.hasQuery && !page.hasFragment &&
-      // Some archived asset names contain a literal '+' escaped by GitHub.
-      // Compare decoded components below. Encoded slashes remain invalid.
-      !page.path.replaceAll(RegExp('%2b',caseSensitive:false),'+').contains('%');
-
-  String? _tag(Uri? page,{bool historical=false}) {
-    if (!_official(page)) return null;
-    final parts = page!.pathSegments;
-    if (parts.length != 5 || parts[2]!='releases' || parts[3]!='tag' ||
-        !_historyRepositories.contains(parts.take(2).join('/')) ||
-        !historical && '/'+parts.take(2).join('/')!=_repo) return null;
-    return ReleaseNumber.read(parts.last,null)==null ? null : parts.last;
-  }
-
   @override
   Future<bool> browse(Uri page) async {
     final history = _past?.any((r)=>r.resources.any((file)=>file.uri==page))==true;
-    if (!history && _tag(page,historical:true)==null &&
+    if (!history && !_feed.isReleasePage(page) &&
         page.toString()!='https://github.com$_repo/releases' &&
         page.toString()!='https://github.com$_repo') return false;
     return visit(page);
-  }
-
-  PackageAction? _action(String name) {
-    final lower = name.toLowerCase();
-    if (platform=='android' && RegExp(r'-android-(?:arm64-v8a|armeabi-v7a|x86_64|universal)(?:-release)?\.apk$').hasMatch(lower) &&
-        (lower.contains('-android-$abi-') || lower.endsWith('-android-$abi.apk') ||
-        lower.contains('-android-universal-') || lower.endsWith('-android-universal.apk'))) {
-      return PackageAction.android;
-    }
-    if (platform=='windows') {
-      if (lower.endsWith('-windows-$abi-setup.exe')) return PackageAction.setup;
-      if (lower.endsWith('-windows-$abi-portable.zip') ||
-          lower.endsWith('-windows-$abi.msix')) return PackageAction.reveal;
-    }
-    if (platform=='macos' &&
-        (lower.contains('-macos-universal.') || lower.contains('-macos-$abi.')) &&
-        (lower.endsWith('.dmg') || lower.endsWith('.zip'))) return PackageAction.reveal;
-    if (platform=='linux' && lower.contains('-linux-$abi.') &&
-        (lower.endsWith('.tar.gz') || lower.endsWith('.deb') ||
-          lower.endsWith('.appimage'))) return PackageAction.reveal;
-    if (platform=='ios' && lower.contains('-ios-') && lower.endsWith('.ipa')) return PackageAction.export;
-    return null;
-  }
-
-  // A history link stays attached to the repository and tag that originally
-  // published it. Never turn an archived project URL into a current installer.
-  Uri? _resourceUrl(Map item, Uri page) {
-    final raw = item['url'], name = item['name'];
-    if (raw is! String || name is! String || !_filename.hasMatch(name)) return null;
-    final url = Uri.tryParse(raw);
-    if (url==null || !_official(url)) return null;
-    final release = page.pathSegments, parts = url.pathSegments;
-    if (parts.length!=6 || parts.take(3).join('/')!=release.take(3).join('/') ||
-        parts[3]!='download' || parts[4]!=release.last || parts.last!=name) return null;
-    return url;
-  }
-
-  ReleaseAsset? _asset(Map item,Uri url,ReleaseNumber number) {
-    final name = item['name'] as String;
-    final bytes = item['size_bytes'], digest = item['sha256'];
-    if (!name.startsWith('PureLive-'+number.version+'-'+number.build.toString()+'-') ||
-        bytes is! int || bytes<1 || bytes>2147483648 || digest is! String ||
-        !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(digest)) return null;
-    final action = _action(name);
-    return action==null ? null : ReleaseAsset(name,url,bytes,digest.toLowerCase(),action);
-  }
-
-  bool _published(Map data) =>
-      (!data.containsKey('prerelease') || data['prerelease']==false) &&
-      (!data.containsKey('draft') || data['draft']==false);
-
-  PublishedRelease? _parse(Object? data,{bool latest=false}) {
-    if (data is! Map || !_published(data)) return null;
-    final build = data['build_number'];
-    if (data.containsKey('build_number') &&
-        (build is! int && build is! String || !RegExp(r'^[1-9]\d{0,9}$').hasMatch(build.toString()))) return null;
-    final declared = ReleaseNumber.read(data['version'].toString(),build);
-    if (declared==null || latest && (build==null || declared.build<1)) return null;
-    final page = Uri.tryParse(data[latest?'download_url':'github'].toString());
-    final tag = _tag(page,historical:!latest);
-    final named = tag==null ? null : ReleaseNumber.read(tag,null);
-    if (named==null || page==null || named.version!=declared.version ||
-        named.build!=0 && declared.build!=0 && named.build!=declared.build) return null;
-
-    final items = data['files'];
-    final Iterable<Map> records = !latest && items is List ? items.whereType<Map>().take(100) : const <Map>[];
-    final links = <String,({Map row,Uri url})>{};
-    final repeated = <String>{};
-    final builds = <int>{};
-    final stamp = RegExp('^PureLive-'+RegExp.escape(declared.version)+r'-([1-9]\d{0,9})-');
-    for (final item in records) {
-      final url = _resourceUrl(item,page);
-      if (url==null) continue;
-      final name = item['name'] as String;
-      if (links.containsKey(name)) repeated.add(name);
-      links[name] = (row:item,url:url);
-      final n = int.tryParse(stamp.firstMatch(name)?.group(1)??'');
-      if (n!=null && n<=0x7fffffff) builds.add(n);
-    }
-    final number = declared.build>0 ? declared : named.build>0 ? named :
-        builds.length==1 ? ReleaseNumber(declared.major,declared.minor,declared.patch,builds.single) : declared;
-    final files = <ReleaseAsset>[];
-    final resources = <ReleaseResource>[];
-    for (final entry in links.entries) {
-      if (repeated.contains(entry.key)) continue;
-      final item=entry.value;
-      final file=number.build>0 && _tag(page)!=null
-          ? _asset(item.row,item.url,number) : null;
-      if (file!=null) files.add(file);
-      resources.add(ReleaseResource(entry.key,item.url,verified:file?.fromHistory));
-    }
-    files.sort((a,b) {
-      if (platform=='windows' && preferPortable) {
-        final zipA=a.name.toLowerCase().endsWith('-portable.zip');
-        final zipB=b.name.toLowerCase().endsWith('-portable.zip');
-        if (zipA!=zipB) return zipA?-1:1;
-      }
-      final action=a.action.index.compareTo(b.action.index);
-      if (action!=0) return action;
-      final universal=a.name.contains('universal') ? 1 : 0;
-      final other=b.name.contains('universal') ? 1 : 0;
-      return universal!=other ? universal.compareTo(other) : a.name.compareTo(b.name);
-    });
-    resources.sort((a,b) {
-      if ((a.verified==null)!=(b.verified==null)) return a.verified==null?1:-1;
-      return a.name.compareTo(b.name);
-    });
-    final text = data[latest?'version_desc':'changelog'];
-    return PublishedRelease(number,page,text is String ? text.trim() : '',
-        date:data['date']?.toString()??'',assets:List.unmodifiable(files),
-        resources:List.unmodifiable(resources));
-  }
-
-  bool _offered(ReleaseAsset file,Map manifest) {
-    if (platform=='android') {
-      final abis=manifest['android_abis'];
-      if (abis!=null && abis is! List) return false;
-      final available=abis is List ? abis : const ['arm64-v8a'];
-      if (file.name.toLowerCase().contains('-android-universal')) return true;
-      return available.contains(abi);
-    }
-    if (file.name.toLowerCase().endsWith('.msix')) return manifest['windows_msix_available']==true;
-    return true;
   }
 
   @override
@@ -236,24 +94,7 @@ final class GithubReleases implements ReleaseChannel {
   }
   Future<List<PublishedRelease>> _releases() async {
     final reply = await _read('releases');
-    final data = reply is Map ? reply['releases'] : reply;
-    if (data is! List || data.length>10000) throw _bad;
-    final rows=<String,PublishedRelease>{};
-    for (final item in data) {
-      final r=_parse(item);
-      if (r==null) continue;
-      final key=r.number.id, old=rows[key];
-      if (old==null) {
-        rows[key]=r;
-      } else {
-        // A repeated build identity is not evidence that either set of
-        // packages is current. Preserve its notes and page, skip downloads.
-        rows[key]=PublishedRelease(old.number,old.page,old.notes,date:old.date);
-      }
-    }
-    if (rows.isEmpty) throw _bad;
-    final sorted = rows.values.toList()..sort((a,b)=>b.number.compareTo(a.number));
-    return _past=List.unmodifiable(sorted);
+    return _past = _feed.history(reply);
   }
 
   @override
@@ -278,17 +119,8 @@ final class GithubReleases implements ReleaseChannel {
   Future<ReleaseSnapshot> _query() async {
     final local = await installed();
     final data=await _read('version');
-    if (data is! Map || !_published(data)) throw _bad;
-    final platforms=data['platforms'];
-    if (platforms!=null && platforms is! Map) throw _bad;
-    final own=platforms is Map ? platforms[platform] : null;
-    if (platforms is Map && !platforms.containsKey(platform)) {
-      throw const Failure(Problem.unsupported,'正式版尚未提供当前平台的更新');
-    }
-    if (platforms is Map && own is! Map) throw _bad;
-    final manifest={...data,if (own is Map) ...own};
-    final current=_parse(manifest,latest:true);
-    if (current==null) throw _bad;
+    final pointer = _feed.pointer(data);
+    final current = pointer.current;
     final prior=_known;
     if (prior!=null && prior.remote.number.compareTo(current.number)>0) {
       throw const Failure(Problem.unavailable,'收到较旧的发布记录，保留上次检查结果');
@@ -305,12 +137,8 @@ final class GithubReleases implements ReleaseChannel {
       settings?.recordEvent(SystemEvent.updateError);
       return _known=ReleaseSnapshot(local,current,listingUnavailable:true);
     }
-    final release=historyRows.where((r)=>r.number.compareTo(current.number)==0 &&
-        _tag(r.page)==_tag(current.page)).firstOrNull;
-    if (release==null) return _known=ReleaseSnapshot(local,current,listingUnavailable:true);
-    final remote=PublishedRelease(current.number,current.page,
-        current.notes.isEmpty ? release.notes : current.notes,
-        date:release.date,assets:List.unmodifiable(release.assets.where((item)=>_offered(item,manifest))));
+    final remote = pointer.match(historyRows);
+    if (remote==null) return _known=ReleaseSnapshot(local,current,listingUnavailable:true);
     return _known=ReleaseSnapshot(local,remote);
   }
 
