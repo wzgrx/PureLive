@@ -645,6 +645,15 @@ function archiveAction(n){
   previewTo('route.ArchivePlayer');return true
  }
  const restart=()=>{s.pageSize=12;s.clearAsk=s.seriesOpen=s.duAsk=s.lookup=s.date=s.custom=false;s.stage='main'};
+ // Switching a remote list clears local filters just like _openView.
+ // Repeating the same search refreshes in place.
+ const openDouyu=(view,uploads=false,term='')=>{
+  restart();
+  if(view!==s.duView||uploads!==s.duUploads||s.remoteTerm!==term){
+   s.keyword=s.from=s.to='';s.range=0;s.sort=false
+  }
+  s.duView=view;s.duUploads=uploads;s.remoteTerm=term
+ };
  if(n.matches('.arScanMode')){
   s.scanOff=!s.scanOff;focus='.arScanMode'
  }
@@ -664,11 +673,16 @@ function archiveAction(n){
   if(s.series!==index){restart();s.series=index;s.keyword='';s.range=0}
   s.seriesOpen=false;focus='.arSeries'
  }
+ else if(n.matches('.arAuthor')){
+  const uploads=s.duView===2&&s.duUploads;
+  s.selectedHost=n.dataset.author;s.creatorKey='sample:'+s.selectedHost;
+  openDouyu(uploads?4:3,uploads);focus='.arDuViews .on'
+ }
  else if(n.matches('.arDuViews .opt')){
   if(index===2){s.duAsk=!s.duAsk;s.lookup=s.date=s.clearAsk=false;s.duDraft=s.remoteTerm||s.lastDuTerm||'';focus='.arDuInput'}
-  else if(index!==s.duView){restart();s.duView=index;s.duUploads=index===4;s.remoteTerm=s.keyword='';s.range=0;s.sort=false;focus='.arDuViews .on'}else return true
+  else if(index!==s.duView){openDouyu(index,index===4);focus='.arDuViews .on'}else return true
  }
- else if(n.matches('.arDuTypes .opt')){if(s.duUploads===(index===1))return true;restart();s.duUploads=index===1;focus='.arDuTypes .on'}
+ else if(n.matches('.arDuTypes .opt')){if(s.duUploads===(index===1))return true;openDouyu(2,index===1,s.remoteTerm);focus='.arDuTypes .on'}
  else if(n.matches('.arDuSubmit')){
   const term=(s.duDraft||'').trim();if(!term){say('请输入关键词');return true}
   s.lastDuTerm=term;
@@ -682,7 +696,7 @@ function archiveAction(n){
   if(term.length>120||term.includes('://')||/^(?:\/\/|(?:[\w-]+\.)+[a-z]{2,}(?:[\/?#:]|$)|purelive:)/i.test(term)){
    say('请输入关键词或斗鱼视频链接');return true
   }
-  restart();s.duView=2;s.remoteTerm=term;s.keyword='';s.range=0;focus='.arDuViews .on'
+  openDouyu(2,s.duUploads,term);focus='.arDuViews .on'
  }
  else if(n.matches('.arClearHistory')){s.clearAsk=!s.clearAsk;s.lookup=s.duAsk=s.date=false;focus='.arKeepVisits'}
  else if(n.matches('.arKeepVisits,.arDropVisits')){
@@ -693,7 +707,7 @@ function archiveAction(n){
   s.clearAsk=false;focus='.arClearHistory'
  }
  else if(n.matches('.arMoreSites'))s.moreSites=!s.moreSites;
- else if(n.matches('.arSite')){if(s.site===Number(n.dataset.source))return true;restart();s.sort=false;s.series=1;s.duView=0;s.remoteTerm='';s.duUploads=false;s.creatorKey='';s.site=Number(n.dataset.source);s.hostInput='';s.ordering=s.custom=s.moreSites=s.date=s.lookup=false;s.stage='main';s.range=s.seed=s.batch=0;s.keyword=''}
+ else if(n.matches('.arSite')){if(s.site===Number(n.dataset.source))return true;restart();s.sort=false;s.series=1;s.duView=0;s.remoteTerm='';s.duUploads=false;s.selectedHost=s.creatorKey='';s.site=Number(n.dataset.source);s.hostInput='';s.ordering=s.custom=s.moreSites=s.date=s.lookup=false;s.stage='main';s.range=s.seed=s.batch=0;s.keyword=''}
  else if(n.matches('.arReload,.arReset')){
   const failed=s.stage==='error';
   if(s.catalog&&n.matches('.arReset')&&!failed&&s.keyword){
@@ -764,7 +778,7 @@ function archiveAction(n){
    s.duUploads=s.duView===4;s.remoteTerm=''
   }
   if(changed){s.range=0;s.keyword=''}
-  s.creatorKey=input;s.lookup=false;s.stage='main';s.batch=0;s.hostInput='';
+  s.selectedHost='';s.creatorKey=input;s.lookup=false;s.stage='main';s.batch=0;s.hostInput='';
   say(uid?'按主播 UID 展示本地示例。':s.site===2&&/^[0-9]+$/.test(input)?
     '按房间号展示本地示例，实际使用时会先核对主播。':'展示本地示例，未查询真实房间。')
  }

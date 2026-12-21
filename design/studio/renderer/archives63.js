@@ -77,7 +77,7 @@ function arNextPart63(entry,scene){
 function arRecord63(s,i){
  const local=s.site===1&&s.duView===1;
  const key=s.catalog?JSON.stringify(['videos',s.site,s.seed,s.batch*12+i]):JSON.stringify([s.site,s.catalog,s.site===0?s.series:s.site===1?s.duView:s.batch,
-  s.site===1&&s.duView===2?s.remoteTerm:s.creatorKey||'',s.site===1&&s.duUploads,i]);
+  s.site===1&&s.duView===2?s.remoteTerm:s.site===1&&s.duView<2?'':s.creatorKey||'',s.site===1&&s.duUploads,i]);
  s.journal??=Object.create(null);
  if(!s.journal[key]){
   const multi=!s.catalog&&(s.site===0||s.site===1&&!s.duUploads||/soop/i.test(data.platforms[s.site]?.name||''));
@@ -131,10 +131,17 @@ function arCards63(s){
   const known=!jd&&(!c||arVodSite63(s.site)!=='kwai');
   const resume=seen>0?note+arClock63(seen):'';
   const caption=[c?resume:'',known?time:''].filter(Boolean).join(' / ');
-  const stamp=!c&&resume?txt(resume,'arLastSeen'):'';
+  const compact=(entry.multi?'#'+arStepNumber63(entry,entry.scene)+' · ':'')+arClock63(seen);
+  const stamp=!c&&resume?'<span class="arLastSeen" aria-label="'+safe(resume)+'">'+txt(resume,'arLong')+txt(compact,'arCompact')+'</span>':'';
   const bar=c&&known&&seen>0?'<span class="arWatched" style="width:'+Math.min(100,100*seen/entry.seconds)+'%"></span>':'';
   const thumb=box(media(file+'.jpg','film')+stamp+(caption?txt(caption,'arStamp'):'')+bar,'arPhoto');
-  return '<div class="card arCard" data-ar-i="'+i+'" data-ar-cover="'+ref(i)+'">'+thumb+txt(name,'arName')+txt(c?arPlatform63(s.site).name+' · '+nick:arIso63(i)+' · '+nick,'arBy')+'</div>'
+  const card='<div class="card arCard" data-ar-i="'+i+'" data-ar-cover="'+ref(i)+'">'+thumb+txt(name,'arName');
+  if(!c&&s.site===1&&s.duView<3){
+   const target=s.duView===2&&s.duUploads?'主播投稿':'主播回放';
+   const by='<button type="button" class="btn plain arAuthor" data-author="'+safe(nick)+'" aria-label="'+safe(nick+' · '+target)+'">'+txt(nick,'arBy')+ic('arrow_right_s',16)+'</button>';
+   return box(card+txt(arIso63(i),'arBy')+'</div>'+by,'arCreatorCard')
+  }
+  return card+txt(c?arPlatform63(s.site).name+' · '+nick:arIso63(i)+' · '+nick,'arBy')+'</div>'
  }).join('');
  return (loading?row(ic('loader_4',17)+txt(c?uiText63('正在加载视频'):'正在加载回放'),'arRead'):row(txt(c?arCount63(count,rows.length):'已加载 '+count+' 条 · 符合 '+rows.length+' 条')+spacer+txt(c?uiText63(arOrder63[s.order]):(s.sort?'最早在前':'最近在前')),'arRead'))+
   '<div class="arGrid" style="--num:'+cols+'">'+list+'</div>'+(loading?'':footer||txt('已显示全部内容','arEnd'))

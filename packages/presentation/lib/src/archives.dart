@@ -1054,10 +1054,7 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
                                         child:DecoratedBox(decoration:BoxDecoration(color:Colors.black54,
                                           borderRadius:BorderRadius.circular(5)),child:Padding(
                                           padding:const EdgeInsets.symmetric(horizontal:5,vertical:3),
-                                          child:AstraText(part==null?'上次看到 {time}':'上次看到第 {part} 段 · {time}',
-                                            args:{'time':_duration(Duration(milliseconds:resume.ms)),if (part!=null) 'part':part},
-                                            maxLines:1,
-                                            overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white)))))),
+                                          child:ArchivePosition(_duration(Duration(milliseconds:resume.ms)),part:part))))),
                                     if (v.group.isNotEmpty)
                                       Positioned(
                                         left: 6,
@@ -1068,10 +1065,9 @@ class _ArchivesState extends State<_Archives> with _PlaybackPanel<_Archives> {
                                             color: Colors.black54,
                                             child: Padding(
                                               padding: const EdgeInsets.all(3),
-                                              child: Text(
-                                                v.group,maxLines:1,overflow:TextOverflow.ellipsis,
-                                                style: const TextStyle(color:Colors.white,fontSize:11),
-                                              ),
+                                              child: FittedBox(fit:BoxFit.scaleDown,
+                                                child:Text(v.group,maxLines:1,
+                                                  style:const TextStyle(color:Colors.white,fontSize:11))),
                                             ),
                                           ),
                                         ),

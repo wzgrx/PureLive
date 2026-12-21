@@ -4,6 +4,7 @@ import 'dart:convert' show jsonEncode;
 import 'dart:ui' as ui;
 import 'dart:math' as math;
 
+import 'src/archive_position.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show debugPrint, listEquals, ValueListenable;

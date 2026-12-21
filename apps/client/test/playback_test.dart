@@ -61,6 +61,40 @@ class Output implements Decoder {
   }
 }
 
+final class _DouyuSearch implements Transport {
+  @override
+  Future<String> read(Uri url, {Map<String, String> headers = const {},
+      Map<String, String>? form, int maxBytes = 0}) async {
+    if (url.path == '/') return '''
+      <article>
+        <a data-preview-cover href="/show/featured1?ap=1" aria-label="game"><span>52:30</span></a>
+        <a href="https://www.douyu.com/123">直播中</a>
+        <a href="/author/A123">Name<!-- --> · 8-7</a>
+      </article>
+      <article>
+        <a data-preview-cover href="/show/featured2" aria-label="other"></a>
+        <a href="/author/B123">B</a><a href="/author/C123">C</a>
+      </article>''';
+    expect(url.path, '/japi/search/api/searchVideo');
+    final uploads = url.queryParameters['tabType'] == '0';
+    final second = url.queryParameters['page'] == '2';
+    return jsonEncode({'error': 0, 'data': {
+      'total': 21,
+      (uploads ? 'relateVideo' : 'relateVideotape'): [
+        if (!second) ...[
+          {'hashId': 'replay01', 'publishTimestamp': 1630749709, 'publishTime': '5小时前'},
+          {'hashId': 'replay02', 'publishTime': '昨天'},
+          {'hashId': 'replay03', 'uploadDate': '2021-02-29'},
+        ] else ...[
+          {'hashId': 'replay02', 'publishTimestamp': '1630749710000'},
+          {'hashId': 'replay04', 'publishTimestamp': 0, 'uploadDate': '2021-09-01'},
+          {'hashId': 'replay05', 'publishTime': '2021-09-02'},
+        ],
+      ],
+    }});
+  }
+}
+
 final class _VideoResponse implements Transport {
   _VideoResponse(this.ids, this.split);
   final bool split;
@@ -104,6 +138,33 @@ final class _VideoOutput extends Output implements Timeline {
 }
 
 void main() {
+  test('Douyu recommendations identify the card author only when unambiguous', () async {
+    final api = ReplayArchive(_DouyuSearch());
+    final batch = await api.douyuVideos(const DouyuListing(), 1);
+    final first = batch.items.first;
+    expect([first.name, first.userId, first.group, first.started], ['Name', 'A123', '52:30', null]);
+    expect(batch.items.last.userId, isEmpty);
+  });
+
+  test('Douyu replay and upload searches keep exact publication dates across pages', () async {
+    final api = ReplayArchive(_DouyuSearch());
+    final published = DateTime.fromMillisecondsSinceEpoch(1630749709000);
+    final filter = ArchiveFilter('', start: published, end: published);
+    for (final uploads in [false, true]) {
+      final catalog = ArchiveCatalog.douyu(api, DouyuListing(query: 'example', uploads: uploads));
+      addTearDown(catalog.dispose);
+      await catalog.next();
+      expect(catalog.visible(filter, newest: true).single.started, published);
+      await catalog.next();
+      expect(catalog.visible(filter, newest: true).map((r) => r.started),
+          [published.add(const Duration(seconds: 1)), published]);
+      expect(catalog.visible(ArchiveFilter(''), newest: false).map((r) => r.started),
+          [DateTime(2021, 9, 1), DateTime(2021, 9, 2), published,
+            published.add(const Duration(seconds: 1)), null]);
+      expect(catalog.more, isFalse);
+    }
+  });
+
   for (final (shared, split) in [(true, false), (false, false), (true, true), (false, true)]) {
     final kind = split ? 'segmented' : 'single file';
     test(shared ? '$kind reused CID cannot restore or replace another page bookmark'

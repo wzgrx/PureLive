@@ -23,6 +23,25 @@ extension _DouyuDirectory on ReplayArchive {
     return up;
   }
 
+  // Search uses a publication epoch, while creator pages carry the
+  // recording's actual start. Never turn "5小时前" or "8-7" into a date.
+  static DateTime? _publication(Json row,Object? fallback) {
+    for (final value in [row['start_time'],row['create_time'],row['ctime'],
+        row['publish_time'],row['publishTimestamp'],fallback]) {
+      final parsed=_time(value);
+      if (parsed!=null && parsed.year>=2000 && parsed.year<2100) return parsed;
+    }
+    for (final label in [row['uploadDate'],row['publishTime']]) {
+      final match=_calendarDay.firstMatch(_str(label));
+      if (match==null) continue;
+      final year=int.parse(match[1]!),month=int.parse(match[2]!),day=int.parse(match[3]!);
+      final date=DateTime(year,month,day);
+      if (date.year==year && date.month==month && date.day==day) return date;
+    }
+    return null;
+  }
+  static final _calendarDay=RegExp(r'^(20\d\d)-(\d\d?)-(\d\d?)$');
+
   Room? _dyCard(Json data,{String owner='',String nickname='',Object? date}) {
     final video=_firstLabel([data['hashId'],data['hash_id'],data['vid']]);
     final who=_firstLabel([data['upId'],data['up_id']]);
@@ -30,9 +49,8 @@ extension _DouyuDirectory on ReplayArchive {
     final uid=who.isEmpty?owner:who;
     final by=_library.label(_firstLabel([data['owner'],data['nickname'],data['author'],data['author_name']]));
     final text=_library.label(_firstLabel([data['title'],data['name']]));
-    final published=[data['start_time'],data['create_time'],data['ctime'],data['publish_time'],date]
-        .map(_time).whereType<DateTime>().firstOrNull;
-    final length=[data['video_duration'],data['duration'],data['video_str_duration']]
+    final published=_publication(data,date);
+    final length=[data['video_duration'],data['duration'],data['video_str_duration'],data['durationData']]
         .map(_DouyuRecordings._length).where((s)=>s.isNotEmpty).firstOrNull;
     return _item('douyu',video,fromArchive:true,author:by.isNotEmpty?by:nickname.isNotEmpty?nickname:'斗鱼',
         creatorId:uid!='0' && _authorKey.hasMatch(uid)?uid:'',
@@ -46,6 +64,32 @@ extension _DouyuDirectory on ReplayArchive {
     // Parse off the UI isolate. Return only immutable room metadata, never
     // the DOM or the transport that supplied it.
     return Isolate.run(()=>_parseRecommendations(body));
+  }
+
+  // Only join a video to a creator inside its own unambiguous preview
+  // card. Featured links and live-room badges are not VOD author IDs.
+  static final _authorLink=RegExp(r'^/author/([a-zA-Z0-9]{1,64})/?$');
+  static final _durationLabel=RegExp(r'^\d{1,5}:\d\d(?::\d\d)?$');
+  static ({String uid,String name,String length})? _previewDetails(htmlDom.Element link) {
+    if (!link.attributes.containsKey('data-preview-cover')) return null;
+    var card=link.parent;
+    for (var depth=0;card!=null && depth<12;depth++,card=card.parent) {
+      if (card.localName!='article') continue;
+      if (card.querySelectorAll('a[data-preview-cover]').length!=1) return null;
+      final authors=card.querySelectorAll('a[href^="/author/"]');
+      if (authors.length!=1) return null;
+      final author=authors.single;
+      final uid=_authorLink.firstMatch(author.attributes['href']!)?[1];
+      if (uid==null || uid=='0') return null;
+      final label=author.text.trim();
+      final split=label.lastIndexOf(' · ');
+      final name=(split<0?label:label.substring(0,split)).trim();
+      final duration=link.querySelectorAll('span').map((el)=>el.text.trim())
+          .where(_durationLabel.hasMatch).firstOrNull;
+      return (uid:uid,name:String.fromCharCodes(name.runes.take(120)),
+          length:_DouyuRecordings._length(duration));
+    }
+    return null;
   }
 
   static ReplayBatch _parseRecommendations(String body) {
@@ -69,7 +113,10 @@ extension _DouyuDirectory on ReplayArchive {
           .map((v)=>v.trim()).where((v)=>v.isNotEmpty).firstOrNull;
       if (caption==null) continue;
       final thumb=_webUrl(image?.attributes['data-src']??image?.attributes['src']);
-      result[video]=Room(RoomId('replay','douyu:'+video),name:'斗鱼',
+      final details=_previewDetails(anchor);
+      result[video]=Room(RoomId('replay','douyu:'+video),
+          name:details!=null && details.name.isNotEmpty?details.name:'斗鱼',
+          userId:details?.uid??'',group:details?.length??'',fromArchive:true,
           title:String.fromCharCodes(caption.replaceAll(RegExp(r'\s+'),' ').runes.take(240)),
           cover:thumb,status:Broadcast.replay);
       if (result.length==100) break;

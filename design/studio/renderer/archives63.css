@@ -18,12 +18,24 @@
 .arShelf .arGrid{display:grid;gap:16px 12px;grid-template-columns:repeat(var(--num),minmax(0,1fr))}
 .arShelf .arCard{display:grid;gap:5px;min-width:0;box-shadow:none;border-radius:0;background:transparent;outline-offset:3px}
 .arShelf .arPhoto,.arShelf .arDummy,.arWatch .arSmall{aspect-ratio:16/9;position:relative;overflow:hidden;border-radius:11px;background:var(--bar)}
+.arShelf .arPhoto{container-type:inline-size}
+.arShelf .arLastSeen .arCompact{display:none}
+@container (max-width:170px){
+ .arShelf .arLastSeen .arLong{display:none}
+ .arShelf .arLastSeen .arCompact{display:inline}
+}
 .arShelf .arPhoto img,.arWatch .arSmall img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
 .arShelf .arWatched{position:absolute;inset:auto auto 0 0;height:3px;background:var(--primary,#8bafff)}
 .arShelf .arStamp{position:absolute;max-width:calc(100% - 12px);box-sizing:border-box;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;bottom:6px;right:6px;background:#050810d6;color:#fff;font-size:12px;padding:2px 6px;border-radius:5px;font-variant-numeric:tabular-nums}
 .arShelf .arLastSeen{position:absolute;left:5px;top:5px;max-width:calc(100% - 10px);padding:3px 5px;box-sizing:border-box;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#000a;color:#fff;border-radius:5px;font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums}
 .arShelf .arName,.arShelf .arBy{display:block;line-height:1.35;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arShelf .arBy{font-size:12px;color:var(--sub);font-weight:400}
+.arShelf .arCreatorCard{min-width:0;display:grid;grid-template-rows:1fr auto}
+.arShelf .arCreatorCard .arCard{align-content:start}
+.arShelf .arCreatorCard .arAuthor{appearance:none;border:0;font:inherit;cursor:pointer;display:flex;min-width:0;max-width:100%;min-height:36px;justify-content:flex-start;gap:3px;padding:0;color:var(--sub);background:transparent}
+.arShelf .arAuthor .arBy{min-width:0;color:inherit}
+.arShelf .arCreatorCard .arAuthor:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+.arShelf .arCreatorCard .arAuthor:is(:hover,:focus-visible){color:var(--primary)}
 .arShelf .arLine{height:10px;border-radius:7px;background:var(--bar);width:84%;margin-top:9px}
 .arShelf .arShort{width:56%}
 .arShelf .arDummy{background:var(--line)}

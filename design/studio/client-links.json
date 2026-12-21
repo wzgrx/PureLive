@@ -18058,7 +18058,7 @@
       "ui.replay.clear",
       "ui.replay.scenes"
     ],
-    "note": "斗鱼分开本地筛选、回放搜索、推荐、主播投稿及回看记录。进度归属单条视频。清理前在同一事务中核对记录版本。Studio 所有演示使用示例，未访问平台或本机历史。",
+    "note": "斗鱼分开本地筛选、回放搜索、推荐、主播投稿及回看记录。搜索按发布时间筛选，主播录像优先使用开播时间。切换回放和投稿时清空本地筛选，同词刷新保留。进度归属单条视频。清理前在同一事务中核对记录版本。Studio 所有演示使用示例，未访问平台或本机历史。",
     "links": [
       [
         "斗鱼浏览方式",
@@ -18089,6 +18089,26 @@
         "公开视频卡片",
         "packages/providers/lib/douyu_directory.dart",
         "Room? _dyCard("
+      ],
+      [
+        "搜索发布时间和完整日期",
+        "packages/providers/lib/douyu_directory.dart",
+        "static DateTime? _publication("
+      ],
+      [
+        "窄卡片保留分段和完整续播时间",
+        "packages/presentation/lib/src/archive_position.dart",
+        "class ArchivePosition extends StatelessWidget"
+      ],
+      [
+        "点击作者进入回放或投稿目录",
+        "packages/presentation/lib/src/douyu_archives.dart",
+        "Widget _byline(Room item)"
+      ],
+      [
+        "按推荐卡片匹配作者与时长",
+        "packages/providers/lib/douyu_directory.dart",
+        "_previewDetails(htmlDom.Element link)"
       ],
       [
         "推荐页解析",
@@ -21781,7 +21801,7 @@
       [
         "回放进度提示",
         "packages/presentation/lib/src/archives.dart",
-        "child:AstraText(part==null?"
+        "child:ArchivePosition(_duration(Duration(milliseconds:resume.ms)),part:part)"
       ],
       [
         "选择时重读进度",
