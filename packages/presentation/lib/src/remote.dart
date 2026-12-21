@@ -79,7 +79,7 @@ extension _RemotePage on _ClientState {
       final publishedReplay=public && replay && p._clipId==null &&
           (r.id.source=='replay' || r.huyaRecording || r.jdRecording);
       final episodes=publishedReplay && p._offersParts && !p._episodeMenuBusy;
-      final index=p._loadedParts.indexWhere(r.sameEpisode);
+      final index=p._episodeQueue.index;
       final timelineId=bar==null?'':('-'+identityHashCode(bar.clock).toString());
       return ('player-'+identityHashCode(p).toString()+'-'+p.remoteGeneration.toString()+timelineId,<String,Object?>{
         'nick':public ? r.name : '本地播放','title':public ? r.title : '',
@@ -474,7 +474,7 @@ extension _RoomCommands on _Playing {
       case 'next':
         final r = room;
         if (seekable) {
-          final index=_loadedParts.indexWhere(r.sameEpisode);
+          final index=_episodeQueue.index;
           final delta=action=='next'?1:-1;
           if (!_offersParts || _episodeMenuBusy || _clipId!=null || index<0 ||
               index+delta<0 || index+delta>=_loadedParts.length) return false;

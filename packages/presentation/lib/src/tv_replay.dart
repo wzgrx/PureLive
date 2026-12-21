@@ -68,7 +68,7 @@ extension _TvReplayWindow on _Playing {
   Future<void> _pickInlinePart(Room? item) async {
     if (!_showReplayShelf || leaving || !_front || _choosing || _episodeMenuBusy ||
         ModalRoute.isCurrentOf(context)!=true) return;
-    if (item==null || room.sameEpisode(item)) {
+    if (item==null || identical(item,_episodeQueue.current)) {
       _toggleReplayLayout();
       return;
     }
@@ -110,7 +110,7 @@ extension _TvReplayWindow on _Playing {
       },
       child:Material(color:Theme.of(context).colorScheme.surface,
         child:canList
-          ?_EpisodeMenu(widget.s.library,_loadedParts,room,key:_tvEpisodes,
+          ?_EpisodeMenu(widget.s.library,_episodeQueue,key:_tvEpisodes,
               video:info?.annotations!=null || info?.videoFiles!=null,creator:_archiveCreator,
               contentIds:info?.episodeContentIds??const {},series:info?.annotations?.chapter?.series,
               inlineSelection:_pickInlinePart)

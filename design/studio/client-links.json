@@ -11420,7 +11420,7 @@
     "screens": [
       "ui.replay.scenes"
     ],
-    "note": "本场分集标记当前段。有主播来源时可跳到主播回放，返回直播保留原房间。跨平台及自动续播待验。",
+    "note": "分集列表与自动连播共用当前位置。重复行合并，同一视频文件用于不同分集时保留各集。返回直播保留原房间。Windows 本地样本通过，在线和其他平台待验。",
     "links": [
       [
         "分集入口",
@@ -11436,6 +11436,11 @@
         "当前标识",
         "packages/presentation/lib/src/archives.dart",
         "if (ArchiveStart.playing(v.id,widget.playing))"
+      ],
+      [
+        "合并重复行并区分同源分集",
+        "packages/application/lib/src/replay_marks.dart",
+        "static EpisodeQueue resolve("
       ],
       [
         "分集顺序和焦点",
@@ -34916,7 +34921,7 @@
       "ui.replay.scenes",
       "route.History"
     ],
-    "note": "同一视频内按 CID 识别已选分集。第一条哔哩哔哩示例再次打开时，第 2 集调到第 3 位。进度和选中态仍跟随原分集，连播按新目录。真实来源删除分集或给出歧义时提示重新选择。",
+    "note": "选集先核对分 P 和 CID。重排后仅跟随唯一匹配的 CID，同一文件用于多集时按分 P 区分。第一条哔哩哔哩示例再次打开时，第 2 集调到第 3 位。进度和选中态仍跟随原分集，连播按新目录。真实来源删除分集或给出歧义时提示重新选择。",
     "links": [
       [
         "本次选集身份与历史提示分开",
@@ -34966,7 +34971,7 @@
       [
         "高亮已选分集",
         "packages/presentation/lib/src/episodes.dart",
-        "widget.rooms.indexWhere(widget.current.sameEpisode)"
+        "int get current=>widget.queue.index;"
       ],
       [
         "记录对应真实分集",
@@ -35032,22 +35037,22 @@
       [
         "遥控器实际选集位置",
         "packages/presentation/lib/src/remote.dart",
-        "final index=p._loadedParts.indexWhere(r.sameEpisode);"
+        "final index=p._episodeQueue.index;"
       ],
       [
         "遥控器切换前重查当前分集",
         "packages/presentation/lib/src/remote.dart",
-        "final index=_loadedParts.indexWhere(r.sameEpisode);"
+        "final index=_episodeQueue.index;"
       ],
       [
         "电视选中项回到画面",
         "packages/presentation/lib/src/tv_replay.dart",
-        "if (item==null || room.sameEpisode(item))"
+        "if (item==null || identical(item,_episodeQueue.current))"
       ],
       [
         "系统上一集与下一集",
         "packages/presentation/lib/src/room_listening.dart",
-        "final index=clips?.index??(timed?chapters.indexWhere(room.sameEpisode):-1);"
+        "final index=clips?.index??(timed?_episodeQueue.index:-1);"
       ]
     ]
   },

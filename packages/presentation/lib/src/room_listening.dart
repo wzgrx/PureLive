@@ -93,7 +93,7 @@ extension _ListenInRoom on _Playing {
     final chapters=_loadedParts;
     final clipId=_clipId;
     final clips=timed && clipId!=null && !floating && !locked?_orderForClip(clipId):null;
-    final index=clips?.index??(timed?chapters.indexWhere(room.sameEpisode):-1);
+    final index=clips?.index??(timed?_episodeQueue.index:-1);
     final count=clips?.items.length??chapters.length;
     final track=_systemClock.read(previous:index>0,next:index>=0 && index+1<count);
     bool acceptsPosition()=>mounted && !leaving && !_needsSilence && !dragging &&

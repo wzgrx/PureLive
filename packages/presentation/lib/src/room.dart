@@ -740,8 +740,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     return true;
   }
   Decoder? _episodeOwner;
-  Future<List<Room>>? _parts;
-  List<Room> _loadedParts = const [];
+  Future<EpisodeQueue>? _parts;
+  EpisodeQueue _episodeQueue=EpisodeQueue.empty;
+  List<Room> get _loadedParts=>_episodeQueue.items;
   bool _finished = false;
   Room? get _archiveCreator {
     final current=room;
@@ -761,7 +762,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     _episodeIntent++;
     _episodeOwner=null;
     if (_tvEpisodes.currentState!=null) _tvEpisodes=GlobalKey<_EpisodeMenuState>();
-    _loadedParts=const [];
+    _episodeQueue=EpisodeQueue.empty;
     _parts=null;
     _finished=false;
     _episodeMenu=null;
@@ -781,27 +782,28 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     }
   }
 
-  Future<List<Room>> _getEpisodes() {
+  Future<EpisodeQueue> _getEpisodes() {
     final info=session.info;
     final loader=info?.episodes;
-    if (loader==null) return Future.value([room]);
+    if (loader==null) return Future.value(EpisodeQueue.resolve(room,[room]));
     final owner=session.active,id=room.id;
     bool current()=>mounted && !leaving && session.info==info &&
         identical(session.active,owner) && room.id==id;
     return _parts??=Future<List<Room>>.sync(loader).then((list) {
-      if (!current()) return <Room>[];
-      if (!list.any(room.sameEpisode)) {
+      if (!current()) return EpisodeQueue.empty;
+      final queue=EpisodeQueue.resolve(room,list);
+      if (queue.items.isEmpty) {
         _parts=null;
-        return <Room>[];
+        return EpisodeQueue.empty;
       }
       final focusShelf=this._onReplayShelf && _tvShelfStart.hasFocus;
-      setState(()=>_loadedParts=list);
-      if (focusShelf && list.length>1) this._restoreInlineAfterLoad(owner,id);
+      setState(()=>_episodeQueue=queue);
+      if (focusShelf && queue.items.length>1) this._restoreInlineAfterLoad(owner,id);
       if (_mobileHost) _publishPlayback();
-      return list;
+      return queue;
     }).catchError((Object _) {
       if (current()) _parts=null;
-      return <Room>[];
+      return EpisodeQueue.empty;
     });
   }
 
@@ -834,10 +836,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     bool canContinue()=>_automaticEpisode && !_composingLocal && _localDraft.isEmpty;
     if (canContinue()) {
       final id=room.id;
-      final list=await _getEpisodes();
+      final queue=await _getEpisodes();
       if (!_mayAdvance(player,clock) || room.id!=id || !_finished ||
           _episodeIntent!=revision || clock.intent!=seekRevision) return;
-      final index=list.indexWhere(room.sameEpisode);
+      final index=queue.index,list=queue.items;
       if (canContinue() && index>=0 && index+1<list.length) {
         notice(context,ClientWords.of(context,'开始播放第 {i} 集',args:{'i':(index+2).toString()}));
         await switchTo(list[index+1]);
@@ -864,7 +866,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     if (!_offersParts || leaving || _choosing || locked || floating || _episodeMenuBusy) return;
     final ticket=++_episodeIntent;
     final info=session.info,id=room.id;
-    final list=await _getEpisodes();
+    final queue=await _getEpisodes();
+    final list=queue.items;
     if (!mounted || leaving || ticket!=_episodeIntent || info!=session.info || room.id!=id ||
         !_front || locked || floating || _inApp || _choosing || _episodeMenuBusy ||
         ModalRoute.of(context)?.isCurrent!=true) return;
@@ -872,7 +875,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       notice(context,ClientWords.of(context,'分集读取失败，请重试'));
       return;
     }
-    final index=list.indexWhere(room.sameEpisode);
+    final index=queue.index;
     if (index<0 || index+step<0 || index+step>=list.length) {
       notice(context,ClientWords.of(context,index<0?'请重新选择分集':step<0?'已是第一集':'已是最后一集'));
       return;
@@ -921,7 +924,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final info = session.info;
     final request=_episodeMenu;
     _hide?.cancel();
-    final list = await _getEpisodes();
+    final queue=await _getEpisodes();
+    final list=queue.items;
     if (!mounted || leaving || request==null || !identical(_episodeMenu,request) ||
         session.info!=info || !_front || locked || floating || _inApp ||
         ModalRoute.of(context)?.isCurrent!=true) return;
@@ -938,7 +942,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       _armHide();
       return;
     }
-    final menu=_EpisodeMenu(widget.s.library,list,room,
+    final menu=_EpisodeMenu(widget.s.library,queue,
         video:info?.annotations!=null || info?.videoFiles!=null,creator:_archiveCreator,
         contentIds:info?.episodeContentIds??const {},series:info?.annotations?.chapter?.series);
     final size=MediaQuery.sizeOf(context);
@@ -957,7 +961,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     if (session.info!=info && !sameChapter) return;
     if (selected!=null && selected.id==_archiveCreator?.id) {
       await archives();
-    } else if (selected != null && !room.sameEpisode(selected)) {
+    } else if (selected!=null && !identical(selected,queue.current)) {
       await switchTo(selected,keepPaused:session.stage==Stage.paused);
     }
     if (mounted) _armHide();
@@ -2140,7 +2144,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
 
   Future<void> switchTo(Room next,{bool automatic=false,bool interrupting=false,bool keepPaused=false,bool rotating=false}) async {
-    if (!mounted || !next.hasVideoPosition && next.sameEpisode(room) &&
+    // A different page can intentionally reuse the same video file.
+    if (!mounted || !next.hasVideoPosition && next.id==room.id && next.sameEpisode(room) &&
         (room.chatRoom==next.chatRoom || room.episodeCid.isNotEmpty && next.episodeCid.isNotEmpty) &&
         next.timeshift?.start == room.timeshift?.start && !_newBroadcast(next)) return;
     _focusCommand++;

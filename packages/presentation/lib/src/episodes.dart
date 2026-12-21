@@ -1,7 +1,7 @@
 part of '../astra_presentation.dart';
 
 class _EpisodeMenu extends StatefulWidget {
-  const _EpisodeMenu(this.store,this.rooms,this.current,{super.key,this.inlineSelection,this.creator,this.video=false,
+  const _EpisodeMenu(this.store,this.queue,{super.key,this.inlineSelection,this.creator,this.video=false,
       this.contentIds=const {},this.series});
   final ValueChanged<Room?>? inlineSelection;
   final Map<RoomId,String> contentIds;
@@ -9,8 +9,8 @@ class _EpisodeMenu extends StatefulWidget {
   final bool video;
   final Room? creator;
   final Library store;
-  final List<Room> rooms;
-  final Room current;
+  final EpisodeQueue queue;
+  List<Room> get rooms=>queue.items;
   @override
   State<_EpisodeMenu> createState() => _EpisodeMenuState();
 }
@@ -20,7 +20,7 @@ class _EpisodeMenuState extends State<_EpisodeMenu> with _PlaybackPanel<_Episode
   bool get inlinePanel=>widget.inlineSelection!=null;
   late bool autoplay=((widget.video?widget.store.preference('video.autoNext'):null)??
       widget.store.preference('replayAutoNext'))!=false;
-  late final int current=widget.rooms.indexWhere(widget.current.sameEpisode);
+  int get current=>widget.queue.index;
   // One catalogue read per panel. Reordering parts changes their visible
   // number, but not their content id. Never show a mark on the wrong row.
   late final VideoBookmark? _mark=_readMark();

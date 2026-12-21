@@ -83,6 +83,41 @@ final class _Windows implements ArchiveBoundaryIndex {
 }
 
 void main() {
+  group('replay episode order', () {
+    Room page(String suffix, String cid) => Room(
+      RoomId('replay', 'bilibili:BV1234567890$suffix'),
+      name: 'demo', title: suffix, episodeCid: cid, status: Broadcast.replay,
+    );
+
+    test('overlap collapses but separate pages sharing a CID remain selectable', () {
+      final first = page('', '774'), second = page('~p2', '774');
+      final rows = [first, page('~p1', '774'), second, page('~p3', '775')];
+      final queue = EpisodeQueue.resolve(page('~p2~s3', '774'), rows);
+      rows.clear();
+      expect(queue.items, hasLength(3));
+      expect(queue.index, 1);
+      expect(queue.current, same(second));
+      expect(queue.items.first, same(first));
+      expect(first.sameEpisode(second), isTrue);
+    });
+
+    test('a moved CID follows only a unique match and conflicts require a reload', () {
+      final playing = page('~p3', '774');
+      final rows = [page('', '775'), page('~p2', '774'), page('~p3', '776')];
+      expect(EpisodeQueue.resolve(playing, rows).index, 1);
+      expect(EpisodeQueue.resolve(playing, [...rows, page('~p4', '774')]).items, isEmpty);
+      expect(EpisodeQueue.resolve(playing, [...rows, page('~p2', '777')]).items, isEmpty);
+      expect(EpisodeQueue.resolve(playing, [page('', '775')]).items, isEmpty);
+    });
+
+    test('recordings without CIDs retain provider order and file numbers', () {
+      Room file(int n) => Room(RoomId('replay', 'soop:123~f$n'), name: 'demo', title: '$n');
+      final queue = EpisodeQueue.resolve(file(3), [file(7), file(7), file(3), file(9)]);
+      expect(queue.items.map((row) => row.title), ['7', '3', '9']);
+      expect(queue.index, 1);
+    });
+  });
+
   late _NativeClock native;
   late RoomStore store;
   late ReplayProgress clock;
