@@ -8,6 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:astra_adapters/releases.dart';
 import 'package:astra_adapters/routes.dart';
+import 'package:astra_adapters/legacy_files.dart';
 import 'package:astra_adapters/report_share.dart';
 import 'dart:typed_data';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;

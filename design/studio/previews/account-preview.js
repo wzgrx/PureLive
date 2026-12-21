@@ -39,7 +39,10 @@ function attachBatch(s){
 // Local migration examples share the desktop, mobile and TV entry.
 // The examples have no native file picker and never read visitor files.
 function directoryImport63(){
- const samples=[['UserData/pure_live.db',0],['AppData/HIVE_DB/app_settings.hive',1],
+ const profile=current.key.split('--')[1];
+ const support=profile==='mac'?'Library/Application Support/com.mystyle.pureLive/':
+   profile==='linux'?'.local/share/com.mystyle.purelive/':'AppData/Roaming/com.mystyle/纯粹直播 Pure Live/';
+ const samples=[['UserData/pure_live.db',0],[support+'pure_live.db',0],['AppData/HIVE_DB/app_settings.hive',1],
    ['AppData/IPTV_CACHE/pure_live_tv/pure_live_tv.db',3]];
  const picks=samples.map(([path,index])=>{
   const button=B(path,()=>{closeModal();classicImport63(index)},'wide');

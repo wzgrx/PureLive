@@ -31,6 +31,11 @@
 
 ## 2026-12-21 工作区集中验收
 
+### 桌面旧版资料目录
+
+- 核验 [6.0 预发布](https://github.com/wzgrx/PureLive/releases/tag/v6.0.0%2B6000) Windows 便携 ZIP 和 Linux x64 压缩包的 SHA-256。Windows 可执行文件的公司与产品名为 `com.mystyle`、`纯粹直播 Pure Live`，Linux 的 `pure_live` 含应用标识 `com.mystyle.purelive`。结合旧版目录选择逻辑，补齐只读安装回退、XDG 数据目录和 macOS 应用支持目录。只在所选根内检查固定路径。
+- Windows 和 WSL Linux 临时目录各识别 9 份样本，忽略无关同名文件，拦截文件变化和非空 WAL。Linux 另验目录与文件链接。定向分析通过，迁移 4 项、资料恢复 13 项通过，含从 Roaming 样本预览旧库、合并、重复合并和重开。离线 Studio 在三种桌面布局各验两个入口及 iOS 对照。尚未验证原安装环境的系统选择器、真实升级和 macOS 文件访问权限。
+
 ### Apple 升级标识、版本和资料预览
 
 - [6.0 预发布](https://github.com/wzgrx/PureLive/releases/tag/v6.0.0%2B6000)没有 Apple 安装包。核验 [5.9.0 发布附件](https://github.com/wzgrx/PureLive/releases/tag/v5.9.0%2B5153)中两份 IPA 和 macOS 通用 ZIP 的 SHA-256 及 Info.plist。三份构建号均为 5153。iOS 主程序为 `com.mystyle.purelive.liu`，扩展后缀为 `.ShareExtension`。macOS 为 `com.mystyle.pureLive`。仅在 [Release 升级构建](../apps/client/README.md#apple-构建和旧版资料)选择对应标识。普通开发包继续隔离。

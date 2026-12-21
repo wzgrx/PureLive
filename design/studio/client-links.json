@@ -43705,7 +43705,7 @@
       "category.backupSync",
       "ui.data.preview"
     ],
-    "note": "桌面可在用户选定的旧版目录中选择主库、Hive 或电视库，先退出旧版，一次只预览一份。移动端继续走单文件入口。",
+    "note": "桌面仅在所选目录内查找便携版、Windows Roaming、Linux 数据目录和 macOS 应用支持目录中的旧库。先退出旧版，再选择一份主库、Hive 或电视库预览。移动端继续走单文件入口。",
     "links": [
       [
         "选择旧安装或资料目录",
@@ -43724,17 +43724,17 @@
       ],
       [
         "便携版与旧数据目录",
-        "apps/client/lib/legacy_directory.dart",
+        "packages/adapters/lib/legacy_files.dart",
         "static Iterable<String> get _paths sync*"
       ],
       [
         "按实际文件去重",
-        "apps/client/lib/legacy_directory.dart",
+        "packages/adapters/lib/legacy_files.dart",
         "await FileSystemEntity.identical("
       ],
       [
         "核对旧库写入状态",
-        "apps/client/lib/legacy_directory.dart",
+        "packages/adapters/lib/legacy_files.dart",
         "Future<bool> unchanged() async"
       ],
       [

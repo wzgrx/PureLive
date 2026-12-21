@@ -30,6 +30,16 @@ flutter build apk --release --split-per-abi --android-project-arg=pureliveReleas
 - 同包覆盖后，打开“备份与同步”中的“读取旧版数据库或 Hive 文件”，选择“预览本机旧版资料”。确认合并范围前，旧库保持原状，新库保留已有数据。已登录账号和仅限本机的凭据需单独处理。
 - 两个包名并存时，先在旧版导出备份，再到 Astra 导入。请保留旧版，直到确认关注、历史和设置已恢复。
 
+## 桌面旧版资料迁移
+
+先退出旧版所有窗口。在“备份与同步”中选择“选择旧版资料目录”，也可以直接选保存数据库的目录。
+
+- Windows 便携版选含 `UserData` 的安装目录。原安装目录不可写时，选 `%APPDATA%`，查看 `com.mystyle/纯粹直播 Pure Live/pure_live.db`。
+- Linux 选择 `$XDG_DATA_HOME`（通常为 `~/.local/share`），查看 `com.mystyle.purelive` 或 `pure_live` 目录下的主库。
+- macOS 选择旧容器的 `Library/Application Support`，查看 `com.mystyle.pureLive` 下的主库。
+
+只查所选目录内的已知相对路径。出现多份资料时，按路径、修改时间和大小选择一份预览，核实关注和历史后再确认。自定义路径可直接选择单个文件。请保留原数据至核验完成。
+
 ## Apple 构建和旧版资料
 
 先在客户端目录运行 `flutter pub get --enforce-lockfile`，再从仓库根目录运行以下命令。需要装有 Xcode 的 Mac。省略 `--identity upgrade` 时构建独立的 Astra 包。升级选项只用于 Release。

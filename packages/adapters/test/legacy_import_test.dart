@@ -2,14 +2,47 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:astra_adapters/astra_adapters.dart';
+import 'package:astra_adapters/legacy_files.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  test('only known desktop paths are offered and changes invalidate selection', () async {
+    final root = await Directory.systemTemp.createTemp('astra #100% ');
+    addTearDown(() => root.delete(recursive: true));
+    const paths = [
+      'UserData/pure_live.db',
+      '.local/share/com.mystyle.purelive/pure_live.db',
+      '.local/share/pure_live/pure_live.db',
+      'Library/Application Support/com.mystyle.pureLive/pure_live.db',
+      'Documents/PURE_LIVE/HIVE_DB/app_settings.hive',
+      'AppData/IPTV_CACHE/pure_live_tv/pure_live_tv.db',
+    ];
+    for (final path in [...paths, 'unrelated/pure_live.db']) {
+      final file = File.fromUri(root.uri.resolve(path));
+      await file.parent.create(recursive: true);
+      await file.writeAsString('sample');
+    }
+    if (!Platform.isWindows) {
+      await Link.fromUri(root.uri.resolve('pure_live')).create(root.uri.resolve('unrelated').toFilePath());
+    }
+    final entries = await LegacyDataFile.find(root);
+    expect(entries.map((entry) => entry.relative), unorderedEquals(paths));
+    final selected = entries.firstWhere((entry) => entry.relative == paths[1]);
+    final wal = File(selected.file.path + '-wal');
+    await wal.writeAsString('pending');
+    expect(await selected.unchanged(), isFalse);
+    await wal.delete();
+    expect(await selected.unchanged(), isTrue);
+    await selected.file.writeAsString('changed');
+    expect(await selected.unchanged(), isFalse);
+  });
+
   test('v4 TV settings survive SQLite import and a sectioned backup round trip', () async {
     final root = await Directory.systemTemp.createTemp('astra-tv-rail-');
     addTearDown(() => root.delete(recursive: true));
-    final source = File.fromUri(root.uri.resolve('pure_live.db'));
+    final source = File.fromUri(root.uri.resolve('AppData/Roaming/com.mystyle/纯粹直播 Pure Live/pure_live.db'));
+    await source.parent.create(recursive: true);
     const app = {
       'tvMode': 'video',
       'tvMenuAlwaysExpanded': true,
@@ -38,7 +71,12 @@ void main() {
     final store = RoomStore.open(path);
     try {
       store.setPreference('uiMode', 'tv');
-      final plan = await store.readClosedLegacy(source);
+      final entry = (await LegacyDataFile.find(root)).single;
+      expect(entry.file.path, source.path);
+      expect(await entry.unchanged(), isTrue);
+      final plan = await store.readClosedLegacy(entry.file);
+      expect(await entry.unchanged(), isTrue);
+      expect(source.parent.listSync(), hasLength(1));
       expect(store.preference('tvMenuOrder'), isNull);
       expect(store.merge(plan), isTrue);
       expect(store.merge(plan), isFalse);
