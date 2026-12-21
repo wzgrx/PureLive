@@ -12,7 +12,7 @@ import 'package:crypto/crypto.dart';
 /// broadcaster's cookies, referer or credentials to update requests.
 final class GithubReleases implements ReleaseChannel {
   final Library? settings;
-  GithubReleases(this.directory,{this.settings,required this.identify,required this.platform,
+  GithubReleases(this.directory,{this.settings,this.preferPortable=false,required this.identify,required this.platform,
     required this.abi,required this.handle,required this.visit,
     required this.storage,required this.copyVerified});
   @override
@@ -21,6 +21,7 @@ final class GithubReleases implements ReleaseChannel {
   final Directory directory;
   final Future<ReleaseNumber> Function() identify;
   final String platform,abi;
+  final bool preferPortable;
   final Future<String?> Function(File,ReleaseAsset) handle;
   final Future<bool> Function(Uri) visit;
   static const _repo = '/wzgrx/PureLive';
@@ -195,6 +196,11 @@ final class GithubReleases implements ReleaseChannel {
       resources.add(ReleaseResource(entry.key,item.url,verified:file?.fromHistory));
     }
     files.sort((a,b) {
+      if (platform=='windows' && preferPortable) {
+        final zipA=a.name.toLowerCase().endsWith('-portable.zip');
+        final zipB=b.name.toLowerCase().endsWith('-portable.zip');
+        if (zipA!=zipB) return zipA?-1:1;
+      }
       final action=a.action.index.compareTo(b.action.index);
       if (action!=0) return action;
       final universal=a.name.contains('universal') ? 1 : 0;

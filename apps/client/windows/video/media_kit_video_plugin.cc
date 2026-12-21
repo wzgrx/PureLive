@@ -77,14 +77,17 @@ class Bridge final : public flutter::Plugin {
   }
 
   ~Bridge() override {
-    channel_.SetMethodCallHandler(nullptr);
+    // This bridge is owned by the engine registrar for its entire lifetime.
+    // FlutterWindowsEngine detaches its messenger before destroying plugins.
+    // The engine owns the channel registration and clears it with the
+    // dispatcher. Calling SetMethodCallHandler here dereferences a dead engine.
     if (delegate_) registrar_->UnregisterTopLevelWindowProcDelegate(*delegate_);
     {
       std::lock_guard<std::mutex> guard(mutex_);
       closing_ = true;
       pending_.clear();
     }
-    // Join while the queues and messenger still exist. No worker waits
+    // Join while the queues and texture registrar still exist. No worker waits
     // for a message from the window or a registrar release callback.
     manager_.reset();
     Deliver();

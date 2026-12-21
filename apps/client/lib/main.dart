@@ -13,6 +13,7 @@ import 'package:astra_adapters/report_share.dart';
 import 'dart:typed_data';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 
+import 'client_data.dart';
 import 'device_playback.dart';
 import 'desktop_shell.dart';
 import 'translation_host.dart';
@@ -102,18 +103,18 @@ Future<void> main(List<String> args) async {
       return;
     }
     await _startupStep('打开本地资料库',() async {
-      final root = Directory(
-        (await getApplicationSupportDirectory()).path + '/astra-v1',
+      final data = await ClientData.open(
+        windowsBundle: Platform.isWindows ? File(Platform.resolvedExecutable).parent : null,
       );
-      await root.create(recursive: true);
-      final store = RoomStore.open(root.path + '/rooms.db');
-      await _startClient(args,root,store);
+      final store = RoomStore.open(data.root.path + '/rooms.db');
+      await _startClient(args,data,store);
     });
   });
 }
 
-Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
+Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
   _startupStep('准备直播服务',() async {
+    final root=data.root;
     if(Platform.isAndroid) {
       unawaited(store.previousAndroidExit((since)=>const MethodChannel('astra/controls')
           .invokeMapMethod<String,Object?>('previousExit',since)));
@@ -444,7 +445,7 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
           activeFont:fonts.active,
           fonts:fonts,
           accent:_systemAccent,
-          releases:_releases(host,recorder,desktop),
+          releases:_releases(host,recorder,desktop,portable:data.portable),
           discardStandby:Platform.isAndroid?AndroidDecoder.discardStandby:MpvDecoder.discardStandby,
           agenda: host.agenda,
           backups:host.backups,

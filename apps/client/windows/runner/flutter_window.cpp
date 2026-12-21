@@ -280,6 +280,9 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   if (destroying_) return;
   destroying_ = true;
+  // WM_DESTROY commits the close. Reply while the Flutter messenger is still
+  // attached; a refused DestroyWindow retains the request for rollback.
+  if (auto reply = std::move(finish_reply_)) reply->Success();
   PlaybackKeys(false);
   present_until_ = 0;
   if (frame_host_) {
@@ -358,8 +361,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       ::KillTimer(hwnd, kCloseTimeout);
       // PostMessage only accepted the request. Keep Dart's rollback path
       // alive until we know whether the window actually went away.
-      auto reply = std::move(finish_reply_);
       if (!::DestroyWindow(hwnd) && ::IsWindow(hwnd) && !destroying_) {
+        auto reply = std::move(finish_reply_);
         closing_ = false;
         confirmed_ = false;
         if (reply) reply->Error("close_failed", "Window was not destroyed");

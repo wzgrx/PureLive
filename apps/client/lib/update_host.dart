@@ -23,11 +23,11 @@ String _architecture() {
   };
 }
 
-ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop) {
+ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop,{required bool portable}) {
   final folders=_PackageStorage(host);
   return GithubReleases(Directory(host.root.path+'/updates'),
       storage:folders,copyVerified:folders.save,
-      settings:host.store,platform:Platform.operatingSystem,abi:_architecture(),
+      settings:host.store,platform:Platform.operatingSystem,abi:_architecture(),preferPortable:portable,
       identify:() async {
         final meta=await PackageInfo.fromPlatform();
         final local=ReleaseNumber.read(_installedVersion(meta),meta.buildNumber,local:true);

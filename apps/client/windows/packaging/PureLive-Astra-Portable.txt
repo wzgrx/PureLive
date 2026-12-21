@@ -1,0 +1,15 @@
+PureLive Astra · Windows x64 便携版
+
+请保留此文件。完整解压到可写的独立目录后运行 astra.exe。
+关注、历史、设置和播放列表等保存在同目录的 UserData\astra-v1 中。
+移动前退出所有窗口和托盘进程，备份 UserData，连同程序一起移动。
+升级时请将新版解压到新目录，再把旧版 UserData 复制到新目录。
+请勿把含个人资料的 UserData 随程序转发。系统凭据和原有绝对路径可能需要重新配置。
+
+从 Neon 或其他旧版导入时，在“备份与同步”选择原资料目录或备份文件，
+核对预览后再合并。旧版数据库不会被自动覆盖。
+
+Keep this file beside astra.exe. Extract into a writable directory.
+Close every window and the tray app before moving or backing up UserData.
+For an upgrade, copy UserData to a freshly extracted portable folder.
+Do not share your personal data. System credentials and external paths may need reconfiguration.

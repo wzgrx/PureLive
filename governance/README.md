@@ -31,6 +31,12 @@
 
 ## 2026-12-21 工作区集中验收
 
+### Windows x64 便携资料、升级与退出
+
+- [便携包](../toolchain/windows_build.py)单独附带标记。安装版沿用用户支持目录，便携版将资料放在 `UserData/astra-v1`，保留 Neon 原库。[资料目录测试](../apps/client/test/windows_portable_test.dart)验证移动、两种标识共存和目录不可用时的隔离。静态分析及两项测试通过。
+- Windows 26300 Release 首页收到安装器退出请求时，辅助进程返回 42，客户端实际为 `0xC000041D`。调用栈从 [视频插件](../apps/client/windows/video/media_kit_video_plugin.cc) 析构进入 `FlutterDesktopMessengerSetCallback`，此时 Flutter 已断开消息通道。改由引擎释放随引擎注册的处理器，插件仍注销窗口委托并等待渲染队列结束。[窗口销毁](../apps/client/windows/runner/flutter_window.cpp)时在释放引擎前确认退出回复，保留拒绝退出时的回滚。首页和 512×288 本地视频退出码均为 0，最终 ZIP 实播退出未见未答复警告。迁移后保留关闭自动连播设置，续播记录由 20,880 更新至 21,640 毫秒，SQLite 完整性检查通过。
+- `6.3.0-dev.1+16300` 安装器 SHA-256 为 `408c2337e8ab5445dc3f8f17c02f4edd3d4fe3016b6ee1bf6661b3df3039c000`，便携 ZIP 为 `9c4c20832865b8104b3aeeb7305df9e6c841563cd554cf139f014631e2bfe640`。本机模拟正式版清单指向本批开发包字节，验证两种默认选择、下载、校验和交付路径。未写入线上清单。隔离版 Inno 用同一安装逻辑，不注册系统项、不自动启动。新装、原目录覆盖保留样本、拒绝混入旧客户端通过。ZIP 共 158 项，除便携标记外逐字节匹配隔离安装的程序文件。待验正式签名、系统安装与快捷方式、卸载、真实旧用户资料及录制中拒绝退出。
+
 ### Linux x64 便携包与菜单交接
 
 - Ubuntu 26.04 WSL、Flutter 3.50.3、Clang 23.1.7，本地锁定依赖构建 6.3.0-dev.1+16300 标准版。旧包的 WebRTC 和链接插件保留构建目录，单独检查链接插件会从 Flutter 缓存解析运行库。[CMake](../apps/client/linux/CMakeLists.txt)把构建期链接与运行期查找分离。解压后移除开发库环境变量，四个插件 RUNPATH 均为 `$ORIGIN`，链接插件使用解压目录的 Flutter 库。

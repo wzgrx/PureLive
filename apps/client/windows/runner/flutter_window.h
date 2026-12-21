@@ -26,8 +26,8 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
-  // Destroy outside the platform call stack. Only an unsuccessful close can
-  // reply, because a successful one takes the engine down with the window.
+  // Destroy outside the platform call stack. OnDestroy acknowledges success
+  // before releasing the engine. A failed close can still restore the UI.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> desktop_;
   std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> finish_reply_;
   void QueueFinish();
