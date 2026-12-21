@@ -29744,7 +29744,7 @@
       [
         "上栏空间不足时避免截获点击",
         "packages/presentation/lib/src/room.dart",
-        "if (bar.maxHeight<48 || bar.maxWidth<"
+        "if (!fitsHeader(bar))"
       ],
       [
         "字幕避开回放预览和直播控制栏",
@@ -44674,7 +44674,7 @@
       "setting.danmaku_area",
       "setting.danmaku_scroll_enabled"
     ],
-    "note": "#355 普通消息在直播列表、投递、排版和入轨阶段合计最多等待三秒。醒目留言和本地消息的上限为六秒。回放跟随播放进度重新计时。",
+    "note": "#355 普通消息在直播列表、投递、排版和入轨阶段合计最多等待三秒。醒目留言和本地消息的上限为六秒。回放跟随播放进度重新计时。 直播间滚动弹幕在控制栏出现时整体避让。翻译字幕上沿留 4 个逻辑像素，暂时放不下的滚动行保留时钟，空间恢复后只显示尚未过期的消息。",
     "links": [
       [
         "传递列表已等待时间",
@@ -44725,6 +44725,26 @@
         "弹幕设置的本地预览消息",
         "packages/presentation/lib/src/chat_controls.dart",
         "input.add(_ChatPaint(ChatEvent(ChatKind.text,ClientWords.of(context,'弹幕预览')),null));"
+      ],
+      [
+        "直播间顶部按钮与短画面",
+        "packages/presentation/lib/src/room.dart",
+        "bool fitsHeader(BoxConstraints bounds,"
+      ],
+      [
+        "翻译字幕占位",
+        "packages/presentation/lib/src/room.dart",
+        "captionTop: !floating &&"
+      ],
+      [
+        "保留原轨道与时钟",
+        "packages/presentation/lib/src/flight.dart",
+        "double get _gridHeight"
+      ],
+      [
+        "绘制和触摸共用的临时边距",
+        "packages/presentation/lib/src/flight.dart",
+        "double _baseMargin(bool lower) {"
       ]
     ]
   },

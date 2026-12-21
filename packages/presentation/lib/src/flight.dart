@@ -52,13 +52,15 @@ final class _FlightTicket {
 /// Only a delivered presentation tick changes the layout clock.
 final class _FlightCanvas extends StatefulWidget {
   const _FlightCanvas({
-    this.systemPip=false,
+    this.systemPip=false,this.headerClearance=0,this.captionTop,
     super.key, this.streamer, this.showNames=true, this.showGifts=true, this.localWhenPaused=false, this.transcript, this.giftClearance=EdgeInsets.zero, this.family, this.opacityOverride, this.previewArea, required this.input, required this.covers, required this.size, required this.speed,
     required this.running, required this.areaLimit, required this.preferences, required this.floating,
   });
   final String? family,streamer;
   final bool showNames,showGifts,localWhenPaused;
   final EdgeInsets giftClearance;
+  final double headerClearance;
+  final double? captionTop;
   final Rect? transcript;
   final Stream<_ChatPaint> input;
   final double size,speed,areaLimit;
@@ -193,6 +195,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
     _prints.resize(visual('MaxVisibleCount') as int);
     _model
       ..transcript=widget.transcript
+      ..headerClearance=widget.headerClearance
+      ..captionTop=widget.captionTop
       ..giftClearance=widget.giftClearance
       ..portion = widget.previewArea??math.min(widget.areaLimit,(visual('Area') as num).toDouble())
       ..maximum = visual('MaxVisibleCount') as int
@@ -208,6 +212,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
   @override
   void didUpdateWidget(_FlightCanvas old) {
     super.didUpdateWidget(old);
+    _model.headerClearance=widget.headerClearance;
+    _model.captionTop=widget.captionTop;
     _model.giftClearance=widget.giftClearance;
     _model.transcript=widget.transcript;
     _model.rowHint=math.max(14.0,(widget.floating?_pipFont:widget.size)*1.45);
@@ -666,7 +672,8 @@ class _FlightCanvasState extends State<_FlightCanvas>
   }
 
   ChatEvent? touch(Offset point,bool hold,bool controls) {
-    if (!_running || controls && (point.dy < 52 || point.dy > _model.size.height - 62)) return null;
+    if (!_running || controls && (point.dy < (widget.floating?52:widget.headerClearance) ||
+        point.dy > _model.size.height - 62)) return null;
     final event=_model.hit(point,hold);
     // A long press can leave a high refresh-rate canvas entirely still.
     // Stop its ticker without losing the poster-ready notification. A new
@@ -876,6 +883,7 @@ class _FlightModel extends ChangeNotifier {
     final unit=math.max(1.0,math.max(rowHint,_pitch));
     final range=_bandRange(unit);
     final space=range.end-range.start;
+    if (space<=2) return null;
     final count=(space/unit).floor().clamp(1,_maxRows).toInt();
     final other=lower?_upperRows:_lowerRows;
     final slots=premium?count:math.min(preview?1:3,count);
@@ -981,7 +989,19 @@ class _FlightModel extends ChangeNotifier {
   Size size = Size.zero;
   bool get sized=>!size.isEmpty && size.isFinite;
   double get _edge=>size.height<160?4.0:8.0;
-  double _baseMargin(bool lower)=>compact?5.0:
+  // Keep the full lane grid alive while transient controls or captions
+  // cover it. All painters and hit tests use the same current origin.
+  double headerClearance=0;
+  double? captionTop;
+  double _baseMargin(bool lower) {
+    final margin=_configuredMargin(lower);
+    if (!lower) return math.max(margin,headerClearance);
+    final ceiling=captionTop;
+    return ceiling==null?margin:math.max(margin,size.height-ceiling+4);
+  }
+
+  double get _gridHeight=>size.height-_configuredMargin(false)-_configuredMargin(true);
+  double _configuredMargin(bool lower)=>compact?5.0:
       math.min(size.height*.45,(lower?reserveBottom:reserveTop)+_edge);
 
   double _margin(bool lower) {
@@ -1010,7 +1030,7 @@ class _FlightModel extends ChangeNotifier {
     // An unusually tall local preset must not reset every active flight.
     // The pinned rows have independent lifetimes and can briefly take
     // up the entire viewport. Queue through that interval, bounded by maxAge.
-    if (sized && requiredHeight>size.height-_baseMargin(false)-_baseMargin(true)) {
+    if (sized && requiredHeight>_gridHeight) {
       entry.painter.dispose();
       return;
     }
@@ -1043,12 +1063,12 @@ class _FlightModel extends ChangeNotifier {
       // Filter against the full viewport, never the temporary gift bands.
       // Dropping all lanes on a zero-row estimate would also retire shorter
       // messages that still fit once the oversized entry has gone.
-      final available=size.height-_baseMargin(false)-_baseMargin(true);
+      final available=_gridHeight;
       if (portion<=0 || _reservedHeight>available) {
         lanes.removeWhere((entry)=>portion<=0 || (_rowHeights[entry.painter]??0)>available);
       }
     }
-    final unpinned=sized?_rows(size.height-_baseMargin(false)-_baseMargin(true)):0;
+    final unpinned=sized?_rows(_gridHeight):0;
     // Advance old clocks before admitting a packet delivered at the end of
     // a long frame. The new item starts now and gets its full display time.
     _placing=true;
@@ -1199,11 +1219,12 @@ class _FlightModel extends ChangeNotifier {
 
 class _PaintFlights extends CustomPainter {
   _PaintFlights(this.model) : clearance=model.giftClearance, transcript=model.transcript,
-      rowHint=model.rowHint, super(repaint:model);
+      rowHint=model.rowHint,header=model.headerClearance,caption=model.captionTop,super(repaint:model);
   final _FlightModel model;
   final EdgeInsets clearance;
   final Rect? transcript;
-  final double rowHint;
+  final double rowHint,header;
+  final double? caption;
 
   @override
   void paint(Canvas canvas,Size size) {
@@ -1249,7 +1270,7 @@ class _PaintFlights extends CustomPainter {
   }
   @override
   bool shouldRepaint(_PaintFlights old) => old.model != model || old.clearance!=clearance ||
-      old.transcript!=transcript || old.rowHint!=rowHint;
+      old.transcript!=transcript || old.rowHint!=rowHint || old.header!=header || old.caption!=caption;
 }
 
 // This is a cadence target for the current display, not a measured rate.

@@ -93,7 +93,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   bool _tvMenuOpen = false;
   Rect? _captionOccupiedRect;
   int _captionLayoutId = 0, _lastCaptionReport = 0;
-  double _playerViewportHeight = 0;
   Decoder? _trDecoder;
   VideoTextClock? _trText;
   ReplayProgress? _trReplay;
@@ -283,7 +282,6 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       }
       final w = box.maxWidth;
       final h = box.maxHeight;
-      _playerViewportHeight = h;
       final isDouyinVert = portraitFull && _upright;
       final wideRoom = MediaQuery.sizeOf(ctx).width >= 780;
       final formKey = _captionFormKey(cinema, portraitFull, wideRoom);
@@ -3256,9 +3254,14 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final safe=cinema?MediaQuery.paddingOf(context):EdgeInsets.zero;
     final giftBars=floating?EdgeInsets.zero:EdgeInsets.only(
         top:safe.top+56,bottom:safe.bottom+(seekable?88:widget.s.televisionLayout?72:_showRuler?100:56));
-    Widget flights(Rect? transcript) => KeyedSubtree(
+    // A short inline picture can fit the transport but no header. Use
+    // the same minimum geometry as the header's own layout pass.
+    bool fitsHeader(BoxConstraints bounds,[double transport=0]) =>
+        bounds.maxHeight-transport>=48 && bounds.maxWidth>=(cinema?96:48);
+    final liveButtons=!seekable && !connecting && !widget.s.televisionLayout;
+    Widget flights(Rect? transcript) => LayoutBuilder(
       key: ValueKey(room.id),
-      child: _FlightCanvas(
+      builder: (_,bounds) => _FlightCanvas(
         key:_flight,giftClearance:giftBars,transcript:transcript,
         streamer:room.name,showNames:showNames,showGifts:_gifts.fly,
         localWhenPaused:session.stage==Stage.paused,
@@ -3270,23 +3273,14 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         systemPip:floating && _mobileHost,
         input: input.stream,
         size: portraitMode == 'reduced' ? (font*.85).roundToDouble() : font,
-                areaLimit: (() {
-                  final base = switch (portraitMode) {
-                    'upperQuarter' => .25,
-                    'reduced' => .5,
-                    _ => 1.0,
-                  };
-                  final capRect = _captionOccupiedRect;
-                  if (capRect == null || !_tr.activeListenable.value)
-                    return base;
-                  final h = _playerViewportHeight > 100
-                      ? _playerViewportHeight
-                      : MediaQuery.sizeOf(context).height;
-                  if (h <= 100) return base;
-                  // P1-14: Allow 0 available danmaku lanes when caption sits near top!
-                  final maxRatio = ((capRect.top - 4.0) / h).clamp(0.0, 1.0);
-                  return math.min(base, maxRatio);
-                })(),
+        areaLimit: switch (portraitMode) {
+          'upperQuarter' => .25,
+          'reduced' => .5,
+          _ => 1.0,
+        },
+        headerClearance: controls && !locked && fitsHeader(bounds,liveButtons?56:0)
+            ? giftBars.top : 0,
+        captionTop: !floating && _tr.activeListenable.value ? _captionOccupiedRect?.top : null,
         speed: speed,
       ),
     );
@@ -3389,7 +3383,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             children:[
             if (!locked && !floating && controls) LayoutId(id:_PlayerBand.header,
               child: LayoutBuilder(builder:(context,bar) {
-                if (bar.maxHeight<48 || bar.maxWidth<(cinema?96:48)) return const SizedBox.shrink();
+                if (!fitsHeader(bar)) return const SizedBox.shrink();
                 return DecoratedBox(
                   decoration:const BoxDecoration(gradient:LinearGradient(
                     begin:Alignment.topCenter,end:Alignment.bottomCenter,
