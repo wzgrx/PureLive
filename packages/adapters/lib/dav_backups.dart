@@ -11,13 +11,18 @@ final class _DavAttempt {
   Json toJson()=>{'name':name,'size':size,'digest':digest,'policy':policy};
   DateTime get started=>DateTime.fromMillisecondsSinceEpoch(int.parse(_filename.firstMatch(name)![1]!));
 
-  static _DavAttempt? pending(Object? raw,int policy,{required bool locked,required int hours}) {
-    if (raw is! Json || raw['policy']!=policy) return null;
-    final name=raw['name'],size=raw['size'],digest=raw['digest'];
+  static _DavAttempt? read(Object? raw) {
+    if (raw is! Json) return null;
+    final name=raw['name'],size=raw['size'],digest=raw['digest'],policy=raw['policy'];
     if (name is! String || name.length>80 || !_filename.hasMatch(name) ||
-        name.endsWith('.plb')!=locked || size is! int || size<1 || size>DavRemote.maxBytes ||
+        policy is! int || size is! int || size<1 || size>DavRemote.maxBytes ||
         digest is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(digest)) return null;
-    final result=_DavAttempt(name,size,digest,policy);
+    return _DavAttempt(name,size,digest,policy);
+  }
+
+  static _DavAttempt? pending(Object? raw,int policy,{required bool locked,required int hours}) {
+    final result=read(raw);
+    if (result==null || result.policy!=policy || result.name.endsWith('.plb')!=locked) return null;
     final age=DateTime.now().difference(result.started);
     // A failed receipt lookup must never hold up the next full interval,
     // including on upload-only servers without read access.
@@ -346,6 +351,63 @@ final class DavBackups implements ForegroundBackup {
     }
   }
 
+  // Retention is best effort and runs only after the upload receipt commits.
+  // A failed listing or proof must not turn the backup into a failed transfer.
+  Future<void> _prune(DavRemote remote, List<String> folder, String slot,
+      _DavAttempt latestUpload, List<String> owned, Map<String, Object> versions,
+      bool Function() allowed) async {
+    final filename=latestUpload.name;
+    if (owned.length<=keep || !allowed()) return;
+    final rows = await remote.list(folder);
+    final files = {for (final row in rows) if (!row.folder) row.name:row};
+    final latest=files[filename];
+    if (latest==null || latest.tag==null ||
+        latest.size>=0 && latest.size!=latestUpload.size) return;
+    // Recover at most two missing validators per run. A successful GET
+    // must match both our original bytes and the current listing tag.
+    // Do not download unbounded history or revisit known tag conflicts.
+    var reads=0,confirmed=0;
+    var updated=false;
+    final retain=keep;
+    final removed=<String>{};
+    for (final name in owned) {
+      final previous=files[name];
+      if (previous==null || previous.tag==null ||
+          previous.size==0 || previous.size>DavRemote.maxBytes) continue;
+      final proof=versions[name];
+      if (proof is Json && reads<2) {
+        final saved=_DavAttempt.read(proof);
+        if (saved!=null && saved.name==name &&
+            (previous.size<0 || saved.size==previous.size)) {
+          if (!allowed()) return;
+          reads++;
+          final match=await remote._uploaded(folder,saved);
+          if (match?.tag==previous.tag) {
+            versions[name]=previous.tag!;
+            updated=true;
+          }
+        }
+      }
+      if (previous.tag!=versions[name]) {
+        if (name==filename) return;
+        continue;
+      }
+      if (++confirmed<=retain) continue;
+      if (!allowed() || keep!=retain) return;
+      await remote.remove(folder,previous);
+      removed.add(name);
+      versions.remove(name);
+    }
+    if ((updated || removed.isNotEmpty) && allowed()) {
+      owned.removeWhere(removed.contains);
+      store._write(() {
+        if (!allowed()) return;
+        store.setPreference(slot + '.versions',versions);
+        store.setPreference(slot + '.created',owned);
+      });
+    }
+  }
+
   Future<void> _attempt(int ticket,int policy) async {
     final profile = profiles.selected;
     if (profile == null || !profiles.ready(profile)) return;
@@ -394,13 +456,11 @@ final class DavBackups implements ForegroundBackup {
       final pending=_DavAttempt.pending(store.preference(receiptKey),policy,locked:locked,hours:hours);
       final priorUpload=pending==null?null:await remote._uploaded(folder,pending);
       if (!allowed()) return;
-      final String filename;
-      final int expectedSize;
+      final _DavAttempt attempt;
       final DateTime completed;
       String? revision;
       if (pending!=null && priorUpload!=null) {
-        filename=pending.name;
-        expectedSize=pending.size;
+        attempt=pending;
         revision=priorUpload.tag;
         // Recovery time is not the snapshot time. A late confirmation
         // must not defer the next scheduled backup by another interval.
@@ -418,9 +478,8 @@ final class DavBackups implements ForegroundBackup {
         if (bytes.isEmpty || bytes.length>DavRemote.maxBytes) {
           throw const Failure(Problem.unavailable,'备份过大，请选择仅关注');
         }
-        filename=_stamp('auto',locked:locked);
-        expectedSize=bytes.length;
-        final attempt=_DavAttempt(filename,bytes.length,await _DavAttempt.digestOf(bytes),policy);
+        final filename=_stamp('auto',locked:locked);
+        attempt=_DavAttempt(filename,bytes.length,await _DavAttempt.digestOf(bytes),policy);
         if (!allowed()) return;
         store._write(() {
           if (!allowed()) throw const Failure(Problem.cancelled,'已取消备份');
@@ -435,6 +494,7 @@ final class DavBackups implements ForegroundBackup {
       // original slot, but never continue pruning or notify a stale view.
       if (!owns() || !current()) return;
       _unrecorded[slot]=completed;
+      final filename=attempt.name;
       final history = store.preference(slot + '.created');
       final owned = <String>{
         filename,
@@ -443,10 +503,13 @@ final class DavBackups implements ForegroundBackup {
                 RegExp(r'^PureLive-auto-\d{13}-[0-9a-f]{24}\.json\.gz$')).hasMatch(e)).take(500),
       }.toList();
       final prior = store.preference(slot + '.versions');
-      final versions = <String,String>{
-        for (final name in owned)
-          if (prior is Json && prior[name] is String) name:prior[name] as String,
-        if (revision != null) filename:revision!,
+      // Some servers omit ETag on PUT. Keep the upload receipt until
+      // retention actually needs proof, never treating a filename as proof.
+      final versions = <String,Object>{
+        if (prior is Json)
+          for (final name in owned)
+            if (prior[name] is String || prior[name] is Json) name:prior[name]!,
+        filename:revision ?? attempt.toJson(),
       };
       var written=false;
       store._write(() {
@@ -465,36 +528,7 @@ final class DavBackups implements ForegroundBackup {
       if (_reportedSlot==slot) _reportedSlot=null;
       if (!allowed()) return;
       _notify?.call('自动备份已保存到 ' + profile.label);
-      if (owned.length<=keep || !allowed()) return;
-      final rows = await remote.list(folder);
-      final files = {for (final row in rows) if (!row.folder) row.name:row};
-      final latest=files[filename];
-      if (revision==null || latest==null || latest.tag!=revision ||
-          latest.size>=0 && latest.size!=expectedSize) return;
-      // Count only still-present copies of our uploads. A missing row,
-      // an overwritten file or a weak validator cannot consume a retention
-      // slot. A partial listing may keep extra files, never prune more.
-      final retain=keep;
-      var confirmed=0;
-      final removed=<String>{};
-      for (final name in owned) {
-        final previous=files[name];
-        if (previous==null || previous.tag==null || previous.tag!=versions[name] ||
-            previous.size==0 || previous.size>DavRemote.maxBytes) continue;
-        if (++confirmed<=retain) continue;
-        if (!allowed() || keep!=retain) return;
-        await remote.remove(folder,previous);
-        removed.add(name);
-        versions.remove(name);
-      }
-      if (removed.isNotEmpty && allowed()) {
-        owned.removeWhere(removed.contains);
-        store._write(() {
-          if (!allowed()) return;
-          store.setPreference(slot + '.versions',versions);
-          store.setPreference(slot + '.created',owned);
-        });
-      }
+      await _prune(remote,folder,slot,attempt,owned,versions,allowed);
     } catch (e) {
       // A retention error cannot undo a completed upload. A rejected or
       // abandoned request must not delay an unrelated configuration.

@@ -11928,6 +11928,16 @@
         "只统计仍在云端的同版本副本",
         "packages/adapters/lib/dav_backups.dart",
         "if (++confirmed<=retain) continue;"
+      ],
+      [
+        "目录与上传版本标识对齐",
+        "packages/adapters/lib/dav_remote.dart",
+        "static String? _listingTag(String value)"
+      ],
+      [
+        "清理前按上传回执核对旧副本",
+        "packages/adapters/lib/dav_backups.dart",
+        "Future<void> _prune(DavRemote remote,"
       ]
     ]
   },

@@ -59,7 +59,7 @@ final class DavRemote {
         throw Failure(Problem.transport,'WebDAV 响应异常（HTTP ' + status.toString() + '）');
       }
       final revision = response.headers.value(HttpHeaders.etagHeader);
-      if (revision != null && RegExp(r'^"[\x21\x23-\x7e]{1,200}"$').hasMatch(revision)) captureTag?.call(revision);
+      if (revision != null && _strong.hasMatch(revision)) captureTag?.call(revision);
       if (response.contentLength > max) throw const Failure(Problem.unavailable,'远端文件过大');
       final bytes = BytesBuilder(copy:false);
       await for (final chunk in response.timeout(const Duration(seconds:15))) {
@@ -77,6 +77,16 @@ final class DavRemote {
     } finally {
       http.close(force:true);
     }
+  }
+
+  // WsgiDAV omits the surrounding quotes in DAV:getetag even when
+  // returning a quoted HTTP ETag for the same resource. Only repair a
+  // single bare token in XML. HTTP weak tags are never strong validators.
+  static final _strong = RegExp(r'^"[\x21\x23-\x7e]{1,200}"$');
+  static final _bare = RegExp(r'^[a-zA-Z0-9._:-]{1,200}$');
+  static String? _listingTag(String value) {
+    if (_strong.hasMatch(value)) return value;
+    return _bare.hasMatch(value) ? '"$value"' : null;
   }
 
   static const _fields = '<?xml version="1.0" encoding="utf-8"?>'
@@ -127,7 +137,7 @@ final class DavRemote {
         final tag=tags.length==1?tags.single:'';
         final DavFile entry=(name:name,folder:collection,modified:modified,
           size:int.tryParse(read('getcontentlength')) ?? -1,
-          tag:RegExp(r'^"[\x21\x23-\x7e]{1,200}"$').hasMatch(tag) ? tag : null);
+          tag:_listingTag(tag));
         // Two conflicting depth-one rows cannot identify a file for
         // selection or retention, regardless of server response order.
         if (files.containsKey(name) && files[name]!=entry) {
