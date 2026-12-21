@@ -99,7 +99,7 @@
       "route.Popular",
       "route.Search"
     ],
-    "note": "来源浏览、按站搜索、分享文本识别。手动提交 Re:Zero、JD:春日直播等普通标题时进入关键词检索，分享码与媒体链接保留原来的确认方式。各来源支持范围独立维护。已加载数量与当前筛选分别统计，搜索区分主播和房间。",
+    "note": "来源浏览、按站搜索、分享文本识别。手动提交 Re:Zero、JD:春日直播等普通标题时进入关键词检索，分享码与媒体链接保留原来的确认方式。各来源支持范围独立维护。已加载数量与当前筛选分别统计，搜索区分主播和房间。支持搜索的平台在目录返回空且没有下一页时提供站内搜索入口。LOOK 提示输入房间号或粘贴链接。进入搜索页只预选当前平台，等待手动提交。",
     "links": [
       [
         "来源选择",
@@ -145,6 +145,16 @@
         "搜索结果统计",
         "packages/presentation/lib/src/live_finder.dart",
         "_roomBreakdown(context,s,'搜索结果统计'"
+      ],
+      [
+        "空目录的站内搜索",
+        "packages/presentation/lib/src/directory.dart",
+        "key:ValueKey('directory-search-'+source)"
+      ],
+      [
+        "预选当前来源",
+        "packages/presentation/lib/src/live_finder.dart",
+        "source=widget.initialSite;"
       ]
     ]
   },
@@ -2771,7 +2781,7 @@
       "ui.chat.diagnostics",
       "ui.chat.conversation"
     ],
-    "note": "四站区分传输、解码、列表消费。切换房间时终止旧连接队列，吞吐和内存待验。",
+    "note": "四站区分传输、解码、列表消费。切换房间时终止旧连接队列，吞吐和内存待验。弹幕错误与重连倒计时分行显示。大字或窄屏空间不足时，立即重连使用带文字提示的刷新图标。",
     "links": [
       [
         "大帧按序解码",
@@ -2807,6 +2817,21 @@
         "离开房间时释放心跳",
         "packages/adapters/lib/astra_adapters.dart",
         "_socket.pingInterval=null;"
+      ],
+      [
+        "二进制与文本连接超时",
+        "packages/providers/lib/wire.dart",
+        "Failure _chatFailure(Object error)"
+      ],
+      [
+        "文本通道错误提示",
+        "packages/providers/lib/text_chat.dart",
+        "output.addError(_chatFailure(error));"
+      ],
+      [
+        "重连布局与操作",
+        "packages/presentation/lib/src/room.dart",
+        "class _ChatReconnectLineState extends"
       ]
     ]
   },
@@ -8677,7 +8702,7 @@
       "route.AreaRooms",
       "ui.tv.areas"
     ],
-    "note": "YY 支持分页分区和单页专题。频道详情维护短号与子频道，桌面 FLV 与移动 HLS 按实际线路返回。列表、双协议回退、录制及弹幕重连待验。",
+    "note": "YY 支持分页分区和单页专题。频道详情维护短号与子频道，桌面 FLV 与移动 HLS 按实际线路返回。列表、双协议回退、录制及弹幕重连待验。连接超时单独显示，访客入场与真实收信待验。",
     "links": [
       [
         "直播分区",
@@ -8703,6 +8728,11 @@
         "弹幕频道",
         "packages/providers/lib/yy_chat.dart",
         "class YyChat extends _ProgrammeChat"
+      ],
+      [
+        "入场等待超时",
+        "packages/providers/lib/yy_chat.dart",
+        "if (++ticks >= 3 && visit.step != 3)"
       ]
     ]
   },
@@ -25461,7 +25491,7 @@
       "ui.tv.popular",
       "ui.search.rooms"
     ],
-    "note": "LOOK 视频和语音分开读取，视频在前。每个列表单独记住结束页，重复页停止。按号查询没有该房间时返回空结果。网页链接与资料请求使用各自的域名。",
+    "note": "LOOK 视频和语音分开读取，视频在前。每个列表单独记住结束页，重复页停止。按号查询没有该房间时返回空结果。网页链接与资料请求使用各自的域名。合并浏览时，单路临时失败仍显示另一路的房间，下次从失败页续取。两路都没有可显示的结果且存在错误时保留重试。",
     "links": [
       [
         "LOOK 公开房间地址",
@@ -25476,7 +25506,7 @@
       [
         "两类目录的独立进度",
         "packages/providers/lib/look.dart",
-        "var pending=<bool>["
+        "var pending=<bool,int>{"
       ],
       [
         "同次列表请求合并",
@@ -25492,6 +25522,16 @@
         "搜索单独打开列表",
         "packages/providers/lib/look.dart",
         "final first=await openDirectory()(1);"
+      ],
+      [
+        "保留失败页码",
+        "packages/providers/lib/look.dart",
+        "next[audio]=number;"
+      ],
+      [
+        "空列表跳转搜索",
+        "packages/presentation/lib/src/directory.dart",
+        "arguments:_DirectorySearch(source)"
       ]
     ]
   },
@@ -33826,7 +33866,7 @@
       [
         "断线原因完整提示",
         "packages/presentation/lib/src/room.dart",
-        "Expanded(child:Tooltip(message:hint,excludeFromSemantics:true"
+        "Expanded(child:Tooltip(message:retry==null?reason:"
       ],
       [
         "XML 发送时间与录制时钟分离",

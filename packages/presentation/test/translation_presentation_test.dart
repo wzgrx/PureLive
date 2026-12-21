@@ -273,6 +273,7 @@ Services _buildTestServices(
   Library store, {
   WallpaperScene? background,
   TranslationHost? translation,
+  LiveChat? chat,
   DesktopHost? desktop,
   bool recordingOwner = false,
   ReleaseChannel? releases,
@@ -282,6 +283,7 @@ Services _buildTestServices(
   final catalog = Catalog(const [_FakeSource(), _ReplaySource()]);
   return Services(
     catalog: catalog,
+    chat: {if (chat != null) 'direct': chat},
     localDevices: (_,_) async => false,
     extractLinks: (_) => const [],
     readFollowFile: () async => null,
@@ -393,7 +395,61 @@ Future<_TvUpdates> _openUpdates(WidgetTester t, String route, Size size, {double
   return updates;
 }
 
+class _RetryChat implements LiveChat {
+  int starts = 0;
+  final connected = StreamController<ChatEvent>();
+
+  @override
+  Stream<ChatEvent> listen(RoomId id) {
+    if (++starts == 1) {
+      return Stream.error(const Failure(Problem.transport, '弹幕连接超时'));
+    }
+    connected.add(const ChatEvent(ChatKind.connected, '已连接'));
+    return connected.stream;
+  }
+}
+
 void main() {
+  testWidgets('narrow chat keeps the timeout and retries without restarting video', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 700);
+    addTearDown(t.view.reset);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final chat = _RetryChat();
+    addTearDown(chat.connected.close);
+    final store = _MemLibrary()
+      ..setPreference('language', 'en')
+      ..setPreference('textScaleFactor', 1.5)
+      ..setPreference('danmakuConnectionManaged', true)
+      ..setPreference('danmakuConnectionRetryEnabled', true);
+    await t.runAsync(() async {
+      await t.pumpWidget(PureClient(_buildTestServices(store, operatingSystem: 'android', chat: chat)));
+      for (int i = 0; i < 120 && find.byType(Navigator).evaluate().isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 16));
+        await t.pump();
+      }
+    });
+    await t.pumpAndSettle();
+    final dynamic client = t.state(find.byType(PureClient));
+    final room = Room(RoomId('direct', 'demo'), name: 'Host', title: 'Test', status: Broadcast.live);
+    unawaited(client.open(room) as Future<void>);
+    await t.pumpAndSettle();
+    final dynamic player = client.playback.currentState;
+    final decoder = player.session.active;
+    expect(decoder, isNotNull);
+    expect(find.text('Chat connection timed out'), findsOneWidget);
+    expect(find.textContaining('Chat reconnects in '), findsOneWidget);
+    await t.tap(find.byTooltip('Reconnect now'));
+    await t.pumpAndSettle();
+    expect(chat.starts, 2);
+    expect(player.conversation.state, ChatStatus.active);
+    expect(player.session.active, same(decoder));
+    expect(player.session.stage, Stage.playing);
+    expect(find.byTooltip('Reconnect now'), findsNothing);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpAndSettle();
+  });
+
   Future<void> press(WidgetTester t, LogicalKeyboardKey key, [int count = 1]) async {
     for (var i = 0; i < count; i++) {
       await t.sendKeyEvent(key);

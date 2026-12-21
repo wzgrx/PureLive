@@ -1,8 +1,15 @@
 part of '../astra_presentation.dart';
 
+// Only a platform identifier is carried from an empty directory. Opening
+// the page neither reads the clipboard nor starts a search.
+final class _DirectorySearch {
+  const _DirectorySearch(this.site);
+  final String site;
+}
+
 class _LiveFinder extends StatefulWidget {
-  const _LiveFinder(this.s,this.open,{super.key,this.initialKeyword=''});
-  final String initialKeyword;
+  const _LiveFinder(this.s,this.open,{super.key,this.initialKeyword='',this.initialSite=''});
+  final String initialKeyword,initialSite;
   final Services s;
   final _RoomOpen open;
   @override
@@ -66,6 +73,9 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
       setState(() => _forgetResults({site}));
     });
     query.addListener(_editing);
+    if (widget.initialSite.isNotEmpty && sites.any((site)=>site.id==widget.initialSite)) {
+      source=widget.initialSite;
+    }
     final initial=widget.initialKeyword.trim();
     if (initial.isEmpty) return;
     _fill(initial);

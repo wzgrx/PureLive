@@ -37,7 +37,7 @@ Stream<ChatEvent> _textEvents({
     timer?.cancel();
     delayed?.cancel();
     if (error != null && !output.isClosed) {
-      output.addError(error is Failure ? error : const Failure(Problem.transport,'弹幕连接已中断'));
+      output.addError(_chatFailure(error));
     }
     unawaited(output.close());
     final input=subscription, wire=socket;
@@ -72,7 +72,7 @@ Stream<ChatEvent> _textEvents({
             // after all events in the frame, instead of appearing connected
             // while no socket is open.
             if (sinceMove.isRunning && sinceMove.elapsed<const Duration(seconds:10)) {
-              unawaited(finish(const Failure(Problem.transport,'弹幕连接已中断')));
+              unawaited(finish(const Failure(Problem.transport,'弹幕连接已断开')));
               return;
             }
             // Keep the outer subscription and delayed notices.
@@ -94,7 +94,7 @@ Stream<ChatEvent> _textEvents({
           }
         } catch (e) { unawaited(finish(e)); }
       },onDone:(){
-        if (identical(socket,wire)) unawaited(finish(const Failure(Problem.transport,'弹幕连接已结束')));
+        if (identical(socket,wire)) unawaited(finish(const Failure(Problem.transport,'弹幕连接已断开')));
       },onError:(Object e) {
         if (identical(socket,wire)) unawaited(finish(e));
       },cancelOnError:true);

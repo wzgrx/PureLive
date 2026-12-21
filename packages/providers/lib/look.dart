@@ -75,27 +75,44 @@ class LookLive extends _DirectorySite with _PagedDirectory implements AreaSource
     if (area!=null && area!='video' && area!='audio') {
       throw const Failure(Problem.malformed,'LOOK 分区无效');
     }
-    var pending=<bool>[if (area!='audio') false,if (area!='video') true];
+    // Video and voice have independent offsets. If one feed times out,
+    // show the other feed's results and retry only the missed page next.
+    var pending=<bool,int>{if (area!='audio') false:1,if (area!='video') true:1};
     final lastKeys=<bool,Set<String>>{};
-    return _roomCursor<String>(this,(page,_) async {
-      final requested=pending;
-      final parts=await Future.wait([for(final audio in requested) _list(page,audio:audio)]);
-      final rooms=<RoomId,Room>{};
-      final next=<bool>[];
-      for (final (i,part) in parts.indexed) {
-        final audio=requested[i];
-        final keys=part.rooms.map((r)=>r.id.value).toList()..sort();
-        final repeated=keys.isNotEmpty &&
-            !(lastKeys[audio]??=<String>{}).add(keys.join(','));
-        if (!repeated) {
-          for (final card in part.rooms) {
-            rooms.putIfAbsent(card.id,()=>card);
-          }
-          if (part.more) next.add(audio);
+    return _roomCursor<int>(this,(page,_) async {
+      Exception? failure;
+      Future<RoomSearchPage?> read(bool audio,int number) async {
+        try {
+          return await _list(number,audio:audio);
+        } on Exception catch (e) {
+          if (pending.length==1 || e is Failure &&
+              e.kind!=Problem.transport && e.kind!=Problem.unavailable) rethrow;
+          failure??=e;
+          return null;
         }
       }
+
+      final requests=pending.entries.toList();
+      final parts=await Future.wait([for(final entry in requests) read(entry.key,entry.value)]);
+      final rooms=<RoomId,Room>{};
+      final next=<bool,int>{};
+      for (final (i,part) in parts.indexed) {
+        final MapEntry(key:audio,value:number)=requests[i];
+        if (part==null) {
+          next[audio]=number;
+          continue;
+        }
+        final keys=part.rooms.map((r)=>r.id.value).toList()..sort();
+        if (keys.isNotEmpty && !(lastKeys[audio]??=<String>{}).add(keys.join(','))) continue;
+        for (final card in part.rooms) {
+          rooms.putIfAbsent(card.id,()=>card);
+        }
+        if (part.more) next[audio]=number+1;
+      }
+      // An empty response from the healthy side must not hide an outage.
+      if (rooms.isEmpty && failure!=null) throw failure!;
       pending=next;
-      return (rooms:rooms.values.toList(),next:next.isEmpty?null:page.toString());
+      return (rooms:rooms.values.toList(),next:next.isEmpty?null:page);
     },limit:10000);
   }
 

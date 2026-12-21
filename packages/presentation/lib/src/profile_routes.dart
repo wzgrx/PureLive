@@ -16,6 +16,7 @@ extension _ProfileRoutes on _ClientState {
       // Build lazily: two pushes before the first frame must not both
       // attach the same GlobalKey to their query field.
       late final finder=_LiveFinder(s,open,initialKeyword:query,
+          initialSite:raw is _DirectorySearch?raw.site:'',
           key:_remoteQuery.currentState==null?_remoteQuery:null);
       return MaterialPageRoute<void>(settings:RouteSettings(name:path),builder:(_)=>finder);
     }

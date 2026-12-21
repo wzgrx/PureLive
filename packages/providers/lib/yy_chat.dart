@@ -233,7 +233,7 @@ class YyChat extends _ProgrammeChat {
       start:(s) => s.write(visit.enter()),
       silence:const Duration(seconds:45),interval:const Duration(seconds:5),
       ping:(s) {
-        if (++ticks >= 3 && visit.step != 3) throw const Failure(Problem.transport,'YY 连接超时');
+        if (++ticks >= 3 && visit.step != 3) throw const Failure(Problem.transport,'弹幕连接超时');
         if (visit.step > 0) s.write(_yyBytes([0],id:794116));
       },
       decode:(s,raw) sync* {

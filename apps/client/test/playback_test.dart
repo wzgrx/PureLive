@@ -62,6 +62,27 @@ class Output implements Decoder {
   }
 }
 
+final class _LookLists implements Transport {
+  int audio = 0, video = 0;
+  @override
+  Future<String> read(Uri url, {Map<String, String> headers = const {},
+      Map<String, String>? form, int maxBytes = 0}) async {
+    final voice = url.path.contains('/listen/');
+    if (voice && ++audio == 1) throw TimeoutException('voice');
+    if (!voice) video++;
+    final id = voice ? 123 : 456;
+    return jsonEncode({'code': 200, 'data': {
+      'itemList': [
+        {'type': 1, 'liveData': {
+          'liveType': voice ? 2 : 1, 'liveId': id,
+          'userInfo': {'liveRoomNo': '$id', 'userId': id},
+        }},
+      ],
+      'hasMore': false,
+    }});
+  }
+}
+
 final class _DouyuSearch implements Transport {
   @override
   Future<String> read(Uri url, {Map<String, String> headers = const {},
@@ -189,6 +210,20 @@ class _ConcurrentSettings extends Fake implements Library, ConditionalPreference
 }
 
 void main() {
+  test('LOOK keeps a good feed and retries the missing one without reopening finished pages', () async {
+    final transport = _LookLists();
+    final read = LookLive(transport).openDirectory();
+    final page = await read(1);
+    expect(page.rooms.single.id.value, '456');
+    expect(page.more, isTrue);
+    final other = await read(2);
+    expect(other.rooms.single.id.value, '123');
+    expect(other.more, isFalse);
+    expect((transport.audio, transport.video), (2, 1));
+    final voice = LookLive(_LookLists()).openDirectory(area: 'audio');
+    await expectLater(voice(1), throwsA(isA<TimeoutException>()));
+    expect((await voice(1)).rooms.single.id.value, '123');
+  });
   test('room settings preserve legacy boosts, literal IDs and fresh cross-window changes', () async {
     final dir = await Directory.systemTemp.createTemp('astra-room-settings-');
     addTearDown(() => dir.delete(recursive: true));

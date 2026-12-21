@@ -96,6 +96,14 @@ Future<void> _retireChatSocket(StreamSubscription<dynamic>? input,Duplex? socket
   ]);
 }
 
+// Text and binary feeds share the same transport failures. Preserve explicit
+// provider errors, including the join budget, without showing a raw socket URL.
+Failure _chatFailure(Object error) => switch (error) {
+  Failure failure => failure,
+  TimeoutException() => const Failure(Problem.transport,'弹幕连接超时'),
+  _ => const Failure(Problem.transport,'弹幕连接已断开'),
+};
+
 Stream<ChatEvent> _byteEvents({
   required _ChatConnect connect,
   required void Function(Duplex) start,
@@ -126,7 +134,7 @@ Stream<ChatEvent> _byteEvents({
     unawaited(notices?.cancel().catchError((Object _) {}));
     if (error != null) {
       try { ended?.call(); } catch (_) {}
-      out.addError(error is Failure ? error : const Failure(Problem.transport,'消息连接已断开'));
+      out.addError(_chatFailure(error));
     }
     unawaited(out.close());
     final old=listener, socket=wire;
@@ -163,7 +171,7 @@ Stream<ChatEvent> _byteEvents({
         } on FormatException {
           // Later pushes remain independent of an unreadable batch.
         } catch (e) { unawaited(stop(e)); }
-      },onDone:() => unawaited(stop(const Failure(Problem.transport,'弹幕已断开'))),
+      },onDone:() => unawaited(stop(const Failure(Problem.transport,'弹幕连接已断开'))),
         onError:(Object e) => unawaited(stop(e)),cancelOnError:true);
       if (stopped) {
         final stale=listener;

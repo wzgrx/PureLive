@@ -7,6 +7,14 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_providers/astra_providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _TimeoutSockets implements Sockets {
+  @override
+  Future<Duplex> dial(Uri url, {Map<String, String> headers = const {}}) =>
+      Future.error(TimeoutException('private connection details'));
+  @override
+  List<int> inflate(List<int> compressed, {required int maxBytes}) => throw UnimplementedError();
+}
+
 class _Chat implements LiveChat {
   final events = StreamController<ChatEvent>.broadcast(sync: true);
   int starts = 0;
@@ -18,6 +26,14 @@ class _Chat implements LiveChat {
 }
 
 void main() {
+  test('text and binary feeds distinguish connection timeouts from disconnects', () async {
+    final socket = _TimeoutSockets();
+    final timeout = isA<Failure>()
+        .having((e) => e.kind, 'type', Problem.transport)
+        .having((e) => e.description, 'message', '弹幕连接超时');
+    await expectLater(DouyuChat(socket).listen(RoomId('douyu', '123')).first, throwsA(timeout));
+    await expectLater(TwitchChat(socket).listen(RoomId('twitch', 'room')).first, throwsA(timeout));
+  });
   test('Kugou chat accepts the implicit secure port and preserves the route', () {
     final address = KugouChat.chatEndpoint('chat.kugou.com/socket');
     expect(address, Uri.parse('wss://chat.kugou.com:443/socket'));

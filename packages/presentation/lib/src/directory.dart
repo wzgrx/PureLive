@@ -877,6 +877,8 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
     _lastOrder=prefs.order(scope);
     final needle = _filter.trim().toLowerCase();
     final shown = _results(prefs);
+    final canSearch=rooms.isEmpty && !busy && !more && error==null &&
+        widget.s.catalog.all.any((site)=>site.id==source && site.capabilities.contains(Capability.search));
     final directoryError=source=='tiktok' && rooms.isEmpty && !busy && error!=null;
     final marked=rooms.where((r)=>r.listingNotice!=null).length;
     final hidden=_includeMarked ? 0 : marked;
@@ -1041,15 +1043,27 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
                       : source!='iptv' && error==null
                       ? SingleChildScrollView(padding:const EdgeInsets.all(18),
                           child:Column(mainAxisSize:MainAxisSize.min,children:[
-                            const AstraText('没有符合条件的直播间',textAlign:TextAlign.center),
+                            AstraText(source=='looklive'
+                                ?'未取得直播列表，请尝试通过直播间链接进入'
+                                :'没有符合条件的直播间',textAlign:TextAlign.center),
                             if (explanation!=null) ...[
                               const SizedBox(height:8),
                               Text(explanation,textAlign:TextAlign.center,
                                   style:Theme.of(context).textTheme.bodySmall),
                             ],
-                            TextButton.icon(autofocus:widget.s.televisionLayout,
-                                onPressed:()=>load(),icon:const Icon(AstraIcons.refresh),
-                                label:const AstraText('刷新')),
+                            const SizedBox(height:8),
+                            Wrap(alignment:WrapAlignment.center,spacing:8,runSpacing:4,children:[
+                              TextButton.icon(autofocus:widget.s.televisionLayout,
+                                  onPressed:()=>load(),icon:const Icon(AstraIcons.refresh),
+                                  label:const AstraText('刷新')),
+                              if (canSearch) FilledButton.tonalIcon(
+                                key:ValueKey('directory-search-'+source),
+                                onPressed:()=>Navigator.of(context).pushNamed<void>('/search',
+                                    arguments:_DirectorySearch(source)),
+                                icon:const Icon(AstraIcons.search),
+                                label:AstraText(source=='looklive'?'房间号或直播间链接':'搜索',
+                                    maxLines:2,overflow:TextOverflow.ellipsis)),
+                            ]),
                           ]))
                       : Text(
                           error != null

@@ -4447,16 +4447,30 @@ class _ChatReconnectLineState extends State<_ChatReconnectLine> {
   @override Widget build(BuildContext context) {
     final chat=widget.chat,deadline=chat.retryAt;
     final seconds=deadline==null?null:math.max(0,(deadline.difference(DateTime.now()).inMilliseconds/1000).ceil());
-    final hint=seconds==null?ClientWords.of(context,chat.reason??'弹幕连接已断开'):
-        seconds>0?ClientWords.of(context,'弹幕将在 {seconds} 秒后重连',args:{'seconds':seconds}):
-        ClientWords.of(context,'正在重连弹幕');
+    final reason=ClientWords.of(context,chat.reason??'弹幕连接已断开');
+    final retry=seconds==null?null:seconds>0
+        ?ClientWords.of(context,'弹幕将在 {seconds} 秒后重连',args:{'seconds':seconds})
+        :ClientWords.of(context,'正在重连弹幕');
+    void reconnect() {
+      if (chat.state==ChatStatus.unavailable || chat.state==ChatStatus.reconnecting) chat.connect();
+    }
     return Material(color:Theme.of(context).colorScheme.surfaceContainer,child:Padding(
-      padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
-        Expanded(child:Tooltip(message:hint,excludeFromSemantics:true,
-            child:Text(hint,maxLines:2,overflow:TextOverflow.ellipsis))),
-        TextButton(onPressed:() {
-          if (chat.state==ChatStatus.unavailable || chat.state==ChatStatus.reconnecting) chat.connect();
-        },child:const AstraText('立即重连')),
-      ])));
+      padding:const EdgeInsets.symmetric(horizontal:12),child:LayoutBuilder(builder:(context,bounds){
+        // Reserve room for the error and countdown even with long translations or large type.
+        final compact=bounds.maxWidth<20*MediaQuery.textScalerOf(context).scale(14);
+        return Row(children:[
+          Expanded(child:Tooltip(message:retry==null?reason:'$reason\n$retry',excludeFromSemantics:true,
+            child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(reason,maxLines:3,overflow:TextOverflow.ellipsis),
+              if (retry!=null) Text(retry,style:Theme.of(context).textTheme.bodySmall,
+                  maxLines:3,overflow:TextOverflow.ellipsis),
+            ]))),
+          if (compact) IconButton(onPressed:reconnect,tooltip:ClientWords.of(context,'立即重连'),
+              icon:const Icon(AstraIcons.refresh))
+          else ConstrainedBox(constraints:BoxConstraints(maxWidth:bounds.maxWidth*.38),
+              child:TextButton(onPressed:reconnect,
+                  child:const AstraText('立即重连',maxLines:2,overflow:TextOverflow.ellipsis))),
+        ]);
+      })));
   }
 }
