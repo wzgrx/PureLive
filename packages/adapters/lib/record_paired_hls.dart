@@ -305,22 +305,27 @@ extension _CapturePair on _Capture {
       staged.clear();
     }
 
-    // A finite track may end before the other playlist publishes its last
-    // short part. Only append a contiguous tail belonging to the same cut.
-    Future<void> finishTail(_PairFeed feed,int last,int cut,int origin) async {
-      if (stopped || cut-last<=100000) return;
-      while (!stopped && cut-last>100000 && staged.length<16) {
-        final extra=await fetch(feed);
+    // The last audio frame can extend just beyond the final video
+    // boundary. Whichever feed ended first, validate the other feed's
+    // entire finite tail, including any part already fetched this turn.
+    Future<void> finishTail(_PairFeed feed, int last, int cut, int origin,
+        {_PairUnit? pending}) async {
+      const tolerance = 100000;
+      while (!stopped && staged.length < 16) {
+        if (pending == null && cut - last <= tolerance &&
+            feed._snapshot?.finite != true) break;
+        final extra = pending ?? await fetch(feed);
+        pending = null;
         if (stopped) return;
-        if (extra==null) break;
-        if (extra.start>=cut || extra.end<=last || extra.end>cut+100000 ||
-            video.period!=audio.period) {
+        if (extra == null) break;
+        if (extra.end <= last || extra.end > cut + tolerance ||
+            (extra.start - last).abs() > tolerance || video.period != audio.period) {
           throw const Failure(Problem.transport,'音视频分片时长不匹配，已停止合并');
         }
-        last=extra.end;
+        last = extra.end;
       }
       if (stopped) return;
-      if (cut-last>100000) {
+      if ((cut - last).abs() > tolerance || feed.nextDuration != null) {
         throw const Failure(Problem.transport,'一条轨道提前结束，已保留上次完整写入');
       }
       if (staged.isNotEmpty) await commit(origin);
@@ -385,22 +390,23 @@ extension _CapturePair on _Capture {
         if(stopped) return;
         // Read the leading playlist first. At its end there may still
         // be a final short segment on the other track (e.g. 6 vs 4+2).
-        final endV=lastVideo.end,endA=lastAudio.end;
-        if(endV>=endA) {
-          v=await fetch(video);
-          if(v==null) {
-            await finishTail(audio,endA,endV,baseUs);
-            return;
-          }
-          a=await fetch(audio);
-        } else {
-          a=await fetch(audio);
-          if(a==null) {
-            await finishTail(video,endV,endA,baseUs);
-            return;
-          }
-          v=await fetch(video);
+        final videoFirst = lastVideo.end >= lastAudio.end;
+        final leading = videoFirst ? video : audio;
+        final trailing = videoFirst ? audio : video;
+        final leadEnd = videoFirst ? lastVideo.end : lastAudio.end;
+        final trailEnd = videoFirst ? lastAudio.end : lastVideo.end;
+        final front = await fetch(leading);
+        if (front == null) {
+          await finishTail(trailing, trailEnd, leadEnd, baseUs);
+          return;
         }
+        final back = await fetch(trailing);
+        if (back == null) {
+          await finishTail(leading, leadEnd, trailEnd, baseUs, pending: front);
+          return;
+        }
+        v = videoFirst ? front : back;
+        a = videoFirst ? back : front;
       }
       if(!stopped && staged.isNotEmpty) {
         throw const Failure(Problem.transport,'音画未同时到达，已保留上次完整写入');

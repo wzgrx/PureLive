@@ -13,6 +13,8 @@
 
 ## 2026-12-21 工作区集中验收
 
+- 分轨录制。原实现拒绝带起播延迟的 fMP4 初始化段，TS 最后 21 毫秒的 AAC 段误报中断。[剪辑表](../packages/adapters/lib/record_fragment_pair.dart)将空白延迟换算到成片时基，保留媒体起点。两轨共用[收尾检查](../packages/adapters/lib/record_paired_hls.dart)。Windows 与 Ubuntu 的[录制回归](../packages/adapters/test/paired_recording_test.dart)均已启用 FFmpeg。Ubuntu 另用 8 秒闪光与提示音样本核对，每种容器均保留 200 个 H.264 包和 376 个 AAC 包，载荷逐包相同。按四次首亮帧和音频阈值测得 fMP4 相差 0.375 毫秒、TS 约 0.042 毫秒。缺片、提前断轨、超长尾段均报告失败并保留前缀，异常播放速率在写入前拒绝。待验真实直播、长场次、续链和设备差异。
+
 - 上述测试策略在[旧库导入](../packages/adapters/lib/legacy.dart)的应用。文件选择器预览已关闭的 WAL 库曾在原目录留下两个辅助文件。[回归](../packages/adapters/test/legacy_import_test.dart)在 Ubuntu 先复现，修复后 Windows 和 Ubuntu 均通过。未写回主库的已提交记录可通过文件选择器读取，目录入口拒绝活跃日志。关闭后原文件字节一致且未新增辅助文件。
 - Ubuntu 另按 Neon 固定基线的 22 张表建空库，填入两个直播间的合成样本，核对保留已有关注、历史顺序、标签、备注、关联、线路偏好、重复合并和重开，secrets 与 legacy_values 保留在源端。此项和 13 项现有档案测试均通过。只覆盖上述数据路径，未使用用户资料或做真机迁移。下列安装包早于本次导入修复。
 

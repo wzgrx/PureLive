@@ -73,6 +73,42 @@ final class _PairTrack {
   final Uint8List track,defaults;
   int get id=>picture?1:2;
 
+  static const _movieScale = 1000;
+
+  // Fragmented encoders can delay the first presentation to compensate
+  // for reordered video frames or AAC priming. The empty edit is in
+  // movie ticks, but the following media_time stays in track ticks.
+  static void _retimeEdits(_PairBox list, int movieScale, int trackScale) {
+    const unsupported = FormatException('分轨文件包含独立剪辑偏移');
+    final count = list.word(4);
+    if (list.version > 1 || list.flags != 0 || count > 2 ||
+        movieScale < 1 || movieScale > 1000000000) throw unsupported;
+    final wide = list.version == 1;
+    final width = wide ? 8 : 4;
+    final stride = 2 * width + 4;
+    if (list.length != 8 + count * stride) throw unsupported;
+    for (var i = 0; i < count; i++) {
+      final offset = 8 + i * stride;
+      final duration = wide ? list.data.getUint64(offset) : list.word(offset);
+      final media = wide
+          ? list.data.getInt64(offset + width)
+          : list.data.getInt32(offset + width);
+      if (list.word(offset + 2 * width) != 65536) throw unsupported;
+      if (i == count - 1) {
+        // Only a single, open-ended media interval can cover future fragments.
+        if (duration != 0 || media < 0 || media > 2 * trackScale) throw unsupported;
+      } else {
+        if (media != -1 || duration <= 0 || duration > 2 * movieScale) throw unsupported;
+        final delay = (duration * _movieScale + movieScale ~/ 2) ~/ movieScale;
+        if (wide) {
+          list.data.setUint64(offset, delay);
+        } else {
+          list.data.setUint32(offset, delay);
+        }
+      }
+    }
+  }
+
   factory _PairTrack.read(Uint8List init,{required bool picture}) {
     final root=_PairBox.parse(init);
     _PairBox.one(root,'ftyp').check(8);
@@ -91,18 +127,14 @@ final class _PairTrack {
         handler!=(picture?0x76696465:0x736f756e)) {
       throw const FormatException('初始化段与音视频轨道不匹配');
     }
+    if (entries.where((item) => item.kind == 'edts').length > 1) {
+      throw const FormatException('轨道含多个剪辑表');
+    }
     for(final item in entries) {
       if(item.kind=='tref') throw const FormatException('轨道引用需要单独处理');
       if(item.kind!='edts') continue;
-      final list=item.child('elst');
-      if(list.word(4)==0) continue;
-      // Only identity edits survive changing the movie timescale.
-      final span=list.version==1?8:4;
-      list.check(8+2*span+4);
-      if(list.version>1 || list.word(4)!=1 || list.word(8+2*span)!=65536 ||
-          list.bytes.skip(list.header+8).take(2*span).any((b)=>b!=0)) {
-        throw const FormatException('分轨文件包含独立剪辑偏移');
-      }
+      final mvhd = _PairBox.one(movie, 'mvhd');
+      _retimeEdits(item.child('elst'), mvhd.word(mvhd.timedOffset), scale);
     }
     final minf=mdia.child('minf');
     final dref=minf.child('dinf').child('dref');
@@ -137,7 +169,7 @@ final class _PairTrack {
     out.box('ftyp',(){out..type('iso6')..u32(1)..type('iso6')..type('isom')..type('mp41');});
     out.box('moov',(){
       out.box('mvhd',(){
-        out..zero(16)..u32(1000)..u64(0)..u32(0x10000)..u16(0x0100)
+        out..zero(16)..u32(_movieScale)..u64(0)..u32(0x10000)..u16(0x0100)
           ..zero(10)..matrix()..zero(24)..u32(3);
       },flags:0x01000000);
       out..write(video.track)..write(audio.track);

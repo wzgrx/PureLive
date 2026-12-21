@@ -22,7 +22,7 @@ Linux 需要 GTK 3、epoxy、mpv 开发包和标准 Flutter 桌面构建工具�
 
 全仓分析前，在 `native/astra_ui` 单独执行 `flutter pub get --enforce-lockfile`，在 `native/ort_shared`、`native/ort_apple`、`native/speech_ai` 分别执行 `dart pub get --enforce-lockfile`。标准版工作区使用 `native/speech_standard`。AI 和 Apple AI 的覆盖文件仅在独立构建副本内复制为 `apps/client/pubspec_overrides.yaml`，各自解析依赖。Apple AI 为兼容 nativeapi 单独固定 code_assets 2.2.0，更新后需检查 ONNX 的构建钩子和 Apple 平台动态库装载。
 
-运行客户端测试前，确保 FFmpeg 在 PATH，设置环境变量 `PURELIVE_TEST_FFMPEG=1` 可包含本地音频解码测试。未启用时该用例会跳过。
+设置环境变量 `PURELIVE_TEST_FFMPEG=1` 后运行客户端和 adapters 测试，可同时覆盖本地音频解码和[分轨录制](../../packages/adapters/test/paired_recording_test.dart)。需在 PATH 中提供带 libx264、AAC 的 FFmpeg 和 ffprobe。分轨样本在临时目录生成，仅通过本机回环地址读取。
 
 ## 客户端入口与证据范围
 
@@ -70,7 +70,7 @@ ASTRA_TEST_MEDIA="$dir/probe.mp4" build/linux/x64/debug/bundle/astra
 
 在直播间按录制按钮，或在多画面长按、右键打开指定格的菜单。开播自动录制在应用运行期间每两分钟检查一次，关闭后保留任务。停止当次录制和取消定时检查是两个独立操作。文件页提供本地播放、导出和另存 MP4。默认在应用私有目录录制，卸载前请导出。Android 也可选择应用专属存储卷。Android 11 起选择共享文件夹时，直接写入受限才会提示所有文件访问权限。可取消并保留原目录。更换录制库后需重新确认是否自动清理。可在录制设置中选择同时保存弹幕、文件容量上限和完成后转封装。
 
-本分支对直连 FLV 和 TS 按完整标签或传输包收尾。未加密的 HLS 支持完整 TS、带初始化段的 fMP4，以及服务器正确响应字节范围的分片。录制遇到缺片会保留已连续写完的部分。独立音轨与视频清单按同一场次、分片时间和容器配对。代码已接入 TS 与 fMP4 分轨写入，实际音画同步仍待验证。系统回收进程后可恢复已完整写入的部分，中间缺失的时段不会自动补录。
+本分支对直连 FLV 和 TS 按完整标签或传输包收尾。未加密的 HLS 支持完整 TS、带初始化段的 fMP4，以及服务器正确响应字节范围的分片。录制遇到缺片会保留已连续写完的部分。独立音轨与视频清单按同一场次、分片时间和容器配对。Windows 和 Linux 已验证本地 TS 与 fMP4 双轨合录及编码起播延迟。真实直播的长时间同步、换线和断流恢复仍待验证。系统回收进程后可恢复已完整写入的部分，中间缺失的时段不会自动补录。
 
 完成后默认尝试另存 MP4，保留已关闭此选项的设置。桌面使用本机 FFmpeg，Android 使用 Media3，iOS 使用 AVFoundation。常见的 H.264 或 H.265 FLV 原片也可在应用内直接重新封装，支持无音轨或单声道、双声道 AAC-LC 音轨。iOS 优先使用这条本地路径，其他客户端在原有导出器失败时尝试。已完成写入、仍待转封装的原片，可在应用重启并识别原片后接续处理。文件页会显示等待、处理中或失败原因，失败后可重试并单独导出原片。原生支持的容器、格式和退出行为待跨端验收。
 

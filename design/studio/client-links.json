@@ -22788,6 +22788,11 @@
         "static Uint8List movie("
       ],
       [
+        "换算编码起播延迟",
+        "packages/adapters/lib/record_fragment_pair.dart",
+        "static void _retimeEdits("
+      ],
+      [
         "样本和媒体字节匹配",
         "packages/adapters/lib/record_fragment_pair.dart",
         "static _PairPart _parse("
@@ -27928,14 +27933,14 @@
         "Future<void> commit(int origin)"
       ],
       [
-        "较短音轨收尾",
+        "先结束一轨时补齐另一轨",
         "packages/adapters/lib/record_paired_hls.dart",
-        "await finishTail(audio,endA,endV,baseUs)"
+        "await finishTail(trailing, trailEnd, leadEnd, baseUs)"
       ],
       [
-        "较短视频收尾",
+        "核对已读入的末段",
         "packages/adapters/lib/record_paired_hls.dart",
-        "await finishTail(video,endV,endA,baseUs)"
+        "await finishTail(leading, leadEnd, trailEnd, baseUs, pending: front)"
       ],
       [
         "空尾段与恢复点",
