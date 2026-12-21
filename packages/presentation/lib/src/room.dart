@@ -3437,8 +3437,13 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
             if (controls) LayoutId(id:_PlayerBand.header,
               child: LayoutBuilder(key:_topBarKey,builder:(context,bar) {
                 if (bar.maxHeight<48 || bar.maxWidth<(cinema?96:48)) return const SizedBox.shrink();
-                return Row(
-                children: [
+                return DecoratedBox(
+                  decoration:const BoxDecoration(gradient:LinearGradient(
+                    begin:Alignment.topCenter,end:Alignment.bottomCenter,
+                    colors:[Color(0xAA000000),Colors.black54,Colors.transparent],
+                    stops:[0,.62,1],
+                  )),
+                  child:Row(children: [
                   if (cinema)
                     IconButton(
                       color: Colors.white,
@@ -3528,7 +3533,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                     IconButton(tooltip:ClientWords.of(context,'DLNA 投屏'),onPressed:_cast,color:Colors.white,
                       icon:Icon(_castMark)),
                   if (room.timeshift != null)
-                    IconButton(tooltip:'返回频道直播',onPressed:() => _selectShow(null),
+                    IconButton(tooltip:ClientWords.of(context,'返回直播'),onPressed:() => _selectShow(null),
                       icon:const Icon(AstraIcons.liveEdge,color:Colors.white))
                   else if (liveParent != null && bar.maxWidth < 400)
                     IconButton(tooltip:ClientWords.of(context,'返回直播'),onPressed:toLive,icon:const Icon(AstraIcons.liveEdge,color:Colors.white))
@@ -3549,8 +3554,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                   IconButton(color:Colors.white,tooltip:ClientWords.of(context,'播放设置'),
                     onPressed:() => menu(RoomAction.more),
                     icon:Icon(_activeTool==RoomAction.more?AstraIcons.roomMenuActive:AstraIcons.roomMenu)),
-                ],
-              );
+                ]));
               }),
             ),
             if (controls && !seekable && !connecting && session.stage != Stage.failed)
@@ -3825,8 +3829,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       final scale=MediaQuery.textScalerOf(context).scale(14)/14;
       final w=box.maxWidth/scale;
       final text=w<90?time:w<163?'回看 '+time:w<264?range:title;
-      return Align(alignment:AlignmentDirectional.centerStart,child:Tooltip(
-        message:'查看节目单 · '+title,child:TextButton(
+      // Keep the header and its subtitle exclusion area at the button height.
+      return Align(heightFactor:1,alignment:AlignmentDirectional.centerStart,child:Tooltip(
+        message:ClientWords.of(context,'查看节目单')+' · '+title,child:TextButton(
           style:TextButton.styleFrom(foregroundColor:Colors.white,
             minimumSize:const Size(44,44),padding:const EdgeInsets.symmetric(horizontal:6)),
           onPressed:_guideSheet,
