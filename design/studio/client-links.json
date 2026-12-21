@@ -550,7 +550,7 @@
       [
         "局域网排除私人附件",
         "packages/adapters/lib/local_exchange.dart",
-        "static Json _transferable(Json source)"
+        "static Json _transferable(Json source,Json? original)"
       ]
     ]
   },
@@ -1172,7 +1172,7 @@
       "ui.remote.receive-preview",
       "ui.remote.allow"
     ],
-    "note": "接收服务最长开放十分钟，每个请求最多保留 150 秒。互动记录在两端都需单独勾选。接收方的选择带入导入预览，可在确认前撤销。旧电视整包单独确认。扫码、电视焦点和局域网权限待集中验收。",
+    "note": "接收服务最长开放十分钟，每个请求最多保留 150 秒。互动记录在两端都需单独勾选。接收方的选择带入导入预览，可在确认前撤销。单独传输小红书标签、提醒或观看记录时，仅为选中的房间保留主播比对摘要。主播不一致时保留本机记录。旧电视整包单独确认。扫码、电视焦点和局域网权限待集中验收。",
     "links": [
       [
         "同步页面",
@@ -1193,6 +1193,16 @@
         "分项筛选",
         "packages/adapters/lib/local_exchange.dart",
         "class DeviceData {"
+      ],
+      [
+        "设备同步 · 分项选择后核对主播",
+        "packages/adapters/lib/local_exchange.dart",
+        "abstract final class RedTransferOwners"
+      ],
+      [
+        "设备同步 · 标签和提醒归属",
+        "packages/adapters/lib/restore_review.dart",
+        "void resolveTargets("
       ],
       [
         "导入计划",
@@ -37938,7 +37948,7 @@
       [
         "冲突主播不覆盖历史",
         "packages/adapters/lib/restore_review.dart",
-        "local.userId.isNotEmpty && host.isNotEmpty && local.userId!=host"
+        "local.userId.isNotEmpty && otherOwner"
       ],
       [
         "合并前核对节目自身时间",

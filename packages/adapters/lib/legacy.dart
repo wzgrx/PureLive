@@ -205,7 +205,7 @@ final class TransferPlan {
   final TvTransfer? television;
   final PreviousStore? previous;
   final List<DavEndpoint> _fileServers;
-  // Identity constraints only. Even standalone labels and notification
+  // Room-scoped presenter digests. Even standalone labels and notification
   // rules must respect conflicting claims in unselected follow/history rows.
   final Map<String,String?> _presenters;
   List<DavEndpoint> get serverAddresses=>previous?.endpoints??_fileServers;
@@ -689,7 +689,8 @@ extension Transfer on RoomStore {
     }
     // Capture identity constraints BEFORE de-duplication and section
     // selection. Keep no card, URL or nickname from an unchecked section.
-    final presenters=<String,String?>{};
+    final presenters=RedTransferOwners.read(
+        allowAttachments?null:obj.remove(RedTransferOwners.field));
     final historyDates=<String,int>{};
     final replayOrigins=<String,bool>{};
     List<Room> section(String name, String key) {
@@ -712,11 +713,7 @@ extension Transfer on RoomStore {
           }
           continue;
         }
-        if (room.id.source=='xiaohongshu' && room.userId.isNotEmpty) {
-          final host=RedLiveLink.presenter(room.userId);
-          presenters.update(room.id.key,(prior)=>prior==host?prior:null,
-              ifAbsent:()=>host.isEmpty?null:host);
-        }
+        RedTransferOwners.add(presenters,room);
         if (result.containsKey(room.id)) {
           incomplete.add(name=='history'?DataPart.history:DataPart.follows);
         }

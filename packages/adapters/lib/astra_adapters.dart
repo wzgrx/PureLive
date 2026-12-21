@@ -13,7 +13,7 @@ import 'package:cryptography/cryptography.dart' as crypt;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'routes.dart';
-import 'local_exchange.dart' show DataPart, DeviceData;
+import 'local_exchange.dart' show DataPart, DeviceData, RedTransferOwners;
 import 'package:sqlite3/sqlite3.dart';
 export 'recording_subtitles.dart';
 part 'native_requests.dart';

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:astra_adapters/astra_adapters.dart';
-import 'package:astra_adapters/local_exchange.dart' show DataPart;
+import 'package:astra_adapters/local_exchange.dart' show DataPart, DeviceData;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
@@ -422,6 +422,77 @@ void main() {
       expect(store.preference('liveAlertRoomKeys'),[original.id.key]);
       expect(store.preference('liveAlertEnabled'),isTrue);
       expect(store.favorites.single.id,original.id);
+    });
+
+    test('device section choices retain presenter checks without sending unrelated cards', () async {
+      final peer=RoomStore.open(':memory:');
+      addTearDown(peer.close);
+      final incoming=red('123',alice), local=red('123',bob);
+      final at=DateTime.utc(2026,1,1);
+      store.favorite(local,true);
+      store.watched(local,at);
+      peer.favorite(incoming,true);
+      peer.favorite(red('987',bob),true);
+      peer.setTags([incoming.id.key],'舞蹈',remove:false);
+      peer.setPreference('liveAlertRoomKeys',[incoming.id.key]);
+      peer.setPreference('liveAlertEnabled',true);
+      peer.merge(peer.previewBackup(jsonEncode({
+        'backupVersion':4,
+        'astraVisits':{'version':1,'items':[
+          {'key':incoming.id.key,'at':at.millisecondsSinceEpoch+1000},
+        ]},
+      })));
+      final snapshot=peer.deviceSnapshot();
+      const parts={DataPart.tags,DataPart.settings,DataPart.history};
+      final sent=snapshot.select(parts).sanitizedForExport();
+      final wire=jsonEncode(sent.data);
+      expect(wire,isNot(contains('同名主播')));
+      expect(wire,isNot(contains(alice)));
+      expect(wire,isNot(contains(bob)));
+      expect(wire,isNot(contains('xiaohongshu:987')));
+      final received=DeviceData(jsonDecode(wire) as Json).sanitizedForImport();
+      final conflicts=<DataPart,bool>{};
+      for (final part in parts) {
+        final selection=received.select({part});
+        expect(selection.counts.keys,[part]);
+        final plan=await store.readTransfer(selection.data);
+        final check=store.reviewTransfer(plan);
+        conflicts[part]=check.hasTagConflicts || check.hasAlertConflicts || check.historyConflicts>0;
+        store.merge(plan,reviewed:check);
+      }
+      expect(conflicts,{for (final part in parts) part:true});
+      expect(store.tagsFor(local.id),isEmpty);
+      expect(store.preference('liveAlertRoomKeys'),isNull);
+      expect(store.visits(local.id).visits,1);
+
+      store.favorite(local,false);
+      final original=red('456',alice,next:'123');
+      store.favorite(original,true);
+      final valid=await store.readTransfer(snapshot.select({DataPart.follows,...parts})
+          .select({DataPart.tags,DataPart.settings}).data);
+      final review=store.reviewTransfer(valid);
+      expect(review.hasTagConflicts || review.hasAlertConflicts,isFalse);
+      store.merge(valid,reviewed:review);
+      expect(store.tagsFor(original.id),['舞蹈']);
+      expect(store.preference('liveAlertRoomKeys'),[original.id.key]);
+    });
+
+    test('contradictory cards still block tag replacement after both cards are deselected', () async {
+      final one=red('123',alice), other=red('123',bob);
+      final source=RoomStore.open(':memory:');
+      addTearDown(source.close);
+      source.favorite(one,true);
+      source.watched(other,DateTime.utc(2026,1,1));
+      source.setTags([one.id.key],'incoming',remove:false);
+      store.setTags([one.id.key],'local',remove:false);
+      final packet=source.deviceSnapshot().select({DataPart.history,DataPart.tags})
+          .sanitizedForExport().sanitizedForImport().select({DataPart.tags});
+      final plan=await store.readTransfer(packet.data);
+      final preview=store.reviewTransfer(plan,replacing:true);
+      expect(preview.hasTagConflicts,isTrue);
+      expect(()=>store.merge(plan,reviewed:preview,replaceSelected:true),throwsA(isA<TransferChanged>()));
+      store.merge(plan);
+      expect(store.tagsFor(one.id),['local']);
     });
 
     test('conflicting rows survive de-duplication and section filtering', () {

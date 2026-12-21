@@ -31,6 +31,12 @@
 
 ## 2026-12-22 工作区集中验收
 
+### #151、#247 小红书局域网分项传输
+
+[两端筛选](../packages/adapters/lib/local_exchange.dart)会先后丢弃未选择的卡片。49b010394 在同房号不同主播的样本中，发送和拉取都会串入标签、提醒和一次访问。现在仅为所选资料涉及的房号附带主播比对摘要。摘要只能排除冲突，换场仍需本机确认。[导入预览](../packages/adapters/lib/restore_review.dart)与提交使用相同检查。
+
+Windows [资料测试](../apps/client/test/profile_test.dart)与旧库导入 33 项通过。Ubuntu 隔离网络内两条 HTTP 路径均识别三类冲突，本机访问次数保持 1 次。双 SQLite 连接换主播后，旧预览的合并与替换均被拒绝，恢复后重新预览可合并，重复导入无新增。三项资料过滤回归通过。已丢失主播信息的旧包仍缺归属依据，异版本互传、真实设备配对和界面待验。
+
 ### #161、#277 观看历史多次合并后的回放入口
 
 同一分集先保存普通投稿，1 分钟后保存主播回放，3 分钟时只有访问日志。旧逻辑把投稿时间推至第 3 分钟，导致更新的回放被忽略。[历史查询](../packages/adapters/lib/history_store.dart)、[合并](../packages/adapters/lib/restore_review.dart)与[导出](../packages/adapters/lib/legacy.dart)分别保留节目时间和访问时间，后者参与展示与排序。格式不变。已混写的旧备份缺少原时间时，需原始资料才能还原。

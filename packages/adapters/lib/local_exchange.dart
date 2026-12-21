@@ -17,16 +17,110 @@ enum DataPart {
   final String title;
 }
 
+/// A partial device transfer may retain a tag, alert or journal entry
+/// without its room card. Carry only equality checks for those room keys.
+/// These checks can veto a match, never verify a new broadcast or follow.
+abstract final class RedTransferOwners {
+  static const field='astraRedOwnersV1';
+  static const _prefix='xiaohongshu:';
+  static final _digest=RegExp(r'^[a-f0-9]{64}$');
+
+  static String fingerprint(String key,String user) {
+    final host=RedLiveLink.presenter(user);
+    return host.isEmpty?'':sha256.convert(utf8.encode('$key/$host')).toString();
+  }
+
+  static void add(Map<String,String?> checks,Room room) {
+    if (room.id.source!='xiaohongshu' || room.userId.isEmpty) return;
+    final key=room.id.key;
+    final mark=fingerprint(key,room.userId);
+    if (mark.isEmpty) return;
+    checks.update(key,(prior)=>prior==mark?prior:null,ifAbsent:()=>mark);
+  }
+
+  static Map<String,String?> read(Object? raw) {
+    final checks=<String,String?>{};
+    if (raw is! Json) return checks;
+    for (final entry in raw.entries) {
+      if (!_valid(entry.key)) continue;
+      final mark=entry.value;
+      checks[entry.key]=mark is String && _digest.hasMatch(mark)?mark:null;
+    }
+    return checks;
+  }
+
+  static bool _valid(String key)=>key.startsWith(_prefix) &&
+      RedLiveLink.valid(key.substring(_prefix.length));
+
+  static Object? _value(Json data,String section,String key) {
+    final item=data[section];
+    return item is Json?item[key]:null;
+  }
+
+  static Iterable<Json> _rows(Json data,String section,String key) {
+    final items=_value(data,section,key);
+    return items is List?items.whereType<Json>():const [];
+  }
+
+  static Iterable<Room> _cards(Json data,String section,String key) sync* {
+    for (final row in _rows(data,section,key)) {
+      if (row['platform'] case final String platform) {
+        if (platform.trim().toLowerCase()!='xiaohongshu' ||
+            !RedLiveLink.valid(row['roomId'].toString().trim())) continue;
+        yield Room.read(row);
+      }
+    }
+  }
+
+  // Both the sender and the receiver may narrow a snapshot. Never forward
+  // the entire incoming map, even if the original selection included it.
+  static Map<String,String?> select(Json source,Json selected) {
+    // A retained card is checked directly by the normal backup reader.
+    final omitted=[
+      for (final (section,key) in [('favorite','favoriteRooms'),('history','historyRooms')])
+        if (_value(source,section,key) is List && _value(selected,section,key)==null)
+          _cards(source,section,key),
+    ];
+    if (omitted.isEmpty && !source.containsKey(field)) return {};
+    final wanted=<String>{};
+    void need(Object? key) {
+      if (key is String && _valid(key)) wanted.add(key);
+    }
+    final links=_value(selected,'tags','roomTagsMap');
+    if (links is Json) links.keys.forEach(need);
+    for (final section in ['refresh','settings']) {
+      final alerts=_value(selected,section,'liveAlertRoomKeys');
+      if (alerts is List) alerts.forEach(need);
+    }
+    for (final item in _rows(selected,'astraVisits','items')) {
+      need(item['key']);
+    }
+    for (final room in _cards(selected,'history','historyRooms')) {
+      need(room.id.key);
+    }
+    if (wanted.isEmpty) return {};
+    final checks=read(source[field])..removeWhere((key,_)=>!wanted.contains(key));
+    for (final room in omitted.expand((cards)=>cards)) {
+      if (wanted.contains(room.id.key)) add(checks,room);
+    }
+    return checks;
+  }
+}
+
 class DeviceData {
-  DeviceData(Json source):data=Map.unmodifiable(_transferable(_sanitizeTopLevel(source,forExport:false)));
+  DeviceData(Json source):this._project(source,null);
+
+  DeviceData._project(Json source,Json? original):data=Map.unmodifiable(
+      _transferable(_sanitizeTopLevel(source,forExport:false),original));
 
   // Both the serving and sending paths can take an unselected packet.
   // Filter the attachment before its section list or body leaves the device.
-  static Json _transferable(Json source) {
+  static Json _transferable(Json source,Json? original) {
     final result=<String,Object?>{};
     for (final row in source.entries) {
       if (forbidden.contains(row.key)) continue;
       final key=row.key, section=row.value;
+      if (key==RedTransferOwners.field) continue;
       if (_meta.contains(key)) {
         result[key]=key=='sensitiveDataIncluded'?false:section;
         continue;
@@ -67,10 +161,16 @@ class DeviceData {
       }
       if (filtered.isNotEmpty) result[key]=filtered;
     }
+    // Scope owner checks once, after all section and field exclusions.
+    if ((original!=null || source.containsKey(RedTransferOwners.field)) &&
+        source['backupScope']!='favorites') {
+      final checks=RedTransferOwners.select(original??source,result);
+      if (checks.isNotEmpty) result[RedTransferOwners.field]=checks;
+    }
     return result;
   }
   final Json data;
-  static const _meta = {'backupVersion','settingsIncluded','sensitiveDataIncluded','backupScope'};
+  static const _meta = {'backupVersion','settingsIncluded','sensitiveDataIncluded','backupScope',RedTransferOwners.field};
   static const _special = {
     'tags':DataPart.tags,'roomNotes':DataPart.roomNotes,'roomAssociations':DataPart.roomAssociations,
     'markedChatUsers':DataPart.markedUsers,'savedRoomQueue':DataPart.savedQueue,
@@ -362,7 +462,7 @@ class DeviceData {
       };
       if (kept.isNotEmpty) selected[pair.key] = kept;
     }
-    return DeviceData(selected);
+    return DeviceData._project(selected,data);
   }
 }
 

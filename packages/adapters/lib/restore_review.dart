@@ -169,8 +169,11 @@ extension RestoreReview on RoomStore {
         final local=RoomStore._localRoom(row['data'] as String);
         if (local.id.key!=key) throw const FormatException('房间数据无效');
         final card=cards[key];
-        final host=plan._presenters[key]??card?.userId??'';
-        if (local.userId.isNotEmpty && host.isNotEmpty && local.userId!=host ||
+        final mark=plan._presenters[key];
+        final otherOwner=mark!=null
+            ?RedTransferOwners.fingerprint(key,local.userId)!=mark
+            :card!=null && card.userId.isNotEmpty && local.userId!=card.userId;
+        if (local.userId.isNotEmpty && otherOwner ||
             local.redHostVerified && card!=null && local.broadcastId!=card.broadcastId) {
           conflicts.add(key);
         }
@@ -236,19 +239,18 @@ extension RestoreReview on RoomStore {
       const prefix='xiaohongshu:';
       for (final key in keys) {
         if (!key.startsWith(prefix)) continue;
-        final host=plan._presenters[key];
-        if (host==null && plan._presenters.containsKey(key)) {
+        final mark=plan._presenters[key];
+        if (mark==null && plan._presenters.containsKey(key)) {
           targets[key]=null;
           continue;
         }
         if (replacingFollows) continue;
-        final room=Room(RoomId('xiaohongshu',key.substring(prefix.length)),
-            userId:host??'',name:'',title:'');
+        final room=Room(RoomId('xiaohongshu',key.substring(prefix.length)),name:'',title:'');
         final local=index??=_readRedFollows();
         if (!local.contains(room)) continue;
         final target=local.match(room);
-        if (target==null || host!=null && target.userId.isNotEmpty &&
-            RedLiveLink.presenter(target.userId)!=host) {
+        if (target==null || mark!=null && target.userId.isNotEmpty &&
+            RedTransferOwners.fingerprint(key,target.userId)!=mark) {
           targets[key]=null;
         } else if (target.id!=room.id) {
           targets[key]=target.id.key;
