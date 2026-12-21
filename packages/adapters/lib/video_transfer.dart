@@ -2,6 +2,44 @@ part of 'astra_adapters.dart';
 
 enum VideoImportPart { progress, search, preferences, replays }
 
+/// Catalogue marks take precedence over archived parts and old page keys.
+/// Check the fallback keys as well, including zero (finished or restarted).
+final class _VideoPositions {
+  _VideoPositions(this.store) {
+    final raw=store.preference(VideoBookmark.key);
+    catalog=raw==null?const {}:raw is Json?raw:null;
+  }
+
+  final Library store;
+  late final Json? catalog;
+  final _pages=<String,bool>{};
+
+  bool hasRecording(String stem,{bool pagesOnly=false}) {
+    final db=store;
+    if (db is! RoomStore) {
+      return store.preference(stem)!=null || !pagesOnly && store.preference(stem+'~last')!=null;
+    }
+    // Stems are validated BV or episode numbers. Both branches use the
+    // preference name index, without loading the user's other videos.
+    final pattern=stem+(pagesOnly?'~[ps]*':'~*');
+    return db._db.select('SELECT 1 FROM preferences WHERE name=? OR name GLOB ? LIMIT 1',
+        [stem,pattern]).isNotEmpty;
+  }
+
+  bool accepts(VideoBookmark mark) {
+    if (catalog==null || catalog!.containsKey(mark.series)) return false;
+    final stem=mark.season?'resume.replay:episode:'+mark.episode:VideoTransfer._bili+mark.series;
+    if (hasRecording(stem)) return false;
+    return store is RoomStore || mark.season || store.preference(stem+'~c'+mark.cid)==null;
+  }
+
+  // Old page/segment keys have no stable CID, so no part can safely
+  // override them. With CID history only the missing parts can be added.
+  bool acceptsPart(String stem) =>
+      catalog!=null && !catalog!.containsKey(stem.substring(VideoTransfer._bili.length)) &&
+      !_pages.putIfAbsent(stem,()=>hasRecording(stem,pagesOnly:true));
+}
+
 /// Only explicit local SQLite restores can contain these device-only sections.
 final class VideoTransfer {
   const VideoTransfer._(this.marks,this.searches,this.options,this.ignored,this.replays,this.recent);
@@ -123,7 +161,10 @@ final class VideoTransfer {
     return VideoTransfer._(rows,words.toList(),values,skipped,replays,recent);
   }
 
-  VideoMerge preview(Library store) {
+  VideoMerge preview(Library store) => store is RoomStore
+      ?store._readTransfer(()=>_preview(store)):_preview(store);
+
+  VideoMerge _preview(Library store) {
     final changes=<VideoImportPart,Json>{};
     final counts=<VideoImportPart,int>{};
     final expected=<String,Object?>{};
@@ -135,19 +176,18 @@ final class VideoTransfer {
     if (replays.keys.any((k)=>k.startsWith(_douyu))) {
       expected[ReplayParts.douyuEpoch]=store.preference(ReplayParts.douyuEpoch);
     }
-    final current=bili?store.preference(VideoBookmark.key):null;
+    final positions=bili?_VideoPositions(store):null;
     if (marks.isNotEmpty) {
-      if (current==null || current is Json) {
-        final local=current==null?<String,Object?>{}:current as Json;
-        final missing=marks.where((row)=>!local.containsKey(row.series)).toList();
+      final local=positions!.catalog;
+      if (local!=null) {
+        final missing=marks.where(positions.accepts).toList();
         final room=(VideoBookmark.limit-local.length).clamp(0,VideoBookmark.limit);
         final keep=missing.reversed.take(room).toList().reversed;
         skipped+=missing.length-keep.length;
         if (keep.isNotEmpty) {
-          expected[VideoBookmark.key]=current;
           counts[VideoImportPart.progress]=keep.length;
           changes[VideoImportPart.progress]={
-            VideoBookmark.key:{for(final mark in keep) mark.series:mark.encode(),...local},
+            for(final mark in keep) mark.series:mark.encode(),
           };
         }
       } else {
@@ -181,33 +221,29 @@ final class VideoTransfer {
     }
     if (replays.isNotEmpty) {
       final updates=<String,Object?>{};
-      final active=current is Json?current:const <String,Object?>{};
       final localParts=<String>{};
       const prefix=_bili;
       for (final row in replays.entries) {
         final key=row.key;
         final stem=key.split('~').first;
-        final series=stem.startsWith(prefix)?stem.substring(prefix.length):null;
-        if (store.preference(key)!=null ||
-            series!=null && (active.containsKey(series) || store.preference(stem)!=null)) {
+        if (store.preference(key)!=null || stem.startsWith(prefix) && !positions!.acceptsPart(stem)) {
           localParts.add(stem);
           continue;
         }
         expected[key]=null;
-        if (series!=null) expected[stem]=null;
         updates[key]=row.value;
       }
       if (updates.isNotEmpty) {
         counts[VideoImportPart.replays]=updates.length;
         for (final item in recent.entries) {
           final stem=item.key.split('~').first;
-          if (localParts.contains(stem) || store.preference(item.key)!=null) continue;
+          if (localParts.contains(stem) || store.preference(item.key)!=null ||
+              stem.startsWith(prefix) && positions!.hasRecording(stem)) continue;
           final portion=stem+(stem.startsWith(prefix)?'~c':'~f')+item.value;
           if (!updates.containsKey(portion)) continue;
           expected[item.key]=null;
           updates[item.key]=item.value;
         }
-        if (updates.keys.any((k)=>k.startsWith(_bili))) expected[VideoBookmark.key]=current;
         changes[VideoImportPart.replays]=updates;
       }
     }
@@ -227,27 +263,48 @@ final class VideoMerge {
     if (!identical(video,_source) || !counts.keys.toSet().containsAll(parts)) {
       throw const TransferChanged();
     }
+    final progress=parts.contains(VideoImportPart.progress);
+    final replays=parts.contains(VideoImportPart.replays)
+        ?_changes[VideoImportPart.replays]!:const <String,Object?>{};
+    final bili=replays.keys.where((key)=>key.startsWith(VideoTransfer._bili));
     final keys=<String>{
-      for (final part in parts) ..._changes[part]!.keys,
-      if (parts.contains(VideoImportPart.progress)) VideoBookmark.epoch,
+      for (final part in parts) if (part!=VideoImportPart.progress) ..._changes[part]!.keys,
+      if (progress || bili.isNotEmpty) VideoBookmark.epoch,
+      if (replays.keys.any((key)=>key.startsWith(VideoTransfer._douyu))) ReplayParts.douyuEpoch,
     };
-    // Guard only sources in the chosen payload. An unrelated replay
-    // playing in another window must not invalidate the import.
-    if (parts.contains(VideoImportPart.replays)) {
-      for (final key in _changes[VideoImportPart.replays]!.keys) {
-        if (key.startsWith(VideoTransfer._bili)) {
-          keys.addAll([VideoBookmark.key,VideoBookmark.epoch,key.split('~').first]);
-        } else if (key.startsWith(VideoTransfer._douyu)) {
-          keys.add(ReplayParts.douyuEpoch);
-        }
-      }
-    }
     for (final key in keys) {
       if (jsonEncode(store.preference(key))!=jsonEncode(_before[key])) {
         throw const TransferChanged();
       }
     }
-    for (final part in parts) { _changes[part]!.forEach(store.setPreference); }
+
+    // The write transaction owns the latest catalogue. Revalidate each
+    // selected recording and merge only the additions, so other players
+    // can still make progress on unrelated titles during the preview.
+    if (progress || bili.isNotEmpty) {
+      final local=_VideoPositions(store);
+      for (final key in bili) {
+        final stem=key.split('~').first;
+        if (!local.acceptsPart(stem) || key.endsWith('~last') && local.hasRecording(stem)) {
+          throw const TransferChanged();
+        }
+      }
+      if (progress) {
+        final additions=_changes[VideoImportPart.progress]!;
+        final catalog=local.catalog;
+        if (catalog==null || additions.length+catalog.length>VideoBookmark.limit) {
+          throw const TransferChanged();
+        }
+        for (final entry in additions.entries) {
+          final mark=VideoBookmark.parse(entry.key,entry.value);
+          if (mark==null || !local.accepts(mark)) throw const TransferChanged();
+        }
+        store.setPreference(VideoBookmark.key,{...additions,...catalog});
+      }
+    }
+    for (final part in parts) {
+      if (part!=VideoImportPart.progress) _changes[part]!.forEach(store.setPreference);
+    }
     return parts.isNotEmpty;
   }
 }

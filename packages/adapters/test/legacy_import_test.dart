@@ -3,11 +3,87 @@ import 'dart:io';
 
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/legacy_files.dart';
-import 'package:astra_contracts/astra_contracts.dart' show Room, RoomId;
+import 'package:astra_contracts/astra_contracts.dart' show Room, RoomId, VideoBookmark;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  group('legacy video and replay positions', () {
+    late RoomStore store, viewer;
+    late TransferPlan plan;
+    const series='BV1234567890', other='BV1234567891';
+    const stem='resume.replay:bilibili:$series';
+    const progress=VideoImportPart.progress, replays=VideoImportPart.replays;
+    setUp(() async {
+      final root=await Directory.systemTemp.createTemp('astra-video-');
+      addTearDown(() => root.delete(recursive:true));
+      final path=root.uri.resolve('library.db').toFilePath();
+      store=RoomStore.open(path);
+      viewer=RoomStore.open(path);
+      addTearDown(store.close);
+      addTearDown(viewer.close);
+      final file=File.fromUri(root.uri.resolve('pure_live.db'));
+      final old=sqlite3.open(file.path);
+      try {
+        old.execute('''
+          PRAGMA user_version=4;
+          CREATE TABLE follows (identity TEXT PRIMARY KEY, position INTEGER, room TEXT);
+          CREATE TABLE history (identity TEXT PRIMARY KEY, seq INTEGER, room TEXT);
+          CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+          CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+        ''');
+        old.execute('INSERT INTO meta VALUES (?,?)',['tv_video.progress',jsonEncode({
+          series:{'cid':'773','page':1,'position':30,'duration':120,'updatedAt':1700000000},
+          other:{'cid':'777','page':1,'position':32,'duration':125,'updatedAt':1700000001},
+        })]);
+        old.execute('INSERT INTO meta VALUES (?,?)',['bilibili-replay-progress-v1',
+          jsonEncode({'$series:773':30000,'$series:774':45000})]);
+      } finally {
+        old.close();
+      }
+      plan=await store.readClosedLegacy(file);
+    });
+
+    test('a completed local part keeps its place and other missing positions still merge', () {
+      viewer.setPreference('$stem~c774',0);
+      viewer.setPreference('$stem~last','774');
+      final preview=plan.video.preview(store);
+      expect(preview.counts,{progress:1,replays:1});
+      expect(store.merge(plan,video:preview,videoParts:{progress,replays}),isTrue);
+      final marks=VideoBookmark.read(viewer.preference(VideoBookmark.key));
+      expect(marks.keys,[other]);
+      expect(marks[other]!.positionMs,32000);
+      expect(viewer.preference('$stem~c773'),30000);
+      expect(viewer.preference('$stem~c774'),0);
+      expect(viewer.preference('$stem~last'),'774');
+      expect(plan.video.preview(store).counts,isEmpty);
+    });
+
+    test('a page saved after preview blocks either conflicting section before any writes', () {
+      final preview=plan.video.preview(store);
+      expect(preview.counts,{progress:2,replays:2});
+      viewer.setPreference('$stem~p2~s2',75000);
+      for (final part in [progress,replays]) {
+        expect(()=>store.merge(plan,video:preview,videoParts:{part}),throwsA(isA<TransferChanged>()));
+      }
+      expect(store.preference(VideoBookmark.key),isNull);
+      expect(store.preference('$stem~c773'),isNull);
+      expect(plan.video.preview(store).counts,{progress:1});
+    });
+
+    test('a concurrent unrelated bookmark survives a selective catalogue merge', () {
+      final preview=plan.video.preview(store);
+      const peer=VideoBookmark(series:'BV1234567892',cid:'888',page:1,episode:'',
+          positionMs:85000,durationMs:125000,updated:1700000002000);
+      viewer.setPreference(VideoBookmark.key,{peer.series:peer.encode()});
+      expect(store.merge(plan,video:preview,videoParts:{progress}),isTrue);
+      final marks=VideoBookmark.read(viewer.preference(VideoBookmark.key));
+      expect(marks.keys,[series,other,peer.series]);
+      expect(marks[peer.series]!.positionMs,85000);
+      expect(store.preference('$stem~last'),isNull);
+    });
+  });
+
   test('peer follow replacement invalidates membership and presenter lookups without opening the list', () async {
     final root = await Directory.systemTemp.createTemp('astra-follow-peer-');
     addTearDown(() => root.delete(recursive: true));

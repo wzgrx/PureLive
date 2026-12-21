@@ -14692,7 +14692,7 @@
       "ui.data.preview",
       "ui.tv.video-history"
     ],
-    "note": "仅手动导入旧版数据库副本时可选视频进度、搜索记录和播放器偏好。默认不选，已有资料优先。",
+    "note": "仅手动导入旧版数据库副本时可选视频进度、搜索记录和播放器偏好。默认不选。哔哩哔哩已有本机分集、分段或看完记录时，保留本机续播位置。",
     "links": [
       [
         "旧版视频资料",
@@ -14727,7 +14727,17 @@
       [
         "确认导入视频进度时也核对是否已清除",
         "packages/adapters/lib/video_transfer.dart",
-        "if (parts.contains(VideoImportPart.progress)) VideoBookmark.epoch,"
+        "if (progress || bili.isNotEmpty) VideoBookmark.epoch,"
+      ],
+      [
+        "预览按视频编号检查本机播放位置",
+        "packages/adapters/lib/video_transfer.dart",
+        "bool hasRecording(String stem,{bool pagesOnly=false})"
+      ],
+      [
+        "写入前核对续播记录，合并其他窗口的新进度",
+        "packages/adapters/lib/video_transfer.dart",
+        "store.setPreference(VideoBookmark.key,{...additions,...catalog})"
       ]
     ]
   },
@@ -21985,7 +21995,12 @@
       [
         "合并前复核记录",
         "packages/adapters/lib/video_transfer.dart",
-        "if (parts.contains(VideoImportPart.replays))"
+        "final replays=parts.contains(VideoImportPart.replays)"
+      ],
+      [
+        "保留本机分集，按内容编号补齐缺失部分",
+        "packages/adapters/lib/video_transfer.dart",
+        "bool acceptsPart(String stem)"
       ]
     ]
   },
