@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_presentation/astra_presentation.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:purelive_astra_ui/purelive_astra_ui.dart';
@@ -46,6 +46,23 @@ class _MemLibrary implements Library, InteractionJournal {
   @override
   List<Room> related(RoomId id) => const [];
 
+  @override
+  void noSuchMethod(Invocation invocation) {}
+}
+
+class _CloseWindow implements DesktopHost {
+  @override
+  Future<CloseChoice> Function(bool exiting)? confirm;
+  @override
+  bool get secondary => false;
+  @override
+  bool get miniature => false;
+  @override
+  bool get traySupported => true;
+  @override
+  bool get systemFull => false;
+  @override
+  bool get supportsMenuIcon => false;
   @override
   void noSuchMethod(Invocation invocation) {}
 }
@@ -241,6 +258,8 @@ class _FakeWallpapers implements WallpaperShelf {
 Services _buildTestServices(
   Library store, {
   TranslationHost? translation,
+  DesktopHost? desktop,
+  bool recordingOwner = false,
   ReleaseChannel? releases,
   bool television = false,
   String operatingSystem = '',
@@ -267,7 +286,8 @@ Services _buildTestServices(
     guide: _FakeGuide(),
     player: () => _FakeDecoder(),
     discardStandby: () {},
-    recorder: Recorder(catalog, store, _FakeArchive(), const {}, owner: false),
+    recorder: Recorder(catalog, store, _FakeArchive(), const {}, owner: recordingOwner),
+    desktop: desktop,
     exportFile: (_) async => null,
     exportJournal: () async => false,
     saveInteractions: (_) async => false,
@@ -683,6 +703,77 @@ void main() {
     });
   }
 
+
+  testWidgets('TV exit protects a mirror clip through finalization', (t) async {
+    final store = _MemLibrary()..setPreference('language', 'zh');
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    store.setPreference('tv.noticeAccepted', true);
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('astra/intake'), (_) async => null);
+    var exits = 0;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') exits++;
+      return null;
+    });
+    final services = _buildTestServices(store, television: true,
+        operatingSystem: 'android', recordingOwner: true);
+    final recorder = services.recorder;
+    final clip = Object();
+    var stopped = false;
+    expect(recorder.trackMirror(clip, () async { stopped = true; }), isTrue);
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+    Future<void> confirmExit() async {
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await t.pumpAndSettle();
+      expect(find.text('退出 PureLive？'), findsOneWidget);
+      await press(t, LogicalKeyboardKey.arrowDown);
+      await press(t, LogicalKeyboardKey.enter);
+    }
+    await confirmExit();
+    expect(stopped, isFalse);
+    expect(exits, 0);
+    expect(find.text('正在录制或转码，请完成后再退出'), findsOneWidget);
+    recorder.releaseMirror(clip);
+    await confirmExit();
+    expect(exits, 1);
+    await t.pumpWidget(const SizedBox.shrink());
+    await recorder.dispose();
+  });
+
+  testWidgets('desktop cancel keeps the mirror writer and the close preference', (t) async {
+    final store = _MemLibrary()
+      ..setPreference('language', 'zh')
+      ..setPreference('dontAskExit', true)
+      ..setPreference('exitChoose', 'minimize');
+    final desktop = _CloseWindow();
+    final services = _buildTestServices(store, desktop: desktop,
+        operatingSystem: 'windows', recordingOwner: true);
+    final recorder = services.recorder;
+    final clip = Object();
+    var stopped = false;
+    expect(recorder.trackMirror(clip, () async { stopped = true; }), isTrue);
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+    for (final explicit in [false, true]) {
+      final decision = desktop.confirm!(explicit);
+      await t.pumpAndSettle();
+      expect(find.text('记住选择'), findsNothing);
+      expect(find.textContaining('最小化或退出会结束镜像录像'), findsOneWidget);
+      expect(find.textContaining('最小化时直播录制会继续'), findsNothing);
+      await t.tap(find.text('取消'));
+      await t.pumpAndSettle();
+      expect(await decision, CloseChoice.cancel);
+    }
+    expect(stopped, isFalse);
+    expect(recorder.mirrorWriter, same(clip));
+    expect(store.preference('exitChoose'), 'minimize');
+    recorder.releaseMirror(clip);
+    expect(await desktop.confirm!(false), CloseChoice.minimize);
+    expect(await desktop.confirm!(true), CloseChoice.exit);
+    await t.pumpWidget(const SizedBox.shrink());
+    await recorder.dispose();
+  });
 
   testWidgets('TV Back before the exit dialog builds stays in the app', (t) async {
     final store = _MemLibrary()..setPreference('language', 'zh');

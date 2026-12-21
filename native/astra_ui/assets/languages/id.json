@@ -3505,5 +3505,14 @@
   "已复制 GitHub 下载链接": "Tautan unduhan GitHub disalin.",
   "已复制发布页地址": "Tautan halaman rilis disalin.",
   "安装包与当前应用的包名、签名或构建号不匹配": "Nama paket, tanda tangan, atau nomor build tidak sesuai dengan aplikasi.",
-  "未找到系统安装器，请在发布页选择适配的安装包": "Pemasang tidak ditemukan. Pilih paket yang sesuai di halaman rilis."
+  "未找到系统安装器，请在发布页选择适配的安装包": "Pemasang tidak ditemukan. Pilih paket yang sesuai di halaman rilis.",
+  "请等待转码结束后再退出，最小化可继续处理。": "Tunggu konversi selesai sebelum keluar. Konversi tetap berjalan saat jendela diminimalkan.",
+  "最小化或退出会结束镜像录像，并尝试保存至录制中心。": "Meminimalkan jendela atau keluar akan menghentikan rekaman pencerminan layar. PureLive akan mencoba menyimpannya di Rekaman.",
+  "退出会停止直播录制并保存已接收的内容。最小化时直播录制会继续。": "Keluar akan menghentikan rekaman siaran dan menyimpan konten yang diterima. Rekaman tetap berjalan saat jendela diminimalkan.",
+  "最小化会暂停播放，恢复窗口时继续。退出会关闭应用。": "Pemutaran dijeda saat jendela diminimalkan dan dilanjutkan saat dipulihkan. Keluar akan menutup aplikasi.",
+  "最小化后继续播放，退出会停止播放并关闭应用。": "Pemutaran berlanjut saat jendela diminimalkan. Keluar akan menghentikan pemutaran dan menutup aplikasi.",
+  "记住选择": "Ingat pilihan saya",
+  "停止录制并退出": "Hentikan rekaman dan keluar",
+  "关闭偏好未保存": "Preferensi penutupan tidak tersimpan.",
+  "关闭偏好未保存，本次选择仍然生效": "Preferensi tidak tersimpan. Pilihan hanya berlaku kali ini."
 }

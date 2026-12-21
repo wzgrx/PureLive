@@ -3505,5 +3505,14 @@
   "已复制 GitHub 下载链接": "Đã sao chép liên kết tải xuống từ GitHub.",
   "已复制发布页地址": "Đã sao chép liên kết trang phát hành.",
   "安装包与当前应用的包名、签名或构建号不匹配": "Tên gói, chữ ký hoặc số bản dựng không khớp với ứng dụng.",
-  "未找到系统安装器，请在发布页选择适配的安装包": "Không tìm thấy trình cài đặt. Chọn gói tương thích trên trang phát hành."
+  "未找到系统安装器，请在发布页选择适配的安装包": "Không tìm thấy trình cài đặt. Chọn gói tương thích trên trang phát hành.",
+  "请等待转码结束后再退出，最小化可继续处理。": "Hãy chờ chuyển đổi xong trước khi thoát. Quá trình vẫn tiếp tục khi thu nhỏ cửa sổ.",
+  "最小化或退出会结束镜像录像，并尝试保存至录制中心。": "Thu nhỏ hoặc thoát sẽ dừng ghi màn hình phản chiếu. PureLive sẽ thử lưu video vào mục Bản ghi.",
+  "退出会停止直播录制并保存已接收的内容。最小化时直播录制会继续。": "Khi thoát, ứng dụng dừng ghi trực tiếp và lưu nội dung đã nhận. Khi thu nhỏ, quá trình ghi vẫn tiếp tục.",
+  "最小化会暂停播放，恢复窗口时继续。退出会关闭应用。": "Thu nhỏ sẽ tạm dừng phát đến khi bạn khôi phục cửa sổ. Thoát sẽ đóng ứng dụng.",
+  "最小化后继续播放，退出会停止播放并关闭应用。": "Video vẫn phát khi thu nhỏ. Thoát sẽ dừng phát và đóng ứng dụng.",
+  "记住选择": "Ghi nhớ lựa chọn",
+  "停止录制并退出": "Dừng ghi và thoát",
+  "关闭偏好未保存": "Không lưu được tùy chọn đóng.",
+  "关闭偏好未保存，本次选择仍然生效": "Không lưu được tùy chọn. Lựa chọn chỉ áp dụng lần này."
 }

@@ -24,8 +24,13 @@ extension _DesktopControls on _ClientState {
     final before=_closeSettings();
     final remembered=before['dontAskExit']==true;
     final hide=before['exitChoose']=='minimize';
-    if (remembered && hide && !explicit) return CloseChoice.minimize;
+    // Hiding the window ends an incoming mirror session. Never let a
+    // preference for background live recording silently stop its movie.
+    if (remembered && hide && !explicit && recorder.mirrorWriter==null) {
+      return CloseChoice.minimize;
+    }
     if (recording==0 && !converting && (remembered || explicit)) return CloseChoice.exit;
+    if (desktop.miniature) desktop.restoreVideo();
     desktop.show();
     final current=navigator.currentState?.overlay?.context;
     if (current==null || !current.mounted) return CloseChoice.cancel;
@@ -34,10 +39,12 @@ extension _DesktopControls on _ClientState {
     // A conversion can finish while this dialog is open. Ignore progress
     // ticks, and never carry a checked box into a recording confirmation.
     final changes=recorder.changes.map((_)=>
-        (recorder.activeRecordingCount,recorder.converting.isNotEmpty)).distinct();
+        (recorder.activeRecordingCount,recorder.converting.isNotEmpty,recorder.mirrorWriter)).distinct();
     final value=await showDialog<CloseChoice>(context:current,builder:(ctx)=>
-      StreamBuilder<(int,bool)>(stream:changes,builder:(c,_) {
+      StreamBuilder<(int,bool,Object?)>(stream:changes,builder:(c,_) {
         final count=recorder.activeRecordingCount,busy=recorder.converting.isNotEmpty;
+        final mirror=recorder.mirrorWriter!=null;
+        final live=count-(mirror?1:0);
         if (count>0 || busy) canRemember=false;
         void choose(CloseChoice action) {
           if (answered || !ctx.mounted || ModalRoute.of(ctx)?.isCurrent!=true) return;
@@ -45,29 +52,42 @@ extension _DesktopControls on _ClientState {
           answered=true;
           Navigator.pop(ctx,action);
         }
+        final compact=MediaQuery.sizeOf(c).height<400;
         return AlertDialog(
-          scrollable:true,title:Text(busy?'正在转换录制文件':count>0?'正在录制 $count 路直播':'关闭 PureLive'),
+          scrollable:true,
+          insetPadding:compact?const EdgeInsets.symmetric(horizontal:16,vertical:10):null,
+          titlePadding:compact?const EdgeInsets.fromLTRB(20,14,20,0):null,
+          contentPadding:compact?const EdgeInsets.fromLTRB(20,10,20,12):null,
+          actionsPadding:compact?const EdgeInsets.fromLTRB(12,0,12,10):null,
+          title:busy?const AstraText('正在转封装'):count>0
+              ?Text('${ClientWords.of(c,'录制中')} · $count')
+              :const AstraText('退出 PureLive？'),
           content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(busy?'请等待转码结束后再退出，最小化可继续处理。':count>0?
-                '退出将停止录制并保存已接收的内容。最小化时录制会继续。':library.preference('desktopPauseWhenMinimized')==true?
+            if (busy) const AstraText('请等待转码结束后再退出，最小化可继续处理。'),
+            if (mirror) const AstraText('最小化或退出会结束镜像录像，并尝试保存至录制中心。'),
+            if (live>0 && !busy) const AstraText('退出会停止直播录制并保存已接收的内容。最小化时直播录制会继续。'),
+            if (!busy && count==0) AstraText(library.preference('desktopPauseWhenMinimized')==true?
                 '最小化会暂停播放，恢复窗口时继续。退出会关闭应用。':'最小化后继续播放，退出会停止播放并关闭应用。'),
             if (canRemember) StatefulBuilder(builder:(_,change)=>CheckboxListTile(
-              contentPadding:EdgeInsets.zero,title:const Text('记住选择'),
+              contentPadding:EdgeInsets.zero,title:const AstraText('记住选择'),
               value:remember,onChanged:(v)=>change(()=>remember=v==true))),
           ]),
-          actions:[
+          actions:[Wrap(alignment:WrapAlignment.end,spacing:8,children:[
             TextButton(autofocus:count>0 || busy,onPressed:()=>choose(CloseChoice.cancel),
                 child:const AstraText('取消')),
             TextButton(onPressed:()=>choose(CloseChoice.minimize),
-                child:Text(desktop.traySupported?'最小化到托盘':'最小化')),
-            if (!busy) FilledButton(onPressed:()=>choose(CloseChoice.exit),
-                child:Text(count>0?'停止录制并退出':'退出')),
-          ],
+                child:AstraText(desktop.traySupported?'最小化到托盘':'最小化')),
+            if (!busy) FilledButton(
+                style:count>0?FilledButton.styleFrom(backgroundColor:Theme.of(c).colorScheme.error,
+                    foregroundColor:Theme.of(c).colorScheme.onError):null,
+                onPressed:()=>choose(CloseChoice.exit),
+                child:AstraText(count>0?'停止录制并退出':'退出')),
+          ])],
         );
       }));
     if (!mounted || !identical(s.desktop,desktop)) return CloseChoice.cancel;
     if (canRemember && remember && value!=null && value!=CloseChoice.cancel &&
-        recorder.activeRecordingCount==0 && recorder.converting.isEmpty) {
+        !recorder.recordingOrConverting) {
       final Json desired={'exitChoose':value==CloseChoice.minimize?'minimize':'exit','dontAskExit':true};
       var attempted=false,committed=false;
       void applied(CloseChoice action) {
@@ -78,7 +98,7 @@ extension _DesktopControls on _ClientState {
           if (!committed || value!=CloseChoice.exit) return;
           committed=false;
           try { replacePreferenceGroup(library,desired,before); }
-          catch (_) { if (mounted && current.mounted) notice(current,'关闭偏好未保存'); }
+          catch (_) { if (mounted && current.mounted) notice(current,ClientWords.of(current,'关闭偏好未保存')); }
           if (mounted) _updateView((){});
           return;
         }
@@ -86,7 +106,7 @@ extension _DesktopControls on _ClientState {
         attempted=true;
         try { committed=replacePreferenceGroup(library,before,desired); }
         catch (_) { committed=false; }
-        if (!committed && mounted && current.mounted) notice(current,'关闭偏好未保存，本次选择仍然生效');
+        if (!committed && mounted && current.mounted) notice(current,ClientWords.of(current,'关闭偏好未保存，本次选择仍然生效'));
         if (committed && action==CloseChoice.minimize && mounted) _updateView((){});
       }
       if (feedback==null) {
@@ -147,7 +167,7 @@ extension _DesktopControls on _ClientState {
               _updateView((){});
               return;
             }
-          } catch (_) { if (ctx.mounted) notice(ctx,'关闭偏好未保存');return; }
+          } catch (_) { if (ctx.mounted) notice(ctx,ClientWords.of(ctx,'关闭偏好未保存'));return; }
           _updateView((){});
         }),
       if (desktop.supportsMenuIcon)

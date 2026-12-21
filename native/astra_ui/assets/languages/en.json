@@ -3505,5 +3505,14 @@
   "已复制 GitHub 下载链接": "GitHub download link copied.",
   "已复制发布页地址": "Release page link copied.",
   "安装包与当前应用的包名、签名或构建号不匹配": "Package name, signature or build number does not match this app.",
-  "未找到系统安装器，请在发布页选择适配的安装包": "No system installer found. Choose a compatible package on the release page."
+  "未找到系统安装器，请在发布页选择适配的安装包": "No system installer found. Choose a compatible package on the release page.",
+  "请等待转码结束后再退出，最小化可继续处理。": "Wait for conversion to finish before quitting. You can minimize while it runs.",
+  "最小化或退出会结束镜像录像，并尝试保存至录制中心。": "Minimizing or quitting stops the screen mirror recording. PureLive will try to save it to Recordings.",
+  "退出会停止直播录制并保存已接收的内容。最小化时直播录制会继续。": "Quitting stops live recording and saves what has been received. Minimizing keeps it running.",
+  "最小化会暂停播放，恢复窗口时继续。退出会关闭应用。": "Minimizing pauses playback until you restore the window. Quitting closes the app.",
+  "最小化后继续播放，退出会停止播放并关闭应用。": "Playback continues when minimized. Quitting stops playback and closes the app.",
+  "记住选择": "Remember my choice",
+  "停止录制并退出": "Stop recording and quit",
+  "关闭偏好未保存": "Could not save the close preference.",
+  "关闭偏好未保存，本次选择仍然生效": "Your choice applies this time only. The preference could not be saved."
 }

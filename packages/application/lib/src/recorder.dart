@@ -291,6 +291,10 @@ final class Recorder {
   }
   Object? get mirrorWriter=>_mirrorWriter;
   int get activeRecordingCount=>tasks.where((t)=>t._usesSlot).length+(_mirrorWriter==null?0:1);
+  // Includes incoming mirror video until publication and standalone remuxes.
+  // Idle live checks have no writer and should not prevent an exit.
+  bool get recordingOrConverting=>converting.isNotEmpty || activeRecordingCount>0;
+
   bool trackMirror(Object ownerId,Future<void> Function() stop) {
     if (!owner || _disposed || _draining || _systemHold || _mirrorWriter!=null) return false;
     _mirrorWriter=ownerId;

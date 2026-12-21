@@ -3505,5 +3505,14 @@
   "已复制 GitHub 下载链接": "GitHub indirme bağlantısı kopyalandı.",
   "已复制发布页地址": "Sürüm sayfası bağlantısı kopyalandı.",
   "安装包与当前应用的包名、签名或构建号不匹配": "Paket adı, imza veya derleme numarası uygulamayla eşleşmiyor.",
-  "未找到系统安装器，请在发布页选择适配的安装包": "Yükleyici bulunamadı. Sürüm sayfasından uyumlu bir paket seçin."
+  "未找到系统安装器，请在发布页选择适配的安装包": "Yükleyici bulunamadı. Sürüm sayfasından uyumlu bir paket seçin.",
+  "请等待转码结束后再退出，最小化可继续处理。": "Çıkmadan önce dönüştürmenin bitmesini bekleyin. Pencereyi simge durumuna küçültseniz de işlem sürer.",
+  "最小化或退出会结束镜像录像，并尝试保存至录制中心。": "Küçültme veya çıkış, ekran yansıtma kaydını durdurur. PureLive kaydı Kayıtlar bölümüne kaydetmeyi dener.",
+  "退出会停止直播录制并保存已接收的内容。最小化时直播录制会继续。": "Çıkışta canlı yayın kaydı durur ve alınan içerik kaydedilir. Pencere küçültüldüğünde kayıt sürer.",
+  "最小化会暂停播放，恢复窗口时继续。退出会关闭应用。": "Pencereyi küçülttüğünüzde oynatma duraklar, geri açtığınızda devam eder. Çıkış uygulamayı kapatır.",
+  "最小化后继续播放，退出会停止播放并关闭应用。": "Pencere küçültüldüğünde oynatma sürer. Çıkış oynatmayı durdurur ve uygulamayı kapatır.",
+  "记住选择": "Seçimimi hatırla",
+  "停止录制并退出": "Kaydı durdur ve çık",
+  "关闭偏好未保存": "Kapatma tercihi kaydedilemedi.",
+  "关闭偏好未保存，本次选择仍然生效": "Tercih kaydedilemedi. Seçiminiz yalnızca bu sefer geçerli."
 }

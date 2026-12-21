@@ -10541,7 +10541,7 @@
       "ui.system.close",
       "ui.system.quit-record"
     ],
-    "note": "普通关闭可记住选择，安装请求单独走退出流程。转换中保留应用，关闭确认后新增录制需要再次决定。Windows 隔离安装已验证双窗口退出，原生进程已验证安装助手超时。取消后继续录制待验。",
+    "note": "普通关闭可记住选择，安装请求单独走退出流程。转换中保留应用，关闭确认后新增录制需要再次决定。Windows 隔离安装已验证双窗口退出，原生进程已验证安装助手超时。镜像录像时隐藏窗口也会结束录像，普通关闭和显式退出均须提示。组件测试已验证取消保留当前录像和原有偏好。",
     "links": [
       [
         "关闭选择",
@@ -10873,7 +10873,7 @@
       "ui.system.windows-install",
       "ui.system.windows-blocked"
     ],
-    "note": "安装向导提供中英文和快捷方式选择。先核对目录与数字版本，拦截降级后保留运行实例。隔离安装实测托盘退出、同目录升级和已有快捷方式保留。同一目录的主窗口与独立播放窗口共同退出，另一目录继续运行。安装助手中断或超时后，原生窗口忽略尚未分发的退出请求。录制确认取消待验。",
+    "note": "安装向导提供中英文和快捷方式选择。先核对目录与数字版本，拦截降级后保留运行实例。隔离安装实测托盘退出、同目录升级和已有快捷方式保留。同一目录的主窗口与独立播放窗口共同退出，另一目录继续运行。安装助手中断或超时后，原生窗口忽略尚未分发的退出请求。录制确认取消已通过组件测试，原生安装与录制交错待验。",
     "links": [
       [
         "安装请求",
@@ -13959,7 +13959,7 @@
       "route.Recorder",
       "ui.system.quit-record"
     ],
-    "note": "镜像录像与直播自动任务分开管理，写入期间参与退出检查。文件收尾、入库和托盘联动待验。",
+    "note": "镜像录像至文件发布完成前，保护手机和电视退出，拦截更新并暂停录播字幕导出。桌面预览可切换单独镜像、直播与镜像、镜像与转封装。实际两端录像入库及托盘联动待验。",
     "links": [
       [
         "录制中心暂存",
@@ -13989,7 +13989,27 @@
       [
         "更新前检查",
         "apps/client/lib/update_host.dart",
-        "recorder.activeRecordingCount>0"
+        "if (recorder.recordingOrConverting) throw"
+      ],
+      [
+        "录制与转封装状态",
+        "packages/application/lib/src/recorder.dart",
+        "bool get recordingOrConverting"
+      ],
+      [
+        "镜像窗口隐藏",
+        "apps/client/lib/mirror_session.dart",
+        "onResume:_refresh,onHide:"
+      ],
+      [
+        "手机与电视退出保护",
+        "packages/presentation/lib/src/exit_countdown.dart",
+        "if (s.recorder.recordingOrConverting)"
+      ],
+      [
+        "字幕任务让出资源",
+        "apps/client/lib/translation_host.dart",
+        "void _syncRecordingPreemption()"
       ]
     ]
   },
@@ -38315,7 +38335,7 @@
       [
         "录制状态更新对话框",
         "packages/presentation/lib/src/desktop.dart",
-        "StreamBuilder<(int,bool)>(stream:changes"
+        "StreamBuilder<(int,bool,Object?)>(stream:changes"
       ],
       [
         "记住选择按原值回滚",

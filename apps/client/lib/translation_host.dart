@@ -677,10 +677,9 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
     if (_disposed) return;
     _ensureHttpAndRegistry();
     _arbiter ??= MediaResourceArbiter();
-    if (_recorderSub == null) {
-      _recorderSub = recorder.changes.listen((_) => _syncRecordingPreemption());
-      _syncRecordingPreemption();
-    }
+    _recorderSub ??= recorder.changes.listen((_) => _syncRecordingPreemption());
+    // A writer may already exist on first use, before the controller attaches.
+    _syncRecordingPreemption();
   }
 
   void _releaseIdleRecorderSubscription() {
@@ -1188,32 +1187,15 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   }
 
   void _syncRecordingPreemption() {
-    if (_disposed) return;
-    _applyRecordingActiveState();
-  }
-
-  void _applyRecordingActiveState() {
-    if (_disposed) return;
-    final active =
-        _explicitRecordingActive || recorder.tasks.any((t) => t.running);
+    if (_disposed || _recorderSub == null) return;
+    final active = _explicitRecordingActive || recorder.recordingOrConverting;
+    if (_recordingRegistered == active) return;
+    _recordingRegistered = active;
     if (active) {
-      if (!_liveRuntimeInitialized &&
-          !_recordingRuntimeInitialized &&
-          !_explicitRecordingActive) {
-        return;
-      }
-      _ensureArbiterAndRecorderSub();
-      if (!_recordingRegistered) {
-        _recordingRegistered = true;
-        _arbiter!.registerRecordingStarted('client-recorder');
-      }
+      _arbiter!.registerRecordingStarted('client-recorder');
     } else {
-      if (_recordingRegistered) {
-        _recordingRegistered = false;
-        _arbiter?.registerRecordingFinished('client-recorder');
-        _drainRecordingQueue();
-      }
-      _releaseIdleRecorderSubscription();
+      _arbiter!.registerRecordingFinished('client-recorder');
+      _drainRecordingQueue();
     }
   }
 
@@ -2129,10 +2111,8 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   void notifyRecordingActive(bool active) {
     if (_disposed) return;
     _explicitRecordingActive = active;
-    if (!_liveRuntimeInitialized && !_recordingRuntimeInitialized && !active) {
-      return;
-    }
-    _applyRecordingActiveState();
+    // Retain the signal while disabled without allocating a translation runtime.
+    _syncRecordingPreemption();
     _emit();
   }
 
@@ -3311,7 +3291,6 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
         _recordingQueue.add(file.id);
       }
       _ensureRecordingRuntimeInitialized();
-      _syncRecordingPreemption();
       _updateRecordingJobsActiveFlag();
       _emit();
       _drainRecordingQueue();
@@ -4068,8 +4047,6 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
         cur.phase != RecordingSubtitlePhase.paused) return;
     final newJobId =
         'srt-$recordingId-${DateTime.now().microsecondsSinceEpoch}';
-    // P1-3: Transition target job to non-terminal state BEFORE syncing recording preemption
-    // so `_syncRecordingPreemption()` never treats the queue as idle and drops `_recorderSub`!
     _recordingJobSpecs[recordingId] = prevSpec.withJobId(newJobId);
     _recordingJobs[recordingId] = RecordingSubtitleJobState(
       jobId: newJobId,
@@ -4085,7 +4062,6 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
       _recordingQueue.add(recordingId);
     }
     _ensureRecordingRuntimeInitialized();
-    _syncRecordingPreemption();
     _updateRecordingJobsActiveFlag();
     _emit();
     _drainRecordingQueue();
@@ -4113,8 +4089,6 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
         !_isTerminalRecordingPhase(cur.phase) || cur.phase == RecordingSubtitlePhase.completed) return;
     final newJobId =
         'srt-$recordingId-${DateTime.now().microsecondsSinceEpoch}';
-    // P1-3: Transition target job to non-terminal state BEFORE syncing recording preemption
-    // so `_syncRecordingPreemption()` never treats the queue as idle and drops `_recorderSub`!
     _recordingJobSpecs[recordingId] = prevSpec.withJobId(newJobId);
     _recordingJobs[recordingId] = RecordingSubtitleJobState(
       jobId: newJobId,
@@ -4126,7 +4100,6 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
       _recordingQueue.add(recordingId);
     }
     _ensureRecordingRuntimeInitialized();
-    _syncRecordingPreemption();
     _updateRecordingJobsActiveFlag();
     _emit();
     _drainRecordingQueue();

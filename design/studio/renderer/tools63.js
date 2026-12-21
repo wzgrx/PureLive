@@ -168,15 +168,21 @@ function tools63(s=toolsState63()){
     free(uiText63('取消'),picker?'folderBack':'back'),' t63dialog',uiText63(picker?'选择录制位置':t),uiText63('关闭'))
  }
  if(s.closeHost&&(i===61||i===62)){
-  const record=s.closeCase==='record',busy=s.closeCase==='convert';
-  const heading=busy?'正在转换录制文件':record?'正在录制 2 路直播':'关闭 PureLive';
-  const message=busy?'请等待转码结束后再退出，最小化可继续处理。':record?
-   '退出将停止录制并保存已接收的内容。最小化时录制会继续。':'最小化后继续播放，退出会停止播放并关闭应用。';
-  const choice=s.closeCanRemember&&!record&&!busy?line('记住选择-',0):'';
+  const mirror=['mirror','mixed','mirrorConvert'].includes(s.closeCase);
+  const live=s.closeCase==='record'?2:s.closeCase==='mixed'?1:0;
+  const count=live+Number(mirror),busy=['convert','mirrorConvert'].includes(s.closeCase);
+  const heading=busy?uiText63('正在转封装'):count?uiText63('录制中')+' · '+count:uiText63('退出 PureLive？');
+  const messages=[];
+  if(busy)messages.push('请等待转码结束后再退出，最小化可继续处理。');
+  if(mirror)messages.push('最小化或退出会结束镜像录像，并尝试保存至录制中心。');
+  if(live&&!busy)messages.push('退出会停止直播录制并保存已接收的内容。最小化时直播录制会继续。');
+  if(!busy&&!count)messages.push('最小化后继续播放，退出会停止播放并关闭应用。');
+  const choice=s.closeCanRemember&&!count&&!busy?line(uiText63('记住选择')+'-',0):'';
   const hide=s.closeHost==='linux'||s.closeCase==='noTray'?'最小化':'最小化到托盘';
-  const actions=free('取消','back')+free(hide,'desktopMinimize')+
-   (busy?'':b(record?'停止录制并退出':'退出','desktopExit',record?'s63delete':'s63primary'));
-  return surface(base(),label(message,'s63message')+choice,wrap(actions,'t63right'),' t63dialog',heading)
+  const actions=free(uiText63('取消'),'back')+free(uiText63(hide),'desktopMinimize')+
+   (busy?'':b(uiText63(count?'停止录制并退出':'退出'),'desktopExit',count?'s63delete':'s63primary'));
+  return surface(base(),messages.map(x=>label(uiText63(x),'s63message')).join('')+choice,
+    wrap(actions,'t63right'),' t63dialog',heading,uiText63('关闭'))
  }
  if(i===119&&s.restoreSummary){
   const selected=s.restoreSummary;

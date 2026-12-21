@@ -565,8 +565,11 @@ void main() {
       );
 
       await checkpointSaved.future.timeout(const Duration(seconds: 10));
-      // Live recording starts -> preempts job synchronously!
-      host.notifyRecordingActive(true);
+      // Feed the real recorder event through its subscription before continuing.
+      final clip = Object();
+      final started = recorder.changes.first;
+      expect(recorder.trackMirror(clip, () async {}), isTrue);
+      await started;
       gate.complete();
       await _waitForJob(host, 'clip1.mp4', RecordingSubtitlePhase.preempted);
       expect(
@@ -575,8 +578,12 @@ void main() {
       );
       expect(host.recordingSubtitleJob('clip1.mp4')?.checkpoint, isNotNull);
 
-      // Live recording finishes -> queued/preempted job drains and produces real .srt!
+      // Finishing another capture must not resume the export over a mirror writer.
+      host.notifyRecordingActive(true);
       host.notifyRecordingActive(false);
+      expect(host.recordingSubtitleJob('clip1.mp4')?.phase, RecordingSubtitlePhase.preempted);
+      expect(runs, 1);
+      recorder.releaseMirror(clip);
       await _waitForJob(host, 'clip1.mp4', RecordingSubtitlePhase.completed);
       final finished = host.recordingSubtitleJob('clip1.mp4');
       expect(finished?.phase, RecordingSubtitlePhase.completed);

@@ -38,9 +38,8 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop,{requ
       },
       visit:(uri)=>launchUrl(uri,mode:LaunchMode.externalApplication),
       handle:(file,asset,stillRequested) async {
-        bool busy() => recorder.converting.isNotEmpty || recorder.activeRecordingCount>0;
         void requireIdle() {
-          if (busy()) throw const Failure(Problem.unavailable,'录制或转码进行中，请完成后再安装');
+          if (recorder.recordingOrConverting) throw const Failure(Problem.unavailable,'录制或转码进行中，请完成后再安装');
         }
         switch (asset.action) {
           case PackageAction.android:
@@ -67,7 +66,7 @@ ReleaseChannel _releases(Host host,Recorder recorder,DesktopShell? desktop,{requ
             }
             // A scheduled recording may have started during the OS prompt.
             // Never treat a failed shutdown as a completed installation.
-            if (busy()) return '安装器已启动，录制或转码结束后请退出应用';
+            if (recorder.recordingOrConverting) return '安装器已启动，录制或转码结束后请退出应用';
             final accepted = desktop!=null
                 ? await desktop.installerLaunched()
                 : await ServicesBinding.instance.exitApplication(ui.AppExitType.required)!=ui.AppExitResponse.cancel;

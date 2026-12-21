@@ -118,7 +118,7 @@ extension _ExitPolicy on _ClientState {
       try { await desktop.requestExit(); } catch (_) { explain('定时退出未完成'); }
       return;
     }
-    if (s.recorder.tasks.any((e)=>e.running) || s.recorder.converting.isNotEmpty) {
+    if (s.recorder.recordingOrConverting) {
       explain(manual ? '正在录制或转码，请完成后再退出' : '正在录制或转码，已取消本次定时退出');
       return;
     }

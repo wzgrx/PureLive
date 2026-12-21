@@ -43,7 +43,7 @@ function saveMirrorPreview63(s,kind){
 // not touch a native window, a real recording or persisted preferences.
 function desktopCloseSample63(el,s){
  const d=el.ownerDocument,panel=d.createElement('details'),label=d.createElement('summary');
- const cases={idle:'空闲',record:'录制中',convert:'转码中',denied:'系统拒绝退出'};
+ const cases={idle:'空闲',record:'直播录制',mirror:'镜像录像',mixed:'直播与镜像',convert:'转封装',mirrorConvert:'镜像与转封装',denied:'系统拒绝退出'};
  if(s.closeHost!=='linux')cases.noTray='托盘不可用';
  panel.className='t63RecorderSample';
  label.textContent='Studio · '+cases[s.closeCase];panel.append(label);
@@ -57,8 +57,8 @@ function desktopCloseSample63(el,s){
   button.setAttribute('aria-pressed',String(state===s.closeCase));
   button.onclick=event=>{
    event.stopPropagation();
-   if(state==='record'||state==='convert'){
-    s.closeCanRemember=false;s.flags['记住选择']=false
+   if(['record','mirror','mixed','convert','mirrorConvert'].includes(state)){
+    s.closeCanRemember=false;s.flags[frame.uiText63('记住选择')]=false
    }
    s.closeCase=state;
    paintScene63(s);
@@ -571,15 +571,16 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  if([63,64,65].includes(i)&&word==='关闭'){open(61);return true}
  if(s.closeHost&&(act==='desktopMinimize'||act==='desktopExit')){
   const exit=act==='desktopExit';
-  if(exit&&s.closeCase==='convert')return true;
+  if(exit&&['convert','mirrorConvert'].includes(s.closeCase))return true;
   if(exit&&s.closeCase==='denied'){
    say('系统拒绝退出，原关闭设置已保留 · 本地演示');return true
   }
-  if(s.closeCanRemember&&s.flags['记住选择'])demoRoom.desktopChoice=exit?2:1;
+  if(s.closeCanRemember&&s.flags[frame.uiText63('记住选择')])demoRoom.desktopChoice=exit?2:1;
   demoRoom.trayHidden=!exit&&s.closeHost!=='linux'&&s.closeCase!=='noTray';
   const result=exit?(s.closeCase==='record'?'录制已保存，应用已退出':'应用已退出'):
    demoRoom.trayHidden?'已隐藏到托盘':'已最小化窗口';
-  close();say(result+' · 本地演示');return true
+  const mirror=['mirror','mixed','mirrorConvert'].includes(s.closeCase);
+  close();say(result+(mirror?'，镜像录像结束':'')+' · 本地演示');return true
  }
  if(i===65&&word==='隐藏窗口'){demoRoom.trayHidden=true;close();say('预览窗口已隐藏，可从托盘菜单恢复');return true}
  if(i===65&&word==='录制中心'){demoRoom.trayHidden=false;go('route.RecordPage');return true}

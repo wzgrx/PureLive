@@ -995,8 +995,7 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
   void Function(CloseChoice)? _automaticChoice(bool explicit) {
     if (explicit || secondary || store.preference('dontAskExit')!=true) return null;
     final saved=store.preference('exitChoose');
-    if (saved!='minimize' &&
-        (recorder.activeRecordingCount>0 || recorder.converting.isNotEmpty)) return null;
+    if (recorder.mirrorWriter!=null || saved!='minimize' && recorder.recordingOrConverting) return null;
     return (result) {
       if (result!=CloseChoice.cancel) return;
       try {
@@ -1012,8 +1011,7 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
     try {
       if (miniature && !explicit) { restoreVideo(); return; }
       final handler=confirm;
-      if (handler==null && !secondary &&
-          (recorder.activeRecordingCount>0 || recorder.converting.isNotEmpty)) {
+      if (handler==null && !secondary && recorder.recordingOrConverting) {
         show();
         return;
       }
@@ -1028,9 +1026,13 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
         decision=handler!=null?await handler(explicit):CloseChoice.exit;
         if (_closing || _released) return;
         _acceptedChoice??=automatic;
-        if (decision!=CloseChoice.exit || secondary) break;
-        final changed=recorder.tasks.any((t)=>t.running && !running.contains(t.captureAttempt)) ||
-            (recorder.mirrorWriter!=null && !identical(recorder.mirrorWriter,mirror));
+        if (decision==CloseChoice.cancel || secondary) break;
+        final newMirror=recorder.mirrorWriter!=null && !identical(recorder.mirrorWriter,mirror);
+        // Minimizing also ends an incoming mirror. Confirm a writer which
+        // began after the choice, even if hiding was the saved default.
+        if (decision==CloseChoice.minimize && !newMirror) break;
+        final changed=newMirror ||
+            recorder.tasks.any((t)=>t.running && !running.contains(t.captureAttempt));
         if (!changed && recorder.converting.isEmpty) break;
         if (handler==null) { show();return; }
       }
@@ -1058,8 +1060,7 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
   /// the launch. Do not use the regular close-to-tray preference here.
   Future<bool> installerLaunched() async {
     if (_released) return true;
-    if (_asking || _closing || recorder.activeRecordingCount>0 ||
-        recorder.converting.isNotEmpty) return false;
+    if (_asking || _closing || recorder.recordingOrConverting) return false;
     try {
       await _finish();
       return _released;

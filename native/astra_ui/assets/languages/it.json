@@ -3505,5 +3505,14 @@
   "已复制 GitHub 下载链接": "Link di download GitHub copiato.",
   "已复制发布页地址": "Link alla pagina delle versioni copiato.",
   "安装包与当前应用的包名、签名或构建号不匹配": "Il nome del pacchetto, la firma o il numero di build non corrisponde all’app.",
-  "未找到系统安装器，请在发布页选择适配的安装包": "Programma di installazione non trovato. Scegli un pacchetto compatibile nella pagina delle versioni."
+  "未找到系统安装器，请在发布页选择适配的安装包": "Programma di installazione non trovato. Scegli un pacchetto compatibile nella pagina delle versioni.",
+  "请等待转码结束后再退出，最小化可继续处理。": "Attendi la fine della conversione prima di uscire. Puoi ridurre la finestra a icona nel frattempo.",
+  "最小化或退出会结束镜像录像，并尝试保存至录制中心。": "Ridurre a icona o uscire interrompe la registrazione dello schermo duplicato. PureLive proverà a salvarla in Registrazioni.",
+  "退出会停止直播录制并保存已接收的内容。最小化时直播录制会继续。": "Uscendo si interrompe la registrazione della diretta e si salva quanto ricevuto. Riducendo a icona la registrazione continua.",
+  "最小化会暂停播放，恢复窗口时继续。退出会关闭应用。": "Riducendo a icona, la riproduzione si interrompe fino al ripristino della finestra. Esci chiude l’app.",
+  "最小化后继续播放，退出会停止播放并关闭应用。": "La riproduzione continua con la finestra ridotta a icona. Uscendo si interrompe la riproduzione e si chiude l’app.",
+  "记住选择": "Ricorda la scelta",
+  "停止录制并退出": "Interrompi la registrazione ed esci",
+  "关闭偏好未保存": "Preferenza di chiusura non salvata.",
+  "关闭偏好未保存，本次选择仍然生效": "Preferenza non salvata. La scelta vale solo questa volta."
 }

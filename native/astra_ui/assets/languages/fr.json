@@ -3505,5 +3505,14 @@
   "已复制 GitHub 下载链接": "Lien de téléchargement GitHub copié.",
   "已复制发布页地址": "Lien vers la page des versions copié.",
   "安装包与当前应用的包名、签名或构建号不匹配": "Le nom du paquet, la signature ou le numéro de build ne correspond pas à l’application.",
-  "未找到系统安装器，请在发布页选择适配的安装包": "Aucun programme d’installation trouvé. Choisissez un paquet compatible sur la page des versions."
+  "未找到系统安装器，请在发布页选择适配的安装包": "Aucun programme d’installation trouvé. Choisissez un paquet compatible sur la page des versions.",
+  "请等待转码结束后再退出，最小化可继续处理。": "Attendez la fin de la conversion avant de quitter. Elle continue si vous réduisez la fenêtre.",
+  "最小化或退出会结束镜像录像，并尝试保存至录制中心。": "Réduire la fenêtre ou quitter arrête l’enregistrement de l’écran partagé. PureLive tentera de le sauvegarder dans les enregistrements.",
+  "退出会停止直播录制并保存已接收的内容。最小化时直播录制会继续。": "Quitter arrête l’enregistrement du direct et sauvegarde le contenu reçu. Réduire la fenêtre laisse l’enregistrement se poursuivre.",
+  "最小化会暂停播放，恢复窗口时继续。退出会关闭应用。": "Réduire la fenêtre met la lecture en pause jusqu’à sa restauration. Quitter ferme l’application.",
+  "最小化后继续播放，退出会停止播放并关闭应用。": "La lecture continue si vous réduisez la fenêtre. Quitter arrête la lecture et ferme l’application.",
+  "记住选择": "Mémoriser mon choix",
+  "停止录制并退出": "Arrêter l’enregistrement et quitter",
+  "关闭偏好未保存": "Préférence de fermeture non enregistrée.",
+  "关闭偏好未保存，本次选择仍然生效": "La préférence n’a pas été enregistrée. Votre choix s’applique uniquement cette fois."
 }
