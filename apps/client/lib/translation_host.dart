@@ -336,7 +336,13 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   bool get _suspendPlayer => _playerPaused ||
       (_replayClock != null && _replayClock!.presentationMs == null);
 
+  PlaybackPcm? get _archiveTap {
+    final source = _managedAudioSource;
+    return source is PlaybackPcm ? source : null;
+  }
+
   void _bindReplay(ReplayProgress? clock, SubtitleTrackSource? subtitles) {
+    _archiveTap?.cancelArchiveSeek();
     final binding = ++_replayBinding;
     _videoSubtitles = subtitles;
     _delayedPosition = null;
@@ -346,6 +352,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
     if (clock == null) return;
     var intent = clock.intent;
     var moving = clock.presentationMs == null;
+    var prepared = clock.intent;
     var speed = clock.speed;
     _replayChanges = clock.changes.listen((_) {
       final controller = _controller;
@@ -355,6 +362,12 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
       // frame before resuming subtitle translation or billable speech.
       final sample = clock.presentationMs;
       if (sample == null) {
+        if (clock.seeking && prepared != clock.intent && !_playerPaused &&
+            !_backgrounded && !_screenLocked && !_isDlnaOrStandalone &&
+            identical(_attachedDecoder, _boundDecoder)) {
+          prepared = clock.intent;
+          _archiveTap?.prepareArchiveSeek(Duration(milliseconds: clock.target));
+        }
         if (!moving) unawaited(controller.onReplayPending());
         moving = true;
         return;
@@ -749,6 +762,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
 
   Future<void> _teardownLiveRuntimeWhenDisabled() async {
     if (!_liveRuntimeInitialized) return;
+    _archiveTap?.cancelArchiveSeek();
     _liveRuntimeInitialized = false;
     _controllerHardwareProfile = null;
     final stateSub = _stateSub;
@@ -2055,6 +2069,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   void notifyPlaybackPaused(bool paused) {
     if (_playerPaused == paused) return;
     _playerPaused = paused;
+    if (paused) _archiveTap?.cancelArchiveSeek();
     if (_disposed || !_prefs.enabled || !_liveRuntimeInitialized) return;
     unawaited(_controller!.onPlaybackPaused(_suspendPlayer));
   }
@@ -2063,6 +2078,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   void notifyAppBackgrounded(bool backgrounded) {
     if (_backgrounded == backgrounded) return;
     _backgrounded = backgrounded;
+    if (backgrounded) _archiveTap?.cancelArchiveSeek();
     if (backgrounded) {
       cancelCompanionScan();
       cancelCompanionConnection();
@@ -2078,6 +2094,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   void notifyScreenLocked(bool locked) {
     if (_screenLocked == locked) return;
     _screenLocked = locked;
+    if (locked) _archiveTap?.cancelArchiveSeek();
     if (locked) {
       cancelCompanionScan();
       cancelCompanionConnection();
@@ -2090,6 +2107,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   void notifyUnsupportedPlayback(bool unsupported, {String reason = ''}) {
     final wasUnsupported = _isDlnaOrStandalone;
     _isDlnaOrStandalone = unsupported;
+    if (unsupported) _archiveTap?.cancelArchiveSeek();
     if (_disposed || !_prefs.enabled || !_liveRuntimeInitialized) return;
     unawaited(() async {
       await _controller!.onSpecialPlaybackMode(noSyncAudio: unsupported);

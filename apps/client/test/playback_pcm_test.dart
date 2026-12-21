@@ -137,18 +137,38 @@ void main() {
       addTearDown(replay.close);
       final started = Completer<void>(), advanced = Completer<void>();
       var latest = -1;
-      final subscription = replay.open(const AudioRequest(epoch: TranslationEpoch())).listen((event) {
-        if (event is! AudioFrameEvent) return;
-        latest = event.frame.mediaStartUs.us;
-        if (!started.isCompleted) started.complete();
-        if (latest >= 800000 && !advanced.isCompleted) advanced.complete();
+      final subscription = replay.open(const AudioRequest(epoch: TranslationEpoch())).listen((e) {
+        if (e is AudioFrameEvent) fail('audio escaped the old seek epoch');
       });
-      addTearDown(subscription.cancel);
-      archive.tap!(HlsObservedSegment(
+      // The player fetches during a drag. Retiring the old consumer must
+      // leave the new observer alive, even if another drag supersedes it.
+      replay.prepareArchiveSeek(const Duration(milliseconds: 240));
+      final stale = archive.tap!;
+      await subscription.cancel();
+      replay.prepareArchiveSeek(Duration.zero);
+      final fresh = archive.tap!;
+      stale(HlsObservedSegment(
+        uri: Uri.parse('https://example.invalid/expired.ts'),
+        bytes: Uint8List(188), sequence: 0, durationUs: 1000000,
+        mediaStartUs: 0, discontinuity: false,
+      ));
+      fresh(HlsObservedSegment(
         uri: Uri.parse('https://example.invalid/replay.ts'),
         bytes: Uint8List.fromList(result.stdout as List<int>),
         sequence: 0, durationUs: 1000000, mediaStartUs: 0, discontinuity: false,
       ));
+      expect(latest, -1);
+      final resumed = replay.open(const AudioRequest(
+        epoch: TranslationEpoch(seekEpoch: 2),
+      )).listen((event) {
+        if (event is! AudioFrameEvent) return;
+        expect(event.frame.epoch.seekEpoch, 2);
+        latest = event.frame.mediaStartUs.us;
+        if (!started.isCompleted) started.complete();
+        if (latest >= 800000 && !advanced.isCompleted) advanced.complete();
+      });
+      addTearDown(resumed.cancel);
+      expect(archive.tap, same(fresh));
       await started.future.timeout(const Duration(seconds: 10));
       await Future<void>.delayed(const Duration(milliseconds: 1100));
       expect(latest, lessThan(680000));

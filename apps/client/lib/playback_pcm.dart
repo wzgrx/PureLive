@@ -78,7 +78,49 @@ final class PlaybackPcm implements AudioSource {
     _pendingUs -= next.durationUs;
     return next;
   }
-  bool _observing = false;
+
+  HlsObservedSegmentObserver? _receiver;
+  HlsObservedSegment? _seekHead;
+  bool _awaitingPicture = false;
+
+  void _observe(HlsObservedSegmentObserver receive) {
+    final attached = _receiver != null;
+    _receiver = receive;
+    if (attached) return;
+    final generation = _serial;
+    _relay!.setObservedSegmentObserver((segment) {
+      if (generation == _serial) _receiver?.call(segment);
+    });
+  }
+
+  /// Keep the first requested archive part and the usual bounded lookahead
+  /// while the previous recognizer stops. No conversion, upload or second
+  /// media request is allowed until open() supplies a confirmed playhead.
+  void prepareArchiveSeek(Duration target) {
+    if (_closed || !_indexed || _receiver == null) return;
+    _stop();
+    _awaitingPicture = true;
+    _wait = Timer(const Duration(seconds: 15), cancelArchiveSeek);
+    final at = target.inMicroseconds;
+    _observe((part) {
+      if (part.bytes.isEmpty || part.durationUs <= 0) return;
+      final head = _seekHead;
+      if (head == null) {
+        if (part.mediaStartUs <= at && at < part.mediaStartUs + part.durationUs &&
+            part.bytes.length <= (8 << 20)) {
+          _seekHead = part;
+        }
+        return;
+      }
+      final previous = _pending.lastOrNull ?? head;
+      if (part.sequence == previous.sequence + 1) _enqueue(part);
+    });
+  }
+
+  void cancelArchiveSeek() {
+    if (_awaitingPicture) _stop();
+  }
+
   bool _closed = false;
   int _serial = 0;
 
@@ -102,8 +144,19 @@ final class PlaybackPcm implements AudioSource {
         AudioSourceEnded(epoch: request.epoch, reason: 'unavailable', unexpected: true),
       );
     }
-    _stop();
     final start = _position();
+    final head = _seekHead;
+    final tail = _pending.lastOrNull ?? head;
+    final resume = _awaitingPicture && start != null &&
+        (head == null || (start.inMicroseconds >= head.mediaStartUs - 150000 &&
+            start.inMicroseconds < tail!.mediaStartUs + tail.durationUs));
+    if (resume) {
+      _wait?.cancel();
+      _awaitingPicture = false;
+      _seekHead = null;
+    } else {
+      _stop();
+    }
     if (start == null) {
       return Stream.value(
         AudioSourceEnded(epoch: request.epoch, reason: 'playback_transition', unexpected: false),
@@ -124,7 +177,7 @@ final class PlaybackPcm implements AudioSource {
     final pace = _PcmPace(pcm.format.bytesPerSecond, _rate,
         _indexed || _file != null ? _position : null);
     var busy = false;
-    int? lastSequence;
+    int? lastSequence = resume ? tail?.sequence : null;
 
     void fail(String reason) {
       if (_serial != serial || !pcm.isCapturing) return;
@@ -173,8 +226,7 @@ final class PlaybackPcm implements AudioSource {
 
     if (_relay != null) {
       waitForMedia();
-      _observing = true;
-      _relay.setObservedSegmentObserver((segment) {
+      _observe((segment) {
         if (serial != _serial || !pcm.isCapturing || segment.bytes.isEmpty) {
           return;
         }
@@ -193,6 +245,10 @@ final class PlaybackPcm implements AudioSource {
           unawaited(convert(segment));
         }
       });
+      if (resume && head != null) {
+        _wait?.cancel();
+        unawaited(convert(head));
+      }
     } else {
       unawaited(convert(null));
     }
@@ -330,8 +386,10 @@ final class PlaybackPcm implements AudioSource {
   void _releaseInputs() {
     _wait?.cancel();
     _wait = null;
-    if (_observing) {
-      _observing = false;
+    _awaitingPicture = false;
+    _seekHead = null;
+    if (_receiver != null) {
+      _receiver = null;
       _relay?.setObservedSegmentObserver(null);
     }
     _clearPending();
