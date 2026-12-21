@@ -157,14 +157,16 @@ final class _MirrorMovie {
       }
       clip=await archive.createMirrorClip();
       if (!_live) return;
+      var end=MirrorCaptureEnd.stopped;
       if (Platform.isAndroid || Platform.isIOS) {
         await _mobile(clip);
       } else {
-        await _desktop(clip.pending);
+        end=await _desktop(clip);
       }
       await clip.finish(keep:true);
       clip=null;
-      message=_atLimit?'达到录像上限，已保存至录制中心':'镜像录像已保存至录制中心';
+      message=end==MirrorCaptureEnd.sourceLost?'镜像录像中断，原片已保留在录制中心':
+          _atLimit?'达到录像上限，已保存至录制中心':'镜像录像已保存至录制中心';
       try {await recorder.refresh();} catch (_) {
         message='已保存镜像录像，请在录制中心刷新文件列表';
       }
@@ -238,7 +240,7 @@ final class _MirrorMovie {
   // The desktop plug-in provides texture rendering and snapshots but no
   // recorder. Composite only the incoming texture. An even canvas keeps phone
   // rotations inside one playable clip. Back pressure limits us to one frame.
-  Future<void> _desktop(File file) async {
+  Future<MirrorCaptureEnd> _desktop(MirrorClip clip) async {
     final renderer=call.renderer!;
     final ratio=renderer.value.aspectRatio;
     if (!ratio.isFinite || ratio<=0 || renderer.textureId==null ||
@@ -249,44 +251,12 @@ final class _MirrorMovie {
     int even(double v)=>math.max(2,(v/2).round()*2);
     final width=even(ratio>=1?longest.toDouble():longest*ratio);
     final height=even(ratio>=1?longest/ratio:longest.toDouble());
-    final output=await Process.start('ffmpeg',[
-      '-hide_banner','-loglevel','error','-nostdin','-n',
-      '-f','rawvideo','-pixel_format','rgba','-video_size',width.toString()+'x'+height.toString(),
-      '-framerate','12','-use_wallclock_as_timestamps','1','-i','pipe:0',
-      '-an','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',
-      '-threads','2','-movflags','+faststart','-f','mp4',file.absolute.path,
-    ]);
-    output.stdout.drain<void>().ignore();
-    output.stderr.drain<void>().ignore();
-    var exited=false;
-    final finished=output.exitCode.whenComplete(() {exited=true;});
-    var frames=0;
-    try {
-      _watch(file);
-      while (!stopping && !exited && link._owns(call)) {
-        final started=elapsed.elapsedMicroseconds;
-        final data=await _pixels(renderer,width,height);
-        if (stopping || exited || !link._owns(call)) break;
-        output.stdin.add(data);
-        await output.stdin.flush().timeout(const Duration(seconds:3));
-        frames++;
-        final wait=83333-(elapsed.elapsedMicroseconds-started);
-        if (wait>0) {
-          await Future<void>.delayed(Duration(microseconds:wait));
-        }
-      }
-      await output.stdin.close().timeout(const Duration(seconds:4));
-      final result=await finished.timeout(const Duration(seconds:10));
-      if (result!=0 || frames<1) {
-        throw const Failure(Problem.unavailable,'未能写入视频，请确认 FFmpeg 支持 H.264 编码');
-      }
-    } finally {
-      if (!exited) {
-        output.kill();
-        try {await finished.timeout(const Duration(seconds:2));}
-        on TimeoutException {output.kill(ProcessSignal.sigkill);}
-      }
-    }
+    return clip.encodeDesktop(
+      width:width,height:height,
+      active:()=>!stopping && link._owns(call),
+      readFrame:()=>_pixels(renderer,width,height),
+      onStarted:()=>_watch(clip.pending),
+    );
   }
 
   Future<Uint8List> _pixels(rtc.RTCVideoRenderer renderer,int width,int height) async {

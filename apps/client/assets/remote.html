@@ -40,10 +40,11 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 #mirror:fullscreen video{max-height:none;flex:1;min-height:96px}
 #localTools{margin-top:14px;padding-top:11px;border-top:1px solid color-mix(in srgb,currentColor 13%,transparent)}
 #localTitle{font-size:14px;font-weight:600}
-#elapsed{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font:600 14px/1.3 ui-monospace,monospace;color:inherit;white-space:nowrap}
-#elapsed::before{content:"";width:8px;height:8px;border-radius:100%;background:#eb3449}
+#recordElapsed{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font:600 14px/1.3 ui-monospace,monospace;color:inherit;white-space:nowrap}
+#recordElapsed::before{content:"";width:8px;height:8px;border-radius:100%;background:#eb3449}
 #localTools .row+div{margin-top:8px}
-#localTools button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:1 1 110px}
+#localTools button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1 1 120px;padding-inline:7px}
+@media(max-width:360px){#localTools button{font-size:14px}#recordElapsed{font-size:13px}}
 #localTools svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #mirrorSave[aria-pressed=true]{background:#b02036;color:#fff}
 #mirrorShot[aria-busy=true] .idleLens,#mirrorShot:not([aria-busy=true]) .busyLens{display:none}
@@ -89,7 +90,7 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 <div id="localTools" hidden>
   <div class="row">
     <h2 id="localTitle">保存到此设备</h2>
-    <span id="elapsed" role="timer" hidden></span>
+    <span id="recordElapsed" role="timer" hidden></span>
   </div>
   <div class="row">
     <button id="mirrorShot" disabled>
@@ -116,7 +117,7 @@ label{display:block;font-size:14px;margin-bottom:6px;font-weight:600}
 <div class="panel">
 <small id="device"></small><b id="title"></b>
 <div id="timeline" hidden>
-  <span id="elapsed"></span><input id="clock" type="range" min="0" max="1" step="1" value="0" aria-label="回放进度" disabled><span id="length"></span>
+  <span id="playbackElapsed"></span><input id="clock" type="range" min="0" max="1" step="1" value="0" aria-label="回放进度" disabled><span id="length"></span>
 </div>
 <div class="pad">
 <button class="up" data-key="up" aria-label="向上">↑</button>
@@ -169,7 +170,7 @@ let timeEdit=null, reportedMs=0
 const clockInput=$('clock')
 function displayPosition(ms){
   clockInput.value=ms
-  $('elapsed').textContent=playbackClock(ms)
+  $('playbackElapsed').textContent=playbackClock(ms)
   clockInput.setAttribute('aria-valuetext',playbackClock(ms)+' / '+playbackClock(Number(clockInput.max)))
 }
 function abandonTime(){
@@ -310,7 +311,7 @@ function availableFormats(){
   })
 }
 const videoFormats=availableFormats()
-const mib=n=>(n/1048576).toFixed(1)+' MiB'
+const fileSize=n=>n<1024?n+' B':n<1048576?Math.ceil(n/1024)+' KiB':(n/1048576).toFixed(1)+' MiB'
 function updateShelf(text=''){
   $('saved').hidden=!text&&!localFiles.length
   $('saveMessage').textContent=text
@@ -331,17 +332,17 @@ function forgetCopies(){
   for(const file of localFiles.splice(0))eraseFile(file)
   updateShelf()
 }
-function saveCopy(blob,kind,epoch,message='',automatic=true){
+function saveCopy(blob,kind,epoch,message='',automatic=true,partial=false){
   if(epoch!==shelfEpoch || !session)return
   if(!blob?.size){updateShelf('没有可保存的画面，请在画面稳定后重试。');return}
   const date=new Date()
   const link=document.createElement('a')
   const url=URL.createObjectURL(blob)
-  link.download='PureLive-'+(kind==='png'?'frame-':'screen-')+date.toISOString().replace(/[:.]/g,'-')+'.'+kind
+  link.download='PureLive-'+(kind==='png'?'frame-':partial?'partial-':'screen-')+date.toISOString().replace(/[:.]/g,'-')+'.'+kind
   link.href=url
-  link.textContent=kind==='png'?'下载截图':'下载录像'
+  link.textContent=kind==='png'?'下载截图':partial?'下载中断片段':'下载录像'
   const info=document.createElement('span')
-  info.textContent=[date.toLocaleTimeString(),kind.toUpperCase(),mib(blob.size)].join(' · ')
+  info.textContent=[date.toLocaleTimeString(),kind.toUpperCase(),fileSize(blob.size)].join(' · ')
   link.append(info)
   $('files').prepend(link)
   localFiles.unshift({link,url})
@@ -366,7 +367,7 @@ function refreshSaves(){
   $('mirrorSave').disabled=recording?saving.stopping:!enabled||!videoFormats.length
   $('mirrorSave').setAttribute('aria-pressed',String(recording))
   $('recordLabel').textContent=recording?(saving.stopping?'正在收尾…':'停止并保存'):'镜像录像'
-  $('elapsed').hidden=!recording
+  $('recordElapsed').hidden=!recording
   if(!videoFormats.length)$('localHint').textContent='此浏览器暂不支持镜像录像，仍可保存 PNG 截图。'
 }
 $('mirrorShot').onclick=()=>{
@@ -403,16 +404,18 @@ function releaseMovie(job,discard=false){
   if(saving===job)saving=null
   refreshSaves()
 }
-function finishMovie(job){
+function finishMovie(job,partial=false){
   if(saving!==job)return
   try{
     if(!job.chunks){updateShelf('没有收到可保存的视频帧，请重试。');return}
     const type=job.parts[0]?.type||job.recorder.mimeType||job.requested
     const kind=type.toLowerCase().split(';')[0]==='video/mp4'?'mp4':'webm'
-    saveCopy(new Blob(job.parts,{type}),kind,job.epoch,job.reason,job.autoDownload)
+    const incomplete=partial||job.failed
+    const message=incomplete?'录像中断，已收到的片段可能不完整，请手动下载。':job.reason
+    saveCopy(new Blob(job.parts,{type}),kind,job.epoch,message,!incomplete&&job.autoDownload,incomplete)
   }catch(_){
     updateShelf('录像导出失败，请检查浏览器可用空间。')
-  }finally{releaseMovie(job)}
+  }finally{releaseMovie(job,partial)}
 }
 function stopMovie(job,reason='',automatic=true){
   if(!job||job!==saving||job.stopping)return
@@ -426,19 +429,20 @@ function stopMovie(job,reason='',automatic=true){
   // sender has already stopped. Never flush a previous call into a new file.
   job.drain=setTimeout(()=>{
     if(saving!==job)return
-    releaseMovie(job,true)
-    updateShelf('浏览器未完成录像封装，本段未保存。')
+    // The final stop event can be lost. Offer only the chunks received
+    // during this pairing, without reporting a successful recording.
+    finishMovie(job,true)
   },15000)
   if(job.recorder.state!=='inactive'){
     try{job.recorder.stop()}
-    catch(_){job.reason='录像中断。若文件可用，请点击下载。';job.autoDownload=false}
+    catch(_){job.failed=true}
   }
 }
 function showTime(job){
   if(job!==saving)return
   const elapsed=Math.max(0,Date.now()-job.started)
   const pad=v=>String(Math.floor(v)).padStart(2,'0')
-  $('elapsed').textContent=pad(elapsed/60000)+':'+pad(elapsed/1000%60)+' · '+mib(job.chunks)
+  $('recordElapsed').textContent=pad(elapsed/60000)+':'+pad(elapsed/1000%60)+' · '+fileSize(job.chunks)
   if(elapsed>=recordingTime || job.chunks>=recordingLimit)stopMovie(job,'已达到本段录像上限，请及时下载。')
 }
 function startMovie(active){
@@ -451,7 +455,7 @@ function startMovie(active){
       if(requested)options.mimeType=requested
       const recorder=new MediaRecorder(source,options)
       job=saving={recorder,active,requested,epoch:shelfEpoch,parts:[],chunks:0,
-        started:Date.now(),autoDownload:true,reason:'',stopping:false}
+        started:Date.now(),failed:false,autoDownload:true,reason:'',stopping:false}
       recorder.ondataavailable=event=>{
         if(saving!==job || !event.data?.size)return
         job.parts.push(event.data)
@@ -461,7 +465,8 @@ function startMovie(active){
       recorder.onstop=()=>finishMovie(job)
       recorder.onerror=()=>{
         if(saving!==job)return
-        stopMovie(job,'录像中断。已收到的片段可能不完整，请点击下载。',false)
+        job.failed=true
+        stopMovie(job)
       }
       recorder.start(1000)
       job.clock=setInterval(()=>showTime(job),1000)
@@ -486,6 +491,7 @@ function endScreen(signal=true){
   const old=call
   call=null
   if(old){
+    $('title').textContent='屏幕镜像已结束'
     if(saving?.active===old)stopMovie(saving,'共享已结束。请及时下载本次录像。')
     clearInterval(old.timer)
     old.pc.ontrack=old.pc.ondatachannel=old.pc.onconnectionstatechange=null

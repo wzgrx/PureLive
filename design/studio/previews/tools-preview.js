@@ -36,7 +36,7 @@ function toolsGuard63(el,s){
  }
 }
 function saveMirrorPreview63(s,kind){
- if(kind==='video')s.recordAt=0;
+ if(kind!=='png')s.recordAt=0;
  s.savedMirror=[kind,...(s.savedMirror||[])].slice(0,2)
 }
 // State changes are editor controls outside the client dialog. They do
@@ -170,7 +170,20 @@ function bindTools63(el,s){
   el.append(panel)
  }
  if(s.p.layout==='remote')bindSampleSeek63(el,s);
- if(s.p.layout==='mirror')bindMirrorClock63(el,s,()=>{saveMirrorPreview63(s,'video');paintScene63(s)});
+ if(s.p.layout==='mirror'&&s.recordAt){
+  bindMirrorClock63(el,s,()=>{saveMirrorPreview63(s,'video');paintScene63(s)});
+  const sample=el.ownerDocument.createElement('button');
+  sample.className='t63RecorderSample';sample.type='button';
+  sample.textContent='Studio · 模拟封装超时';
+  sample.onclick=event=>{
+   event.stopPropagation();
+   if(!s.recordAt)return;
+   saveMirrorPreview63(s,'partial');
+   paintScene63(s);
+   iframeDoc.querySelector('[data-sc="downloadMirror0"]')?.focus()
+  };
+  el.append(sample)
+ }
  toolsGuard63(el,s);
  el.addEventListener('input',e=>{
   const n=e.target,a=n.dataset.sfield;

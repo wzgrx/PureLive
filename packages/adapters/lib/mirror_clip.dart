@@ -36,6 +36,8 @@ extension MirrorArchive on DiskArchive {
   }
 }
 
+enum MirrorCaptureEnd { stopped, sourceLost }
+
 final class MirrorClip {
   MirrorClip._(this._archive,this._id,this._metadata,this._tag,this.pending);
   final DiskArchive _archive;
@@ -43,6 +45,73 @@ final class MirrorClip {
   String get id=>_id;
   final File _tag,pending;
   bool _finished=false;
+
+  /// Encode only the approved remote texture. Read the first frame before
+  /// opening a file so cancellation cannot leave an empty MP4 header behind.
+  Future<MirrorCaptureEnd> encodeDesktop({
+    required int width,
+    required int height,
+    required bool Function() active,
+    required Future<Uint8List> Function() readFrame,
+    required void Function() onStarted,
+  }) async {
+    if (_finished || !active()) throw const Failure(Problem.cancelled,'已取消镜像录像');
+    Future<Uint8List> frame() async {
+      final data=await readFrame();
+      if (data.length!=width*height*4) throw const FormatException('Invalid RGBA frame');
+      return data;
+    }
+    var data=await frame();
+    if (_finished || !active()) throw const Failure(Problem.cancelled,'已取消镜像录像');
+    final output=await Process.start('ffmpeg',[
+      '-hide_banner','-loglevel','error','-nostdin','-n',
+      '-f','rawvideo','-pixel_format','rgba','-video_size',width.toString()+'x'+height.toString(),
+      '-framerate','12','-use_wallclock_as_timestamps','1','-i','pipe:0',
+      '-an','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',
+      '-threads','2','-movflags','+faststart','-f','mp4',pending.absolute.path,
+    ]);
+    output.stdout.drain<void>().ignore();
+    output.stderr.drain<void>().ignore();
+    var exited=false;
+    final finished=output.exitCode.whenComplete(() {exited=true;});
+    final clock=Stopwatch();
+    var end=MirrorCaptureEnd.stopped;
+    try {
+      onStarted();
+      clock.start();
+      while (!exited) {
+        output.stdin.add(data);
+        await output.stdin.flush().timeout(const Duration(seconds:3));
+        final wait=83333-clock.elapsedMicroseconds;
+        if (wait>0 && active()) {
+          await Future<void>.delayed(Duration(microseconds:wait));
+        }
+        if (exited || !active()) break;
+        clock.reset();
+        try {
+          data=await frame();
+        } catch (_) {
+          // A disappearing texture is an input EOF. Killing FFmpeg here
+          // loses buffered frames and the MP4 index, even after a long take.
+          if (active()) end=MirrorCaptureEnd.sourceLost;
+          break;
+        }
+        if (!active()) break;
+      }
+      await output.stdin.close().timeout(const Duration(seconds:4));
+      final result=await finished.timeout(const Duration(seconds:10));
+      if (result!=0) {
+        throw const Failure(Problem.unavailable,'未能写入视频，请确认 FFmpeg 支持 H.264 编码');
+      }
+      return end;
+    } finally {
+      if (!exited) {
+        output.kill();
+        try {await finished.timeout(const Duration(seconds:2));}
+        on TimeoutException {output.kill(ProcessSignal.sigkill);}
+      }
+    }
+  }
 
   static Future<void> _discard(File file) async {
     try {

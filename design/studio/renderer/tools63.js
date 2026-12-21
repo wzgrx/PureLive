@@ -452,7 +452,8 @@ function tools63(s=toolsState63()){
  if(l==='mirror'){
   const files=s.savedMirror||[];
   const shelf=files.length?card(stripe(title('本机镜像文件')+free(v[5],'clearSnapshots'))+
-    wrap(files.map((x,j)=>free(x==='png'?'下载截图':'下载录像','downloadMirror'+j)).join(''))+
+    (files[0]==='partial'?intro('录像中断，已收到的片段可能不完整，请手动下载。'):'')+
+    wrap(files.map((x,j)=>free(x==='png'?'下载截图':x==='partial'?'下载中断片段':'下载录像','downloadMirror'+j)).join(''))+
     intro('只保留最近两份下载链接。关闭页面后，已下载的文件仍保留。')):'';
   const timer=s.recordAt?'<time class="mirrorClock" role="timer">00:00</time>':'';
   const tools=card(stripe(title('保存到此设备')+timer)+wrap(

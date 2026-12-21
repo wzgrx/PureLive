@@ -13870,7 +13870,7 @@
     "screens": [
       "route.ScreenMirror"
     ],
-    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。各端实际保存与播放待验。",
+    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。首帧失败不启动编码，后续取帧中断时先收尾已有画面。已验证本机 FFmpeg，真实跨设备纹理和手机编码待验。",
     "links": [
       [
         "截图与格式识别",
@@ -13900,7 +13900,12 @@
       [
         "桌面无声编码",
         "apps/client/lib/mirror_files.dart",
-        "Future<void> _desktop(File file)"
+        "Future<MirrorCaptureEnd> _desktop(MirrorClip clip)"
+      ],
+      [
+        "断帧后写完 MP4 索引",
+        "packages/adapters/lib/mirror_clip.dart",
+        "Future<MirrorCaptureEnd> encodeDesktop("
       ],
       [
         "仅合成镜像纹理",
@@ -13913,7 +13918,7 @@
     "screens": [
       "ui.remote.web-mirror"
     ],
-    "note": "本地预览只模拟操作。浏览器在收到共享画面后可截图和无声录像，保留最近两份下载链接，断开配对后清除。容器和下载兼容性待验。",
+    "note": "本地预览只模拟操作。浏览器在收到共享画面后可截图和无声录像，保留最近两份下载链接，断开配对后清除。播放进度与录制计时独立。录制中可用 Studio 控件模拟封装超时，已收到的片段标注为中断并仅供手动下载。已验证 Chromium 本地视频流，跨设备与其他浏览器待验。",
     "links": [
       [
         "浏览器接收",
@@ -13933,7 +13938,17 @@
       [
         "停止后封装",
         "apps/client/assets/remote.html",
-        "function finishMovie(job){"
+        "function finishMovie(job,partial=false){"
+      ],
+      [
+        "录像计时与已写入大小",
+        "apps/client/assets/remote.html",
+        "function showTime(job){"
+      ],
+      [
+        "封装超时保留片段",
+        "apps/client/assets/remote.html",
+        "finishMovie(job,true)"
       ],
       [
         "下载与保留",

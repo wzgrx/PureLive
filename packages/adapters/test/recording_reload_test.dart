@@ -1,10 +1,91 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:astra_adapters/recordings.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'a texture lost before the first frame never starts the encoder',
+    () async {
+      final root = await Directory.systemTemp.createTemp('astra-empty-');
+      addTearDown(() => root.delete(recursive: true));
+      final clip = await DiskArchive(root).createMirrorClip();
+      var started = false;
+      await expectLater(
+        clip.encodeDesktop(
+          width: 160,
+          height: 90,
+          active: () => true,
+          onStarted: () => started = true,
+          readFrame: () async => throw StateError('no texture'),
+        ),
+        throwsStateError,
+      );
+      expect(started, isFalse);
+      expect(await clip.pending.exists(), isFalse);
+      expect(await clip.interrupt(), isFalse);
+    },
+  );
+
+  for (final stopping in [false, true]) {
+    test(
+      'desktop flushes buffered frames when the texture disappears (stop=$stopping)',
+      () async {
+        final root = await Directory.systemTemp.createTemp('astra-texture-');
+        addTearDown(() => root.delete(recursive: true));
+        final clip = await DiskArchive(root).createMirrorClip();
+        var active = true;
+        var frames = 0;
+        final end = await clip.encodeDesktop(
+          width: 160,
+          height: 90,
+          active: () => active,
+          onStarted: () {},
+          readFrame: () async {
+            if (frames == 6) {
+              active = !stopping;
+              throw StateError('texture detached');
+            }
+            final pixels = Uint8List(160 * 90 * 4);
+            return pixels..fillRange(0, pixels.length, 40 + frames++ * 20);
+          },
+        );
+        expect(
+          end,
+          stopping ? MirrorCaptureEnd.stopped : MirrorCaptureEnd.sourceLost,
+        );
+        await clip.finish(keep: true);
+        final archive = DiskArchive(root);
+        final saved = (await archive.list()).single;
+        expect(saved.incomplete, isFalse);
+        final probe = await Process.run('ffprobe', [
+          '-v',
+          'error',
+          '-count_frames',
+          '-show_entries',
+          'stream=codec_name,nb_read_frames',
+          '-of',
+          'json',
+          archive.open(saved).link!.toFilePath(),
+        ]);
+        expect(probe.exitCode, 0, reason: probe.stderr.toString());
+        expect(probe.stderr, isEmpty);
+        final track =
+            (jsonDecode(probe.stdout as String)['streams'] as List).single;
+        expect(track['codec_name'], 'h264');
+        // Wall-clock timestamps can duplicate frames on a slow host.
+        expect(
+          int.parse(track['nb_read_frames'] as String),
+          greaterThanOrEqualTo(frames),
+        );
+      },
+      skip: Platform.environment['PURELIVE_TEST_FFMPEG'] != '1',
+    );
+  }
+
   test(
     'a blocked mirror movie keeps both files and retries after restart',
     () async {
