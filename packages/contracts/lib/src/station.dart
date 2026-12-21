@@ -65,11 +65,12 @@ final class Station {
       return n != null && n.isFinite ? n.clamp(min,max) : null;
     }
     final template = value('template');
+    final headers = cleanHeaders(row['headers']);
     return Station(
       mode:value('mode').toLowerCase(),template:template.length > 8192 ? '' : template,
       days:real('days',0,3650),correction:real('adjust',-168,168) ?? 0,
       hidden:row['hidden'] == true,number:int.tryParse(row['number'].toString()),
-      alias:value('alias'),headers:cleanHeaders(row['headers']),
+      alias:value('alias'),headers:headers.isEmpty ? const {} : Map.unmodifiable(headers),
       type:switch(value('type')) {'vod'=>'vod','series'=>'series',_=>'live'},
       autoUpdate:row['autoUpdate']!=false,
     );

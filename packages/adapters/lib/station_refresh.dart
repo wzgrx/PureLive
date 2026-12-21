@@ -1,5 +1,32 @@
 part of 'astra_adapters.dart';
 
+/// Keep only the most recently read list. Individual subscriptions may have
+/// 50,000 entries. A history write should never rebuild their metadata.
+final class _StationSnapshot {
+  _StationSnapshot(this.playlist,this.version,this.rows);
+
+  final String playlist;
+  final int version;
+  final List<Room> rows;
+  late final _byId=_index();
+
+  Room resolve(Room room) {
+    final channel=_byId[room.id.value];
+    if (channel==null) return room;
+    return room.timeshift==null?channel:channel.atProgramme(room.timeshift);
+  }
+
+  Map<String,Room?> _index() {
+    final entries=<String,Room?>{};
+    for (final row in rows) {
+      if (row.playlist!=playlist || row.id.source!='iptv') continue;
+      // Never choose between duplicate keys by position in a damaged list.
+      entries.update(row.id.value,(_)=>null,ifAbsent:()=>row);
+    }
+    return entries;
+  }
+}
+
 /// Match one playlist as a whole before writing any follows. Names, group
 /// labels and stream addresses may all change independently of the XMLTV id.
 final class _StationKey {
@@ -81,7 +108,8 @@ abstract final class _StationRefresh {
 
   static Room assign(Room row,String id,{Station? saved})=>Room.read({
     ...row.toJson(),'roomId':id,
-    if (saved!=null) 'station':{...row.station.data,'hidden':saved.hidden,
-      if (row.station.type=='live' && saved.type!='live') 'type':saved.type},
+    // For an unlocked station the feed owns the type in both directions.
+    // 'live' is omitted from Station.data because it is the default.
+    if (saved!=null) 'station':{...row.station.data,'hidden':saved.hidden},
   });
 }

@@ -21,6 +21,7 @@ final class SourceRegistry {
       bool Function()? losslessMusic,
       SongCache? audioCache,
       Map<String,String> Function()? channelHeaders,
+      Room Function(Room)? currentChannel,
       required List<int> Function(Uint8List) unzip})
       : bili = Bilibili(forSite?.call('bilibili') ?? web,preferRaw:bilibiliPreferRaw) {
     final huya = Huya(forSite?.call('huya') ?? web);
@@ -59,7 +60,7 @@ final class SourceRegistry {
       bigo, panda, fc,
       steam, jd, kugou,
       baidu, six, look,
-      seventeen, PlaylistSource(channels,defaults:channelHeaders),
+      seventeen, PlaylistSource(channels,defaults:channelHeaders,currentChannel:currentChannel),
       const DirectSource(),
     ]);
     // Generic room chat can opt into its own HTTP handshake settings.

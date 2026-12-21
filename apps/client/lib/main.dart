@@ -151,6 +151,7 @@ Future<void> _startClient(List<String> args,Directory root,RoomStore store) =>
       unzip: (data) => WebTransport.unpack(data, limit: 4194304),
       channelHeaders:() => Station.cleanHeaders({'User-Agent':store.preference('customIptvUserAgent')}),
       channels:()=>host.guide.popularChannels,
+      currentChannel:store.currentChannel,
     );
     // Resolve copyable media separately from account-backed playback.
     late final publicSources=SourceRegistry(transport,sockets,playlists,HttpDate.parse,

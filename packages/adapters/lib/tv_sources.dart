@@ -97,6 +97,7 @@ extension TvSources on RoomStore {
       }
       if (seen.length!=edits.length) return;
       _db.execute('UPDATE playlists SET data=? WHERE id=?',[jsonEncode(list),id]);
+      _forgetChannels(id);
       saved=true;
     });
     return saved;

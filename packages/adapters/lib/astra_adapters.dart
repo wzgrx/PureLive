@@ -633,6 +633,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   }
 
   void close() {
+    _channelIndex=null;
     unawaited(_switchSignals.close());
     _db.close();
   }
@@ -646,6 +647,7 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
       _db.execute('COMMIT');
     } catch (_) {
       _followKeys=null;
+      _channelIndex=null;
       _db.execute('ROLLBACK');
       rethrow;
     } finally {
@@ -839,11 +841,13 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
   void favorite(Room room, bool value) {
     _followKeys = null;
     if (value) {
-      void insert()=>_save('follow',room,keep:true,at:DateTime.now().millisecondsSinceEpoch);
+      void insert()=>_save('follow',currentChannel(room),keep:true,at:DateTime.now().millisecondsSinceEpoch);
       if (room.id.source=='xiaohongshu') {
         _write(() {
           if (!_readRedFollows().contains(room)) insert();
         });
+      } else if (room.id.source=='iptv') {
+        _write(insert);
       } else {
         insert();
       }
@@ -858,7 +862,9 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
 
   // Called under the write lock. Resolve additions in user order before
   // reversing the list for insertion, including follow-and-tag requests.
-  Iterable<Room> _newFollows(Iterable<Room> rooms,{Map<String,String>? aliases}) sync* {
+  List<Room> _newFollows(Iterable<Room> rooms,{Map<String,String>? aliases}) {
+    final selected=<Room>[];
+    final positions=<String,List<int>>{};
     RedFollowIndex? red;
     for (final room in rooms) {
       if (room.id.source=='xiaohongshu') {
@@ -873,8 +879,20 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
         }
         index.add(room);
       }
-      yield room;
+      if (room.id.source=='iptv' && room.playlist.isNotEmpty) {
+        (positions[room.playlist]??=<int>[]).add(selected.length);
+      }
+      selected.add(room);
     }
+    // A mixed selection can alternate between lists. Read each list once
+    // under the write lock, retaining the user's original order.
+    for (final entry in positions.entries) {
+      final stations=_stations(entry.key);
+      for (final i in entry.value) {
+        selected[i]=stations.resolve(selected[i]);
+      }
+    }
+    return selected;
   }
 
   @override
@@ -887,7 +905,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
           .map((r)=>r['identity'] as String).toSet();
         // Removal always names an exact key selected by the caller.
         final selected=wanted.values.where((r)=>existing.contains(r.id.key)==remove);
-        final changes=(remove?selected:_newFollows(selected)).toList();
+        final changes=remove?selected.toList():_newFollows(selected);
         if (requireAll && changes.length!=wanted.length) throw const FollowSelectionChanged();
         final timestamp=DateTime.now().millisecondsSinceEpoch;
         for(final room in changes.reversed) {
@@ -1002,6 +1020,14 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
 
   @override
   void refreshRoom(Room room) {
+    if (room.id.source=='iptv') {
+      _write(()=>_refreshSnapshot(currentChannel(room)));
+    } else {
+      _refreshSnapshot(room);
+    }
+  }
+
+  void _refreshSnapshot(Room room) {
     Room? previous;
     if (room.id.source=='xiaohongshu') {
       final row=_db.select("SELECT data FROM library WHERE kind='follow' AND identity=?",
@@ -1016,8 +1042,9 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
     if (_switchSignals.hasListener && follows(room.id)) _markInput(SwitchInput.follows);
   }
   @override
-  void watched(Room room, DateTime at) {
+  void watched(Room visited, DateTime at) {
     _write(() {
+      final room=currentChannel(visited);
       _save('history', room, at: at.millisecondsSinceEpoch);
       _trimHistory();
       _db.execute('INSERT OR IGNORE INTO watch_journal VALUES (?,?)', [
@@ -1028,7 +1055,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
         jsonEncode(RelatedChange.record(room)),
         room.id.key,
       ]);
-      refreshRoom(room);
+      _refreshSnapshot(room);
     });
   }
 
@@ -1096,7 +1123,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
       final timestamp=DateTime.now().millisecondsSinceEpoch;
       final aliases=<String,String>{};
       final selected=follow.where((r)=>ids.contains(r.id.key));
-      for(final room in _newFollows(selected,aliases:aliases).toList().reversed) {
+      for(final room in _newFollows(selected,aliases:aliases).reversed) {
         _save('follow',room,keep:true,at:timestamp);
       }
       final targets=aliases.isEmpty?ids:{for(final id in ids) aliases[id]??id};
@@ -1315,14 +1342,32 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
     ))
       row['id'] as String: row['label'] as String,
   };
-  List<Room> channels(String id,{bool includeHidden = false}) {
-    final result = _db.select('SELECT data FROM playlists WHERE id=?', [id]);
-    if (result.isEmpty) return [];
-    return (jsonDecode(result.first['data'] as String) as List)
-        .cast<Json>()
-        .map(Room.read)
-        .where((room) => includeHidden || !room.station.hidden)
-        .toList();
+  _StationSnapshot? _channelIndex;
+  void _forgetChannels(String id) {
+    if (_channelIndex?.playlist==id) _channelIndex=null;
+  }
+
+  _StationSnapshot _stations(String id) {
+    // Other connections can restore a list without changing its feed time.
+    // Local edits invalidate just this list before leaving the transaction.
+    final version=_db.select('PRAGMA data_version').single['data_version'] as int;
+    final cached=_channelIndex;
+    if (cached!=null && cached.playlist==id && cached.version==version) return cached;
+    final row=_db.select('SELECT data FROM playlists WHERE id=?',[id]).firstOrNull;
+    final rows=row==null ? const <Room>[] : (jsonDecode(row['data'] as String) as List)
+        .cast<Json>().map(Room.read).toList(growable:false);
+    return _channelIndex=_StationSnapshot(id,version,rows);
+  }
+
+  List<Room> channels(String id,{bool includeHidden = false}) =>
+      _stations(id).rows.where((room)=>includeHidden || !room.station.hidden).toList();
+
+  // A player, queue or history entry can outlive the subscription snapshot.
+  // Resolve by both identifiers in the owning list, including hidden stations.
+  // The selected programme belongs to the visit, never to the saved channel.
+  Room currentChannel(Room room) {
+    if (room.id.source!='iptv' || room.playlist.isEmpty) return room;
+    return _stations(room.playlist).resolve(room);
   }
 
   void editStations(String id,Map<String,bool> hidden) {
@@ -1334,6 +1379,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
         if (hidden.containsKey(r.id.key)) 'station':{...r.station.data,'hidden':hidden[r.id.key]},
       }];
       _db.execute('UPDATE playlists SET data=? WHERE id=?',[jsonEncode(data),id]);
+      _forgetChannels(id);
     });
   }
 
@@ -1409,6 +1455,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
       );
       changed=_db.select('SELECT changes() AS n').single['n']!=0 ||
           wasRemote!=(subscription!=null);
+      if (changed) _forgetChannels(id);
       setPreference('feed.' + id, subscription?.toString());
       if (inputFormat!=null) setPreference('feedFormat.'+id,inputFormat);
       final stamp=DateTime.now().millisecondsSinceEpoch;
@@ -1455,6 +1502,7 @@ SELECT identity,data,at FROM library WHERE kind='follow' AND (
     if (id == 'builtin-cn') setPreference('builtinRemoved', true);
     if (preference('iptvPopularPlaylist')==id) setPreference('iptvPopularPlaylist','');
     _db.execute('DELETE FROM playlists WHERE id=?', [id]);
+    _forgetChannels(id);
     _db.execute('DELETE FROM guide WHERE scope=?', [id]);
     _db.execute('DELETE FROM guide_names WHERE scope=?', [id]);
     if (preference('playlist') == id)

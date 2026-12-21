@@ -242,7 +242,8 @@ final class DirectSource implements Source {
 }
 
 final class PlaylistSource implements Source {
-  PlaylistSource(this.channels,{this.defaults});
+  PlaylistSource(this.channels,{this.defaults,this.currentChannel});
+  final Room Function(Room)? currentChannel;
   final Map<String,String> Function()? defaults;
   final List<Room> Function() channels;
   @override
@@ -269,7 +270,8 @@ final class PlaylistSource implements Source {
   }
 
   @override
-  Future<StreamInfo> resolve(Room room) async {
+  Future<StreamInfo> resolve(Room requested) async {
+    final room = currentChannel?.call(requested) ?? requested;
     final link = room.link;
     if (link == null || !_validChannel(link))
       throw const Failure(Problem.malformed, '频道缺少有效播放地址');

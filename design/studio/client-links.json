@@ -31789,8 +31789,23 @@
       "detail.iptvSync",
       "search.iptv_sync_sources"
     ],
-    "note": "#6、#69、#90、#104、#142、#170 频道锁定与显隐分别保存，重名歧义保留已有列表。热门、电视选择分开。同步仅在频道变化时更新播放列表视图。",
+    "note": "#6、#69、#90、#104、#142、#170 频道锁定与显隐分别保存，重名歧义保留已有列表。热门、电视选择分开。同步仅在频道变化时更新播放列表视图。旧卡片播放和首帧记录按原列表与频道标识读取最新配置。",
     "links": [
+      [
+        "播放与写入按原列表读取频道",
+        "packages/adapters/lib/astra_adapters.dart",
+        "Room currentChannel(Room room)"
+      ],
+      [
+        "保留当前选择的回看节目",
+        "packages/adapters/lib/station_refresh.dart",
+        "Room resolve(Room room)"
+      ],
+      [
+        "播放前核对最新频道配置",
+        "packages/providers/lib/astra_providers.dart",
+        "final room = currentChannel?.call(requested) ?? requested;"
+      ],
       [
         "多轮唯一频道匹配",
         "packages/adapters/lib/station_refresh.dart",

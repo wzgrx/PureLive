@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:astra_adapters/astra_adapters.dart';
-import 'package:astra_contracts/astra_contracts.dart' show Failure, Json, RequestDeadline;
+import 'package:astra_contracts/astra_contracts.dart' show Failure, Json, Programme, RequestDeadline;
 import 'package:astra_providers/astra_providers.dart';
 import 'package:astra_providers/guide.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +30,93 @@ class _Delayed extends WebTransport {
 }
 
 void main() {
+  test('a refreshed live station replaces VOD metadata except on locked channels', () {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    const initial = '''#EXTM3U
+#EXTINF:-1 tvg-id="a" group-title="VOD",A
+https://example.org/movie/a
+#EXTINF:-1 tvg-id="b" group-title="Series",B
+https://example.org/series/b''';
+    final old = PlaylistSource.parse(initial, 'tv');
+    db.savePlaylist('tv', 'TV', old);
+    final a = old.first, b = old.last;
+    db.favorite(a, true);
+    db.watched(a, DateTime.utc(2026, 12, 21));
+    const before = (hidden: false, automatic: true);
+    expect(db.saveStationOptions(db.playlistRevision('tv')!, {
+      a.id.key: (before: before, after: (hidden: true, automatic: true)),
+      b.id.key: (before: before, after: (hidden: false, automatic: false)),
+    }, current: () => true), isTrue);
+    const live = '''#EXTM3U
+#EXTINF:-1 tvg-id="b",New B
+https://example.org/live/b
+#EXTINF:-1 tvg-id="a",New A
+https://example.org/live/a''';
+    db.savePlaylist('tv', 'TV', PlaylistSource.parse(live, 'tv'));
+    final locked = db.channels('tv').single;
+    expect(locked.id, b.id);
+    expect(locked.link, b.link);
+    expect(locked.station.type, 'series');
+    expect(locked.station.autoUpdate, isFalse);
+    for (final updated in [db.channels('tv', includeHidden: true).last,
+        db.favorites.single, db.history.single]) {
+      expect(updated.id, a.id);
+      expect(updated.link!.path, '/live/a');
+      expect(updated.station.hidden, isTrue);
+      expect(updated.finitePlayback, isFalse);
+    }
+  });
+
+  test('a late first frame must not undo a playlist refresh from another window', () async {
+    final dir = await Directory.systemTemp.createTemp('astra-iptv-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = dir.path + '/tv.db';
+    final player = RoomStore.open(path);
+    addTearDown(player.close);
+    final editor = RoomStore.open(path);
+    addTearDown(editor.close);
+    const list = '''#EXTM3U
+#EXTINF:-1 tvg-id="one" catchup="append" catchup-source="?old={catchup-id}",A
+https://example.org/old''';
+    final old = PlaylistSource.parse(list, 'tv').single;
+    player.savePlaylist('tv', 'TV', [old]);
+    player.favorite(old, true);
+    final item = Programme(DateTime.utc(2025, 1), DateTime.utc(2025, 1, 1, 1), 'Show', catchupId: 'one');
+    final playing = old.atProgramme(item);
+    final now = DateTime.utc(2026, 12, 21);
+    player.watched(playing, now);
+    editor.savePlaylist('tv', 'TV', PlaylistSource.parse(list.replaceAll('old', 'new'), 'tv'));
+    expect(player.favorites.single.link!.path, '/new');
+    player.watched(playing, now.add(const Duration(seconds: 1)));
+    expect(player.history.single.link!.path, '/new');
+    expect(player.favorites.single.link!.path, '/new');
+    expect(player.visits(old.id).visits, 2);
+    final source = PlaylistSource(() => const [], currentChannel: player.currentChannel);
+    final replay = await source.resolve(playing);
+    expect(replay.room.timeshift, same(item));
+    expect(replay.lines.single.uri.toString(), 'https://example.org/new?new=one');
+    final live = await source.resolve(old);
+    expect(live.room.timeshift, isNull);
+    expect(live.lines.single.uri.toString(), 'https://example.org/new');
+    player.favorite(old, false);
+    player.favorite(old, true);
+    expect(player.favorites.single.link!.path, '/new');
+    player.favorite(old, false);
+    final others = PlaylistSource.parse(
+      'A,https://example.org/second\nB,https://example.org/third', 'other',
+    );
+    player.savePlaylist('other', 'Other', others);
+    expect(player.writeFollowing([others.first, old, others.last], remove: false), 3);
+    expect(player.favorites.map((r) => r.link!.path), ['/second', '/new', '/third']);
+    player.editStations('tv', {old.id.key: true});
+    expect(player.channels('tv'), isEmpty);
+    expect(player.currentChannel(old).station.hidden, isTrue);
+    player.deletePlaylist('tv');
+    expect(player.channels('tv', includeHidden: true), isEmpty);
+    expect(player.currentChannel(old), same(old));
+  });
+
   test('M3U channel overrides keep valid replay defaults across midnight', () {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);

@@ -532,6 +532,7 @@ final class TvTransfer {
       } else {
         db.execute('UPDATE playlists SET data=? WHERE id=?',[data,key]);
       }
+      store._forgetChannels(key);
       if (fresh || list.updated!=null) store.setPreference('feedTime.' + key,list.updated);
       if (!existing.contains(store.preference('playlist'))) store.setPreference('playlist',key);
       for (final room in list.entries.reversed) {

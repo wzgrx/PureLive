@@ -13,6 +13,14 @@
 
 ## 2026-12-21 工作区集中验收
 
+### 频道刷新与播放期间的写入
+
+[Neon 的频道合并规则](https://github.com/wzgrx/PureLive/blob/9e67030e1059b07fceb4c97540c06ff318ae108e/packages/live_iptv/lib/src/reconcile.dart#L82-L90)保留锁定频道的完整配置。7a1f9e0a6 上复现两个问题，允许更新的频道切回直播仍沿用旧点播类型，另一窗口更新订阅后旧播放回调覆盖了关注和历史中的新地址。[频道快照](../packages/adapters/lib/station_refresh.dart)按列表和频道标识查询，播放保留选中节目，写入保留访问时间和原频道身份。已删除或没有唯一匹配的频道沿用原记录，避免按名称串台。
+
+- [Windows 回归](../apps/client/test/guide_test.dart) 覆盖双连接交错、隐藏和锁定、直播与回看、混合关注顺序及删除。客户端相关 21 项通过，涉及的三个包、入口和节目表测试静态分析通过。Ubuntu 旧库和恢复 3 项通过，覆盖备份替换冲突与重新确认后从 1 台恢复至 2 台。
+- Windows Flutter Debug 宿主使用两条 SQLite 连接和本机 HTTP。在打开旧卡片前更新订阅，libmpv 请求新回看地址。返回视频数据前再次更新，首帧后关注与历史均保留第二次更新。回看与点播各一次正常结束。未覆盖真实远端订阅与跨设备同步。
+- 同一 Windows 调试环境导入 1 万条合成频道，先读取列表，再连续 6 次查询不同频道并写历史。中间实现按全库写入次数重建索引，后 5 次查询耗时 114.9–130.4 ms。现仅缓存最近一张列表，按本地列表修改和外部连接提交失效。实测首次建索引和查询 24.4 ms，后 5 次 0.018–0.081 ms。此项只计频道查询，不含列表首次读取、网络和解码。
+
 ### M3U 点播与节目回看
 
 对照 [Neon 导入规则](https://github.com/wzgrx/PureLive/blob/9e67030e1059b07fceb4c97540c06ff318ae108e/packages/live_iptv/lib/src/playlist/m3u_parser.dart)，在 [频道导入](../packages/providers/lib/station_playlist.dart) 统一解析分组、路径和回看属性。刷新可更新的列表后生效，锁定频道保留原配置。既有库不批量改写。
