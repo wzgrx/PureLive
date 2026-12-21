@@ -1155,6 +1155,13 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
       } catch (_) {
         if (!system) rethrow;
       }
+      // A detached mpv window can still post callbacks to the Dart isolate.
+      // Close it while the engine and the session journal are both alive.
+      try {
+        await WatchSession.closePlaybackWindows(store);
+      } catch (_) {
+        if (!system) rethrow;
+      }
       _tray?.dispose();
       _tray=null;
       // The native window can disappear before the Future below resolves.

@@ -176,6 +176,9 @@ typedef Changed = void Function();
 
 final class _LocalViewers {
   final sessions=<WatchSession>{};
+  // Window ownership is independent of the optional watch journal.
+  final windows=<WatchSession>{};
+  final closingWindows=<Future<void>>{};
   bool draining=false;
 }
 
@@ -184,6 +187,18 @@ final class _LocalViewers {
 final class WatchSession {
   static final _viewers=Expando<_LocalViewers>();
   _LocalViewers get _local=>_viewers[store]??=_LocalViewers();
+
+  /// Release native video windows before the desktop engine disappears.
+  /// Also join windows that the user dismissed just before quitting.
+  static Future<void> closePlaybackWindows(Library store) async {
+    final local=_viewers[store];
+    if (local==null) return;
+    final players=local.windows.toList();
+    await Future.wait<void>([
+      for (final session in players) session.sleep(),
+      ...local.closingWindows,
+    ]).timeout(const Duration(seconds:3));
+  }
 
   /// Only sessions belonging to this instance can be closed here. The store
   /// writes observations synchronously. If window destruction fails the caller
@@ -890,6 +905,8 @@ final class WatchSession {
     final reusable=exiting && _starting==null && _pausing==null && _pausedFailure==null &&
         (_stage==Stage.playing || _stage==Stage.paused) && _allowStandby;
     final sub = _errors, old = _active;
+    final windows=_viewers[store];
+    final wasWindow=windows?.windows.remove(this)??false;
     _prepared.clear();
     _stableFrom = null;
     _decoderGeneration++;
@@ -946,6 +963,10 @@ final class WatchSession {
         try { store.recordEvent(SystemEvent.decoder); } catch (_) {}
       }
     }).whenComplete(() { _retiring--; });
+    if (wasWindow && windows!=null) {
+      windows.closingWindows.add(retired);
+      unawaited(retired.whenComplete(()=>windows.closingWindows.remove(retired)));
+    }
     return _closing = retired.timeout(const Duration(seconds:2), onTimeout:() {});
   }
 
@@ -1607,6 +1628,12 @@ final class WatchSession {
       final generation=_decoderGeneration;
       bool activeOwner()=>!_disposed && generation==_decoderGeneration && identical(device,_active);
       if (device case WindowedOutput(standalone:true)) {
+        // An in-flight resolver can finish after shutdown has started.
+        if (_local.draining) {
+          await sleep();
+          return;
+        }
+        _local.windows.add(this);
         (device as WindowedOutput).onWindowDismissed=() {
           if (activeOwner()) unawaited(sleep());
         };

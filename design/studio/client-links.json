@@ -3017,7 +3017,7 @@
       "ui.room.external",
       "setting.audio_output"
     ],
-    "note": "Windows 与 Linux 单房间可选独立 mpv。主画面在实际播放时显示独立窗口提示，缓冲或暂停时只显示当前状态。关闭独立窗口后主界面可继续播放。Linux 允许软件 OpenGL 渲染，自动声音输出沿用系统选择。桌面另可交给外部 mpv 或 VLC，外部进程需单独验证。",
+    "note": "Windows 与 Linux 单房间可选独立 mpv。主画面在实际播放时显示独立窗口提示，缓冲或暂停时只显示当前状态。关闭独立窗口后主界面可继续播放。Linux 允许软件 OpenGL 渲染，自动声音输出沿用系统选择。桌面另可交给外部 mpv 或 VLC，外部进程需单独验证。Windows 已核对本地视频重开及本机 FLV 直链播放，退出前等待独立窗口释放。",
     "links": [
       [
         "独立输出和关闭按键",
@@ -3048,6 +3048,11 @@
         "外部交付",
         "apps/client/lib/desktop_shell.dart",
         "Future<void> openMediaProgram("
+      ],
+      [
+        "退出前释放独立窗口",
+        "packages/application/lib/astra_application.dart",
+        "static Future<void> closePlaybackWindows(Library store)"
       ]
     ]
   },
@@ -10641,7 +10646,7 @@
       "ui.system.close",
       "ui.system.quit-record"
     ],
-    "note": "普通关闭可记住选择，安装请求单独走退出流程。转换中保留应用，关闭确认后新增录制需要再次决定。Windows 隔离安装已验证双窗口退出，原生进程已验证安装助手超时。镜像录像时隐藏窗口也会结束录像，普通关闭和显式退出均须提示。组件测试已验证取消保留当前录像和原有偏好。托盘菜单的隐藏操作也先确认镜像录像。取消保留写入，确认后等窗口实际隐藏再结束。",
+    "note": "普通关闭可记住选择，安装请求单独走退出流程。转换中保留应用，关闭确认后新增录制需要再次决定。Windows 隔离安装已验证双窗口退出，原生进程已验证安装助手超时。镜像录像时隐藏窗口也会结束录像，普通关闭和显式退出均须提示。组件测试已验证取消保留当前录像和原有偏好。托盘菜单的隐藏操作也先确认镜像录像。取消保留写入，确认后等窗口实际隐藏再结束。主程序退出会等待独立播放器及正在关闭的窗口，和观看记录开关无关。",
     "links": [
       [
         "关闭选择",
@@ -10667,6 +10672,11 @@
         "隐藏前确认镜像录像",
         "apps/client/lib/desktop_shell.dart",
         "Future<void> requestHide() async"
+      ],
+      [
+        "退出前释放独立窗口",
+        "packages/application/lib/astra_application.dart",
+        "static Future<void> closePlaybackWindows(Library store)"
       ]
     ]
   },

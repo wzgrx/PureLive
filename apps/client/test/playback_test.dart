@@ -241,6 +241,16 @@ class _WindowOutput extends Output implements WindowedOutput {
   }
 }
 
+final class _ClosingWindow extends _WindowOutput {
+  final released = Completer<void>();
+
+  @override
+  Future<void> close() async {
+    await released.future;
+    await super.close();
+  }
+}
+
 final class _SegmentSource extends Example {
   @override
   Future<StreamInfo> resolve(Room r) async => media(r, 0);
@@ -252,6 +262,47 @@ final class _SegmentSource extends Example {
 }
 
 void main() {
+  test('desktop exit joins active and already closing windows without a journal', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    db.setPreference('localWatchJournalEnabled', false);
+    WatchSession open(Output output) {
+      final session = WatchSession(Catalog([Example()]), db,
+          () => output, () {}, singleRoom: true);
+      addTearDown(session.dispose);
+      return session;
+    }
+    final closing = _ClosingWindow()..frame.complete();
+    final active = _WindowOutput()..frame.complete();
+    final first = open(closing), second = open(active);
+    final embedded = open(Output(false));
+    await first.enter(room);
+    await second.enter(room);
+    await embedded.enter(room);
+    closing.onWindowDismissed!();
+    final rollback = WatchSession.finishJournal(db);
+    var finished = false;
+    final drain = WatchSession.closePlaybackWindows(db).then((_) { finished = true; });
+    await Future<void>.delayed(Duration.zero);
+    expect(finished, isFalse);
+    expect(active.disposed, isTrue);
+    expect(second.stage, Stage.paused);
+    expect(embedded.stage, Stage.playing);
+    final late = _WindowOutput()..frame.complete();
+    final pending = open(late);
+    await pending.enter(room);
+    expect(late.opened.isCompleted, isFalse);
+    expect(late.disposed, isTrue);
+    closing.released.complete();
+    await drain;
+    expect(closing.disposed, isTrue);
+    rollback();
+    final resumed = _WindowOutput()..frame.complete();
+    final retry = open(resumed);
+    await retry.enter(room);
+    expect(retry.stage, Stage.playing);
+  });
+
   test('closing an mpv window retires only its own playback until explicit resume', () async {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);
