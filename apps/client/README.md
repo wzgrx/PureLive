@@ -30,6 +30,20 @@ flutter build apk --release --split-per-abi --android-project-arg=pureliveReleas
 - 同包覆盖后，打开“备份与同步”中的“读取旧版数据库或 Hive 文件”，选择“预览本机旧版资料”。确认合并范围前，旧库保持原状，新库保留已有数据。已登录账号和仅限本机的凭据需单独处理。
 - 两个包名并存时，先在旧版导出备份，再到 Astra 导入。请保留旧版，直到确认关注、历史和设置已恢复。
 
+## Apple 构建和旧版资料
+
+先在客户端目录运行 `flutter pub get --enforce-lockfile`，再从仓库根目录运行以下命令。需要装有 Xcode 的 Mac。省略 `--identity upgrade` 时构建独立的 Astra 包。升级选项只用于 Release。
+
+~~~sh
+python3 toolchain/apple_build.py ios --identity upgrade
+python3 toolchain/apple_build.py macos --identity upgrade
+~~~
+
+- [构建脚本](../../toolchain/apple_build.py)从 pubspec 取三段版本和构建号。它检查成品的可执行文件、版本、主程序和扩展标识、分享组配置及旧链接入口。iOS 构建不签名。手动工作流仅编译和检查，不上传或发布应用。
+- 标识以 [5.9.0 发布附件](https://github.com/wzgrx/PureLive/releases/tag/v5.9.0%2B5153)为准。iOS 使用 `com.mystyle.purelive.liu`，扩展后缀为 `.ShareExtension`。macOS 使用 `com.mystyle.pureLive`，保留原大小写。开发包继续使用 `com.mystyle.purelive.astra`。
+- 覆盖前先导出备份，核对原安装实际标识和签名团队。用户重新签名的安装包可能使用其他标识。iOS 分享还须核对主程序和扩展实际签名中的 App Group 及共享文件读写。仅检查 Info.plist 不足以验证签名和原数据容器。
+- 在原容器内可通过“读取旧版数据库或 Hive 文件”预览本机旧库，选择范围后再确认。macOS 仍可选择旧版资料目录。未找到原资料时可另选备份文件。
+
 ## 集中检查
 
 全仓分析前，在 `native/astra_ui` 单独执行 `flutter pub get --enforce-lockfile`，在 `native/ort_shared`、`native/ort_apple`、`native/speech_ai` 分别执行 `dart pub get --enforce-lockfile`。标准版工作区使用 `native/speech_standard`。AI 和 Apple AI 的覆盖文件仅在独立构建副本内复制为 `apps/client/pubspec_overrides.yaml`，各自解析依赖。Apple AI 为兼容 nativeapi 单独固定 code_assets 2.2.0，更新后需检查 ONNX 的构建钩子和 Apple 平台动态库装载。

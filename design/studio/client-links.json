@@ -34755,7 +34755,7 @@
       "ui.data.files",
       "detail.restoreWindow"
     ],
-    "note": "手机、平板和电视在本应用目录发现旧库时，可直接预览或另选文件。桌面保留目录选择。兼容 app_settings.hive、独立 pure_live_tv.db 和主 SQLite 库，按格式读取。保留原文件及登录资料，忽略未列入可迁移设置的值。",
+    "note": "Android、iOS 和 macOS 在本应用目录发现旧库时，可直接预览或另选文件。桌面保留目录选择。兼容 app_settings.hive、独立 pure_live_tv.db 和主 SQLite 库，按格式读取。保留原文件及登录资料，忽略未列入可迁移设置的值。",
     "links": [
       [
         "覆盖安装后选择本机旧库或其他文件",

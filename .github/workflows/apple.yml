@@ -1,0 +1,48 @@
+name: Astra Apple hosts
+# Match the manual Apple workflow path on the default branch. No push trigger.
+on:
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: Compile iOS / iPadOS without signing
+        type: boolean
+        default: true
+      macos:
+        description: Compile macOS
+        type: boolean
+        default: true
+      identity:
+        description: Bundle identifiers to verify
+        type: choice
+        options: [standalone, upgrade]
+        default: standalone
+permissions:
+  contents: read
+concurrency:
+  group: astra-apple-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/astra-6.3-max' && (inputs.ios || inputs.macos)
+    runs-on: xcode-27
+    timeout-minutes: 32
+    env:
+      IDENTITY: ${{ inputs.identity }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+      - name: Resolve locked dependencies
+        id: deps
+        working-directory: apps/client
+        run: flutter pub get --enforce-lockfile
+      - name: Compile and verify macOS
+        if: inputs.macos
+        run: python3 toolchain/apple_build.py macos --identity "$IDENTITY"
+      - name: Compile and verify iOS without signing
+        if: ${{ !cancelled() && inputs.ios && steps.deps.outcome == 'success' }}
+        run: python3 toolchain/apple_build.py ios --identity "$IDENTITY"

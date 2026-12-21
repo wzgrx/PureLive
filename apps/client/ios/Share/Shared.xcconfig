@@ -1,6 +1,16 @@
 // These settings are shared by Runner and its embedded Share extension.
 // For provisioning profiles without App Groups, override ASTRA_SHARE_ENTITLEMENTS
 // with an empty value for both targets. Manual copy remains available.
-ASTRA_APP_ID = com.mystyle.purelive.astra
+// Only an explicit Release build may reuse the previous app container.
+// Profile also includes Release.xcconfig, so qualify the override here.
+ASTRA_RELEASE_IDENTITY = standalone
+ASTRA_IOS_standalone = com.mystyle.purelive.astra
+ASTRA_IOS_upgrade = com.mystyle.purelive.liu
+ASTRA_EXTENSION_standalone = RoomShare
+ASTRA_EXTENSION_upgrade = ShareExtension
+ASTRA_APP_ID = $(ASTRA_IOS_standalone)
+ASTRA_APP_ID[config=Release] = $(ASTRA_IOS_$(ASTRA_RELEASE_IDENTITY))
+ASTRA_EXTENSION_ID = $(ASTRA_APP_ID).$(ASTRA_EXTENSION_standalone)
+ASTRA_EXTENSION_ID[config=Release] = $(ASTRA_APP_ID).$(ASTRA_EXTENSION_$(ASTRA_RELEASE_IDENTITY))
 ASTRA_SHARE_GROUP = group.$(ASTRA_APP_ID)
 ASTRA_SHARE_ENTITLEMENTS = Share/RoomShare.entitlements

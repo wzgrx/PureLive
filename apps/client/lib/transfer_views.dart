@@ -374,7 +374,7 @@ class _DavDiagramState extends State<_DavDiagram> {
 /// no document UI can also navigate a single, already accessible directory.
 extension _BackupFileSource on Host {
   Future<TransferPlan?> _readBackup(BuildContext context,bool legacy) async {
-    if (legacy && (Platform.isAndroid || Platform.isIOS)) {
+    if (legacy && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)) {
       final previous=await PriorInstallation.find(root.parent);
       if (!context.mounted || !recorder.owner || ModalRoute.isCurrentOf(context)==false) return null;
       if (previous!=null) {

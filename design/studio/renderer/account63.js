@@ -9,7 +9,7 @@ function accountHub63(){
  const platform=label('直播平台')+list(link('user_3','平台账号','管理哔哩哔哩、斗鱼等平台的登录状态','hubPlatform'));
  const sync=label('同步与备份')+list(
   (manage?link('file_zip','从备份文件恢复','核对数量后合并','hubBackup')+
-    link('folder','读取旧版数据库或 Hive 文件','支持 3.x 设置文件、独立电视库和旧版 SQLite 副本','hubLegacy')+
+    link('folder','读取旧版数据库或 Hive 文件','支持 3.x 设置文件、独立电视库和旧版 SQLite 副本',profile==='mac'?'hubLegacy hubInstalled':'hubLegacy')+
     (desktop?link('folder_open','选择旧版资料目录','从安装目录或资料目录中选择要预览的文件。','hubLegacyDirectory'):''):
     link('file_zip','备份与恢复','导出本机数据或导入备份文件','hubBackup')+
     link('history','旧版数据迁移','找回以前的关注和观看记录','hubMigration'))+

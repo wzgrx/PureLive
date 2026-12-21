@@ -50,7 +50,7 @@ function directoryImport63(){
   ...picks,B('示例 · 旧版仍在使用',()=>{closeModal();say('旧版资料仍在使用或已变化。请关闭旧客户端后重新选择。')}),
   B('取消',closeModal))
 }
-// Demo of an in-place mobile upgrade. Desktop keeps the directory picker.
+// In-place Android and Apple upgrades can find an existing database.
 function installedImport63(){
  modal('旧版数据迁移',E('p','','导入时先查看预览，再选择合并范围。'),
   B('预览本机旧版资料',()=>{closeModal();studioLegacySongs63()},'wide'),
@@ -138,7 +138,7 @@ function studioLegacySongs63(){
 }
 function accountAction(n){
  if(n.matches('.hubLegacyDirectory')){directoryImport63();return true}
- if(n.matches('.hubLegacy')){if(n.closest('.hub63')?.querySelector('.hubLegacyDirectory'))classicImport63();else installedImport63();return true}
+ if(n.matches('.hubLegacy')){if(n.matches('.hubInstalled')||!n.closest('.hub63')?.querySelector('.hubLegacyDirectory'))installedImport63();else classicImport63();return true}
  if(n.matches('.hubAction')){
   const target=n.matches('.hubMigration')?'route.UserManage':n.matches('.hubBackup')?'route.Backup':n.matches('.hubPlatform')?'route.SettingsAccount':n.matches('.hubSync')?'route.RemoteSync':'route.WebDavPage';
   previewTo(target);return true

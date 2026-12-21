@@ -1,6 +1,6 @@
 part of 'astra_adapters.dart';
 
-/// The previous mobile client used the application support folder itself.
+/// The previous Android and Apple clients used the application support folder itself.
 /// Only inspect the single known path, and only on a migration request.
 final class PriorInstallation {
   PriorInstallation._(this._file);
