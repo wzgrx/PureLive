@@ -589,6 +589,7 @@ final class FollowWork {
           _pageOnly=page!=null && independent;
           final quiet=observed(true),normal=observed(false);
           final repaint=Stopwatch()..start();
+          var livePresented=false;
           void report() {
             // Retired full scans drain their alert and plan subsets silently.
             // The skipped tail is not a completed full-library inspection.
@@ -599,7 +600,9 @@ final class FollowWork {
             // Keep focus and scroll stable. A 10k-room scan should only
             // repaint the small progress row between list snapshots.
             if (progress==null || completed==0 || total<=200 ||
+                !livePresented && refresh.hasLive ||
                 repaint.elapsed>=Duration(seconds:total>=2000?20:3)) {
+              livePresented=refresh.hasLive;
               repaint.reset();
               change();
             }
@@ -607,9 +610,17 @@ final class FollowWork {
           // Opening a snapshot may consult the predicate thousands of times
           // synchronously. Read the lease generation once per event turn and
           // recheck the ticket and expiry for each individual room.
-          var bookRead=false;
+          var bookRead=false,permissionsRead=false;
           final result=await refresh.run(only:filter,changed:report,
             wanted:(id) {
+              // Another window can disable a running automatic pass. Check
+              // before dispatch and again after an await, once per sync slice.
+              final active=_activeTrigger;
+              if (active!=null && !permissionsRead) {
+                permissionsRead=true;
+                scheduleMicrotask(()=>permissionsRead=false);
+                if (!_permits(active)) _retireAutomatic();
+              }
               if (regular==null || regular.contains(id) || _activeTrigger!=null) return true;
               if (!_front) return false;
               if (page!=null && identical(page,_currentPage) && page.contains(id)) return true;

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_application/astra_application.dart';
@@ -8,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 class Provider extends WebTransport {
   final sizes = <int>[];
+  Future<void> Function(int)? beforeReply;
   var singles = 0;
   @override
   Future<String> postJson(
@@ -17,6 +20,7 @@ class Provider extends WebTransport {
   }) async {
     final ids = body['uids'] as List;
     sizes.add(ids.length);
+    await beforeReply?.call(sizes.length);
     return jsonEncode({
       'code': 0,
       'data': {
@@ -52,7 +56,82 @@ class Provider extends WebTransport {
   }
 }
 
+FollowWork startScan(RoomStore db, Provider provider, {void Function()? changed}) {
+  db.writeFollowing([
+    for (int i = 101; i <= 140; i++)
+      Room(RoomId('bilibili', '$i'), userId: '$i', name: 'Host', title: 'Live',
+          status: Broadcast.live),
+  ], remove: false);
+  db.setPreference('maxConcurrentRefresh', 2);
+  db.setPreference(FollowWork.automaticKey, true);
+  final work = FollowWork(
+    db, FollowRefresh(Catalog([Bilibili(provider)]), db),
+    change: changed ?? () {}, observed: (_) => (_, _) {}, message: (_) {},
+  );
+  addTearDown(work.dispose);
+  return work..foreground(true);
+}
+
 void main() {
+  test('a second window can stop automatic writes without disabling page refresh', () async {
+    final dir = await Directory.systemTemp.createTemp('astra-follows-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/rooms.db';
+    final db = RoomStore.open(path);
+    addTearDown(db.close);
+    final other = RoomStore.open(path);
+    addTearDown(other.close);
+    final provider = Provider();
+    final done = Completer<void>();
+    provider.beforeReply = (batch) async {
+      if (batch == 1) other.setPreference(FollowWork.automaticKey, false);
+    };
+    late final FollowWork work;
+    work = startScan(db, provider, changed: () {
+      if (provider.sizes.isNotEmpty && !work.running && !done.isCompleted) done.complete();
+    });
+    await done.future.timeout(const Duration(seconds: 3));
+    expect(provider.sizes, [20]);
+    expect(db.favorites.every((r) => r.status == Broadcast.live), isTrue);
+    work.reselect();
+    await work.requestPage({RoomId('bilibili', '135'), RoomId('bilibili', '136')});
+    expect(provider.sizes, [20, 2]);
+    expect(db.favorites.where((r) => r.status == Broadcast.offline).length, 2);
+  });
+
+  test('rapid paging uses spare slots but retired reads still count against the limit', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final provider = Provider();
+    final started = [Completer<void>(), Completer<void>()];
+    final release = [Completer<void>(), Completer<void>()];
+    provider.beforeReply = (batch) async {
+      if (batch > 2) return;
+      started[batch - 1].complete();
+      await release[batch - 1].future;
+    };
+    final work = startScan(db, provider);
+    try {
+      await started.first.future.timeout(const Duration(seconds: 3));
+      unawaited(work.requestPage({RoomId('bilibili', '130'), RoomId('bilibili', '131')}));
+      await started.last.future.timeout(const Duration(seconds: 3));
+      final selected = {RoomId('bilibili', '138'), RoomId('bilibili', '139')};
+      final current = work.requestPage(selected);
+      await Future<void>.delayed(Duration.zero);
+      expect(provider.sizes, [20, 2]);
+      release.first.complete();
+      await current.timeout(const Duration(seconds: 3));
+      release.last.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(provider.sizes, [20, 2, 2]);
+      expect(db.favorites.where((r) => r.status == Broadcast.offline).map((r) => r.id).toSet(), selected);
+    } finally {
+      for (final gate in release) {
+        if (!gate.isCompleted) gate.complete();
+      }
+    }
+  });
+
   test('batch boundaries, rehydrated UID, ownership mismatch and failed metadata preserve the live card', () async {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);

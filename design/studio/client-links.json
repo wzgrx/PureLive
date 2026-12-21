@@ -8239,12 +8239,17 @@
       "ui.home.refresh",
       "ui.home.refresh-job"
     ],
-    "note": "关注刷新、开播插播和换台共用批量检查。仅合并尚未完成的请求，批量缺失再单查。限流、撤销和状态不明保留原卡片。",
+    "note": "关注刷新、开播插播和换台共用批量检查。切页复用空闲查询名额，旧请求仍计入并发。其他窗口关闭自动刷新后停止继续派发，手动和分页独立。原先没有开播房间时，首批确认开播后提前显示卡片。批量缺失再单查，限流、撤销和状态不明保留原卡片。",
     "links": [
       [
         "分批与回退",
         "packages/application/lib/src/follows.dart",
         "final class FollowRefresh {"
+      ],
+      [
+        "跨页共享查询名额",
+        "packages/application/lib/src/status_checks.dart",
+        "final class StatusRefreshPool {"
       ],
       [
         "计划与命名范围",
@@ -35573,7 +35578,7 @@
       [
         "刷新计划核对有效期",
         "packages/application/lib/src/follow_work.dart",
-        "var bookRead=false;"
+        "_book.owns(item.plan.id,item.plan.ticket,now)"
       ],
       [
         "选择房间时复用当前筛选",

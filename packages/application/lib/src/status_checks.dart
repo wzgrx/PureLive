@@ -12,6 +12,38 @@ typedef _Pending = ({Future<_Reply> read,bool batch});
 typedef _Reply = ({Room? room,Problem? error,bool batch,DateTime requested});
 typedef _Result = void Function(Room input,Room? verified,bool retryable,DateTime? requested);
 
+/// Keep the physical request budget across consecutive follow scans. A page
+/// can replace the previous scan before its slowest request has returned.
+final class StatusRefreshPool {
+  int _active=0,_batches=0;
+  Completer<void>? _changed,_retired;
+
+  void _wake() {
+    final waiting=_changed;
+    _changed=null;
+    waiting?.complete();
+  }
+
+  /// The owner invalidates its current() predicate before retiring a pass.
+  /// In-flight reads may still serve another consumer, so their slots stay
+  /// reserved until the worker actually leaves its request.
+  void retire() {
+    final previous=_retired;
+    _retired=null;
+    previous?.complete();
+    _wake();
+  }
+
+  Future<void> _run(Future<void> Function() start) async {
+    final retired=_retired=Completer<void>();
+    try {
+      await Future.any([start(),retired.future]);
+    } finally {
+      if (identical(_retired,retired)) _retired=null;
+    }
+  }
+}
+
 /// One catalog owns outstanding reads only. Never reuse a completed status
 /// for a later refresh. Refreshing cards and scheduling interruptions have
 /// independent owners, acceptance checks, cancellation and write policies.
@@ -222,6 +254,7 @@ final class RoomStatusChecks {
 
   Future<void> refresh(Iterable<Room> rooms,{
     bool monitor=false,
+    StatusRefreshPool? pool,
     required int parallel,
     required bool Function() current,
     required bool Function(Room) wanted,
@@ -253,22 +286,18 @@ final class RoomStatusChecks {
       (queues[page.rooms.first.id.source]??=Queue<_Page>()).add(page);
     }
     final turns=Queue<String>.of(queues.keys);
-    int active=0,batches=0;
-    Completer<void>? changed;
-    void wake() {
-      final waiting=changed;
-      changed=null;
-      waiting?.complete();
-    }
+    final slots=pool??StatusRefreshPool();
+    var active=0;
 
     // A batch occupies one worker and temporarily withdraws its platform.
     // Other platforms and previous omissions can start without waiting for
     // the slowest batch. At most two batch calls share the user limit.
     _Page? take() {
+      if (slots._active>=count) return null;
       for (int left=turns.length;left>0;left--) {
         final id=turns.removeFirst();
         final queue=queues[id]!;
-        if (queue.first.rooms.length>1 && batches>=2) {
+        if (queue.first.rooms.length>1 && slots._batches>=2) {
           turns.addLast(id);
           continue;
         }
@@ -311,24 +340,25 @@ final class RoomStatusChecks {
         }
         final page=take();
         if (page==null) {
-          if (active==0) return;
-          await (changed??=Completer<void>()).future;
+          if (active==0 && turns.isEmpty) return;
+          await (slots._changed??=Completer<void>()).future;
           continue;
         }
         final id=page.rooms.first.id.source,queue=queues[id]!;
         final items=page.rooms.where(needed).toList();
-        if (!running()) { wake(); return; }
+        if (!running()) { slots._wake(); return; }
         if (items.isEmpty) {
           if (queue.isNotEmpty) turns.addLast(id);
           continue;
         }
         final group=items.length>1;
         if (group) {
-          batches++;
+          slots._batches++;
         } else if (queue.isNotEmpty) {
           turns.addLast(id);
         }
         active++;
+        slots._active++;
         try {
           final replies=await Future.wait(_request(page.provider,items,group:group,monitor:monitor));
           if (!running()) return;
@@ -370,11 +400,12 @@ final class RoomStatusChecks {
           }
         } finally {
           active--;
+          slots._active--;
           if (group) {
-            batches--;
+            slots._batches--;
             if (queue.isNotEmpty) turns.addLast(id);
           }
-          wake();
+          slots._wake();
         }
       }
     }
@@ -386,11 +417,18 @@ final class RoomStatusChecks {
         // A consumer or storage failure retires the entire pass. No other
         // worker may publish a partially staged slice from this pass.
         aborted=true;
-        wake();
+        slots._wake();
         rethrow;
       }
     }
 
-    await Future.wait([for (int n=0;n<min(count,unique.length);n++) worker()]);
+    Future<void> start() async {
+      await Future.wait([for (int n=0;n<min(count,unique.length);n++) worker()]);
+    }
+    if (pool==null) {
+      await start();
+    } else {
+      await pool._run(start);
+    }
   }
 }
