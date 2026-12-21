@@ -82,6 +82,31 @@ Future<void> display(
 }
 
 void main() {
+  testWidgets('TV moves only the selected visible field on the focused card', (t) async {
+    final room = allRooms.first;
+    Future<void> check(String target, String? expected, {
+      bool focused = true, bool duration = true, bool reduceMotion = false,
+    }) async {
+      await t.pumpWidget(MaterialApp(home: Scaffold(body: Center(
+        child: MediaQuery(data: MediaQueryData(disableAnimations: reduceMotion),
+          child: SizedBox(width: 126, height: 180,
+            child: AstraRoomFocus(focused, child: FollowRoomCard(
+              room: room, onTap: () {},
+              style: AstraCardStyle(duration: duration, scroll: target),
+            )))),
+      ))));
+      final moving = find.descendant(of: find.byType(OverflowBox), matching: find.byType(Text));
+      expect(t.widgetList<Text>(moving).map((text) => text.data),
+          [if (expected != null) expected]);
+    }
+    await check('none', room.title);
+    await check('anchorName', room.host);
+    await check('duration', '已播 8:00:00');
+    await check('duration', null, focused: false);
+    await check('duration', null, duration: false);
+    await check('anchorName', null, reduceMotion: true);
+  });
+
   testWidgets('Wide TV menu keeps the backdrop behind both ends of a row', (t) async {
     await t.binding.setSurfaceSize(const Size(3840, 2160));
     addTearDown(() => t.binding.setSurfaceSize(null));

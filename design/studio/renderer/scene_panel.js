@@ -107,7 +107,9 @@ function sceneSheet63(s,bg,custom,opts={}){
  }else if(l==='size'){
   body=(W<600?tabs(['标准','大卡片'],'size',s.index-2):tabs(v,'size',s.index))+custom();actions=footer()
  }else if(l==='order'){
-  body=rows()+label('卡片显示','quiet s63hint')+line('显示已播时长-',8)+line('文字滚动>'+(s.fields.scroll||'不滚动'),9,'menu')+line('卡片大小>标准',10,'menu')+line('批量管理',11,'menu');
+  body=rows()+label('卡片显示','quiet s63hint')+line('显示已播时长-',8)+line('文字滚动>'+(s.fields.scroll||'不滚动'),9,'menu')+
+    (s.fields.scroll==='仅已播时长'&&!s.flags['显示已播时长']?label('所选内容已隐藏，重新显示后才会滚动。','quiet s63hint'):'')+
+    line('卡片大小>标准',10,'menu')+line('批量管理',11,'menu');
   actions=footer()
  }else if(l==='limit'){
   body=tip(note)+rows()+(s.index===4?textInput('自定义数量','120','输入正整数'):'');

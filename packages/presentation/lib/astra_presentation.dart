@@ -1925,7 +1925,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
         final data=_followList.read(s,_followItem);
         final order=data.order,rooms=data.rooms,byKey=data.byKey;
         final annotations=data.annotations;
-        final audience=AudienceDisplay(store);
+        final audience=_cardAudience(ctx,store);
         final query=_followSearch.toLowerCase();
         final keys=_followList.filter(data,work.views[_activeView],_specialOnly,_followField,query);
         final watches=s.alerts!=null && store.preference('liveAlertEnabled')==true?

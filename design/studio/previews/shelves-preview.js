@@ -518,7 +518,7 @@ function sceneAction63(n){
   if(word==='清空选择')s.picked.clear();
   else if(word==='清空备注')s.fields['备注内容']='';
   else if(word==='文字滚动'){
-   const all=['不滚动','仅主播名','仅时长'];s.fields.scroll=all[(all.indexOf(s.fields.scroll||all[0])+1)%3]
+   const all=['不滚动','仅主播名','仅已播时长'];s.fields.scroll=all[(all.indexOf(s.fields.scroll||all[0])+1)%3]
   }else if(i===70&&(word==='关闭'||word==='不再显示')){
    s.banner=false;
    say(word==='关闭'?'已收起，刷新或重新切到移动数据时提醒。':'移动数据提醒已关闭，可在设置中重新开启。')

@@ -233,25 +233,28 @@ const audienceMetrics=<String,AudienceMetrics>{
 };
 
 final class AudienceDisplay {
-  AudienceDisplay(Library store):
+  AudienceDisplay(Library store, {
+    this.onlineLabel = '在线', this.heatLabel = '热度', this.popularityLabel = '人气',
+  }):
       preferOnline=store.preference('preferRealOnlineCounts')==true,
       selected=(preferenceRules['realOnlinePlatforms']!.normalize(store.preference('realOnlinePlatforms'))
           as List).whereType<String>().toSet();
+  final String onlineLabel, heatLabel, popularityLabel;
   final bool preferOnline;
   final Set<String> selected;
 
   String? caption(Room room,{RoomOrder? order}) {
     if (!room.hasCurrentAudience) return null;
     final count = room.online;
-    final label = room.id.source=='bilibili'?'人气 ':'热度 ';
+    final label = room.id.source=='bilibili'?popularityLabel:heatLabel;
     final heat = room.popularity;
     final people = order==RoomOrder.onlineLow || order==RoomOrder.onlineHigh;
     final popularity = order==RoomOrder.heatLow || order==RoomOrder.heatHigh;
-    if (people) return count==null?null:'在线 '+count.toString();
-    if (popularity) return heat==null?null:label+heat.toString();
+    if (people) return count==null?null:'$onlineLabel $count';
+    if (popularity) return heat==null?null:'$label $heat';
     if (count!=null && (heat==null || preferOnline && selected.contains(room.id.source))) {
-      return '在线 '+count.toString();
+      return '$onlineLabel $count';
     }
-    return heat==null?null:label+heat.toString();
+    return heat==null?null:'$label $heat';
   }
 }

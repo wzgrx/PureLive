@@ -5044,7 +5044,7 @@
       "search.card_radius",
       "search.card_layout"
     ],
-    "note": "按最短边和电视模式选择配置。预览与实卡共用，时长单行且默认隐藏，滚动目标互斥。焦点、横竖屏、大字体和旧设置迁移待验。",
+    "note": "按最短边和电视模式选择配置。预览与实卡共用，时长单行且默认隐藏，滚动目标互斥。隐藏字段保留滚动选择。电视只滚动焦点卡片，开启减少动态效果后停用滚动。",
     "links": [
       [
         "当前布局与旧字段",
@@ -5060,6 +5060,21 @@
         "共用卡片",
         "native/astra_ui/lib/src/room_card.dart",
         "class FollowRoomCard extends StatelessWidget"
+      ],
+      [
+        "隐藏时保留滚动选择",
+        "packages/presentation/lib/src/card_style.dart",
+        "final paused=style.scroll=="
+      ],
+      [
+        "电视焦点与单字段滚动",
+        "native/astra_ui/lib/src/room_card.dart",
+        "final scrollName=style.scroll=="
+      ],
+      [
+        "观众指标翻译",
+        "packages/presentation/lib/src/card_style.dart",
+        "AudienceDisplay _cardAudience("
       ],
       [
         "关注网格",

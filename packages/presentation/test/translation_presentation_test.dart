@@ -279,6 +279,51 @@ Services _buildTestServices(
 }
 
 void main() {
+  testWidgets('Large text TV card editor keeps hidden scroll choices local until save', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(640, 360);
+    addTearDown(t.view.reset);
+    final store = _MemLibrary()
+      ..setPreference('language', 'en')
+      ..setPreference('textScaleFactor', 1.5);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    // The real English catalogue is decoded outside the fake test clock.
+    await t.runAsync(() async {
+      await t.pumpWidget(PureClient(_buildTestServices(store, television: true, operatingSystem: 'android')));
+      for (var frame = 0; frame < 120 && find.byType(Navigator).evaluate().isEmpty; frame++) {
+        await Future<void>.delayed(const Duration(milliseconds: 16));
+        await t.pump();
+      }
+    });
+    await t.pumpAndSettle();
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(nav.pushNamed<void>('/settings'));
+    await t.pumpAndSettle();
+
+    Future<void> hit(String label) async {
+      final target = find.text(label).last;
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await hit('Room cards');
+    await hit('Scroll overflowing text');
+    await hit('Time live only');
+    const hint = 'Scrolling is paused until the selected field is visible again.';
+    expect(find.text(hint), findsOneWidget);
+    await hit('Cancel');
+    expect(store.preference('room_card_desktop_config'), isNull);
+
+    await hit('Room cards');
+    expect(find.text(hint), findsNothing);
+    await hit('Show time on air');
+    await hit('Save');
+    expect((store.preference('room_card_desktop_config') as Map)['showLiveDuration'], isTrue);
+    expect(store.preference('room_card_mobile_config'), isNull);
+  });
+
   testWidgets('TV menu edits preserve disabled and other-mode slots from a backup', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(960, 540);

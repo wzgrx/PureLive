@@ -78,7 +78,11 @@ function tools63(s=toolsState63()){
   return name==='配对码'?q.replace('<input ','<input inputmode="numeric" maxlength="6" '):q
  };
  const field=x=>input(labelFor(x),x.slice(x.indexOf('=')+1),/密码|登录信息|LTP0|dy_did/.test(x));
- const setting=(x,j)=>x.includes('=')?field(x):line(x.startsWith('文字滚动>')?'文字滚动>'+get('滚动','不滚动'):x,j,'menu');
+ const setting=(x,j)=>{
+  if(!x.startsWith('文字滚动>'))return x.includes('=')?field(x):line(x,j,'menu');
+  const target=get('滚动','不滚动');
+  return line('文字滚动>'+target,j,'menu')+(target==='仅已播时长'&&!active('显示已播时长')?intro('所选内容已隐藏，重新显示后才会滚动。'):'')
+ };
  const range=(x,def)=>{
   const [lo,hi,unit]=m.sizes[x],val=+get(x,def);
   return '<label class="t63range">'+stripe(label(x)+label(val+' '+unit,'s63link'))+'<input type="range" min="'+lo+'" max="'+hi+'" value="'+val+'" data-slide="'+x+'" aria-label="'+x+'"></label>'
@@ -112,7 +116,7 @@ function tools63(s=toolsState63()){
  const large=x=>label(x,'lead63');
  const match=(a,q)=>a.toLowerCase().includes(q?.trim().toLowerCase()||'')||i===4&&q==='画质';
  const mark=(x,size=28)=>slab(logo(m.marks[x]||'app'),'t63logo sz'+size);
- const gallery=(count=4)=>grid(many(count,j=>b(show(j)[2],'room'+j,'t63room',slab(image(j),'t63photo')+stripe(person(j)+title(i===13&&j===0?'山野阿澈的雪山徒步电台':show(j)[2],i===13&&active('显示已播时长')?'已播 2小时15分':show(j)[1]),'t63blurb'))),count===2?2:Math.min(4,Math.max(2,Math.floor((W-24)/220))));
+ const gallery=(count=4)=>grid(many(count,j=>b(show(j)[2],'room'+j,'t63room',slab(image(j),'t63photo')+stripe(person(j)+title(i===13&&j===0?'山野阿澈的雪山徒步电台':show(j)[2],i===13&&active('显示已播时长')?'已播 2:15:00':show(j)[1]),'t63blurb'))),count===2?2:Math.min(4,Math.max(2,Math.floor((W-24)/220))));
  const view=(idx,overlay='',cls='')=>slab(image(idx)+overlay,'t63view '+cls);
  const pills=(a,pre='chip',on=s.index)=>wrap(a.map((x,j)=>chip(x,pre+j,on===j)).join(''));
  const progress=x=>'<div class="t63progress"><div style="width:'+x+'%"></div></div>';

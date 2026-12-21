@@ -47,7 +47,7 @@ class _RoomList extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final style=_styleFor(context,services);
-      final audience=AudienceDisplay(services.library);
+      final audience=_cardAudience(context,services.library);
       final spec=_directoryGrid(context,services,box.maxWidth);
       final width=spec.width;
       final preview = (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(180,640);

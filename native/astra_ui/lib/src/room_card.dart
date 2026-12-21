@@ -57,6 +57,11 @@ class FollowRoomCard extends StatelessWidget {
     final radius=BorderRadius.circular(style.radius);
     final time=room.statusKnown && (style.duration || showElapsed) && room.lane==FollowLane.live && room.elapsed!=null;
     final host=style.anchor && room.host.isNotEmpty;
+    // A TV's virtual cursor only animates its own tile. An explicit field
+    // selection takes priority over the default focused-title behavior.
+    final active=focused!=false;
+    final scrollName=style.scroll=='anchorName' || style.scroll=='none' && scrollHost;
+    final scrollTitle=focused==true && style.scroll=='none' && !scrollHost;
     final primary=host?room.host:room.title.isEmpty?room.host:room.title;
     Widget badge(String label)=>DecoratedBox(decoration:BoxDecoration(
         color:Colors.black.withValues(alpha:.73),borderRadius:BorderRadius.circular(7)),
@@ -110,16 +115,16 @@ class FollowRoomCard extends StatelessWidget {
         ],
         Expanded(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
           _HostName(key:ValueKey((primary,focused)),text:primary,primary:true,
-            scroll:focused==null?host && (style.scroll=='anchorName' || scrollHost):focused && !host),
+            scroll:host?active && scrollName:scrollTitle),
           if (style.anchor) Row(children:[
             Expanded(child:_HostName(key:ValueKey((room.title,focused)),
-              text:room.title==primary?'':room.title,scroll:focused==true)),
+              text:room.title==primary?'':room.title,scroll:scrollTitle)),
             if (group.isNotEmpty && (width>=210 || onGroup!=null)) Flexible(child:InkWell(
               onTap:onGroup,child:Padding(padding:const EdgeInsets.only(left:5),
                 child:Text(group,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(
                   fontSize:12,height:1.5,color:onGroup==null?c.onSurfaceVariant:c.primary))))),
           ]),
-          if (time) _ElapsedLabel(start:room.startedAt,elapsed:room.elapsed!,scroll:style.scroll=='duration'),
+          if (time) _ElapsedLabel(start:room.startedAt,elapsed:room.elapsed!,scroll:active && style.scroll=='duration'),
           if (style.compact) Row(children:[
             if (followed) Padding(padding:const EdgeInsetsDirectional.only(end:4),
                 child:heart(compact:true)),
@@ -167,7 +172,7 @@ class _ElapsedLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final at=start;
     Widget label(Duration value)=>_HostName(
-        text:'已播 '+FollowRoomCard.elapsed(value),scroll:scroll,numeric:true);
+        text:ClientWords.of(context,'已播')+' '+FollowRoomCard.elapsed(value),scroll:scroll,numeric:true);
     if (at==null || !TickerMode.valuesOf(context).enabled || ModalRoute.isCurrentOf(context)==false) return label(elapsed);
     return StreamBuilder<DateTime>(stream:_seconds,builder:(_,current)=>
         label((current.data??DateTime.now()).difference(at)));

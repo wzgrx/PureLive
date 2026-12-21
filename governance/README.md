@@ -31,6 +31,12 @@
 
 ## 2026-12-21 工作区集中验收
 
+### 房间卡片与关注空页面
+
+- [卡片编辑器](../packages/presentation/lib/src/card_style.dart)和关注列表共用尺寸与密度规则。14 份语言资源各补 17 项，在线、热度、人气和已播前缀按界面语言显示。隐藏的字段保留滚动选择。电视仅焦点卡片按所选字段滚动，默认保留 #112 焦点长标题行为，减少动态效果时静止。
+- 英文 640×360、150% 字号下，关注空页面原先向右溢出 19 像素。修复后，Flutter 组件环境的 360×760、740×360、820×1080、960×540 和 640×360 五种布局均通过卡片编辑、隐藏提示、取消、保存和手机与大屏配置隔离检查。后两组另用方向键和确认键验证选择时长、返回原行和向上移动。尚未在电视实机复验。
+- [共享组件](../native/astra_ui/test/following_test.dart)和[展示层](../packages/presentation/test/translation_presentation_test.dart)静态分析通过，8,893 个设计场景、96 项组件行为和 7 项展示层测试通过。离线 Studio 的 Android 卡片页在 Chromium 中完成三档滚动切换和时长显隐验证。自动场景结果与逐图目视、实机验收分别记录。
+
 ### Android 安装标识、同机迁移与版本号
 
 - [#188](https://github.com/wzgrx/PureLive/issues/188) 涉及安装标识。按 GitHub 附件摘要核验 [5.9.0](https://github.com/wzgrx/PureLive/releases/tag/v5.9.0%2B5153) ARM64、[6.0.0](https://github.com/wzgrx/PureLive/releases/tag/v6.0.0%2B6000) ARM64 和 x86_64。三个预发布包均为 `com.mystyle.purelive`，签名证书 SHA-256 相同。实际版本号依次为 7153、8000、10000，旧文件名里的构建号遗漏了 Flutter 分架构偏移。6300 低于三者。新客户端从 16300 起统一构建号，分架构包不再累加偏移。默认开发标识继续独立，只有显式指定[升级构建参数](../apps/client/README.md#android-覆盖升级)的 Release 使用旧包名。

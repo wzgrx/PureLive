@@ -685,7 +685,7 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
    else if(word==='应用我的方案')s.index=demoRoom.toolPlan??0;
    else if(word==='重置'&&l==='templates')s.index=0;
    else if(word==='使用说明'||word==='预览操作菜单')s.about=!s.about;
-   else if(word==='文字滚动'){const modes=['不滚动','仅主播名','仅时长'];f['滚动']=modes[(modes.indexOf(f['滚动']||'不滚动')+1)%3]}
+   else if(word==='文字滚动'){const modes=['不滚动','仅主播名','仅已播时长'];f['滚动']=modes[(modes.indexOf(f['滚动']||'不滚动')+1)%3]}
    else if(word==='置顶'||word==='取消置顶')s.flags['顶置']=!s.flags['顶置'];
    else if(word==='播放'||word==='暂停'||word==='继续播放')s.off=!s.off;
    else if(word==='停止观看'||word==='停止查看'||word==='停止共享')s.hide=true;

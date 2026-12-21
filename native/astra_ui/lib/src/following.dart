@@ -798,14 +798,15 @@ class FollowingViewState extends State<FollowingView> {
             padding: const EdgeInsets.all(12),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 500),
-              child: c.maxWidth > 480 && c.maxHeight < 350
+              child: c.maxWidth > 480 && c.maxHeight < 350 &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 18
                   ? Row(
                       children: [
                         mark,
                         const SizedBox(width: 16),
                         Expanded(child: words),
                         const SizedBox(width: 16),
-                        key,
+                        Flexible(child: key),
                       ],
                     )
                   : Column(

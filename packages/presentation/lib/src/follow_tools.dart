@@ -77,12 +77,18 @@ const _desktopCardWidths={
   'smaller':136.0,'small':160.0,'standard':200.0,'large':235.0,'xlarge':280.0,'xxlarge':340.0,
 };
 
+double? _sizeWidth(bool mobile,Object? size) => mobile
+    ? (size=='large'?255.0:null)
+    : _desktopCardWidths[size]??200.0;
+
+double? _followWidth(bool mobile,Object? size,bool dense) {
+  final target=_sizeWidth(mobile,size);
+  return dense?target:math.max(268.0,target??0.0);
+}
+
 double? _targetCardWidth(BuildContext context,Services services) {
-  final library=services.library;
-  if (_phoneCards(context,services)) {
-    return library.preference('room_card_mobile_size')=='large'?255:null;
-  }
-  return _desktopCardWidths[library.preference('room_card_size')]??200.0;
+  final mobile=_phoneCards(context,services);
+  return _sizeWidth(mobile,services.library.preference(mobile?'room_card_mobile_size':'room_card_size'));
 }
 
 bool _desktopPages(BuildContext context,Services s)=>s.desktop!=null &&
@@ -146,8 +152,9 @@ PageNumberPicker? _remotePage(Services s) {
 
 extension _FollowTools on _ClientState {
   double? _cardWidth(BuildContext ctx) {
-    final target=_targetCardWidth(ctx,s);
-    return store.preference('enableDenseFavorites')==false?math.max(268.0,target??0.0):target;
+    final mobile=_phoneCards(ctx,s);
+    return _followWidth(mobile,store.preference(mobile?'room_card_mobile_size':'room_card_size'),
+        store.preference('enableDenseFavorites')!=false);
   }
   Widget _cardEntry(BuildContext ctx)=>ListTile(leading:const Icon(AstraIcons.area),
     title:const AstraText('房间卡片'),subtitle:const AstraText('大小、布局、主播名、已播时长与文字滚动'),
