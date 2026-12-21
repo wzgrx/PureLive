@@ -268,27 +268,13 @@ extension _ResponsiveRoom on _Playing {
     if (!interruptible) return;
     final current=room;
     final store=widget.s.library;
-    bool same(Room other)=>other.id==current.id || other.chatRoom==current.chatRoom;
-    Room? next(List<Room> items,{bool explicit=false}) {
-      final at=items.indexWhere(same);
-      if (at<0 && explicit) return null;
-      for (var offset=1;offset<=items.length;offset++) {
-        final pos=at<0?(forward?offset-1:items.length-offset):
-            (at+(forward?offset:-offset))%items.length;
-        final candidate=items[pos];
-        if (same(candidate) || !RoomQueue.eligible(candidate) || candidate.finitePlayback ||
-            candidate.listingNotice!=null || candidate.status==Broadcast.offline ||
-            !explicit && candidate.status!=Broadcast.live) continue;
-        return candidate;
-      }
-      return null;
-    }
+    final queue=RoomQueue(store);
+    Room? next(List<Room> items)=>queue.adjacentLive(current,forward:forward,group:items);
     final group=_activeGroup;
-    final target=(group==null?null:next(group,explicit:true)) ??
-        next(RoomQueue(store).read(),explicit:true) ??
-        (widget.related?null:next(widget.origin,explicit:true)) ??
-        next(current.id.source=='xiaohongshu' || current.id!=current.chatRoom
-            ?store.favorites:store.liveFavorites(anchor:current.id));
+    final target=(group==null?null:next(group)) ??
+        next(queue.read()) ??
+        (widget.related?null:next(widget.origin)) ??
+        queue.adjacentLive(current,forward:forward);
     if (target==null) {
       notice(context,ClientWords.of(context,'暂无其他在播房间'));
       return;

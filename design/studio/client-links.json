@@ -46185,6 +46185,21 @@
         "final target=widget.rooms.at(position,confirm:true);"
       ],
       [
+        "在播换台保留离线锚点和别名顺序",
+        "packages/application/lib/src/automatic.dart",
+        "Room? adjacentLive(Room current,"
+      ],
+      [
+        "按保存顺序查找邻台，首个可用房间即停止",
+        "packages/contracts/lib/astra_contracts.dart",
+        "abstract interface class FollowCursor {"
+      ],
+      [
+        "从当前关注位置双向查找并回绕",
+        "packages/adapters/lib/astra_adapters.dart",
+        "Room? findAdjacentFollow(RoomId anchor,"
+      ],
+      [
         "遥控器按顺序查邻台",
         "packages/application/lib/src/automatic.dart",
         "Room? adjacentFollow(RoomId current,{required bool forward})"

@@ -73,6 +73,34 @@ FollowWork startScan(RoomStore db, Provider provider, {void Function()? changed}
 }
 
 void main() {
+  test('live navigation preserves saved order, wrap, offline anchors and group precedence', () {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final queue = RoomQueue(db);
+    Room room(int id, {Broadcast state = Broadcast.live, ListingNotice? notice}) =>
+        Room(RoomId('douyin', '$id'), name: 'Host', title: 'Live', status: state, listingNotice: notice);
+    final first = room(1), last = room(6), offline = room(2, state: Broadcast.offline);
+    final unknown = room(4, state: Broadcast.unknown);
+    db.writeFollowing([first, offline, room(3, notice: ListingNotice.paid),
+      unknown, room(5, state: Broadcast.replay), last], remove: false);
+    expect(db.favorites.first.id, first.id);
+    expect(queue.adjacentFollow(first.id, forward: true)?.id, offline.id);
+    expect(queue.adjacentFollow(first.id, forward: false)?.id, last.id);
+    expect(queue.adjacentFollow(last.id, forward: false)?.id, unknown.id);
+    expect(queue.adjacentFollow(room(5).id, forward: true)?.id, first.id);
+    expect(queue.adjacentFollow(room(7).id, forward: false)?.id, last.id);
+    expect(queue.adjacentLive(offline, forward: true)?.id, last.id);
+    expect(queue.adjacentLive(offline, forward: false)?.id, first.id);
+    expect(queue.adjacentLive(first, forward: false)?.id, last.id);
+    expect(queue.adjacentLive(last, forward: true)?.id, first.id);
+    expect(queue.adjacentLive(room(7), forward: true)?.id, first.id);
+    expect(queue.adjacentLive(room(7), forward: false)?.id, last.id);
+    expect(queue.adjacentLive(first, forward: true, group: [last]), isNull);
+    expect(queue.adjacentLive(first, forward: true, group: [first, offline, unknown])?.id, unknown.id);
+    db.writeFollowing([last], remove: true);
+    expect(queue.adjacentLive(first, forward: true), isNull);
+  });
+
   test('a second window can stop automatic writes without disabling page refresh', () async {
     final dir = await Directory.systemTemp.createTemp('astra-follows-');
     addTearDown(() => dir.delete(recursive: true));

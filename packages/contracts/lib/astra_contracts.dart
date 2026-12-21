@@ -1908,6 +1908,14 @@ abstract interface class LibraryIndex {
   List<Room> liveRows({RoomId? anchor});
 }
 
+/// Scan one cycle in saved order. Live-only navigation retains an offline
+/// anchor. For all follows, only accepted channels anchor the order.
+/// The synchronous predicate must not mutate the library.
+abstract interface class FollowCursor {
+  Room? findAdjacentFollow(RoomId anchor,{required bool forward,required bool liveOnly,
+      required bool Function(Room) accept});
+}
+
 extension LibrarySummary on Library {
   int get favoriteCount=>_sizeOf(StoredShelf.follow);
   int get recentRoomCount=>_sizeOf(StoredShelf.history);

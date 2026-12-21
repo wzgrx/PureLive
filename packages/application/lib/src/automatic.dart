@@ -48,34 +48,44 @@ class RoomQueue {
       !room.id.value.contains('?');
   static bool eligible(Room room) => channel(room) && room.status!=Broadcast.replay;
 
+  /// Explicit groups may contain unchecked rooms. The follow fallback
+  /// only accepts a confirmed live room, even if the anchor went offline.
+  Room? adjacentLive(Room current,{required bool forward,List<Room>? group}) {
+    final chat=current.chatRoom;
+    bool same(Room r)=>r.id==current.id || r.chatRoom==chat;
+    bool accept(Room r)=>!same(r) && eligible(r) && !r.finitePlayback &&
+        r.listingNotice==null && r.status!=Broadcast.offline &&
+        (group!=null || r.status==Broadcast.live);
+    final db=library;
+    // A different saved ID may resolve to the same chat. Preserve the
+    // first matching row as anchor on sources that support aliases.
+    final byChat=current.id.source=='xiaohongshu' || current.id!=chat;
+    if (group==null && !byChat && db is FollowCursor &&
+        !const {'bilibili','douyu','showroom'}.contains(current.id.source)) {
+      return (db as FollowCursor).findAdjacentFollow(current.id,forward:forward,liveOnly:true,accept:accept);
+    }
+    final items=group ?? (byChat?db.favorites:db.liveFavorites(anchor:current.id));
+    final at=items.indexWhere(same);
+    if (at<0 && group!=null) return null;
+    for (var offset=1;offset<=items.length;offset++) {
+      final pos=at<0?(forward?offset-1:items.length-offset):
+          (at+(forward?offset:-offset))%items.length;
+      if (accept(items[pos])) return items[pos];
+    }
+    return null;
+  }
+
   /// Previous/next from the remote includes offline subscriptions. The
   /// selected row can be absent or have changed to a replay since opening.
   Room? adjacentFollow(RoomId current,{required bool forward}) {
     final db=library;
-    if (db is! LibraryIndex) {
-      final pool=library.favorites.where(eligible).toList();
-      if (pool.isEmpty || pool.length==1 && pool.single.id==current) return null;
-      final at=pool.indexWhere((room)=>room.id==current);
-      return pool[at<0?(forward?0:pool.length-1):(at+(forward?1:-1))%pool.length];
+    if (db is FollowCursor) {
+      return (db as FollowCursor).findAdjacentFollow(current,forward:forward,liveOnly:false,accept:eligible);
     }
-    final index=db as LibraryIndex;
-    const shelf=StoredShelf.follow;
-    final keys=index.orderedKeys(shelf).toList(growable:false);
-    var start=keys.indexOf(current.key);
-    if (start>=0) {
-      final known=index.roomByKey(shelf,keys[start]);
-      if (known==null || !eligible(known)) start=-1;
-    }
-    for (var step=1;step<=keys.length;step++) {
-      final slot=start<0?(forward?step-1:keys.length-step):
-          (start+(forward?step:-step))%keys.length;
-      final key=keys[slot];
-      if (key==current.key || key.startsWith('replay:') || key.startsWith('iptv:') ||
-          key.startsWith('direct:') || key.startsWith('file:')) continue;
-      final candidate=index.roomByKey(shelf,key);
-      if (candidate!=null && eligible(candidate)) return candidate;
-    }
-    return null;
+    final pool=library.favorites.where(eligible).toList();
+    if (pool.isEmpty || pool.length==1 && pool.single.id==current) return null;
+    final at=pool.indexWhere((room)=>room.id==current);
+    return pool[at<0?(forward?0:pool.length-1):(at+(forward?1:-1))%pool.length];
   }
 
   QueuePreview preview(Iterable<Room> candidates) {

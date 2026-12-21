@@ -340,7 +340,7 @@ class WebTransport with _PublicStreams, _DouyuCatalogueTransport implements Dead
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, TranslationDailyLedger, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, RedFollowSource, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, TranslationDailyLedger, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, FollowCursor, RedFollowSource, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
   @override
   void arrange(List<String> expected,List<String> ordered) {
     final keys = ordered.toSet();
@@ -755,29 +755,62 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   // The stored broadcast is a hint for narrowing the query, never evidence
   // to start playback. Room.read remains authoritative for legacy records.
   bool _canReadBroadcast=true;
-  @override
-  List<Room> liveRows({RoomId? anchor}) {
-    List<Room> select(ResultSet rows)=>rows
-        .map((row)=>_indexedRoom(row['identity'] as String,row['data'],row['at']))
-        .whereType<Room>()
-        .where((room)=>room.id==anchor || room.status==Broadcast.live)
-        .toList(growable:false);
+  static const _liveHint=r'''CASE WHEN json_valid(data) THEN
+    coalesce(json_extract(data,'$.broadcast'),'') NOT IN ('offline','replay','unknown')
+  ELSE 0 END''';
+
+  T _broadcastQuery<T>(T Function(String hint) query) {
     if (_canReadBroadcast) {
       try {
-        final rows=_db.select(r'''
-SELECT identity,data,at FROM library WHERE kind='follow' AND (
-  identity=? OR CASE WHEN json_valid(data) THEN
-    coalesce(json_extract(data,'$.broadcast'),'') NOT IN ('offline','replay','unknown')
-  ELSE 0 END
-) ORDER BY seq DESC
-''',[anchor?.key]);
-        return select(rows);
+        return query(_liveHint);
       } on SqliteException catch (error) {
         if (!error.message.toLowerCase().contains('no such function')) rethrow;
         _canReadBroadcast=false;
       }
     }
-    return select(_db.select("SELECT identity,data,at FROM library WHERE kind='follow' ORDER BY seq DESC"));
+    return query('1');
+  }
+
+  @override
+  List<Room> liveRows({RoomId? anchor}) => _broadcastQuery((hint)=>_db.select(
+      "SELECT identity,data,at FROM library WHERE kind='follow' AND (identity=? OR $hint) ORDER BY seq DESC",
+      [anchor?.key])
+      .map((row)=>_indexedRoom(row['identity'] as String,row['data'],row['at']))
+      .whereType<Room>()
+      .where((room)=>room.id==anchor || room.status==Broadcast.live)
+      .toList(growable:false));
+
+  @override
+  Room? findAdjacentFollow(RoomId anchor,{required bool forward,required bool liveOnly,
+      required bool Function(Room) accept}) {
+    final row=_db.select("SELECT seq,rowid,data,at FROM library WHERE kind='follow' AND identity=?",
+        [anchor.key]).firstOrNull;
+    final saved=row==null?null:_indexedRoom(anchor.key,row['data'],row['at']);
+    final direction=forward?'DESC':'ASC';
+    // Match the library_order index, including the implicit rowid tie-break.
+    // Seek once on either side of the anchor; never materialize all live rows.
+    Room? scan(String range,List<Object?> args,String hint) {
+      final query=_db.prepare("SELECT identity,data,at FROM library WHERE kind='follow' "
+          "$range AND $hint ORDER BY seq $direction,rowid $direction");
+      try {
+        final rows=query.selectCursor(args);
+        while (rows.moveNext()) {
+          final item=rows.current;
+          final room=_indexedRoom(item['identity'] as String,item['data'],item['at']);
+          if (room!=null && (!liveOnly || room.status==Broadcast.live) && accept(room)) return room;
+        }
+        return null;
+      } finally {
+        query.close();
+      }
+    }
+    Room? search(String hint) {
+      if (row==null || saved==null || !liveOnly && !accept(saved)) return scan('',const [],hint);
+      final pivot=[row['seq'],row['rowid']];
+      return scan("AND (seq,rowid) ${forward?'<':'>'} (?,?)",pivot,hint) ??
+          scan("AND (seq,rowid) ${forward?'>':'<'} (?,?)",pivot,hint);
+    }
+    return liveOnly?_broadcastQuery(search):search('1');
   }
 
   @override
