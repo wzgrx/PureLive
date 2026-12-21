@@ -340,7 +340,7 @@ class WebTransport with _PublicStreams, _DouyuCatalogueTransport implements Dead
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, TranslationDailyLedger, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, FollowCursor, RedFollowSource, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, TranslationDailyLedger, SwitchInputs, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, FollowCursor, RedFollowSource, RoomSettingReader, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
   @override
   void arrange(List<String> expected,List<String> ordered) {
     final keys = ordered.toSet();
@@ -1142,6 +1142,38 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   Object? preference(String key) {
     final r = _db.select('SELECT data FROM preferences WHERE name=?', [key]);
     return r.isEmpty ? null : jsonDecode(r.first['data'] as String);
+  }
+
+  late bool _jsonProjection=sqlite3.version.versionNumber>=3038000;
+  static final _simpleMember=RegExp(r'^[a-zA-Z0-9:_.@/-]+$');
+
+  @override
+  RoomSetting? roomSetting(String field,String key) {
+    // Use a bound, quoted member path, including for IDs with dots. Keep
+    // unusual keys and older SQLite builds on the original Dart reader.
+    if (_jsonProjection && _simpleMember.hasMatch(key)) {
+      final axis=field=='portraitRoomOverrides';
+      // Preserve the object rule's size guard. A string-encoded legacy map
+      // must still go through PreferenceRule.read, even on modern SQLite.
+      final guard=axis
+          ? "CASE WHEN json_type(data)='text' THEN 1 "
+            "WHEN EXISTS(SELECT 1 FROM json_each(data) LIMIT 1 OFFSET 16384) THEN 2 ELSE 0 END"
+          : '0';
+      try {
+        final row=_db.select('SELECT data -> ? AS entry,$guard AS legacy FROM preferences WHERE name=?',
+            [r'$."'+key+'"',field]).firstOrNull;
+        if (row==null || row['legacy']==2) return null;
+        if (row['legacy']==0) {
+          final raw=row['entry'];
+          return raw is String?(value:jsonDecode(raw),):null;
+        }
+      } on SqliteException catch (error) {
+        final message=error.message.toLowerCase();
+        if (!message.contains('no such function') && !message.contains('no such table: json_each')) rethrow;
+        _jsonProjection=false;
+      }
+    }
+    return roomSettingFromMap(preference(field),field,key);
   }
 
   @override

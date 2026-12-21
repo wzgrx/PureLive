@@ -44,7 +44,7 @@ final class PlaybackChoices {
 
   StreamChoice read(Room room) {
     if(!enabled || !eligible(room)) return const StreamChoice();
-    final raw=_map(_values)[_digest(room.id.key)];
+    final raw=readRoomSetting(library,_values,_digest(room.id.key))?.value;
     if(raw is! Map) return const StreamChoice();
     String? field(String key) {
       final v=raw[key];

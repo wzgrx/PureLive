@@ -1945,6 +1945,25 @@ abstract interface class FollowWriter {
   int writeFollowing(Iterable<Room> rooms,{required bool remove,bool requireAll=false});
 }
 
+/// Read one room's setting without retaining the entire profile in memory.
+/// Missing entries and explicitly stored nulls differ for legacy volume boosts.
+typedef RoomSetting = ({Object? value});
+
+abstract interface class RoomSettingReader {
+  RoomSetting? roomSetting(String field,String key);
+}
+
+RoomSetting? roomSettingFromMap(Object? raw,String field,String key) {
+  // Older profiles may store the orientation map as a JSON string.
+  if (field=='portraitRoomOverrides') raw=preferenceRules[field]!.read(raw);
+  return raw is Map && raw.containsKey(key)?(value:raw[key],):null;
+}
+
+RoomSetting? readRoomSetting(Library store,String field,String key) {
+  if (store is RoomSettingReader) return (store as RoomSettingReader).roomSetting(field,key);
+  return roomSettingFromMap(store.preference(field),field,key);
+}
+
 abstract interface class PreferenceBatch {
   void setPreferences(Map<String,Object?> values);
 }

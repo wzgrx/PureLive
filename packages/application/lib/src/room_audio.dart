@@ -11,7 +11,6 @@ final class RoomAudio {
   int get globalTrim => preferenceRules['volumeBoostDb']!
       .normalize(store.preference('volumeBoostDb')) as int;
   String _key(RoomId id) => 'room_vol_' + id.source + '_' + id.value;
-  Map<String,Object?> _map(String key)=>_entries(store.preference(key));
   Map<String,Object?> _entries(Object? raw) {
     if (raw is! Map) return {};
     return {for (final entry in raw.entries)
@@ -27,7 +26,7 @@ final class RoomAudio {
     return old is num && old.isFinite?old.clamp(0.0,150.0).toDouble():null;
   }
   double level(RoomId id,{required bool desktop,required bool television}) {
-    final saved=_map('roomVolumes')[_key(id)];
+    final saved=readRoomSetting(store,'roomVolumes',_key(id))?.value;
     if (saved is num && saved.isFinite) return saved.clamp(0,1).toDouble()*100;
     final old=_old(id);
     if (old!=null) return math.min(old,100.0);
@@ -37,11 +36,10 @@ final class RoomAudio {
   }
 
   int? overrideFor(RoomId id) {
-    final entries=_map('roomVolumeGains');
-    final value=entries[id.key];
+    final value=readRoomSetting(store,'roomVolumeGains',id.key)?.value;
     if(value is num && value.isFinite) return value.round().clamp(-12,12);
     final old=_old(id);
-    if (old!=null && old>100 && !_map('roomVolumes').containsKey(_key(id))) {
+    if (old!=null && old>100 && readRoomSetting(store,'roomVolumes',_key(id))==null) {
       return (20*math.log(old/100)/math.ln10).round().clamp(0,12);
     }
     return null;

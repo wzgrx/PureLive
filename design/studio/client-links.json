@@ -3364,6 +3364,11 @@
         "Widget _audioDefaults("
       ],
       [
+        "按原始房间名恢复音量",
+        "packages/application/lib/src/room_audio.dart",
+        "readRoomSetting(store,'roomVolumes',_key(id))?.value"
+      ],
+      [
         "设置继承及旧值读取",
         "packages/application/lib/src/room_audio.dart",
         "final class RoomAudio {"
@@ -17480,6 +17485,21 @@
         "记忆匹配与旧档位别名",
         "packages/application/lib/src/playback_choices.dart",
         "String? tier(StreamInfo media)"
+      ],
+      [
+        "只读取当前房间的画质与线路",
+        "packages/application/lib/src/playback_choices.dart",
+        "readRoomSetting(library,_values,_digest(room.id.key))"
+      ],
+      [
+        "按房间读取偏好，区分缺失和空值",
+        "packages/contracts/lib/astra_contracts.dart",
+        "abstract interface class RoomSettingReader {"
+      ],
+      [
+        "从本机偏好取出指定房间，兼容旧存储",
+        "packages/adapters/lib/astra_adapters.dart",
+        "RoomSetting? roomSetting(String field,String key)"
       ],
       [
         "画质线路并发保存",
@@ -42434,7 +42454,12 @@
       [
         "读取本机方向",
         "packages/application/lib/src/room_picture.dart",
-        "final raw=preferenceRules['portraitRoomOverrides']"
+        "readRoomSetting(store,'portraitRoomOverrides',id.key)"
+      ],
+      [
+        "跨窗口保存方向前重查其他房间的修改",
+        "packages/application/lib/src/room_picture.dart",
+        "bool _save(RoomAxis next,bool? keep)"
       ],
       [
         "零增益与继承",

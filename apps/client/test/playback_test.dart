@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_application/astra_application.dart';
@@ -169,7 +170,67 @@ final class _SwitchSite extends Example implements BatchStatusSource {
   Room channel(int n) => Room(RoomId(id, '$n'), name: id, title: 'Live', status: Broadcast.live);
 }
 
+// Commit from another real connection exactly between the read and write.
+class _ConcurrentSettings extends Fake implements Library, ConditionalPreferences {
+  _ConcurrentSettings(this.store, this.beforeCommit);
+  final RoomStore store;
+  final void Function() beforeCommit;
+  int attempts = 0;
+
+  @override
+  Object? preference(String key) => store.preference(key);
+  @override
+  bool replacePreferences(Json expected, Json updates) {
+    if (++attempts == 1) beforeCommit();
+    return store.replacePreferences(expected, updates);
+  }
+}
+
 void main() {
+  test('room settings preserve legacy boosts, literal IDs and fresh cross-window changes', () async {
+    final dir = await Directory.systemTemp.createTemp('astra-room-settings-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/rooms.db';
+    final db = RoomStore.open(path), other = RoomStore.open(path);
+    addTearDown(db.close);
+    addTearDown(other.close);
+    final item = Room(RoomId('twitch', 'Li.Ve'), name: 'Host', title: 'Live');
+    final id = item.id;
+    final audio = RoomAudio(db);
+    final player = PlaybackChoices(db);
+    final digest = player.begin(item, ChoiceField.line)!.room;
+    final peer = RoomId('douyin', '42');
+    other.setPreferences({
+      'volume.${id.key}': 150,
+      'portraitRoomOverrides': jsonEncode({id.key: 'portrait'}),
+      'roomPlaybackPreferences': {digest: {'line': 'a' * 64, 'quality': 'invalid'}},
+    });
+    expect(audio.overrideFor(id), 4);
+    expect(RoomPicture(db, id).choice, RoomAxis.portrait);
+    expect(player.read(item).line, 'a' * 64);
+    expect(player.read(item).quality, isNull);
+    other.setPreference('roomVolumes', {'room_vol_twitch_Li.Ve': null});
+    expect(audio.overrideFor(id), isNull);
+    other.setPreferences({
+      'roomVolumes': {'room_vol_twitch_Li.Ve': 0.25},
+      'roomVolumeGains': {id.key: 0, 'douyin:a"b': -2},
+      'roomPlaybackPreferences': {},
+    });
+    expect(audio.level(id, desktop: true, television: false), 25);
+    expect(audio.overrideFor(id), 0);
+    expect(audio.overrideFor(RoomId('douyin', 'a"b')), -2);
+    expect(player.read(item).line, isNull);
+    final race = _ConcurrentSettings(db, () => RoomPicture(other, peer).choose(RoomAxis.portrait));
+    RoomPicture(race, id).choose(RoomAxis.landscape);
+    expect(race.attempts, 2);
+    expect(RoomPicture(db, peer).choice, RoomAxis.portrait);
+    expect(RoomPicture(other, id).choice, RoomAxis.landscape);
+    RoomPicture(db, id).choose(RoomAxis.portrait, keep: false);
+    expect(RoomPicture(db, id).choice, RoomAxis.portrait);
+    expect(RoomPicture(other, id).choice, RoomAxis.automatic);
+    expect(RoomPicture(other, peer).choice, RoomAxis.portrait);
+  });
+
   testWidgets('an unresponsive platform cannot take every switch slot before a healthy follow', (t) async {
     final db = RoomStore.open(':memory:');
     final first = _SwitchSite('origin');
