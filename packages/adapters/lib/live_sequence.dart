@@ -20,12 +20,18 @@ final class LiveProgramClock {
   bool get incomplete=>_pending!=null;
 
   void append(int number,int microseconds) {
+    final at=advance(number,microseconds);
+    if (at!=null) _starts[number]=at;
+  }
+
+  // A recorder only needs the current timestamp. The relay additionally
+  // retains the window in append() to compare all overlapping segments.
+  int? advance(int number,int microseconds) {
     final at=_pending??(number==_after?_next:null);
     _pending=null;
-    if (at==null) return;
-    _starts[number]=at;
-    _next=at+microseconds;
+    _next=at!=null && microseconds>0 ? at+microseconds : null;
     _after=number+1;
+    return at;
   }
 
   bool agrees(LiveProgramClock previous) {

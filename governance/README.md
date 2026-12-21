@@ -13,6 +13,8 @@
 
 ## 2026-12-21 工作区集中验收
 
+- 直播录制。[单清单与分轨共用续接检查](../packages/adapters/lib/record_hls.dart)，首次只取最新连续片段，已写入后按序号、时期、媒体路径、范围、时长和可用的节目时间判断是否可以继续。等待期间或旧清单请求途中收到新地址时，分轨须两条都核验通过才切换。Windows、Ubuntu 的[滑动清单回归](../packages/adapters/test/recording_reload_test.dart)和分轨录制共 4 项均通过。Ubuntu 另通过 17 个本地动态场景和 3 个关联的字幕、去重测试。[恢复检查](../apps/client/tool/record_probe.dart)核对保留任务、重启恢复及转封装，390,664 字节 TS 导出 352,126 字节 MP4，含 H.264、AAC。地址续接仅指同线路上经过核对的清单，未验证真实来源切换、长时间网络中断和原机后台存活。
+
 - 分轨录制。原实现拒绝带起播延迟的 fMP4 初始化段，TS 最后 21 毫秒的 AAC 段误报中断。[剪辑表](../packages/adapters/lib/record_fragment_pair.dart)将空白延迟换算到成片时基，保留媒体起点。两轨共用[收尾检查](../packages/adapters/lib/record_paired_hls.dart)。Windows 与 Ubuntu 的[录制回归](../packages/adapters/test/paired_recording_test.dart)均已启用 FFmpeg。Ubuntu 另用 8 秒闪光与提示音样本核对，每种容器均保留 200 个 H.264 包和 376 个 AAC 包，载荷逐包相同。按四次首亮帧和音频阈值测得 fMP4 相差 0.375 毫秒、TS 约 0.042 毫秒。缺片、提前断轨、超长尾段均报告失败并保留前缀，异常播放速率在写入前拒绝。待验真实直播、长场次、续链和设备差异。
 
 - 上述测试策略在[旧库导入](../packages/adapters/lib/legacy.dart)的应用。文件选择器预览已关闭的 WAL 库曾在原目录留下两个辅助文件。[回归](../packages/adapters/test/legacy_import_test.dart)在 Ubuntu 先复现，修复后 Windows 和 Ubuntu 均通过。未写回主库的已提交记录可通过文件选择器读取，目录入口拒绝活跃日志。关闭后原文件字节一致且未新增辅助文件。

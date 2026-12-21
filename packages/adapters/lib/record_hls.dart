@@ -1,6 +1,7 @@
 part of 'recordings.dart';
 
-typedef _MediaItem = ({int seq,int period,int durationUs,HlsObject body,HlsObject? init,bool gap,bool boundary});
+typedef _MediaItem = ({int seq,int period,int durationUs,int? programUs,HlsObject body,HlsObject? init,bool gap,bool boundary});
+typedef _PlaylistRead = ({Uri address,_RecordPlaylist playlist});
 typedef _MediaReply = ({Uri uri,HttpClientResponse response});
 
 final class _RecordPlaylist {
@@ -11,6 +12,65 @@ final class _RecordPlaylist {
   String? companionName;
   bool finite=false;
   int interval=2;
+
+  // Compare the last accepted item, never an unrelated rendition's
+  // sequence number. Query tokens can rotate without changing a segment.
+  int resumeAfter(_MediaItem prior,{bool handoff=false}) {
+    const replaced=Failure(Problem.transport,'录制清单已替换上一片段，已保留连续部分');
+    if (segments.isEmpty) return 0;
+    final index=prior.seq+1-segments.first.seq;
+    if (index<0) throw const Failure(Problem.transport,'录制清单有缺片，已保留连续录制部分');
+    if (handoff && (index==0 || index>segments.length)) throw replaced;
+    if (index>segments.length) {
+      if (finite) throw replaced;
+      return segments.length; // A cached poll can be behind the writer.
+    }
+    if (index==0) return index; // Exact adjacency is checked by checkNext.
+    final current=segments[index-1];
+    bool same(HlsObject? a,HlsObject? b) {
+      if (a==null || b==null) return a==b;
+      return a.uri.path==b.uri.path && a.range==b.range &&
+          (!handoff || a.uri.origin==b.uri.origin);
+    }
+    if (current.gap || current.period!=prior.period ||
+        (current.durationUs-prior.durationUs).abs()>1000 ||
+        !same(current.body,prior.body) || !same(current.init,prior.init) ||
+        !_aligned(prior.programUs,current.programUs)) throw replaced;
+    return index;
+  }
+
+  // Absent wall clocks are common. A known clock supplements sequence
+  // checks, allowing rounding drift in durations across the live window.
+  static bool _aligned(int? expected,int? actual) =>
+      expected==null || actual==null || (actual-expected).abs()<=100000;
+
+  static bool _continues(_MediaItem prior,_MediaItem next) {
+    final start=prior.programUs;
+    final end=start==null || prior.durationUs==0 ? null : start+prior.durationUs;
+    return next.seq==prior.seq+1 && !next.boundary && next.period==prior.period &&
+        _aligned(end,next.programUs);
+  }
+
+  static void checkNext(_MediaItem? prior,_MediaItem next) {
+    if (next.gap || prior!=null && !_continues(prior,next)) {
+      throw const Failure(Problem.transport,'录制时间线中断，已保留连续部分');
+    }
+  }
+
+  // At startup take only the newest continuous suffix. After the first
+  // write a discontinuity must stop this take instead of skipping media.
+  int entry({required bool paired}) {
+    if (finite) return 0;
+    var index=segments.length,total=0;
+    final limit=paired?16:3;
+    while (index>0 && segments.length-index<limit && (!paired || total<10000000)) {
+      final item=segments[index-1];
+      if (item.gap || index<segments.length && !_continues(item,segments[index])) break;
+      index--;
+      total+=item.durationUs>0?item.durationUs:4000000;
+    }
+    return index;
+  }
 
   static const _max=0x7fffffffffffffff;
   static int _number(String value) {
@@ -31,6 +91,7 @@ final class _RecordPlaylist {
     final variants=<({Uri uri,String? audio,bool audioOnly})>[];
     final embedded=<String>{};
     final audioGroups=<String,List<({Uri uri,bool primary,String? name})>>{};
+    final clock=LiveProgramClock();
     var period=0,durationUs=0;
     var periodSet=false;
     HlsObject? init,prior;
@@ -56,7 +117,9 @@ final class _RecordPlaylist {
         } else {
           if(seq==_max) throw const FormatException('清单序号越界');
           final body=HlsReferences.part(uri,range,prior);
-          result.segments.add((seq:seq++,period:period,durationUs:durationUs,body:body,init:init,gap:gap,boundary:boundary));
+          final time=clock.advance(seq,durationUs);
+          result.segments.add((seq:seq++,period:period,durationUs:durationUs,
+              programUs:time,body:body,init:init,gap:gap,boundary:boundary));
           prior=body;
           range=null;
           gap=boundary=media=false;
@@ -118,6 +181,8 @@ final class _RecordPlaylist {
           skipped=_number(HlsReferences.attributes(args)['SKIPPED-SEGMENTS']??'');
           if(skipped>_max-seq) throw const FormatException('清单序号越界');
           seq+=skipped;
+        case '#EXT-X-PROGRAM-DATE-TIME':
+          clock.stamp(args);
         case '#EXT-X-TARGETDURATION':
           result.interval=((int.tryParse(args)??4)~/2).clamp(1,10);
         case '#EXT-X-MAP':
@@ -319,6 +384,35 @@ extension _RecordMedia on _Capture {
     return _RecordPlaylist.parse(reply.uri,text);
   });
 
+  // An offer can arrive either during the poll delay or while the old
+  // endpoint is in flight. Consume each offer at most once. Only a verified
+  // handoff can replace a failed read, never a malformed media timeline.
+  Future<_PlaylistRead?> _pollWindow(Uri address,
+      Future<_PlaylistRead?> Function()? handoff) async {
+    Future<_PlaylistRead?> candidate() async {
+      if (stopped || handoff==null || _offered==null) return null;
+      try {
+        return await handoff();
+      } catch (_) {
+        // Keep the original cursor and any newer offer received during trial.
+        return null;
+      }
+    }
+
+    final ready=await candidate();
+    if (ready!=null || stopped) return ready;
+    try {
+      return (address:address,playlist:await _refreshPlaylist(address));
+    } catch (error) {
+      final network=error is SocketException || error is TimeoutException ||
+          error is HttpException || error is Failure && error.kind==Problem.transport;
+      if (!network) rethrow;
+      final replacement=await candidate();
+      if (replacement==null) rethrow;
+      return replacement;
+    }
+  }
+
   Future<_RecordingSegment?> _stage(HlsObject part,{required bool transport}) =>
       _readBeforeCommit(()=>_stageOnce(part,transport:transport));
 
@@ -361,7 +455,7 @@ extension _RecordMedia on _Capture {
 
   // A trial manifest never commits bytes, headers or a failure state. A
   // rejected trial resumes the original poll and keeps its sequence cursor.
-  Future<({Uri address,_RecordPlaylist playlist})?> _renewPlaylist(
+  Future<_PlaylistRead?> _renewPlaylist(
       Uri address,_RecordPlaylist playlist,int? committed) async {
     final entry=_offered;
     _offered=null;
@@ -424,35 +518,21 @@ extension _RecordMedia on _Capture {
       address=playlist.child!;
       playlist=await _refreshPlaylist(address);
     }
-    int? last;
+    _MediaItem? committed;
     HlsObject? installed;
     Digest? signature;
     var stalls=0;
-    HlsObject? committed;
     int? audioFormat;
     while (!stopped) {
       if (playlist.child!=null) throw const FormatException('媒体清单切换为主清单');
       final segments=playlist.segments;
-      // Signed query parameters can rotate on an otherwise identical slice.
-      // A different byte window for the same sequence and file is ambiguous.
-      if (last!=null && committed!=null && segments.isNotEmpty) {
-        final index=last-segments.first.seq;
-        if (index>=0 && index<segments.length) {
-          final prior=segments[index].body;
-          if (prior.uri.path==committed.uri.path && prior.range!=committed.range) {
-            throw const Failure(Problem.transport,'录制清单已改写上一分片的范围，已保留完整部分');
-          }
-        }
-      }
-      final from=last==null && !playlist.finite && segments.length>3 ? segments.length-3 : 0;
+      final from=committed!=null ? playlist.resumeAfter(committed)
+          : playlist.entry(paired:false);
       final before=bytes;
       for (final item in segments.skip(from)) {
         if (stopped) return;
-        if (last!=null && item.seq<=last) continue;
-        if (item.gap || last!=null && item.seq!=last+1) {
-          throw const Failure(Problem.transport,'录制清单有缺片，已保留连续录制部分');
-        }
-        if (last!=null && (item.init==null)!=(installed==null)) {
+        _RecordPlaylist.checkNext(committed,item);
+        if (committed!=null && (item.init==null)!=(installed==null)) {
           throw const Failure(Problem.unavailable,'录制容器已改变，已停止合并');
         }
         _RecordingSegment? header,body;
@@ -470,7 +550,7 @@ extension _RecordMedia on _Capture {
           if (stopped) return;
           body=await _stage(item.body,transport:init==null);
           if (body==null || stopped) return;
-          final partBytes=body.length+(last==null?(header?.length??0):0);
+          final partBytes=body.length+(committed==null?(header?.length??0):0);
           if (limit>0 && partBytes>limit-bytes) {
             if (bytes==0) throw const Failure(Problem.unsupported,'首个完整分片超过录制上限，请调大单文件上限');
             limited=true;
@@ -479,18 +559,17 @@ extension _RecordMedia on _Capture {
           }
           final packed=init==null?await body.packedAudioFormat():null;
           if (stopped) return;
-          if (last!=null && packed!=audioFormat) {
+          if (committed!=null && packed!=audioFormat) {
             throw const Failure(Problem.unavailable,'初始化段已改变，已停止合并');
           }
           audioFormat=packed;
           final ext=init!=null?'mp4':packed!=null?'aac':'ts';
           _writingSegment=true;
-          if (last==null && header!=null) await _appendSegment(header,ext);
+          if (committed==null && header!=null) await _appendSegment(header,ext);
           await _appendSegment(body,ext);
           _writingSegment=false;
           installed=init;
-          last=item.seq;
-          committed=item.body;
+          committed=item;
           _hasSegments=true;
           await this._checkpoint(segmented:true);
         } finally {
@@ -503,22 +582,11 @@ extension _RecordMedia on _Capture {
       if (stalls>=12) throw const Failure(Problem.transport,'录制分片没有继续更新');
       await _waitForRead(Duration(seconds:playlist.interval));
       if (stopped) return;
-      ({Uri address,_RecordPlaylist playlist})? renewal;
-      if (depth==0 && _offered!=null) {
-        try {
-          renewal=await _renewPlaylist(address,playlist,last);
-        } catch (_) {
-          // Even a malformed optional overlap must leave the old poll alive.
-          _offered=null;
-        }
-      }
-      if (stopped) return;
-      if (renewal==null) {
-        playlist=await _refreshPlaylist(address);
-      } else {
-        address=renewal.address;
-        playlist=renewal.playlist;
-      }
+      final next=await _pollWindow(address,depth==0
+          ? ()=>_renewPlaylist(address,playlist,committed?.seq) : null);
+      if (next==null || stopped) return;
+      address=next.address;
+      playlist=next.playlist;
     }
   }
 }

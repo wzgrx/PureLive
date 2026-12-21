@@ -25,21 +25,7 @@ final class _PairFeed {
         ?item.durationUs:null;
   }
 
-  // Start near the same recent time window even when one rendition has
-  // much shorter segments. Only decode timestamps decide the final cut.
-  int _entry(_RecordPlaylist list) {
-    if(list.finite) return 0;
-    final items=list.segments;
-    var index=items.length,total=0;
-    while(index>0 && items.length-index<16 && total<10000000) {
-      final item=items[--index];
-      total+=item.durationUs>0?item.durationUs:4000000;
-      if(item.boundary) break;
-    }
-    return index;
-  }
-
-  Future<_MediaItem?> next() async {
+  Future<_MediaItem?> next({Future<void> Function()? beforePoll}) async {
     var stalls=0;
     while(!owner.stopped) {
       final list=_snapshot??=await owner._refreshPlaylist(url);
@@ -47,20 +33,10 @@ final class _PairFeed {
       final items=list.segments;
       if(items.isNotEmpty) {
         final previous=_prior;
-        final index=previous!=null?previous.seq+1-items.first.seq:_entry(list);
-        if(index<0) throw const Failure(Problem.transport,'分轨清单已跳过待录制片段');
-        if(previous!=null && index>0 && index<=items.length) {
-          final same=items[index-1];
-          if(same.body.uri.path!=previous.body.uri.path || same.body.range!=previous.body.range ||
-              same.period!=previous.period || same.gap) {
-            throw const Failure(Problem.transport,'分轨清单已替换上一个片段');
-          }
-        }
+        final index=previous==null?list.entry(paired:true):list.resumeAfter(previous);
         if(index<items.length) {
           final current=items[index];
-          if(current.gap || previous!=null && (current.boundary || current.period!=previous.period)) {
-            throw const Failure(Problem.transport,'录制时间线中断，已保留连续部分');
-          }
+          _RecordPlaylist.checkNext(previous,current);
           _prior=current;
           return current;
         }
@@ -68,7 +44,14 @@ final class _PairFeed {
       if(list.finite) return null;
       if(++stalls>=12) throw const Failure(Problem.transport,'分轨录制清单没有更新');
       await owner._waitForRead(Duration(seconds:list.interval));
-      if(!owner.stopped) _snapshot=await owner._refreshPlaylist(url);
+      if (owner.stopped) return null;
+      final next=await owner._pollWindow(url,beforePoll==null?null:() async {
+        await beforePoll();
+        // The trial changes both snapshots atomically, or neither.
+        return identical(_snapshot,list)?null:(address:url,playlist:_snapshot!);
+      });
+      if (next==null) return null;
+      _snapshot=next.playlist;
     }
     return null;
   }
@@ -185,15 +168,11 @@ extension _CapturePair on _Capture {
     if(ticket==null) return;
     _offered=null;
     final binding=ticket.line.hlsPair;
-    if(binding==null || binding.video==video.url && binding.audio==audio.url) return;
+    if(binding==null || video._snapshot?.finite==true || audio._snapshot?.finite==true ||
+        binding.video==video.url && binding.audio==audio.url) return;
     bool active()=>!stopped && ticket.current() &&
         ticket.line.validity?.due(DateTime.now())!=true &&
         ticket.line.validity?.expired(DateTime.now())!=true;
-    bool samePart(HlsObject? old,HlsObject? next) {
-      if(old==null || next==null) return old==next;
-      return old.uri.origin==next.uri.origin && old.uri.path==next.uri.path &&
-          old.range==next.range;
-    }
     Future<_RecordPlaylist?> inspect(_PairFeed feed,Uri next) async {
       final prior=feed._prior;
       if(prior==null || !active()) return null;
@@ -210,11 +189,8 @@ extension _CapturePair on _Capture {
       final fresh=_RecordPlaylist.parse(reply.uri,utf8.decode(payload.takeBytes()));
       final segments=fresh.segments;
       if(fresh.child!=null || fresh.finite || segments.isEmpty) return null;
-      final i=prior.seq-segments.first.seq;
-      if(i<0 || i>=segments.length) return null;
-      final overlap=segments[i];
-      if(overlap.gap || overlap.period!=prior.period || overlap.durationUs!=prior.durationUs ||
-          !samePart(prior.body,overlap.body) || !samePart(prior.init,overlap.init)) return null;
+      final index=fresh.resumeAfter(prior,handoff:true);
+      if (index<segments.length) _RecordPlaylist.checkNext(prior,segments[index]);
       return fresh;
     }
     try {
@@ -259,7 +235,7 @@ extension _CapturePair on _Capture {
     final tables=v0.init==null?_ProgramTables():null;
     final staged=<_PairUnit>{};
     Future<_PairUnit?> fetch(_PairFeed feed,[_MediaItem? initial]) async {
-      final item=initial??await feed.next();
+      final item=initial??await feed.next(beforePoll:()=>_renewPair(video,audio));
       if(stopped || item==null) return null;
       final _PairUnit? clip=tables==null?await feed.fragment(item):await feed.transport(item,near);
       if(clip!=null) {

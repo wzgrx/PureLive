@@ -950,7 +950,6 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
       return get(uri.resolve(target),range:range,redirects:redirects+1);
     }
     if (response.statusCode!=(range==null?200:206)) {
-      if (!trial) unexpectedEnd=const {403,404,410}.contains(response.statusCode);
       // Do not retain an unread response (or buffer its error body) on a
       // persistent connection when a staged read is retried.
       await response.listen(null).cancel();
@@ -1058,7 +1057,12 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
       // media unit. Keep that prefix eligible for export and report the gap.
       final intact=_hasSegments && !_writingSegment && e is! FileSystemException;
       incomplete=_writingSegment || e is FileSystemException || !stopped && !intact;
-      if(!stopped && intact) unexpectedEnd=true;
+      // An expired playlist request recovered by a verified replacement
+      // is not a recording failure. Classify only the terminal exception.
+      if (!stopped && (intact ||
+          e is Failure && const {403,404,410}.contains(e.httpStatus))) {
+        unexpectedEnd=true;
+      }
       if(!stopped || incomplete) {
         failure=e is Failure?e:e is FileSystemException?
             const Failure(Problem.unsupported,'原片已保留，请检查目录权限与磁盘空间'):

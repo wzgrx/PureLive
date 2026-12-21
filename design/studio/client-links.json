@@ -16405,9 +16405,14 @@
         "Future<_RecordPlaylist> _refreshPlaylist("
       ],
       [
-        "已提交范围",
+        "等待中或请求中换址",
         "packages/adapters/lib/record_hls.dart",
-        "HlsObject? committed;"
+        "Future<_PlaylistRead?> _pollWindow("
+      ],
+      [
+        "核对上一段和新清单的重叠范围",
+        "packages/adapters/lib/record_hls.dart",
+        "int resumeAfter(_MediaItem prior,"
       ],
       [
         "HTTP 读入",
@@ -22729,8 +22734,8 @@
       ],
       [
         "按可用时间起录",
-        "packages/adapters/lib/record_paired_hls.dart",
-        "int _entry(_RecordPlaylist list)"
+        "packages/adapters/lib/record_hls.dart",
+        "int entry({required bool paired})"
       ],
       [
         "双轨合录时间线",
@@ -29696,7 +29701,7 @@
       [
         "相邻分片的微秒时间",
         "packages/adapters/lib/live_sequence.dart",
-        "_next=at+microseconds;"
+        "int? advance(int number,int microseconds)"
       ],
       [
         "并行预取核对媒体时钟",
