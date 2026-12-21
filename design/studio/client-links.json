@@ -2219,7 +2219,7 @@
     "screens": [
       "route.LivePlay"
     ],
-    "note": "桌面增加右键/F 窗口内全屏、中键/F11 系统全屏，显式小窗、置顶和还原。待实际桌面验收。",
+    "note": "桌面增加右键/F 窗口内全屏、中键/F11 系统全屏，显式小窗、置顶和还原。播放中鼠标停在回放进度条上，按 F11 或空格恢复后仍可空闲隐藏。保留暂停、拖动和键盘焦点操作。Windows 独立窗口已核对 F11 与光标恢复，其余宿主待验。",
     "links": [
       [
         "手势",
@@ -2230,6 +2230,16 @@
         "小窗操作",
         "packages/presentation/lib/src/desktop.dart",
         "Widget _miniActions("
+      ],
+      [
+        "全屏光标与播放控件",
+        "packages/presentation/lib/src/room.dart",
+        "final desktopCinema=widget.s.desktop"
+      ],
+      [
+        "首个窗口生命周期事件前的计时",
+        "packages/presentation/lib/src/room.dart",
+        "bool get _canAutoHide=>"
       ]
     ]
   },
@@ -2618,6 +2628,11 @@
         "观众栏",
         "packages/presentation/lib/src/room_layout.dart",
         "class _AudienceLineState"
+      ],
+      [
+        "竖屏聊天区高度",
+        "packages/presentation/lib/src/room_layout.dart",
+        "_chatDivider(label:'聊天区高度'"
       ]
     ]
   },
@@ -12865,7 +12880,7 @@
       "detail.grab",
       "detail.foldRoom"
     ],
-    "note": "宽屏侧栏支持收展、拖动和双击复位。双屏模式按竖向铰链分开视频与消息。待折叠设备、缩放和指针复验。",
+    "note": "宽屏侧栏支持收展、拖动和双击复位。双屏模式按竖向铰链分开视频与消息。待折叠设备、缩放和指针复验。宽屏分隔条的读屏增减每次 32，靠近边界时停在允许的宽度。竖屏的调整操作在可用高度上下限之间切换。",
     "links": [
       [
         "铰链避让",
@@ -12881,6 +12896,11 @@
         "消息列表",
         "packages/presentation/lib/src/room.dart",
         "Widget _chatPanel()"
+      ],
+      [
+        "聊天分隔条的读屏值与调整操作",
+        "packages/presentation/lib/src/room_layout.dart",
+        "Widget _chatDivider({"
       ]
     ]
   },
@@ -13878,7 +13898,7 @@
       [
         "桌面播放器 · 全屏回放指针闲置",
         "packages/presentation/lib/src/room.dart",
-        "track?.hovering==true && !(_mouseDriving"
+        "track?.hovering==true && !desktopCinema"
       ],
       [
         "桌面播放器 · 暂停与失败保留指针",

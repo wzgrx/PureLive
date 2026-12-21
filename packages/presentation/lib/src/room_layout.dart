@@ -356,6 +356,20 @@ extension _ResponsiveRoom on _Playing {
     Expanded(child:panel()),
   ]);
 
+  Widget _chatDivider({
+    required String label,required double current,required double larger,required double smaller,
+    required ValueChanged<double> change,required Widget child,
+  }) {
+    String value(double size)=>size.round().toString();
+    final canGrow=larger.round()>current.round(),canShrink=smaller.round()<current.round();
+    return Semantics(
+      container:true,slider:true,label:ClientWords.of(context,label),value:value(current),
+      increasedValue:canGrow?value(larger):null,decreasedValue:canShrink?value(smaller):null,
+      onIncrease:canGrow?()=>change(larger):null,onDecrease:canShrink?()=>change(smaller):null,
+      child:child,
+    );
+  }
+
   Widget _phoneLayout()=>LayoutBuilder(builder:(context,c) {
     final reserved=_outerPickers?48.0:0.0;
     final available=c.maxHeight-154-reserved;
@@ -386,7 +400,7 @@ extension _ResponsiveRoom on _Playing {
     }
     return Column(children:[
       Expanded(child:video(false)),
-      Semantics(label:'调整聊天区域',onIncrease:()=>move(high),onDecrease:()=>move(low),
+      _chatDivider(label:'聊天区高度',current:opened,larger:high,smaller:low,change:move,
         child:GestureDetector(behavior:HitTestBehavior.opaque,
           onVerticalDragUpdate:(e)=>move((_chatShare??(opened/c.maxHeight))*c.maxHeight-e.delta.dy),
           onVerticalDragEnd:(e)=>snap(e.primaryVelocity??0),
@@ -418,13 +432,13 @@ extension _ResponsiveRoom on _Playing {
     final defaultWidth=(bounds.maxWidth*.3).clamp(306.0,448.0).toDouble();
     final chatWidth=dual?bounds.maxWidth-hinge.right:
         (_chatPanelWidth??defaultWidth).clamp(288.0,maxWidth).toDouble();
-    void resize(double delta)=>_updateView(()=>_chatPanelWidth=
-        ((_chatPanelWidth??chatWidth).clamp(288.0,maxWidth)+delta).clamp(288.0,maxWidth).toDouble());
-    final handle=Semantics(label:'聊天区宽度',value:chatWidth.round().toString(),
-      onIncrease:()=>resize(32),onDecrease:()=>resize(-32),
+    double target(double width)=>width.clamp(288.0,maxWidth).toDouble();
+    void resize(double width)=>_updateView(()=>_chatPanelWidth=target(width));
+    final handle=_chatDivider(label:'聊天区宽度',current:chatWidth,
+      larger:target(chatWidth+32),smaller:target(chatWidth-32),change:resize,
       child:MouseRegion(cursor:SystemMouseCursors.resizeColumn,child:GestureDetector(
         behavior:HitTestBehavior.opaque,onDoubleTap:()=>_updateView(()=>_chatPanelWidth=null),
-        onHorizontalDragUpdate:(e)=>resize(-e.delta.dx),
+        onHorizontalDragUpdate:(e)=>resize(target(_chatPanelWidth??chatWidth)-e.delta.dx),
         child:SizedBox(width:16,child:Center(child:Container(height:52,width:4,
           decoration:BoxDecoration(color:Theme.of(context).colorScheme.outlineVariant,
             borderRadius:BorderRadius.circular(6))))))));

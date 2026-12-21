@@ -1378,9 +1378,14 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   bool get _mouseDriving=>widget.s.desktop!=null && !widget.s.televisionLayout && _mouseInput;
   bool get _focusedControls=>_cinemaFocus.hasFocus && !_cinemaFocus.hasPrimaryFocus &&
       (widget.s.televisionLayout || !_mouseDriving && FocusManager.instance.highlightMode==FocusHighlightMode.traditional);
+  // A desktop window can receive input before Flutter sends its first
+  // lifecycle event. This exception is for idle controls only, not playback
+  // or background policy. Explicit focus loss still cancels the timer.
+  bool get _canAutoHide=>!_minimized && (_front ||
+      widget.s.desktop!=null && WidgetsBinding.instance.lifecycleState==null);
   void _armHide() {
     _hide?.cancel();
-    if (!mounted || leaving || !_front || _tvMenuOpen || _editingCaption || _mouseButtons.isNotEmpty ||
+    if (!mounted || leaving || !_canAutoHide || _tvMenuOpen || _editingCaption || _mouseButtons.isNotEmpty ||
         !controls ||
         _finished || _episodeMenuBusy || _episodeLoading || _textPanel || _composingLocal || _focusedControls ||
         locked ||
@@ -1388,13 +1393,17 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
         session.stage != Stage.playing)
       return;
     _hide = Timer(const Duration(seconds: 4), () {
-      if (!mounted || leaving || !_front || _tvMenuOpen || locked || _finished || _episodeMenuBusy ||
+      if (!mounted || leaving || !_canAutoHide || _tvMenuOpen || locked || _finished || _episodeMenuBusy ||
           _mouseButtons.isNotEmpty || _volumeDrag!=null || dragging || session.stage!=Stage.playing || !controls)
         return;
       if (ModalRoute.of(context)?.isCurrent != true || _focusedControls || _composingLocal ||
           _episodeLoading || _rewindInput!=null || _rewindOpen || MediaQuery.accessibleNavigationOf(context)) return;
       final track=timeline.currentState;
-      if (track?.previewing==true || track?.hovering==true && !(_mouseDriving && (systemFull || full))) {
+      // F11 or Space can be pressed with the pointer parked on the timeline.
+      // A passive hover must not pin fullscreen controls after a shortcut.
+      // Active drags and keyboard focus are protected separately.
+      final desktopCinema=widget.s.desktop!=null && !widget.s.televisionLayout && (systemFull || full);
+      if (track?.previewing==true || track?.hovering==true && !desktopCinema) {
         _armHide();
         return;
       }

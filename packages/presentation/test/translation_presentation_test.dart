@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
@@ -52,6 +53,10 @@ class _MemLibrary implements Library, InteractionJournal {
 
 class _CloseWindow implements DesktopHost {
   @override
+  bool get systemFull => false;
+  @override
+  bool get pinned => false;
+  @override
   Future<CloseChoice> Function(bool exiting)? confirm;
   @override
   bool get secondary => false;
@@ -59,8 +64,6 @@ class _CloseWindow implements DesktopHost {
   bool get miniature => false;
   @override
   bool get traySupported => true;
-  @override
-  bool get systemFull => false;
   @override
   bool get supportsMenuIcon => false;
   @override
@@ -410,6 +413,56 @@ class _RetryChat implements LiveChat {
 }
 
 void main() {
+  testWidgets('fullscreen replay releases a parked mouse after a keyboard shortcut', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1280, 720);
+    addTearDown(t.view.reset);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final store = _MemLibrary()..setPreference('language', 'zh');
+    final services = _buildTestServices(store, operatingSystem: 'windows',
+        desktop: _CloseWindow());
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+    final dynamic client = t.state(find.byType(PureClient));
+    final room = Room(RoomId('direct', 'demo'), name: 'Host', title: 'Test',
+        link: Uri.https('example.invalid', '/video.mp4'), status: Broadcast.replay);
+    unawaited(client.open(room) as Future<void>);
+    await t.pumpAndSettle();
+    final dynamic player = client.playback.currentState;
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(40, 110));
+    addTearDown(mouse.removePointer);
+    // Opening the wide view also exercises the adjustable chat divider.
+    expect(find.bySemanticsLabel('聊天区宽度'), findsOneWidget);
+    await mouse.moveTo(t.getCenter(find.byType(Slider).first));
+    await t.pump(const Duration(seconds: 5));
+    expect(player.controls, isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await t.pumpAndSettle();
+    expect(player.full, isTrue);
+    final track = t.getCenter(find.byType(Slider).first);
+    await mouse.moveTo(track);
+    await t.pump();
+    expect(player.timeline.currentState.hovering, isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pumpAndSettle();
+    expect(player.session.stage, Stage.paused);
+    await t.pump(const Duration(seconds: 5));
+    expect(player.controls, isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pumpAndSettle();
+    expect(player.session.stage, Stage.playing);
+    await t.pump(const Duration(seconds: 5));
+    await t.pump();
+    expect(player.controls, isFalse);
+    expect(player.timeline.currentState.hovering, isFalse);
+    await mouse.moveTo(track + const Offset(2, -2));
+    await t.pump();
+    expect(player.controls, isTrue);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpAndSettle();
+  });
+
   testWidgets('narrow chat keeps the timeout and retries without restarting video', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(320, 700);
