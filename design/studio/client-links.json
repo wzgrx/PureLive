@@ -23995,7 +23995,7 @@
       "route.HuyaArchives",
       "site.huya"
     ],
-    "note": "长回放跳转保留实际观看位置，识别旧时钟后按最新目标纠正一次。mpv 在同一索引窗口定位时重新加载，回到窗口起点直接解码首帧。连续越界时按邻近分片切点恢复，避免快进沿用冻结的时间。历史续播、换播放器和连续快进都保留原目标，临时片尾不清空进度。真实较短录像待时长稳定后再确认。字幕等时钟确认后恢复。暂停或缓冲时，相同进度不重复刷新控制条。Windows 10 与安卓原机待验。",
+    "note": "长回放跳转保留实际观看位置，识别旧时钟后按最新目标纠正一次。mpv 跳过未送达的首片时，拒绝错误落点并保留跳转目标，优先重建索引。mpv 在同一索引窗口定位时重新加载，回到窗口起点直接解码首帧。连续越界时按邻近分片切点恢复，避免快进沿用冻结的时间。历史续播、换播放器和连续快进都保留原目标，临时片尾不清空进度。真实较短录像待时长稳定后再确认。字幕等时钟确认后恢复。暂停或缓冲时，相同进度不重复刷新控制条。Windows 10 与安卓原机待验。",
     "links": [
       [
         "分片跳转后核对媒体时钟",
@@ -24041,6 +24041,31 @@
         "识别时钟突变并保留上次落点",
         "packages/application/lib/src/replay_progress.dart",
         "bool jumps(int stamp,int now)"
+      ],
+      [
+        "区分当前跳转和旧请求的首片结果",
+        "packages/adapters/lib/archive_window.dart",
+        "final class _ArchiveOpening {"
+      ],
+      [
+        "只在首片失败后间隔重试",
+        "packages/adapters/lib/playlist_relay.dart",
+        "openingRead=window.openingRead(path);"
+      ],
+      [
+        "阻止错位画面写回续播点或触发片尾",
+        "packages/application/lib/src/replay_progress.dart",
+        "bool _rejectSkippedOrigin() {"
+      ],
+      [
+        "优先重建分片索引并限制重连次数",
+        "packages/application/lib/astra_application.dart",
+        "final skippedOrigin=_replay?.skippedArchiveOrigin==true;"
+      ],
+      [
+        "可选的回放首片监测接口",
+        "packages/contracts/lib/astra_contracts.dart",
+        "abstract interface class ArchiveOriginMonitor implements ArchivePlaylist {"
       ],
       [
         "跳转后识别旧时间轴继续播放",
@@ -28326,7 +28351,7 @@
       [
         "重新创建配对转发",
         "packages/application/lib/astra_application.dart",
-        "recovery='正在重新连接原音轨'"
+        "recovery=skippedOrigin?'正在重新连接':'正在重新连接原音轨'"
       ],
       [
         "自动音轨保留画质选项",

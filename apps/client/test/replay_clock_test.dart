@@ -57,7 +57,11 @@ final class _Cues implements VideoAnnotations {
   ];
 }
 
-final class _Windows implements ArchiveBoundaryIndex {
+final class _Windows implements ArchiveBoundaryIndex, ArchiveOriginMonitor {
+  Duration? skipped;
+  @override
+  bool skippedOrigin(Duration offset) => skipped == offset;
+
   @override
   ArchiveSlice? restartAfter(Duration position, {required bool wrapped}) {
     // A six-second TS segment without an explicit discontinuity marker.
@@ -207,6 +211,40 @@ void main() {
     expect(clock.presentationMs, 958040);
     expect(cues.caption, 'actual');
     expect(cursor.reads, [947000, 958040]);
+  });
+
+  test('a skipped first segment cannot confirm a paused seek or change its bookmark', () async {
+    var attempts = 0;
+    await open(indexed: true, paused: true, decoder: _ReloadClock(), pausedRetry: () => attempts++);
+    final archive = clock.archive as _Windows;
+    archive.skipped = const Duration(minutes: 20);
+    expect(await clock.seek(1201500), isFalse);
+    await samples([1500, 1500]);
+    await clock.complete();
+    clock.checkpoint();
+    expect(attempts, 1);
+    expect(clock.chapterTarget, 1201500);
+    expect(clock.skippedArchiveOrigin, isTrue);
+    expect(clock.replacementPosition, 1201500);
+    expect(clock.presentationMs, isNull);
+    expect(store.preference(clock.saved), 947000);
+  });
+
+  test('a late skipped segment is scoped to its own playback window', () async {
+    await open(indexed: true, decoder: _ReloadClock());
+    final archive = clock.archive as _Windows;
+    archive.skipped = const Duration(minutes: 19);
+    expect(await clock.seek(1201500), isTrue);
+    await samples([1500, 1750]);
+    expect(clock.presentationMs, 1201750);
+    expect(clock.skippedArchiveOrigin, isFalse);
+    expect(await clock.seek(1261500), isTrue);
+    archive.skipped = const Duration(minutes: 21);
+    await samples([1500, 1750]);
+    expect(failures, 1);
+    expect(clock.presentationMs, isNull);
+    expect(clock.replacementPosition, 1261500);
+    expect(store.preference(clock.saved), 1201750);
   });
 
   test('paused indexed mpv seeks reload even at the same window origin', () async {

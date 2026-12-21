@@ -687,6 +687,12 @@ abstract interface class ArchivePlaylist implements LocalPlaylist {
   ArchiveSlice locate(Duration target);
 }
 
+/// A native demuxer may silently skip the first unavailable TS segment
+/// and report a plausible position relative to the next one.
+abstract interface class ArchiveOriginMonitor implements ArchivePlaylist {
+  bool skippedOrigin(Duration offset);
+}
+
 /// A finite index can recover a broken TS clock without asking the old
 /// demuxer to cross the same discontinuity again.
 abstract interface class ArchiveBoundaryIndex implements ArchivePlaylist {

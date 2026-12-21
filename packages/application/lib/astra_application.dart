@@ -685,7 +685,7 @@ final class WatchSession {
   int _retiring = 0;
   LocalPlaylist? _playlist;
   bool _original = false;
-  bool _retriedPair=false;
+  bool _retriedRelay=false;
   bool _retriedAudioOutput=false;
   AudioIdentity? _interruptedAudio;
   bool get automaticAudio=>_interruptedAudio!=null;
@@ -1057,11 +1057,12 @@ final class WatchSession {
       final presenter=provider is PresenterRecovery;
       final tierRecovery=FreshLine.byLine(provider,info!,activeLine);
       final directoryRefresh=FreshLine.refreshableList(provider,info!,activeLine);
+      final skippedOrigin=_replay?.skippedArchiveOrigin==true;
       final rollingMaster=const {'cc','twitch'}.contains(info!.room.id.source) && !info!.room.finitePlayback;
-      if ((activeLine.validity != null || activeLine.lease is DedicatedInput || presenter || rollingMaster || tierRecovery || directoryRefresh) && since != null &&
+      if ((activeLine.validity != null || activeLine.lease is DedicatedInput || presenter || rollingMaster || tierRecovery || directoryRefresh || skippedOrigin) && since != null &&
           now.difference(since) >= const Duration(seconds: 30)) {
         _attempted..clear()..add(selected);
-        _retriedPair=false;
+        _retriedRelay=false;
         _renewedLines = false;
       }
       if (!_renewedLines && FreshLine.due(activeLine,now) &&
@@ -1082,15 +1083,17 @@ final class WatchSession {
         unawaited(_play(selected,soft:keepSoftware));
         return;
       }
-      // A paired relay is also the user's language selector. Rebuild it
-      // once before falling back to the adaptive master.
-      if (_playlist!=null && !_original && activeLine.hlsPair!=null && !_retriedPair) {
-        _retriedPair=true;
-        recovery='正在重新连接原音轨';
+      // Keep the selected audio track or indexed video clock on a bounded
+      // reconnect. A raw playlist cannot recover a verified missing origin:
+      // after a timestamp reset it may seek to an entirely different period.
+      if (_playlist!=null && !_original && !_retriedRelay &&
+          (activeLine.hlsPair!=null || skippedOrigin)) {
+        _retriedRelay=true;
+        recovery=skippedOrigin?'正在重新连接':'正在重新连接原音轨';
         unawaited(_play(selected));
         return;
       }
-      if (_playlist != null && !_original && !activeLine.fragmentsOnly &&
+      if (_playlist != null && !_original && !skippedOrigin && !activeLine.fragmentsOnly &&
           (activeLine.hlsPair==null || kind!=Problem.transport || _renewedLines)) {
         _original = true;
         recovery = '正在切回平台原线路';
@@ -1515,7 +1518,7 @@ final class WatchSession {
     recovery = null;
     _replayReturnLevel=restoreLevel;
     _attempted.clear();
-    _retriedPair=false;
+    _retriedRelay=false;
     _retriedAudioOutput=false;
     _interruptedAudio=null;
     _usedSoftware = false;

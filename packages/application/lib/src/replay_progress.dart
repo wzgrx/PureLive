@@ -489,6 +489,21 @@ final class ReplayProgress {
     (retry??onWindowFailure)?.call();
   }
 
+  // Native time zero is trustworthy only if the opening segment was
+  // available. Carry the requested position into the existing bounded
+  // recovery, without persisting an unrelated frame or accepting its EOF.
+  bool get skippedArchiveOrigin {
+    final source=archive;
+    return _clock.reloadable && source is ArchiveOriginMonitor && source.skippedOrigin(_base);
+  }
+
+  bool _rejectSkippedOrigin() {
+    if (!skippedArchiveOrigin) return false;
+    _seekEvent(SystemEvent.replaySeekRejected);
+    _rejectWindow(_restored?target:_previous,pausedSeek:_manualIntent==_intent);
+    return true;
+  }
+
   bool _checkArrival(int now,int? observed,{bool atEnd=false}) {
     final watch=_arrival;
     if (watch==null) return true;
@@ -624,7 +639,9 @@ final class ReplayProgress {
       position>=_preserveUntil && length>0;
   int? _destination;
   ({int ms,Completer<bool> result,ArchiveSlice? restart})? _pending;
-  int get target=>_pending?.ms??_destination??position;
+  // Keep the failed preview stable while the host offers recovery. Only
+  // position and sampled observations may advance the durable bookmark.
+  int get target=>_pending?.ms??_destination??_windowTarget??position;
   final _elapsed=Stopwatch()..start();
   final int Function()? _monotonicMs;
   int get _nowMs=>_monotonicMs?.call()??_elapsed.elapsedMilliseconds;
@@ -741,7 +758,7 @@ final class ReplayProgress {
     final ticket=_intent;
     try {
       final observed=await _read().timeout(const Duration(seconds:3));
-      if (_closed || _ended || ticket!=_intent || seeking) return;
+      if (_closed || _ended || ticket!=_intent || seeking || _rejectSkippedOrigin()) return;
       final duration=observed.length.inMilliseconds;
       final now=_nowMs;
       final raw=observed.position.inMilliseconds;
@@ -881,7 +898,7 @@ final class ReplayProgress {
           await _serial(() async {
             if (ticket==_intent) await _moveTo(request.ms,request.restart);
           });
-          if (_closed || ticket!=_intent) continue;
+          if (_closed || ticket!=_intent || _rejectSkippedOrigin()) continue;
           if (_ended && request.ms<length) {
             if (wantsPlayback() && owner is Decoder) {
               await (owner as Decoder).pause(false).timeout(const Duration(seconds:3));
@@ -960,13 +977,13 @@ final class ReplayProgress {
     _endingAt=ticket;
     try {
       if (seeking) await _flush;
-      if (!current()) return;
+      if (!current() || _rejectSkippedOrigin()) return;
       final settling=_arrival!=null || _clock.settling(_nowMs);
       if (settling || length<=0 || length-position>750 || _restoring) {
         if (settling || _restoring) await Future<void>.delayed(const Duration(milliseconds:220));
         if (!current()) return;
         final observed=await _read().timeout(const Duration(seconds:2));
-        if (!current()) return;
+        if (!current() || _rejectSkippedOrigin()) return;
         final duration=observed.length.inMilliseconds;
         final stamp=observed.position.inMilliseconds;
         if (duration<=0 || stamp<0 || (duration-stamp).abs()>750) return;

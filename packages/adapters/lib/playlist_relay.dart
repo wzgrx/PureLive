@@ -693,6 +693,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
   Future<void> _serve(HttpRequest request) async {
     final sink = request.response;
     _PlaybackDemand? demand;
+    ({_ArchiveOpening opening,int index})? openingRead;
     var delivered=false;
     _pending++;
     try {
@@ -744,6 +745,19 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       final item=_items[path];
       final observerGeneration = _observerGeneration;
       final whole = request.method == 'GET' && (range == null || range == 'bytes=0-');
+      if (whole && window!=null) {
+        openingRead=window.openingRead(path);
+        final read=openingRead;
+        // mpv can exhaust all its retries in a few milliseconds. Space
+        // existing retries only. Never fetch or buffer an extra segment.
+        if (read!=null && read.index==read.opening.first && read.opening.failures>0) {
+          await Future<void>.delayed(Duration(milliseconds:100*min(3,read.opening.failures)));
+          if (_closed || !identical(window._opening,read.opening)) {
+            sink.statusCode=HttpStatus.gone;
+            return;
+          }
+        }
+      }
       final metadata = whole && _hasObserver && window != null
           ? window.mediaFor(path) : whole ? item?.media : null;
       if (metadata != null) _hasRequestedMedia = true;
@@ -881,6 +895,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       try { sink.statusCode = HttpStatus.badGateway; } catch (_) {}
     } finally {
       _pending--;
+      if (openingRead!=null) openingRead.opening.received(openingRead.index,delivered);
       try { await sink.close(); } catch (_) { delivered=false; }
       if (demand!=null) _live?.release(demand,delivered:delivered);
     }

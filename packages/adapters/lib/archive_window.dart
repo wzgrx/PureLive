@@ -201,7 +201,48 @@ final class _ArchiveIndex {
   late final Uint8List body;
 }
 
-final class _ArchiveWindow implements ArchiveBoundaryIndex, ObservableLocalPlaylist {
+// One instance per manifest GET. A late response from a retired seek must
+// not invalidate the next window, even when both start at the same offset.
+final class _ArchiveOpening {
+  _ArchiveOpening(this.first,this.offset);
+  final int first;
+  final Duration offset;
+  int failures=0;
+  bool settled=false,skipped=false;
+
+  void received(int index,bool delivered) {
+    if (settled) return;
+    if (index==first) {
+      if (delivered) {
+        settled=true;
+      } else {
+        failures++;
+      }
+    } else if (delivered && index>first && failures>0) {
+      skipped=settled=true;
+    }
+  }
+}
+
+final class _ArchiveWindow implements ArchiveBoundaryIndex, ArchiveOriginMonitor, ObservableLocalPlaylist {
+  _ArchiveOpening? _opening;
+
+  @override
+  bool skippedOrigin(Duration offset) {
+    final opening=_opening;
+    return opening!=null && opening.offset==offset && opening.skipped;
+  }
+
+  ({_ArchiveOpening opening,int index})? openingRead(String path) {
+    final opening=_opening;
+    if (opening==null || opening.settled) return null;
+    final match=_chunk.firstMatch(path);
+    if (match==null) return null;
+    final index=int.parse(match[1]!);
+    if (index<opening.first || index>=parts.length) return null;
+    return (opening:opening,index:index);
+  }
+
   @override
   bool get fragmentedFlv => false;
   @override
@@ -307,6 +348,7 @@ final class _ArchiveWindow implements ArchiveBoundaryIndex, ObservableLocalPlayl
     response.headers.set('Cache-Control','no-store');
     response.contentLength=head.length+index.body.length-offset;
     if (request.method=='GET') {
+      _opening=_ArchiveOpening(start,Duration(microseconds:parts[start].start));
       response.add(head);
       response.add(Uint8List.sublistView(index.body,offset));
     }
