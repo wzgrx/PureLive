@@ -1173,6 +1173,7 @@
   "将此小窗置于最上层": "Manter esta minijanela sempre em primeiro plano",
   "将清除本机所有主播的 {visits} 条斗鱼回看记录和 {positions} 条播放进度。直播记录、收藏、其他平台和独立观看事件会保留。": "Excluir {visits} entradas e {positions} posições do Douyu de todos os criadores neste dispositivo. O histórico ao vivo, favoritos, outras plataformas e eventos de visualização separados serão mantidos.",
   "将移除未完成的下载，保留已安装模型和进行中的任务。": "Os downloads incompletos serão removidos. Modelos instalados e tarefas em andamento serão mantidos.",
+  "将移除本机最早的 {count} 条互动记录。": "Os {count} registros de interação mais antigos deste dispositivo serão removidos.",
   "将移除本机独有的频道配置和 {guides} 份专属节目单。内置列表、收藏、历史和独立节目源保留。": "Serão removidos ajustes de canais apenas locais e {guides} guias de listas. Listas integradas, favoritos, histórico e fontes independentes de guia serão mantidos.",
   "将选中画面联动到": "Exibir o quadro selecionado em",
   "小": "Pequeno",

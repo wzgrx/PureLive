@@ -1173,6 +1173,7 @@
   "将此小窗置于最上层": "Mantieni questa minifinestra in primo piano",
   "将清除本机所有主播的 {visits} 条斗鱼回看记录和 {positions} 条播放进度。直播记录、收藏、其他平台和独立观看事件会保留。": "Elimina {visits} voci e {positions} posizioni Douyu di tutti gli autori su questo dispositivo. Rimangono la cronologia delle dirette, i preferiti, le altre piattaforme e gli eventi di visione separati.",
   "将移除未完成的下载，保留已安装模型和进行中的任务。": "I download incompleti saranno rimossi. I modelli installati e le attività in corso saranno mantenuti.",
+  "将移除本机最早的 {count} 条互动记录。": "Verranno rimossi i {count} record di interazione più vecchi sul dispositivo.",
   "将移除本机独有的频道配置和 {guides} 份专属节目单。内置列表、收藏、历史和独立节目源保留。": "Verranno rimossi i parametri dei canali solo locali e {guides} guide delle playlist. Restano le liste integrate, i preferiti, la cronologia e le fonti guida indipendenti.",
   "将选中画面联动到": "Mostra il riquadro su",
   "小": "Piccola",

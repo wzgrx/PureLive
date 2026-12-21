@@ -23,6 +23,20 @@ List<T> _admitRecent<T>(Iterable<T> incoming, int Function(T) timestamp,
   return accepted;
 }
 
+// A preview can stay open while another window sends a message. Protect
+// the actual records that would leave the journal, even at equal counts.
+final class _InteractionMerge {
+  const _InteractionMerge(this.accepted,this.displaced,this.shifts,this.legacyRanks);
+  static const empty=_InteractionMerge([],[],{},{});
+  final List<InteractionRecord> accepted;
+  final List<(String,int,String)> displaced;
+  final Map<String,int> shifts,legacyRanks;
+
+  bool matches(_InteractionMerge previous) =>
+      TransferReview._same(displaced,previous.displaced) &&
+      TransferReview._same(accepted.map((e)=>e.key),previous.accepted.map((e)=>e.key));
+}
+
 mixin _InteractionStore implements InteractionJournal {
   Database get _db;
   void _write(void Function() run);
@@ -64,15 +78,15 @@ mixin _InteractionStore implements InteractionJournal {
         'ORDER BY at DESC,rowid DESC LIMIT -1 OFFSET 2000)');
   }
 
-  // Merge within the caller's transaction. A full journal must not report
-  // a successful import for rows that would be trimmed immediately. For
-  // equal timestamps give existing rows priority, then use backup order.
-  bool _restoreInteractions(List<InteractionRecord> incoming) {
+  // Use the same admission order for preview and commit. Reading the
+  // preview must not change the synthetic dates of undated legacy lines.
+  _InteractionMerge _reviewInteractions(List<InteractionRecord> incoming) {
+    if (incoming.isEmpty) return _InteractionMerge.empty;
     const limit=2000;
     // A prior import may have placed undated lines above older, genuine
     // events arriving now. Rank them last before allocating the 2,000 slots.
     final current=_db.select(
-        "SELECT identity,at,json_extract(data,'\$.kind')='legacy' AS undated "
+        "SELECT identity,at,data,json_extract(data,'\$.kind')='legacy' AS undated "
         "FROM local_activity ORDER BY undated,at DESC,rowid DESC");
     final firstLegacy=current.indexWhere((row)=>row['undated']==1);
     final timedCount=firstLegacy<0?current.length:firstLegacy;
@@ -87,7 +101,7 @@ mixin _InteractionStore implements InteractionJournal {
     // Neon adopted old text in newest-first order *below* every timed row.
     // Legacy records have no real date. Their synthetic preview timestamps
     // are not grounds for evicting an entry already on this device.
-    if (accepted.isEmpty && (legacy.isEmpty || current.length>=limit)) return false;
+    if (accepted.isEmpty && (legacy.isEmpty || current.length>=limit)) return _InteractionMerge.empty;
     var floor=DateTime.now().millisecondsSinceEpoch;
     if (timedCount>0 && (current[timedCount-1]['at'] as int)<floor) {
       floor=current[timedCount-1]['at'] as int;
@@ -95,25 +109,16 @@ mixin _InteractionStore implements InteractionJournal {
     if (accepted.isNotEmpty && accepted.last.at.millisecondsSinceEpoch<floor) {
       floor=accepted.last.at.millisecondsSinceEpoch;
     }
-    // Rebase only synthetic dates. The indexed column controls pruning and
-    // the JSON timestamp travels with backups. Keep both in the same write.
-    if (timedCount<current.length) {
-      final shift=_db.prepare(
-          "UPDATE local_activity SET at=?,data=json_set(data,'\$.at',?) WHERE identity=?");
-      try {
-        for (final row in current.skip(timedCount)) {
-          final old=row['at'] as int;
-          if (old<floor) {
-            floor=old;
-          } else {
-            floor--;
-            // Even if a dated event is exactly at the epoch boundary, the
-            // portable format requires a positive placeholder for old text.
-            shift.execute([floor,floor>0?floor:1,row['identity']]);
-          }
-        }
-      } finally {
-        shift.close();
+    final shifts=<String,int>{};
+    final retained=limit-accepted.length;
+    // Rebase the entire legacy tail before SQLite prunes by timestamp.
+    // A displaced line may still carry a newer synthetic date than kept rows.
+    for (final row in current.skip(timedCount)) {
+      final old=row['at'] as int;
+      if (old<floor) {
+        floor=old;
+      } else {
+        shifts[row['identity'] as String]=--floor;
       }
     }
     final legacyRanks=<String,int>{};
@@ -124,8 +129,27 @@ mixin _InteractionStore implements InteractionJournal {
       accepted.add(InteractionRecord(line.key,DateTime.fromMillisecondsSinceEpoch(floor>0?floor:1),
           InteractionType.legacy,text:line.text));
     }
-    _insertInteractions(accepted.reversed,legacyRanks:legacyRanks);
-    return true;
+    return _InteractionMerge(accepted,[
+      for (final row in current.skip(retained))
+        (row['identity'] as String,row['at'] as int,row['data'] as String),
+    ],shifts,legacyRanks);
+  }
+
+  void _writeInteractions(_InteractionMerge merge) {
+    if (merge.shifts.isNotEmpty) {
+      final shift=_db.prepare(
+          "UPDATE local_activity SET at=?,data=json_set(data,'\$.at',?) WHERE identity=?");
+      try {
+        for (final entry in merge.shifts.entries) {
+          // The portable format requires positive placeholder timestamps.
+          final rank=entry.value;
+          shift.execute([rank,rank>0?rank:1,entry.key]);
+        }
+      } finally {
+        shift.close();
+      }
+    }
+    _insertInteractions(merge.accepted.reversed,legacyRanks:merge.legacyRanks);
   }
 
   @override

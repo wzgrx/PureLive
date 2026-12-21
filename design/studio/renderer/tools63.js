@@ -387,7 +387,7 @@ function tools63(s=toolsState63()){
    s.picked.has(6)?card(intro('关联组交叉 · 合并后 4 间')+tip('保留本机 3 间的顺序，追加小北的厨房。')+chip(active('linkChoice')?'已选合并关联组':'合并这些关联组','linkChoice',active('linkChoice'))):''
   ].join(''):'';
   const help=s.tab?'本机独有的选中记录将被移除，下一步再次确认。':
-    (s.restoreReset?'选择已更改，已切回合并。':'')+'保留本机资料，重复项目可单独对照。';
+    (s.restoreReset?'选择已更改，已切回合并。':'')+'重复项目可单独对照。合并前请核对各项的保留上限。';
   const localGuideHelp=i===134?tip('本地节目源 1 个。若本机缺少节目，请按节目源列表中的名称重新导入 XMLTV 文件。'):'';
   if(i===134&&s.onlyTv)return pop(
     intro('仅恢复网络电视')+tip('2 个列表，36 个频道，收藏 5 个，匹配 12 条。1 个节目源需手动刷新。')+
@@ -397,13 +397,13 @@ function tools63(s=toolsState63()){
     tip('旧布局有 3 个房间，打开多画面时再确认播放。')+
     line('恢复电视多画面布局-',718,'menu')+
     tip('只补齐尚未设置的布局。跳过缺失标签，恢复后手动启动轮播。')+
-    line('恢复 18 条本地互动记录-',720,'menu')+
-    tip('只合并记录，保留最近 2000 条，不重放、不重复结算。')):'';
+    line('本地互动记录 · +16-',720,'menu')+
+    tip('将移除本机最早的 3 条互动记录。只合并记录，保留最近 2000 条，不重放、不重复结算。')):'';
   const tv=i===134?card(line('导入网络电视-',712,'menu')+
     tip('2 个列表，36 个频道，收藏 5 个，匹配 12 条。1 个节目源需手动刷新。')+
     localGuideHelp+tip('仅合并新增内容，保留本机已有列表。订阅默认暂停。')+
     (!s.tab?free('仅恢复网络电视','onlyTv') : '')):'';
-  return pop(previewLine+(merge?tabs(['合并（默认）','替换所选'])+msg(help,!!s.tab)+claim+retainedTags+repeatImport+tip('数量按 本机 → 备份 显示'):'')+extras+tv+differences+selection(),merge&&s.tab?'继续替换':m.save[i],i===155?'拒绝':'取消',merge&&s.tab===1)
+  return pop(previewLine+(merge?tabs(['合并（默认）','替换所选'])+msg(help,!!s.tab)+claim+retainedTags+repeatImport+tip('数量按 本机 → 备份 显示'):'')+extras+tv+differences+selection(),merge&&s.tab?'继续替换':i===134?'导入':m.save[i],i===155?'拒绝':'取消',merge&&s.tab===1)
  }
  if(l==='server')return pop((i===138?msg('验证失败，请核对地址和应用密码后重试。',true):'')+
   pills(u.split(' '),'preset',s.tab)+tip('请使用示例数据，留空用户名和密码可模拟匿名连接。')+

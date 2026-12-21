@@ -1478,6 +1478,9 @@ extension Transfer on RoomStore {
         throw const TransferChanged();
       }
       if (reviewed!=null) {
+        if (withInteractions && !live._interactions.matches(reviewed._interactions)) {
+          throw const TransferChanged();
+        }
         if (withLocalEvents && !live._observations.matches(reviewed._observations)) {
           throw const TransferChanged();
         }
@@ -1521,8 +1524,9 @@ extension Transfer on RoomStore {
         _writeObservations(live._observations.accepted.reversed);
         applied=true;
       }
-      if (withInteractions && plan.interactions.isNotEmpty) {
-        applied=_restoreInteractions(plan.interactions) || applied;
+      if (withInteractions && live.addedInteractions>0) {
+        _writeInteractions(live._interactions);
+        applied=true;
       }
       // Fill only absent local preferences. A cleared list is intentional.
       if (plan.settings.containsKey(SearchMemory.scopeKey)) {

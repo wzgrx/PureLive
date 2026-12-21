@@ -206,18 +206,22 @@ class _TvBackupEntryState extends State<_TvBackupEntry> {
 // Deliberately session-local. Never derive this choice from backupContents
 // or a previous protected upload. Restoring entries does not issue gifts.
 class _InteractionBackupChoice extends StatelessWidget {
-  const _InteractionBackupChoice(this.selected,this.change,{this.restoreCount});
+  const _InteractionBackupChoice(this.selected,this.change,{this.restoreCount,this.removed=0});
   final bool selected;
   final ValueChanged<bool>? change;
   final int? restoreCount;
+  final int removed;
 
   @override
   Widget build(BuildContext context) {
     final count=restoreCount;
-    final title=ClientWords.of(context,'本地互动记录')+(count==null?'':' · '+count.toString());
-    final details=ClientWords.of(context,count==null
-        ?'仅本次包含最近 2000 条记录，含本地弹幕正文和模拟礼物。请妥善保管备份。'
-        :'只合并记录，保留最近 2000 条，不重放、不重复结算。');
+    final title=ClientWords.of(context,'本地互动记录')+(count==null || count==0?'':' · +$count');
+    final details=[
+      if (removed>0) ClientWords.of(context,'将移除本机最早的 {count} 条互动记录。',args:{'count':removed}),
+      ClientWords.of(context,count==null
+          ?'仅本次包含最近 2000 条记录，含本地弹幕正文和模拟礼物。请妥善保管备份。'
+          :count==0?'没有新增内容':'只合并记录，保留最近 2000 条，不重放、不重复结算。'),
+    ].join(' ');
     final callback=change;
     if (TelevisionSettings.active(context)) {
       return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

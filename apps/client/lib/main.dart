@@ -1605,6 +1605,7 @@ class Host {
         final canSearch=activity.canRestoreSearch(store),canLayout=activity.canRestoreWall(store);
         final canTvLayout=activity.canRestoreWall(store,tv:true);
         withLocalEvents=withLocalEvents && review.addedObservations>0;
+        withInteractions=withInteractions && review.addedInteractions>0;
         withSearch=withSearch && canSearch;
         withLayout=withLayout && canLayout;
         withTvLayout=withTvLayout && canTvLayout;
@@ -1755,7 +1756,8 @@ class Host {
                 Text('已跳过 '+plan.recording.skipped.toString()+' 条无效或仅本机可用的录制记录'),
               if (plan.interactions.isNotEmpty)
                 StatefulBuilder(builder:(_,refresh)=>_InteractionBackupChoice(withInteractions,
-                  (v)=>refresh(()=>withInteractions=v),restoreCount:plan.interactions.length)),
+                  review.addedInteractions==0?null:(v)=>refresh(()=>withInteractions=v),
+                  restoreCount:review.addedInteractions,removed:review.displacedInteractions)),
               if (plan.observations.isNotEmpty)
                 StatefulBuilder(builder:(_,refresh) => CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1797,7 +1799,9 @@ class Host {
                     foregroundColor:Theme.of(c).colorScheme.onError):null,
                 autofocus:TelevisionSettings.active(ctx) && !replaceSelected,
                 onPressed: blockedReplacement?null:() => decide(c,followReplacement:false),
-                child: AstraText(replaceSelected?'继续替换':'合并并保留本机资料'),
+                child: AstraText(replaceSelected?'继续替换':
+                    review.displacedInteractions>0 || review.displacedObservations>0
+                        ?'导入':'合并并保留本机资料'),
               ),
             ],
           ),

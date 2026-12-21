@@ -1173,6 +1173,7 @@
   "将此小窗置于最上层": "Luôn giữ cửa sổ nhỏ này trên cùng",
   "将清除本机所有主播的 {visits} 条斗鱼回看记录和 {positions} 条播放进度。直播记录、收藏、其他平台和独立观看事件会保留。": "Xóa {visits} mục lịch sử và {positions} vị trí phát Douyu của mọi người phát trên thiết bị này. Giữ lịch sử xem trực tiếp, mục yêu thích, nền tảng khác và sự kiện xem riêng.",
   "将移除未完成的下载，保留已安装模型和进行中的任务。": "Các bản tải dở sẽ bị xóa. Mô hình đã cài và tác vụ đang chạy sẽ được giữ lại.",
+  "将移除本机最早的 {count} 条互动记录。": "Sẽ xóa {count} bản ghi tương tác cũ nhất trên thiết bị này.",
   "将移除本机独有的频道配置和 {guides} 份专属节目单。内置列表、收藏、历史和独立节目源保留。": "Sẽ xóa cài đặt kênh chỉ có trên máy và {guides} lịch phát riêng của danh sách. Giữ danh sách tích hợp, yêu thích, lịch sử và nguồn lịch độc lập.",
   "将选中画面联动到": "Hiển thị ô đã chọn trên",
   "小": "Nhỏ",

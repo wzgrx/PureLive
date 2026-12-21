@@ -137,12 +137,31 @@ void main() {
       'localInteraction':{'history':List.generate(2000,(i)=>'legacy-$i')},
     });
     expect(receiver.merge(old,withInteractions:true),isTrue);
-    expect(receiver.merge(incoming,withInteractions:true),isTrue);
+    final preview=receiver.reviewTransfer(incoming);
+    expect(preview.addedInteractions,1);
+    expect(preview.displacedInteractions,1);
+    expect(receiver.records().last.text,'legacy-1999');
+    // A second window adds a line while the first still shows its preview.
+    // The count stays the same but the oldest record is now different.
+    receiver.commitInteraction(const {},[
+      InteractionRecord('other',DateTime.now(),InteractionType.chat,text:'other window'),
+    ]);
+    expect(()=>receiver.merge(incoming,withInteractions:true,reviewed:preview),
+        throwsA(isA<TransferChanged>()));
+    expect(receiver.records().any((row)=>row.key=='dated'),isFalse);
+    final latest=receiver.reviewTransfer(incoming);
+    expect(latest.addedInteractions,1);
+    expect(latest.displacedInteractions,1);
+    expect(receiver.merge(incoming,withInteractions:true,reviewed:latest),isTrue);
     final rows=receiver.records();
     expect(rows.length,2000);
-    expect(rows.first.key,'dated');
-    expect(rows[1].text,'legacy-0');
-    expect(rows.last.text,'legacy-1998');
+    expect(rows.first.key,'other');
+    expect(rows[1].key,'dated');
+    expect(rows[2].text,'legacy-0');
+    expect(rows.last.text,'legacy-1997');
+    final repeat=receiver.reviewTransfer(incoming);
+    expect(repeat.addedInteractions,0);
+    expect(repeat.displacedInteractions,0);
     expect(receiver.merge(incoming,withInteractions:true),isFalse);
   });
 

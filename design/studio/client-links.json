@@ -934,7 +934,7 @@
       [
         "旧互动文字只补剩余位置",
         "packages/adapters/lib/interactions.dart",
-        "bool _restoreInteractions(List<InteractionRecord> incoming)"
+        "_InteractionMerge _reviewInteractions(List<InteractionRecord> incoming)"
       ],
       [
         "已采用的旧文字不重复恢复",
@@ -11942,7 +11942,7 @@
       "ui.data.preview",
       "detail.restoreAsk"
     ],
-    "note": "比较本机与备份内容。备注按房间选择，交叉关联组列出所有涉及的成员，超限保留原组。历史有容量限制时可扩大上限。跨窗口更新须重新预览。网络电视附加项只合并。单独预览时，完整备份可确认替换自建列表。若本机列表变化则重新预览。旧 JSON 中的搜索词和多画面布局默认关闭，只补齐本机未保存的项目。",
+    "note": "比较本机与备份内容。备注按房间选择，交叉关联组列出所有涉及的成员，超限保留原组。历史有容量限制时可扩大上限。跨窗口更新须重新预览。网络电视附加项只合并。单独预览时，完整备份可确认替换自建列表。若本机列表变化则重新预览。旧 JSON 中的搜索词和多画面布局默认关闭，只补齐本机未保存的项目。互动记录须单独勾选，预告实际新增与移除数量，受影响的记录变化时重新预览。",
     "links": [
       [
         "数量对照",
@@ -12042,7 +12042,17 @@
       [
         "恢复互动不重放或结算",
         "apps/client/lib/main.dart",
-        "restoreCount:plan.interactions.length"
+        "restoreCount:review.addedInteractions"
+      ],
+      [
+        "互动记录移除数量与保留上限",
+        "apps/client/lib/backup_controls.dart",
+        "将移除本机最早的 {count} 条互动记录。"
+      ],
+      [
+        "提交前对照实际新增与移除记录",
+        "packages/adapters/lib/legacy.dart",
+        "if (withInteractions && !live._interactions.matches(reviewed._interactions))"
       ]
     ]
   },
@@ -23795,7 +23805,7 @@
       [
         "mpv 回到分片起点不执行零秒定位",
         "packages/media/lib/astra_media.dart",
-        "final start=slice.start==Duration.zero?null:slice.start;"
+        "if (slice.start.inMilliseconds>0) await _seekInArchive(slice,watch);"
       ],
       [
         "跳转失败按原目标纠正一次",
@@ -29649,7 +29659,7 @@
       [
         "mpv 只显示当前连续段",
         "packages/media/lib/cache_reader.dart",
-        "final candidate=LiveWindow("
+        "return LiveWindow(range.first,now,range.edge,bytes:bytes,limit:limit,"
       ]
     ]
   },
@@ -43539,7 +43549,7 @@
       [
         "达到上限显示移除数量",
         "apps/client/lib/main.dart",
-        "review.displacedObservations>0"
+        "仅保留最近 10,000 条，将移除本机最早的 ${review.displacedObservations} 条事件。"
       ]
     ]
   },

@@ -1,6 +1,6 @@
 // Local editing demo. No clipboard, file, network, pairing or OS side effects.
 function restoredExtras63(s){
- return ['导入网络电视','恢复 8 条搜索记录','恢复手机、平板与电脑布局','恢复电视多画面布局','恢复 18 条本地互动记录'].some(k=>s.flags[k]===true)
+ return ['导入网络电视','恢复 8 条搜索记录','恢复手机、平板与电脑布局','恢复电视多画面布局','本地互动记录 · +16'].some(k=>s.flags[k]===true)
 }
 function blockedOwnerRestore63(s){
  return s.p.seq===134&&!s.onlyTv&&s.tab===1&&s.flags.ownerConflict&&
@@ -463,10 +463,10 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  if(l==='parts'&&act==='accept'){
   if(!s.picked.size)return true;
   const selected=v.filter((_,k)=>s.picked.has(k)).map(x=>x.split('=')[0]);
-  const message=selected.join('、')+(i===153?'。等待对方确认。':'。合并后保留本机独有的项目。')+
-    (!selected.includes('本地互动记录')?'':i===153?'本次将发送本地弹幕正文和模拟礼物。':'只合并记录，保留最近 2000 条，不重放、不重复结算。');
+  const message=selected.join('、')+(i===153?'。等待对方确认。':'。请核对合并范围。')+
+    (!selected.includes('本地互动记录')?'':i===153?'本次将发送本地弹幕正文和模拟礼物。':'新增 16 条。将移除本机最早的 3 条互动记录。只合并记录，保留最近 2000 条，不重放、不重复结算。');
   modal(i===153?'确认发送给客厅电视？':'导入预览',E('p','',message),
-    B(i===153?'允许发送':'合并并保留本机资料',()=>{closeModal();done()},'wide'),B('返回选择',closeModal,'wide'));
+    B(i===153?'允许发送':'确认合并',()=>{closeModal();done()},'wide'),B('返回选择',closeModal,'wide'));
   return true
  }
  if(act==='accept'&&blockedOwnerRestore63(s))return true;
@@ -651,7 +651,7 @@ function toolsAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
   case 'file':if(word.endsWith('.json')){s.fileName=word;if(i===100)f['文件名']=word}else{s.folder=(s.folder||u)+'/'+word;s.fileName=''}break;
   case 'noteChoice':case 'linkChoice':case 'ownerConflict':case 'repeatImport':s.flags[act]=!s.flags[act];break;
   case 'pickAll':{
-   const ordinary=ordinaryParts63(v),clear=ordinary.every(k=>s.picked.has(k));
+   const ordinary=frame.ordinaryParts63(v),clear=ordinary.every(k=>s.picked.has(k));
    for(const k of ordinary)if(clear)s.picked.delete(k);else s.picked.add(k);
    break
   }
