@@ -24,18 +24,24 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
   void _write(void Function() run);
   Object? preference(String key);
 
+  // library.at dates the programme metadata. A later journal event only
+  // advances the displayed time and rank. Look up the last event using
+  // the (identity, at) primary key, including for restored, undated cards.
+  static const _seenSql = """
+    NULLIF(MAX(COALESCE(l.at,0),COALESCE(
+      (SELECT MAX(v.at) FROM watch_journal v WHERE v.identity=l.identity),0)),0)
+  """;
+
   @override
   List<RecentVisit> recentVisits() {
     final rows = _db.select("""
-      SELECT l.data, CASE WHEN l.at IS NULL THEN MAX(v.at)
-        WHEN MAX(v.at)>l.at THEN MAX(v.at) ELSE l.at END AS seen
-      FROM library l LEFT JOIN watch_journal v ON v.identity=l.identity
-      WHERE l.kind='history' GROUP BY l.identity ORDER BY l.seq DESC
+      SELECT l.data,l.at,$_seenSql AS seen
+      FROM library l WHERE l.kind='history' ORDER BY l.seq DESC
     """);
     return [
       for (final row in rows) (
         room:RoomStore._localRoom(row['data'] as String,
-            libraryTimeMs:row['seen'] is int?row['seen'] as int:0),
+            libraryTimeMs:row['at'] is int?row['at'] as int:0),
         seen:row['seen'] is int ? DateTime.fromMillisecondsSinceEpoch(row['seen'] as int) : null,
       ),
     ];
@@ -100,11 +106,9 @@ mixin _HistoryStore implements WatchJournal, DouyuWatchLog, VideoProgressHistory
     // Show those entries separately, without fabricating a watch timestamp.
     final result=<RoomId,RecentVisit>{};
     for (final row in _db.select("""
-      SELECT l.identity,l.data,CASE WHEN l.at IS NULL THEN MAX(w.at)
-             WHEN MAX(w.at)>l.at THEN MAX(w.at) ELSE l.at END AS seen
-      FROM library l LEFT JOIN watch_journal w ON w.identity=l.identity
+      SELECT l.identity,l.data,$_seenSql AS seen FROM library l
       WHERE l.kind IN ('history','douyuReplay') AND l.identity GLOB 'replay:douyu:*'
-      GROUP BY l.identity ORDER BY seen DESC,l.seq DESC
+      ORDER BY seen DESC,l.seq DESC
     """)) {
       try {
         final item=RoomStore._localRoom(row['data'] as String);

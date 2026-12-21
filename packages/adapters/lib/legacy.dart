@@ -1678,6 +1678,16 @@ extension Transfer on RoomStore {
     return (rooms: rooms, dates: dates);
   }
 
+  // Visits travel in astraVisits. Sending their latest time on a card
+  // would make a stale programme look newer after an intermediate export.
+  Iterable<({Room room,int? at})> _historyCards() sync* {
+    for (final row in _db.select("SELECT data,at FROM library WHERE kind='history' ORDER BY seq DESC")) {
+      final at=row['at'] as int?;
+      final room=RoomStore._localRoom(row['data'] as String,libraryTimeMs:at??0);
+      if (_portable(room)) yield (room:room,at:at);
+    }
+  }
+
   bool get hasWallBackup=>WallLayoutBackup.capture(this)!=null;
 
   bool get hasInteractionBackup=>_db.select('SELECT 1 FROM local_activity LIMIT 1').isNotEmpty;
@@ -1777,12 +1787,11 @@ extension Transfer on RoomStore {
       'history': {
         ...?sections['history'],
         'historyRooms':[
-          for (final row in recentVisits())
-            if (_portable(row.room)) {
-              ..._ref(row.room),
-              ..._historyProgramme(row.room),
-              if (row.seen!=null) 'lastWatchedAt':row.seen!.millisecondsSinceEpoch,
-            },
+          for (final row in _historyCards()) {
+            ..._ref(row.room),
+            ..._historyProgramme(row.room),
+            if (row.at!=null) 'lastWatchedAt':row.at,
+          },
         ],
       },
       if (includeSettings) 'settings': settings,

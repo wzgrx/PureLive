@@ -490,6 +490,47 @@ void main() {
       }
     });
 
+    test('visits change display order but never redate an older programme on later transfers', () async {
+      final original=video(archive:false);
+      final next=video(page:3);
+      final last=at.add(const Duration(minutes:3));
+      target.watched(original,at);
+      target.watched(next,at.add(const Duration(minutes:2)));
+      final log=target.previewBackup(jsonEncode({
+        'backupVersion':4,
+        'astraVisits':{'version':1,'items':[{'key':original.id.key,'at':last.millisecondsSinceEpoch}]},
+      }));
+      expect(target.merge(log),isTrue);
+      expect(target.recentVisits().first.room.id,original.id);
+      expect(target.recentVisits().first.seen,last.toLocal());
+      expect(target.merge(log),isFalse);
+      final updated=at.add(const Duration(minutes:1));
+      source.watched(video(),updated);
+      final correct=source.exportProfile();
+      final portable=target.exportProfile();
+      final packet=target.deviceSnapshot().select({DataPart.history});
+      for (final copy in [
+        source.previewBackup(portable).selecting({DataPart.history}),
+        await source.readTransfer(packet.data),
+      ]) {
+        expect(copy.historyDates[original.id.key],at.millisecondsSinceEpoch);
+        final peer=RoomStore.open(':memory:');
+        try {
+          peer.merge(copy);
+          peer.merge(peer.previewBackup(correct));
+          expect(peer.history.first.fromArchive,isTrue);
+          expect(peer.recentVisits().first.seen,last.toLocal());
+          expect(peer.visits(original.id).visits,3);
+          expect(peer.merge(copy),isFalse);
+        } finally {
+          peer.close();
+        }
+      }
+      target.merge(target.previewBackup(correct));
+      expect(target.history.first.fromArchive,isTrue);
+      expect(target.recentVisits().first.seen,last.toLocal());
+    });
+
     test('only a newer dated replay with the same author can change archive context', () {
       target.watched(video(archive:false),at.subtract(const Duration(minutes:1)));
       TransferPlan incoming(Room room,DateTime time) {

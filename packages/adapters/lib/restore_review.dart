@@ -411,35 +411,25 @@ extension RestoreReview on RoomStore {
     final add=live._history.additions;
     final conflicts=live._history.conflicts;
     final count=grow ? add.length : add.length-live.omitted;
-    final cards={for (final room in plan.history) room.id.key:room};
-    final dated=<String,int>{...plan.historyDates};
-    for (final (key,at) in plan.visits) {
-      if (at>(dated[key]??0)) dated[key]=at;
-    }
     var changed=false;
     if (grow && live.omitted>0) {
       setPreference('historyLimit',live.fullHistoryCount);
       changed=true;
     }
-    final dates=<String,int?>{...old};
-    for (final key in old.keys) {
-      if (conflicts.contains(key)) continue;
-      final at=dated[key];
-      if (at==null || at<=(old[key]??0)) continue;
-      final card=cards[key];
-      if (card!=null && (plan.historyDates[key]??0)>(old[key]??0)) {
-        _refreshHistoryCard(card,plan._replayOrigins[key]);
-      }
+    for (final room in plan.history) {
+      final key=room.id.key;
+      final at=plan.historyDates[key];
+      if (!old.containsKey(key) || conflicts.contains(key) ||
+          at==null || at<=(old[key]??0)) continue;
+      _refreshHistoryCard(room,plan._replayOrigins[key]);
       _db.execute("UPDATE library SET at=? WHERE kind='history' AND identity=?",[at,key]);
-      dates[key]=at;
       changed=true;
     }
     for (final room in add.take(count)) {
       final key=room.id.key;
-      dates[key]=dated[key];
       _retireDouyuCard(key);
       _db.execute("INSERT INTO library(kind,identity,data,seq,at) VALUES ('history',?,?,0,?)",
-          [key,jsonEncode(room.toJson(history:true)),dated[key]]);
+          [key,jsonEncode(room.toJson(history:true)),plan.historyDates[key]]);
       changed=true;
     }
     // The file receipt is not evidence that the viewer still has these
@@ -457,16 +447,17 @@ extension RestoreReview on RoomStore {
       }
       journalChanged=before!=_db.select('SELECT total_changes() AS n').single['n'];
     }
-    if (!changed) return journalChanged;
-    final order=dates.keys.toList();
-    final rank={for(final (i,key) in order.indexed) key:i};
-    order.sort((a,b) {
-      final diff=(dates[b]??0).compareTo(dates[a]??0);
-      return diff!=0 ? diff : rank[a]!.compareTo(rank[b]!);
-    });
+    if (!changed && !journalChanged) return false;
+    // A journal can arrive before or after the card. Keep the original
+    // order for ties, followed by newly inserted cards in file order.
+    final order=_db.select("""
+      SELECT l.identity FROM library l WHERE l.kind='history'
+      ORDER BY ${_HistoryStore._seenSql} DESC,l.seq DESC,l.rowid ASC
+    """);
     final update=_db.prepare("UPDATE library SET seq=? WHERE kind='history' AND identity=? AND seq<>?");
     try {
-      for (final (i,key) in order.indexed) {
+      for (final (i,row) in order.indexed) {
+        final key=row['identity'] as String;
         final seq=order.length-i;
         update.execute([seq,key,seq]);
       }

@@ -31222,12 +31222,12 @@
       "route.Search",
       "ui.system.share"
     ],
-    "note": "历史重进按 30 分钟区分近期场次与旧记录。已选视频、画质调整、在线播放和录制重连绑定本场。",
+    "note": "历史重进按节目卡片的时间区分 30 分钟内的场次与旧记录，后续访问日志不延长场次有效期。已选视频、画质调整、在线播放和录制重连绑定本场。",
     "links": [
       [
         "观看历史的本地时间",
         "packages/adapters/lib/history_store.dart",
-        "libraryTimeMs:row['seen']"
+        "libraryTimeMs:row['at']"
       ],
       [
         "收藏和历史列表的本地时间",
@@ -37913,7 +37913,7 @@
       "site.bilibili",
       "site.jdlive"
     ],
-    "note": "较新的历史卡可更新节目，访问日志只补时间和次数。保留回放入口与 YouTube 节目的公开标识。哔哩哔哩同一分集按最近一次观看区分主播回放和普通投稿。合并时，旧备份未注明入口就保留本机选择。同一房号的主播或已核实场次有冲突时，跳过该房间的卡片和访问日志，保留本机历史。提交前重新核对冲突房间。",
+    "note": "节目卡片按自身时间更新。访问日志只更新最近观看时间、排序和次数。多次导入、导出及设备传输仍分别保留这两个时间。保留回放入口与 YouTube 节目的公开标识。哔哩哔哩同一分集按最近一次观看区分主播回放和普通投稿。合并时，旧备份未注明入口就保留本机选择。同一房号的主播或已核实场次有冲突时，跳过该房间的卡片和访问日志，保留本机历史。提交前重新核对冲突房间。",
     "links": [
       [
         "历史与关注分开读取节目",
@@ -37943,7 +37943,17 @@
       [
         "合并前核对节目自身时间",
         "packages/adapters/lib/restore_review.dart",
-        "(plan.historyDates[key]??0)>(old[key]??0)) {"
+        "at==null || at<=(old[key]??0)) continue;"
+      ],
+      [
+        "访问时间决定列表顺序",
+        "packages/adapters/lib/history_store.dart",
+        "static const _seenSql ="
+      ],
+      [
+        "备份与设备传输单独读取卡片日期",
+        "packages/adapters/lib/legacy.dart",
+        "for (final row in _historyCards()) {"
       ],
       [
         "按分集保留备份中的回放来源",
