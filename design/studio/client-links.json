@@ -1912,6 +1912,11 @@
         "版本检查后恢复丢失的焦点",
         "packages/presentation/lib/src/versions.dart",
         "void _restoreMenuFocus()"
+      ],
+      [
+        "电视更新列表变动时保留焦点可见",
+        "packages/presentation/lib/src/television.dart",
+        "static bool keepVisible(ScrollMetricsNotification change)"
       ]
     ]
   },
@@ -1937,6 +1942,11 @@
         "电视外壳",
         "packages/presentation/lib/src/television.dart",
         "class _TvAppearance"
+      ],
+      [
+        "电视历史双栏焦点边界",
+        "packages/presentation/lib/src/versions.dart",
+        "final _detailPane = FocusScopeNode("
       ]
     ]
   },
@@ -5775,6 +5785,11 @@
         "下载回调去重",
         "packages/presentation/lib/src/versions.dart",
         "count!=received) setState("
+      ],
+      [
+        "电视下载弹窗标题与取消焦点",
+        "packages/presentation/lib/src/versions.dart",
+        "Future<int?> _packageMenu("
       ]
     ]
   },

@@ -144,6 +144,31 @@ class _TvRowState extends State<_TvRow> {
     super.dispose();
   }
 
+  // Adding a sibling above the current row can move its focus ring out
+  // of view without a focus change. Scroll only the affected viewport,
+  // by the minimum distance, and leave oversized rows to _scrollTitle.
+  static bool keepVisible(ScrollMetricsNotification change) {
+    if (change.metrics.axis != Axis.vertical) return false;
+    final owner = FocusManager.instance.primaryFocus?.context;
+    if (owner == null || !owner.mounted) return false;
+    final state = owner.findAncestorStateOfType<_TvRowState>();
+    if (state == null || !state.mounted || !state.focused ||
+        ModalRoute.isCurrentOf(state.context) != true) return false;
+    final scroll = Scrollable.maybeOf(state.context, axis: Axis.vertical);
+    if (scroll == null || scroll.notificationContext != change.context ||
+        scroll.position.isScrollingNotifier.value) return false;
+    final row = state.context.findRenderObject();
+    final view = scroll.context.findRenderObject();
+    final height = scroll.position.viewportDimension;
+    if (row is! RenderBox || !row.attached || !row.hasSize || row.size.height > height ||
+        view is! RenderBox || !view.attached) return false;
+    final top = row.localToGlobal(Offset.zero, ancestor: view).dy;
+    if (top.isFinite && (top < 0 || top + row.size.height > height)) {
+      unawaited(scroll.position.ensureVisible(row, alignment: top < 0 ? 0 : 1));
+    }
+    return false;
+  }
+
   void _reveal({bool first = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !focused || ModalRoute.isCurrentOf(context) == false) return;
@@ -413,7 +438,8 @@ class _TvLayout extends StatelessWidget {
             ],
           ]),
           SizedBox(height:short?4:12),
-          Expanded(child: FocusTraversalGroup(child:body)),
+          Expanded(child:NotificationListener<ScrollMetricsNotification>(
+            onNotification:_TvRowState.keepVisible,child:FocusTraversalGroup(child:body))),
           if (!short) Padding(padding:const EdgeInsets.only(top:12),
             child:AstraText('方向键移动 · 确认打开或切换 · 返回上一级',
               maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:text,fontSize:15))),

@@ -283,8 +283,8 @@ def make(entry,wide):
    emit('panel',383,110,847,485)
    entry0=releases[items[0]]
    text(415,141,768,64,'v'+entry0['version']+'  ·  '+entry0['date'],29)
-   text(415,222,751,156,entry0['summary'],20,'sub')
-   buttons(['更新说明','下载文件','打开发布页'],414,469,766,h=62)
+   text(415,210,766,137,entry0['summary'],20,'sub')
+   menu(['更新说明','下载文件','打开发布页'],414,364,766,574)
    preferred=0
   else:
    x=148;w=984

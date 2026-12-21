@@ -331,6 +331,18 @@ class _TelevisionHubState extends State<TelevisionHub> {
       widget.onOpen(vert ? (direction > 0 ? '下一房间' : '上一房间') : '房间列表');
       return;
     }
+    if (seq==42) {
+      final count=(page['history'] as List).length;
+      final detail=index>=count;
+      if (vert) {
+        select((index+direction).clamp(detail?count:0,(detail?buttons.length:count)-1).toInt());
+      } else if (detail && direction<0) {
+        select(_releaseIndex);
+      } else if (!detail && direction>0) {
+        invokeCurrent();
+      }
+      return;
+    }
     if (type=='settings' && buttons.length>6) {
       if (index<6 && vert) {
         select((index+direction).clamp(0,5).toInt());

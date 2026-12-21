@@ -228,6 +228,7 @@ class _FakeWallpapers implements WallpaperShelf {
 Services _buildTestServices(
   Library store, {
   TranslationHost? translation,
+  ReleaseChannel? releases,
   bool television = false,
   String operatingSystem = '',
 }) {
@@ -265,7 +266,7 @@ Services _buildTestServices(
     accountSites: const {},
     manageSite: (_, _) async {},
     transferItem: (_, _) async {},
-    releases: _FakeReleases(),
+    releases: releases ?? _FakeReleases(),
     checkEndpoint: (_) async {},
     saveDiagnostic: (_) async => false,
     reportQr: (_, {bool favorites = false}) async =>
@@ -278,7 +279,106 @@ Services _buildTestServices(
   );
 }
 
+class _TvUpdates extends _FakeReleases implements ReleaseStorage {
+  final finish = Completer<void>();
+  final asset = ReleaseAsset('PureLive-6.3.0-16300-android-armeabi-v7a-release.apk',
+      Uri.parse('https://example.org/sample.apk'), 100, 'a' * 64, PackageAction.android);
+
+  @override
+  ReleaseStorage get storage => this;
+  @override
+  String get label => '应用目录';
+  @override
+  bool get custom => false;
+  @override
+  bool get systemPicker => true;
+  @override
+  Future<bool> needsChoice() async => true;
+  @override
+  Future<bool> choose({required bool useDefault}) async => useDefault;
+  @override
+  Future<ReleaseSnapshot> check() async => ReleaseSnapshot(
+      const ReleaseNumber(5, 4, 25, 5129),
+      PublishedRelease(const ReleaseNumber(6, 3, 0, 16300), asset.uri, '说明', assets: [asset]));
+  @override
+  Future<void> download(ReleaseAsset file, void Function(int) progress) async {
+    progress(15);
+    await finish.future;
+    progress(file.bytes);
+  }
+
+  @override
+  Future<List<PublishedRelease>> history({bool refresh = false}) async => [
+    for (var i = 25; i >= 20; i--)
+      PublishedRelease(ReleaseNumber(5, 4, i, 5100 + i), asset.uri, '长更新说明' * 80,
+          date: '2026-12-21', resources: [ReleaseResource(asset.name, asset.uri)]),
+  ];
+}
+
+Future<_TvUpdates> _openUpdates(WidgetTester t, String route, Size size, {double scale = 1}) async {
+  t.view.devicePixelRatio = 1;
+  t.view.physicalSize = size;
+  addTearDown(t.view.reset);
+  final store = _MemLibrary()
+    ..setPreference('language', 'zh')
+    ..setPreference('enableAutoCheckUpdate', false)
+    ..setPreference('textScaleFactor', scale);
+  final updates = _TvUpdates();
+  t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await t.pumpWidget(PureClient(_buildTestServices(store,
+      television: true, operatingSystem: 'android', releases: updates)));
+  await t.pumpAndSettle();
+  unawaited(t.state<NavigatorState>(find.byType(Navigator).first).pushNamed<void>(route));
+  await t.pumpAndSettle();
+  return updates;
+}
+
 void main() {
+  Future<void> press(WidgetTester t, LogicalKeyboardKey key, [int count = 1]) async {
+    for (var i = 0; i < count; i++) {
+      await t.sendKeyEvent(key);
+      await t.pumpAndSettle();
+    }
+  }
+
+  testWidgets('TV update keeps a moved focus fully visible when download actions appear', (t) async {
+    final updates = await _openUpdates(t, '/version_page', const Size(640, 360), scale: 1.5);
+    await press(t, LogicalKeyboardKey.arrowDown, 3);
+    await press(t, LogicalKeyboardKey.enter);
+    expect(Focus.of(t.element(find.text('在应用内下载并校验'))).hasFocus, isTrue);
+    await press(t, LogicalKeyboardKey.enter);
+    expect(Focus.of(t.element(find.text('每次选择副本位置'))).hasFocus, isTrue);
+    await press(t, LogicalKeyboardKey.arrowLeft);
+    await press(t, LogicalKeyboardKey.enter);
+    await press(t, LogicalKeyboardKey.arrowDown);
+    final directory = find.text('下载目录');
+    expect(Focus.of(t.element(directory)).hasFocus, isTrue);
+    updates.finish.complete();
+    await t.pumpAndSettle();
+    expect(find.text('打开系统安装器'), findsOneWidget);
+    expect(Focus.of(t.element(directory)).hasFocus, isTrue);
+    final row = find.ancestor(of: directory, matching: find.byType(InkWell)).first;
+    expect(t.getRect(row).bottom, lessThanOrEqualTo(360));
+  });
+
+  testWidgets('TV release details keep vertical traversal local and return to the chosen release', (t) async {
+    await _openUpdates(t, '/version_history', const Size(960, 540));
+    await press(t, LogicalKeyboardKey.arrowDown, 4);
+    final selected = FocusManager.instance.primaryFocus!;
+    await press(t, LogicalKeyboardKey.arrowRight);
+    expect(Focus.of(t.element(find.text('更新说明'))).hasFocus, isTrue);
+    final first = FocusManager.instance.primaryFocus;
+    await press(t, LogicalKeyboardKey.arrowUp);
+    expect(FocusManager.instance.primaryFocus, same(first));
+    await press(t, LogicalKeyboardKey.arrowDown, 2);
+    expect(Focus.of(t.element(find.text('打开 GitHub 发布页'))).hasFocus, isTrue);
+    final last = FocusManager.instance.primaryFocus;
+    await press(t, LogicalKeyboardKey.arrowDown);
+    expect(FocusManager.instance.primaryFocus, same(last));
+    await press(t, LogicalKeyboardKey.arrowLeft);
+    expect(FocusManager.instance.primaryFocus, same(selected));
+  });
+
   testWidgets('Large text TV card editor keeps hidden scroll choices local until save', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(640, 360);

@@ -1511,6 +1511,16 @@ function tvKey63(e){
   tvCancelCard63()
  }
  const b=s.interactive[s.index],k=e.key,h=k==='ArrowLeft'||k==='ArrowRight',v=k==='ArrowDown'||k==='ArrowUp',d=k==='ArrowDown'||k==='ArrowRight'?1:-1;
+ if(s.page.num===42&&s.page.history?.length&&(h||v)){
+  const count=s.page.history.length,detail=s.index>=count;
+  if(v)s.index=Math.max(detail?count:0,Math.min((detail?s.interactive.length:count)-1,s.index+d));
+  else if(detail&&d<0)s.index=s.releaseIndex||0;
+  else if(!detail&&d>0)return tvReleaseAction63(s,b.action);
+  paintTv63(s);return true
+ }
+ if(s.releaseFolder&&h&&s.index<2){
+  s.index=d<0?0:1;paintTv63(s);return true
+ }
  if(s.stations&&b){
   if(k==='Enter'||k==='Select')return tvPressCard63(e,s,b);
   if(v||k==='PageUp'||k==='PageDown'||k==='Home'||k==='End'){
@@ -1830,7 +1840,30 @@ function tvReleaseAction63(s,a){
    paintTv63(s);return true
   }
   if(a==='下载来源'||a==='下载目录'){
-   previewTo(a==='下载来源'?'ui.system.download-source':'ui.system.download-dir');return true
+   const restore=message=>{
+    tvDrafts.set(current.key,s);paintTv63(s);
+    if(message)say(message)
+   };
+   const folder=download=>{
+    const choose=value=>{
+     s.interactive.find(n=>n.action==='下载目录').value=value;
+     restore(download?'预览不下载或安装文件。':'仅在此预览中生效。')
+    };
+    tvMusicPanel63(s,'选择下载目录',[
+     ['使用默认目录',()=>choose('应用目录')],
+     ['每次选择副本位置',()=>choose('每次选择副本位置')],
+     ['取消',()=>restore()]
+    ],1,true);
+    tvDrafts.get(current.key).releaseFolder=true
+   };
+   if(a==='下载目录')folder(false);
+   else tvMusicPanel63(s,'下载来源 · GitHub 官方源',[
+    ['在应用内下载并校验',()=>folder(true)],
+    ['在浏览器中下载',()=>restore('本地预览不会打开浏览器。')],
+    ['复制下载链接',()=>restore('本地预览不会修改剪贴板。')],
+    ['取消',()=>restore()]
+   ],0,true);
+   return true
   }
   if(a==='打开发布页'){say('本地演示不会打开浏览器');return true}
  }

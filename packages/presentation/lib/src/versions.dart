@@ -88,30 +88,38 @@ String _releaseProblem(Object e) => e is Failure ? e.description : '操作未完
 
 Future<int?> _packageMenu(BuildContext context,Services s,String title,String detail,
     List<(String,IconData)> actions,{int preferred=0}) {
+  if (s.televisionLayout) {
+    return showDialog<int>(context:context,requestFocus:true,builder:(ctx)=>Dialog(
+      backgroundColor:_tvPanel,
+      child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:660),
+        child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Padding(padding:const EdgeInsets.fromLTRB(20,16,20,8),
+            child:Text(ClientWords.of(ctx,title),maxLines:1,overflow:TextOverflow.ellipsis,
+              style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold,color:_tvInk))),
+          Flexible(child:SingleChildScrollView(
+            padding:const EdgeInsets.fromLTRB(20,0,20,16),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Text(detail,style:const TextStyle(color:_tvSoft,fontSize:17)),
+              const SizedBox(height:14),
+              _TvPackageActions(actions,preferred),
+              _TvRow('取消',()=>Navigator.pop(ctx),icon:Icons.close,translate:true,wrapTitle:true),
+            ]))),
+        ]))));
+  }
   Widget content(BuildContext ctx)=>SingleChildScrollView(
     padding:const EdgeInsets.fromLTRB(20,8,20,20),
     child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text(ClientWords.of(ctx,title),style:s.televisionLayout
-          ?const TextStyle(fontSize:22,fontWeight:FontWeight.bold,color:_tvInk)
-          :Theme.of(ctx).textTheme.titleLarge),
+      Text(ClientWords.of(ctx,title),style:Theme.of(ctx).textTheme.titleLarge),
       const SizedBox(height:10),
-      Text(detail,style:s.televisionLayout?const TextStyle(color:_tvSoft,fontSize:17):null),
+      Text(detail),
       const SizedBox(height:14),
-      if (s.televisionLayout)
-        _TvPackageActions(actions,preferred)
-      else
-        for (final (i,entry) in actions.indexed)
-          ListTile(contentPadding:EdgeInsets.zero,title:AstraText(entry.$1),
-            leading:Icon(entry.$2),trailing:const Icon(Icons.chevron_right),
-            onTap:()=>Navigator.pop(ctx,i)),
+      for (final (i,entry) in actions.indexed)
+        ListTile(contentPadding:EdgeInsets.zero,title:AstraText(entry.$1),
+          leading:Icon(entry.$2),trailing:const Icon(Icons.chevron_right),
+          onTap:()=>Navigator.pop(ctx,i)),
       Align(alignment:Alignment.centerRight,child:TextButton(
         onPressed:()=>Navigator.pop(ctx),child:const AstraText('取消'))),
     ]));
-  if (s.televisionLayout) {
-    return showDialog<int>(context:context,requestFocus:true,builder:(ctx)=>Dialog(backgroundColor:_tvPanel,
-      child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:660),
-        child:Padding(padding:const EdgeInsets.only(top:14),child:content(ctx)))));
-  }
   return showModalBottomSheet<int>(context:context,useSafeArea:true,isScrollControlled:true,
     showDragHandle:true,constraints:const BoxConstraints(maxWidth:560),builder:content);
 }
@@ -571,6 +579,14 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
   final refresh=FocusNode();
   final detail=FocusNode();
   final choices=<String,FocusNode>{};
+  // Rows in the two columns have different heights. Keep vertical
+  // traversal local, with explicit Left/Right crossings by release ID.
+  final _listPane = FocusScopeNode(debugLabel:'release list',
+      directionalTraversalEdgeBehavior:TraversalEdgeBehavior.stop,
+      traversalEdgeBehavior:TraversalEdgeBehavior.parentScope);
+  final _detailPane = FocusScopeNode(debugLabel:'release details',
+      directionalTraversalEdgeBehavior:TraversalEdgeBehavior.stop,
+      traversalEdgeBehavior:TraversalEdgeBehavior.parentScope);
   @override
   void initState() {
     super.initState();
@@ -581,6 +597,7 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
     for (final node in choices.values) { node.dispose(); }
     filter.dispose(); listScroll.dispose();
     refresh.dispose(); detail.dispose();
+    _listPane.dispose(); _detailPane.dispose();
     super.dispose();
   }
   Future<void> _load(bool force) async {
@@ -737,7 +754,7 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
       if (loading) const LinearProgressIndicator(),
       if (problem!=null) Text(problem!,style:TextStyle(color:ink)),
       Expanded(child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Expanded(flex:3,child:Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:(_,e) {
+        Expanded(flex:3,child:FocusScope(node:_listPane,onKeyEvent:(_,e) {
           if (e.logicalKey==LogicalKeyboardKey.arrowRight && e is KeyDownEvent && entry!=null) {
             final row=items.where((item)=>choices[item.number.id]?.hasFocus==true).firstOrNull;
             _select(row??entry,move:true);
@@ -752,7 +769,7 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
         ])))),
         const SizedBox(width:16),
         Expanded(flex:7,child:entry==null ? const SizedBox.shrink():
-          Focus(canRequestFocus:false,skipTraversal:true,onKeyEvent:(_,e){
+          FocusScope(node:_detailPane,onKeyEvent:(_,e){
             if (e.logicalKey==LogicalKeyboardKey.arrowLeft && e is KeyDownEvent) {
               (choices[entry.number.id]??refresh).requestFocus();
               return KeyEventResult.handled;
@@ -764,7 +781,7 @@ class _ReleaseHistoryState extends State<_ReleaseHistory> {
                 style:TextStyle(color:ink,fontWeight:FontWeight.bold,fontSize:21))),
               Padding(padding:const EdgeInsets.all(12),child:Text(_ReleaseNotes.summary(entry.notes),
                 maxLines:5,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontSize:17,height:1.4))),
-              _TvRow(ClientWords.of(context,'更新说明'),()=>_readNotes(context,s,entry),focus:detail),
+              _TvRow(ClientWords.of(context,'更新说明'),()=>_readNotes(context,s,entry),focus:detail,firstInPane:true),
               if (entry.resources.isNotEmpty)
                 _TvRow(ClientWords.of(context,'下载文件'),()=>Navigator.push(context,MaterialPageRoute<void>(
                   builder:(_)=>_ReleaseFiles(s,entry))),icon:Icons.download_outlined),
