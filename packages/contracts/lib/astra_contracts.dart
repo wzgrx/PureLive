@@ -680,6 +680,19 @@ abstract interface class ArchivePlaylist implements LocalPlaylist {
   ArchiveSlice locate(Duration target);
 }
 
+/// A finite index can recover a broken TS clock without asking the old
+/// demuxer to cross the same discontinuity again.
+abstract interface class ArchiveBoundaryIndex implements ArchivePlaylist {
+  /// A native indexed load may need to avoid even one preceding segment
+  /// when the source omits its discontinuity tag.
+  @override
+  ArchiveSlice locate(Duration target, {bool preroll = true});
+
+  /// First segment after [position], without preroll. Unmarked cuts are
+  /// eligible only when the caller observed a timestamp wrap or a running clock reset.
+  ArchiveSlice? restartAfter(Duration position, {required bool wrapped});
+}
+
 /// Optional decoder-side check for a rendered picture during video replays.
 /// Set before opening the media. Audio-only and background output are exempt.
 abstract interface class ReplayFrameMonitor {
@@ -690,6 +703,11 @@ abstract interface class ArchiveDecoder implements Timeline {
   /// Replace media on the existing output without restoring play by default.
   Future<void> enterArchive(ArchiveSlice slice);
 }
+
+/// A decoder whose native in-place seek can follow a different timestamp
+/// epoch even within one indexed window. Reload the same entry with a new
+/// start time rather than reusing its demuxer clock.
+abstract interface class ReloadingArchiveDecoder implements ArchiveDecoder {}
 
 /// Optional disk usage for a live relay. Only completed media fragments are
 /// counted. The native timeline remains the authority for seekability.

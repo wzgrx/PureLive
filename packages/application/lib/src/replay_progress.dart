@@ -374,7 +374,7 @@ final class ReplayProgress {
     return next;
   }
 
-  Future<void> _moveTo(int ms) async {
+  Future<void> _moveTo(int ms,ArchiveSlice? restart) async {
     final at=Duration(milliseconds:ms);
     final source=archive;
     final decoder=owner;
@@ -392,9 +392,19 @@ final class ReplayProgress {
       }
       return;
     }
-    final cut=source.locate(at);
+    // An unmarked timestamp reset in the preceding segment can make
+    // mpv display its first frame while reporting the requested time.
+    // Start in the target segment. A bounded retry can still use preroll
+    // for sources that require the previous GOP.
+    final cut=restart??(source is ArchiveBoundaryIndex &&
+        decoder is ReloadingArchiveDecoder && _retriedAt==null
+        ?source.locate(at,preroll:false):source.locate(at));
     try {
-      if (cut.offset==_base && _retriedAt==null) {
+      // Equal playlist origins do not guarantee equal native seek bases.
+      // In particular mpv may jump forward on a paused seek back to the
+      // first frame after a TS timestamp reset. Keep direct seeks for
+      // decoders with a stable per-window timebase.
+      if (cut.offset==_base && _retriedAt==null && decoder is! ReloadingArchiveDecoder) {
         _seekEvent(SystemEvent.replaySeekDirect);
         await decoder.seek(cut.start).timeout(deadline);
       } else {
@@ -444,7 +454,7 @@ final class ReplayProgress {
   bool get sampled=>!_closed && !_windowFailed && _arrival==null && _restored && !_restoring && !seeking &&
       position>=_preserveUntil && length>0;
   int? _destination;
-  ({int ms,Completer<bool> result})? _pending;
+  ({int ms,Completer<bool> result,ArchiveSlice? restart})? _pending;
   int get target=>_pending?.ms??_destination??position;
   final _elapsed=Stopwatch()..start();
   final int Function()? _monotonicMs;
@@ -555,20 +565,27 @@ final class ReplayProgress {
   final bool _guardClock;
   int? _badClockAt,_retriedAt;
   int _badClocks=0;
+  int? _firstBadStamp;
 
   void _clearClockNoise() {
     _badClockAt=null;
     _badClocks=0;
+    _firstBadStamp=null;
   }
 
   bool _clockJump(int stamp,int now) {
     final trusted=_lastObserved;
     if (!_guardClock || trusted==null) return false;
     // Allow speed changes between samples, including a suspended poller.
-    return stamp<trusted-3500 || stamp>trusted+3500+4*(now-_acceptedAt);
+    // mpv can briefly repeat the window's initial timestamp immediately
+    // before reporting a wrapped PTS. Do not replace the last good sample
+    // at the boundary with that earlier keyframe. Real seeks have a
+    // separate arrival guard and never pass through this filter.
+    final backTolerance=archive!=null && owner is ReloadingArchiveDecoder?350:3500;
+    return stamp<trusted-backTolerance || stamp>trusted+3500+4*(now-_acceptedAt);
   }
 
-  Future<void> _recoverClock(int now) async {
+  Future<void> _recoverClock(int now,int stamp) async {
     final trusted=_lastObserved;
     if (trusted==null || !wantsPlayback()) {
       _clearClockNoise();
@@ -577,14 +594,37 @@ final class ReplayProgress {
     final last=_badClockAt;
     _badClockAt=now;
     _badClocks=last==null || now-last>1500?1:_badClocks+1;
+    if (_badClocks==1) _firstBadStamp=stamp;
     if (_badClocks<3) return;
+    final first=_firstBadStamp;
     _clearClockNoise();
-    await _correctOnce(trusted);
+    // A 33-bit MPEG timestamp at 90 kHz wraps after ~26.5 h. Some
+    // demuxers report that value instead of a reset to zero. Reopening
+    // with the usual preroll would immediately hit the broken cut again.
+    const ptsPeriodMs=95443718;
+    final index=archive;
+    ArchiveSlice? restart;
+    if (index is ArchiveBoundaryIndex && owner is ReloadingArchiveDecoder) {
+      // On uninterrupted playback mpv can instead return to the
+      // window origin and advance from there. Repeated zeroes while
+      // buffering do not establish a new running clock.
+      final origin=_base.inMilliseconds;
+      final reset=first!=null && first>=origin && first-origin<=5000 &&
+          stamp>first && stamp-origin<=15000 && trusted-stamp>60000;
+      final wrapped=reset || ((stamp-ptsPeriodMs).abs()<=15000 && stamp>trusted+60000);
+      final next=index.restartAfter(Duration(milliseconds:trusted),wrapped:wrapped);
+      if (next!=null) {
+        final gap=next.offset.inMilliseconds-trusted;
+        // Never skip an arbitrary segment on a transient clock error.
+        if (gap>0 && gap<=1000+(speed*500).round()) restart=next;
+      }
+    }
+    await _correctOnce(restart?.offset.inMilliseconds??trusted,restart:restart);
   }
 
   // Never correct a failed user seek back to the pre-seek bookmark.
   // A second failure belongs to the session's bounded line recovery.
-  Future<void> _correctOnce(int trusted) async {
+  Future<void> _correctOnce(int trusted,{ArchiveSlice? restart}) async {
     if (_closed || _ended || _windowFailed || seeking || !wantsPlayback()) return;
     if (_retriedAt!=null) {
       _rejectWindow(trusted);
@@ -596,7 +636,7 @@ final class ReplayProgress {
     final retryingDrag=_arrival!=null && _manualIntent==_intent;
     final ticket=_intent+1;
     if (retryingDrag) _manualIntent=ticket;
-    final ok=await _enqueueSeek(trusted,manual:false);
+    final ok=await _enqueueSeek(trusted,manual:false,restart:restart);
     if (!ok && !_closed && !_ended && _intent==ticket) _rejectWindow(trusted);
   }
 
@@ -612,6 +652,14 @@ final class ReplayProgress {
       final raw=observed.position.inMilliseconds;
       final arriving=_arrival!=null;
       final valid=duration>0 && raw>=0 && (!_guardClock || raw<=duration+750);
+      // Do not silently discard an out-of-range timestamp forever. The
+      // picture may still be playing while the controls stay minutes behind.
+      // Never replace a pending user seek with the old bookmark.
+      if (!arriving && _restored && !_restoring && archive!=null &&
+          duration>0 && raw>duration+750) {
+        await _recoverClock(now,raw);
+        return;
+      }
       if (valid && _shortHandoff(duration)) {
         _waitForDuration(now);
         return;
@@ -631,7 +679,7 @@ final class ReplayProgress {
       // the old timestamp for a few frames. Never roll the saved target back.
       if (_settling(now) && !arriving && !_consistent(stamp,now)) return;
       if (!arriving && _clockJump(stamp,now)) {
-        await _recoverClock(now);
+        await _recoverClock(now,stamp);
         return;
       }
       _clearClockNoise();
@@ -699,7 +747,7 @@ final class ReplayProgress {
 
   Future<bool> seek(int ms)=>_enqueueSeek(ms,manual:true);
 
-  Future<bool> _enqueueSeek(int ms,{required bool manual}) {
+  Future<bool> _enqueueSeek(int ms,{required bool manual,ArchiveSlice? restart}) {
     if (_closed || _windowFailed || length<=0) return Future.value(false);
     // Closing during an unconfirmed move must retain the last observed
     // position, even between periodic saves. A startup restore must never
@@ -717,7 +765,7 @@ final class ReplayProgress {
     // A rejected second seek is not proof that the first one landed.
     _pending?.result.complete(false);
     final done=Completer<bool>();
-    _pending=(ms:ms.clamp(0,length),result:done);
+    _pending=(ms:ms.clamp(0,length),result:done,restart:restart);
     _notify();
     if (!_writing) _flush=_drain();
     return done.future;
@@ -734,7 +782,7 @@ final class ReplayProgress {
         try {
           if (_windowFailed) continue;
           await _serial(() async {
-            if (ticket==_intent) await _moveTo(request.ms);
+            if (ticket==_intent) await _moveTo(request.ms,request.restart);
           });
           if (_closed || ticket!=_intent) continue;
           if (_ended && request.ms<length) {

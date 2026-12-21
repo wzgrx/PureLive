@@ -23595,7 +23595,7 @@
       "route.HuyaArchives",
       "site.huya"
     ],
-    "note": "长回放跳转保留实际观看位置，识别旧时钟后按最新目标纠正一次。换播放器时暂时的片段长度不作为整场时长。字幕等时钟确认后恢复。暂停或缓冲时，相同进度不重复刷新控制条。Windows 10 与安卓原机待验。",
+    "note": "长回放跳转保留实际观看位置，识别旧时钟后按最新目标纠正一次。mpv 在同一索引窗口定位时重新加载，回到窗口起点直接解码首帧。连续越界时按邻近分片切点恢复，避免快进沿用冻结的时间。换播放器时暂时的片段长度不作为整场时长。字幕等时钟确认后恢复。暂停或缓冲时，相同进度不重复刷新控制条。Windows 10 与安卓原机待验。",
     "links": [
       [
         "分片跳转后核对媒体时钟",
@@ -23648,14 +23648,24 @@
         "bool _oldTrajectory(int? position,int gap,double speed,"
       ],
       [
+        "越界恢复从相邻分片首帧开始",
+        "packages/adapters/lib/archive_window.dart",
+        "ArchiveSlice? restartAfter(Duration position,"
+      ],
+      [
+        "mpv 回到分片起点不执行零秒定位",
+        "packages/media/lib/astra_media.dart",
+        "final start=slice.start==Duration.zero?null:slice.start;"
+      ],
+      [
         "跳转失败按原目标纠正一次",
         "packages/application/lib/src/replay_progress.dart",
-        "Future<void> _correctOnce(int trusted)"
+        "Future<void> _correctOnce(int trusted,"
       ],
       [
         "连续异常只重定位一次",
         "packages/application/lib/src/replay_progress.dart",
-        "Future<void> _recoverClock(int now)"
+        "Future<void> _recoverClock(int now,"
       ],
       [
         "快进从最新拖动意图起算",

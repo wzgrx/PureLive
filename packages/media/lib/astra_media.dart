@@ -79,7 +79,7 @@ final class _IdleMpv {
   final Object config;
 }
 
-class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ArchiveDecoder, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
+class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ReloadingArchiveDecoder, MediaCompletion, VideoGeometry, VideoFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -287,7 +287,11 @@ class MpvDecoder implements Decoder, PreparedTranslationInput, SubtitleDecoderBr
     _resetEstimate();
     // Set the initial offset as part of the load. A separate late seek
     // could position the previous document or transiently play from zero.
-    await player.open(Media(uri.toString(),start:slice.start),play:false);
+    // An explicit start=0 is a native seek. On an HLS timestamp reset
+    // this can skip the first GOP even while the clock reports zero.
+    // Opening without a start position decodes the first packet instead.
+    final start=slice.start==Duration.zero?null:slice.start;
+    await player.open(Media(uri.toString(),start:start),play:false);
     if (_closed) return;
     if (_speed!=1) await player.setRate(_speed);
     if (_closed) return;

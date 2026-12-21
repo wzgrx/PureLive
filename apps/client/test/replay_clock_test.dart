@@ -25,6 +25,8 @@ final class _NativeClock implements ArchiveDecoder {
   Future<void> rate(double value) async {}
 }
 
+final class _ReloadClock extends _NativeClock implements ReloadingArchiveDecoder {}
+
 final class _Comments implements CursorComments {
   final reads = <int>[];
   @override
@@ -55,13 +57,23 @@ final class _Cues implements VideoAnnotations {
   ];
 }
 
-final class _Windows implements ArchivePlaylist {
+final class _Windows implements ArchiveBoundaryIndex {
+  @override
+  ArchiveSlice? restartAfter(Duration position, {required bool wrapped}) {
+    // A six-second TS segment without an explicit discontinuity marker.
+    if (!wrapped || position.inSeconds != 947) return null;
+    return (entry: entry.resolve('158.m3u8'),
+        offset: const Duration(seconds: 948), start: Duration.zero);
+  }
+
+  final prerolls = <bool>[];
   @override
   final entry = Uri.parse('http://127.0.0.1:8080/master.m3u8');
   @override
   Duration get length => const Duration(hours: 1);
   @override
-  ArchiveSlice locate(Duration target) {
+  ArchiveSlice locate(Duration target, {bool preroll = true}) {
+    prerolls.add(preroll);
     final offset = Duration(minutes: target.inMinutes);
     return (entry: entry.resolve('w${offset.inMinutes}.m3u8'),
         offset: offset, start: target - offset);
@@ -79,8 +91,8 @@ void main() {
   var now = 0;
 
   Future<void> open({bool indexed = false, int? resumeMs, int? initialDuration,
-      bool paused = false, void Function()? pausedRetry}) async {
-    native = _NativeClock();
+      bool paused = false, void Function()? pausedRetry, _NativeClock? decoder}) async {
+    native = decoder ?? _NativeClock();
     if (initialDuration != null) {
       native.duration = initialDuration;
       native.ms = initialDuration;
@@ -157,6 +169,36 @@ void main() {
     expect(clock.presentationMs, 958040);
     expect(cues.caption, 'actual');
     expect(cursor.reads, [947000, 958040]);
+  });
+
+  test('paused indexed mpv seeks reload even at the same window origin', () async {
+    await open(indexed: true, paused: true, decoder: _ReloadClock());
+    expect(await clock.seek(1205000), isTrue);
+    await samples([5000]);
+    expect(clock.presentationMs, 1205000);
+    expect(await clock.seek(1200000), isTrue);
+    expect(native.seeks, isEmpty);
+    expect((clock.archive as _Windows).prerolls, [false, false]);
+    expect(native.entries.map((e) => e.offset.inSeconds), [1200, 1200]);
+    expect(native.entries.map((e) => e.start.inSeconds), [5, 0]);
+    await samples([14023]);
+    expect(clock.presentationMs, isNull);
+    expect(clock.target, 1200000);
+    await samples([0]);
+    expect(clock.presentationMs, 1200000);
+    expect(failures, 0);
+  });
+
+  test('a stable decoder can seek within its current indexed window', () async {
+    await open(indexed: true, paused: true);
+    expect(await clock.seek(1205000), isTrue);
+    await samples([5000]);
+    expect(await clock.seek(1200000), isTrue);
+    expect(native.entries, hasLength(1));
+    expect(native.seeks, [0]);
+    expect((clock.archive as _Windows).prerolls, [true, true]);
+    await samples([0]);
+    expect(clock.presentationMs, 1200000);
   });
 
   test('a sustained reset reanchors once and waits for moving samples', () async {
@@ -302,6 +344,60 @@ void main() {
     expect(native.seeks,[937000]);
     expect(clock.presentationMs,937480);
     expect(failures,0);
+  });
+
+  test('a wrapped TS clock cannot strand the next +10s on an old frame', () async {
+    await open(indexed: true, decoder: _ReloadClock());
+    await timedSamples([944625, 95444280]);
+    expect(native.entries, isEmpty);
+    expect(clock.presentationMs, 947000);
+    await timedSamples([95444760]);
+    final restart = native.entries.single;
+    expect(restart.entry.path, '/158.m3u8');
+    expect(restart.start, Duration.zero);
+    expect(clock.target, 948000);
+    expect(clock.presentationMs, isNull);
+    expect(store.preference(clock.saved), 947000);
+    await timedSamples([0, 480, 960]);
+    expect(clock.presentationMs, 948960);
+    expect(await clock.seekChapter(clock.chapterTarget + 10000), isTrue);
+    expect(clock.target, 958960);
+    expect(failures, 0);
+  });
+
+  test('a running clock reset at an unmarked cut restarts without preroll', () async {
+    await open(indexed: true, decoder: _ReloadClock());
+    await timedSamples([0, 2648, 4398]);
+    expect(native.entries.single.entry.path, '/158.m3u8');
+    expect(clock.target, 948000);
+    await timedSamples([0, 480, 960]);
+    expect(await clock.seekChapter(clock.chapterTarget + 10000), isTrue);
+    expect(clock.target, 958960);
+    expect(failures, 0);
+  });
+
+  test('a frozen zero does not prove an unmarked cut', () async {
+    await open(indexed: true, decoder: _ReloadClock());
+    await timedSamples([0, 0, 0]);
+    expect(clock.target, 947000);
+    expect(failures, 0);
+  });
+
+  test('transient, paused and superseded clock noise never skips a segment', () async {
+    await open(indexed: true, decoder: _ReloadClock());
+    await timedSamples([95443800, 95444280, 947480]);
+    playing = false;
+    await timedSamples([95444800, 95445280, 95445760]);
+    expect(native.entries, isEmpty);
+    expect(clock.presentationMs, 947480);
+    playing = true;
+    expect(await clock.seek(1300000), isTrue);
+    await timedSamples([95446000, 95446500, 95447000]);
+    expect(native.entries, hasLength(1));
+    expect(clock.target, 1300000);
+    await timedSamples([40000, 40480]);
+    expect(clock.presentationMs, 1300480);
+    expect(failures, 0);
   });
 
   test('a paused handoff waits for the full duration before restoring or accepting EOF', () async {

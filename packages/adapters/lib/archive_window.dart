@@ -201,7 +201,7 @@ final class _ArchiveIndex {
   late final Uint8List body;
 }
 
-final class _ArchiveWindow implements ArchivePlaylist, ObservableLocalPlaylist {
+final class _ArchiveWindow implements ArchiveBoundaryIndex, ObservableLocalPlaylist {
   @override
   bool get fragmentedFlv => false;
   @override
@@ -243,9 +243,7 @@ final class _ArchiveWindow implements ArchivePlaylist, ObservableLocalPlaylist {
   @override
   Future<void> close()=>relay.close();
 
-  @override
-  ArchiveSlice locate(Duration target) {
-    final us=target.inMicroseconds.clamp(0,length.inMicroseconds-1);
+  int _partAt(int us) {
     var left=0,right=parts.length;
     while (right-left>1) {
       final middle=(left+right)~/2;
@@ -255,8 +253,28 @@ final class _ArchiveWindow implements ArchivePlaylist, ObservableLocalPlaylist {
         right=middle;
       }
     }
+    return left;
+  }
+
+  @override
+  ArchiveSlice? restartAfter(Duration position,{required bool wrapped}) {
+    if (position.isNegative || position>=length) return null;
+    final current=_partAt(position.inMicroseconds);
+    final next=current+1;
+    if (next>=parts.length || !wrapped && parts[next].period==parts[current].period) return null;
+    return _slice(next,parts[next].start);
+  }
+
+  @override
+  ArchiveSlice locate(Duration target,{bool preroll=true}) {
+    final us=target.inMicroseconds.clamp(0,length.inMicroseconds-1);
+    var left=_partAt(us);
     // Decode a little pre-roll, never across an unrelated timestamp epoch.
-    if (left>0 && parts[left-1].period==parts[left].period) left--;
+    if (preroll && left>0 && parts[left-1].period==parts[left].period) left--;
+    return _slice(left,us);
+  }
+
+  ArchiveSlice _slice(int left,int us) {
     final base=parts[left].start;
     return (entry:left==0?entry:Uri.parse(relay._origin+_root+left.toString()+'.m3u8'),
         offset:Duration(microseconds:base),start:Duration(microseconds:us-base));
