@@ -110,7 +110,22 @@ enum SharedRoomInbox {
     _ = Darwin.unlink(url.path)
   }
 
-  private static func scan(_ folder: URL) throws -> (entries: [Entry], bytes: Int, occupied: Int) {
+  // A staged body reserves a slot before a receipt is visible. Publishing
+  // converts only this batch's reservations, leaving other transfers intact.
+  struct Inventory {
+    let entries: [Entry]
+    let bytes: Int
+    let reservations: Set<UUID>
+
+    var freeSlots: Int { capacity - entries.count - reservations.count }
+
+    func canPublish(_ batch: [Entry]) -> Bool {
+      let claimed = Set(batch.lazy.filter { $0.name != nil && $0.error == nil }.map(\.id))
+      return batch.count - reservations.intersection(claimed).count <= freeSlots
+    }
+  }
+
+  private static func scan(_ folder: URL) throws -> Inventory {
     let urls = try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys),
                                            options: .skipsHiddenFiles)
     let now = Date()
@@ -148,12 +163,12 @@ enum SharedRoomInbox {
     }
     let referenced = Set(pending.filter { $0.name != nil }.map(\.id))
     var bytes = 0
-    var occupied = pending.count
+    var reservations = Set<UUID>()
     for (id, body) in bodies {
       if !referenced.contains(id) {
         if now.timeIntervalSince(body.date) >= lifetime { removeCopy(body.url) }
         if !files.fileExists(atPath: body.url.path) { continue }
-        occupied += 1
+        reservations.insert(id)
       }
       bytes = min(byteLimit, bytes + min(byteLimit, body.bytes))
     }
@@ -169,7 +184,7 @@ enum SharedRoomInbox {
       }
       if pending[index].error != nil { pending[index].size = 0 }
     }
-    return (pending.sorted { $0.created < $1.created }, bytes, occupied)
+    return Inventory(entries: pending.sorted { $0.created < $1.created }, bytes: bytes, reservations: reservations)
   }
 
   private static func openFile(_ url: URL) throws -> (FileHandle, stat) {
@@ -208,7 +223,7 @@ enum SharedRoomInbox {
       let size = Int(before.st_size)
       let output = try locked { folder -> FileHandle in
         let current = try scan(folder)
-        guard current.occupied < capacity, size <= byteLimit - current.bytes else { throw InboxError.full }
+        guard current.freeSlots > 0, size <= byteLimit - current.bytes else { throw InboxError.full }
         let target = payload(id, in: folder)
         try Data().write(to: target, options: [.withoutOverwriting, .completeFileProtection])
         owned = target
@@ -265,7 +280,7 @@ enum SharedRoomInbox {
       if !text.isEmpty && !current.entries.contains(where: { $0.text == text }) {
         incoming.append(Entry(id: UUID(), created: Date(), text: text))
       }
-      guard current.entries.count + incoming.count <= capacity else { throw InboxError.full }
+      guard current.canPublish(incoming) else { throw InboxError.full }
       let now = Date()
       var created = [URL]()
       do {

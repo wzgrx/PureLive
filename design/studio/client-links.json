@@ -41265,7 +41265,7 @@
       "ui.iptv.guide",
       "ui.iptv.origin"
     ],
-    "note": "iPhone 和 iPad 的系统分享扩展接受文件和文字。用户点发送后才复制到共享收件箱。未配置共享容器时提供手动导入提示。待验证签名、云端文件和锁屏中断。",
+    "note": "iPhone 和 iPad 的系统分享扩展接受文件和文字。用户点发送后才复制到共享收件箱。暂存与待接收内容共用 12 个名额，提交本批时复用已预留的位置。未配置共享容器时提供手动导入提示。待验证签名、云端文件和锁屏中断。",
     "links": [
       [
         "iOS 文件分享声明",
@@ -41291,6 +41291,11 @@
         "共享文件总额度",
         "apps/client/ios/Share/SharedRoomInbox.swift",
         "private static let byteLimit = 96 * 1024 * 1024"
+      ],
+      [
+        "共享收件箱的预留名额",
+        "apps/client/ios/Share/SharedRoomInbox.swift",
+        "func canPublish(_ batch: [Entry])"
       ],
       [
         "共享容器暂存副本",

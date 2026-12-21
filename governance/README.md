@@ -13,6 +13,12 @@
 
 ## 2026-12-21 工作区集中验收
 
+### Apple 分享接收与隐私清单
+
+- 在 Linux 的 Swift 6.1.3 隔离环境中，以临时目录代替 App Group，适配 Darwin 文件接口。修复前，12 个文件暂存后仍能插入文字，导致整批提交失败。修复后，其他分享占不到预留位置，原批按顺序发布、读取、确认并释放，源文件保留。[名额回归测试](../apps/client/ios/RunnerTests/RunnerTests.swift)通过。
+- 解析两个 Xcode 工程，核对 iOS、RoomShare、macOS 各自打包一份隐私清单，按 [Apple API 用途说明](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons?language=objc) 区分文件元数据、可用空间和播放计时。13 个 Swift 文件通过语法检查。
+- [旧提交的构建](https://github.com/wzgrx/PureLive/actions/runs/49018444829)早于本次改动，[后一次作业](https://github.com/wzgrx/PureLive/actions/runs/49029642043)取消。当前版本还需 Apple SDK 编译、签名、App Group 与分享扩展实机验证。
+
 ### 公开直播与分享入口
 
 以 `45f2bf0a9` 为基准，Ubuntu 26.04.1、Dart 3.14.3、FFmpeg 9.0.2。验证环境与分支的根锁文件及 providers、application、contracts、adapters 四个包的 lib 目录一致。
