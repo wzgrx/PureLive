@@ -213,6 +213,34 @@ void main() {
     expect(cursor.reads, [947000, 958040]);
   });
 
+  test('paused seek waits for play, buffering waits for the decoder, empty is final', () async {
+    await open();
+    final cursor = _Comments();
+    final text = VideoTextClock(clock, cursor, store, language: 'zh',
+        present: (_) => fail('empty page'), resetScreen: () {});
+    addTearDown(text.close);
+    void show({bool buffering = false}) => text.configure(
+      visible: true, playing: playing, buffering: buffering, globalChat: true, portraitHidden: false,
+    );
+    playing = false;
+    show();
+    expect(await clock.seek(957000), isTrue);
+    await samples([957000, 957000]);
+    await Future<void>.delayed(Duration.zero);
+    expect(text.waitingForPlayback, isTrue);
+    show(buffering: true);
+    expect(text.waitingForPlayback, isFalse);
+    expect(cursor.reads, isEmpty);
+    playing = true;
+    show();
+    await Future<void>.delayed(Duration.zero);
+    expect(cursor.reads, [957000]);
+    expect(text.commentState, VideoTextStatus.absent);
+    playing = false;
+    show();
+    expect(text.waitingForPlayback, isFalse);
+  });
+
   test('a skipped first segment cannot confirm a paused seek or change its bookmark', () async {
     var attempts = 0;
     await open(indexed: true, paused: true, decoder: _ReloadClock(), pausedRetry: () => attempts++);

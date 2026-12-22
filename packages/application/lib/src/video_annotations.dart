@@ -118,7 +118,8 @@ final class VideoTextClock implements SubtitleTrackDiscovery {
   bool get current=>!_dead && !clock.closed && (_annotations?.current??true) && !_invalid;
   bool get showCaptions=>_showCaptions;
   bool get showComments=>_showComments;
-  bool get waitingForPlayback=>_cursor!=null && !_play && commentState==VideoTextStatus.idle;
+  bool _paused=false;
+  bool get waitingForPlayback=>_cursor!=null && _paused && commentState==VideoTextStatus.idle;
   bool _portraitHidden=false;
   bool get portraitHidden=>_portraitHidden;
   bool get globalChat=>_chat;
@@ -235,10 +236,13 @@ final class VideoTextClock implements SubtitleTrackDiscovery {
     resetScreen();
   }
   void configure({required bool visible,required bool playing,required bool globalChat,
-      required bool portraitHidden}) {
+      required bool portraitHidden,bool buffering=false}) {
     if (_dead) return;
     final reset=_active && !visible || _chat && !globalChat || !_portraitHidden && portraitHidden;
-    final changed=_chat!=globalChat || _portraitHidden!=portraitHidden || _play!=playing;
+    // Buffering also stops delivery, but needs no action from the viewer.
+    final paused=visible && !playing && !buffering;
+    final changed=_chat!=globalChat || _portraitHidden!=portraitHidden || _play!=playing || _paused!=paused;
+    _paused=paused;
     _portraitHidden=portraitHidden;
     _active=visible;
     _play=playing;

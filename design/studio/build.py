@@ -9,6 +9,7 @@ parser.add_argument('--probe',type=Path)
 parser.add_argument('--project',type=Path)
 parser.add_argument('--evidence',type=Path,help='Optional local design/ directory with full Neon and runtime evidence')
 parser.add_argument('--previews',type=Path,help='Desktop snapshot folder with run.jsonl and PNGs, for inspection only')
+parser.add_argument('--local-playback',type=Path,help='Embed additional private playback runs in the local HTML only')
 args=parser.parse_args()
 if args.output and args.output.resolve().is_relative_to(here):
  raise SystemExit('Choose a destination outside studio sources.')
@@ -289,12 +290,25 @@ for table in (trace['renderer'],sources):
 # separate from device acceptance and from per-board review status.
 data['videoRuns']=[]
 playback_hosts={'android':'Android 模拟器','windows':'Windows'}
-for index in sorted((here/'runtime').glob('*/index.json')):
+indexes=sorted((here/'runtime').glob('*/index.json'))
+if args.local_playback:
+ root=args.local_playback.resolve()
+ extra=sorted(root.glob('*/index.json'))
+ if not extra:raise SystemExit('Expected local playback folders with index.json')
+ if any(not p.resolve().is_relative_to(root) or
+        p.parent.name.partition('-')[0] not in playback_hosts for p in extra):
+  raise ValueError('Invalid local playback folder')
+ print('Private playback captures included. Keep this HTML local.')
+ indexes.extend(extra)
+for index in indexes:
  folder=index.parent
  host=folder.name.partition('-')[0]
  if host not in playback_hosts:continue
  run=json.loads(read(index))
  run['platform']=playback_hosts[host]
+ if not run['inputs'] or not run['frames'] or any(
+     not (d.parent/path).resolve().is_relative_to(d.parent) for path in run['inputs']):
+  raise ValueError('Invalid playback evidence in '+folder.name)
  run['stale']=any(not (d.parent/path).is_file() or
      hashlib.sha256(read(d.parent/path).encode()).hexdigest()!=digest
      for path,digest in run['inputs'].items())
@@ -302,6 +316,7 @@ for index in sorted((here/'runtime').glob('*/index.json')):
   if not re.fullmatch('[a-z0-9]+',key) or item['board'] not in e:
    raise ValueError('Unknown video sample '+key)
   image=folder/(key+'.png')
+  if not image.resolve().is_relative_to(folder.resolve()):raise ValueError('Invalid playback image '+key)
   raw=image.read_bytes()
   if hashlib.sha256(raw).hexdigest()!=item['sha']:
    raise ValueError('Video sample changed: '+key)

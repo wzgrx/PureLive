@@ -132,7 +132,7 @@ extension _VideoTextControls on _Playing {
       visible:!_minimized && (!_hidden || floating) && !_onlySound &&
           (session.stage==Stage.playing || session.stage==Stage.paused ||
               session.stage==Stage.buffering),
-      playing:session.stage==Stage.playing,
+      playing:session.stage==Stage.playing,buffering:session.stage==Stage.buffering,
       portraitHidden:!floating && _upright && _portraitChat=='hidden',
       globalChat:chat && _masterChat && (!floating || widget.s.library.preference('pipChat')!=false));
   }
@@ -248,6 +248,37 @@ class _TimedSubtitles extends StatelessWidget {
     })));
 }
 
+String _videoCommentStatus(VideoTextClock text,{bool inList=false}) {
+  if (text.portraitHidden) return '竖屏画面已隐藏弹幕，可在弹幕设置中调整';
+  if (!text.globalChat) return '画面弹幕已关闭';
+  if (!text.showComments) return '已关闭';
+  if (text.waitingForPlayback) return '继续播放后加载弹幕';
+  return switch(text.commentState) {
+    VideoTextStatus.ready=>inList?'等待新弹幕':'按视频时间显示，沿用弹幕屏蔽规则',
+    VideoTextStatus.absent=>'当前时段没有弹幕',
+    VideoTextStatus.failed=>text.limited?'平台暂未开放视频弹幕':'当前时段弹幕读取失败',
+    _=>'正在读取当前时段…',
+  };
+}
+
+// While the list is empty a page can fail or finish without publishing any
+// chat event. Listen here only, independently of the high-frequency UI clock.
+class _ReplayDiscussionHint extends StatelessWidget {
+  const _ReplayDiscussionHint(this.text,{required this.local});
+  final VideoTextClock text;
+  final bool local;
+
+  @override
+  Widget build(BuildContext context)=>StreamBuilder<void>(
+    stream:text.changes,
+    builder:(context,_) {
+      if (!text.current) return const SizedBox.shrink();
+      if (!text.commentsEnabled && local) return const _DiscussionHint('本地弹幕，仅自己可见');
+      return _DiscussionHint(_videoCommentStatus(text,inList:true));
+    },
+  );
+}
+
 class _TextOptions extends StatelessWidget {
   const _TextOptions(this.text,{required this.television,required this.comments,required this.switchGlobal});
   final VideoTextClock text;
@@ -266,19 +297,6 @@ class _TextOptions extends StatelessWidget {
       _=>'正在读取字幕…',
     });
   }
-  String _commentStatus() {
-    if (text.portraitHidden) return '竖屏画面已隐藏弹幕，可在弹幕设置中调整';
-    if (!text.globalChat) return '画面弹幕已关闭';
-    if (!text.showComments) return '已关闭';
-    if (text.waitingForPlayback) return '继续播放后加载弹幕';
-    return switch(text.commentState) {
-      VideoTextStatus.ready=>'按视频时间显示，沿用弹幕屏蔽规则',
-      VideoTextStatus.absent=>'当前时段没有弹幕',
-      VideoTextStatus.failed=>text.limited?'平台暂未开放视频弹幕':'当前时段弹幕读取失败',
-      _=>'正在读取当前时段…',
-    };
-  }
-
   Widget _televisionPanel(BuildContext ctx,{required bool retry}) {
     final primary=text.showCaptions?AstraIcons.captionsActive:AstraIcons.captions;
     final showChat=text.globalChat && !text.portraitHidden;
@@ -293,7 +311,7 @@ class _TextOptions extends StatelessWidget {
         toggled:text.commentsEnabled,enabled:showChat),
       if (!text.globalChat && !text.portraitHidden) _TvRow(ClientWords.of(ctx,'开启画面弹幕'),switchGlobal,
         autofocus:!text.hasCaptions,firstInPane:!text.hasCaptions),
-      Padding(padding:const EdgeInsets.fromLTRB(13,6,13,16),child:Text(ClientWords.of(ctx,_commentStatus()),
+      Padding(padding:const EdgeInsets.fromLTRB(13,6,13,16),child:Text(ClientWords.of(ctx,_videoCommentStatus(text)),
         style:const TextStyle(color:_tvSoft,fontSize:17,height:1.4))),
       if (text.showCaptions) ...[
         Padding(padding:const EdgeInsets.fromLTRB(13,0,13,8),
@@ -344,7 +362,7 @@ class _TextOptions extends StatelessWidget {
       if (text.hasCaptions) const Divider(height:16),
       SwitchListTile(title:const AstraText('视频弹幕'),value:text.commentsEnabled,
         secondary:Icon(text.commentsEnabled?AstraIcons.danActive:AstraIcons.dan),
-        subtitle:Text(ClientWords.of(ctx,_commentStatus())),onChanged:text.globalChat && !text.portraitHidden?comments:null),
+        subtitle:Text(ClientWords.of(ctx,_videoCommentStatus(text))),onChanged:text.globalChat && !text.portraitHidden?comments:null),
       if (!text.globalChat && !text.portraitHidden)
         Align(alignment:Alignment.centerRight,child:TextButton(onPressed:switchGlobal,
             child:Text(ClientWords.of(ctx,'开启画面弹幕'),style:TextStyle(color:colors.primary)))),

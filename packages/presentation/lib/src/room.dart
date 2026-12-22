@@ -4166,13 +4166,13 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                             onPressed: () => _insights(1, true),
                             label: Text('查看本次观看历史 · $earlier 条'),
                           )
+                        : !special && timed
+                        ? _ReplayDiscussionHint(_videoText!,local:_local.enabled)
                         : _DiscussionHint(
                             special
                                 ? '暂无醒目留言'
                                 : online
                                 ? (_masterChat?'等待新弹幕':'当前时段没有弹幕')
-                                : timed && _videoText?.commentsEnabled==true
-                                ? '等待新弹幕'
                                 : _local.enabled?'本地弹幕，仅自己可见':'当前时段没有弹幕',
                           ),
                   )

@@ -18925,7 +18925,7 @@
       "ui.replay.douyu",
       "ui.tv.video-player"
     ],
-    "note": "斗鱼回放按实际毫秒进度读取弹幕。手机窄屏合并入口，宽屏提供快捷切换，电视保留焦点。切集和拖动清除旧帧，本地消息独立保留。Studio 只演示本地样例。跳转期间暂停读取新游标，落点确认后再加载。",
+    "note": "斗鱼回放按实际毫秒进度读取弹幕。手机窄屏合并入口，宽屏提供快捷切换，电视保留焦点。切集和拖动清除旧帧，本地消息独立保留。Studio 只演示本地样例。跳转期间暂停读取新游标。暂停拖动后提示继续播放，缓冲、空时段、网络失败和平台限制单独显示。",
     "links": [
       [
         "时间游标与字幕能力",
@@ -18961,6 +18961,16 @@
         "回看重置相似度窗口",
         "packages/application/lib/src/chat_filter.dart",
         "void resetDuplicates()"
+      ],
+      [
+        "回放弹幕空列表提示",
+        "packages/presentation/lib/src/video_captions.dart",
+        "class _ReplayDiscussionHint"
+      ],
+      [
+        "回放弹幕读取状态",
+        "packages/presentation/lib/src/video_captions.dart",
+        "String _videoCommentStatus("
       ],
       [
         "分集弹幕临时列表",
