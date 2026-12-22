@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -264,6 +265,59 @@ void main() {
       expect(await clip.pending.readAsBytes(), [0, 0, 0, 8]);
     },
   );
+
+  for (final failed in [false, true]) {
+    test('short live window polls while reads are pending, ordered commit (failure=$failed)', () async {
+      final root = await Directory.systemTemp.createTemp('astra-window-');
+      addTearDown(() => root.delete(recursive: true));
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final refreshed = Completer<void>();
+      final requested = <int>[];
+      var polls = 0;
+      server.listen((request) async {
+        final reply = request.response;
+        final path = request.uri.pathSegments.single;
+        if (path == 'live.m3u8') {
+          final first = ++polls == 1 ? 1 : 2;
+          reply.writeln('#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:$first');
+          for (int i = first; i < first + 3; i++) {
+            reply.writeln('#EXTINF:1,\n$i.ts');
+          }
+          if (first == 2) {
+            reply.writeln('#EXT-X-ENDLIST');
+            refreshed.complete();
+          }
+        } else {
+          final n = int.parse(path.split('.').first);
+          requested.add(n);
+          if (n == 1) await refreshed.future.timeout(const Duration(seconds: 5));
+          if (failed && n == 2) {
+            reply.statusCode = 404;
+          } else {
+            reply.add([0x47, 1, 0, 0x10 + n, ...List.filled(184, 0)]);
+          }
+        }
+        await reply.close();
+      });
+      final archive = DiskArchive(root);
+      final job = archive.begin(
+        Room(RoomId('direct', 'window'), name: 'Local', title: 'Live'),
+        Line(Uri.http('127.0.0.1:'+server.port.toString(), '/live.m3u8')),
+        limit: 0, gifts: false,
+      );
+      addTearDown(job.stop);
+      final take = await job.result;
+      expect(polls, 2);
+      expect(requested.toSet().length, requested.length);
+      final data = await File(archive.open(take).link!.toFilePath()).readAsBytes();
+      expect([for (int i = 3; i < data.length; i += 188) data[i]],
+          failed ? [17] : [17, 18, 19, 20]);
+      final outcome = job as CaptureOutcome;
+      expect(outcome.unexpectedEnd, failed);
+      expect(outcome.failure?.httpStatus, failed ? 404 : null);
+    });
+  }
 
   for (final renew in [true, false]) {
     test(

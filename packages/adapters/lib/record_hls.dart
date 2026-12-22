@@ -341,13 +341,65 @@ final class _RecordingSegment {
   }
 }
 
+/// Download short live segments while the next manifest is being polled.
+/// Keep one ordered writer. A failed read retires all later data, including
+/// already downloaded spill files, without turning a network loss into Stop.
+final class _LiveSegmentQueue {
+  _LiveSegmentQueue(this.owner);
+  final _Capture owner;
+  final _pending=ListQueue<Future<void>>();
+  Object? _error;
+  StackTrace? _stack;
+
+  void check() {
+    if (_error!=null) Error.throwWithStackTrace(_error!,_stack!);
+  }
+
+  Future<void> add(_MediaItem item,Future<void> Function(_MediaItem,_RecordingSegment) write) async {
+    if (_pending.length>=4) await _pending.first;
+    check();
+    if (owner.stopped) return;
+    final previous=_pending.lastOrNull;
+    final read=owner._stage(item.body,transport:true);
+    // Observe immediately even when this request fails before its predecessor.
+    // The ordered await below receives the original error and stack.
+    read.ignore();
+    Future<void> commit() async {
+      try {
+        if (previous!=null) await previous;
+        final body=await read;
+        if (body==null) return;
+        try {
+          if (_error==null && !owner.stopped) await write(item,body);
+        } finally {
+          await body.release();
+        }
+      } catch (error,stack) {
+        if (_error==null) {
+          _error=error;
+          _stack=stack;
+          owner._closeNetwork();
+        }
+      } finally {
+        _pending.removeFirst();
+      }
+    }
+    _pending.addLast(commit());
+  }
+
+  Future<void> drain() async {
+    if (_pending.isNotEmpty) await _pending.last;
+    check();
+  }
+}
+
 extension _RecordMedia on _Capture {
-  // Reads are serial. Share exactly one cancellable delay with playlist
-  // polling so a long capture never accumulates listeners on a stop future.
+  // Playlist polling and bounded segment retries can overlap. Each wait
+  // retires its own handle and a stop wakes all outstanding delays.
   Future<void> _waitForRead(Duration delay) async {
-    if (stopped) return;
+    if (stopped || _networkClosed || delay<=Duration.zero) return;
     final pause=Completer<void>();
-    _poll=pause;
+    _readWaits.add(pause);
     final wake=Timer(delay,(){
       if (!pause.isCompleted) pause.complete();
     });
@@ -355,7 +407,7 @@ extension _RecordMedia on _Capture {
       await pause.future;
     } finally {
       wake.cancel();
-      _poll=null;
+      _readWaits.remove(pause);
     }
   }
 
@@ -367,7 +419,7 @@ extension _RecordMedia on _Capture {
     } catch (e) {
       final retry=e is SocketException || e is TimeoutException || e is HttpException ||
           e is _ShortSegment || e is Failure && const {408,500,502,503,504}.contains(e.httpStatus);
-      if (stopped || !retry) rethrow;
+      if (_networkClosed || stopped || !retry) rethrow;
       await _waitForRead(const Duration(milliseconds:450));
       if (stopped) rethrow;
       try {
@@ -520,72 +572,99 @@ extension _RecordMedia on _Capture {
     _MediaItem? committed;
     HlsObject? installed;
     Digest? signature;
-    var stalls=0;
     int? audioFormat;
-    while (!stopped) {
-      if (playlist.child!=null) throw const FormatException('媒体清单切换为主清单');
-      final segments=playlist.segments;
-      final from=committed!=null ? playlist.resumeAfter(committed)
-          : playlist.entry(paired:false);
-      final before=bytes;
-      for (final item in segments.skip(from)) {
-        if (stopped) return;
-        _RecordPlaylist.checkNext(committed,item);
-        if (committed!=null && (item.init==null)!=(installed==null)) {
-          throw const Failure(Problem.unavailable,'录制容器已改变，已停止合并');
-        }
-        _RecordingSegment? header,body;
-        try {
-          final init=item.init;
-          if (init!=null && (init!=installed || item.boundary)) {
-            header=await _stage(init,transport:false);
-            if (header==null || stopped) return;
-            final fingerprint=await sha256.bind(header.blocks()).single;
-            if (signature!=null && signature!=fingerprint) {
-              throw const Failure(Problem.unavailable,'初始化段已改变，已停止合并');
-            }
-            signature=fingerprint;
-          }
-          if (stopped) return;
-          body=await _stage(item.body,transport:init==null);
-          if (body==null || stopped) return;
-          final partBytes=body.length+(committed==null?(header?.length??0):0);
-          if (limit>0 && partBytes>limit-bytes) {
-            if (bytes==0) throw const Failure(Problem.unsupported,'首个完整分片超过录制上限，请调大单文件上限');
-            limited=true;
-            stop();
-            return;
-          }
-          final packed=init==null?await body.packedAudioFormat():null;
-          if (stopped) return;
-          if (committed!=null && packed!=audioFormat) {
+    Future<void> write(_MediaItem item,[_RecordingSegment? ready]) async {
+      _RecordingSegment? header,body;
+      try {
+        final init=item.init;
+        if (init!=null && (init!=installed || item.boundary)) {
+          header=await _stage(init,transport:false);
+          if (header==null || stopped) return;
+          final fingerprint=await sha256.bind(header.blocks()).single;
+          if (signature!=null && signature!=fingerprint) {
             throw const Failure(Problem.unavailable,'初始化段已改变，已停止合并');
           }
-          audioFormat=packed;
-          final ext=init!=null?'mp4':packed!=null?'aac':'ts';
-          _writingSegment=true;
-          if (committed==null && header!=null) await _appendSegment(header,ext);
-          await _appendSegment(body,ext);
-          _writingSegment=false;
-          installed=init;
-          committed=item;
-          _hasSegments=true;
-          await this._checkpoint(segmented:true);
-        } finally {
-          await body?.release();
-          await header?.release();
+          signature=fingerprint;
         }
+        if (stopped) return;
+        body=ready??await _stage(item.body,transport:init==null);
+        if (body==null || stopped) return;
+        final partBytes=body.length+(committed==null?(header?.length??0):0);
+        if (limit>0 && partBytes>limit-bytes) {
+          if (bytes==0) throw const Failure(Problem.unsupported,'首个完整分片超过录制上限，请调大单文件上限');
+          limited=true;
+          stop();
+          return;
+        }
+        final packed=init==null?await body.packedAudioFormat():null;
+        if (stopped) return;
+        if (committed!=null && packed!=audioFormat) {
+          throw const Failure(Problem.unavailable,'初始化段已改变，已停止合并');
+        }
+        audioFormat=packed;
+        final ext=init!=null?'mp4':packed!=null?'aac':'ts';
+        _writingSegment=true;
+        if (committed==null && header!=null) await _appendSegment(header,ext);
+        await _appendSegment(body,ext);
+        _writingSegment=false;
+        installed=init;
+        committed=item;
+        _hasSegments=true;
+        await this._checkpoint(segmented:true);
+      } finally {
+        if (ready==null) await body?.release();
+        await header?.release();
       }
-      if (playlist.finite || stopped) return;
-      stalls=before==bytes ? stalls+1 : 0;
-      if (stalls>=12) throw const Failure(Problem.transport,'录制分片没有继续更新');
-      await _waitForRead(Duration(seconds:playlist.interval));
-      if (stopped) return;
-      final next=await _pollWindow(address,depth==0
-          ? ()=>_renewPlaylist(address,playlist,committed?.seq) : null);
-      if (next==null || stopped) return;
-      address=next.address;
-      playlist=next.playlist;
+    }
+
+    // The listing can advance faster than a single round trip. Keep the
+    // read cursor separate from the last segment durably written. Fragmented
+    // MP4 initialization, cookie sessions and finite downloads stay serial.
+    final short=!playlist.finite && _session==null && playlist.segments.isNotEmpty &&
+        playlist.segments.length<=6 && playlist.segments.every((item)=>
+            item.init==null && item.durationUs>0 && item.durationUs<=2500000);
+    final queue=short?_LiveSegmentQueue(this):null;
+    _MediaItem? scheduled;
+    final sincePoll=Stopwatch()..start();
+    var stalls=0;
+    try {
+      while (!stopped) {
+        queue?.check();
+        if (playlist.child!=null) throw const FormatException('媒体清单切换为主清单');
+        final from=scheduled!=null ? playlist.resumeAfter(scheduled)
+            : playlist.entry(paired:false);
+        final before=scheduled;
+        for (final item in playlist.segments.skip(from)) {
+          if (stopped) return;
+          _RecordPlaylist.checkNext(scheduled,item);
+          if (scheduled!=null && (item.init==null)!=(scheduled.init==null)) {
+            throw const Failure(Problem.unavailable,'录制容器已改变，已停止合并');
+          }
+          if (queue==null) {
+            await write(item);
+          } else {
+            await queue.add(item,write);
+          }
+          scheduled=item;
+        }
+        if (playlist.finite || stopped) return;
+        stalls=before==scheduled ? stalls+1 : 0;
+        if (stalls>=12) throw const Failure(Problem.transport,'录制分片没有继续更新');
+        final interval=Duration(seconds:playlist.interval);
+        await _waitForRead(short && stalls==0?interval-sincePoll.elapsed:interval);
+        if (stopped) return;
+        queue?.check();
+        sincePoll.reset();
+        final next=await _pollWindow(address,depth==0 ? () async {
+          if (queue!=null) await queue.drain();
+          return _renewPlaylist(address,playlist,committed?.seq);
+        } : null);
+        if (next==null || stopped) return;
+        address=next.address;
+        playlist=next.playlist;
+      }
+    } finally {
+      if (queue!=null) await queue.drain();
     }
   }
 }

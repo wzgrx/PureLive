@@ -821,6 +821,9 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
   void _closeNetwork() {
     if (_networkClosed) return;
     _networkClosed=true;
+    for (final wait in _readWaits) {
+      if (!wait.isCompleted) wait.complete();
+    }
     _session?.clear();
     final connection=_connection;
     _connection=null;
@@ -835,7 +838,7 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
   @override
   Failure? failure;
   bool _stopped=false;
-  Completer<void>? _poll;
+  final _readWaits=<Completer<void>>{};
   bool _writingSegment=false,_hasSegments=false,_readingPair=false;
   String? _automaticTrack;
   @override
@@ -847,8 +850,6 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
     if (stopped) return;
     _stopped=true;
     _offered=null;
-    final poll=_poll;
-    if (poll!=null && !poll.isCompleted) poll.complete();
     _closeNetwork();
   }
 

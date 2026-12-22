@@ -1,6 +1,6 @@
 part of 'astra_providers.dart';
 
-class Picarto extends _RegionalSite {
+class Picarto extends _RegionalSite with _PagedDirectory, _PagedSearch, _PresenterSearch {
   Picarto(Transport web):super(web,'picarto','Picarto','picarto.tv');
   static const _api='ptvintern.picarto.tv';
   static const _reserved={'explore','search','settings','login','signup','register',
@@ -36,7 +36,7 @@ class Picarto extends _RegionalSite {
     return categories;
   }
 
-  HostMatch? _host(Json row,{Uri? thumbnail,DateTime? started}) {
+  Room? _host(Json row,{Uri? thumbnail,DateTime? started}) {
     final name=_str(row['name']);
     final number=_RegionalSite.natural(row['id']);
     if (!valid(name) || number==null || number<=0 || row['online'] is! bool) return null;
@@ -46,25 +46,29 @@ class Picarto extends _RegionalSite {
     final description=_RegionalSite.bio(_firstLabel([row['bio'],row['description'],
         _rows(row['descriptions']).take(24).map((v)=>_str(v['body'])).join('\n\n')]));
     final title=_str(row['title']);
-    final item=Room(RoomId(id,name),name:name,title:title.isEmpty || title=='My Channel Title'?name:title,
+    final followers=Room.count(row['followers_count']??row['follower_count']??row['followers']);
+    return Room(RoomId(id,name),name:name,title:title.isEmpty || title=='My Channel Title'?name:title,
       status:live?Broadcast.live:Broadcast.offline,started:live?started:null,userId:number.toString(),
       cover:limited?null:thumbnail??_webUrl(row['image_thumbnail'])??_webUrl(_map(row['thumbnails'])['web']),
       avatar:_webUrl(row['avatar']),group:topics.map((v)=>_firstLabel([v['name'],v['label']]))
         .where((v)=>v.isNotEmpty).join(' / '),
       areaId:topics.isEmpty?'':_RegionalSite.natural(topics.first['id'])?.toString()??'',
       online:live?Room.count(row['viewers']):null,listingNotice:limited?ListingNotice.restricted:null,
-      facts:LiveRoomFacts(channel:name,introduction:description,
+      facts:LiveRoomFacts(channel:name,introduction:description,followers:followers,
         totalViewers:live?Room.count(row['total_views']):null));
-    return HostMatch(item,followers:Room.count(row['followers_count']??row['follower_count']??row['followers']),
-      description:description);
   }
 
   @override
-  Future<List<Room>> directory(int page)=>area('live',page);
+  RoomQuery openDirectory({String? area})=>
+      _numberedRooms(this,(page)=>_explore(area??'live',page),limit:200);
 
   @override
-  Future<List<Room>> area(String area,int page) async {
-    if (page<1) return [];
+  Future<List<Room>> directory(int page)=>_directoryRooms(null,page);
+
+  @override
+  Future<List<Room>> area(String area,int page)=>_directoryRooms(area,page);
+
+  Future<RoomSearchPage> _explore(String area,int page) async {
     final filter=area!='live';
     if (filter && (_RegionalSite.natural(area)??0)<1) throw const Failure(Problem.malformed,'无效的 Picarto 分区');
     final response=await data(_api,'/api/explore',{
@@ -84,34 +88,38 @@ class Picarto extends _RegionalSite {
       if (item['adult']!=false || item['online']!=true) continue;
       if (filter && !_rows(item['categories']).any((row)=>_str(row['id'])==area)) continue;
       final host=_host(item);
-      if (host!=null) results.putIfAbsent(host.room.id,()=>host.room);
+      if (host!=null) results.putIfAbsent(host.id,()=>host);
     }
-    return results.values.toList();
+    // A page can contain only filtered cards while the next page is public.
+    return (rooms:results.values.toList(),more:page<last);
   }
 
   @override
-  Future<List<HostMatch>> findHosts(String query,{required int page}) async {
-    final term=query.trim();
-    if (page<1 || term.isEmpty) return [];
+  RoomQuery openRoomSearch(String keyword) {
+    final term=keyword.trim();
     final direct=recognize(term);
-    if (direct!=null) return page==1?[HostMatch(direct)]:[];
-    final results=await _publicArtists(term,page);
-    if (results.isEmpty && page==1 && valid(term)) return [HostMatch(stub(term))];
-    return results;
+    return _numberedRooms(this,(page) async {
+      if (term.isEmpty) return _noHits;
+      if (direct!=null) return (rooms:[direct],more:false);
+      return _publicArtists(term,page);
+    },limit:200);
   }
 
-  Future<List<HostMatch>> _publicArtists(String term,int page) async {
+  Future<RoomSearchPage> _publicArtists(String term,int page) async {
     final root=await data(_api,'/api/search',{'type':'searchProfiles','tag_search':'false',
       'first':'30','page':page.toString(),'q':String.fromCharCodes(term.runes.take(100))});
     final rows=_map(root['searchProfiles'])['data'];
     if (rows is! List || rows.length>30) throw const Failure(Problem.malformed,'Picarto 搜索结果格式异常');
-    final results=<RoomId,HostMatch>{};
+    final results=<RoomId,Room>{};
     for (final row in rows.whereType<Json>()) {
       if (row['adult']==true || row['private']==true) continue;
       final artist=_host(row);
-      if (artist!=null) results.putIfAbsent(artist.room.id,()=>artist);
+      if (artist!=null) results.putIfAbsent(artist.id,()=>artist);
     }
-    return results.values.toList();
+    // searchProfiles.count varies by page. Only an empty raw page is final.
+    // Do not turn a hidden or invalid profile into a direct room suggestion.
+    if (rows.isEmpty && page==1 && valid(term)) return (rooms:[stub(term)],more:false);
+    return (rooms:results.values.toList(),more:rows.isNotEmpty);
   }
 
   Future<DateTime?> _startFor(String name) async {
@@ -161,7 +169,7 @@ class Picarto extends _RegionalSite {
     final profile=_host(channel,thumbnail:_webUrl(own?['thumbnail_image']),
         started:play?await _startFor(room.id.value):null);
     if (profile==null) throw const Failure(Problem.malformed,'Picarto 主播信息缺失');
-    return (room:profile.room,master:master);
+    return (room:profile,master:master);
   }
 
   @override

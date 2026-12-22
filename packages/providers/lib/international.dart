@@ -120,9 +120,4 @@ abstract class _RegionalSite extends _DirectorySite implements AreaSource, HostS
     if (!RegExp(r'^(?:0|[1-9]\d{0,18})$').hasMatch(s)) return null;
     return int.tryParse(s);
   }
-
-  static List<T> slice<T>(List<T> values,int page,{int size=30}) {
-    if (page<=0 || page>values.length) return [];
-    return values.skip((page-1)*size).take(size).toList();
-  }
 }

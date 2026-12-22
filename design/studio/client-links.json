@@ -13631,7 +13631,7 @@
       [
         "公开频道",
         "packages/providers/lib/picarto.dart",
-        "Future<List<HostMatch>> _publicArtists("
+        "Future<RoomSearchPage> _publicArtists("
       ],
       [
         "简介字段",
@@ -14540,7 +14540,7 @@
       "ui.record.reason",
       "ui.record.running"
     ],
-    "note": "按协议收尾。FLV 按完整标签、TS 按传输包、HLS 按完整分片写入。缺片保留连续部分。断线、方向变化及长录制待验。",
+    "note": "按协议收尾。FLV 按完整标签、TS 按传输包、HLS 按完整分片写入。短窗口直播在读取分片时刷新清单，按序保存，缺片保留连续部分。断线、方向变化及长录制待验。",
     "links": [
       [
         "识别清单与直连媒体",
@@ -14568,9 +14568,19 @@
         "static bool matches(HlsSlice range,"
       ],
       [
+        "停录唤醒清单与分片重试",
+        "packages/adapters/lib/recordings.dart",
+        "final _readWaits=<Completer<void>>{};"
+      ],
+      [
         "分片暂存与回收",
         "packages/adapters/lib/record_hls.dart",
         "final class _RecordingSegment {"
+      ],
+      [
+        "短窗口预读与顺序写入",
+        "packages/adapters/lib/record_hls.dart",
+        "final class _LiveSegmentQueue {"
       ],
       [
         "清单更新与写入",
@@ -16235,12 +16245,17 @@
       "ui.room.details",
       "setting.clipboard_rooms"
     ],
-    "note": "数字短名按官方页面解析，直播、累计观看与礼物资料各自更新。积分保留平台单位，没有目录价格时只显示数量。",
+    "note": "数字短名按官方页面解析。推荐、分区和搜索各自保留打开时的排序，刷新其他窗口不影响当前翻页。直播、累计观看与礼物资料各自更新。积分保留平台单位，没有目录价格时只显示数量。",
     "links": [
       [
         "SHOWROOM 链接与房号",
         "packages/providers/lib/showroom.dart",
         "Future<String> _numberFor("
+      ],
+      [
+        "独立保留目录排序",
+        "packages/providers/lib/showroom.dart",
+        "RoomQuery openDirectory({String? area})"
       ],
       [
         "公开分区快照",
@@ -16280,8 +16295,13 @@
       "detail.picarto",
       "ui.search.anchors"
     ],
-    "note": "按分类、页码和主播身份核实公开结果。多人联播只选择当前主播的画面，保留本次返回的主播介绍。",
+    "note": "按分类、页码和主播身份核实公开结果。过滤后本页没有可显示的画师时，仍按平台分页继续。多人联播只选择当前主播的画面，保留本次返回的主播介绍。",
     "links": [
+      [
+        "按平台页码继续加载",
+        "packages/providers/lib/picarto.dart",
+        "Future<RoomSearchPage> _explore("
+      ],
       [
         "画师分区",
         "packages/providers/lib/picarto.dart",

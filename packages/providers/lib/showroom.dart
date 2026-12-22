@@ -2,15 +2,15 @@ part of 'astra_providers.dart';
 
 final class _ShowroomIndex {
   final names=<String,String>{};
-  final byGenre=<String,List<HostMatch>>{};
-  final complete=<RoomId,HostMatch>{};
+  final byGenre=<String,List<Room>>{};
+  final complete=<RoomId,Room>{};
   final aliases=<String,String>{};
   final age=Stopwatch()..start();
 }
 
 typedef _ShowroomGift=({String name,int? points,Uri? image});
 
-class Showroom extends _RegionalSite {
+class Showroom extends _RegionalSite with _PagedDirectory, _PagedSearch, _PresenterSearch {
   Showroom(Transport web):super(web,'showroom','SHOWROOM','www.showroom-live.com');
 
   _ShowroomIndex? _index;
@@ -65,12 +65,12 @@ class Showroom extends _RegionalSite {
     return premium!=null && premium>0?ListingNotice.restricted:null;
   }
 
-  HostMatch _profile(RoomId reference,String number,Json row,{required bool live,
+  Room _profile(RoomId reference,String number,Json row,{required bool live,
       ListingNotice? notice,String genre='',String genreName='',bool detail=false}) {
     final name=_firstLabel([row['main_name'],row['room_name'],number]);
     final image=_asset(row['image_square'])??_asset(row['image']);
     final about=_RegionalSite.bio(row['description']);
-    final room=Room(reference,name:name,userId:number,
+    return Room(reference,name:name,userId:number,
       title:_firstLabel([row['telop'],row['liver_theme_title'],name]),
       cover:_asset(row['image'])??image,avatar:image,
       group:_firstLabel([row['genre_name'],genreName]),
@@ -81,7 +81,6 @@ class Showroom extends _RegionalSite {
       facts:LiveRoomFacts(channel:number,followers:Room.count(row['follower_num']),
         totalViewers:live?Room.count(row['view_num']):null,
         introduction:about));
-    return HostMatch(room,followers:Room.count(row['follower_num']),description:about);
   }
 
   Future<_ShowroomIndex> _fetchIndex() async {
@@ -96,7 +95,7 @@ class Showroom extends _RegionalSite {
       final data=group['lives'];
       if (code==null || name.isEmpty || index.names.containsKey(code) || data is! List || data.length>5000) continue;
       index.names[code]=name;
-      final items=<RoomId,HostMatch>{};
+      final items=<RoomId,Room>{};
       for (final v in data.whereType<Json>()) {
         if (v['room_id']==null && v['cell_type']!=null) continue;
         rows++;
@@ -140,33 +139,34 @@ class Showroom extends _RegionalSite {
   @override
   Future<Map<String,String>> categories() async=>Map.unmodifiable((await _snapshot()).names);
 
+  // onlives returns the whole ranking. A different tab may refresh the
+  // shared index, but each visit keeps the ordering it actually displayed.
   @override
-  Future<List<Room>> directory(int page)=>_rooms(null,page);
-  @override
-  Future<List<Room>> area(String area,int page)=>_rooms(area,page);
-
-  Future<List<Room>> _rooms(String? area,int page) async {
-    if (page<1) return [];
-    final snapshot=await _snapshot(fresh:page==1);
+  RoomQuery openDirectory({String? area})=>_searchWindow(() async {
+    final snapshot=await _snapshot(fresh:true);
     final items=area==null?snapshot.byGenre['0']??snapshot.complete.values.toList():snapshot.byGenre[area];
     if (items==null) throw const Failure(Problem.unavailable,'该分区已变更，请刷新分区列表');
-    return [for(final hit in _RegionalSite.slice(items,page)) hit.room];
-  }
+    return items;
+  });
 
   @override
-  Future<List<HostMatch>> findHosts(String query,{required int page}) async {
-    final term=query.trim().toLowerCase();
-    if (term.isEmpty || page<1) return [];
-    final direct=recognize(query);
-    if (direct!=null) return page==1?[HostMatch(direct)]:[];
-    final snapshot=await _snapshot(fresh:page==1);
-    final matches=snapshot.complete.values.where((hit) {
-      final room=hit.room;
+  Future<List<Room>> directory(int page)=>_directoryRooms(null,page);
+
+  @override
+  Future<List<Room>> area(String area,int page)=>_directoryRooms(area,page);
+
+  @override
+  RoomQuery openRoomSearch(String keyword)=>_searchWindow(() async {
+    final term=keyword.trim().toLowerCase();
+    if (term.isEmpty) return const [];
+    final direct=recognize(keyword);
+    if (direct!=null) return [direct];
+    final snapshot=await _snapshot(fresh:true);
+    return snapshot.complete.values.where((room) {
       return room.id.value==term || snapshot.aliases[room.id.value]==term ||
           [room.name,room.title,room.group].any((s)=>s.toLowerCase().contains(term));
     }).toList();
-    return _RegionalSite.slice(matches,page);
-  }
+  });
 
   // Catalog requests are shared by playback and recording in the same room.
   // Missing metadata never delays the chat socket or drops a gift.
@@ -229,7 +229,7 @@ class Showroom extends _RegionalSite {
       throw const Failure(Problem.unavailable,'直播场次已变化，请刷新房间');
     }
     return _profile(room.id,number,{...profile,if (current.isNotEmpty) 'live_id':current},
-        detail:true,live:active,notice:_limit(live)).room;
+        detail:true,live:active,notice:_limit(live));
   }
 
   @override
