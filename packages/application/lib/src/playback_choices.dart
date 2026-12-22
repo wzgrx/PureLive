@@ -22,11 +22,7 @@ final class PlaybackChoices {
   static final _valid=RegExp(r'^[a-f0-9]{64}$');
 
   bool get enabled=>library.preference(_enabled)!=false;
-  int get count=>_map(_values).length;
-  Json _map(String key) {
-    final raw=library.preference(key);
-    return raw is Json?raw:<String,Object?>{};
-  }
+  int get count=>PortablePreferences.localRoomMap(_values,library.preference(_values))?.length??0;
   static bool eligible(Room room)=>room.timeshift==null && !room.roomRecording &&
       room.listingNotice!=ListingNotice.carousel &&
       !const {'file','direct','replay'}.contains(room.id.source);
@@ -38,7 +34,8 @@ final class PlaybackChoices {
   ChoiceTicket? begin(Room room,ChoiceField field) {
     if(!enabled || !eligible(room)) return null;
     final key=_digest(room.id.key);
-    final state=_map(_epochs);
+    final raw=library.preference(_epochs);
+    final state=raw is Json?raw:const <String,Object?>{};
     return (room:key,field:field,global:state['global'],local:_generation(state,key,field.name));
   }
 
@@ -62,7 +59,7 @@ final class PlaybackChoices {
       };
       final saved=before[_values],state=before[_epochs];
       final changes=operation(
-        saved is Json?saved:const <String,Object?>{},
+        PortablePreferences.localRoomMap(_values,saved)??const <String,Object?>{},
         state is Json?state:const <String,Object?>{},
         before[_enabled]!=false,
       );

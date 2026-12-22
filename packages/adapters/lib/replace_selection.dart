@@ -179,8 +179,8 @@ extension _ReplaceSelection on RoomStore {
       // Sound overrides for local files and private channels are absent
       // from a portable backup. Carry them through a settings replacement.
       if (name=='roomVolumes' || name=='roomVolumeGains') {
-        final current=preference(name);
-        if (current is Json) {
+        final current=PortablePreferences.localRoomMap(name,preference(name));
+        if (current!=null) {
           final local=<String,Object?>{for (final row in current.entries)
             if (PortablePreferences.deviceAudio(name,row.key)) row.key:row.value};
           if (local.isNotEmpty) {

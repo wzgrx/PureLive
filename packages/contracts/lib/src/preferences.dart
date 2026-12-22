@@ -148,6 +148,17 @@ final class PortablePreferences {
     'roomPlaybackPreferences','roomVolumeGains','roomVolumes','portraitRoomOverrides',
   };
   static int roomLimit(String key)=>key=='roomPlaybackPreferences'?10000:16384;
+
+  /// Neon JsonSetting supports both an object and a string containing one.
+  /// Decode for local use only. Keep the original for compare-and-swap and
+  /// never filter device-only entries as a side effect of editing one room.
+  static Json? localRoomMap(String field,Object? raw) {
+    if (raw is String || field=='portraitRoomOverrides') {
+      raw=preferenceRules[field]?.read(raw);
+    }
+    return raw is Json?raw:null;
+  }
+
   static final _digest=RegExp(r'^[0-9a-f]{64}$');
   static bool hasPlaybackValue(Object? value)=>value is String && _digest.hasMatch(value);
   static final _volumeKey=RegExp(r'^room_vol_([a-z0-9.-]{1,48})_(.+)$');

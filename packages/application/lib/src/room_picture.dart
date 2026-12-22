@@ -29,8 +29,7 @@ final class RoomPicture {
     for (var attempt=0;attempt<2;attempt++) {
       final before={field:store.preference(field),flag:store.preference(flag)};
       final save=keep??(before[flag]!=false);
-      final raw=preferenceRules[field]!.read(before[field]);
-      final stored=raw is Json?Map<String,Object?>.of(raw):<String,Object?>{};
+      final stored=<String,Object?>{...?PortablePreferences.localRoomMap(field,before[field])};
       stored.remove(id.key);
       if (save && next!=RoomAxis.automatic) {
         if (stored.length>=PortablePreferences.roomLimit(field)) {

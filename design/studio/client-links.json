@@ -5767,7 +5767,7 @@
       "ui.data.preview",
       "ui.data.overwrite"
     ],
-    "note": "本地、云端和设备共用。勾选要恢复的有效分组，默认合并，替换需二次确认。缺失和不完整的分组禁止替换。未选分组与本机文件保留。先核对单独提醒的移除数与暂停状态。可模拟小红书主播冲突，切回合并或排除冲突分组。",
+    "note": "本地、云端和设备共用。勾选要恢复的有效分组，默认合并，替换需二次确认。缺失和不完整的分组禁止替换。未选分组与本机文件保留。合并时沿用本机音量、增益和画面方向，画质和线路分别补齐。先核对单独提醒的移除数与暂停状态。可模拟小红书主播冲突，切回合并或排除冲突分组。",
     "links": [
       [
         "恢复预览",
@@ -5798,6 +5798,16 @@
         "提醒开关与选择共同导入",
         "packages/contracts/lib/src/preferences.dart",
         "static const alertScopeKeys ="
+      ],
+      [
+        "旧版房间设置解码",
+        "packages/contracts/lib/src/preferences.dart",
+        "static Json? localRoomMap("
+      ],
+      [
+        "合并房间设置",
+        "packages/adapters/lib/legacy.dart",
+        "void _mergePortableSettings("
       ],
       [
         "合并设置保留本机选择",

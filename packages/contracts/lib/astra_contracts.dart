@@ -1967,9 +1967,8 @@ abstract interface class RoomSettingReader {
 }
 
 RoomSetting? roomSettingFromMap(Object? raw,String field,String key) {
-  // Older profiles may store the orientation map as a JSON string.
-  if (field=='portraitRoomOverrides') raw=preferenceRules[field]!.read(raw);
-  return raw is Map && raw.containsKey(key)?(value:raw[key],):null;
+  final values=PortablePreferences.localRoomMap(field,raw);
+  return values!=null && values.containsKey(key)?(value:values[key],):null;
 }
 
 RoomSetting? readRoomSetting(Library store,String field,String key) {

@@ -1426,9 +1426,10 @@ extension Transfer on RoomStore {
           importedGuides.containsKey(preference('selectedSourceId'))) continue;
 
       if (PortablePreferences.roomMaps.contains(key) && value is Json) {
-        final local=preference(key);
-        if (local!=null && local is! Json) continue;
-        final merged=<String,Object?>{if (local is Json) ...local};
+        final raw=preference(key);
+        final local=PortablePreferences.localRoomMap(key,raw);
+        if (raw!=null && local==null) continue;
+        final merged=<String,Object?>{...?local};
         var changed=local==null;
         for (final item in value.entries) {
           final current=merged[item.key],incoming=item.value;

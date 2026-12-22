@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:astra_adapters/astra_adapters.dart';
+import 'package:astra_adapters/local_exchange.dart' show DataPart;
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_providers/astra_providers.dart';
@@ -512,6 +513,74 @@ void main() {
     await expectLater(voice(1), throwsA(isA<TimeoutException>()));
     expect((await voice(1)).rooms.single.id.value, '123');
   });
+  test('legacy room maps survive edits, backup merge and reopen', () async {
+    final root = await Directory.systemTemp.createTemp('astra-room-restore-');
+    addTearDown(() => root.delete(recursive:true));
+    final path = root.uri.resolve('library.db').toFilePath();
+    final source = RoomStore.open(':memory:');
+    addTearDown(source.close);
+    final local = RoomStore.open(path);
+    final a = Room(RoomId('douyin', '41'), name:'A', title:'');
+    final b = Room(RoomId('douyin', '42'), name:'B', title:'');
+    final c = Room(RoomId('douyin', '43'), name:'C', title:'');
+    final choices = PlaybackChoices(local);
+    final key = choices.begin(a, ChoiceField.line)!.room;
+    final oldLine = '1' * 64, newLine = '2' * 64, quality = '3' * 64;
+    try {
+      local.setPreferences({
+        'portraitRoomOverrides': jsonEncode({a.id.key:'landscape'}),
+        'roomVolumes': jsonEncode({'room_vol_douyin_41':0.0, 'room_vol_file_local':0.4}),
+        'roomVolumeGains': jsonEncode({a.id.key:0, 'file:local':-3}),
+        'roomPlaybackPreferences': jsonEncode({key:{'line':oldLine}}),
+      });
+      source.setPreferences({
+        'portraitRoomOverrides': {a.id.key:'portrait', b.id.key:'portrait'},
+        'roomVolumes': {'room_vol_douyin_41':0.7, 'room_vol_douyin_42':0.8},
+        'roomVolumeGains': {a.id.key:7, b.id.key:4},
+        'roomPlaybackPreferences': {key:{'line':newLine, 'quality':quality}},
+      });
+      final plan = local.previewBackup(source.exportProfile()).selecting({DataPart.settings});
+      expect((choices.count, choices.read(a).line), (1, oldLine));
+      expect(RoomAudio(local).level(a.id, desktop:true, television:false), 0);
+      final review = local.reviewTransfer(plan);
+      final peer = RoomStore.open(path);
+      try {
+        RoomAudio(peer).setTrim(c.id, -2, level:20);
+      } finally {
+        peer.close();
+      }
+      local.merge(plan, reviewed:review);
+    } finally {
+      local.close();
+    }
+
+    final db = RoomStore.open(path);
+    addTearDown(db.close);
+    final audio = RoomAudio(db);
+    double level(Room room) => audio.level(room.id, desktop:true, television:false);
+    final choice = PlaybackChoices(db).read(a);
+    expect([RoomPicture(db, a.id).choice, RoomPicture(db, b.id).choice],
+        [RoomAxis.landscape, RoomAxis.portrait]);
+    expect([level(a),level(b),level(c)], [0,80,20]);
+    expect([for (final r in [a,b,c]) audio.overrideFor(r.id)], [0,4,-2]);
+    expect((choice.line, choice.quality), (oldLine,quality));
+    expect(audio.overrideFor(RoomId('file','local')), -3);
+    final backup = db.exportProfile();
+    expect(backup, isNot(contains('file:local')));
+    expect(backup, isNot(contains('room_vol_file_local')));
+
+    // Replacing the public rooms must retain private media stored in the old encoding.
+    db.setPreferences({
+      'roomVolumeGains': jsonEncode({'file:local':-3}),
+      'roomVolumes': jsonEncode({'room_vol_file_local':0.4}),
+    });
+    final replace = db.previewBackup(source.exportProfile()).selecting({DataPart.settings});
+    db.merge(replace, reviewed:db.reviewTransfer(replace, replacing:true), replaceSelected:true);
+    expect(level(a), 70);
+    expect(audio.level(RoomId('file','local'), desktop:true, television:false), 40);
+    expect(audio.overrideFor(RoomId('file','local')), -3);
+  });
+
   test('room settings preserve legacy boosts, literal IDs and fresh cross-window changes', () async {
     final dir = await Directory.systemTemp.createTemp('astra-room-settings-');
     addTearDown(() => dir.delete(recursive: true));

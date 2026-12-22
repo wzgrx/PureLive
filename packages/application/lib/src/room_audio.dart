@@ -11,11 +11,6 @@ final class RoomAudio {
   int get globalTrim => preferenceRules['volumeBoostDb']!
       .normalize(store.preference('volumeBoostDb')) as int;
   String _key(RoomId id) => 'room_vol_' + id.source + '_' + id.value;
-  Map<String,Object?> _entries(Object? raw) {
-    if (raw is! Map) return {};
-    return {for (final entry in raw.entries)
-      if (entry.key is String) entry.key as String:entry.value};
-  }
 
   double defaultLevel(bool desktop) {
     final key=desktop?'defaultDesktopVolume':'defaultMobileVolume';
@@ -60,8 +55,9 @@ final class RoomAudio {
         for(final key in ['roomVolumes','roomVolumeGains','volume.'+id.key])
           key:store.preference(key),
       };
-      final volumes=_entries(before['roomVolumes']);
-      final gains=_entries(before['roomVolumeGains']);
+      Json entries(String field)=><String,Object?>{...?PortablePreferences.localRoomMap(field,before[field])};
+      final volumes=entries('roomVolumes');
+      final gains=entries('roomVolumeGains');
       final legacy=before['volume.'+id.key];
       final boost=legacy is num && legacy.isFinite && legacy>100 && !volumes.containsKey(_key(id))
           ?legacy.clamp(100,150):null;

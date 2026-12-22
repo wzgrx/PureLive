@@ -1162,13 +1162,12 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
     // Use a bound, quoted member path, including for IDs with dots. Keep
     // unusual keys and older SQLite builds on the original Dart reader.
     if (_jsonProjection && _simpleMember.hasMatch(key)) {
-      final axis=field=='portraitRoomOverrides';
-      // Preserve the object rule's size guard. A string-encoded legacy map
-      // must still go through PreferenceRule.read, even on modern SQLite.
-      final guard=axis
-          ? "CASE WHEN json_type(data)='text' THEN 1 "
-            "WHEN EXISTS(SELECT 1 FROM json_each(data) LIMIT 1 OFFSET 16384) THEN 2 ELSE 0 END"
-          : '0';
+      // Strings require the legacy decoder. Only orientation overrides need
+      // the original full-map size check on reads of native JSON objects.
+      final sizeGuard=field=='portraitRoomOverrides'
+          ? "WHEN EXISTS(SELECT 1 FROM json_each(data) LIMIT 1 OFFSET 16384) THEN 2 "
+          : '';
+      final guard="CASE WHEN json_type(data)='text' THEN 1 ${sizeGuard}ELSE 0 END";
       try {
         final row=_db.select('SELECT data -> ? AS entry,$guard AS legacy FROM preferences WHERE name=?',
             [r'$."'+key+'"',field]).firstOrNull;
