@@ -1118,16 +1118,26 @@ extension Transfer on RoomStore {
         // retired setting in the same database cannot silently replace it.
         return null;
       }
-      Json? payload(Object? raw,DataPart part) {
+      Json? payload(Row row,DataPart part) {
+        final raw=row[part==DataPart.areas?'area':'room'];
         if (raw is String && raw.length<=33554432) {
           try {
             final value=jsonDecode(raw);
             if (value is Json) {
+              if (part==DataPart.areas) return value;
+              final identity=row['identity'];
               final site=value['platform'];
               if (site is String && (part==DataPart.history || part==DataPart.follows) &&
-                  const {'iptv','direct','file'}.contains(site.trim().toLowerCase())) return null;
-              if (part!=DataPart.areas) _reference(value,history:part==DataPart.history);
-              return value;
+                  const {'iptv','direct','file'}.contains(site.trim().toLowerCase())) {
+                if (identity is! String || !identity.startsWith(site.trim().toLowerCase()+':')) {
+                  damaged.add(part);
+                }
+                return null;
+              }
+              // Neon stores a separate identity for every room reference.
+              // Do not attach a valid JSON payload to a different room.
+              final room=_reference(value,history:part==DataPart.history);
+              if (identity==room.id.key || _key(identity)==room.id.key) return value;
             }
           } on FormatException { /* keep the rest of the section */ }
         }
@@ -1136,7 +1146,7 @@ extension Transfer on RoomStore {
       }
       List<Json> rooms(String sql,DataPart part) => [
         for (final row in old.select(sql))
-          if (payload(row['room'],part) case final item?) item,
+          if (payload(row,part) case final item?) item,
       ];
       final handled = {...consumed};
       final extra = <String, Object?>{if (tables.contains('meta')) ...RoomAutomation.sections(old)};
@@ -1193,7 +1203,7 @@ extension Transfer on RoomStore {
       if (tables.contains('follow_areas')) {
         extra['favoriteAreas'] = [
           for (final area in old.select('SELECT area FROM follow_areas ORDER BY position,rowid'))
-            if (payload(area['area'],DataPart.areas) case final item?) item,
+            if (payload(area,DataPart.areas) case final item?) item,
         ];
         handled.add('follow_areas');
       }
@@ -1232,35 +1242,36 @@ extension Transfer on RoomStore {
         handled.add('marked_chat_users');
       }
       if (tables.contains('room_notes')) {
-        extra['roomNotes'] = {
-          'version': 1,
-          'items': [
-            for (final r in old.select(
-              'SELECT room,note,updated FROM room_notes',
-            ))
-              if (payload(r['room'],DataPart.roomNotes) case final item?)
-                {'room':item,'text':r['note'],'at':r['updated']},
-          ],
-        };
+        final notes=<Json>[];
+        for (final row in old.select('SELECT identity,room,note,updated FROM room_notes')) {
+          final room=payload(row,DataPart.roomNotes);
+          if (room==null) continue;
+          final text=row['note'], at=row['updated'];
+          if (text is! String || text.trim().isEmpty || text.runes.length>2048 ||
+              at is! int || _millis(at)==null) {
+            damaged.add(DataPart.roomNotes);
+            continue;
+          }
+          notes.add({'room':room,'text':text,'at':at});
+        }
+        extra['roomNotes']={'version':1,'items':notes};
         handled.add('room_notes');
       }
       if (tables.contains('room_associations')) {
-        final links = _index(
-          old.select(
-            'SELECT group_id,room FROM room_associations ORDER BY group_id,position,rowid',
-          ),
-          'group_id',
-          'room',
-        );
+        final links=<String,List<Json>>{};
+        for (final row in old.select(
+            'SELECT identity,group_id,room FROM room_associations ORDER BY group_id,position,rowid')) {
+          final group=row['group_id'];
+          if (group is! String || group.trim().isEmpty) {
+            damaged.add(DataPart.roomAssociations);
+            continue;
+          }
+          final room=payload(row,DataPart.roomAssociations);
+          if (room!=null) (links[group]??=[]).add(room);
+        }
         extra['roomAssociations'] = {
-          'version': 1,
-          'items': [
-            for (final e in links.entries)
-              {'id':e.key,'rooms':[
-                for (final member in e.value)
-                  if (payload(member,DataPart.roomAssociations) case final item?) item,
-              ]},
-          ],
+          'version':1,
+          'items':[for (final e in links.entries) {'id':e.key,'rooms':e.value}],
         };
         handled.add('room_associations');
       }
@@ -1322,8 +1333,8 @@ extension Transfer on RoomStore {
         jsonEncode({
           ...extra,
           'backupVersion':4,
-          'favoriteRooms': rooms('SELECT room FROM follows ORDER BY position ASC,rowid',DataPart.follows),
-          'historyRooms': rooms('SELECT room FROM history ORDER BY seq DESC,rowid DESC',DataPart.history),
+          'favoriteRooms': rooms('SELECT identity,room FROM follows ORDER BY position ASC,rowid',DataPart.follows),
+          'historyRooms': rooms('SELECT identity,room FROM history ORDER BY seq DESC,rowid DESC',DataPart.history),
           'settings': {
             for (final r in old.select(
               'SELECT key,value FROM settings WHERE key IN ('+_keySlots+') ORDER BY key',_portableKeys,

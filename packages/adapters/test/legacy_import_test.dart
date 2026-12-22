@@ -3,7 +3,8 @@ import 'dart:io';
 
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/legacy_files.dart';
-import 'package:astra_contracts/astra_contracts.dart' show Room, RoomId, VideoBookmark;
+import 'package:astra_adapters/local_exchange.dart' show DataPart;
+import 'package:astra_contracts/astra_contracts.dart' show RelatedChange, Room, RoomId, VideoBookmark;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -211,6 +212,98 @@ void main() {
     }
     await Future<void>.value();
     expect(viewer.follows(next.id), isFalse);
+  });
+
+  test('a corrupt room reference cannot move a note, link or subscription', () async {
+    final root = await Directory.systemTemp.createTemp('astra-room-key-');
+    addTearDown(() => root.delete(recursive: true));
+    final file = File.fromUri(root.uri.resolve('pure_live.db'));
+    final db = sqlite3.open(file.path);
+    try {
+      db.execute('''
+        PRAGMA user_version=4;
+        CREATE TABLE follows (identity TEXT PRIMARY KEY, position INTEGER, room TEXT);
+        CREATE TABLE history (identity TEXT PRIMARY KEY, seq INTEGER, room TEXT);
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+        CREATE TABLE room_notes (identity TEXT PRIMARY KEY, room TEXT, note TEXT, updated INTEGER);
+        CREATE TABLE room_associations (identity TEXT PRIMARY KEY, group_id TEXT, position INTEGER, room TEXT);
+      ''');
+      const wrong = 'bilibili:42';
+      const good = 'twitch:MixedCase';
+      const room = '{"platform":"douyu","roomId":"42","nick":"wrong room"}';
+      const channel = '{"platform":"twitch","roomId":"mixedcase","nick":"live"}';
+      for (final (key, raw) in [(wrong, room), (good, channel)]) {
+        db.execute('INSERT INTO follows VALUES(?,0,?)', [key, raw]);
+        db.execute('INSERT INTO history VALUES(?,0,?)', [key, raw]);
+        db.execute('INSERT INTO room_notes VALUES(?,?,?,1780000000123)', [key, raw, key]);
+        db.execute('INSERT INTO room_associations VALUES(?,?,0,?)', [key, 'one', raw]);
+      }
+    } finally {
+      db.close();
+    }
+    final store = RoomStore.open(':memory:');
+    addTearDown(store.close);
+    final plan = await store.readClosedLegacy(file);
+    expect(plan.incomplete, containsAll([
+      DataPart.follows, DataPart.history, DataPart.roomNotes, DataPart.roomAssociations,
+    ]));
+    expect(() => store.merge(plan, reviewed: store.reviewTransfer(plan), replaceFollows: true),
+        throwsFormatException);
+    expect(store.merge(plan), isTrue);
+    final kept = RoomId('twitch', 'mixedcase');
+    expect(store.favorites.single.id, kept);
+    expect(store.history.single.id, kept);
+    expect(store.related(kept), isEmpty);
+    expect(store.note(kept), 'twitch:MixedCase');
+    expect(store.note(RoomId('douyu', '42')), isEmpty);
+  });
+
+  test('an old merge preview cannot resurrect notes or links removed in another window', () async {
+    final root = await Directory.systemTemp.createTemp('astra-detail-review-');
+    addTearDown(() => root.delete(recursive: true));
+    final path = root.uri.resolve('library.db').toFilePath();
+    final store = RoomStore.open(path), peer = RoomStore.open(path);
+    final source = RoomStore.open(':memory:');
+    addTearDown(store.close);
+    addTearDown(peer.close);
+    addTearDown(source.close);
+    Room channel(String id) => Room(RoomId('douyu', id), name: id, title: '');
+    final a = channel('101'), b = channel('102'), c = channel('103');
+    source.annotate(a, 'backup', expected: '');
+    source.connectRooms(RelatedChange.preview(source, a, b));
+    source.favorite(a, true);
+    final plan = store.previewBackup(source.exportProfile());
+
+    // Even a note with identical text has no implicit permission to reappear.
+    peer.annotate(a, 'backup', expected: '');
+    final same = store.reviewTransfer(plan);
+    expect(same.notes, isEmpty);
+    peer.annotate(a, '', expected: 'backup');
+    expect(() => store.merge(plan, reviewed: same), throwsA(isA<TransferChanged>()));
+    expect(store.note(a.id), isEmpty);
+    expect(store.follows(a.id), isFalse);
+
+    peer.connectRooms(RelatedChange.preview(peer, a, c));
+    final declined = store.reviewTransfer(plan);
+    expect(declined.associations, hasLength(1));
+    peer.disconnect(a.id, expected: RelatedChange.members(peer, a.id));
+    expect(() => store.merge(plan, reviewed: declined), throwsA(isA<TransferChanged>()));
+    expect(store.related(a.id), isEmpty);
+    expect(store.note(a.id), isEmpty);
+    expect(store.follows(a.id), isFalse);
+
+    // A fresh decision can overwrite the chosen note and join the groups.
+    peer.annotate(a, 'local', expected: '');
+    peer.connectRooms(RelatedChange.preview(peer, a, c));
+    final fresh = store.reviewTransfer(plan);
+    peer.annotate(b, 'unrelated', expected: '');
+    expect(store.merge(plan, reviewed: fresh, replaceNotes: {a.id.key}, joinGroups: {0}), isTrue);
+    expect(peer.note(a.id), 'backup');
+    expect(peer.note(b.id), 'unrelated');
+    expect(peer.related(a.id).map((r) => r.id), [c.id, b.id]);
+    expect(peer.related(b.id).map((r) => r.id), [a.id, c.id]);
+    expect(peer.follows(a.id), isTrue);
+    expect(store.merge(plan, reviewed: store.reviewTransfer(plan)), isFalse);
   });
 
   test('a stale preview preserves peer edits and a failed export releases its snapshot', () async {

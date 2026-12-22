@@ -25,8 +25,31 @@ final class _HistoryRestore {
   final Set<String> conflicts;
 }
 
+/// What a merge will insert without asking about a conflict. A deletion in
+/// another window must not turn a retained note or a declined link into an
+/// automatic insertion. Unrelated edits and the total row count may change.
+final class _DetailAdditions {
+  _DetailAdditions(this.noteKeys,this.localNotes,this.groups);
+  final Set<String> noteKeys;
+  final int localNotes;
+  final List<AssociationProposal> groups;
+
+  bool matches(_DetailAdditions before) {
+    if (noteKeys.length!=before.noteKeys.length || !noteKeys.containsAll(before.noteKeys) ||
+        groups.length!=before.groups.length) return false;
+    for (final (index,group) in groups.indexed) {
+      final prior=before.groups[index].additions;
+      if (group.additions.length!=prior.length) return false;
+      for (final (i,room) in group.additions.indexed) {
+        if (room.id!=prior[i].id) return false;
+      }
+    }
+    return true;
+  }
+}
+
 final class TransferReview {
-  TransferReview._(this._signature,this._snapshotAtPreview,this.notes,this.associations,this._newGroups,
+  TransferReview._(this._signature,this._snapshotAtPreview,this.notes,this.associations,this._additions,
       this._history,this._observations,this._interactions,this.historyLimit,this._favorites,this._retainedTags,this.previouslyImported,
       this._followMatches,this.sameIdConflicts,this._tagMatches,this._alertMatches,
       this.keepsAlertScope,this.alertImpact);
@@ -45,7 +68,8 @@ final class TransferReview {
   bool get hasTagConflicts=>_tagMatches.containsValue(null);
   final String _signature, _snapshotAtPreview;
   final List<NoteDifference> notes;
-  final List<AssociationProposal> associations, _newGroups;
+  final List<AssociationProposal> associations;
+  final _DetailAdditions _additions;
   final _HistoryRestore _history;
   final _InteractionMerge _interactions;
   int get addedInteractions=>_interactions.accepted.length;
@@ -103,6 +127,7 @@ final class TransferReview {
         !_history.conflicts.containsAll(before._history.conflicts)) throw const TransferChanged();
     if (increase && (before.historyLimit!=historyLimit ||
         !_same(before._history.existing.keys,_history.existing.keys))) throw const TransferChanged();
+    if (!_additions.matches(before._additions)) throw const TransferChanged();
     if (notesToReplace.isNotEmpty) {
       final old={for(final n in before.notes) n.room.id.key:n};
       final now={for(final n in notes) n.room.id.key:n};
@@ -192,12 +217,17 @@ extension RestoreReview on RoomStore {
 
   TransferReview _reviewTransfer(TransferPlan plan, bool replacing) {
     final differences=<NoteDifference>[];
+    final newNotes=<String>{};
+    var localNotes=0;
     if (plan.notes.isNotEmpty) {
       final local={for(final r in _db.select('SELECT identity,note,updated FROM room_notes'))
         r['identity'] as String:(r['note'] as String,r['updated'] as int)};
+      localNotes=local.length;
       for (final (room,text,at) in plan.notes) {
         final pair=local[room.id.key];
-        if (pair!=null && pair.$1!=text) {
+        if (pair==null) {
+          newNotes.add(room.id.key);
+        } else if (pair.$1!=text) {
           differences.add((room:room,local:pair.$1,localAt:pair.$2,incoming:text,incomingAt:at));
         }
       }
@@ -287,7 +317,8 @@ extension RestoreReview on RoomStore {
     final retained=_retainedTagInfo(plan,parts);
     final snapshot=replacing?_snapshot(plan,parts,retainedTags:retained):'';
     return TransferReview._(plan.signature,snapshot,List.unmodifiable(differences),List.unmodifiable(links),
-        fresh,history,_reviewObservations(plan.observations),_reviewInteractions(plan.interactions),
+        _DetailAdditions(newNotes,localNotes,fresh),history,
+        _reviewObservations(plan.observations),_reviewInteractions(plan.interactions),
         limit,favorites,Map.unmodifiable(retained),
         _db.select('SELECT 1 FROM imports WHERE hash=?',[plan.signature]).isNotEmpty,
         Map.unmodifiable(matches),sameIdConflicts,Map.unmodifiable(tagMatches),
@@ -472,17 +503,24 @@ extension RestoreReview on RoomStore {
 
   bool _restoreDetails(TransferPlan plan,TransferReview live,Set<String> noteChoices,Set<int> joins) {
     var changed=false;
-    if (plan.notes.isNotEmpty) {
-      final existing={for(final r in _db.select('SELECT identity FROM room_notes')) r['identity'] as String};
-      for (final (room,text,at) in plan.notes) {
-        if (!existing.add(room.id.key) && !noteChoices.contains(room.id.key)) continue;
-        if (existing.length>10000) throw const FormatException('备注总数超过上限');
-        _db.execute('INSERT OR REPLACE INTO room_notes(identity,room,note,updated) VALUES (?,?,?,?)',
-            [room.id.key,jsonEncode(RelatedChange.record(room)),text,at]);
-        changed=true;
-      }
+    final additions=live._additions;
+    if (additions.localNotes+additions.noteKeys.length>10000) {
+      throw const FormatException('备注总数超过上限');
     }
-    for (final entry in [...live._newGroups,for(final index in joins) live.associations[index]]) {
+    for (final (room,text,at) in plan.notes) {
+      final key=room.id.key;
+      if (additions.noteKeys.contains(key)) {
+        _db.execute('INSERT INTO room_notes(identity,room,note,updated) VALUES (?,?,?,?)',
+            [key,jsonEncode(RelatedChange.record(room)),text,at]);
+      } else if (noteChoices.contains(key)) {
+        _db.execute('UPDATE room_notes SET room=?,note=?,updated=? WHERE identity=?',
+            [jsonEncode(RelatedChange.record(room)),text,at,key]);
+      } else {
+        continue;
+      }
+      changed=true;
+    }
+    for (final entry in [...additions.groups,for(final index in joins) live.associations[index]]) {
       _writeAssociation(entry._members,entry._groups);
       changed=true;
     }
