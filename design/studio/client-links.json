@@ -47294,5 +47294,39 @@
         "void notifyScreenLocked(bool locked)"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.LivePlay",
+      "route.Multiview"
+    ],
+    "note": "翻译主机断开时，视频继续播放，立即清除画面上的语音字幕，保留已定稿的历史记录。原连接迟到的翻译只更新记录。主机恢复后，在原房间重试，等待新句上屏。",
+    "links": [
+      [
+        "主机连接关闭",
+        "packages/providers/lib/translation/companion_client.dart",
+        "onDone: () {"
+      ],
+      [
+        "断线清除语音字幕",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "void _failSpeech("
+      ],
+      [
+        "区分历史与当前字幕",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "bool _isRetiredSpeech("
+      ],
+      [
+        "离线队列沿用原句顺序",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "queuedDisplaySeq: job.displaySeq"
+      ],
+      [
+        "原房间恢复取音",
+        "apps/client/lib/translation_host.dart",
+        "await _controller!.retryTranslation(roomKey, expected);"
+      ]
+    ]
   }
 ]

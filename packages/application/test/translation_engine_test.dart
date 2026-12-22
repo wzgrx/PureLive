@@ -345,8 +345,13 @@ void main() {
     await ctrl.configureEndpoints(speechProvider: speech, audioSource: audio);
     await ctrl.enterRoom(roomKey: 'room-a');
     expect(speech.openCount, 1);
+    speech.lastSession!.controller.add(const SpeechFinal(utteranceId: '1', text: 'Prior line'));
+    await Future<void>.delayed(Duration.zero);
+    expect(ctrl.activeCaption?.sourceText, 'Prior line');
     await speech.lastSession!.controller.close();
     await Future<void>.delayed(Duration.zero);
+    expect(ctrl.activeCaption, isNull);
+    expect(ctrl.transcriptStore.countFor('room-a'), 1);
     final failed = ctrl.snapshot;
     expect(failed.reason, TranslationStateReason.networkError);
     expect(ctrl.canRetryTranslation('room-a', failed), isTrue);
@@ -370,6 +375,39 @@ void main() {
     await ctrl.retryTranslation('room-a', failed);
     expect(speech.openCount, 3);
     expect(ctrl.snapshot.reason, TranslationStateReason.none);
+  });
+
+  test('a late translation from a disconnected speech stream only updates history', () async {
+    final speech = _FakeSpeechProvider();
+    final gate = Completer<void>();
+    final ctrl = TranslationSessionController(
+      initialPreferences: const TranslationPreferences(
+        enabled: true, mode: TranslationMode.cloudByok,
+        inputSource: TranslationInputSource.speechOnly,
+      ),
+    );
+    addTearDown(ctrl.dispose);
+    await ctrl.configureEndpoints(
+      speechProvider: speech,
+      audioSource: _FakeAudioSource(),
+      textTranslator: _FakeTextTranslator(translateGate: gate),
+    );
+    await ctrl.enterRoom(roomKey: 'live');
+    speech.lastSession!.controller.add(const SpeechFinal(utteranceId: '1', text: 'Old line'));
+    await Future<void>.delayed(Duration.zero);
+    expect(ctrl.activeCaption?.translationStatus, CaptionTranslationStatus.pending);
+    await speech.lastSession!.controller.close();
+    await Future<void>.delayed(Duration.zero);
+    await ctrl.retryTranslation('live', ctrl.snapshot);
+    expect(speech.openCount, 2);
+    gate.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(ctrl.transcriptStore.entriesFor('live').single.translatedText, '[zh] Old line');
+    expect(ctrl.activeCaption, isNull);
+    speech.lastSession!.controller.add(const SpeechFinal(utteranceId: '1', text: 'New line'));
+    await Future<void>.delayed(Duration.zero);
+    expect(ctrl.activeCaption?.translatedText, '[zh] New line');
+    expect(ctrl.transcriptStore.countFor('live'), 2);
   });
 
   test('Companion runtime recovery only retries the current room and a recoverable model', () async {

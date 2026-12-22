@@ -704,6 +704,7 @@ final class _PendingOfflineMtJob {
     required this.isFromExistingSubtitle,
     required this.dispatchGen,
     required this.textEpoch,
+    required this.displaySeq,
   });
 
   final CaptionIdentity identity;
@@ -713,6 +714,7 @@ final class _PendingOfflineMtJob {
   final bool isFromExistingSubtitle;
   final int dispatchGen;
   final int textEpoch;
+  final int displaySeq;
 }
 
 /// Master pure-Dart translation orchestrator closing all Astra R1 & R2 P0/P1 findings.
@@ -918,8 +920,11 @@ final class TranslationSessionController {
       reason: _failureReason(error, audio: audio),
       kind: error is TranslationError ? error.kind : null,
     );
+    // Keep final translations for history, but retire the interrupted stream
+    // before cancellation callbacks can repopulate the live overlay.
+    _retiredSpeechThrough = _latestDisplaySeq;
     unawaited(_teardownSpeechPipeline());
-    if (_activeCaption?.phase != CaptionPhase.committed) _setActiveCaption(null);
+    if (_activeCaption?.isFromExistingSubtitle == false) _setActiveCaption(null);
     _emitSnapshot(_computeSnapshot());
   }
 
@@ -992,6 +997,7 @@ final class TranslationSessionController {
   int _requestSeq = 0;
   int _latestDisplaySeq = 0;
   int _activeOverlayDisplaySeq = 0;
+  int _retiredSpeechThrough = 0;
   bool _disposed = false;
 
   final List<CommittedSentence> _contextWindow = [];
@@ -3061,6 +3067,7 @@ final class TranslationSessionController {
     required bool isPreview,
     required bool isFromExistingSubtitle,
     bool explicitRetry = false,
+    int? queuedDisplaySeq,
   }) async {
     final translator = _compatibleTextTranslator;
     if (translator == null ||
@@ -3070,7 +3077,8 @@ final class TranslationSessionController {
     final dispatchGen = _dispatchGeneration;
     final textEpoch = _textProviderEpoch;
     final subSourceEpoch = _subtitleSourceEpoch;
-    final displaySeq = ++_latestDisplaySeq;
+    // Dequeuing an offline job must not make it newer than a reconnect.
+    final displaySeq = queuedDisplaySeq ?? ++_latestDisplaySeq;
     final now = _nowMonotonic();
 
     final textToSend = isPreview ? stablePrefix : sourceText;
@@ -3156,6 +3164,7 @@ final class TranslationSessionController {
               isFromExistingSubtitle: isFromExistingSubtitle,
               dispatchGen: dispatchGen,
               textEpoch: textEpoch,
+              displaySeq: displaySeq,
             ),
           );
         }
@@ -3322,7 +3331,9 @@ final class TranslationSessionController {
     // A slow preview or an older sentence must not clear or reinstate a
     // newer final sentence's failure. Still preserve its transcript entry.
     if (_textOutcomeEpoch != epoch) _resetTextFailures();
-    final currentOutcome = !isPreview && displaySeq > _lastTextOutcome;
+    final currentOutcome = !isPreview &&
+        displaySeq > _lastTextOutcome &&
+        !_isRetiredSpeech(isFromExistingSubtitle, displaySeq);
     if (currentOutcome) _lastTextOutcome = displaySeq;
     if (failed || translated == null || translated!.isEmpty) {
       if (currentOutcome) _consecutiveTranslationFailures++;
@@ -3478,6 +3489,7 @@ final class TranslationSessionController {
           unstableTail: '',
           isPreview: false,
           isFromExistingSubtitle: job.isFromExistingSubtitle,
+          queuedDisplaySeq: job.displaySeq,
         ),
       );
       break;
@@ -3504,7 +3516,11 @@ final class TranslationSessionController {
     }
   }
 
+  bool _isRetiredSpeech(bool fromSubtitle, int displaySeq) =>
+      !fromSubtitle && displaySeq <= _retiredSpeechThrough;
+
   void _setOverlayCaptionIfNewer(LiveCaptionEntry entry, int displaySeq) {
+    if (_isRetiredSpeech(entry.isFromExistingSubtitle, displaySeq)) return;
     final current = _activeCaption;
     if (current != null &&
         current.identity.utteranceId != entry.identity.utteranceId &&
