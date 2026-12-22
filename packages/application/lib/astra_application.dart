@@ -87,9 +87,10 @@ final class Catalog {
   // Online/offline alone loses handovers between Wi-Fi and mobile data.
   final Stream<DataPath>? dataPaths;
   final Future<ArchivePlaylist?> Function(Line line)? archivePlaylist;
-  /// Only transports requiring a second engine return a preparation
-  /// future. The allocation itself stays behind the current visit check.
-  final Future<Decoder Function()>? Function(Line line,bool software)? streamDecoder;
+  /// Route by verified room and media type, never by a CDN hostname.
+  /// A null selection keeps the normal decoder. Allocate only after checking
+  /// that the same playback visit still owns the result.
+  final Future<Decoder Function()?>? Function(Room room,Line line,bool software)? streamDecoder;
   final Future<LocalPlaylist?> Function(String site,Line line)? livePlaylist;
   final Future<LocalPlaylist?> Function(String site,Line line,int mib)? bufferedPlaylist;
   Future<DataPath> network() async {
@@ -467,6 +468,9 @@ final class WatchSession {
   int? _compatibilityVisit;
   bool get softwareForVisit=>_compatibilityVisit==_visit;
   bool get canChangeLiveDecoder {
+    // An automatic software route has no second software decoder to offer.
+    // Keep the restore action for a viewer's explicit per-visit override.
+    if (_active case ConfiguredDecoder(requestedHardware:false) when !softwareForVisit) return false;
     final media=info;
     return !_disposed && singleRoom && software!=null && musicStart==null &&
         (stage==Stage.playing || stage==Stage.failed) && !systemPausing &&
@@ -1603,7 +1607,7 @@ final class WatchSession {
           !result.lines[index].audioOnly && software!=null;
       final useSoftware=soft || compatibility;
       if (compatibility) _usedSoftware=true;
-      final prepare=catalog.streamDecoder?.call(result.lines[index],useSoftware);
+      final prepare=catalog.streamDecoder?.call(result.room,result.lines[index],useSoftware);
       final route=prepare==null?null:await prepare;
       // Native loading can outlive the room, a manual line change, or
       // removal of a wall cell. An obsolete visit never creates an output.

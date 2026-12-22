@@ -66,6 +66,10 @@ internal class StreamPlaybackHost(
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         if (closed) { result.success(null); return }
+        if (call.method == "legacyAvc") {
+            result.success(android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.P)
+            return
+        }
         if (call.method == "prepare") { prepare(result); return }
         val id = call.argument<Number>("id")?.toLong()
         if (!loaded || id == null || id <= 0) { result.success(null); return }

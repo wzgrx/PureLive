@@ -9048,7 +9048,7 @@
     "screens": [
       "site.kuaishou"
     ],
-    "note": "分区与详情可能使用不同编号。优先匹配主播编号，遇到别名时核对唯一的官方房间链接。Windows 访客实测两间连麦直播来回切换，原电视硬解仍待复验。",
+    "note": "分区与详情可能使用不同编号。优先匹配主播编号，遇到别名时核对唯一的官方房间链接。Android 9 及更早版本和明确选择软件解码时，快手 AVC 或未标明编码的 FLV 视频直播优先使用内置 mpv 软件解码。原电视闪退仍待复验。",
     "links": [
       [
         "直播来源",
@@ -9084,6 +9084,26 @@
         "快手消息绑定账号",
         "packages/providers/lib/kuaishou_chat.dart",
         "final profile=site._profileVersion;"
+      ],
+      [
+        "快手直播解码选择",
+        "packages/media/lib/android_stream.dart",
+        "static Future<Decoder Function()?>? select("
+      ],
+      [
+        "Android 旧版解码判断",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/StreamPlaybackHost.kt",
+        "if (call.method == \"legacyAvc\")"
+      ],
+      [
+        "按房间和线路选择解码器",
+        "packages/application/lib/astra_application.dart",
+        "final prepare=catalog.streamDecoder?.call("
+      ],
+      [
+        "兼容解码接入",
+        "apps/client/lib/main.dart",
+        "AndroidStreamDecoder.select(room,line,software,store,memoryMiB)"
       ]
     ]
   },
@@ -42540,7 +42560,7 @@
       [
         "手机与电视共用分流",
         "apps/client/lib/main.dart",
-        "AndroidStreamDecoder.select(line,software,store,"
+        "AndroidStreamDecoder.select(room,line,software,store,"
       ],
       [
         "兼容内核延迟初始化",

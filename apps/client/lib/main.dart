@@ -175,7 +175,7 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
       profileRevision:host.accounts.loginRevision,
       profileChanges:host.accounts.loginChanges,
       streamDecoder:Platform.isAndroid
-          ?(line,software)=>AndroidStreamDecoder.select(line,software,store,memoryMiB):null,
+          ?(room,line,software)=>AndroidStreamDecoder.select(room,line,software,store,memoryMiB):null,
       archivePlaylist:playlists.archive,
       livePlaylist:playlists.live,
       bufferedPlaylist:Platform.isAndroid?playlists.buffered:null,

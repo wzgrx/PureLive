@@ -6,9 +6,11 @@ import 'package:flutter/services.dart';
 import 'astra_media.dart';
 
 /// Keep the primary Android surface, clock and decoder pool on Media3.
-/// Extra network transports use a Flutter texture from the mpv backend.
+/// Extra transports and incompatible AVC streams use an mpv texture.
 final class AndroidStreamDecoder extends MpvDecoder implements AudioFocusOutput {
-  AndroidStreamDecoder._({required super.hardware,required super.settings,super.memoryMiB});
+  AndroidStreamDecoder._({required super.hardware,required super.settings,super.memoryMiB,
+      required this._liveFlv});
+  final bool _liveFlv;
 
   static const _channel=MethodChannel('astra/stream-output');
   static const _other={'rtmp','rtmps','rtsps','mms'};
@@ -16,12 +18,36 @@ final class AndroidStreamDecoder extends MpvDecoder implements AudioFocusOutput 
   static Future<void>? _preparing;
   static int _sequence=0;
 
-  static Future<Decoder Function()>? select(Line line,bool software,Library settings,int? memoryMiB) {
-    if (!_other.contains(line.uri.scheme)) return null;
-    return _factory(software,settings,memoryMiB);
+  static Future<Decoder Function()?>? select(Room room, Line line, bool software,
+      Library settings, int? memoryMiB) {
+    if (_other.contains(line.uri.scheme)) return _factory(software,settings,memoryMiB);
+    if (room.id.source!='kuaishou' || room.finitePlayback || room.roomRecording ||
+        !_avcLive(line)) return null;
+    return _liveFactory(software || settings.preference('hardware')==false,settings,memoryMiB);
   }
 
-  static Future<Decoder Function()> _factory(bool software,Library settings,int? memoryMiB) async {
+  static bool _avcLive(Line line) => (line.uri.scheme=='https' || line.uri.scheme=='http') &&
+      line.isFlvStream && !line.audioOnly && !line.mayBeVoice && !line.needsAssembly &&
+      (line.codec.isEmpty || line.codec=='avc' || line.codec=='h264');
+
+  // Older MediaCodec can signal successful output while decoding Kuaishou
+  // co-hosted AVC as solid green, even with OMX.google.h264.decoder.
+  static Future<Decoder Function()?> _liveFactory(bool software, Library settings, int? memoryMiB) async {
+    try {
+      if (!software && await _channel.invokeMethod<bool>('legacyAvc')!=true) return null;
+      return await _factory(true,settings,memoryMiB,liveFlv:true);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    } on Failure {
+      // Media3 remains available if the optional engine cannot load.
+      return null;
+    }
+  }
+
+  static Future<Decoder Function()> _factory(bool software,Library settings,int? memoryMiB,
+      {bool liveFlv=false}) async {
     final pending=_preparing??=_prepare();
     try {
       await pending;
@@ -30,7 +56,7 @@ final class AndroidStreamDecoder extends MpvDecoder implements AudioFocusOutput 
       throw const Failure(Problem.unavailable,'兼容播放内核加载失败');
     }
     return ()=>AndroidStreamDecoder._(hardware:!software && settings.preference('hardware')!=false,
-        settings:settings,memoryMiB:memoryMiB);
+        settings:settings,memoryMiB:memoryMiB,liveFlv:liveFlv);
   }
 
   static Future<void> _prepare() async {
@@ -128,7 +154,7 @@ final class AndroidStreamDecoder extends MpvDecoder implements AudioFocusOutput 
   @override
   Future<void> open(Line line) async {
     if (_retired) return;
-    if (!_other.contains(line.uri.scheme)) throw const Failure(Problem.unsupported,'当前播放内核未提供此协议');
+    if (_liveFlv ? !_avcLive(line) : !_other.contains(line.uri.scheme)) throw const Failure(Problem.unsupported,'当前播放内核未提供此协议');
     _playing=true;
     await _adjust();
     if (_retired || !_playing) return;
