@@ -261,7 +261,58 @@ final class _SegmentSource extends Example {
   );
 }
 
+final class _LiveFlv extends Example {
+  final uri = Uri.https('cdn.invalid', '/live.flv');
+  @override
+  Future<StreamInfo> resolve(Room r) async => StreamInfo(r, [
+    Line(uri, headers: const {'Referer': 'https://example.invalid/'}, codec: 'avc'),
+  ]);
+}
+
+final class _Pipe implements LocalPlaylist {
+  @override
+  final entry = Uri.parse('http://127.0.0.1:12345/pipe.flv');
+  int closes = 0;
+  @override
+  Future<void> close() async { closes++; }
+}
+
+final class _PipeReader extends Output implements FlvAudioRelayProvider {
+  _PipeReader(this.pipe, this.opened) : super(false);
+  final _Pipe pipe;
+  final List<Line> opened;
+  LocalPlaylist? attached;
+  @override
+  Future<LocalPlaylist?> prepareFlvAudio(Line source) async => pipe;
+  @override
+  void bindTranslationInput(LocalPlaylist? relay, Uri? file) { attached = relay; }
+  @override
+  Future<void> open(Line line) async {
+    opened.add(line);
+    if (attached != null) throw const Failure(Problem.transport, 'Relay ended');
+  }
+}
+
 void main() {
+  test('failed FLV speech relay retires once and retries the same direct line', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final site = _LiveFlv(), pipe = _Pipe(), opened = <Line>[];
+    final session = WatchSession(Catalog([site]), db, () => _PipeReader(pipe, opened),
+        () {}, singleRoom: true);
+    addTearDown(session.dispose);
+    await session.enter(room);
+    for (var i = 0; i < 20 && session.stage != Stage.playing; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(session.stage, Stage.playing);
+    expect(opened.map((line) => line.uri), [pipe.entry, site.uri]);
+    expect(opened.first.headers, isEmpty);
+    expect(opened.first.isFlvStream, isTrue);
+    expect(opened.last.headers, contains('Referer'));
+    expect(pipe.closes, 1);
+  });
+
   test('desktop exit joins active and already closing windows without a journal', () async {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);

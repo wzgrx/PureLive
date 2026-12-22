@@ -101,7 +101,7 @@ internal class PlaybackPcmTap {
         }
     }
 
-    private class Capture(val token: Long, val rate: Int) {
+    internal class Capture(val token: Long, val rate: Int) {
         // 24 x 40 ms, at most 46,080 bytes at 24 kHz. Never retain a codec buffer.
         val ready = ArrayBlockingQueue<List<Any>>(24)
         @Volatile var failed = false

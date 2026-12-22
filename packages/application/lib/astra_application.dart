@@ -783,6 +783,12 @@ final class WatchSession {
     if (local==null && _owns(token) && (source.isLivePlaylist || source.hlsPair!=null) && relay!=null) {
       local=await relay(target.id.source,source);
     }
+    final device=_active;
+    var label='hls';
+    if (local==null && _owns(token) && source.isFlvStream && device is FlvAudioRelayProvider) {
+      local=await (device as FlvAudioRelayProvider).prepareFlvAudio(source);
+      label='flv';
+    }
     if (local == null) return _nativeMaster(token,source);
     if (!_owns(token)) {
       local.close().ignore();
@@ -802,7 +808,7 @@ final class WatchSession {
     }
     // This line only crosses the decoder boundary. No origin headers, proxy
     // rules or signed addresses are forwarded to a loopback player request.
-    return Line(local.entry,label:'hls',quality:source.quality,codec:source.codec);
+    return Line(local.entry,label:label,quality:source.quality,codec:source.codec);
   }
 
   DecoderStart? _starting;

@@ -19,6 +19,7 @@ internal class StreamPlaybackHost(
     private val application = context.applicationContext
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/stream-output")
     private val main = Handler(Looper.getMainLooper())
+    private val audio = StreamAac()
     private val cells = mutableMapOf<Long, Output>()
     private val waiting = mutableListOf<MethodChannel.Result>()
     private var loaded = false
@@ -74,6 +75,7 @@ internal class StreamPlaybackHost(
         val id = call.argument<Number>("id")?.toLong()
         if (!loaded || id == null || id <= 0) { result.success(null); return }
         when (call.method) {
+            "pcmStart", "pcmRead", "pcmStop" -> audio.handle(id, call, result)
             "join" -> {
                 val output = cells.getOrPut(id) { Output(id) }
                 if (focus.join(output)) result.success(focus.gain)
@@ -91,6 +93,7 @@ internal class StreamPlaybackHost(
         if (closed) return
         closed = true
         channel.setMethodCallHandler(null)
+        audio.close()
         cells.values.toList().forEach { focus.leave(it) }
         cells.clear()
         waiting.forEach { it.success(false) }

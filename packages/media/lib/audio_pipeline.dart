@@ -740,6 +740,12 @@ final class FlvAudioTagTap implements AudioSource {
             (header[6] << 16) |
             (header[7] << 8) |
             header[8];
+        // A corrupt DataOffset must not retain an entire live stream.
+        if (dataOffset > _maxResyncWindowBytes) {
+          _parserBuffer.clear();
+          _needsResync = true;
+          return;
+        }
         final skipBytes = math.max<int>(9, dataOffset) + 4;
         if (_parserBuffer.length < skipBytes) return;
         _parserBuffer.consume(skipBytes);
@@ -782,7 +788,11 @@ final class FlvAudioTagTap implements AudioSource {
       final timestampMs = (timestampExt << 24) | timestampLower;
 
       _parserBuffer.consume(11);
-      final payload = _parserBuffer.take(dataSize);
+      // Video dominates the input. Skip its payload without allocating
+      // another frame while keeping PreviousTagSize validation intact.
+      final audio = tagType == 0x08 && dataSize > 0;
+      final payload = audio ? _parserBuffer.take(dataSize) : null;
+      if (!audio) _parserBuffer.consume(dataSize);
       final prevBytes = _parserBuffer.take(4);
       final prevTagSize =
           (prevBytes[0] << 24) |
@@ -797,7 +807,7 @@ final class FlvAudioTagTap implements AudioSource {
         continue;
       }
 
-      if (tagType == 0x08 && payload.isNotEmpty) {
+      if (payload != null) {
         offerAudioTag(FlvAudioTag(timestampMs: timestampMs, payload: payload));
       }
     }

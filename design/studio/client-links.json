@@ -47376,5 +47376,39 @@
         "'丢帧':"
       ]
     ]
+  },
+  {
+    "screens": [
+      "site.kuaishou",
+      "route.LivePlay"
+    ],
+    "note": "快手旧版 Android 或手动软解走 mpv 时，进房前开启语音翻译可从支持的直连 FLV 复用 AAC。关闭字幕不关闭播放。代理、只读已有字幕和未支持的来源保持原路径。",
+    "links": [
+      [
+        "快手直播语音接入",
+        "packages/media/lib/android_stream.dart",
+        "Future<LocalPlaylist?> prepareFlvAudio(Line line)"
+      ],
+      [
+        "原连接分流与时间控制",
+        "packages/media/lib/android_flv.dart",
+        "Map<String, Object> pull(int token)"
+      ],
+      [
+        "Android 语音解码",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/StreamAac.kt",
+        "internal class StreamAac {"
+      ],
+      [
+        "翻译会话取音",
+        "apps/client/lib/translation_host.dart",
+        "final source = await decoder.speechInput();"
+      ],
+      [
+        "播放会话与原线路回退",
+        "packages/application/lib/astra_application.dart",
+        "local=await (device as FlvAudioRelayProvider).prepareFlvAudio(source);"
+      ]
+    ]
   }
 ]

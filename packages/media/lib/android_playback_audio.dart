@@ -3,28 +3,36 @@ import 'dart:async';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter/services.dart';
 
+import 'android_flv.dart';
 import 'audio_pipeline.dart';
 
-/// Audio-only subscription to an existing Media3 output. The source lifetime
-/// is independent from the texture: closing captions never closes playback.
+/// Audio-only subscription to Media3 or a compatible Android FLV stream.
+/// Closing captions never closes playback.
 final class AndroidPlaybackAudio implements AudioSource {
   AndroidPlaybackAudio(this._readyOutput, {
     MethodChannel channel = const MethodChannel('astra/media'),
+    this.flv,
   }) : _channel = channel;
 
   final Future<int?> Function() _readyOutput;
   final MethodChannel _channel;
+  final AndroidFlvPipe? flv;
   static int _nextToken = 0;
   _Capture? _capture;
   bool _closed = false;
 
   @override
-  AudioSourceCapabilities get capabilities => const AudioSourceCapabilities(
-    kind: AudioSourceKind.playerPcm,
-    supportedFormats: [AudioFormat.pcm16kMono, AudioFormat.pcm24kMono],
-    supportsTimeshift: true,
-    supportsSeparatedDashAudio: true,
-  );
+  AudioSourceCapabilities get capabilities => flv != null
+      ? const AudioSourceCapabilities(
+          kind: AudioSourceKind.flvAudioTap,
+          supportedFormats: [AudioFormat.pcm16kMono, AudioFormat.pcm24kMono],
+        )
+      : const AudioSourceCapabilities(
+          kind: AudioSourceKind.playerPcm,
+          supportedFormats: [AudioFormat.pcm16kMono, AudioFormat.pcm24kMono],
+          supportsTimeshift: true,
+          supportsSeparatedDashAudio: true,
+        );
 
   @override
   Stream<AudioEvent> open(AudioRequest request) {
@@ -35,7 +43,7 @@ final class AndroidPlaybackAudio implements AudioSource {
     }
     final previous = _capture;
     if (previous != null) unawaited(previous.stop());
-    final capture = _Capture(_channel, _readyOutput, ++_nextToken, request);
+    final capture = _Capture(_channel, _readyOutput, ++_nextToken, request, flv);
     _capture = capture;
     return capture.events;
   }
@@ -50,7 +58,9 @@ final class AndroidPlaybackAudio implements AudioSource {
 }
 
 final class _Capture {
-  _Capture(this.port, this.readyOutput, this.token, this.request);
+  _Capture(this.port, this.readyOutput, this.token, this.request, this.flv);
+
+  final AndroidFlvPipe? flv;
 
   final MethodChannel port;
   final Future<int?> Function() readyOutput;
@@ -71,7 +81,8 @@ final class _Capture {
     _stopped = true;
     final identity = _identity;
     if (identity != null) {
-      // Delivery is ordered on astra/media. The native token check also
+      flv?.detach(token);
+      // Delivery is ordered per channel. The native token check also
       // protects a replacement lease against late cancellation.
       port.invokeMethod<void>('pcmStop', identity).ignore();
     }
@@ -90,15 +101,22 @@ final class _Capture {
       if (_stopped) return;
       if (id == null) throw StateError('Output closed');
       final identity = _identity = {'id': id, 'token': token};
+      flv?.attach(token, request);
       await port.invokeMethod<void>('pcmStart', {
         ...identity, 'rate': request.preferredFormat.sampleRate,
       }).timeout(const Duration(seconds: 3));
       final silence = Stopwatch()..start();
       while (!_stopped) {
-        final batch = await port.invokeListMethod<Object?>('pcmRead', identity)
+        final input = flv;
+        if (input != null && !input.owns(token)) {
+          await stop();
+          return;
+        }
+        final batch = await port.invokeListMethod<Object?>('pcmRead',
+            input == null ? identity : <String, Object>{...identity, ...input.pull(token)})
             .timeout(const Duration(seconds: 3));
         if (_stopped) return;
-        if (batch == null) {
+        if (batch == null || (input != null && !input.owns(token))) {
           await _bridge?.finishInput(reason: 'playback_ended');
           await stop();
           return;
@@ -112,7 +130,7 @@ final class _Capture {
           if (value case [final int pts, final Uint8List bytes, final bool gap]) {
             _write(pts, bytes, gap);
           } else {
-            throw const FormatException('Invalid Media3 audio block');
+            throw const FormatException('Invalid Android audio block');
           }
         }
         // At most one outstanding channel call, even when the UI is busy.

@@ -3,14 +3,43 @@ import 'dart:async';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter/services.dart';
 
+import 'android_flv.dart';
+import 'android_playback_audio.dart';
 import 'astra_media.dart';
 
 /// Keep the primary Android surface, clock and decoder pool on Media3.
 /// Extra transports and incompatible AVC streams use an mpv texture.
-final class AndroidStreamDecoder extends MpvDecoder implements AudioFocusOutput {
+final class AndroidStreamDecoder extends MpvDecoder implements AudioFocusOutput, FlvAudioRelayProvider {
   AndroidStreamDecoder._({required super.hardware,required super.settings,super.memoryMiB,
       required this._liveFlv});
   final bool _liveFlv;
+
+  Future<AudioSource?> speechInput() async {
+    if (!_liveFlv || _retired) return null;
+    final input=await translationInput().timeout(const Duration(seconds:12),onTimeout:()=>null);
+    final pipe=input?.relay;
+    if (pipe is! AndroidFlvPipe || _retired) return null;
+    return AndroidPlaybackAudio(() async=>_retired?null:_id,channel:_channel,flv:pipe);
+  }
+
+  @override
+  Future<LocalPlaylist?> prepareFlvAudio(Line line) async {
+    final prefs=settings;
+    if (!_liveFlv || _retired || prefs==null || prefs.preference('translationEnabled')!=true ||
+        prefs.preference('translationInputSource')=='existingSubtitleOnly' ||
+        !AndroidFlvPipe.accepts(line.uri) || prefs.route(RouteScope.video,line.uri)!=null ||
+        line.headers.keys.any((k)=>!const {'accept','user-agent','referer','origin','accept-language'}.contains(k.toLowerCase()))) {
+      return null;
+    }
+    try {
+      final pipe=await AndroidFlvPipe.bind(line,()=>translationPosition);
+      if (!_retired && prefs.route(RouteScope.video,pipe.entry)==null) return pipe;
+      await pipe.close();
+    } on Exception {
+      // Keep direct playback available when the optional observer cannot bind.
+    }
+    return null;
+  }
 
   static const _channel=MethodChannel('astra/stream-output');
   static const _other={'rtmp','rtmps','rtsps','mms'};

@@ -40,6 +40,13 @@
 
 ## 2026-12-22 工作区集中验收
 
+### [#332](https://github.com/wzgrx/PureLive/issues/332) 快手兼容播放与语音字幕取音
+
+- 切到 mpv 后，Media3 音频输出没有参与播放，原有桌面分片读取器也不接收 Android 直播。现在由[播放会话](../packages/application/lib/astra_application.dart)管理可选的[单连接 FLV 转发](../packages/media/lib/android_flv.dart)。[Android AAC 解码](../apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/StreamAac.kt)复用原有 PCM 转换，按播放时间送入当前字幕会话。关闭取音保留播放，换台回收旧连接。回退由原有自动恢复策略管理。
+- Android 9 x86_64 隔离调试包，固定 440 Hz 音轨经本机 HTTP 进入播放器，源端收到 1 次请求。16 kHz 与 24 kHz 分别取到 48、50 帧非静音 PCM。取消取音后分别前进 700、650 ms。公开访客 A → B → A 三次场次一致，B 取音中直接切回，旧输入正常结束，A 收到 50 帧，旧输入残留 0。未保存直播音频。
+- 改动 Dart 静态分析、媒体 23 项及客户端 28 项回归通过，包含延迟交付、租约替换、失败回退与清理。Studio 五处代码链接可直达。首次自测中，极小的本地样片被测试 HTTP 服务缓冲，改为即时发送后通过。
+- 仅覆盖进房前已开启语音翻译、直连 yximgs.com 子域的 HTTPS FLV 与 AAC。代理、仅已有字幕和其他内核保持原路径。入房后首次开启需重新进入。未验证付费服务、整句识别与字幕同步、原电视硬件、长播及回退后的语音识别。
+
 ### [#332](https://github.com/wzgrx/PureLive/issues/332) 快手竖播与播放信息
 
 - 同一 Android 9 x86_64 调试模拟器，固定 912×1920、24 fps AVC FLV。约 12 秒采样时，SwiftShader 不取图和三次取图的输出丢帧累计 226、247，宿主机 GPU 为 246、226。四组均未报告解码丢帧或等待缓存。宿主 GPU 同内容转为 456×960 后仍有 169 次输出丢帧。取图和网络都不足以单独解释卡顿。

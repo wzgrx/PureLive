@@ -18,6 +18,7 @@ import 'package:astra_speech/astra_speech.dart' as local_ai;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_media/android_decoder.dart' show AndroidDecoder;
 import 'package:astra_media/android_playback_audio.dart';
+import 'package:astra_media/android_stream.dart' show AndroidStreamDecoder;
 import 'package:astra_media/astra_media.dart' show MpvDecoder;
 import 'package:astra_presentation/astra_presentation.dart';
 import 'package:astra_providers/astra_providers.dart';
@@ -1042,6 +1043,15 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
             !identical(_attachedDecoder, decoder)) return null;
         return decoder.outputId;
       });
+    }
+    if (decoder is AndroidStreamDecoder) {
+      final source = await decoder.speechInput();
+      if (_disposed || !_prefs.enabled || _isDlnaOrStandalone ||
+          !identical(_attachedDecoder, decoder)) {
+        await source?.close();
+        return null;
+      }
+      return _managedAudioSource = source;
     }
     if (decoder is! MpvDecoder || decoder.standalone) return null;
     final input = await decoder.translationInput().timeout(

@@ -669,6 +669,12 @@ abstract interface class PreparedTranslationInput {
   void bindTranslationInput(LocalPlaylist? relay, Uri? localFile);
 }
 
+/// An optional, single-reader FLV relay that keeps the original container.
+/// The watch session owns disposal and retries the direct line on failure.
+abstract interface class FlvAudioRelayProvider implements PreparedTranslationInput {
+  Future<LocalPlaylist?> prepareFlvAudio(Line source);
+}
+
 abstract interface class LocalPlaylist {
   Uri get entry;
   Future<void> close();
