@@ -6,6 +6,11 @@ typedef HlsSlice = ({int start,int length});
 typedef HlsObject = ({Uri uri,HlsSlice? range});
 
 abstract final class HlsReferences {
+  static bool isDocument(HttpHeaders headers) {
+    final mime=headers.contentType?.mimeType.toLowerCase();
+    return mime=='text/html' || mime=='application/json' || mime?.contains('mpegurl')==true;
+  }
+
   static const _max=0x7fffffffffffffff;
   static int _number(String value) {
     final n=int.tryParse(value,radix:10);

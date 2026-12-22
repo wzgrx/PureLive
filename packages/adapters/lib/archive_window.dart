@@ -210,6 +210,30 @@ final class _ArchiveOpening {
   int failures=0;
   bool settled=false,skipped=false;
 
+  // A CDN may answer 200 with just the TS tables. Forwarding them lets mpv
+  // silently use the following segment as time zero. Hold only small replies,
+  // including chunked ones, before exposing any bytes to playback or ASR.
+  static const probeLimit=8*1024;
+  static Future<Stream<List<int>>> checkTransport(StreamIterator<List<int>> input) async {
+    final prefix=BytesBuilder(copy:false);
+    while (await input.moveNext()) {
+      if (prefix.length+input.current.length>probeLimit) {
+        return _forward(prefix.takeBytes(),input);
+      }
+      prefix.add(input.current);
+    }
+    final bytes=prefix.takeBytes();
+    if (!hasTransportPayload(bytes)) throw const FormatException('回放分片缺少媒体数据');
+    return Stream.value(bytes);
+  }
+
+  static Stream<List<int>> _forward(Uint8List prefix,StreamIterator<List<int>> input) async* {
+    if (prefix.isNotEmpty) yield prefix;
+    do {
+      yield input.current;
+    } while (await input.moveNext());
+  }
+
   void received(int index,bool delivered) {
     if (settled) return;
     if (index==first) {

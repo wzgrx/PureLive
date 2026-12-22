@@ -422,8 +422,7 @@ extension _RecordMedia on _Capture {
     try {
       final reply=await get(part.uri,range:part.range);
       final response=reply.response;
-      final mime=response.headers.contentType?.mimeType.toLowerCase()??'';
-      if (mime=='text/html' || mime=='application/json' || mime.contains('mpegurl')) {
+      if (HlsReferences.isDocument(response.headers)) {
         await response.listen(null).cancel();
         throw const Failure(Problem.transport,'录制分片返回的内容不是媒体文件');
       }

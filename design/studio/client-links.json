@@ -273,6 +273,16 @@
         "ArchiveSlice locate("
       ],
       [
+        "回放首片媒体检查",
+        "packages/adapters/lib/archive_window.dart",
+        "static Future<Stream<List<int>>> checkTransport("
+      ],
+      [
+        "短分片的媒体起点",
+        "packages/adapters/lib/record_transport.dart",
+        "bool hasTransportPayload("
+      ],
+      [
         "原始时长和分片偏移",
         "packages/application/lib/src/replay_progress.dart",
         "Future<void> _moveTo("

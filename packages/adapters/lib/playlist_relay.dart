@@ -5,7 +5,7 @@ import 'live_sequence.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'recordings.dart' show LiveFragment,splitLiveFlv,liveFragmentMaxSeconds;
+import 'recordings.dart' show LiveFragment,splitLiveFlv,liveFragmentMaxSeconds,hasTransportPayload;
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -695,6 +695,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
     _PlaybackDemand? demand;
     ({_ArchiveOpening opening,int index})? openingRead;
     var delivered=false;
+    StreamIterator<List<int>>? probe;
     _pending++;
     try {
       final path = request.uri.path;
@@ -826,6 +827,17 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
         return;
       }
       Stream<List<int>> payload = result.timeout(const Duration(seconds:20));
+      if (openingRead!=null && openingRead.index==openingRead.opening.first) {
+        if (HlsReferences.isDocument(result.headers) || result.contentLength==0) {
+          await result.listen(null).cancel();
+          sink.statusCode=HttpStatus.badGateway;
+          return;
+        }
+        if (remote.path.toLowerCase().endsWith('.ts') && result.contentLength<=_ArchiveOpening.probeLimit) {
+          probe=StreamIterator(payload);
+          payload=await _ArchiveOpening.checkTransport(probe);
+        }
+      }
       if (playlist) {
         final buffer = BytesBuilder(copy:false);
         await for (final chunk in payload) {
@@ -895,6 +907,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       try { sink.statusCode = HttpStatus.badGateway; } catch (_) {}
     } finally {
       _pending--;
+      try { await probe?.cancel(); } catch (_) {}
       if (openingRead!=null) openingRead.opening.received(openingRead.index,delivered);
       try { await sink.close(); } catch (_) { delivered=false; }
       if (demand!=null) _live?.release(demand,delivered:delivered);

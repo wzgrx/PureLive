@@ -1,5 +1,26 @@
 part of 'recordings.dart';
 
+/// A short transport segment containing only program tables or null packets
+/// cannot establish the decoder clock. Look for a PES start without requiring
+/// a particular codec or relying on the position of the program map.
+bool hasTransportPayload(Uint8List bytes) {
+  final ({int offset,int stride}) layout;
+  try {
+    layout=_TsProgram.layout(bytes);
+  } on FormatException {
+    return false;
+  }
+  for (var i=layout.offset;i+188<=bytes.length;i+=layout.stride) {
+    final hi=bytes[i+1], flags=bytes[i+3];
+    if (bytes[i]!=0x47 || (hi&0xc0)!=0x40 || (flags&0x10)==0) continue;
+    final pid=((hi&31)<<8)|bytes[i+2];
+    if (pid<16 || pid==0x1fff) continue;
+    final p=i+4+((flags&0x20)==0?0:1+bytes[i+4]);
+    if (p+6<i+188 && bytes[p]==0 && bytes[p+1]==0 && bytes[p+2]==1) return true;
+  }
+  return false;
+}
+
 /// Clear, single-program MPEG-TS. A failed parse abandons only this candidate.
 /// Multiple programs, track switches and unsupported codecs go to the system
 /// exporter with the original input. Never guess a track from its MIME label.
