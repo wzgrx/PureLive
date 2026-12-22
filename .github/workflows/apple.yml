@@ -11,6 +11,10 @@ on:
         description: Compile macOS
         type: boolean
         default: true
+      packages:
+        description: Package and retain verified test builds for five days
+        type: boolean
+        default: false
       identity:
         description: Bundle identifiers to verify
         type: choice
@@ -27,6 +31,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 32
     env:
+      PACKAGE: ${{ inputs.packages }}
       IDENTITY: ${{ inputs.identity }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -42,7 +47,22 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Compile and verify macOS
         if: inputs.macos
-        run: python3 toolchain/apple_build.py macos --identity "$IDENTITY"
-      - name: Compile and verify iOS without signing
+        run: |
+          args=()
+          if [[ "$PACKAGE" == true ]]; then args+=(--output "$RUNNER_TEMP/astra-apple/macos"); fi
+          python3 toolchain/apple_build.py macos --identity "$IDENTITY" "${args[@]}"
+      - name: Compile and verify iOS without developer credentials
         if: ${{ !cancelled() && inputs.ios && steps.deps.outcome == 'success' }}
-        run: python3 toolchain/apple_build.py ios --identity "$IDENTITY"
+        run: |
+          args=()
+          if [[ "$PACKAGE" == true ]]; then args+=(--output "$RUNNER_TEMP/astra-apple/ios"); fi
+          python3 toolchain/apple_build.py ios --identity "$IDENTITY" "${args[@]}"
+      - name: Retain verified packages for manual testing
+        if: inputs.packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: astra-apple-${{ inputs.identity }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/astra-apple/
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0

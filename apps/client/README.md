@@ -78,7 +78,10 @@ python3 toolchain/apple_build.py ios --identity upgrade
 python3 toolchain/apple_build.py macos --identity upgrade
 ~~~
 
-- [构建脚本](../../toolchain/apple_build.py)从 pubspec 取三段版本和构建号。开发版后缀单独传给客户端，用于版本比较和诊断。它检查成品的可执行文件、版本、主程序和扩展标识、分享组配置及旧链接入口。iOS 构建不签名。成品检查后在 Mac 上运行[镜像录像回归](../../toolchain/apple_mirror_test.m)，使用与 iOS 客户端相同的写入实现，解码检查转向、留黑和断开收尾。手机和 iPad 的实际接收与编码仍需单独验证。手动工作流不上传或发布应用。
+- [构建脚本](../../toolchain/apple_build.py)从 pubspec 取三段版本和构建号。开发版后缀单独传给客户端，用于版本比较和诊断。它检查成品的可执行文件、版本、主程序和扩展标识、分享组配置及旧链接入口。iOS 构建不签名。成品检查后在 Mac 上运行[镜像录像回归](../../toolchain/apple_mirror_test.m)，使用与 iOS 客户端相同的写入实现，解码检查转向、留黑和断开收尾。手机和 iPad 的实际接收与编码仍需单独验证。默认只编译和检查，普通推送不会启动 [Apple 工作流](../../.github/workflows/apple.yml)。
+- 需要测试包时，在对应命令末尾加 `--output out/apple/ios` 或 `--output out/apple/macos`，选择尚未创建的输出目录。每端两个文件都通过回读后才生成该目录。在目录内运行 `shasum -a 256 -c SHA256SUMS.txt` 复核。版本后缀保留在文件名中。
+- iOS 生成未签名 IPA 和使用本地临时签名的 `ios-trollstore.ipa`。签名只在副本上进行，按内嵌库、分享扩展、主程序的顺序处理。macOS 生成通用 ZIP 和 DMG。脚本从归档解包、只读挂载磁盘映像，检查实际程序标识、架构及已签名程序的权限。这些文件用于测试，尚需单独验证设备安装、覆盖升级、分发签名及公证。
+- 手动作业选中 `packages` 后，仅当所选端全部成功，才把各端文件和校验清单作为一份工作流产物保留 5 天。下载时核对名称中的 `standalone` 或 `upgrade` 和提交号。工作流不创建 Release。
 - 标识以 [5.9.0 发布附件](https://github.com/wzgrx/PureLive/releases/tag/v5.9.0%2B5153)为准。iOS 使用 `com.mystyle.purelive.liu`，扩展后缀为 `.ShareExtension`。macOS 使用 `com.mystyle.pureLive`，保留原大小写。开发包继续使用 `com.mystyle.purelive.astra`。
 - 覆盖前先导出备份，核对原安装实际标识和签名团队。用户重新签名的安装包可能使用其他标识。iOS 分享还须核对主程序和扩展实际签名中的 App Group 及共享文件读写。仅检查 Info.plist 不足以验证签名和原数据容器。
 - 在原容器内可通过“读取旧版数据库或 Hive 文件”预览本机旧库，选择范围后再确认。macOS 仍可选择旧版资料目录。未找到原资料时可另选备份文件。

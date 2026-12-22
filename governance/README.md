@@ -40,6 +40,12 @@
 
 ## 2026-12-22 工作区集中验收
 
+### Apple 候选包与更新选择
+
+- [iOS](https://github.com/wzgrx/PureLive/actions/runs/50920599760) 和 [macOS](https://github.com/wzgrx/PureLive/actions/runs/50757248336) 旧作业各自编译成功，回读时均无可下载附件。已增加[可选打包](../apps/client/README.md#apple-构建和旧版资料)，默认关闭。
+- 本地用 actionlint 1.7.12 声明现有 `xcode-27` 标签后检查通过。5.9.0+5153 两份 IPA、通用 ZIP 的 CRC、主程序和扩展文件权限通过。样本能拦截缺扩展、丢执行位、CRC 错误、标识和权限不符，模拟中断未留下交付目录。离线正式版样本保留 231 条历史，客户端选择并校验 11 个样本文件，包含 4 种 Apple 文件。
+- 尚未用 Xcode 执行新增打包。冻结候选后核对两端实际归档、签名权限、下载哈希、安装升级、分享和原容器读写。样本结果不计入真机验收。
+
 ### Android 双房间音量和失焦恢复（[#108](https://github.com/wzgrx/PureLive/issues/108)、[#349](https://github.com/wzgrx/PureLive/issues/349)）
 
 - [Media3](https://developer.android.com/reference/androidx/media3/common/Player#setVolume(float)) 接收线性音量，[mpv 0.36](https://github.com/mpv-player/mpv/blob/v0.36.0/player/audio.c#L164-L170) 以音量比例的三次方计算振幅。此前两路共用一个百分比时，快手兼容播放比普通播放更轻。现在只在 [Android mpv 输出](../packages/media/lib/android_stream.dart) 处将音量和焦点衰减的乘积取立方根。保留原设置和独立分贝增益。
