@@ -33,7 +33,7 @@ function openFramePreview(requested,run=null){
  function move(step){
   if(pos+step<0||pos+step>=keys.length)return;
   pos+=step;prev.disabled=pos===0;next.disabled=pos===keys.length-1;
-  const key=keys[pos],rec=frames[key],host={windows:'Windows',macos:'macOS',linux:'Linux'}[rec.os];
+  const key=keys[pos],rec=frames[key],host=run?.platform||{windows:'Windows',macos:'macOS',linux:'Linux'}[rec.os];
   info.textContent=(pos+1)+' / '+keys.length+'　·　'+(rec.title||key)+'　·　'+host+'　'+rec.w+' × '+rec.h;
   if(picker)picker.value=key;
   warn.textContent=run?((run.stale?'历史截图，组件已变化。':'')+rec.note+' '+run.scope):note;

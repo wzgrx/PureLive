@@ -859,7 +859,7 @@ class MainActivity : FlutterActivity() {
             "astra/account", AccountBrowserFactory(engine.dartExecutor.binaryMessenger)
         )
         controls = DeviceControls(this,engine.dartExecutor.binaryMessenger)
-        videos = VideoSessions(applicationContext, engine)
+        videos = VideoSessions(applicationContext, engine, televisionDevice)
         movies = ScreenMoviePrompt(this,engine.dartExecutor.binaryMessenger)
         mirrorRecorder = MirrorRecorder(applicationContext, engine)
         mirrorIndicator=MirrorIndicator.bind(applicationContext,engine.dartExecutor.binaryMessenger)

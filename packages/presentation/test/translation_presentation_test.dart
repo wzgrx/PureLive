@@ -985,6 +985,8 @@ void main() {
     await settle();
     expect(player.room.id, rooms[1].id);
     expect(find.text('2 / 10037'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    expect(find.text('2 / 10037'), findsNothing);
     expect(player.controls, isFalse);
     var valid = true;
     expect(await services.control.perform!('up', null, () => valid), isTrue);
@@ -996,15 +998,15 @@ void main() {
     expect(player.room.id, rooms.last.id);
     expect(opens, 4);
     expect(find.text('10037 / 10037'), findsOneWidget);
-    await t.pump(const Duration(seconds: 3));
-    expect(find.text('10037 / 10037'), findsNothing);
 
     await t.sendKeyEvent(down);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await settle();
     expect(FocusManager.instance.primaryFocus?.debugLabel, '房间列表');
+    expect(find.text('10037 / 10037', skipOffstage: false), findsNothing);
     expect(await t.binding.handlePopRoute(), isTrue);
     await settle();
+    expect(find.text('10037 / 10037'), findsNothing);
     await t.sendKeyEvent(down);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

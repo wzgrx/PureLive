@@ -669,8 +669,12 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   void didChangeDependencies() {
     super.didChangeDependencies();
     _rotationVisible=ModalRoute.isCurrentOf(context)==true;
-    if (!_rotationVisible) this._cancelTuning();
-    if (_rotationVisible) _advance.viewRestored();
+    if (_rotationVisible) {
+      _advance.viewRestored();
+    } else {
+      this._cancelTuning();
+      _clearChannelHint();
+    }
     _rotation?.observe();
   }
 
@@ -1422,8 +1426,15 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     });
   }
 
+  void _clearChannelHint() {
+    _channelExpiry?.cancel();
+    _channelExpiry=null;
+    _channelHint=null;
+  }
+
   void _reveal() {
     if (!mounted || locked) return;
+    _clearChannelHint();
     if (!controls) setState(() => controls = true);
     _armHide();
   }
@@ -1904,7 +1915,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   void dispose() {
     if(_volumeWrite!=null || _volumeDrag!=null) rememberVolume();
     this._cancelTuning();
-    _channelExpiry?.cancel();
+    _clearChannelHint();
     unawaited(_chatPolicySub?.cancel());
     _tr.activeListenable.removeListener(_onTranslationActiveChanged);
     if (_trAttached) {
@@ -2204,7 +2215,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     special = false;
     _guestHintDismissed=false;
     _restoreAudio(next.id);
-    _channelExpiry?.cancel();
+    _clearChannelHint();
     _channelHint=tuning;
     controls=tuning==null;
     if (tuning!=null) {

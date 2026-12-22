@@ -37,6 +37,13 @@
 
 ## 2026-12-22 工作区集中验收
 
+### [#332](https://github.com/wzgrx/PureLive/issues/332) Android 电视识别与换台提示
+
+- 系统曾确认电视、当前特征缺失时，原生视频会话重复识别，忽略了宿主保存的判断。固定该条件并请求原生输出，修复前记录为 Texture，共用宿主结论后为 SurfaceView。默认仍为 Texture。只更换界面布局不会赋予设备电视身份。
+- 对照 Neon，打开控制栏或其他页面时取消换台提示和计时。核对 [横屏换台](../design/studio/runtime/android-tv/widechannel.png)、[横屏列表](../design/studio/runtime/android-tv/widelist.png)、[窄屏换台](../design/studio/runtime/android-tv/narrowchannel.png)和[窄屏列表](../design/studio/runtime/android-tv/narrowlist.png)，窄屏抽屉下不再残留半条提示。静态分析及电视连按、直播与回放返回焦点 3 项组件测试通过。
+- Android 9 AOSP x86_64 模拟器预置已确认电视标记，隔离入口接入 PureClient、内存 SQLite、Media3 软件解码和本地静音 HLS。最终调试包 SHA-256 为 641fb4ab08f739cc6af90f71a07ec943c4ec297d4854a80ca68a378a8922d893。横屏 10,037 项 Texture、窄屏 50 项 SurfaceView 均显示三种分辨率的对应测试色块。注入频道、方向、确认及返回键，两组请求均为末项 → 1 → 末项 → 1 → 2 → 1，离开播放页。此前窄屏 Texture 和横屏 SurfaceView 也走通换台，早于提示修正。
+- 初次未预置标记时，频道减和下键各有一次未观察到预期切换，未留键事件记录，随后未复现。验证未覆盖实体遥控、原机硬解花屏或快手竖屏连麦闪退。
+
 ### [#332](https://github.com/wzgrx/PureLive/issues/332) 电视直播的连按换台与房间列表
 
 - 对照 Neon 的 tv_live_play_page.dart，恢复频道键和 300 毫秒合并连按。电视直播画面聚焦时，频道键可直接换台，控制栏收起后上下键换台。控制栏展开时下键仍进入播放按钮。对历史说明中提示位置的差异，以当前 Studio 的 variants.css 为准，提示位于左上，3 秒后收起。

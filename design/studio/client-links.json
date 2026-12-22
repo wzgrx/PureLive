@@ -1850,7 +1850,7 @@
       "ui.tv.playback",
       "ui.tv.channel"
     ],
-    "note": "直播画面聚焦时，频道键直接换台。控制栏收起后，上下键在 300 毫秒内合并连按，左上提示显示 3 秒。控制栏展开时下键进入按钮，左键打开房间列表。回放保留左右快进。Windows 电视布局实图可在审核页查看，电视原机待验。",
+    "note": "直播画面聚焦时，频道键直接换台。控制栏收起后，上下键在 300 毫秒内合并连按，左上提示显示 3 秒。控制栏展开时下键进入按钮，左键打开房间列表。回放保留左右快进。展开控制栏或打开房间列表时清除换台提示。审核页提供 Android 模拟器与 Windows 实图，电视原机待验。",
     "links": [
       [
         "上下与频道键合并换台",
@@ -17070,8 +17070,18 @@
       "setting.hardware_decoding",
       "setting.video_output"
     ],
-    "note": "Android TV 默认使用纹理，也可选择原生画面。按当前输出确认首帧，区分进度推进但视频不出帧、网络缓冲、音频播放和显示区域重建。设备表现需真机复验。",
+    "note": "Android TV 默认使用纹理，也可选择原生画面。播放器沿用系统确认的电视身份，单独切换电视布局不会变更设备身份。按当前输出确认首帧，区分进度推进但视频不出帧、网络缓冲、音频播放和显示区域重建。设备表现需真机复验。",
     "links": [
+      [
+        "系统确认的电视身份",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MainActivity.kt",
+        "videos = VideoSessions(applicationContext, engine, televisionDevice)"
+      ],
+      [
+        "视频会话的设备类型",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "private val television: Boolean"
+      ],
       [
         "持续停帧判断",
         "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",

@@ -1,0 +1,41 @@
+{
+  "title": "电视换台 · Android 模拟器实图",
+  "scope": "Android 9 AOSP 模拟器，预置系统曾确认电视的记录。隔离调试入口使用本地静音 HLS、软解和系统注入按键。窄屏为模拟显示区域，未覆盖实体电视和线上连麦。",
+  "inputs": {
+    "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MainActivity.kt": "d98b50275538891be7d9e1720925b2b85f6e1255327afb3bcfacd93c4ae4f95d",
+    "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt": "c362c098ee27e999432e4f06a6079505c556f2c04fefae241c282ed3a616f988",
+    "packages/presentation/lib/src/tv_stations.dart": "56714eeb25b3a19ad0a88e03d7249bc08c171b61e95af5453933dcefc09310a3",
+    "packages/presentation/lib/src/room.dart": "1260be1de9789052e8dc2bc6373a4c67cf077679b55d9a1f4a030921995f2cde",
+    "packages/presentation/lib/src/remote.dart": "dccc4196324756f399592cb2e438a46cb5644e04dc6e443a628bcb119507e6aa",
+    "packages/presentation/lib/src/room_layout.dart": "0181e3c929f171f3815576d0e705974e42a0fe3192e26788c654717adbdc6276",
+    "packages/application/lib/astra_application.dart": "45ea29b050e2bcb7f7e8d62d0c66eac9ca07246a44102777bef0ca8bb23bbab7",
+    "packages/media/lib/astra_media.dart": "99e3e00c674e563a5df74ecc93cc86c2ff8581746fff520e738283248fc10205",
+    "packages/adapters/lib/astra_adapters.dart": "f9f548f981b120a8558df5605007d914e5f13506421341a6f01253b04151b012"
+  },
+  "frames": {
+    "widechannel": {
+      "board": "ui.tv.channel--tv",
+      "title": "横屏 · 从末项回到第 1 项",
+      "note": "使用 Texture 输出。频道键从第 10,037 项切到第 1 项，标题和序号均可见。",
+      "sha": "f43c70b7f8626449f5f13923e24ec5e530936940c3c0c0abf09cbdf74b6f28ea"
+    },
+    "widelist": {
+      "board": "ui.tv.room-list--tv",
+      "title": "横屏 · 当前房间焦点",
+      "note": "按左键打开列表后，提示消失。焦点在第 1 项，向下确认可切到第 2 项。",
+      "sha": "da75be6669d0706ecc2118a4428b7d8e840e0296b919b32ccfe92d82e82343a1"
+    },
+    "narrowchannel": {
+      "board": "ui.tv.channel--tv",
+      "title": "窄屏 · 原生画面换台",
+      "note": "使用 SurfaceView 输出。第 50 项切到第 1 项，长标题截断，序号保留。",
+      "sha": "8819db2cc7bab7eb8a72c736bcb9f311bc791342dc8a943938f6c1400074fdc6"
+    },
+    "narrowlist": {
+      "board": "ui.tv.room-list--tv",
+      "title": "窄屏 · 列表避让",
+      "note": "右侧抽屉打开时清除旧提示，避免只剩半条。当前项保持高亮，底部保留操作说明。",
+      "sha": "4ec91a2c918b0d50927f9d53685ede1d5b4a163be1d0047a14a7904d0cb61868"
+    }
+  }
+}

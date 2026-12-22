@@ -424,7 +424,7 @@ function reviewedBoardInfo(p,title,ev,r){
  for(const run of lib.videoRuns||[]){
    const keys=Object.keys(run.frames);
    const first=keys.find(k=>run.frames[k].board===current.key);
-   if(first)box.append(B('Windows 播放实图 · '+keys.length+' 张',()=>openFramePreview(first,run),'openLedger'))
+   if(first)box.append(B(run.platform+' 播放实图 · '+keys.length+' 张',()=>openFramePreview(first,run),'openLedger'))
  }
  if(lib.runtime?.previews?.[current.key])box.append(B('Flutter 渲染预览 · 待核对',()=>openFramePreview(current.key),'openLedger'));
  if(runtimePlatforms(rt).length)box.append(B('实图对照 · '+runtimePlatforms(rt).map(id=>({android:'Android',windows:'Windows',linux:'Linux'})[id]).join(' ＋ '),()=>openRuntime(),'openLedger'));

@@ -33,7 +33,13 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
 
 @UnstableApi
-internal class VideoSessions(private val context: Context, private val engine: FlutterEngine) {
+internal class VideoSessions(
+    private val context: Context,
+    private val engine: FlutterEngine,
+    // Match the host's confirmed device type across wake-ups. A user-selected
+    // TV layout alone must not enable TV output or its frame watchdog.
+    private val television: Boolean
+) {
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "astra/media")
     private val recordingPcm = RecordingPcm(engine.dartExecutor.binaryMessenger)
     private val sessions = mutableMapOf<Long, Output>()
@@ -47,14 +53,6 @@ internal class VideoSessions(private val context: Context, private val engine: F
         .proxy(java.net.Proxy.NO_PROXY)
         .build()
 
-    @Suppress("DEPRECATION")
-    private val television = context.packageManager.hasSystemFeature(
-        android.content.pm.PackageManager.FEATURE_LEANBACK) ||
-        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEVISION) ||
-        (context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager)?.currentModeType ==
-            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
-        (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     init {
         channel.setMethodCallHandler(::handle)
         engine.platformViewsController.registry.registerViewFactory("astra/tv-video",
