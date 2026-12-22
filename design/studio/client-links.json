@@ -47186,8 +47186,18 @@
     "screens": [
       "route.LivePlay"
     ],
-    "note": "本地 HLS 英中字幕在 Windows 上逐句显示。主机模型故障和网络中断分别处理，线上直播与长时负载待验。",
+    "note": "Windows 本地 HLS 英中字幕已核对模型故障、同房重试和恢复上屏。语种或格式错误保留设置入口。线上直播与长时负载待验。",
     "links": [
+      [
+        "模型恢复与房间检查",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "bool canRetryTranslation("
+      ],
+      [
+        "翻译面板操作行",
+        "native/astra_ui/lib/src/translation_drawers.dart",
+        "Widget _navRow("
+      ],
       [
         "播放取音",
         "apps/client/lib/playback_pcm.dart",

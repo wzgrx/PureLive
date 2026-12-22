@@ -1,0 +1,39 @@
+{
+  "title": "Windows 直播间 · 主机故障与字幕恢复",
+  "label": "Windows 翻译重试",
+  "scope": "Windows 隔离调试客户端，静音播放本地滚动 HLS，使用合成英语。测试入口在第一次取音识别时注入模型异常，随后使用 WSL 的 CUDA 实际模型。程序调用面板上的重试按钮回调，未使用系统鼠标。",
+  "inputs": {
+    "apps/companion/server.py": "01756ee7d4041f2064ce613faff63b11b30446f63d7042488fef41b756218382",
+    "apps/companion/engine.py": "4b7efa24ac6015f7051f5c9ab3afbf979199d66046ec68f62c54a50fe0ba7ec6",
+    "packages/providers/lib/translation/companion_client.dart": "68edbec82206f03a3a0d2e62b0d8e376bd740b78024d440b923a5f652c49a18f",
+    "packages/application/lib/src/translation/translation_session_controller.dart": "63e86e76e0c193b0eef55f5000e7581355a2bfdb39f067b9e92e448dbb37a710",
+    "apps/client/lib/translation_host.dart": "f7421e8b3bf8047b0e0dbb948c29dbec354a7d5fdeaa53a990665e55f2ee7412",
+    "apps/client/lib/playback_pcm.dart": "c9711370e24150260f25ea426d60e60d0fb1e0e45839fbb9608d566cb4c6ae03",
+    "native/astra_ui/lib/src/live_caption_overlay.dart": "652df71aecb65c593f8c64a61136171e27b29d9a5a800d1a2719994a16e266c8",
+    "packages/presentation/lib/src/room.dart": "1260be1de9789052e8dc2bc6373a4c67cf077679b55d9a1f4a030921995f2cde",
+    "apps/client/lib/desktop_shell.dart": "032ab90db1341010012ffc75ae80c9105b5ce6f34abe2baf5d921cb3cb6ae325",
+    "packages/media/lib/astra_media.dart": "99e3e00c674e563a5df74ecc93cc86c2ff8581746fff520e738283248fc10205",
+    "packages/presentation/lib/src/translation_bridge.dart": "8a8d51ebe2c9ce4245574da04900c96a19ac18be61e3d21e1591bc1a8e8ee573",
+    "native/astra_ui/lib/src/translation_drawers.dart": "6620a30f812888acad7336572a6e81d2a8233ee0f5cd3f8e3e041ea384845cc0"
+  },
+  "frames": {
+    "failure": {
+      "board": "route.LivePlay--windows",
+      "title": "模型故障 · 保留直播画面",
+      "note": "翻译面板显示模型提示和重试。右侧操作文字靠近箭头，调整字幕位置的说明在该宽度下保持一行。",
+      "sha": "39cd03c41e71b2c12bd38a1f658b768e0566f1faa0687dc310f59b6814830445"
+    },
+    "recovered": {
+      "board": "route.LivePlay--windows",
+      "title": "同一房间 · 重试后",
+      "note": "错误提示收起，翻译保持开启。视频持续播放，无需退出房间或重新配对。",
+      "sha": "1aa8f7140050c9f1b3874caac192b9a1fa3b7ba17b0820e9734225854c6c17d3"
+    },
+    "resumed": {
+      "board": "route.LivePlay--windows",
+      "title": "字幕恢复 · 首句中英对照",
+      "note": "从触发重试到首句译文到达约 3.8 秒。三句双语结果均进入字幕记录。",
+      "sha": "e3f712a6888adff841e55dd057a504604762d5a8192d0ba74beafb985cf8f65c"
+    }
+  }
+}

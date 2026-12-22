@@ -127,55 +127,60 @@ class TranslateControlSheet extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 52),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          children: [
-            leading,
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: disabled ? pal.sub : pal.ink,
-                    ),
-                  ),
-                  if (subtitle != null && subtitle.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        subtitle,
-                        style: TextStyle(fontSize: 12, color: pal.sub),
+        child: LayoutBuilder(
+          builder: (context, bounds) => Row(
+            children: [
+              leading,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: disabled ? pal.sub : pal.ink,
                       ),
                     ),
-                ],
-              ),
-            ),
-            if (trailingText != null) ...[
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  trailingText,
-                  textAlign: TextAlign.end,
-                  style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
-                    fontSize: 12.5,
-                    color: disabled ? pal.sub : pal.brand,
-                    fontWeight: FontWeight.w500,
-                  ),
+                    if (subtitle != null && subtitle.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          subtitle,
+                          style: TextStyle(fontSize: 12, color: pal.sub),
+                        ),
+                      ),
+                  ],
                 ),
               ),
+              if (trailingText != null) ...[
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  // Reserve at most half the row for long translations. Short
+                  // values hug the chevron and leave the rest for the subtitle.
+                  constraints: BoxConstraints(maxWidth: bounds.maxWidth * 0.44),
+                  child: Text(
+                    trailingText,
+                    textAlign: TextAlign.end,
+                    style: StudioTranslatePalette.tabularFiguresStyle.copyWith(
+                      fontSize: 12.5,
+                      color: disabled ? pal.sub : pal.brand,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: disabled ? pal.line : pal.sub,
+              ),
             ],
-            const SizedBox(width: 4),
-            Icon(
-              Icons.chevron_right,
-              size: 18,
-              color: disabled ? pal.line : pal.sub,
-            ),
-          ],
+          ),
         ),
       ),
     ),

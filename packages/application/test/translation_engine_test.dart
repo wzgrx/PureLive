@@ -372,6 +372,41 @@ void main() {
     expect(ctrl.snapshot.reason, TranslationStateReason.none);
   });
 
+  test('Companion runtime recovery only retries the current room and a recoverable model', () async {
+    final speech = _FakeSpeechProvider(mode: TranslationMode.companion);
+    final audio = _FakeAudioSource();
+    final ctrl = TranslationSessionController(
+      initialPreferences: const TranslationPreferences(
+        enabled: true, mode: TranslationMode.companion,
+        inputSource: TranslationInputSource.speechOnly,
+      ),
+    );
+    addTearDown(ctrl.dispose);
+    await ctrl.configureEndpoints(speechProvider: speech, audioSource: audio);
+    await ctrl.enterRoom(roomKey: 'live');
+    speech.lastSession!.controller.add(const SpeechFailure(
+      TranslationError(TranslationErrorKind.modelUnavailable, 'runtime'),
+    ));
+    await Future<void>.delayed(Duration.zero);
+    final failed = ctrl.snapshot;
+    expect(failed.reason, TranslationStateReason.modelLoadFailed);
+    expect(ctrl.canRetryTranslation('live', failed), isTrue);
+    await ctrl.retryTranslation('other', failed);
+    expect(speech.openCount, 1);
+    await ctrl.retryTranslation('live', failed);
+    expect(speech.openCount, 2);
+    expect(audio.openCount, 2);
+    expect(ctrl.snapshot.reason, TranslationStateReason.none);
+    speech.lastSession!.controller.add(const SpeechFailure(
+      TranslationError(TranslationErrorKind.unsupportedFormat, 'invalid'),
+    ));
+    await Future<void>.delayed(Duration.zero);
+    expect(ctrl.snapshot.reason, TranslationStateReason.modelLoadFailed);
+    expect(ctrl.canRetryTranslation('live', ctrl.snapshot), isFalse);
+    await ctrl.retryTranslation('live', failed);
+    expect(speech.openCount, 2);
+  });
+
   test('auto input waits for VOD discovery before opening paid speech', () async {
     final source = _FakeSubtitleSource()..subtitleDiscoveryPending = true;
     final speech = _FakeSpeechProvider();

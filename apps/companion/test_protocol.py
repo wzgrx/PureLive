@@ -7,6 +7,7 @@ import threading
 import tempfile
 import unittest
 
+from aiohttp import WSMsgType
 from aiohttp.test_utils import TestClient, TestServer
 
 from pairing import Pairing
@@ -177,6 +178,44 @@ class CompanionProtocol(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len({thread for _, thread in calls}), 1)
         self.assertNotEqual(calls[0][1], threading.get_ident())
         self.assertEqual(self.engine.audio, [bytes(3200)] * 3)
+
+    async def test_busy_live_host_stops_consuming_on_end_or_overload(self):
+        pin, _ = self.auth.begin()
+        headers = {"Authorization": "Bearer " + self.auth.exchange(pin)}
+        chunk = bytes(4 * SECOND)
+        for overload in (False, True):
+            entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+            calls = []
+
+            def busy(pcm, source):
+                calls.append(len(pcm))
+                entered.set()
+                release.wait(5)
+                finished.set()
+                return []
+
+            self.engine.transcribe = busy
+            ws = await self.client.ws_connect("/v1/speech", headers=headers)
+            try:
+                await ws.send_json(dict(type="session.start", mode="chunkedAsr",
+                                        encoding="pcmS16le", sample_rate=16000, channels=1))
+                await ws.send_bytes(chunk)
+                self.assertTrue(await asyncio.to_thread(entered.wait, 2))
+                await ws.send_bytes(chunk)
+                if overload:
+                    for _ in range(3):
+                        await ws.send_bytes(chunk)
+                    self.assertEqual((await ws.receive_json(timeout=2))["code"], "busy")
+                else:
+                    await ws.send_json(dict(type="session.end"))
+                # Closing must not wait for native inference or dispatch the queue.
+                self.assertEqual((await ws.receive(timeout=2)).type, WSMsgType.CLOSE)
+                self.assertFalse(finished.is_set())
+            finally:
+                release.set()
+                await ws.close()
+            self.assertTrue(await asyncio.to_thread(finished.wait, 2))
+            self.assertEqual(calls, [len(chunk)])
 
     async def test_live_silence_does_not_close_the_session(self):
         pin, _ = self.auth.begin()

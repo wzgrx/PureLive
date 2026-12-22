@@ -138,6 +138,10 @@
         "class TranslateControlSheet "
       ],
       [
+        "native/astra_ui/lib/src/translation_drawers.dart",
+        "Widget _navRow("
+      ],
+      [
         "packages/presentation/lib/src/room.dart",
         "Widget _withTranslation("
       ],
@@ -614,6 +618,10 @@
       [
         "apps/companion/server.py",
         "class Scheduler:"
+      ],
+      [
+        "apps/companion/server.py",
+        "async def _live(self):"
       ],
       [
         "packages/providers/lib/translation/companion_client.dart",

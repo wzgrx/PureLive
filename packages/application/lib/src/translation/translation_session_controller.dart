@@ -30,6 +30,12 @@ final class MultiViewLeaseInput {
   final String? explicitMutedCellId;
 }
 
+typedef _FailedAttempt = ({
+  TranslationEpoch epoch,
+  TranslationStateReason reason,
+  TranslationErrorKind? kind,
+});
+
 typedef _LeaseTarget = ({
   String cellId,
   String roomId,
@@ -880,8 +886,8 @@ final class TranslationSessionController {
   int _consecutiveTranslationFailures = 0;
   TranslationEpoch? _textOutcomeEpoch;
   int _lastTextOutcome = -1;
-  ({TranslationEpoch epoch, TranslationStateReason reason})? _speechFailure;
-  ({TranslationEpoch epoch, TranslationStateReason reason})? _textFailure;
+  _FailedAttempt? _speechFailure;
+  _FailedAttempt? _textFailure;
 
   TranslationStateReason _failureReason(Object? error, {bool audio = false}) {
     final kind = error is TranslationError ? error.kind : null;
@@ -907,7 +913,11 @@ final class TranslationSessionController {
         _isSuspended()) return;
     // Settle and detach synchronously. Never publish an error from the old
     // stream after an asynchronous cancellation or a room handoff.
-    _speechFailure = (epoch: timeline.epoch, reason: _failureReason(error, audio: audio));
+    _speechFailure = (
+      epoch: timeline.epoch,
+      reason: _failureReason(error, audio: audio),
+      kind: error is TranslationError ? error.kind : null,
+    );
     unawaited(_teardownSpeechPipeline());
     if (_activeCaption?.phase != CaptionPhase.committed) _setActiveCaption(null);
     _emitSnapshot(_computeSnapshot());
@@ -927,16 +937,24 @@ final class TranslationSessionController {
         expected.activeLease != _leaseResolver.activeLease ||
         (_multiViewMode && (_leaseResolver.activeLease == null ||
             !_leaseMatchesCurrentRoom(_leaseResolver.activeLease!)))) return false;
-    if (expected.reason != TranslationStateReason.networkError &&
+    final speech = _speechFailure;
+    final retrySpeech = speech?.epoch == expected.epoch && speech?.reason == expected.reason;
+    final failure = retrySpeech ? speech : _textFailure;
+    if (failure == null || failure.epoch != expected.epoch || failure.reason != expected.reason) {
+      return false;
+    }
+    // A restarted Companion can recover a missing runtime in the same room.
+    // Invalid language/format uses the same banner but needs settings changes.
+    final modelRetry = expected.reason == TranslationStateReason.modelLoadFailed &&
+        (_prefs.mode == TranslationMode.localOffline ||
+         (_prefs.mode == TranslationMode.companion &&
+          failure.kind == TranslationErrorKind.modelUnavailable));
+    if (!modelRetry && expected.reason != TranslationStateReason.networkError &&
         expected.reason != TranslationStateReason.providerBusy &&
-        expected.reason != TranslationStateReason.noAudioSource &&
-        !(_prefs.mode == TranslationMode.localOffline &&
-            expected.reason == TranslationStateReason.modelLoadFailed)) return false;
-    if (_speechFailure?.epoch == expected.epoch &&
-        _speechFailure?.reason == expected.reason) return true;
+        expected.reason != TranslationStateReason.noAudioSource) return false;
+    if (retrySpeech) return true;
     final line = _activeCaption;
-    return _textFailure?.epoch == expected.epoch && _textFailure?.reason == expected.reason &&
-        line != null && line.identity.epoch == expected.epoch &&
+    return line != null && line.identity.epoch == expected.epoch &&
         line.phase == CaptionPhase.committed &&
         line.translationStatus == CaptionTranslationStatus.failed &&
         _compatibleTextTranslator != null && _isBudgetGranted();
@@ -3332,7 +3350,11 @@ final class TranslationSessionController {
         final reason = _failureReason(failure);
         if (explicitRetry || _consecutiveTranslationFailures >= 3 ||
             reason != TranslationStateReason.networkError) {
-          _textFailure = (epoch: epoch, reason: reason);
+          _textFailure = (
+            epoch: epoch,
+            reason: reason,
+            kind: failure?.kind,
+          );
           _emitSnapshot(_computeSnapshot());
         }
       }

@@ -114,6 +114,84 @@ class Audio:
         self.pcm = bytearray()
         self.origin = self.clock_bytes = self.consumed = self.next_ack = self.sequence = 0
         self.started = self.recording = False
+        self.pending_bytes = 0
+
+    async def run(self):
+        # A recording must never lose data. Read it serially with the original
+        # byte acknowledgements and socket backpressure, even for large uploads.
+        async for msg in self.ws:
+            if msg.type == WSMsgType.TEXT:
+                if not await self.control(json.loads(msg.data)):
+                    return
+            elif msg.type == WSMsgType.BINARY:
+                await self.push(msg.data)
+            else:
+                return
+            if self.started and not self.recording:
+                await self._live()
+                return
+
+    async def _live(self):
+        # Keep reading during inference so a live close/session.end can
+        # discard obsolete work. Bound both tiny controls and queued audio.
+        pending = asyncio.Queue(maxsize=1024)
+        self.results = asyncio.Queue(maxsize=2)
+
+        async def receive():
+            async for msg in self.ws:
+                if msg.type == WSMsgType.BINARY:
+                    value = msg.data
+                elif msg.type == WSMsgType.TEXT:
+                    value = json.loads(msg.data)
+                    if not isinstance(value, dict):
+                        raise ValueError
+                    if value.get("type") == "session.end":
+                        return
+                else:
+                    return
+                size = len(msg.data)
+                self.pending_bytes += size
+                if pending.full() or self.pending_bytes > 12 * SECOND:
+                    raise web.HTTPTooManyRequests()
+                pending.put_nowait((value, size))
+
+        async def consume():
+            while True:
+                value, size = await pending.get()
+                self.pending_bytes -= size
+                if isinstance(value, bytes):
+                    await self.push(value)
+                elif not await self.control(value):
+                    return
+
+        async def publish():
+            # Avoid replacing the first caption before translation/rendering
+            # when Whisper returns several segments together. Keep recognizing
+            # the next audio window during this short display interval.
+            while True:
+                events, offset = await self.results.get()
+                gap = min(1.5, 3 / max(1, len(events) - 1))
+                for index, event in enumerate(events):
+                    if index:
+                        await asyncio.sleep(gap)
+                    await self._send(event, offset)
+
+        tasks = [asyncio.create_task(fn()) for fn in (receive, consume, publish)]
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _send(self, event, offset):
+        self.sequence += 1
+        await self.ws.send_json(dict(event, type="final", native_final=True,
+                                     utterance_id=f"u{self.sequence}",
+                                     start_us=event["start_us"] + offset,
+                                     end_us=event["end_us"] + offset))
 
     def start(self, msg):
         if (self.started or msg.get("encoding") != "pcmS16le" or
@@ -136,13 +214,17 @@ class Audio:
         offset = self.origin + self.clock_bytes * 1_000_000 // SECOND
         events = await self.scheduler.run(self.scheduler.speech, self.engine.transcribe,
                                           raw, self.source)
-        for event in events:
-            self.sequence += 1
-            event["start_us"] += offset
-            event["end_us"] += offset
-            await self.ws.send_json(dict(type="final", native_final=True,
-                                         utterance_id=f"u{self.sequence}", **event))
+        if self.recording:
+            for event in events:
+                await self._send(event, offset)
+        elif events:
+            await self.results.put((events, offset))
         self.clock_bytes += len(raw)
+        if not self.recording:
+            # Batch the live backlog in the next pass, leaving room to cut
+            # at a pause. Return to short windows as soon as the host catches up.
+            queued = (self.pending_bytes + SECOND - 1) // SECOND
+            self.window = max(4, min(10, queued + 2)) * SECOND
 
     async def push(self, data):
         if not self.started or not data or len(data) % 2:
@@ -283,15 +365,7 @@ def application(engine, pairing):
         sessions.add(ws)
         try:
             await ws.prepare(request)
-            audio = Audio(engine, scheduler, ws)
-            async for msg in ws:
-                if msg.type == WSMsgType.BINARY:
-                    await audio.push(msg.data)
-                elif msg.type == WSMsgType.TEXT:
-                    if not await audio.control(json.loads(msg.data)):
-                        break
-                else:
-                    break
+            await Audio(engine, scheduler, ws).run()
         except (ConnectionError, asyncio.CancelledError):
             raise
         except (ModelUnavailable, web.HTTPTooManyRequests, ValueError) as exc:
