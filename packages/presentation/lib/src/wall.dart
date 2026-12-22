@@ -1703,79 +1703,73 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
             ),
           if (brightness < 1)
             ColoredBox(color: Colors.black.withValues(alpha: 1 - brightness)),
-          ValueListenableBuilder<bool>(
-            valueListenable: _tr.activeListenable,
-            builder: (ctx, active, _) {
-              // P1-7: Zero StreamBuilder subscriptions while translation is OFF.
-              if (!active || _captionSlot != index) return const SizedBox.shrink();
-              return StreamBuilder<void>(
-                stream: _tr.changes,
-                builder: (ctx, _) {
-                  final p = _tr.preferences;
-                  final lease = _tr.activeMultiViewLease;
-                  final roomKey = _captionRoom(id)?.id.key;
-                  final leaseMatches =
-                      lease != null &&
-                      lease.cellId == 'slot-$index' &&
-                      lease.roomId == roomKey;
-                  if (!p.enabled ||
-                      _tr.activeMultiViewLeaseSlot != index ||
-                      !leaseMatches) {
-                    return const SizedBox.shrink();
-                  }
-                  final rawCap = _tr.activeCaption;
-                  final capBinding = _tr.activeCaptionBinding;
-                  // P1-6 / P1-10: Require exact, non-null caption provenance match
-                  // against current roomId + leaseGeneration + inputGeneration!
-                  final bindingMatches =
-                      capBinding != null &&
-                      capBinding.roomKey == roomKey &&
-                      capBinding.leaseGeneration != null &&
-                      capBinding.leaseGeneration == lease.leaseGeneration &&
-                      capBinding.inputGeneration != null &&
-                      capBinding.inputGeneration == lease.inputGeneration;
-                  final allowCap =
-                      rawCap != null &&
-                      bindingMatches &&
-                      (!rawCap.isFromExistingSubtitle ||
-                          _tr.snapshot.renderOwner ==
-                              SubtitleRenderOwner.translationOverlay);
-                  return LayoutBuilder(builder: (tileContext, box) {
-                    final insets=WallOverlayInsets.of(tileContext);
-                    final safe = _plan.captionFor(selection.full).translationInsets(
-                      height: box.maxHeight-insets.vertical, immersive: hidden,
-                      hidden: _captionHidden, showNames: labels,
-                    );
-                    final rect = Rect.fromLTWH(0, 0, box.maxWidth, box.maxHeight);
-                    return LiveCaptionOverlay(
-                      enabled: true,
-                      geometry: CaptionLayoutGeometry(
-                        viewport: rect,
-                        videoContent: rect,
-                        systemInsets: insets,
-                        topControls: safe.top == 0 ? null :
-                            Rect.fromLTWH(0, 0, box.maxWidth, insets.top+safe.top),
-                        bottomControls: safe.bottom == 0 ? null :
-                            Rect.fromLTWH(0, math.max(0.0, box.maxHeight - insets.bottom - safe.bottom),
-                                box.maxWidth, insets.bottom+safe.bottom),
-                      ),
-                      isTelevision: _tv,
-                      // Only the local title and badges occupy this tile.
-                      controlsVisible: false,
-                      appearance: _toUiAppearance(p,
-                          effectiveMode: _tr.snapshot.activeDisplayMode),
-                      caption: allowCap ? _toUiCaptionLine(rawCap) : null,
-                      fontFamily: s.activeFont(true),
-                    );
-                  });
-                },
-              );
-            },
-          ),
         ],
       ),
     );
   }
+
+  Widget _tileCaption(String id, int index, CaptionLayoutGeometry geometry) =>
+    ValueListenableBuilder<bool>(
+      valueListenable: _tr.activeListenable,
+      builder: (ctx, active, _) {
+        // P1-7: Zero StreamBuilder subscriptions while translation is OFF.
+        if (!active || _captionSlot != index) return const SizedBox.shrink();
+        return StreamBuilder<void>(
+          stream: _tr.changes,
+          builder: (ctx, _) {
+            final p = _tr.preferences;
+            final lease = _tr.activeMultiViewLease;
+            final roomKey = _captionRoom(id)?.id.key;
+            final leaseMatches =
+                lease != null &&
+                roomKey != null &&
+                lease.cellId == 'slot-$index' &&
+                lease.roomId == roomKey;
+            if (!p.enabled ||
+                _tr.activeMultiViewLeaseSlot != index ||
+                !leaseMatches) {
+              return const SizedBox.shrink();
+            }
+            final rawCap = _tr.activeCaption;
+            final capBinding = _tr.activeCaptionBinding;
+            // P1-6 / P1-10: Require exact, non-null caption provenance match
+            // against current roomId + leaseGeneration + inputGeneration!
+            final bindingMatches =
+                capBinding != null &&
+                capBinding.roomKey == roomKey &&
+                capBinding.leaseGeneration != null &&
+                capBinding.leaseGeneration == lease.leaseGeneration &&
+                capBinding.inputGeneration != null &&
+                capBinding.inputGeneration == lease.inputGeneration;
+            final allowCap =
+                rawCap != null &&
+                bindingMatches &&
+                (!rawCap.isFromExistingSubtitle ||
+                    _tr.snapshot.renderOwner ==
+                        SubtitleRenderOwner.translationOverlay);
+            return LiveCaptionOverlay(
+              enabled: true,
+              geometry: geometry,
+              isTelevision: _tv,
+              controlsVisible: false,
+              locked: hidden,
+              appearance: _toUiAppearance(p, effectiveMode: _tr.snapshot.activeDisplayMode),
+              caption: allowCap ? _toUiCaptionLine(rawCap) : null,
+              fontFamily: s.activeFont(true),
+              onOpenTranscript: () {
+                final current = _tr.activeMultiViewLease;
+                if (!mounted || _closingWall || hidden || current == null ||
+                    _tr.activeMultiViewLeaseSlot != index ||
+                    current.roomId != roomKey ||
+                    current.leaseGeneration != lease.leaseGeneration ||
+                    current.inputGeneration != lease.inputGeneration) return;
+                unawaited(_openWallTranscript(roomKey));
+              },
+            );
+          },
+        );
+      },
+    );
 
   @override
   Widget build(BuildContext context) => Focus(
@@ -1813,6 +1807,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
           onComments:_editWallChat,onMode:_displayMode,
           chatActive:_onPicture(store) && _scope!=_CommentScope.none,
           translationSlot:_captionSlot,
+          captionOverlay:_tileCaption,
           translationEnabled:_tr.activeListenable.value,
           translationBadgeLabel:ClientWords.of(context,'实时翻译'),onTranslation:_openWallTranslation,
           onTools:_tools.requestFocus,

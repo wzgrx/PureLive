@@ -1,8 +1,10 @@
 {
-  "scope": "Windows 调试宿主 · 本地无声样片 · 画面内数字为片号和帧号。声音和翻译为界面状态示例，未测试真实双屏或线上直播。",
+  "scope": "Windows 调试宿主 · 本地无声样片 · 画面内数字为片号和帧号。音频状态和双语字幕为固定样例，未接入识别或翻译服务，未测试真实双屏。",
   "inputs": {
-    "native/astra_ui/lib/src/multiview.dart": "87888e1a3f7bef3e195f8fc6ea41f35f493b2b0a7333a6338e8505c3b28324c2",
-    "native/astra_ui/lib/src/wall_plan.dart": "a367d259b3e8397c4fd6073b5a67b3ee5cf492a1ef6e1484a6f3995fd78cc5eb",
+    "native/astra_ui/lib/src/multiview.dart": "819a28d8f3409afe304bc4fbd5dea3d3e28056ecfb10bdaf56828e38c02164cf",
+    "native/astra_ui/lib/src/live_caption_overlay.dart": "652df71aecb65c593f8c64a61136171e27b29d9a5a800d1a2719994a16e266c8",
+    "native/astra_ui/lib/src/translation_tokens.dart": "4842335e1b2c44ae314a0e985302391d977ff0dd49d40b1d5c8d6153344d48c9",
+    "native/astra_ui/lib/src/wall_plan.dart": "f10d237ea8ed818ea51403668cfc75578fe281388dd4bb7f4adc7bce1cfe6153",
     "packages/media/lib/astra_media.dart": "99e3e00c674e563a5df74ecc93cc86c2ff8581746fff520e738283248fc10205",
     "packages/media/lib/windows_viewport.dart": "2fa89ab5735824632bda2600e8a124a3fd856676b7af8690c1fb3347395f6f37",
     "apps/client/windows/video/video_output_manager.cc": "adcfc0872db0ed6a7222103736a48d2889847845a07523b049c0bac6e1b1bede"
@@ -18,37 +20,37 @@
       "title": "四宫格",
       "note": "三路横屏和一路竖屏，白线标记画面上沿。",
       "board": "route.Multiview--windows--full",
-      "sha": "d42dae23be2d163026e6f8b588817ecb0c1ae95dbf2273da5ebc8df8ddb59ae1"
+      "sha": "129b4ac8720e0a81ef557092adfa87dfdaeded8c2e8e7ee37e6694d0b208ea3f"
     },
     "swap": {
       "title": "暂停换位",
       "note": "0 号和 2 号互换，核对左列上下顺序。",
       "board": "route.Multiview--windows--full",
-      "sha": "314b864be12c7249eb86605d874e5d6c67da85b90f7d5fb6b0d6ee21adb151e9"
+      "sha": "d9721182f0eefb079d4b020cbe53102947ed835ce0421ebb065d8ae0d9b1d367"
     },
     "small": {
       "title": "暂停缩小",
       "note": "连续改变布局尺寸后，四路仍保留换位时的帧号。",
       "board": "route.Multiview--windows--full",
-      "sha": "fbf54fe270169c859e79f6d5dcad4042e16a0b4277401395de6fc1c0a02b7e74"
+      "sha": "b6920b09d3155b174887775ddd1571e0f123eb6dafbffe60069ba800d011bd57"
     },
     "focus": {
       "title": "主次分栏",
       "note": "蓝色竖屏居左，右列保持绿、红、黄顺序。",
       "board": "route.Multiview--windows--full",
-      "sha": "3f7eb8b003e4a8e4a10ee4800dcc6db5918de92e2a8b42c3c113ca1cf7eb2315"
+      "sha": "db60bc2b01b967974b87f6cc4c6d89aab2583fe03288a254e4fecba472e65102"
     },
     "cover": {
       "title": "裁切铺满",
       "note": "蓝色竖屏样片顶部的编号随画面裁切。",
       "board": "route.Multiview--windows--full",
-      "sha": "8e8c88667c4a9040735a31889675d9691329f0d36ceee161ad993fc1d72db609"
+      "sha": "8ad76481d676cf6e19919751aecfacceb202acd1ac9b285ce03d1f0828f880f2"
     },
     "resume": {
       "title": "恢复播放",
       "note": "恢复后红、绿、黄三路的可见帧号继续增加。",
       "board": "route.Multiview--windows--full",
-      "sha": "2b28bc8430aeed2bd471d398f975710f93e1d04cec986545be8f0b7c9b9879c4"
+      "sha": "a3fe597b9cf104690b8421bfa1724bd0dc5923083db182de856cfd57a2b4c0c3"
     },
     "duo": {
       "title": "左右双画面",
@@ -60,43 +62,67 @@
       "title": "上下双画面",
       "note": "蓝色竖屏在上，绿色横屏在下。",
       "board": "route.Multiview--windows--duo",
-      "sha": "855f226f8c72a2aa1ee12d928e51384e870cf09c78ebf02820133326b758fdb9"
+      "sha": "8e6c6467b0a7b31927e993bfa338c15f04dee2db08faffcb5367e74da0320283"
     },
     "overlay": {
       "title": "主辅叠加",
       "note": "三个辅助窗口靠右排列。",
       "board": "route.Multiview--windows--overlay",
-      "sha": "3135bff9e67ba883e05caa16ba78fa9695af208a9d00e887ecedefc95c912535"
+      "sha": "185e525a5b0a77af06d3c4c9f4b4b0f2445a167191946a4632a6383fd99f3f36"
     },
     "round104": {
       "title": "圆窗 · 104",
-      "note": "紧凑圆窗保留翻译与声音，左上工具栏下方保留主画面格号。",
+      "note": "直径 104 的圆窗收起格号，保留声音、翻译标记和字幕记录入口。",
       "board": "route.Multiview--windows--overlay",
-      "sha": "30122f4260333fa2f2adb4b623350f06497b05b2eef2f080c6a120af0c600b7f"
+      "sha": "5e3192df255330f13e10314a2b40b3ac9e1a524bf21ee9cdb6dbfaf5a7ba79d8"
     },
     "round160": {
       "title": "圆窗 · 160",
-      "note": "大圆窗同时显示格号、翻译与声音。",
+      "note": "直径 160 的圆窗保留三个标记，中文译文分成两行，收起辅助原文。",
       "board": "route.Multiview--windows--overlay",
-      "sha": "433278f5a0015316e94f46343734ee9cde77989d992881f7af44421b37fe49e1"
+      "sha": "b89337a8c46b927be0c596504effe41830a2d841b9d56a76462b105b932c8a5c"
+    },
+    "draft": {
+      "title": "识别草稿",
+      "note": "选中第一格时，第二格只显示英文草稿。",
+      "board": "route.Multiview--windows--full",
+      "sha": "74e2f6803a5d1564ef9312545a18ffeaef7b9193bfddeabf127b09dc9fd0fae2"
+    },
+    "bilingual": {
+      "title": "双语字幕",
+      "note": "第二格的译文稳定后，中文在上，英文在下。",
+      "board": "route.Multiview--windows--full",
+      "sha": "642af7212c80b37ba121927853d53f573ac148f86df9641e0e151a1e210280c0"
+    },
+    "captioncolumn": {
+      "title": "纵向四格 · 双语",
+      "note": "第二格同时容纳双语、声音和房间名。",
+      "board": "route.Multiview--windows--full",
+      "sha": "ef5308cca2c676c8c80a5d4b542480e54c5a620cbd3c0ae885267844aca7059d"
+    },
+    "short": {
+      "title": "纵向四格 · 紧凑",
+      "note": "缩小后第二格显示可点击的字幕记录入口。",
+      "board": "route.Multiview--windows--full",
+      "sha": "2956b51b7f11a721af057ddfe03a6cc9a4b053712abbaa726ca83976f407e440"
     },
     "vertical": {
       "title": "纵向四格",
       "note": "四路画面按当前顺序纵向排列。",
       "board": "route.Multiview--windows--full",
-      "sha": "3aece55d4e31e31fcd61c8ae19835e0a151f7191f3397fe55174ca34eb622b64"
+      "sha": "333d36a9254cfde557d516d862c9e098a38b64764cfaf2d5757f000bf11dd679"
     },
     "window": {
       "title": "窗口选台",
       "note": "右栏当前频道与左上选中格一致。",
       "board": "route.Multiview--windows",
-      "sha": "fbddf5ee291bb83cf79fa36256d56e17c3d3f43fb818122b4f37039a141de2cd"
+      "sha": "d7a24a3fb4975657a007857826742a73ad851b0237e68af2be8a66dfcee32798"
     },
     "return": {
       "title": "返回单画面",
       "note": "红色样片恢复原尺寸输出。",
       "board": "route.Multiview--windows",
-      "sha": "5f1cfcd1bc806c0eb9b3422af60d4c7989e39cb9213779a91f97a9d7ec2b6b02"
+      "sha": "0ecf22fe02ca9d5c6db5456e841ffd5455804afd97b4c16a99ccf5efedad4ce8"
     }
   }
 }

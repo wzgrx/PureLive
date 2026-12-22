@@ -293,7 +293,7 @@
   },
   {
     "file": "translate_sheet_03_ipad_desktop_multiview.png",
-    "review": "操作焦点、声音和字幕分别显示。方向键在四格中移动，右侧进入选台栏，左键返回原格。混音指定单格，静音时再次确认。短链接按实际房间查字幕，换节目需重新确认。待验证真机、轮播和中断。",
+    "review": "操作焦点、声音和字幕分别显示。方向键在四格中移动，右侧进入选台栏，左键返回原格。混音指定单格，静音时再次确认。短链接按实际房间查字幕，换节目需重新确认。短格仅在记录可打开时提供入口，点击前核对房间和音源。待验证真机、轮播和中断。",
     "refs": [
       [
         "native/astra_ui/lib/src/multiview.dart",
@@ -345,7 +345,15 @@
       ],
       [
         "packages/presentation/lib/src/wall.dart",
-        "final safe = _plan.captionFor(selection.full).translationInsets("
+        "Widget _tileCaption("
+      ],
+      [
+        "native/astra_ui/lib/src/wall_plan.dart",
+        "CaptionLayoutGeometry translationGeometry("
+      ],
+      [
+        "native/astra_ui/lib/src/live_caption_overlay.dart",
+        "final openHistory = tight && !widget.locked"
       ],
       [
         "packages/presentation/lib/src/wall.dart",

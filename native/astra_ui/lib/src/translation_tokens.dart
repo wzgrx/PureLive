@@ -493,8 +493,8 @@ final class CaptionLayoutGeometry {
     // 720p, and would reserve too little on a larger television surface.
     final side = isTelevision ? viewport.width * 0.05 : 12.0;
     final vertical = isTelevision ? viewport.height * 0.05 : 10.0;
-    double left = viewport.left + systemInsets.left + side;
-    double right = viewport.right - systemInsets.right - side;
+    final contentLeft = viewport.left + systemInsets.left;
+    final contentRight = viewport.right - systemInsets.right;
     double top = viewport.top + systemInsets.top + vertical;
     double bottomInset = systemInsets.bottom +
         (isTelevision && controlsVisible ? math.max(164.0, vertical) : vertical);
@@ -534,20 +534,24 @@ final class CaptionLayoutGeometry {
       );
     }
 
-    if (lockButton != null) {
-      if (lockButton!.center.dx >= viewport.center.dx) {
-        right = math.min(right, lockButton!.left - 8.0);
+    // Shrink decorative margins only. A wide side sheet may cross the
+    // midpoint and a narrow cell may already exclude a rounded edge.
+    var hardLeft = contentLeft;
+    var hardRight = contentRight;
+    for (final obstacle in [lockButton, modalPanel]) {
+      if (obstacle == null || !obstacle.overlaps(viewport)) continue;
+      if (obstacle.center.dx >= viewport.center.dx) {
+        hardRight = math.min(hardRight, obstacle.left - 8.0);
       } else {
-        left = math.max(left, lockButton!.right + 8.0);
+        hardLeft = math.max(hardLeft, obstacle.right + 8.0);
       }
     }
-
-    if (modalPanel != null) {
-      if (modalPanel!.left > viewport.center.dx) {
-        right = math.min(right, modalPanel!.left - 8.0);
-      } else if (modalPanel!.right < viewport.center.dx) {
-        left = math.max(left, modalPanel!.right + 8.0);
-      }
+    var left = math.max(hardLeft, contentLeft + side);
+    var right = math.min(hardRight, contentRight - side);
+    if (!isTelevision && right - left < 48) {
+      if (hardRight - hardLeft < 48) return Rect.zero;
+      left = ((left + right) / 2 - 24).clamp(hardLeft, hardRight - 48).toDouble();
+      right = left + 48;
     }
 
     double bottom = viewport.bottom - bottomInset;
@@ -567,10 +571,6 @@ final class CaptionLayoutGeometry {
       }
     }
 
-    if (right <= left + 40 && !isTelevision) {
-      left = viewport.left + 8.0;
-      right = viewport.right - 8.0;
-    }
     // P1-13: Strictly preserve hard top/bottom obstruction boundaries.
     // Never relax `top` above a measured top control bar; return Rect.zero when exhausted.
     if (right <= left + 16.0 || bottom <= top + 20.0) {

@@ -17,6 +17,81 @@ void main() {
   });
 
   group('LiveCaptionOverlay & Geometry', () {
+    test('tight captions never reclaim a side panel or a display cutout', () {
+      const view = Rect.fromLTWH(0, 0, 320, 160);
+      for (final panel in [const Rect.fromLTWH(58, 0, 262, 160),
+                           const Rect.fromLTWH(0, 0, 262, 160)]) {
+        final safe = CaptionLayoutGeometry(
+          viewport: view, videoContent: view, modalPanel: panel,
+        ).computeSafeRect();
+        expect(safe.overlaps(panel), isFalse);
+      }
+      final safe = const CaptionLayoutGeometry(
+        viewport: view, videoContent: view,
+        systemInsets: EdgeInsets.only(left: 260),
+      ).computeSafeRect();
+      expect(safe.left, greaterThanOrEqualTo(260));
+      expect(safe.width, greaterThanOrEqualTo(48));
+    });
+
+    testWidgets('tight captions open history only for the translation tile', (t) async {
+      var selected = 0;
+      final opened = <String>[];
+      final plan = WallPlan()..fillAvailable = true;
+      Widget overlay(String id, CaptionLayoutGeometry geometry) => LiveCaptionOverlay(
+        enabled: true, geometry: geometry, controlsVisible: false,
+        appearance: const CaptionAppearanceConfig(targetFontSize: 26),
+        caption: const CaptionLineModel(utteranceId: 'a', phase: StudioCaptionPhase.committed,
+            sourceText: 'Next stop', targetText: '下一站'),
+        onOpenTranscript: () => opened.add(id),
+      );
+      await t.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: SizedBox(
+        width: 520, height: 132,
+        child: MultiRoomPanel(
+          value: ViewingSelection(slots: ['a','b'], layout: MatrixLayout.duo,
+              active: 0, sound: 1, full: true),
+          plan: plan, translationEnabled: true, translationSlot: 1,
+          video: (_, __) => const SizedBox.expand(),
+          captionOverlay: (id, slot, geometry) => overlay(id, geometry),
+          sources: const {}, catalogue: const [], onSettings: () {}, onBack: () {},
+          onChange: (v) => selected = v.active,
+        ),
+      )))));
+      await t.pumpAndSettle();
+      final history = find.bySemanticsLabel('字幕记录');
+      expect(history, findsOneWidget);
+      final hit = t.getRect(history);
+      expect(hit.width, greaterThanOrEqualTo(48));
+      // A tap on the card padding opens the transcript just like the glyph.
+      await t.tapAt(hit.centerLeft + const Offset(2, 0));
+      await t.pump();
+      expect(opened, ['b']);
+      expect(selected, 0);
+      await t.tapAt(t.getTopLeft(find.byKey(const ValueKey('slot-1'))) + const Offset(18, 18));
+      await t.pump();
+      expect(selected, 1);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('tight captions stay passive when history is unavailable or locked', (t) async {
+      const rect = Rect.fromLTWH(0, 0, 280, 45);
+      for (final locked in [false,true]) {
+        await t.pumpWidget(MaterialApp(home: Center(child: SizedBox.fromSize(
+          size: rect.size, child: LiveCaptionOverlay(
+            enabled: true, locked: locked, onOpenTranscript: locked ? () {} : null,
+            geometry: const CaptionLayoutGeometry(viewport: rect, videoContent: rect),
+            appearance: const CaptionAppearanceConfig(targetFontSize: 25),
+            caption: const CaptionLineModel(utteranceId: 'b', phase: StudioCaptionPhase.committed,
+                sourceText: 'Next stop', targetText: '下一站'),
+          ),
+        ))));
+        await t.pumpAndSettle();
+        expect(find.bySemanticsLabel('字幕记录'), findsNothing);
+        expect(find.text('下一站'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      }
+    });
+
     testWidgets('captions clear an expanding replay bar on its first frame', (t) async {
       const viewport = Rect.fromLTWH(0, 0, 800, 600);
       Rect? occupied;

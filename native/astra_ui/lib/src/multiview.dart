@@ -167,6 +167,7 @@ class MultiRoomPanel extends StatefulWidget {
     this.focusRevision=0,
     this.onTools,
     this.translationSlot,
+    this.captionOverlay,
     this.translationEnabled=false,
     this.translationBadgeLabel,
     this.onTranslation,
@@ -204,6 +205,9 @@ class MultiRoomPanel extends StatefulWidget {
   final ViewingSelection value;
   final ValueChanged<ViewingSelection> onChange;
   final Widget Function(String id, bool audible) video;
+  // Only the speech owner gets a caption layer. It can expose a transcript
+  // action without making the underlying player intercept tile gestures.
+  final Widget Function(String id, int slot, CaptionLayoutGeometry geometry)? captionOverlay;
   final List<Channel> catalogue;
   // A large source may expose only the placed channels in catalogue.
   // Bind the item builder to the same snapshot as its count.
@@ -805,6 +809,15 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                 const Center(
                   child: Icon(Icons.add_circle_outline, color: Colors.white),
                 ),
+              if (id!=null && widget.translationEnabled && widget.translationSlot==i &&
+                  widget.captionOverlay!=null)
+                LayoutBuilder(builder:(_,box) {
+                  final geometry=appearance.captionFor(v.full).translationGeometry(
+                    size:box.biggest,insets:insets,immersive:widget.immersive,
+                    hidden:widget.captionHidden,showNames:!widget.obscureLabels,
+                  );
+                  return widget.captionOverlay!(id,i,geometry);
+                }),
               Padding(
                 padding:insets,
                 child:LayoutBuilder(builder:(_,box)=>_tileLabels(i,id,audible,style,box)),

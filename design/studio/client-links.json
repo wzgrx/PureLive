@@ -47023,7 +47023,7 @@
       "ui.multi.options",
       "ui.multi.selected"
     ],
-    "note": "操作焦点、声音和字幕独立。静音确认只对当前节目有效，混音限一个有声格。短链接解析后沿用画面位置，字幕跟随实际房间。待验轮播、短窗与系统中断。",
+    "note": "操作焦点、声音和字幕独立。静音确认只对当前节目有效，混音限一个有声格。短链接解析后沿用画面位置，字幕跟随实际房间。短窗可从字幕卡片打开当前翻译房间的记录。待验轮播与系统中断。",
     "links": [
       [
         "焦点与译文来源",
@@ -47037,13 +47037,28 @@
       ],
       [
         "字幕避开悬浮工具栏和圆窗边框",
-        "packages/presentation/lib/src/wall.dart",
-        "final insets=WallOverlayInsets.of(tileContext);"
+        "native/astra_ui/lib/src/multiview.dart",
+        "final geometry=appearance.captionFor(v.full).translationGeometry("
       ],
       [
         "字幕窗格的可用空间",
+        "native/astra_ui/lib/src/wall_plan.dart",
+        "CaptionLayoutGeometry translationGeometry("
+      ],
+      [
+        "字幕记录归属",
         "packages/presentation/lib/src/wall.dart",
-        "final safe = _plan.captionFor(selection.full).translationInsets("
+        "Widget _tileCaption("
+      ],
+      [
+        "紧凑字幕的操作范围",
+        "native/astra_ui/lib/src/live_caption_overlay.dart",
+        "final openHistory = tight && !widget.locked"
+      ],
+      [
+        "侧栏与系统边界",
+        "native/astra_ui/lib/src/translation_tokens.dart",
+        "var hardLeft = contentLeft;"
       ],
       [
         "暂停与播放器就绪状态",

@@ -77,6 +77,19 @@ final class WallCaption {
     return labelAtTop?(top:label,bottom:badges):(top:badges,bottom:label);
   }
 
+  CaptionLayoutGeometry translationGeometry({required Size size,required EdgeInsets insets,
+      required bool immersive,required bool hidden,required bool showNames}) {
+    final safe=translationInsets(height:size.height-insets.vertical,immersive:immersive,
+        hidden:hidden,showNames:showNames);
+    final rect=Offset.zero & size;
+    return CaptionLayoutGeometry(
+      viewport:rect,videoContent:rect,systemInsets:insets,
+      topControls:safe.top==0 ? null : Rect.fromLTWH(0,0,size.width,insets.top+safe.top),
+      bottomControls:safe.bottom==0 ? null : Rect.fromLTRB(
+          0,math.max(0.0,size.height-insets.bottom-safe.bottom),size.width,size.height),
+    );
+  }
+
   bool get keepCaption=>_keep;
   set keepCaption(bool value) {
     _keep=value;

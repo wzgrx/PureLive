@@ -267,12 +267,13 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
   ) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
+      textDirection: Directionality.of(context),
       textScaler: scaler,
+      ellipsis: '…',
       maxLines: maxLines,
     );
     try {
-      painter.layout(maxWidth: math.max(40.0, maxWidth));
+      painter.layout(maxWidth: maxWidth);
       return painter.height;
     } finally {
       painter.dispose();
@@ -412,7 +413,6 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
     bool showSource = wantSource;
     bool showTarget = wantTarget;
     bool compactPadding = false;
-    bool overflowToCompactPrompt = false;
     int targetMaxLines = 2;
     int sourceMaxLines = sourcePromoted ? 2 : 1;
 
@@ -424,10 +424,8 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
       required int tLines,
       required int sLines,
     }) {
-      final effectiveWidth = math.max(
-        40.0,
-        maxBoxWidth - (compact ? 20.0 : 28.0) - (effectiveEditing ? 3 : 0),
-      );
+      final effectiveWidth =
+          maxBoxWidth - (compact ? 20.0 : 28.0) - (effectiveEditing ? 3 : 0);
       double h = (compact ? 8.0 : 12.0) + (effectiveEditing ? 3 : 0);
       if (incTarget) {
         h += _measureTextHeight(
@@ -502,11 +500,11 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
       );
     }
     if (measuredH > availH && effectiveEditing) return _emptyEditor(pal);
-    if (measuredH > availH) {
-      // Step 4: ultra-narrow fallback prompt to open Transcript.
-      overflowToCompactPrompt = true;
-      measuredH = math.min(availH, 36.0);
-    }
+    // A locked player and a passive preview must not advertise a dead
+    // action. Fit one line of the current utterance into the remaining band.
+    final tight = measuredH > availH;
+    final openHistory = tight && !widget.locked ? widget.onOpenTranscript : null;
+    if (tight) measuredH = openHistory == null ? availH : math.min(availH, 48.0);
 
     final scrimBase = widget.isTelevision
         ? (widget.appearance.preset == CaptionPreset.highContrast
@@ -574,48 +572,41 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
     }
 
     final lines = <Widget>[
-      if (overflowToCompactPrompt)
-        Semantics(
-          button: true,
-          label: ClientWords.of(context, '字幕记录'),
-          onTap: widget.onOpenTranscript,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              excludeFromSemantics: true,
-              onTap: widget.onOpenTranscript,
-              child: ExcludeSemantics(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: availH - 8),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const StudioTranslateIcon(
-                          StudioTranslateGlyph.transcriptHistory,
-                          size: 16,
-                          active: true,
-                          onVideo: true,
-                        ),
-                        if (maxBoxWidth > 110) ...[
-                          const SizedBox(width: 6),
-                          AstraText(
-                            '字幕记录',
-                            style: TextStyle(
-                              color: pal.capTarget,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
+      if (tight && openHistory == null)
+        SizedBox(
+          width: maxBoxWidth - 20,
+          height: availH - 8,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxBoxWidth - 20),
+              child: Text(
+                showTarget ? activeCaption.effectiveTarget! : activeCaption.sourceText,
+                style: showTarget ? targetStyle : sourceStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
               ),
             ),
           ),
+        )
+      else if (openHistory != null)
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const StudioTranslateIcon(
+              StudioTranslateGlyph.transcriptHistory,
+              size: 16,
+              active: true,
+              onVideo: true,
+            ),
+            if (maxBoxWidth > 110) ...[
+              const SizedBox(width: 6),
+              AstraText('字幕记录', style: TextStyle(
+                color: pal.capTarget, fontSize: 12, fontWeight: FontWeight.w500,
+              )),
+            ],
+          ]),
         )
       else if (widget.appearance.targetFirst) ...[
         if (showTarget) buildTargetText(),
@@ -628,21 +619,43 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
       ],
     ];
 
-    final card = Container(
-      key: _cardKey,
-      constraints: BoxConstraints(maxWidth: maxBoxWidth),
+    final content = Padding(
       padding: EdgeInsets.symmetric(
         horizontal: compactPadding ? 10 : 14,
         vertical: compactPadding ? 4 : 6,
       ),
+      child: openHistory != null
+          ? lines.single
+          : Column(mainAxisSize: MainAxisSize.min, children: lines),
+    );
+    final radius = BorderRadius.circular(widget.isTelevision ? 12 : 10);
+    final card = Container(
+      key: _cardKey,
+      constraints: BoxConstraints(maxWidth: maxBoxWidth),
       decoration: BoxDecoration(
         color: scrimColor,
-        borderRadius: BorderRadius.circular(widget.isTelevision ? 12 : 10),
+        borderRadius: radius,
         border: effectiveEditing
             ? Border.all(color: pal.blue, width: 1.5)
             : null,
       ),
-      child: Column(mainAxisSize: MainAxisSize.min, children: lines),
+      child: openHistory == null ? content : Semantics(
+        button: true,
+        label: ClientWords.of(context, '字幕记录'),
+        onTap: openHistory,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            excludeFromSemantics: true,
+            onTap: openHistory,
+            child: ExcludeSemantics(child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: 48, minHeight: math.min(availH, 48.0)),
+              child: content,
+            )),
+          ),
+        ),
+      ),
     );
 
     final effectiveAnchor = effectiveEditing ? _draftAnchor : widget.anchor;
@@ -662,6 +675,10 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
     _scheduleMeasureCardRect(fallbackOccupiedRect);
 
     final positionedSafeBox = AnimatedPositioned(
+      // Parent resizes and changes to hard insets invalidate the previous
+      // layout immediately, even while the controls are hidden.
+      key: ValueKey((widget.geometry.viewport, widget.geometry.systemInsets,
+          widget.geometry.modalPanel, widget.geometry.lockButton)),
       onEnd: () {
         if (mounted && widget.enabled && _cardKey.currentContext != null) {
           _scheduleMeasureCardRect(fallbackOccupiedRect);
@@ -700,9 +717,9 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
       return RepaintBoundary(
         key: _overlayKey,
         child: ExcludeFocus(
-          excluding: !overflowToCompactPrompt,
+          excluding: openHistory == null,
           child: IgnorePointer(
-            ignoring: !overflowToCompactPrompt,
+            ignoring: openHistory == null,
             child: Stack(fit: StackFit.expand, children: [positionedSafeBox]),
           ),
         ),
