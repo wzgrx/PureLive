@@ -145,16 +145,16 @@ final class _PairClip extends _PairUnit {
 
 extension _CapturePair on _Capture {
   Future<void> _pairedHls(Uri video,Uri audio) async {
-    if(video==audio || !HlsPair.permits(room.id.source,video) ||
-        !HlsPair.permits(room.id.source,audio)) {
+    bool allowed(Uri uri)=>HlsPair.permits(room.id.source,uri,master:input.uri);
+    if(video==audio || !allowed(video) || !allowed(audio)) {
       throw const Failure(Problem.unsupported,'此清单的音频与视频分离，请选择包含声音的录制线路');
     }
     _readingPair=true;
     final picture=_PairFeed(this,video,true),sound=_PairFeed(this,audio,false);
-    final first=await picture.next();
-    if(stopped || first==null) return;
-    final other=await sound.next();
-    if(stopped || other==null) return;
+    // Ask for the same live window before either playlist can advance.
+    final opening=await Future.wait([picture.next(),sound.next()],eagerError:true);
+    final first=opening.first,other=opening.last;
+    if(stopped || first==null || other==null) return;
     if((first.init==null)!=(other.init==null)) {
       throw const Failure(Problem.unsupported,'此清单的音频与视频分离，请选择包含声音的录制线路');
     }

@@ -178,15 +178,18 @@ List<_HlsChoice> _hlsChoices(String source,Uri parent,{required bool Function(Ur
 /// All custom headers here are public media headers. A playlist request must
 /// not use a signed-in directory transport or forward account state to CDNs.
 Future<List<_HlsChoice>> _readRenditions(
-    Transport http,Line master,{required bool Function(Uri) allowed}) async {
+    Transport http,Line master,{required bool Function(Uri) allowed,bool selecting=false}) async {
   try {
     final client=http is AccountContext?http.anonymous:http;
+    // A requested fixed level needs the media list. Do not convert a
+    // temporary fetch failure into a report that this level disappeared.
     final source=await client.read(master.uri,headers:master.headers,maxBytes:524288)
-        .timeout(const Duration(seconds:3));
+        .timeout(Duration(seconds:selecting?6:3));
     return _hlsChoices(source,master.uri,allowed:allowed);
   } on Failure catch (e) {
-    if (e.kind==Problem.cancelled) rethrow;
+    if (selecting || e.kind==Problem.cancelled) rethrow;
   } on Exception {
+    if (selecting) rethrow;
     // Preserve the native adaptive master if extra metadata is unavailable.
   }
   return const [];

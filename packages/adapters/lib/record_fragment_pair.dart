@@ -137,10 +137,13 @@ final class _PairTrack {
       _retimeEdits(item.child('elst'), mvhd.word(mvhd.timedOffset), scale);
     }
     final minf=mdia.child('minf');
-    final dref=minf.child('dinf').child('dref');
-    final references=dref.children(8);
-    if(dref.word(4)!=1 || references.length!=1 || references.single.kind!='url ' ||
-        references.single.flags!=1) throw const FormatException('不支持外部媒体引用');
+    final hasReferences=minf.children().any((b)=>b.kind=='dinf');
+    if(hasReferences) {
+      final dref=minf.child('dinf').child('dref');
+      final references=dref.children(8);
+      if(dref.word(4)!=1 || references.length!=1 || references.single.kind!='url ' ||
+          references.single.flags!=1) throw const FormatException('不支持外部媒体引用');
+    }
     final stbl=minf.child('stbl');
     final table=stbl.child('stsd');
     final records=table.children(8);
@@ -161,7 +164,37 @@ final class _PairTrack {
     final id=picture?1:2;
     tkhd.data.setUint32(tkhd.timedOffset,id);
     trex.data.setUint32(4,id);
-    return _PairTrack._(picture,old,scale,trex.word(12),trex.word(16),trak.bytes,trex.bytes);
+    final track=hasReferences?trak.bytes:_localReference(trak);
+    return _PairTrack._(picture,old,scale,trex.word(12),trex.word(16),track,trex.bytes);
+  }
+
+  // Steam omits dinf in its single-track initialization segments. Only
+  // index 1 is accepted above. Fragments must still reference their own
+  // mdat and account for every payload byte before this track is written.
+  static Uint8List _localReference(_PairBox track) {
+    final out=_MemoryBoxes();
+    void rebuild(_PairBox parent) {
+      out.box(parent.kind,(){
+        for(final child in parent.children()) {
+          if (parent.kind=='trak' && child.kind=='mdia' ||
+              parent.kind=='mdia' && child.kind=='minf') {
+            rebuild(child);
+            continue;
+          }
+          if (parent.kind=='minf' && child.kind=='stbl') {
+            out.box('dinf',(){
+              out.box('dref',(){
+                out.u32(1);
+                out.box('url ',(){},flags:1);
+              },flags:0);
+            });
+          }
+          out.write(child.bytes);
+        }
+      });
+    }
+    rebuild(track);
+    return out.take();
   }
 
   static Uint8List movie(_PairTrack video,_PairTrack audio) {

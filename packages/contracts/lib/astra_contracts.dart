@@ -790,6 +790,44 @@ enum SourceEncoding {
   final String label;
 }
 
+/// Steam identifies a media tree by account and a path number distinct
+/// from the broadcast ID. Both child manifests and fragments belong to it.
+abstract final class SteamMedia {
+  static final _account=RegExp(r'^7656119\d{10}$');
+  static final _tree=RegExp(r'^[1-9]\d{0,19}$');
+  static final _server=RegExp(r'^(?:[a-z0-9-]+\.)*steamserver\.net$');
+
+  static bool _origin(Uri uri) {
+    if (uri.scheme!='https' || uri.port!=443 || uri.userInfo.isNotEmpty || uri.hasFragment ||
+        uri.toString().length>16384 ||
+        !(uri.host=='steamcontent.com' || uri.host.endsWith('.steamcontent.com'))) return false;
+    final origin=uri.queryParametersAll['broadcast_origin']?.singleOrNull?.toLowerCase();
+    return origin!=null && origin.length<=255 && _server.hasMatch(origin);
+  }
+
+  static bool master(Uri uri,{String? account}) {
+    if (!_origin(uri)) return false;
+    final p=uri.pathSegments;
+    return p.length==7 && p[0]=='broadcast' && _account.hasMatch(p[1]) &&
+        (account==null || p[1]==account) && _tree.hasMatch(p[2]) && p[3]=='hls_manifest' &&
+        p[4]=='0' && p[5].toLowerCase()==uri.host && p[6]=='master.m3u8';
+  }
+
+  static bool contains(Uri root,Uri child,{bool playlistOnly=false}) {
+    if (!master(root) || child.host!=root.host || !_origin(child)) return false;
+    if (child==root) return !playlistOnly;
+    // Steam's fragment endpoints include a trailing slash, unlike .m3u8 files.
+    final raw=child.pathSegments,base=root.pathSegments;
+    final p=raw.length==8 && raw[3]=='segment' && raw.last.isEmpty?raw.take(7).toList():raw;
+    if (p.length<7 || p[0]!=base[0] || p[1]!=base[1] || p[2]!=base[2] ||
+        p.any((s)=>s.isEmpty || s=='.' || s=='..' || s.contains('/') || s.contains(r'\'))) return false;
+    if (p[3]=='hls_manifest') {
+      return p[4]=='0' && p[5].toLowerCase()==root.host && p.last.endsWith('.m3u8');
+    }
+    return !playlistOnly && p.length==7 && p[3]=='segment' && (p[4]=='audio' || p[4]=='video');
+  }
+}
+
 /// A transient choice from one master response. Keep the provider's master
 /// as Line.uri so a receiver without local selection support retains audio.
 /// The decoder consumes both selected playlists through a single local root.
@@ -804,7 +842,8 @@ final class HlsPair {
   final bool independent;
   // A paired selection follows only the same published media families as
   // the live decoder, including child playlists, maps and media redirects.
-  static bool permits(String site,Uri uri) {
+  static bool permits(String site,Uri uri,{Uri? master}) {
+    if (site=='steambroadcast') return master!=null && SteamMedia.contains(master,uri);
     if(uri.scheme!='https' || uri.port!=443 || uri.userInfo.isNotEmpty || uri.hasFragment ||
         uri.toString().length>16384) return false;
     final zones=switch(site) {

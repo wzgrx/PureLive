@@ -23505,7 +23505,7 @@
       [
         "分轨来源范围",
         "packages/contracts/lib/astra_contracts.dart",
-        "static bool permits(String site,Uri uri)"
+        "static bool permits(String site,Uri uri,{Uri? master})"
       ],
       [
         "独立的录制选择",
@@ -26762,17 +26762,37 @@
       "ui.tv.room-record",
       "route.Multiview"
     ],
-    "note": "Steam 按主清单列出分辨率和帧率。自动档保留原清单，固定档沿用配对音轨。投屏保留接收端可独立播放的入口。",
+    "note": "Steam 按主清单列出分辨率和帧率。自动档保留原清单，固定档沿用配对音轨。播放和录制核对同一频道与媒体目录，录制保留两条轨道。投屏保留接收端可独立播放的入口。",
     "links": [
       [
         "Steam 主清单核对",
-        "packages/providers/lib/more_channels.dart",
-        "static bool _masterFor(Uri uri,String key)"
+        "packages/contracts/lib/astra_contracts.dart",
+        "static bool master(Uri uri,{String? account})"
       ],
       [
         "Steam 媒体目录",
         "packages/providers/lib/more_channels.dart",
-        "child.host==stream.host && child.path.startsWith(parent)"
+        "SteamMedia.contains(stream,child,playlistOnly:true)"
+      ],
+      [
+        "音视频地址与场次",
+        "packages/contracts/lib/astra_contracts.dart",
+        "static bool contains(Uri root,Uri child,{bool playlistOnly=false})"
+      ],
+      [
+        "分轨播放的本地文件类型",
+        "packages/adapters/lib/playlist_relay.dart",
+        "final fallback=pair==null?"
+      ],
+      [
+        "同步打开分轨清单",
+        "packages/adapters/lib/playlist_relay.dart",
+        "_pairedPlaylist(HlsPair binding,Uri remote)"
+      ],
+      [
+        "分轨录像的媒体引用",
+        "packages/adapters/lib/record_fragment_pair.dart",
+        "static Uint8List _localReference(_PairBox track)"
       ],
       [
         "Steam 画质归并",

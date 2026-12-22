@@ -57,7 +57,7 @@ final class LocalHls implements PlaylistRelay {
       'youtube' => const ['googlevideo.com','youtube.com','youtube-nocookie.com'],
       _ => const <String>[],
     };
-    bool accepts(Uri uri) => pair!=null?HlsPair.permits(site,uri):uri.scheme == 'https' && uri.userInfo.isEmpty &&
+    bool accepts(Uri uri) => pair!=null?HlsPair.permits(site,uri,master:line.uri):uri.scheme == 'https' && uri.userInfo.isEmpty &&
         uri.port == 443 && !uri.hasFragment && uri.toString().length <= 16384 &&
         zones.any((zone) => uri.host == zone || uri.host.endsWith('.' + zone));
     const allowed = {'user-agent','referer','origin','accept','accept-language'};
@@ -439,7 +439,10 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
   void suspendReads(bool suspended) {
     _suspended=suspended;
     _live?.pause(suspended);
-    if (suspended) _ahead?.close();
+    if (suspended) {
+      _forgetOpening();
+      _ahead?.close();
+    }
   }
   final HttpServer _server;
   final Uri _master;
@@ -490,7 +493,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
     return List.unmodifiable(values);
   }
 
-  String _alias(Uri uri,{bool playlist=false,Uri? seed,HlsPacketLayout? layout,
+  String _alias(Uri uri,{bool playlist=false,Uri? seed,HlsPacketLayout? layout,String fallback='.bin',
       _PlaylistSegmentMeta? media, bool reuseMedia = false, bool isInit = false}) {
     if (!_accepts(uri) || uri.toString().length > 16384) {
       throw const FormatException('清单资源超出平台范围');
@@ -498,7 +501,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
     final name=(seed??uri).toString();
     final keyInput=layout==null?name:layout.identity+'\n'+name;
     final digest = sha256.convert(utf8.encode(keyInput)).toString();
-    final suffix = playlist ? '.m3u8' : layout!=null?'.ts':RegExp(r'\.[a-zA-Z0-9]{1,8}$').firstMatch(uri.path)?[0] ?? '.bin';
+    final suffix = playlist ? '.m3u8' : layout!=null?'.ts':RegExp(r'\.[a-zA-Z0-9]{1,8}$').firstMatch(uri.path)?[0] ?? fallback;
     final key = '/$_prefix/$digest$suffix';
     final prior = _items.remove(key);
     if (_items.length >= 4096) _items.remove(_items.keys.first);
@@ -555,11 +558,15 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
     var protected = false, partial = false, mapped = false;
     String? initPath;
     var timelineUs = 0;
-    String rewrite(String reference,{bool list=false,bool media=false,
+    String rewrite(String reference,{bool list=false,bool media=false,bool init=false,
         _PlaylistSegmentMeta? metadata, bool isInit = false}) {
       if (++references > 4096) throw const FormatException('清单条目过多');
       final link = base.resolve(reference);
-      return _alias(link,playlist:list,seed:list?null:sequence?.seeds[link],layout:media?layout:null,media:metadata,isInit:isInit);
+      // A mapped, paired stream can use extensionless URLs (Steam).
+      // Keep FFmpeg's normal HLS extension checks on the local aliases.
+      final fallback=pair==null?'.bin':init?'.mp4':media && mapped?'.m4s':'.bin';
+      return _alias(link,playlist:list,seed:list?null:sequence?.seeds[link],layout:media?layout:null,
+          media:metadata,isInit:isInit,fallback:fallback);
     }
     for (final line in lines) {
       final text = line.trim();
@@ -640,7 +647,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       final observeMap = isMap && canObserve && !protected &&
           !text.contains('BYTERANGE=') && attribute.allMatches(text).length == 1;
       output.writeln(text.replaceAllMapped(attribute, (match) {
-        final local = rewrite(match[1]!,list:playlist,isInit:observeMap);
+        final local = rewrite(match[1]!,list:playlist,init:isMap,isInit:observeMap);
         if (observeMap) initPath = Uri.parse(local).path;
         return 'URI="' + local + '"';
       }));
@@ -688,6 +695,56 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       root+'/video.m3u8',
       '',
     ].join('\n');
+  }
+
+  // A demuxer can finish probing audio before it asks for the video
+  // playlist. Start the matching manifest at the same time as the first
+  // GET. Never prefetch media or replay this snapshot on a later refresh.
+  bool _pairStarted=false;
+  ({Uri uri,Future<({int status,String text})> read})? _opening;
+  Timer? _expires;
+
+  Future<({int status,String text})> _pairedPlaylist(HlsPair binding,Uri remote) {
+    if (!_pairStarted) {
+      _pairStarted=true;
+      final other=remote==binding.audio?binding.video:binding.audio;
+      _opening=(uri:other,read:_readCompanion(other));
+      _expires=Timer(const Duration(seconds:12),_forgetOpening);
+    } else {
+      final snapshot=_opening;
+      _forgetOpening();
+      if (snapshot!=null && snapshot.uri==remote) return snapshot.read;
+    }
+    return _readCompanion(remote);
+  }
+
+  void _forgetOpening() {
+    _expires?.cancel();
+    _expires=null;
+    _opening=null;
+  }
+
+  Future<({int status,String text})> _readCompanion(Uri uri) async {
+    try {
+      final response=await _request(uri);
+      if (response.statusCode!=200 && response.statusCode!=206) {
+        await response.listen(null).cancel();
+        return (status:response.isRedirect?HttpStatus.badGateway:response.statusCode,text:'');
+      }
+      final text=await _playlistText(response.timeout(const Duration(seconds:20)));
+      return (status:200,text:text);
+    } catch (_) {
+      return (status:HttpStatus.badGateway,text:'');
+    }
+  }
+
+  Future<String> _playlistText(Stream<List<int>> payload) async {
+    final buffer=BytesBuilder(copy:false);
+    await for (final chunk in payload) {
+      if (buffer.length+chunk.length>2097152) throw const FormatException('播放清单过大');
+      buffer.add(chunk);
+    }
+    return utf8.decode(buffer.takeBytes());
   }
 
   Future<void> _serve(HttpRequest request) async {
@@ -790,6 +847,20 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
         await _servePacketStream(request,remote,framing,range);
         return;
       }
+      if (binding!=null && request.method=='GET' && !_suspended &&
+          (remote==binding.audio || remote==binding.video)) {
+        final reply=await _pairedPlaylist(binding,remote);
+        if (_closed || reply.status!=200) {
+          sink.statusCode=_closed?HttpStatus.gone:reply.status;
+          return;
+        }
+        final content=utf8.encode(_rewrite(remote,reply.text));
+        sink.headers.set('Cache-Control','no-store');
+        sink.headers.set('Content-Type','application/vnd.apple.mpegurl');
+        sink.contentLength=content.length;
+        sink.add(content);
+        return;
+      }
       final playlist = root || path.toLowerCase().endsWith('.m3u8');
       if (!_suspended && (_ahead!=null || _live!=null) && !playlist && request.method == 'GET' &&
           (range == null || range == 'bytes=0-')) {
@@ -839,16 +910,11 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
         }
       }
       if (playlist) {
-        final buffer = BytesBuilder(copy:false);
-        await for (final chunk in payload) {
-          if (buffer.length + chunk.length > 2097152) throw const FormatException('播放清单过大');
-          buffer.add(chunk);
-        }
+        var raw=await _playlistText(payload);
         if (update != null && (update.active ?? _master) != remote) {
           sink.statusCode = HttpStatus.serviceUnavailable;
           return;
         }
-        var raw=utf8.decode(buffer.takeBytes());
         if (selection!=null) {
           final single=_RenditionMenu.read(raw,remote,_accepts)?.select(selection);
           if (single==null) {
@@ -927,6 +993,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
     _flv?.stop();
     _ahead?.close();
     _live?.close();
+    _forgetOpening();
     _items.clear();
     _client.close(force:true);
     try { await _server.close(force:true); }

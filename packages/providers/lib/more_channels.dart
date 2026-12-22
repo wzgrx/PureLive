@@ -233,22 +233,6 @@ class SteamBroadcast extends _DirectorySite with _SingleFeed,_PagedDirectory,_Pa
     if(state!='ready')throw const Failure(Problem.unavailable,'Steam 直播尚未准备好');
     return manifest;
   }
-  static bool _origin(Uri uri) {
-    if (uri.scheme!='https' || uri.userInfo.isNotEmpty || uri.hasFragment || uri.port!=443 ||
-        !_atHost(uri.host,'steamcontent.com')) return false;
-    final origin=uri.queryParametersAll['broadcast_origin']?.singleOrNull?.toLowerCase();
-    return origin!=null && origin.length<=255 && RegExp(r'^[a-z0-9.-]+$').hasMatch(origin) &&
-        _atHost(origin,'steamserver.net');
-  }
-
-  static bool _masterFor(Uri uri,String key) {
-    if (!_origin(uri)) return false;
-    final parts=uri.pathSegments;
-    return parts.length==7 && parts[0]=='broadcast' && parts[1]==key &&
-        RegExp(r'^[1-9]\d{0,19}$').hasMatch(parts[2]) && parts[3]=='hls_manifest' &&
-        parts[4]=='0' && parts[5].toLowerCase()==uri.host && parts[6]=='master.m3u8';
-  }
-
   @override Future<StreamInfo> detail(Room room)=>_select(room,'');
   @override
   Future<StreamInfo> variant(Room room,{required String level,required String route,
@@ -265,7 +249,7 @@ class SteamBroadcast extends _DirectorySite with _SingleFeed,_PagedDirectory,_Pa
       throw const Failure(Problem.offline,'直播场次已变化，请刷新房间');
     }
     final hls=_webUrl(manifest['hls_url']);
-    if (hls==null || !_masterFor(hls,key)) {
+    if (hls==null || !SteamMedia.master(hls,account:key)) {
       throw const Failure(Problem.unavailable,'Steam 尚未发布播放列表');
     }
     final extra=_str(manifest['cdn_auth_url_parameters']).replaceFirst(RegExp(r'^[?&]'),'');
@@ -273,12 +257,8 @@ class SteamBroadcast extends _DirectorySite with _SingleFeed,_PagedDirectory,_Pa
     final stream=extra.isEmpty?hls:hls.replace(query:[if(hls.query.isNotEmpty)hls.query,extra].join('&'));
     final master=Line(stream,quality:'自动',qualityId:'auto',qualityAliases:const ['自动','自适应 HLS'],
         headers:{..._roomHeaders(key),'Origin':'https://'+home},label:'hls',formatId:'hls',routeId:'steamcontent');
-    // The path component after steamId belongs to this media tree, not
-    // necessarily to broadcastid. Keep both audio and video under that root.
-    final parent=stream.path.substring(0,stream.path.lastIndexOf('/')+1);
-    final tracks=await _readRenditions(http,master,allowed:(child)=>
-        child.host==stream.host && child.path.startsWith(parent) &&
-        child.path.endsWith('.m3u8') && _origin(child));
+    final tracks=await _readRenditions(http,master,selecting:level.isNotEmpty && level!='auto',
+        allowed:(child)=>SteamMedia.contains(stream,child,playlistOnly:true));
     final profile=await _profile(room);
     final current=Room(room.id,name:profile.name,userId:key,avatar:profile.avatar,
         title:_firstLabel([_htmlChatText(_str(manifest['title'])),if (!room.lookupHint) room.title,profile.name]),

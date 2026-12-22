@@ -896,7 +896,7 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
   }
 
   Future<_MediaReply> get(Uri uri, {HlsSlice? range,int redirects=0,bool trial=false}) async {
-    if (redirects>4 || _readingPair && !HlsPair.permits(room.id.source,uri) ||
+    if (redirects>4 || _readingPair && !HlsPair.permits(room.id.source,uri,master:input.uri) ||
         !['http','https'].contains(uri.scheme) ||
         uri.host.isEmpty || uri.userInfo.isNotEmpty) {
       throw const Failure(Problem.malformed,'录制地址无效');
