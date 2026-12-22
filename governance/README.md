@@ -40,6 +40,11 @@
 
 ## 2026-12-22 工作区集中验收
 
+### 旧库导入的搜索范围与多画面选择
+
+- 合成 Neon v4 SQLite 样本在 360 × 720 的 Flutter [导入预览](../apps/client/lib/main.dart)复现了合并应用设置时一并排除虎牙的问题。[搜索范围](../packages/adapters/lib/legacy.dart)现与搜索记录、手机布局、电视布局分别勾选，默认全部关闭。只给本机未设置的项目补值，写入前再次核对。
+- Windows 上通过 Flutter 组件操作取消、仅恢复手机布局、另一连接改电视布局后整批拒绝、恢复搜索历史与普通设置、仅恢复搜索范围、关闭重开数据库及主动清空后重导。定向分析和 [17 项旧库测试](../packages/adapters/test/legacy_import_test.dart)通过。Studio 离线预览实点范围开关，其他三项保持关闭。8,893 张默认画布已重新测量。真实旧库、双窗口进程与电视遥控待验。
+
 ### Windows 直链直播自动选档与中途开启翻译
 
 - [DW English](https://namifm.com/station/dw-english-hd-de) 主清单列出五路视频和独立 WebVTT。FFprobe 分别读取单路带字幕、五路无字幕、单路无字幕，耗时约 4.3 秒、超过 22 秒、6.8 秒。Windows 自带 libmpv 在同一 1080p 加字幕清单上使用实验性解析时 22 秒无画面，标准模式约 4.8 秒出画。[FFmpeg 6.0 代码](https://github.com/FFmpeg/FFmpeg/blob/n6.0/libavformat/hls.c)只在实验模式接入这类独立字幕。这些计时受实时网络影响。

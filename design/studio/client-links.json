@@ -38703,7 +38703,7 @@
       "ui.record.task",
       "ui.search.history"
     ],
-    "note": "旧版搜索记录和录制任务均需单独选择，录制任务保持暂停。搜索范围随普通设置合并，过滤链接不会视为清空历史。旧分组中仅有房号的标签按原规则关联。",
+    "note": "旧版搜索记录和录制任务均需单独选择，录制任务保持暂停。旧库的搜索范围独立勾选，默认关闭。已设置或已清空的范围保留，预览后发生更改需重新确认。过滤链接不会视为清空历史。旧分组中仅有房号的标签按原规则关联。",
     "links": [
       [
         "旧版设置读取录制任务",
@@ -38724,6 +38724,16 @@
         "只有旧版识别无平台的标签键",
         "packages/adapters/lib/legacy.dart",
         "final legacyTags=v==null || v is int && v<4;"
+      ],
+      [
+        "搜索范围独立选择",
+        "apps/client/lib/main.dart",
+        "selected:withSearchScope,change:canSearchScope"
+      ],
+      [
+        "写入前核对本机搜索范围",
+        "packages/adapters/lib/legacy.dart",
+        "scope && !canRestoreSearchScope(store)"
       ],
       [
         "SQLite 搜索记录单独预览",

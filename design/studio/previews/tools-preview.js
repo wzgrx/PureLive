@@ -1,6 +1,6 @@
 // Local editing demo. No clipboard, file, network, pairing or OS side effects.
 function restoredExtras63(s){
- return ['导入网络电视','恢复 8 条搜索记录','恢复手机、平板与电脑布局','恢复电视多画面布局','本地互动记录 · +16'].some(k=>s.flags[k]===true)
+ return ['导入网络电视','恢复 8 条搜索记录','搜索范围','恢复手机、平板与电脑布局','恢复电视多画面布局','本地互动记录 · +16'].some(k=>s.flags[k]===true)
 }
 function blockedOwnerRestore63(s){
  return s.p.seq===134&&!s.onlyTv&&s.tab===1&&s.flags.ownerConflict&&

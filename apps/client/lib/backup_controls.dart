@@ -237,6 +237,26 @@ class _InteractionBackupChoice extends StatelessWidget {
   }
 }
 
+class _RestoreChoice extends StatelessWidget {
+  const _RestoreChoice({required this.title,required this.detail,required this.selected,required this.change});
+  final String title,detail;
+  final bool selected;
+  final ValueChanged<bool>? change;
+
+  @override
+  Widget build(BuildContext context) {
+    final callback=change;
+    if (TelevisionSettings.active(context)) {
+      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        TelevisionSettings.row(title,()=>callback?.call(!selected),checked:selected,busy:callback==null),
+        Padding(padding:const EdgeInsets.fromLTRB(14,0,14,10),child:Text(detail)),
+      ]);
+    }
+    return CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(title),subtitle:Text(detail),
+        value:selected,onChanged:callback==null?null:(v)=>callback(v==true));
+  }
+}
+
 /// Room identities are available only when reading an older device archive.
 /// A new export describes positions, appearance and rules, never the room list.
 class _WallLayoutChoice extends StatelessWidget {
@@ -270,16 +290,11 @@ class _WallLayoutChoice extends StatelessWidget {
     }
     final body=details.join('\n');
     final callback=change;
-    if (TelevisionSettings.active(context)) {
-      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        TelevisionSettings.row(title,()=>callback?.call(!selected),checked:selected,busy:callback==null),
-        Padding(padding:const EdgeInsets.fromLTRB(14,0,14,10),child:Text(body)),
-      ]);
+    if (input==null && !TelevisionSettings.active(context)) {
+      return SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,title:Text(title),
+          subtitle:Text(body),value:selected,onChanged:callback);
     }
-    if (input==null) return SwitchListTile.adaptive(
-      contentPadding:EdgeInsets.zero,title:Text(title),subtitle:Text(body),value:selected,onChanged:callback);
-    return CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(title),subtitle:Text(body),
-      value:selected,onChanged:callback==null?null:(v)=>callback(v==true));
+    return _RestoreChoice(title:title,detail:body,selected:selected,change:callback);
   }
 }
 

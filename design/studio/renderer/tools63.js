@@ -399,7 +399,9 @@ function tools63(s=toolsState63()){
     intro('仅恢复网络电视')+tip('2 个列表，36 个频道，收藏 5 个，匹配 12 条。1 个节目源需手动刷新。')+
     localGuideHelp+msg('默认合并，保留本机列表。完整备份可另行替换自建列表。')+
     b('替换自建列表','replaceTv','s63delete')+free('返回恢复范围','allParts'),'合并并保留本机资料');
-  const extras=i===134?card(line('恢复 8 条搜索记录-',713,'menu')+line('恢复手机、平板与电脑布局-',714,'menu')+
+  const extras=i===134?card(line('恢复 8 条搜索记录-',713,'menu')+
+    line('搜索范围-',721,'menu')+tip('搜索时排除 2 个平台。')+
+    line('恢复手机、平板与电脑布局-',714,'menu')+
     tip('旧布局有 3 个房间，打开多画面时再确认播放。')+
     line('恢复电视多画面布局-',718,'menu')+
     tip('只补齐尚未设置的布局。跳过缺失标签，恢复后手动启动轮播。')+

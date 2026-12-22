@@ -145,6 +145,7 @@ Future<_RestoreSelection?> _chooseRestore(BuildContext context,TransferPlan full
                 if (!full.music.empty) label('音乐'),
                 if (full.observations.isNotEmpty) label('观看记录'),
                 if (full.activity.words.isNotEmpty) label('搜索记录'),
+                if (full.activity.excluded.isNotEmpty) label('搜索范围'),
                 if (full.activity.hasWall() || full.activity.hasWall(tv:true)) label('多画面'),
               ].join(' / ')),
           ])),

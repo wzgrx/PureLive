@@ -454,6 +454,9 @@ void main() {
     expect(store.exportProfile(includeWall:true),isNot(contains('9789')));
     final shown=memory.history,scope=memory.excluded;
     peer.merge(plan);
+    expect(memory.excluded,isEmpty);
+    expect(plan.activity.canRestoreSearchScope(store),isTrue);
+    peer.merge(only,withSearchScope:true);
     other.remember('新记录');
     expect(memory.omit({'douyu'},expected:scope),isFalse);
     expect(memory.excluded,{'huya'});
@@ -463,6 +466,10 @@ void main() {
     expect(memory.forget(null,['新记录','主播']),isTrue);
     expect(plan.activity.canRestoreSearch(store),isFalse);
     expect(plan.activity.canRestoreWall(store),isFalse);
+    expect(other.omit({}),isTrue);
+    expect(plan.activity.canRestoreSearchScope(store),isFalse);
+    expect(()=>store.merge(only,withSearchScope:true),throwsA(isA<TransferChanged>()));
+    expect(memory.excluded,isEmpty);
   });
 
   test('v4 TV settings survive SQLite import and a sectioned backup round trip', () async {

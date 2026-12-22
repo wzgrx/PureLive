@@ -1150,7 +1150,7 @@ extension Transfer on RoomStore {
       ];
       final handled = {...consumed};
       final extra = <String, Object?>{if (tables.contains('meta')) ...RoomAutomation.sections(old)};
-      final localSettings=<String,Object?>{};
+      var searchExclusions=const <String>[];
       final importedWall=<String,Object?>{};
       // Neon stores TV geometry in settings, separately from the per-cell
       // options in meta. Keep both behind the same opt-in and conflict check.
@@ -1190,7 +1190,7 @@ extension Transfer on RoomStore {
             if (name==SearchMemory.recentKey) {
               extra['search']={'history':entries};
             } else {
-              localSettings[name]=entries;
+              searchExclusions=List.unmodifiable(entries);
             }
           } on FormatException {
             // A damaged search history does not invalidate the library.
@@ -1356,14 +1356,14 @@ extension Transfer on RoomStore {
           },
         }),
         themeMigrated:migrated,neonDatabase:true,
-        hasLocalEvents:localSettings.isNotEmpty || importedWall.isNotEmpty || !video.empty || !music.empty || !recordings.empty || observationRows.isNotEmpty || television?.empty == false ||
+        hasLocalEvents:searchExclusions.isNotEmpty || importedWall.isNotEmpty || !video.empty || !music.empty || !recordings.empty || observationRows.isNotEmpty || television?.empty == false ||
             previous.endpoints.isNotEmpty || previous.unknown + previous.protectedCount > 0,
       );
       return TransferPlan._(
         plan.signature,
         plan.favorites,
         plan.history,
-        {...plan.settings,...localSettings},
+        plan.settings,
         tables.difference(handled).toList()..sort(),
         plan.notes,
         plan.groups,
@@ -1377,7 +1377,8 @@ extension Transfer on RoomStore {
         recordings,
         plan.historyDates,
         Set<DataPart>.unmodifiable({...plan.incomplete,...damaged}),
-        PastActivity._(plan.activity.words,Map.unmodifiable({...plan.activity.wall,...importedWall})),
+        PastActivity._(plan.activity.words,Map.unmodifiable({...plan.activity.wall,...importedWall}),
+            excluded:searchExclusions),
         music,
         video,
         plan.classic,
@@ -1570,7 +1571,7 @@ extension Transfer on RoomStore {
 
   bool merge(TransferPlan plan, {bool replaceFollows = false, bool withLocalEvents = false,
       bool withInteractions = false,bool withTv = false,bool withServers = false,
-      bool withSearch=false,bool withLayout=false,bool withTvLayout=false,
+      bool withSearch=false,bool withSearchScope=false,bool withLayout=false,bool withTvLayout=false,
       Set<String> recordSources=const {}, TransferReview? reviewed, MusicMerge? music,
       VideoMerge? video,Set<VideoImportPart> videoParts=const {},
       Set<String> replaceNotes=const {},Set<int> joinGroups=const {},bool growHistory=false,
@@ -1622,8 +1623,8 @@ extension Transfer on RoomStore {
         applied=video._commit(this,plan.video,videoParts) || applied;
       }
       applied=_restoreRecent(plan,live,growHistory || parts.contains(DataPart.history)) || applied;
-      if (withSearch || withLayout || withTvLayout) {
-        applied=plan.activity._apply(this,search:withSearch,layout:withLayout,
+      if (withSearch || withSearchScope || withLayout || withTvLayout) {
+        applied=plan.activity._apply(this,search:withSearch,scope:withSearchScope,layout:withLayout,
             tvLayout:withTvLayout,plan:plan) || applied;
       }
       if (withTv) applied = (plan.television?._apply(this) ?? false) || applied;
@@ -1644,12 +1645,6 @@ extension Transfer on RoomStore {
       if (withInteractions && live.addedInteractions>0) {
         _writeInteractions(live._interactions);
         applied=true;
-      }
-      // Fill only absent local preferences. A cleared list is intentional.
-      if (plan.settings.containsKey(SearchMemory.scopeKey)) {
-        const key=SearchMemory.scopeKey;
-        final missing=_db.select('SELECT 1 FROM preferences WHERE name=?',[key]).isEmpty;
-        if(missing) { setPreference(key,plan.settings[key]); applied=true; }
       }
       final incomingTags=TagDirectory.read(plan.settings[TagDirectory.key]);
       if(incomingTags.isNotEmpty) {
@@ -1891,11 +1886,13 @@ extension Transfer on RoomStore {
 /// Explicit options on a local file preview. These records are not public
 /// settings. They must not be copied by the normal export or LAN payload.
 final class PastActivity {
-  const PastActivity._(this.words,this.wall);
+  const PastActivity._(this.words,this.wall,{this.excluded=const []});
   static const none=PastActivity._([],{});
-  final List<String> words;
+  // Only the local SQLite reader can supply a search scope. It is not a
+  // portable setting and never travels via ordinary backup or device sync.
+  final List<String> words,excluded;
   final Json wall;
-  bool get empty=>words.isEmpty && wall.isEmpty;
+  bool get empty=>words.isEmpty && excluded.isEmpty && wall.isEmpty;
   int get rooms {
     final data=wall[WallMemory.session];
     final slots=data is Json?data['rooms']:null;
@@ -1944,6 +1941,7 @@ final class PastActivity {
     }
     return true;
   }
+  bool canRestoreSearchScope(RoomStore store)=>excluded.isNotEmpty && _vacant(store,[SearchMemory.scopeKey]);
   bool canRestoreSearch(RoomStore store)=>words.isNotEmpty && _vacant(store,[SearchMemory.recentKey]);
 
   Set<String> _keys(bool tv)=>tv?WallLayoutBackup.televisionKeys:WallLayoutBackup.mobileKeys;
@@ -1952,14 +1950,17 @@ final class PastActivity {
   bool canRestoreWall(RoomStore store,{bool tv=false})=>
       hasWall(tv:tv) && _vacant(store,_keys(tv));
 
-  bool _apply(RoomStore store,{required bool search,required bool layout,required bool tvLayout,
+  bool _apply(RoomStore store,{required bool search,required bool scope,required bool layout,required bool tvLayout,
       required TransferPlan plan}) {
-    // The two layouts are independent. Explicitly cleared local values count
-    // as existing choices. Recheck under the write lock, after the preview.
-    if (search && !canRestoreSearch(store) || layout && !canRestoreWall(store) ||
-        tvLayout && !canRestoreWall(store,tv:true)) throw const TransferChanged();
+    // Check every opted-in group before the first write. A cleared list
+    // is a local choice too, including edits made after preview.
+    if (search && !canRestoreSearch(store) || scope && !canRestoreSearchScope(store) ||
+        layout && !canRestoreWall(store) || tvLayout && !canRestoreWall(store,tv:true)) {
+      throw const TransferChanged();
+    }
     if (search) store.setPreference(SearchMemory.recentKey,words);
-    var changed=search;
+    if (scope) store.setPreference(SearchMemory.scopeKey,excluded);
+    var changed=search || scope;
     var importedRules=false;
     Set<String>? available;
     for (final tv in [if(layout) false,if(tvLayout) true]) {

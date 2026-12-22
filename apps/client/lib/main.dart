@@ -1527,7 +1527,8 @@ class Host {
       // availability and request a fresh decision for destructive conflicts.
       var withLocalEvents=false,withTv=televisionOnly;
       var withInteractions=interactionsSelected && plan.interactions.isNotEmpty;
-      var withSearch=false,withLayout=false,withTvLayout=false;
+      var withSearch=false,withSearchScope=false,withLayout=false,withTvLayout=false;
+      bool hasActivity()=>withSearch || withSearchScope || withLayout || withTvLayout;
       var withServers=false,withRecordings=false,withMusic=false;
       final videoParts=<VideoImportPart>{};
       while (true) {
@@ -1611,6 +1612,8 @@ class Host {
         final canTvLayout=activity.canRestoreWall(store,tv:true);
         withLocalEvents=withLocalEvents && review.addedObservations>0;
         withInteractions=withInteractions && review.addedInteractions>0;
+        final canSearchScope=activity.canRestoreSearchScope(store);
+        withSearchScope=withSearchScope && canSearchScope;
         withSearch=withSearch && canSearch;
         withLayout=withLayout && canLayout;
         withTvLayout=withTvLayout && canTvLayout;
@@ -1635,7 +1638,7 @@ class Host {
             bool justTv=false,bool justFollows=false,bool overwriteTv=false}) {
           if (closing || !dialog.mounted || ModalRoute.of(dialog)?.isCurrent!=true) return;
           if (followReplacement==false && counts.isEmpty && videoParts.isEmpty &&
-              !withSearch && !withLayout && !withTvLayout && !withRecordings && !withMusic &&
+              !hasActivity() && !withRecordings && !withMusic &&
               !withServers && !withTv && !withInteractions && !withLocalEvents) {
             notice(dialog,ClientWords.of(dialog,'未选择要导入的记录'));
             return;
@@ -1699,11 +1702,16 @@ class Host {
                   value:withServers,onChanged:(v) => refresh(() => withServers = v == true),
                 )),
               if (activity.words.isNotEmpty)
-                StatefulBuilder(builder:(_,refresh)=>CheckboxListTile(
-                  contentPadding:EdgeInsets.zero,value:withSearch,
-                  title:Text(label('搜索记录')+' · '+activity.words.length.toString()),
-                  subtitle:AstraText(canSearch?'只保留有效搜索词，排除链接。':'已保留本机的搜索记录或清空选择。'),
-                  onChanged:canSearch?(v)=>refresh(()=>withSearch=v==true):null)),
+                StatefulBuilder(builder:(_,refresh)=>_RestoreChoice(
+                  title:label('搜索记录')+' · '+activity.words.length.toString(),
+                  detail:label(canSearch?'只保留有效搜索词，排除链接。':'已保留本机的搜索记录或清空选择。'),
+                  selected:withSearch,change:canSearch?(v)=>refresh(()=>withSearch=v):null)),
+              if (activity.excluded.isNotEmpty)
+                StatefulBuilder(builder:(_,refresh)=>_RestoreChoice(
+                  title:label('搜索范围'),
+                  detail:canSearchScope?ClientWords.of(ctx,'搜索时排除 {count} 个平台。',
+                      args:{'count':activity.excluded.length}):label('已保留本机的搜索范围。'),
+                  selected:withSearchScope,change:canSearchScope?(v)=>refresh(()=>withSearchScope=v):null)),
               if (activity.hasWall())
                 StatefulBuilder(builder:(_,refresh)=>_WallLayoutChoice(withLayout,
                   canLayout?(v)=>refresh(()=>withLayout=v):null,restore:activity)),
@@ -1838,7 +1846,7 @@ class Host {
         if (restrictTv) return await preview(ctx,plan.televisionOnly(),valid:valid,routes:routes,televisionOnly:true);
         if (restrict) return await preview(ctx,plan.followsOnly(),valid:valid,routes:routes,original:full);
         if (replace==null) return false;
-        if (videoParts.isEmpty && !withSearch && !withLayout && !withTvLayout && plan.automation.empty && !withRecordings && !withMusic && !withServers &&
+        if (videoParts.isEmpty && !hasActivity() && plan.automation.empty && !withRecordings && !withMusic && !withServers &&
             !withTv && !withInteractions && !withLocalEvents && plan.favorites.isEmpty && plan.history.isEmpty &&
             plan.notes.isEmpty && plan.groups.isEmpty && plan.visits.isEmpty && plan.tags.isEmpty && plan.settings.isEmpty) {
           notice(ctx,ClientWords.of(ctx,'未选择要导入的记录'));
@@ -1874,7 +1882,7 @@ class Host {
         final generation=hasAgenda?store.preference('watchAgendaGeneration'):null;
         final added = store.merge(plan, replaceFollows:replace,withLocalEvents:withLocalEvents,
           withInteractions:withInteractions,withTv:withTv,withServers:withServers,
-          withSearch:withSearch,withLayout:withLayout,withTvLayout:withTvLayout,
+          withSearch:withSearch,withSearchScope:withSearchScope,withLayout:withLayout,withTvLayout:withTvLayout,
           reviewed:review,replaceNotes:picks.notes,joinGroups:picks.links,growHistory:picks.grow,
           replaceSelected:replaceSelected,
           video:video,videoParts:videoParts,music:withMusic?music:null,
