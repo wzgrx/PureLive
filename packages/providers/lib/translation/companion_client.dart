@@ -702,6 +702,8 @@ final class _CompanionSpeechSession implements SpeechSession {
   final bool timed;
   final bool recording;
   int? _nextUs;
+  TranslationEpoch? _lastEpoch;
+  bool _afterPause = false;
   int _sent = 0, _ack = 0;
   bool _committing = false, _completed = false;
   Completer<void>? _ackNeeded;
@@ -885,9 +887,18 @@ final class _CompanionSpeechSession implements SpeechSession {
       if (_closed || cancelToken?.isCancelled == true) return;
       final start = frame.mediaStartUs.us;
       if (_nextUs == null || frame.discontinuity || (start - _nextUs!).abs() > (recording ? 2000 : 100000)) {
-        await sendConfigAsync({'type': 'input.clock', 'start_us': start < 0 ? 0 : start});
+        // Only a live VAD boundary in the same source may be joined by a
+        // backlogged Companion. A seek, gap or new source keeps a hard clock.
+        await sendConfigAsync({
+          'type': 'input.clock',
+          'start_us': start < 0 ? 0 : start,
+          if (_afterPause && !frame.discontinuity && _lastEpoch == frame.epoch)
+            'after_pause': true,
+        });
         if (_closed || cancelToken?.isCancelled == true) return;
       }
+      _afterPause = false;
+      _lastEpoch = frame.epoch;
       _nextUs = start + frame.durationUs;
       _sent += frame.data.length;
     }
@@ -904,6 +915,7 @@ final class _CompanionSpeechSession implements SpeechSession {
     if (_closed || cancelToken?.isCancelled == true) return;
     if (_committing) return;
     _committing = timed && recording;
+    _afterPause = timed && !recording && _nextUs != null;
     _nextUs = null;
     await sendConfigAsync({'type': 'input.commit'});
   }

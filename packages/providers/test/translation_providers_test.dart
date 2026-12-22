@@ -482,6 +482,33 @@ void main() {
       await session.cancel();
     });
 
+    test('only a live pause in the same uninterrupted source can be batched', () async {
+      final duplex = _FakeTextDuplex();
+      final client = CompanionTranslationClient(
+        sockets: _FakeSockets(duplex),
+        pairingToken: 'plct1_${List.filled(43, 'x').join()}',
+      );
+      final session = await client.open(const SpeechRequest(
+        epoch: TranslationEpoch(), mode: SpeechMode.chunkedAsr,
+      ));
+      final events = session.events.drain<void>();
+      for (var i = 0; i < 4; i++) {
+        await session.send(TimedAudioFrame(
+          epoch: TranslationEpoch(sourceGeneration: i == 3 ? 2 : 0),
+          sequence: i, format: AudioFormat.pcm16kMono,
+          mediaStartUs: MediaTimeUs(1000000 * i),
+          durationUs: 500000, data: Uint8List(16000),
+          discontinuity: i == 2,
+        ));
+        await session.finishInput();
+      }
+      final clocks = duplex.sentTexts.map(jsonDecode)
+          .where((row) => row['type'] == 'input.clock');
+      expect(clocks.map((row) => row['after_pause']), [null, true, null, null]);
+      await session.cancel();
+      await events;
+    });
+
     test('recording carries its resume clock and waits for progress and the final byte count', () async {
       for (final complete in [true, false]) {
         final duplex = _FakeTextDuplex();

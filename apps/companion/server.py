@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import json
@@ -115,6 +116,7 @@ class Audio:
         self.origin = self.clock_bytes = self.consumed = self.next_ack = self.sequence = 0
         self.started = self.recording = False
         self.pending_bytes = 0
+        self.pending = deque()
 
     async def run(self):
         # A recording must never lose data. Read it serially with the original
@@ -134,7 +136,7 @@ class Audio:
     async def _live(self):
         # Keep reading during inference so a live close/session.end can
         # discard obsolete work. Bound both tiny controls and queued audio.
-        pending = asyncio.Queue(maxsize=1024)
+        ready = asyncio.Event()
         self.results = asyncio.Queue(maxsize=2)
 
         async def receive():
@@ -151,14 +153,17 @@ class Audio:
                     return
                 size = len(msg.data)
                 self.pending_bytes += size
-                if pending.full() or self.pending_bytes > 12 * SECOND:
+                if len(self.pending) >= 1024 or self.pending_bytes > 12 * SECOND:
                     raise web.HTTPTooManyRequests()
-                pending.put_nowait((value, size))
+                self.pending.append((value, size))
+                ready.set()
 
         async def consume():
             while True:
-                value, size = await pending.get()
-                self.pending_bytes -= size
+                if not self.pending:
+                    ready.clear()
+                    await ready.wait()
+                value = self._take_pending()
                 if isinstance(value, bytes):
                     await self.push(value)
                 elif not await self.control(value):
@@ -185,6 +190,54 @@ class Audio:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _take_pending(self):
+        value, size = self.pending.popleft()
+        self.pending_bytes -= size
+        return value
+
+    def _join_ready_pauses(self):
+        """Catch up without waiting for more audio or crossing a clock reset."""
+        # The client normally commits every utterance before a full window.
+        # On slower hosts several completed utterances can already be waiting
+        # behind one encoder pass. Only consume entire clock/PCM/commit groups.
+        begin = self.origin + self.clock_bytes * 1_000_000 // SECOND
+        last = None
+        while self.pcm and self.pending:
+            clock = self.pending[0][0]
+            if (not isinstance(clock, dict) or clock.get("type") != "input.clock"
+                    or clock.get("after_pause") is not True):
+                break
+            start = clock.get("start_us")
+            if type(start) is not int or not 0 <= start < 2**63:
+                break
+            # Restore the omitted silence to the nearest sample so Whisper's
+            # segment timestamps remain on the original media timeline.
+            at = ((start - begin) * RATE + 500_000) // 1_000_000 * 2
+            gap = at - len(self.pcm)
+            if not 0 <= gap <= SECOND:
+                break
+            length = 0
+            records = iter(self.pending)
+            next(records)
+            for count, (value, _) in enumerate(records, 2):
+                if isinstance(value, bytes):
+                    if not value or len(value) % 2 or at + length + len(value) > 10 * SECOND:
+                        return last
+                    length += len(value)
+                elif value.get("type") == "input.commit" and length:
+                    self._take_pending()  # clock
+                    self.pcm.extend(bytes(gap))
+                    for _ in range(count - 2):
+                        self.pcm.extend(self._take_pending())
+                    self._take_pending()  # commit
+                    last = start, length
+                    break
+                else:
+                    return last
+            else:
+                break
+        return last
 
     async def _send(self, event, offset):
         self.sequence += 1
@@ -261,7 +314,10 @@ class Audio:
             self.origin = origin
             self.clock_bytes = 0
         elif kind == "input.commit":
+            resume = None if self.recording else self._join_ready_pauses()
             await self.flush()
+            if resume is not None:
+                self.origin, self.clock_bytes = resume
             if self.recording:
                 await self.ws.send_json(dict(type="session.done", received_bytes=self.consumed))
                 return False

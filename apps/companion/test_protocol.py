@@ -11,7 +11,7 @@ from aiohttp import WSMsgType
 from aiohttp.test_utils import TestClient, TestServer
 
 from pairing import Pairing
-from server import application, SECOND, speech_boundary
+from server import application, Audio, SECOND, speech_boundary
 
 
 class FixtureEngine:
@@ -146,6 +146,44 @@ class CompanionProtocol(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((after["start_us"], after["end_us"]), (31_000_000, 32_000_000))
         self.assertEqual(b"".join(self.engine.audio), pcm + voiced)
         await ws.close()
+
+    async def test_ready_live_pauses_restore_time_and_keep_the_next_clock(self):
+        # The prior encoder pass was slow. Two complete short utterances are
+        # waiting, followed by a seek which must stay outside this batch.
+        audio = Audio(self.engine, None, None)
+        audio.start(dict(encoding="pcmS16le", mode="streamingAsr", channels=1, sample_rate=16000))
+        audio.origin = 6_000_000
+        audio.clock_bytes = SECOND
+        audio.pcm.extend(b"a" * SECOND)
+        seek = dict(type="input.clock", start_us=9_600_000)
+        for record in (dict(type="input.clock", after_pause=True, start_us=8_250_000),
+                       b"b" * (SECOND // 2), b"c" * (SECOND // 2), dict(type="input.commit"),
+                       dict(type="input.clock", after_pause=True, start_us=9_375_000),
+                       b"d" * (SECOND // 8), dict(type="input.commit"), seek):
+            size = len(record)
+            audio.pending.append((record, size))
+            audio.pending_bytes += size
+        self.assertEqual(audio._join_ready_pauses(), (9_375_000, SECOND // 8))
+        self.assertEqual(audio.pcm, b"a" * SECOND + bytes(SECOND // 4) +
+                         b"b" * (SECOND // 2) + b"c" * (SECOND // 2) +
+                         bytes(SECOND // 8) + b"d" * (SECOND // 8))
+        self.assertEqual(list(audio.pending), [(seek, len(seek))])
+        self.assertEqual(audio.pending_bytes, len(seek))
+
+    def test_live_batch_leaves_incomplete_or_unrelated_input_untouched(self):
+        for start, data, commit in ((900000, 2, True), (2100000, 2, True),
+                                    (1100000, 1, True), (1100000, 2, False),
+                                    (1100000, 9 * SECOND, True)):
+            audio = Audio(self.engine, None, None)
+            audio.pcm.extend(bytes(SECOND))
+            audio.pending.append((dict(type="input.clock", after_pause=True, start_us=start), 1))
+            audio.pending.append((bytes(data), data))
+            if commit:
+                audio.pending.append((dict(type="input.commit"), 1))
+            before = list(audio.pending)
+            self.assertIsNone(audio._join_ready_pauses())
+            self.assertEqual(list(audio.pending), before)
+            self.assertEqual(audio.pcm, bytes(SECOND))
 
     async def test_cuda_warmup_is_once_per_worker_and_failure_preserves_real_audio(self):
         calls = []
