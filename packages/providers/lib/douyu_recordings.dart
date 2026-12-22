@@ -1,21 +1,24 @@
 part of 'astra_providers.dart';
 
+typedef _DouyuGroup = ({String show,int? total,List<Room> clips});
+
 /// Cache whole sessions, never a mutable, flattened list for a presenter.
 /// Replacing or evicting one membership retires its peers at the same time.
 final class _DouyuSessions {
   static const _maxClips=600;
   final _time=Stopwatch()..start();
-  final _sessions=<(String,RoomId),({int expires,String show,List<Room> clips})>{};
+  final _sessions=<(String,RoomId),({int expires,_DouyuGroup group})>{};
 
   void _forget(String uid,RoomId id) {
     final entry=_sessions.remove((uid,id));
     if (entry==null) return;
-    for (final item in entry.clips) {
+    for (final item in entry.group.clips) {
       _sessions.remove((uid,item.id));
     }
   }
 
-  void remember(String uid,List<Room> rows,{String show='',Set<RoomId> ambiguous=const {}}) {
+  void remember(String uid,_DouyuGroup group,{Set<RoomId> ambiguous=const {}}) {
+    final (show:show,total:total,clips:rows)=group;
     if (rows.isEmpty || uid.isEmpty || rows.length>500 ||
         rows.any((item)=>item.userId!=uid)) return;
     // The same video can reappear on another page. Two explicit show IDs
@@ -25,9 +28,18 @@ final class _DouyuSessions {
     for (final item in rows) {
       final prior=_sessions[(uid,item.id)];
       if (ambiguous.contains(item.id) || prior!=null && prior.expires>now &&
-          (prior.clips.isEmpty || show.isNotEmpty && prior.show.isNotEmpty && prior.show!=show)) {
+          (prior.group.clips.isEmpty || show.isNotEmpty && prior.group.show.isNotEmpty && prior.group.show!=show)) {
         conflicts.add(item.id);
       }
+    }
+    // The creator directory may list only the first clip of a six-part
+    // show. A matching summary must not replace or extend the full result.
+    if (conflicts.isEmpty && show.isNotEmpty && total!=null && total>rows.length) {
+      final prior=_sessions[(uid,rows.first.id)];
+      if (prior!=null && prior.expires>now && prior.group.show==show &&
+          prior.group.clips.length==total &&
+          (prior.group.total==null || prior.group.total==total) &&
+          rows.every((item)=>_sessions[(uid,item.id)]==prior)) return;
     }
     for (final item in rows) { _forget(uid,item.id); }
     if (rows.length<2 && show.isEmpty && conflicts.isEmpty) return;
@@ -40,11 +52,11 @@ final class _DouyuSessions {
       // Keep the ambiguity within the same bounded TTL. The selected
       // video's own episode list remains available through the normal miss.
       for (final id in conflicts) {
-        _sessions[(uid,id)]=(expires:now+180000,show:'',clips:const <Room>[]);
+        _sessions[(uid,id)]=(expires:now+180000,group:const (show:'',total:null,clips:<Room>[]));
       }
       return;
     }
-    final next=(expires:now+180000,show:show,clips:List<Room>.unmodifiable(rows));
+    final next=(expires:now+180000,group:group);
     for (final item in rows) { _sessions[(uid,item.id)]=next; }
   }
 
@@ -55,8 +67,9 @@ final class _DouyuSessions {
       _forget(uid,current.id);
       return null;
     }
-    if (entry.clips.length<2) return null;
-    return List.unmodifiable([for (final item in entry.clips) item.id==current.id?current:item]);
+    final group=entry.group;
+    if (group.clips.length<2 || group.total!=null && group.total!=group.clips.length) return null;
+    return List.unmodifiable([for (final item in group.clips) item.id==current.id?current:item]);
   }
 }
 
@@ -82,47 +95,66 @@ extension _DouyuRecordings on ReplayArchive {
 
   // Both catalogue sessions and the per-recording endpoint return public
   // metadata only. Do not borrow an author from a different session.
-  List<Room> _sessionClips(Json session,String uid,String nickname) {
+  _DouyuGroup? _sessionClips(Json session,String uid,String nickname,{Set<RoomId>? ambiguous}) {
     final owner=_str(session['up_id']??session['upId']);
-    if (owner.isNotEmpty && owner!=uid) return const [];
+    if (owner.isNotEmpty && owner!=uid) return null;
     final rows=session['video_list'];
-    if (rows==null) return const [];
+    if (rows==null) return null;
     if (rows is! List || rows.length>500) {
       throw const Failure(Problem.malformed,'回放分段数量异常');
     }
     final result=<RoomId,Room>{};
+    final shows=<String>{};
+    void collectShow(Json item) {
+      final id=_str(item['show_id']);
+      if (_ReplayCollections._positive.hasMatch(id)) shows.add(id);
+    }
+    collectShow(session);
     for (final row in rows.whereType<Json>()) {
       final clip=_dyCard(row,owner:uid,nickname:nickname,date:session['start_time']);
-      if (clip!=null) result.putIfAbsent(clip.id,()=>clip);
+      if (clip==null) continue;
+      collectShow(row);
+      result.putIfAbsent(clip.id,()=>clip);
     }
-    return result.values.toList(growable:false);
+    if (result.isEmpty) return null;
+    if (shows.length>1) {
+      // Keep individual cards usable, but retire any earlier association.
+      // A detail response with mixed shows cannot supply autoplay order.
+      if (ambiguous==null) return null;
+      ambiguous.addAll(result.keys);
+    }
+    final count=int.tryParse(_str(session['re_num']));
+    return (show:shows.firstOrNull??'',total:count!=null && count>0?count:null,
+        clips:List<Room>.unmodifiable(result.values));
   }
 
   // Some responses list the parts directly. If grouped, exactly one
   // session must contain the selected video. Overlap is not proof that
   // the user wants automatic playback across two different broadcasts.
-  List<Room> _matchingSession(Json data,Room current,String uid) {
+  _DouyuGroup _matchingSession(Json data,Room current,String uid) {
     final rows=data['list'];
     if (rows is! List || rows.length>500) {
       throw const Failure(Problem.malformed,'回放分段数量异常');
     }
-    if (rows.isEmpty) return [current];
+    if (rows.isEmpty) return (show:'',total:null,clips:List<Room>.unmodifiable([current]));
     final groups=rows.whereType<Json>().where((r)=>r.containsKey('video_list'));
-    List<Room>? selected;
+    _DouyuGroup? selected;
     if (groups.isEmpty) {
-      selected=_sessionClips({'video_list':rows},uid,current.name);
+      selected=_sessionClips({...data,'video_list':rows},uid,current.name);
     } else {
       for (final group in groups) {
         final batch=_sessionClips(group,uid,current.name);
-        if (!batch.any((room)=>room.id==current.id)) continue;
+        if (batch==null || !batch.clips.any((room)=>room.id==current.id)) continue;
         if (selected!=null) throw const Failure(Problem.malformed,'分集读取失败，请重试');
         selected=batch;
       }
     }
-    if (selected==null || !selected.any((room)=>room.id==current.id)) {
+    if (selected==null || !selected.clips.any((room)=>room.id==current.id)) {
       throw const Failure(Problem.unavailable,'分集读取失败，请重试');
     }
-    return List.unmodifiable([for (final clip in selected) clip.id==current.id?current:clip]);
+    return (show:selected.show,total:selected.total,clips:List<Room>.unmodifiable([
+      for (final clip in selected.clips) clip.id==current.id?current:clip,
+    ]));
   }
 
   StreamInfo _douyuRenditions(Room item,String video,String author,Json reply,String? requested) {

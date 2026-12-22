@@ -24753,22 +24753,22 @@
       "ui.replay.seek",
       "ui.replay.douyu"
     ],
-    "note": "斗鱼按整场管理分集，明确包含当前录像才能切集。读取中可取消，迟到结果不重开菜单。单条确认后允许进入作者目录。长弹幕分批解码，连续窗口保持同一时间的原始顺序。",
+    "note": "斗鱼同场目录摘要保留已取回的完整分集，段数改变时重新核对。详情混入不同场次时停止选集。读取中可取消，迟到结果不重开菜单。单条确认后允许进入作者目录。长弹幕分批解码，连续窗口保持同一时间的原始顺序。",
     "links": [
       [
-        "斗鱼同场分集索引",
+        "斗鱼场次摘要与完整分集缓存",
         "packages/providers/lib/douyu_recordings.dart",
         "final class _DouyuSessions"
       ],
       [
         "斗鱼同场分集清洗",
         "packages/providers/lib/douyu_recordings.dart",
-        "List<Room> _sessionClips("
+        "_DouyuGroup? _sessionClips("
       ],
       [
         "选中录像所属场次",
         "packages/providers/lib/douyu_recordings.dart",
-        "List<Room> _matchingSession("
+        "_DouyuGroup _matchingSession("
       ],
       [
         "取消读取分集",
@@ -35772,7 +35772,7 @@
       [
         "斗鱼按明确场次记录归属",
         "packages/providers/lib/replay.dart",
-        "_dyGroups.remember(uid,group.clips,show:group.show"
+        "_dyGroups.remember(uid,group,ambiguous:ambiguous)"
       ],
       [
         "冲突时撤销关联的旧列表",
@@ -35782,7 +35782,7 @@
       [
         "指定录像重新查场次",
         "packages/providers/lib/replay.dart",
-        "final clips=_matchingSession(result,current,uid);"
+        "final group=_matchingSession(result,current,uid);"
       ],
       [
         "连播按当前分集找下一项",

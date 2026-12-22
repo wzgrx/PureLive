@@ -238,9 +238,9 @@ class ReplayArchive implements Source, ScopedReplayBatches, DouyuVideos, ScopedV
     if (cached!=null) return cached;
     final result=await payload('douyu','v.douyu.com','/wgapi/vod/center/getShowReplayList',
         {'vid':video,'up_id':uid}).timeout(const Duration(seconds:7));
-    final clips=_matchingSession(result,current,uid);
-    _dyGroups.remember(uid,clips);
-    return clips;
+    final group=_matchingSession(result,current,uid);
+    _dyGroups.remember(uid,group);
+    return group.clips;
   }
 
   final _accounts = <RoomId, String>{};
@@ -457,21 +457,20 @@ class ReplayArchive implements Source, ScopedReplayBatches, DouyuVideos, ScopedV
         }
         // The total counts sessions, not the individual videos they contain.
         more=hasNext(10,sessions.length,content['count']);
-        final groups=<({String show,List<Room> clips})>[];
+        final groups=<_DouyuGroup>[];
         final ambiguous=<RoomId>{};
         for (final session in sessions.whereType<Json>()) {
-          final clips=_sessionClips(session,uid,room.name);
-          if (clips.isEmpty) continue;
-          for (final item in clips) {
+          final group=_sessionClips(session,uid,room.name,ambiguous:ambiguous);
+          if (group==null) continue;
+          for (final item in group.clips) {
             final key=item.id.value.substring('douyu:'.length);
             if (list.containsKey(key)) ambiguous.add(item.id);
             list.putIfAbsent(key,()=>item);
           }
-          final show=_str(session['show_id']);
-          groups.add((show:_ReplayCollections._positive.hasMatch(show)?show:'',clips:clips));
+          groups.add(group);
         }
         for (final group in groups) {
-          _dyGroups.remember(uid,group.clips,show:group.show,ambiguous:ambiguous);
+          _dyGroups.remember(uid,group,ambiguous:ambiguous);
         }
       case 'bilibili':
         final choice=collection??shelf.initial;
