@@ -924,19 +924,23 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   // Only a pause issued by this particular incoming call may be undone.
   // Closing the call while hidden defers that decision to the next foreground.
   Object? _mirrorPause;
-  ResumeAfterMirror? _pendingMirrorReturn;
+  Object? _pendingMirrorReturn;
 
   void _forgetMirrorReturn() {
+    if (_mirrorPause==null) return;
     _mirrorPause=null;
     _pendingMirrorReturn=null;
+    unawaited(session.setMirrorPaused(false,resume:false));
   }
 
   Future<void> _resumeMirrorWhenVisible() async {
-    final resume=_pendingMirrorReturn;
-    if (resume==null || !mounted || leaving || _minimized || !_front || _needsSilence ||
+    final ticket=_pendingMirrorReturn;
+    if (ticket==null || !identical(ticket,_mirrorPause) || !mounted || leaving ||
+        _minimized || !_front || _needsSilence ||
         WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
     _pendingMirrorReturn=null;
-    await resume();
+    _mirrorPause=null;
+    await session.setMirrorPaused(false,resume:!_finished);
   }
 
   Future<void> _toggleMedia() async {

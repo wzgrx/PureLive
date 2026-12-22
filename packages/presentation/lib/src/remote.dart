@@ -9,27 +9,25 @@ extension _RemotePage on _ClientState {
   Future<ResumeAfterMirror?> _pauseForMirror() async {
     final player=playback.currentState;
     if (player==null || !player.mounted || player.leaving || player._finished ||
-        player.session.stage!=Stage.playing || player.session.active==null) return null;
+        player.session.stage==Stage.idle || player.session.stage==Stage.closing ||
+        player.session.stage==Stage.failed) return null;
     final generation=player.remoteGeneration;
-    final decoder=player.session.active;
     final ticket=Object();
     player._mirrorPause=ticket;
     player._pendingMirrorReturn=null;
-    bool stillHere()=>mounted && player.mounted && !player.leaving && !player._finished &&
+    bool stillHere()=>mounted && player.mounted && !player.leaving &&
         identical(player._mirrorPause,ticket) && player.remoteGeneration==generation &&
-        identical(player.session.active,decoder) && identical(playback.currentState,player);
-    await player.session.toggle();
-    if (!stillHere() || player.session.stage!=Stage.paused) {
+        identical(playback.currentState,player);
+    // The decoder can appear after the call starts or change on a retry.
+    // Hold the visit; the session tracks which decoder it actually paused.
+    await player.session.setMirrorPaused(true);
+    if (!stillHere()) {
       if (identical(player._mirrorPause,ticket)) player._forgetMirrorReturn();
       return null;
     }
     return () async {
       if (!stillHere()) return;
-      player._pendingMirrorReturn=() async {
-        if (!stillHere()) return;
-        player._forgetMirrorReturn();
-        if (player.session.stage==Stage.paused) await player.session.toggle();
-      };
+      player._pendingMirrorReturn=ticket;
       await player._resumeMirrorWhenVisible();
     };
   }

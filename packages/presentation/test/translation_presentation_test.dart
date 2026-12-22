@@ -140,6 +140,19 @@ class _FakeDecoder implements Decoder, Timeline {
   Future<void> close() async {}
 }
 
+class _OpeningDecoder extends _FakeDecoder {
+  final frame = Completer<void>();
+  final levels = <double>[];
+  final pauses = <bool>[];
+
+  @override
+  Future<void> get rendered => frame.future;
+  @override
+  Future<void> volume(double percent) async => levels.add(percent);
+  @override
+  Future<void> pause(bool paused) async => pauses.add(paused);
+}
+
 class _SubtitleFakeDecoder extends _FakeDecoder
     implements SubtitleDecoderBridge {
   final List<bool> visibleCalls = [];
@@ -279,6 +292,7 @@ Services _buildTestServices(
   WallpaperScene? background,
   TranslationHost? translation,
   LiveChat? chat,
+  Decoder Function()? decoder,
   DesktopHost? desktop,
   bool recordingOwner = false,
   ReleaseChannel? releases,
@@ -306,7 +320,7 @@ Services _buildTestServices(
     window: _FakeWindow(),
     library: store,
     guide: _FakeGuide(),
-    player: () => _FakeDecoder(),
+    player: decoder ?? () => _FakeDecoder(),
     discardStandby: () {},
     recorder: Recorder(catalog, store, _FakeArchive(), const {}, owner: recordingOwner),
     desktop: desktop,
@@ -415,6 +429,93 @@ class _RetryChat implements LiveChat {
 }
 
 void main() {
+  testWidgets('mirror holds late first frames until both the call and window allow playback', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1280, 720);
+    addTearDown(t.view.reset);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final decoder = _OpeningDecoder();
+    final store = _MemLibrary()..setPreference('language', 'zh');
+    final services = _buildTestServices(store, operatingSystem: 'windows',
+        desktop: _CloseWindow(), decoder: () => decoder);
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+    final dynamic client = t.state(find.byType(PureClient));
+    final live = Room(RoomId('direct', 'demo'), name: 'Host', title: 'Live', status: Broadcast.live);
+    unawaited(client.open(live) as Future<void>);
+    for (var i = 0; i < 30 && decoder.levels.isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    final WatchSession session = client.playback.currentState.session;
+    expect(session.stage, Stage.buffering);
+    final resume = await services.control.suspendForMirror!();
+    await t.pump();
+    expect(decoder.levels.last, 0);
+    decoder.frame.complete();
+    await t.pumpAndSettle();
+    expect(session.stage, Stage.paused);
+    expect(decoder.pauses, [true]);
+    session.setWindowPaused(true);
+    await resume!();
+    await t.pump();
+    expect(session.stage, Stage.paused);
+    expect(decoder.levels.last, 0);
+    session.setWindowPaused(false);
+    await t.pumpAndSettle();
+    expect(session.stage, Stage.playing);
+    expect(decoder.levels.last, greaterThan(0));
+    expect(decoder.pauses, [true, false]);
+
+    // A user pause takes precedence, even after a second incoming session.
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pumpAndSettle();
+    expect(session.stage, Stage.paused);
+    final next = await services.control.suspendForMirror!();
+    await resume();
+    await next?.call();
+    await t.pumpAndSettle();
+    expect(session.stage, Stage.paused);
+    expect(decoder.pauses, [true, false, true]);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('late mirror disconnect cannot restart another room after focus returns', (t) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final store = _MemLibrary()..setPreference('language', 'zh');
+    final services = _buildTestServices(store, operatingSystem: 'windows', desktop: _CloseWindow());
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+    final dynamic client = t.state(find.byType(PureClient));
+    Room live(String id) => Room(RoomId('direct', id), name: id, title: id, status: Broadcast.live);
+    unawaited(client.open(live('A')) as Future<void>);
+    await t.pumpAndSettle();
+    final dynamic player = client.playback.currentState;
+    final WatchSession session = player.session;
+    final first = await services.control.suspendForMirror!();
+    expect(session.stage, Stage.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await first!();
+    await t.pump();
+    expect(session.stage, Stage.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(session.stage, Stage.playing);
+
+    final old = await services.control.suspendForMirror!();
+    await player.switchTo(live('B'));
+    await t.pumpAndSettle();
+    expect(session.room?.id.value, 'B');
+    expect(session.stage, Stage.playing);
+    final current = await services.control.suspendForMirror!();
+    await old!();
+    await t.pump();
+    expect(session.stage, Stage.paused);
+    await current!();
+    await t.pumpAndSettle();
+    expect(session.stage, Stage.playing);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('fullscreen replay releases a parked mouse after a keyboard shortcut', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1280, 720);

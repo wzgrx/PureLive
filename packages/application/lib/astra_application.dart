@@ -804,7 +804,9 @@ final class WatchSession {
   DecoderStart? _starting;
   Decoder? _pausing;
   Failure? _pausedFailure;
-  bool _windowSilent=false;
+  bool _windowHidden=false;
+  bool _mirrorHeld=false;
+  bool get _windowSilent=>_windowHidden || _mirrorHeld;
   Decoder? _windowOwner;
   bool get pausedByWindow=>_windowOwner!=null && identical(_windowOwner,_active);
 
@@ -872,28 +874,47 @@ final class WatchSession {
     }
   }
 
-  /// Only an actual minimize or tray hide owns a pause. A movie covered by
-  /// another desktop window must keep playing. Cells retain their own token.
+  /// A minimized window and an incoming mirror can overlap. Keep each
+  /// reason until its owner releases it, including during open and retries.
   void setWindowPaused(bool silent) {
-    if (_windowSilent==silent || _disposed) return;
+    if (_disposed || _windowHidden==silent) return;
+    final before=_windowSilent;
+    _windowHidden=silent;
+    if (before!=_windowSilent) {
+      _updateSilence();
+      scheduleMicrotask(_syncWindowPause);
+    }
+  }
+
+  Future<void> setMirrorPaused(bool held,{bool resume=true}) async {
+    if (_disposed || _mirrorHeld==held) return;
+    final before=_windowSilent;
+    _mirrorHeld=held;
+    // Explicit transport commands, sleep and a room change revoke the
+    // return. Never let the queued foreground event undo such an action.
+    if (!held && !resume) _windowOwner=null;
+    if (before==_windowSilent) return;
+    _updateSilence();
+    await _syncWindowPause();
+  }
+
+  void _updateSilence() {
     _liveSeekVersion++;
-    _windowSilent=silent;
     // Pause cannot run until the decoder is ready. Mute an in-flight open
     // immediately and restore the latest room/mixer settings on return.
     if (_sound!=null) adjustAudio().ignore();
-    scheduleMicrotask(_syncWindowPause);
-    if (!silent && _resumeRecommended) scheduleMicrotask(_syncInterruption);
+    if (!_windowSilent && _resumeRecommended) scheduleMicrotask(_syncInterruption);
   }
 
-  void _syncWindowPause() {
+  Future<void> _syncWindowPause() async {
     final current=_active;
     if (_disposed || current==null || _pausing!=null) return;
     if (_windowSilent && stage==Stage.playing && _windowOwner==null) {
       _windowOwner=current;
-      unawaited(_togglePlayback());
+      await _togglePlayback();
     } else if (!_windowSilent && stage==Stage.paused && identical(_windowOwner,current)) {
       _windowOwner=null;
-      unawaited(_togglePlayback());
+      await _togglePlayback();
     }
   }
 
