@@ -2,12 +2,13 @@ part of 'playlist_relay.dart';
 
 typedef _PlaybackDemand=({Uri uri,_PlaybackTrack? track,int? version,int? number});
 
-/// A master may advertise many variants. The decoder probes several of
-/// them before choosing, so an initial manifest or segment is insufficient
-/// to start speculative work. Only a reader returning for its next list wins.
+/// Wait for the chosen variant to refresh after probing a master. A fixed
+/// media playlist can begin on its first real segment request, before
+/// short windows roll past the decoder. Never prefetch on a manifest alone.
 final class _LiveAhead {
   _LiveAhead(this.owner);
   final _LocalHls owner;
+  static const parallelism=3;
   final _tracks=<Uri,_PlaybackTrack>{};
   final _demand=<Uri,int>{};
   bool suspended=false;
@@ -47,6 +48,7 @@ final class _LiveAhead {
   _PlaybackDemand request(Uri uri) {
     _demand.update(uri,(n)=>n+1,ifAbsent:()=>1);
     final track=stopped?null:_only(uri);
+    if (owner.guest!=null) track?.beginFixedRead(uri);
     return (uri:uri,track:track,version:track?._epoch,number:track?._numbers[uri]);
   }
 
@@ -70,7 +72,7 @@ final class _LiveAhead {
     // manifest happened to arrive first must not permanently starve audio.
     final eligible=_tracks.values.where((t)=>t.selected && !t._idle).toList();
     if (eligible.isEmpty) return;
-    while (running<3 && _AheadRead.available) {
+    while (running<parallelism && _AheadRead.available) {
       eligible.sort((a,b) {
         final busy=a.inFlight.compareTo(b.inFlight);
         return busy!=0?busy:a._reads.length.compareTo(b._reads.length);
@@ -107,6 +109,7 @@ final class _PlaybackTrack {
   int? _next;
   Timer? _timer;
   _AheadRead? _poll;
+  ({String text,Stopwatch age})? _ready;
   final _quiet=Stopwatch();
   int _missed=0,_epoch=0;
   bool _active=false;
@@ -120,6 +123,7 @@ final class _PlaybackTrack {
   void stop() {
     _epoch++;
     _active=false;
+    _ready=null;
     _quiet..stop()..reset();
     _timer?.cancel();
     _timer=null;
@@ -152,8 +156,11 @@ final class _PlaybackTrack {
     if (prior!=null && !page.joins(prior)) clear();
     final floor=page.first-_window;
     for (final n in _pieces.keys.toList()) {
+      // A poll may roll past a segment while the player is reading it.
+      // Retain its sequence until delivery and let pending reads finish.
+      final pending=session._demand.containsKey(_pieces[n]!.uri) || _reads[n]?.running==true;
       if (n<floor || n<page.first &&
-          (!page.plain || prior?.plain!=true || _reads[n]?.cached==null)) _forget(n);
+          (!page.plain || prior?.plain!=true || !pending && _reads[n]?.cached==null)) _forget(n);
     }
     for (final (index,part) in page.items.indexed) {
       final seq=page.first+index;
@@ -167,25 +174,30 @@ final class _PlaybackTrack {
   }
 
   String serve(Uri source,_AheadPage page,String text) {
-    // Only a player refresh can activate this track. Abort a poll that
+    // A player refresh takes priority over a background poll that
     // lost the race, including when playback renews its upstream address.
     _poll?.cancel();
     _poll=null;
     _timer?.cancel();
+    _ready=null;
     if (_idle) stop();
     _merge(page);
     _source=source;
     if (session.stopped || _next==null) return text;
-    _active=true;
-    _missed=0;
-    _schedule();
-    session.fill();
+    _activate();
     if (session.owner.store!=null || !page.plain) return text;
     return _extend(page,text);
   }
 
+  void _activate() {
+    _active=true;
+    _missed=0;
+    _schedule();
+    session.fill();
+  }
+
   String _extend(_AheadPage page,String text) {
-    final floor=max(_next!,page.first-_window);
+    final floor=max(_retainFrom(_next!),page.first-_window);
     var at=page.first;
     while (at>floor && _pieces.containsKey(at-1) && _reads[at-1]?.cached!=null) {
       at--;
@@ -199,7 +211,8 @@ final class _PlaybackTrack {
       final part=_pieces[n]!;
       if (part.date.isNotEmpty) extra.writeln('#EXT-X-PROGRAM-DATE-TIME:'+part.date);
       extra.writeln('#EXTINF:'+(part.ms/1000).toStringAsFixed(3)+',');
-      extra.writeln(session.owner._alias(part.uri, reuseMedia: true));
+      extra.writeln(session.owner._alias(part.uri, reuseMedia: true,
+          fallback:session.owner._segmentSuffix(page.init!=null)));
     }
     return text.replaceRange(first.start,first.start,extra.toString())
         .replaceRange(seq.start,seq.end,'#EXT-X-MEDIA-SEQUENCE:'+at.toString());
@@ -209,7 +222,10 @@ final class _PlaybackTrack {
     final seq=_numbers[uri];
     final download=_reads[seq];
     if (seq==null || download==null) return null;
-    final result=await download.result.timeout(const Duration(milliseconds:1200),onTimeout:()=>null);
+    // On short windows a second GET can already be too late. Join the
+    // bounded read (it has its own deadline) instead of downloading twice.
+    final result=session.owner.guest!=null ? await download.result :
+        await download.result.timeout(const Duration(milliseconds:1200),onTimeout:()=>null);
     if (session.stopped || !identical(_reads[seq],download)) return null;
     if (result==null) {
       _failed.add(seq);
@@ -217,6 +233,21 @@ final class _PlaybackTrack {
     }
     return result;
   }
+
+  void beginFixedRead(Uri uri) {
+    final seq=_numbers[uri];
+    if (seq==null || _source!=session.owner._master) return;
+    _quiet..reset()..start();
+    _missed=0;
+    if (_active) return;
+    // _demand already owns this segment. Fill only its successors.
+    _next=seq;
+    _activate();
+  }
+
+  // A decoder can have several pending requests across a reload. Keep
+  // one batch of completed reads, still inside the shared memory limit.
+  int _retainFrom(int next) => session.owner.guest==null?next:next-_LiveAhead.parallelism;
 
   void delivered(Uri uri) {
     final seq=_numbers[uri];
@@ -226,7 +257,8 @@ final class _PlaybackTrack {
     _next=seq+1;
     _missed=0;
     _quiet..reset()..start();
-    for (final n in _reads.keys.where((n)=>n<=seq).toList()) {
+    final floor=_retainFrom(seq+1);
+    for (final n in _reads.keys.where((n)=>n<floor).toList()) {
       _reads.remove(n)?.cancel();
     }
     if (_active) session.fill();
@@ -264,6 +296,18 @@ final class _PlaybackTrack {
         ()=>unawaited(_pollNow()));
   }
 
+  // Only share a successful, overlapping poll for the same fixed playlist.
+  // A miss falls through to an authoritative request with its own status.
+  Future<String?> takeRefresh() async {
+    if (!selected || _idle) return null;
+    final pending=_poll;
+    if (_ready==null && pending!=null) await pending.result;
+    final ready=_ready;
+    _ready=null;
+    if (!selected || _idle || ready==null || ready.age.elapsedMilliseconds>=1000) return null;
+    return ready.text;
+  }
+
   Future<void> _pollNow() async {
     final source=_source;
     if (!selected || source==null) return;
@@ -274,12 +318,14 @@ final class _PlaybackTrack {
     try {
       final result=await task.result;
       if (!identical(_poll,task) || !selected || result==null) return;
-      final page=_AheadPage.parse(utf8.decode(result.bytes),source,session.owner._accepts);
+      final text=utf8.decode(result.bytes);
+      final page=_AheadPage.parse(text,source,session.owner._accepts);
       final latest=_latest;
       // A background request can extend the known tail, never switch to
       // another programme or invalidate an outstanding player request.
       if (page==null || latest==null || !page.joins(latest)) return;
       _merge(page);
+      if (session.owner.guest!=null) _ready=(text:text,age:Stopwatch()..start());
       session.fill();
     } on FormatException {
       // Leave recovery to the player's authoritative manifest request.

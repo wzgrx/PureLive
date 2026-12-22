@@ -828,6 +828,16 @@ abstract final class SteamMedia {
   }
 }
 
+/// Only public media manifests for the selected broadcast qualify.
+abstract final class TwitCastingMedia {
+  static final _playlist=RegExp(r'^/tc\.livehls/v1/streams/([1-9]\d{0,31})/hls/[0-9]+\.[0-9]+/media\.m3u8$');
+  static String? stream(Uri uri) {
+    if (uri.scheme!='https' || uri.port!=443 || uri.hasFragment || uri.userInfo.isNotEmpty ||
+        uri.toString().length>16384 || !(uri.host=='twitcasting.tv' || uri.host.endsWith('.twitcasting.tv'))) return null;
+    return _playlist.firstMatch(uri.path)?[1];
+  }
+}
+
 /// A transient choice from one master response. Keep the provider's master
 /// as Line.uri so a receiver without local selection support retains audio.
 /// The decoder consumes both selected playlists through a single local root.

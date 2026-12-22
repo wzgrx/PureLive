@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection' show ListQueue, UnmodifiableSetView;
 import 'routes.dart';
 import 'hls_ranges.dart';
+import 'hls_session.dart';
 import 'live_sequence.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -814,11 +815,13 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
   late final timeout=Duration(seconds:preferenceRules['recorder_rw_timeout']!
       .normalize(archive.settings?.preference('recorder_rw_timeout')) as int);
   HttpClient? _connection;
+  late final _session=TwitCastingSession.open(room.id.source,input.uri);
   bool _networkClosed=false;
 
   void _closeNetwork() {
     if (_networkClosed) return;
     _networkClosed=true;
+    _session?.clear();
     final connection=_connection;
     _connection=null;
     // A stop can arrive while the output directory is being prepared.
@@ -896,7 +899,7 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
   }
 
   Future<_MediaReply> get(Uri uri, {HlsSlice? range,int redirects=0,bool trial=false}) async {
-    if (redirects>4 || _readingPair && !HlsPair.permits(room.id.source,uri,master:input.uri) ||
+    if (redirects>4 || _session?.allows(uri)==false || _readingPair && !HlsPair.permits(room.id.source,uri,master:input.uri) ||
         !['http','https'].contains(uri.scheme) ||
         uri.host.isEmpty || uri.userInfo.isNotEmpty) {
       throw const Failure(Problem.malformed,'录制地址无效');
@@ -930,6 +933,7 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
       request.headers.set('Accept-Encoding','identity');
       request.headers.set('Range',HlsReferences.header(range));
     }
+    _session?.apply(uri,request);
     final response=await request.close().timeout(wait,onTimeout:(){
       request.abort();
       throw TimeoutException('录制响应超时',timeout);
@@ -938,6 +942,7 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
       await response.listen(null).cancel();
       throw const Failure(Problem.cancelled,'录制已停止');
     }
+    _session?.observe(uri,response);
     if (!trial && response.isRedirect) {
       // A redirect body can itself be a long-lived stream. Its bytes
       // never belong to the capture or the next playlist request.
@@ -955,6 +960,9 @@ final class _Capture implements CaptureHandle,CaptureFinalization,CaptureOutcome
       await response.listen(null).cancel();
       if (range!=null && response.statusCode==200) {
         throw const Failure(Problem.unsupported,'服务器未按请求返回录制分片的字节范围');
+      }
+      if (_session!=null && response.statusCode==HttpStatus.unauthorized) {
+        throw const Failure(Problem.login,'当前场次限制观看',httpStatus:401);
       }
       throw Failure(Problem.transport,'录制返回 HTTP '+response.statusCode.toString(),httpStatus:response.statusCode);
     }

@@ -25341,6 +25341,7 @@
   {
     "screens": [
       "site.soop",
+      "site.twitcasting",
       "site.twitch",
       "site.youtube",
       "route.LivePlay",
@@ -25349,12 +25350,12 @@
       "ui.room.line-menu",
       "ui.room.quality-menu"
     ],
-    "note": "SOOP、Twitch、YouTube 的直播 HLS 在选中轨道实际读取后才预读。每个播放器至多三路并行，保留连续整片，音视频轨各自计序。切线、暂停和关闭时停止预读请求。",
+    "note": "SOOP、Twitch、YouTube 的直播 HLS 在选中轨道实际读取后才预读。TwitCasting 单档直播在请求首个媒体分片时启动，仅读取清单或初始化段不会预读。每个播放器至多三路并行，保留连续整片，音视频轨各自计序。切线、暂停和关闭时停止预读请求。",
     "links": [
       [
         "海外直播适用范围",
         "packages/adapters/lib/playlist_relay.dart",
-        "final parallel=!flv && const {'soop','twitch','youtube'}"
+        "final parallel=!flv && (guest!=null || const {'soop','twitch','youtube'}"
       ],
       [
         "HLS 整片和边界识别",
@@ -25384,7 +25385,7 @@
       [
         "轨道之间分配读取名额",
         "packages/adapters/lib/live_ahead.dart",
-        "while (running<3 && _AheadRead.available)"
+        "while (running<parallelism && _AheadRead.available)"
       ],
       [
         "只保留已经读完的连续旧片",
@@ -25392,9 +25393,24 @@
         "String _extend(_AheadPage page,String text)"
       ],
       [
+        "固定档首个媒体分片触发预读",
+        "packages/adapters/lib/live_ahead.dart",
+        "void beginFixedRead(Uri uri)"
+      ],
+      [
+        "短窗口保留已请求的分片",
+        "packages/adapters/lib/live_ahead.dart",
+        "int _retainFrom(int next)"
+      ],
+      [
         "活动清单更新与超时",
         "packages/adapters/lib/live_ahead.dart",
         "Future<void> _pollNow()"
+      ],
+      [
+        "同档清单复用一次近期轮询",
+        "packages/adapters/lib/live_ahead.dart",
+        "Future<String?> takeRefresh()"
       ],
       [
         "媒体与普通回看读取隔离",
@@ -26490,7 +26506,7 @@
       "ui.room.quality-menu",
       "ui.room.line-menu"
     ],
-    "note": "TwitCasting 以频道为收藏目标，以节目为播放目标。搜索、首页和多画面各自保存列表。节目变化后丢弃上场标题、封面、分区与计时。",
+    "note": "TwitCasting 以频道为收藏目标，以节目为播放目标。搜索、首页和多画面各自保存列表。节目变化后丢弃上场标题、封面、分区与计时。公开直播的播放与录制独立管理临时会话，限同一主机、场次和清晰度目录。",
     "links": [
       [
         "TwitCasting 独立推荐",
@@ -26515,7 +26531,27 @@
       [
         "TwitCasting 同场播放地址",
         "packages/providers/lib/global_channels.dart",
-        "_playlist.firstMatch(uri.path)"
+        "TwitCastingMedia.stream(uri)"
+      ],
+      [
+        "公开清单场次校验",
+        "packages/contracts/lib/astra_contracts.dart",
+        "abstract final class TwitCastingMedia"
+      ],
+      [
+        "清单临时会话与有效期",
+        "packages/adapters/lib/hls_session.dart",
+        "final class TwitCastingSession"
+      ],
+      [
+        "同场次播放请求",
+        "packages/adapters/lib/live_prefetch.dart",
+        "guest?.apply(uri,outgoing)"
+      ],
+      [
+        "同场次录制请求",
+        "packages/adapters/lib/recordings.dart",
+        "_session?.apply(uri,request)"
       ]
     ]
   },
@@ -26782,7 +26818,7 @@
       [
         "分轨播放的本地文件类型",
         "packages/adapters/lib/playlist_relay.dart",
-        "final fallback=pair==null?"
+        "String _segmentSuffix(bool mapped)"
       ],
       [
         "同步打开分轨清单",

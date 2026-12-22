@@ -83,10 +83,13 @@ extension _Speculation on _LocalHls {
       outgoing.headers.set(pair.key,pair.value);
     }
     if (range != null) outgoing.headers.set('Range',range);
-    return outgoing.close().timeout(const Duration(seconds:15),onTimeout:() {
+    guest?.apply(uri,outgoing);
+    final response=await outgoing.close().timeout(const Duration(seconds:15),onTimeout:() {
       outgoing.abort();
       throw TimeoutException('读取线路超时');
     });
+    if (!_closed) guest?.observe(uri,response);
+    return response;
   }
 
   Future<_Piece?> _fetch(Uri uri,{HlsSlice? slice}) async {

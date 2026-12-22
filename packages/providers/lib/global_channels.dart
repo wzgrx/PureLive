@@ -494,7 +494,6 @@ class TwitCasting extends _DirectorySite with _PagedDirectory,_PagedSearch imple
     return (room,movie.streams);
   }
 
-  static final _playlist=RegExp(r'^/tc\.livehls/v1/streams/([1-9]\d{0,31})/hls/[0-9]+\.[0-9]+/media\.m3u8$');
   @override
   Future<StreamInfo> detail(Room room) async {
     final (current,variants)=await _liveMovie(room.id);
@@ -502,9 +501,7 @@ class TwitCasting extends _DirectorySite with _PagedDirectory,_PagedSearch imple
     const names={'high':'高清','medium':'标清','low':'流畅'};
     for (final pair in names.entries) {
       final uri=_webUrl(variants[pair.key]);
-      if (uri==null || uri.scheme!='https' || uri.port!=443 || uri.hasFragment || uri.userInfo.isNotEmpty ||
-          !(uri.host==home || uri.host.endsWith('.'+home)) ||
-          _playlist.firstMatch(uri.path)?[1]!=current.liveOccurrence) continue;
+      if (uri==null || TwitCastingMedia.stream(uri)!=current.liveOccurrence) continue;
       lines.add(Line(uri,label:'hls',formatId:'hls',routeId:'tc-hls',headers:headers,
           quality:pair.value,qualityId:pair.key,qualityAliases:['HLS '+pair.key]));
     }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:astra_adapters/hls_session.dart';
 import 'package:astra_adapters/playlist_relay.dart';
 import 'package:astra_adapters/recordings.dart';
 import 'package:astra_contracts/astra_contracts.dart';
@@ -9,13 +10,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 // Keep the production HLS host checks. Only the test transport sees loopback.
 class _LocalMedia extends Fake implements HttpClient {
-  _LocalMedia(this.client, this.port);
+  _LocalMedia(this.client, this.port, [this.host = 'fixture.ttvnw.net']);
+  final String host;
   final HttpClient client;
   final int port;
 
   @override
   Future<HttpClientRequest> getUrl(Uri url) {
-    expect(url.host, 'fixture.ttvnw.net');
+    expect(url.host, host);
     return client.getUrl(Uri.http('127.0.0.1:$port', url.path));
   }
 
@@ -33,6 +35,91 @@ class _LocalMedia extends Fake implements HttpClient {
 }
 
 void main() {
+  test('TwitCasting scopes guest cookies to one playlist and honors deletion', () async {
+    final root = Uri.parse(
+      'https://media.twitcasting.tv/tc.livehls/v1/streams/123/hls/1.0/media.m3u8',
+    );
+    final session = TwitCastingSession.open('twitcasting', root)!;
+    expect(session.allows(root.resolve('init')), isTrue);
+    expect(session.allows(root.resolve('../../../124/hls/1.0/init')), isFalse);
+    expect(session.allows(root.replace(host: 'other.twitcasting.tv')), isFalse);
+    expect(session.allows(root.replace(scheme: 'http')), isFalse);
+    expect(session.allows(root.resolve('part%2F..%2Finit')), isFalse);
+    expect(TwitCastingSession.open('twitcasting', root.replace(host: 'nottwitcasting.tv')), isNull);
+
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => upstream.close(force: true));
+    final calls = <String?>[];
+    final prefetched = Completer<void>();
+    var advance = false;
+    upstream.listen((request) async {
+      calls.add(request.headers.value('cookie'));
+      if (request.uri.path.endsWith('.m3u8')) {
+        final age = calls.length == 1 ? 600 : 0;
+        request.response.headers
+          ..add('Set-Cookie', 'guest=fixture; Path=/tc.livehls/; Max-Age=$age; HttpOnly')
+          ..add('Set-Cookie', 'foreign=no; Domain=other.twitcasting.tv; Path=/')
+          ..add('Set-Cookie', 'outside=no; Path=/other/')
+          ..add('Set-Cookie', 'expired=no; Path=/; Max-Age=0');
+        final start = advance ? 3 : 1;
+        request.response.write(
+          '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:$start\n'
+          '#EXT-X-MAP:URI="init"\n',
+        );
+        for (var i = start; i <= 3; i++) {
+          request.response.write('#EXTINF:4,\npart$i\n');
+        }
+      } else {
+        if (request.uri.path.endsWith('part2')) prefetched.complete();
+        request.response.write('payload');
+      }
+      await request.response.close();
+    });
+    final player = HttpClient()..findProxy = (_) => 'DIRECT';
+    addTearDown(() => player.close(force: true));
+    Future<LocalPlaylist> open() async {
+      final client = HttpClient()..findProxy = (_) => 'DIRECT';
+      final relay = (await HttpOverrides.runZoned(
+        () => const LocalHls().live('twitcasting', Line(root, label: 'hls')),
+        createHttpClient: (_) => _LocalMedia(client, upstream.port, root.host),
+      ))!;
+      addTearDown(relay.close);
+      return relay;
+    }
+
+    Future<String> fetch(Uri uri) async {
+      final response = await (await player.getUrl(uri)).close();
+      expect(response.statusCode, 200);
+      expect(response.headers['set-cookie'], isNull);
+      return utf8.decoder.bind(response).join();
+    }
+
+    final entry = (await open()).entry;
+    final playlist = await fetch(entry);
+    expect(playlist, isNot(contains('fixture')));
+    final init = RegExp(r'URI="([^"]+\.mp4)"').firstMatch(playlist)![1]!;
+    final segments = const LineSplitter().convert(playlist)
+        .where((line) => line.endsWith('.m4s')).toList();
+    expect(segments, hasLength(3));
+    await fetch(entry.resolve(init));
+    await fetch((await open()).entry);
+    expect(calls, [null, 'guest=fixture', null]);
+
+    await fetch(entry.resolve(segments.first));
+    await prefetched.future.timeout(const Duration(seconds: 2));
+    await fetch(entry.resolve(segments[1]));
+    await fetch(entry.resolve(segments.last));
+    advance = true;
+    final refreshed = await fetch(entry);
+    expect(refreshed, contains('#EXT-X-MEDIA-SEQUENCE:2\n'));
+    expect(refreshed, contains(segments[1]));
+    await fetch(entry.resolve(init));
+    expect(calls, [
+      null, 'guest=fixture', null, 'guest=fixture', 'guest=fixture',
+      'guest=fixture', 'guest=fixture', null,
+    ]);
+  });
+
   test('paired playback opens both lists once and refreshes on demand', () async {
     final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => upstream.close(force: true));
