@@ -1103,7 +1103,7 @@
       "search.connect_webdav_auto",
       "detail.webdavConflict"
     ],
-    "note": "本机密文和备份分离，切换服务器重置自动上传开关。目录与文件支持遥控器整行操作。待集中验证系统密钥、跨端目录、回前台、重复触发和版本冲突。手动 HTTPS 上传可单次选择网络电视，自动上传排除频道和订阅地址。",
+    "note": "本机密文和备份分离，切换服务器重置自动上传开关。目录与文件支持遥控器整行操作。Android 9 模拟器已验证系统密钥写入、读回和用途隔离。待验证其他宿主、跨端目录、回前台、重复触发和版本冲突。手动 HTTPS 上传可单次选择网络电视，自动上传排除频道和订阅地址。",
     "links": [
       [
         "云端目录",
@@ -47382,12 +47382,17 @@
       "site.kuaishou",
       "route.LivePlay"
     ],
-    "note": "快手旧版 Android 或手动软解走 mpv 时，进房前开启语音翻译可从支持的直连 FLV 复用 AAC。关闭字幕不关闭播放。代理、只读已有字幕和未支持的来源保持原路径。",
+    "note": "快手旧版 Android 或手动软解走 mpv 时，支持的 AVC 直播 FLV 可在进房后开启语音翻译。复用播放连接，遵循视频代理设置。关闭翻译时只探测开头最多 1 MiB，保留 AAC 配置与起始时间。只读已有字幕时不启动语音解码。",
     "links": [
       [
         "快手直播语音接入",
         "packages/media/lib/android_stream.dart",
         "Future<LocalPlaylist?> prepareFlvAudio(Line line)"
+      ],
+      [
+        "语音启用前的音轨配置",
+        "packages/media/lib/audio_pipeline.dart",
+        "int? inspectAacStart(Uint8List chunk)"
       ],
       [
         "原连接分流与时间控制",

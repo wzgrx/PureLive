@@ -22,16 +22,20 @@ final class AndroidFlvPipe implements LocalPlaylist {
       uri.scheme == 'https' && uri.port == 443 && uri.userInfo.isEmpty &&
       !uri.hasFragment && uri.host.endsWith('.yximgs.com');
 
-  static Future<AndroidFlvPipe> bind(Line line, Duration Function() position) async {
+  static Future<AndroidFlvPipe> bind(Line line, Duration Function() position,
+      {ProxyEndpoint? proxy}) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    return AndroidFlvPipe._(server, line, position);
+    final pipe = AndroidFlvPipe._(server, line, position);
+    // Only the original CDN request may cross the configured video proxy.
+    // The one-use loopback address stays between mpv and the local server.
+    pipe._client.findProxy = (_) => proxy == null ? 'DIRECT' : 'PROXY ${proxy.authority}';
+    return pipe;
   }
 
   final HttpServer _server;
   final Line _source;
   final Duration Function() _position;
   final _client = HttpClient()
-    ..findProxy = ((_) => 'DIRECT')
     ..connectionTimeout = const Duration(seconds: 10)
     ..autoUncompress = false;
   @override
@@ -40,7 +44,9 @@ final class AndroidFlvPipe implements LocalPlaylist {
   bool _opened = false, _closed = false;
   int? _token, _origin;
   TimedAudioFrame? _next;
+  static const _probeLimit = 1 << 20;
   int _probeBytes = 0;
+  AudioRequest? _waitingForHeader;
 
   Future<void> _serve(HttpRequest request) async {
     final out = request.response;
@@ -64,28 +70,7 @@ final class AndroidFlvPipe implements LocalPlaylist {
       out.headers.set(HttpHeaders.contentTypeHeader, 'video/x-flv');
       out.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
       out.bufferOutput = false;
-      // Read just the stream config and time origin before a speech lease
-      // arrives. Turning captions off stops parsing without closing the pipe.
-      if (!_tap.isCapturing) _tap.open(const AudioRequest(epoch: TranslationEpoch()));
-      await out.addStream(body.timeout(const Duration(seconds: 15)).map((bytes) {
-        if (_tap.isCapturing) {
-          try {
-            _tap.addFlvBytes(bytes is Uint8List ? bytes : Uint8List.fromList(bytes));
-            if (_origin == null) {
-              _next ??= _tap.queue.takeNext();
-              _origin = _next?.mediaStartUs.us;
-              _probeBytes += bytes.length;
-            }
-            if (_token == null && (_origin != null || _probeBytes > 1048576)) {
-              _tap.stopCapture();
-              _next = null;
-            }
-          } catch (_) {
-            _tap.stopCapture();
-          }
-        }
-        return bytes;
-      }));
+      await out.addStream(body.timeout(const Duration(seconds: 15)).map(_observe));
     } catch (_) {
       // Do not include upstream addresses or headers in playback errors.
       try { out.statusCode = HttpStatus.badGateway; } catch (_) {}
@@ -94,18 +79,59 @@ final class AndroidFlvPipe implements LocalPlaylist {
     }
   }
 
+  List<int> _observe(List<int> bytes) {
+    if (_closed || (_token == null && (_origin != null || _probeBytes >= _probeLimit))) {
+      return bytes;
+    }
+    try {
+      final chunk = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+      if (_token == null || _waitingForHeader != null) {
+        // FLV usually sends the AAC configuration only once. Preserve it for
+        // a later opt-in, without retaining any of the pre-opt-in audio.
+        final count = min(chunk.length, _probeLimit - _probeBytes);
+        _probeBytes += count;
+        _origin = _tap.inspectAacStart(Uint8List.sublistView(chunk, 0, count));
+        if (_origin != null || _probeBytes >= _probeLimit) {
+          _tap.stopCapture();
+          final waiting = _waitingForHeader;
+          _waitingForHeader = null;
+          if (waiting != null) _tap.open(waiting);
+        }
+      } else if (_tap.isCapturing) {
+        _tap.addFlvBytes(chunk);
+        if (_origin == null) {
+          _next ??= _tap.queue.takeNext();
+          _origin = _next?.mediaStartUs.us;
+        }
+      }
+    } catch (_) {
+      // A malformed audio tag must not interrupt video or trigger a retry.
+      _probeBytes = _probeLimit;
+      _waitingForHeader = null;
+      _tap.stopCapture();
+    }
+    return bytes;
+  }
+
   void attach(int token, AudioRequest request) {
     if (_closed) throw StateError('Playback ended');
     _next = null;
     _token = token;
-    _tap.open(request);
+    // Do not reset an incomplete AudioSpecificConfig or deliver a partial
+    // frame that began before the user enabled speech.
+    if (_origin == null && _probeBytes > 0 && _probeBytes < _probeLimit) {
+      _waitingForHeader = request;
+    } else {
+      _tap.open(request);
+    }
   }
 
   void detach(int token) {
     if (_token != token) return;
     _token = null;
     _next = null;
-    _tap.stopCapture();
+    if (_waitingForHeader == null) _tap.stopCapture();
+    _waitingForHeader = null;
   }
 
   bool owns(int token) => !_closed && _token == token;
@@ -137,6 +163,7 @@ final class AndroidFlvPipe implements LocalPlaylist {
     _closed = true;
     _token = null;
     _next = null;
+    _waitingForHeader = null;
     _client.close(force: true);
     await _server.close(force: true);
     await _tap.close();

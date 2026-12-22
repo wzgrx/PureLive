@@ -1045,6 +1045,7 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
       });
     }
     if (decoder is AndroidStreamDecoder) {
+      if (_prefs.inputSource == TranslationInputSource.existingSubtitleOnly) return null;
       final source = await decoder.speechInput();
       if (_disposed || !_prefs.enabled || _isDlnaOrStandalone ||
           !identical(_attachedDecoder, decoder)) {

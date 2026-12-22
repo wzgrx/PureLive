@@ -65,7 +65,9 @@ final class DeviceCipher implements SecretBoxStore {
     final result = await _channel.invokeMethod<Uint8List>(seal ? 'seal' : 'open',
       {'binding':binding,'data':input});
     if (result == null) throw _failure;
-    return result;
+    // Flutter may expose the platform reply as a read-only view. Wipe only
+    // owned plaintext in open(), never mutate the engine's message buffer.
+    return seal ? result : Uint8List.fromList(result);
   }
 
   Future<SecretKey> _linuxKey({required bool create}) async {

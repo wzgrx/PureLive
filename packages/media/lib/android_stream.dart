@@ -25,14 +25,15 @@ final class AndroidStreamDecoder extends MpvDecoder implements AudioFocusOutput,
   @override
   Future<LocalPlaylist?> prepareFlvAudio(Line line) async {
     final prefs=settings;
-    if (!_liveFlv || _retired || prefs==null || prefs.preference('translationEnabled')!=true ||
-        prefs.preference('translationInputSource')=='existingSubtitleOnly' ||
-        !AndroidFlvPipe.accepts(line.uri) || prefs.route(RouteScope.video,line.uri)!=null ||
+    // Decide the playback transport once. Caption leases can start or stop
+    // later without reopening a stream or consuming another signed URL.
+    if (!_liveFlv || _retired || prefs==null || !AndroidFlvPipe.accepts(line.uri) ||
         line.headers.keys.any((k)=>!const {'accept','user-agent','referer','origin','accept-language'}.contains(k.toLowerCase()))) {
       return null;
     }
     try {
-      final pipe=await AndroidFlvPipe.bind(line,()=>translationPosition);
+      final pipe=await AndroidFlvPipe.bind(line,()=>translationPosition,
+          proxy:prefs.route(RouteScope.video,line.uri));
       if (!_retired && prefs.route(RouteScope.video,pipe.entry)==null) return pipe;
       await pipe.close();
     } on Exception {

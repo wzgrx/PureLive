@@ -654,7 +654,7 @@ final class FlvAudioTagTap implements AudioSource {
   /// validated FLV tag boundary instead of assuming byte 0 is a tag start (P1-23).
   void stopCapture() {
     _capturing = false;
-    _parserBuffer.clear();
+    _parserBuffer.clear(release: true);
     _headerParsed = false;
     _needsResync = true;
     _queue.clear();
@@ -729,6 +729,20 @@ final class FlvAudioTagTap implements AudioSource {
   /// Supports both fresh FLV headers and bounded mid-stream tag resynchronization (P1-23).
   void addFlvBytes(Uint8List chunk) {
     if (_closed || !_capturing || chunk.isEmpty) return;
+    _readTags(chunk);
+  }
+
+  /// Inspect the stream header before a speech lease exists. Only the AAC
+  /// AudioSpecificConfig and the first access unit's timestamp survive.
+  /// No capture, PCM conversion, queue or timeline event is started here.
+  int? inspectAacStart(Uint8List chunk) {
+    if (_closed || _capturing || chunk.isEmpty) return null;
+    int? origin;
+    _readTags(chunk, onStart: (time) => origin = time);
+    return origin;
+  }
+
+  void _readTags(Uint8List chunk, {void Function(int)? onStart}) {
     _parserBuffer.append(chunk);
 
     if (!_headerParsed) {
@@ -758,7 +772,7 @@ final class FlvAudioTagTap implements AudioSource {
       }
     }
 
-    while (_capturing && _parserBuffer.length >= 11) {
+    while ((_capturing || onStart != null) && _parserBuffer.length >= 11) {
       final tagHeader = _parserBuffer.peek(11);
       final rawType = tagHeader[0];
       final tagType = rawType & 0x1F;
@@ -791,8 +805,8 @@ final class FlvAudioTagTap implements AudioSource {
       // Video dominates the input. Skip its payload without allocating
       // another frame while keeping PreviousTagSize validation intact.
       final audio = tagType == 0x08 && dataSize > 0;
-      final payload = audio ? _parserBuffer.take(dataSize) : null;
-      if (!audio) _parserBuffer.consume(dataSize);
+      final payload = audio ? _parserBuffer.peek(dataSize) : null;
+      _parserBuffer.consume(dataSize);
       final prevBytes = _parserBuffer.take(4);
       final prevTagSize =
           (prevBytes[0] << 24) |
@@ -807,8 +821,17 @@ final class FlvAudioTagTap implements AudioSource {
         continue;
       }
 
-      if (payload != null) {
-        offerAudioTag(FlvAudioTag(timestampMs: timestampMs, payload: payload));
+      if (payload == null) continue;
+      if (onStart == null) {
+        // A queued frame must not alias the reusable parser buffer.
+        offerAudioTag(FlvAudioTag(timestampMs: timestampMs, payload: Uint8List.fromList(payload)));
+      } else if (payload.length > 2 && payload.first >> 4 == 10) {
+        if (payload[1] == 0 && payload.length >= 4 && payload.length <= 66) {
+          _parseAudioSpecificConfig(Uint8List.sublistView(payload, 2));
+        } else if (payload[1] == 1 && _aacSequenceHeader != null) {
+          onStart(timestampMs * 1000);
+          return;
+        }
       }
     }
   }
@@ -2919,7 +2942,8 @@ final class _FlvByteBuffer {
     }
   }
 
-  void clear() {
+  void clear({bool release = false}) {
+    if (release) _buffer = Uint8List(0);
     _readOffset = 0;
     _writeOffset = 0;
   }
