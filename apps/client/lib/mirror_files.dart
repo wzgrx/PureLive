@@ -119,7 +119,6 @@ final class _MirrorMovie {
       !elapsed.isRunning?'正在开始镜像录像':'无声录像 · {time}',args:{'time':duration});
   Timer? _timer;
   String? _nativeOwner;
-  bool _writerStarted=false;
   bool _measuring=false;
   bool _atLimit=false;
 
@@ -134,7 +133,6 @@ final class _MirrorMovie {
   }
 
   void _watch(File file) {
-    _writerStarted=true;
     if (stopping) return;
     elapsed.start();
     link._refresh();
@@ -186,7 +184,7 @@ final class _MirrorMovie {
       clip=null;
       message=end==MirrorCaptureEnd.sourceLost?'镜像录像中断，原片已保留在录制中心':
           _atLimit?'达到录像上限，已保存至录制中心':'镜像录像已保存至录制中心';
-      try {await recorder.refresh();} catch (_) {
+      if (!await recorder.refreshFiles()) {
         message='已保存镜像录像，请在录制中心刷新文件列表';
       }
     } on Failure catch (problem) {
@@ -199,13 +197,11 @@ final class _MirrorMovie {
       _timer?.cancel();
       elapsed.stop();
       try {
-        if (clip!=null) {
-          if (!_writerStarted) {
-            await clip.finish(keep:false);
-          } else if (await clip.interrupt()) {
-            message='镜像录像中断，原片已保留在录制中心';
-            await link.host.recorder.refresh();
-          }
+        // A missing start acknowledgement does not mean the encoder wrote
+        // nothing. Only clean up an empty take, including on a failed start.
+        if (clip!=null && await clip.interrupt()) {
+          message='镜像录像中断，原片已保留在录制中心';
+          await link.host.recorder.refreshFiles();
         }
       } finally {
         link.host.recorder.releaseMirror(this);
@@ -236,20 +232,18 @@ final class _MirrorMovie {
         'width':size.$1,'height':size.$2,'library':link.host._recordingLibrary(file),
       },
     });
-    try {
-      await pending.timeout(const Duration(seconds:6));
-    } on TimeoutException {
-      // A late native start still owns a recorder; never leave it running.
-      pending.then((_) async {
-        try {await finish();} catch (_) {}
-        try {await file.delete();} on FileSystemException {}
-      }).ignore();
-      rethrow;
-    }
-    _watch(file);
-    if (!link._owns(call) && !stopping) _end.complete();
+    // The channel delivers commands in order. Stop this owner even if the
+    // start reply is delayed. A late reply must never delete or stop a take.
+    final ready=await Future.any<bool>([
+      pending.then((_)=>true),
+      _end.future.then((_)=>false),
+    ]).timeout(const Duration(seconds:6),onTimeout:()=>false);
+    if (!ready || !link._owns(call)) unawaited(stop());
+    if (!stopping) _watch(file);
     await _end.future;
-    await finish().timeout(const Duration(seconds:12));
+    // ScreenLink bounds the wait for the view separately. Keep the file
+    // reserved until the native writer actually closes its descriptor.
+    await finish();
   }
 
   // Fix the canvas for the entire file. Both renderers fit each incoming

@@ -28,11 +28,15 @@ import kotlin.math.roundToInt
 // EglRenderer clears the entire surface before each draw. Keep one encoder
 // and one timeline even when the sender rotates or changes resolution.
 private class FitFrame : VideoFrameDrawer() {
+    @Volatile var receivedFrame = false
+        private set
+
     override fun drawFrame(frame: VideoFrame, drawer: RendererCommon.GlDrawer, matrix: Matrix?,
                            x: Int, y: Int, width: Int, height: Int) {
         val w = frame.rotatedWidth
         val h = frame.rotatedHeight
         if (w <= 0 || h <= 0 || width <= 0 || height <= 0) return
+        receivedFrame = true
         val scale = minOf(width.toDouble() / w, height.toDouble() / h)
         val fitW = (w * scale).roundToInt().coerceIn(1, width)
         val fitH = (h * scale).roundToInt().coerceIn(1, height)
@@ -58,7 +62,7 @@ internal class MirrorRecorder(private val context: Context, private val engine: 
                     "start" -> start(call, owner, result)
                     "stop" -> {
                         val take = requireNotNull(active)
-                        require(take.owner == owner && !take.closing)
+                        require(take.owner == owner)
                         finish(take) { saved ->
                             if (saved) result.success(null)
                             else result.error("stop", "Mirror recorder did not finish", null)
@@ -91,7 +95,13 @@ internal class MirrorRecorder(private val context: Context, private val engine: 
                 take.prepare(file, width, height)
             }.isSuccess
             main.post {
-                if (detached || take.closing) return@post
+                if (detached) return@post
+                if (take.closing) {
+                    // A stop can overtake prepare. Resolve the pending start
+                    // without attaching the sink or starting another drain.
+                    result.error("cancelled", "Mirror recording stopped during setup", null)
+                    return@post
+                }
                 val attached = prepared && runCatching {
                     val plugin = requireNotNull(engine.plugins.get(FlutterWebRTCPlugin::class.java) as? FlutterWebRTCPlugin)
                     require(plugin.getLocalTrack(id) == null)
@@ -109,6 +119,10 @@ internal class MirrorRecorder(private val context: Context, private val engine: 
     }
 
     private fun finish(take: Take, after: (Boolean) -> Unit = {}) {
+        // If preparation failed, its cleanup may still be draining when
+        // the sender disconnects. Both replies must wait for the same close.
+        take.onClosed.add(after)
+        if (take.closing) return
         take.closing = true
         runCatching { take.track?.removeSink(take.renderer) }
         take.track = null
@@ -116,7 +130,7 @@ internal class MirrorRecorder(private val context: Context, private val engine: 
             val saved = take.close()
             main.post {
                 active = null
-                if (!detached) after(saved)
+                if (!detached) take.onClosed.forEach { it(saved) }
             }
         }
     }
@@ -129,8 +143,11 @@ internal class MirrorRecorder(private val context: Context, private val engine: 
     }
 
     private inner class Take(val owner: String) {
-        val renderer = EglRenderer("PureLive-Mirror", FitFrame())
+        private val frames = FitFrame()
+        val renderer = EglRenderer("PureLive-Mirror", frames)
+        private var discardHeader: (() -> Unit)? = null
         var track: VideoTrack? = null
+        val onClosed = mutableListOf<(Boolean) -> Unit>()
         var closing = false
         private var writer: MediaRecorder? = null
         private var surface: Surface? = null
@@ -161,6 +178,15 @@ internal class MirrorRecorder(private val context: Context, private val engine: 
         fun prepare(file: File, width: Int, height: Int) {
             val fd = Os.open(file.path, OsConstants.O_CREAT or OsConstants.O_EXCL or OsConstants.O_RDWR, 0x180)
             val recorder = try {
+                // MediaRecorder can write a nonempty MP4 header before any
+                // frame arrives. Only remove our own exclusively created file.
+                val created = Os.fstat(fd)
+                discardHeader = {
+                    val current = Os.lstat(file.path)
+                    if (created.st_dev == current.st_dev && created.st_ino == current.st_ino) {
+                        file.delete()
+                    }
+                }
                 val sizes = linkedSetOf(width to height)
                 for (edge in listOf(1920, 1280, 640)) {
                     val scale = minOf(1.0, edge.toDouble() / maxOf(width, height))
@@ -194,6 +220,7 @@ internal class MirrorRecorder(private val context: Context, private val engine: 
             val saved = started && runCatching { requireNotNull(writer).stop() }.isSuccess
             runCatching { writer?.release() }
             runCatching { surface?.release() }
+            if (!saved && !frames.receivedFrame) runCatching { discardHeader?.invoke() }
             return saved && !failed
         }
     }

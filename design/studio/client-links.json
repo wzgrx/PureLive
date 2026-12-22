@@ -14035,7 +14035,7 @@
     "screens": [
       "route.ScreenMirror"
     ],
-    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。首帧失败不启动编码，后续取帧中断时先收尾已有画面。Windows 已通过本机 WebRTC 验证中文目录截图、纹理取帧与横竖屏切换成片。Android 按首帧确定录像尺寸，转屏后等比居中，留黑补齐。Android 16 模拟器已验证双向转屏、截图和对端断开入库。iOS 和 iPadOS 按收到的旋转方向校正帧，在同一画布内等比显示。结束时先写完已接收的一帧，再关闭文件。真实设备授权、录制和恢复仍待实测。",
+    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。首帧失败不启动编码，后续取帧中断时先收尾已有画面。Windows 已通过本机 WebRTC 验证中文目录截图、纹理取帧与横竖屏切换成片。Android 按首帧确定录像尺寸，转屏后等比居中，留黑补齐。Android 16 模拟器已验证双向转屏、截图和对端断开入库。启动回信迟到时按本次录像编号停止，等编码器关闭文件再入库。准备中断开且没有视频帧时清理空文件头。iOS 和 iPadOS 按收到的旋转方向校正帧，在同一画布内等比显示。结束时先写完已接收的一帧，再关闭文件。真实设备授权、录制和恢复仍待实测。",
     "links": [
       [
         "截图与格式识别",
@@ -14076,6 +14076,16 @@
         "Android 收尾",
         "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MirrorRecorder.kt",
         "private fun finish(take: Take,"
+      ],
+      [
+        "启动超时与断开",
+        "apps/client/lib/mirror_files.dart",
+        "final ready=await Future.any<bool>(["
+      ],
+      [
+        "核对空文件头归属",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MirrorRecorder.kt",
+        "val created = Os.fstat(fd)"
       ],
       [
         "录制库路径校验",
