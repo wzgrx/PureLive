@@ -90,7 +90,7 @@ final class MirrorClip {
       '-an','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',
       // Emit complete AVC tags immediately. A seekable MP4 muxer can keep
       // both the index and minutes of a low-bitrate screen in memory.
-      '-threads','2','-tune','zerolatency','-g','24','-vsync','cfr','-flush_packets','1',
+      '-threads','2','-tune','zerolatency','-g','24','-fps_mode','cfr','-flush_packets','1',
       '-flvflags','no_metadata+no_sequence_end','-f','flv','pipe:1',
     ]);
     final take=_desktop=_DesktopTake(_archive,_id);

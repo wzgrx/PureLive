@@ -356,6 +356,15 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
     await player.setRate(next);
     if (!_closed) _speed=next;
   }
+  static bool get _wslgPulse {
+    if (!Platform.isLinux) return false;
+    final env=Platform.environment;
+    if (env['PULSE_SERVER']!='unix:/mnt/wslg/PulseServer' ||
+        env.containsKey('PIPEWIRE_REMOTE')) return false;
+    final runtime=env['XDG_RUNTIME_DIR'];
+    return runtime==null || FileSystemEntity.typeSync('$runtime/pipewire-0')==FileSystemEntityType.notFound;
+  }
+
   static void initialize() {
     if (!Platform.isLinux) {
       MediaKit.ensureInitialized();
@@ -676,6 +685,12 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
       }
       final audio = silentDisplay?'null':_output.ao;
       if (audio != null) await api.setProperty('ao',audio);
+      // With WSLg's RDP sink, restarting a suspended Pulse stream can block
+      // mpv's audio thread on resume. Keep this stream silent while paused.
+      // Leave native desktops and explicit output driver choices untouched.
+      if (audio==null && !_closed && _wslgPulse) {
+        try { await api.setProperty('audio-stream-silence','yes'); } catch (_) {}
+      }
       if (_closed) return;
       if (_output.hardware) await api.setProperty('hwdec-software-fallback','1');
       if (_output.enhance && !line.audioOnly && !_closed) {
