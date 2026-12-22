@@ -270,7 +270,14 @@ final class _LiveFlv extends Example {
   ]);
 }
 
-final class _Pipe implements LocalPlaylist {
+final class _Pipe implements DirectLivePlaylist {
+  @override
+  int get observedBytes => 0;
+  final choices = <int>[];
+  @override
+  void rankVariants(int Function(List<String>) choose) {
+    choices.add(choose(['1080p', '720p', '360p']));
+  }
   @override
   final entry = Uri.parse('http://127.0.0.1:12345/pipe.flv');
   int closes = 0;
@@ -295,6 +302,31 @@ final class _PipeReader extends Output implements FlvAudioRelayProvider {
 }
 
 void main() {
+  test('direct HLS respects cellular quality and falls back once without changing the link', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    db.setPreference('preferResolution', '原画');
+    db.setPreference('preferResolutionCellular', '流畅');
+    final target = DirectSource.media(Uri.https('media.example', '/master.m3u8'));
+    final pipe = _Pipe(), opened = <Line>[];
+    final catalog = Catalog([const DirectSource()],
+      connection: () async => DataPath.mobile,
+      livePlaylist: (site, line) async => pipe,
+    );
+    final session = WatchSession(catalog, db, () => _PipeReader(pipe, opened),
+        () {}, singleRoom: true);
+    addTearDown(session.dispose);
+    await session.enter(target);
+    for (var i = 0; i < 20 && session.stage != Stage.playing; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(pipe.choices, [2]);
+    expect(session.stage, Stage.playing);
+    expect(opened.map((line) => line.uri), [pipe.entry, target.link]);
+    expect(session.info!.lines.single.uri, target.link);
+    expect(pipe.closes, 1);
+  });
+
   test('failed FLV speech relay retires once and retries the same direct line', () async {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);

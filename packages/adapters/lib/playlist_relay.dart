@@ -38,10 +38,12 @@ final class LocalHls implements PlaylistRelay {
     final timeline=line.vodSequence;
     return timeline==null?_openHuyaWindow(this,line):_openVodWindow(this,line,timeline);
   }
-  Future<LocalPlaylist?> live(String site,Line line,{bool speech=false}) {
+  Future<LocalPlaylist?> live(String site,Line line,
+      {bool speech=false,bool rankVariants=false}) {
     if (site!='direct' && site!='iptv') return _start(site,line);
-    if (!speech || !line.isLivePlaylist || line.audioOnly || line.headers.isNotEmpty ||
-        line.lease!=null || line.hlsPair!=null || line.validity!=null) {
+    if ((!speech && !rankVariants) || !line.isLivePlaylist ||
+        line.audioOnly || line.headers.isNotEmpty || line.lease!=null ||
+        line.hlsPair!=null || line.validity!=null || line.audioFile!=null) {
       return Future.value();
     }
     return _observeDirect(line.uri);
@@ -55,7 +57,8 @@ final class LocalHls implements PlaylistRelay {
         !uri.hasFragment && uri.toString().length<=16384;
     if (!accepts(entry)) return null;
     try {
-      return await open(entry,accepts:accepts,headers:(_)=>const {});
+      final server=await HttpServer.bind(InternetAddress.loopbackIPv4,0);
+      return _DirectLiveHls(server,entry,accepts,settings);
     } on SocketException {
       return null;
     }
@@ -280,6 +283,17 @@ final class _RenditionObserverState {
       <int, HlsObservedSegment>{};
 }
 
+final class _DirectLiveHls extends _LocalHls implements DirectLivePlaylist {
+  _DirectLiveHls(HttpServer server,Uri entry,bool Function(Uri) accepts,Library? settings)
+      : super(server,entry,accepts,(_)=>const {},settings);
+
+  @override
+  void rankVariants(int Function(List<String>) choose) => _chooseVariant=choose;
+
+  @override
+  int observedBytes = 0;
+}
+
 final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, RefreshablePlaylist, LiveReadControl, SelectablePlaylist {
   _LocalHls(this._server, this._master, this._accepts, this._headers,this.settings,{bool parallel=false,bool ahead=false,this.store,bool flv=false,this.refresh,this.pair,this.packets,this.guest}) {
     if(flv) _flv=_FlvWindow(this,store!);
@@ -296,6 +310,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
   int _observerGeneration = 0;
   int _tapReads = 0;
   bool _hasRequestedMedia = false;
+  static const _maxTapReads = 3;
   static const _tapLimit = 8 << 20;
   static final _nonAudio = RegExp(
     r'\.(m3u8?|vtt|srt|ttml|xml|jpg|png|webp)$', caseSensitive: false,
@@ -470,6 +485,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
   }
   final HttpServer _server;
   final Uri _master;
+  int Function(List<String> labels)? _chooseVariant;
   final bool Function(Uri) _accepts;
   final TwitCastingSession? guest;
   ({Uri uri,_Piece piece})? _guestInit;
@@ -847,7 +863,19 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       }
       final metadata = whole && _hasObserver && window != null
           ? window.mediaFor(path) : whole ? item?.media : null;
-      if (metadata != null) _hasRequestedMedia = true;
+      if (metadata != null && !_hasRequestedMedia) {
+        _hasRequestedMedia = true;
+        if (_hasObserver && this is _DirectLiveHls) {
+          // A live player can start hundreds of segments after the start of
+          // the manifest. Anchor on demand, before concurrent reads finish.
+          // Keep the nearby reorder window for players requesting 2 before 1.
+          final state = _renditionFor(metadata.renditionKey);
+          final first = state.nextExpectedMediaSequence;
+          if (first == null || metadata.sequence - first >= _maxTapReads) {
+            state.nextExpectedMediaSequence = metadata.sequence;
+          }
+        }
+      }
       final tap = _hasObserver ? metadata : null;
       final captureMap = _hasObserver && whole && item?.isInit == true;
       final remote = window!=null ? window.segment(path) :
@@ -961,6 +989,15 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
             return;
           }
           raw=single;
+        } else if (root && _chooseVariant!=null && raw.contains('#EXT-X-STREAM-INF:')) {
+          // A single decoder must not probe every quality (or feed their
+          // audio to the same observer). Retain dependent tracks and tags.
+          final menu=_RenditionMenu.read(raw,remote,_accepts);
+          if (menu!=null && menu.variants.length>1) {
+            final tiers=menu.variants;
+            final index=_chooseVariant!([for(final tier in tiers) '${tier.height}p']);
+            if (index>=0 && index<tiers.length) raw=menu.select(tiers[index].id)??raw;
+          }
         }
         final next = update==null ? null : LiveSequence.read(raw,remote,_accepts);
         final prior = update?.last;

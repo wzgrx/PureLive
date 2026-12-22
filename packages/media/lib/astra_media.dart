@@ -739,6 +739,17 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
     // rewind reader owns a separate native cleanup sequence.
     _clean=proxy==null && !_separateSound && !line.audioOnly && line.uri.scheme!='file' &&
         !line.headers.keys.any((key)=>!const {'accept','user-agent','referer','origin'}.contains(key.toLowerCase()));
+    // media_kit enables experimental HLS subtitle demuxing. On Windows
+    // FFmpeg 6 waits for EOF on rolling WebVTT, starving the video stream.
+    // Replace just this option and keep the protocol whitelist intact.
+    if (Platform.isWindows && api is NativePlayer &&
+        _translationInput?.relay is DirectLivePlaylist &&
+        RegExp(r'^n?6\.').hasMatch(await property('ffmpeg-version')) &&
+        (await property('demuxer-lavf-o')).split(',').contains('strict=experimental')) {
+      if (_closed) return;
+      _clean=false; // Never reuse a customized player for another source.
+      await api.command(['change-list','demuxer-lavf-o','append','strict=normal']);
+    }
     if (proxy!=null) {
       final core=player.platform;
       if (core is! NativePlayer) throw const Failure(Problem.unsupported,'当前播放器不支持代理');

@@ -35,6 +35,85 @@ class _LocalMedia extends Fake implements HttpClient {
 }
 
 void main() {
+  test('direct speech starts from the first requested live-edge segment', () async {
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => upstream.close(force: true));
+    final calls = <String>[];
+    upstream.listen((request) async {
+      calls.add(request.uri.path);
+      if (request.uri.path.endsWith('.m3u8')) {
+        request.response.write('#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n');
+        for (var i = 0; i < 100; i++) {
+          request.response.write('#EXTINF:6,\n$i.ts\n');
+        }
+      } else {
+        request.response.headers.contentType = ContentType('video', 'mp2t');
+        request.response.add([0x47, 0x40, 0, 0x10, 1, 2, 3, 4]);
+      }
+      await request.response.close();
+    });
+    final player = HttpClient(), client = HttpClient();
+    addTearDown(() => player.close(force: true));
+    final entry = Uri.https('fixture.example', '/live.m3u8');
+    final relay = (await HttpOverrides.runZoned(
+      () => const LocalHls().live('direct', Line(entry), rankVariants: true),
+      createHttpClient: (_) => _LocalMedia(client, upstream.port, entry.host),
+    ))!;
+    addTearDown(relay.close);
+    final observed = <int>[];
+    (relay as ObservableLocalPlaylist).setObservedSegmentObserver((s) => observed.add(s.sequence));
+    final response = await (await player.getUrl(relay.entry)).close();
+    final rows = const LineSplitter().convert(await utf8.decoder.bind(response).join());
+    final target = rows.where((s) => s.endsWith('.ts')).elementAt(97);
+    final media = await (await player.getUrl(relay.entry.resolve(target))).close();
+    await media.drain<void>();
+    expect(observed, [197]);
+    expect(calls, ['/live.m3u8', '/97.ts']);
+  });
+
+  test('mpv opens one preferred rendition with its audio and subtitle groups', () async {
+    final entry = Uri.https('fixture.example', '/master.m3u8');
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => upstream.close(force: true));
+    final calls = <String>[];
+    upstream.listen((request) async {
+      calls.add(request.uri.path);
+      request.response.write(request.uri.path == '/master.m3u8'
+          ? '#EXTM3U\n#EXT-X-VERSION:3\n'
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="EN",URI="audio.m3u8"\n'
+            '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="EN",URI="cc.m3u8"\n'
+            '#EXT-X-STREAM-INF:RESOLUTION=640x360,BANDWIDTH=900000,AUDIO="a",SUBTITLES="s"\n'
+            'low.m3u8\n'
+            '#EXT-X-STREAM-INF:RESOLUTION=1920x1080,BANDWIDTH=5000000,AUDIO="a",SUBTITLES="s"\n'
+            'high.m3u8\n'
+          : '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\npart.ts\n');
+      await request.response.close();
+    });
+    final player = HttpClient(), client = HttpClient();
+    addTearDown(() => player.close(force: true));
+    final relay = (await HttpOverrides.runZoned(
+      () => const LocalHls().live('direct', Line(entry), rankVariants: true),
+      createHttpClient: (_) => _LocalMedia(client, upstream.port, entry.host),
+    ))!;
+    addTearDown(relay.close);
+    (relay as DirectLivePlaylist).rankVariants((labels) {
+      expect(labels, ['1080p', '360p']);
+      return labels.indexOf('360p');
+    });
+    final response = await (await player.getUrl(relay.entry)).close();
+    final body = await utf8.decoder.bind(response).join();
+    expect(body, contains('TYPE=SUBTITLES'));
+    expect(body, contains('TYPE=AUDIO'));
+    expect(body, contains('640x360'));
+    expect(body, isNot(contains('1920x1080')));
+    expect(body, isNot(contains(entry.host)));
+    final selected = const LineSplitter().convert(body).singleWhere((s) => s.endsWith('.m3u8'));
+    final child = await (await player.getUrl(relay.entry.resolve(selected))).close();
+    expect(child.statusCode, 200);
+    await child.drain<void>();
+    expect(calls, ['/master.m3u8', '/low.m3u8']);
+  });
+
   test('direct speech follows only player requests on the selected HTTPS origin', () async {
     const hls = LocalHls();
     final entry = Uri.https('fixture.example', '/stream.m3u8');

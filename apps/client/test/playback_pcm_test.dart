@@ -19,12 +19,45 @@ class _Relay implements ObservableLocalPlaylist {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _DirectRelay extends _Relay implements DirectLivePlaylist {
+  @override
+  int observedBytes = 0;
+}
+
 class _ArchiveRelay extends _Relay implements ArchivePlaylist {
   @override
   Duration get length => const Duration(seconds: 1);
 }
 
 void main() {
+  testWidgets('only a progressing direct segment gets one extra startup interval', (tester) async {
+    for (final progressing in [false, true]) {
+      final relay = _DirectRelay();
+      final source = PlaybackPcm.forInput(
+        relay: relay, localFile: null, position: () => Duration.zero,
+      )!;
+      final events = <AudioSourceEnded>[];
+      var finished = false;
+      source.open(const AudioRequest(epoch: TranslationEpoch())).listen(
+        (event) { if (event is AudioSourceEnded) events.add(event); },
+        onDone: () => finished = true,
+      );
+      await tester.pump();
+      if (progressing) relay.observedBytes++;
+      await tester.pump(const Duration(seconds: 15));
+      if (progressing) {
+        expect(events, isEmpty);
+        expect(relay.tap, isNotNull);
+        relay.observedBytes++;
+        await tester.pump(const Duration(seconds: 15));
+      }
+      expect(events.single.reason, 'live_audio_timeout');
+      expect(relay.tap, isNull);
+      expect(finished, isTrue);
+      await source.close();
+    }
+  }, skip: !PlaybackPcm.supported, timeout: const Timeout(Duration(seconds: 10)));
+
   test('native recording conversion preserves phase across packet boundaries', () {
     final samples = Int16List(4410 * 2);
     for (var i = 0; i < samples.length; i += 2) {

@@ -40,6 +40,16 @@
 
 ## 2026-12-22 工作区集中验收
 
+### Windows 直链直播自动选档与中途开启翻译
+
+- [DW English](https://namifm.com/station/dw-english-hd-de) 主清单列出五路视频和独立 WebVTT。FFprobe 分别读取单路带字幕、五路无字幕、单路无字幕，耗时约 4.3 秒、超过 22 秒、6.8 秒。Windows 自带 libmpv 在同一 1080p 加字幕清单上使用实验性解析时 22 秒无画面，标准模式约 4.8 秒出画。[FFmpeg 6.0 代码](https://github.com/FFmpeg/FFmpeg/blob/n6.0/libavformat/hls.c)只在实验模式接入这类独立字幕。这些计时受实时网络影响。
+- 在无自定义请求头的同源 HTTPS 直链和 IPTV 直播中，mpv 走单份本地清单。[播放器](../packages/application/lib/astra_application.dart)沿用当前网络的画质偏好，[清单适配器](../packages/adapters/lib/playlist_relay.dart)在首个请求内选择一档并保留关联轨。没有额外拉流，只有开启并授权语音后才订阅分片。该选择在开播时完成，不根据实时网速连续切档。Android 保留原路径，跨域等不适用情况保留原线路回退。
+- [Windows 内核兼容](../packages/media/lib/astra_media.dart)仅对 FFmpeg 6 实验模式的上述直链播放使用标准解析，独立直播 WebVTT 在该内核下不可用。原协议限制保持，定制播放器退出后不进入复用池。其他来源和归档回放沿用原设置。
+- 隔离 Windows 调试客户端，同机 WSL Whisper large-v3 与 Marian。固定档先播约 6 秒后从客户端方法开启翻译，同一播放器继续播放，无二次缓冲，换台前已有 5 条记录。切至五档入口后约 5.3 秒播放，回读 1920×1080 两次，英中字幕上屏。首轮脚本在退出检查前超时，退出结果以补验为准。Studio 本地保留两张实图。
+- 首轮补验虽已退出，但 1080p 取音超时。100 片本地清单只请求第 197 片（从 100 开始编号），修复前没有交付首片。现在长距离跳转按实际请求定位，保留近邻乱序处理。首片 15 秒内确有字节到达时，[取音器](../apps/client/lib/playback_pcm.dart)最多再等 15 秒。无数据按原时限停止。
+- 最终隔离复验在固定档缓冲期间开启，切台前后各 2 条，自动档从换台到播放约 7.6 秒，三次读取 1920×1080。旧记录归零，无跨房间字幕，退出后无活动字幕且语音授权关闭。Studio 本地新增两帧，早期运行保留原输入摘要。
+- 改动文件分析通过。[播放](../apps/client/test/playback_test.dart)、翻译客户端及被动取音合计 36 项、[清单与录制](../packages/adapters/test/paired_recording_test.dart) 8 项和已有分片乱序去重 1 项通过。IPTV 仅测本地请求，未覆盖其他宿主的真实直播、长播、弱网及系统鼠标操作。
+
 ### Windows 直链直播取音与换台
 
 - 旧本地样片由调试入口接入取音。使用正常直链逻辑播放 [DW English](https://namifm.com/station/dw-english-hd-de) 的 640×360 固定档时，修复前视频已播放，语音源仍不可用，字幕记录为 0。[客户端](../apps/client/lib/main.dart)现在打开线路时读取语音设置，[直链与 IPTV 适配器](../packages/adapters/lib/playlist_relay.dart)仅对无请求头、同源 HTTPS 清单提供被动取音。关闭翻译或仅用已有字幕时保留原路径。

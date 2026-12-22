@@ -509,6 +509,7 @@ final class WatchSession {
   final _prepared = _LinePreparation();
   String? recovery;
   String get preferredCodec => store.playbackCodec;
+  String _initialQuality = '原画';
   int _initial(StreamInfo data,{String quality='',String? pinned}) =>
       QualityOrder.initialLine(data,preferredCodec,quality:quality,pinned:pinned);
 
@@ -782,6 +783,10 @@ final class WatchSession {
     final relay=catalog.livePlaylist;
     if (local==null && _owns(token) && (source.isLivePlaylist || source.hlsPair!=null) && relay!=null) {
       local=await relay(target.id.source,source);
+      if (local is DirectLivePlaylist && _owns(token)) {
+        final quality=_initialQuality;
+        local.rankVariants((labels)=>QualityOrder.rankLabels(labels,quality));
+      }
     }
     final device=_active;
     var label='hls';
@@ -1482,6 +1487,7 @@ final class WatchSession {
       if (!_owns(token)) return;
       final preference=store.preference(dataPath==DataPath.mobile?
           'preferResolutionCellular':'preferResolution')?.toString()??'原画';
+      _initialQuality=preference;
       final remembered=choices.read(result.room);
       final level=QualityOrder.initialLevel(result,preference,preferredCodec);
       final videoQuality=result.annotations!=null && musicStart==null?store.preference('video.quality'):null;

@@ -189,7 +189,20 @@ final class PlaybackPcm implements AudioSource {
 
     void waitForMedia() {
       _wait?.cancel();
-      _wait = Timer(const Duration(seconds: 15), () => fail('live_audio_timeout'));
+      const idle = Duration(seconds: 15);
+      final relay = _relay;
+      final direct = relay is DirectLivePlaylist ? relay as DirectLivePlaylist : null;
+      final initialBytes = direct?.observedBytes;
+      void timeout() => fail('live_audio_timeout');
+      _wait = Timer(idle, () {
+        // An in-flight first segment may arrive slowly while video is
+        // already playing. Allow one extra interval only for real progress.
+        if (lastSequence == null && direct != null && direct.observedBytes != initialBytes) {
+          _wait = Timer(idle, timeout);
+        } else {
+          timeout();
+        }
+      });
     }
 
     Future<void> convert(HlsObservedSegment? segment) async {

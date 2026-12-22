@@ -1249,12 +1249,6 @@ final class ClientTranslationHost implements TranslationHost, TranslationFailure
   @override
   TranslationPreferences get preferences => _prefs;
 
-  // Read when the next line opens. The controller still authorizes each
-  // capture independently, including room ownership and provider consent.
-  bool get wantsPlaybackTap =>
-      !_disposed && PlaybackPcm.supported && _prefs.enabled &&
-      _prefs.inputSource != TranslationInputSource.existingSubtitleOnly;
-
   @override
   TranslationRuntimeSnapshot get snapshot {
     final state = _controller?.snapshot ?? const TranslationRuntimeSnapshot();

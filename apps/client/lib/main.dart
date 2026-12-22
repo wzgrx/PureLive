@@ -170,7 +170,6 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
     }
     final network=Platform.isIOS || Platform.isAndroid ? Connectivity() : null;
     final paths=network?.onConnectivityChanged.map(classify).distinct();
-    ClientTranslationHost? captions;
     final catalog = Catalog(
       sources.all,
       profileRevision:host.accounts.loginRevision,
@@ -178,8 +177,9 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
       streamDecoder:Platform.isAndroid
           ?(room,line,software)=>AndroidStreamDecoder.select(room,line,software,store,memoryMiB):null,
       archivePlaylist:playlists.archive,
-      livePlaylist:(site,line)=>playlists.live(site,line,
-          speech:captions?.wantsPlaybackTap ?? false),
+      // mpv probes every HLS rendition before playback. Media3 selects its
+      // own adaptive track and keeps the native audio path.
+      livePlaylist:(site,line)=>playlists.live(site,line,rankVariants:!Platform.isAndroid),
       bufferedPlaylist:Platform.isAndroid?playlists.buffered:null,
       dataPaths:paths,
       connectivity:paths?.map((path)=>path!=DataPath.offline).distinct(),
@@ -395,7 +395,6 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
           openSubtitleFolder: (dir) async =>
               launchUrl(dir.uri, mode: LaunchMode.externalApplication),
         );
-        captions = translationHost;
         final playbackWindow=DevicePlayback(desktop,iosPicture:iosPicture,covers:covers,overlayFace:fonts.overlayFace);
         if (!secondary && desktop!=null) host.mirror.bindDesktop(playbackWindow);
         final services = Services(

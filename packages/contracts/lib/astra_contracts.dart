@@ -773,6 +773,14 @@ abstract interface class HlsPacketReader {
 /// never needs the individual network addresses of the playlist's media.
 typedef LocalRendition=({String id,Uri entry,int width,int height,int bandwidth,String codec});
 
+/// A direct live master, not an archive or a provider-selected rendition.
+/// The player supplies a ranking before any media request is issued.
+abstract interface class DirectLivePlaylist implements LocalPlaylist {
+  void rankVariants(int Function(List<String> labels) choose);
+  /// Progress of the active passive tap. No payload is exposed here.
+  int get observedBytes;
+}
+
 abstract interface class SelectablePlaylist implements LocalPlaylist {
   Future<List<LocalRendition>> renditions();
 }

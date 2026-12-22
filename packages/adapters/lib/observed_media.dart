@@ -11,7 +11,7 @@ extension _ObservedMedia on _LocalHls {
     void Function(Uint8List bytes) onComplete,
   ) async* {
     bool current() => !_closed && _hasObserver && _observerGeneration == generation;
-    if (!current() || size == 0 || size > limit || _tapReads >= 3) {
+    if (!current() || size == 0 || size > limit || _tapReads >= _LocalHls._maxTapReads) {
       yield* input;
       return;
     }
@@ -24,6 +24,8 @@ extension _ObservedMedia on _LocalHls {
             buffer = null;
           } else {
             buffer.add(data);
+            final relay = this;
+            if (relay is _DirectLiveHls) relay.observedBytes += data.length;
           }
         }
         yield data;

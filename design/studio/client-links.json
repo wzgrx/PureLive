@@ -47452,7 +47452,7 @@
     "screens": [
       "route.LivePlay"
     ],
-    "note": "Windows 本地 HLS 已核对模型故障、同房重试和恢复。公开直链固定档已核对英中双语上屏、换台与退出释放。语种或格式错误保留设置入口。自动档与长播待验。",
+    "note": "Windows 本地 HLS 已核对模型故障、同房重试和恢复。公开直链实测中途开启翻译与自动选档，换台后显示新房间英中字幕。Windows FFmpeg 6 在此路径跳过实验性 WebVTT。长播待验。",
     "links": [
       [
         "模型恢复与房间检查",
@@ -47465,9 +47465,19 @@
         "Widget _navRow("
       ],
       [
-        "开播时读取语音设置",
-        "apps/client/lib/translation_host.dart",
-        "bool get wantsPlaybackTap =>"
+        "根据当前网络选择画质",
+        "packages/application/lib/astra_application.dart",
+        "local.rankVariants("
+      ],
+      [
+        "主清单保留所选画质和关联音轨与字幕",
+        "packages/adapters/lib/playlist_relay.dart",
+        "final index=_chooseVariant!("
+      ],
+      [
+        "旧版 Windows 播放内核的直播 WebVTT 兼容处理",
+        "packages/media/lib/astra_media.dart",
+        "_translationInput?.relay is DirectLivePlaylist"
       ],
       [
         "直链与 IPTV 同源取音",
