@@ -136,6 +136,14 @@ class Kuaishou extends _DirectorySite with _PresenterSearch,_PagedDirectory impl
     return body;
   }
 
+  bool _linksToRoom(Json item, String slug) {
+    final stream = _map(item['liveStream']);
+    if (_Broadcasts.occurrence(stream['id']).isEmpty) return false;
+    final link = Uri.tryParse(_str(stream['url']));
+    return link != null && link.scheme == 'https' && link.host == 'm.gifshow.com' &&
+        link.userInfo.isEmpty && !link.hasPort && link.path == '/fw/live/$slug';
+  }
+
   Future<String> broadcast(RoomId id) async {
     if (id.source != this.id || !valid(id.value)) throw const Failure(Problem.malformed,'快手房号无效');
     if (_shows.recent(id) == null) await resolve(stub(id.value));
@@ -318,8 +326,12 @@ class Kuaishou extends _DirectorySite with _PresenterSearch,_PagedDirectory impl
       if(type==22) throw const Failure(Problem.unavailable,'快手房间不存在');
       throw const Failure(Problem.unavailable,'该房间暂不支持访客观看');
     }
-    final r=list.where(matches).firstOrNull??
-        (list.length==1 && _map(first['author'])['id']==null ? first:null);
+    // A directory URL can use a public room slug while the detail page
+    // identifies the same presenter by a different account handle.
+    final r=list.where(matches).firstOrNull ??
+        list.where((item)=>_linksToRoom(item,room.id.value)).singleOrNull ??
+        (list.length==1 && _map(first['author'])['id']==null &&
+            _str(_map(first['liveStream'])['url']).isEmpty ? first:null);
     if(r==null) throw const Failure(Problem.unavailable,'快手返回的房间不一致');
     if(r['errorType']!=null) throw const Failure(Problem.unavailable,'该房间暂不支持访客观看');
     if ([false,0,'0','false'].contains(r['isLiving'])) {

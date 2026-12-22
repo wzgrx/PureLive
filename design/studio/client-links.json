@@ -9048,7 +9048,7 @@
     "screens": [
       "site.kuaishou"
     ],
-    "note": "已注册独立的播放与消息入口。平台返回、断线恢复及各端表现待验。",
+    "note": "分区与详情可能使用不同编号。优先匹配主播编号，遇到别名时核对唯一的官方房间链接。Windows 访客实测两间连麦直播来回切换，原电视硬解仍待复验。",
     "links": [
       [
         "直播来源",
@@ -9059,6 +9059,11 @@
         "弹幕与消息",
         "packages/providers/lib/kuaishou_chat.dart",
         "class KuaishouChat "
+      ],
+      [
+        "快手换回房间时核对官方链接",
+        "packages/providers/lib/cn_streams.dart",
+        "bool _linksToRoom(Json item, String slug)"
       ],
       [
         "快手同一主播场次顺序",
