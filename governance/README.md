@@ -37,6 +37,13 @@
 
 ## 2026-12-22 工作区集中验收
 
+### [#332](https://github.com/wzgrx/PureLive/issues/332) 电视直播的连按换台与房间列表
+
+- 对照 Neon 的 tv_live_play_page.dart，恢复频道键和 300 毫秒合并连按。电视直播画面聚焦时，频道键可直接换台，控制栏收起后上下键换台。控制栏展开时下键仍进入播放按钮。对历史说明中提示位置的差异，以当前 Studio 的 variants.css 为准，提示位于左上，3 秒后收起。
+- 从原列表末项向下连按三次，只请求第 3 项。接着按上再按左，打开右侧列表，仍选中第 3 项。下移确认进入第 4 项，再回第 3 项。核对了[换台提示](../design/studio/runtime/windows-tv/channel.png)和[列表](../design/studio/runtime/windows-tv/stations.png)，当前频道、标题、位置和焦点相符。
+- Windows 调试宿主模拟前台，在 PureClient 电视布局使用 SQLite 内存库的 10,037 条示例关注、应用内遥控命令、mpv 软件解码和本地 HTTP 静音 FLV。4 次请求均有非空帧且 1 秒内时钟前进约 1 秒。前三个解码器完成关闭，最后一个完成复用交接。销毁后的会话停在 closing，退出按页面、活动播放器及房间引用清空和实际释放回调判定。
+- 静态分析及连按、直播与回放焦点 3 项组件测试通过。未覆盖原机 Android TV 硬解或真实连麦，不据此判定花屏和闪退已修复。
+
 ### [#332](https://github.com/wzgrx/PureLive/issues/332) 换房与抖音访客弹幕
 
 - 在 Windows 隔离调试宿主以访客进入两个公开直播间，从 A 切到 B 再回 A。使用 WatchSession、mpv 软件解码、静音和独立内存库。每次在开始和稳定播放时各取一帧并检查播放位置前进。换房前取消旧弹幕，结束后退出播放。

@@ -198,6 +198,7 @@ extension _RemotePage on _ClientState {
       return room._confirmMediaRequest(action,valid);
     }
     final p = playback.currentState;
+    if (action!='up' && action!='down') p?._cancelTuning();
     final focus = FocusManager.instance.primaryFocus;
     final media=_mediaPane.currentState;
     if (tv && p==null && _searching==null && media!=null && media._typing &&
@@ -242,6 +243,8 @@ extension _RemotePage on _ClientState {
       return true;
     }
     if (direction != null) {
+      if (p!=null && (direction==TraversalDirection.up || direction==TraversalDirection.down) &&
+          p._tune(direction==TraversalDirection.up?-1:1,channelKey:false,valid:valid)) return true;
       if (p!=null && !p.seekable && p.widget.s.televisionLayout &&
           direction==TraversalDirection.left && (p._cinemaFocus.hasPrimaryFocus || !p.controls)) {
         unawaited(p._chooseStation());
@@ -470,7 +473,6 @@ extension _RoomCommands on _Playing {
         return true;
       case 'previous':
       case 'next':
-        final r = room;
         if (seekable) {
           final index=_episodeQueue.index;
           final delta=action=='next'?1:-1;
@@ -479,24 +481,9 @@ extension _RoomCommands on _Playing {
           unawaited(_stepEpisode(delta));
           return true;
         }
-        final store = widget.s.library;
-        final forward = action == 'next';
-        final book=RoomQueue(store);
-        var items=r.id.source=='iptv'?widget.s.guide.channels:_activeGroup;
-        if (items==null) {
-          final queue=book.read();
-          if (queue.any((item)=>item.id==r.id)) items=queue;
-        }
-        final Room? next;
-        if (items==null) {
-          next=book.adjacentFollow(r.id,forward:forward);
-        } else {
-          if (items.isEmpty) return false;
-          final pos=items.indexWhere((item)=>item.id==r.id);
-          next=items[pos<0?(forward?0:items.length-1):(pos+(forward?1:-1))%items.length];
-        }
-        if (next==null || next.id==r.id) return false;
-        unawaited(switchTo(next));
+        final next=_channelTarget(action=='next'?1:-1);
+        if (next==null || next.room.id==room.id) return false;
+        unawaited(switchTo(next.room,tuning:widget.s.televisionLayout && !controls?next:null));
         return true;
       default:
         return false;

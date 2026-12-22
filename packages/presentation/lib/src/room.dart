@@ -669,6 +669,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   void didChangeDependencies() {
     super.didChangeDependencies();
     _rotationVisible=ModalRoute.isCurrentOf(context)==true;
+    if (!_rotationVisible) this._cancelTuning();
     if (_rotationVisible) _advance.viewRestored();
     _rotation?.observe();
   }
@@ -1357,6 +1358,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Object? _dragOwner;
   bool get dragging=>_dragOwner!=null;
   bool _choosing = false;
+  Timer? _channelTimer,_channelExpiry;
+  _ChannelPick? _channelHint;
+  bool Function()? _tuningRemote;
+  int _channelDelta=0;
   final _cinemaFocus = FocusNode(debugLabel: 'Player canvas');
   final _livePlay=FocusNode(debugLabel:'电视直播播放暂停');
   final _liveTranslate=FocusNode(debugLabel:'电视直播翻译');
@@ -1458,6 +1463,17 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     final keyboard=HardwareKeyboard.instance;
     if (locked || _typing() || ModalRoute.of(context)?.isCurrent != true) {
       return KeyEventResult.ignored;
+    }
+    if (widget.s.televisionLayout && !seekable && !event.synthesized &&
+        (event is KeyDownEvent || event is KeyRepeatEvent)) {
+      final key=event.logicalKey;
+      final channel=key==LogicalKeyboardKey.channelUp || key==LogicalKeyboardKey.channelDown;
+      if (channel || key==LogicalKeyboardKey.arrowUp || key==LogicalKeyboardKey.arrowDown) {
+        final previous=key==LogicalKeyboardKey.channelUp || key==LogicalKeyboardKey.arrowUp;
+        if (this._tune(previous?-1:1,channelKey:channel)) return KeyEventResult.handled;
+      } else {
+        this._cancelTuning();
+      }
     }
     // P1-8: Never intercept T / Shift+T / Alt+T when translation is OFF
     // unless the user explicitly enabled translation hotkeys.
@@ -1844,6 +1860,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       _front = state == AppLifecycleState.resumed;
       _rotation?.observe();
       if (!_front) {
+        this._cancelTuning();
         _focusCommand++;
         _episodeIntent++;
         _cancelEpisodeLoad();
@@ -1886,6 +1903,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   @override
   void dispose() {
     if(_volumeWrite!=null || _volumeDrag!=null) rememberVolume();
+    this._cancelTuning();
+    _channelExpiry?.cancel();
     unawaited(_chatPolicySub?.cancel());
     _tr.activeListenable.removeListener(_onTranslationActiveChanged);
     if (_trAttached) {
@@ -2123,7 +2142,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     unawaited(switchTo(next,interrupting:true));
   }
 
-  Future<void> switchTo(Room next,{bool automatic=false,bool interrupting=false,bool keepPaused=false,bool rotating=false}) async {
+  Future<void> switchTo(Room next,{bool automatic=false,bool interrupting=false,bool keepPaused=false,bool rotating=false,_ChannelPick? tuning}) async {
+    this._cancelTuning();
     // A different page can intentionally reuse the same video file.
     if (!mounted || !next.hasVideoPosition && next.id==room.id && next.sameEpisode(room) &&
         (room.chatRoom==next.chatRoom || room.episodeCid.isNotEmpty && next.episodeCid.isNotEmpty) &&
@@ -2184,7 +2204,14 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     special = false;
     _guestHintDismissed=false;
     _restoreAudio(next.id);
-    controls = true;
+    _channelExpiry?.cancel();
+    _channelHint=tuning;
+    controls=tuning==null;
+    if (tuning!=null) {
+      _channelExpiry=Timer(const Duration(seconds:3),() {
+        if (mounted) setState(()=>_channelHint=null);
+      });
+    }
     final previousFile=_playingFile;
     _playingFile=widget.s.recorder.holdPlayback(next);
     try {
@@ -2231,6 +2258,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   }
 
   void back() {
+    this._cancelTuning();
     final enteringBar=widget.s.televisionLayout && _enteringBar==_focusCommand;
     _focusCommand++;
     if (leaving || _cancelEpisodeLoad()) return;
@@ -3138,6 +3166,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     onKeyEvent: _wake,
     onFocusChange:(focused) {
       if (!focused && mounted && !leaving) {
+        this._cancelTuning();
         final state=timeline.currentState;
         if (state!=null && state.remoteActive) state.cancel();
       }
@@ -3400,6 +3429,8 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
           if (!floating || original) ClipRect(child:CustomMultiChildLayout(
             delegate:_PlayerBands(),
             children:[
+            if (!locked && !floating && !controls && _channelHint!=null && session.stage!=Stage.failed)
+              LayoutId(id:_PlayerBand.header,child:_ChannelHint(_channelHint!,widget.s)),
             if (!locked && !floating && controls) LayoutId(id:_PlayerBand.header,
               child: LayoutBuilder(builder:(context,bar) {
                 if (!fitsHeader(bar)) return const SizedBox.shrink();

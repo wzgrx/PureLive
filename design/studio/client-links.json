@@ -1850,8 +1850,18 @@
       "ui.tv.playback",
       "ui.tv.channel"
     ],
-    "note": "直播左键调出房间抽屉，先显示标题或频道名，再显示主播。跟随系统字号，聚焦后移动长标题。回放保留左右快进，待实机核对。",
+    "note": "直播画面聚焦时，频道键直接换台。控制栏收起后，上下键在 300 毫秒内合并连按，左上提示显示 3 秒。控制栏展开时下键进入按钮，左键打开房间列表。回放保留左右快进。Windows 电视布局实图可在审核页查看，电视原机待验。",
     "links": [
+      [
+        "上下与频道键合并换台",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "bool _tune(int step"
+      ],
+      [
+        "电视换台提示",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "class _ChannelHint extends"
+      ],
       [
         "直播换台",
         "packages/presentation/lib/src/tv_stations.dart",
@@ -46798,7 +46808,7 @@
       [
         "遥控器保留频道和轮播顺序",
         "packages/presentation/lib/src/remote.dart",
-        "next=book.adjacentFollow(r.id,forward:forward);"
+        "final next=_channelTarget(action=='next'?1:-1);"
       ],
       [
         "保留原房间作为开播列表定位点",

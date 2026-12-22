@@ -1,4 +1,5 @@
 {
+  "title": "Windows 多画面 · 本地播放实图",
   "scope": "Windows 调试宿主 · 本地无声样片 · 画面内数字为片号和帧号。音频状态和双语字幕为固定样例，未接入识别或翻译服务，未测试真实双屏。",
   "inputs": {
     "native/astra_ui/lib/src/multiview.dart": "819a28d8f3409afe304bc4fbd5dea3d3e28056ecfb10bdaf56828e38c02164cf",

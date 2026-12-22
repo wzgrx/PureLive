@@ -40,7 +40,7 @@ function openFramePreview(requested,run=null){
   zoom(false);full.alt=rec.title||key;full.title='采集时 SHA-256 '+rec.sha;
   full.src=rec.src;
  }
- move(0);bigModal(run?'Windows 多画面 · 本地播放实图':'Flutter 渲染预览 · 待核对',panel)
+ move(0);bigModal(run?run.title:'Flutter 渲染预览 · 待核对',panel)
 }
 function openRuntime(requested=current.key,backend=''){
  const state=lib.runtime;

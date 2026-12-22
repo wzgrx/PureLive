@@ -1,0 +1,27 @@
+{
+  "title": "电视换台 · Windows 电视布局实图",
+  "scope": "Windows 隔离调试宿主，模拟前台，使用 10,037 条本地示例关注和静音 FLV 色条样片。遥控命令由应用内接口传入。未覆盖 Android TV 硬解、实体按键或线上连麦。",
+  "inputs": {
+    "packages/presentation/lib/src/tv_stations.dart": "56714eeb25b3a19ad0a88e03d7249bc08c171b61e95af5453933dcefc09310a3",
+    "packages/presentation/lib/src/room.dart": "893514c145757046c132024135dcc002b4df1bf33b10a64108c32439a1fe54a8",
+    "packages/presentation/lib/src/remote.dart": "dccc4196324756f399592cb2e438a46cb5644e04dc6e443a628bcb119507e6aa",
+    "packages/presentation/lib/src/room_layout.dart": "0181e3c929f171f3815576d0e705974e42a0fe3192e26788c654717adbdc6276",
+    "packages/application/lib/astra_application.dart": "45ea29b050e2bcb7f7e8d62d0c66eac9ca07246a44102777bef0ca8bb23bbab7",
+    "packages/media/lib/astra_media.dart": "99e3e00c674e563a5df74ecc93cc86c2ff8581746fff520e738283248fc10205",
+    "packages/adapters/lib/astra_adapters.dart": "f9f548f981b120a8558df5605007d914e5f13506421341a6f01253b04151b012"
+  },
+  "frames": {
+    "channel": {
+      "board": "ui.tv.channel--tv",
+      "title": "三次连按后换台",
+      "note": "从末项连续向下三次，只打开第 3 项。左上角显示标题、主播、平台和位置，3 秒后收起。",
+      "sha": "06190a0341c2d61d94629f4048477640a154f667e903295901cd5527ec22d65e"
+    },
+    "stations": {
+      "board": "ui.tv.room-list--tv",
+      "title": "换台期间打开房间列表",
+      "note": "上键后立即按左键，待执行的换台取消。右侧选中第 3 项，按下再确认可进入第 4 项。",
+      "sha": "0171d88e604386038c509125915a624e4fa02e20507bb6938f51fe909ebcd5c1"
+    }
+  }
+}

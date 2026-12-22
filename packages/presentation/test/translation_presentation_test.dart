@@ -940,6 +940,83 @@ void main() {
     expect(nav.canPop(), isFalse);
   });
 
+  testWidgets('TV channel keys coalesce switches and drop stale direction input', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(960, 540);
+    addTearDown(t.view.reset);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final store = _MemLibrary()..setPreference('language', 'zh');
+    var opens = 0;
+    final services = _buildTestServices(store, television: true, operatingSystem: 'android',
+        decoder: () { opens++; return _FakeDecoder(); });
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+    final dynamic client = t.state(find.byType(PureClient));
+    final rooms = List.generate(10037, (i) => Room(RoomId('direct', 'r$i'),
+        name: 'Host $i', title: 'Test', status: Broadcast.live,
+        link: i == 0 ? Uri.https('example.invalid', '/video.mp4') : null));
+    unawaited(client.open(rooms.last, origin: rooms) as Future<void>);
+    Future<void> settle() async {
+      for (var i = 0; i < 7; i++) {
+        await t.pump(const Duration(milliseconds: 90));
+      }
+    }
+    await settle();
+    final dynamic player = client.playback.currentState;
+    expect(player.room.id, rooms.last.id);
+    expect(opens, 1);
+    const down = LogicalKeyboardKey.channelDown;
+    await t.sendKeyEvent(down);
+    await t.pump(const Duration(milliseconds: 180));
+    await t.sendKeyEvent(down);
+    await t.pump(const Duration(milliseconds: 270));
+    expect(opens, 1);
+    await settle();
+    expect(player.room.id, rooms[2].id);
+    expect(opens, 2);
+
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, '电视直播播放暂停');
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await settle();
+    expect(player.controls, isFalse);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle();
+    expect(player.room.id, rooms[1].id);
+    expect(find.text('2 / 10037'), findsOneWidget);
+    expect(player.controls, isFalse);
+    var valid = true;
+    expect(await services.control.perform!('up', null, () => valid), isTrue);
+    valid = false;
+    await settle();
+    expect(player.room.id, rooms[1].id);
+    expect(await services.control.perform!('up', null, () => true), isTrue);
+    await settle();
+    expect(player.room.id, rooms.last.id);
+    expect(opens, 4);
+    expect(find.text('10037 / 10037'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    expect(find.text('10037 / 10037'), findsNothing);
+
+    await t.sendKeyEvent(down);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await settle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, '房间列表');
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await settle();
+    await t.sendKeyEvent(down);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle();
+    expect(player.room.id, rooms.last.id);
+    expect(opens, 4);
+    await t.sendKeyEvent(down);
+    await t.pumpWidget(const SizedBox.shrink());
+    await settle();
+    expect(opens, 4);
+  });
+
   for (final replay in [false, true]) {
     testWidgets('TV Back stays in the ${replay ? "replay" : "live"} player during toolbar focus changes', (t) async {
       t.view.devicePixelRatio = 1;

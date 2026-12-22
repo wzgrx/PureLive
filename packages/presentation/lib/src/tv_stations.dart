@@ -67,9 +67,141 @@ final class _StationChoices {
   }
 }
 
+typedef _ChannelPick = ({Room room,int? position,int? total});
+
+/// A transient header shares the player's measured caption exclusion area.
+class _ChannelHint extends StatelessWidget {
+  const _ChannelHint(this.pick,this.services);
+  final _ChannelPick pick;
+  final Services services;
+
+  @override
+  Widget build(BuildContext context) {
+    final item=pick.room;
+    final title=_primaryRoomLabel(item);
+    final site=services.catalog.all.where((s)=>s.id==item.id.source).firstOrNull;
+    final mark=_SiteBadge.image(item.id.source);
+    final detail=[_secondRoomLabel(item),if (site!=null) site.title].where((v)=>v.isNotEmpty).join(' · ');
+    final label=pick.position==null?null:'${pick.position} / ${pick.total}';
+    return IgnorePointer(child:SafeArea(bottom:false,child:LayoutBuilder(builder:(context,box) {
+      final unit=_tvMenuUnit(context);
+      final inset=box.maxWidth*.04;
+      final width=math.min(box.maxWidth-2*inset,math.max(420.0,box.maxWidth*.48));
+      if (width<120 || box.maxHeight<unit*1.5+30) return const SizedBox.shrink();
+      final showMark=mark!=null && width>=unit*10 && box.maxHeight>=76;
+      final showDetail=detail.isNotEmpty && box.maxHeight>=unit*3+36;
+      final top=math.min(box.maxHeight*.2,math.max(0.0,box.maxHeight-(showDetail?unit*3:unit*1.5)-36));
+      return Align(alignment:Alignment.topLeft,heightFactor:1,child:Padding(
+        padding:EdgeInsets.only(left:inset,top:top),
+        child:Semantics(liveRegion:true,child:Container(
+          width:width,padding:const EdgeInsets.symmetric(horizontal:16,vertical:12),
+          decoration:BoxDecoration(color:const Color(0xde070c19),borderRadius:BorderRadius.circular(15)),
+          child:Row(children:[
+            if (showMark) ...[AstraSiteMark(mark,size:39),const SizedBox(width:14)],
+            Expanded(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(title,maxLines:1,overflow:TextOverflow.ellipsis,
+                  style:_tvMenuText(context).copyWith(color:Colors.white,fontWeight:FontWeight.w600,height:1.35)),
+              if (showDetail) Text(detail,maxLines:1,overflow:TextOverflow.ellipsis,
+                  style:_tvMenuDetail(context).copyWith(color:const Color(0xffd0d9e8),height:1.35)),
+            ])),
+            if (label!=null && width>=unit*12) ...[
+              const SizedBox(width:12),
+              ConstrainedBox(constraints:BoxConstraints(maxWidth:width*.34),
+                child:DecoratedBox(decoration:BoxDecoration(color:Colors.white12,borderRadius:BorderRadius.circular(9)),
+                  child:Padding(padding:const EdgeInsets.symmetric(horizontal:9,vertical:4),
+                    child:FittedBox(fit:BoxFit.scaleDown,child:Text(label,maxLines:1,
+                        style:_tvMenuDetail(context).copyWith(color:Colors.white,height:1.25)))))),
+            ],
+          ]),
+        )),
+      ));
+    })));
+  }
+}
+
 extension _RoomChooser on _Playing {
+  // Resolve a burst against the opening order once, not by starting a
+  // decoder, chat subscription and history write for every intermediate row.
+  _ChannelPick? _channelTarget(int delta) {
+    final current=room;
+    final book=RoomQueue(widget.s.library);
+    final tv=widget.s.televisionLayout;
+    final iptv=current.id.source=='iptv';
+    List<Room>? items=iptv?null:_activeGroup;
+    if (items==null && tv && !widget.related && widget.origin.length>1 &&
+        widget.origin.any((item)=>item.id==current.id)) {
+      items=widget.origin;
+    }
+    if (items==null && iptv) items=widget.s.guide.channels;
+    if (items==null) {
+      final queue=book.read();
+      if (queue.any((item)=>item.id==current.id)) items=queue;
+    }
+    if (items==null) {
+      var next=current;
+      for (var i=0;i<delta.abs();i++) {
+        final adjacent=book.adjacentFollow(next.id,forward:delta>0);
+        if (adjacent==null) return null;
+        next=adjacent;
+      }
+      return (room:next,position:null,total:null);
+    }
+    if (items.isEmpty) return null;
+    final start=items.indexWhere((item)=>item.id==current.id);
+    var index=start<0 && delta<0?0:start;
+    var left=delta.abs();
+    // Keep the original snapshot (often thousands of follows). Walk only
+    // as far as requested, skipping finite videos in mixed TV directories.
+    while (left>0) {
+      var checked=0;
+      do {
+        if (++checked>items.length) return null;
+        index=(index+delta.sign)%items.length;
+      } while (tv && items[index].finitePlayback);
+      left--;
+    }
+    return (room:items[index],position:index+1,total:items.length);
+  }
+
+  bool get _canTune => mounted && widget.s.televisionLayout && !seekable &&
+      _front && !leaving && !locked && !floating && !_inApp && !_choosing &&
+      !_tvMenuOpen && !_editingCaption && !_transcriptPane && !dragging &&
+      !_needsSilence && _cinemaFocus.hasPrimaryFocus && ModalRoute.isCurrentOf(context)==true;
+
+  void _cancelTuning() {
+    _channelTimer?.cancel();
+    _channelTimer=null;
+    _tuningRemote=null;
+    _channelDelta=0;
+  }
+
+  bool _tune(int step,{required bool channelKey,bool Function()? valid}) {
+    if (!_canTune || !channelKey && controls) return false;
+    if (!channelKey && widget.origin.length<2 && room.id.source!='iptv' &&
+        !RoomQueue.eligible(room)) return false;
+    final previous=_tuningRemote;
+    if ((previous==null)!=(valid==null) || previous?.call()==false) _cancelTuning();
+    _tuningRemote=valid;
+    _channelDelta+=step;
+    _channelTimer?.cancel();
+    _channelTimer=Timer(const Duration(milliseconds:300),() {
+      final delta=_channelDelta;
+      _cancelTuning();
+      if (delta==0 || !_canTune || valid?.call()==false) return;
+      final target=_channelTarget(delta);
+      if (target==null) {
+        if (!channelKey && delta>0) _focusLiveBar();
+        else notice(context,'暂无其他在播房间');
+      } else if (target.room.id!=room.id) {
+        unawaited(switchTo(target.room,tuning:controls?null:target));
+      }
+    });
+    return true;
+  }
+
   Future<void> _chooseStation() async {
     if (_choosing || !mounted || locked || floating) return;
+    _cancelTuning();
     _choosing = true;
     _hide?.cancel();
     try {
