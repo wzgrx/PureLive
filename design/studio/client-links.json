@@ -47300,8 +47300,13 @@
       "route.LivePlay",
       "route.Multiview"
     ],
-    "note": "翻译主机断开时，视频继续播放，立即清除画面上的语音字幕，保留已定稿的历史记录。原连接迟到的翻译只更新记录。主机恢复后，在原房间重试，等待新句上屏。",
+    "note": "直播语音用心跳检测主机连接，静音不触发断线提示。确认中断时，视频继续播放，清除画面上的语音字幕，保留已定稿的历史记录。原连接迟到的翻译只更新记录。主机恢复后，在原房间重试，等待新句上屏。",
     "links": [
+      [
+        "直播语音心跳检测",
+        "packages/providers/lib/translation/companion_client.dart",
+        "if (live) ws.pingInterval ="
+      ],
       [
         "主机连接关闭",
         "packages/providers/lib/translation/companion_client.dart",

@@ -502,6 +502,7 @@ final class CompanionTranslationClient implements SpeechProvider {
               wsUri,
               headers: _headers(),
               timeout: connectTimeout,
+              live: !request.recording,
               expectedTlsFingerprint: tlsFingerprint,
               cancelToken: cancelToken,
             );
@@ -958,6 +959,7 @@ final class _IoWebSocketDuplex implements BackpressureDuplex {
 
   static Future<_IoWebSocketDuplex> connect(
     Uri uri, {
+    required bool live,
     Map<String, String> headers = const {},
     Duration timeout = const Duration(seconds: 10),
     String expectedTlsFingerprint = '',
@@ -972,6 +974,10 @@ final class _IoWebSocketDuplex implements BackpressureDuplex {
         headers: headers,
         customClient: client,
       ).timeout(timeout);
+      // A silent live stream need not produce any captions. Check the return
+      // path with WebSocket control frames instead. Live Companion reads while
+      // inferring, but recording reads can pause until a batch finishes.
+      if (live) ws.pingInterval = const Duration(seconds: 5);
       return _IoWebSocketDuplex(ws, client, cancelToken: cancelToken);
     } on TimeoutException {
       client.close(force: true);
