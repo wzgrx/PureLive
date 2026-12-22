@@ -6217,8 +6217,13 @@
       "ui.remote.screen-notice",
       "ui.remote.capture-hint"
     ],
-    "note": "屏幕共享按配对目标逐次确认。接收端将通过单轨检查的视频编号直接交给渲染器。Windows 同机 WebRTC 已验证首帧、截图、录制和断开入库。跨设备配对及系统权限撤销待验。",
+    "note": "屏幕共享按配对目标逐次确认。接收端将通过单轨检查的视频编号直接交给渲染器。Windows 同机 WebRTC 已验证首帧、截图、录制和断开入库。两台 Android 16 模拟器已验证双向配对角色、单应用共享、系统停止、进程中断、再次授权和原播放恢复。实体设备及其他系统仍待验证。",
     "links": [
+      [
+        "系统选择器重复打开主界面",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/MainActivity.kt",
+        "private var duplicateLauncher = false"
+      ],
       [
         "本机授权",
         "apps/client/lib/mirror_session.dart",

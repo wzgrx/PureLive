@@ -684,8 +684,35 @@ class MainActivity : FlutterActivity() {
 
     private val earlyShares = mutableListOf<String>()
 
+    // The Android app picker may send a launcher intent into the task it
+    // is about to share. A task started via SEND or VIEW can then receive a
+    // second activity above the pending permission dialog. Keep the original
+    // Flutter owner and let the system deliver the projection result to it.
+    private var duplicateLauncher = false
+
+    // FlutterActivity normally starts Dart during super.onCreate(), before
+    // finish() can run. Supply an unstarted, plugin-free engine only for the
+    // redundant window, and release it with that window.
+    override fun provideFlutterEngine(context: Context): FlutterEngine? =
+        if (duplicateLauncher) FlutterEngine(context, null, false) else super.provideFlutterEngine(context)
+
+    override fun shouldDestroyEngineWithHost(): Boolean =
+        duplicateLauncher || super.shouldDestroyEngineWithHost()
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        duplicateLauncher = savedInstanceState == null && intent.action == Intent.ACTION_MAIN &&
+            intent.hasCategory(Intent.CATEGORY_LAUNCHER) && !isTaskRoot &&
+            Build.VERSION.SDK_INT >= 34 && runCatching {
+                getSystemService(android.app.ActivityManager::class.java).appTasks.any { task ->
+                    val info = task.taskInfo
+                    info != null && info.taskId == taskId && info.baseActivity == componentName
+                }
+            }.getOrDefault(false)
         super.onCreate(savedInstanceState)
+        if (duplicateLauncher) {
+            finish()
+            return
+        }
         // A restored Activity retains the original launch Intent. The
         // application queue survives a configuration change independently.
         if (savedInstanceState == null) SharedDocuments.receive(applicationContext, intent)
@@ -751,6 +778,7 @@ class MainActivity : FlutterActivity() {
     private var controls: DeviceControls? = null
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        if (duplicateLauncher) return
         updates.cancel()
         resumedForBack = false
         cancelBackPresses()
@@ -816,6 +844,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
+        if (duplicateLauncher) return
         super.configureFlutterEngine(engine)
         recorder = RecordingService.bind(this,engine.dartExecutor.binaryMessenger) { intent }
         val backgroundGuide = BackgroundGuide(this)
