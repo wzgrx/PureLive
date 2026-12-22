@@ -163,6 +163,49 @@ void main() {
   }
 
   test(
+    'desktop interruption recovers only committed frames and keeps the source',
+    () async {
+      final root = await Directory.systemTemp.createTemp('astra-prefix-');
+      addTearDown(() => root.delete(recursive: true));
+      final archive = DiskArchive(root);
+      final clip = await archive.createMirrorClip();
+      var frames = 0;
+      await clip.encodeDesktop(
+        width: 160,
+        height: 90,
+        active: () => frames < 8,
+        onStarted: () {},
+        readFrame: () async {
+          final pixels = Uint8List(160 * 90 * 4);
+          return pixels..fillRange(0, pixels.length, 40 + frames++ * 12);
+        },
+      );
+      expect(await archive.list(), isEmpty);
+      expect(await clip.interrupt(), isTrue);
+      final confirmed = await clip.pending.length();
+      await clip.pending.writeAsBytes([9, 0, 1], mode: FileMode.append);
+      final original = await clip.pending.readAsBytes();
+      final reopened = DiskArchive(root);
+      final partial = (await reopened.list()).single;
+      expect(partial.incomplete, isTrue);
+      expect(partial.pendingRemux, isFalse);
+      expect(partial.recoveryBytes, confirmed);
+      final restored = await reopened.remux(partial);
+      expect(restored.recovered, isTrue);
+      expect(await clip.pending.readAsBytes(), original);
+      final movie = reopened.open(restored).link!.toFilePath();
+      final decoded = await Process.run('ffmpeg', [
+        '-v', 'error', '-xerror', '-i', movie, '-f', 'null', '-',
+      ]);
+      expect(decoded.exitCode, 0, reason: decoded.stderr.toString());
+      final scanned = await DiskArchive(root).list();
+      expect(scanned.singleWhere((f) => f.incomplete).recoveryBytes, 0);
+      expect(scanned.singleWhere((f) => !f.incomplete).recovered, isTrue);
+    },
+    skip: Platform.environment['PURELIVE_TEST_FFMPEG'] != '1',
+  );
+
+  test(
     'a blocked mirror movie keeps both files and retries after restart',
     () async {
       final root = await Directory.systemTemp.createTemp('astra-mirror-');

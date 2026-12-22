@@ -461,8 +461,9 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final decoder = _OpeningDecoder();
     final store = _MemLibrary()..setPreference('language', 'zh');
+    final window = _SessionWindow();
     final services = _buildTestServices(store, operatingSystem: 'windows',
-        desktop: _CloseWindow(), decoder: () => decoder);
+        desktop: window, decoder: () => decoder);
     await t.pumpWidget(PureClient(services));
     await t.pumpAndSettle();
     final dynamic client = t.state(find.byType(PureClient));
@@ -491,6 +492,39 @@ void main() {
     expect(decoder.levels.last, greaterThan(0));
     expect(decoder.pauses, [true, false]);
 
+    final unfocused = await services.control.suspendForMirror!();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await unfocused!();
+    await t.pumpAndSettle();
+    expect(session.stage, Stage.playing);
+    expect(decoder.levels.last, greaterThan(0));
+
+    final locked = await services.control.suspendForMirror!();
+    window.sessionLocked = true;
+    window.sessionChanged!();
+    await locked!();
+    await t.pump();
+    expect(session.stage, Stage.paused);
+    window.playbackHidden = true;
+    window.sessionLocked = false;
+    window.sessionChanged!();
+    await t.pump();
+    expect(session.stage, Stage.paused);
+    window.playbackHidden = false;
+    window.sessionChanged!();
+    await t.pumpAndSettle();
+    expect(session.stage, Stage.playing);
+
+    final unknown = await services.control.suspendForMirror!();
+    window.sessionLocked = null;
+    await unknown!();
+    await t.pump();
+    expect(session.stage, Stage.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(session.stage, Stage.playing);
+    decoder.pauses.clear();
+
     // A user pause takes precedence, even after a second incoming session.
     await t.sendKeyEvent(LogicalKeyboardKey.space);
     await t.pumpAndSettle();
@@ -500,7 +534,7 @@ void main() {
     await next?.call();
     await t.pumpAndSettle();
     expect(session.stage, Stage.paused);
-    expect(decoder.pauses, [true, false, true]);
+    expect(decoder.pauses, [true]);
     await t.pumpWidget(const SizedBox.shrink());
   });
 

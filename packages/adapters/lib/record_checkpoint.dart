@@ -4,7 +4,10 @@ part of 'recordings.dart';
 /// chosen recording volume. Never trust a length found beside a video on an
 /// external drive. No addresses, room data or sample bytes are persisted.
 final class _CaptureJournal {
-  _CaptureJournal(this.archive,this.id);
+  _CaptureJournal(this.archive,this.id,{this.requiredForPlayback=false});
+  // A desktop mirror is captured as tags and always packaged as a movie.
+  // Keep recovery possible even when automatic conversion is turned off.
+  final bool requiredForPlayback;
   final DiskArchive archive;
   final String id;
   final _age=Stopwatch();
@@ -55,7 +58,7 @@ final class _CaptureJournal {
     _age..reset()..start();
     // A user may enable MP4 after recording starts. The forced final
     // checkpoint must still precede a potentially lengthy segment join.
-    if (_revision==0 && !archive._wantsRemux) return;
+    if (_revision==0 && !requiredForPlayback && !archive._wantsRemux) return;
     await writer.checkpoint(length);
     try {
       final base=writer.base,offset=writer._pieceStart;

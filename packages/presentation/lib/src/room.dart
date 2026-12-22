@@ -941,8 +941,16 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
   Future<void> _resumeMirrorWhenVisible() async {
     final ticket=_pendingMirrorReturn;
     if (ticket==null || !identical(ticket,_mirrorPause) || !mounted || leaving ||
-        _minimized || !_front || _needsSilence ||
-        WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed) return;
+        _minimized || _needsSilence) return;
+    final desktop=widget.s.desktop;
+    final state=WidgetsBinding.instance.lifecycleState;
+    final locked=desktop is DesktopSessionMonitor
+        ? (desktop as DesktopSessionMonitor).sessionLocked : null;
+    // A visible Windows player can lose focus before the peer hangs up.
+    // Only an explicit unlocked session can substitute for foreground focus.
+    if (desktop?.playbackHidden==true || locked==true) return;
+    if (!(_front && state==AppLifecycleState.resumed) &&
+        !(state==AppLifecycleState.inactive && locked==false)) return;
     _pendingMirrorReturn=null;
     _mirrorPause=null;
     await session.setMirrorPaused(false,resume:!_finished);
@@ -1890,10 +1898,10 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       }
       _onVisibility(state);
       this._syncVideoText();
+      if (_pendingMirrorReturn!=null) scheduleMicrotask(_resumeMirrorWhenVisible);
       if (_front) {
         _armHide();
         if (!_mobileHost && session.stage==Stage.buffering) scheduleMicrotask(bindChat);
-        scheduleMicrotask(_resumeMirrorWhenVisible);
         if (mounted && !leaving && session.stage==Stage.failed) _advance.observe(session);
       }
       _countTime();

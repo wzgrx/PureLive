@@ -839,7 +839,9 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
   };
 
   void _sessionChanged() {
-    if (mounted) _translationVisibility(WidgetsBinding.instance.lifecycleState);
+    if (!mounted) return;
+    _translationVisibility(WidgetsBinding.instance.lifecycleState);
+    unawaited(playback.currentState?._resumeMirrorWhenVisible());
   }
 
   void _translationVisibility(AppLifecycleState? state) {

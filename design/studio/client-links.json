@@ -14100,7 +14100,7 @@
     "screens": [
       "route.ScreenMirror"
     ],
-    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。首帧失败不启动编码，后续取帧中断时先收尾已有画面。Windows 已验证中文目录截图、纹理取帧与转屏成片。内容变化立即写入，相同画面按对端心跳确认时长。正常静止画面保留时长，断开后不追加整段重连等待。Android 按首帧确定录像尺寸，转屏后等比居中，留黑补齐。Android 16 模拟器已验证双向转屏、截图和对端断开入库。启动回信迟到时按本次录像编号停止，等编码器关闭文件再入库。准备中断开且没有视频帧时清理空文件头。iOS 和 iPadOS 按收到的旋转方向校正帧，在同一画布内等比显示。结束时先写完已接收的一帧，再关闭文件。真实设备授权、录制和恢复仍待实测。",
+    "note": "截图只取对方同意共享的视频轨。录像单段 10 分钟或约 128 MiB。桌面需支持纹理读回和带 libx264 的 FFmpeg。首帧失败不启动编码，后续取帧中断时先收尾已有画面。桌面镜像按完整帧保留恢复点，正常停止后保存无声 MP4。意外退出时保留原片，按自动转封装设置恢复。Windows 已验证中文目录截图、纹理取帧与转屏成片。窗口可见且系统确认会话未锁定时，普通失焦不阻止恢复原直播。内容变化立即写入，相同画面按对端心跳确认时长。正常静止画面保留时长，断开后不追加整段重连等待。Android 按首帧确定录像尺寸，转屏后等比居中，留黑补齐。Android 16 模拟器已验证双向转屏、截图和对端断开入库。启动回信迟到时按本次录像编号停止，等编码器关闭文件再入库。准备中断开且没有视频帧时清理空文件头。iOS 和 iPadOS 按收到的旋转方向校正帧，在同一画布内等比显示。结束时先写完已接收的一帧，再关闭文件。真实设备授权、录制和恢复仍待实测。",
     "links": [
       [
         "截图与格式识别",
@@ -14188,9 +14188,29 @@
         "Future<MirrorCaptureEnd> _desktop(MirrorClip clip)"
       ],
       [
-        "断帧后写完 MP4 索引",
+        "桌面视频取帧与编码",
         "packages/adapters/lib/mirror_clip.dart",
         "Future<MirrorCaptureEnd> encodeDesktop("
+      ],
+      [
+        "完整帧与恢复点",
+        "packages/adapters/lib/mirror_clip.dart",
+        "final class _DesktopTake {"
+      ],
+      [
+        "录制中断恢复记录",
+        "packages/adapters/lib/record_checkpoint.dart",
+        "final bool requiredForPlayback;"
+      ],
+      [
+        "镜像结束后恢复原直播",
+        "packages/presentation/lib/src/room.dart",
+        "Future<void> _resumeMirrorWhenVisible()"
+      ],
+      [
+        "桌面会话状态变化",
+        "packages/presentation/lib/astra_presentation.dart",
+        "unawaited(playback.currentState?._resumeMirrorWhenVisible());"
       ],
       [
         "镜像心跳间隔",
@@ -46120,7 +46140,7 @@
       [
         "中断恢复沿用自动转封装选择",
         "packages/adapters/lib/record_checkpoint.dart",
-        "if (_revision==0 && !archive._wantsRemux) return;"
+        "if (_revision==0 && !requiredForPlayback && !archive._wantsRemux) return;"
       ],
       [
         "目录容量与清理授权一起核对",

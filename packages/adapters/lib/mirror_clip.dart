@@ -12,7 +12,7 @@ extension MirrorArchive on DiskArchive {
       final output=_path(key+'.mp4');
       final tag=_side(key,'json');
       final staging=_path(key+'.mp4.part');
-      for (final f in [output,tag,staging]) {
+      for (final f in [output,tag,staging,_path(key+'.flv.part')]) {
         if (await FileSystemEntity.type(f.path,followLinks:false)!=FileSystemEntityType.notFound) {
           throw const Failure(Problem.unavailable,'镜像文件名已被占用，请重试');
         }
@@ -39,11 +39,13 @@ extension MirrorArchive on DiskArchive {
 enum MirrorCaptureEnd { stopped, sourceLost }
 
 final class MirrorClip {
-  MirrorClip._(this._archive,this._id,this._metadata,this._tag,this.pending);
+  MirrorClip._(this._archive,this._id,this._metadata,this._tag,this._movie);
   final DiskArchive _archive;
   final String _metadata,_id;
   String get id=>_id;
-  final File _tag,pending;
+  final File _tag,_movie;
+  _DesktopTake? _desktop;
+  File get pending=>_desktop?.file??_movie;
   bool _finished=false;
 
   // Compare between heartbeat confirmations. Texture readbacks are normally
@@ -70,7 +72,7 @@ final class MirrorClip {
     required Future<Uint8List> Function() readFrame,
     required void Function() onStarted,
   }) async {
-    if (_finished || !active()) throw const Failure(Problem.cancelled,'已取消镜像录像');
+    if (_finished || _desktop!=null || !active()) throw const Failure(Problem.cancelled,'已取消镜像录像');
     Future<Uint8List> frame() async {
       final data=await readFrame();
       if (data.length!=width*height*4) throw const FormatException('Invalid RGBA frame');
@@ -86,9 +88,16 @@ final class MirrorClip {
       '-f','rawvideo','-pixel_format','rgba','-video_size',width.toString()+'x'+height.toString(),
       '-framerate','12','-use_wallclock_as_timestamps','1','-i','pipe:0',
       '-an','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',
-      '-threads','2','-movflags','+faststart','-f','mp4',pending.absolute.path,
+      // Emit complete AVC tags immediately. A seekable MP4 muxer can keep
+      // both the index and minutes of a low-bitrate screen in memory.
+      '-threads','2','-tune','zerolatency','-g','24','-vsync','cfr','-flush_packets','1',
+      '-flvflags','no_metadata+no_sequence_end','-f','flv','pipe:1',
     ]);
-    output.stdout.drain<void>().ignore();
+    final take=_desktop=_DesktopTake(_archive,_id);
+    final drain=take.write(output.stdout);
+    // Observe disk failures while the producer is still feeding raw frames.
+    // Always join the sink before the caller can inspect or release the take.
+    drain.catchError((Object _) {output.kill();}).ignore();
     output.stderr.drain<void>().ignore();
     Future<void> writeFrame() async {
       output.stdin.add(data);
@@ -146,6 +155,7 @@ final class MirrorClip {
         try {await finished.timeout(const Duration(seconds:2));}
         on TimeoutException {output.kill(ProcessSignal.sigkill);}
       }
+      await drain;
     }
   }
 
@@ -174,6 +184,7 @@ final class MirrorClip {
         _archive._active.remove(_id);
       }
     }
+    if (_desktop?.owned==false) return false;
     try {
       return await FileSystemEntity.type(pending.path,followLinks:false)==FileSystemEntityType.file &&
           await pending.length()>0 && await _ownsTag();
@@ -185,8 +196,10 @@ final class MirrorClip {
     try {
       if (!await _ownsTag()) return;
       final type=await FileSystemEntity.type(pending.path,followLinks:false);
-      if (type==FileSystemEntityType.file && (discard || await pending.length()==0)) {
+      if (_desktop?.owned!=false && type==FileSystemEntityType.file &&
+          (discard || await pending.length()==0)) {
         await _discard(pending);
+        if (!await pending.exists()) await _desktop?.journal.retire();
       }
       if (await FileSystemEntity.type(pending.path,followLinks:false)==FileSystemEntityType.notFound &&
           await FileSystemEntity.type(_archive._path(_id+'.mp4').path,followLinks:false)==FileSystemEntityType.notFound) {
@@ -208,6 +221,11 @@ final class MirrorClip {
           await FileSystemEntity.type(pending.path,followLinks:false)!=FileSystemEntityType.file) {
         throw const Failure(Problem.unavailable,'镜像录像没有完整的视频数据，请稍后重试');
       }
+      final take=_desktop;
+      if (take!=null) {
+        await take.publish(this);
+        return;
+      }
       final length=await pending.length();
       if (!await DiskArchive._looksPlayable(pending,tracks:_movieVideo)) {
         throw const Failure(Problem.unavailable,'镜像录像没有完整的视频数据，请稍后重试');
@@ -218,6 +236,83 @@ final class MirrorClip {
       rethrow;
     } finally {
       _archive._active.remove(_id);
+    }
+  }
+}
+
+/// The desktop encoder produces a video-only FLV stream. Reuse the direct
+/// recorder's framing, private receipts and lossless MP4 writer. A crash
+/// leaves the same recoverable source as an interrupted livestream.
+final class _DesktopTake {
+  _DesktopTake(DiskArchive archive,String key)
+      :file=archive._path(key+'.flv.part'),journal=_CaptureJournal(archive,key+'.flv.part',requiredForPlayback:true);
+  final File file;
+  final _CaptureJournal journal;
+  bool owned=false;
+  int _bytes=0;
+  String? _sample;
+
+  Future<void> write(Stream<List<int>> stream) async {
+    final writer=_CaptureWriter(file,const Duration(days:1),64);
+    final frames=_FlvFrames();
+    Uint8List? config;
+    try {
+      await for (final chunk in stream) {
+        for (final unit in frames.add(chunk is Uint8List?chunk:Uint8List.fromList(chunk))) {
+          if (!owned && config==null) {
+            // With metadata disabled the first tag is the AVC configuration.
+            // Do not create a recording until an actual frame follows it.
+            config=unit;
+            continue;
+          }
+          if (config!=null) {
+            await writer.add((BytesBuilder(copy:false)..add(config)..add(unit)).takeBytes());
+            _bytes=config.length;
+            config=null;
+            owned=true;
+          } else {
+            await writer.add(unit);
+          }
+          _bytes+=unit.length;
+          await journal.mark(writer,_bytes,segmented:true,force:false,paired:false);
+        }
+      }
+      if (!owned || frames.hasTail) {
+        throw const Failure(Problem.decoder,'镜像录像没有完整的视频数据，请稍后重试');
+      }
+      await journal.mark(writer,_bytes,segmented:true,force:true,paired:false);
+    } finally {
+      await writer.close();
+    }
+    _sample=await journal.archive._sample(file,journal.id,_bytes);
+  }
+
+  Future<void> publish(MirrorClip clip) async {
+    final archive=journal.archive;
+    final id=clip.id+'.mp4';
+    Future<bool> unchanged() async =>_sample!=null && await clip._ownsTag() &&
+        _sample==await archive._sample(file,journal.id,_bytes);
+    if (!await unchanged()) throw const Failure(Problem.unavailable,'录制文件已变化，请刷新后再试');
+    final candidate=archive._side(clip.id,'repack-'+DateTime.now().microsecondsSinceEpoch.toString()+'.mp4');
+    final result=await _portableMp4(file.absolute.path,candidate.absolute.path,false,format:'flv');
+    if (!result.saved) throw const Failure(Problem.decoder,'MP4 转封装未完成，已保留原片');
+    try {
+      if (!await DiskArchive._looksPlayable(candidate,tracks:_movieVideo) || !await unchanged()) {
+        throw const Failure(Problem.unavailable,'录制文件已变化，请刷新后再试');
+      }
+      await archive._publishCapture(candidate,id,await candidate.length(),paired:false);
+    } catch (_) {
+      await MirrorClip._discard(candidate);
+      rethrow;
+    }
+    // A lost volume after publication must not remove an unrelated source.
+    try {
+      if (await unchanged()) {
+        await file.delete();
+        await journal.retire();
+      }
+    } on FileSystemException {
+      // The finished MP4 remains playable even when cleanup is deferred.
     }
   }
 }
