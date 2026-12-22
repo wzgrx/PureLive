@@ -47358,5 +47358,23 @@
         "await _controller!.retryTranslation(roomKey, expected);"
       ]
     ]
+  },
+  {
+    "screens": [
+      "ui.room.info"
+    ],
+    "note": "mpv 分列输出与解码丢帧，仅在播放器报告等待缓存时标注等待缓冲。快手竖播为 Android 9 模拟器采样，未覆盖原电视。",
+    "links": [
+      [
+        "丢帧与缓冲采集",
+        "packages/media/lib/astra_media.dart",
+        "dropCounts:(output:integer('frame-drop-count')"
+      ],
+      [
+        "播放信息与复制",
+        "packages/presentation/lib/src/media_info.dart",
+        "'丢帧':"
+      ]
+    ]
   }
 ]

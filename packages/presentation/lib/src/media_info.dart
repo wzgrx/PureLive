@@ -243,6 +243,8 @@ class _MediaInfoState extends State<_MediaInfo> with WidgetsBindingObserver {
       if((data?.sampleRate??0)>0) _unit(data!.sampleRate!/1000,'kHz'),
       if((data?.channels??0)>0) data!.channels.toString()+' '+ClientWords.of(context,'声道')
     ];
+    final counts=data?.dropCounts;
+    final buffer=_unit(data?.buffered,'s');
     final dropped=data?.dropped?.toString()??'—';
     final decoded=data==null || data.decoded==null?'—':(data.estimated?'约 ':'')+data.decoded.toString();
     return {
@@ -282,8 +284,11 @@ class _MediaInfoState extends State<_MediaInfo> with WidgetsBindingObserver {
             recent?.dropRatio==null?null:recent!.dropRatio!*100,'%'),
       },
       '音频':audio.isEmpty?'—':audio.join(' · '),
-      '丢帧 / 已解码':dropped+' / '+decoded,
-      '缓冲':_unit(data?.buffered,'s'),
+      if (counts!=null)
+        '丢帧':"输出 ${counts.output??'—'} · 解码 ${counts.decoder??'—'}"
+      else
+        '丢帧 / 已解码':dropped+' / '+decoded,
+      '缓冲':data?.waitingForCache==true?(buffer=='—'?'等待缓冲':'等待缓冲 · '+buffer):buffer,
       '下载速率':bytes==null?'—':bytes>=1048576?_unit(bytes/1048576,'MiB/s'):_unit(bytes/1024,'KiB/s'),
       '线路':line==null?'—':ClientWords.of(context,'线路')+' '+QualityOrder.lineNumber(info!,i).toString(),
       '流主机':host.isEmpty?'—':host,

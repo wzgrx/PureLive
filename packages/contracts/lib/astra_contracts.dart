@@ -2063,13 +2063,18 @@ final class VideoMetrics {
   const VideoMetrics({required this.engine,this.output,this.hardware,this.requested,this.decoder,
     this.audioOutput,this.gpuContext,this.interop,this.mpvVersion,this.ffmpegVersion,
     this.width,this.height,this.codec,this.audio,this.rate,this.sampleRate,
-    this.channels,this.buffered,this.bytesPerSecond,this.dropped,this.decoded,this.estimated=false,this.frames,this.mediaPositionMs});
+    this.channels,this.buffered,this.bytesPerSecond,this.dropped,this.decoded,this.estimated=false,
+    this.dropCounts,this.waitingForCache,this.frames,this.mediaPositionMs});
   final String engine;
   final String? output,hardware,requested,decoder,codec,audio;
   /// Read from the running player. A missing value conveys no evidence of a
   /// selected backend, even when a particular output was requested.
   final String? audioOutput,gpuContext,interop,mpvVersion,ffmpegVersion;
   final int? width,height,sampleRate,channels,dropped,decoded;
+  /// Independent cumulative counters. Null means the stage did not report.
+  final ({int? output,int? decoder})? dropCounts;
+  /// Playback actually stopped for cache refill, independent of buffer depth.
+  final bool? waitingForCache;
   final double? rate,buffered,bytesPerSecond;
   final int? mediaPositionMs;
   /// Monotonic output counters. Rendered buffers are not display refreshes.

@@ -409,7 +409,7 @@ function theater63(s=theaterState63()){
  }else if(l==='metrics'){
   const sample=i===32?s.decoderSample:'';
   const trying=sample==='trial';
-  let metrics=v;
+  let metrics=i===32?v.flatMap(x=>x.startsWith('下载速率:')?['丢帧:输出 0 · 解码 0',x]:[x]):v;
   if(sample==='bilibili'&&s.biliMetrics){
    const {quality,line,route}=s.biliMetrics;
    // Public metadata does not contain an actual decoder measurement.
@@ -418,6 +418,10 @@ function theater63(s=theaterState63()){
     ...(route.hint?['来源提示:'+(route.hint==='Raw 候选'?
      'Raw 候选 · 仅依据平台线路标记，未核实原始码率':route.hint)]:[]),
     '线路:线路 '+line,'实际硬解:—','分辨率:—','帧率:—','下载速率:—']
+  }else if(sample==='ksCache'){
+   metrics=['内核:Android · mpv','视频输出:gpu','请求解码:软件解码','实际硬解:软件解码',
+    '线路类型:FLV','视频编码:H.264','分辨率:912 × 1920','帧率:60 fps',
+    '丢帧:输出 239 · 解码 0','缓冲:等待缓冲 · 0.13 s'];
   }else if(['vaapi','copyBack','software','pendingDecoder'].includes(sample)){
    const direct=sample==='vaapi',waiting=sample==='pendingDecoder';
    const actual=direct?'vaapi':sample==='copyBack'?'vaapi-copy · 硬解后复制到内存':waiting?'—':'软件解码';
@@ -425,7 +429,8 @@ function theater63(s=theaterState63()){
     'FFmpeg:'+(direct?'8.1.2':'n9.1'),'视频输出:libmpv','音频输出:pipewire',
     '请求解码:'+(direct?'vaapi,vaapi-copy':'vaapi,auto-copy'),'实际硬解:'+actual,
     ...(direct?['硬解互操作:vaapi-egl','图形上下文:wayland']:[]),
-    '视频编码:H.264','分辨率:'+(waiting?'—':'960 × 544'),'帧率:'+(waiting?'—':'30 fps')];
+    '视频编码:H.264','分辨率:'+(waiting?'—':'960 × 544'),'帧率:'+(waiting?'—':'30 fps'),
+    '丢帧:'+(waiting?'输出 — · 解码 —':sample==='software'?'输出 0 · 解码 3':'输出 0 · 解码 0')];
   }else if(sample==='cc'&&s.ccMetrics){
    const {quality,line}=s.ccMetrics;
    const kbps=quality==='原画'?7999:quality==='高清'?1000:0;

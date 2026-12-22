@@ -210,7 +210,7 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
     for(final key in [
       'current-vo','hwdec-current','video-codec','video-format','container-fps','estimated-vf-fps',
       'audio-codec-name','audio-params/samplerate','audio-params/channel-count',
-      'frame-drop-count','decoder-frame-drop-count','estimated-frame-number','demuxer-cache-duration',
+      'frame-drop-count','decoder-frame-drop-count','paused-for-cache','demuxer-cache-duration',
       'cache-speed',
       if (Platform.isLinux) ...['current-ao','gpu-context','hwdec-interop','hwdec','mpv-version','ffmpeg-version'],
     ]) {
@@ -242,9 +242,11 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
       width:player.state.width,height:player.state.height,
       rate:fps,
       audio:fields['audio-codec-name'],sampleRate:integer('audio-params/samplerate'),
-      channels:integer('audio-params/channel-count'),dropped:integer('frame-drop-count')??
-        integer('decoder-frame-drop-count'),decoded:integer('estimated-frame-number'),
-      estimated:true,buffered:decimal('demuxer-cache-duration'),bytesPerSecond:decimal('cache-speed'));
+      channels:integer('audio-params/channel-count'),
+      // mpv's estimated-frame-number is a position, not a decoded frame count.
+      dropCounts:(output:integer('frame-drop-count'),decoder:integer('decoder-frame-drop-count')),
+      waitingForCache:switch(fields['paused-for-cache']){'yes'=>true,'no'=>false,_=>null},
+      buffered:decimal('demuxer-cache-duration'),bytesPerSecond:decimal('cache-speed'));
   }
 
   bool _snapshotting=false;

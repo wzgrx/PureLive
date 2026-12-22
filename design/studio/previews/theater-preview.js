@@ -125,9 +125,11 @@ function bindTheater63(el,s){
    rebind:'等待纹理首帧',restored:'纹理已恢复',frozen:'时钟与画面停滞'};
   Object.assign(modes,{vaapi:'Linux · VA-API',copyBack:'Linux · VA-API 回拷',
    software:'Linux · 软件解码',pendingDecoder:'Linux · 等待解码信息'});
+  modes.ksCache='快手 · 竖播缓冲';
   if(s.ccMetrics)modes.cc='网易 CC · 线路标称';
   if(s.biliMetrics)modes.bilibili='哔哩哔哩 · 平台响应';
   const remarks={
+   ksCache:'Android 9 模拟器的快手竖播采样。输出与解码分别计数，等待缓冲由播放器报告。',
    vaapi:'播放器报告 VA-API。视频输出、硬件解码和音频输出分别读取。',
    copyBack:'解码后复制到系统内存。CPU 负载和画面是否嵌入仍需分别确认。',
    software:'请求了硬件解码，当前播放器报告软件解码。',
