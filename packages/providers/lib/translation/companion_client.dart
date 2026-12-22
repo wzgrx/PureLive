@@ -6,6 +6,32 @@ import 'package:astra_contracts/astra_contracts.dart';
 
 import 'translation_http.dart';
 
+const _modelFailure = TranslationError(
+  TranslationErrorKind.modelUnavailable,
+  '请检查主机模型和运行环境',
+);
+
+TranslationError _translationFailure(TranslationHttpResponse response) {
+  if (response.statusCode == 422) {
+    return const TranslationError(
+      TranslationErrorKind.unsupportedLanguage,
+      '请检查主机模型支持的语种和文本长度',
+      statusCode: 422,
+    );
+  }
+  if (response.statusCode == 503) {
+    try {
+      final body = jsonDecode(response.body);
+      if (body is Json && body['code'] == 'model_unavailable') {
+        return _modelFailure;
+      }
+    } on FormatException {
+      // Older hosts and proxies may send plain text for a transient outage.
+    }
+  }
+  return mapHttpError(response);
+}
+
 /// Parsed response from Companion `GET /v1/health`.
 final class CompanionHealthStatus {
   const CompanionHealthStatus({
@@ -404,7 +430,7 @@ final class CompanionTranslationClient implements SpeechProvider {
       if (!resp.isSuccess) {
         yield TranslationFailure(
           requestId: request.requestId,
-          error: mapHttpError(resp),
+          error: _translationFailure(resp),
         );
         return;
       }
@@ -637,7 +663,7 @@ final class _CompanionSpeechSession implements SpeechSession {
     this.cancelToken,
   }) {
     // P0-2: Retain cancelToken listener for entire session lifetime to abort queued writes & close socket immediately!
-    cancelToken?.addListener(_onExternalCancelled);
+    cancelToken?.addListener(_endSession);
     _sub = _duplex.frames.listen(
       _onFrame,
       onError: (Object e) {
@@ -663,7 +689,7 @@ final class _CompanionSpeechSession implements SpeechSession {
           )));
         }
         _closed = true;
-        cancelToken?.removeListener(_onExternalCancelled);
+        cancelToken?.removeListener(_endSession);
         _closeEventsSafely();
         unawaited(_duplex.close().catchError((Object _) {}));
       },
@@ -689,7 +715,8 @@ final class _CompanionSpeechSession implements SpeechSession {
   StreamSubscription<List<int>>? _sub;
   bool _closed = false;
 
-  void _onExternalCancelled() {
+  void _endSession() {
+    cancelToken?.removeListener(_endSession);
     if (_closed) return;
     _closed = true;
     unawaited(_duplex.close().catchError((Object _) {}));
@@ -804,14 +831,22 @@ final class _CompanionSpeechSession implements SpeechSession {
             ),
           );
         case 'error':
-          _events.add(
-            SpeechFailure(
-              TranslationError(
-                TranslationErrorKind.protocol,
-                safeJsonString(decoded['message']) ?? 'Companion 推理错误',
-              ),
+          final error = switch (decoded['code']) {
+            'model_unavailable' => _modelFailure,
+            'busy' => const TranslationError(
+              TranslationErrorKind.rateLimited, '主机繁忙，请稍后重试', retryable: true,
             ),
-          );
+            'invalid_input' => const TranslationError(
+              TranslationErrorKind.unsupportedFormat, '请检查音频格式和语种',
+            ),
+            _ => const TranslationError(
+              TranslationErrorKind.protocol, 'Companion 推理错误',
+            ),
+          };
+          _events.add(SpeechFailure(error));
+          // A terminal error replaces the recording acknowledgement. Do not
+          // report the following socket close as a second network failure.
+          _endSession();
       }
     } on FormatException {
       _events.add(
@@ -874,7 +909,7 @@ final class _CompanionSpeechSession implements SpeechSession {
 
   @override
   Future<void> cancel() async {
-    cancelToken?.removeListener(_onExternalCancelled);
+    cancelToken?.removeListener(_endSession);
     if (_closed) {
       try {
         await _sub?.cancel();

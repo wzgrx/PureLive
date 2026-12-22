@@ -1,4 +1,5 @@
 """Transport and timing fixtures. No model weights, microphones or external hosts."""
+import asyncio
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
@@ -59,6 +60,44 @@ class CompanionProtocol(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(Pairing(self.auth.path).accepts("Bearer " + token))
         self.auth.revoke_all()
         self.assertFalse(Pairing(self.auth.path).accepts("Bearer " + token))
+
+    async def test_translation_does_not_queue_behind_next_speech_window(self):
+        pin, _ = self.auth.begin()
+        headers = {"Authorization": "Bearer " + self.auth.exchange(pin)}
+        entered, release = threading.Event(), threading.Event()
+
+        def busy(pcm, source):
+            entered.set()
+            release.wait(5)
+            raise RuntimeError("private native diagnostic")
+
+        self.engine.transcribe = busy
+        ws = await self.client.ws_connect("/v1/speech", headers=headers)
+        try:
+            await ws.send_json(dict(type="session.start", mode="chunkedAsr",
+                                    encoding="pcmS16le", sample_rate=16000, channels=1))
+            await ws.send_bytes(bytes(SECOND))
+            await ws.send_json(dict(type="input.commit"))
+            self.assertTrue(await asyncio.to_thread(entered.wait, 2))
+            request = dict(items=[dict(id="a", text="猫")], source_language="ja",
+                           target_language="zh", context=dict(glossary={"猫": "小猫"}))
+            res = await asyncio.wait_for(self.client.post(
+                "/v1/translate", headers=headers, json=request), 2)
+            self.assertEqual((await res.json())["translations"], [dict(id="a", text="小猫")])
+        finally:
+            release.set()
+        error = await ws.receive_json(timeout=2)
+        self.assertEqual((error["type"], error["code"]), ("error", "model_unavailable"))
+        self.assertNotIn("private", str(error))
+        await ws.close()
+
+        def unavailable(*args):
+            raise RuntimeError("private native diagnostic")
+
+        self.engine.translate = unavailable
+        res = await self.client.post("/v1/translate", headers=headers, json=request)
+        self.assertEqual(res.status, 503)
+        self.assertEqual(await res.json(), {"code": "model_unavailable"})
 
     async def test_batch_and_recording_end(self):
         self.assertEqual((await self.client.get("/v1/models")).status, 401)

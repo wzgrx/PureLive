@@ -613,6 +613,14 @@
       ],
       [
         "apps/companion/server.py",
+        "class Scheduler:"
+      ],
+      [
+        "packages/providers/lib/translation/companion_client.dart",
+        "TranslationError _translationFailure("
+      ],
+      [
+        "apps/companion/server.py",
         "def speech_boundary("
       ],
       [

@@ -448,6 +448,40 @@ void main() {
       expect(http.calls, hasLength(1));
     });
 
+    test('model failures survive HTTP and the recording socket close', () async {
+      final duplex = _FakeTextDuplex();
+      final http = _FakeHttpClient()
+        ..handler = (_, _, _) async => const TranslationHttpResponse(
+          statusCode: 503,
+          body: '{"code":"model_unavailable"}',
+        );
+      final client = CompanionTranslationClient(
+        sockets: _FakeSockets(duplex),
+        pairingToken: 'plct1_${List.filled(43, 'x').join()}',
+        httpClient: http,
+      );
+      final text = await client.asTextTranslator().translate(
+        const TranslationRequest(
+          requestId: 'test',
+          epoch: TranslationEpoch(),
+          items: [TranslationItem(id: 'a', text: 'hello')],
+          targetLanguage: 'zh-CN',
+        ),
+      ).toList();
+      expect(text.whereType<TranslationFailure>().single.error.kind,
+          TranslationErrorKind.modelUnavailable);
+
+      final session = await client.open(const SpeechRequest(
+        epoch: TranslationEpoch(), mode: SpeechMode.chunkedAsr, recording: true,
+      ));
+      final events = session.events.toList();
+      duplex.pushJson({'type': 'error', 'code': 'model_unavailable'});
+      await duplex.incoming.close();
+      final failure = (await events).whereType<SpeechFailure>().single;
+      expect(failure.error.kind, TranslationErrorKind.modelUnavailable);
+      await session.cancel();
+    });
+
     test('recording carries its resume clock and waits for progress and the final byte count', () async {
       for (final complete in [true, false]) {
         final duplex = _FakeTextDuplex();

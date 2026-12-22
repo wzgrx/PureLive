@@ -47181,5 +47181,33 @@
         "final previousRooms = {"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.LivePlay"
+    ],
+    "note": "本地 HLS 英中字幕在 Windows 上逐句显示。主机模型故障和网络中断分别处理，线上直播与长时负载待验。",
+    "links": [
+      [
+        "播放取音",
+        "apps/client/lib/playback_pcm.dart",
+        "final class PlaybackPcm implements AudioSource"
+      ],
+      [
+        "Companion 语音失败",
+        "packages/providers/lib/translation/companion_client.dart",
+        "final error = switch (decoded['code'])"
+      ],
+      [
+        "翻译状态",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "TranslationStateReason _failureReason("
+      ],
+      [
+        "双语字幕层",
+        "native/astra_ui/lib/src/live_caption_overlay.dart",
+        "class LiveCaptionOverlay extends StatefulWidget"
+      ]
+    ]
   }
 ]

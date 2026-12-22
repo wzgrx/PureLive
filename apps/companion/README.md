@@ -4,7 +4,7 @@
 
 ## 环境和模型
 
-在本目录使用 Python 3.11 或 3.12 的独立虚拟环境。使用 CPU 时默认两条推理线程。选择 GPU 前请核对本机 [CTranslate2 运行环境](https://opennmt.net/CTranslate2/installation.html) 与驱动。
+在本目录使用 Python 3.11 或 3.12 的独立虚拟环境。语音识别和文本翻译各自串行，可同时运行，合计最多 8 个在途任务。使用 CPU 时每个模型默认配置两条推理线程。选择 GPU 前请核对本机 [CTranslate2 运行环境](https://opennmt.net/CTranslate2/installation.html) 与驱动。模型能加载后还需用短语音试译，首次推理才会加载部分动态库。若提示检查模型，请确认主机进程能找到与当前引擎匹配的 cuBLAS 和 cuDNN。
 
 ~~~sh
 python -m venv .venv

@@ -25,17 +25,28 @@ SECOND = RATE * 2
 GROUP = "_purelive-tr._tcp.local."
 
 
+class ModelUnavailable(Exception):
+    """Failure inside the native model, independent of the transport."""
+
+
 class Scheduler:
     """Bound queued work even when a caller disconnects mid-inference."""
     def __init__(self):
-        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="inference")
+        # Serial per model. A new Whisper window must not hold the previous
+        # caption's translation behind seconds of unrelated recognition.
+        self.speech = ThreadPoolExecutor(max_workers=1, thread_name_prefix="speech")
+        self.text = ThreadPoolExecutor(max_workers=1, thread_name_prefix="translation")
         self.pending = set()
         self._speech_prepared = False
 
-    def _submit(self, operation, *args):
+    def shutdown(self):
+        for worker in (self.speech, self.text):
+            worker.shutdown(wait=False, cancel_futures=True)
+
+    def _submit(self, worker, operation, *args):
         if len(self.pending) >= 8:
-            raise web.HTTPServiceUnavailable()
-        future = asyncio.get_running_loop().run_in_executor(self.worker, operation, *args)
+            raise web.HTTPTooManyRequests()
+        future = asyncio.get_running_loop().run_in_executor(worker, operation, *args)
         self.pending.add(future)
         def retire(done):
             self.pending.discard(done)
@@ -45,16 +56,22 @@ class Scheduler:
         future.add_done_callback(retire)
         return future
 
-    async def run(self, operation, *args):
+    async def run(self, worker, operation, *args):
         # Do not release capacity until a running native operation actually ends.
-        return await asyncio.shield(self._submit(operation, *args))
+        future = self._submit(worker, operation, *args)
+        try:
+            return await asyncio.shield(future)
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ModelUnavailable from exc
 
     def prepare_live_speech(self, engine):
         if engine.device != "cuda" or self._speech_prepared or self.pending:
             return
         # Submit once before the first live PCM. Keep reading the socket while
         # the same serial worker initializes. Real inference can always retry.
-        future = self._submit(engine.prepare_speech)
+        future = self._submit(self.speech, engine.prepare_speech)
         self._speech_prepared = True
 
         def report(done):
@@ -117,7 +134,8 @@ class Audio:
         # One clock anchor per uninterrupted span. Rounding each chunk
         # independently loses half a microsecond per odd sample count.
         offset = self.origin + self.clock_bytes * 1_000_000 // SECOND
-        events = await self.scheduler.run(self.engine.transcribe, raw, self.source)
+        events = await self.scheduler.run(self.scheduler.speech, self.engine.transcribe,
+                                          raw, self.source)
         for event in events:
             self.sequence += 1
             event["start_us"] += offset
@@ -250,13 +268,12 @@ def application(engine, pairing):
                         k.strip() and len(k) <= 128 for k, v in glossary.items())):
             raise web.HTTPBadRequest()
         try:
-            translated = await scheduler.run(engine.translate, rows, source, target, glossary)
+            translated = await scheduler.run(scheduler.text, engine.translate, rows,
+                                             source, target, glossary)
         except ValueError:
             raise web.HTTPUnprocessableEntity(text="当前语种或文本长度与主机模型不匹配") from None
-        except web.HTTPException:
-            raise
-        except Exception:
-            raise web.HTTPServiceUnavailable() from None
+        except ModelUnavailable:
+            return web.json_response({"code": "model_unavailable"}, status=503)
         return web.json_response({"translations": translated, "request_id": body.get("request_id")})
 
     async def speech(request):
@@ -277,11 +294,17 @@ def application(engine, pairing):
                     break
         except (ConnectionError, asyncio.CancelledError):
             raise
-        except Exception:
-            if ws.prepared and not ws.closed:
-                await ws.send_json({"type": "error", "message": "主机未能处理本段音频，请检查模型和音频格式"})
+        except (ModelUnavailable, web.HTTPTooManyRequests, ValueError) as exc:
             if not ws.prepared:
                 raise
+            if isinstance(exc, ModelUnavailable):
+                code, message = "model_unavailable", "请检查主机语音模型和运行环境"
+            elif isinstance(exc, web.HTTPTooManyRequests):
+                code, message = "busy", "主机繁忙，请稍后重试"
+            else:
+                code, message = "invalid_input", "请检查音频格式和语种"
+            if not ws.closed:
+                await ws.send_json({"type": "error", "code": code, "message": message})
         finally:
             sessions.discard(ws)
             if ws.prepared:
@@ -291,7 +314,7 @@ def application(engine, pairing):
     async def shutdown(app):
         for ws in tuple(sessions):
             await ws.close(code=1001)
-        scheduler.worker.shutdown(wait=False, cancel_futures=True)
+        scheduler.shutdown()
 
     app.on_shutdown.append(shutdown)
     app.add_routes([web.get("/v1/health", health), web.post("/v1/pair", pair),
