@@ -48,6 +48,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
   static const _movieChannel=MethodChannel('astra/mirror_movie');
   static const _native=MethodChannel('astra/screen_share');
   final Host host;
+  static const _heartbeat = Duration(seconds:2);
   late final AppLifecycleListener _life;
   DesktopHost? _desktop;
   StreamSubscription<WindowMode>? _windowModes;
@@ -134,7 +135,7 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
         throw const Failure(Problem.cancelled,'应用已离开前台');
       }
       call.watch.reset();
-      call.timer=Timer.periodic(const Duration(seconds:2),(_)=>_check(call));
+      call.timer=Timer.periodic(_heartbeat,(_)=>_check(call));
       if (device!=null) {
         call.armed=true;
         _refresh();

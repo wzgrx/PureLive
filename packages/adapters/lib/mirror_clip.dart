@@ -46,12 +46,27 @@ final class MirrorClip {
   final File _tag,pending;
   bool _finished=false;
 
+  // Compare between heartbeat confirmations. Texture readbacks are normally
+  // aligned RGBA. Keep byte comparisons valid for offset buffer views too.
+  static bool _samePixels(Uint8List a, Uint8List b) {
+    if (a.length!=b.length) return false;
+    final aligned=((a.offsetInBytes|b.offsetInBytes|a.length)&3)==0;
+    final List<int> left=aligned?Uint32List.sublistView(a):a;
+    final List<int> right=aligned?Uint32List.sublistView(b):b;
+    for (var i=0;i<left.length;i++) {
+      if (left[i]!=right[i]) return false;
+    }
+    return true;
+  }
+
   /// Encode only the approved remote texture. Read the first frame before
   /// opening a file so cancellation cannot leave an empty MP4 header behind.
   Future<MirrorCaptureEnd> encodeDesktop({
     required int width,
     required int height,
     required bool Function() active,
+    // Last confirmed heartbeat, or null while the peer is unresponsive.
+    Duration? Function()? peerPulse,
     required Future<Uint8List> Function() readFrame,
     required void Function() onStarted,
   }) async {
@@ -62,6 +77,9 @@ final class MirrorClip {
       return data;
     }
     var data=await frame();
+    Uint8List? written;
+    Duration? confirmed;
+    var held=false;
     if (_finished || !active()) throw const Failure(Problem.cancelled,'已取消镜像录像');
     final output=await Process.start('ffmpeg',[
       '-hide_banner','-loglevel','error','-nostdin','-n',
@@ -72,6 +90,10 @@ final class MirrorClip {
     ]);
     output.stdout.drain<void>().ignore();
     output.stderr.drain<void>().ignore();
+    Future<void> writeFrame() async {
+      output.stdin.add(data);
+      await output.stdin.flush().timeout(const Duration(seconds:3));
+    }
     var exited=false;
     final finished=output.exitCode.whenComplete(() {exited=true;});
     final clock=Stopwatch();
@@ -80,8 +102,17 @@ final class MirrorClip {
       onStarted();
       clock.start();
       while (!exited) {
-        output.stdin.add(data);
-        await output.stdin.flush().timeout(const Duration(seconds:3));
+        // Only advance a still picture with evidence that the peer is alive.
+        // Changed pixels always pass. FFmpeg uses wall time, so the next
+        // confirmed frame fills the gap without buffering duplicate images.
+        final pulse=peerPulse?.call();
+        held=peerPulse!=null && written!=null && (pulse==null || pulse==confirmed) &&
+            _samePixels(data,written);
+        if (!held) {
+          await writeFrame();
+          written=data;
+          confirmed=pulse;
+        }
         final wait=83333-clock.elapsedMicroseconds;
         if (wait>0 && active()) {
           await Future<void>.delayed(Duration(microseconds:wait));
@@ -97,6 +128,11 @@ final class MirrorClip {
           break;
         }
         if (!active()) break;
+      }
+      // A manual stop can fall between pulses on a healthy static screen.
+      // Never extend the clip to the timeout when the sender vanished.
+      if (held && !exited && end==MirrorCaptureEnd.stopped && peerPulse?.call()!=null) {
+        await writeFrame();
       }
       await output.stdin.close().timeout(const Duration(seconds:4));
       final result=await finished.timeout(const Duration(seconds:10));

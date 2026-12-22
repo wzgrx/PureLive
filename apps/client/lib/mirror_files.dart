@@ -270,6 +270,11 @@ final class _MirrorMovie {
     return clip.encodeDesktop(
       width:width,height:height,
       active:()=>!stopping && link._owns(call),
+      // A lost sender can leave a fully readable last texture for the
+      // entire reconnection grace period. A static but responsive peer
+      // still needs a recording that spans the full elapsed time.
+      peerPulse:()=>call.watch.elapsed-call.seen <=
+          _ScreenLink._heartbeat+const Duration(milliseconds:500)?call.seen:null,
       readFrame:()=>_mirrorPixels(renderer,width,height),
       onStarted:()=>_watch(clip.pending),
     );

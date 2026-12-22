@@ -30,6 +30,82 @@ void main() {
     },
   );
 
+  test(
+    'desktop keeps static live time and new pixels but omits an unconfirmed frozen tail',
+    () async {
+      final root = await Directory.systemTemp.createTemp('astra-presence-');
+      addTearDown(() => root.delete(recursive: true));
+      final archive = DiskArchive(root);
+      final clip = await archive.createMirrorClip();
+      final clock = Stopwatch();
+      var frame = 0;
+      var lastChange = Duration.zero;
+      final end = await clip.encodeDesktop(
+        width: 160,
+        height: 90,
+        active: () => frame < 28,
+        onStarted: clock.start,
+        // A short interruption, then the same still image is confirmed again.
+        // The video can also advance while the control channel is missing.
+        peerPulse: () => frame <= 3
+            ? Duration.zero
+            : frame >= 8 && frame <= 10 ? const Duration(seconds: 1) : null,
+        readFrame: () async {
+          frame++;
+          if (frame == 13) lastChange = clock.elapsed;
+          final pixels = Uint8List(160 * 90 * 4);
+          return pixels..fillRange(0, pixels.length, frame < 13 ? 40 : 210);
+        },
+      );
+      expect(end, MirrorCaptureEnd.stopped);
+      await clip.finish(keep: true);
+      final movie = archive.open((await archive.list()).single).link!.toFilePath();
+      final decoded = await Process.run('ffmpeg', [
+        '-v', 'error', '-xerror', '-i', movie, '-vf', 'scale=1:1',
+        '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1',
+      ], stdoutEncoding: null);
+      expect(decoded.exitCode, 0);
+      final samples = decoded.stdout as List<int>;
+      expect(samples.first, lessThan(80));
+      expect(samples.last, greaterThan(160));
+      // Wall-clock encoding fills the recovered interval, not the last
+      // fifteen identical samples after both signals disappear.
+      expect(samples.length / 12, closeTo(lastChange.inMilliseconds / 1000, 0.5));
+    },
+    skip: Platform.environment['PURELIVE_TEST_FFMPEG'] != '1',
+  );
+
+  test(
+    'manual stop preserves a still screen before the second peer pulse',
+    () async {
+      final root = await Directory.systemTemp.createTemp('astra-still-');
+      addTearDown(() => root.delete(recursive: true));
+      final archive = DiskArchive(root);
+      final clip = await archive.createMirrorClip();
+      var frames = 0;
+      await clip.encodeDesktop(
+        width: 160,
+        height: 90,
+        active: () => frames < 14,
+        onStarted: () {},
+        peerPulse: () => Duration.zero,
+        readFrame: () async {
+          frames++;
+          return Uint8List(160 * 90 * 4);
+        },
+      );
+      await clip.finish(keep: true);
+      final saved = (await archive.list()).single;
+      final duration = await Process.run('ffprobe', [
+        '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0',
+        archive.open(saved).link!.toFilePath(),
+      ]);
+      expect(duration.exitCode, 0);
+      expect(double.parse(duration.stdout as String), greaterThan(0.7));
+    },
+    skip: Platform.environment['PURELIVE_TEST_FFMPEG'] != '1',
+  );
+
   for (final stopping in [false, true]) {
     test(
       'desktop flushes buffered frames when the texture disappears (stop=$stopping)',
