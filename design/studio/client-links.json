@@ -3481,8 +3481,18 @@
       "setting.desktop_volume",
       "setting.mobile_volume"
     ],
-    "note": "独立音量与房间增益，支持试听与恢复全局设置。宽屏底栏百分比和 M 共用同一状态。音频输出、缩放、焦点与平台回归待集中验收。",
+    "note": "独立音量与房间增益，支持试听与恢复全局设置。宽屏底栏百分比和 M 共用同一状态。切换主声道保持各房间增益，静音后调增益仍保持静音。Windows 和 Linux 已核对双房间 PCM 输出，实际设备路由待验。",
     "links": [
+      [
+        "播放器增益兼容",
+        "packages/media/lib/astra_media.dart",
+        "Future<String?> _selectGainProperty("
+      ],
+      [
+        "多画面主声道交接",
+        "packages/application/lib/src/mixer.dart",
+        "Future<void> reconcile("
+      ],
       [
         "房间增益面板",
         "packages/presentation/lib/src/room_sound.dart",

@@ -40,6 +40,12 @@
 
 ## 2026-12-22 工作区集中验收
 
+### [#108](https://github.com/wzgrx/PureLive/issues/108) 房间增益实际输出
+
+- Windows 调试宿主的 mpv v0.36.0-403 没有 `volume-gain`。两个房间从旧格式 SQLite 设置读取音量与增益，分别由 Mixer 和 WatchSession 控制。固定 440 Hz 低电平信号，播放器以 48 kHz 双声道 PCM 输出到各自文件。修复前 −6、0、+6 dB 的稳定段电平均为 −21.07 dBFS。
+- [播放器](../packages/media/lib/astra_media.dart)优先读取原生增益。旧内核仅在 ReplayGain 关闭且备用增益为零时使用 `replaygain-fallback`。回读未确认的播放器不得进入复用池。[回归用例](../packages/media/test/mpv_gain_test.dart)检查静音、回读失败后恢复、配置保护与避免双重放大。
+- Windows 及 Ubuntu 26.04（WSL、隔离 X11、mpv 0.42）依次选 A、B、全静音、A 加 6 dB、A 归零。两端稳态均为 A −21.07、B −27.09、全静音、A −15.07、A −21.07 dBFS。A 的显式 0 dB 覆盖全局 +6 dB。Linux 首次文件输出受 WSLg 暂停补静音影响，隔离 Pulse 环境后通过。相关分析与 24 项测试通过。未测扬声器、耳机、移动端和高电平削波。
+
 ### 房间设置的旧格式、合并和替换
 
 - 对照 Neon 的 `JsonSetting.decode`。旧值可能是对象，也可能是包含对象的字符串。Windows 本地 SQLite 复现先编辑第三个房间再合并时，第一个房间的音量从静音变为 70%，增益从 0 变为 +7 dB，原线路和本地文件增益丢失，第二个房间缺少竖屏选择。

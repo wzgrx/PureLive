@@ -969,7 +969,22 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
   Future<void> volume(double percent) async {
     if (!_closed) await player.setVolume(silentDisplay?0.0:percent.clamp(0,150).toDouble());
   }
-  int _trim=0;
+  double? _trim=0;
+  String? _gainProperty;
+
+  // Some bundled libmpv builds predate volume-gain. Their fallback gain
+  // also works in dB, independently of the volume fader, when tag-based
+  // ReplayGain is off. Never override an existing ReplayGain configuration.
+  Future<String?> _selectGainProperty(NativePlayer native) async {
+    Future<String> read(String name) async {
+      try { return await native.getProperty(name); } catch (_) { return ''; }
+    }
+    if (double.tryParse(await read('volume-gain'))?.isFinite==true) return 'volume-gain';
+    if (await read('replaygain')=='no' &&
+        double.tryParse(await read('replaygain-fallback'))==0) return 'replaygain-fallback';
+    return null;
+  }
+
   @override
   Future<bool> output(double percent,int decibels) async {
     if(_closed) return false;
@@ -980,14 +995,17 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
     final native=player.platform;
     if(!accepted && !_closed && native is NativePlayer) {
       try {
-        await native.setProperty('volume-gain',value.toString());
-        final actual=double.tryParse(await native.getProperty('volume-gain'));
-        if(actual!=null && actual.isFinite) {
-          _trim=actual.round();
+        final property=_gainProperty??=await _selectGainProperty(native);
+        if (property!=null && !_closed) {
+          // If readback fails after writing, neither assume zero nor reuse
+          // this player for another room until a reset is confirmed.
+          _trim=null;
+          await native.setProperty(property,value.toString());
+          _trim=double.tryParse(await native.getProperty(property));
           accepted=_trim==value;
         }
       } catch (_) {
-        // Older libmpv versions may have no volume-gain option.
+        // Keep ordinary volume control available on unsupported outputs.
       }
     }
     if(!_closed && percent>0) await volume(percent);
