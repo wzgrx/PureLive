@@ -30,8 +30,7 @@ function findPlatforms(s){
  return data.platforms.map((p,i)=>i).filter(i=>!s.people||hosts.has(data.platforms[i].source_id))
 }
 function findEnabled(s){
- const all=findPlatforms(s),ids=all.filter(i=>!s.excluded.has(i));
- return ids.length?ids:all
+ return findPlatforms(s).filter(i=>!s.excluded.has(i))
 }
 function findPlatform(s,i){
  if(s.site>=0)return s.site;
@@ -59,6 +58,7 @@ function findHeat63(s,i){
  return [284,3540,734,1268,108,0,918,64,0,382,0,217][i]??null
 }
 function findMatches(s){
+ if(s.site<0&&!findEnabled(s).length)return [];
  const q=(s.submitted??s.query).trim().toLowerCase(),tags=['旅行 徒步','美食','旅行 海岸','旅行','音乐','旅行 古城','旅行 海边','画画','旅行 雪山','美食','旅行 徒步','咖啡'];
  const filter=(s.filter||'').trim().toLowerCase();
  const hits=shows.map((_,i)=>i).filter(i=>{
@@ -134,6 +134,7 @@ function searchPage(s=searchModel()){
  }
  else if(s.phase==='link')body=empty('links','已识别直播间链接',s.link,'进入直播间');
  else if(s.phase==='badLink')body=empty('links','暂未识别这个链接','检查地址或输入房间号。','修改关键词');
+ else if(s.site<0&&!findEnabled(s).length)body=empty('emptySearch',uiText63('当前范围没有可搜索的平台'),uiText63('点击名称只搜该站，勾选多个平台后应用范围。'),uiText63('搜索范围'));
  else if(s.phase!=='empty')body=findResults(s);
  if(!body)body=empty('emptySearch','没有找到相关'+kind,'更换关键词或调整平台范围。','修改关键词');
  const state=body.startsWith('<div class="empty');

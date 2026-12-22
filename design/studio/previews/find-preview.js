@@ -536,6 +536,7 @@ function findSubmit(s){
     label=>{s.phase='link';s.link=label;paintFind(s)},
     text=>{s.phase='results';s.query=s.submitted=text;paintFind(s)}))return;
  if(s.query.length>200){say('关键词最多 200 字');return}
+ if(s.site<0&&!frame.findEnabled(s).length){s.phase='noScope';paintFind(s);return}
  if(!/[\x00-\x1f\x7f]|www\.|https?%3a|[?&]\w+=/i.test(s.query)){
   s.recents=[s.query,...s.recents.filter(t=>t.toLowerCase()!==s.query.toLowerCase())].slice(0,20)
  }
@@ -672,6 +673,7 @@ function searchClick(n){
  }
  else if(n.matches('.empty .btn')){
   if(s.phase==='main'){s.phase='recent';paintFind(s)}
+  else if(s.phase==='noScope')findScopeModal(s);
   else if(s.phase==='error')findSubmit(s);
   else if(s.phase==='link'&&(s.link==='克拉克拉 · 需在客户端核对分享页'||/^LiveMe · v-/i.test(s.link))){
    const site=s.link.startsWith('克拉克拉')?'kilakila':'liveme',text=s.query;

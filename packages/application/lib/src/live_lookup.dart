@@ -121,7 +121,30 @@ final class LiveLookup {
   int get size=>_matches.length;
   int? followers(RoomId id)=>_matches[id]?.followers;
   String description(RoomId id)=>_matches[id]?.description??'';
+  bool Function()? _scopeCurrent;
+  bool _scopeExpired=false;
+  bool get scopeExpired=>_scopeExpired;
+
+  // A queued page belongs to the exact set of providers the viewer chose.
+  // Retire all readers together so late completions cannot re-populate a
+  // search after another window has changed that set.
+  bool checkScope() {
+    final check=_scopeCurrent;
+    if (check==null) return !_scopeExpired;
+    try {
+      if (check()) return true;
+    } catch (_) {
+      // Do not dispatch a keyword if the current selection cannot be read.
+    }
+    reset();
+    _scopeExpired=true;
+    changed();
+    return false;
+  }
+
   void reset() {
+    _scopeCurrent=null;
+    _scopeExpired=false;
     _revision++;
     for (final slot in _cursors.values) { slot.retire(); }
     _sorted = null;
@@ -132,8 +155,10 @@ final class LiveLookup {
     pending=0;
   }
 
-  Future<void> start(String input,Iterable<Source> sites,{required bool streamers,bool localOnly=false}) {
+  Future<void> start(String input,Iterable<Source> sites,{required bool streamers,bool localOnly=false,
+      bool Function()? scopeCurrent}) {
     reset();
+    _scopeCurrent=scopeCurrent;
     hosts=streamers;
     word=input.trim();
     for(final site in sites) {
@@ -161,6 +186,7 @@ final class LiveLookup {
     int index=0;
     Future<void> consume() async {
       while(ticket==_revision && index<jobs.length) {
+        if (!checkScope()) return;
         final slot=jobs[index++];
         final site=slot.site;
         if (!identical(slot,_cursors[site.id])) {
@@ -179,7 +205,7 @@ final class LiveLookup {
             _fetch(slot,query,page,searchingHosts),
             retired.future.then<_LookupPage?>((_)=>null),
           ]).timeout(const Duration(seconds:12));
-          if(ticket!=_revision) return;
+          if(ticket!=_revision || !checkScope()) return;
           if (slot.language!=_language(site)) {
             throw const Failure(Problem.cancelled,'语言已切换，请重新刷新');
           }
@@ -221,7 +247,7 @@ final class LiveLookup {
               !const {'tiktok','bigo','looklive'}.contains(site.id) &&
               (site.id!='iptv' || pageItems.length==50));
         } catch(error) {
-          if(ticket!=_revision) return;
+          if(ticket!=_revision || !checkScope()) return;
           if (identical(slot,_cursors[site.id])) {
             if (slot.account!=_profile(site.id) || slot.language!=_language(site) ||
                 error is Failure && error.kind==Problem.cancelled) {
@@ -262,7 +288,11 @@ final class LiveLookup {
       final batch=await read(page);
       return (rows:batch.rooms.map(HostMatch.fromRoom).toList(growable:false),more:batch.more);
     }
-    if(site.id=='iptv') await ensureChannels();
+    if(site.id=='iptv') {
+      final ticket=_revision;
+      await ensureChannels();
+      if (ticket!=_revision || !checkScope()) throw const Failure(Problem.cancelled,'搜索范围已变化，请重新搜索。');
+    }
     final rooms=await site.browse(keyword:query,page:page);
     return (rows:rooms.map(HostMatch.fromRoom).toList(growable:false),more:null);
   }

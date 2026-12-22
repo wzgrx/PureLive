@@ -345,11 +345,12 @@ mixin _MobilePath<T extends StatefulWidget> on State<T> {
   VoidCallback? _onReturn;
   bool _visibleRoute=false,_postedReturn=false;
 
-  void _observeAccounts(Catalog catalog,void Function(String) changed) {
+  void _observeAccounts(Catalog catalog,void Function(String) changed,{VoidCallback? onResume}) {
     _accountEvents=catalog.profileChanges?.listen((site) {
       if (mounted) changed(site);
     });
     _pathLifecycle=AppLifecycleListener(onResume:() async {
+      if (mounted && _visibleRoute) onResume?.call();
       _resumeDirectory();
       if (_pathEvents==null) return;
       final before=_events,stamp=_check;

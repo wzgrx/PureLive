@@ -53,9 +53,27 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     return _savedPlatforms(candidates);
   }
 
-  List<Source> _savedPlatforms(List<Source> candidates) {
-    final subset=candidates.where((site)=>!excluded.contains(site.id)).toList();
-    return subset.isEmpty?candidates:subset;
+  List<Source> _savedPlatforms(List<Source> candidates) =>
+      candidates.where((site)=>!excluded.contains(site.id)).toList();
+
+  // A scope can be empty after switching to host search or importing
+  // settings from a device that supports a different set of sources.
+  bool _sameScope(Set<String> a,Set<String> b) =>
+      a.length==b.length && a.containsAll(b);
+
+  void _refreshMemory() {
+    if (!mounted) return;
+    if (run.word.isNotEmpty && !run.checkScope()) return;
+    try {
+      final recent=memory.history,scope=memory.excluded;
+      if (listEquals(history,recent) && _sameScope(scope,excluded)) return;
+      setState(() {
+        history=recent;
+        excluded=scope;
+      });
+    } catch (_) {
+      // Submission always reads the scope again before any network work.
+    }
   }
 
   String get _savedScopeLabel {
@@ -71,7 +89,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     _observeAccounts(s.catalog,(site) {
       if (!run.invalidateSite(site)) return;
       setState(() => _forgetResults({site}));
-    });
+    },onResume:_refreshMemory);
     query.addListener(_editing);
     if (widget.initialSite.isNotEmpty && sites.any((site)=>site.id==widget.initialSite)) {
       source=widget.initialSite;
@@ -99,7 +117,9 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
 
   @override
   void didChangeDependencies() {
+    final returning=!_visibleRoute;
     super.didChangeDependencies();
+    if (returning && _visibleRoute) _refreshMemory();
     Localizations.maybeLocaleOf(context);
     final removed=run.invalidateLanguages();
     if (removed.isNotEmpty) _forgetResults(removed);
@@ -115,7 +135,20 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     super.dispose();
   }
 
-  void _changed() { if(mounted) setState((){}); }
+  void _changed() {
+    if (!mounted) return;
+    setState(() {
+      if (!run.scopeExpired) return;
+      version++;
+      pinned=const [];
+      _expandedHost=null;
+      warning=ClientWords.of(context,'搜索范围已变化，请重新搜索。');
+      try {
+        excluded=memory.excluded;
+        history=memory.history;
+      } catch (_) { /* Retry reads the scope again. */ }
+    });
+  }
 
   void _editing() {
     final value=query.text.trim();
@@ -237,10 +270,18 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
         return;
       }
       if(input.length>200) { setState(()=>warning='关键词最多 200 字'); return; }
-      if(chosen.isEmpty) { setState(()=>warning='当前范围没有可搜索的平台');return; }
       final path=await _checkPath(s.catalog);
       if(!current || ticket!=version) return;
-      if(path==DataPath.offline && !chosen.any((site)=>site.id=='iptv')) {
+      // Use one snapshot for the network check, visible scope and dispatch.
+      // Explicit single-site searches are independent of multi-site settings.
+      final scope=source.isEmpty?memory.excluded:null;
+      if (scope!=null) excluded=scope;
+      final targets=chosen;
+      if(targets.isEmpty) {
+        setState(()=>warning=ClientWords.of(context,'当前范围没有可搜索的平台'));
+        return;
+      }
+      if(path==DataPath.offline && !targets.any((site)=>site.id=='iptv')) {
         setState(()=>warning='当前离线，请恢复连接后重试');
         return;
       }
@@ -250,7 +291,8 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
       }
       setState(()=>locating=false);
       _expandedHost=null;
-      await run.start(input,chosen,streamers:hosts,localOnly:path==DataPath.offline);
+      await run.start(input,targets,streamers:hosts,localOnly:path==DataPath.offline,
+          scopeCurrent:scope==null?null:()=>_sameScope(scope,memory.excluded));
     } on Failure catch (failure) {
       if(current && ticket==version) setState(()=>warning=ClientWords.of(context,failure.description));
     } catch (_) {
@@ -327,7 +369,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     var scope=field;
     final ok=await _roomSheet<bool>(context,StatefulBuilder(builder:(ctx,draw) {
       final color=tv?_tvInk:Theme.of(ctx).colorScheme.onSurface;
-      return ColoredBox(color:tv?_tvPanel:Theme.of(ctx).colorScheme.surface,
+      return Material(color:tv?_tvPanel:Theme.of(ctx).colorScheme.surface,
         child:SingleChildScrollView(padding:const EdgeInsets.all(14),
           child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             AstraText('筛选与排序',style:TextStyle(color:color,fontSize:20,fontWeight:FontWeight.bold)),
@@ -359,8 +401,8 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
   }
 
   Future<void> _scope() async {
-    final before=memory.excluded;
-    setState(()=>excluded=before);
+    _refreshMemory();
+    final before=excluded;
     final active=eligible;
     final enabled=_savedPlatforms(active).map((site)=>site.id).toSet();
     final savedCount=enabled.length;
@@ -380,7 +422,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
           }),child:AstraText('反选',style:TextStyle(color:color))),
         ]),
       ];
-      return ColoredBox(color:tv?_tvPanel:Theme.of(ctx).colorScheme.surface,
+      return Material(color:tv?_tvPanel:Theme.of(ctx).colorScheme.surface,
         child:Column(children:[
           Expanded(child:ListView.builder(padding:const EdgeInsets.fromLTRB(14,14,14,4),
             itemCount:header.length+active.length,itemBuilder:(ctx,i) {
@@ -411,8 +453,8 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
       }
       try {
         if(!memory.omit(next,expected:before)) {
-          setState(()=>excluded=memory.excluded);
-          notice(context,ClientWords.of(context,'记录已变化，请重新确认'));
+          _refreshMemory();
+          notice(context,ClientWords.of(context,'搜索范围已变化，请重新搜索。'));
           return;
         }
         excluded=next;
@@ -601,8 +643,11 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
   }
 
   Widget _results(List<Room> matches) {
-    if(warning!=null) return Center(child:SingleChildScrollView(child:_notice(warning!,
-        action:'重试',onTap:submit)));
+    if(warning!=null) {
+      final emptyScope=source.isEmpty && chosen.isEmpty;
+      return Center(child:SingleChildScrollView(child:_notice(warning!,
+          action:emptyScope?'搜索范围':'重试',onTap:emptyScope?_scope:submit)));
+    }
     if(locating || run.busy && matches.isEmpty) return const Center(child:AstraActivity());
     if(link case final room?) {
       final label=names[room.id.source]??room.id.source;

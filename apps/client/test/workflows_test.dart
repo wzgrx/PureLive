@@ -50,6 +50,47 @@ final class _LookupSite implements LocalizedDirectory, ListingRevisions {
 }
 
 void main() {
+  test('changed scope retires queued and late searches, pages and retries', () async {
+    var current=true;
+    final slow=Completer<List<Room>>();
+    final late=Completer<List<Room>>();
+    final requests=<String>[];
+    final run=LiveLookup(() {},ensureChannels:() async {});
+    final sources=[
+      for(final id in ['a','b','c'])
+        _LookupSite(id,(page) {
+          requests.add('$id/$page');
+          return (id=='a'?slow:late).future;
+        }),
+    ];
+    final pending=run.start('first',sources,streamers:false,scopeCurrent:()=>current);
+    expect(requests,['a/1','b/1']);
+    current=false;
+    slow.complete([Room(RoomId('a','1'),name:'stale',title:'stale')]);
+    await pending.timeout(const Duration(seconds:2));
+    late.complete([]);
+    expect(run.scopeExpired,isTrue);
+    expect(run.busy,isFalse);
+    expect(run.size,0);
+    expect(requests,['a/1','b/1']);
+
+    for(final retry in [false,true]) {
+      current=true;
+      requests.clear();
+      await run.start('next',[_LookupSite('a',(page) async {
+        requests.add('a/$page');
+        if(retry) throw const Failure(Problem.transport,'offline');
+        return [Room(RoomId('a','1'),name:'kept',title:'kept')];
+      })],streamers:false,scopeCurrent:()=>current);
+      expect(run.scopeExpired,isFalse);
+      expect(retry?run.failures.isNotEmpty:run.hasMore,isTrue);
+      current=false;
+      await run.next(retry:retry);
+      expect(run.scopeExpired,isTrue);
+      expect(requests,['a/1']);
+    }
+  });
+
   test('switching profiles releases a slow search and language refresh keeps other sites', () async {
     final stale = Completer<List<Room>>();
     var revision = 0;

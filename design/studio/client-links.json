@@ -19193,12 +19193,22 @@
       "ui.search.platforms",
       "ui.search.options"
     ],
-    "note": "各站点独立续页。切换账号或目录语言时移除对应站点旧结果，保留其他来源。按房间编号识别新增项，空页可继续。修改关键词会清空前次结果，取消范围选择不保存。范围或历史在其他窗口更新时，旧的保存或清空操作会提示重新确认。分栏按可用宽度布局，退出单站时恢复已保存范围。Studio 使用本地示例。",
+    "note": "各站点独立续页。切换账号或目录语言时移除对应站点旧结果，保留其他来源。按房间编号识别新增项，空页可继续。修改关键词会清空前次结果，取消范围选择不保存。范围或历史在其他窗口更新时，旧的保存或清空操作会提示重新确认。提交搜索前重读多站范围，排除全部可用站时提示重新选择。范围变化后停止排队请求，丢弃旧结果，单站搜索保留明确选择。分栏按可用宽度布局，退出单站时恢复已保存范围。Studio 使用本地示例。",
     "links": [
       [
         "搜索分页契约",
         "packages/contracts/lib/astra_contracts.dart",
         "abstract interface class PagedRoomSearch"
+      ],
+      [
+        "恢复窗口后刷新搜索偏好",
+        "packages/presentation/lib/src/live_finder.dart",
+        "void _refreshMemory()"
+      ],
+      [
+        "排队、重试和翻页前核对范围",
+        "packages/application/lib/src/live_lookup.dart",
+        "bool checkScope()"
       ],
       [
         "单站与已保存平台",
