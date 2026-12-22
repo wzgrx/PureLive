@@ -276,10 +276,11 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     if(repeat && link==null && draft.isNotEmpty) unawaited(submit());
   }
 
-  void _forget([String? text]) {
+  void _forget([String? text,List<String>? shown]) {
     try {
-      memory.forget(text);
+      final saved=memory.forget(text,shown);
       setState(()=>history=memory.history);
+      if(!saved) notice(context,ClientWords.of(context,'记录已变化，请重新确认'));
     } catch (_) { notice(context,'清理搜索历史失败'); }
   }
 
@@ -358,6 +359,8 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
   }
 
   Future<void> _scope() async {
+    final before=memory.excluded;
+    setState(()=>excluded=before);
     final active=eligible;
     final enabled=_savedPlatforms(active).map((site)=>site.id).toSet();
     final savedCount=enabled.length;
@@ -402,12 +405,20 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     }),width:460,label:ClientWords.of(context,'取消')+' · '+ClientWords.of(context,'搜索范围'));
     if(!mounted || choice==null) return;
     if(choice=='save') {
-      final next={...excluded};
+      final next={...before};
       for(final site in active) {
         if(enabled.contains(site.id)) { next.remove(site.id); } else { next.add(site.id); }
       }
-      try { memory.omit(next); excluded=next; }
-      catch (_) { notice(context,'搜索范围未能保存'); return; }
+      try {
+        if(!memory.omit(next,expected:before)) {
+          setState(()=>excluded=memory.excluded);
+          notice(context,ClientWords.of(context,'记录已变化，请重新确认'));
+          return;
+        }
+        excluded=next;
+      } catch (_) { notice(context,'搜索范围未能保存'); return; }
+    } else if(choice=='*') {
+      excluded=memory.excluded;
     }
     _choose(site:choice=='save' || choice=='*'?'':choice);
   }
@@ -424,10 +435,11 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
   }
 
   Future<void> _historyClear() async {
+    final shown=List.of(history);
     final ok=await _systemChoice(context,tv,ClientWords.of(context,'清空最近搜索？'),
         [ClientWords.of(context,'取消'),ClientWords.of(context,'清空')],
         info:ClientWords.of(context,'不影响观看历史、关注列表或视频和音乐搜索。'));
-    if(mounted && ok==1) _forget();
+    if(mounted && ok==1) _forget(null,shown);
   }
 
   Widget _tvStrip(Iterable<Widget> children) => SingleChildScrollView(

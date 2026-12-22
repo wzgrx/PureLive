@@ -6798,7 +6798,7 @@
     "screens": [
       "ui.multi.restore"
     ],
-    "note": "仅恢复可重新解析的房间，旧库迁移保留现有配置，电视只保留布局。跨容量恢复和旧库样本待验。",
+    "note": "手机与电视布局可分开恢复，保留本机已有配置。手机仅在确认后重新获取直播，电视只恢复布局与分格选项。合成旧库已验，跨容量和电视实机待验。",
     "links": [
       [
         "恢复确认与音频归属",
@@ -6814,6 +6814,11 @@
         "旧库导入",
         "packages/adapters/lib/legacy.dart",
         "importedWall.addAll(WallMemory.fromNeon("
+      ],
+      [
+        "电视布局与分格一起恢复",
+        "packages/adapters/lib/legacy.dart",
+        "if (layout!=null) importedWall[tvLayout]=layout;"
       ],
       [
         "多画面恢复范围",
@@ -19168,7 +19173,7 @@
       "ui.search.platforms",
       "ui.search.options"
     ],
-    "note": "各站点独立续页。切换账号或目录语言时移除对应站点旧结果，保留其他来源。按房间编号识别新增项，空页可继续。修改关键词会清空前次结果，取消范围选择不保存。分栏按可用宽度布局，退出单站时恢复已保存范围。Studio 使用本地示例。",
+    "note": "各站点独立续页。切换账号或目录语言时移除对应站点旧结果，保留其他来源。按房间编号识别新增项，空页可继续。修改关键词会清空前次结果，取消范围选择不保存。范围或历史在其他窗口更新时，旧的保存或清空操作会提示重新确认。分栏按可用宽度布局，退出单站时恢复已保存范围。Studio 使用本地示例。",
     "links": [
       [
         "搜索分页契约",
@@ -19214,6 +19219,11 @@
         "主播搜索来源",
         "packages/presentation/lib/src/live_finder.dart",
         "List<Source> get eligible"
+      ],
+      [
+        "提交前核对其他窗口的范围修改",
+        "packages/contracts/lib/src/search_memory.dart",
+        "bool omit(Set<String> ids,"
       ],
       [
         "搜索范围应用与撤销",
@@ -38673,7 +38683,7 @@
       "ui.record.task",
       "ui.search.history"
     ],
-    "note": "旧版搜索记录和录制任务均需单独选择，录制任务保持暂停。旧分组中仅有房号的标签按原规则关联。",
+    "note": "旧版搜索记录和录制任务均需单独选择，录制任务保持暂停。搜索范围随普通设置合并，过滤链接不会视为清空历史。旧分组中仅有房号的标签按原规则关联。",
     "links": [
       [
         "旧版设置读取录制任务",
@@ -38699,6 +38709,11 @@
         "SQLite 搜索记录单独预览",
         "packages/adapters/lib/legacy.dart",
         "extra['search']={'history':entries};"
+      ],
+      [
+        "清空前核对已显示的历史",
+        "packages/contracts/lib/src/search_memory.dart",
+        "bool forget([String? word,"
       ],
       [
         "勾选后才恢复搜索记录",

@@ -1152,6 +1152,19 @@ extension Transfer on RoomStore {
       final extra = <String, Object?>{if (tables.contains('meta')) ...RoomAutomation.sections(old)};
       final localSettings=<String,Object?>{};
       final importedWall=<String,Object?>{};
+      // Neon stores TV geometry in settings, separately from the per-cell
+      // options in meta. Keep both behind the same opt-in and conflict check.
+      const tvLayout='tvMultiviewLayout';
+      final geometry=old.select(
+          'SELECT value FROM settings WHERE key=? AND length(value)<=128 LIMIT 1',[tvLayout]);
+      if (geometry.firstOrNull?['value'] case final String raw) {
+        try {
+          final layout=preferenceRules[tvLayout]!.read(jsonDecode(raw));
+          if (layout!=null) importedWall[tvLayout]=layout;
+        } on FormatException {
+          // Invalid optional geometry must not block other settings or cells.
+        }
+      }
       if (tables.contains('meta')) {
         // Device-only fields. Never include room arrangements in
         // shared settings, exported files or device-to-device payloads.

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/legacy_files.dart';
 import 'package:astra_adapters/local_exchange.dart' show DataPart;
-import 'package:astra_contracts/astra_contracts.dart' show RelatedChange, Room, RoomId, VideoBookmark;
+import 'package:astra_contracts/astra_contracts.dart' show RelatedChange, Room, RoomId, SearchMemory, VideoBookmark, WallMemory;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -382,6 +382,87 @@ void main() {
     expect(await selected.unchanged(), isTrue);
     await selected.file.writeAsString('changed');
     expect(await selected.unchanged(), isFalse);
+  });
+
+  test('TV geometry is opt-in even without a meta table and survives a layout-only backup', () async {
+    final root=await Directory.systemTemp.createTemp('astra-tv-geometry-');
+    addTearDown(()=>root.delete(recursive:true));
+    final file=File.fromUri(root.uri.resolve('pure_live.db'));
+    final old=sqlite3.open(file.path);
+    try {
+      old.execute('''
+        PRAGMA user_version=4;
+        CREATE TABLE follows (identity TEXT PRIMARY KEY, position INTEGER, room TEXT);
+        CREATE TABLE history (identity TEXT PRIMARY KEY, seq INTEGER, room TEXT);
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO settings VALUES ('tvMultiviewLayout','"quad"');
+      ''');
+    } finally { old.close(); }
+    final store=RoomStore.open(':memory:');
+    addTearDown(store.close);
+    final plan=await store.readClosedLegacy(file);
+    expect(plan.sections,isEmpty);
+    expect(plan.activity.canRestoreWall(store,tv:true),isTrue);
+    expect(store.preference('tvMultiviewLayout'),isNull);
+    store.merge(plan,withTvLayout:true);
+    expect(store.preference('tvMultiviewLayout'),'quad');
+    expect(store.exportProfile(),isNot(contains('tvMultiviewLayout')));
+    final copy=store.previewBackup(store.exportProfile(includeWall:true));
+    expect(copy.activity.wall,{'tvMultiviewLayout':'quad'});
+    expect(copy.activity.canRestoreWall(store,tv:true),isFalse);
+  });
+
+  test('private activity and settings respect separate selections and newer window edits', () async {
+    final root=await Directory.systemTemp.createTemp('astra-activity-');
+    addTearDown(()=>root.delete(recursive:true));
+    final file=File.fromUri(root.uri.resolve('pure_live.db'));
+    final old=sqlite3.open(file.path);
+    try {
+      old.execute('''
+        PRAGMA user_version=4;
+        CREATE TABLE follows (identity TEXT PRIMARY KEY, position INTEGER, room TEXT);
+        CREATE TABLE history (identity TEXT PRIMARY KEY, seq INTEGER, room TEXT);
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO settings VALUES ('tvMultiviewLayout','"stacked"');
+        INSERT INTO meta VALUES ('tv.multiview.cellOptions','{"cellOptions":[{},{"fit":5}]}');
+        INSERT INTO meta VALUES ('multiview.session','{"layout":"dual","rooms":[null,{"platform":"douyu","roomId":"9789"}]}');
+        INSERT INTO meta VALUES ('search.history','["主播","Live","live","https://example.org"]');
+        INSERT INTO meta VALUES ('search.allExcluded','["Huya"]');
+      ''');
+    } finally { old.close(); }
+    final path=root.uri.resolve('astra.db').toFilePath();
+    final store=RoomStore.open(path),peer=RoomStore.open(path);
+    addTearDown(store.close);
+    addTearDown(peer.close);
+    final memory=SearchMemory(store),other=SearchMemory(peer);
+    final plan=await store.readClosedLegacy(file);
+    final only=plan.selecting({});
+    memory.remember('https://example.org');
+    expect(only.activity.canRestoreSearch(store),isTrue);
+    final review=store.reviewTransfer(only);
+    peer.setPreference('tvMultiviewLayout','single');
+    expect(()=>store.merge(only,reviewed:review,withSearch:true,withLayout:true,withTvLayout:true),
+        throwsA(isA<TransferChanged>()));
+    expect(store.preference(SearchMemory.recentKey),isNull);
+    expect(store.preference(WallMemory.session),isNull);
+    expect(store.preference(WallMemory.television),isNull);
+    store.merge(only,withSearch:true,withLayout:true);
+    expect(memory.history,['主播','Live']);
+    expect(memory.excluded,isEmpty);
+    expect(store.preference('tvMultiviewLayout'),'single');
+    expect(store.exportProfile(includeWall:true),isNot(contains('9789')));
+    final shown=memory.history,scope=memory.excluded;
+    peer.merge(plan);
+    other.remember('新记录');
+    expect(memory.omit({'douyu'},expected:scope),isFalse);
+    expect(memory.excluded,{'huya'});
+    expect(memory.forget(null,shown),isFalse);
+    expect(memory.history,['新记录','主播','Live']);
+    expect(memory.forget('Live'),isTrue);
+    expect(memory.forget(null,['新记录','主播']),isTrue);
+    expect(plan.activity.canRestoreSearch(store),isFalse);
+    expect(plan.activity.canRestoreWall(store),isFalse);
   });
 
   test('v4 TV settings survive SQLite import and a sectioned backup round trip', () async {
