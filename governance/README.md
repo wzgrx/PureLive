@@ -40,6 +40,12 @@
 
 ## 2026-12-22 工作区集中验收
 
+### Windows 实时翻译的窗口失焦和锁屏
+
+- [Flutter 桌面失焦](https://api.flutter.dev/flutter/dart-ui/AppLifecycleState.html)时窗口可能仍可见。原先统一标为锁屏，导致字幕中断。[Windows 宿主](../apps/client/windows/runner/flutter_window.cpp)订阅[当前会话通知](https://learn.microsoft.com/en-us/windows/win32/termserv/wm-wtssession-change)，[客户端](../packages/presentation/lib/astra_presentation.dart)分别判断会话、播放窗口和应用可见性。缺少通知能力时仍按失焦保护。锁屏、后台和托盘隐藏时暂停，单独解锁不会激活隐藏中的窗口。
+- 隔离调试宿主播放合成英语滚动 HLS，静音 mpv 取音，经临时回环配对连接 WSL，CUDA 下运行 Whisper large-v3 与 Marian 英中模型。注入 Flutter 失焦和对本进程窗口的锁屏、解锁消息，未锁定操作系统。78 秒首轮中失焦仍有字幕，但解锁后短暂显示旧句。[翻译会话](../packages/application/lib/src/translation/translation_session_controller.dart)改为进入受限状态时清空画面并保留历史。35 秒复验中，注入锁屏后约 94 毫秒观察到停用识别，解锁后约 4 秒新译文上屏，记录保留前两句。时间为单次客户端观察值。
+- Windows 调试构建通过，最终会话改动重编隔离客户端验证。改动 Dart 静态分析、翻译应用层 48 项、界面 24 项、客户端 8 项通过。本地 Studio 收录 4 张实图和 8 处代码定位。系统实际锁屏、远程会话切换、长时直播和其他桌面系统待验。
+
 ### [#109](https://github.com/wzgrx/PureLive/issues/109) 斗鱼回放弹幕与空列表提示
 
 - Windows 隔离调试入口使用 PureClient、内存库和静音 mpv，直接调用播放器跳转和切集。访客播放 DO84vrGKDrw7edGr 时，暂停拖动到 01:59:07 后右侧列表仍显示“等待新弹幕”。列表与设置现在共用[读取状态](../packages/presentation/lib/src/video_captions.dart)，区分等待继续播放与自动缓冲，空列表独立接收读完和失败通知。

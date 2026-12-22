@@ -1468,31 +1468,27 @@ final class TranslationSessionController {
     await _requestReconcile();
   }
 
-  Future<void> onAppBackgrounded(bool backgrounded) async {
-    _backgrounded = backgrounded;
-    if (!_prefs.enabled) return;
-    if (backgrounded) {
-      _dispatchGeneration++;
-      _speechStartupGen++;
-      _subtitleStartupGen++;
-      _cancelInFlightCaptionTranslations();
-      _pendingSpeechOpenCancelToken?.cancel();
-      _messageBatcher.suspendAndClear();
-      await _teardownActivePipelines(releaseRenderOwnership: false);
-    }
-    await _requestReconcile();
-  }
+  Future<void> onAppBackgrounded(bool backgrounded) =>
+      _updateVisibility(backgrounded: backgrounded);
 
-  Future<void> onScreenLocked(bool locked) async {
-    _screenLocked = locked;
-    if (!_prefs.enabled) return;
-    if (locked) {
+  Future<void> onScreenLocked(bool locked) =>
+      _updateVisibility(locked: locked);
+
+  Future<void> _updateVisibility({bool? backgrounded, bool? locked}) async {
+    final wasHidden = _backgrounded || _screenLocked;
+    _backgrounded = backgrounded ?? _backgrounded;
+    _screenLocked = locked ?? _screenLocked;
+    if (_disposed || !_prefs.enabled) return;
+    if (!wasHidden && (_backgrounded || _screenLocked)) {
+      // Invalidate the old display immediately. Committed history remains
+      // available, but a live decoder can advance during suspension.
       _dispatchGeneration++;
       _speechStartupGen++;
       _subtitleStartupGen++;
       _cancelInFlightCaptionTranslations();
       _pendingSpeechOpenCancelToken?.cancel();
       _messageBatcher.suspendAndClear();
+      _setActiveCaption(null);
       await _teardownActivePipelines(releaseRenderOwnership: false);
     }
     await _requestReconcile();

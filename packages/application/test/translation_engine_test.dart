@@ -1580,6 +1580,33 @@ void main() {
       await controller.dispose();
     });
 
+    test('locking clears the live line without clearing history or resuming a hidden window', () async {
+      final speech = _FakeSpeechProvider();
+      final controller = TranslationSessionController(
+        initialPreferences: const TranslationPreferences(enabled: true, mode: TranslationMode.cloudByok),
+      );
+      addTearDown(controller.dispose);
+      await controller.configureEndpoints(
+        textTranslator: _FakeTextTranslator(fail: false),
+        speechProvider: speech,
+        audioSource: _FakeAudioSource(),
+      );
+      await controller.enterRoom(roomKey: 'desktop');
+      speech.lastSession!.controller.add(const SpeechFinal(utteranceId: 'one', text: 'Prior line'));
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.activeCaption?.translatedText, '[zh] Prior line');
+      final paused = controller.onScreenLocked(true);
+      expect(controller.activeCaption, isNull);
+      await paused;
+      await controller.onAppBackgrounded(true);
+      await controller.onScreenLocked(false);
+      expect(speech.openCount, 1);
+      await controller.onAppBackgrounded(false);
+      expect(speech.openCount, 2);
+      expect(controller.activeCaption, isNull);
+      expect(controller.transcriptStore.countFor('desktop'), 1);
+    });
+
     test('new draft utterance never borrows previous sentence translation and 3 consecutive failures report failed state', () async {
       final text = _FakeTextTranslator(fail: false);
       final speech = _FakeSpeechProvider();

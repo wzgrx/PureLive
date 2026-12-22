@@ -72,6 +72,31 @@ class _CloseWindow implements DesktopHost {
   void noSuchMethod(Invocation invocation) {}
 }
 
+class _SessionWindow extends _CloseWindow implements DesktopSessionMonitor {
+  @override
+  bool? sessionLocked = false;
+  @override
+  bool playbackHidden = false;
+  @override
+  void Function()? sessionChanged;
+}
+
+class _AudioVisibility extends DefaultTranslationHost {
+  _AudioVisibility(Library store) : super(store);
+  bool locked = false, background = false;
+  final transitions = <bool>[];
+  @override
+  void notifyScreenLocked(bool value) {
+    locked = value;
+    transitions.add(locked || background);
+  }
+  @override
+  void notifyAppBackgrounded(bool value) {
+    background = value;
+    transitions.add(locked || background);
+  }
+}
+
 class _FakeArchive implements ArchivePort {
   @override
   Future<List<CapturedFile>> list() async => const [];
@@ -477,6 +502,44 @@ void main() {
     expect(session.stage, Stage.paused);
     expect(decoder.pauses, [true, false, true]);
     await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('speech follows desktop privacy and visibility independently of focus', (t) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final store = _MemLibrary()..setPreference('language', 'zh');
+    final window = _SessionWindow();
+    final audio = _AudioVisibility(store);
+    final services = _buildTestServices(store, operatingSystem: 'windows',
+        desktop: window, translation: audio);
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(audio.transitions, isNotEmpty);
+    expect(audio.transitions, everyElement(false));
+    window.sessionLocked = true;
+    window.sessionChanged!();
+    expect(audio.locked, isTrue);
+    audio.transitions.clear();
+    window.playbackHidden = true;
+    window.sessionLocked = false;
+    window.sessionChanged!();
+    expect(audio.transitions, everyElement(true));
+    expect(audio.background, isTrue);
+    window.playbackHidden = false;
+    window.sessionChanged!();
+    expect(audio.transitions.last, isFalse);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(audio.background, isTrue);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(audio.background, isFalse);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    window.sessionLocked = null;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(audio.locked, isTrue);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(audio.locked, isFalse);
+    await t.pumpWidget(const SizedBox.shrink());
+    expect(window.sessionChanged, isNull);
   });
 
   testWidgets('late mirror disconnect cannot restart another room after focus returns', (t) async {

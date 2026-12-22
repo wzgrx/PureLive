@@ -54,6 +54,7 @@ class FlutterWindow : public Win32Window {
   bool first_raster_ = false;
   bool revealed_ = false;
   bool restoring_ = false;
+  HWND session_window_ = nullptr;
   bool destroying_ = false;
   const InstallSession& session_;
   bool setup_pending_ = false;

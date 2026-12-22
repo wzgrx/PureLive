@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <utility>
 #include <dwmapi.h>
+#include <wtsapi32.h>
 
 namespace {
 constexpr UINT kFinishClose = WM_APP + 0x271;
@@ -13,6 +14,28 @@ constexpr UINT_PTR kCloseTimeout = 0x65a9;
 constexpr UINT_PTR kPresentTimer = 0x65aa;
 constexpr UINT_PTR kRestoreSurface = 0x65ab;
 using Value = flutter::EncodableValue;
+
+// Only an active, unlocked Windows session can retain speech while
+// another window has focus. No account name or other session is queried.
+std::optional<bool> SessionLocked() {
+  LPWSTR buffer = nullptr;
+  DWORD bytes = 0;
+  if (!::WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION,
+                                     WTSSessionInfoEx, &buffer, &bytes)) {
+    return std::nullopt;
+  }
+  std::optional<bool> locked;
+  if (buffer && bytes >= sizeof(WTSINFOEXW)) {
+    const auto* info = reinterpret_cast<const WTSINFOEXW*>(buffer);
+    if (info->Level == 1) {
+      const auto& session = info->Data.WTSInfoExLevel1;
+      locked = session.SessionState != WTSActive ||
+               session.SessionFlags != WTS_SESSIONSTATE_UNLOCK;
+    }
+  }
+  ::WTSFreeMemory(buffer);
+  return locked;
+}
 
 // The notification area uses a system metric, independent of the HWND's
 // current monitor or Flutter's view scale. Match the tray library's HICON.
@@ -209,7 +232,18 @@ bool FlutterWindow::OnCreate() {
   desktop_->SetMethodCallHandler([this](const auto& call, auto result) {
     const auto& name = call.method_name();
     HWND hwnd = GetHandle();
-    if (name == "trayMetrics") {
+    if (name == "watchSession") {
+      if (!session_window_ && hwnd &&
+          ::WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION)) {
+        session_window_ = hwnd;
+      }
+      const auto locked = session_window_ ? SessionLocked() : std::nullopt;
+      if (locked.has_value()) {
+        result->Success(Value(*locked));
+      } else {
+        result->Success();
+      }
+    } else if (name == "trayMetrics") {
       result->Success(TrayMetrics());
     } else if (name == "accent") {
       DWORD color = 0;
@@ -281,6 +315,10 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   if (destroying_) return;
   destroying_ = true;
+  if (session_window_) {
+    ::WTSUnRegisterSessionNotification(session_window_);
+    session_window_ = nullptr;
+  }
   // WM_DESTROY commits the close. Reply while the Flutter messenger is still
   // attached; a refused DestroyWindow retains the request for rollback.
   if (auto reply = std::move(finish_reply_)) reply->Success();
@@ -309,6 +347,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   if (destroying_) return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  if (message == WM_WTSSESSION_CHANGE && session_window_ == hwnd && desktop_) {
+    const bool blocked = wparam == WTS_SESSION_LOCK || wparam == WTS_SESSION_LOGOFF ||
+                         wparam == WTS_CONSOLE_DISCONNECT || wparam == WTS_REMOTE_DISCONNECT;
+    const bool locked = blocked || SessionLocked().value_or(true);
+    desktop_->InvokeMethod("sessionLocked", std::make_unique<Value>(locked));
+    return 0;
+  }
   if ((message == WM_SHOWWINDOW && wparam) || (message == WM_SIZE && wparam == SIZE_MINIMIZED)) {
     revealed_ = true;
   }

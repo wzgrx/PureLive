@@ -47244,5 +47244,55 @@
         "class LiveCaptionOverlay extends StatefulWidget"
       ]
     ]
+  },
+  {
+    "screens": [
+      "route.LivePlay",
+      "route.Multiview",
+      "setting.close_window"
+    ],
+    "note": "Windows 播放器仍可见时，切到其他窗口不打断字幕。系统锁屏、登录会话断开、最小化或隐藏到托盘时暂停。解锁后仍隐藏的窗口继续暂停。缺少会话通知时沿用保守策略。",
+    "links": [
+      [
+        "可见性与锁屏分别判断",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void _translationVisibility("
+      ],
+      [
+        "桌面会话通知接口",
+        "packages/contracts/lib/astra_contracts.dart",
+        "abstract interface class DesktopSessionMonitor"
+      ],
+      [
+        "桌面锁屏通知",
+        "apps/client/lib/desktop_shell.dart",
+        "call.method=='sessionLocked'"
+      ],
+      [
+        "Windows 会话状态",
+        "apps/client/windows/runner/flutter_window.cpp",
+        "std::optional<bool> SessionLocked()"
+      ],
+      [
+        "注册当前登录会话",
+        "apps/client/windows/runner/flutter_window.cpp",
+        "::WTSRegisterSessionNotification("
+      ],
+      [
+        "锁屏与断开事件",
+        "apps/client/windows/runner/flutter_window.cpp",
+        "message == WM_WTSSESSION_CHANGE"
+      ],
+      [
+        "后台与锁屏清除旧字幕",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "Future<void> _updateVisibility("
+      ],
+      [
+        "锁屏时取消取音",
+        "apps/client/lib/translation_host.dart",
+        "void notifyScreenLocked(bool locked)"
+      ]
+    ]
   }
 ]

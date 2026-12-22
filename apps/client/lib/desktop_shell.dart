@@ -15,7 +15,7 @@ import 'package:nativeapi/nativeapi.dart' as native;
 import 'package:tray_manager/tray_manager.dart' show ImageAsset;
 import 'package:window_manager/window_manager.dart' show SizeToNative,RectToNative,RectangleToRect;
 
-final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedback,DesktopVideoRelease {
+final class DesktopShell implements DesktopHost,DesktopSessionMonitor,LocalizedTray,DesktopCloseFeedback,DesktopVideoRelease {
   DesktopShell._(this._window,this.store,this.recorder);
   final native.Window _window;
   final Library store;
@@ -119,12 +119,19 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
   set closeApplied(void Function(CloseChoice)? value) { _acceptedChoice=value; }
   void Function(CloseChoice)? _pendingMinimize;
   Timer? _minimizeDeadline;
+  bool? _sessionLocked;
+  @override
+  bool? get sessionLocked=>_sessionLocked;
+  @override
+  void Function()? sessionChanged;
+
   bool _presentationHidden=false;
   @override
   bool get playbackHidden=>_presentationHidden;
   void _visibility(bool hidden) {
     if (_released || _closing || hidden==_presentationHidden) return;
     _presentationHidden=hidden;
+    sessionChanged?.call();
     modeChanged?.call(hidden?WindowMode.minimized:WindowMode.restored);
   }
   void _clearMinimize() {
@@ -379,7 +386,13 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
       }
       if (Platform.isWindows) {
         _channel.setMethodCallHandler((call) async {
-          if (call.method=='trayEnvironmentChanged') {
+          if (call.method=='sessionLocked') {
+            final locked=call.arguments!=false;
+            if (!live._released && live._sessionLocked!=locked) {
+              live._sessionLocked=locked;
+              live.sessionChanged?.call();
+            }
+          } else if (call.method=='trayEnvironmentChanged') {
             live._tray?.refreshEnvironment();
           } else if (call.method=='taskbarCreated') {
             live._taskbarCreated();
@@ -393,6 +406,15 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
             throw MissingPluginException();
           }
         });
+        // A lock event delivered during attach supersedes the initial reply.
+        try {
+          final locked=await _channel.invokeMethod<bool>('watchSession');
+          live._sessionLocked??=locked;
+        } on MissingPluginException {
+          // Older runners use the conservative inactive policy.
+        } on PlatformException {
+          // The session manager may not be ready during sign-in.
+        }
         if (!live.secondary) unawaited(live._prepareTrayMetrics());
         final maximize = !live.secondary && store.preference('rememberWindowGeometry') != false &&
             store.preference('desktop.max') == true;
@@ -1215,6 +1237,7 @@ final class DesktopShell implements DesktopHost,LocalizedTray,DesktopCloseFeedba
       }
     }
     _subscription=null;
+    sessionChanged=null;
     if (Platform.isWindows) _channel.setMethodCallHandler(null);
     _window.dispose();
   }

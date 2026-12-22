@@ -2939,6 +2939,13 @@ abstract interface class DesktopVideoRelease {
   void releaseVideo(Object owner);
 }
 
+/// Available only when the native host can distinguish session privacy
+/// from keyboard focus. A null snapshot retains the lifecycle fallback.
+abstract interface class DesktopSessionMonitor {
+  bool? get sessionLocked;
+  set sessionChanged(void Function()? listener);
+}
+
 abstract interface class DesktopHost {
   DisplayLink createDisplayLink();
   Future<List<String>> mediaPrograms();

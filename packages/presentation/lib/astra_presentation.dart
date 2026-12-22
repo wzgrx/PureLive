@@ -831,10 +831,41 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     });
   }
 
+  // Keep per-window audio authorization separate from focus-only tasks
+  // such as polling the clipboard. A restored window may still be inactive.
+  DesktopSessionMonitor? get _monitor => switch (s.desktop) {
+    DesktopSessionMonitor monitor => monitor,
+    _ => null,
+  };
+
+  void _sessionChanged() {
+    if (mounted) _translationVisibility(WidgetsBinding.instance.lifecycleState);
+  }
+
+  void _translationVisibility(AppLifecycleState? state) {
+    final host=s.translation;
+    if (host==null) return;
+    final locked=_monitor?.sessionLocked;
+    final hidden=state==AppLifecycleState.hidden || state==AppLifecycleState.paused ||
+        state==AppLifecycleState.detached;
+    if (locked==null) {
+      if (state==AppLifecycleState.inactive) host.notifyScreenLocked(true);
+      if (hidden) host.notifyAppBackgrounded(true);
+      if (state==AppLifecycleState.resumed) {
+        host.notifyScreenLocked(false);
+        host.notifyAppBackgrounded(false);
+      }
+      return;
+    }
+    final background=hidden || s.desktop!.playbackHidden;
+    // Apply restrictions before releasing either guard. Unlocking must
+    // never briefly restart audio for a window still hidden in the tray.
+    if (background) host.notifyAppBackgrounded(true);
+    host.notifyScreenLocked(locked);
+    if (!background) host.notifyAppBackgrounded(false);
+  }
+
   void _foreground() {
-    // Every window owns its own caption session, even without the recorder.
-    s.translation?.notifyScreenLocked(false);
-    s.translation?.notifyAppBackgrounded(false);
     if(s.recorder.owner) _inbox.resumed();
     _displayRates.foreground(true);
     if (s.recorder.owner) _exitTimer.configure();
@@ -851,7 +882,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     s.backups.foreground(true,_backupNotice);
   }
 
-  void _suspend({bool locked=false}) {
+  void _suspend() {
     _inbox.suspend();
     if(s.launcher case final update?) unawaited(update(false).then<void>((_){}).catchError((Object _){}));
     s.discardStandby();
@@ -865,14 +896,6 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     s.agenda.foreground(false);
     work.foreground(false);
     s.backups.foreground(false,_backupNotice);
-    final tr = s.translation;
-    if (tr != null) {
-      if (locked) {
-        tr.notifyScreenLocked(true);
-      } else {
-        tr.notifyAppBackgrounded(true);
-      }
-    }
   }
 
   void resume() {
@@ -905,10 +928,13 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     s.desktop?.confirm=_closeDesktop;
     s.desktop?.records=_trayRecordings;
     s.agenda.attachGuarded(canOpen:_available,dispatch:_interrupt);
+    _monitor?.sessionChanged=_sessionChanged;
+    if (_monitor?.sessionLocked!=null) _sessionChanged();
     lifecycle = AppLifecycleListener(
+      onStateChange:_translationVisibility,
       onResume: resume,
       onPause:_suspend,
-      onInactive:()=>_suspend(locked:true),
+      onInactive:_suspend,
       onHide:() { _suspend(); s.control.stop?.call(); },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1294,6 +1320,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     _tvBody.dispose();
     _updateTimer?.cancel();
     _inbox.dispose();
+    _monitor?.sessionChanged=null;
     lifecycle.dispose();
     _return?.cancel();
     shared?.cancel();
