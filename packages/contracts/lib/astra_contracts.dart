@@ -136,8 +136,7 @@ extension GuestRoomPage on RoomId {
         return Uri.https('www.liveme.com','/'+value[0]+'/'+value.substring(2));
       }
     }
-    if (source == 'bigo' && RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$').hasMatch(value) &&
-        !const {'about','download','index','live','login','search','signup'}.contains(value.toLowerCase())) {
+    if (source=='bigo' && BigoAddress.valid(value)) {
       return Uri.https('www.bigo.tv','/'+value);
     }
     if (source == 'soop' && SoopLink.valid(value)) {
@@ -402,6 +401,7 @@ final class Room {
     return result<=1000000000000?result:null;
   }
   RoomId get chatRoom {
+    if (id.source=='bigo') return BigoAddress.current(this);
     final channel=facts?.channel;
     if (id.source=='douyu' && channel!=null && channel!=id.value &&
         DouyuAddress.number(channel)) return RoomId(id.source,channel);

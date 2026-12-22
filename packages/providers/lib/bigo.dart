@@ -8,10 +8,8 @@ class Bigo extends _DirectorySite with _SingleFeed {
   static final _random = Random.secure();
   static final _cbc = AesCbc.with256bits(macAlgorithm:MacAlgorithm.empty);
   late final _snapshot=_PublicSnapshot(this,_list);
-  static final _ownerId = RegExp(r'^[1-9][0-9]{0,19}$');
   @override
-  bool valid(String value) => value.isNotEmpty && value.length <= 64 &&
-      value.trim() == value && !value.contains('\u0000') && RoomId(id,value).publicPage != null;
+  bool valid(String value)=>BigoAddress.valid(value);
   @override
   String? pathId(Uri uri) {
     if (uri.userInfo.isNotEmpty || !_atHost(uri.host,'bigo.tv')) return null;
@@ -48,7 +46,7 @@ class Bigo extends _DirectorySite with _SingleFeed {
     final names=<String>{},owners=<String>{};
     for (final raw in _rows(list)) {
       final code=_str(raw['bigo_id']),owner=_str(raw['owner']);
-      if (!valid(code) || !_ownerId.hasMatch(owner)) continue;
+      if (!valid(code) || !BigoAddress.owner(owner)) continue;
       final normalized=code.toLowerCase();
       if (names.contains(normalized) || owners.contains(owner)) continue;
       final lock=_str(raw['is_locked']);
@@ -86,27 +84,49 @@ class Bigo extends _DirectorySite with _SingleFeed {
     if (page!=1) return const [];
     final term=text.trim();
     final direct=recognize(term);
+    if (direct==null && !_searchWords(term)) return const [];
+    final candidate=direct??(valid(term)?stub(term):null);
+    final profile=_profileVersion;
+
+    // A public hit needs no viewing session. It only identifies the room:
+    // playback, chat and recording still resolve a fresh show and owner.
+    final List<Room> cards;
+    try {
+      cards=await _snapshot.read();
+    } on Exception catch (error) {
+      if (profile!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+      // A directory outage must not strand a direct link or room number.
+      if (candidate==null || !_isDirectoryMiss(error)) rethrow;
+      return _exact(candidate);
+    }
+    if (profile!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+    if (candidate!=null) {
+      final known=cards.where((r)=>r.id==candidate.id).firstOrNull;
+      if (known!=null) return [known];
+    }
+    // Never reinterpret an address as a nickname or a title.
     if (direct!=null) return _exact(direct);
-    if (!_searchWords(term)) return const [];
-    final possible=valid(term);
-    final idFirst=possible && RegExp(r'[0-9_.-]').hasMatch(term);
-    if (idFirst) {
-      final exact=await _exact(stub(term));
-      if (exact.isNotEmpty) return exact;
-    }
-    final cards=await _snapshot.read();
     final lower=term.toLowerCase();
-    if (possible && !idFirst && cards.any((r)=>r.id.value.toLowerCase()==lower)) {
-      final exact=await _exact(stub(term));
-      if (exact.isNotEmpty) return exact;
-      return const [];
-    }
-    // Search the entire snapshot. Display pagination belongs to the client.
     final matches=cards.where((r)=>
         r.name.toLowerCase().contains(lower) || r.title.toLowerCase().contains(lower)).toList();
-    if (matches.isNotEmpty || !possible || idFirst) return matches;
-    return _exact(stub(term));
+    if (candidate==null) return matches;
+    final numbered=RegExp(r'[0-9_.-]').hasMatch(term);
+    if (matches.isNotEmpty && (!numbered || matches.any((r)=>
+        r.name.toLowerCase()==lower || r.title.toLowerCase()==lower))) return matches;
+    try {
+      final exact=await _exact(candidate);
+      return exact.isEmpty?matches:exact;
+    } on Failure catch (error) {
+      // A rejected guest handshake cannot invalidate public keyword hits.
+      if (matches.isEmpty || !identical(error,_guestDenied)) rethrow;
+      return matches;
+    }
   }
+
+  static bool _isDirectoryMiss(Exception e) => e is TimeoutException || e is FormatException ||
+      e is Failure && (e.kind==Problem.transport || e.kind==Problem.unavailable || e.kind==Problem.malformed);
+
+  static const _guestDenied=Failure(Problem.login,'BIGO 暂未开放访客观看，请在网页查看');
 
   Future<Json> _publicSession(String path, [String? request]) async {
     final callback = 'jsonpcallback_' + DateTime.now().microsecondsSinceEpoch.toString();
@@ -138,7 +158,7 @@ class Bigo extends _DirectorySite with _SingleFeed {
     final envelope = base64Encode([...ascii.encode('Salted__'),...salt,...box.cipherText]);
     final value = _str((await _publicSession('status',envelope))['token']);
     if (value.isEmpty || value.length > 4096 || RegExp(r'\s').hasMatch(value)) {
-      throw const Failure(Problem.login,'BIGO 未开放访客会话');
+      throw _guestDenied;
     }
     return value;
   }
@@ -159,9 +179,20 @@ class Bigo extends _DirectorySite with _SingleFeed {
     if (room.id.source != id || !valid(room.id.value)) {
       throw const Failure(Problem.malformed,'BIGO 房间号无效');
     }
-    final raw = await _call('studio/getInternalStudioInfo',{
-      'siteId':room.id.value,'verify':'','token':await _guest(),
-    },post:true);
+    final profile=_profileVersion;
+    void checkProfile() {
+      if (_profileVersion!=profile) throw const Failure(Problem.cancelled,'账号已更改，请刷新列表');
+    }
+    late final Json raw;
+    try {
+      final guest=await _guest();
+      checkProfile();
+      raw=await _call('studio/getInternalStudioInfo',{
+        'siteId':room.id.value,'verify':'','token':guest,
+      },post:true);
+    } finally {
+      checkProfile();
+    }
     final login = _flag(raw['needLogin']);
     if (raw['clientBigoId']==null && raw['uid']==null) {
       if (login==true) throw const Failure(Problem.login,'BIGO 要求登录');
@@ -169,8 +200,8 @@ class Bigo extends _DirectorySite with _SingleFeed {
     }
     final code = _str(raw['clientBigoId']), account = _str(raw['uid']);
     final known = room.userId.isNotEmpty;
-    final alias = _ownerId.hasMatch(room.id.value);
-    if (!valid(code) || !_ownerId.hasMatch(account) ||
+    final alias = BigoAddress.owner(room.id.value);
+    if (!valid(code) || !BigoAddress.owner(account) ||
         (known && room.userId!=account) ||
         (!known && !alias && code.toLowerCase()!=room.id.value.toLowerCase())) {
       throw const Failure(Problem.malformed,'BIGO 主播信息不匹配');
@@ -224,13 +255,13 @@ class Bigo extends _DirectorySite with _SingleFeed {
   Future<(Room,Json)> publicShow(Room room) async {
     final (current,raw) = await _inspect(room);
     if (current.listingNotice==ListingNotice.restricted) {
-      throw const Failure(Problem.login,'BIGO 要求登录');
+      throw Failure(Problem.login,'BIGO 要求登录',roomDetails:current);
     }
     if (current.listingNotice!=null) {
-      throw const Failure(Problem.unsupported,'此场次需要密码、门票或额外观看资格');
+      throw Failure(Problem.unsupported,'此场次需要密码、门票或额外观看资格',roomDetails:current);
     }
     if (current.status!=Broadcast.live || raw.isEmpty) {
-      throw const Failure(Problem.offline,'主播未开播');
+      throw Failure(Problem.offline,'主播未开播',roomDetails:current);
     }
     return (current,raw);
   }
@@ -246,7 +277,7 @@ class Bigo extends _DirectorySite with _SingleFeed {
     final uri=value is String && value.length<=16384?Uri.tryParse(value.trim()):null;
     if (uri==null || uri.scheme!='https' || uri.userInfo.isNotEmpty || uri.hasFragment ||
         !ProxyEndpoint.external(uri) || !uri.path.toLowerCase().endsWith('.m3u8')) {
-      throw const Failure(Problem.unavailable,'BIGO 暂未提供公开播放线路');
+      throw Failure(Problem.unavailable,'BIGO 暂未提供公开播放线路',roomDetails:current);
     }
     final relay=_relay;
     if (relay==null) throw const Failure(Problem.unsupported,'当前环境未接入 BIGO 媒体服务');

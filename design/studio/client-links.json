@@ -19314,12 +19314,27 @@
       "site.bigo",
       "ui.search.coverage"
     ],
-    "note": "BIGO 昵称与精确编号。平台范围和翻页结果仍需实际验证。",
+    "note": "BIGO 的编号、链接、昵称和标题优先匹配当前公开推荐。房间链接只匹配相同编号，未命中的合法编号再查房间。公开搜索保留锁房标记，打开直播时独立检查观看资格。",
     "links": [
       [
         "BIGO 昵称与精确编号",
         "packages/providers/lib/bigo.dart",
         "Future<List<Room>> _exact(Room candidate)"
+      ],
+      [
+        "公开列表中的同一直播间",
+        "packages/providers/lib/bigo.dart",
+        "final known=cards.where((r)=>r.id==candidate.id)"
+      ],
+      [
+        "访客会话不可用时保留公开匹配",
+        "packages/providers/lib/bigo.dart",
+        "if (matches.isEmpty || !identical(error,_guestDenied))"
+      ],
+      [
+        "切换账号后丢弃旧请求",
+        "packages/providers/lib/bigo.dart",
+        "final guest=await _guest();"
       ]
     ]
   },
@@ -21586,15 +21601,25 @@
       "ui.room.info",
       "ui.room.stream"
     ],
-    "note": "BIGO 列表号、公开主页与直播场次分开处理。已关注房间保留原标识，播放和弹幕仅接收可公开访问的直播场次。",
+    "note": "BIGO 关注记录保留原编号。确认主播后，网页、电视二维码和弹幕使用已核对的当前主页编号。登录、口令、付费或未开播时只显示已核对的房间资料，播放和聊天仍须核对当前场次。",
     "links": [
       [
         "BIGO 公开主页入口",
         "packages/contracts/lib/astra_contracts.dart",
-        "if (source == 'bigo' && RegExp("
+        "if (source=='bigo' && BigoAddress.valid(value))"
       ],
       [
-        "搜索使用已确认的公开主页",
+        "主页与聊天使用同一已核对编号",
+        "packages/contracts/lib/src/room_share.dart",
+        "abstract final class BigoAddress"
+      ],
+      [
+        "保留受限房间基本资料",
+        "packages/providers/lib/bigo.dart",
+        "throw Failure(Problem.login,'BIGO 要求登录',roomDetails:current)"
+      ],
+      [
+        "目录以外的编号核对公开主页",
         "packages/providers/lib/bigo.dart",
         "final result=await _studio(candidate,canonical:true);"
       ],

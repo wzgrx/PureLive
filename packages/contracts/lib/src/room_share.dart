@@ -9,7 +9,27 @@ extension SharedOccurrence on Room {
       if (video.isNotEmpty) return RoomId(id.source,video);
       if (YouTubeAddress.channel.hasMatch(userId)) return RoomId(id.source,userId);
     }
-    return id.source=='xiaohongshu'?chatRoom:id;
+    if (id.source=='bigo' || id.source=='xiaohongshu') return chatRoom;
+    return id;
+  }
+}
+
+/// The public handle may change while an existing follow retains its key.
+/// A numeric owner is not itself a replacement handle or a broadcast ID.
+abstract final class BigoAddress {
+  static final _owner=RegExp(r'^[1-9][0-9]{0,19}$');
+  static final _handle=RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$');
+  static const _reserved={'about','download','index','live','login','search','signup'};
+
+  static bool owner(String value)=>_owner.hasMatch(value);
+  static bool valid(String value)=>_handle.hasMatch(value) && !_reserved.contains(value.toLowerCase());
+
+  static RoomId current(Room room) {
+    final channel=room.facts?.channel??'';
+    if (room.id.source!='bigo' || room.lookupHint || !owner(room.userId) ||
+        !valid(channel)) return room.id;
+    final handle=RoomId('bigo',channel);
+    return handle.publicPage==room.link?handle:room.id;
   }
 }
 
