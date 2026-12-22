@@ -285,6 +285,23 @@ for table in (trace['renderer'],sources):
   if path.startswith('studio/') or len(body)<1024:continue
   payload=base64.b64encode(gzip.compress(body.encode('utf-8'),compresslevel=6,mtime=0)).decode('ascii')
   if len(payload)+32<len(body):table[path]={'z':pack_media(payload)}
+# A local video run is useful for diagnosing composition but does not
+# qualify as a design match or physical multi-monitor acceptance.
+folder=here/'runtime/windows-wall'
+run=json.loads(read(folder/'index.json'))
+run['stale']=any(not (d.parent/path).is_file() or
+    hashlib.sha256(read(d.parent/path).encode()).hexdigest()!=digest
+    for path,digest in run['inputs'].items())
+for key,item in run['frames'].items():
+ if not re.fullmatch('[a-z0-9]+',key) or item['board'] not in e:
+  raise ValueError('Unknown Windows video sample '+key)
+ image=folder/(key+'.png')
+ raw=image.read_bytes()
+ if hashlib.sha256(raw).hexdigest()!=item['sha']:
+  raise ValueError('Windows video sample changed: '+key)
+ item.update(src=pack_media(asset(image)),os='windows',
+             w=int.from_bytes(raw[16:20],'big'),h=int.from_bytes(raw[20:24],'big'))
+data['wallRun']=run
 data['mediaBlocks']={'version':1,'width':block_size,'size':media_size}
 tpl=tpl.replace('<!--payload-->','<script id="atlasData" type="application/json">'+js(data)+'</script><!--studio-media-->',1)
 logic='\n;\n'.join(read(here/p) for p in ['editor/state.js','translation/clients.js','translation/artboards.js','translation/boards.js','editor/icon-library.js','editor/stage.js','editor/inspector.js','editor/io.js','editor/review.js','previews/review-preview.js','previews/browse-preview.js','previews/live-preview.js','previews/multiview-preview.js','previews/find-preview.js','previews/options-preview.js','previews/vault-preview.js','previews/remote-preview.js','previews/info-preview.js','previews/history-preview.js','previews/account-preview.js','previews/danmaku-preview.js','previews/platforms-preview.js','previews/archives-preview.js','previews/stations-preview.js','previews/locator-preview.js','previews/preferences-preview.js','previews/utilities-preview.js','previews/television-preview.js','previews/shelves-preview.js','previews/tools-preview.js','previews/theater-preview.js','runtime/proof.js','previews/preview.js','editor/trace.js','editor/main.js'])

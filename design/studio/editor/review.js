@@ -421,6 +421,12 @@ function reviewedBoardInfo(p,title,ev,r){
   box.append(E('div','quiet',(n.test?'Flutter 组件测试通过':n.client.length?'组件待测':'Flutter 待实现')+(lib.trace.clientScreens?.[current.id]?' · 已关联应用源码，待运行核对':' · 待关联应用源码')))
  }else box.append(E('div','quiet',ev.translation?'翻译设计参照 · 待逐图与客户端核对':'本图待逐图查看 · Flutter 待实现'));
  const rt=lib.runtime?.items?.[current.key];
+ const run=lib.wallRun;
+ if(run && current.id==='route.Multiview' && current.key.startsWith('route.Multiview--windows')){
+   const keys=Object.keys(run.frames);
+   const first=keys.find(k=>run.frames[k].board===current.key);
+   if(first)box.append(B('Windows 播放实图 · '+keys.length+' 张',()=>openFramePreview(first,run),'openLedger'))
+ }
  if(lib.runtime?.previews?.[current.key])box.append(B('Flutter 渲染预览 · 待核对',()=>openFramePreview(current.key),'openLedger'));
  if(runtimePlatforms(rt).length)box.append(B('实图对照 · '+runtimePlatforms(rt).map(id=>({android:'Android',windows:'Windows',linux:'Linux'})[id]).join(' ＋ '),()=>openRuntime(),'openLedger'));
  const tools=E('div','scopeRow reviewLinks');

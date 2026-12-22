@@ -80,6 +80,7 @@ function bindOfflineMedia(data,container){
    Object.defineProperty(obj,key,{enumerable:true,configurable:true,get:()=>readSpan(start,length)});
  }
  for(const pic of Object.values(data.audit.pictures))bind(pic,'data');
+ for(const pic of Object.values(data.wallRun?.frames||{}))bind(pic,'src');
  for(const table of [data.trace.files,data.trace.renderer,data.translation.sources]){
    for(const unit of Object.values(table)){
      if(unit&&typeof unit==='object')bind(unit,'z');

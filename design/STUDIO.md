@@ -110,6 +110,8 @@ python -B ../../design/studio/record_components.py "$OUT/sdk.json" "$OUT/analysi
 
 ## 截图与离线交互
 
+在 Windows 多画面的默认、全屏、左右和叠加画布进入对照模式，点击「Windows 播放实图」。可切换场景、放大截图并定位相关画布。[播放实图清单](studio/runtime/windows-wall/index.json)单独保存本地样片的说明和哈希。更新时用相同输入重采 Flutter 合成画面，核对帧号、格序和遮挡，再同步清单中的图片及源文件摘要。图片不匹配时构建会报错，源文件变化时保留历史标记。这些图片不计入逐图验收进度。
+
 在已有 Flutter 环境中，用新的空目录创建一次性桌面预览宿主。先前验证使用 Flutter 3.50.3、Dart 3.14.3。完整仓库默认使用客户端的 35 枚平台徽标和 Astra 的品牌图、字体及语言包。需要对照旧徽标时，在准备命令末尾加 `--evidence ../astra-6.3-max/design`，指向保留旧图的本机设计目录。
 
 ~~~sh

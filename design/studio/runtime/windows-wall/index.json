@@ -1,0 +1,102 @@
+{
+  "scope": "Windows 调试宿主 · 本地无声样片 · 画面内数字为片号和帧号。声音和翻译为界面状态示例，未测试真实双屏或线上直播。",
+  "inputs": {
+    "native/astra_ui/lib/src/multiview.dart": "87888e1a3f7bef3e195f8fc6ea41f35f493b2b0a7333a6338e8505c3b28324c2",
+    "native/astra_ui/lib/src/wall_plan.dart": "a367d259b3e8397c4fd6073b5a67b3ee5cf492a1ef6e1484a6f3995fd78cc5eb",
+    "packages/media/lib/astra_media.dart": "99e3e00c674e563a5df74ecc93cc86c2ff8581746fff520e738283248fc10205",
+    "packages/media/lib/windows_viewport.dart": "2fa89ab5735824632bda2600e8a124a3fd856676b7af8690c1fb3347395f6f37",
+    "apps/client/windows/video/video_output_manager.cc": "adcfc0872db0ed6a7222103736a48d2889847845a07523b049c0bac6e1b1bede"
+  },
+  "frames": {
+    "main": {
+      "title": "单画面首播",
+      "note": "红色 0 号样片开始播放。",
+      "board": "route.Multiview--windows",
+      "sha": "190595ef860cca22c8e3ca48602316f0d07cf489e4acf6848e22b998dce92683"
+    },
+    "grid": {
+      "title": "四宫格",
+      "note": "三路横屏和一路竖屏，白线标记画面上沿。",
+      "board": "route.Multiview--windows--full",
+      "sha": "d42dae23be2d163026e6f8b588817ecb0c1ae95dbf2273da5ebc8df8ddb59ae1"
+    },
+    "swap": {
+      "title": "暂停换位",
+      "note": "0 号和 2 号互换，核对左列上下顺序。",
+      "board": "route.Multiview--windows--full",
+      "sha": "314b864be12c7249eb86605d874e5d6c67da85b90f7d5fb6b0d6ee21adb151e9"
+    },
+    "small": {
+      "title": "暂停缩小",
+      "note": "连续改变布局尺寸后，四路仍保留换位时的帧号。",
+      "board": "route.Multiview--windows--full",
+      "sha": "fbf54fe270169c859e79f6d5dcad4042e16a0b4277401395de6fc1c0a02b7e74"
+    },
+    "focus": {
+      "title": "主次分栏",
+      "note": "蓝色竖屏居左，右列保持绿、红、黄顺序。",
+      "board": "route.Multiview--windows--full",
+      "sha": "3f7eb8b003e4a8e4a10ee4800dcc6db5918de92e2a8b42c3c113ca1cf7eb2315"
+    },
+    "cover": {
+      "title": "裁切铺满",
+      "note": "蓝色竖屏样片顶部的编号随画面裁切。",
+      "board": "route.Multiview--windows--full",
+      "sha": "8e8c88667c4a9040735a31889675d9691329f0d36ceee161ad993fc1d72db609"
+    },
+    "resume": {
+      "title": "恢复播放",
+      "note": "恢复后红、绿、黄三路的可见帧号继续增加。",
+      "board": "route.Multiview--windows--full",
+      "sha": "2b28bc8430aeed2bd471d398f975710f93e1d04cec986545be8f0b7c9b9879c4"
+    },
+    "duo": {
+      "title": "左右双画面",
+      "note": "竖屏和横屏并排显示。",
+      "board": "route.Multiview--windows--duo",
+      "sha": "f6b1aa9a5356c11bfcf1f2e6f0908a773660b96abe2fe2c20d8f6033fea496af"
+    },
+    "stacked": {
+      "title": "上下双画面",
+      "note": "蓝色竖屏在上，绿色横屏在下。",
+      "board": "route.Multiview--windows--duo",
+      "sha": "855f226f8c72a2aa1ee12d928e51384e870cf09c78ebf02820133326b758fdb9"
+    },
+    "overlay": {
+      "title": "主辅叠加",
+      "note": "三个辅助窗口靠右排列。",
+      "board": "route.Multiview--windows--overlay",
+      "sha": "3135bff9e67ba883e05caa16ba78fa9695af208a9d00e887ecedefc95c912535"
+    },
+    "round104": {
+      "title": "圆窗 · 104",
+      "note": "紧凑圆窗保留翻译与声音，左上工具栏下方保留主画面格号。",
+      "board": "route.Multiview--windows--overlay",
+      "sha": "30122f4260333fa2f2adb4b623350f06497b05b2eef2f080c6a120af0c600b7f"
+    },
+    "round160": {
+      "title": "圆窗 · 160",
+      "note": "大圆窗同时显示格号、翻译与声音。",
+      "board": "route.Multiview--windows--overlay",
+      "sha": "433278f5a0015316e94f46343734ee9cde77989d992881f7af44421b37fe49e1"
+    },
+    "vertical": {
+      "title": "纵向四格",
+      "note": "四路画面按当前顺序纵向排列。",
+      "board": "route.Multiview--windows--full",
+      "sha": "3aece55d4e31e31fcd61c8ae19835e0a151f7191f3397fe55174ca34eb622b64"
+    },
+    "window": {
+      "title": "窗口选台",
+      "note": "右栏当前频道与左上选中格一致。",
+      "board": "route.Multiview--windows",
+      "sha": "fbddf5ee291bb83cf79fa36256d56e17c3d3f43fb818122b4f37039a141de2cd"
+    },
+    "return": {
+      "title": "返回单画面",
+      "note": "红色样片恢复原尺寸输出。",
+      "board": "route.Multiview--windows",
+      "sha": "5f1cfcd1bc806c0eb9b3422af60d4c7989e39cb9213779a91f97a9d7ec2b6b02"
+    }
+  }
+}

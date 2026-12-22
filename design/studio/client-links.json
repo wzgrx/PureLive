@@ -46189,6 +46189,21 @@
         "key:ValueKey(v.full?'multiview-bare-mute-all'"
       ],
       [
+        "圆形和圆角小窗的内容边界",
+        "native/astra_ui/lib/src/wall_plan.dart",
+        "double overlayInset(Size size)"
+      ],
+      [
+        "全屏工具栏避让",
+        "native/astra_ui/lib/src/multiview.dart",
+        "Rect _floatingBar(Size size,double pad)"
+      ],
+      [
+        "声音和翻译优先于格号",
+        "native/astra_ui/lib/src/multiview.dart",
+        "Widget _tileLabels("
+      ],
+      [
         "格内独立出声图标",
         "native/astra_ui/lib/src/multiview.dart",
         "key:const ValueKey('multiview-audio-badge')"
@@ -47019,6 +47034,11 @@
         "多画面标题与字幕避让",
         "native/astra_ui/lib/src/wall_plan.dart",
         "translationInsets({required double height"
+      ],
+      [
+        "字幕避开悬浮工具栏和圆窗边框",
+        "packages/presentation/lib/src/wall.dart",
+        "final insets=WallOverlayInsets.of(tileContext);"
       ],
       [
         "字幕窗格的可用空间",

@@ -128,6 +128,68 @@ void main() {
     expect(original.changeLayout(MatrixLayout.duo).sound, -1);
     expect(original.select(3).changeLayout(MatrixLayout.single).sound, 0);
   });
+  testWidgets('floating toolbar clears badges and captions without resizing video', (t) async {
+    for (final corner in [Alignment.topLeft,Alignment.bottomRight]) {
+      final plan=WallPlan();
+      plan.captionFor(true).place=corner==Alignment.topLeft?LabelPlace.lowerLeft:LabelPlace.upperRight;
+      await t.pumpWidget(MaterialApp(home:Scaffold(body:MultiRoomPanel(
+        value:ViewingSelection(slots:['a','b'],layout:MatrixLayout.single,full:true),
+        autoHide:true,corner:corner,plan:plan,translationSlot:0,
+        sources:const {},catalogue:const [Channel('a','节目','视频')],
+        video:(_,__)=>const ColoredBox(key:ValueKey('screen'),color:Colors.black),
+        onChange:(_){},onBack:(){},onSettings:(){},
+      ))));
+      await t.pumpAndSettle();
+      final bar=t.getRect(find.byWidgetPredicate((w)=>w is Material && w.key is GlobalKey));
+      final video=find.byKey(const ValueKey('screen'));
+      final bounds=t.getRect(video);
+      expect(bounds.size,const Size(796,446));
+      final safe=WallOverlayInsets.of(t.element(video)).deflateRect(bounds);
+      expect(safe.overlaps(bar),isFalse);
+      for(final key in ['multiview-audio-badge','multiview-cc-lease-0']) {
+        final badge=t.getRect(find.byKey(ValueKey(key)));
+        expect(badge.overlaps(bar),isFalse);
+        expect(safe.contains(badge.center),isTrue);
+      }
+    }
+  });
+  testWidgets('overlay keeps number, CC and sound inside curved edges without collisions', (t) async {
+    // The smaller disc has room for sound and CC, but not a third badge.
+    for (final edge in [104.0, 160.0]) {
+      final plan=WallPlan()..fillAvailable=true;
+      plan.common..shape=AuxShape.circle..size=.4..border=4;
+      await t.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:SizedBox.square(
+        dimension:edge/.4,
+        child:MultiRoomPanel(
+          value:ViewingSelection(slots:['a','b'],layout:MatrixLayout.overlay,
+            active:1,sound:1,full:true),
+          plan:plan,autoHide:true,corner:Alignment.bottomLeft,translationSlot:1,translationEnabled:true,
+          sources:const {},catalogue:const [Channel('b','正在翻译','直播')],
+          video:(_,__)=>const ColoredBox(color:Colors.black),
+          onChange:(_){},onBack:(){},onSettings:(){},
+        ),
+      )))));
+      await t.pump();
+      final slot=find.byKey(const ValueKey('slot-1'));
+      final frame=t.getRect(slot);
+      expect(frame.width,closeTo(edge,.01));
+      final badges=[
+        t.getRect(find.byKey(const ValueKey('multiview-cc-lease-1'))),
+        t.getRect(find.byKey(const ValueKey('multiview-audio-badge'))),
+      ];
+      final number=find.descendant(of:slot,matching:find.text('2'));
+      if(edge>120) badges.add(t.getRect(number));
+      for(var i=0;i<badges.length;i++) {
+        final badge=badges[i];
+        for(final point in [badge.topLeft,badge.topRight,badge.bottomLeft,badge.bottomRight]) {
+          expect((point-frame.center).distance,lessThanOrEqualTo(edge/2-4));
+        }
+        for(final other in badges.skip(i+1)) {expect(badge.overlaps(other),isFalse);}
+      }
+      expect(number,edge>120?findsOneWidget:findsNothing);
+      expect(t.takeException(),isNull);
+    }
+  });
   testWidgets('portrait layout choices remain reachable with the complete audio bar', (t) async {
     var audioTaps=0;
     var translationTaps=0;

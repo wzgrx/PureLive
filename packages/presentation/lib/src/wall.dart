@@ -1740,9 +1740,10 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
                       (!rawCap.isFromExistingSubtitle ||
                           _tr.snapshot.renderOwner ==
                               SubtitleRenderOwner.translationOverlay);
-                  return LayoutBuilder(builder: (_, box) {
+                  return LayoutBuilder(builder: (tileContext, box) {
+                    final insets=WallOverlayInsets.of(tileContext);
                     final safe = _plan.captionFor(selection.full).translationInsets(
-                      height: box.maxHeight, immersive: hidden,
+                      height: box.maxHeight-insets.vertical, immersive: hidden,
                       hidden: _captionHidden, showNames: labels,
                     );
                     final rect = Rect.fromLTWH(0, 0, box.maxWidth, box.maxHeight);
@@ -1751,11 +1752,12 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
                       geometry: CaptionLayoutGeometry(
                         viewport: rect,
                         videoContent: rect,
+                        systemInsets: insets,
                         topControls: safe.top == 0 ? null :
-                            Rect.fromLTWH(0, 0, box.maxWidth, safe.top),
+                            Rect.fromLTWH(0, 0, box.maxWidth, insets.top+safe.top),
                         bottomControls: safe.bottom == 0 ? null :
-                            Rect.fromLTWH(0, math.max(0.0, box.maxHeight - safe.bottom),
-                                box.maxWidth, safe.bottom),
+                            Rect.fromLTWH(0, math.max(0.0, box.maxHeight - insets.bottom - safe.bottom),
+                                box.maxWidth, insets.bottom+safe.bottom),
                       ),
                       isTelevision: _tv,
                       // Only the local title and badges occupy this tile.

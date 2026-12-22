@@ -4,14 +4,23 @@ const runtimeHosts=['android','windows','linux'];
 function runtimePlatforms(item){
  return runtimeHosts.filter(host=>item?.[host]?.src);
 }
-function openFramePreview(requested){
- const frames=lib.runtime.previews,keys=Object.keys(frames);
+function openFramePreview(requested,run=null){
+ const frames=run?run.frames:lib.runtime.previews,keys=Object.keys(frames);
  let pos=keys.indexOf(requested);
+ if(pos<0)return;
  const bar=E('div','proofControls'),info=E('p','proofMeta'),full=E('img','evidenceFull'),warn=E('p','proofMeta proofNotice');
  const prev=B('上一张',()=>move(-1)),next=B('下一张',()=>move(1));
- const locate=B('定位画布',()=>{closeModal();reviewRange='';reviewKey='';go(lookup(keys[pos]))},'solid');
+ const locate=B('定位画布',()=>{closeModal();reviewRange='';reviewKey='';go(lookup(frames[keys[pos]].board||keys[pos]))},'solid');
  const panel=E('section','proofRoot'),viewport=E('div','frameViewport');
- bar.append(prev,next,locate,info);viewport.append(full);panel.append(bar,viewport,warn);
+ const picker=run?E('select','proofIndex'):null;
+ bar.append(prev,next);
+ if(picker){
+   picker.setAttribute('aria-label','播放场景');
+   for(const key of keys)picker.add(new Option(frames[key].title,key));
+   picker.onchange=()=>move(picker.selectedIndex-pos);
+   bar.append(picker)
+ }
+ bar.append(locate,info);viewport.append(full);panel.append(bar,viewport,warn);
  full.tabIndex=0;full.setAttribute('role','button');full.setAttribute('aria-label','切换适应窗口与原始大小');
  function zoom(active){
   full.classList.toggle('actual',active);full.setAttribute('aria-pressed',String(active));
@@ -25,11 +34,13 @@ function openFramePreview(requested){
   if(pos+step<0||pos+step>=keys.length)return;
   pos+=step;prev.disabled=pos===0;next.disabled=pos===keys.length-1;
   const key=keys[pos],rec=frames[key],host={windows:'Windows',macos:'macOS',linux:'Linux'}[rec.os];
-  info.textContent=(pos+1)+' / '+keys.length+'　·　'+key+'　·　'+host+'　'+rec.w+' × '+rec.h;
-  warn.textContent=note;zoom(false);full.alt=key;full.title='采集时 SHA-256 '+rec.sha;
+  info.textContent=(pos+1)+' / '+keys.length+'　·　'+(rec.title||key)+'　·　'+host+'　'+rec.w+' × '+rec.h;
+  if(picker)picker.value=key;
+  warn.textContent=run?((run.stale?'历史截图，组件已变化。':'')+rec.note+' '+run.scope):note;
+  zoom(false);full.alt=rec.title||key;full.title='采集时 SHA-256 '+rec.sha;
   full.src=rec.src;
  }
- move(0);bigModal('Flutter 渲染预览 · 待核对',panel)
+ move(0);bigModal(run?'Windows 多画面 · 本地播放实图':'Flutter 渲染预览 · 待核对',panel)
 }
 function openRuntime(requested=current.key,backend=''){
  const state=lib.runtime;

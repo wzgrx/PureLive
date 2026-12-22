@@ -16,6 +16,17 @@ class AuxLook {
   bool inset=true,badge=true,smallChat=true;
   bool themeBorder=true;
   int ink=0xffffffff;
+  // Largest axis-aligned content box inside the rounded border. The
+  // video can bleed to the clip, but text and indicators need all corners.
+  double overlayInset(Size size) {
+    final half=size.shortestSide/2;
+    final radius=switch(shape) {
+      AuxShape.square=>0.0, AuxShape.circle=>half,
+      AuxShape.rounded=>math.min(half,this.radius),
+    };
+    final stroke=math.min(half,border);
+    return math.max(stroke,radius-(radius-stroke)/math.sqrt2);
+  }
   Color outline(BuildContext context)=>themeBorder?Theme.of(context).colorScheme.primary:Color(ink);
   AuxShape shape=AuxShape.rounded;
   Map<String,Object> encode()=>{

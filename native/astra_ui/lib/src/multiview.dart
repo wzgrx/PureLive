@@ -125,6 +125,19 @@ class ViewingSelection {
   }
 }
 
+/// Room decorations and live subtitles share these local exclusions.
+/// The player itself always occupies the complete tile.
+class WallOverlayInsets extends InheritedWidget {
+  const WallOverlayInsets({super.key,required this.padding,required super.child});
+  final EdgeInsets padding;
+
+  static EdgeInsets of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<WallOverlayInsets>()?.padding??EdgeInsets.zero;
+
+  @override
+  bool updateShouldNotify(WallOverlayInsets oldWidget)=>padding!=oldWidget.padding;
+}
+
 /// A controlled view. Decoder sessions, playlist data and keyboard navigation
 /// across host windows stay with the owning application.
 class MultiRoomPanel extends StatefulWidget {
@@ -689,15 +702,36 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   Map<int,Rect> _tileRects=const {};
   WallPlan get appearance=>widget.plan??_fallbackPlan;
 
-  Widget tile(int i) {
+  final _barKey=GlobalKey();
+  Size? _barSize;
+
+  Rect _floatingBar(Size size,double pad) {
+    // Retain the measurement across auto-hide. Only labels depend on it,
+    // so showing controls never requests a smaller native texture.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final measured=_barKey.currentContext?.size;
+      if (measured!=null && measured!=_barSize) setState(()=>_barSize=measured);
+    });
+    return widget.corner.inscribe(_barSize??Size(size.width,48),
+        (Offset.zero & size).deflate(pad));
+  }
+
+  Widget tile(int i,Rect? bar) {
     final id = v.slots[i];
     final retry=id==null || widget.television?null:widget.retryTile?.call(i,id);
     final VoidCallback? held=retry??(widget.onSlotMenu==null?null:()=>widget.onSlotMenu?.call(i));
     final isAux = v.layout==MatrixLayout.overlay && i>0;
     final style=isAux?appearance.look(i):null;
     final corners=isAux?appearance.corners(i):BorderRadius.circular(6);
-    final captionStyle=appearance.captionFor(v.full);
-    final topCaption=captionStyle.labelAtTop;
+    final frame=_tileRects[i]!;
+    final edge=style?.overlayInset(frame.size)??0.0;
+    var insets=EdgeInsets.all(edge);
+    if (bar!=null && frame.overlaps(bar)) {
+      insets=widget.corner.y<0
+          ? insets.copyWith(top:math.max(edge,bar.bottom-frame.top))
+          : insets.copyWith(bottom:math.max(edge,frame.bottom-bar.top));
+    }
     final audible=_audible(i);
     return Semantics(
       selected: v.active == i,
@@ -766,64 +800,15 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             fit: StackFit.expand,
             children: [
               if (id != null)
-                IgnorePointer(child: widget.video(id,audible))
+                IgnorePointer(child:WallOverlayInsets(padding:insets,child:widget.video(id,audible)))
               else
                 const Center(
                   child: Icon(Icons.add_circle_outline, color: Colors.white),
                 ),
-              if(id!=null && widget.translationSlot==i && !widget.immersive &&
-                  // In short stacked tiles the number badge yields its left slot.
-                  bounds.maxWidth>=(audible?92:64) && bounds.maxHeight>=36)
-                Positioned(key:ValueKey('multiview-cc-lease-$i'),left:bounds.maxHeight<55?5:34,
-                    top:topCaption ? null : 4,bottom:topCaption ? 4 : null, child:IgnorePointer(child:Tooltip(
-                  message:widget.translationBadgeLabel??'实时翻译',
-                  child:const DecoratedBox(decoration:BoxDecoration(color:Colors.black87,
-                    borderRadius:BorderRadius.all(Radius.circular(8))),
-                    child:Padding(padding:EdgeInsets.all(4),child:StudioTranslateIcon(
-                      StudioTranslateGlyph.translateCaption,size:16,active:true,onVideo:true)))))),
-              if (!widget.immersive && !widget.obscureLabels && style?.badge!=false &&
-                  bounds.maxHeight >= 55 && bounds.maxWidth >= 50)
-                Positioned(
-                  top: topCaption ? null : 4,
-                  bottom: topCaption ? 4 : null,
-                  left: 5,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: v.active == i
-                          ? const Color(0xff235bc6)
-                          : Colors.black54,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      child: ConstrainedBox(
-                        constraints:const BoxConstraints(maxWidth:14,maxHeight:20),
-                        child:FittedBox(fit:BoxFit.scaleDown,child:Text(
-                          (i + 1).toString(),
-                          style:const TextStyle(fontSize:11,color:Colors.white),
-                        )),
-                      ),
-                    ),
-                  ),
-                ),
-              if (id!=null && bounds.maxHeight>=36 && bounds.maxWidth>=66 &&
-                  captionStyle.showLabel(immersive:widget.immersive,hidden:widget.captionHidden,
-                    showNames:!widget.obscureLabels,translating:widget.translationSlot==i,
-                    height:bounds.maxHeight))
-                _caption(id,i,bounds,isAux),
-              // Sound remains visible when titles are disabled or time out.
-              if (audible && !widget.immersive && bounds.biggest.shortestSide>=30)
-                IgnorePointer(child:Align(alignment:style?.shape==AuxShape.circle
-                    ? Alignment(.48,topCaption ? .48 : -.48)
-                    : topCaption?Alignment.bottomRight:Alignment.topRight,
-                  child:Padding(padding:const EdgeInsets.all(4),child:DecoratedBox(
-                    key:const ValueKey('multiview-audio-badge'),
-                    decoration:const BoxDecoration(color:Colors.black54,shape:BoxShape.circle),
-                    child:const Padding(padding:EdgeInsets.all(3),
-                      child:Icon(AstraIcons.soundActive,color:Colors.white,size:15)))))),
+              Padding(
+                padding:insets,
+                child:LayoutBuilder(builder:(_,box)=>_tileLabels(i,id,audible,style,box)),
+              ),
             ],
           ),
         ),
@@ -831,7 +816,55 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     );
   }
 
-  Widget _caption(String id,int index,BoxConstraints box,bool aux) {
+  Widget _tileLabels(int i,String? id,bool audible,AuxLook? style,BoxConstraints bounds) {
+    final captionStyle=appearance.captionFor(v.full);
+    final topCaption=captionStyle.labelAtTop;
+    final translating=id!=null && widget.translationSlot==i;
+    final width=bounds.maxWidth;
+    final height=bounds.maxHeight;
+    final sound=audible && !widget.immersive && width>=31 && height>=30;
+    // Fit the sound and translation indicators first. A slot number may
+    // only use the remaining width. Its semantic label is always present.
+    final available=width-10-(sound?24:0);
+    final cc=translating && !widget.immersive && height>=32 && available>=24;
+    final number=!widget.immersive && !widget.obscureLabels && style?.badge!=false &&
+        height>=55 && width>=50 && available>=(cc?53:26);
+    final badges=sound || cc || number;
+    return IgnorePointer(child:Stack(fit:StackFit.expand,children:[
+      if(badges)
+        Positioned(left:5,right:5,top:topCaption?null:4,bottom:topCaption?4:null,
+          child:Row(children:[
+            if(number) DecoratedBox(
+              decoration:BoxDecoration(color:v.active==i?const Color(0xff235bc6):Colors.black54,
+                  borderRadius:BorderRadius.circular(5)),
+              child:Padding(padding:const EdgeInsets.symmetric(horizontal:6,vertical:2),
+                child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:14,maxHeight:20),
+                  child:FittedBox(fit:BoxFit.scaleDown,child:Text((i+1).toString(),
+                    style:const TextStyle(fontSize:11,color:Colors.white)))))),
+            if(number && cc) const SizedBox(width:3),
+            if(cc) Tooltip(key:ValueKey('multiview-cc-lease-$i'),
+              message:widget.translationBadgeLabel??'实时翻译',
+              child:const DecoratedBox(decoration:BoxDecoration(color:Colors.black87,
+                borderRadius:BorderRadius.all(Radius.circular(8))),
+                child:Padding(padding:EdgeInsets.all(4),child:StudioTranslateIcon(
+                  StudioTranslateGlyph.translateCaption,size:16,active:true,onVideo:true)))),
+            if(sound) ...[
+              const Spacer(),
+              const DecoratedBox(
+                key:const ValueKey('multiview-audio-badge'),
+                decoration:BoxDecoration(color:Colors.black54,shape:BoxShape.circle),
+                child:Padding(padding:EdgeInsets.all(3),
+                  child:Icon(AstraIcons.soundActive,color:Colors.white,size:15))),
+            ]
+          ])),
+      if(id!=null && width>=66 && height>=(badges?56:36) &&
+          captionStyle.showLabel(immersive:widget.immersive,hidden:widget.captionHidden,
+            showNames:!widget.obscureLabels,translating:translating,height:height))
+        _caption(id,i,bounds,style!=null,badges),
+    ]));
+  }
+
+  Widget _caption(String id,int index,BoxConstraints box,bool aux,bool badges) {
     final channel=catalogue[id];
     final captionStyle=appearance.captionFor(v.full);
     final text=[
@@ -845,10 +878,10 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       LabelPlace.lowerLeft=>Alignment.bottomLeft,LabelPlace.lowerRight=>Alignment.bottomRight,
     };
     final circular=aux && appearance.look(index).shape==AuxShape.circle;
-    final width=math.max(1.0,box.maxWidth*(circular ? 0.70 : aux ? 0.96 : 0.85)-8);
-    return IgnorePointer(child:Align(alignment:circular?Alignment(0,place.y*.58):place,
+    final width=math.max(1.0,box.maxWidth*(aux ? 0.96 : 0.85)-8);
+    return IgnorePointer(child:Align(alignment:circular?Alignment(0,place.y):place,
       child:Padding(padding:const EdgeInsets.all(4),child:ConstrainedBox(
-        constraints:BoxConstraints(maxWidth:width,maxHeight:math.min(36.0,box.maxHeight*.55)),
+        constraints:BoxConstraints(maxWidth:width,maxHeight:math.min(36.0,box.maxHeight-(badges?34:8))),
         child:DecoratedBox(decoration:BoxDecoration(color:Colors.black54,
           borderRadius:BorderRadius.circular(6)),child:Padding(
             padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),
@@ -900,7 +933,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
     return KeyEventResult.handled;
   }
 
-  Widget wall(bool portrait) => Material(
+  Widget wall(bool portrait,{Rect? bar}) => Material(
     color: Colors.black,
     child: LayoutBuilder(
       builder: (_, c) {
@@ -910,8 +943,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
           for(final frame in frames.entries)
             Positioned.fromRect(key:ValueKey(frame.key),rect:frame.value,
               child:v.layout==MatrixLayout.overlay && frame.key!=0
-                  ?Opacity(opacity:appearance.look(frame.key).opacity,child:tile(frame.key))
-                  :tile(frame.key)),
+                  ?Opacity(opacity:appearance.look(frame.key).opacity,child:tile(frame.key,bar))
+                  :tile(frame.key,bar)),
         ]);
       },
     ),
@@ -949,6 +982,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   }
 
   Widget _fullBar(BoxConstraints c) => Material(
+    key:_barKey,
     color:const Color(0xe61a1e27),borderRadius:BorderRadius.circular(12),
     child:IconTheme(
       data:const IconThemeData(color:Colors.white),
@@ -1006,7 +1040,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
         return Stack(fit:StackFit.expand,children:[
           Positioned.fill(
             top:widget.corner.y<0?reserve:0,bottom:widget.corner.y>0?reserve:0,
-            child:AbsorbPointer(absorbing:widget.immersive,child:wall(portrait))),
+            child:AbsorbPointer(absorbing:widget.immersive,child:wall(portrait,
+                bar:reserve==0 && !widget.immersive?_floatingBar(c.biggest,pad):null))),
           if (!widget.immersive)
             Align(alignment:widget.corner,child:Padding(padding:EdgeInsets.all(pad),child:MouseRegion(
               onEnter:(_) => widget.onHoverBar?.call(true),
