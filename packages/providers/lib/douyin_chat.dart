@@ -42,7 +42,7 @@ class DouyinChat extends _ProgrammeChat {
     return base64Encode(bytes).split('').map((s) => alphabet[standard.indexOf(s)]).join();
   }
 
-  Future<Duplex> _open(RoomId room, String key) async {
+  Future<Duplex> _open(RoomId room, String key, void Function() ensureSubscribed) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final visitor = site._visitor ?? _visitor;
     final browser = site.headers['User-Agent']!;
@@ -63,7 +63,9 @@ class DouyinChat extends _ProgrammeChat {
       final uri = Uri(scheme:'wss',host:'webcast100-ws-web-$edge.douyin.com',
           path:'/webcast/im/push/v2/',queryParameters:fields);
       try {
-        return await sockets.dial(uri,headers:{
+        ensureSubscribed();
+        return await sockets.guest(Uri.https('live.douyin.com','/'),uri,
+            name:'ttwid',ensureSubscribed:ensureSubscribed,headers:{
           'Origin':origin, 'Referer':origin + '/' + room.value, 'User-Agent':browser,
         });
       } catch (error) {
@@ -117,7 +119,7 @@ class DouyinChat extends _ProgrammeChat {
         ensureSubscribed();
         _matchShow(expected,current);
         room=current;
-        return _open(id, room);
+        return _open(id, room, ensureSubscribed);
       },
       start:(wire) => wire.write(pulse),
       connectedOnOpen:true,

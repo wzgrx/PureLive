@@ -6,13 +6,24 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _LocalUpgrade extends Fake implements HttpClient {
-  _LocalUpgrade(this.client, this.port);
+  _LocalUpgrade(this.client, this.port, {this.host = 'chat.invalid'});
+  final String host;
+
+  @override
+  set connectionTimeout(Duration? value) => client.connectionTimeout = value;
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) {
+    expect(url, Uri.https('live.douyin.com', '/'));
+    return client.getUrl(Uri.http('127.0.0.1:$port', '/'));
+  }
+
   final HttpClient client;
   final int port;
 
   @override
   Future<HttpClientRequest> openUrl(String method, Uri url) {
-    expect(url.host, 'chat.invalid');
+    expect(url.host, host);
     return client.openUrl(method, Uri.http('127.0.0.1:$port', url.path));
   }
 
@@ -30,6 +41,84 @@ Future<MessageDuplex> _dial(HttpServer server) async {
 }
 
 void main() {
+  test(
+    'guest upgrade scopes the visitor cookie and stops when the room changes',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final home = Uri.https('live.douyin.com', '/');
+      final target = Uri.parse(
+        'wss://webcast100-ws-web-lq.douyin.com/webcast/im/push/v2/',
+      );
+      var pages = 0, upgrades = 0;
+      server.listen((request) async {
+        expect(request.headers.value('authorization'), isNull);
+        if (request.uri.path == '/') {
+          pages++;
+          expect(request.headers.value('cookie'), isNull);
+          request.response.headers
+            ..add('set-cookie', 'other=ignored; Secure=true')
+            ..add('set-cookie', 'ttwid=wrong; Domain=invalid.test; Path=/')
+            ..add(
+              'set-cookie',
+              'ttwid=visitor; Domain=.douyin.com; Path=/; HttpOnly; SameSite=None; Secure=true',
+            );
+          await request.response.close();
+          return;
+        }
+        upgrades++;
+        expect(request.headers.value('cookie'), 'ttwid=visitor');
+        final peer = await WebSocketTransformer.upgrade(request);
+        peer.add('joined');
+        await peer.close();
+      });
+
+      Future<Duplex> connect(Uri uri, {bool cancelled = false}) {
+        final clients = List.generate(
+          2,
+          (_) => HttpClient()..findProxy = (_) => 'DIRECT',
+        );
+        addTearDown(() {
+          for (final client in clients) {
+            client.close(force: true);
+          }
+        });
+        final pool = clients.iterator;
+        return HttpOverrides.runZoned(
+          () => WebSockets().guest(
+            home,
+            uri,
+            name: 'ttwid',
+            headers: const {'Cookie': 'stale', 'Authorization': 'stale'},
+            ensureSubscribed: () {
+              if (cancelled) throw const Failure(Problem.cancelled, 'left');
+            },
+          ),
+          createHttpClient: (_) {
+            expect(pool.moveNext(), isTrue);
+            return _LocalUpgrade(pool.current, server.port, host: target.host);
+          },
+        );
+      }
+
+      Matcher failure(Problem kind) =>
+          throwsA(isA<Failure>().having((e) => e.kind, 'kind', kind));
+      await expectLater(
+        connect(target.replace(host: 'other.douyin.com')),
+        failure(Problem.malformed),
+      );
+      expect(pages, 0);
+      await expectLater(
+        connect(target, cancelled: true),
+        failure(Problem.cancelled),
+      );
+      expect(upgrades, 0);
+      final link = await connect(target) as MessageDuplex;
+      addTearDown(link.close);
+      expect(await link.messages.toList(), ['joined']);
+      expect((pages, upgrades), (2, 1));
+    },
+  );
   test(
     'peer close delivers buffered text and binary frames in order',
     () async {

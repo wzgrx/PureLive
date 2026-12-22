@@ -29,7 +29,7 @@ class FmMessages implements LiveChat {
         ensureSubscribed();
         return transport.guest(Uri.https(site.home,'/api/user/info'),
           target ?? Uri(scheme:'wss',host:'im.missevan.com',path:'/ws',queryParameters:{'room_id':id.value}),
-          name:'FM_SESS',headers:{...site.headers,'Origin':'https://' + site.home,
+          name:'FM_SESS',ensureSubscribed:ensureSubscribed,headers:{...site.headers,'Origin':'https://' + site.home,
             'Referer':'https://' + site.home + '/live/' + id.value});
       },
       start:(wire) => wire.sendText(jsonEncode({'action':'join','type':'room','room_id':int.parse(id.value),'uuid':session})),

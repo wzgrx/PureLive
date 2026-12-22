@@ -58,6 +58,21 @@
         "class ChatSession {"
       ],
       [
+        "抖音访客弹幕",
+        "packages/providers/lib/douyin_chat.dart",
+        "return await sockets.guest("
+      ],
+      [
+        "访客会话与换房取消",
+        "packages/adapters/lib/public_streams.dart",
+        "Future<Duplex> guest("
+      ],
+      [
+        "猫耳 FM 访客连接",
+        "packages/providers/lib/fm_chat.dart",
+        "return transport.guest("
+      ],
+      [
         "抖音礼物",
         "packages/providers/lib/douyin_chat.dart",
         "ChatEvent? _decode("

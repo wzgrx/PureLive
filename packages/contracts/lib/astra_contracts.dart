@@ -1246,7 +1246,8 @@ abstract interface class CompressedSockets implements Sockets {
   ChatInflaters get detachedCodec;
   Uint8List brotliFrame(List<int> input,int limit);
   Uint8List rawFrame(List<int> input,int limit);
-  Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers});
+  Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers,
+      void Function()? ensureSubscribed});
 }
 
 /// A provider can ask about the active session without receiving raw cookies.

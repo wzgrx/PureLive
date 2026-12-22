@@ -132,28 +132,62 @@ mixin _GuestMessaging implements CompressedSockets {
   Uint8List brotliFrame(List<int> input,int limit) => detachedCodec.brotliFrame(input,limit);
 
   @override
-  Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers}) async {
-    final client = routed(settings)..connectionTimeout = const Duration(seconds:8);
+  Future<Duplex> guest(Uri source,Uri target,{required String name,required Map<String,String> headers,
+      void Function()? ensureSubscribed}) async {
+    final douyin = name == 'ttwid' && source == Uri.https('live.douyin.com','/') &&
+        const {'webcast100-ws-web-lq.douyin.com','webcast100-ws-web-hl.douyin.com'}.contains(target.host) &&
+        target.path == '/webcast/im/push/v2/';
+    final fm = name == 'FM_SESS' && source == Uri.https('fm.missevan.com','/api/user/info') &&
+        target.host.endsWith('.missevan.com');
+    if ((!douyin && !fm) || target.scheme != 'wss' || target.userInfo.isNotEmpty ||
+        target.hasPort || target.hasFragment) {
+      throw const Failure(Problem.malformed,'访客连接地址不正确');
+    }
+    final request = Map<String,String>.of(headers)..removeWhere((key,_) =>
+        !const {'origin','referer','user-agent','accept','accept-language'}.contains(key.toLowerCase()));
+    const wait = Duration(seconds:8);
+    final client = routed(settings)..connectionTimeout = wait;
+    final String value;
     try {
-      final sourceSite = source.host.split('.').skip(1).join('.');
-      if (source.scheme != 'https' || source.userInfo.isNotEmpty || source.hasPort ||
-          target.scheme != 'wss' || target.userInfo.isNotEmpty || target.hasPort ||
-          sourceSite != 'missevan.com' || !target.host.endsWith('.' + sourceSite) || name != 'FM_SESS') {
-        throw const Failure(Problem.malformed,'访客连接地址不正确');
-      }
-      final req = await client.getUrl(source);
+      final req = await client.getUrl(source).timeout(wait);
       req.followRedirects = false;
-      final request = Map<String,String>.of(headers)..removeWhere((key,_) => key.toLowerCase() == 'cookie');
       request.forEach((key,value) => req.headers.set(key,value));
-      final response = await req.close().timeout(const Duration(seconds:8));
-      final value = response.cookies.where((c) => c.name == name).firstOrNull?.value;
-      if (response.statusCode != 200 || value == null || value.isEmpty || value.length > 4096 ||
-          value.contains(RegExp(r'[\s;,\x00-\x1f\x7f]'))) {
-        throw const Failure(Problem.unavailable,'直播间暂未提供访客会话');
+      final response = await req.close().timeout(wait);
+      final status = response.statusCode;
+      if (status == 429) throw const Failure(Problem.throttled,'请求频繁，请稍后再试',httpStatus:429);
+      if (status != HttpStatus.ok) {
+        throw Failure(Problem.unavailable,'直播间暂未提供访客会话',httpStatus:status);
       }
-      return await dial(target,headers:{...request,'Cookie':'$name=$value'});
+      value = _guestValue(response.headers[HttpHeaders.setCookieHeader] ?? const [],name);
     } finally {
       client.close(force:true);
     }
+    ensureSubscribed?.call();
+    return dial(target,headers:{...request,'Cookie':'$name=$value'});
+  }
+
+  // Douyin sometimes writes Secure as a true-valued attribute. dart:io
+  // accepts only the bare flag. Preserve Secure and all other attributes.
+  static final _secureFlag = RegExp(r';\s*secure=(?:true|1)\s*(?=;|$)',caseSensitive:false);
+
+  // Parse only the named visitor cookie. A malformed sibling is irrelevant.
+  static String _guestValue(List<String> fields,String name) {
+    for (final raw in fields) {
+      if (!raw.trimLeft().startsWith('$name=')) continue;
+      try {
+        final cookie = Cookie.fromSetCookieValue(
+            name == 'ttwid' ? raw.replaceAll(_secureFlag,'; Secure') : raw);
+        if (name == 'ttwid' && (cookie.domain?.toLowerCase().replaceFirst(RegExp(r'^\.'),'') != 'douyin.com' ||
+            (cookie.path != null && cookie.path != '/'))) continue;
+        final age = cookie.maxAge;
+        if (age != null ? age <= 0 : cookie.expires?.isBefore(DateTime.now()) == true) continue;
+        if (cookie.value.isNotEmpty && cookie.value.length <= 4096) return cookie.value;
+      } on HttpException {
+        continue;
+      } on FormatException {
+        continue;
+      }
+    }
+    throw const Failure(Problem.unavailable,'直播间暂未提供访客会话');
   }
 }
