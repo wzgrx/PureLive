@@ -32,21 +32,27 @@ class _HandsetPageState extends State<_HandsetPage> {
 
   void _redraw() {
     if (mounted) {
-      if (link.occupied) offered=null;
+      if (link.occupied) _clearPanel();
       setState((){});
     }
   }
 
-  void _disconnect() {
-    _poll?.cancel();
+  // An invitation, the remote target and its controls belong to one snapshot.
+  // Invalidate in-flight reads as well, including those started before a call.
+  void _clearPanel() {
     _settled?.cancel();
     _readSerial++;
     _reading=false;
+    offered=null;
+    state=const {};
+    target='';
+  }
+
+  void _disconnect() {
+    _poll?.cancel();
+    _clearPanel();
     final current = client;
     client = null;
-    offered=null;
-    state = const {};
-    target = '';
     if (current!=null) {
       final call=link.current;
       if (call!=null && identical(call.client,current)) {
@@ -130,8 +136,17 @@ class _HandsetPageState extends State<_HandsetPage> {
         state = data is Json ? data : const {};
         if (hint == '连接中断，请刷新或重新配对') hint = '';
       });
-    } catch (_) {
-      if (mounted && ticket==_readSerial && control == client) setState(() => hint = '连接中断，请刷新或重新配对');
+    } catch (error) {
+      if (!mounted || control!=client || ticket!=_readSerial || link.occupied) return;
+      setState(() {
+        if (error is Failure && error.httpStatus==401) {
+          _disconnect();
+          hint=error.description;
+        } else {
+          _clearPanel();
+          hint='连接中断，请刷新或重新配对';
+        }
+      });
     } finally { if (ticket==_readSerial) _reading=false; }
   }
 
@@ -209,12 +224,16 @@ class _HandsetPageState extends State<_HandsetPage> {
 
   Future<void> push({bool input = false}) async {
     final session = client,field = state['inputId'],view = target;
-    if (session == null || input && field is! int) return;
+    if (session == null || view.isEmpty || input && field is! int) return;
     final playlist=input && state['inputKind']=='playlist';
     final limit=state['inputLimit'];
     final text = await ask(context,ClientWords.of(context,playlist?'导入外部歌单':input?'填写搜索词':'推送直播间'),
         ClientWords.of(context,playlist?'歌单链接、编号或已配对手机输入':input?'输入主播名或房间号':'支持的直播间链接或分享文本'));
     if (!mounted || client != session || text == null || text.isEmpty) return;
+    if (!input && (target!=view || state['canPush']==false)) {
+      setState(()=>hint='接收端页面已变化，请刷新状态');
+      return;
+    }
     if (input && (state['inputId']!=field || target!=view)) {
       setState(()=>hint='电视输入框已切换，请重新输入');
       return;

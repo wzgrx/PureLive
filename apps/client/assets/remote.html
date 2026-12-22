@@ -223,35 +223,60 @@ function reset(){
   endScreen(false)
   forgetCopies()
   ++serial
-  session = view = ''
+  session = ''
+  renderStatus({})
   input = null
   $('control').hidden = $('disconnect').hidden = true
   $('join').hidden = false
   for(const name of ['pin','word','link']) $(name).value = ''
 }
 async function request(path,body){
+  const owner=session
   const opts = {method:body ? 'POST' : 'GET',redirect:'error',cache:'no-store',credentials:'omit',headers:{}}
   if(session) opts.headers.Authorization = 'Bearer ' + session
   if(body){opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'}
+  if(path==='status' && typeof AbortSignal!=='undefined' && AbortSignal.timeout){
+    opts.signal=AbortSignal.timeout(6000)
+  }
   const res = await fetch('/api/'+path,opts)
   if(!res.ok){
-    if(res.status===401) reset()
+    if(res.status===401 && owner && owner===session){
+      reset()
+      $('notice').textContent='请重新配对'
+    }
     throw new Error(({401:'请重新配对',403:'配对码不匹配',409:'接收端页面已变化，请更新后重试',412:'接收端未确认，或当前直播已变化',429:'请稍后再试'})[res.status]||'操作未完成')
   }
   const text = await res.text()
   return text ? JSON.parse(text) : {}
 }
+const connectionLost='请检查播放设备连接'
+let checking=0
 async function update(){
   const generation = ++serial
-  const reply = await request('status')
-  if(generation !== serial || !session) return
+  checking=generation
+  try{
+    const reply=await request('status')
+    if(generation!==serial || !session)return
+    renderStatus(reply)
+    if($('notice').textContent===connectionLost)$('notice').textContent=''
+  }catch{
+    if(generation!==serial || !session)return
+    // An offline receiver no longer has a confirmed target or invitation.
+    // Leave a live WebRTC call and any local downloads under user control.
+    renderStatus({})
+    $('notice').textContent=connectionLost
+  }finally{
+    if(checking===generation)checking=0
+  }
+}
+function renderStatus(reply){
   const state = reply.state || {}, allowed = state.commands || []
   if(!call){
     $('mirror').hidden=reply.mirror!=='view'
     $('screenStatus').textContent='对端已选择本设备，仅接收画面。'
   }
   if(view!==reply.targetId||input!==state.inputId) $('word').value=''
-  view = reply.targetId
+  view = reply.targetId || ''
   input = state.inputId
   const playlist=state.inputKind==='playlist'
   $('wordLabel').textContent=playlist?'接收端歌单导入':'接收端当前搜索框'
@@ -660,7 +685,7 @@ document.onkeydown = e=>{
   const button=action&&buttons.find(b=>b.dataset.key===action&&!b.disabled&&!b.hidden)
   if(button){e.preventDefault();button.click()}
 }
-setInterval(()=>{if(session && !busy && !document.hidden) update().catch(()=>{$('notice').textContent='请检查播放设备连接'})},3000)
+setInterval(()=>{if(session && !busy && checking!==serial && !document.hidden) update()},3000)
 window.addEventListener('pagehide',()=>{ if(session) fetch('/api/unpair',{method:'POST',body:'{}',headers:{Authorization:'Bearer '+session},keepalive:true,redirect:'error'}).catch(()=>{});reset() })
 </script>
 </body>

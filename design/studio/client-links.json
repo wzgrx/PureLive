@@ -13436,8 +13436,13 @@
       "route.ScreenMirror",
       "ui.remote.choose-screen"
     ],
-    "note": "桌面列出窗口与显示器。共享需本端确认，接收端停止时保留正在收尾的录像。Android 模拟器向 Windows 共享本应用已验证，实体跨设备待验。",
+    "note": "桌面列出窗口与显示器。共享需本端确认，接收端停止时保留正在收尾的录像。发送方在打开系统选屏前复核对端邀请。Android 模拟器向 Windows 和 Linux 共享本应用已验证。Linux 本地调试宿主已核对双端分别意外退出、释放系统共享、恢复原片和重新配对。实体跨设备待验。",
     "links": [
+      [
+        "选屏前复核邀请",
+        "apps/client/lib/mirror_session.dart",
+        "if (latest['mirror']!='push')"
+      ],
       [
         "桌面目标",
         "apps/client/lib/mirror_session.dart",
@@ -18710,7 +18715,7 @@
       "ui.remote.web-remote",
       "ui.remote.sender"
     ],
-    "note": "手机与浏览器遥控按接收端状态显示操作。回放和音乐支持定位，音乐队列可上下选曲。接收端本地拖动时不接收定位，换曲、切集、关闭或换播放器后旧操作失效。Studio 切换的是本地示例。",
+    "note": "手机与浏览器遥控按接收端状态显示操作。刷新失败时撤下旧邀请和过期操作，连接恢复后自动刷新。配对失效时清空会话，旧会话迟到的响应不影响新配对。回放和音乐支持定位，音乐队列可上下选曲。接收端本地拖动时不接收定位，换曲、切集、关闭或换播放器后旧操作失效。Studio 切换的是本地示例。",
     "links": [
       [
         "共享遥控面板",
@@ -18731,6 +18736,21 @@
         "回放拖动与取消",
         "native/astra_ui/lib/src/remote_pad.dart",
         "class _RemoteClockState"
+      ],
+      [
+        "断线清空遥控状态",
+        "apps/client/lib/handset.dart",
+        "void _clearPanel()"
+      ],
+      [
+        "浏览器遥控断线恢复",
+        "apps/client/assets/remote.html",
+        "function renderStatus(reply)"
+      ],
+      [
+        "配对失效状态码",
+        "packages/adapters/lib/media_remote.dart",
+        "httpStatus:reply.statusCode"
       ],
       [
         "手机状态更新",

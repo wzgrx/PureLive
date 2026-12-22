@@ -122,10 +122,24 @@ class _ScreenLink extends ChangeNotifier implements MirrorSignals {
     final call=_MirrorCall(++_serial,sending,device,client,name,Navigator.of(context,rootNavigator:true));
     current=call;
     status='';
-    choosing=sending;
     _refresh();
     try {
       if (sending) {
+        // The receiver may have withdrawn its invitation while our confirmation
+        // dialog was open. Check again before requesting system capture.
+        if (client!=null) {
+          final latest=await client.status().timeout(const Duration(seconds:6));
+          _guard(call);
+          if (latest['mirror']!='push') {
+            throw const Failure(Problem.cancelled,'共享邀请已失效，请对方重新邀请');
+          }
+          if (!context.mounted || !_foreground || ModalRoute.of(context)?.isCurrent!=true ||
+              host.movie?.active==true) {
+            throw const Failure(Problem.cancelled,'本次共享已结束');
+          }
+        }
+        choosing=true;
+        _refresh();
         try { await _capture(context,call); }
         finally {choosing=false;_refresh();}
       }
