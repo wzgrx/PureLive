@@ -15,6 +15,9 @@ import 'recording_pcm.dart';
 final class PlaybackPcm implements AudioSource {
   PlaybackPcm._(this._file, this._relay, this._position, this._binary, this._rate);
 
+  static bool get supported =>
+      Platform.isWindows || Platform.isMacOS || Platform.isLinux || Platform.isIOS;
+
   static PlaybackPcm? forInput({
     required LocalPlaylist? relay,
     required Uri? localFile,
@@ -22,8 +25,7 @@ final class PlaybackPcm implements AudioSource {
     String executable = 'ffmpeg',
     double Function()? playbackRate,
   }) {
-    if (!(Platform.isWindows || Platform.isMacOS || Platform.isLinux || Platform.isIOS))
-      return null;
+    if (!supported) return null;
     if (relay is ObservableLocalPlaylist) {
       return PlaybackPcm._(null, relay, position, executable, playbackRate);
     }

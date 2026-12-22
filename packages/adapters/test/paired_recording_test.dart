@@ -35,6 +35,60 @@ class _LocalMedia extends Fake implements HttpClient {
 }
 
 void main() {
+  test('direct speech follows only player requests on the selected HTTPS origin', () async {
+    const hls = LocalHls();
+    final entry = Uri.https('fixture.example', '/stream.m3u8');
+    expect(await hls.live('direct', Line(entry)), isNull);
+    expect(await hls.live('iptv', Line(entry)), isNull);
+    for (final line in [
+      Line(entry.replace(scheme: 'http')),
+      Line(entry.replace(port: 8443)),
+      Line(entry.replace(userInfo: 'guest')),
+      Line(entry, audioOnly: true),
+      Line(entry, headers: const {'Cookie': 'test'}),
+    ]) {
+      expect(await hls.live('direct', line, speech: true), isNull);
+    }
+
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => upstream.close(force: true));
+    final requests = <String>[];
+    var external = false;
+    upstream.listen((request) async {
+      requests.add(request.uri.path);
+      final segment = external ? 'https://cdn.fixture.example/one.ts' : 'one.ts';
+      request.response.write(request.uri.path.endsWith('.ts')
+          ? 'media'
+          : '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n$segment\n#EXTINF:4,\ntwo.ts\n');
+      await request.response.close();
+    });
+    final player = HttpClient();
+    addTearDown(() => player.close(force: true));
+    for (final site in ['direct', 'iptv']) {
+      requests.clear();
+      external = false;
+      final client = HttpClient();
+      final relay = (await HttpOverrides.runZoned(
+        () => hls.live(site, Line(entry), speech: true),
+        createHttpClient: (_) => _LocalMedia(client, upstream.port, entry.host),
+      ))!;
+      addTearDown(relay.close);
+      expect(relay, isA<ObservableLocalPlaylist>());
+      final response = await (await player.getUrl(relay.entry)).close();
+      expect(response.statusCode, 200);
+      final body = await utf8.decoder.bind(response).join();
+      expect(body, isNot(contains(entry.host)));
+      final alias = const LineSplitter().convert(body).firstWhere((s) => s.endsWith('.ts'));
+      final media = await (await player.getUrl(relay.entry.resolve(alias))).close();
+      expect(await utf8.decoder.bind(media).join(), 'media');
+      external = true;
+      final blocked = await (await player.getUrl(relay.entry)).close();
+      await blocked.drain<void>();
+      expect(blocked.statusCode, greaterThanOrEqualTo(400));
+      expect(requests, ['/stream.m3u8', '/one.ts', '/stream.m3u8']);
+    }
+  });
+
   test('TwitCasting scopes guest cookies to one playlist and honors deletion', () async {
     final root = Uri.parse(
       'https://media.twitcasting.tv/tc.livehls/v1/streams/123/hls/1.0/media.m3u8',

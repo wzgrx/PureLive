@@ -47452,7 +47452,7 @@
     "screens": [
       "route.LivePlay"
     ],
-    "note": "Windows 本地 HLS 英中字幕已核对模型故障、同房重试和恢复上屏。语种或格式错误保留设置入口。线上直播与长时负载待验。",
+    "note": "Windows 本地 HLS 已核对模型故障、同房重试和恢复。公开直链固定档已核对英中双语上屏、换台与退出释放。语种或格式错误保留设置入口。自动档与长播待验。",
     "links": [
       [
         "模型恢复与房间检查",
@@ -47463,6 +47463,16 @@
         "翻译面板操作行",
         "native/astra_ui/lib/src/translation_drawers.dart",
         "Widget _navRow("
+      ],
+      [
+        "开播时读取语音设置",
+        "apps/client/lib/translation_host.dart",
+        "bool get wantsPlaybackTap =>"
+      ],
+      [
+        "直链与 IPTV 同源取音",
+        "packages/adapters/lib/playlist_relay.dart",
+        "Future<LocalPlaylist?> _observeDirect("
       ],
       [
         "播放取音",

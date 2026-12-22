@@ -38,7 +38,29 @@ final class LocalHls implements PlaylistRelay {
     final timeline=line.vodSequence;
     return timeline==null?_openHuyaWindow(this,line):_openVodWindow(this,line,timeline);
   }
-  Future<LocalPlaylist?> live(String site,Line line) => _start(site,line);
+  Future<LocalPlaylist?> live(String site,Line line,{bool speech=false}) {
+    if (site!='direct' && site!='iptv') return _start(site,line);
+    if (!speech || !line.isLivePlaylist || line.audioOnly || line.headers.isNotEmpty ||
+        line.lease!=null || line.hlsPair!=null || line.validity!=null) {
+      return Future.value();
+    }
+    return _observeDirect(line.uri);
+  }
+
+  // A user-supplied origin is valid only for this playback. Never inherit
+  // provider trust, forward credentials, follow another host or prefetch.
+  Future<LocalPlaylist?> _observeDirect(Uri entry) async {
+    bool accepts(Uri uri) => uri.scheme=='https' && uri.port==443 &&
+        uri.host.isNotEmpty && uri.host==entry.host && uri.userInfo.isEmpty &&
+        !uri.hasFragment && uri.toString().length<=16384;
+    if (!accepts(entry)) return null;
+    try {
+      return await open(entry,accepts:accepts,headers:(_)=>const {});
+    } on SocketException {
+      return null;
+    }
+  }
+
   Future<LocalPlaylist?> buffered(String site,Line line,int mib) => _start(site,line,mib:mib);
 
   Future<LocalPlaylist?> _start(String site,Line line,{int? mib}) async {

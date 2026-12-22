@@ -40,6 +40,12 @@
 
 ## 2026-12-22 工作区集中验收
 
+### Windows 直链直播取音与换台
+
+- 旧本地样片由调试入口接入取音。使用正常直链逻辑播放 [DW English](https://namifm.com/station/dw-english-hd-de) 的 640×360 固定档时，修复前视频已播放，语音源仍不可用，字幕记录为 0。[客户端](../apps/client/lib/main.dart)现在打开线路时读取语音设置，[直链与 IPTV 适配器](../packages/adapters/lib/playlist_relay.dart)仅对无请求头、同源 HTTPS 清单提供被动取音。关闭翻译或仅用已有字幕时保留原路径。
+- Windows 隔离调试宿主，同机 WSL Companion 使用 Whisper large-v3 和 Marian。修复后约 9.3 秒进入播放，约 19.6 秒已截到英中字幕。换台前记录 8 条，切到本地合成 HLS 后旧房间记录清零，新房间 3 条，未观察到旧字幕串入，退出后取音停止。第二路使用仅限测试的回环清单入口。Studio 本地收录两帧，公开仓库不含新闻画面。
+- 改动文件静态分析与[六项相关回归](../packages/adapters/test/paired_recording_test.dart)通过。IPTV 仅核对本机请求及来源限制。早期自动档在 22 秒内未出首帧，固定档结果不覆盖自动档、播放中首次打开翻译、跨机网络、长播或其他客户端。
+
 ### SHOWROOM 与 Picarto 翻页、短窗口录制
 
 - [SHOWROOM](../packages/providers/lib/showroom.dart) 列表原本随其他窗口刷新而重排。模拟 31 个房间并让新榜从第 2 间开始，旧列表第二页曾跳到第 32 间。现在每个视图独立保留本次排序，复验接到第 31 间。[Picarto](../packages/providers/lib/picarto.dart) 推荐和分区按原始页码续页，搜索按未过滤的返回数据判断结束。已验过滤空页后续读、保留粉丝数、切换账号拒绝旧响应和并发共享首批数据。
