@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:flutter/services.dart';
@@ -172,7 +173,12 @@ final class AndroidStreamDecoder extends MpvDecoder implements AudioFocusOutput,
         return;
       }
     }
-    if (!_retired) await super.volume(_playing?_level*(_manage?_gain:1.0):0);
+    if (_retired) return;
+    // Android's room level and focus ducking are linear amplitudes. mpv
+    // cubes its volume control. Convert once at the backend boundary so
+    // switching away from Media3 preserves both levels and the separate dB trim.
+    final amplitude=_playing?_level/100*(_manage?_gain:1.0):0.0;
+    await super.volume(100.0*math.pow(amplitude,1/3));
   }
 
   @override

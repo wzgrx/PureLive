@@ -40,6 +40,12 @@
 
 ## 2026-12-22 工作区集中验收
 
+### Android 双房间音量和失焦恢复（[#108](https://github.com/wzgrx/PureLive/issues/108)、[#349](https://github.com/wzgrx/PureLive/issues/349)）
+
+- [Media3](https://developer.android.com/reference/androidx/media3/common/Player#setVolume(float)) 接收线性音量，[mpv 0.36](https://github.com/mpv-player/mpv/blob/v0.36.0/player/audio.c#L164-L170) 以音量比例的三次方计算振幅。此前两路共用一个百分比时，快手兼容播放比普通播放更轻。现在只在 [Android mpv 输出](../packages/media/lib/android_stream.dart) 处将音量和焦点衰减的乘积取立方根。保留原设置和独立分贝增益。
+- Android 9 x86_64 隔离模拟器，两个窗口用本机 HTTP 播放同一段 440 Hz AAC 的 MP4 和 FLV。mpv 0.36.0-549 的 48 kHz 双声道 PCM 文件中，+6 dB 时音量从 100% 调至 50% 的降幅由 18.04 修正为 6.04 dB。−6 dB 时焦点压低至 20% 的降幅由 42.17 修正为 13.85 dB。全静音和暂时失焦时均为静音。恢复后与中断前相差 0.04 dB。
+- Media3 回读音量 0.2、0、1。+6 dB 全音量时增强器回读 600 mB，半音量时释放增强器并使用 0.99763113。永久失焦后两路均暂停。焦点事件由测试副本注入，未采集 Media3 的最终混音。静态分析与三项相关测试通过。真实系统抢占、实体耳机和扬声器待验。
+
 ### [#108](https://github.com/wzgrx/PureLive/issues/108) 房间增益实际输出
 
 - Windows 调试宿主的 mpv v0.36.0-403 没有 `volume-gain`。两个房间从旧格式 SQLite 设置读取音量与增益，分别由 Mixer 和 WatchSession 控制。固定 440 Hz 低电平信号，播放器以 48 kHz 双声道 PCM 输出到各自文件。修复前 −6、0、+6 dB 的稳定段电平均为 −21.07 dBFS。

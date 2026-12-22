@@ -3481,8 +3481,18 @@
       "setting.desktop_volume",
       "setting.mobile_volume"
     ],
-    "note": "独立音量与房间增益，支持试听与恢复全局设置。宽屏底栏百分比和 M 共用同一状态。切换主声道保持各房间增益，静音后调增益仍保持静音。Windows 和 Linux 已核对双房间 PCM 输出，实际设备路由待验。",
+    "note": "独立音量与房间增益，支持试听与恢复全局设置。宽屏底栏百分比和 M 共用同一状态。切换主声道保持各房间增益，静音后调增益仍保持静音。Windows 和 Linux 已核对双房间 PCM 输出。Android 兼容播放沿用普通播放的音量比例，短暂失焦后恢复原音量。实际设备路由待验。",
     "links": [
+      [
+        "Android 兼容播放音量",
+        "packages/media/lib/android_stream.dart",
+        "Future<void> _applyLevel()"
+      ],
+      [
+        "Media3 增益与衰减",
+        "apps/client/android/app/src/main/kotlin/com/mystyle/purelive/astra/VideoSessions.kt",
+        "private fun applyVolume(): Boolean"
+      ],
       [
         "播放器增益兼容",
         "packages/media/lib/astra_media.dart",
