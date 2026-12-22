@@ -277,12 +277,19 @@ final class _DesktopTake {
           await journal.mark(writer,_bytes,segmented:true,force:false,paired:false);
         }
       }
-      if (!owned || frames.hasTail) {
-        throw const Failure(Problem.decoder,'镜像录像没有完整的视频数据，请稍后重试');
-      }
-      await journal.mark(writer,_bytes,segmented:true,force:true,paired:false);
     } finally {
-      await writer.close();
+      try {
+        // A truncated tag stays in the parser. Persist the last complete
+        // frame even if the pipe ends mid-tag or reports a read error.
+        if (owned && !writer._broken) {
+          await journal.mark(writer,_bytes,segmented:true,force:true,paired:false);
+        }
+      } finally {
+        await writer.close();
+      }
+    }
+    if (!owned || frames.hasTail) {
+      throw const Failure(Problem.decoder,'镜像录像没有完整的视频数据，请稍后重试');
     }
     _sample=await journal.archive._sample(file,journal.id,_bytes);
   }

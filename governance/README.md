@@ -40,6 +40,11 @@
 
 ## 2026-12-22 工作区集中验收
 
+### [#139](https://github.com/wzgrx/PureLive/pull/139) 桌面镜像编码中途断开
+
+- 编码管道在一帧中间结束时，[写入器](../packages/adapters/lib/mirror_clip.dart)原先跳过最后一次恢复记录。现将正常结束和异常退出统一收尾，仅登记完整帧，保留中断标记和原片。磁盘写入失败时沿用之前的恢复点。
+- Windows 隔离进程用 FFmpeg 生成 19 帧 H.264，模拟编码器少输出尾部 7 字节后异常退出。重开录制库，恢复点由 3,133 字节推进到全部 20,683 字节，MP4 从 1 帧恢复到 18 帧。逐帧解码与源视频前 18 帧一致，PTS 和 DTS 递增，原片 SHA-256 不变。再次录制、保存及解码成功。定向分析与 10 项录制回归通过。该样本覆盖编码管道中断，实体跨机断网仍待验。
+
 ### Apple 候选包与更新选择
 
 - [iOS](https://github.com/wzgrx/PureLive/actions/runs/50920599760) 和 [macOS](https://github.com/wzgrx/PureLive/actions/runs/50757248336) 旧作业各自编译成功，回读时均无可下载附件。已增加[可选打包](../apps/client/README.md#apple-构建和旧版资料)，默认关闭。
