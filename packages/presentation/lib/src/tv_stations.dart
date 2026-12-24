@@ -218,9 +218,11 @@ extension _RoomChooser on _Playing {
     try {
       final library = widget.s.library;
       final snapshot=room.id,visit=remoteGeneration;
+      final activeGroup=_activeGroup;
+      final source=activeGroup??(widget.related?const <Room>[]:widget.origin);
       final choices=_StationChoices(room,library,[
         if (room.id.source=='iptv') ...widget.s.guide.forChannel(room),
-        ...?_activeGroup,
+        ...?activeGroup,
       ]);
       final result = await showGeneralDialog<_RoomPick>(context:context,
         barrierDismissible:true,barrierLabel:ClientWords.of(context,'关闭房间列表'),
@@ -228,7 +230,7 @@ extension _RoomChooser on _Playing {
         transitionBuilder:(_,animation,_,child) => SlideTransition(
           position:Tween<Offset>(begin:const Offset(1,0),end:Offset.zero)
             .animate(CurvedAnimation(parent:animation,curve:Curves.easeOut)),child:child),
-        pageBuilder:(_,_,_) => _StationList(choices,widget.s,_rotation!=null,widget.followUpdates));
+        pageBuilder:(_,_,_) => _StationList(choices,widget.s,_rotation!=null,widget.followUpdates,source));
       if(result==null || !mounted || leaving || room.id!=snapshot || visit!=remoteGeneration ||
           ModalRoute.isCurrentOf(context)!=true) return;
       if(result.settings) {
@@ -252,7 +254,8 @@ extension _RoomChooser on _Playing {
 }
 
 class _StationList extends StatefulWidget {
-  const _StationList(this.rooms,this.s,this.rotating,this.followUpdates);
+  const _StationList(this.rooms,this.s,this.rotating,this.followUpdates,this.source);
+  final List<Room> source;
   final ValueListenable<int> followUpdates;
   final Services s;
   final bool rotating;
@@ -340,9 +343,10 @@ class _StationListState extends State<_StationList> with _PlaybackPanel<_Station
     try {
       final result=await _roomSheet<_RoomPick>(context,
         _QueueEditor(widget.s,current:widget.rooms.active,
-            candidate:candidate,rotating:widget.rotating),
+            candidate:candidate,origin:widget.source,rotating:widget.rotating),
         width:478,label:ClientWords.of(context,'关闭轮播列表'));
-      if(!mounted || _leaving || result==null || ModalRoute.isCurrentOf(context)!=true) return;
+      if(!mounted || _leaving || ModalRoute.isCurrentOf(context)!=true) return;
+      if(result==null) { _reloadStations();return; }
       _leaving=true;
       Navigator.pop(context,result);
     } finally {

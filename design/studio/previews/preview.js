@@ -137,6 +137,66 @@ function sendPreview(){
  const row=d.createElement('div');row.className='line';row.textContent='我 · 本地　'+localText63(s);row.style.overflowWrap='anywhere';chat.append(row);chat.scrollTop=chat.scrollHeight;
  n.textContent='';n.oninput?.();n.blur()
 }
+// Local room IDs are shared across sources. Only the final confirmation edits the sample.
+function previewQueueBatch63(removing,tv,scene,paint){
+ const names=['山野阿澈','小北的厨房','林间的风','日落放映社','耳朵电台','小鹿在路上','阿海漫游记','小陆画室','无声剧场','七号厨房','阿南的背包','半夏咖啡'];
+ const shelves={'当前列表':[6,7,8],'关注':[7,8,9],'直播中关注':[7,9],'历史':[6,9]};
+ const origin=tv||scene, field='previewQueue';
+ const queue=origin[field]??=Array.from({length:tv?2:6},(_,i)=>i);
+ const selected=new Set();
+ const visible=tv?null:new Set(qa('[data-sc^="choose"]',iframeDoc).map(n=>Number(n.dataset.sc.slice(6))));
+ if(visible)shelves['当前列表']=[...visible];
+ let source='当前列表',page=0;
+ const close=()=>{
+  if(tv){tvDrafts.set(current.key,tv);paintTv63(tv)}
+  else closeModal()
+ };
+ const display=(title,options,index=0)=>{
+  if(tv){tvMusicPanel63(tv,title,options,index);return}
+  modal(title,...options.map(([t,fn,v])=>B(t+(v?'   '+v:''),fn,v==='✓'?'pale wide':'wide')),B('取消',close));
+ };
+ const confirm=()=>{
+  if(!selected.size){say('请先选择房间');return}
+  const verb=removing?'移出队列':'确认加入';
+  display((removing?'移出':'加入')+' '+selected.size+' 间房间？',[
+   ['取消',close],[verb,()=>{
+    origin[field]=removing?queue.filter(i=>!selected.has(i)):[...queue,...selected];
+    const saved=origin[field];
+    if(tv){
+     const slots=tv.interactive.slice(-2);
+     slots.forEach((n,i)=>{
+      n.t=names[saved[i]]||'空位';n.action=names[saved[i]]||'queueEmpty'
+     });
+     tv.interactive.find(n=>n.action==='批量移出').value=saved.length+' 间'
+    }else{
+     paint()
+    }
+    close();say('本次演示的轮播列表剩余 '+saved.length+' 间')
+   }]
+  ])
+ };
+ function picker(focus=0){
+  const rows=removing?queue.filter(i=>!visible||visible.has(i)):shelves[source].filter(i=>!queue.includes(i));
+  const actions=[];
+  if(!removing)actions.push(['来源列表',()=>display('来源列表',Object.keys(shelves).map(name=>[name,()=>{
+   source=name;page=0;picker()
+  },source===name?'✓':''])),source]);
+  if(rows.length)actions.push(['全选 / 反选',()=>display('当前筛选结果 · '+rows.length+' 间',
+   ['全选','反选','取消选择'].map((t,j)=>[t,()=>{
+    for(const i of rows)if(j===2||j===1&&selected.has(i))selected.delete(i);else selected.add(i);
+    picker()
+   }]))]);
+  for(const i of rows.slice(page*4,page*4+4)){
+   const index=actions.length;
+   actions.push([names[i],()=>{if(selected.has(i))selected.delete(i);else selected.add(i);picker(index)},selected.has(i)?'✓':'○'])
+  }
+  if(rows.length>4)actions.push(['翻页',()=>{page=(page+1)%Math.ceil(rows.length/4);picker()},(page+1)+' / '+Math.ceil(rows.length/4)]);
+  actions.push(['确认',confirm,'已选 '+selected.size]);
+  display(removing?'批量移出轮播列表':'加入轮播列表',actions,focus)
+ }
+ if(removing&&!queue.length){say('轮播列表为空');return}
+ picker()
+}
 function demoClick(e){
  if(!present)return;
  if(translationBoards.info(current)){translationInteraction(e.target);return}

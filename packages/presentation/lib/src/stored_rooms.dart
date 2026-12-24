@@ -5,9 +5,9 @@ part of '../astra_presentation.dart';
 Future<List<Room>?> _pickStoredRooms(BuildContext context,Services s,{
     required bool Function(Room) eligible,required int capacity,
     bool one=false, bool history=false, List<Room> current=const [],
-    String title='批量选择直播间',bool currentOnly=false}) {
+    String title='批量选择直播间',bool currentOnly=false,bool startCurrent=false,bool liveFollows=false}) {
   if (currentOnly && current.isEmpty) return Future.value(null);
-  final picker=_StoredRooms(s,eligible,capacity,one,history,current,title,currentOnly);
+  final picker=_StoredRooms(s,eligible,capacity,one,history,current,title,currentOnly,startCurrent,liveFollows);
   if(s.televisionLayout || MediaQuery.sizeOf(context).width>=700) {
     return showDialog<List<Room>>(context:context,builder:(ctx)=>Dialog(
         clipBehavior:Clip.antiAlias,backgroundColor:s.televisionLayout?_tvPanel:null,
@@ -19,11 +19,11 @@ Future<List<Room>?> _pickStoredRooms(BuildContext context,Services s,{
 }
 
 class _StoredRooms extends StatefulWidget {
-  const _StoredRooms(this.s,this.eligible,this.capacity,this.one,this.history,this.current,this.title,this.currentOnly);
+  const _StoredRooms(this.s,this.eligible,this.capacity,this.one,this.history,this.current,this.title,this.currentOnly,this.startCurrent,this.liveFollows);
   final Services s;
   final bool Function(Room) eligible;
   final int capacity;
-  final bool one,history,currentOnly;
+  final bool one,history,currentOnly,startCurrent,liveFollows;
   final List<Room> current;
   final String title;
   @override State<_StoredRooms> createState()=>_StoredRoomsState();
@@ -37,12 +37,16 @@ class _StoredRoomsState extends State<_StoredRooms> {
   final scroll=ScrollController();
   late final labels=RoomOrdering.labels(s.library);
   late final platforms={for(final site in s.catalog.all) site.id:site.title};
+  late final follows=_dedupe(s.library.favorites);
   late final shelves=<String,List<Room>>{
-    if(!widget.currentOnly) '关注':_dedupe(s.library.favorites),
+    if(!widget.currentOnly) '关注':follows,
+    if(widget.liveFollows && !widget.currentOnly)
+      '直播中关注':follows.where((r)=>r.status==Broadcast.live).toList(),
     if(!widget.currentOnly) '历史':_dedupe(s.library.history),
     if(widget.current.isNotEmpty) '当前列表':_dedupe(widget.current),
   };
-  late String source=widget.currentOnly?'当前列表':widget.history?'历史':'关注';
+  late String source=widget.currentOnly || (widget.startCurrent && widget.current.isNotEmpty)
+      ?'当前列表':widget.history?'历史':'关注';
   bool reviewing=false;
   String keyword='';
 
@@ -136,10 +140,10 @@ class _StoredRoomsState extends State<_StoredRooms> {
               tooltip:'清空筛选',onPressed:(){filter.clear(); keyword='';_reset();},icon:const Icon(Icons.clear))),
           onChanged:(v){ keyword=v.trim().toLowerCase();_reset(); }),
       SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-        if (!widget.currentOnly) action(source+' ▾',_source,first:tv),
+        if (!widget.currentOnly) action((tv?'来源列表 · ':'')+source+' ▾',_source,first:tv),
         if(tv) action(keyword.isEmpty?'筛选':'修改筛选',_search,first:widget.currentOnly),
         if(!widget.one) ...[
-          action('选择操作',visible.isEmpty?null:()=>_bulk(visible)),
+          action('全选 / 反选',visible.isEmpty?null:()=>_bulk(visible)),
           action(reviewing?'返回结果':'已选 '+chosen.length.toString(),chosen.isEmpty?null:_review),
           FilledButton(onPressed:canSave?()=>Navigator.pop(context,chosen.values.toList()):null,
               child:const AstraText('确认')),
@@ -158,7 +162,7 @@ class _StoredRoomsState extends State<_StoredRooms> {
       Column(children:[
         ConstrainedBox(constraints:BoxConstraints(maxHeight:bounds.maxHeight*.58),
             child:SingleChildScrollView(child:_actions(list))),
-        Expanded(child:list.isEmpty?Center(child:Text(keyword.isEmpty?'该来源没有可选房间，请更换来源':'没有匹配房间',
+        Expanded(child:list.isEmpty?Center(child:Text(keyword.isEmpty?(widget.currentOnly?'没有可选房间':'该来源没有可选房间，请更换来源'):'没有匹配房间',
             style:TextStyle(color:tv?_tvSoft:null))):ListView.builder(controller:scroll,itemCount:list.length,
           itemBuilder:(ctx,index) {
             final room=list[index];
@@ -174,6 +178,42 @@ class _StoredRoomsState extends State<_StoredRooms> {
                   Checkbox(value:checked,onChanged:(_)=>_toggle(room)));
           })),
       ]))));
+  }
+}
+
+/// All entry points share one picker, including TV and in-player menus.
+/// The opening page is a snapshot. The final write uses the live queue.
+Future<void> _addQueueRooms(BuildContext context,Services s,{
+    List<Room> current=const [],bool startCurrent=false,bool history=false}) async {
+  final ids=RoomQueue(s.library).read().map((r)=>r.id).toSet();
+  final capacity=RoomQueue.limit-ids.length;
+  if(capacity<=0) { notice(context,'列表已满，请先移出部分房间');return; }
+  final rooms=await _pickStoredRooms(context,s,capacity:capacity,
+      title:'加入轮播列表',history:history,current:current,startCurrent:startCurrent,liveFollows:true,
+      eligible:(r)=>RoomQueue.eligible(r) && !r.lookupHint &&
+          RelatedChange.supports(r.id) && !ids.contains(r.id));
+  if(context.mounted && rooms!=null && rooms.isNotEmpty) await _queueAppend(context,s,rooms);
+}
+
+Future<void> _removeQueueRooms(BuildContext context,Services s,{List<Room>? visible}) async {
+  final queue=RoomQueue(s.library);
+  final scope=visible?.map((room)=>room.id).toSet();
+  final rows=queue.read().where((room)=>scope==null || scope.contains(room.id)).toList();
+  if(rows.isEmpty) { notice(context,'轮播列表为空');return; }
+  final picked=await _pickStoredRooms(context,s,capacity:rows.length,current:rows,
+      currentOnly:true,title:'批量移出轮播列表',eligible:RoomQueue.eligible);
+  if(!context.mounted || picked==null || picked.isEmpty) return;
+  final ok=await _systemChoice(context,s.televisionLayout,
+      '移出所选 '+picked.length.toString()+' 间房间？',['取消','移出队列'],
+      info:'仅移出轮播列表，保留关注、历史记录和观看计划。');
+  if(!context.mounted || ok!=1) return;
+  try {
+    final count=queue.removeAll(picked.map((r)=>r.id));
+    notice(context,count==0?'所选房间已不在列表中':'已移出 '+count.toString()+' 间房间');
+  } on FormatException catch (error) {
+    notice(context,error.message);
+  } catch (_) {
+    notice(context,'轮播列表未能保存，请重新选择');
   }
 }
 

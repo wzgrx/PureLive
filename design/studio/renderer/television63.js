@@ -195,6 +195,23 @@ function tvState63(route=id+'@'+mode,rewind=false){
  const page=tvAtlas63.pages[route],layout=page[profile==='tvwide'?'wide':'normal'];
  const nodes=layout.nodes.map(n=>({...n}));
  if(page.num===246||page.num===247)return tvStationBoard63(page,nodes,layout);
+ if(page.num===140){
+  const add=nodes.find(n=>n.action==='批量选择');
+  add.t=add.action='批量添加';
+  nodes.splice(nodes.indexOf(add)+1,0,{k:'item',t:'批量移出',action:'批量移出'});
+  nodes.filter(n=>n.action).forEach((n,i)=>n.b=[762,107+i*74,482,66])
+ }
+ if(page.num===152||page.num===153){
+  const options=page.num===152?['关注','直播中关注','历史','当前列表']:['全选','反选','取消选择'];
+  const top=360-(110+options.length*70)/2;
+  nodes.find(n=>n.k==='panel').b=[305,top,670,110+options.length*70];
+  nodes.find(n=>n.t===page.title).b=[341,top+18,598,50];
+  nodes.splice(nodes.findIndex(n=>n.action));
+  for(const [i,t] of options.entries()){
+   const selected=page.num===152&&i===0;
+   nodes.push({k:'item',t,action:t,b:[341,top+79+i*70,598,60],selected,value:selected?'✓':''})
+  }
+ }
  if(page.num===213){
   // The sample offers two actual renditions. Keep the other labels and
   // reasons visible, but don't turn them into remote-control targets.
@@ -362,7 +379,11 @@ function tvState63(route=id+'@'+mode,rewind=false){
   nodes.push({k:'item',t:'关闭',b:[762,574,482,58],action:'关闭',index:nodes.filter(n=>n.action).length})
  }
  if(![2,65,67,128,224,227,230,245].includes(page.num)){
-  return {page,nodes,interactive:nodes.filter(n=>n.action),index:layout.initial,chosen:new Set(),moving:null,change:'',channel:0}
+  // Layouts can insert or replace controls. Navigation uses this final
+  // order for both the focus ring and the action dispatched on confirm.
+  const interactive=nodes.filter(n=>n.action);
+  interactive.forEach((n,i)=>n.index=i);
+  return {page,nodes,interactive,index:layout.initial,chosen:new Set(),moving:null,change:'',channel:0}
  }
  // Leave the existing title, rail, spacing and grid intact. Additional
  // actions use the same focus order as the generated controls.

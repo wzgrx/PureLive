@@ -1962,6 +1962,15 @@ function tvAction63(n){
  }
  s.index=Number(target.dataset.tel);
  const b=items[s.index],a=b.action,stem=a.split(':')[0];
+ if(num===140&&(a==='批量添加'||a==='批量移出')){
+  previewQueueBatch63(a==='批量移出',s);return true
+ }
+ if(a==='queueEmpty'){say('请先批量添加房间');return true}
+ if(num===152){
+  for(const item of items){item.selected=item===b;item.value=item===b?'✓':''}
+  paintTv63(s);say('已选择来源 · '+a);return true
+ }
+ if(num===153){say(a+' · 仅影响当前筛选结果');return true}
  if(stem==='station'&&s.stations){
   const station=s.stations.rooms[b.station];
   s.stations.playing=b.station;frame.tvStations63(s,b.station);

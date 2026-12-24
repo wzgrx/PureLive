@@ -495,6 +495,9 @@ function bindTheater63(el,s){
 function theaterAction63({s,a,j,act,word,n,go,close,paint,toggle,pending}){
  const {p,kit:m,flags:g,fields:f}=s,{seq:i,layout:l,options:v,note}=p;
  const dest=k=>{const pair=m.target[k];if(pair)go(...pair);else say('操作由宿主提供')};
+ if(a==='queueBatch'){
+  previewQueueBatch63(s.tab===4,null,s,paint);return true
+ }
  const done=()=>{close();say(word+' · 仅本次预览')};
  const wall=i>=125&&i<=155;
  const closeRecordMenu=()=>{delete s.recordSlot;delete s.recordMenu;delete s.recordDraft;delete s.recordState};

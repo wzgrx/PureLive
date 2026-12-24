@@ -26,6 +26,7 @@ Future<bool> _organize(BuildContext context,Services s,{List<Room>? rooms,bool r
     if (saved==null) return false;
     final options=[
       if(rooms!=null) '关注本页房间',
+      if(rooms!=null && rooms.any(RoomQueue.eligible)) '批量加入轮播列表',
       if(rooms!=null && rooms.any((r)=>RoomQueue.eligible(r)||s.agenda.supports(r))) '为本页房间安排观看',
       if(rooms!=null && rooms.any((v)=>FollowIdentity.followed(s.library,v))) '取消关注本页房间',
       '导入关注',
@@ -35,6 +36,9 @@ Future<bool> _organize(BuildContext context,Services s,{List<Room>? rooms,bool r
         info:'本页操作只使用打开菜单时已经加载的结果。导入和导出均可逐项选择。');
     if(!context.mounted || action==null) return false;
     switch(options[action]) {
+      case '批量加入轮播列表':
+        await _addQueueRooms(context,s,current:rooms!,startCurrent:true);
+        return false;
       case '为本页房间安排观看':
         await _scheduleSelection(context,s,rooms!,selected:selected);
         return false;

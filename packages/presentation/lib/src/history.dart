@@ -16,7 +16,7 @@ class _WatchHistory extends StatefulWidget {
   final bool backFromHost;
   final FocusNode? tvFocus;
   final Services s;
-  final Future<void> Function(Room) open;
+  final _RoomOpen open;
   final VoidCallback back,discover;
   final bool journal;
   @override
@@ -162,8 +162,9 @@ class _WatchHistoryState extends State<_WatchHistory> with WidgetsBindingObserve
     final pages = division.pages(rows.length);
     _page = _page.clamp(0,pages-1);
     final suffix = pages > 1 ? '  ·  第 ${_page+1} / $pages 页' : '';
+    final pageRows=division.slice(rows,_page);
     return _TvShelf(s:widget.s,focus:focus,title:'观看历史  ·  '+rows.length.toString()+suffix,
-      revision:(scope,_page),items:division.slice(rows,_page),onMenu:widget.back,onOptions:_options,
+      revision:(scope,_page),items:pageRows,onMenu:widget.back,onOptions:_options,
       empty:_recent.isEmpty?'还没有观看记录':'没有对应的观看记录，请调整筛选条件',
       onOpen:(room) async {
         final selected=_selected;
@@ -171,7 +172,7 @@ class _WatchHistoryState extends State<_WatchHistory> with WidgetsBindingObserve
           setState((){ if (!selected.add(room.id)) selected.remove(room.id); });
           return;
         }
-        await widget.open(room);
+        await widget.open(room,origin:pageRows.map((row)=>row.room));
         if (mounted) setState(_read);
       },actions:[
         if (_selected==null) ...[

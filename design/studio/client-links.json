@@ -6741,7 +6741,7 @@
       "ui.tv.queue",
       "ui.tv.queue-item"
     ],
-    "note": "电视选台保留直接换台，右键或长按打开队列。复用观看计划和当前播放器，排序移除按房间标识查找。遥控器与时区待验。",
+    "note": "电视在房间列表按右键或长按打开队列。批量添加可选当前列表、关注、直播中关注或历史。批量移出须再次确认，只影响队列。",
     "links": [
       [
         "遥控器确认和长按",
@@ -6766,7 +6766,7 @@
       [
         "轮播返回仅关闭当前房间列表",
         "packages/presentation/lib/src/tv_stations.dart",
-        "if(!mounted || _leaving || result==null || ModalRoute.isCurrentOf(context)!=true)"
+        "if(!mounted || _leaving || ModalRoute.isCurrentOf(context)!=true)"
       ]
     ]
   },
@@ -8059,8 +8059,28 @@
       "ui.home.queue-confirm",
       "ui.tv.add-queue"
     ],
-    "note": "按房间标识去重，最多新增至 100 间，保留旧列表，合并和移动前重读队列。容量与多窗口待验。",
+    "note": "按房间标识去重，最多新增至 100 间。添加和移出前重读队列，保留另一窗口新加入的房间与顺序。",
     "links": [
+      [
+        "手机与桌面选房时批量维护",
+        "packages/presentation/lib/src/room_switch.dart",
+        "Future<void> _manageQueue("
+      ],
+      [
+        "当前页与历史等来源共用选择器",
+        "packages/presentation/lib/src/stored_rooms.dart",
+        "Future<void> _addQueueRooms("
+      ],
+      [
+        "批量移出二次确认",
+        "packages/presentation/lib/src/stored_rooms.dart",
+        "Future<void> _removeQueueRooms("
+      ],
+      [
+        "重新读取队列，按所选身份移出",
+        "packages/application/lib/src/automatic.dart",
+        "int removeAll(Iterable<RoomId> selected)"
+      ],
       [
         "队列添加确认",
         "packages/presentation/lib/src/stored_rooms.dart",
@@ -8086,7 +8106,7 @@
       "ui.tv.picker-source",
       "ui.tv.picker-select"
     ],
-    "note": "来源切换保留选择，支持筛选、全选、反选与已选复核。关联单选与轮播批量复用，遥控器待验。",
+    "note": "来源切换保留选择，支持筛选、全选、反选与已选复核。模拟电视按键验过进入当前列表和全选，实体遥控器待验。",
     "links": [
       [
         "批量选择",

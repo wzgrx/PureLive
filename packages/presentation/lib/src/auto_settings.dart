@@ -115,8 +115,7 @@ class _AutoSettingsState extends State<_AutoSettings> {
         },icon:Icons.sort,value:'特别关注、标签和关键词'),
       const Divider(),
       _systemLine(tv,'轮播列表',() async {
-        await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>tv?
-            _TvLayout('轮播列表',_QueueEditor(widget.s),translate:true):_QueueEditor(widget.s)));
+        await Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_QueueEditor(widget.s)));
         if(mounted) setState(() {});
       },value:RoomQueue(store).read().length.toString()+' 间 · 独立于关注'),
       _systemLine(tv,'轮播顺序',_order,value:read('roomRotationOrder')=='shuffled'?'随机顺序':'按列表顺序'),
@@ -131,8 +130,9 @@ class _AutoSettingsState extends State<_AutoSettings> {
 }
 
 class _QueueEditor extends StatefulWidget {
-  const _QueueEditor(this.s,{this.current,this.candidate,this.rotating=false});
+  const _QueueEditor(this.s,{this.current,this.candidate,this.origin=const [],this.rotating=false});
   final Room? current,candidate;
+  final List<Room> origin;
   final bool rotating;
   final Services s;
   @override
@@ -232,9 +232,17 @@ class _QueueState extends State<_QueueEditor> {
   }
 
   Future<void> _addSource() async {
-    final n=await _systemChoice(context,true,'添加房间',['从关注批量添加','从历史批量添加','链接与手机输入']);
-    if(!mounted || n==null) return;
-    await _import(n==2?'link':n==0?'follows':'history');
+    final options={
+      if(widget.origin.isNotEmpty) 'current':'从当前列表添加',
+      'follows':'从关注批量添加','history':'从历史批量添加','link':'链接与手机输入',
+    };
+    final n=await _systemChoice(context,true,'添加房间',options.values.toList());
+    if(mounted && n!=null) await _import(options.keys.elementAt(n));
+  }
+
+  Future<void> _removeMany() async {
+    await _removeQueueRooms(context,widget.s);
+    if(mounted) setState(()=>items=queue.read());
   }
 
   Widget _tvQueue() {
@@ -247,6 +255,8 @@ class _QueueState extends State<_QueueEditor> {
       if(candidate!=null && candidate.id!=current?.id && missing(candidate))
         _TvRow('添加选中的房间',()=>_append([candidate]),value:candidate.name,icon:Icons.add,translate:true),
       _TvRow('批量添加',_addSource,icon:Icons.playlist_add,autofocus:current==null || !missing(current),translate:true),
+      if(items.isNotEmpty)
+        _TvRow('批量移出',_removeMany,icon:Icons.playlist_remove,translate:true),
       if(current!=null && (items.isNotEmpty || widget.rotating))
         _TvRow(widget.rotating?'结束轮播':'开始轮播',()=>_returnChoice(rotation:true),icon:Icons.loop),
       if(current!=null && RoomQueue.eligible(current))
@@ -275,18 +285,15 @@ class _QueueState extends State<_QueueEditor> {
   }
 
   Future<void> _import(String from) async {
-    final ids=queue.read().map((r)=>r.id).toSet();
-    final capacity=RoomQueue.limit-ids.length;
-    if(capacity<=0) { notice(context,'列表已满，请先移出部分房间'); return; }
     if(from=='link') {
+      if(queue.read().length>=RoomQueue.limit) { notice(context,'列表已满，请先移出部分房间');return; }
       final target=await _enterLink(context,widget.s,queue:true);
       if(mounted && target!=null) await _append([target]);
       return;
     }
-    final rooms=await _pickStoredRooms(context,widget.s,capacity:capacity,
-        title:'加入轮播列表',history:from=='history',current:[?widget.current,?widget.candidate],
-        eligible:(r)=>RoomQueue.eligible(r) && RelatedChange.supports(r.id) && !ids.contains(r.id));
-    if(mounted && rooms!=null && rooms.isNotEmpty) await _append(rooms);
+    await _addQueueRooms(context,widget.s,history:from=='history',startCurrent:from=='current',
+        current:widget.origin.isNotEmpty?widget.origin:[?widget.current,?widget.candidate]);
+    if(mounted) setState(()=>items=queue.read());
   }
 
   Future<void> _menu(Room room,String action) async {
@@ -301,6 +308,7 @@ class _QueueState extends State<_QueueEditor> {
   @override
   Widget build(BuildContext context) => widget.s.televisionLayout?_tvQueue():Scaffold(
     appBar:AppBar(title:Text('轮播列表 · '+items.length.toString()),actions:[
+      if(items.isNotEmpty) IconButton(tooltip:'批量移出',icon:const Icon(Icons.playlist_remove),onPressed:_removeMany),
       PopupMenuButton<String>(tooltip:'添加直播间',icon:const Icon(Icons.add),onSelected:_import,
         itemBuilder:(_) => const [
           PopupMenuItem(value:'follows',child:AstraText('从关注添加')),

@@ -211,6 +211,15 @@ class _SwitchRoomState extends State<_SwitchRoom> {
     setState(() {tag=selected;importantFirst=priority;});
   }
 
+  Future<void> _manageQueue(List<Room> rows) async {
+    if (group==RoomShelf.queue) {
+      await _removeQueueRooms(context,widget.s,visible:rows);
+    } else {
+      await _addQueueRooms(context,widget.s,current:List.of(rows),startCurrent:true);
+    }
+    if(mounted) setState(book.refreshQueue);
+  }
+
   Future<void> _updateQueue(Room room,String command) async {
     if(command=='add') {
       await _queueAppend(context,widget.s,[room]);
@@ -303,6 +312,9 @@ class _SwitchRoomState extends State<_SwitchRoom> {
       final footer=OverflowBar(spacing:4,children:[
             if(compact && (group==RoomShelf.following || group==RoomShelf.recorded))
               TextButton(onPressed:busy?null:_refresh,child:const Text('刷新关注')),
+            if(group==RoomShelf.queue?rows.isNotEmpty:rows.any(RoomQueue.eligible))
+              TextButton(onPressed:busy?null:()=>_manageQueue(rows),
+                  child:Text(group==RoomShelf.queue?'批量移出':'批量加入轮播')),
             TextButton(onPressed:()=>Navigator.pop<_RoomPick>(context,(room:null,rotation:false,settings:true)),
                 child:const Text('轮播设置')),
             TextButton(onPressed:allowRotation?()=>Navigator.pop<_RoomPick>(

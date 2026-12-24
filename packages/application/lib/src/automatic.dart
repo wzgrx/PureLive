@@ -94,7 +94,7 @@ class RoomQueue {
     final additions=<Room>[];
     int repeated=0,unsupported=0;
     for(final room in candidates) {
-      if(!eligible(room) || !RelatedChange.supports(room.id)) { unsupported++; continue; }
+      if(!eligible(room) || room.lookupHint || !RelatedChange.supports(room.id)) { unsupported++; continue; }
       if(!known.add(room.id)) { repeated++;continue; }
       additions.add(room);
     }
@@ -121,6 +121,19 @@ class RoomQueue {
     }
     _previous=rooms;
     _version=encoded;
+  }
+
+  /// A selection can outlive a reorder, another removal or an append in a
+  /// second window. Drop only selected identities from the latest version.
+  int removeAll(Iterable<RoomId> selected) {
+    final ids=selected.toSet();
+    if (ids.isEmpty) return 0;
+    final latest=read();
+    final before=latest.length;
+    latest.removeWhere((room)=>ids.contains(room.id));
+    final removed=before-latest.length;
+    if (removed>0) replace(latest);
+    return removed;
   }
 
   QueuePreview add(Iterable<Room> rooms) {

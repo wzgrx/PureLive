@@ -180,8 +180,9 @@ function theater63(s=theaterState63()){
   inner+=stripe(entry('筛选房间','','搜索主播或直播间')+(f['筛选房间']?ico('清空搜索','clearQuery','close'):'')+(allowPick&&!wall?go('换台偏好',2,'settings_3'):''),'v63Find');
   if(manyPick)inner+=stripe(b('全选','all','s63link')+b('反选','invert','s63link')+label('已选 '+s.picked.size+' 间','quiet'));
   let hits=0;
-  for(let j=0;j<12;j++){
-   let k=(offset+j+3*s.tab)%12,r=show(k);
+  const saved=l==='switchRoom'&&s.tab===4?(s.previewQueue??[0,1,2,3,4,5]):null;
+  for(let j=0;j<(saved?saved.length:12);j++){
+   const k=saved?saved[j]:(offset+j+3*s.tab)%12,r=show(k);
    if(f['筛选房间']&&!r.slice(1,3).join(' ').includes(f['筛选房间']))continue;
    hits++;const exists=s.wall.indexOf(k),active=manyPick?s.picked.has(k):wall?exists>=0:k===0;
    const sub=wall&&exists>=0?'第 '+(exists+1)+' 格':!wall&&k===0?'正在观看':(s.tab===2&&!wall?pad(12-j)+':25 · ':'')+r[1];
@@ -364,7 +365,8 @@ function theater63(s=theaterState63()){
    (!s.tab&&!desktop?line('遥控器上下键换台-',8,'menu')+tip('画面获得焦点时，上键切上一间，下键切下一间。'):'');buttons=footer()
  }else if(['roomPick','roomMany','switchRoom','multiPick'].includes(l)){
   content=rooms([4,6,137].includes(i)?5:i===138?9:0);
-  buttons=l==='roomMany'?footer('确认 '+s.picked.size+' 间','取消',s.picked.size):l==='switchRoom'&&(![53,54].includes(i)||!f['筛选房间'])?go('开始轮播',1):''
+  buttons=l==='roomMany'?footer('确认 '+s.picked.size+' 间','取消',s.picked.size):l==='switchRoom'&&(![53,54].includes(i)||!f['筛选房间'])?
+    b(s.tab===4?'批量移出':'批量加入轮播','queueBatch','s63link')+go('开始轮播',1):''
  }else if(l==='detailRoom'){
   const examples=[p,...(p.roomSamples||[])],active=examples[s.roomExample]?s.roomExample:0;
   const demo=examples[active],switcher=examples.length>1?tabs(examples.map(x=>x.sampleLabel),'roomExample',active):'';

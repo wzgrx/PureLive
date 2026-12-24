@@ -73,6 +73,25 @@ FollowWork startScan(RoomStore db, Provider provider, {void Function()? changed}
 }
 
 void main() {
+  test('bulk rotation removal uses the latest queue and preserves other shelves', () {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    final editor = RoomQueue(db), other = RoomQueue(db);
+    Room item(int n) => Room(RoomId('huya', '$n'), name: 'Host $n', title: 'Live', status: Broadcast.live);
+    final a = item(1), b = item(2), c = item(3), d = item(4);
+    db.writeFollowing([a, b], remove: false);
+    editor.add([a, b, c]);
+    final chosen = editor.read().take(2).map((room) => room.id).toList();
+    other.read();
+    other.replace([d, c, b]);
+    expect(editor.removeAll(chosen), 1);
+    expect(editor.removeAll(chosen), 0);
+    expect(other.read().map((room) => room.id), [d.id, c.id]);
+    expect(db.follows(a.id) && db.follows(b.id), isTrue);
+    expect(editor.removeAll([d.id, d.id, c.id]), 2);
+    expect(other.read(), isEmpty);
+  });
+
   test('live navigation preserves saved order, wrap, offline anchors and group precedence', () {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);

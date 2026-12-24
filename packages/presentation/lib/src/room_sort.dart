@@ -54,10 +54,11 @@ Future<bool> _roomOrder(BuildContext context,Services services,String list,Set<S
   final picked=await _pickStoredRooms(context,services,eligible:(r)=>shown.contains(r.id.key),
       capacity:shown.length,current:loaded,currentOnly:true,title:'选择要整理的房间');
   if (picked==null || picked.isEmpty || !context.mounted) return false;
-  return _organizeSelection(context,services,{for(final r in picked) r.id.key},favorites:list=='favorites');
+  return _organizeSelection(context,services,picked,favorites:list=='favorites');
 }
 
-Future<bool> _organizeSelection(BuildContext context,Services s,Set<String> ids,{required bool favorites}) async {
+Future<bool> _organizeSelection(BuildContext context,Services s,List<Room> picked,{required bool favorites}) async {
+  final ids={for(final row in picked) row.id.key};
   final store=s.library,tv=s.televisionLayout;
   final label=RoomOrdering.read(store).special;
   final count=ids.length.toString();
@@ -76,10 +77,21 @@ Future<bool> _organizeSelection(BuildContext context,Services s,Set<String> ids,
       if (favorites && ids.length>1 && store is FollowArrangement) ...[
         const Divider(),group('关注顺序'),action('调整所选房间顺序',4,Icons.sort),
       ],
+      if (picked.any(RoomQueue.eligible))
+        action('加入轮播列表',6,Icons.playlist_add),
+      if (picked.any((r)=>FollowIdentity.followed(store,r)))
+        action('批量取消关注',7,Icons.playlist_remove),
       const Divider(),action('取消',5,Icons.close),
     ]);
   }),label:'关闭批量整理');
   if (choice==null || choice==5 || !context.mounted) return false;
+  if (choice==6) {
+    await _queueAppend(context,s,picked);
+    return false;
+  }
+  if (choice==7) {
+    return _organize(context,s,rooms:picked,remove:true,selected:ids);
+  }
   if (choice<2) return _assignTags(context,s,ids,remove:choice==1);
   if (choice==4) return _manualOrder(context,store,ids,tv:tv);
   final remove=choice==3;
