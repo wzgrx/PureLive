@@ -47049,7 +47049,7 @@
       "setting.auto_switch_candidate_limit",
       "setting.auto_switch_fallback"
     ],
-    "note": "#285、#332。手机界面可开启遥控器上下键换台，焦点在画面上才接收，单次按键只换一次。平台异常确认后优先其他来源。电视换台列表复用当前快照。",
+    "note": "#285、#332。手机界面可开启遥控器上下键换台，焦点在画面上才接收，单次按键只换一次。平台异常确认后优先其他来源。关注刷新完成后，播放中的房间列表同步更新。电视保留当前选中位置，新增房间追加在末尾。",
     "links": [
       [
         "遥控器换台偏好",
@@ -47082,7 +47082,22 @@
         "if (broken.update(source,(n)=>n+1,ifAbsent:()=>1)>=2)"
       ],
       [
-        "房间列表保持一次快照",
+        "关注任务完成时同步选房面板",
+        "packages/presentation/lib/astra_presentation.dart",
+        "void _followWorkChanged()"
+      ],
+      [
+        "手机与桌面保留筛选条件并更新关注",
+        "packages/presentation/lib/src/room_switch.dart",
+        "void _reloadFollows()"
+      ],
+      [
+        "电视保留原位置并追加新房间",
+        "packages/presentation/lib/src/tv_stations.dart",
+        "_order.addAll(_entries.keys.where("
+      ],
+      [
+        "打开房间列表时读取最新资料",
         "packages/presentation/lib/src/tv_stations.dart",
         "final choices=_StationChoices(room,library,["
       ],

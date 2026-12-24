@@ -1024,7 +1024,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     try {
       if (music!=null) await music.yieldToRoom();
       if (!ready()) return;
-      final screen=_RoomScreen(s,room,origin:source,related:origin is _RelatedOrigin,refreshFollows:refresh,key:playback,
+      final screen=_RoomScreen(s,room,origin:source,related:origin is _RelatedOrigin,refreshFollows:refresh,followUpdates:_followUpdates,key:playback,
           rotation:origin is _RelatedOrigin?origin.plan:null,onVideoEnded:onVideoEnded,
           dock:_dock.available?_dock:null);
       await _handoff(s).present(nav,_playerRoute(screen),onPopped:_playerPopped,deliver:(push) {
@@ -1249,6 +1249,15 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     _followsChanged();
   }
 
+  // Player dialogs can be visible while the library route is covered.
+  // Notify them once at the end of a pass, never on each progress update.
+  final _followUpdates=ValueNotifier<int>(0);
+  void _followWorkChanged() {
+    if (!mounted) return;
+    if (!work.running) _followUpdates.value++;
+    _followsChanged();
+  }
+
   void _followsChanged() {
     if (!mounted) return;
     // Recording plans and alert observations continue. Do not read and sort
@@ -1302,7 +1311,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
   late final work=FollowWork(store,FollowRefresh(s.catalog,store),
       progress:_reportFollowProgress,
       alerts:s.recorder.owner && s.alerts is AlertScopeEvents?s.alerts as AlertScopeEvents:null,
-      change:_followsChanged,
+      change:_followWorkChanged,
       observed:(quiet){
         final monitor=s.agenda.beginMonitorObservation();
         final service=s.alerts;
@@ -1334,6 +1343,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     work.dispose();
     _progressHold?.cancel();
     _followProgress.dispose();
+    _followUpdates.dispose();
     s.desktop?.confirm=null;
     s.desktop?.records=null;
     s.control.detach();

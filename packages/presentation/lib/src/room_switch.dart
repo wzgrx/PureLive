@@ -20,7 +20,7 @@ extension _InlineChooser on _Playing {
       final fallback=current.source=='iptv'?widget.s.guide.forChannel(room):const <Room>[];
       final choice=await _roomSheet<_RoomPick>(context,
         _SwitchRoom(widget.s,room,_activeGroup??(widget.origin.isEmpty || widget.related?fallback:widget.origin),
-            _rotation!=null,widget.refreshFollows),
+            _rotation!=null,widget.refreshFollows,widget.followUpdates),
         width:480,label:'关闭切换直播间',videoEnd:_videoBottom());
       if(choice==null || !mounted || !_canPick || room.id!=current) return;
       if(choice.settings) {
@@ -44,12 +44,13 @@ extension _InlineChooser on _Playing {
 }
 
 class _SwitchRoom extends StatefulWidget {
-  const _SwitchRoom(this.s,this.active,this.origin,this.rotating,this.refreshFollows);
+  const _SwitchRoom(this.s,this.active,this.origin,this.rotating,this.refreshFollows,this.followUpdates);
   final Services s;
   final Room active;
   final List<Room> origin;
   final bool rotating;
   final Future<void> Function() refreshFollows;
+  final ValueListenable<int> followUpdates;
   @override
   State<_SwitchRoom> createState()=>_SwitchRoomState();
 }
@@ -69,10 +70,24 @@ class _SwitchRoomState extends State<_SwitchRoom> {
   late final sites={for(final s in widget.s.catalog.all) s.id:s.title};
   bool busy=false;
   String? error,tag;
+  @override
+  void initState() {
+    super.initState();
+    widget.followUpdates.addListener(_reloadFollows);
+  }
+
+  void _reloadFollows() {
+    setState(() {
+      book.reload();
+      if (tag!=null && !book.tags.contains(tag)) tag=null;
+    });
+  }
+
   int lookup=0;
   bool importantFirst=false;
   @override
   void dispose() {
+    widget.followUpdates.removeListener(_reloadFollows);
     lookup++;
     scroll.dispose();
     search.dispose();
@@ -114,10 +129,9 @@ class _SwitchRoomState extends State<_SwitchRoom> {
     final serial=++lookup;
     setState(() {busy=true;error=null;});
     try {
+      final before=widget.followUpdates.value;
       await widget.refreshFollows();
-      if(!mounted || serial!=lookup) return;
-      book.reload();
-      if(!book.tags.contains(tag)) tag=null;
+      if (mounted && serial==lookup && widget.followUpdates.value==before) _reloadFollows();
     } catch (_) {
       if(mounted && serial==lookup) error='刷新失败，已保留原列表';
     } finally {

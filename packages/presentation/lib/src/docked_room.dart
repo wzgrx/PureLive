@@ -127,7 +127,7 @@ final class _RoomDock extends NavigatorObserver {
       if(next!=null) current._relatedOrder=origin is _RelatedOrigin?origin.rooms:null;
       final restored=different?_RoomScreen(client.s,target,origin:List<Room>.unmodifiable(origin??const <Room>[]),
           related:origin is _RelatedOrigin,onVideoEnded:onVideoEnded,
-          refreshFollows:client.refresh,dock:this,key:client.playback):screen;
+          refreshFollows:client.refresh,followUpdates:client._followUpdates,dock:this,key:client.playback):screen;
       final route=client._playerRoute(restored);
       final finished=nav.push<void>(route);
       item.value=null;

@@ -1,13 +1,14 @@
 part of '../astra_presentation.dart';
 
 class _RoomScreen extends StatefulWidget {
-  const _RoomScreen(this.s,this.initial,{required this.origin,this.related=false,this.rotation,required this.refreshFollows,this.dock,this.onVideoEnded,super.key});
+  const _RoomScreen(this.s,this.initial,{required this.origin,this.related=false,this.rotation,required this.refreshFollows,required this.followUpdates,this.dock,this.onVideoEnded,super.key});
   final ValueChanged<VideoChapter>? onVideoEnded;
   final _RoomDock? dock;
   final List<Room> origin;
   final bool related;
   final RotationPlan? rotation;
   final Future<void> Function() refreshFollows;
+  final ValueListenable<int> followUpdates;
   final Services s;
   final Room initial;
   @override

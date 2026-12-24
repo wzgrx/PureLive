@@ -1037,6 +1037,51 @@ void main() {
     expect(nav.canPop(), isFalse);
   });
 
+  testWidgets('TV station list accepts a completed follow refresh without moving focus', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(960, 540);
+    addTearDown(t.view.reset);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final store = _MemLibrary()..setPreference('language', 'zh');
+    final services = _buildTestServices(store, television: true, operatingSystem: 'android');
+    await t.pumpWidget(PureClient(services));
+    await t.pumpAndSettle();
+    final dynamic client = t.state(find.byType(PureClient));
+    Room station(String key, String title) =>
+        Room(RoomId('direct', key), name: key, title: title, status: Broadcast.live);
+    final playing = station('active', 'Current');
+    unawaited(client.open(playing) as Future<void>);
+    Future<void> settle() async {
+      for (var i = 0; i < 7; i++) {
+        await t.pump(const Duration(milliseconds: 90));
+      }
+    }
+    await settle();
+    store.favorites.add(station('first', 'Before'));
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await settle();
+    expect(find.text('Before'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await t.pump();
+    final focused = FocusManager.instance.primaryFocus;
+    expect(focused?.debugLabel, '房间列表');
+    store.favorites
+      ..clear()
+      ..add(station('new', 'New live room'))
+      ..add(station('first', 'Updated'));
+    unawaited(client.work.request(visible: false) as Future<void>);
+    await settle();
+    expect(find.text('New live room'), findsOneWidget);
+    expect(find.text('Updated'), findsOneWidget);
+    expect(find.text('Before'), findsNothing);
+    expect(FocusManager.instance.primaryFocus, same(focused));
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle();
+    expect(client.playback.currentState.room.id, RoomId('direct', 'first'));
+    await t.pumpWidget(const SizedBox.shrink());
+    await settle();
+  });
+
   testWidgets('TV channel keys coalesce switches and drop stale direction input', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(960, 540);

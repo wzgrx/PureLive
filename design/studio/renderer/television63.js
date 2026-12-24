@@ -162,7 +162,9 @@ function tvStations63(s,at){
  rows.forEach((row,index)=>{
   const i=feed.top+index,item=feed.rooms[i];
   row.index=index;row.station=i;row.action='station:'+i;
-  row.t=item.host;row.hint=item.title;row.selected=i===feed.playing;
+  row.selected=i===feed.playing;
+  row.t=item.title;
+  row.hint=row.selected?item.host:(item.live?'直播中':'未开播')+' · '+item.host;
   row.value=row.selected?'播放中':'';row.sz=19;
   row.b=[762,100+index*87,482,79]
  });
@@ -176,7 +178,7 @@ function tvStationBoard63(page,nodes,layout){
   const exact=tvAtlas63.rooms.findIndex(r=>r[2]===host);
   const pic=exact<0?j%tvAtlas63.rooms.length:exact;
   const title=exact<0?'直播现场 · '+host:tvAtlas63.rooms[pic][1];
-  return {host,title,pic,source:exact}
+  return {host,title,pic,source:exact,live:j%4!==3}
  });
  const interactive=nodes.filter(n=>n.action);
  const top=page.num===246?0:rooms.length-interactive.length;
@@ -434,7 +436,7 @@ function television63(s=tvState63(),preview=null){
   const style='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;'+(rowSize?'font-size:'+rowSize+'px;':'');
   const cls='telEl tel-'+k+(settingsRow?' telMenuRow':'')+(tone&&!tone.startsWith('#')?' tel-'+tone:'')+(n.selected?' telChosen':'')+(action&&s.index===n.index?' tvfocus':'')+(s.moving!=null&&s.index===n.index?' telLift':'');
   const m=n.metric;
-  const attrs=n.lockedTier?' role="button" aria-disabled="true" aria-label="'+safe(t+' '+v)+'"':m?' data-tel="'+n.index+'" role="slider" aria-label="'+safe(t)+'" aria-valuemin="'+m.min+'" aria-valuemax="'+m.max+'" aria-valuenow="'+m.now+'" aria-valuetext="'+safe(v)+'"':k==='progress'&&action?' data-tel="'+n.index+'" role="slider" aria-label="'+safe(action)+'" aria-valuemin="0" aria-valuemax="'+(n.total??263)+'" aria-valuenow="'+(n.elapsed??73)+'" aria-valuetext="'+safe(t+' / '+v)+'"':action?' data-tel="'+n.index+'" role="button" aria-label="'+safe(t+((n.recent!=null||action.startsWith('message:'))&&hint?' '+hint:'')+(v?' '+v:''))+'"':'';
+  const attrs=n.lockedTier?' role="button" aria-disabled="true" aria-label="'+safe(t+' '+v)+'"':m?' data-tel="'+n.index+'" role="slider" aria-label="'+safe(t)+'" aria-valuemin="'+m.min+'" aria-valuemax="'+m.max+'" aria-valuenow="'+m.now+'" aria-valuetext="'+safe(v)+'"':k==='progress'&&action?' data-tel="'+n.index+'" role="slider" aria-label="'+safe(action)+'" aria-valuemin="0" aria-valuemax="'+(n.total??263)+'" aria-valuenow="'+(n.elapsed??73)+'" aria-valuetext="'+safe(t+' / '+v)+'"':action?' data-tel="'+n.index+'" role="button" aria-label="'+safe(t+((n.station!=null||n.recent!=null||action.startsWith('message:'))&&hint?' '+hint:'')+(v?' '+v:''))+'"':'';
   const tinyStep=s.page.num===212&&(action==='后退 10 秒'||action==='快进 10 秒');
   const reactions=s.page.num===131&&action?.startsWith('message:')&&hint?.includes('[赞]');
   const episode=s.sampleEpisode??1;
