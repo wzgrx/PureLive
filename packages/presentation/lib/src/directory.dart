@@ -984,6 +984,8 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
                 onPressed:_toggleMarked,icon:Icon(_temporary?Icons.visibility:Icons.visibility_off_outlined)),
             if (needle.isNotEmpty) IconButton(tooltip:'清除筛选 · '+_filter,
               onPressed:()=>setState((){_filter='';_reorder();}),icon:const Icon(Icons.filter_alt_off_outlined)),
+            if(source!='iptv' && shown.length>1)
+              _pagePlayback(context,widget.s,widget.open,()=>_statsPage.current(shown)??shown),
             IconButton(tooltip:'排序与标签 · '+prefs.order(scope).title,icon:const Icon(Icons.sort),
               onPressed:() async {
                 if (await _roomOrder(context,widget.s,scope,shown.map((r)=>r.id.key).toSet(),snapshot:shown,
@@ -991,7 +993,7 @@ class _BrowserState extends State<_Browser> with _MobilePath<_Browser> {
                   setState(_reorder);
                 }
               }),
-            if (bounds.maxWidth < 340 || MediaQuery.textScalerOf(ctx).scale(14)>20)
+            if (bounds.maxWidth < 398 || MediaQuery.textScalerOf(ctx).scale(14)>20)
               IconButton(tooltip:'批量关注',icon:const Icon(Icons.playlist_add),
                 onPressed:shown.isEmpty?null:organize)
             else

@@ -22,7 +22,7 @@ function pastScreen63(s=pastState63()){
  const count=ready?(s.entries.length+' / '+s.limit+' 条'):'— / '+s.limit+' 条';
  const action=(full?btn('统计','','plain pastStats'):'')+(full?act(s.filter?'close':'search','筛选记录','pastFilter'):'')+act('more_2','记录选项','pastMenu');
  const tabsBar=pastTabs63(0);
- const tools=full&&!s.marked?row(btn(s.oldest?'最早观看':'最近观看',s.oldest?'sort_asc':'sort_desc','plain pastOrder')+btn(s.marked?'取消':'批量管理','checkbox_multiple','plain pastBatch'),'pastTools'):'';
+ const tools=full&&!s.marked?row((s.entries.length>1?act('repeat','本页轮播与换台','pagePlay63',18):'')+btn(s.oldest?'最早观看':'最近观看',s.oldest?'sort_asc':'sort_desc','plain pastOrder')+btn(s.marked?'取消':'批量管理','checkbox_multiple','plain pastBatch'),'pastTools'):'';
  const filter=s.filter?row(ic('search',18)+txt(s.query,'pastQuery')+act('close_circle','清空筛选','pastReset',18),'pastField'):'';
  let headBar=pastHead63('观看记录',count,action)+row(tabsBar+(W>=620?tools:''),'pastNav')+filter;
  if(s.marked)headBar+=row(txt('已选 '+s.marked.size+' 个','cut')+spacer+btn('取消','','plain pastBatch')+btn('移除','','plain pastRemove')+btn('确认关注','','pale pastConfirm'),'pastSelected');
@@ -42,7 +42,7 @@ function pastContent63(s){
  const groups=split.map((rows,d)=>{
   if(!rows.length)return '';
   const cap=txt((d?'昨天':'今天')+' · '+rows.length,'pastDate');
-  const tools=W<620&&!s.marked&&split.find(a=>a.length)===rows?row(btn(s.oldest?'最早':'最近',s.oldest?'sort_asc':'sort_desc','plain pastOrder')+btn('批量管理','','plain pastBatch'),'pastTools'):'';
+  const tools=W<620&&!s.marked&&split.find(a=>a.length)===rows?row((items.length>1?act('repeat','本页轮播与换台','pagePlay63',18):'')+btn(s.oldest?'最早':'最近',s.oldest?'sort_asc':'sort_desc','plain pastOrder')+btn('批量管理','','plain pastBatch'),'pastTools'):'';
   const cards=(s.oldest?[...rows].reverse():rows).map(i=>{
    const [file,title,name]=show(i),selected=s.marked?.has(i);
    const caption=box(txt(name,'feedtitle')+txt(title,'meta'),'cardinfo');

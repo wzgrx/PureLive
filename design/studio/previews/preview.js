@@ -203,6 +203,17 @@ function demoClick(e){
  const doc=iframeDoc,n=e.target.closest(previewTargets),at=current.id;
  if(!n){if(e.target.matches('.shade'))backPreview();return}
  if(n.matches('.disabled,.disabled *'))return;
+ if(n.matches('.pagePlay63')){
+  const start=label=>{
+   closeModal();
+   previewTo('route.LivePlay');
+   say(label+' · 仅演示本页播放，保留已保存的轮播列表');
+  };
+  modal('本页轮播与换台',E('p','','轮播按间隔切换。换台仅在下播或重试失败后生效。'),
+   ...['顺序轮播','随机轮播','顺序换台','随机换台'].map(label=>B(label,()=>start(label),'wide')),
+   B('取消',closeModal));
+  return
+ }
  if(collectionStatsPreview(n)||sceneAction63(n)||tvAction63(n)||utilityAction(n)||preferencesAction(n)||lookupAction(n)||compactCommands63(n)||stationAction(n)||archiveAction(n)||plClick(n)||dmClick(n)||accountAction(n)||pastAction(n)||infoClick(n)||peerClick(n)||vaultClick(n)||optionClick(n)||searchClick(n)||multiClick(n)||playerClick(n)||followingClick(n)||browseClick(n))return;
  const text=n=>n?.textContent.replace(/[\ue000-\uf8ff]/g,'').trim()||'';
  const s=text(n.querySelector('.name,.contentText')||n),tv=doc.body.classList.contains('tv');

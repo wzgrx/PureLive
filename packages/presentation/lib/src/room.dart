@@ -1,12 +1,13 @@
 part of '../astra_presentation.dart';
 
 class _RoomScreen extends StatefulWidget {
-  const _RoomScreen(this.s,this.initial,{required this.origin,this.related=false,this.rotation,required this.refreshFollows,required this.followUpdates,this.dock,this.onVideoEnded,super.key});
+  const _RoomScreen(this.s,this.initial,{required this.origin,this.related=false,this.rotation,this.page,required this.refreshFollows,required this.followUpdates,this.dock,this.onVideoEnded,super.key});
   final ValueChanged<VideoChapter>? onVideoEnded;
   final _RoomDock? dock;
   final List<Room> origin;
   final bool related;
   final RotationPlan? rotation;
+  final PageChannels? page;
   final Future<void> Function() refreshFollows;
   final ValueListenable<int> followUpdates;
   final Services s;
@@ -1093,6 +1094,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
       if (route != null && route.isActive) route.navigator?.removeRoute(route);
       _rotation?.cancel();
       _rotation = null;
+      _advance.usePage(null);
       _advance.reset();
       conversation.suspend();
       _hide?.cancel();
@@ -1912,7 +1914,9 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     });
     _playingFile=widget.s.recorder.holdPlayback(widget.initial);
     session.enter(widget.initial);
-    final rotation=widget.rotation;
+    final page=widget.page;
+    if(page!=null && !page.timed) _advance.usePage(page);
+    final rotation=page!=null && page.timed?RotationPlan.forPage(widget.s.library,page):widget.rotation;
     if(rotation!=null) WidgetsBinding.instance.addPostFrameCallback((_) {
       if(mounted && !leaving && room.id==widget.initial.id && _rotation==null) {
         this._startRotation(rotation);
@@ -2123,6 +2127,7 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
     await applyVolume();
   }
   Room? _interruptedFrom;
+  bool get canInterruptPlayback=>interruptible && _advance.page==null;
   bool get interruptible => mounted && _front && !locked && !floating && !leaving && !_needsSilence &&
       !_choosing && !_inApp && !dragging &&
       _rotation == null && _deadline == null && RoomQueue.eligible(room) &&
@@ -2982,13 +2987,15 @@ class _Playing extends State<_RoomScreen> with _ResumePlaybackChecks<_RoomScreen
                         }),
                     if (_rotation!=null || RoomQueue.eligible(room)) ...[
                       ListTile(leading:const Icon(AstraIcons.switchRoom),
-                        title:const AstraText('自动换台与轮播'),onTap:() {
+                        title:const AstraText('自动换台与轮播'),
+                        subtitle:_advance.page!=null?const AstraText('本页自动换台中'):null,onTap:() {
                           Navigator.pop(ctx);
                           this._switchSettings();
                         }),
                       ListTile(leading:Icon(_rotation == null ? AstraIcons.switchRoom : AstraIcons.switchRoomActive),
                         title:AstraText(_rotation == null ? '开始轮播' : '停止轮播'),
-                        subtitle:_rotation?.plan.linked==true?const AstraText('关联房间'):null,onTap:() {
+                        subtitle:_rotation?.plan.linked==true?const AstraText('关联房间'):
+                            _rotation?.plan.page!=null?const AstraText('本页轮播'):null,onTap:() {
                           Navigator.pop(ctx);
                           this._toggleRotation();
                         }),

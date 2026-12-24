@@ -664,7 +664,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     if (!mounted || _pendingWelcome || occupied || nav == null || _dock._moving || _exitInProgress ||
         FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) return false;
     final p = playback.currentState;
-    return p == null ? !pushing && !nav.canPop() : p.interruptible;
+    return p == null ? !pushing && !nav.canPop() : p.canInterruptPlayback;
   }
 
   Future<void> _interrupt(Room target,AgendaDelivery deliver) async {
@@ -674,7 +674,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
       await _openRoom(target,deliver:deliver);
     } else {
       deliver(() {
-        if(!identical(playback.currentState,p) || !p.interruptible) return false;
+        if(!identical(playback.currentState,p) || !p.canInterruptPlayback) return false;
         p.interrupt(target);
         return true;
       });
@@ -800,7 +800,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
     final screen=playback.currentState;
     if (_dock.ready && navigator.currentState?.canPop()==false) {
       unawaited(open(room));
-    } else if (screen!=null && screen.interruptible) {
+    } else if (screen!=null && screen.canInterruptPlayback) {
       unawaited(screen.switchTo(room));
     } else if(!pushing && navigator.currentState?.canPop()==false) {
       unawaited(open(room));
@@ -1025,7 +1025,8 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
       if (music!=null) await music.yieldToRoom();
       if (!ready()) return;
       final screen=_RoomScreen(s,room,origin:source,related:origin is _RelatedOrigin,refreshFollows:refresh,followUpdates:_followUpdates,key:playback,
-          rotation:origin is _RelatedOrigin?origin.plan:null,onVideoEnded:onVideoEnded,
+          rotation:origin is _RelatedOrigin?origin.plan:null,page:origin is PageChannels?origin:null,
+          onVideoEnded:onVideoEnded,
           dock:_dock.available?_dock:null);
       await _handoff(s).present(nav,_playerRoute(screen),onPopped:_playerPopped,deliver:(push) {
         if (!ready()) return false;
@@ -2000,6 +2001,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
               (n)=>setState(()=>store.setPreference('favoritePageSize',n)),
           jump:store.preference('page_show_goto_button')!=false,
           tools:_openRefresh,
+          pagePlayback:(ids)=>_pagePlayback(ctx,s,open,()=>ids().map((id)=>byKey[id]).whereType<Room>()),
           orderName:ordering.title,
           onSort:(items) async {
             if(await _roomOrder(ctx,s,'favorites',items,snapshot:rooms,specialOnly:_specialOnly,

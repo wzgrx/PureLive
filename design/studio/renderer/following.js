@@ -31,7 +31,7 @@ function followTools(model){
  }
  const sites=phone&&!land?(W<354?[model.site]:[-1,Math.max(model.site,0)]):[-1,0,1,2,3];
  const source=sites.map(i=>'<span class="platform'+(i===model.site?' on':'')+'" data-site="'+i+'">'+(i===-1?'全部平台':logo(i)+txt(data.platforms[i].name))+'</span>').join('');
- return row(row(source,'panX sourceStrip')+act('arrow_down_s','全部平台','pickSite',18)+act('bar_chart_fill','关注统计','collectTotals followTotals',18)+act('refresh','刷新','refreshList',19)+act(model.order?'sort_asc':'sort_desc','排序','sortRoom',20)+act('checkbox_multiple','整理','manageList',19),'followTools')
+ return row(row(source,'panX sourceStrip')+act('arrow_down_s','全部平台','pickSite',18)+act('bar_chart_fill','关注统计','collectTotals followTotals',18)+(!model.category&&!['loading','error','empty'].includes(model.stage)&&followItems(model).length>1?act('repeat','本页轮播与换台','pagePlay63',18):'')+act('refresh','刷新','refreshList',19)+act(model.order?'sort_asc':'sort_desc','排序','sortRoom',20)+act('checkbox_multiple','整理','manageList',19),'followTools')
 }
 function followCard(i,model){
  const [file,title,person]=show(i),offline=model.category===2,record=model.category===1;

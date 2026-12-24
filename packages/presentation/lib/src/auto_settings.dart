@@ -19,11 +19,13 @@ mixin _ResumePlaybackChecks<T extends StatefulWidget> on State<T> {
   }
 }
 
-Future<void> _autoSettings(BuildContext context,Services services,{bool wall=false}) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) => _AutoSettings(services,wall:wall)));
+Future<void> _autoSettings(BuildContext context,Services services,{bool wall=false,PageChannels? page,VoidCallback? onStopPage}) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) => _AutoSettings(services,wall:wall,page:page,onStopPage:onStopPage)));
 
 class _AutoSettings extends StatefulWidget {
-  const _AutoSettings(this.s,{required this.wall});
+  const _AutoSettings(this.s,{required this.wall,this.page,this.onStopPage});
+  final PageChannels? page;
+  final VoidCallback? onStopPage;
   final bool wall;
   final Services s;
   @override
@@ -88,7 +90,12 @@ class _AutoSettingsState extends State<_AutoSettings> {
     final next=_fallbackSummary(widget.s);
     final all=read('autoSwitchProbeAllFollows')==true;
     final body=ListView(padding:const EdgeInsets.fromLTRB(12,8,12,32),children:[
-      if(!widget.wall) _systemLine(tv,'关注列表自动换台',()=>save('autoSwitchLiveFollows',!on),first:true,toggle:on),
+      if(widget.page case final page?)
+        _systemLine(tv,page.timed?'停止本页轮播':'停止本页自动换台',(){
+          widget.onStopPage?.call();
+          Navigator.pop(context);
+        },first:true,value:(page.shuffled?'随机':'顺序')+' · '+page.length.toString()+' 间 · 仅本次有效'),
+      if(!widget.wall) _systemLine(tv,'关注列表自动换台',()=>save('autoSwitchLiveFollows',!on),first:widget.page==null,toggle:on),
       if (!tv && !widget.wall && widget.s.desktop==null)
         _systemLine(false,'遥控器上下键换台',()=>save('livePlayRemoteSwitchRoom',
           store.preference('livePlayRemoteSwitchRoom')!=true),

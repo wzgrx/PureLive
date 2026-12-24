@@ -70,6 +70,7 @@ class HistorySurface extends StatefulWidget {
     this.onDeleteEvents,this.onDeleteVisits,this.onExportEvents,
     this.onRemove,
     this.onSort,
+    this.pagePlayback,
     this.orderLabel,
     this.groupByDay = true,
     this.division = const RoomDivision(),
@@ -102,6 +103,7 @@ class HistorySurface extends StatefulWidget {
   final ValueChanged<FollowRoom> onOpen;
   final ValueChanged<FollowRoom>? onRemove;
   final ValueChanged<Set<String>>? onSort;
+  final Widget Function(Iterable<String> Function() ids)? pagePlayback;
   final String? orderLabel;
   final bool groupByDay, jump;
   final RoomDivision division;
@@ -379,6 +381,8 @@ class HistorySurfaceState extends State<HistorySurface> {
         };
         final actions = <Widget>[
           if (picked == null) ...[
+            if (widget.pagePlayback!=null && last-first>1)
+              widget.pagePlayback!(()=>shown.values.expand((group)=>group).map((v)=>v.room.id)),
             if (widget.onSort!=null)
               IconButton(tooltip:'排序与标签 · '+(widget.orderLabel??'最近'),
                   onPressed:()=>widget.onSort!({for(final group in groups.values) for(final v in group) v.room.id}),
@@ -531,7 +535,7 @@ class HistorySurfaceState extends State<HistorySurface> {
             !wide &&
             picked == null &&
             groups.isNotEmpty &&
-            rect.maxWidth - margin * 2 >= 280 * scale;
+            rect.maxWidth - margin * 2 >= 280 * scale + (widget.pagePlayback!=null && last-first>1?48:0);
         Widget records() {
           if (widget.phase == FollowPhase.error)
             return msg(

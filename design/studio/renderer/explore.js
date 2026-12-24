@@ -240,9 +240,9 @@ function browse(s=browseData()){
  const tiktok=source==='tiktok'&&!saved;
  const youtubeEmpty=detail&&data.platforms[s.site]?.source_id==='youtube'&&s.topic==='动物直播';
  const none=youtubeEmpty||s.stage==='empty'||(saved&&!s.zoneQuery&&!zoneEntries(s).length),pending=loading||failed||none;
- const groups=zoneGroups63(s).map(v=>v[0]),order=['推荐','热度','最新开播'];
+ const groups=zoneGroups63(s).map(v=>v[0]),order=['推荐','热度',W<350?'最新':'最新开播'];
  const network=(areas||has('Popular'))&&data.platforms[s.site]?.source_id==='iptv';
- const sub=zone&&s.zoneQuery&&!s.bulk?row(btn(s.zoneQuery,'close','plain goFind zoneClear63'),'browseSort'):network?row(tabs(['本地频道','家庭电视'],s.group)+spacer+act('settings_3','管理频道','networkManage63'),'browseSort'):s.bulk?'':areas?tabs(groups,s.group):saved?'':pending?'':row(chips(order,s.order,'sortSwitch')+spacer+act('bar_chart_fill','加载统计','collectTotals browseTotals',18)+act('refresh','刷新','reloadBrowse',20)+btn('批量关注','','plain browseBatch'),'browseSort');
+ const sub=zone&&s.zoneQuery&&!s.bulk?row(btn(s.zoneQuery,'close','plain goFind zoneClear63'),'browseSort'):network?row(tabs(['本地频道','家庭电视'],s.group)+spacer+act('settings_3','管理频道','networkManage63'),'browseSort'):s.bulk?'':areas?tabs(groups,s.group):saved?'':pending?'':row(chips(order,s.order,'sortSwitch')+spacer+act('bar_chart_fill','加载统计','collectTotals browseTotals',18)+act('repeat','本页轮播与换台','pagePlay63',18)+act('refresh','刷新','reloadBrowse',20)+(W<398?act('checkbox_multiple','批量关注','browseBatch',19):btn('批量关注','','plain browseBatch')),'browseSort');
  const kind=areas?'分区列表':detail?'分区直播':saved?'关注的分区':'热门直播';
  let content;
  if(loading&&tiktok&&s.guestReason==='慢网'){

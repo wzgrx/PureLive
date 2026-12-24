@@ -657,6 +657,53 @@ void main() {
     expect(RoomPicture(other, peer).choice, RoomAxis.portrait);
   });
 
+  testWidgets('page playback stays in the selected snapshot after retries, even with unrelated follows', (t) async {
+    final db = RoomStore.open(':memory:');
+    final first = _SwitchSite('origin'), next = _SwitchSite('backup');
+    final catalog = Catalog([first, next]);
+    final origin = first.channel(1), target = next.channel(2), outside = next.channel(3);
+    db.writeFollowing([outside], remove: false);
+    db.setPreference('autoSwitchLiveFollows', false);
+    RoomQueue(db).add([outside]);
+    final rows = [
+      target, target, Room(RoomId('backup', '4'), name: 'off', title: '', status: Broadcast.offline),
+      Room(RoomId('replay', '5'), name: 'recorded', title: ''), origin,
+    ];
+    final page = PageChannels(rows, timed: false, shuffled: false);
+    final timer = RotationPlan.forPage(db, PageChannels(rows, timed: true, shuffled: true));
+    rows.clear();
+    expect(page.rooms, [target, origin]);
+    expect(timer.linked, isFalse);
+    expect(timer.resolve(db), unorderedEquals([target, origin]));
+    expect(timer.shuffled, isTrue);
+    late WatchSession session;
+    final chosen = <RoomId>[];
+    final advance = AutoAdvance(catalog, db, canMove: () => true, occupied: (_) => false,
+        replace: (fresh) { chosen.add(fresh.id); unawaited(session.enter(fresh)); },
+        exhausted: () => fail('the selected page has another live room'));
+    session = WatchSession(catalog, db, () => Output(false), () => advance.observe(session));
+    try {
+      advance.usePage(page);
+      await session.enter(origin);
+      await t.pump(const Duration(seconds: 5));
+      expect(chosen, [target.id]);
+      expect(session.stage, Stage.playing);
+      expect(next.singles, [target.id]);
+      expect(RoomQueue(db).read().single.id, outside.id);
+      expect(db.preference('autoSwitchLiveFollows'), isFalse);
+      await session.enter(origin);
+      await t.pump(const Duration(seconds: 1));
+      advance.usePage(null);
+      await t.pump(const Duration(seconds: 6));
+      expect(advance.enabled, isFalse);
+      expect(chosen, [target.id]);
+    } finally {
+      advance.dispose();
+      await session.dispose();
+      db.close();
+    }
+  });
+
   testWidgets('an unresponsive platform cannot take every switch slot before a healthy follow', (t) async {
     final db = RoomStore.open(':memory:');
     final first = _SwitchSite('origin');

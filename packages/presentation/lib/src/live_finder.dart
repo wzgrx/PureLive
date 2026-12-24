@@ -19,6 +19,8 @@ class _LiveFinder extends StatefulWidget {
 class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> {
   final query=TextEditingController();
   final remoteInput=FocusNode(debugLabel:'搜索直播');
+  Object? _pageScope;
+  var _pageRange=_DirectoryPageRange();
   Services get s=>widget.s;
   Library get store=>s.library;
   bool get tv=>s.televisionLayout;
@@ -698,10 +700,10 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
         ])));
     }
     if(hosts) return _anchorList(matches);
-    return _DirectoryPages(matches,_open,services:s,busy:run.busy,searchResults:true,
-        key:ValueKey((source,run.word,order,filter,field,offline,restricted)),
+    return PageStorage(bucket:_pageRange.bucket,child:_DirectoryPages(matches,_open,
+        services:s,busy:run.busy,searchResults:true,statsPage:_pageRange,key:ValueKey(_pageScope),
         order:order==LookupOrder.smart?RoomOrdering.read(store).order('search'):null,
-        next:run.hasMore?_next:null);
+        next:run.hasMore?_next:null));
   }
 
   Uri? get _webPage=>searchPage(source,run.word);
@@ -852,7 +854,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
         ])),
       if(run.word.isNotEmpty) Padding(padding:const EdgeInsets.symmetric(horizontal:8),
         child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-          TextButton.icon(onPressed:()=>_roomBreakdown(context,s,'搜索结果统计',matches,
+          TextButton.icon(onPressed:()=>_roomBreakdown(context,s,'搜索结果统计',matches,page:_pageRange.current(matches),
               label:'当前结果',unit:hosts?'位':'间',hint:'只统计当前搜索已返回的结果。'),
             icon:const Icon(Icons.bar_chart_rounded,size:18),
             label:AstraText(hosts?'主播 · {count}':'直播间 · {count}',args:{'count':matches.length})),
@@ -869,6 +871,7 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
           if(filter.isNotEmpty) InputChip(label:Text(filter),onDeleted:()=>setState(() {
             filter=''; pinned=const [];
           })),
+          if(!hosts && matches.length>1) _pagePlayback(context,s,_open,()=>_pageRange.current(matches)??matches),
           if(!hosts) IconButton(tooltip:ClientWords.of(context,'排序与标签'),icon:const Icon(Icons.sort),onPressed:() async {
             final ids=matches.map((room)=>room.id.key).toSet();
             if(await _roomOrder(context,s,'search',ids,snapshot:matches,filter:filter,
@@ -893,6 +896,11 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
   @override
   Widget build(BuildContext context) {
     final matches=_visible();
+    final scope=(source,run.word,order,filter,field,offline,restricted,hosts);
+    if(_pageScope!=scope || matches.isEmpty && _pageRange.rooms!=null) {
+      _pageScope=scope;
+      _pageRange=_DirectoryPageRange();
+    }
     final body=LayoutBuilder(builder:(ctx,bounds) {
       final height=bounds.maxHeight;
       return Column(children:[

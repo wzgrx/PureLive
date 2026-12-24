@@ -93,6 +93,10 @@ class _WatchHistoryState extends State<_WatchHistory> with WidgetsBindingObserve
   String _search='';
   KeywordScope _field=KeywordScope.all;
   RoomOrder _order = RoomOrder.legacy;
+  Future<void> _openPage(Room first,{Iterable<Room>? origin}) async {
+    await widget.open(first,origin:origin);
+    if(mounted) setState(_read);
+  }
   Future<void> _sort(Set<String> ids) async {
     if (await _roomOrder(context,widget.s,'history',ids,snapshot:_recent.map((visit)=>visit.room)) && mounted) setState(_read);
   }
@@ -177,6 +181,10 @@ class _WatchHistoryState extends State<_WatchHistory> with WidgetsBindingObserve
       },actions:[
         if (_selected==null) ...[
           _action('刷新',()=>_request(HistoryRequest.refresh)),
+          if(pageRows.length>1) ...[
+            _action('一键轮播本页',()=>_playPage(context,widget.s,_openPage,pageRows.map((r)=>r.room),quick:true)),
+            _action('本页轮播与换台',()=>_playPage(context,widget.s,_openPage,pageRows.map((r)=>r.room))),
+          ],
           _action('按平台统计',()=>_roomBreakdown(context,widget.s,'观看历史统计',
               rows.map((v)=>v.room),page:pages>1?division.slice(rows,_page).map((v)=>v.room):null,
               all:_recent.map((v)=>v.room),unit:'条',allLabel:'全部历史')),
@@ -377,6 +385,7 @@ class _WatchHistoryState extends State<_WatchHistory> with WidgetsBindingObserve
       key:_surface,backFromHost:widget.backFromHost,
       journalRoom:widget.journalRoom==null?null:_primaryRoomLabel(widget.journalRoom!),
       division:_division,jump:library.preference('page_show_goto_button')!=false,
+      pagePlayback:(ids)=>_pagePlayback(context,widget.s,_openPage,()=>ids().map((id)=>choices[id]).whereType<Room>()),
       onSort:_sort,orderLabel:_order.title,groupByDay:_order==RoomOrder.legacy || _order==RoomOrder.reverse,
       referenceDate:now,visitAge:age,today:{for(final e in age.entries) if(e.value==0) e.key},
       journal:widget.journal,visits:visits,events:events,limit:_limit == 0 ? null : _limit,

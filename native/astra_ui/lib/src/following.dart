@@ -83,6 +83,7 @@ class FollowingView extends StatefulWidget {
     this.onUnfollow,
     this.tools,
     this.onSort,
+    this.pagePlayback,
     this.orderName,
     this.pageChanged,
     this.pageSize=0,
@@ -131,6 +132,7 @@ class FollowingView extends StatefulWidget {
   final UpdateRoomTags onTags;
   final void Function(Set<String> page,Set<String> current)? tools;
   final void Function(Set<String> visible)? onSort;
+  final Widget Function(Iterable<String> Function() ids)? pagePlayback;
   final String? orderName;
   final void Function(Set<String> page,bool category)? pageChanged;
   /// Zero shows all follows. A negative value follows the viewport.
@@ -714,6 +716,8 @@ class FollowingViewState extends State<FollowingView> {
           onPressed: widget.tools==null?widget.onRefresh:_tools,
           icon: const Icon(AstraIcons.refresh),
         ),
+        if(widget.pagePlayback!=null && current.length>1)
+          widget.pagePlayback!(()=>current.map((row)=>row.id)),
         IconButton(
           tooltip: [ClientWords.of(context,'排序'),if(widget.orderName!=null)ClientWords.of(context,widget.orderName!)].join(' · '),
           onPressed: () {

@@ -3,13 +3,13 @@ import 'dart:math' show Random;
 
 import 'package:astra_contracts/astra_contracts.dart';
 
-import 'automatic.dart' show RoomQueue;
+import 'automatic.dart' show PageChannels, RoomQueue;
 
 /// A linked group is a session-only source. A normal rotation rereads the
 /// separate queue. No group member is copied into savedRoomQueue.
 final class RotationPlan {
   RotationPlan({required this.seconds,required this.shuffled,Iterable<Room> related=const []})
-      : group=List.unmodifiable(related) {
+      : page=null,group=List.unmodifiable(related) {
     if(seconds<5 || seconds>86400) throw RangeError.range(seconds,5,86400);
   }
 
@@ -17,6 +17,12 @@ final class RotationPlan {
     seconds:preferenceRules['roomRotationSeconds']!.normalize(store.preference('roomRotationSeconds')) as int,
     shuffled:store.preference('roomRotationOrder')=='shuffled');
 
+  RotationPlan.forPage(Library store,PageChannels source)
+      : page=source,seconds=RotationPlan.saved(store).seconds,shuffled=source.shuffled,group=const [] {
+    if(!source.timed || source.length<2) throw ArgumentError('Invalid rotation page');
+  }
+
+  final PageChannels? page;
   final int seconds;
   final bool shuffled;
   final List<Room> group;
@@ -26,6 +32,7 @@ final class RotationPlan {
       item.listingNotice!=ListingNotice.carousel && !item.lookupHint;
 
   List<Room> resolve(Library store) {
+    if(page case final source?) return source.rooms;
     if(!linked) return RoomQueue(store).read().where(eligible).toList();
     // A removed anchor ends the association. Never silently start rotating
     // a different group that happens to contain the same current room.

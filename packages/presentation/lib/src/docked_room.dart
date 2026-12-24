@@ -125,13 +125,18 @@ final class _RoomDock extends NavigatorObserver {
           next.timeshift?.start!=current.room.timeshift?.start || current._newBroadcast(next));
       final target=next??current.room;
       if(next!=null) current._relatedOrder=origin is _RelatedOrigin?origin.rooms:null;
-      final restored=different?_RoomScreen(client.s,target,origin:List<Room>.unmodifiable(origin??const <Room>[]),
+      final restored=different || origin is PageChannels?_RoomScreen(client.s,target,origin:List<Room>.unmodifiable(origin??const <Room>[]),
           related:origin is _RelatedOrigin,onVideoEnded:onVideoEnded,
           refreshFollows:client.refresh,followUpdates:client._followUpdates,dock:this,key:client.playback):screen;
       final route=client._playerRoute(restored);
       final finished=nav.push<void>(route);
       item.value=null;
       if (!different && current.widget.s.operatingSystem=='ios') current._updateWindow();
+      if(next!=null && (origin is PageChannels || current._rotation?.plan.page!=null || current._advance.page!=null)) {
+        current._rotation?.cancel();
+        current._rotation=null;
+        current._advance.usePage(origin is PageChannels && !origin.timed?origin:null);
+      }
       if (different) unawaited(current.switchTo(target));
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_disposed) return;
@@ -139,6 +144,9 @@ final class _RoomDock extends NavigatorObserver {
         if(client.mounted) client._inbox.ready();
         if (current.mounted && route.isCurrent) {
           if(origin is _RelatedOrigin && current.room.id==target.id) current._applyRelated(origin);
+          if(origin is PageChannels && origin.timed && current.room.id==target.id) {
+            current._startRotation(RotationPlan.forPage(client.s.library,origin));
+          }
           current._rotation?.observe();
           current._cinemaFocus.requestFocus();
           current._reveal();

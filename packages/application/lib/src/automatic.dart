@@ -350,6 +350,28 @@ abstract final class AutoFallback {
   }
 }
 
+/// A page belongs to a single playback session. Freeze its filtered order once
+/// so later pagination, history writes and settings edits cannot change scope.
+final class PageChannels extends Iterable<Room> {
+  factory PageChannels(Iterable<Room> rows,{required bool timed,required bool shuffled}) {
+    final ids=<RoomId>{},chats=<RoomId>{};
+    final list=[for(final row in rows)
+      if (playable(row) && ids.add(row.id) && chats.add(row.chatRoom)) row];
+    if(shuffled) list.shuffle();
+    return PageChannels._(List.unmodifiable(list),timed,shuffled);
+  }
+
+  PageChannels._(this.rooms,this.timed,this.shuffled);
+  final List<Room> rooms;
+  final bool timed,shuffled;
+  @override Iterator<Room> get iterator=>rooms.iterator;
+  @override int get length=>rooms.length;
+
+  static bool playable(Room row)=>RoomQueue.eligible(row) && !row.finitePlayback &&
+      row.status!=Broadcast.offline && row.listingNotice==null && !row.lookupHint;
+  bool includes(Room row)=>rooms.any((r)=>r.id==row.id || r.chatRoom==row.chatRoom);
+}
+
 /// Owns a single cell, not a decoder. The caller retains the controller when
 /// an automatic switch creates the next player and resets it for manual choices.
 final class AutoAdvance {
@@ -371,7 +393,15 @@ final class AutoAdvance {
   bool _closed = false, _checking = false, _done = false;
   bool _awaitingView=false;
   final bool Function()? allowed;
-  bool get enabled=>allowed?.call()??(library.preference('autoSwitchLiveFollows')==true);
+  PageChannels? _page;
+  PageChannels? get page=>_page;
+  void usePage(PageChannels? source) {
+    if(identical(source,_page)) return;
+    if(source!=null && (source.timed || source.length<2)) throw ArgumentError('Invalid switch page');
+    reset();
+    _page=source;
+  }
+  bool get enabled=>allowed?.call()??(_page!=null || library.preference('autoSwitchLiveFollows')==true);
   // An interrupted or cancelled request need not exhaust every candidate.
   // Only a live retry/search retains priority over a scheduled wall turn.
   bool get handlingFailure=>!_closed && !_done &&
@@ -719,8 +749,9 @@ final class AutoAdvance {
     try {
       final maximum=preferenceRules['autoSwitchCandidateLimit']!.normalize(
           library.preference('autoSwitchCandidateLimit')) as int;
-      final probeAll=library.preference('autoSwitchProbeAllFollows')==true;
-      final steps=AutoFallback.read(library);
+      final page=_page;
+      final probeAll=page!=null || library.preference('autoSwitchProbeAllFollows')==true;
+      final steps=page==null?AutoFallback.read(library):const <FallbackTarget>[];
       final order=AutoFallback.order(steps);
       final failedSites=<String>{
         for (final entry in _changedInterfaces.entries) if (entry.value.length>=2) entry.key,
@@ -729,6 +760,7 @@ final class AutoAdvance {
       final prefs=RoomOrdering.read(library);
       final anchor=owner.room?.id;
       List<Room> candidatesForVisit() {
+        if(page!=null) return page.rooms;
         final store=library;
         if (additions==null || store is! FollowSubset) {
           return probeAll?store.favorites:store.liveFavorites(anchor:anchor);
@@ -741,7 +773,7 @@ final class AutoAdvance {
           if (probeAll || r.id==anchor || r.status==Broadcast.live) r];
       }
       final follows=candidatesForVisit();
-      _monitorInputs(steps,prefs,follows,incremental:additions!=null);
+      if(page==null) _monitorInputs(steps,prefs,follows,incremental:additions!=null);
       // A slow secondary lookup can finish before a batched follow update
       // reaches the listener. Compare against the original snapshot, not
       // untried entries past the primary budget.
@@ -768,10 +800,10 @@ final class AutoAdvance {
       final ranking=priorities(prefs);
       bool stillCurrent() {
         if (!valid()) return false;
-        if (!_policyChanged && order==AutoFallback.order(AutoFallback.read(library)) &&
-            maximum==preferenceRules['autoSwitchCandidateLimit']!.normalize(library.preference('autoSwitchCandidateLimit')) &&
+        final sameLimit=maximum==preferenceRules['autoSwitchCandidateLimit']!.normalize(library.preference('autoSwitchCandidateLimit'));
+        if (sameLimit && (page!=null || !_policyChanged && order==AutoFallback.order(AutoFallback.read(library)) &&
             probeAll==(library.preference('autoSwitchProbeAllFollows')==true) &&
-            ranking==priorities(RoomOrdering.read(library))) return true;
+            ranking==priorities(RoomOrdering.read(library)))) return true;
         // A return from settings may race with an older directory response.
         _epoch++;
         _checking=false;
@@ -822,10 +854,11 @@ final class AutoAdvance {
         }
         final preference=secondary?prefs.secondary:prefs.primary;
         List<Room> rank(List<Room> rows) {
-          final position=secondary?-1:rows.indexWhere((r)=>r.id==owner.room?.id);
-          final ordered=preference.prioritize([
-            for (int i=1;i<=rows.length;i++) rows[(position+i)%rows.length],
-          ],library,prefs.special);
+          final position=secondary?-1:rows.indexWhere((r)=>r.id==anchor ||
+              page!=null && r.chatRoom==owner.room?.chatRoom);
+          final cycle=[for (int i=1;i<=rows.length;i++) rows[(position+i)%rows.length]];
+          if(page!=null) return cycle;
+          final ordered=preference.prioritize(cycle,library,prefs.special);
           if (_changedInterfaces.isEmpty) return ordered;
           // Preserve the selected priority inside both sets and reapply the
           // same partition when validating the winning row after the await.
@@ -855,7 +888,7 @@ final class AutoAdvance {
         }
         // Follow membership is indexed. Queue and history require loading
         // the collection, so re-read those only for a verified live result.
-        bool wanted(Room room)=>!occupied(room) && (step!=null || library.follows(room.id)) &&
+        bool wanted(Room room)=>!occupied(room) && (page!=null || step!=null || library.follows(room.id)) &&
             (step?.mode!=FallbackMode.queue || !_removedDuringCheck.contains(room.id));
         await for(final fresh in catalog.statusChecks.ranked(candidates(),maximum:maximum,
             hasAlternative:(site)=>pool.any((r)=>r.id.source!=site && !checked.contains(r.id) && eligible(r)),
@@ -866,7 +899,7 @@ final class AutoAdvance {
           if(changedProfile() || !valid()) return;
           inDelivery=null;
           if(fresh.status!=Broadcast.live || fresh.listingNotice!=null || !wanted(fresh) ||
-              !_stillListed(step,fresh.id)) continue;
+              (page==null?!_stillListed(step,fresh.id):!PageChannels.playable(fresh) || !page.includes(fresh))) continue;
           // Retain actual probes across immediate failures of the next
           // player. A changed priority or a newly live room releases them.
           if(!stillCurrent()) return;

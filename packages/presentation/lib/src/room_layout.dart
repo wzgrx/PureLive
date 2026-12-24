@@ -271,7 +271,8 @@ extension _ResponsiveRoom on _Playing {
     final queue=RoomQueue(store);
     Room? next(List<Room> items)=>queue.adjacentLive(current,forward:forward,group:items);
     final group=_activeGroup;
-    final target=(group==null?null:next(group)) ??
+    final page=_advance.page;
+    final target=page!=null?next(page.rooms):(group==null?null:next(group)) ??
         next(queue.read()) ??
         (widget.related?null:next(widget.origin)) ??
         queue.adjacentLive(current,forward:forward);
@@ -284,6 +285,7 @@ extension _ResponsiveRoom on _Playing {
 
   void _moveRoom(bool forward) {
     if (!_swipeRooms || !mounted || !interruptible) return;
+    if (_advance.page!=null) { _adjacentLiveRoom(forward);return; }
     final queue=RoomQueue(widget.s.library).read();
     final choices=_activeGroup??(queue.isNotEmpty?queue:
         widget.s.library.liveFavorites());

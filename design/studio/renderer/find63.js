@@ -99,7 +99,7 @@ function findResults(s){
   if(!more)return '';
   return box(ic('emptySearch',38)+txt('本页没有新匹配项，可继续加载','words')+next,'findSparse')
  }
- const title=row(txt((s.people?'相关主播':'相关直播间')+' · '+hits.length,'strong')+act('bar_chart_fill','搜索结果统计','collectTotals findTotals',18)+spacer+txt('示例 · '+findOrders63()[s.sort],'meta cut'),'findSummary');
+ const title=row(txt((s.people?'相关主播':'相关直播间')+' · '+hits.length,'strong')+(!s.people&&hits.length>1?act('repeat','本页轮播与换台','pagePlay63',18):'')+act('bar_chart_fill','搜索结果统计','collectTotals findTotals',18)+spacer+txt('示例 · '+findOrders63()[s.sort],'meta cut'),'findSummary');
  const items=hits.map(i=>{
   const [,name,host]=show(i),site=findPlatform(s,i),platform=data.platforms[site].name;
   const followed=s.followed.has(site+'/'+i),status=findState(s,i);

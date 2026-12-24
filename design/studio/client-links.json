@@ -1,6 +1,44 @@
 [
   {
     "screens": [
+      "route.Favorite",
+      "route.Popular",
+      "route.AreaRooms",
+      "route.Search",
+      "route.History",
+      "route.LivePlay"
+    ],
+    "note": "#352 按当前页启动临时轮播或故障换台。演示展示模式选择与进入播放，真实计时、重试及队列隔离由客户端执行。",
+    "links": [
+      [
+        "本页操作与模式",
+        "packages/presentation/lib/src/room_rotation.dart",
+        "Future<void> _playPage("
+      ],
+      [
+        "过滤后的快照",
+        "packages/application/lib/src/automatic.dart",
+        "final class PageChannels extends"
+      ],
+      [
+        "定时轮播",
+        "packages/application/lib/src/room_rotation.dart",
+        "RotationPlan.forPage("
+      ],
+      [
+        "故障换台",
+        "packages/application/lib/src/automatic.dart",
+        "void usePage(PageChannels? source)"
+      ],
+      [
+        "停止临时播放",
+        "packages/presentation/lib/src/auto_settings.dart",
+        "停止本页自动换台"
+      ]
+    ]
+  },
+  {
+    "screens": [
       "setting.danmaku_show_gifts",
       "setting.danmaku_fly_gifts",
       "setting.danmaku_valuable_gifts",
@@ -23240,7 +23278,7 @@
       [
         "播放器首次接手",
         "packages/presentation/lib/src/room.dart",
-        "final rotation=widget.rotation;"
+        "final rotation=page!=null && page.timed?RotationPlan.forPage(widget.s.library,page):widget.rotation;"
       ],
       [
         "已有播放器接手",
@@ -39364,7 +39402,7 @@
       [
         "搜索分页卡片上下文",
         "packages/presentation/lib/src/live_finder.dart",
-        "_DirectoryPages(matches,_open,services:s,busy:run.busy,searchResults:true"
+        "_DirectoryPages(matches,_open,"
       ],
       [
         "CC 搜索补充粉丝",
