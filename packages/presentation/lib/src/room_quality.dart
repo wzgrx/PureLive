@@ -115,7 +115,7 @@ class _VideoPicker extends StatelessWidget {
         trailing:icon==null?null:Icon(icon),
       );
     }
-    return ColoredBox(color:tv?_tvPanel:colors.surface,
+    return Material(color:tv?_tvPanel:colors.surface,
       child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(12,10,12,16),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Padding(padding:const EdgeInsets.only(left:12),child:Row(children:[
