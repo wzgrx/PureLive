@@ -148,7 +148,7 @@ class MultiRoomPanel extends StatefulWidget {
     required this.video,
     required this.sources,
     required this.catalogue,
-    this.browseChannels,
+    this.browseChannels,this.popularPage,
     required this.onBack,
     required this.onSettings,
     this.immersive = false,
@@ -215,6 +215,7 @@ class MultiRoomPanel extends StatefulWidget {
   final Map<String, List<String>> sources;
   final VoidCallback onBack, onSettings;
   final bool immersive, mixed, obscureLabels, vertical;
+  final ({String label,VoidCallback? action})? popularPage;
   final ValueChanged<String>? onLink, onSource, onSortSource, onExplore;
   final ValueChanged<int>? onSlotMenu;
   final VoidCallback? Function(int slot,String key)? retryTile;
@@ -548,6 +549,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             .toList()
         : const <Channel>[];
     final count=list?.count??items.length;
+    final page=group=='热门'?widget.popularPage:null;
     final placed=v.slots.take(v.count).toList();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -619,7 +621,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                   ()=>widget.onExplore!(group=='热门'?'热门':'分区')),
           ])),
           Expanded(
-            child: count==0
+            child: count==0 && page==null
                 ? Center(
                     child: TextButton(
                       onPressed: () {
@@ -631,8 +633,19 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
                   )
                 : ListView.builder(
                     key: ValueKey((group, query)),
-                    itemCount: count,
+                    itemCount: count+(page==null?0:1),
                     itemBuilder: (context, i) {
+                      if (page!=null && i==count) {
+                        return Center(child:Wrap(alignment:WrapAlignment.center,children:[
+                          if (count==0 && query.isNotEmpty)
+                            TextButton(onPressed:(){
+                              setState(input.clear);
+                              widget.onEditSearch?.call();
+                            },child:const AstraText('清除搜索')),
+                          TextButton(key:const ValueKey('multiview-more'),onPressed:page.action,
+                              child:AstraText(page.label)),
+                        ]));
+                      }
                       final room=list==null?items[i]:list.at(i);
                       final slot=placed.indexOf(room.id);
                       return ListTile(

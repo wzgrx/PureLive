@@ -34,7 +34,7 @@ final class _WallOrdering {
   }
 }
 
-/// One reader per sheet. Pages from another source or profile never enter
+/// One reader per picker. Pages from another source or profile never enter
 /// this list. Only explicit requests for more advance its cursor.
 final class _WallDirectory {
   _WallDirectory(this.s,this.site,this.area):language=_feedLanguage(site),account=s.catalog.profileRevision?.call(site.id);
@@ -56,6 +56,18 @@ final class _WallDirectory {
     final include=s.library.preference('showUnplayableInDiscover')==true;
     return [for (final room in _rooms.values) if (include || room.listingNotice==null) room];
   }
+
+  // Keep the current scroll anchor when a page arrives. Refresh existing
+  // cards in place and only sort new rooms, in both wall pickers.
+  List<Room> append(Iterable<Room> previous,List<Room> all,_WallOrdering order,String name) {
+    final remaining={for (final room in all) room.id:room};
+    return [
+      for (final old in previous) if (remaining.remove(old.id) case final updated?) updated,
+      ...order.sorted(name,remaining.values.toList()),
+    ];
+  }
+
+  Future<void> loadPage()=>next().timeout(Duration(seconds:site.id=='tiktok'?32:20));
 
   Future<void> next() async {
     if (!current) throw Failure(Problem.cancelled,staleMessage);
@@ -169,18 +181,11 @@ extension _WallDirectoryPick on _WallChooserState {
     });
     try {
       // TikTok's page reader may wait 28 seconds for a complete response.
-      final deadline=source.site.id=='tiktok'?32:20;
-      await source.next().timeout(Duration(seconds:deadline));
+      await source.loadPage();
       if (!current()) return;
       if (!source.current) throw Failure(Problem.cancelled,source.staleMessage);
       final all=entries[category]=source.rooms;
-      // Refresh the highlighted card in place. Discard withdrawn or newly
-      // hidden entries and sort only genuinely new choices.
-      final remaining={for (final room in all) room.id:room};
-      _visible=[
-        for (final old in _visible) if (remaining.remove(old.id) case final updated?) updated,
-        ...widget.ordering.sorted(category,remaining.values.toList()),
-      ];
+      _visible=source.append(_visible,all,widget.ordering,category);
     } on TimeoutException {
       if (!current()) return;
       // An outstanding fetch owns its reader until it returns. Replace

@@ -135,13 +135,21 @@ final class Bilibili implements BatchStatusSource, AreaSource, VariantSource, Re
 
   static List<Json> rows(Object? input) =>
       input is List ? input.whereType<Json>().toList() : [];
-  Future<dynamic> _search(String query,int page,{bool hosts=false}) =>
-      data('/x/web-interface/search/type',{
+  Future<dynamic> _search(String query,int page,{bool hosts=false}) async {
+    try {
+      return await data('/x/web-interface/search/type',{
         'context':'','search_type':hosts?'live_user':'live','cover_type':'user_cover',
         'order':'','keyword':query,'category_id':'','__refresh__':'','_extra':'',
         'highlight':'0','single_column':'0','page':page.toString(),
         if (!hosts) 'page_size':'30',
       },host:'api.bilibili.com');
+    } on Failure catch (error) {
+      // The search service can reject the whole HTTP request before it
+      // returns a JSON business code. Keep this local to this endpoint.
+      if (error.httpStatus!=412) rethrow;
+      throw const Failure(Problem.throttled,'当前请求受到限制，请稍后重试',httpStatus:412);
+    }
+  }
 
   // Live search returns a ranked room list and a repeated user list.
   // Keep the richer room card when the same host appears in both.

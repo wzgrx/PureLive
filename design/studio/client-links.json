@@ -31962,8 +31962,18 @@
       "ui.tv.multi-actions",
       "ui.tv.multi-confirm"
     ],
-    "note": "同一面板按格选台，关注与历史临时排序。热门、平台分区、已关注分区按当前会话继续读取，保留原轮播顺序。",
+    "note": "同一面板按格选台，关注与历史临时排序。普通窗口热门列表和全屏选台共用分页与去重。加载更多时保留已有顺序，账号、语言或来源变化后丢弃旧页。平台分区、已关注分区按当前会话继续读取，保留原轮播顺序。",
     "links": [
+      [
+        "普通窗口热门列表续页",
+        "packages/presentation/lib/src/wall.dart",
+        "Future<void> _readPopular("
+      ],
+      [
+        "选台加载更多和重试",
+        "native/astra_ui/lib/src/multiview.dart",
+        "ValueKey('multiview-more')"
+      ],
       [
         "多画面独立排序",
         "packages/presentation/lib/src/wall_directory.dart",
@@ -46629,7 +46639,7 @@
       [
         "分区翻页兼容较慢来源",
         "packages/presentation/lib/src/wall_directory.dart",
-        "final deadline=source.site.id=='tiktok'?32:20;"
+        "Future<void> loadPage()=>next().timeout("
       ],
       [
         "横竖布局共用搜索框",

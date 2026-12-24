@@ -697,6 +697,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   void didChangeDependencies() {
     super.didChangeDependencies();
     _wallBack.bind(ModalRoute.of(context));
+    Localizations.maybeLocaleOf(context);
+    if (_popular!=null && !_popularCurrent) _invalidatePopular();
   }
 
   final focus = FocusNode(debugLabel: '多画面');
@@ -710,21 +712,23 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   int fetch = 0;
   String? filter;
   StreamSubscription<String>? _wallProfiles;
-  ({String site,int? revision})? _popularOwner;
+  _WallDirectory? _popular;
+  bool _loadingPopular=false,_popularFailed=false;
+  bool get _popularCurrent=>_popular?.current==true;
 
-  bool get _popularCurrent {
-    final owner=_popularOwner;
-    return owner!=null && owner.revision==s.catalog.profileRevision?.call(owner.site);
+  void _invalidatePopular() {
+    _popular=null;
+    _loadingPopular=false;
+    _popularFailed=true;
+    if (currentGroup=='热门') fetch++;
+    group('热门',const []);
   }
 
   void _wallProfileChanged(String site) {
     if (!mounted || _closingWall) return;
     // A turn may include directory-only rooms without a status probe.
     _rotationEpoch++;
-    if (_popularOwner?.site!=site || _popularCurrent) return;
-    _popularOwner=null;
-    if (currentGroup=='热门') fetch++;
-    setState(()=>group('热门',const []));
+    if (_popular?.site.id==site && !_popularCurrent) setState(_invalidatePopular);
   }
   String currentGroup = '关注';
   late bool mix = store.preference('mixAudio') == true,
@@ -781,9 +785,10 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
 
   Iterable<String> get visible =>
       selection.slots.take(selection.count).whereType<String>();
-  void group(String name, List<Room> list) {
+  void group(String name, List<Room> list,{_WallDirectory? paging}) {
     _pool[name]=list;
-    final directory=_WallChannels(_ordering.sorted(name,list));
+    final directory=_WallChannels(paging==null?_ordering.sorted(name,list):
+        paging.append(_directories[name]!.byKey.values,list,_ordering,name));
     _directories[name]=directory;
     groups[name]=directory.keys;
   }
@@ -1142,22 +1147,56 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     if (_pool[name] case final items?) setState(()=>group(name,items));
   }
 
+  ({String label,VoidCallback? action})? get _popularPage {
+    if (currentGroup!='热门') return null;
+    if (_loadingPopular) return (label:'正在加载',action:null);
+    final reader=_popular;
+    if (!_popularFailed && reader?.more!=true) return null;
+    final ticket=fetch;
+    return (label:_popularFailed?'重试':'加载更多',action:(){
+      if (!mounted || _closingWall || ticket!=fetch || currentGroup!='热门') return;
+      unawaited(_readPopular(filter??'bilibili',append:reader!=null && reader.current));
+    });
+  }
+
+  Future<void> _readPopular(String site,{bool append=false}) async {
+    final token=++fetch;
+    bool active()=>mounted && !_closingWall && token==fetch && currentGroup=='热门';
+    setState(() {
+      filter=site;
+      _loadingPopular=true;
+      _popularFailed=false;
+      if (!append) {
+        _popular=null;
+        group('热门',const []);
+      }
+    });
+    try {
+      final reader=_popular??=_WallDirectory(s,s.catalog.lookup(site,Capability.directory),null);
+      await reader.loadPage();
+      if (!active()) return;
+      if (!reader.current) {setState(_invalidatePopular);return;}
+      setState(()=>group('热门',reader.rooms,paging:reader));
+    } catch (error) {
+      if (!active()) return;
+      // A timed-out reader may still be fetching. Never reuse its cursor.
+      setState(() {
+        if (error is TimeoutException || !_popularCurrent) _invalidatePopular();
+        _popularFailed=true;
+      });
+    } finally {
+      if (active()) setState(()=>_loadingPopular=false);
+    }
+  }
+
   Future<void> browse(String name, {String? source}) async {
     _editWallSearch();
-    currentGroup = name;
-    final token = ++fetch;
-    final site=source??filter??'bilibili';
-    if (name=='热门') {
-      final owner=(site:site,revision:s.catalog.profileRevision?.call(site));
-      if (owner!=_popularOwner) {
-        _popularOwner=owner;
-        setState(()=>group('热门',const []));
-      }
-      filter=site;
-    }
+    currentGroup=name;
+    if (name=='热门') return _readPopular(source??filter??'bilibili');
+    final token=++fetch;
     try {
-      final list=await _sourceRooms(name,source:site);
-      if(!mounted || _closingWall || token!=fetch || name=='热门' && !_popularCurrent) return;
+      final list=await _sourceRooms(name);
+      if(!mounted || _closingWall || token!=fetch) return;
       setState(()=>group(name,list));
     } catch (_) {
       if (mounted && token == fetch) notice(context, '频道读取失败，点来源可重试');
@@ -1831,7 +1870,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
           sources: groups,
           catalogue: [for (final entry in rooms.entries)
             _channel(mixer[entry.key]?.room??entry.value,slotKey:entry.key)],
-          browseChannels:_browseChannels,
+          browseChannels:_browseChannels,popularPage:_popularPage,
           onBack: back,
           onSettings: settings,
           onSlotMenu: settings,retryTile:_retryTile,

@@ -23,6 +23,9 @@ final class _Feed implements AccountContext {
     Map<String, String>? form,
     int maxBytes = 0,
   }) async {
+    if (url.path == '/x/web-interface/search/type') {
+      throw const Failure(Problem.transport, 'HTTP 412', httpStatus: 412);
+    }
     if (switchAccount) generation++;
     loads++;
     if (url.path.endsWith('/onlives')) {
@@ -72,6 +75,15 @@ final class _Feed implements AccountContext {
 }
 
 void main() {
+  test('Bilibili HTTP 412 is a restricted search, not an offline connection', () async {
+    final site = Bilibili(_Feed());
+    final restricted = throwsA(isA<Failure>()
+        .having((e) => e.kind, 'reason', Problem.throttled)
+        .having((e) => e.httpStatus, 'httpStatus', 412));
+    await expectLater(site.browse(keyword: '游戏'), restricted);
+    await expectLater(site.findHosts('游戏', page: 1), restricted);
+  });
+
   final cancelled = throwsA(
     isA<Failure>().having((e) => e.kind, 'reason', Problem.cancelled),
   );
