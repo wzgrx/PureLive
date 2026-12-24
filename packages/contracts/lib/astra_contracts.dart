@@ -2047,6 +2047,11 @@ void savePreferenceGroup(Library store,Json values) {
   values.forEach(store.setPreference);
 }
 
+/// A group read sees one SQLite snapshot even if a peer imports a layout.
+abstract interface class PreferenceGroupReader {
+  Json readPreferences(Set<String> keys);
+}
+
 /// Production compares and commits under the same SQLite write lock.
 abstract interface class ConditionalPreferences {
   bool replacePreferences(Json expected,Json updates);

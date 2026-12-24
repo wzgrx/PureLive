@@ -3675,7 +3675,12 @@
       [
         "可见画面和声音",
         "packages/presentation/lib/src/wall.dart",
-        "void change(ViewingSelection next)"
+        "void change(ViewingSelection next,{WallPlan? plan})"
+      ],
+      [
+        "完整显示当前来源和更多来源",
+        "native/astra_ui/lib/src/multiview.dart",
+        "Widget _sourceTabs(String? group)"
       ],
       [
         "资源上限",
@@ -41109,12 +41114,22 @@
       [
         "旧竖排解释为明确的布局",
         "packages/presentation/lib/src/wall.dart",
-        "final effective=!_tv && vertical"
+        "final effective=_layoutSession?.vertical==true"
       ],
       [
         "改选时清理旧竖排设置",
-        "packages/presentation/lib/src/wall.dart",
-        "if (vertical) 'wallVertical':false"
+        "packages/contracts/lib/src/wall_memory.dart",
+        "if(vertical) _flagKey:false"
+      ],
+      [
+        "布局、分格与编辑方案一起提交",
+        "packages/presentation/lib/src/wall_restore.dart",
+        "bool _saveArrangement("
+      ],
+      [
+        "保护已导入的布局与跨窗口编辑",
+        "packages/contracts/lib/src/wall_memory.dart",
+        "final class WallLayoutSession {"
       ],
       [
         "多画面竖排标签",

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/legacy_files.dart';
 import 'package:astra_adapters/local_exchange.dart' show DataPart;
-import 'package:astra_contracts/astra_contracts.dart' show RelatedChange, Room, RoomId, SearchMemory, VideoBookmark, WallMemory;
+import 'package:astra_contracts/astra_contracts.dart' show RelatedChange, Room, RoomId, SearchMemory, VideoBookmark, WallLayoutSession, WallMemory;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -382,6 +382,47 @@ void main() {
     expect(await selected.unchanged(), isTrue);
     await selected.file.writeAsString('changed');
     expect(await selected.unchanged(), isFalse);
+  });
+
+  test('open wall rejects stale geometry and commits its layout, cells and plan together', () async {
+    final root=await Directory.systemTemp.createTemp('astra-wall-session-');
+    addTearDown(()=>root.delete(recursive:true));
+    final path=root.uri.resolve('session.db').toFilePath();
+    final db=RoomStore.open(path),peer=RoomStore.open(path);
+    addTearDown(db.close);
+    addTearDown(peer.close);
+    db.setPreference('wallVertical',true);
+    final mobile=WallLayoutSession(db,tv:false);
+    final tv=WallLayoutSession(db,tv:true);
+    peer.setPreference('tvMultiviewLayout','quad');
+    expect(tv.current,isFalse);
+    expect(tv.save({'danmaku':true},layout:'overlay',plan:{'count':2}),isFalse);
+    expect(tv.save({'danmaku':true}),isFalse);
+    expect(peer.preference('tvMultiviewLayout'),'quad');
+    for(final key in [WallMemory.television,'tvWallPlan','tvWallOverlay']) {
+      expect(peer.preference(key),isNull);
+    }
+    expect(mobile.current,isTrue);
+    final cells={'layout':'grid','cellOptions':[{'fit':2}]};
+    expect(mobile.save(cells,layout:'grid',plan:{'count':3}),isTrue);
+    expect(mobile.current,isTrue);
+    expect(mobile.vertical,isFalse);
+    final second=WallLayoutSession(peer,tv:false);
+    expect(second.plan,{'count':3});
+    expect(second.memory,cells);
+    expect(second.layout,'grid');
+    final fault=sqlite3.open(path);
+    try {
+      fault.execute("CREATE TRIGGER fail_layout BEFORE INSERT ON preferences "
+          "WHEN NEW.name='wallLayout' BEGIN SELECT RAISE(ABORT,'test layout failure'); END");
+      expect(()=>mobile.save({'layout':'single'},layout:'single',plan:{'count':1}),throwsA(isA<SqliteException>()));
+      expect(second.current,isTrue);
+      expect(mobile.current,isTrue);
+      fault.execute('DROP TRIGGER fail_layout');
+    } finally { fault.close(); }
+    expect(second.save({'layout':'single'},layout:'single'),isTrue);
+    expect(mobile.save(cells),isFalse);
+    expect(WallLayoutSession(db,tv:false).memory,{'layout':'single'});
   });
 
   test('TV geometry is opt-in even without a meta table and survives a layout-only backup', () async {

@@ -1,8 +1,6 @@
 part of '../astra_presentation.dart';
 
 extension _SavedWall on _WallState {
-  String get _memoryKey=>_tv?WallMemory.television:WallMemory.session;
-
   BoxFit _fitFor(int slot)=>_slotFits[slot]??(fill?BoxFit.cover:_savedFit(store));
 
   Future<void> _chooseFit(BuildContext ctx,int slot) async {
@@ -20,23 +18,32 @@ extension _SavedWall on _WallState {
 
   Json? _loadMemory() {
     try {
-      _wallSnapshot=store.preference(_memoryKey);
-      final data=WallMemory.normalize(_wallSnapshot,tv:_tv);
-      _wallLoaded=true;
+      final session=WallLayoutSession(store,tv:_tv);
+      final data=WallMemory.normalize(session.memory,tv:_tv);
+      _layoutSession=session;
       return data;
     } catch (_) { return null; }
   }
 
   // A second playback window or an import can commit while this prompt
   // is visible. A late dismiss or debounce must never delete that layout.
-  bool _commitWall(Json data) {
-    if (!_wallLoaded) return false;
-    if (!replacePreferenceGroup(store,{_memoryKey:_wallSnapshot},{_memoryKey:data})) {
-      _wallLoaded=false;
+  bool _commitWall(Json data)=>_layoutSession?.save(data)==true;
+
+  bool _saveArrangement(ViewingSelection next,WallPlan? plan,{required bool layoutChanged}) {
+    try {
+      final cells=_wallData(next,plan??_plan,wide:layoutChanged?null:_savedWideLayout);
+      if(cells==null || _layoutSession==null) throw const FormatException('缺少布局快照');
+      final saved=_layoutSession!.save(cells,layout:layoutChanged?next.layout.name:null,plan:plan?.encode());
+      // The immediate edit includes pending changes. A stale window should
+      // neither fire its old timer nor silently overwrite the new baseline.
+      _memoryWrite?.cancel();
+      _memoryWrite=null;
+      if(!saved) notice(context,ClientWords.of(context,'多画面记录已更改，请重新打开'));
+      return saved;
+    } catch (_) {
+      notice(context,ClientWords.of(context,'布局保存失败，请检查可用空间'));
       return false;
     }
-    _wallSnapshot=data;
-    return true;
   }
 
   void _readCellOptions(Json data) {
@@ -112,8 +119,7 @@ extension _SavedWall on _WallState {
       // Back or tapping outside leaves the visit available next time.
       if(answer==null) { wake(); return; }
       try {
-        if (!_wallLoaded || jsonEncode(store.preference(_memoryKey))!=jsonEncode(_wallSnapshot)) {
-          _wallLoaded=false;
+        if (_layoutSession?.current!=true) {
           notice(context,ClientWords.of(context,'多画面记录已更改，请重新打开'));
           wake();
           return;
@@ -174,21 +180,19 @@ extension _SavedWall on _WallState {
     _memoryWrite=Timer(const Duration(milliseconds:350),_saveWall);
   }
 
-  void _saveWall() {
-    _memoryWrite?.cancel();
-    _memoryWrite=null;
+  Json? _wallData(ViewingSelection next,WallPlan plan,{String? wide}) {
     // After cancelling the dialog, presentation edits still need saving.
     // Keep the old bindings until the first actual assignment replaces them.
     final pending=_pendingWall?WallMemory.normalize(_wallSnapshot,tv:_tv):null;
-    if(_pendingWall && pending==null) return;
-    final keys=selection.slots;
+    if(_pendingWall && pending==null) return null;
+    final keys=next.slots;
     final extent=_parkedSlots.keys.fold<int>(keys.length,(n,i)=>i>=n?i+1:n);
     final optionCount=_chatRange==_CommentScope.custom ||
         _slotFits.keys.any((i)=>i>=keys.length) || _mutedChatSlots.any((i)=>i>=keys.length)
         ?9:keys.length;
-    final data=<String,Object?>{
-      'fillAvailable':_plan.fillAvailable,
-      'smallCellsLowQuality':_plan.smallCellsLowQuality,
+    return <String,Object?>{
+      'fillAvailable':plan.fillAvailable,
+      'smallCellsLowQuality':plan.smallCellsLowQuality,
       'cellOptions':[
         for(var i=0;i<optionCount;i++) <String,Object?>{
           if(_slotFits[i]!=null) 'fit':_fitModes.keys.toList().indexOf(_slotFits[i]!),
@@ -197,18 +201,25 @@ extension _SavedWall on _WallState {
         },
       ],
       if(!_tv)...{
-        'layout':_savedWideLayout??selection.layout.name,
+        'layout':wide??next.layout.name,
         if (pending!=null) ...{
           for(final field in const ['rooms','active','sound'])
             if(pending.containsKey(field)) field:pending[field],
         } else if (_parkedSlots.isNotEmpty || keys.any((key)=>key!=null)) ...{
           'rooms':[for(var i=0;i<extent;i++) WallMemory.reference(
               i<keys.length && keys[i]!=null?rooms[keys[i]]:_parkedSlots[i])],
-          'active':selection.active,'sound':selection.sound,
+          'active':next.active,'sound':next.sound,
         },
       },
       'danmaku':_wallChatEnabled,'danmakuScope':_chatRange.name,
     };
+  }
+
+  void _saveWall() {
+    _memoryWrite?.cancel();
+    _memoryWrite=null;
+    final data=_wallData(selection,_plan,wide:_savedWideLayout);
+    if(data==null) return;
     try {
       if (!_commitWall(data)) throw const FormatException('多画面记录保存失败');
     } catch (_) {

@@ -1,5 +1,65 @@
 part of '../astra_contracts.dart';
 
+/// The layout selector, editor and delayed cell writes share the same
+/// version. Keep mobile and TV independent, including when a peer imports
+/// just a selector with no saved rooms or cell options.
+final class WallLayoutSession {
+  WallLayoutSession(this._store,{required this.tv}) {
+    _values=_read();
+  }
+  final Library _store;
+  final bool tv;
+  late Json _values;
+  bool _stale=false;
+  String get _memoryKey=>tv?WallMemory.television:WallMemory.session;
+  String get _planKey=>tv?'tvWallPlan':'wallPlan';
+  String get _layoutKey=>tv?'tvMultiviewLayout':'wallLayout';
+  String get _flagKey=>tv?'tvWallOverlay':'wallVertical';
+
+  Object? get memory=>_values[_memoryKey];
+  Object? get plan=>_values[_planKey];
+  Object? get layout=>_values[_layoutKey];
+  bool get overlay=>tv && _values[_flagKey]==true;
+  bool get vertical=>!tv && _values[_flagKey]==true;
+
+  Json _read() {
+    final keys={_memoryKey,_planKey,_layoutKey,_flagKey};
+    final store=_store;
+    if(store is PreferenceGroupReader) return (store as PreferenceGroupReader).readPreferences(keys);
+    return {for(final key in keys) key:store.preference(key)};
+  }
+
+  bool get current {
+    if(_stale) return false;
+    final latest=_read();
+    return _values.keys.every((key)=>jsonEncode(latest[key])==jsonEncode(_values[key]));
+  }
+
+  bool save(Json cells,{String? layout,Json? plan}) {
+    if(_stale) return false;
+    final updates=<String,Object?>{
+      _memoryKey:cells,
+      if(plan!=null) _planKey:plan,
+      if(layout!=null && tv) ...{
+        if(layout!='overlay') _layoutKey:switch(layout) {
+          'grid'=>'quad','duo'=>'dual',_=>layout,
+        },
+        _flagKey:layout=='overlay',
+      },
+      if(layout!=null && !tv) ...{
+        _layoutKey:layout,
+        if(vertical) _flagKey:false,
+      },
+    };
+    if(!replacePreferenceGroup(_store,_values,updates)) {
+      _stale=true;
+      return false;
+    }
+    _values.addAll(updates);
+    return true;
+  }
+}
+
 /// A local arrangement contains references only. Restore always asks the
 /// provider for a new stream. TV keeps display choices without room history.
 abstract final class WallMemory {

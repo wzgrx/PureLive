@@ -23,16 +23,7 @@ extension _WallLayoutTools on _WallState {
       if(!identical(before,selection)) {
         notice(context,ClientWords.of(context,'房间已变动，请重新选择布局'));
       } else {
-        final next=_arrangeWall(before,result);
-        final previous=_plan;
-        try {
-          store.setPreference(_planKey,result.plan.encode());
-          _plan=result.plan;
-          change(next);
-        } catch (_) {
-          _plan=previous;
-          if(mounted) notice(context,'布局保存失败，请检查可用空间');
-        }
+        change(_arrangeWall(before,result),plan:result.plan);
       }
     }
     if(mounted) {wake();_observe();}
@@ -122,7 +113,7 @@ class _WallEditorState extends State<_WallEditor> {
         child:AspectRatio(aspectRatio:16/9,child:LayoutBuilder(builder:(ctx,box) {
           final preview=_arrangeWall(widget.original,result);
           final frames=plan.frames(box.biggest,preview,
-              vertical:layout==widget.original.layout && widget.owner.vertical);
+              vertical:layout==widget.original.layout && widget.owner._layoutSession?.vertical==true);
           Widget picture(int i) {
             if(layout!=MatrixLayout.overlay || i==0) {
               return Padding(padding:const EdgeInsets.all(1),child:_picture(i,preview));
@@ -283,7 +274,7 @@ class _WallEditorState extends State<_WallEditor> {
     final caption=plan.captionFor(editingFull);
     final palette=Theme.of(context).colorScheme;
     final titleColor=tv?_tvInk:palette.onSurface;
-    return ColoredBox(color:tv?const Color(0xff121927):palette.surface,
+    return Material(color:tv?const Color(0xff121927):palette.surface,
       child:LayoutBuilder(builder:(ctx,box){
         final small=box.maxHeight<310;
         final buttons=OverflowBar(spacing:8,children:[

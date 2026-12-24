@@ -374,8 +374,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   }
   final _slotFits=<int,BoxFit>{};
   Timer? _memoryWrite;
-  Object? _wallSnapshot;
-  bool _wallLoaded=false;
+  WallLayoutSession? _layoutSession;
+  Object? get _wallSnapshot=>_layoutSession?.memory;
   final _parkedSlots=<int,Room>{};
   String? _savedWideLayout;
   bool _pendingWall=false,_closingWall=false,_warnedMemory=false;
@@ -391,8 +391,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     if(_tv || s.wallLimit<6) return 4;
     return s.wallLimit<9?6:9;
   }
-  String get _planKey=>_tv?'tvWallPlan':'wallPlan';
-  late WallPlan _plan=WallPlan.read(store.preference(_planKey));
+  late WallPlan _plan;
   late bool _autoHide = store.preference('multiviewAutoHideControls') == true;
   static const _corners = {
     'topLeft':(Alignment.topLeft,'左上角'), 'topRight':(Alignment.topRight,'右上角'),
@@ -733,7 +732,6 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
   String currentGroup = '关注';
   late bool mix = store.preference('mixAudio') == true,
       labels = store.preference('wallLabels') != false,
-      vertical = store.preference('wallVertical') == true,
       fill = store.preference('wallFill') == true;
   late int period = (store.preference('wallPeriod') as int? ?? 60).clamp(
     15,
@@ -852,7 +850,8 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     _outside=_handheld && (lifecycle==AppLifecycleState.hidden || lifecycle==AppLifecycleState.paused);
     _wallLifecycle=AppLifecycleListener(onStateChange:_visibility);
     final previous=_loadMemory();
-    final savedPlan=store.preference(_planKey);
+    final savedPlan=_layoutSession?.plan;
+    _plan=WallPlan.read(savedPlan);
     if(previous!=null) {
       if(savedPlan is! Map || !savedPlan.containsKey('fillAvailable')) {
         _plan.fillAvailable=previous['fillAvailable']==true;
@@ -861,7 +860,7 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
         _plan.smallCellsLowQuality=previous['smallCellsLowQuality']==true;
       }
     }
-    final saved = _tv?store.preference('tvMultiviewLayout'):previous?['layout']??store.preference('wallLayout');
+    final saved = _tv?_layoutSession?.layout:previous?['layout']??_layoutSession?.layout;
     final layout = switch (saved) {
       'dual' => MatrixLayout.duo,
       'quad' => MatrixLayout.grid,
@@ -871,15 +870,14 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     // Old builds kept orientation separate from grid capacity. Restore
     // it into the actual layout so the selected tab, keys and rectangles
     // agree, and tapping the ordinary grid can always exit portrait mode.
-    final effective=!_tv && vertical ? switch(layout) {
+    final effective=_layoutSession?.vertical==true ? switch(layout) {
       MatrixLayout.grid=>MatrixLayout.vertical,
       MatrixLayout.duo=>MatrixLayout.stacked,
       _=>layout,
     } : layout;
-    if (_tv) vertical = false;
     selection = ViewingSelection(slots:List<String?>.filled(_limit,null),sound:-1,
         layout:MatrixLayout.duo,auxiliary:_plan.count,rail:_plan.railCount)
-        .changeLayout(_tv && store.preference('tvWallOverlay')==true?MatrixLayout.overlay:effective);
+        .changeLayout(_layoutSession?.overlay==true?MatrixLayout.overlay:effective);
     if(previous!=null) {
       if (!_tv && !selection.supports(effective)) _savedWideLayout=previous['layout'] as String?;
       _offerLastWall(previous);
@@ -966,14 +964,14 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     mixer.setLevel(key,level);
   }
 
-  void sync() {
+  void sync({bool remember=true}) {
     // Retain hidden slots too. Expired candidates and replaced programmes
     // must not accumulate across long rotation sessions.
     final placed=selection.slots.whereType<String>().toSet();
     rooms.removeWhere((key,_)=>!placed.contains(key));
     mixer.retainLevels(placed);
     for (final key in visible) { _loadLevel(key); }
-    _rememberWall();
+    if(remember) _rememberWall();
     _observeWall(selectionChanged: true);
     updateScreen();
     final audio = selection.sound;
@@ -1007,8 +1005,36 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
     wake();
   }
 
-  void change(ViewingSelection next) {
+  void change(ViewingSelection next,{WallPlan? plan}) {
     if (!mounted || _closingWall) return;
+    if ((next.layout != selection.layout || next.count!=selection.count ||
+        selection.sound>=0 && next.slots[selection.sound]==null) &&
+        next.sound < 0 &&
+        selection.sound >= 0) {
+      final index = next.slots
+          .take(next.count)
+          .toList()
+          .indexWhere((v) => v != null);
+      if (index >= 0) next = next.copy(sound: index);
+    }
+    var muted=_mutedRoom;
+    if (visible.isEmpty && next.slots[next.active] != null) {
+      if (RoomAudio(store).silent) {
+        muted=next.slots[next.active];
+        next=next.copy(sound:-1);
+      } else if (next.sound==-1) {
+        next=next.copy(sound:next.active);
+      }
+    }
+    final layoutChanged=next.layout!=selection.layout;
+    final editing=layoutChanged || plan!=null;
+    // Publish a new arrangement only after the entire edit is durable.
+    // A stale sheet must not bump playback revisions or disrupt sound.
+    if(editing) {
+      if(!_saveArrangement(next,plan,layoutChanged:layoutChanged)) return;
+      if(layoutChanged) _savedWideLayout=null;
+      if(plan!=null) _plan=plan;
+    }
     for (var i=0;i<selection.count;i++) {
       if (i>=next.count || selection.slots[i]!=next.slots[i]) {
         _recordRevisions[i]=(_recordRevisions[i]??0)+1;
@@ -1031,46 +1057,9 @@ class _WallState extends State<_Wall> with _ResumePlaybackChecks<_Wall>,_ViewUpd
       _immersive = false;
       _hoverBar = false;
     }
-    if (next.layout != selection.layout) {
-      _savedWideLayout=null;
-      final name = switch (next.layout) {
-        MatrixLayout.grid => 'quad', MatrixLayout.duo => 'dual', _ => next.layout.name,
-      };
-      try {
-        if (_tv) {
-          savePreferenceGroup(store,{
-            if (next.layout!=MatrixLayout.overlay) 'tvMultiviewLayout':name,
-            'tvWallOverlay':next.layout==MatrixLayout.overlay,
-          });
-        } else {
-          savePreferenceGroup(store,{'wallLayout':next.layout.name,if (vertical) 'wallVertical':false});
-        }
-      } catch (_) {
-        notice(context,ClientWords.of(context,'保存失败'));
-      }
-      vertical = false;
-    }
-    if ((next.layout != selection.layout || next.count!=selection.count ||
-        selection.sound>=0 && next.slots[selection.sound]==null) &&
-        next.sound < 0 &&
-        selection.sound >= 0) {
-      final index = next.slots
-          .take(next.count)
-          .toList()
-          .indexWhere((v) => v != null);
-      if (index >= 0) next = next.copy(sound: index);
-    }
-    if (visible.isEmpty && next.slots[next.active] != null) {
-      if (RoomAudio(store).silent) {
-        _mutedRoom=next.slots[next.active];
-        next=next.copy(sound:-1);
-      } else if (next.sound==-1) {
-        next=next.copy(sound:next.active);
-      }
-    }
-    if(next.sound<0 && selection.sound>=0) _mutedRoom=selection.slots[selection.sound];
+    _mutedRoom=next.sound<0 && selection.sound>=0?selection.slots[selection.sound]:muted;
     setState(() => selection = next);
-    sync();
+    sync(remember:!editing);
     wake();
   }
 

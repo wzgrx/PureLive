@@ -104,8 +104,16 @@
   .multi63 .cell .demoFly{display:block;position:absolute;right:10%;top:32%;color:#fff;font-weight:600;font-size:13px;line-height:1.4;text-shadow:0 1px 2px #000,0 0 3px #000}
 }
 .multi63 .wallSourceLine63{flex:none;gap:0;min-width:0}
-.multi63 .wallSourceRail63{flex:1;overflow-x:auto;min-width:0;scrollbar-width:thin}
-.multi63 .wallSourceRail63 .chips{width:max-content;flex-wrap:nowrap;max-width:none}
+.multi63 .wallSourceRail63{flex:1;min-width:0;container-type:inline-size}
+.multi63 .wallSourceRail63 .chips{gap:2px;flex-wrap:nowrap}
+.multi63 .wallSourceRail63 .sourceChoice .opt{padding-inline:6px;min-width:44px;white-space:nowrap}
+@container (max-width:210px){
+ .wallSourceRail63 .opt:nth-child(2):not(.on),.wallSourceRail63 .opt:nth-child(3):not(.on){display:none}
+ .wallSourceRail63 .opt:first-child.on+.opt{display:flex}
+}
+@container (max-width:132px){
+ .wallSourceRail63 .sourceChoice .opt:not(.on){display:none}
+}
 .multi63 .wallSourceLine63 .act{flex:none;color:var(--brand)}
 .multi63 .wallSourceName63{display:block;padding:7px 4px;color:var(--sub);font-size:13px}
 .multi63 .wallNext63{margin:6px auto 12px}

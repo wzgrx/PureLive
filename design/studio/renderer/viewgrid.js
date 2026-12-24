@@ -1,4 +1,10 @@
 // Multi-room viewing is driven by slot identity, with independent selection and audio.
+function wallShelfLabels63(){
+ return ['关注','历史记录','轮播列表','网络电视','热门','分区','关注的分区']
+}
+function wallShelfTabs63(selected){
+ return [0,2,selected===0||selected===2?1:selected]
+}
 function viewingData(stage=mode){
  return {largeWall:desktop,mixed:false,mutedRoom:null,smallCellsLowQuality:false,chatOn:false,chatRange:'active',mutedChat:[],layout:stage==='duo'?'duo':stage==='overlay'?'floating':'grid',active:stage==='add'?1:0,sound:0,rooms:[0,stage==='add'?null:1,2,3],full:stage==='full',source:0,query:''}
 }
@@ -76,8 +82,9 @@ function viewing(model=viewingData()){
  const request=rooms[active]==null?'添加到第 '+(active+1)+' 格':'更换第 '+(active+1)+' 格';
  const heading=row(txt(request,'strong cut')+spacer+soundText+(compact?extra+audioKeys:''),'pickHeading');
  const sortable=![2,3].includes(model.source);
- const names=chips('关注|历史记录|轮播列表|网络电视|热门|分区|关注的分区',model.source,'sourceChoice');
- const controls=row(box(names,'wallSourceRail63')+(sortable?act('sort_desc','排序','wallSort63'):'')+
+ const visible=wallShelfTabs63(model.source),labels=wallShelfLabels63();
+ const names=chips(visible.map(i=>labels[i]).join('|'),visible.indexOf(model.source),'sourceChoice');
+ const controls=row(box(names,'wallSourceRail63')+act('more_2','更多来源','wallMoreSources63')+(sortable?act('sort_desc','排序','wallSort63'):'')+
   act('shapes','选择平台','wallBrowse63'),'wallSourceLine63');
  const subtitle=model.topicName?txt(model.topicName,'wallSourceName63 cut'):'';
  const next=model.source>=4&&!model.more?btn('加载更多','arrow_down_s','plain wallNext63'):'';

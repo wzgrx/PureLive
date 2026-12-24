@@ -175,7 +175,11 @@ function multiClick(n){
   }
   modal('画面布局',...labels.map((title,i)=>B(title,()=>{closeModal();if(layouts[i]==='focus')focusPlan();else layout(layouts[i])},layouts[i]===s.layout?'wide solid':'wide')))
  }else if(n.matches('.sourceChoice .opt')){
-  chooseWallSource63(s,qa('.opt',n.parentNode).indexOf(n))
+  chooseWallSource63(s,frame.wallShelfTabs63(s.source)[qa('.opt',n.parentNode).indexOf(n)])
+ }else if(n.matches('.wallMoreSources63')){
+  const labels=frame.wallShelfLabels63();
+  modal('更多来源',...[0,2,1,4,3,5,6].map(i=>
+   B(labels[i],()=>{closeModal();chooseWallSource63(s,i)},s.source===i?'wide pale':'wide')),B('取消',closeModal))
  }else if(n.matches('.wallBrowse63')){
   chooseWallSource63(s,s.source===4?4:5)
  }else if(n.matches('.wallSort63')){

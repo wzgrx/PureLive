@@ -340,7 +340,7 @@ class WebTransport with _PublicStreams, _DouyuCatalogueTransport implements Dead
   }
 }
 
-final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, TranslationDailyLedger, SwitchDeltas, QueueWriter, ConditionalPreferences, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, FollowCursor, RedFollowSource, RoomSettingReader, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
+final class RoomStore with _HistoryStore, _InteractionStore, _SystemJournal implements Library, TranslationDailyLedger, SwitchDeltas, QueueWriter, ConditionalPreferences, PreferenceGroupReader, FollowNotes, FollowListRevision, FollowWriter, FollowReader, FollowSubset, JournalFollows, FollowCommit, LibraryIndex, FollowCursor, RedFollowSource, RoomSettingReader, PreferenceBatch, OrderMetadata, FollowArrangement, TagLibrary {
   @override
   void arrange(List<String> expected,List<String> ordered) {
     final keys = ordered.toSet();
@@ -1152,6 +1152,17 @@ CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY, label TEXT NOT NULL, 
   Object? preference(String key) {
     final r = _db.select('SELECT data FROM preferences WHERE name=?', [key]);
     return r.isEmpty ? null : jsonDecode(r.first['data'] as String);
+  }
+
+  @override
+  Json readPreferences(Set<String> keys) {
+    if(keys.isEmpty) return {};
+    final marks=List.filled(keys.length,'?').join(',');
+    final rows=_db.select('SELECT name,data FROM preferences WHERE name IN ($marks)',keys.toList());
+    return {
+      for(final key in keys) key:null,
+      for(final row in rows) row['name'] as String:jsonDecode(row['data'] as String),
+    };
   }
 
   late bool _jsonProjection=sqlite3.version.versionNumber>=3038000;

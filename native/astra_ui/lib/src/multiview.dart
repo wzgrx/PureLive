@@ -304,6 +304,8 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
   }
   final _slides = List.generate(9, (_) => _TileSlide());
   String? source;
+  Object? _sourceMetrics;
+  final _sourceWidths=<String,double>{};
   bool _audible(int slot)=>v.slots[slot]!=null && v.sound>=0 && (widget.mixed || v.sound==slot) &&
       (widget.audible?.call(slot)??true);
   bool get _hasAudio {
@@ -535,6 +537,77 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
       ]));
   }
 
+  void _selectSource(String name) {
+    if(!widget.sources.containsKey(name)) {
+      if(name=='分区') widget.onExplore?.call(name);
+      return;
+    }
+    setState(() {
+      source=name;
+      input.clear();
+    });
+    widget.onEditSearch?.call();
+    widget.onSource?.call(name);
+  }
+
+  // Keep entire buttons ahead of the fixed sort and platform controls.
+  // The popup exposes all sources to mouse, keyboard and touch alike.
+  Widget _sourceTabs(String? group)=>LayoutBuilder(builder:(context,box) {
+    final names={...widget.sources.keys,if(widget.onExplore!=null) '分区'};
+    if(names.isEmpty) return const SizedBox.shrink();
+    final labels={for(final name in names) name:ClientWords.of(context,name)};
+    final style=Theme.of(context).textTheme.labelLarge??const TextStyle(fontSize:14);
+    final direction=Directionality.of(context),scale=MediaQuery.textScalerOf(context);
+    final locale=Localizations.maybeLocaleOf(context);
+    final metrics=(style,direction,scale,locale);
+    if(_sourceMetrics!=metrics || _sourceWidths.length>32) {
+      _sourceMetrics=metrics;
+      _sourceWidths.clear();
+    }
+    double width(String text) {
+      final measure=TextPainter(textDirection:direction,maxLines:1,textScaler:scale,locale:locale,
+        text:TextSpan(text:text,style:style.copyWith(fontWeight:FontWeight.bold)))..layout();
+      final value=math.max(48.0,measure.width.ceilToDouble()+16);
+      measure.dispose();
+      return value;
+    }
+    final widths={for(final entry in labels.entries)
+      entry.key:_sourceWidths.putIfAbsent(entry.value,()=>width(entry.value))};
+    final more=widths.values.reduce((a,b)=>a+b)>box.maxWidth;
+    var space=box.maxWidth-(more?48:0);
+    final visible=<String>{};
+    if(group!=null) {
+      visible.add(group);
+      space-=widths[group]!;
+    }
+    for(final name in names) {
+      if(visible.contains(name)) continue;
+      if(widths[name]!>space) break;
+      visible.add(name);
+      space-=widths[name]!;
+    }
+    Widget label(String name)=>Text(labels[name]!,maxLines:1,overflow:TextOverflow.ellipsis,
+        style:style.copyWith(color:Theme.of(context).colorScheme.primary,
+          fontWeight:group==name?FontWeight.bold:FontWeight.normal));
+    final compact=more && (space<0 || visible.isEmpty);
+    return Row(children:[
+      if(!compact) for(final name in names.where(visible.contains))
+        SizedBox(width:widths[name],child:Semantics(selected:group==name,child:TextButton(
+          style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:6)),
+          onPressed:()=>_selectSource(name),child:label(name)))),
+      if(more) Flexible(child:PopupMenuButton<String>(
+        tooltip:ClientWords.of(context,'更多来源'),initialValue:group,
+        onSelected:_selectSource,
+        itemBuilder:(_)=>[for(final name in names)
+          PopupMenuItem(value:name,child:Text(labels[name]!))],
+        child:SizedBox(height:48,width:compact?box.maxWidth:48,
+          child:compact && group!=null?Row(children:[
+            Expanded(child:label(group)),const Icon(Icons.arrow_drop_down),
+          ]):const Icon(Icons.more_horiz)),
+      )),
+    ]);
+  });
+
   Widget picker(double available) {
     final group = widget.sources.containsKey(source)
         ? source
@@ -586,34 +659,7 @@ class _MultiRoomPanelState extends State<MultiRoomPanel> {
             ),
           ))),
           Offstage(offstage:available < 150, child:Row(children:[
-            Expanded(child:SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final name in widget.sources.keys)
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        source = name;
-                        input.clear();
-                      });
-                      widget.onEditSearch?.call();
-                      widget.onSource?.call(name);
-                    },
-                    child: Text(
-                      ClientWords.of(context,name),
-                      style: TextStyle(
-                        fontWeight: group == name
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                      ),
-                    ),
-                  ),
-                if (widget.onExplore!=null)
-                  TextButton(onPressed:()=>widget.onExplore!('分区'),
-                      child:Text(ClientWords.of(context,'分区'))),
-              ],
-            ))),
+            Expanded(child:_sourceTabs(group)),
             if (widget.onSortSource!=null && group!=null && const {'关注','历史记录','热门'}.contains(group))
               button(Icons.sort,ClientWords.of(context,'排序'),()=>widget.onSortSource!(group)),
             if (widget.onExplore!=null)
