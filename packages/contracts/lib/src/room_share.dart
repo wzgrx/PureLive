@@ -171,6 +171,11 @@ abstract final class YouTubeAddress {
 /// automatic system surfaces such as lock screen metadata and shortcuts.
 extension SharedPage on RoomId {
   Uri? get sharePage {
+    // Huya's live page uses the public room number. Never forward the
+    // transport URL, the presenter ID or a playback query to a browser.
+    if (source=='huya' && RegExp(r'^[1-9]\d{0,17}$').hasMatch(value)) {
+      return Uri.https('www.huya.com','/'+value);
+    }
     if (source=='cc' && RegExp(r'^[1-9]\d{0,15}$').hasMatch(value)) {
       return Uri.https('cc.163.com','/'+value+'/');
     }

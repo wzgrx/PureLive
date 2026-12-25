@@ -952,22 +952,37 @@ class MpvDecoder implements Decoder, BufferingEvents, WindowedOutput, PreparedTr
     return '';
   }
 
+  // Native error messages can contain signed URLs. Classify at the
+  // boundary and never forward the raw text into diagnostics or the UI.
+  static final _unsupported = RegExp(
+    r'protocol (?:not found|is not on whitelist)|unsupported protocol|unknown protocol',
+    caseSensitive: false,
+  );
+  static final _transport = RegExp(
+    r'^(?:tcp|tls|https?):|connection (?:timed out|refused|reset)|network is unreachable|http error [45]\d\d'
+    r'''|^failed to open\s+['"]?https?://''',
+    caseSensitive: false,
+  );
+
+  @visibleForTesting
+  static Failure classifyFailure(String error, {required bool started}) {
+    if (_unsupported.hasMatch(error)) {
+      return const Failure(Problem.unsupported,'当前播放内核未提供此协议');
+    }
+    if (_transport.hasMatch(error.trimLeft())) {
+      return const Failure(Problem.transport,'播放连接失败，请检查网络或切换线路',
+          playbackCode:PlaybackCode.transport);
+    }
+    return Failure(Problem.decoder,'解码器未能播放此线路，试试其他线路或关闭硬解',
+        playbackCode:started?PlaybackCode.decoderRuntime:PlaybackCode.decoderInit);
+  }
+
   @override
   Stream<Failure> get failures {
     if (!_closed) {
       _nativeErrors ??= player.stream.error.listen((error) {
         if(error.isNotEmpty && !_closed) {
-          if (RegExp(r'protocol (?:not found|is not on whitelist)|unsupported protocol|unknown protocol',
-              caseSensitive:false).hasMatch(error)) {
-            _faults.add(const Failure(Problem.unsupported,'当前播放内核未提供此协议'));
-            return;
-          }
-          final network = RegExp(r'^(?:tcp|tls|http|https):|connection (?:timed out|refused|reset)|network is unreachable|http error [45]\d\d',
-              caseSensitive:false).hasMatch(error);
-          _faults.add(network
-              ? const Failure(Problem.transport,'播放连接失败，请检查网络或切换线路')
-              : Failure(Problem.decoder,'解码器未能播放此线路，试试其他线路或关闭硬解',
-                  playbackCode:_started?PlaybackCode.decoderRuntime:PlaybackCode.decoderInit));
+          _faults.add(classifyFailure(error, started: _started));
         }
       });
     }

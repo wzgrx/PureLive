@@ -6,6 +6,7 @@ import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/local_exchange.dart' show DataPart;
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
+import 'package:astra_media/astra_media.dart' show MpvDecoder;
 import 'package:astra_providers/astra_providers.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
@@ -389,6 +390,44 @@ final class _SoopFeed implements Transport {
   }
 }
 
+final class _TimedFlvSite extends Example {
+  _TimedFlvSite(this.deadline);
+  final DateTime deadline;
+  int refreshes = 0;
+
+  StreamInfo _answer(Room room) => StreamInfo(room, [
+    for (final name in const ['a', 'b', 'c'])
+      Line(Uri.https('$name.invalid', '/$refreshes.flv'),
+          formatId: 'flv', qualityId: '500', routeId: name, codec: 'avc',
+          validity: MediaValidity(deadline, mayDisconnect: true)),
+  ], currentLevel: '500', levels: const {'500': '流畅'});
+
+  @override
+  Future<StreamInfo> resolve(Room room) async => _answer(room);
+
+  @override
+  Future<StreamInfo> variant(Room room, {
+    required String level, required String route, required String codec,
+  }) async {
+    expect(level, '500');
+    refreshes++;
+    return _answer(room);
+  }
+}
+
+final class _TimedOutput extends _WaitingOutput {
+  _TimedOutput(this.opened);
+  final List<Uri> opened;
+
+  @override
+  Future<void> open(Line line) async {
+    opened.add(line.uri);
+    if (line.routeId != 'a') {
+      throw MpvDecoder.classifyFailure('Failed to open ${line.uri}', started: false);
+    }
+  }
+}
+
 final class _WaitingOutput extends Output implements BufferingEvents {
   _WaitingOutput() : super(false);
   final events = StreamController<bool>.broadcast(sync: true);
@@ -412,6 +451,63 @@ final class _WaitingOutput extends Output implements BufferingEvents {
 }
 
 void main() {
+  test('Huya handoff uses only the public numeric room and round-trips', () {
+    final site = Huya(_LegacyStreamFeed());
+    final target = Room(RoomId('huya', '10086'), name: 'A', title: 'Live',
+        userId: '311', link: Uri.parse('https://cdn.invalid/video.flv?private=value'));
+    final page = target.shareId.sharePage;
+    expect(page, Uri.parse('https://www.huya.com/10086'));
+    expect(site.recognize(page.toString())?.id, target.id);
+    expect(target.id.publicPage, isNull);
+    for (final id in ['0', '123?foo=1', '1/2', '123#tag', 'room', '9999999999999999999']) {
+      expect(RoomId('huya', id).sharePage, isNull);
+    }
+  });
+
+  test('mpv HTTP open errors are transport failures and do not leak URLs', () {
+    final error = MpvDecoder.classifyFailure(
+        "Failed to open 'https://stream.invalid/a.flv?private=value'", started: false);
+    expect(error.kind, Problem.transport);
+    expect(error.playbackCode, PlaybackCode.transport);
+    expect(error.description, isNot(contains('private')));
+    for (final message in ['Failed to open C:/recording.mp4', 'Failed to open codec for https://stream.invalid']) {
+      expect(MpvDecoder.classifyFailure(message, started: true).playbackCode, PlaybackCode.decoderRuntime);
+    }
+    expect(MpvDecoder.classifyFailure('Protocol not found', started: false).kind, Problem.unsupported);
+  });
+
+  test('timed FLV refresh prefers a previously rendered CDN and remains bounded', () async {
+    final store = RoomStore.open(':memory:');
+    addTearDown(store.close);
+    final site = _TimedFlvSite(DateTime.now().add(const Duration(minutes: 2)));
+    final opened = <Uri>[];
+    Completer<void>? ready;
+    late final WatchSession session;
+    session = WatchSession(Catalog([site]), store, () => _TimedOutput(opened), () {
+      if (session.stage == Stage.playing || session.stage == Stage.failed) {
+        if (ready?.isCompleted == false) ready!.complete();
+      }
+    }, singleRoom: true);
+    addTearDown(session.dispose);
+    await session.enter(room);
+    expect(session.stage, Stage.playing);
+    Future<void> disconnect() async {
+      ready = Completer<void>();
+      (session.active! as _TimedOutput).errors.add(const Failure(Problem.transport, 'EOF'));
+      await ready!.future.timeout(const Duration(seconds: 3));
+    }
+    await disconnect();
+    expect(site.refreshes, 1, reason: '${session.stage} ${session.problem} $opened');
+    expect(opened.map((uri) => uri.host), ['a.invalid', 'b.invalid', 'c.invalid', 'a.invalid']);
+    expect(opened.last.path, '/1.flv');
+    expect(session.stage, Stage.playing);
+    await disconnect();
+    expect(site.refreshes, 1);
+    expect(session.stage, Stage.failed);
+    expect(session.problem!.kind, Problem.transport);
+    expect(opened.length, 6);
+  });
+
   testWidgets('live recovery distinguishes isolated waits, repeated starvation and manual choices', (tester) async {
     final store = RoomStore.open(':memory:');
     final feed = _SoopFeed()..separateRoutes = true;

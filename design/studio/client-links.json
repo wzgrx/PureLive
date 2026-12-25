@@ -10497,7 +10497,7 @@
       "detail.buffer",
       "ui.room.jump-denied"
     ],
-    "note": "连接阶段遮住旧帧，缓冲保留画面。开启自动恢复的 mpv 单直播间，30 秒内反复缓冲累计 8 秒且仍在等待时，可尝试同画质、同编码备用线路一次。暂停或直播回退时不触发，不覆盖偏好。备用起播失败且原线路仍有效时可回退。失败时区分离线、登录、线路与网页跳转，并保留复制公开房间页面的入口。待实测断网与系统拦截。",
+    "note": "连接阶段遮住旧帧，缓冲保留画面。开启自动恢复的 mpv 单直播间，30 秒内反复缓冲累计 8 秒且仍在等待时，可尝试同画质、同编码备用线路一次。暂停或直播回退时不触发，不覆盖偏好。备用起播失败且原线路仍有效时可回退。失败时区分离线、登录、线路与网页跳转，并保留复制公开房间页面的入口。Windows 本地 503 场景已核对重试、错误详情和虎牙数字房间的网页入口。模拟浏览器未启动时可查看公开链接并返回。系统实际拦截和剪贴板待验。",
     "links": [
       [
         "播放器状态",
@@ -10543,6 +10543,16 @@
         "备用线路起播失败时恢复",
         "packages/application/lib/src/live_line_trial.dart",
         "bool _restoreTrial(Failure? failure)"
+      ],
+      [
+        "虎牙公开房间网页",
+        "packages/contracts/lib/src/room_share.dart",
+        "Uri? get sharePage {"
+      ],
+      [
+        "同档优先恢复已出画线路",
+        "packages/application/lib/astra_application.dart",
+        "final shown=_lastRenderedLine?.target;"
       ]
     ]
   },
@@ -11599,7 +11609,7 @@
     "screens": [
       "ui.system.details"
     ],
-    "note": "播放失败详情可复制标准摘要，仅含来源、系统、错误类型、可用的 HTTP 状态及线路序号。待验证剪贴板权限和会话切换。",
+    "note": "播放失败详情可复制标准摘要，仅含来源、系统、错误类型、可用的 HTTP 状态及线路序号。Windows 模拟线路不可用时核对为连接故障，摘要未出现播放地址或测试查询参数。剪贴板权限和会话切换待验。",
     "links": [
       [
         "错误信息",
@@ -11615,6 +11625,11 @@
         "分类依据",
         "packages/contracts/lib/astra_contracts.dart",
         "enum Problem {"
+      ],
+      [
+        "mpv 连接与解码错误分类",
+        "packages/media/lib/astra_media.dart",
+        "static Failure classifyFailure("
       ]
     ]
   },

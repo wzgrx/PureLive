@@ -465,6 +465,7 @@ final class WatchSession {
         store.preference('livePlayRewind')==true;
   }
   final _attempted = <int>{};
+  WeakReference<Line>? _lastRenderedLine;
   int _request = 0;
   int? _variantRequest, _lineRequest;
   bool _usedSoftware = false;
@@ -697,6 +698,10 @@ final class WatchSession {
     if (next != Stage.playing) _prepared.clear();
     if (!_disposed) {
       if (entered) {
+        final lines=info?.lines;
+        if (lines!=null && selected>=0 && selected<lines.length) {
+          _lastRenderedLine=WeakReference(lines[selected]);
+        }
         _stableFrom = clock();
         _prepared.arm(this);
       }
@@ -1301,7 +1306,18 @@ final class WatchSession {
             site,prior.room,previous,preferredCodec,before:prior,recovering:true);
         dedicated=data;
         if (!_owns(turn)) return;
-        final hit = FreshLine.match(prior.room, previous, data, clock(),
+        // A CDN which never opened should not outrank the one that
+        // rendered. Only rank fresh addresses in this same timed FLV
+        // response. Do not carry a preference into another user choice.
+        final shown=_lastRenderedLine?.target;
+        final preferred=shown!=null && !identical(shown,previous) &&
+            prior.routes.isEmpty && shown.validity?.mayDisconnect==true &&
+            shown.isFlvStream && previous.isFlvStream &&
+            shown.routeId?.isNotEmpty==true && shown.sameTier(previous) &&
+            shown.audioIdentity==previous.audioIdentity &&
+            _attempted.any((index)=>identical(prior.lines[index],shown))
+            ? shown : previous;
+        final hit = FreshLine.match(prior.room, preferred, data, clock(),
             before:prior,exact:false,failed:attempted,recovering:true);
         if (hit == null) throw problem;
         fresh = hit.media;
@@ -1595,6 +1611,7 @@ final class WatchSession {
     recovery = null;
     _replayReturnLevel=restoreLevel;
     _attempted.clear();
+    _lastRenderedLine=null;
     _retriedRelay=false;
     _retriedAudioOutput=false;
     _interruptedAudio=null;
