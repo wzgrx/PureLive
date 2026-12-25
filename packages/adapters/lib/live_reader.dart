@@ -22,6 +22,7 @@ final class _AheadRead {
   _Piece? cached;
   late final Future<_Piece?> result;
   bool get running=>!_settled;
+  bool hasPayload=false;
 
   bool _reserve(int length) {
     if (_gone || length>(manifest?262144:maxPiece)) return false;
@@ -86,6 +87,7 @@ final class _AheadRead {
         final block=reader.current;
         if (!_reserve(bytes.length+block.length)) return null;
         bytes.add(block);
+        if (block.isNotEmpty) hasPayload=true;
       }
       if (_gone || owner._closed || bytes.isEmpty || size>=0 && bytes.length!=size) return null;
       return (bytes:bytes.takeBytes(),type:type);

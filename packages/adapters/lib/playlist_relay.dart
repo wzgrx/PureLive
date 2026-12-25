@@ -964,6 +964,9 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
         await result.drain<void>().timeout(const Duration(seconds:5));
         return;
       }
+      // Give the player the warm connection first. Once the current
+      // segment is accepted, fetch its successors alongside its body.
+      if (demand!=null) demand.track?.beginFixedRead(demand);
       Stream<List<int>> payload = result.timeout(const Duration(seconds:20));
       if (openingRead!=null && openingRead.index==openingRead.opening.first) {
         if (HlsReferences.isDocument(result.headers) || result.contentLength==0) {

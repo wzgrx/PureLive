@@ -48,7 +48,6 @@ final class _LiveAhead {
   _PlaybackDemand request(Uri uri) {
     _demand.update(uri,(n)=>n+1,ifAbsent:()=>1);
     final track=stopped?null:_only(uri);
-    if (owner.guest!=null) track?.beginFixedRead(uri);
     return (uri:uri,track:track,version:track?._epoch,number:track?._numbers[uri]);
   }
 
@@ -117,6 +116,7 @@ final class _PlaybackTrack {
   int get inFlight=>_reads.values.where((entry)=>entry.running).length;
   bool get selected=>_active && !session.stopped;
   bool contains(Uri uri)=>_numbers.containsKey(uri);
+  bool get _serving=>session._demand.keys.any(contains);
   bool get _idle=>_quiet.isRunning &&
       _quiet.elapsedMilliseconds>max(6000,(_latest?.duration??2)*3000);
 
@@ -158,9 +158,9 @@ final class _PlaybackTrack {
     for (final n in _pieces.keys.toList()) {
       // A poll may roll past a segment while the player is reading it.
       // Retain its sequence until delivery and let pending reads finish.
-      final pending=session._demand.containsKey(_pieces[n]!.uri) || _reads[n]?.running==true;
-      if (n<floor || n<page.first &&
-          (!page.plain || prior?.plain!=true || !pending && _reads[n]?.cached==null)) _forget(n);
+      final serving=session._demand.containsKey(_pieces[n]!.uri);
+      if (n<floor || n<page.first && !serving && (!page.plain || prior?.plain!=true ||
+          _reads[n]?.running!=true && _reads[n]?.cached==null)) _forget(n);
     }
     for (final (index,part) in page.items.indexed) {
       final seq=page.first+index;
@@ -180,7 +180,7 @@ final class _PlaybackTrack {
     _poll=null;
     _timer?.cancel();
     _ready=null;
-    if (_idle) stop();
+    if (_idle && !_serving) stop();
     _merge(page);
     _source=source;
     if (session.stopped || _next==null) return text;
@@ -225,7 +225,11 @@ final class _PlaybackTrack {
     // On short windows a second GET can already be too late. Join the
     // bounded read (it has its own deadline) instead of downloading twice.
     final result=session.owner.guest!=null ? await download.result :
-        await download.result.timeout(const Duration(milliseconds:1200),onTimeout:()=>null);
+        await download.result.timeout(const Duration(milliseconds:1200),onTimeout:(){
+          // Keep the original eight-second deadline once bytes are flowing.
+          // Restarting a slow transfer here competes with the next segments.
+          return download.hasPayload ? download.result : null;
+        });
     if (session.stopped || !identical(_reads[seq],download)) return null;
     if (result==null) {
       _failed.add(seq);
@@ -234,9 +238,12 @@ final class _PlaybackTrack {
     return result;
   }
 
-  void beginFixedRead(Uri uri) {
-    final seq=_numbers[uri];
-    if (seq==null || _source!=session.owner._master) return;
+  void beginFixedRead(_PlaybackDemand demand) {
+    // A top-level media playlist has no other rendition to probe. The
+    // request may have outlived a pause, refresh or a change of programme.
+    final seq=demand.number;
+    if (session.stopped || _epoch!=demand.version || seq==null ||
+        _numbers[demand.uri]!=seq || _source!=session.owner._master) return;
     _quiet..reset()..start();
     _missed=0;
     if (_active) return;
@@ -267,7 +274,12 @@ final class _PlaybackTrack {
   bool _startOne() {
     final next=_next;
     if (!selected || next==null || _idle || _reads.length>=_window) return false;
-    for (int n=next;n<next+_window;n++) {
+    // For a fixed, in-order live stream the player is already reading its
+    // current segment. Speculate one successor, so slow downloads do not
+    // compete with an entire window and expire before reaching the player.
+    final sequential=_source==session.owner._master && session.owner.guest==null;
+    final limit=sequential ? (session._demand.containsKey(_pieces[next]?.uri)?2:1) : _window;
+    for (int n=next;n<next+limit;n++) {
       final part=_pieces[n];
       if (part==null) break;
       if (_failed.contains(n) || _reads.containsKey(n) || session._demand.containsKey(part.uri)) continue;
@@ -311,7 +323,16 @@ final class _PlaybackTrack {
   Future<void> _pollNow() async {
     final source=_source;
     if (!selected || source==null) return;
-    if (_idle || ++_missed>3) { stop();return; }
+    if (_idle || ++_missed>3) {
+      // The player may still be waiting for an in-flight segment. Suspend
+      // polling without cancelling that read or resetting its own deadline.
+      if (_serving) {
+        _schedule();
+      } else {
+        stop();
+      }
+      return;
+    }
     if (!_AheadRead.mayPoll) { _schedule();return; }
     final task=_poll=_AheadRead(source,true,(){});
     task.start(session.owner);

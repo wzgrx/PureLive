@@ -25478,7 +25478,7 @@
       "ui.room.line-menu",
       "ui.room.quality-menu"
     ],
-    "note": "SOOP、Twitch、YouTube 的直播 HLS 在选中轨道实际读取后才预读。TwitCasting 单档直播在请求首个媒体分片时启动，仅读取清单或初始化段不会预读。每个播放器至多三路并行，保留连续整片，音视频轨各自计序。切线、暂停和关闭时停止预读请求。",
+    "note": "SOOP、Twitch、YouTube 和 TwitCasting 直接给出固定媒体清单时，播放器的首个整片请求收到成功响应头后预读后续片段。慢片已收到正文时复用进行中的请求。普通固定档只预读紧随的一片。多档主清单仍等选中轨道继续刷新。仅打开清单或初始化段不会触发预读。每个播放器至多三路并行，保留连续整片，音视频轨各自计序。切线、暂停和关闭时停止预读请求。",
     "links": [
       [
         "海外直播适用范围",
@@ -25523,7 +25523,7 @@
       [
         "固定档首个媒体分片触发预读",
         "packages/adapters/lib/live_ahead.dart",
-        "void beginFixedRead(Uri uri)"
+        "void beginFixedRead(_PlaybackDemand demand)"
       ],
       [
         "短窗口保留已请求的分片",
@@ -27784,8 +27784,18 @@
       "ui.room.quality-menu",
       "ui.room.info"
     ],
-    "note": "SOOP 目录、搜索、分区各自翻页。空搜索停止，不混入推荐。主播页展示人数与观看条件，实际播放仍由当前场次决定。多条线路返回同一地址时保留选中线路。",
+    "note": "SOOP 目录、搜索、分区各自翻页。空搜索停止，不混入推荐。主播页展示人数与观看条件，实际播放仍由当前场次决定。多条线路返回同一地址时保留选中线路。原画优先，其余固定档按分辨率降序，自动档保留在末尾。同场切换复用已确认的开播时间。",
     "links": [
+      [
+        "SOOP 场次与开播时间",
+        "packages/providers/lib/soop.dart",
+        "Room _card(Room original,Json state)"
+      ],
+      [
+        "SOOP 原画与清晰度顺序",
+        "packages/providers/lib/soop.dart",
+        "static Map<String,String> _qualityMenu("
+      ],
       [
         "SOOP 界面语言与独立翻页",
         "packages/providers/lib/soop.dart",

@@ -301,7 +301,67 @@ final class _PipeReader extends Output implements FlvAudioRelayProvider {
   }
 }
 
+final class _SoopFeed implements Transport {
+  final requested = <String>[];
+  bool original = true;
+  String broadcast = '123';
+
+  @override
+  Future<String> read(Uri url, {Map<String, String> headers = const {},
+      Map<String, String>? form, int maxBytes = 0}) async {
+    if (form == null) {
+      return jsonEncode({'result': 1, 'view_url': 'https://example.invalid/live.m3u8'});
+    }
+    if (form['type'] == 'aid') {
+      requested.add(form['quality']!);
+      return '{"CHANNEL":{"RESULT":1,"AID":"fixture"}}';
+    }
+    return jsonEncode({
+      'CHANNEL': {
+        'RESULT': 1, 'BNO': broadcast, 'BTIME': 180 + requested.length,
+        'RMD': 'https://fixture.sooplive.com',
+        'VIEWPRESET': [
+          {'name': 'sd', 'label': '360p', 'label_resolution': '360'},
+          {'name': 'hd', 'label': '540p', 'label_resolution': 540},
+          {'name': 'hd4k', 'label': '720p'},
+          if (original) {'name': 'original', 'label': '1080p', 'label_resolution': '1080'},
+          {'name': 'auto', 'label': '自动'},
+        ],
+      },
+    });
+  }
+}
+
 void main() {
+  test('SOOP starts original once and keeps explicit and automatic tiers selectable', () async {
+    final store = RoomStore.open(':memory:');
+    addTearDown(store.close);
+    final feed = _SoopFeed();
+    final site = Soop(feed);
+    final target = Room(RoomId('soop', 'sample'), name: 'Host', title: 'Live');
+    final session = WatchSession(Catalog([site]), store, () => Output(false), () {});
+    addTearDown(session.dispose);
+    await session.enter(target);
+    expect(feed.requested, ['original']);
+    final info = session.info!;
+    expect(info.currentLevel, 'original');
+    expect(info.levels.keys, ['original', 'hd4k', 'hd', 'sd', 'auto']);
+    expect(QualityOrder.initialLevel(info, '流畅', 'auto'), 'sd');
+    expect(QualityOrder.initialLevel(info, '超清', 'auto'), 'hd4k');
+    expect(info.room.started, isNotNull);
+    expect(await session.changeVariant(level: 'hd4k'), isNull);
+    expect(session.info!.currentLevel, 'hd4k');
+    expect(session.info!.room.started, info.room.started);
+    await session.changeVariant(level: 'auto');
+    expect(session.info!.currentLevel, 'auto');
+    feed.broadcast = '124';
+    expect(await session.changeVariant(level: 'hd'), contains('场次已变化'));
+    expect(session.info!.room.broadcastId, '123');
+    feed.original = false;
+    final limited = await site.detail(target);
+    expect(limited.currentLevel, 'hd4k');
+    expect(feed.requested, ['original', 'hd4k', 'auto', 'hd', 'hd4k']);
+  });
   test('direct HLS respects cellular quality and falls back once without changing the link', () async {
     final db = RoomStore.open(':memory:');
     addTearDown(db.close);

@@ -372,11 +372,15 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
       throw const Failure(Problem.malformed,'SOOP 返回了其他主播的场次');
     }
     final bno=live?_str(state['BNO']):'';
-    final continuing=bno.isNotEmpty && original.broadcastId==bno;
+    final continuing=bno.isNotEmpty && original.liveOccurrence==bno;
     final elapsed=_number(state['BTIME']);
     final now=DateTime.now().toUtc();
-    final started=live && elapsed>0 && elapsed<now.millisecondsSinceEpoch~/1000
-        ?now.subtract(Duration(seconds:elapsed)):continuing?original.started:null;
+    // BTIME is an elapsed second count, not a platform timestamp. Derive
+    // the start once per confirmed broadcast so variant changes and renewals
+    // do not look like a new show just because the response arrived later.
+    final started=continuing && original.started!=null ? original.started :
+        live && elapsed>0 && elapsed<now.millisecondsSinceEpoch~/1000
+            ?now.subtract(Duration(seconds:elapsed)):null;
     final area=_areaCode(state['CATE']??state['broad_cate_no']);
     final tags=state['CATEGORY_TAGS'];
     final sameArea=area.isEmpty || area==original.areaId;
@@ -464,6 +468,33 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
         ..remove('onlineViewers')..remove('popularity')..remove('listingNotice'));
     }
   }
+  // The player and recorder rank fixed tiers from best to lowest. SOOP
+  // sends them in ascending order with adaptive playback at the end.
+  // Keep the wire key: e.g. hd4k can actually mean 720p.
+  static Map<String,String> _qualityMenu(Object? presets) {
+    final validKey=RegExp(r'^[a-zA-Z0-9_-]{1,24}$');
+    final resolution=RegExp(r'^(\d{3,4})(?:p(?:\d{2,3})?)?$',caseSensitive:false);
+    final labels=<String,String>{};
+    final heights=<String,int>{};
+    for (final row in _rows(presets)) {
+      final key=_str(row['name']);
+      if (!validKey.hasMatch(key)) continue;
+      final label=_firstLabel([row['label'],row['label_resolution'],key]);
+      labels[key]=label;
+      heights[key]=switch(key) {
+        'original'=>10000,
+        'auto'=>-1,
+        _=>int.tryParse(resolution.firstMatch(_str(row['label_resolution']))?[1] ??
+            resolution.firstMatch(label)?[1] ?? '')??0,
+      };
+    }
+    final order=labels.keys.indexed.toList()..sort((a,b) {
+      final rank=heights[b.$2]!.compareTo(heights[a.$2]!);
+      return rank==0?a.$1.compareTo(b.$1):rank;
+    });
+    return {for (final (_,key) in order) key:labels[key]!};
+  }
+
   @override Future<StreamInfo> detail(Room room)=>variant(room,level:'',route:'',codec:'auto');
   @override Future<StreamInfo> variant(Room room,{required String level,required String route,required String codec})async{
     final code=room.id.value;
@@ -477,12 +508,9 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
     final manager=_webUrl(info['RMD']);
     if(manager==null||!manager.host.endsWith('.sooplive.com')||manager.hasPort||
         !RegExp(r'^\d{1,24}$').hasMatch(broadcast))throw const Failure(Problem.unavailable,'没有可用的播放分配服务');
-    final items=_rows(info['VIEWPRESET']);
-    final qualities={for(final item in items)
-      if(RegExp(r'^[a-zA-Z0-9_-]{1,24}$').hasMatch(_str(item['name'])))
-        _str(item['name']):_str(item['label']??item['label_resolution']??item['name'])};
+    final qualities=_qualityMenu(info['VIEWPRESET']);
     if(qualities.isEmpty)throw const Failure(Problem.unavailable,'主播尚未提供播放档位');
-    final tier=qualities.containsKey(level)?level:qualities.containsKey('original')?'original':qualities.keys.last;
+    final tier=qualities.containsKey(level)?level:qualities.keys.first;
     final access=await _session(code,broadcast:broadcast,level:tier);
     final authorization=_str(access['AID']);
     if(authorization.isEmpty)throw const Failure(Problem.unavailable,'没有可用的播放凭据');

@@ -35,6 +35,78 @@ class _LocalMedia extends Fake implements HttpClient {
 }
 
 void main() {
+  test('fixed live HLS starts the next segment while the first player read is pending', () async {
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final first = Completer<void>(), next = Completer<void>(), release = Completer<void>();
+    final calls = <String>[];
+    addTearDown(() => upstream.close(force: true));
+    var polls = 0;
+    upstream.listen((request) async {
+      final path = request.uri.path;
+      if (path.endsWith('.m3u8')) {
+        final head = polls++ < 2 ? 1 : 4;
+        request.response.write('#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:$head\n');
+        request.response.write('#EXT-X-FIRST-SEGMENT-TIMESTAMP:1234\n');
+        for (int n = head; n <= 4; n++) {
+          request.response.write('#EXTINF:1,\n$n.ts\n');
+        }
+      } else {
+        calls.add(path);
+        if (path == '/2.ts' && !first.isCompleted) {
+          request.response.write('first');
+          await request.response.flush();
+          first.complete();
+          await release.future;
+        }
+        if (path == '/3.ts' && !next.isCompleted) {
+          request.response.bufferOutput = false;
+          request.response.contentLength = 5;
+          request.response.write('me');
+          await request.response.flush();
+          next.complete();
+          // The player asks while the rest is in flight. Crossing the
+          // wait limit and three poll intervals must not restart it.
+          await Future<void>.delayed(const Duration(milliseconds: 4300));
+          request.response.write('dia');
+          await request.response.close();
+          return;
+        }
+        request.response.write('media');
+      }
+      await request.response.close();
+    });
+    final client = HttpClient()..findProxy = (_) => 'DIRECT';
+    final player = HttpClient()..findProxy = (_) => 'DIRECT';
+    addTearDown(() => player.close(force: true));
+    final root = Uri.https('fixture.sooplive.com', '/fixed.m3u8');
+    final relay = (await HttpOverrides.runZoned(
+      () => const LocalHls().live('soop', Line(root, label: 'hls')),
+      createHttpClient: (_) => _LocalMedia(client, upstream.port, root.host),
+    ))!;
+    addTearDown(relay.close);
+    Future<String> fetch(Uri uri) async {
+      final response = await (await player.getUrl(uri)).close();
+      expect(response.statusCode, 200);
+      return utf8.decoder.bind(response).join();
+    }
+    final list = await fetch(relay.entry);
+    final segments = const LineSplitter().convert(list).where((l) => l.endsWith('.ts')).toList();
+    expect(calls, isEmpty);
+    final current = fetch(relay.entry.resolve(segments[1]));
+    try {
+      await first.future.timeout(const Duration(seconds: 2));
+      await next.future.timeout(const Duration(seconds: 2));
+      expect(calls, ['/2.ts', '/3.ts']);
+    } finally {
+      release.complete();
+      await current;
+    }
+    expect(await fetch(relay.entry.resolve(segments[2])), 'media');
+    expect(polls, greaterThanOrEqualTo(3));
+    expect(calls.first, '/2.ts');
+    expect(calls.where((path) => path != '/4.ts'), ['/2.ts', '/3.ts']);
+  });
+
   test('direct speech starts from the first requested live-edge segment', () async {
     final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => upstream.close(force: true));
