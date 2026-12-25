@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/local_exchange.dart' show DataPart;
@@ -328,6 +329,76 @@ final class _PipeReader extends Output implements FlvAudioRelayProvider {
   }
 }
 
+final class _GuestFeed implements AccountContext, JsonPoster, PublicBinaryPoster {
+  @override
+  int generation = 1;
+  @override
+  Future<String?> deviceId() async => null;
+  @override
+  Future<bool> hasLogin() async => false;
+  @override
+  Transport get anonymous => this;
+  int registrations = 0, calls = 0;
+  bool paid = false, malformed = false, switchAccount = false, listed = true;
+
+  @override
+  Future<String> read(Uri url, {Map<String,String> headers = const {},
+      Map<String,String>? form, int maxBytes = 0}) async => jsonEncode({
+    'status': 200,
+    'data': {
+      'liveStatus': 'ON',
+      'liveData': {
+        'isRoomPay': paid,
+        'bitRateInfo': [{'iBitRate': 500, 'sDisplayName': '流畅'}],
+      },
+      'stream': {
+        'baseSteamInfoList': [
+          if (listed) {'sStreamName': 'game-imgplus', 'sCdnType': 'HS'},
+        ],
+        for (final kind in ['flv','hls'])
+          kind: {
+            'multiLine': [
+              for (final cdn in ['hs','tx'])
+                {
+                  'url': 'https://$cdn.$kind.huya.com/live/game-imgplus.${kind == 'flv' ? 'flv' : 'm3u8'}?media=raw',
+                  'cdnType': cdn.toUpperCase(),
+                },
+            ],
+          },
+      },
+    },
+  });
+
+  @override
+  Future<String> postJson(Uri uri, Json body, {required Map<String,String> headers}) async {
+    registrations++;
+    expect(headers.containsKey('Cookie'), isFalse);
+    return '{"data":{"uid":12345678901}}';
+  }
+
+  @override
+  Future<Uint8List> postBinary(Uri uri, Uint8List body, {
+    required Map<String,String> headers, required int maxBytes, required Duration timeout,
+  }) async {
+    calls++;
+    expect(headers.containsKey('Cookie'), isFalse);
+    if (switchAccount) generation++;
+    if (malformed) return Uint8List(4);
+    final now = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toRadixString(16);
+    final template = Uri.encodeComponent(base64.encode(ascii.encode(r'$0_$1_$2_$3')));
+    final token = ascii.encode('wsTime=$now&fm=$template&ctype=huya_webh5');
+    // Synthetic TUP3 result with a 65-second lifetime and no transport override.
+    List<int> blob(int tag, List<int> b) =>
+        [tag << 4 | 13, 0, 1, b.length >> 8, b.length & 255, ...b];
+    final params = [8, 0, 2, 6, 0, ...blob(1, [12]), 6, 4, ...ascii.encode('tRsp'),
+      ...blob(1, [10, 6, token.length, ...token, 0x10, 65, 11])];
+    final packet = [0x10, 3, ...blob(7, params)];
+    final bytes = Uint8List(4 + packet.length)..setRange(4, 4 + packet.length, packet);
+    ByteData.sublistView(bytes).setUint32(0, bytes.length);
+    return bytes;
+  }
+}
+
 final class _LegacyStreamFeed implements Transport {
   bool rejectExtra = false;
   final requests = <String>[];
@@ -451,6 +522,52 @@ final class _WaitingOutput extends Output implements BufferingEvents {
 }
 
 void main() {
+  final guestRoom = Room(RoomId('huya', '123456'), name: 'Host', title: 'Live');
+  test('Huya shares a pending FLV lookup and renews without losing the saved line', () async {
+    final feed = _GuestFeed();
+    final site = Huya(feed);
+    await site.status(guestRoom);
+    expect(feed.registrations, 0);
+    Future<StreamInfo> open() => site.variant(guestRoom, level:'500', route:'', codec:'auto');
+    final media = (await Future.wait([open(), open()])).first;
+    expect([feed.registrations, feed.calls], [1, 1]);
+    final flv = media.lines.where((e) => e.formatId == 'flv');
+    expect(flv.length, 4);
+    for (final line in flv) {
+      final q = line.uri.queryParameters;
+      expect(q['ratio'], '500');
+      expect(q['codec'], line.requestedCodec == 'h265' ? '265' : '264');
+      expect(q['t'], '100');
+      expect(q.containsKey('fm'), isFalse);
+      final validity = line.validity!;
+      expect(validity.invalidAt!.isBefore(DateTime.now().add(const Duration(seconds:66))), isTrue);
+      expect(validity.refreshAt.isBefore(validity.invalidAt!), isTrue);
+    }
+    expect(media.lines.where((e) => e.formatId == 'hls').map((e) => e.uri.queryParameters['media']), ['raw','raw']);
+    final saved = StreamChoice(line: StreamChoice.lineKey(media, flv.last));
+    final renewed = await open();
+    expect([feed.registrations, feed.calls], [1, 2]);
+    final next = renewed.lines[saved.select(renewed, 0)];
+    expect(next.routeId, flv.last.routeId);
+    expect(next.uri, isNot(flv.last.uri));
+  });
+
+  test('Huya respects restricted profiles, missing stream metadata and account changes', () async {
+    final feed = _GuestFeed()..paid = true;
+    final site = Huya(feed);
+    Matcher fails(Problem p) => throwsA(isA<Failure>().having((e) => e.kind, 'kind', p));
+    await expectLater(site.resolve(guestRoom), fails(Problem.login));
+    feed..paid = false..listed = false;
+    await site.resolve(guestRoom);
+    expect(feed.registrations, 0);
+    feed..listed = true..malformed = true;
+    final fallback = await site.resolve(guestRoom);
+    expect(feed.calls, 1);
+    expect(fallback.lines.every((e) => e.uri.queryParameters['media'] == 'raw'), isTrue);
+    feed..malformed = false..switchAccount = true;
+    await expectLater(site.resolve(guestRoom), fails(Problem.cancelled));
+  });
+
   test('Huya handoff uses only the public numeric room and round-trips', () {
     final site = Huya(_LegacyStreamFeed());
     final target = Room(RoomId('huya', '10086'), name: 'A', title: 'Live',

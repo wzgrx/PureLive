@@ -45,52 +45,13 @@ final class _HuyaBoard {
     }
   }
 
-  static Uint8List _request(int channel) {
-    // TUP3: network-order length followed by one request struct in sBuffer.
-    List<int> number(int tag, int n) {
-      if (n == 0) return [tag << 4 | 12];
-      if (n <= 127) return [tag << 4, n];
-      if (n <= 32767) return [tag << 4 | 1, n >> 8, n & 255];
-      return [tag << 4 | 3, ...(ByteData(8)..setInt64(0,n)).buffer.asUint8List()];
-    }
-    List<int> string(int tag, String text) {
-      final bytes = utf8.encode(text);
-      return [tag << 4 | 6, bytes.length, ...bytes];
-    }
-    List<int> blob(int tag, List<int> bytes) =>
-        [tag << 4 | 13, 0, ...number(0,bytes.length), ...bytes];
-    final arg = <int>[
-      10, ...number(0,channel), ...string(1,''),
-      0x2a, ...number(0,0), ...string(1,''), ...string(2,''), ...string(3,_client),
-      ...string(4,''), ...number(5,0), ...string(6,''), ...string(7,''), 11,
-      ...number(3,0), ...number(4,10), 11,
-    ];
-    final params = <int>[8, ...number(0,1), ...string(0,'tReq'), ...blob(1,arg)];
-    final packet = <int>[
-      ...number(1,3), ...number(2,0), ...number(3,0), ...number(4,0),
-      ...string(5,'wupui'), ...string(6,'getHeadLineMessageBoard'),
-      ...blob(7,params), ...number(8,0), 0x98,12,0xa8,12,
-    ];
-    final bytes = Uint8List(packet.length+4);
-    ByteData.sublistView(bytes).setUint32(0,bytes.length);
-    bytes.setRange(4,bytes.length,packet);
-    return bytes;
-  }
+  static Uint8List _request(int channel) => _HuyaRpc.request('wupui', 'getHeadLineMessageBoard', [
+    ..._HuyaRpc.number(0, channel), ..._HuyaRpc.text(1, ''),
+    ..._HuyaRpc.identity(2, _client), ..._HuyaRpc.number(3, 0), ..._HuyaRpc.number(4, 10),
+  ]);
 
   static Iterable<ChatEvent> _decode(Uint8List bytes) {
-    if (bytes.length < 5 || ByteData.sublistView(bytes).getUint32(0) != bytes.length) {
-      throw const FormatException('留言板响应长度不符');
-    }
-    final packet = _Fields(Uint8List.sublistView(bytes,4)).map();
-    final raw = packet[7];
-    if (packet[1] != 3 || raw is! Uint8List) throw const FormatException('留言板响应格式异常');
-    final params = _Fields(raw).parameters();
-    final status = params[''];
-    if (status != null && _Fields(status).map()[0] != 0) return const [];
-    final result = params['tRsp'];
-    if (result == null) return const [];
-    final root = _Fields(result).map()[0];
-    final panel = root is Map ? root[1] : null;
+    final panel = _HuyaRpc.response(bytes)?[1];
     final entries = panel is Map ? panel[1] : null;
     return entries is List && entries is! Uint8List ? cards(entries,DateTime.now()) : const [];
   }

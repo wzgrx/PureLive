@@ -19,6 +19,7 @@ part 'douyu.dart';
 part 'huya.dart';
 part 'huya_chat.dart';
 part 'huya_board.dart';
+part 'huya_playback.dart';
 part 'douyu_chat.dart';
 part 'chat.dart';
 part 'bili_gifts.dart';

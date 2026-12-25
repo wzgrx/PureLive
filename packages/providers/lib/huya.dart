@@ -21,6 +21,7 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
   }
 
   Huya(this.net);
+  final _playback = _HuyaPlayback();
 
   static String _presenterId(Json owner,Json live) {
     for (final raw in [owner['uid'],live['uid']]) {
@@ -206,12 +207,20 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
       _profile(room,level,codec,statusOnly:false);
 
   Future<StreamInfo> _profile(Room room,String level,String codec,{required bool statusOnly}) async {
+    final account = net is AccountContext ? net as AccountContext : null;
+    final generation = account?.generation;
     final root = await _get('mp.huya.com', '/cache.php', {
       'm': 'Live',
       'do': 'profileRoom',
       'roomid': room.id.value,
       '_': DateTime.now().millisecondsSinceEpoch.toString(),
     });
+    void checkAccount() {
+      if (generation != account?.generation) {
+        throw const Failure(Problem.cancelled, '虎牙账号已更新，请重新选线');
+      }
+    }
+    checkAccount();
     final result=_map(root);
     final data=result['data'];
     if (data is! Json || result['status']!=null && _str(result['status'])!='200') {
@@ -260,10 +269,16 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
     }
     final chosen=level.isNotEmpty && tiers.containsKey(level)?level:
         tiers.containsKey('0')?'0':tiers.keys.where((key)=>key!='source').firstOrNull??'';
+    final selected = feeds.where((entry) => originals.isEmpty ||
+        (chosen=='source')==originals.contains(stem(entry.$1))).toList();
+    final grants = statusOnly ? const <Uri,_HuyaGrant>{} : await _playback.prepare(
+        net, stream, [for (final (base,format,_) in selected) if (format=='flv') base]);
+    checkAccount();
+    final liveHeaders = _HuyaPlayback.mediaHeaders(room.id.value);
     final lines=<Uri,Line>{};
-    for(final (base,format,cdn) in feeds) {
-      final original=originals.contains(stem(base));
-      if(originals.isNotEmpty && (chosen=='source')!=original) continue;
+    for(final (base,format,cdn) in selected) {
+      final grant = grants[base];
+      final playback = grant == null ? base : base.replace(query: grant.query);
       final rate=chosen=='source'?'0':chosen.isEmpty?null:chosen;
       // Both FLV variants share one provider response. Keep AVC first
       // for auto, and never advertise an HEVC sibling of an HLS URL.
@@ -274,10 +289,10 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
         _ => const [null],
       };
       for(final requested in codes) {
-        final uri=_requestFormat(base,rate,requested);
+        final uri=_requestFormat(playback,rate,requested);
         final named=uri.queryParameters['codec'];
-        lines.putIfAbsent(uri,()=>Line(uri,validity:_MediaDeadlines.of('huya',uri,format:format),
-          headers:headers,quality:tiers[chosen]??'自动',label:format+' · '+cdn,
+        lines.putIfAbsent(uri,()=>Line(uri,validity:grant?.validity(uri) ?? _MediaDeadlines.of('huya',uri,format:format),
+          headers:grant==null?headers:liveHeaders,quality:tiers[chosen]??'自动',label:format+' · '+cdn,
           qualityId:chosen,formatId:format,
           routeId:cdn.isEmpty?null:[cdn,format,'web',
             named=='265'?'hevc':named=='264'?'avc':'unknown'].join('|'),
