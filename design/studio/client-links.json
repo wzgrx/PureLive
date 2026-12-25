@@ -25478,7 +25478,7 @@
       "ui.room.line-menu",
       "ui.room.quality-menu"
     ],
-    "note": "SOOP、Twitch、YouTube 和 TwitCasting 直接给出固定媒体清单时，播放器的首个整片请求收到成功响应头后预读后续片段。慢片已收到正文时复用进行中的请求。普通固定档只预读紧随的一片。多档主清单仍等选中轨道继续刷新。仅打开清单或初始化段不会触发预读。每个播放器至多三路并行，保留连续整片，音视频轨各自计序。切线、暂停和关闭时停止预读请求。",
+    "note": "SOOP、Twitch、YouTube 和 TwitCasting 直接给出固定媒体清单时，播放器的首个整片请求收到成功响应头后预读后续片段。慢片已收到正文时复用进行中的请求。普通固定档只预读紧随的一片。已知长度的预读片段可以边读边播。中途截断时不拼接重试内容，只有完整片段才进入字幕取音。多档主清单仍等选中轨道继续刷新。仅打开清单或初始化段不会触发预读。每个播放器至多三路并行，保留连续整片，音视频轨各自计序。切线、暂停和关闭时停止预读请求。",
     "links": [
       [
         "海外直播适用范围",
@@ -25504,6 +25504,21 @@
         "分片读取和取消",
         "packages/adapters/lib/live_reader.dart",
         "Future<_Piece?> _collect("
+      ],
+      [
+        "固定档边读边播",
+        "packages/adapters/lib/live_reader.dart",
+        "void join(_ProgressiveRead forward)"
+      ],
+      [
+        "本地交付与断流处理",
+        "packages/adapters/lib/playlist_relay.dart",
+        "void send(int length,String? type,Uint8List bytes)"
+      ],
+      [
+        "播放器接手预读片段",
+        "packages/adapters/lib/live_ahead.dart",
+        "void _consumeFixed(int seq)"
       ],
       [
         "播放器实际读取标识",

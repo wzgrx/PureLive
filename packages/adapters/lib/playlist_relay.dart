@@ -931,20 +931,29 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
         demand=_live?.request(remote);
         final track=demand?.track;
         final init=_guestInit;
-        final cached=item?.isInit==true && init?.uri==remote ? init!.piece :
-            track!=null?await track.take(remote):await _ahead?.read(remote);
-        if (_closed) return;
-        if (cached != null) {
-          final length = cached.bytes.length;
-          sink.headers.set('Cache-Control','no-store');
-          sink.headers.set('Accept-Ranges','bytes');
-          if (cached.type != null) sink.headers.set('Content-Type',cached.type!);
-          if (range != null) {
-            sink.statusCode = HttpStatus.partialContent;
-            sink.headers.set('Content-Range','bytes 0-'+(length-1).toString()+'/'+length.toString());
+        var sent=false;
+        void send(int length,String? type,Uint8List bytes) {
+          if (!sent) {
+            sink.headers.set('Cache-Control','no-store');
+            sink.headers.set('Accept-Ranges','bytes');
+            if (type!=null) sink.headers.set('Content-Type',type);
+            if (range!=null) {
+              sink.statusCode=HttpStatus.partialContent;
+              sink.headers.set('Content-Range','bytes 0-'+(length-1).toString()+'/'+length.toString());
+            }
+            sink.contentLength=length;
+            sink.bufferOutput=false;
+            sent=true;
           }
-          sink.contentLength = length;
-          sink.add(cached.bytes);
+          sink.add(bytes);
+        }
+        final cached=item?.isInit==true && init?.uri==remote ? init!.piece :
+            track!=null?await track.take(remote,send):await _ahead?.read(remote);
+        // Never append a second GET to a partial response after a failed or
+        // cancelled read. The declared length makes truncation visible.
+        if (_closed || sent && cached==null) return;
+        if (cached != null) {
+          if (!sent) send(cached.bytes.length,cached.type,cached.bytes);
           if (captureMap) _ObservedMedia(this)._rememberMap(path,cached.bytes);
           disk?.accept(path,cached.bytes,generation);
           if (tap != null && cached.bytes.length <= _tapLimit &&

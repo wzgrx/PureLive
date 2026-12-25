@@ -35,16 +35,27 @@ class _LocalMedia extends Fake implements HttpClient {
 }
 
 void main() {
-  test('fixed live HLS starts the next segment while the first player read is pending', () async {
+  test('fixed live HLS keeps one segment ahead across slow reads and playlist refreshes', () async {
     final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final first = Completer<void>(), next = Completer<void>(), release = Completer<void>();
     final calls = <String>[];
+    final cut = Completer<void>();
+    addTearDown(() { if (!cut.isCompleted) cut.complete(); });
     addTearDown(() => upstream.close(force: true));
     var polls = 0;
+    var rolled = false;
     upstream.listen((request) async {
       final path = request.uri.path;
       if (path.endsWith('.m3u8')) {
-        final head = polls++ < 2 ? 1 : 4;
+        // All four segments are already advertised. A stalled refresh
+        // must not prevent the player from starting the next known read.
+        if (++polls > 1 && !calls.contains('/4.ts')) {
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+          await request.response.close();
+          return;
+        }
+        final head = polls <= 2 ? 1 : 4;
+        if (head == 4) rolled = true;
         request.response.write('#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:$head\n');
         request.response.write('#EXT-X-FIRST-SEGMENT-TIMESTAMP:1234\n');
         for (int n = head; n <= 4; n++) {
@@ -52,6 +63,16 @@ void main() {
         }
       } else {
         calls.add(path);
+        request.response.headers.contentType = ContentType('video', 'mp2t');
+        if (path == '/4.ts') {
+          request.response.contentLength = 10;
+          final socket = await request.response.detachSocket();
+          socket.add(utf8.encode('half'));
+          await socket.flush();
+          await cut.future;
+          socket.destroy();
+          return;
+        }
         if (path == '/2.ts' && !first.isCompleted) {
           request.response.write('first');
           await request.response.flush();
@@ -89,6 +110,9 @@ void main() {
       expect(response.statusCode, 200);
       return utf8.decoder.bind(response).join();
     }
+    final observed = <String>[];
+    (relay as ObservableLocalPlaylist).setSegmentObserver(
+        (_, bytes, _, _, _) => observed.add(utf8.decode(bytes)));
     final list = await fetch(relay.entry);
     final segments = const LineSplitter().convert(list).where((l) => l.endsWith('.ts')).toList();
     expect(calls, isEmpty);
@@ -101,10 +125,30 @@ void main() {
       release.complete();
       await current;
     }
-    expect(await fetch(relay.entry.resolve(segments[2])), 'media');
+    final request = await player.getUrl(relay.entry.resolve(segments[2]));
+    request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-');
+    final response = await request.close();
+    expect(response.statusCode, 206);
+    expect(response.headers.value(HttpHeaders.contentRangeHeader), 'bytes 0-4/5');
+    final bytes = <int>[];
+    await for (final block in response) {
+      if (bytes.isEmpty) expect(rolled, isFalse, reason: 'first bytes must arrive during the slow read');
+      bytes.addAll(block);
+    }
+    expect(utf8.decode(bytes), 'media');
     expect(polls, greaterThanOrEqualTo(3));
-    expect(calls.first, '/2.ts');
-    expect(calls.where((path) => path != '/4.ts'), ['/2.ts', '/3.ts']);
+    expect(rolled, isTrue);
+    // A truncated response must end this request. Appending a second
+    // download would corrupt the decoder input and the speech observer.
+    final last = await (await player.getUrl(relay.entry.resolve(segments[3]))).close();
+    final prefix = <int>[];
+    await expectLater(last.forEach((block) {
+      prefix.addAll(block);
+      if (!cut.isCompleted) cut.complete();
+    }).timeout(const Duration(seconds: 2)), throwsA(isA<HttpException>()));
+    expect(utf8.decode(prefix), 'half');
+    expect(calls, ['/2.ts', '/3.ts', '/4.ts']);
+    expect(observed, ['firstmedia', 'media']);
   });
 
   test('direct speech starts from the first requested live-edge segment', () async {

@@ -218,10 +218,16 @@ final class _PlaybackTrack {
         .replaceRange(seq.start,seq.end,'#EXT-X-MEDIA-SEQUENCE:'+at.toString());
   }
 
-  Future<_Piece?> take(Uri uri) async {
+  Future<_Piece?> take(Uri uri,_ProgressiveRead forward) async {
     final seq=_numbers[uri];
     final download=_reads[seq];
     if (seq==null || download==null) return null;
+    // A player joining a prefetched read never opens another upstream
+    // request. Advance lookahead now, before waiting for the whole body.
+    if (selected && _sequential) {
+      download.join(forward);
+      _consumeFixed(seq);
+    }
     // On short windows a second GET can already be too late. Join the
     // bounded read (it has its own deadline) instead of downloading twice.
     final result=session.owner.guest!=null ? await download.result :
@@ -244,9 +250,18 @@ final class _PlaybackTrack {
     final seq=demand.number;
     if (session.stopped || _epoch!=demand.version || seq==null ||
         _numbers[demand.uri]!=seq || _source!=session.owner._master) return;
+    _consumeFixed(seq);
+  }
+
+  bool get _sequential=>_source==session.owner._master && session.owner.guest==null;
+
+  void _consumeFixed(int seq) {
     _quiet..reset()..start();
     _missed=0;
-    if (_active) return;
+    if (_active) {
+      if (_sequential) session.fill();
+      return;
+    }
     // _demand already owns this segment. Fill only its successors.
     _next=seq;
     _activate();
@@ -274,12 +289,20 @@ final class _PlaybackTrack {
   bool _startOne() {
     final next=_next;
     if (!selected || next==null || _idle || _reads.length>=_window) return false;
-    // For a fixed, in-order live stream the player is already reading its
-    // current segment. Speculate one successor, so slow downloads do not
-    // compete with an entire window and expire before reaching the player.
-    final sequential=_source==session.owner._master && session.owner.guest==null;
-    final limit=sequential ? (session._demand.containsKey(_pieces[next]?.uri)?2:1) : _window;
-    for (int n=next;n<next+limit;n++) {
+    // A decoder can request N+1 before it drains N's loopback response.
+    // Completed bodies still being served do not use an upstream slot.
+    // Skip those for scheduling only. Delivery still advances _next.
+    var first=next;
+    var end=next+_window;
+    if (_sequential) {
+      bool requested(int n)=>session._demand.containsKey(_pieces[n]?.uri);
+      while (first<end && requested(first) && _reads[first]?.cached!=null) {
+        first++;
+      }
+      // At most one speculative successor beyond the current download.
+      end=min(end,first+(requested(first)?2:1));
+    }
+    for (int n=first;n<end;n++) {
       final part=_pieces[n];
       if (part==null) break;
       if (_failed.contains(n) || _reads.containsKey(n) || session._demand.containsKey(part.uri)) continue;
