@@ -165,6 +165,81 @@ void main() {
     expect(observed, ['firstmedia', 'media']);
   });
 
+  test('fixed HLS skips obsolete reads but finishes overlapping player requests', () async {
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final resume = Completer<void>(), polled = Completer<void>();
+    final skipped = Completer<void>(), jumped = Completer<void>();
+    final calls = <String>[];
+    var pages = 0;
+    addTearDown(() async {
+      if (!resume.isCompleted) resume.complete();
+      if (!jumped.isCompleted) jumped.complete();
+      await upstream.close(force: true);
+    });
+    upstream.listen((request) async {
+      final path = request.uri.path;
+      final out = request.response;
+      if (path.endsWith('.m3u8')) {
+        final start = ++pages;
+        out.writeln('#EXTM3U');
+        out.writeln('#EXT-X-TARGETDURATION:1');
+        out.writeln('#EXT-X-MEDIA-SEQUENCE:$start');
+        for (int i = start; i < start + 6; i++) {
+          out.writeln('#EXTINF:1,');
+          out.writeln('$i.ts');
+        }
+        await out.close();
+        if (start == 2) polled.complete();
+        return;
+      }
+      calls.add(path);
+      out.headers.contentType = ContentType('video', 'mp2t');
+      if (path == '/2.ts') {
+        out.contentLength = 6;
+        out.bufferOutput = false;
+        out.write('fir');
+        await out.flush();
+        await resume.future;
+        out.write('st!');
+      } else {
+        if (path == '/3.ts') {
+          if (!skipped.isCompleted) skipped.complete();
+          await jumped.future;
+        }
+        out.write('ok');
+      }
+      await out.close();
+    });
+    final player = HttpClient()..findProxy = (_) => 'DIRECT';
+    final client = HttpClient()..findProxy = (_) => 'DIRECT';
+    addTearDown(() => player.close(force: true));
+    final root = Uri.https('fixture.sooplive.com', '/fixed.m3u8');
+    final stream = (await HttpOverrides.runZoned(
+      () => const LocalHls().live('soop', Line(root, label: 'hls')),
+      createHttpClient: (_) => _LocalMedia(client, upstream.port, root.host),
+    ))!;
+    addTearDown(stream.close);
+    Future<String> read(Uri uri) async =>
+        utf8.decoder.bind(await (await player.getUrl(uri)).close()).join();
+    final list = await read(stream.entry);
+    final parts = const LineSplitter().convert(list).where((l) => l.endsWith('.ts'))
+        .map(stream.entry.resolve).toList();
+    await read(parts.first);
+    final slow = await (await player.getUrl(parts[1])).close();
+    await skipped.future.timeout(const Duration(seconds: 2));
+    // After a jump the decoder may finish 5 before it has drained 2.
+    expect(await read(parts[4]), 'ok');
+    jumped.complete();
+    resume.complete();
+    expect(await utf8.decoder.bind(slow).join(), 'first!');
+    await polled.future.timeout(const Duration(seconds: 3));
+    expect(await read(stream.entry), contains('#EXT-X-MEDIA-SEQUENCE:2'));
+    expect(pages, 2);
+    expect(await read(stream.entry), contains('#EXT-X-MEDIA-SEQUENCE:3'));
+    expect(calls.where((path) => path == '/2.ts'), hasLength(1));
+    expect(calls, isNot(contains('/4.ts')));
+  });
+
   test('direct speech starts from the first requested live-edge segment', () async {
     final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => upstream.close(force: true));

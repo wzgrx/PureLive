@@ -795,6 +795,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
   Future<void> _serve(HttpRequest request) async {
     final sink = request.response;
     _PlaybackDemand? demand;
+    _PlaybackTrack? refreshing;
     ({_ArchiveOpening opening,int index})? openingRead;
     var delivered=false;
     StreamIterator<List<int>>? probe;
@@ -906,8 +907,13 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       }
       String? manifest;
       if (request.method=='GET' && !_suspended) {
-        if (guest!=null && root && whole) {
-          manifest=await _live?._tracks[remote]?.takeRefresh();
+        if (root && whole && selection==null) {
+          final track=_live?._tracks[remote];
+          if (track!=null && track.canShareRefresh) {
+            refreshing=track;
+            track._foregroundRefreshes++;
+            manifest=await track.takeRefresh();
+          }
         } else if (binding!=null && (remote==binding.audio || remote==binding.video)) {
           final reply=await _pairedPlaylist(binding,remote);
           if (_closed || reply.status!=200) {
@@ -1075,6 +1081,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
       try { await probe?.cancel(); } catch (_) {}
       if (openingRead!=null) openingRead.opening.received(openingRead.index,delivered);
       try { await sink.close(); } catch (_) { delivered=false; }
+      if (refreshing!=null) refreshing._foregroundRefreshes--;
       if (demand!=null) _live?.release(demand,delivered:delivered);
     }
   }
