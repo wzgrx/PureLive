@@ -54,7 +54,7 @@ void main() {
           await request.response.close();
           return;
         }
-        final head = polls <= 2 ? 1 : 4;
+        final head = polls <= 3 ? 1 : 4;
         if (head == 4) rolled = true;
         request.response.write('#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:$head\n');
         request.response.write('#EXT-X-FIRST-SEGMENT-TIMESTAMP:1234\n');
@@ -70,7 +70,19 @@ void main() {
           socket.add(utf8.encode('half'));
           await socket.flush();
           await cut.future;
-          socket.destroy();
+          // The player joined after ~4.3s. Continue across the original
+          // speculative timeout, then truncate the final byte on purpose.
+          try {
+            socket.add(utf8.encode('-'));
+            await socket.flush();
+            await Future<void>.delayed(const Duration(milliseconds: 4400));
+            socket.add(utf8.encode('sent'));
+            await socket.flush();
+          } on SocketException {
+            // The prefix assertion below detects premature relay closure.
+          } finally {
+            socket.destroy();
+          }
           return;
         }
         if (path == '/2.ts' && !first.isCompleted) {
@@ -80,14 +92,16 @@ void main() {
           await release.future;
         }
         if (path == '/3.ts' && !next.isCompleted) {
+          // mpv can join immediately while a fresh connection is still
+          // waiting for headers. Do not restart the same request at 1.2s.
+          next.complete();
+          await Future<void>.delayed(const Duration(milliseconds: 1450));
           request.response.bufferOutput = false;
           request.response.contentLength = 5;
           request.response.write('me');
           await request.response.flush();
-          next.complete();
-          // The player asks while the rest is in flight. Crossing the
-          // wait limit and three poll intervals must not restart it.
-          await Future<void>.delayed(const Duration(milliseconds: 4300));
+          // Keep the body in flight as the playlist rolls past it.
+          await Future<void>.delayed(const Duration(milliseconds: 2850));
           request.response.write('dia');
           await request.response.close();
           return;
@@ -145,8 +159,8 @@ void main() {
     await expectLater(last.forEach((block) {
       prefix.addAll(block);
       if (!cut.isCompleted) cut.complete();
-    }).timeout(const Duration(seconds: 2)), throwsA(isA<HttpException>()));
-    expect(utf8.decode(prefix), 'half');
+    }).timeout(const Duration(seconds: 7)), throwsA(isA<HttpException>()));
+    expect(utf8.decode(prefix), 'half-sent');
     expect(calls, ['/2.ts', '/3.ts', '/4.ts']);
     expect(observed, ['firstmedia', 'media']);
   });

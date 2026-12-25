@@ -228,9 +228,10 @@ final class _PlaybackTrack {
       download.join(forward);
       _consumeFixed(seq);
     }
-    // On short windows a second GET can already be too late. Join the
-    // bounded read (it has its own deadline) instead of downloading twice.
-    final result=session.owner.guest!=null ? await download.result :
+    // A fixed rendition is already the player's choice. Reuse its original
+    // deadline even before headers arrive. A second connection would repeat
+    // the slow handshake. Only a multi-rendition probe may be speculative.
+    final result=_sequential || session.owner.guest!=null ? await download.result :
         await download.result.timeout(const Duration(milliseconds:1200),onTimeout:(){
           // Keep the original eight-second deadline once bytes are flowing.
           // Restarting a slow transfer here competes with the next segments.
