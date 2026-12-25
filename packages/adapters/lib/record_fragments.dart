@@ -5,10 +5,16 @@ part of 'recordings.dart';
 const int liveFragmentMaxSeconds=8;
 typedef LiveFragment = ({int durationMs,TransferableTypedData data,TransferableTypedData? init});
 
-void splitLiveFlv(SendPort output) {
+void splitLiveFlv(SendPort output) => _splitFlv(output,continuous:false);
+
+/// A continuous MP4 response does not have to wait for the next keyframe
+/// after the first one. Disk-backed fragments remain independently seekable.
+void pipeLiveFlv(SendPort output) => _splitFlv(output,continuous:true);
+
+void _splitFlv(SendPort output,{required bool continuous}) {
   final receiver=ReceivePort();
   final units=_FlvFrames();
-  final movie=_RollingMovie();
+  final movie=_RollingMovie(continuous);
   output.send(receiver.sendPort);
   receiver.listen((message) {
     try {
@@ -55,6 +61,8 @@ final class _MemoryBoxes extends _BoxOutput {
 typedef _LiveSample = ({int ms,int cts,bool key,Uint8List bytes});
 
 final class _RollingMovie with _FlvReader {
+  _RollingMovie(this.continuous);
+  final bool continuous;
   @override
   final video=_TrackFormat(true);
   @override
@@ -102,7 +110,8 @@ final class _RollingMovie with _FlvReader {
       if (_pictures.isNotEmpty) {
         final span=time-_pictures.first.ms;
         if (span>liveFragmentMaxSeconds*1000) throw const FormatException();
-        if (key && span>=700) _publish(time);
+        if (continuous ? span>=500 && (!expectAudio || _sounds.isNotEmpty && _sounds.first.ms<time)
+            : key && span>=700) _publish(time);
       }
       _lastPicture=time;
     } else {
@@ -145,7 +154,7 @@ final class _RollingMovie with _FlvReader {
   // ISO/IEC 14496-12. Decode time is continuous across fragments, while
   // offsets in each trun are relative to its own movie fragment header.
   void _publish(int cut) {
-    if(!_pictures.first.key || _ready.length>=3) throw const FormatException();
+    if ((!continuous || _number==0) && !_pictures.first.key || _ready.length>=3) throw const FormatException();
     final counts=_sounds.takeWhile((sample)=>sample.ms<cut).length;
     final sound=_withSound??=expectAudio || audioSeen;
     if(sound && counts==0) throw const FormatException();

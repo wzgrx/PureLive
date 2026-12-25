@@ -160,6 +160,7 @@ mixin _FlvReader {
   _TrackFormat get video;
   _TrackFormat get audio;
   bool first=true,audioSeen=false,videoSeen=false;
+  bool _annex=false;
   void _sample(bool picture,Uint8List payload,int stamp,int cts);
 
   void _script(Uint8List payload, int stamp) {}
@@ -230,11 +231,12 @@ mixin _FlvReader {
     switch (type) {
       case 0:
         video.hevc=hevc;
-        video.configure(payload);
+        _annex=hevc && !enhanced && payload.isNotEmpty && payload.first==0;
+        video.configure(_annex?_annexConfig(payload):payload);
       case 1:
       case 3:
         if(type==3 && !enhanced) throw const FormatException('无效的编码帧');
-        _sample(true,payload,stamp,cts);
+        _sample(true,_annex?_lengthPrefixed(payload):payload,stamp,cts);
       case 2:
         break;
       default:

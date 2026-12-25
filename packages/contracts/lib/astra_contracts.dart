@@ -679,6 +679,10 @@ abstract interface class LocalPlaylist {
   Uri get entry;
   Future<void> close();
 }
+/// The platform decoder requires the remuxed MP4. Retrying its original
+/// FLV URL directly would feed it a container it cannot read.
+abstract interface class RemuxedFlv implements LocalPlaylist {}
+
 /// Throttle optional live reads without interrupting ordinary playback,
 /// recording, or an explicitly enabled rewind producer.
 abstract interface class LiveReadControl implements LocalPlaylist {

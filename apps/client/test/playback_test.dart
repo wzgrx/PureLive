@@ -286,6 +286,31 @@ final class _Pipe implements DirectLivePlaylist {
   Future<void> close() async { closes++; }
 }
 
+final class _RemuxReader extends Output {
+  _RemuxReader(this.opened) : super(false);
+  final List<Line> opened;
+  @override
+  Future<void> open(Line line) async {
+    opened.add(line);
+    if (line.uri.host == '127.0.0.1') throw const Failure(Problem.transport, 'Relay ended');
+  }
+}
+
+final class _RequiredPipe extends _Pipe implements RemuxedFlv {
+  @override
+  final entry = Uri.parse('http://127.0.0.1:12345/watch.mp4');
+}
+
+final class _LegacyFlv extends Example {
+  @override
+  String get id => 'douyu';
+  @override
+  Future<StreamInfo> resolve(Room r) async => StreamInfo(r, [
+    Line(Uri.https('a.invalid', '/live.flv'), codec: 'hevc'),
+    Line(Uri.https('b.invalid', '/live.flv'), codec: 'avc'),
+  ]);
+}
+
 final class _PipeReader extends Output implements FlvAudioRelayProvider {
   _PipeReader(this.pipe, this.opened) : super(false);
   final _Pipe pipe;
@@ -299,6 +324,35 @@ final class _PipeReader extends Output implements FlvAudioRelayProvider {
   Future<void> open(Line line) async {
     opened.add(line);
     if (attached != null) throw const Failure(Problem.transport, 'Relay ended');
+  }
+}
+
+final class _LegacyStreamFeed implements Transport {
+  bool rejectExtra = false;
+  final requests = <String>[];
+
+  @override
+  Future<String> read(Uri url, {Map<String, String> headers = const {},
+      Map<String, String>? form, int maxBytes = 0}) async {
+    if (url.host == 'mp.huya.com') {
+      return jsonEncode({'data': {
+        'liveStatus': 'ON',
+        'liveData': {'bitRateInfo': [{'iBitRate': 0, 'sDisplayName': '原画'}]},
+        'stream': {'flv': {'multiLine': [
+          for (final cdn in ['AL', 'HS'])
+            {'cdnType': cdn, 'url': 'https://$cdn.invalid/live-imgplus.flv?ratio=2000'},
+        ]}},
+      }});
+    }
+    if (form == null) return '{"data":{"key":"","rand_str":"","enc_data":"","enc_time":1}}';
+    final extra = form['hevc'] == '1';
+    requests.add(form['hevc']!);
+    if (extra && rejectExtra) return '{"error":1}';
+    return jsonEncode({'error': 0, 'data': {
+      'rtmp_live': 'https://example.invalid/live_720.flv',
+      if (extra) 'player_1': 'https://example.invalid/live_720h.flv',
+      'rtmp_cdn': 'ws', 'cdnsWithName': [{'cdn': 'ws'}], 'rate': 3,
+    }});
   }
 }
 
@@ -438,6 +492,37 @@ void main() {
     await session.dispose();
   });
 
+  test('auto exposes legacy encodings without changing the default or H.264-only requests', () async {
+    String digest(List<Object?> id) => sha256.convert(utf8.encode(jsonEncode(id))).toString();
+    Room room(String site) => Room(RoomId(site, '123456'), name: 'Host', title: 'Live');
+    final feed = _LegacyStreamFeed();
+    Future<StreamInfo> douyu(String codec) =>
+        Douyu(feed).variant(room('douyu'), level: '3', route: 'ws', codec: codec);
+    final choice = StreamChoice(line: digest(['douyu:ws:hevc', 'flv', 'hevc', null]));
+    final menu = await douyu('auto');
+    expect(menu.lines.map((line) => line.codec), ['avc', 'hevc']);
+    expect(choice.select(menu, 0), 1);
+    expect((await douyu('h264')).lines.single.codec, 'avc');
+    feed.rejectExtra = true;
+    expect((await douyu('auto')).lines.single.codec, 'avc');
+    expect(feed.requests, ['1', '0', '1', '0']);
+
+    final site = Huya(feed);
+    final profile = await site.resolveWith(room('huya'), 'auto');
+    expect(profile.levels, isNot(contains('source')));
+    expect(profile.lines.first.uri.queryParameters['codec'], '264');
+    expect(profile.lines.every((line) => !line.uri.queryParameters.containsKey('ratio')), isTrue);
+    final saved = StreamChoice(line: digest(['HS|flv|web|hevc', 'flv', null, 'hevc']));
+    final line = profile.lines[saved.select(profile, 0)];
+    expect(line.routeId, 'HS|flv|web|hevc');
+    expect(line.codec, isEmpty); // Huya can still serve AVC.
+    final early = StreamChoice(line: digest(['HS|flv|web|unknown', 'flv', null, null]));
+    expect(profile.lines[early.select(profile, 0)].routeId, 'HS|flv|web|avc');
+    final fixed = await site.resolveWith(room('huya'), 'h264');
+    expect(fixed.lines.length, 2);
+    expect(saved.select(fixed, 0), 0);
+  });
+
   test('Neon choices resolve only to available tiers and unique matching encodings', () async {
     String digest(Object id) => sha256.convert(utf8.encode(jsonEncode(id))).toString();
     Room room(String site) => Room(RoomId(site, '123456'), name: 'Host', title: 'Live');
@@ -518,6 +603,23 @@ void main() {
     expect(session.stage, Stage.playing);
     expect(opened.map((line) => line.uri), [pipe.entry, target.link]);
     expect(session.info!.lines.single.uri, target.link);
+    expect(pipe.closes, 1);
+  });
+
+  test('required MP4 relay failure skips the unsupported raw HEVC stream', () async {
+    final db = RoomStore.open(':memory:');
+    addTearDown(db.close);
+    db.setPreference('preferredVideoCodec', 'h265');
+    final site = _LegacyFlv(), pipe = _RequiredPipe(), opened = <Line>[];
+    final session = WatchSession(Catalog([site], livePlaylist: (_, line) async => pipe),
+        db, () => _RemuxReader(opened), () {}, singleRoom: true);
+    addTearDown(session.dispose);
+    await session.enter(Room(RoomId(site.id, '1'), name: 'A', title: 'Live'));
+    for (var i = 0; i < 20 && session.stage != Stage.playing; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(session.stage, Stage.playing);
+    expect(opened.map((line) => line.uri), [pipe.entry, Uri.https('b.invalid', '/live.flv')]);
     expect(pipe.closes, 1);
   });
 

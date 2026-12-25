@@ -4,13 +4,14 @@ part of 'playlist_relay.dart';
 /// connection feeds the worker, even if Media3 polls the manifest in parallel.
 /// No external media address or request header is passed to the worker.
 final class _FlvWindow {
-  _FlvWindow(this.owner,this.store) {
+  _FlvWindow(this.owner) {
+    if (owner.store==null) return;
     store._playlist=owner.entry;
     store._prefix=owner._origin+'/'+owner._prefix+'/rewind';
   }
 
   final _LocalHls owner;
-  final _SegmentStore store;
+  _SegmentStore get store=>owner.store!;
   final _ready=Completer<bool>();
   final _lost=Completer<bool>();
   Isolate? _worker;
@@ -31,7 +32,7 @@ final class _FlvWindow {
     _snapshot=null;
     if(failed) {
       owner._client.close(force:true);
-      if(!store._disabled) store._disable();
+      if(owner.store!=null && !store._disabled) store._disable();
     }
     if(!_ready.isCompleted) _ready.complete(false);
     _lost.complete(failed);
@@ -42,6 +43,25 @@ final class _FlvWindow {
     response.headers.set('Cache-Control','no-store');
     if(_closed) {
       response.statusCode=HttpStatus.gone;
+      return;
+    }
+    if (owner.store==null) {
+      if (path!=owner.entry.path || _started || range!=null && range!='bytes=0-') {
+        response.statusCode=HttpStatus.notFound;
+        return;
+      }
+      response.headers.set('Content-Type','video/mp4');
+      response.headers.set('Accept-Ranges','none');
+      if (request.method=='HEAD') return;
+      _started=true;
+      response.bufferOutput=false;
+      _deadline=Timer(const Duration(seconds:12),()=>stop(failed:true));
+      try {
+        await _connection(null,pipe:response);
+        if (_next==0) response.statusCode=HttpStatus.badGateway;
+      } finally {
+        stop();
+      }
       return;
     }
     if(path!=owner.entry.path) {
@@ -101,7 +121,9 @@ final class _FlvWindow {
     }
   }
 
-  Future<void> _connection(_Replacement? replacement) async {
+  Future<void> _connection(_Replacement? replacement,{HttpResponse? pipe}) async {
+    Uint8List? init;
+    int mediaUs=0;
     final inbox=_inbox=ReceivePort();
     final events=StreamIterator<dynamic>(inbox);
     Future<Object?> receive() async {
@@ -111,7 +133,7 @@ final class _FlvWindow {
       return events.current;
     }
     try {
-      final worker=await Isolate.spawn<SendPort>(splitLiveFlv,inbox.sendPort,
+      final worker=await Isolate.spawn<SendPort>(pipe==null?splitLiveFlv:pipeLiveFlv,inbox.sendPort,
           onError:inbox.sendPort,onExit:inbox.sendPort,debugName:'Live FLV');
       if(_closed) {
         worker.kill(priority:Isolate.immediate);
@@ -122,7 +144,14 @@ final class _FlvWindow {
       if(port is! SendPort || _closed) return;
       if (replacement!=null && owner.refresh?.available(replacement)!=true) return;
       final url=replacement?.line.uri??owner._master;
-      final response=await owner._request(url);
+      var response=await owner._request(url);
+      if (!_closed && pipe!=null && response.isRedirect && url.host.endsWith('.flv.huya.com')) {
+        final target=response.headers.value('location');
+        await response.listen((_) {},onError:(Object _){}).cancel();
+        final edge=target==null?null:Uri.tryParse(target);
+        if (_closed || edge==null || !LocalHls._huyaEdge(url,edge) || !owner._accepts(edge)) return;
+        response=await owner._request(edge);
+      }
       if(_closed || response.statusCode!=200 ||
           replacement!=null && owner.refresh?.available(replacement)!=true ||
           (response.headers.value('content-encoding')??'identity').toLowerCase()!='identity') {
@@ -149,7 +178,26 @@ final class _FlvWindow {
               if(owner.refresh?.available(replacement)!=true) return;
               owner.refresh?.active=url;
             }
-            await _publish(fragment,discontinuity:first && replacement!=null);
+            if (pipe==null) {
+              await _publish(fragment,discontinuity:first && replacement!=null);
+            } else {
+              if (first) {
+                init=fragment.init!.materialize().asUint8List();
+                pipe.add(init);
+              }
+              final bytes=fragment.data.materialize().asUint8List();
+              final generation=owner._observerGeneration;
+              pipe.add(bytes);
+              await pipe.flush().timeout(const Duration(seconds:12));
+              _deadline?.cancel();
+              if (_closed) return;
+              final duration=fragment.durationMs*1000;
+              final sequence=_next++;
+              owner._notifySegment(generation,_PlaylistSegmentMeta(renditionKey:'flv',
+                  sequence:sequence,durationUs:duration,mediaStartUs:mediaUs,discontinuity:false),
+                  owner.entry,bytes,'video/mp4',localInit:init);
+              mediaUs+=duration;
+            }
             first=false;
           }
         }

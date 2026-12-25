@@ -332,9 +332,9 @@ class Douyu implements SharedRoomSource, BatchStatusSource, AreaSource, VariantS
   Future<Json> _stream(
     String rid,
     String level,
-    String route,
-    String codec,
-  ) async {
+    String route, {
+    required bool includeHevc,
+  }) async {
     final source = http;
     final bound = source is AccountContext ? await source.deviceId() : null;
     final device = bound == null || bound.isEmpty ? _guest : bound;
@@ -375,7 +375,7 @@ class Douyu implements SharedRoomSource, BatchStatusSource, AreaSource, VariantS
           'enc_data': d['enc_data'] as String,
           'rate': level,
           'cdn': route,
-          'hevc': codec == 'h265' ? '1' : '0',
+          'hevc': includeHevc ? '1' : '0',
           'fa': '0',
           'ive': '0',
           'ver': 'Douyu_new',
@@ -383,6 +383,9 @@ class Douyu implements SharedRoomSource, BatchStatusSource, AreaSource, VariantS
         },
       ),
     );
+    if (source is AccountContext && version != source.generation) {
+      throw const Failure(Problem.cancelled,'斗鱼账号已更新，请重新选线');
+    }
     if (response is! Json ||
         response['data'] is! Json ||
         response['error'].toString() != '0') {
@@ -432,12 +435,15 @@ class Douyu implements SharedRoomSource, BatchStatusSource, AreaSource, VariantS
       throw const Failure(Problem.malformed,'斗鱼房间编号异常');
     }
     final tier=level.isEmpty?'-1':level;
+    // The extended response can contain both encodings. Auto keeps the
+    // primary first, but must expose a remembered HEVC line for selection.
+    final extended=codec=='h265' || codec=='auto';
     Json stream;
     try {
-      stream=await _stream(canonical,tier,route,codec);
+      stream=await _stream(canonical,tier,route,includeHevc:extended);
     } on Failure catch (e) {
-      if (codec!='h265' || e.kind!=Problem.unavailable) rethrow;
-      stream=await _stream(canonical,tier,route,'auto');
+      if (!extended || e.kind!=Problem.unavailable) rethrow;
+      stream=await _stream(canonical,tier,route,includeHevc:false);
     }
     Uri? media(String text) {
       final value=Uri.tryParse(text.trim().replaceAll('&amp;','&'));

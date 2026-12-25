@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:astra_adapters/astra_adapters.dart';
 import 'package:astra_adapters/local_exchange.dart';
 import 'package:astra_adapters/playlist_relay.dart';
-import 'package:astra_adapters/recordings.dart' show DiskArchive, matchesRecordedText, recordingMovieDurationUs;
+import 'package:astra_adapters/recordings.dart' show DiskArchive, LiveFragment, matchesRecordedText, pipeLiveFlv, recordingMovieDurationUs;
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
@@ -340,6 +341,49 @@ void main() {
       expect(await readClock(fragment: true), isNull);
       await input.writeAsBytes([0, 0, 1, 10, ...ascii.encode('moov')]);
       expect(await recordingMovieDurationUs(input), isNull);
+    });
+
+    test('live FLV converts Annex B HEVC and emits dependent frames without waiting for another key', () async {
+      // Three locally encoded 96x64 solid frames, 2 fps, no B-frames.
+      final bytes = base64Decode(
+        'AAAAAUABDAH//wFgAAADAJAAAAMAAAMAHroCQAAAAAFCAQEBYAAAAwCQAAADAAADAB6gMIEFlukpMLwFoCAAAAMAIAAA'
+        'AwBBAAAAAUQBwHPBiQAAASgBrdEyxaf/9/34jo5f6hZ/vRLEeZgAAAABAgHQCXiOk6C8GrAAAAABAgHQEf4jJMCgvBqw',
+      );
+      List<int> tag(int stamp, int frame, int packet, int start, int end) => [
+        9, 0, 0, 5 + end - start, 0, stamp >> 8, stamp & 255, 0, 0, 0, 0,
+        frame, packet, 0, 0, 0, ...bytes.sublist(start, end),
+        0, 0, 0, 16 + end - start,
+      ];
+      final data = Uint8List.fromList([
+        ...ascii.encode('FLV'), 1, 1, 0, 0, 0, 9, 0, 0, 0, 0,
+        ...tag(0, 28, 0, 0, 82),
+        ...tag(0, 28, 1, 82, 107),
+        ...tag(500, 44, 1, 107, 122),
+        ...tag(1000, 44, 1, 122, 138),
+      ]);
+      final inbox = ReceivePort();
+      final worker = await Isolate.spawn(pipeLiveFlv, inbox.sendPort);
+      final events = StreamIterator(inbox);
+      try {
+        expect(await events.moveNext(), isTrue);
+        final port = events.current as SendPort;
+        final fragments = <LiveFragment>[];
+        for (final chunk in [data.sublist(0, 42), data.sublist(42)]) {
+          port.send(TransferableTypedData.fromList([chunk]));
+          expect(await events.moveNext(), isTrue);
+          fragments.addAll(events.current as List<LiveFragment>);
+        }
+        expect(fragments.map((part) => part.durationMs), [500, 500]);
+        final init = fragments.first.init!.materialize().asUint8List();
+        expect(latin1.decode(init), contains('hvcC'));
+        expect(fragments.last.init, isNull);
+        final frame = fragments.last.data.materialize().asUint8List();
+        expect(frame.sublist(frame.length - 15), [0, 0, 0, 11, ...bytes.sublist(111, 122)]);
+      } finally {
+        worker.kill(priority: Isolate.immediate);
+        inbox.close();
+        await events.cancel();
+      }
     });
 
     List<int> textMovie() {

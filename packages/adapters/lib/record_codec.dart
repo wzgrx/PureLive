@@ -172,17 +172,24 @@ _SizeInfo _hevcConfiguration(Uint8List config) {
     }
   }
   if(!kinds.containsAll({32,33,34}) || sps==null) throw const FormatException('缺少 HEVC 解码参数');
+  final props=_hevcSps(sps);
+  return (width:props.width,height:props.height,prefix:prefix);
+}
+
+({int width,int height,Uint8List profile,int chroma,int lumaDepth,int chromaDepth,
+    int layers,int nested}) _hevcSps(Uint8List sps) {
   final bits=_parameterBits(sps);
   bits.take(4);
   final layers=bits.take(3);
   if(layers>6) throw const FormatException('HEVC 子层数量异常');
-  bits.take(1);
+  final nested=bits.take(1);
   // profile_tier_level: general profile + compatibility + constraints + level.
   bits.skip(96);
   _skipHevcLayers(bits,layers);
   bits.unsigned();
   var chroma=bits.unsigned();
   if(chroma>3) throw const FormatException('HEVC 色度格式无效');
+  final format=chroma;
   if(chroma==3 && bits.take(1)!=0) chroma=0;
   var width=bits.unsigned(),height=bits.unsigned();
   if (bits.take(1)!=0) {
@@ -192,7 +199,74 @@ _SizeInfo _hevcConfiguration(Uint8List config) {
   if(width<=0 || height<=0 || width>16384 || height>16384) {
     throw const FormatException('画面尺寸不支持');
   }
-  return (width:width,height:height,prefix:prefix);
+  final luma=bits.unsigned(),color=bits.unsigned();
+  if (luma>7 || color>7) throw const FormatException('不支持的 HEVC 位深');
+  return (width:width,height:height,profile:Uint8List.sublistView(bits.bytes,1,13),
+      chroma:format,lumaDepth:luma,chromaDepth:color,layers:layers+1,nested:nested);
+}
+
+// Some legacy HEVC FLV streams use Annex B for both the sequence header
+// and every frame. Only opt in from the sequence header: a valid four-byte
+// sample length can itself resemble a start code.
+Iterable<Uint8List> _annexUnits(Uint8List bytes) sync* {
+  var start=-1,zeros=0,count=0;
+  for (var i=0;i<bytes.length;i++) {
+    final value=bytes[i];
+    if (value==0) {
+      zeros++;
+      continue;
+    }
+    if (value==1 && zeros>=2) {
+      if (++count>4096) throw const FormatException('视频单元过多');
+      if (start>=0) {
+        if (i-zeros-start<2) throw const FormatException('HEVC 单元过短');
+        yield Uint8List.sublistView(bytes,start,i-zeros);
+      }
+      start=i+1;
+    } else if (start<0) {
+      throw const FormatException('缺少起始码');
+    }
+    zeros=0;
+  }
+  if (start<0 || bytes.length-start-zeros<2) throw const FormatException('视频单元不完整');
+  yield Uint8List.sublistView(bytes,start,bytes.length-zeros);
+}
+
+Uint8List _lengthPrefixed(Uint8List bytes) {
+  final out=BytesBuilder(copy:false);
+  for (final unit in _annexUnits(bytes)) {
+    out.add((ByteData(4)..setUint32(0,unit.length)).buffer.asUint8List());
+    out.add(unit);
+  }
+  return out.takeBytes();
+}
+
+// Build an hvcC for the same VPS/SPS/PPS. Profile and level come from
+// the unescaped SPS. The arrays themselves retain emulation prevention.
+Uint8List _annexConfig(Uint8List bytes) {
+  if (bytes.length>262144) throw const FormatException('视频配置过长');
+  final sets=<int,List<Uint8List>>{};
+  for (final unit in _annexUnits(bytes)) {
+    final kind=(unit.first>>1)&63;
+    if(kind<32 || kind>34) continue;
+    if(unit.length>65535) throw const FormatException('视频参数过长');
+    (sets[kind]??=[]).add(unit);
+  }
+  if(sets.length!=3 || sets[33]!.length!=1) throw const FormatException('需要单一 HEVC 视频配置');
+  final sps=Uint8List.sublistView(sets[33]!.single,2);
+  final props=_hevcSps(sps);
+  final out=BytesBuilder();
+  out.add([1,...props.profile,0xf0,0,0xfc,0xfc|props.chroma,0xf8|props.lumaDepth,
+    0xf8|props.chromaDepth,0,0,(props.layers<<3)|(props.nested<<2)|3,3]);
+  for (final kind in const [32,33,34]) {
+    final group=sets[kind]!;
+    out.add([0x80|kind,group.length>>8,group.length&255]);
+    for(final unit in group) {
+      out.add([unit.length>>8,unit.length&255]);
+      out.add(unit);
+    }
+  }
+  return out.takeBytes();
 }
 
 ({bool key,bool inlineSets}) _nalSample(Uint8List data,int prefix,bool hevc) {

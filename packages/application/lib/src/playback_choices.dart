@@ -354,6 +354,14 @@ final class StreamChoice {
       if (media.room.id.source=='twitch' && track==null && item.formatId=='hls' &&
           item.routeId=='twitch.hls' && item.uri.host.isNotEmpty &&
           line==_hash([item.uri.host,'hls',_codec(item.codec),null])) return true;
+      // Early Astra auto used a single unlabelled Huya web FLV. Keep
+      // its CDN on the default AVC sibling, never guess native or HEVC.
+      final route=item.routeId;
+      const avc='|flv|web|avc';
+      if (media.room.id.source=='huya' && route!=null && route.endsWith(avc) &&
+          line==_hash([route.substring(0,route.length-avc.length)+'|flv|web|unknown','flv',null,null])) {
+        return true;
+      }
       // Early Astra SOOP lines omitted the preset codec. The old unknown
       // codec may match a known one, never the other way around.
       if (media.room.id.source=='soop' && item.routeId?.isNotEmpty==true &&

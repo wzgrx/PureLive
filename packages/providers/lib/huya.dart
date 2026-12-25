@@ -265,10 +265,14 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
       final original=originals.contains(stem(base));
       if(originals.isNotEmpty && (chosen=='source')!=original) continue;
       final rate=chosen=='source'?'0':chosen.isEmpty?null:chosen;
-      final codes=<String?>[
-        if (format=='flv' && codec=='h265') '265',
-        if (codec=='h264' || codec=='h265' || format=='hls') '264' else null,
-      ];
+      // Both FLV variants share one provider response. Keep AVC first
+      // for auto, and never advertise an HEVC sibling of an HLS URL.
+      final codes=switch ((format,codec)) {
+        ('flv','h265') => const ['265','264'],
+        ('flv','auto') => const ['264','265'],
+        ('hls',_) || (_,'h264') => const ['264'],
+        _ => const [null],
+      };
       for(final requested in codes) {
         final uri=_requestFormat(base,rate,requested);
         final named=uri.queryParameters['codec'];

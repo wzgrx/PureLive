@@ -2820,7 +2820,7 @@
       "route.LivePlay",
       "ui.room.bottom"
     ],
-    "note": "首选编码参与进房取流，区分请求与返回，按完整 URI 去重。更换线路前检查房间及档位；仅真有独立对应源时开放手动选项。待实播及站点兼容性验收。",
+    "note": "首选编码参与进房取流，区分请求与返回，按完整 URI 去重。自动模式保留同档可用的不同编码。Windows 遇斗鱼、虎牙旧格式 HEVC 直播时，在内存中转封装。重连仍失败就换线，避免退回已知不支持的原始封装。虎牙长播仍待解决。",
     "links": [
       [
         "首次选择和恢复",
@@ -2846,6 +2846,26 @@
         "哔哩哔哩编码",
         "packages/providers/lib/bili_playback.dart",
         "final preference=switch(codec)"
+      ],
+      [
+        "Windows 兼容线路",
+        "packages/adapters/lib/playlist_relay.dart",
+        "final class _FlvPipe extends"
+      ],
+      [
+        "直播流交付与清理",
+        "packages/adapters/lib/rewind_flv.dart",
+        "Future<void> _connection("
+      ],
+      [
+        "HEVC 参数转换",
+        "packages/adapters/lib/record_codec.dart",
+        "Uint8List _annexConfig("
+      ],
+      [
+        "连续片段",
+        "packages/adapters/lib/record_fragments.dart",
+        "void pipeLiveFlv("
       ]
     ]
   },
@@ -3862,7 +3882,7 @@
       "setting.live_play_desktop_split_pickers",
       "setting.live_play_pickers_in_video"
     ],
-    "note": "按房间记住已出画的画质和稳定线路。支持单独恢复与清除，桌面 1000 宽度起可分开显示。Windows 隔离导入 Neon 6.0 数据后，SOOP 公开直播首帧与菜单确认恢复原画和线路 2。虎牙真原画、斗鱼 HEVC 通过模拟响应选流，线上与跨端恢复待验。",
+    "note": "按房间记住已出画的画质和稳定线路，支持单独恢复与清除，桌面 1000 宽度起可分开显示。Windows 隔离导入 Neon 6.0 数据后，SOOP 访客实播恢复原画和线路 2，斗鱼恢复超清及 HEVC。虎牙真原画 HEVC 首帧和一次重连出画，随后断流，持续播放未通过。其他宿主待验。",
     "links": [
       [
         "手动选项",
@@ -21611,7 +21631,7 @@
       [
         "分片流结束后接替",
         "packages/adapters/lib/rewind_flv.dart",
-        "Future<void> _connection(_Replacement? replacement)"
+        "Future<void> _connection(_Replacement? replacement,"
       ],
       [
         "重开前核对音视频初始化段",
@@ -29045,7 +29065,7 @@
       [
         "重新创建配对转发",
         "packages/application/lib/astra_application.dart",
-        "recovery=skippedOrigin?'正在重新连接':'正在重新连接原音轨'"
+        "recovery=skippedOrigin || remux?'正在重新连接':'正在重新连接原音轨'"
       ],
       [
         "自动音轨保留画质选项",

@@ -786,7 +786,9 @@ final class WatchSession {
       local=await archive(target.id.source,source,size);
     }
     final relay=catalog.livePlaylist;
-    if (local==null && _owns(token) && (source.isLivePlaylist || source.hlsPair!=null) && relay!=null) {
+    final legacyFlv=source.isFlvStream && (source.codec=='hevc' || source.requestedCodec=='h265') &&
+        const {'douyu','huya'}.contains(target.id.source);
+    if (local==null && _owns(token) && (source.isLivePlaylist || source.hlsPair!=null || legacyFlv) && relay!=null) {
       local=await relay(target.id.source,source);
       if (local is DirectLivePlaylist && _owns(token)) {
         final quality=_initialQuality;
@@ -794,7 +796,7 @@ final class WatchSession {
       }
     }
     final device=_active;
-    var label='hls';
+    var label=local is RemuxedFlv?'mp4':'hls';
     if (local==null && _owns(token) && source.isFlvStream && device is FlvAudioRelayProvider) {
       local=await (device as FlvAudioRelayProvider).prepareFlvAudio(source);
       label='flv';
@@ -1158,14 +1160,15 @@ final class WatchSession {
       // Keep the selected audio track or indexed video clock on a bounded
       // reconnect. A raw playlist cannot recover a verified missing origin:
       // after a timestamp reset it may seek to an entirely different period.
-      if (_playlist!=null && !_original && !_retriedRelay &&
-          (activeLine.hlsPair!=null || skippedOrigin)) {
+      final remux=relay is RemuxedFlv;
+      if (relay!=null && !_original && !_retriedRelay &&
+          (activeLine.hlsPair!=null || skippedOrigin || remux && since!=null)) {
         _retriedRelay=true;
-        recovery=skippedOrigin?'正在重新连接':'正在重新连接原音轨';
+        recovery=skippedOrigin || remux?'正在重新连接':'正在重新连接原音轨';
         unawaited(_play(selected));
         return;
       }
-      if (_playlist != null && !_original && !skippedOrigin && !activeLine.fragmentsOnly &&
+      if (relay != null && !remux && !_original && !skippedOrigin && !activeLine.fragmentsOnly &&
           (activeLine.hlsPair==null || kind!=Problem.transport || _renewedLines)) {
         _original = true;
         recovery = '正在切回平台原线路';
