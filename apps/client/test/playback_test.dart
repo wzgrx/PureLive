@@ -302,6 +302,7 @@ final class _PipeReader extends Output implements FlvAudioRelayProvider {
 }
 
 final class _SoopFeed implements Transport {
+  bool separateRoutes = false;
   final requested = <String>[];
   bool original = true;
   String broadcast = '123';
@@ -310,7 +311,8 @@ final class _SoopFeed implements Transport {
   Future<String> read(Uri url, {Map<String, String> headers = const {},
       Map<String, String>? form, int maxBytes = 0}) async {
     if (form == null) {
-      return jsonEncode({'result': 1, 'view_url': 'https://example.invalid/live.m3u8'});
+      final host = separateRoutes ? url.queryParameters['return_type']!.replaceAll('_', '-') : 'example';
+      return jsonEncode({'result': 1, 'view_url': 'https://$host.invalid/live.m3u8'});
     }
     if (form['type'] == 'aid') {
       requested.add(form['quality']!);
@@ -332,7 +334,109 @@ final class _SoopFeed implements Transport {
   }
 }
 
+final class _WaitingOutput extends Output implements BufferingEvents {
+  _WaitingOutput() : super(false);
+  final events = StreamController<bool>.broadcast(sync: true);
+  final errors = StreamController<Failure>.broadcast();
+  @override
+  bool waitingForMedia = false;
+  @override
+  Stream<bool> get bufferingChanges => events.stream;
+  @override
+  Stream<Failure> get failures => errors.stream;
+  void waitForData(bool waiting) {
+    waitingForMedia = waiting;
+    events.add(waiting);
+  }
+  @override
+  Future<void> close() async {
+    await events.close();
+    await errors.close();
+    await super.close();
+  }
+}
+
 void main() {
+  testWidgets('live recovery distinguishes isolated waits, repeated starvation and manual choices', (tester) async {
+    final store = RoomStore.open(':memory:');
+    final feed = _SoopFeed()..separateRoutes = true;
+    final routes = <String?>[];
+    var failNext = false;
+    final catalog = Catalog([Soop(feed)], livePlaylist: (_, line) async {
+      routes.add(line.routeId);
+      if (failNext) {
+        failNext = false;
+        throw const Failure(Problem.transport, 'fixture');
+      }
+      return _Pipe();
+    });
+    final session = WatchSession(catalog, store, _WaitingOutput.new, () {},
+        singleRoom: true, clock: tester.binding.clock.now);
+    addTearDown(store.close);
+    await session.enter(Room(RoomId('soop', 'sample'), name: 'Host', title: 'Live'));
+    await session.selectLine(1, quality: false);
+    final saved = jsonEncode(store.preference('roomPlaybackPreferences'));
+    expect(session.choices.read(session.info!.room).select(session.info!, 0), 1);
+    _WaitingOutput current() => session.active! as _WaitingOutput;
+    Future<void> stall(int seconds) async {
+      current().waitForData(true);
+      await tester.pump(Duration(seconds: seconds));
+      current().waitForData(false);
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await stall(6);
+    expect(session.selected, 1);
+    await tester.pump(const Duration(seconds: 31));
+    await stall(3);
+    await stall(3);
+    expect(session.selected, 1);
+    final previous = current();
+    previous.waitForData(true);
+    await tester.pump(const Duration(seconds: 1));
+    previous.waitForData(true);
+    expect(session.selected, 1);
+    await tester.pump(const Duration(seconds: 1));
+    expect(session.selected, 0);
+    expect(session.stage, Stage.playing);
+    expect(previous.disposed, isTrue);
+    expect(routes, ['gcp_cdn', 'gs_cdn_pc_web', 'gcp_cdn']);
+    expect(session.info!.currentLevel, 'original');
+    expect(jsonEncode(store.preference('roomPlaybackPreferences')), saved);
+    for (var i = 0; i < 3; i++) { await stall(3); }
+    expect(routes.length, 3);
+    await session.selectLine(1, quality: false);
+    await stall(3);
+    await stall(3);
+    current().waitForData(true);
+    await session.toggle();
+    await tester.pump(const Duration(seconds: 4));
+    expect(session.stage, Stage.paused);
+    current().waitForData(false);
+    await session.toggle();
+    await stall(3);
+    expect(session.selected, 1);
+    store.setPreference('autoRecover', false);
+    for (var i = 0; i < 3; i++) { await stall(3); }
+    expect(routes.length, 4);
+    store.setPreference('autoRecover', true);
+    await stall(3);
+    await stall(3);
+    failNext = true;
+    await stall(3);
+    expect(routes.sublist(4), ['gcp_cdn', 'gs_cdn_pc_web']);
+    expect(session.selected, 1);
+    expect(session.stage, Stage.playing);
+    expect(jsonEncode(store.preference('roomPlaybackPreferences')), saved);
+    await session.choose(1);
+    current().errors.add(const Failure(Problem.transport, 'stall', playbackCode: PlaybackCode.bufferingStall));
+    await tester.pump();
+    expect(routes.last, 'gcp_cdn');
+    expect(session.selected, 0);
+    expect(session.stage, Stage.playing);
+    expect(jsonEncode(store.preference('roomPlaybackPreferences')), saved);
+    await session.dispose();
+  });
+
   test('SOOP starts original once and keeps explicit and automatic tiers selectable', () async {
     final store = RoomStore.open(':memory:');
     addTearDown(store.close);

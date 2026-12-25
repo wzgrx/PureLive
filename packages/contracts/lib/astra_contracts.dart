@@ -2116,7 +2116,13 @@ abstract interface class ReplayDirectory {
   Future<List<Room>> archives(Room room, int page);
 }
 
-/// Video plane dimensions can arrive after the first frame or change mid-show.
+/// Decoder-reported waits for media, distinct from user pauses, frame
+/// drops and low frame rates. Subscribe only while the output is active.
+abstract interface class BufferingEvents implements Decoder {
+  bool get waitingForMedia;
+  Stream<bool> get bufferingChanges;
+}
+
 abstract interface class InputMeter implements Decoder {
   /// Bytes per second read by this playback session, or null if unavailable.
   Future<double?> inputRate();

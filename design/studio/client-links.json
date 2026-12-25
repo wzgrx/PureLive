@@ -10462,7 +10462,7 @@
       "detail.buffer",
       "ui.room.jump-denied"
     ],
-    "note": "连接阶段遮住旧帧，缓冲保留画面。失败时区分离线、登录、线路与网页跳转，并保留复制公开房间页面的入口。待实测断网与系统拦截。",
+    "note": "连接阶段遮住旧帧，缓冲保留画面。开启自动恢复的 mpv 单直播间，30 秒内反复缓冲累计 8 秒且仍在等待时，可尝试同画质、同编码备用线路一次。暂停或直播回退时不触发，不覆盖偏好。备用起播失败且原线路仍有效时可回退。失败时区分离线、登录、线路与网页跳转，并保留复制公开房间页面的入口。待实测断网与系统拦截。",
     "links": [
       [
         "播放器状态",
@@ -10488,6 +10488,26 @@
         "连接与缓冲提示",
         "packages/presentation/lib/src/room.dart",
         "Text(ClientWords.of(context,session.recovery??"
+      ],
+      [
+        "播放器实时缓冲状态",
+        "packages/media/lib/astra_media.dart",
+        "Stream<bool> get bufferingChanges"
+      ],
+      [
+        "单直播间连续缓冲判定",
+        "packages/application/lib/src/live_recovery.dart",
+        "final class _LiveWaits"
+      ],
+      [
+        "同画质备用线路筛选",
+        "packages/application/lib/src/live_recovery.dart",
+        "int? _liveBackup()"
+      ],
+      [
+        "备用线路起播失败时恢复",
+        "packages/application/lib/src/live_line_trial.dart",
+        "bool _restoreTrial(Failure? failure)"
       ]
     ]
   },

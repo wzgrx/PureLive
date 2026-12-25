@@ -73,10 +73,12 @@ final class PlaybackWindowStats {
   }
 }
 
-/// An explicit A/B comparison is local to this live session. Keep the
-/// original working line, never write a remembered quality or route.
+/// A handoff retains the previous route until the new line proves it can
+/// start. Only explicit comparisons remain available after the first frame.
 final class _LineTrial {
-  _LineTrial(this.media,this.origin,this.visit,this.account,this.baseline);
+  _LineTrial(this.media,this.origin,this.visit,this.account,this.baseline,
+      {this.automatic=false,this.soft=false});
+  final bool automatic,soft;
   final PlaybackSample? baseline;
   final StreamInfo media;
   final int origin,visit;
@@ -154,13 +156,14 @@ extension LiveLineTrial on WatchSession {
 
   bool _restoreTrial(Failure? failure) {
     final trial=_trial;
+    if (trial?.automatic==true) _trial=null;
     if (trial==null || trial.opening!=selected || _stage!=Stage.buffering ||
         !_sameTrial(trial) || _windowSilent || systemPausing ||
         failure!=null && !const {Problem.transport,Problem.decoder,Problem.unavailable}.contains(failure.kind) ||
         FreshLine.due(trial.media.lines[trial.origin],clock())) return false;
     trial.opening=null;
-    recovery='试用线路未能播放，正在恢复原线路';
-    unawaited(_play(trial.origin));
+    recovery=trial.automatic?'正在恢复原线路':'试用线路未能播放，正在恢复原线路';
+    unawaited(_play(trial.origin,soft:trial.soft));
     return true;
   }
 }

@@ -80,7 +80,7 @@ final class _IdleMpv {
   final Object config;
 }
 
-class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ReloadingArchiveDecoder, MediaCompletion, VideoGeometry, PreviewFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
+class MpvDecoder implements Decoder, BufferingEvents, WindowedOutput, PreparedTranslationInput, SubtitleDecoderBridge, PlaybackDiagnosticSource, DetectedVoiceInput, FixedAudioOutput, CellAwareDecoder, StandbyOutput, ConfiguredDecoder, ReloadingArchiveDecoder, MediaCompletion, VideoGeometry, PreviewFrameReader, InputMeter, ClockedLiveBuffer, MediaMetrics, AudioTrim, ListeningOutput, PictureTextureChanges {
   _PacketWindow? _packets;
   @override
   void enableRewind(int mebibytes) {
@@ -160,6 +160,13 @@ class MpvDecoder implements Decoder, WindowedOutput, PreparedTranslationInput, S
     return (output:standalone?ReportedOutput.mpvWindow:ReportedOutput.mpvEmbedded,
         audioOnly:_audio || _output.videoDisabled,width:current?.width,height:current?.height);
   }
+
+  @override
+  bool get waitingForMedia=>!_closed && _started && !_userPaused &&
+      _owner?.state.completed==false && _owner?.state.buffering==true;
+
+  @override
+  Stream<bool> get bufferingChanges=>player.stream.buffering;
 
   void _bufferState(bool buffering) {
     if (buffering) _resetEstimate();
