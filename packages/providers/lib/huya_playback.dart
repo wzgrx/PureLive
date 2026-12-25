@@ -255,11 +255,11 @@ final class _HuyaPlayback {
     }
   }
 
-  Future<Map<Uri, _HuyaGrant>> prepare(
+  static Map<Uri, String> advertisedStreams(
     Transport source,
     Json stream,
     Iterable<Uri> inputs,
-  ) async {
+  ) {
     final public = source is AccountContext ? source.anonymous : source;
     if (public is! JsonPoster || public is! PublicBinaryPoster) return const {};
     final advertised = <String>{};
@@ -281,6 +281,24 @@ final class _HuyaPlayback {
       final name = file.substring(0, file.length - 4);
       if (advertised.contains(name)) names[uri] = name;
     }
+    return names;
+  }
+
+  // Neon offers a separate manual stream for a public -imgplus feed.
+  // This is a request name only. The normal URL and its query must never
+  // be used to play that tier, including after a failed renewal.
+  static String? originalName(String name) {
+    const suffix = '-imgplus';
+    if (!name.endsWith(suffix) || name.length <= suffix.length) return null;
+    return name.substring(0, name.length - suffix.length);
+  }
+
+  Future<Map<Uri, _HuyaGrant>> prepare(
+    Transport source,
+    Map<Uri, String> names,
+  ) async {
+    final public = source is AccountContext ? source.anonymous : source;
+    if (public is! JsonPoster || public is! PublicBinaryPoster) return const {};
     final unique = names.values.toSet();
     if (unique.isEmpty || unique.length > 4) return const {};
     final grants = <String, _HuyaGrant>{};

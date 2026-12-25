@@ -552,6 +552,38 @@ void main() {
     expect(next.uri, isNot(flv.last.uri));
   });
 
+  test('Huya original is manual, has its own guest address, and fails closed on renewal', () async {
+    final feed = _GuestFeed();
+    final site = Huya(feed);
+    Future<StreamInfo> pick(String level) =>
+        site.variant(guestRoom, level: level, route: '', codec: 'auto');
+    final regular = await pick('500');
+    expect(regular.manualLevels, contains('source'));
+    expect(regular.levelAliases['source'], contains('-1'));
+    expect(regular.currentLevel, '500');
+    expect(regular.lines.first.uri.path, '/live/game-imgplus.flv');
+    expect(feed.calls, 1);
+    final original = await pick('source');
+    expect(original.currentLevel, 'source');
+    expect(original.lines.length, 4);
+    for (final line in original.lines) {
+      expect(line.uri.path, '/live/game.flv');
+      expect(line.uri.queryParameters.containsKey('ratio'), isFalse);
+      expect(line.uri.queryParameters.containsKey('media'), isFalse);
+      expect(line.qualityId, 'source');
+    }
+    final next = await pick('source');
+    expect(next.lines.first.uri, isNot(original.lines.first.uri));
+    expect(feed.calls, 3);
+    feed.malformed = true;
+    final unavailable = throwsA(isA<Failure>().having((e) => e.kind, 'kind', Problem.unavailable));
+    await expectLater(pick('source'), unavailable);
+    feed.listed = false;
+    await expectLater(pick('source'), unavailable);
+    expect(feed.calls, 4);
+    expect((await pick('500')).levels.containsKey('source'), isFalse);
+  });
+
   test('Huya respects restricted profiles, missing stream metadata and account changes', () async {
     final feed = _GuestFeed()..paid = true;
     final site = Huya(feed);

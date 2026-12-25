@@ -258,27 +258,45 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
         feeds.add((link,kind,_str(row['cdnType'])));
       }
     }
-    // Only offer independent original streams when the platform actually
-    // supplies both matching alternatives. Never invent a second hostname.
+    // Prefer a separately listed original. Otherwise request a fresh
+    // guest address only when the user selects the manual source tier.
     String stem(Uri uri)=>uri.pathSegments.last.split('.').first;
     final names=feeds.map((r)=>stem(r.$1)).toSet();
     final originals={for(final name in names) if(names.contains(name+'-imgplus')) name};
-    if(originals.isNotEmpty) tiers['source']='真原画';
-    if(level=='source' && originals.isEmpty) {
+    final advertised = statusOnly ? const <Uri,String>{} : _HuyaPlayback.advertisedStreams(
+        net, stream, [for (final (base,format,_) in feeds) if (format=='flv') base]);
+    final manual = <Uri,String>{
+      if (originals.isEmpty)
+        for (final entry in advertised.entries)
+          if (_HuyaPlayback.originalName(entry.value) case final name?) entry.key:name,
+    };
+    final hasOriginal = originals.isNotEmpty || manual.isNotEmpty;
+    if (hasOriginal) tiers['source']='真原画';
+    if (level=='source' && !hasOriginal) {
       throw const Failure(Problem.unavailable,'本次响应中没有独立的真原画线路');
     }
     final chosen=level.isNotEmpty && tiers.containsKey(level)?level:
         tiers.containsKey('0')?'0':tiers.keys.where((key)=>key!='source').firstOrNull??'';
-    final selected = feeds.where((entry) => originals.isEmpty ||
-        (chosen=='source')==originals.contains(stem(entry.$1))).toList();
-    final grants = statusOnly ? const <Uri,_HuyaGrant>{} : await _playback.prepare(
-        net, stream, [for (final (base,format,_) in selected) if (format=='flv') base]);
+    final separate = chosen=='source' && manual.isNotEmpty;
+    final selected = feeds.where((entry) => separate
+        ? manual.containsKey(entry.$1)
+        : (chosen=='source')==originals.contains(stem(entry.$1))).toList();
+    final requestedNames = separate ? manual : <Uri,String>{
+      for (final (uri,_,_) in selected)
+        if (advertised[uri] case final name?) uri:name,
+    };
+    final grants = requestedNames.isEmpty ? const <Uri,_HuyaGrant>{}
+        : await _playback.prepare(net,requestedNames);
     checkAccount();
     final liveHeaders = _HuyaPlayback.mediaHeaders(room.id.value);
     final lines=<Uri,Line>{};
     for(final (base,format,cdn) in selected) {
       final grant = grants[base];
-      final playback = grant == null ? base : base.replace(query: grant.query);
+      if (separate && grant == null) continue;
+      final playback = separate
+          ? base.replace(pathSegments:[...base.pathSegments.take(base.pathSegments.length-1),
+              '${manual[base]}.flv'], query:grant!.query)
+          : grant == null ? base : base.replace(query:grant.query);
       final rate=chosen=='source'?'0':chosen.isEmpty?null:chosen;
       // Both FLV variants share one provider response. Keep AVC first
       // for auto, and never advertise an HEVC sibling of an HLS URL.
@@ -299,6 +317,9 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
           codec:format=='hls' || named=='264'?'avc':'',
           requestedCodec:named=='265'?'h265':named=='264'?'h264':''));
       }
+    }
+    if (lines.isEmpty && separate) {
+      throw const Failure(Problem.unavailable,'真原画暂不可用，请重试或手动切换画质');
     }
     if(lines.isEmpty) throw const Failure(Problem.unavailable,'虎牙暂未提供所选画质的播放地址');
     final presenter=_presenterId(owner,live);
@@ -330,7 +351,7 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
     );
     return StreamInfo(target,lines.values,levels:tiers,currentLevel:chosen,
         // Neon used a numeric -1 for a separately available original feed.
-        levelAliases:originals.isEmpty?const {}:const {'source':{'-1'}},
+        levelAliases:hasOriginal?const {'source':{'-1'}}:const {},
         manualLevels:const {'source'});
   }
 

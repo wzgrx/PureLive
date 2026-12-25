@@ -2880,7 +2880,7 @@
       [
         "仅为选中档的直播 FLV 请求地址",
         "packages/providers/lib/huya.dart",
-        "final grants = statusOnly"
+        "final grants = requestedNames.isEmpty"
       ]
     ]
   },
@@ -3897,7 +3897,7 @@
       "setting.live_play_desktop_split_pickers",
       "setting.live_play_pickers_in_video"
     ],
-    "note": "按房间记住已出画的画质和稳定线路，支持单独恢复与清除，桌面 1000 宽度起可分开显示。Windows 隔离导入 Neon 6.0 数据后，SOOP 访客实播恢复原画和线路 2，斗鱼恢复超清及 HEVC。虎牙旧偏好为真原画，本场未提供独立真原画，回落到 0 档 HEVC 并重连出画，随后断流。更新访客取流后另测流畅档，HS 的 H.264 和 HEVC 两种旧偏好分别恢复，已核对播放画面、画质和线路菜单。独立真原画待实播。其他宿主待验。",
+    "note": "按房间记住已出画的画质和稳定线路，支持单独恢复与清除，桌面 1000 宽度起可分开显示。Windows 隔离导入 Neon 6.0 数据后，SOOP 恢复原画和线路 2，斗鱼恢复超清及 HEVC，虎牙恢复 HS 流畅档两种编码及独立真原画。虎牙访客实播从真原画切到蓝光 30M，再切回真原画。原 Android 设备和长时断流恢复待验。",
     "links": [
       [
         "手动选项",
@@ -3917,7 +3917,7 @@
       [
         "虎牙旧版真原画",
         "packages/providers/lib/huya.dart",
-        "levelAliases:originals.isEmpty?"
+        "levelAliases:hasOriginal?"
       ],
       [
         "斗鱼旧版编码线路",
@@ -3928,6 +3928,16 @@
         "SOOP 画质编码",
         "packages/providers/lib/soop.dart",
         "final encoding=codecs.singleOrNull"
+      ],
+      [
+        "识别可申请的独立原流",
+        "packages/providers/lib/huya_playback.dart",
+        "static String? originalName(String name) {"
+      ],
+      [
+        "独立画质选择与旧版偏好",
+        "packages/providers/lib/huya.dart",
+        "final hasOriginal = originals.isNotEmpty"
       ]
     ]
   },
