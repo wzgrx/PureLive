@@ -3862,7 +3862,7 @@
       "setting.live_play_desktop_split_pickers",
       "setting.live_play_pickers_in_video"
     ],
-    "note": "按房间记住已出画的画质和稳定线路。支持单独恢复与清除，桌面 1000 宽度起可分开显示。待跨端实际播放和恢复验收。",
+    "note": "按房间记住已出画的画质和稳定线路。支持单独恢复与清除，桌面 1000 宽度起可分开显示。Windows 隔离导入 Neon 6.0 数据后，SOOP 公开直播首帧与菜单确认恢复原画和线路 2。虎牙真原画、斗鱼 HEVC 通过模拟响应选流，线上与跨端恢复待验。",
     "links": [
       [
         "手动选项",
@@ -3878,6 +3878,21 @@
         "当前可用项",
         "packages/application/lib/src/playback_choices.dart",
         "final class StreamChoice {"
+      ],
+      [
+        "虎牙旧版真原画",
+        "packages/providers/lib/huya.dart",
+        "levelAliases:originals.isEmpty?"
+      ],
+      [
+        "斗鱼旧版编码线路",
+        "packages/application/lib/src/playback_choices.dart",
+        "bool _legacyRoute("
+      ],
+      [
+        "SOOP 画质编码",
+        "packages/providers/lib/soop.dart",
+        "final encoding=codecs.singleOrNull"
       ]
     ]
   },

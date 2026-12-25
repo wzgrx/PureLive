@@ -309,7 +309,10 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
           ? null
           : DateTime.fromMillisecondsSinceEpoch(start * 1000),
     );
-    return StreamInfo(target,lines.values,levels:tiers,currentLevel:chosen,manualLevels:const {'source'});
+    return StreamInfo(target,lines.values,levels:tiers,currentLevel:chosen,
+        // Neon used a numeric -1 for a separately available original feed.
+        levelAliases:originals.isEmpty?const {}:const {'source':{'-1'}},
+        manualLevels:const {'source'});
   }
 
   @override

@@ -7,6 +7,7 @@ import 'package:astra_adapters/local_exchange.dart' show DataPart;
 import 'package:astra_application/astra_application.dart';
 import 'package:astra_contracts/astra_contracts.dart';
 import 'package:astra_providers/astra_providers.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 
 final room = Room(RoomId('local', '1'), name: 'A', title: 'Live');
@@ -325,7 +326,7 @@ final class _SoopFeed implements Transport {
         'VIEWPRESET': [
           {'name': 'sd', 'label': '360p', 'label_resolution': '360'},
           {'name': 'hd', 'label': '540p', 'label_resolution': 540},
-          {'name': 'hd4k', 'label': '720p'},
+          {'name': 'hd4k', 'label': '720p', 'vcodec': 'H264'},
           if (original) {'name': 'original', 'label': '1080p', 'label_resolution': '1080'},
           {'name': 'auto', 'label': '自动'},
         ],
@@ -435,6 +436,35 @@ void main() {
     expect(session.stage, Stage.playing);
     expect(jsonEncode(store.preference('roomPlaybackPreferences')), saved);
     await session.dispose();
+  });
+
+  test('Neon choices resolve only to available tiers and unique matching encodings', () async {
+    String digest(Object id) => sha256.convert(utf8.encode(jsonEncode(id))).toString();
+    Room room(String site) => Room(RoomId(site, '123456'), name: 'Host', title: 'Live');
+    final feed = _SoopFeed()..separateRoutes = true;
+    final menu = await Soop(feed).variant(room('soop'), level:'hd4k', route:'', codec:'auto');
+    int matched(String? codec) => StreamChoice(
+      line:digest(['gs_cdn_pc_web', 'hls', codec, null]),
+    ).select(menu, 0);
+    expect(menu.lines[1].codec, 'avc');
+    expect([matched('avc'), matched(null), matched('hevc')], [1, 1, 0]);
+
+    Line video(String codec) => Line(Uri.https('test.invalid', '/$codec.flv'),
+        routeId:'ws', formatId:'flv', codec:codec, qualityId:'3');
+    final lines = [video('avc'), video('hevc')];
+    StreamInfo routes(List<Line> items) => StreamInfo(room('douyu'), items,
+        currentRoute:'ws', routes:const {'ws':'线路 2'}, currentLevel:'3', levels:const {'3':'高清'});
+    final remembered = StreamChoice(line:digest(['douyu:ws:hevc', 'flv', 'hevc', null]));
+    expect(remembered.route(routes(lines)), 'ws');
+    expect(remembered.select(routes(lines), 0), 1);
+    expect(remembered.select(routes([...lines, video('hevc')]), 0), 0);
+    expect(remembered.route(routes([lines.first])), isNull);
+    expect(StreamChoice(line:digest(['route','ws'])).select(routes(lines), 0), 0);
+
+    final choice = StreamChoice(quality:digest(-1));
+    String? original(Set<String> ids) => choice.level(StreamInfo(room('huya'), lines,
+        levels:const {'source':'真原画', '0':'原画'}, levelAliases:{'source':ids}));
+    expect([original({'-1'}), original({'-01'}), original({})], ['source', null, null]);
   });
 
   test('SOOP starts original once and keeps explicit and automatic tiers selectable', () async {

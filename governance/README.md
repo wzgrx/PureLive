@@ -46,6 +46,13 @@ Neon 6.0 用户升级到 PureLive Astra 6.3 后，原有数据、偏好和各端
 
 ## 2026-12-25 工作区集中验收
 
+### 从 Neon 原版存储恢复画质和线路
+
+- Windows 隔离环境核对 `9e67030e1` 中 live_store 和 live_core 共 140 份库文件，使用原版 LiveStore 写入测试数据并重开。两个样本各含 34 个非 IPTV 来源、35 个房间，含两个仅大小写有别的 YouTube 标识。通过 Astra 的 [PriorInstallation 预览和合并](../packages/adapters/lib/legacy.dart)，重开并重导无重复，旧库哈希保持不变。关注与历史顺序、备注、标签归属、队列顺序与关闭礼物显示的设置一致。合并后和再次导出的 35 组画质、线路摘要与旧库逐项相同。用的是原存储实现与构造的输入，未读取用户个人数据库。
+- 只比较持久化数据会漏掉三个实际选流差异。将 Neon 的虎牙真原画、斗鱼 HEVC 和 SOOP 带编码线路交给 Astra 播放会话，用模拟平台响应和替代解码器验证。修复前分别落到普通原画、默认 CDN 的 AVC 和默认 SOOP 线路。[现有匹配逻辑](../packages/application/lib/src/playback_choices.dart)接入[虎牙](../packages/providers/lib/huya.dart)提供的数值旧别名，斗鱼先匹配 CDN 再选同档唯一编码，[SOOP](../packages/providers/lib/soop.dart)按预设读取编码并兼容早期缺少编码的记录。重导前后均选中真原画、3 档 ws HEVC 和 hd4k 的 gs_cdn_pc_web。实际观看的三个房间按新访问顺序前移。定向分析与[播放测试 26 项](../apps/client/test/playback_test.dart)通过。
+- Windows 访客额外对一个 SOOP 公开游戏房间用 Neon 存储写入原画和线路 2 的偏好，隔离调试宿主导入后首次出画 1920×1080。所选 gs_cdn_pc_web 的 AVC 线路摘要与原记录一致。手动切换到线路 3，换 720p 后保持该 CDN，出画 1280×720。Studio 离线包记录三张菜单局部，已核对选中标记。三次解码会话退出，Flutter 无报错。虎牙与斗鱼的线上旧偏好、原用户环境和其他宿主仍待验。
+- **#240 流畅度未通过**。以上 Windows 静音软解，线路 2 出画后 9.07 秒内时钟没有推进，手动换到线路 3 后 6.60 秒仅前进 1.60 秒，720p 的 6.14 秒内仅前进 1.52 秒。首次等待到手动切线前尚未达到连续超时阈值。这一组只证明旧偏好恢复和手动选流，未定位实际网络瓶颈。
+
 ### mpv 单直播间反复缓冲恢复（#240）
 
 - 旧逻辑只识别约 15 秒没有进度的连续缓冲。每次短暂恢复都会重置计时。对转发线路，超时后还可能先从同一地址直连。新逻辑使用[解码器实际缓冲事件](../packages/media/lib/astra_media.dart)和[播放会话](../packages/application/lib/src/live_recovery.dart)判断，不以低帧率或静态画面推测断流。

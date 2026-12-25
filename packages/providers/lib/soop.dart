@@ -511,6 +511,18 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
     final qualities=_qualityMenu(info['VIEWPRESET']);
     if(qualities.isEmpty)throw const Failure(Problem.unavailable,'主播尚未提供播放档位');
     final tier=qualities.containsKey(level)?level:qualities.keys.first;
+    // Keep the codec tied to this preset. Never copy it from another
+    // quality or guess when the platform lists conflicting variants.
+    final codecs={
+      for (final row in _rows(info['VIEWPRESET']))
+        if (_str(row['name'])==tier)
+          switch (_str(row['vcodec']).trim().toLowerCase()) {
+            'h264' || 'avc'=>'avc',
+            'h265' || 'hevc'=>'hevc',
+            _=>'',
+          },
+    };
+    final encoding=codecs.singleOrNull??'';
     final access=await _session(code,broadcast:broadcast,level:tier);
     final authorization=_str(access['AID']);
     if(authorization.isEmpty)throw const Failure(Problem.unavailable,'没有可用的播放凭据');
@@ -530,7 +542,7 @@ class Soop extends _DirectorySite implements VariantSource,AccountSnapshotSource
         final url=_webUrl(result['view_url']);
         if(url==null||url.scheme!='https')return null;
         final signed=url.replace(queryParameters:{...url.queryParameters,'aid':authorization});
-        return Line(signed,quality:qualities[tier]!,qualityId:tier,
+        return Line(signed,quality:qualities[tier]!,qualityId:tier,codec:encoding,
             routeId:cdn,formatId:'hls',label:'hls',headers:headers);
       }catch(_){return null;}
     }

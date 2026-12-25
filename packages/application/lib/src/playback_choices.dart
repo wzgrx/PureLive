@@ -189,22 +189,26 @@ final class StreamChoice {
     return edge!=null && similar.where((v)=>_edge(v,base)==edge).length==1?edge:null;
   }
 
-  bool _qualityMatches(String key,String label) {
-    if(quality==null) return false;
+  bool _levelId(String key,{bool alias=false}) {
+    if (quality==null) return false;
+    if (_hash(key)==quality) return true;
     final numeric=int.tryParse(key);
-    return _hash(key)==quality || numeric!=null && _hash(numeric)==quality ||
-        _hash(label)==quality || _hash(['label',label])==quality;
+    // Aliases can be display names too. Only canonical integers can
+    // represent a prior provider's JSON number, never a padded label.
+    return numeric!=null && (!alias || numeric.toString()==key) && _hash(numeric)==quality;
   }
+
+  bool _qualityMatches(String key,String label) => quality!=null &&
+      (_levelId(key) || _hash(label)==quality || _hash(['label',label])==quality);
   String? level(StreamInfo media) {
     if(quality==null) return null;
     for(final id in media.levels.keys) {
-      final n=int.tryParse(id);
-      if(_hash(id)==quality || n!=null && _hash(n)==quality) return id;
+      if (_levelId(id)) return id;
     }
     String? prior;
     for (final entry in media.levelAliases.entries) {
       if (!media.levels.containsKey(entry.key) || media.unavailableLevels.contains(entry.key) ||
-          !entry.value.any((alias)=>_hash(alias)==quality)) continue;
+          !entry.value.any((alias)=>_levelId(alias,alias:true))) continue;
       if (prior!=null && prior!=entry.key) return null;
       prior=entry.key;
     }
@@ -228,6 +232,17 @@ final class StreamChoice {
     }
     return labels.singleOrNull;
   }
+
+  // Neon persisted the CDN, transport and codec together. In particular
+  // Douyu's HEVC variant used a distinct ID, even on the same CDN.
+  bool _legacyRoute(StreamInfo media,String id,Line item) {
+    final codec=_codec(item.codec);
+    final requested=_codec(item.requestedCodec);
+    if (line==_hash([id,item.formatId,codec,requested])) return true;
+    return media.room.id.source=='douyu' && codec=='hevc' &&
+        line==_hash(['douyu:$id:hevc',item.formatId,codec,requested]);
+  }
+
   String? route(StreamInfo media) {
     if(line==null) return null;
     for(final id in media.routes.keys) {
@@ -235,7 +250,7 @@ final class StreamChoice {
       if(line==_hash(['route',id])) return id;
       // Older clients used the provider CDN tag with format and codec.
       for(final item in media.lines) {
-        if(line==_hash([id,item.formatId,_codec(item.codec),_codec(item.requestedCodec)])) return id;
+        if (_legacyRoute(media,id,item)) return id;
       }
     }
     return null;
@@ -246,9 +261,8 @@ final class StreamChoice {
     final aliases=<String>{};
     for (final item in media.lines) {
       final id=item.tierKey;
-      final n=int.tryParse(id);
-      if(_hash(id)==quality || n!=null && _hash(n)==quality) return id;
-      if(item.qualityAliases.any((key)=>_hash(key)==quality)) aliases.add(id);
+      if (_levelId(id)) return id;
+      if(item.qualityAliases.any((key)=>_levelId(key,alias:true))) aliases.add(id);
       if(_qualityMatches(id,item.quality) ||
           item.qualityAliases.any((alias)=>_hash(['label',alias])==quality)) labels.add(id);
     }
@@ -305,9 +319,20 @@ final class StreamChoice {
   }
 
   int select(StreamInfo media,int fallback) {
-    if(media.routes.isNotEmpty || fallback<0 || fallback>=media.lines.length) return fallback;
-    if(line==null) return _tikTokChoice(media,fallback);
+    if(fallback<0 || fallback>=media.lines.length) return fallback;
     final group=media.lines[fallback];
+    if (media.routes.isNotEmpty) {
+      final id=media.currentRoute;
+      if (line==null || !media.routes.containsKey(id) || id.isEmpty ||
+          line==_hash(['route',id])) return fallback;
+      // A remote route may contain multiple encodings. Only restore the
+      // original variant when the returned route still has a unique match.
+      return media.lines.indexed.where((pair) {
+        final item=pair.$2;
+        return item.routeId==id && item.sameTier(group) && _legacyRoute(media,id,item);
+      }).singleOrNull?.$1??fallback;
+    }
+    if(line==null) return _tikTokChoice(media,fallback);
     final matches=media.lines.indexed.where((e) {
       final item=e.$2;
       if (!item.sameTier(group)) return false;
@@ -329,6 +354,10 @@ final class StreamChoice {
       if (media.room.id.source=='twitch' && track==null && item.formatId=='hls' &&
           item.routeId=='twitch.hls' && item.uri.host.isNotEmpty &&
           line==_hash([item.uri.host,'hls',_codec(item.codec),null])) return true;
+      // Early Astra SOOP lines omitted the preset codec. The old unknown
+      // codec may match a known one, never the other way around.
+      if (media.room.id.source=='soop' && item.routeId?.isNotEmpty==true &&
+          item.formatId=='hls' && line==_hash([item.routeId,'hls',null,null])) return true;
       // Earlier CC builds stored the CDN as a remote route selector.
       final code=item.routeId;
       return media.room.id.source=='cc' && code!=null && code.isNotEmpty &&
