@@ -295,7 +295,9 @@ final class OfflineExecutionBudget {
 /// operations can NEVER interleave or clobber a newer render owner's visibility state.
 final class SubtitleRenderArbiter {
   final Map<String, _OwnedSubtitleLease> _leases = {};
-  final Map<String, int> _opGenerations = {};
+  // A room can keep its ID while a quality change replaces its decoder.
+  // Only the source that requested a pending acquisition can cancel it.
+  final _pending = <String, ({Object token, SubtitleTrackSource source})>{};
   final Map<String, Future<void>> _playerQueues = {};
 
   SubtitleRenderLease? leaseFor(String playerId) => _leases[playerId]?.lease;
@@ -318,6 +320,7 @@ final class SubtitleRenderArbiter {
     next.whenComplete(() {
       if (identical(_playerQueues[playerId], next)) {
         _playerQueues.remove(playerId);
+        _pending.remove(playerId);
       }
     });
     return completer.future;
@@ -332,13 +335,13 @@ final class SubtitleRenderArbiter {
     bool previousNativeVisible = true,
     MonotonicTimeUs nowMonotonicUs = const MonotonicTimeUs(0),
   }) {
-    final gen = (_opGenerations[playerId] ?? 0) + 1;
-    _opGenerations[playerId] = gen;
+    final token = Object();
+    _pending[playerId] = (token: token, source: source);
 
     return _serialize(playerId, () async {
-      if (_opGenerations[playerId] != gen) return null;
+      if (!identical(_pending[playerId]?.token, token)) return null;
 
-      final existing = _leases[playerId];
+      var existing = _leases[playerId];
       if (existing != null &&
           identical(existing.source, source) &&
           existing.lease.owner == SubtitleRenderOwner.translationOverlay &&
@@ -353,17 +356,27 @@ final class SubtitleRenderArbiter {
             existing.lease.previousNativeVisible,
           );
         } catch (_) {}
-        if (_opGenerations[playerId] != gen) return null;
+        if (!identical(_pending[playerId]?.token, token)) return null;
+        existing = null;
       }
 
       final priorTrack = existing?.lease.previousTrackId ?? previousTrackId;
       final priorVisible =
           existing?.lease.previousNativeVisible ?? previousNativeVisible;
 
-      final hidden = await source.setNativeSubtitleVisible(false);
+      // A track change can fail even on a previously working decoder.
+      // Retire the old track before yielding so a failed hide cannot
+      // leave an overlay lease behind after restoring native subtitles.
+      if (existing != null) _leases.remove(playerId);
+      var hidden = false;
+      try {
+        hidden = await source.setNativeSubtitleVisible(false);
+      } catch (_) {
+        // A disposed decoder may reject the platform call.
+      }
       // P1-09: If superseded, ONLY restore native visibility if NO new owner holds the player!
-      if (_opGenerations[playerId] != gen) {
-        if (hidden && !_leases.containsKey(playerId)) {
+      if (!identical(_pending[playerId]?.token, token)) {
+        if ((hidden || existing != null) && !_leases.containsKey(playerId)) {
           try {
             await source.setNativeSubtitleVisible(priorVisible);
           } catch (_) {}
@@ -392,15 +405,16 @@ final class SubtitleRenderArbiter {
 
   /// Releases translation overlay ownership and restores the user's prior native subtitle visibility.
   Future<void> release(String playerId, {SubtitleTrackSource? source}) {
-    final gen = (_opGenerations[playerId] ?? 0) + 1;
-    _opGenerations[playerId] = gen;
+    if (source == null || identical(_pending[playerId]?.source, source)) {
+      _pending.remove(playerId);
+    }
 
     return _serialize(playerId, () async {
-      final owned = _leases.remove(playerId);
-      if (owned == null) return;
-      final targetSource = source ?? owned.source;
+      final owned = _leases[playerId];
+      if (owned == null || source != null && !identical(source, owned.source)) return;
+      _leases.remove(playerId);
       try {
-        await targetSource.setNativeSubtitleVisible(
+        await owned.source.setNativeSubtitleVisible(
           owned.lease.previousNativeVisible,
         );
       } catch (_) {}
@@ -408,7 +422,7 @@ final class SubtitleRenderArbiter {
   }
 
   void clear(String playerId) {
-    _opGenerations[playerId] = (_opGenerations[playerId] ?? 0) + 1;
+    _pending.remove(playerId);
     _leases.remove(playerId);
   }
 }

@@ -1131,14 +1131,22 @@ final class TranslationSessionController {
       _cancelInFlightSubtitleCaptionTranslations();
     }
 
+    // A resume or rate change can reconcile while the old decoder is
+    // closing. Retire both changing inputs before yielding, or the old tap
+    // can reopen and look compatible with the new stream's audio format.
+    final closing = <Future<void>>[];
     if (speechChanged || audioChanged || playerChanged) {
       _speechFailure = null;
-      await _teardownSpeechPipeline();
-      // P1-2: Recheck epGen immediately after FIRST await before touching subtitle pipeline!
-      if (_disposed || epGen != _endpointTransitionGen) return;
+      _audioSource = null;
+      closing.add(_teardownSpeechPipeline());
     }
     if (subtitleChanged || playerChanged) {
-      await _teardownSubtitlePipeline(releaseRenderOwnership: true);
+      // Teardown captures the old source for native subtitle restoration.
+      closing.add(_teardownSubtitlePipeline(releaseRenderOwnership: true));
+      _subtitleSource = null;
+    }
+    if (closing.isNotEmpty) {
+      await Future.wait(closing);
       if (_disposed || epGen != _endpointTransitionGen) return;
     }
 
@@ -2216,10 +2224,8 @@ final class TranslationSessionController {
           !_prefs.enabled ||
           _isSuspended() ||
           !identical(_subtitleSource, source)) {
-        if (lease != null &&
-            acquireGen ==
-                (_subtitleOwnershipAcquireGenByPlayer[playerId] ?? 0)) {
-          await renderArbiter.release(playerId, source: source);
+        if (lease != null) {
+          await _releaseSubtitleOwner(playerId, source, acquireGen);
         }
         return;
       }
@@ -2228,16 +2234,23 @@ final class TranslationSessionController {
         SubtitleRenderOwner.translationOverlay) {
       final capturedAcquireGen =
           _subtitleOwnershipAcquireGenByPlayer[playerId] ?? 0;
-      if (capturedAcquireGen ==
-          (_subtitleOwnershipAcquireGenByPlayer[playerId] ?? 0)) {
-        await renderArbiter.release(playerId, source: source);
-      }
-      if (!_disposed &&
-          capturedAcquireGen ==
-              (_subtitleOwnershipAcquireGenByPlayer[playerId] ?? 0)) {
+      if (await _releaseSubtitleOwner(playerId, source, capturedAcquireGen) && !_disposed) {
         _emitSnapshot(_computeSnapshot());
       }
     }
+  }
+
+  Future<bool> _releaseSubtitleOwner(
+    String playerId, SubtitleTrackSource? source, int generation,
+  ) async {
+    // Player IDs are room keys. Retain a generation only while its owner
+    // can still be released, and never discard a same-room replacement.
+    bool current() => (_subtitleOwnershipAcquireGenByPlayer[playerId] ?? 0) == generation;
+    if (!current()) return false;
+    await renderArbiter.release(playerId, source: source);
+    if (!current()) return false;
+    _subtitleOwnershipAcquireGenByPlayer.remove(playerId);
+    return true;
   }
 
   SubtitleTrackInfo? _findSelectedTextTrack(List<SubtitleTrackInfo> tracks) {
@@ -3836,14 +3849,9 @@ final class TranslationSessionController {
     // P1-2: Skip release ONLY if a NEW subtitle render ownership acquisition started for THIS playerId!
     // Another player acquiring ownership or repeated OFF calls NEVER strand this playerId's release!
     if (releaseRenderOwnership &&
-        capturedAcquireGen ==
-            (_subtitleOwnershipAcquireGenByPlayer[playerId] ?? 0)) {
-      await renderArbiter.release(playerId, source: source);
-      if (!_disposed &&
-          capturedAcquireGen ==
-              (_subtitleOwnershipAcquireGenByPlayer[playerId] ?? 0)) {
-        _emitSnapshot(_computeSnapshot());
-      }
+        await _releaseSubtitleOwner(playerId, source, capturedAcquireGen) &&
+        !_disposed) {
+      _emitSnapshot(_computeSnapshot());
     }
   }
 

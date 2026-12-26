@@ -112,6 +112,7 @@ final class _FakeSpeechSession implements SpeechSession {
   final List<TimedAudioFrame> sentFrames = [];
   int finishCount = 0;
   bool cancelled = false;
+  Completer<void>? cancelGate;
 
   @override
   Stream<SpeechEvent> get events => controller.stream;
@@ -129,6 +130,7 @@ final class _FakeSpeechSession implements SpeechSession {
   @override
   Future<void> cancel() async {
     cancelled = true;
+    if (cancelGate != null) await cancelGate!.future;
     if (!controller.isClosed) await controller.close();
   }
 }
@@ -230,7 +232,7 @@ final class _FakeSubtitleSource implements SubtitleTrackDiscovery {
   bool subtitleDiscoveryPending = false;
   _FakeSubtitleSource({this.allowHideNative = true});
 
-  final bool allowHideNative;
+  bool allowHideNative;
   bool nativeVisible = true;
   TranslationEpoch lastEpoch = const TranslationEpoch();
   final StreamController<SubtitleCueEvent> cues =
@@ -491,6 +493,43 @@ void main() {
     await controller.onPlaybackPaused(false);
     expect(next.openCount, 1);
     expect(first.openCount, 1);
+  });
+
+  test('resume during a quality change cannot reopen the retiring audio tap', () async {
+    final controller = TranslationSessionController(
+      initialPreferences: const TranslationPreferences(
+        enabled: true, mode: TranslationMode.cloudByok,
+      ),
+    );
+    final speech = _FakeSpeechProvider();
+    final first = _FakeAudioSource();
+    final next = _FakeAudioSource();
+    addTearDown(first.close);
+    addTearDown(next.close);
+    addTearDown(controller.dispose);
+    await controller.configureEndpoints(speechProvider: speech, audioSource: first);
+    await controller.enterRoom(roomKey: 'live:quality');
+    final old = speech.lastSession!;
+    final gate = Completer<void>();
+    old.cancelGate = gate;
+    final switching = controller.configureEndpoints(speechProvider: speech, audioSource: next);
+    try {
+      await Future<void>.delayed(Duration.zero);
+      expect(old.cancelled, isTrue);
+      await controller.onPlaybackPaused(false);
+      expect(first.openCount, 1);
+      expect(first.controller.hasListener, isFalse);
+      expect(next.openCount, 0);
+      expect(controller.activeSpeechAudioConsumerCount, 0);
+    } finally {
+      gate.complete();
+      await switching;
+    }
+    expect(first.controller.hasListener, isFalse);
+    expect(next.controller.hasListener, isTrue);
+    expect(next.openCount, 1);
+    expect(speech.openCount, 2);
+    expect(controller.activeSpeechAudioConsumerCount, 1);
   });
 
   test('a pending replay overrides stale endpoint time, speed and pause snapshots', () async {
@@ -1308,6 +1347,37 @@ void main() {
         await arbiter.release('p1', source: working);
         expect(working.nativeVisible, isTrue);
         expect(arbiter.ownerFor('p1'), SubtitleRenderOwner.none);
+      });
+
+      test('a retired decoder cannot cancel or release a same-room subtitle replacement', () async {
+        final arbiter = SubtitleRenderArbiter();
+        final old = _FakeSubtitleSource();
+        final next = _FakeSubtitleSource();
+        for (final source in [old, next]) {
+          addTearDown(source.cues.close);
+          addTearDown(source.tracks.close);
+        }
+        await arbiter.acquireTranslationOverlay(
+          playerId: 'room', trackId: 't1', source: old, previousNativeVisible: false,
+        );
+        final replacing = arbiter.acquireTranslationOverlay(
+          playerId: 'room', trackId: 't2', source: next,
+        );
+        await arbiter.release('room', source: old);
+        expect((await replacing)?.trackId, 't2');
+        expect(next.nativeVisible, isFalse);
+        await arbiter.release('room', source: old);
+        expect(arbiter.leaseFor('room')?.trackId, 't2');
+        expect(old.nativeVisible, isFalse);
+        next.allowHideNative = false;
+        expect(await arbiter.acquireTranslationOverlay(
+          playerId: 'room', trackId: 't3', source: next,
+        ), isNull);
+        expect(arbiter.leaseFor('room'), isNull);
+        expect(next.nativeVisible, isTrue);
+        await arbiter.release('room', source: next);
+        expect(next.nativeVisible, isTrue);
+        expect(arbiter.leaseFor('room'), isNull);
       });
 
       test('BilingualSrtExporter validates 6 fast-mode checks, maps SegmentClock, and commits atomically', () async {

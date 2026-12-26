@@ -85,6 +85,14 @@ final class _OlderClips {
   static final _time=RegExp(r'^\d{2}-\d{2}-\d{2}(?:-\d+)?$');
   static String _name(FileSystemEntity f)=>f.uri.pathSegments.where((p)=>p.isNotEmpty).lastOrNull??'';
   static String _base(String name)=>name.replaceFirst(RegExp(r'-\d+$'),'');
+  // Container IDs may change during an iOS update. Only normalize identity
+  // hashes of the app's legacy recordings, never paths used for access.
+  static final _iosDocuments=RegExp(
+    r'^/(?:private/)?var/mobile/Containers/Data/Application/'
+    r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/Documents/PURE_LIVE/RECORDS(?=/|$)');
+  static String _identity(String path)=>Platform.isIOS
+      ?path.replaceFirst(_iosDocuments,'ios:Documents/PURE_LIVE/RECORDS'):_key(path);
+
   static String _key(String path)=>Platform.isWindows?path.replaceAll('/','\\').toLowerCase():path;
 
   static String checkedOrder(Object? raw) {
@@ -170,7 +178,7 @@ final class _OlderClips {
     if (date.isNotEmpty) room=room.parent;
     final recorded=_recordedAt(date,time);
     final host=_name(room);
-    final group=_clipHash(_key(room.path));
+    final group=_clipHash(_identity(room.path));
     for (final file in files) {
       if (cancelled()) return;
       if (found.length>=2000) {remaining=true;return;}
@@ -183,7 +191,7 @@ final class _OlderClips {
       try {
         final source=await _stamp(file);
         if (source==null || extension=='ts' && !await _standaloneTs(source)) {skipped++;continue;}
-        final token=_clipHash(jsonEncode([_key(file.path),source.bytes,source.modified.microsecondsSinceEpoch]));
+        final token=_clipHash(jsonEncode([_identity(file.path),source.bytes,source.modified.microsecondsSinceEpoch]));
         if (!known.add(token)) {skipped++;continue;}
         final side=text[stem];
         _ClipStamp? transcript;

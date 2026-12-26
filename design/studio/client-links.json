@@ -10849,7 +10849,7 @@
       "ui.system.tray",
       "setting.menu_bar_icon"
     ],
-    "note": "Windows 按系统小图标尺寸选图。菜单就绪后显式显示。首次启动或退出取消时托盘不可用会有限重试，任务栏重启优先复用已恢复的入口，托盘失效时保留任务栏。Linux 常态随桌面面板着色，录制状态保留红点。缩放、主题和系统重启待实机验收。",
+    "note": "Windows 按系统小图标尺寸选图。菜单就绪后显式显示。首次启动或退出取消时托盘不可用会有限重试，任务栏重启优先复用已恢复的入口，托盘失效时保留任务栏。Linux 常态随桌面面板着色，录制状态保留红点。缩放、主题和系统重启待实机验收。系统取消关机时保留原录制退出确认，待确认结束后再处理任务栏重建。",
     "links": [
       [
         "托盘入口",
@@ -10920,6 +10920,16 @@
         "桌面托盘预览打开录制页",
         "native/astra_ui/lib/src/tools.dart",
         "if (l=='tray' && word=='录制中心')"
+      ],
+      [
+        "取消关机与退出确认",
+        "apps/client/windows/runner/flutter_window.cpp",
+        "if (message == WM_ENDSESSION) {"
+      ],
+      [
+        "延后刷新托盘",
+        "apps/client/windows/runner/flutter_window.cpp",
+        "void FlutterWindow::FlushTrayRefresh() {"
       ]
     ]
   },
@@ -15718,7 +15728,7 @@
       "search.rec_directory",
       "search.rec_used_space"
     ],
-    "note": "主动扫描旧版默认目录，按需另选可读目录。逐份勾选，复制前核对来源和目标容量，支持独立 TS，跳过已知分段与未完成任务。完成后显示旧节目与同名 XML。可选旧库匹配续播时间，默认关闭，保留已有进度。Studio 用内置示例演示匹配、选择、复制和续播，不读写设备文件。",
+    "note": "主动扫描旧版默认目录，按需另选可读目录。逐份勾选，复制前核对来源和目标容量，支持独立 TS，跳过已知分段与未完成任务。完成后显示旧节目与同名 XML。可选旧库匹配续播时间，默认关闭，保留已有进度。Studio 用内置示例演示匹配、选择、复制和续播，不读写设备文件。iOS 每次从当前文稿目录定位旧录制。应用容器变更后按相对位置、大小和修改时间识别已导入文件。",
     "links": [
       [
         "旧录制选择页",
@@ -15849,6 +15859,16 @@
         "预览示例",
         "native/astra_ui/lib/src/record_selection.dart",
         "Future<void> previewOlderRecordings("
+      ],
+      [
+        "iOS 文稿共享",
+        "apps/client/ios/Runner/Info.plist",
+        "<key>UIFileSharingEnabled</key>"
+      ],
+      [
+        "容器变更后识别历史录制",
+        "packages/adapters/lib/record_library.dart",
+        "static final _iosDocuments=RegExp("
       ]
     ]
   },
@@ -47745,7 +47765,7 @@
     "screens": [
       "route.LivePlay"
     ],
-    "note": "Windows 本地 HLS 已核对模型故障、同房重试和恢复。公开直链实测中途开启翻译与自动选档，换台后显示新房间英中字幕。Windows FFmpeg 6 在此路径跳过实验性 WebVTT。长播待验。",
+    "note": "Windows 本地 HLS 已核对模型故障、同房重试和恢复。公开直链实测中途开启翻译与自动选档，换台后显示新房间英中字幕。Windows FFmpeg 6 在此路径跳过实验性 WebVTT。长播待验。切换画质时解绑旧取音和字幕。旧解码器稍后退出仍保留新字幕，隐藏原字幕失败则释放旧轨道。",
     "links": [
       [
         "模型恢复与房间检查",
@@ -47796,6 +47816,21 @@
         "双语字幕层",
         "native/astra_ui/lib/src/live_caption_overlay.dart",
         "class LiveCaptionOverlay extends StatefulWidget"
+      ],
+      [
+        "同时解绑旧音频和字幕",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "final closing = <Future<void>>[];"
+      ],
+      [
+        "按解码器释放字幕",
+        "packages/application/lib/src/translation/media_resource_arbiter.dart",
+        "Future<void> release(String playerId, {SubtitleTrackSource? source})"
+      ],
+      [
+        "清理过期的房间状态",
+        "packages/application/lib/src/translation/translation_session_controller.dart",
+        "Future<bool> _releaseSubtitleOwner("
       ]
     ]
   },

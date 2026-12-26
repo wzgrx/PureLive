@@ -378,11 +378,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // and theme are unchanged. Let plugins see the broadcast as usual as well.
   static const UINT taskbar_created = ::RegisterWindowMessageW(L"TaskbarCreated");
   const bool recreated = taskbar_created != 0 && message == taskbar_created;
-  if (desktop_ && owns_close_ && !confirmed_ &&
+  if (desktop_ && owns_close_ &&
       (recreated || message == WM_DPICHANGED || message == WM_DISPLAYCHANGE ||
        message == WM_SYSCOLORCHANGE || message == WM_SETTINGCHANGE ||
        message == WM_THEMECHANGED)) {
-    if (closing_ || ending_) {
+    if (closing_ || ending_ || confirmed_) {
       tray_refresh_pending_ = true;
     } else {
       desktop_->InvokeMethod(recreated ? "taskbarCreated" : "trayEnvironmentChanged", nullptr);
@@ -428,9 +428,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (message == WM_ENDSESSION) {
       ending_ = false;
       if (wparam == FALSE) {
-        if (confirmed_) ::KillTimer(hwnd, kCloseTimeout);
-        confirmed_ = false;
-        closing_ = finish_reply_ != nullptr;
+        // A cancelled session query does not answer an earlier WM_CLOSE.
+        // Keep a pending recording prompt in charge of resume/finish and
+        // defer any Explorer refresh until that decision is delivered.
+        if (confirmed_) {
+          ::KillTimer(hwnd, kCloseTimeout);
+          confirmed_ = false;
+          closing_ = finish_reply_ != nullptr;
+        }
         FlushTrayRefresh();
       } else if (!confirmed_) {
         confirmed_ = true;

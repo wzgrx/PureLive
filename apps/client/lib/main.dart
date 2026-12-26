@@ -784,11 +784,14 @@ class Host {
       return [Directory.fromUri(chosen)];
     }
     final places=<Directory>[Directory(root.parent.path+'/Records')];
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isIOS) {
       try {
+        // Resolve Documents again after each iOS container relocation.
         final old=await getApplicationDocumentsDirectory();
         places.add(Directory(old.path+'/PURE_LIVE/RECORDS'));
       } catch (_) { /* Other app-owned volumes can still be scanned. */ }
+    }
+    if (Platform.isAndroid) {
       try {
         final cards=await getExternalStorageDirectories();
         if (cards!=null) {
