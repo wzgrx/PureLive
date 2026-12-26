@@ -1,3 +1,4 @@
+import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/theme/motion.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,7 +62,14 @@ class DesktopFadePageTransitionsBuilder extends PageTransitionsBuilder {
   ) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
     final enter = CurvedAnimation(parent: animation, curve: AppCurves.standard, reverseCurve: AppCurves.exit);
-    return FadeTransition(opacity: enter, child: child);
+    final backdrop = Theme.of(context).scaffoldBackgroundColor.a < 1 ? LiveColorTokens.of(context).canvas : null;
+    final content = backdrop == null
+        ? child
+        : CustomPaint(
+            painter: _TransitionBackdropPainter(enter, color: backdrop),
+            child: child,
+          );
+    return FadeTransition(opacity: enter, child: content);
   }
 }
 
@@ -100,13 +108,14 @@ class SpringPageTransition extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final enter = CurvedAnimation(parent: animation, curve: _in, reverseCurve: _out);
     final under = CurvedAnimation(parent: secondaryAnimation, curve: _in, reverseCurve: _out);
+    final backdrop = Theme.of(context).scaffoldBackgroundColor.a < 1 ? LiveColorTokens.of(context).canvas : null;
     return SlideTransition(
       position: under.drive(Tween(begin: Offset.zero, end: Offset(rtl ? underShift : -underShift, 0))),
       transformHitTests: false,
       child: SlideTransition(
         position: enter.drive(Tween(begin: Offset(rtl ? -1 : 1, 0), end: Offset.zero)),
         child: CustomPaint(
-          painter: _EdgeShadowPainter(enter, rtl: rtl),
+          painter: _EdgeShadowPainter(enter, rtl: rtl, backdrop: backdrop),
           foregroundPainter: _ShadePainter(under),
           child: child,
         ),
@@ -115,11 +124,33 @@ class SpringPageTransition extends StatelessWidget {
   }
 }
 
+class _TransitionBackdropPainter extends CustomPainter {
+  new(this.animation, {required this.color}) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = animation.value;
+    if (t <= 0 || t >= 1) return;
+    canvas.drawRect(Offset.zero & size, Paint()..color = color);
+  }
+
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(_TransitionBackdropPainter oldDelegate) =>
+      oldDelegate.animation != animation || oldDelegate.color != color;
+}
+
 class _EdgeShadowPainter extends CustomPainter {
-  new(this.animation, {required this.rtl}) : super(repaint: animation);
+  new(this.animation, {required this.rtl, this.backdrop}) : super(repaint: animation);
 
   final Animation<double> animation;
   final bool rtl;
+  final Color? backdrop;
 
   static const double width = 16;
 
@@ -127,6 +158,9 @@ class _EdgeShadowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final t = animation.value;
     if (t <= 0 || t >= 1) return;
+    if (backdrop case final color?) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = color);
+    }
     final alpha = 0.18 * (1 - t);
     final rect = rtl ? Rect.fromLTWH(size.width, 0, width, size.height) : Rect.fromLTWH(-width, 0, width, size.height);
     final paint = Paint()
@@ -145,7 +179,8 @@ class _EdgeShadowPainter extends CustomPainter {
   bool hitTest(Offset position) => false;
 
   @override
-  bool shouldRepaint(_EdgeShadowPainter oldDelegate) => oldDelegate.animation != animation || oldDelegate.rtl != rtl;
+  bool shouldRepaint(_EdgeShadowPainter oldDelegate) =>
+      oldDelegate.animation != animation || oldDelegate.rtl != rtl || oldDelegate.backdrop != backdrop;
 }
 
 class _ShadePainter extends CustomPainter {

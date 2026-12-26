@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
@@ -8,25 +9,46 @@ import 'package:pure_live/shared/danmaku/chat_list_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
 
 /// Opens the unified 3-Tab Danmaku & Filter Sheet: the room's panel
-/// (`RoomPanelKind.danmaku`), or the same panel in a sheet where there is no
-/// room page around [context].
+/// (`RoomPanelKind.danmaku`), or PureLive's half-screen clear-scrim fluid sheet
+/// ([showRoomDanmakuFluidSheet]) where there is no room page around [context].
 void showRoomDanmakuSettings(BuildContext context, LiveRoomController controller) {
   final panels = RoomPanelScope.maybeOf(context);
   if (panels != null) {
     panels.open(RoomPanelKind.danmaku);
     return;
   }
-  unawaited(
-    showRoomPanelSheet(
-      context,
-      builder: (_, close) => RoomDanmakuSettingsPanel(controller: controller, onClose: close),
-    ),
-  );
+  unawaited(showRoomDanmakuFluidSheet(context, controller: controller));
 }
+
+/// Opens [RoomDanmakuSettingsPanel] inside PureLive's half-screen clear-scrim
+/// [showLiveFluidSheet] (`58% <= 60%`, `alpha = 0` backdrop) so the upper half
+/// continues displaying live video and danmaku in true color.
+Future<void> showRoomDanmakuFluidSheet(
+  BuildContext context, {
+  required LiveRoomController controller,
+  bool showChatListSettings = true,
+  bool showPipSettings = true,
+  int initialTab = 0,
+}) => showLiveFluidSheet<void>(
+  context,
+  title: i18n('danmaku_settings'),
+  scrollableBody: false,
+  forcedDark: Theme.of(context).brightness == Brightness.dark,
+  body: (sheetContext) => DanmakuSettingsContent(
+    tabbed: true,
+    showChatListSettings: showChatListSettings,
+    showPipSettings: showPipSettings,
+    addKeyword: controller.blockKeyword,
+    blockedCount: controller.blocked,
+    platform: controller.room.platform,
+    initialTab: initialTab,
+  ),
+);
 
 /// The unified 3-Tab Danmaku & Filter Drawer for a live room (RM-068, RM-073):
 /// under the picture in portrait, on the right in landscape/wide, inheriting
-/// Forced-Dark styling over fullscreen video via [RoomSidePanel].
+/// Forced-Dark styling over fullscreen video via [RoomSidePanel] and hosting a
+/// single-shell [LiveSubTrayShell] so child settings never stack nested modals.
 class RoomDanmakuSettingsPanel extends StatelessWidget {
   /// Creates the panel.
   const new({
@@ -63,14 +85,22 @@ class RoomDanmakuSettingsPanel extends StatelessWidget {
     title: i18n('danmaku_settings'),
     onClose: onClose,
     dragToClose: dragToClose,
-    child: DanmakuSettingsContent(
-      tabbed: true,
-      showChatListSettings: showChatListSettings,
-      showPipSettings: showPipSettings,
-      addKeyword: controller.blockKeyword,
-      blockedCount: controller.blocked,
-      platform: controller.room.platform,
-      initialTab: initialTab,
+    child: LiveSubTrayShell(
+      key: const ValueKey('danmaku-sub-tray-shell'),
+      showRootHeader: false,
+      initialPage: LiveTrayPage(
+        title: i18n('danmaku_settings'),
+        scrollableBody: false,
+        builder: (_) => DanmakuSettingsContent(
+          tabbed: true,
+          showChatListSettings: showChatListSettings,
+          showPipSettings: showPipSettings,
+          addKeyword: controller.blockKeyword,
+          blockedCount: controller.blocked,
+          platform: controller.room.platform,
+          initialTab: initialTab,
+        ),
+      ),
     ),
   );
 }

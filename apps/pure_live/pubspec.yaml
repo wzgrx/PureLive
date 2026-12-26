@@ -2,11 +2,11 @@ name: pure_live
 description: Pure Live, a third-party live stream aggregator (docs/specs/ENGINEERING.md). The app shell (M12) - entry, routes, home, languages, Android and Windows.
 publish_to: none
 # 3.x's version until the first v4 release (AGENTS.md: changed only when releasing).
-version: 6.0.0+6000
+version: 6.1.0+6100
 
 environment:
-  sdk: ^3.14.0
-  flutter: ">=3.50.0"
+  sdk: ^3.14.4
+  flutter: ">=3.50.4"
 
 resolution: workspace
 
@@ -78,8 +78,10 @@ dependencies:
   live_media: any
   live_net: any
   live_player: any
+  live_proxy: any
   live_record: any
   live_store: any
+  live_translate: any
   live_ui: any
   live_vod: any
   material_ui: ^1.11.1
@@ -138,6 +140,8 @@ flutter:
     - assets/icons/icon.png
     - assets/icons/tray_template.png
     - assets/icons/tray_recording.png
+    - assets/icons/tray_windows.ico
+    - assets/icons/tray_windows.png
     # Mozilla's CA bundle for FFmpeg's OpenSSL on Android and Linux (3.x).
     - assets/certificates/
     # The cloud font list of the font manager (3.x).

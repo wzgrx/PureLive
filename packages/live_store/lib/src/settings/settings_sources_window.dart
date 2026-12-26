@@ -167,6 +167,41 @@ abstract final class _SourcesWindowSettings {
     resetOutOfRange: true,
   );
 
+  /// Global proxy routing mode (`manual`, `subscription`, `localBridge`).
+  static const proxyRoutingMode = StringSetting('proxyRoutingMode', section: 'proxy', defaultValue: 'manual');
+
+  /// Non-secret metadata list of imported proxy subscriptions (JSON).
+  static const proxySubscriptionsJson = StringSetting('proxySubscriptionsJson', section: 'proxy', defaultValue: '[]');
+
+  /// Non-secret metadata list of parsed proxy nodes (JSON; credentials stripped).
+  static const proxyNodesMetaJson = StringSetting('proxyNodesMetaJson', section: 'proxy', defaultValue: '[]');
+
+  /// Per-platform proxy split-routing rules (JSON).
+  static const proxySiteRulesJson = StringSetting('proxySiteRulesJson', section: 'proxy', defaultValue: '[]');
+
+  /// Local Clash / Mihomo / sing-box External Controller API base URL.
+  static const proxyClashApiUrl = StringSetting(
+    'proxyClashApiUrl',
+    section: 'proxy',
+    defaultValue: 'http://127.0.0.1:9090',
+  );
+
+  /// Active Clash selector group name for auto node switching.
+  static const proxyClashGroup = StringSetting('proxyClashGroup', section: 'proxy', defaultValue: 'PROXY');
+
+  /// Local loopback HTTP proxy port exposed by v2rayNG / Clash / sing-box.
+  static const proxyLocalRelayPort = IntSetting(
+    'proxyLocalRelayPort',
+    section: 'proxy',
+    defaultValue: 10809,
+    min: 1,
+    max: 65535,
+    resetOutOfRange: true,
+  );
+
+  /// Opt-in flag routing Live Translation AI requests through the smart proxy.
+  static const proxyRouteTranslation = BoolSetting('proxyRouteTranslation', section: 'proxy', defaultValue: false);
+
   // ---- window, exit, startup (window_size_controller.dart, exit_settings_controller.dart, startup_controller.dart) ----
 
   /// Restore the main window's last normal bounds and maximized state.
@@ -385,6 +420,14 @@ abstract final class _SourcesWindowSettings {
     enableAppProxy,
     appProxyHost,
     appProxyPort,
+    proxyRoutingMode,
+    proxySubscriptionsJson,
+    proxyNodesMetaJson,
+    proxySiteRulesJson,
+    proxyClashApiUrl,
+    proxyClashGroup,
+    proxyLocalRelayPort,
+    proxyRouteTranslation,
     rememberWindowGeometry,
     windowWidth,
     windowHeight,

@@ -209,9 +209,18 @@ void _addGeneralNetworkAndData(_Catalog c) {
       keywords: ['配置', 'JSON', '预览', 'config', 'preview', '诊断'],
     )
     ..subpage = null
-    // ---- D6: Network Proxy (Basic, ST-198..ST-199) ----
+    // ---- D6: Network Proxy & Subscription Routing (Basic, ST-198..ST-199) ----
     ..section = SettingsSection.network
     ..tier = SettingsTier.basic
+    ..group = 'proxy_subscriptions_group_title'
+    ..link(
+      'proxy_subscriptions',
+      'proxy_subscriptions_title',
+      AppIcons.settingsAppProxy,
+      route: RoutePath.kProxySubscriptions,
+      desc: 'proxy_subscriptions_desc',
+      keywords: ['订阅', '节点', 'v2ray', 'clash', 'sing-box', 'vpn', '自动选优', 'proxy', 'subscription'],
+    )
     ..group = 'app_proxy_group_title'
     ..add(
       'app_proxy',

@@ -4588,5 +4588,8 @@
     "youtube_chat_notice": "オンライン視聴者は配信ページに現在の視聴者数がある場合のみ表示し、総視聴数をオンラインとして数えることはありません。",
     "youtube_directory_scope": "YouTube ライブのおすすめです。チャンネルを見るには名前や @ハンドルで検索するか、動画、ライブ、チャンネルのリンクを貼り付けてください。フォローはチャンネルを保持し、現在の配信を探します。",
     "youtube_quality_dash_auto": "DASH 自動",
-    "youtube_quality_hls_auto": "HLS 自動"
+    "youtube_quality_hls_auto": "HLS 自動",
+    "proxy_subscriptions_group_title": "Smart Proxy Subscriptions",
+    "proxy_subscriptions_title": "Proxy Subscriptions & Auto-Best Node",
+    "proxy_subscriptions_desc": "Import v2ray / Clash / sing-box subscriptions or bridge local clients with per-platform auto-best routing"
 }

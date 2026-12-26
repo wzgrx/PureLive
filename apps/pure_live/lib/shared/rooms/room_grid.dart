@@ -12,6 +12,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/pillars/pillar_preferences.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
@@ -89,6 +90,16 @@ final class RoomGridGeometry {
     bool follows = false,
     bool? phone,
   }) {
+    final density = watchBrowseDensity(ref);
+    if (density != LiveBrowseDensity.balanced) {
+      final metrics = LiveBrowseDensityMetrics.compute(
+        density: density,
+        viewportWidth: width,
+        textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
+        horizontalPadding: roomGridPaddingFor(MediaQuery.sizeOf(context).width),
+      );
+      return RoomGridGeometry._(metrics.columns, metrics.itemWidth, metrics.rowHeight);
+    }
     final size = watchRoomCardSize(ref, follows: follows, phone: phone);
     final windowWidth = MediaQuery.sizeOf(context).width;
     final mobile = phone ?? isPhoneDevice;
@@ -203,31 +214,51 @@ class RoomGridCard extends ConsumerWidget {
         watchSetting(ref, Settings.liveAlertEnabled) &&
         watchSetting(ref, Settings.liveAlertRoomKeys).contains(room.identityKey);
     final store = ref.read(storeProvider);
-    final card = LiveRoomCard(
-      data: policy.cardOf(room, now: now ?? ref.read(roomClockProvider)()),
-      // Issue #10: on every other page a followed room has its heart.
-      followed:
-          !follow && ref.watch(followKeysProvider.select((keys) => keys.value?.contains(room.identityKey) ?? false)),
-      appearance: appearance,
-      dense: dense,
-      mixedPlatforms: mixedPlatforms,
-      statusPending: statusPending,
-      statusPendingLabel: statusPendingLabel,
-      onTap: onOpen ?? () => unawaited(AppNavigator.toLiveRoomDetail(liveRoom: room)),
-      onLongPress: () => unawaited(
-        showRoomMenu(
-          context,
-          store: store,
-          room: room,
-          sourceRooms: sourceRooms,
-          actions: [if (alerts) roomLiveAlertAction(context, store: store, room: room)],
-        ),
+    final density = watchBrowseDensity(ref);
+    final cardData = policy.cardOf(room, now: now ?? ref.read(roomClockProvider)());
+    final openRoom = onOpen ?? () => unawaited(AppNavigator.toLiveRoomDetail(liveRoom: room));
+    void openMenu() => unawaited(
+      showRoomMenu(
+        context,
+        store: store,
+        room: room,
+        sourceRooms: sourceRooms,
+        actions: [if (alerts) roomLiveAlertAction(context, store: store, room: room)],
       ),
     );
-    if (!bell) return card;
+    final Widget card;
+    if (density == LiveBrowseDensity.compactTable) {
+      card = LiveCompactRoomTableRow(
+        title: cardData.title,
+        anchorName: cardData.anchorName,
+        platformName: cardData.platformName ?? cardData.platformId.toUpperCase(),
+        isLive: cardData.isLive,
+        audienceText: cardData.audience?.value,
+        durationText: cardData.durationLabel,
+        alertLabel: statusPendingLabel ?? cardData.restrictionLabel,
+        onTap: openRoom,
+        onLongPress: openMenu,
+      );
+    } else {
+      card = LiveRoomCard(
+        data: cardData,
+        // Issue #10: on every other page a followed room has its heart.
+        followed:
+            !follow && ref.watch(followKeysProvider.select((keys) => keys.value?.contains(room.identityKey) ?? false)),
+        appearance: appearance,
+        dense: dense,
+        mixedPlatforms: mixedPlatforms,
+        statusPending: statusPending,
+        statusPendingLabel: statusPendingLabel,
+        onTap: openRoom,
+        onLongPress: openMenu,
+      );
+    }
+    final prewarmed = LivePointerPrewarm(onPrewarm: () => LiveRoomPrewarmHub.instance.prewarm(room), child: card);
+    if (!bell) return prewarmed;
     return Stack(
       children: [
-        card,
+        prewarmed,
         const Positioned(top: 6, right: 6, child: IgnorePointer(child: RoomLiveAlertBell())),
       ],
     );

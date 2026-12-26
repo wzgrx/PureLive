@@ -4588,5 +4588,8 @@
     "youtube_chat_notice": "Os espectadores online só aparecem quando a página da live informa quantos assistem agora; o total de visualizações nunca conta como online.",
     "youtube_directory_scope": "Recomendações de lives do YouTube. Para ver um canal, busque o nome ou @identificador, ou cole um link de vídeo, live ou canal; seguir mantém o canal e encontra a transmissão atual.",
     "youtube_quality_dash_auto": "DASH automático",
-    "youtube_quality_hls_auto": "HLS automático"
+    "youtube_quality_hls_auto": "HLS automático",
+    "proxy_subscriptions_group_title": "Smart Proxy Subscriptions",
+    "proxy_subscriptions_title": "Proxy Subscriptions & Auto-Best Node",
+    "proxy_subscriptions_desc": "Import v2ray / Clash / sing-box subscriptions or bridge local clients with per-platform auto-best routing"
 }

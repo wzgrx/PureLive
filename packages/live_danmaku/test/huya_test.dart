@@ -1154,7 +1154,7 @@ void main() {
           _args(
             superChats: () {
               fetches++;
-              return fetches == 1 ? first.future : Future.value([_entry('delayed')]);
+              return fetches == 1 ? first.future : Future.syncValue([_entry('delayed')]);
             },
           ),
         );
@@ -1231,7 +1231,7 @@ void main() {
       final connection = HuyaDanmakuConnection(connector: connector.call);
       await _fastBoard(waits, () async {
         await connection.connect(
-          _args(superChats: () => ++fetches == 1 ? first.future : Future.value(const <LiveSuperChatMessage>[])),
+          _args(superChats: () => ++fetches == 1 ? first.future : Future.syncValue(const <LiveSuperChatMessage>[])),
         );
         final twoNotices = _serverFrame({
           'command': 22,
@@ -1268,7 +1268,7 @@ void main() {
               fetches++;
               if (fetches == 1) return Future.error(const NetworkFailure(SiteIds.huya, 'offline'));
               if (fetches == 2) return Completer<List<LiveSuperChatMessage>>().future;
-              return Future.value([_entry('late', messageId: 'huya:9')]);
+              return Future.microtask(() => [_entry('late', messageId: 'huya:9')]);
             },
           ),
         );
@@ -1371,8 +1371,8 @@ void main() {
         await connector.channels.single.incoming.close();
         await _until(() => connector.channels.length == 2 && connection.isConnected);
       });
-      expect(delays.first, const Duration(seconds: 2), reason: 'one endpoint: 1 s × (1 round + 1)');
-      expect(connector.endpoints, [HuyaDanmakuProtocol.endpoint, HuyaDanmakuProtocol.endpoint]);
+      expect(delays.first, const Duration(seconds: 1), reason: 'rotates immediately to CDN fallback endpoint');
+      expect(connector.endpoints, [HuyaDanmakuProtocol.endpoint, HuyaDanmakuProtocol.fallbackEndpoint]);
       expect(connector.channels.first.closed, isTrue);
       expect(connector.channels.last.sent, [_register, _heartbeat]);
       expect(events, [
@@ -1393,7 +1393,7 @@ void main() {
         await _until(() => events.whereType<DanmakuClosed>().isNotEmpty);
       });
       expect(delays, [
-        for (final seconds in [2, 3, 4, 5, 6, 6, 6, 6]) Duration(seconds: seconds),
+        for (final seconds in [1, 2, 2, 3, 3, 4, 4, 5]) Duration(seconds: seconds),
       ]);
       expect(connector.endpoints, hasLength(9));
       expect(events.first, const DanmakuReconnecting(DanmakuInterruption.disconnected));

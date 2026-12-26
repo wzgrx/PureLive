@@ -52,6 +52,9 @@ import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
+import 'package:pure_live/shared/translate/translation_control_sheet.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
+import 'package:pure_live/shared/translate/translation_widgets.dart';
 
 export 'package:pure_live/features/live_play/dialogs/player_dialogs.dart' show videoFits;
 
@@ -235,7 +238,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
 
   /// Whether the picture's mini window button shows (U.2j: Android's
   /// picture-in-picture or the desktop mini window).
-  late final Future<bool> _pipSupported = RoomMiniScope.maybeOf(context)?.supported() ?? Future.value(false);
+  late final Future<bool> _pipSupported = RoomMiniScope.maybeOf(context)?.supported() ?? Future.syncValue(false);
 
   /// The picture keeps its element (and its texture) when picture-in-picture
   /// or a presentation swaps the layout around it (M13.16).
@@ -292,6 +295,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
 
   /// The platform's bundled emoticons, flown as pictures (U.2h c1).
   EmoteTable _emotes = EmoteTable.empty;
+  TranslationHost? _translationHost;
 
   LiveRoomController get _room => widget.controller;
 
@@ -308,8 +312,16 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     _paused = _room.session.state.status == PlaybackStatus.paused;
     _volume = _room.session.state.volume;
     _playback = _room.session.states.listen(_onPlayback);
-    _replayScrub = ReplayScrubController(archive: () => _room.archive, onInteract: _touch, onHolding: _holdControls);
+    _replayScrub = ReplayScrubController(
+      archive: () => _room.archive,
+      onInteract: _touch,
+      onHolding: _holdControls,
+      positionOf: () => _room.archivePosition,
+      seekTo: _room.seekArchive,
+    );
     _room.addListener(_syncReplayScrub);
+    _translationHost = ref.read(translationHostProvider);
+    unawaited(_translationHost!.attachRoom(_room));
     widget.replayRemote?.attach(this, onKey: _replayRemoteKey, onCancel: _cancelRemoteInteraction);
     _scheduleHide();
     // The bundled emoticons, read once per platform (as the chat list).
@@ -343,7 +355,9 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     }
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller.removeListener(_syncReplayScrub);
+      unawaited(_translationHost?.detachRoom(oldWidget.controller));
       _room.addListener(_syncReplayScrub);
+      unawaited(_translationHost?.attachRoom(_room));
       _replayScrub.syncOwner();
       _zoomRoomKey = _room.room.identityKey;
       _zoom.reset();
@@ -502,6 +516,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     _zoom.dispose();
     _statusWidth.dispose();
     _room.removeListener(_syncReplayScrub);
+    unawaited(_translationHost?.detachRoom(_room));
     _replayScrub.dispose();
     _hide?.cancel();
     _doubleTapWindow?.cancel();
@@ -1455,6 +1470,13 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
         );
       },
     );
+    final (topBarH, bottomBarH) = _bars();
+    final isDouyinVertical = widget.display == RoomDisplay.portraitFullscreen && _room.site.id == SiteIds.douyin;
+    final captionLayoutKey = switch (widget.display) {
+      RoomDisplay.inline => 'inline',
+      RoomDisplay.portraitFullscreen => isDouyinVertical ? 'douyinVertical' : 'portraitFullscreen',
+      RoomDisplay.fullscreen || RoomDisplay.windowFullscreen => 'landscape',
+    };
     return ColoredBox(
       color: OnVideoColors.ground,
       child: MouseRegion(
@@ -1464,6 +1486,22 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
           children: [
             video,
             Positioned(left: 0, top: 0, right: 0, bottom: widget.overlayBottom, child: overlay),
+            if (!widget.pip)
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: widget.overlayBottom,
+                child: RoomCaptionLayer(
+                  layoutKey: captionLayoutKey,
+                  isDouyinVertical: isDouyinVertical,
+                  controlsVisible: _controls,
+                  locked: _locked,
+                  topObstruction: _controls && !_locked ? topBarH : 0,
+                  bottomObstruction: _controls && !_locked ? bottomBarH : 0,
+                  onOpenTranscript: () => unawaited(showTranscriptDrawerSheet(context)),
+                ),
+              ),
           ],
         ),
       ),

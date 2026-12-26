@@ -4,6 +4,7 @@ import 'package:pure_live/features/settings/settings_dialogs.dart';
 import 'package:pure_live/shared/settings/settings_text_presenter.dart';
 import 'package:pure_live/tv/phone/tv_phone_dialogs.dart';
 import 'package:pure_live/tv/settings/tv_color_grid.dart';
+import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 
 /// The phone's settings rows and dialogs in their TV look (A17.9 c2, c7):
@@ -20,6 +21,7 @@ class TvSettingsStyle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scale = TvScale.of(context);
     return Theme(
       data: theme.copyWith(
         filledButtonTheme: FilledButtonThemeData(style: _focusStyle(theme.filledButtonTheme.style)),
@@ -30,6 +32,16 @@ class TvSettingsStyle extends StatelessWidget {
       ),
       child: SettingsRowStyle(
         tv: true,
+        // #358: lock shared SettingsRow / SettingsGroup subpages (Platforms, IPTV,
+        // Navigation, Refresh, etc.) onto the exact TvScale ladder of TvSettingsRow.
+        titleFontSize: scale.px(TvTextSize.row),
+        subtitleFontSize: scale.px(TvTextSize.small),
+        groupTitleFontSize: scale.px(TvTextSize.small),
+        valueFontSize: scale.px(TvTextSize.body),
+        noteFontSize: scale.px(TvTextSize.small),
+        minRowHeight: scale.pxText(64),
+        rowPadding: EdgeInsets.symmetric(horizontal: scale.px(20), vertical: scale.px(12)),
+        iconSize: scale.pxText(24),
         child: AppOptionPresenter(
           present: presentTvOptions,
           child: SettingsColorPresenter(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:live_core/live_core.dart';
 import 'package:live_record/live_record.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -11,6 +12,7 @@ import 'package:pure_live/shared/record/record_state.dart';
 import 'package:pure_live/shared/record/record_status_card.dart';
 import 'package:pure_live/shared/record/saved_file.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/translation_widgets.dart';
 
 /// What a card's buttons do (the page owns the recorder).
 final class RecorderCardActions {
@@ -99,6 +101,8 @@ class RecorderTaskCard extends StatefulWidget {
     required this.actions,
     this.wide = false,
     this.now,
+    this.subtitleJob,
+    this.onExportSubtitles,
     super.key,
   });
 
@@ -119,6 +123,12 @@ class RecorderTaskCard extends StatefulWidget {
 
   /// The buttons.
   final RecorderCardActions actions;
+
+  /// Optional decoupled bilingual `.srt` post-processing state.
+  final RecordingSubtitleJobState? subtitleJob;
+
+  /// Optional callback triggering decoupled `.srt` export for a completed MP4.
+  final void Function(RecordTask task, String outputPath)? onExportSubtitles;
 
   /// A wide page: the larger cover (160×90 instead of 96×54).
   final bool wide;
@@ -291,6 +301,13 @@ class _RecorderTaskCardState extends State<RecorderTaskCard> {
                         if (widget.task() case final task?) actions.reason(context, task);
                       },
                     ),
+                    if (output != null && widget.onExportSubtitles != null)
+                      RecordingSubtitleCardSection(
+                        job: widget.subtitleJob,
+                        onStartExport: () {
+                          if (widget.task() case final task?) widget.onExportSubtitles!(task, output);
+                        },
+                      ),
                   ],
                 ),
               ),

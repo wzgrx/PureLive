@@ -656,6 +656,17 @@ class _BlockEntriesDialogState extends ConsumerState<_BlockEntriesDialog> {
 
   void _showUndo(String value, int index) {
     _undoTimer?.cancel();
+    if (LiveIslandScope.maybeOf(context) != null) {
+      final lists = ref.read(storeProvider).blockLists;
+      final kind = widget.kind;
+      LiveIsland.showUndo(
+        context,
+        message: i18n('shield_removed', args: {'value': value}),
+        undoLabel: i18n('room_undo'),
+        onUndo: () => unawaited(restoreBlockEntry(lists, kind, value, index)),
+      );
+      return;
+    }
     final accessible = MediaQuery.accessibleNavigationOf(context);
     final duration = accessible ? AppToast.accessibleActionDuration : blockUndoDuration;
     setState(() => _undo = _PendingUndo(value: value, index: index));

@@ -4588,5 +4588,8 @@
     "youtube_chat_notice": "Çevrimiçi izleyiciler yalnızca canlı sayfa şu anda izleyen sayısını verdiğinde gösterilir; toplam görüntülenme asla çevrimiçi sayılmaz.",
     "youtube_directory_scope": "YouTube canlı önerileri. Bir kanalı izlemek için adını veya @kullanıcı adını arayın ya da video, canlı veya kanal bağlantısı yapıştırın; takip kanalı tutar ve güncel yayınını bulur.",
     "youtube_quality_dash_auto": "DASH otomatik",
-    "youtube_quality_hls_auto": "HLS otomatik"
+    "youtube_quality_hls_auto": "HLS otomatik",
+    "proxy_subscriptions_group_title": "Smart Proxy Subscriptions",
+    "proxy_subscriptions_title": "Proxy Subscriptions & Auto-Best Node",
+    "proxy_subscriptions_desc": "Import v2ray / Clash / sing-box subscriptions or bridge local clients with per-platform auto-best routing"
 }

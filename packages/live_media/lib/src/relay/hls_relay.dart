@@ -13,6 +13,37 @@ import 'package:meta/meta.dart';
 /// Restores one segment's bytes (Bigo's descrambling).
 typedef SegmentRestore = Uint8List Function(Uint8List segment);
 
+/// Read-only snapshot of an HLS media segment observed passively by [HlsRoute].
+@immutable
+final class HlsObservedSegment {
+  /// Creates an observed HLS segment record.
+  const new({
+    required this.sequence,
+    required this.uri,
+    required this.bytes,
+    this.durationUs = 0,
+    this.discontinuity = false,
+  });
+
+  /// Media sequence number of the segment (from `#EXT-X-MEDIA-SEQUENCE` or monotonic fallback).
+  final int sequence;
+
+  /// Upstream URI of the segment.
+  final Uri uri;
+
+  /// Raw (or descrambled) segment bytes.
+  final Uint8List bytes;
+
+  /// Parsed `#EXTINF` duration in microseconds, or `0` when unknown.
+  final int durationUs;
+
+  /// Whether `#EXT-X-DISCONTINUITY` preceded this segment.
+  final bool discontinuity;
+}
+
+/// Passive read-only HLS segment observer invoked after segment delivery bytes are ready.
+typedef HlsSegmentObserver = void Function(HlsObservedSegment segment);
+
 /// What the HLS relay does for a line the engine cannot fetch by itself.
 @immutable
 final class HlsRelayRecipe {
@@ -129,6 +160,9 @@ final class _Entry {
   Uri url;
   final _Kind kind;
   SegmentRestore? restore;
+  int sequence = 0;
+  int durationUs = 0;
+  bool discontinuity = false;
 }
 
 /// Resolves a fresh line for the same quality and line as [current].
@@ -165,6 +199,7 @@ final class HlsRoute {
     this.maxPlaylistBytes = 4 << 20,
     this.maxRestoredBytes = 64 << 20,
     this.prefetch,
+    this._onSegment,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now,
        _cookies = HlsSessionCookies(now: now) {
@@ -204,6 +239,7 @@ final class HlsRoute {
 
   final DateTime Function() _now;
   final HlsSessionCookies _cookies;
+  HlsSegmentObserver? _onSegment;
   LivePlayLine _line;
   final _index = _Entry(Uri(), _Kind.playlist, null);
   final _playlists = <String, _Entry>{};
@@ -212,9 +248,17 @@ final class HlsRoute {
   List<String> _masterChildren = const [];
   final _windows = <_Entry, HlsMediaWindow>{};
   var _next = 0;
+  var _observedSequence = 0;
   var _closed = false;
   var _renewals = 0;
   Timer? _renewTimer;
+
+  /// Attaches or clears the passive read-only segment observer (`null` = zero overhead).
+  // ignore: use_setters_to_change_properties
+  void setSegmentObserver(HlsSegmentObserver? observer) => _onSegment = observer;
+
+  /// Whether a passive segment observer is currently attached.
+  bool get hasSegmentObserver => _onSegment != null;
 
   static const _indexName = 'index.m3u8';
   static final _uriAttribute = RegExp('URI="([^"]*)"');
@@ -290,10 +334,23 @@ final class HlsRoute {
   String rewrite(String text, Uri base, {SegmentRestore? restore, bool index = false}) {
     final master = text.contains('#EXT-X-STREAM-INF');
     final children = <String>[];
-    String? local(String reference, _Kind kind) {
+    int? mediaSequence;
+    var segmentOffset = 0;
+    var pendingDurationUs = 0;
+    var pendingDiscontinuity = false;
+
+    String? local(String reference, _Kind kind, {int? sequence, int durationUs = 0, bool discontinuity = false}) {
       final url = _resolve(base, reference);
       if (url == null) return null;
       final name = _name(url, kind, kind == _Kind.segment ? restore : null);
+      if (kind == _Kind.segment) {
+        final entry = _media[name];
+        if (entry != null) {
+          if (sequence != null) entry.sequence = sequence;
+          if (durationUs > 0) entry.durationUs = durationUs;
+          if (discontinuity) entry.discontinuity = true;
+        }
+      }
       if (kind == _Kind.playlist) children.add(name);
       return _local(name).toString();
     }
@@ -304,10 +361,39 @@ final class HlsRoute {
       if (line.isEmpty) {
         out.writeln();
       } else if (!line.startsWith('#')) {
-        out.writeln(local(line, master ? _Kind.playlist : _Kind.segment) ?? raw);
+        if (master) {
+          out.writeln(local(line, _Kind.playlist) ?? raw);
+        } else {
+          final seq = mediaSequence == null ? null : mediaSequence + segmentOffset;
+          segmentOffset++;
+          out.writeln(
+            local(
+                  line,
+                  _Kind.segment,
+                  sequence: seq,
+                  durationUs: pendingDurationUs,
+                  discontinuity: pendingDiscontinuity,
+                ) ??
+                raw,
+          );
+          pendingDurationUs = 0;
+          pendingDiscontinuity = false;
+        }
       } else {
         final colon = line.indexOf(':');
-        final kind = switch (colon < 0 ? line : line.substring(0, colon)) {
+        final tag = colon < 0 ? line : line.substring(0, colon);
+        if (tag == '#EXT-X-MEDIA-SEQUENCE' && colon >= 0) {
+          mediaSequence = int.tryParse(line.substring(colon + 1).trim());
+        } else if (tag == '#EXTINF' && colon >= 0) {
+          final rawDur = line.substring(colon + 1).split(',').first.trim();
+          final sec = double.tryParse(rawDur);
+          if (sec != null && sec.isFinite && sec > 0) {
+            pendingDurationUs = (sec * 1000000).round();
+          }
+        } else if (tag == '#EXT-X-DISCONTINUITY') {
+          pendingDiscontinuity = true;
+        }
+        final kind = switch (tag) {
           '#EXT-X-KEY' || '#EXT-X-SESSION-KEY' => _Kind.key,
           '#EXT-X-MAP' => _Kind.map,
           '#EXT-X-MEDIA' || '#EXT-X-I-FRAME-STREAM-INF' || '#EXT-X-RENDITION-REPORT' => _Kind.playlist,
@@ -410,12 +496,32 @@ final class HlsRoute {
           ..statusCode = HttpStatus.ok
           ..contentLength = body.length
           ..add(body);
+        if (entry.kind == _Kind.segment) _notifySegmentObserver(entry, body);
       } else {
         response
           ..statusCode = HttpStatus.ok
           ..bufferOutput = false;
         if (answer.contentLength >= 0) response.contentLength = answer.contentLength;
-        await response.addStream(answer.body);
+        if (entry.kind == _Kind.segment && _onSegment != null) {
+          final tee = BytesBuilder(copy: false);
+          var withinLimit = true;
+          await for (final chunk in answer.body) {
+            response.add(chunk);
+            if (withinLimit) {
+              if (tee.length + chunk.length <= maxRestoredBytes) {
+                tee.add(chunk);
+              } else {
+                withinLimit = false;
+                tee.clear();
+              }
+            }
+          }
+          if (withinLimit && tee.isNotEmpty) {
+            _notifySegmentObserver(entry, tee.takeBytes());
+          }
+        } else {
+          await response.addStream(answer.body);
+        }
       }
     } on Object {
       // Upstream or player went away mid-body, or the restorer refused it;
@@ -444,6 +550,7 @@ final class HlsRoute {
         ..statusCode = HttpStatus.ok
         ..contentLength = body.length
         ..add(body);
+      _notifySegmentObserver(entry, body);
     } on Object {
       try {
         response.statusCode = HttpStatus.badGateway;
@@ -535,9 +642,29 @@ final class HlsRoute {
     }
   }
 
+  void _notifySegmentObserver(_Entry entry, Uint8List bytes) {
+    final observer = _onSegment;
+    if (observer == null || _closed) return;
+    final sequence = entry.sequence > 0 ? entry.sequence : ++_observedSequence;
+    try {
+      observer(
+        HlsObservedSegment(
+          sequence: sequence,
+          uri: entry.url,
+          bytes: bytes,
+          durationUs: entry.durationUs,
+          discontinuity: entry.discontinuity,
+        ),
+      );
+    } on Object {
+      // Passive segment observer must never break playback delivery.
+    }
+  }
+
   /// Stops serving and drops upstream connections.
   void close() {
     _closed = true;
+    _onSegment = null;
     _renewTimer?.cancel();
     for (final window in _windows.values) {
       window.close();

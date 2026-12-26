@@ -297,7 +297,17 @@ extension _LivePlayPagePanels on _LivePlayPageState {
                 child: Semantics(
                   button: true,
                   label: i18n('close'),
-                  child: const ColoredBox(color: AppScrims.modal),
+                  child: ColoredBox(
+                    color: Color.fromARGB(
+                      computeLiveSheetScrimAlpha(
+                        fraction: constraints.maxHeight > 0 ? panelHeight / constraints.maxHeight : 0.6,
+                        clearHalfScrim: true,
+                      ),
+                      8,
+                      11,
+                      16,
+                    ),
+                  ),
                 ),
               ),
             ),

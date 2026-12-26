@@ -115,6 +115,7 @@ class MainActivity : AudioServiceActivity() {
         private const val DEVICE_CONTROLS_CHANNEL = "pure_live/device_controls"
         private const val PIP_TOGGLE = "com.mystyle.purelive.PIP_TOGGLE"
         private const val PIP_MUTE = "com.mystyle.purelive.PIP_MUTE"
+        private const val BACK_DEDUP_WINDOW_MS = 150L
         private var playbackWakeLock: PowerManager.WakeLock? = null
         private var playbackWifiLock: WifiManager.WifiLock? = null
 
@@ -166,6 +167,14 @@ class MainActivity : AudioServiceActivity() {
     private var autoEnterPip = false
     private var predictiveBackEnabled = false
     private var predictiveBackRegistered = false
+    // #357: Android 9 (API < 33) TV remotes can deliver KEYCODE_BACK via both
+    // KeyEvent and Activity.onBackPressed (plus repeats). Track each physical
+    // press by (deviceId, downTime) so one click dispatches strictly once.
+    private var activeBackDeviceId: Int? = null
+    private var activeBackDownTime: Long = -1L
+    private var lastHandledBackDeviceId: Int? = null
+    private var lastHandledBackDownTime: Long = -1L
+    private var lastHandledBackUptimeMs: Long = -1L
     private var displayListenerRegistered = false
     private var lastPublishedDisplayModeInfo: Map<String, Any>? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -899,10 +908,55 @@ class MainActivity : AudioServiceActivity() {
         predictiveBackRegistered = false
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && remoteInputDialog?.isShowing != true) {
+            if (event.repeatCount > 0) return true
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && predictiveBackEnabled) {
+                when (event.action) {
+                    KeyEvent.ACTION_DOWN -> {
+                        if (activeBackDeviceId == event.deviceId && activeBackDownTime == event.downTime) {
+                            return true
+                        }
+                        activeBackDeviceId = event.deviceId
+                        activeBackDownTime = event.downTime
+                        return true
+                    }
+
+                    KeyEvent.ACTION_UP -> {
+                        val matchesActive =
+                            activeBackDeviceId == event.deviceId && activeBackDownTime == event.downTime
+                        activeBackDeviceId = null
+                        activeBackDownTime = -1L
+                        if (event.isCanceled) return true
+                        if (lastHandledBackDeviceId == event.deviceId && lastHandledBackDownTime == event.downTime) {
+                            return true
+                        }
+                        if (!matchesActive && lastHandledBackUptimeMs >= 0L &&
+                            SystemClock.uptimeMillis() - lastHandledBackUptimeMs < BACK_DEDUP_WINDOW_MS
+                        ) {
+                            return true
+                        }
+                        lastHandledBackDeviceId = event.deviceId
+                        lastHandledBackDownTime = event.downTime
+                        lastHandledBackUptimeMs = SystemClock.uptimeMillis()
+                        dispatchPresentationBack()
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     @Deprecated("Hardware Back on vendor builds still arrives here; keep the live room's arbitration.")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (predictiveBackEnabled) {
+            val now = SystemClock.uptimeMillis()
+            if (lastHandledBackUptimeMs >= 0L && now - lastHandledBackUptimeMs < BACK_DEDUP_WINDOW_MS) {
+                return
+            }
+            lastHandledBackUptimeMs = now
             dispatchPresentationBack()
             return
         }
@@ -980,6 +1034,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onStop() {
+        activeBackDeviceId = null
+        activeBackDownTime = -1L
         unregisterDisplayListener()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) unregisterPredictiveBack()
         super.onStop()

@@ -89,7 +89,7 @@ class _CaptureEngine implements PlayerEngine, VideoFrameCapture {
   @override
   Future<Uint8List?> captureVideoFrame() {
     captures++;
-    return answer?.call() ?? Future.value(_png);
+    return answer?.call() ?? Future.syncValue(_png);
   }
 
   @override

@@ -99,9 +99,9 @@ final class YouTubeSite extends LiveSite
   /// Discovers public current-live shelves, cached briefly in this adapter.
   @override
   Future<List<LiveCategory>> getCategories(int page, int pageSize) {
-    if (page != 1 || pageSize < 1) return Future.value(const []);
+    if (page != 1 || pageSize < 1) return Future.syncValue(const []);
     if (_areas != null && _areasAt != null && _clock().difference(_areasAt!) < const Duration(minutes: 15)) {
-      return Future.value(_categoryGroups(_areas!));
+      return Future.syncValue(_categoryGroups(_areas!));
     }
     return _areaLoad ??= _loadAreas().whenComplete(() => _areaLoad = null);
   }

@@ -419,7 +419,7 @@ final class AutoRoomSwitch {
         return await store.savedRoomQueue.all().timeout(lookupTimeout);
       case AutoRoomFallbackMode.popular:
         final found =
-            await (siteOf(source.platform)?.getRecommendRooms(pageSize: pageBudget) ?? Future.value(<LiveRoom>[]))
+            await (siteOf(source.platform)?.getRecommendRooms(pageSize: pageBudget) ?? Future.syncValue(<LiveRoom>[]))
                 .timeout(lookupTimeout);
         return found.take(pageBudget).toList()..shuffle(_random);
       case AutoRoomFallbackMode.category:

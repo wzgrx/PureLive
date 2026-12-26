@@ -51,6 +51,13 @@ abstract interface class MediaInput {
   Future<void> close();
 }
 
+/// Optional extension on relayed [MediaInput] exposing the underlying
+/// [RelayInput] for passive zero-copy stream observation (e.g. live translation).
+abstract interface class ObservableMediaInput implements MediaInput {
+  /// The active loopback relay input backing this media stream.
+  RelayInput get relay;
+}
+
 /// An input opened from a recipe: its relay input plus whatever grant it
 /// holds.
 abstract interface class OwnedInput {
@@ -265,7 +272,7 @@ final class _DirectInput implements MediaInput {
   Future<void> close() async => _closed = true;
 }
 
-final class _RelayedInput implements MediaInput {
+final class _RelayedInput implements ObservableMediaInput {
   new(this.source, this.route, this._input, this._owned, {required this.onDemand, required this.start});
 
   @override
@@ -276,6 +283,9 @@ final class _RelayedInput implements MediaInput {
 
   final RelayInput _input;
   final OwnedInput? _owned;
+
+  @override
+  RelayInput get relay => _input;
 
   @override
   final bool onDemand;

@@ -113,7 +113,7 @@ Future<_Room> _pump(
   if (Platform.environment['PURELIVE_QA_DIR']?.isNotEmpty == true && font?.isNotEmpty == true) {
     await tester.runAsync(() async {
       final bytes = ByteData.sublistView(await File(font!).readAsBytes());
-      await (FontLoader('PureLiveQa314')..addFont(Future.value(bytes))).load();
+      await (FontLoader('PureLiveQa314')..addFont(Future.syncValue(bytes))).load();
     });
     reviewFamily = 'PureLiveQa314';
   }

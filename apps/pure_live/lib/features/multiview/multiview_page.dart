@@ -44,6 +44,7 @@ import 'package:pure_live/shared/rooms/room_navigation.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/rooms/video_fit.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 part 'multiview_page_actions.dart';
 part 'multiview_page_chrome.dart';
@@ -152,6 +153,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   bool _projectionChoosing = false;
   PlaybackRemote? _remote;
   RemotePlaybackTarget? _remoteTarget;
+  TranslationHost? _translationHost;
 
   /// The screen was sideways when the fullscreen began (a tablet held so):
   /// leaving turns it back sideways, not upright (issue #5).
@@ -160,6 +162,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   @override
   void initState() {
     super.initState();
+    _translationHost = ref.read(translationHostProvider);
     final services = ref.read(appServicesProvider);
     final store = services.store;
     final sites = ref.read(sitesProvider);
@@ -261,6 +264,20 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     bool visible(int? id) => cells.indexed.any((entry) => entry.$2.id == id && _controller.isCellPresented(entry.$1));
     if (!exists(_selectedId) || !visible(_selectedId)) _selectedId = null;
     if (!exists(_targetId) || !visible(_targetId)) _targetId = null;
+    final translationHost = _translationHost;
+    if (mounted && translationHost != null && translationHost.preferences.enabled) {
+      unawaited(
+        translationHost.syncMultiview(
+          TranslationMultiviewState(
+            cells: [for (final cell in _controller.cells) (id: cell.id, roomKey: cell.room?.identityKey)],
+            audioIndex: _controller.audioIndex,
+            mixAudio: _controller.mixAudio,
+            allMuted: _controller.allMuted,
+            focusedCellId: _selectedId,
+          ),
+        ),
+      );
+    }
   }
 
   void _foregroundPolicyChanged() {
@@ -287,6 +304,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     _controller
       ..removeListener(_onControllerChanged)
       ..dispose();
+    if (_translationHost case final host?) unawaited(host.leaveMultiview());
     super.dispose();
   }
 

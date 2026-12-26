@@ -4588,5 +4588,8 @@
     "youtube_chat_notice": "Gli spettatori online appaiono solo quando la pagina della diretta fornisce il numero di chi guarda ora; le visualizzazioni totali non contano mai come online.",
     "youtube_directory_scope": "Consigli di dirette YouTube. Per guardare un canale, cerca il nome o l’@handle, oppure incolla un link di video, diretta o canale; seguire mantiene il canale e trova la sua diretta attuale.",
     "youtube_quality_dash_auto": "DASH automatico",
-    "youtube_quality_hls_auto": "HLS automatico"
+    "youtube_quality_hls_auto": "HLS automatico",
+    "proxy_subscriptions_group_title": "Smart Proxy Subscriptions",
+    "proxy_subscriptions_title": "Proxy Subscriptions & Auto-Best Node",
+    "proxy_subscriptions_desc": "Import v2ray / Clash / sing-box subscriptions or bridge local clients with per-platform auto-best routing"
 }

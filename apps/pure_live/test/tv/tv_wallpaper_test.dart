@@ -96,7 +96,7 @@ void main() {
       live = await LiveStore.memory(cipher: FakeCipher());
       store = TvWallpaperStore(
         settings: live.settings,
-        files: TvWallpaperFiles(folder: Future.value(folder), http: NoNetworkHttp()),
+        files: TvWallpaperFiles(folder: Future.syncValue(folder), http: NoNetworkHttp()),
       );
     });
     tearDown(() async {
@@ -164,7 +164,7 @@ void main() {
       addTearDown(() => folder.deleteSync(recursive: true));
       final store = TvWallpaperStore(
         settings: services.store.settings,
-        files: TvWallpaperFiles(folder: Future.value(folder), http: NoNetworkHttp()),
+        files: TvWallpaperFiles(folder: Future.syncValue(folder), http: NoNetworkHttp()),
       );
       final scheme = ColorScheme.fromSeed(seedColor: LiveTheme.brandBlue, brightness: Brightness.dark);
       await tester.pumpWidget(

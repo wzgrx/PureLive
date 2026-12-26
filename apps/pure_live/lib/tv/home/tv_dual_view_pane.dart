@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/bootstrap.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/logic/multiview_geometry.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -682,15 +683,15 @@ class _FullState extends State<_FullView> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.escape || event.logicalKey == LogicalKeyboardKey.goBack) {
+    final backResult = RoomBackChannel.instance.handleKeyBack(event, () {
       if (_zoomed != null) {
         zoom(null);
       } else {
         Navigator.of(context).pop();
       }
-      return KeyEventResult.handled;
-    }
+    });
+    if (backResult == KeyEventResult.handled) return backResult;
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
     if (!_controls) {
       setState(() => _controls = true);
     }

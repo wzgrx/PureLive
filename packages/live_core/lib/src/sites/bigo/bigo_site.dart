@@ -228,7 +228,7 @@ final class BigoSite extends LiveSite
     }
     if (cancel == null) return await _share();
     final cards = await _fetchSnapshot(cancel);
-    _snapshot = Future.value(cards);
+    _snapshot = Future.syncValue(cards);
     _snapshotAt = _now();
     return cards;
   }
@@ -412,7 +412,7 @@ final class BigoSite extends LiveSite
   Future<String> _reusableToken() {
     final token = _token;
     final at = _tokenAt;
-    if (token != null && at != null && _young(at, tokenReuse)) return Future.value(token);
+    if (token != null && at != null && _young(at, tokenReuse)) return Future.syncValue(token);
     return _tokenFetch ??= _scoped(null, _fetchToken).then(
       (token) {
         _keepToken(token);

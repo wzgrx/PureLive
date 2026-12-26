@@ -1272,7 +1272,7 @@ class _FollowGridState extends ConsumerState<_FollowGrid> {
                     lastPage: lastPage,
                     totalItems: all.length,
                     canNext: page < lastPage,
-                    busy: progress != null,
+                    busy: paged ? _controller.exactRefreshing : progress != null,
                     pageSize: pageSize,
                     pageSizes: showSizes ? ({...sizes.options, pageSize}.toList()..sort()) : null,
                     showGoto: showGoto,

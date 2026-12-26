@@ -165,6 +165,13 @@ class _DanmakuSettingsBodyState extends ConsumerState<DanmakuSettingsBody> {
               subtitle: i18n('local_interaction_settings_desc'),
               onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kLocalInteraction)),
             ),
+            SettingsLinkRow(
+              key: const ValueKey('danmaku-link-live-translation'),
+              icon: AppIcons.localOverlay,
+              title: '实时字幕与翻译',
+              subtitle: '双语字幕、服务商预设、术语表与离线模型',
+              onTap: () => unawaited(openSettingsDestination<void>(context, RoutePath.kLiveTranslation)),
+            ),
           ],
         ),
         if (advancedGroups.isNotEmpty)

@@ -89,7 +89,10 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
       final duration = archive.duration;
       final max = duration.inMilliseconds.toDouble();
       final preview = widget.scrub.preview;
-      final value = (preview?.target ?? archive.position).inMilliseconds.toDouble().clamp(0.0, max > 0 ? max : 1.0);
+      final value = (preview?.target ?? widget.controller.archivePosition).inMilliseconds.toDouble().clamp(
+        0.0,
+        max > 0 ? max : 1.0,
+      );
       final ink = context.textStyles.t12.copyWith(color: OnVideoColors.foreground);
       final directional = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
       Widget focusWrap(Widget child) => directional
@@ -136,7 +139,7 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
                             : () {
                                 widget.scrub.cancel();
                                 widget.onInteract();
-                                unawaited(archive.seek(archive.position - const Duration(seconds: 10)));
+                                unawaited(widget.controller.seekArchiveBy(const Duration(seconds: -10)));
                               },
                       ),
                     ),
@@ -201,7 +204,7 @@ class _RoomReplayTransportState extends State<RoomReplayTransport> {
                             : () {
                                 widget.scrub.cancel();
                                 widget.onInteract();
-                                unawaited(archive.seek(archive.position + const Duration(seconds: 10)));
+                                unawaited(widget.controller.seekArchiveBy(const Duration(seconds: 10)));
                               },
                       ),
                     ),

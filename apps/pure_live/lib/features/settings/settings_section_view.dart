@@ -13,6 +13,7 @@ import 'package:pure_live/features/settings/settings_tiles.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/settings_route_pages.dart';
+import 'package:pure_live/shared/pillars/pillar_settings_widgets.dart';
 
 /// The groups and rows of one [section] (or its [subpage]), built from
 /// [settingsCatalog]. Retained for TV settings and direct section views.
@@ -76,6 +77,7 @@ class _SettingsSectionViewState extends ConsumerState<SettingsSectionView> {
     return SettingsPageBody(
       key: ValueKey('settings-section-view-${widget.subpage?.name ?? widget.section.name}'),
       children: [
+        if (widget.subpage == SettingsSubpage.diagnostics) const LiveFrameBudgetDiagnosticsCard(),
         for (final (index, (group, entries)) in groups.indexed)
           _buildSettingsGroup(
             context,
@@ -306,6 +308,7 @@ class _SettingsCategoryPageState extends ConsumerState<SettingsCategoryPage> {
             highlightKey: _highlighted,
             env: env,
           ),
+        if (widget.category == SettingsCategory.playback) const LiveRoomPillarsPreferencesCard(),
         if (advanced.isNotEmpty)
           SettingsAdvancedSection(
             toggleKey: advancedToggleKey,

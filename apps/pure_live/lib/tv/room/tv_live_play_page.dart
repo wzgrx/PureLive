@@ -37,6 +37,9 @@ import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/timed_room_rotation.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
+import 'package:pure_live/shared/translate/translation_widgets.dart';
+import 'package:pure_live/shared/translate/tv_translation_dialog.dart';
 import 'package:pure_live/tv/room/tv_chat_panel.dart';
 import 'package:pure_live/tv/room/tv_danmaku_drawer.dart';
 import 'package:pure_live/tv/room/tv_room_overlays.dart';
@@ -63,6 +66,7 @@ MpvEngineConfig tvEngineConfig(
   bool allowLiveRewind = true,
   bool allowStandaloneWindow = true,
   bool allowNativeSurfaceView = true,
+  bool forceSoftwareDecode = false,
   bool television = false,
   int concurrentCells = 1,
   int? totalMemoryBytes,
@@ -77,7 +81,7 @@ MpvEngineConfig tvEngineConfig(
   );
   return MpvEngineConfig(
     platform: platform,
-    hardwareDecoding: settings.get(Settings.enableCodec),
+    hardwareDecoding: !forceSoftwareDecode && settings.get(Settings.enableCodec),
     customOutput: settings.get(Settings.customPlayerOutput),
     standaloneWindow: allowStandaloneWindow && settings.get(Settings.standaloneMpvWindow),
     videoOutputDriver:
@@ -89,6 +93,7 @@ MpvEngineConfig tvEngineConfig(
     audioOutputDriver: settings.get(Settings.audioOutputDriver),
     androidCompatibility: settings.get(Settings.playerCompatMode),
     androidSurfaceView:
+        !forceSoftwareDecode &&
         allowNativeSurfaceView &&
         television &&
         defaultTargetPlatform == TargetPlatform.android &&
@@ -176,8 +181,12 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   List<LiveRoom> _rotationRooms = const [];
   bool _rotationForeground = true;
   StreamSubscription<List<LiveRoom>>? _queueRotationEdits;
+  StreamSubscription<List<LiveRoom>>? _followsSyncSub;
   StreamSubscription<PlaybackState>? _autoRoomStates;
   StreamSubscription<bool>? _mirrorSubscription;
+  bool _syncFollows = false;
+  bool _temporarySoftwareDecode = false;
+  Future<void> Function(LiveRoomController)? _detachTranslationRoom;
   PlaybackSession? _session;
   MpvEngineConfig? _sessionConfig;
   final _retired = Completer<void>();
@@ -219,6 +228,13 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   /// The list switched through.
   List<LiveRoom> get playlist => _playlist;
 
+  /// Whether temporary software decode is active for this room visit only (#332).
+  bool get temporarySoftwareDecode => _temporarySoftwareDecode;
+
+  /// Active playback engine configuration for testing/diagnostics.
+  @visibleForTesting
+  MpvEngineConfig? get sessionConfig => _sessionConfig;
+
   @override
   void initState() {
     super.initState();
@@ -248,10 +264,16 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       _problem = i18n('get_room_info_failed_retry');
       return;
     }
-    if (arguments is TvRoomArgs) _shown = arguments.shown;
+    if (arguments is TvRoomArgs) {
+      _shown = arguments.shown;
+      _syncFollows = arguments.syncFollows;
+    }
     final at = list.indexWhere(room.hasSameIdentity);
     _playlist = at < 0 ? [room, ...list] : list;
     _index = at < 0 ? 0 : at;
+    if (_syncFollows) {
+      _followsSyncSub = ref.read(storeProvider).follows.watchAll().listen(_mergeLiveFollows, onError: (Object _) {});
+    }
     _remote = ref.read(appServicesProvider).remoteControl;
     _remoteTarget = playbackRemoteTarget(
       available: () => mounted && (ModalRoute.isCurrentOf(context) ?? true),
@@ -310,6 +332,55 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     return engine is! MpvEngine || engine.controller.usesAndroidSurfaceView;
   }
 
+  void _mergeLiveFollows(List<LiveRoom> follows) {
+    if (!mounted || _rotation.active) return;
+    final currentRoom = _room;
+    final sites = ref.read(sitesProvider);
+    final liveByKey = <String, LiveRoom>{
+      for (final room in follows)
+        if (room.effectiveLiveStatus == LiveStatus.live && sites.maybeOf(room.platform) != null) room.identityKey: room,
+    };
+    final merged = <LiveRoom>[];
+    final seen = <String>{};
+    for (final existing in _playlist) {
+      final key = existing.identityKey;
+      if (!seen.add(key)) continue;
+      if (liveByKey[key] case final fresh?) {
+        merged.add(fresh);
+      } else if (currentRoom != null && existing.hasSameIdentity(currentRoom)) {
+        merged.add(existing);
+      }
+    }
+    for (final entry in liveByKey.entries) {
+      if (seen.add(entry.key)) merged.add(entry.value);
+    }
+    if (merged.isEmpty && currentRoom != null) merged.add(currentRoom);
+    final found = currentRoom == null ? 0 : merged.indexWhere(currentRoom.hasSameIdentity);
+    final nextIndex = found < 0 ? 0 : found;
+    setState(() {
+      _playlist = merged;
+      _index = nextIndex;
+    });
+  }
+
+  /// Toggles session-only software decoding for the current room visit (#332),
+  /// e.g. to work around Kuaishou PK green screen/tearing without changing
+  /// global hardware-decode preferences.
+  void toggleTemporarySoftwareDecode() {
+    final room = _room;
+    if (!mounted || room == null) return;
+    setState(() {
+      _temporarySoftwareDecode = !_temporarySoftwareDecode;
+      _open(room);
+    });
+    _hide();
+    AppNavigator.toast(
+      _temporarySoftwareDecode
+          ? (i18nChinese ? '本场已临时切换为软件解码' : 'Switched to temporary software decode for this room')
+          : (i18nChinese ? '已恢复默认解码方式' : 'Restored default decoding'),
+    );
+  }
+
   void _onVideoMirrorChanged(bool mirrored) {
     if (!mounted || !mirrored) return;
     final room = _room;
@@ -333,7 +404,11 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _shown?.value = room;
     final store = ref.read(storeProvider);
     final danmaku = ref.read(danmakuProvider);
-    final config = _sessionConfig = tvEngineConfig(store.settings, television: ref.read(televisionDeviceProvider));
+    final config = _sessionConfig = tvEngineConfig(
+      store.settings,
+      forceSoftwareDecode: _temporarySoftwareDecode,
+      television: ref.read(televisionDeviceProvider),
+    );
     final session = _session = ref.read(playbackSessionFactoryProvider)(config: config);
     final controller = _controller = LiveRoomController(
       room: room,
@@ -353,6 +428,9 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       initialAudioOnly: audioOnly,
     );
     _background = RoomBackgroundPolicy(controller: controller, settings: store.settings)..start();
+    final translationHost = ref.read(translationHostProvider);
+    _detachTranslationRoom = translationHost.detachRoom;
+    unawaited(translationHost.attachRoom(controller));
     controller.addListener(_syncAutoRoomSwitch);
     _autoRoomStates = session.states.listen((_) => _syncAutoRoomSwitch());
     // Wait for both wallpaper teardown and the previous room's hardware
@@ -543,7 +621,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       _QueueAction.up => store.move(room, index - 1),
       _QueueAction.down => store.move(room, index + 1),
       _QueueAction.remove => store.remove(room),
-      _ => Future.value(false),
+      _ => Future.syncValue(false),
     };
     if (!changed && mounted) AppNavigator.toast(i18n('room_switch_saved_edit_failed'));
   }
@@ -685,6 +763,9 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _autoRoomStates = null;
     _background?.dispose();
     _background = null;
+    if (_controller case final current?) {
+      unawaited(_detachTranslationRoom?.call(current));
+    }
     _controller?.dispose();
     _controller = null;
     final session = _session;
@@ -707,6 +788,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     unawaited(_mirrorSubscription?.cancel());
     _mirrorSubscription = null;
     unawaited(_queueRotationEdits?.cancel());
+    unawaited(_followsSyncSub?.cancel());
+    _followsSyncSub = null;
     _rotation.dispose();
     if (_remoteTarget case final target?) _remote?.unregister(target);
     _autoRoomSwitch?.dispose();
@@ -823,6 +906,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     if (!automatic && _rotation.active) _stopQueueRotation();
     final wasPanel = _panel;
     setState(() {
+      // #332: temporary software decode applies only to the current room visit.
+      _temporarySoftwareDecode = false;
       _index = index;
       _open(_playlist[index], automatic: automatic);
       _panel = false;
@@ -1227,6 +1312,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                         ),
                       ),
                     ),
+                    RoomCaptionLayer(layoutKey: 'tv', isTelevision: true, controlsVisible: _controls),
                     ListenableBuilder(
                       listenable: controller,
                       builder: (context, _) => StreamBuilder<PlaybackState>(
@@ -1330,10 +1416,16 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                                 watchSetting(ref, Settings.showFullscreenSuperChat) && controller.superChats.isNotEmpty
                                 ? _showSuperChats
                                 : null,
+                            onLiveTranslation: () {
+                              _hide();
+                              unawaited(showTvTranslationMenuDialog(context));
+                            },
                             onRefresh: () {
                               _hide();
                               unawaited(controller.load());
                             },
+                            softwareDecodeActive: _temporarySoftwareDecode,
+                            onToggleSoftwareDecode: toggleTemporarySoftwareDecode,
                             onGain: () => unawaited(_pickGain()),
                             captureAction: _frameCapture,
                             captureFocus: _captureFocus,
@@ -1378,21 +1470,25 @@ class _Picture extends ConsumerWidget {
           mirrored: watchSetting(ref, Settings.videoMirror),
           standalonePlaceholder: (context) => _StandaloneMpvPlaceholder(onSwitchEmbedded: onSwitchEmbedded),
         ),
-        StreamBuilder<PlaybackState>(
-          stream: controller.session.states,
-          initialData: controller.session.state,
-          builder: (context, state) => StyledDanmakuOverlay(
-            messages: controller.flying,
-            markedUserColor: watchMarkedVideoUsers(ref, controller.room.platform, Theme.of(context).colorScheme),
-            retractions: controller.retractions,
-            look: danmakuLookOf(ref),
-            visible: showDanmaku,
-            giftClearance: clearance,
-            running: danmakuRunning(
-              (state.data ?? controller.session.state).status,
-              watchSetting(ref, Settings.danmakuPausedBehavior),
+        EmoteTableBuilder(
+          platform: controller.room.platform,
+          builder: (context, emotes) => StreamBuilder<PlaybackState>(
+            stream: controller.session.states,
+            initialData: controller.session.state,
+            builder: (context, state) => StyledDanmakuOverlay(
+              messages: controller.flying,
+              emotes: emotes.withUnicodeFallback,
+              markedUserColor: watchMarkedVideoUsers(ref, controller.room.platform, Theme.of(context).colorScheme),
+              retractions: controller.retractions,
+              look: danmakuLookOf(ref),
+              visible: showDanmaku,
+              giftClearance: clearance,
+              running: danmakuRunning(
+                (state.data ?? controller.session.state).status,
+                watchSetting(ref, Settings.danmakuPausedBehavior),
+              ),
+              maxVisible: watchSetting(ref, Settings.danmakuMaxVisibleCount),
             ),
-            maxVisible: watchSetting(ref, Settings.danmakuMaxVisibleCount),
           ),
         ),
       ],

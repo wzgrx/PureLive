@@ -326,11 +326,25 @@ final class HuyaSite extends LiveSite
   );
 
   /// The room; a live one with its stream data and danmaku arguments, a
-  /// replay with its recording (no danmaku). An offline room, or a replay
-  /// without a recording, is returned as the platform describes it.
+  /// replay with its recording and live room danmaku arguments when
+  /// presenterUid > 0. An offline room, or a replay without a recording,
+  /// is returned as the platform describes it.
   Future<LiveRoom> _detail(String roomId) async {
     final profile = await _profile(roomId);
-    if (profile.replay != null) return profile.room.copyWith(data: _data(profile));
+    if (profile.replay != null) {
+      final topSid = profile.topSid;
+      return profile.room.copyWith(
+        data: _data(profile),
+        danmakuData: profile.presenterUid > 0
+            ? HuyaDanmakuArgs(
+                uid: profile.presenterUid,
+                topSid: topSid,
+                subSid: profile.subSid,
+                superChats: topSid > 0 ? () => messageBoard(topSid) : null,
+              )
+            : null,
+      );
+    }
     if (!profile.room.isLiveNow) return profile.room;
     final topSid = profile.topSid;
     return profile.room.copyWith(

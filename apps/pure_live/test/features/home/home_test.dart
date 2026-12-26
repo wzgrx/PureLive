@@ -497,6 +497,8 @@ void main() {
         RoutePath.kLogs,
         // F02 c1: 设置 → 弹幕, the live room's danmaku settings on a page of their own.
         RoutePath.kDanmakuSettings,
+        RoutePath.kLiveTranslation,
+        RoutePath.kProxySubscriptions,
       },
     );
   });

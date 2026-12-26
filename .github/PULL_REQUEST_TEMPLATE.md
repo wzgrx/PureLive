@@ -1,41 +1,31 @@
-<!-- 请先阅读 MAINTENANCE.md、CONTRIBUTING.md 与 AGENTS.md。信息不全的 PR 将要求补充或直接关闭。 -->
+<!-- 欢迎人类开发者及 DeepSeek / Qwen / Gemini / Codex / Claude 等任意 AI 辅助提交 PR！提交前请先阅读 CONTRIBUTING.md 与 docs/guides/AI_MAINTENANCE_GUIDE.md。 -->
 
-## 变更类型
+## 1. 变更说明 / Summary
 
-- [ ] Bug 修复 / 稳定性修复 / 文档贡献（按常规贡献规范审查）
-- [ ] 新功能 / UI 改动 PR（**必须完整满足下方新功能 PR 准入条件**）
+- **变更类型**：[ ] Bug 修复  [ ] 新功能  [ ] 平台适配  [ ] UI/UX 优化  [ ] 翻译/文档  [ ] 重构/工程
+- **关联 Issue**（如有）：`Fixes #` / `Refs #`
+- **改了什么、为什么**：
 
-## 对应的 issue 或任务
+## 2. 影响范围 / Scope
 
-<!-- 修复已确认的 6.0+ bug 可写 Fixes #编号；未修复问题不要用 Fixes 冒充解决。 -->
+- 涉及包或目录（如 `packages/live_core`、`apps/pure_live/lib/features/settings`、`docs/`）：
+- 是否涉及设置默认值、存储结构或备份/WebDAV 兼容变化（无则写“无”）：
 
-## 新功能 / UI 改动 PR 强制准入（Bug 修复或纯文档可写“不适用”）
+## 3. UI 变更前后对比（无界面变化可填“无”）/ UI Before & After
 
-> 规范依据：[MAINTENANCE.md](../MAINTENANCE.md)
-> - UI 设计与代码实现均须使用 **Opus 5.5 high 或更高规格 AI 模型**，并声明实际使用的模型、版本、推理档位和用途。
-> - 有界面变化须附设计说明、实现前后截图，以及受影响布局和状态的验证；无界面变化请说明。
-> - 提供完整代码、适当回归测试、完整门禁结果和实际平台验证材料，并说明设置默认值、升级兼容及维护成本。
-> - 不接受仅有想法、设计稿或半成品的功能开发请求。模型声明本身不等于质量验收，提交 PR 不保证排期或合并。
+<!-- 有界面改动时，请附改动前后截图，并说明暗色/亮色/OLED 或 2x 大字号下的检查结果 -->
 
-- **AI 模型声明**（实际使用的模型、版本、推理档位、用途 — 须 Opus 5.5 high 或更高规格）：
-- **UI 设计说明、实现前后截图及受影响布局/状态验证**（无界面变化请明确说明）：
-- **设置默认值、升级兼容及后续维护成本说明**：
-- **实际平台验证材料**（端、机型/系统版本、实测过程）：
-- [ ] 本 PR 包含完整可运行代码、回归测试与完整门禁结果（非想法/设计稿/半成品）
+## 4. 门禁与测试结果 / Verification & Gate Output
 
-## 改了什么、为什么
+- [ ] 已运行受影响包的单元测试（粘贴关键输出或通过数量）：
+- [ ] 已运行 `bash scripts/gate.sh --all`（或静态改动已通过 `bash scripts/gate.sh --quick` 与 `python3 tools/ci/check_repo_hygiene.py`）
+- [ ] 如为 Bug 修复，已补充对应回归测试
 
-<!-- 根因是什么；怎么改的；对其他功能有没有影响 -->
+## 5. 简洁与规范自检 / Contributor Self-Check
 
-## 怎么验证的
-
-- [ ] 本机 `bash tools/gate/gate.sh --all` 全部通过（贴最后一行输出）
-- [ ] 已添加对应回归测试（修 Bug 须附改前失败、改后通过的测试）
-- [ ] 已在真实设备或目标平台验证（写明端与机型/系统）：
-
-## 检查
-
-- [ ] 提交信息清晰规范
-- [ ] 用户可见文字已同步补齐多语言翻译
-- [ ] 无签名文件、密钥、Cookie、账号、真实 IP 泄漏
-- [ ] 未擅自修改版本号、`assets/version.json`、`assets/releases.json`
+- [ ] 遵守单职责原则，新建 Dart 文件保持简洁易维护（建议 `<= 400` 行）
+- [ ] 遵守包依赖方向（纯 Dart 包不引入 Flutter；`live_ui` 不依赖其他 `live_*`）
+- [ ] 如有 UI 变更，遵守 [DESIGN_PILLARS.md](../docs/architecture/DESIGN_PILLARS.md)（无裸色/裸图标/裸字号、视频层无 3D 形变与模糊、全屏无亮色泄漏）
+- [ ] 用户可见文字已同步更新 `zh.json` 与 `en.json`（按字母排序、4 空格缩进）
+- [ ] 无真实 Cookie、令牌、API Key、签名文件或未脱敏 IP 泄漏
+- [ ] 未在非发布 PR 中擅自修改应用版本号、`assets/version.json` 或 `assets/releases.json`

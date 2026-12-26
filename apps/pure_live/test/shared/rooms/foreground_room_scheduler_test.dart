@@ -63,7 +63,7 @@ void main() {
     final scheduler =
         ForegroundRoomScheduler(
             schedules: tasks.stream,
-            claim: (_) => ++claims == 1 ? firstClaim.future : Future.value(task),
+            claim: (_) => ++claims == 1 ? firstClaim.future : Future.syncValue(task),
             releaseClaim: (value, at) async => releases.add((value, at)),
             canOpen: () => allowed,
             openRoom: (_) async => opened.complete(),

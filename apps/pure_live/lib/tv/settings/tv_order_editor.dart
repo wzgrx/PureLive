@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -132,18 +133,16 @@ class _TvOrderEditorState extends State<TvOrderEditor> {
   }
 
   KeyEventResult _key(String id, KeyEvent event) {
-    if (_moving != id || (event is! KeyDownEvent && event is! KeyRepeatEvent)) return KeyEventResult.ignored;
+    if (_moving != id) return KeyEventResult.ignored;
+    final backResult = RoomBackChannel.instance.handleKeyBack(event, _cancel);
+    if (backResult == KeyEventResult.handled) return backResult;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final step = switch (event.logicalKey) {
       LogicalKeyboardKey.arrowUp => -1,
       LogicalKeyboardKey.arrowDown => 1,
       LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight => 0,
-      LogicalKeyboardKey.escape || LogicalKeyboardKey.goBack => null,
       _ => 2,
     };
-    if (step == null) {
-      _cancel();
-      return KeyEventResult.handled;
-    }
     if (step == 2) return KeyEventResult.ignored;
     final at = _order.indexOf(id);
     final to = at + step;

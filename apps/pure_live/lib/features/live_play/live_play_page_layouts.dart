@@ -250,8 +250,10 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
 
   Widget _buildInline(BuildContext context, LiveRoomController controller, _LayoutSettings settings) => LayoutBuilder(
     builder: (context, page) {
+      final opaqueBackground = CustomBackgroundFrame.baseBackgroundColorOf(context);
       if (controller.isArchive && page.maxHeight < 300 && page.maxWidth < 600 && page.maxWidth > page.maxHeight) {
         return Scaffold(
+          backgroundColor: opaqueBackground,
           body: SafeArea(
             child: _withSidePanel(
               controller,
@@ -275,6 +277,7 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
         ),
       );
       return Scaffold(
+        backgroundColor: opaqueBackground,
         appBar: AppBar(
           toolbarHeight: layout == RoomPageLayout.landscape ? 44 : null,
           titleSpacing: 0,

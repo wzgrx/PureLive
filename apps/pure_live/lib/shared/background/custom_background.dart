@@ -139,7 +139,7 @@ final customBackgroundPickerProvider = Provider<Future<File?> Function()>(
 /// Private static image store.
 final Provider<CustomBackgroundFiles> customBackgroundFilesProvider = Provider(
   (ref) => CustomBackgroundFiles(
-    Future.value(Directory(p.join(ref.watch(appServicesProvider).dataRoot.path, 'custom_background'))),
+    Future.syncValue(Directory(p.join(ref.watch(appServicesProvider).dataRoot.path, 'custom_background'))),
   ),
 );
 
@@ -152,8 +152,36 @@ class CustomBackgroundFrame extends ConsumerWidget {
   /// Wraps every phone and desktop page; never owns media decoders.
   const new({required this.child, super.key});
 
+  static final ValueNotifier<int> _playbackSuppressionCount = ValueNotifier(0);
+
+  /// Whether static wallpaper compositing is currently suspended for active video playback.
+  static bool get isPlaybackSuspended => _playbackSuppressionCount.value > 0;
+
+  /// Suspends full-screen static wallpaper compositing while a live room or video
+  /// player is active so high-FPS video and flying danmaku stay decoupled (#356).
+  static VoidCallback suppressForPlayback() {
+    _playbackSuppressionCount.value++;
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      if (_playbackSuppressionCount.value > 0) _playbackSuppressionCount.value--;
+    };
+  }
+
   /// Whether a valid background is currently visible below this context.
-  static bool activeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_BackgroundScope>() != null;
+  static bool activeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_BackgroundScope>()?.active ?? false;
+
+  /// The opaque theme scaffold colour captured before [CustomBackgroundFrame]
+  /// made route scaffolds transparent; used by playback pages and route
+  /// transitions so navigating never reveals hollow transparent cutouts (#356).
+  static Color baseBackgroundColorOf(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_BackgroundScope>();
+    if (scope != null) return scope.baseBackgroundColor;
+    final scaffold = Theme.of(context).scaffoldBackgroundColor;
+    return scaffold.a >= 1 ? scaffold : LiveColorTokens.of(context).canvas;
+  }
 
   /// Application navigator and floating layers.
   final Widget child;
@@ -165,59 +193,83 @@ class CustomBackgroundFrame extends ConsumerWidget {
     if (config.kind == 'none' || (config.kind == 'image' && file == null)) return child;
     final theme = Theme.of(context);
     final tokens = LiveColorTokens.of(context);
+    final baseColor = theme.scaffoldBackgroundColor.a >= 1 ? theme.scaffoldBackgroundColor : tokens.canvas;
     final dark = theme.brightness == Brightness.dark;
     final barAlpha = GlassMetrics.surfaceAlpha(blur: true, dark: dark, pureBlack: tokens.isPureBlack);
     // Keep bright wallpapers legible under Light Paper, Dark Theater, and OLED.
     final veilAlpha = config.kind == 'image' ? math.max(config.mask, tokens.isPureBlack ? 0.45 : 0.35) : config.mask;
-    return Theme(
-      data: theme.copyWith(
-        scaffoldBackgroundColor: OnVideoColors.clear,
-        appBarTheme: theme.appBarTheme.copyWith(
-          backgroundColor: tokens.surface.withValues(alpha: barAlpha),
-          surfaceTintColor: OnVideoColors.clear,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-        ),
-      ),
-      child: _BackgroundScope(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(color: theme.scaffoldBackgroundColor),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (config.kind == 'color')
-                        ColoredBox(color: Color(config.color))
-                      else
-                        Image.file(
-                          file!,
-                          fit: BoxFit.values.asNameMap()[config.fit],
-                          gaplessPlayback: true,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    return ValueListenableBuilder<int>(
+      valueListenable: _playbackSuppressionCount,
+      builder: (context, suppressedCount, content) {
+        final suspended = suppressedCount > 0;
+        if (suspended) {
+          return _BackgroundScope(
+            active: false,
+            baseBackgroundColor: baseColor,
+            child: ColoredBox(color: baseColor, child: content),
+          );
+        }
+        return Theme(
+          data: theme.copyWith(
+            scaffoldBackgroundColor: OnVideoColors.clear,
+            appBarTheme: theme.appBarTheme.copyWith(
+              backgroundColor: tokens.surface.withValues(alpha: barAlpha),
+              surfaceTintColor: OnVideoColors.clear,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+            ),
+          ),
+          child: _BackgroundScope(
+            active: true,
+            baseBackgroundColor: baseColor,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    key: const ValueKey('custom-background-layer'),
+                    child: IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: baseColor),
+                            if (config.kind == 'color')
+                              ColoredBox(color: Color(config.color))
+                            else
+                              Image.file(
+                                file!,
+                                fit: BoxFit.values.asNameMap()[config.fit],
+                                gaplessPlayback: true,
+                                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                              ),
+                            ColoredBox(color: tokens.canvas.withValues(alpha: veilAlpha)),
+                          ],
                         ),
-                      ColoredBox(color: tokens.canvas.withValues(alpha: veilAlpha)),
-                    ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                content!,
+              ],
             ),
-            child,
-          ],
-        ),
-      ),
+          ),
+        );
+      },
+      child: RepaintBoundary(key: const ValueKey('custom-background-content'), child: child),
     );
   }
 }
 
 final class _BackgroundScope extends InheritedWidget {
-  const new({required super.child});
+  const new({required this.active, required this.baseBackgroundColor, required super.child});
+
+  final bool active;
+  final Color baseBackgroundColor;
 
   @override
-  bool updateShouldNotify(_BackgroundScope oldWidget) => false;
+  bool updateShouldNotify(_BackgroundScope oldWidget) =>
+      oldWidget.active != active || oldWidget.baseBackgroundColor != baseBackgroundColor;
 }
 
 /// A bounded navigation surface over the static custom wallpaper (`DS-111`).
@@ -235,13 +287,16 @@ class CustomBackgroundSurface extends StatelessWidget {
     final active = CustomBackgroundFrame.activeOf(context);
     final tokens = LiveColorTokens.of(context);
     if (!active) return ColoredBox(color: tokens.surface, child: child);
-    return FrostedSurface(
-      radius: 0,
-      borderRadius: BorderRadius.zero,
-      border: false,
-      elevated: false,
-      surfaceColor: tokens.surface,
-      child: child,
+    return RepaintBoundary(
+      key: const ValueKey('custom-background-surface-blur'),
+      child: FrostedSurface(
+        radius: 0,
+        borderRadius: BorderRadius.zero,
+        border: false,
+        elevated: false,
+        surfaceColor: tokens.surface,
+        child: child,
+      ),
     );
   }
 }

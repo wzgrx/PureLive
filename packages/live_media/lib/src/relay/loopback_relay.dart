@@ -29,6 +29,17 @@ abstract interface class RelayInput {
   Future<void> close();
 }
 
+/// Optional passive stream-tap hooks on a [RelayInput] for live translation.
+///
+/// Leaving observers `null` guarantees strictly zero overhead on the relay.
+abstract interface class RelayStreamObserverControl {
+  /// Attaches or clears a passive FLV audio tag observer (`null` = off).
+  void setAudioTagObserver(FlvAudioTagObserver? observer);
+
+  /// Attaches or clears a passive HLS segment observer (`null` = off).
+  void setHlsSegmentObserver(HlsSegmentObserver? observer);
+}
+
 /// A loopback HTTP server for relayed inputs (archive v4's `LoopbackRelay`;
 /// 3.x started one server per relay): bound to 127.0.0.1 only, one random
 /// unguessable path per input that stops working when the input closes.
@@ -118,6 +129,7 @@ final class LoopbackRelay {
     bool rewriteLegacyHevc = false,
     void Function(SpliceEvent event)? onEvent,
     void Function(LivePlayLine line)? onRenewed,
+    FlvAudioTagObserver? onAudioTag,
   }) {
     if (_closed) throw StateError('LoopbackRelay is closed');
     final path = '/${_secret()}/live.flv';
@@ -129,6 +141,7 @@ final class LoopbackRelay {
       renew: renew ?? (_) => Future.error(StateError('This FLV input is not renewed')),
       onEvent: onEvent,
       onRenewed: onRenewed,
+      onAudioTag: onAudioTag,
     );
     _routes[path] = route;
     return route;
@@ -143,6 +156,7 @@ final class LoopbackRelay {
     HlsRelayRecipe recipe = const HlsRelayRecipe(),
     HlsLineRenewer? renew,
     HlsPrefetchOptions? prefetch,
+    HlsSegmentObserver? onSegment,
     int maxEntries = 2048,
     int maxPlaylistBytes = 4 << 20,
   }) {
@@ -164,7 +178,7 @@ final class LoopbackRelay {
         prefetch: prefetch ?? hlsPrefetch,
         maxEntries: maxEntries,
         maxPlaylistBytes: maxPlaylistBytes,
-      ),
+      )..setSegmentObserver(onSegment),
     );
     _hlsRoutes[secret] = input;
     return input;
@@ -205,7 +219,7 @@ final class LoopbackRelay {
   }
 }
 
-final class _FlvRoute implements RelayInput {
+final class _FlvRoute implements RelayInput, RelayStreamObserverControl {
   new({
     required this.relay,
     required this.path,
@@ -214,6 +228,7 @@ final class _FlvRoute implements RelayInput {
     required this.renew,
     this.onEvent,
     this.onRenewed,
+    this._onAudioTag,
   });
 
   final LoopbackRelay relay;
@@ -222,10 +237,22 @@ final class _FlvRoute implements RelayInput {
   final LineRenewer renew;
   final void Function(SpliceEvent event)? onEvent;
   final void Function(LivePlayLine line)? onRenewed;
+  FlvAudioTagObserver? _onAudioTag;
   final _splicers = <FlvSplicer>{};
   LivePlayLine _line;
   Future<LivePlayLine>? _renewing;
   var _closed = false;
+
+  @override
+  void setAudioTagObserver(FlvAudioTagObserver? observer) {
+    _onAudioTag = observer;
+    for (final splicer in _splicers) {
+      splicer.setAudioTagObserver(observer);
+    }
+  }
+
+  @override
+  void setHlsSegmentObserver(HlsSegmentObserver? observer) {}
 
   @override
   LivePlayLine get line => _line;
@@ -239,7 +266,7 @@ final class _FlvRoute implements RelayInput {
   /// Concurrent engine connections (a reconnect overlapping the old one)
   /// share one renewal per lease.
   Future<LivePlayLine> _renewShared(LivePlayLine current) {
-    if (!identical(current, _line) && current.url != _line.url) return Future.value(_line);
+    if (!identical(current, _line) && current.url != _line.url) return Future.syncValue(_line);
     return _renewing ??= renew(current).whenComplete(() => _renewing = null);
   }
 
@@ -269,7 +296,7 @@ final class _FlvRoute implements RelayInput {
         onEvent?.call(event);
       },
       timings: relay.timings,
-    );
+    )..setAudioTagObserver(_onAudioTag);
     _splicers.add(splicer);
     // The player hanging up ends this splicer.
     unawaited(response.done.then((_) {}, onError: (Object _) {}).whenComplete(splicer.cancel));
@@ -306,13 +333,19 @@ final class _FlvRoute implements RelayInput {
   }
 }
 
-final class _HlsInput implements RelayInput {
+final class _HlsInput implements RelayInput, RelayStreamObserverControl {
   new(this.relay, this.secret, this.route);
 
   final LoopbackRelay relay;
   final String secret;
   final HlsRoute route;
   var _closed = false;
+
+  @override
+  void setAudioTagObserver(FlvAudioTagObserver? observer) {}
+
+  @override
+  void setHlsSegmentObserver(HlsSegmentObserver? observer) => route.setSegmentObserver(observer);
 
   @override
   Uri get uri => route.uri;

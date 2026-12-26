@@ -358,6 +358,10 @@ class TvRoomList extends StatefulWidget {
   /// Creates the list.
   const new({required this.rooms, required this.current, required this.onPick, super.key});
 
+  /// Maximum rows mounted per page slice so 10,000+ follow lists stay bounded
+  /// in memory and scroll layout cost on low-RAM TV boxes (#332).
+  static const int pageSize = 60;
+
   /// The rooms.
   final List<LiveRoom> rooms;
 
@@ -374,6 +378,14 @@ class TvRoomList extends StatefulWidget {
 class _TvRoomListState extends State<TvRoomList> {
   ScrollController? _scroll;
   final FocusNode _current = FocusNode(debugLabel: 'tv room list current');
+  late int _page = _pageOf(widget.current, widget.rooms.length);
+
+  static int _totalPages(int count) => count <= 0 ? 1 : (count + TvRoomList.pageSize - 1) ~/ TvRoomList.pageSize;
+
+  static int _pageOf(int index, int count) {
+    if (count <= 0) return 0;
+    return index.clamp(0, count - 1) ~/ TvRoomList.pageSize;
+  }
 
   @override
   void initState() {
@@ -382,6 +394,25 @@ class _TvRoomListState extends State<TvRoomList> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _current.context != null) _current.requestFocus();
     });
+  }
+
+  @override
+  void didUpdateWidget(TvRoomList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final pages = _totalPages(widget.rooms.length);
+    if (widget.current != oldWidget.current) {
+      _page = _pageOf(widget.current, widget.rooms.length);
+    } else if (_page >= pages) {
+      _page = pages - 1;
+    }
+  }
+
+  void _setPage(int nextPage) {
+    final pages = _totalPages(widget.rooms.length);
+    final clamped = nextPage.clamp(0, pages - 1);
+    if (clamped == _page) return;
+    setState(() => _page = clamped);
+    if (_scroll?.hasClients == true) _scroll!.jumpTo(0);
   }
 
   @override
@@ -397,9 +428,15 @@ class _TvRoomListState extends State<TvRoomList> {
     final scale = TvScale.of(context);
     final rooms = widget.rooms;
     final current = widget.current;
+    final totalPages = _totalPages(rooms.length);
+    final page = _page.clamp(0, totalPages - 1);
+    final start = page * TvRoomList.pageSize;
+    final end = math.min(rooms.length, start + TvRoomList.pageSize);
+    final sliceCount = math.max(0, end - start);
+    final localCurrent = current >= start && current < end ? current - start : 0;
     final extent = scale.pxText(72);
-    // The current room is built (and focused) at once.
-    final scroll = _scroll ??= ScrollController(initialScrollOffset: (current - 2).clamp(0, rooms.length) * extent);
+    // The current room is built (and focused) at once within the active slice.
+    final scroll = _scroll ??= ScrollController(initialScrollOffset: (localCurrent - 2).clamp(0, sliceCount) * extent);
     final width = math.min(scale.px(380), MediaQuery.sizeOf(context).width * 0.44);
     return Container(
       key: const ValueKey('tv-room-panel'),
@@ -415,6 +452,36 @@ class _TvRoomListState extends State<TvRoomList> {
               style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
             ),
           ),
+          if (totalPages > 1)
+            Padding(
+              padding: EdgeInsets.fromLTRB(scale.px(14), 0, scale.px(14), scale.px(8)),
+              child: Row(
+                children: [
+                  TvButton(
+                    key: const ValueKey('tv-room-list-prev-page'),
+                    small: true,
+                    label: i18n('prev_page'),
+                    onTap: page > 0 ? () => _setPage(page - 1) : null,
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${page + 1} / $totalPages',
+                      key: const ValueKey('tv-room-list-page-indicator'),
+                      textAlign: TextAlign.center,
+                      style: scale
+                          .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
+                          .tabular,
+                    ),
+                  ),
+                  TvButton(
+                    key: const ValueKey('tv-room-list-next-page'),
+                    small: true,
+                    label: i18n('next_page'),
+                    onTap: page + 1 < totalPages ? () => _setPage(page + 1) : null,
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: ListView.builder(
               controller: scroll,
@@ -425,8 +492,11 @@ class _TvRoomListState extends State<TvRoomList> {
                 scale.px(TvOverscan.vertical),
               ),
               itemExtent: extent,
-              itemCount: rooms.length,
-              itemBuilder: (context, index) {
+              scrollCacheExtent: ScrollCacheExtent.pixels(extent * 2),
+              addAutomaticKeepAlives: false,
+              itemCount: sliceCount,
+              itemBuilder: (context, localIndex) {
+                final index = start + localIndex;
                 final room = rooms[index];
                 final title = room.title.trim();
                 return Padding(

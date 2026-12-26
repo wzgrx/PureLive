@@ -4588,5 +4588,8 @@
     "youtube_chat_notice": "Online viewers are shown only when the live page gives the number watching now; total views are never counted as online.",
     "youtube_directory_scope": "Browse live recommendations, current-live categories and keyword search, with independent category pages.",
     "youtube_quality_dash_auto": "DASH auto",
-    "youtube_quality_hls_auto": "HLS auto"
+    "youtube_quality_hls_auto": "HLS auto",
+    "proxy_subscriptions_group_title": "Smart Proxy Subscriptions",
+    "proxy_subscriptions_title": "Proxy Subscriptions & Auto-Best Node",
+    "proxy_subscriptions_desc": "Import v2ray / Clash / sing-box subscriptions or bridge local clients with per-platform auto-best routing"
 }

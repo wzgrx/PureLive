@@ -688,6 +688,117 @@ abstract final class OnVideoColors {
   );
 }
 
+/// Semantic overlay and theater palette for live translation captions, preview
+/// stages, and TV translation dialogs.
+///
+/// Centralised in `live_ui` so `apps/pure_live/lib/` never embeds raw
+/// `Color(0x...)` literals while keeping the `#101520` pure caption preview
+/// stage and video-overlay contrast fixed across themes.
+abstract final class CaptionOverlayColors {
+  /// Pure dark caption preview stage background (`#101520`).
+  static const Color previewCanvas = Color(0xFF101520);
+
+  /// Default dark caption scrim base before user opacity clamping (`#080C14`).
+  static const Color scrimBase = Color(0xFF080C14);
+
+  /// Standard translucent caption scrim backdrop.
+  static const Color scrimDefault = Color(0xBD080C14);
+
+  /// OLED true-black translucent caption scrim backdrop.
+  static const Color scrimOled = Color(0xD1000000);
+
+  /// Android TV caption scrim backdrop (standard contrast).
+  static const Color scrimTv = Color(0xCC0D1017);
+
+  /// Android TV caption scrim backdrop (high contrast).
+  static const Color scrimTvHighContrast = Color(0xE60D1017);
+
+  /// Primary translated caption ink over video.
+  static const Color targetText = OnVideoColors.foreground;
+
+  /// Secondary source-language caption ink over video.
+  static const Color sourceText = Color(0xFFD4DFEE);
+
+  /// Secondary source-language caption ink on Android TV far-field overlays.
+  static const Color sourceTextTv = Color(0xFFDCE6F5);
+
+  /// Draft hypothesis caption ink before stabilization.
+  static const Color draftText = Color(0xADD4DFEE);
+
+  /// Draft hypothesis caption ink on Android TV far-field overlays.
+  static const Color draftTextTv = Color(0xB8DCE6F5);
+
+  /// Primary downward shadow stroke for video-overlay captions.
+  static const Color strokePrimary = Color(0xD9000000);
+
+  /// Lateral shadow stroke for video-overlay captions.
+  static const Color strokeSide = Color(0xA6000000);
+
+  /// Full-bleed translucent veil while dragging caption position.
+  static const Color editVeil = Color(0x33000000);
+
+  /// Floating edit toolbar pill fill in standard light/dark themes.
+  static const Color overlayPillDark = Color(0x99081524);
+
+  /// Floating edit toolbar pill fill in OLED pure black mode.
+  static const Color overlayPillOled = Color(0xB3080C14);
+
+  /// Android TV translation surface background.
+  static const Color tvBg = Color(0xFF0D1017);
+
+  /// Android TV translation modal dialog surface.
+  static const Color tvDialogSurface = Color(0xFF151B28);
+
+  /// Android TV translation row surface.
+  static const Color tvCanvas = Color(0xFF1C2331);
+
+  /// Android TV translation secondary bar fill.
+  static const Color tvBar = Color(0xFF252E40);
+
+  /// Android TV translation hairline divider and border.
+  static const Color tvLine = Color(0xFF2B3548);
+
+  /// Android TV translation primary ink.
+  static const Color tvInk = Color(0xFFF3F6FF);
+
+  /// Android TV translation secondary ink.
+  static const Color tvDim = Color(0xFFCAD3DE);
+
+  /// Android TV translation muted ink.
+  static const Color tvSub = Color(0xFFB8C3D8);
+
+  /// Android TV translation accent brand ink.
+  static const Color tvBrand = Color(0xFFB5CEFF);
+
+  /// Android TV translation focused-row fill.
+  static const Color tvSoft = Color(0xFF2A487A);
+
+  /// Android TV translation action highlight blue.
+  static const Color tvBlue = Color(0xFF62A7FF);
+
+  /// Android TV translation error ink.
+  static const Color tvRed = Color(0xFFFFADAE);
+
+  /// Android TV translation error container fill.
+  static const Color tvRedSoft = Color(0x29FFADAE);
+
+  /// Android TV translation warning ink.
+  static const Color tvWarn = Color(0xFFFFD982);
+
+  /// Android TV translation warning container fill.
+  static const Color tvWarnSoft = Color(0x29FFD982);
+
+  /// Three-direction text shadow used by on-video captions when stroke is on.
+  static const List<Shadow> captionShadows = [
+    Shadow(color: strokePrimary, offset: Offset(0, 1), blurRadius: 2),
+    Shadow(color: strokeSide, offset: Offset(1, 0), blurRadius: 1.5),
+    Shadow(color: strokeSide, offset: Offset(-1, 0), blurRadius: 1.5),
+  ];
+
+  /// Single drop shadow used by the settings preview stage when stroke is on.
+  static const List<Shadow> previewShadow = [Shadow(color: strokePrimary, offset: Offset(0, 1), blurRadius: 2)];
+}
+
 /// The paint of the local gifts' vehicles over the picture (D08.5: a
 /// rocket, a jet and a meteor drawn in code, after flame_barrage's motion
 /// effects, MIT): fixed like the picture's other colours, the same in every
