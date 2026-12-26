@@ -770,15 +770,19 @@ void main() {
       final back = tester.getRect(find.byKey(const ValueKey('mini-back')));
       final close = tester.getRect(find.byKey(const ValueKey('mini-close')));
       final centre = tester.getRect(find.byKey(const ValueKey('mini-play-pause')));
-      expect(back.topLeft - rect.topLeft, const Offset(4, 4));
-      expect(back.size, const Size(48, 48));
-      expect(rect.right - close.right, closeTo(4, 0.01));
-      expect(close.top - rect.top, 4);
+      expect(back.topLeft - rect.topLeft, const Offset(6, 6));
+      expect(back.size, const Size(miniCompactButtonSize, miniCompactButtonSize));
+      expect(rect.right - close.right, closeTo(6, 0.01));
+      expect(close.top - rect.top, 6);
       expect(centre.center.dx, closeTo(rect.center.dx, 0.01));
-      expect(centre.size, const Size(48, 48), reason: 'A07.24: 48 on a small window (58 on a larger one)');
+      expect(
+        centre.size,
+        const Size(miniCompactCentreSize, miniCompactCentreSize),
+        reason: 'v6.0 Sheet 21: 44 on a compact window (48 on standard >=260)',
+      );
       final style = tester.widget<IconButton>(_inKey('mini-close', find.byType(IconButton))).style!;
-      expect(style.backgroundColor!.resolve({}), OnVideoColors.button);
-      expect(OnVideoColors.button.a, closeTo(0.45, 0.01));
+      expect(style.backgroundColor!.resolve({}), OnVideoColors.scrim);
+      expect(OnVideoColors.scrim.a, closeTo(0.60, 0.01));
 
       // The buttons go after 3 s; a tap brings them and another hides them
       // (A07.24: no longer back to the room); a double tap goes back to the
@@ -826,7 +830,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('mini-play-pause')));
       await _settle(tester);
       expect(_inKey('mini-play-pause', find.byIcon(AppIcons.play)), findsOneWidget);
-      expect(tester.widget<VideoCentreButton>(find.byKey(const ValueKey('mini-play-pause'))).size, miniButtonSize);
+      expect(
+        tester.widget<VideoCentreButton>(find.byKey(const ValueKey('mini-play-pause'))).size,
+        miniCompactCentreSize,
+      );
       await tester.pump(const Duration(seconds: 4));
       await tester.pump(const Duration(milliseconds: 300));
       expect(_opacityOf(tester, 'mini-play-pause'), 1, reason: 'paused: always shown');
@@ -1229,7 +1236,10 @@ void main() {
       expect(find.byKey(const ValueKey('mini-mute')), findsNothing);
       expect(find.byKey(const ValueKey('mini-title')), findsNothing);
       expect(find.byKey(const ValueKey('mini-danmaku-switch')), findsNothing);
-      expect(tester.getSize(find.byKey(const ValueKey('mini-play-pause'))), const Size(48, 48));
+      expect(
+        tester.getSize(find.byKey(const ValueKey('mini-play-pause'))),
+        const Size(miniCompactCentreSize, miniCompactCentreSize),
+      );
       final parts = [
         for (final key in ['mini-back', 'mini-close', 'mini-play-pause', 'mini-resize'])
           tester.getRect(find.byKey(ValueKey(key))),
@@ -1256,7 +1266,7 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const ValueKey('mini-title'))).data, controller.room.nick);
       expect(find.byKey(const ValueKey('mini-danmaku-switch')), findsOneWidget);
       expect(find.byKey(const ValueKey('mini-pip')), findsNothing, reason: 'not on this platform');
-      expect(tester.getSize(find.byKey(const ValueKey('mini-play-pause'))), const Size(58, 58));
+      expect(tester.getSize(find.byKey(const ValueKey('mini-play-pause'))), const Size(miniCentreSize, miniCentreSize));
       // Mute beside close, and back.
       expect(_inKey('mini-mute', find.byIcon(AppIcons.volumeHigh)), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('mini-mute')));
@@ -1559,7 +1569,7 @@ void main() {
       expect(_inWindow(grip), findsOneWidget);
       expect(_inKey('mini-resize', find.byType(CustomPaint)), findsOneWidget);
       final gripRect = tester.getRect(grip);
-      expect(gripRect.size, const Size(48, 48));
+      expect(gripRect.size, const Size(miniButtonSize, miniButtonSize));
       // Always at the bottom right (the user, 2026-10-17); against the right
       // edge it grows leftwards.
       expect(gripRect.bottomRight, rect.bottomRight);
@@ -1754,16 +1764,15 @@ void main() {
       // The pin at the bottom right; on: the theme's primary colour.
       final view = tester.getRect(find.byType(MiniPlayerSurface));
       final pin = tester.getRect(find.byKey(const ValueKey('mini-pin')));
-      expect(view.bottomRight - pin.bottomRight, const Offset(4, 4));
+      expect(view.bottomRight - pin.bottomRight, const Offset(6, 6));
       expect(_inKey('mini-pin', find.byIcon(AppIcons.unpinned)), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('mini-pin')));
       await _settle(tester);
       expect(app.services.store.settings.get(Settings.windowsPipAlwaysOnTop), isTrue);
       expect(host.calls.last, 'onTop=true');
       expect(_inKey('mini-pin', find.byIcon(AppIcons.pinned)), findsOneWidget);
-      final scheme = Theme.of(tester.element(find.byType(MiniPlayerSurface))).colorScheme;
       final pinStyle = tester.widget<IconButton>(find.byKey(const ValueKey('mini-pin'))).style!;
-      expect(pinStyle.backgroundColor!.resolve({}), scheme.primary);
+      expect(pinStyle.backgroundColor!.resolve({}), LiveColorTokens.darkTheater.brand);
 
       // c4: the wheel changes the room's volume and shows the bar.
       final controller = FloatingRoomProbe.controllerOf(tester);
@@ -1949,6 +1958,7 @@ void main() {
       expect(armed['enabled'], isTrue);
       expect(armed['x'], (rect.left * tester.view.devicePixelRatio).round());
       expect(armed['width'], (rect.width * tester.view.devicePixelRatio).round());
+      await tester.pump(const Duration(seconds: 4));
       await _close(tester, app);
     });
 

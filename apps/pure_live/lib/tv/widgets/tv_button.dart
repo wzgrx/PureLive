@@ -24,6 +24,7 @@ class TvButton extends StatelessWidget {
   const new({
     required this.label,
     this.icon,
+    this.trailingIcon,
     this.leading,
     this.onTap,
     this.onLongPress,
@@ -43,6 +44,9 @@ class TvButton extends StatelessWidget {
 
   /// The icon before the words.
   final IconData? icon;
+
+  /// Optional icon after the words (replaces raw unicode `' ⌄'` hacks).
+  final IconData? trailingIcon;
 
   /// A custom mark before the words, used for platform logos.
   final Widget? leading;
@@ -131,6 +135,10 @@ class TvButton extends StatelessWidget {
                   ),
                 ),
               ),
+              if (trailingIcon != null) ...[
+                SizedBox(width: scale.px(6)),
+                Icon(trailingIcon, size: scale.px(18), color: foreground),
+              ],
             ],
           ),
         ),

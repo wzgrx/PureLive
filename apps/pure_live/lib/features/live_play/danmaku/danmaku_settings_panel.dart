@@ -8,28 +8,58 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/danmaku/chat_list_settings.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
 
-/// Opens the danmaku settings: the room's panel (U.2f), or the same panel in
-/// a sheet where there is no room page around [context].
+/// Opens the unified 3-Tab Danmaku & Filter Sheet: the room's panel
+/// (`RoomPanelKind.danmaku`), or PureLive's half-screen clear-scrim fluid sheet
+/// ([showRoomDanmakuFluidSheet]) where there is no room page around [context].
 void showRoomDanmakuSettings(BuildContext context, LiveRoomController controller) {
   final panels = RoomPanelScope.maybeOf(context);
   if (panels != null) {
     panels.open(RoomPanelKind.danmaku);
     return;
   }
-  unawaited(
-    showRoomPanelSheet(
-      context,
-      builder: (_, close) => RoomDanmakuSettingsPanel(controller: controller, onClose: close),
-    ),
-  );
+  unawaited(showRoomDanmakuFluidSheet(context, controller: controller));
 }
 
-/// The danmaku settings panel (docs/A-界面设计/A07-直播间界面/A07.6-直播间弹窗, 弹幕设置): under the
-/// picture in portrait, on the right otherwise; "改动立即生效" and ✕ in the
-/// header.
+/// Opens [RoomDanmakuSettingsPanel] inside PureLive's half-screen clear-scrim
+/// [showLiveFluidSheet] (`58% <= 60%`, `alpha = 0` backdrop) so the upper half
+/// continues displaying live video and danmaku in true color.
+Future<void> showRoomDanmakuFluidSheet(
+  BuildContext context, {
+  required LiveRoomController controller,
+  bool showChatListSettings = true,
+  bool showPipSettings = true,
+  int initialTab = 0,
+}) => showLiveFluidSheet<void>(
+  context,
+  title: i18n('danmaku_settings'),
+  scrollableBody: false,
+  forcedDark: Theme.of(context).brightness == Brightness.dark,
+  body: (sheetContext) => DanmakuSettingsContent(
+    tabbed: true,
+    showChatListSettings: showChatListSettings,
+    showPipSettings: showPipSettings,
+    addKeyword: controller.blockKeyword,
+    blockedCount: controller.blocked,
+    platform: controller.room.platform,
+    initialTab: initialTab,
+  ),
+);
+
+/// The unified 3-Tab Danmaku & Filter Drawer for a live room (RM-068, RM-073):
+/// under the picture in portrait, on the right in landscape/wide, inheriting
+/// Forced-Dark styling over fullscreen video via [RoomSidePanel] and hosting a
+/// single-shell [LiveSubTrayShell] so child settings never stack nested modals.
 class RoomDanmakuSettingsPanel extends StatelessWidget {
   /// Creates the panel.
-  const new({required this.controller, required this.onClose, this.dragToClose = false, super.key});
+  const new({
+    required this.controller,
+    required this.onClose,
+    this.dragToClose = false,
+    this.showChatListSettings = true,
+    this.showPipSettings = true,
+    this.initialTab = 0,
+    super.key,
+  });
 
   /// The room.
   final LiveRoomController controller;
@@ -40,32 +70,44 @@ class RoomDanmakuSettingsPanel extends StatelessWidget {
   /// A downward drag on the header closes it (portrait).
   final bool dragToClose;
 
+  /// Context gate for Tab 3's `弹幕列表` section (false in MultiView).
+  final bool showChatListSettings;
+
+  /// Context gate for Tab 3's `小窗弹幕` section (false in MultiView/non-PiP).
+  final bool showPipSettings;
+
+  /// Initial selected tab index (`0` = Basic, `1` = Filter & Starred, `2` = Advanced).
+  final int initialTab;
+
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return RoomSidePanel(
-      key: const ValueKey('live-play-danmaku-panel'),
-      title: i18n('danmaku_settings'),
-      onClose: onClose,
-      dragToClose: dragToClose,
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Text(
-            i18n('danmaku_settings_live_hint'),
-            style: theme.textTheme.bodyMedium?.regular.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
+  Widget build(BuildContext context) => RoomSidePanel(
+    key: const ValueKey('live-play-danmaku-panel'),
+    title: i18n('danmaku_settings'),
+    onClose: onClose,
+    dragToClose: dragToClose,
+    child: LiveSubTrayShell(
+      key: const ValueKey('danmaku-sub-tray-shell'),
+      showRootHeader: false,
+      initialPage: LiveTrayPage(
+        title: i18n('danmaku_settings'),
+        scrollableBody: false,
+        builder: (_) => DanmakuSettingsContent(
+          tabbed: true,
+          showChatListSettings: showChatListSettings,
+          showPipSettings: showPipSettings,
+          addKeyword: controller.blockKeyword,
+          blockedCount: controller.blocked,
+          platform: controller.room.platform,
+          initialTab: initialTab,
         ),
-      ],
-      child: RoomDanmakuSettings(controller: controller),
-    );
-  }
+      ),
+    ),
+  );
 }
 
-/// The danmaku settings of the room: the shared [DanmakuSettingsContent]
-/// (U.2f), then the chat list's look and gifts and 3.x's
-/// picture-in-picture danmaku (U.2e c9, E1). The panel and the room's
-/// "弹幕设置" tab show this same content.
+/// The danmaku settings of the room. Retained for TV room settings tabs
+/// (`inTab: true`) while phone/desktop rooms use the unified 3-Tab
+/// [RoomDanmakuSettingsPanel].
 class RoomDanmakuSettings extends StatelessWidget {
   /// Creates the settings.
   const new({required this.controller, this.inTab = false, super.key});
@@ -73,17 +115,23 @@ class RoomDanmakuSettings extends StatelessWidget {
   /// The room.
   final LiveRoomController controller;
 
-  /// In the room's "弹幕设置" tab: no header, so "改动立即生效" sits right of
-  /// the first group's title (U.2e c8).
+  /// In TV's flat tab: preserves flat layout with "改动立即生效" beside the
+  /// first group title.
   final bool inTab;
 
   @override
   Widget build(BuildContext context) {
+    if (!inTab) {
+      return DanmakuSettingsContent(
+        tabbed: true,
+        addKeyword: controller.blockKeyword,
+        blockedCount: controller.blocked,
+        platform: controller.room.platform,
+      );
+    }
     return DanmakuSettingsContent(
-      hint: inTab ? i18n('danmaku_settings_live_hint') : null,
-      // U.2e c9 (E1): the chat list's look and gifts (U.2a, v4), then 3.x's
-      // picture-in-picture danmaku; in the tab and the panel alike, and on
-      // 设置 → 弹幕 (A08.6).
+      tabbed: false,
+      hint: i18n('danmaku_settings_live_hint'),
       extra: danmakuListAndPipGroups(),
     );
   }

@@ -50,6 +50,7 @@ export 'src/settings/setting.dart'
 export 'src/settings/settings.dart' show Settings;
 export 'src/settings/settings_store.dart' show SettingsStore;
 export 'src/tags.dart' show StoreTag, TagNameValidation, TagStore;
+export 'src/translation_store.dart' show SealedTranslationSecretStore, TranslationStore;
 export 'src/watch_journal.dart'
     show WatchJournalEntry, WatchJournalKind, WatchJournalPeriod, WatchJournalStore, WatchStopReason;
 export 'src/webdav.dart' show WebDavConfig, WebDavStore;

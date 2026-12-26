@@ -12,10 +12,10 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/video_catalog.dart';
 import 'package:pure_live/features/area_rooms/area_rooms_page.dart';
 import 'package:pure_live/features/popular/popular_page.dart';
+import 'package:pure_live/features/replay/replay_page.dart';
 import 'package:pure_live/features/video_catalog/video_catalog_page.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
-import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 import 'package:pure_live/shared/rooms/room_grid.dart';
 import 'package:pure_live/tv/pages/tv_area_rooms_page.dart';
 import 'package:pure_live/tv/pages/tv_popular_pane.dart';
@@ -313,7 +313,7 @@ void main() {
       await _turn(tester);
       final keys = tv
           ? tester.widgetList<TvVideoCard>(find.byType(TvVideoCard)).map((w) => w.key).toList()
-          : tester.widgetList<ArchiveRecordingTile>(find.byType(ArchiveRecordingTile)).map((w) => w.key).toList();
+          : tester.widgetList<ReplayMediaCard>(find.byType(ReplayMediaCard)).map((w) => w.key).toList();
       expect(keys, [
         for (final item in [source.items[1], source.items[2], source.items[0], source.items[3]])
           ValueKey('catalog-video-${item.key}'),

@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/search/search_capability.dart';
@@ -11,8 +11,17 @@ import 'package:pure_live/features/search/search_ranking.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 
-/// Height of the platform row (3.x's 56).
-const double searchPlatformStripHeight = 56;
+/// Height of the compact platform chip strip at 1× text scale.
+const double searchPlatformStripHeight = 44;
+
+/// Height of the compact platform chip strip at [context]'s text scale
+/// (at least [searchPlatformStripHeight] at 1×, growing with text scale so
+/// [AppChip]s never clip vertically at 2×).
+double searchPlatformStripHeightFor(BuildContext context) {
+  final textHeight = MediaQuery.textScalerOf(context).scale(14) * (20 / 14);
+  // 16px chip vertical padding + 2px chip outline + 8px strip vertical padding + 2px headroom.
+  return math.max(searchPlatformStripHeight, textHeight + 28);
+}
 
 /// The page width from which the search field and the platform row share
 /// one line and the filters and the scope line another
@@ -92,7 +101,7 @@ class _SearchPlatformStripState extends State<SearchPlatformStrip> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: searchPlatformStripHeight,
+      height: searchPlatformStripHeightFor(context),
       child: Listener(
         onPointerSignal: _wheel,
         // Stretches at its ends like the other strips (P02, research S10).
@@ -134,15 +143,10 @@ class _SearchPlatformStripState extends State<SearchPlatformStrip> {
   }
 }
 
-/// The filters under the platform row (3.x's options area, U.5a c3–c7):
-/// rooms or streamers, offline results, the order, the web search of a
-/// single platform, and one line on what is searched, which opens the
-/// scope panel.
-///
-/// Narrow pages wrap the filters onto as many lines as they need (3.x hid
-/// them off the right edge) with the scope line under them; with [oneLine]
-/// (sideways phones, wide windows) the scope line takes the rest of the
-/// filters' line, or goes under them when too little is left.
+/// The unified single-row search controls bar (v6.0 2-layer header, `BR-059`..`BR-061`):
+/// `[直播间 | 主播]` segmented toggle + Offline `AppChip` + single unified Sort
+/// trigger + compact Scope `AppChip` + Web Search `AppChip` — all sharing `8px`
+/// `AppRadii.chip` geometry.
 class SearchOptionsBar extends StatelessWidget {
   /// Creates the bar.
   const new({
@@ -150,6 +154,9 @@ class SearchOptionsBar extends StatelessWidget {
     required this.onModeChanged,
     required this.onOpenWebSearch,
     required this.onOpenScope,
+    this.loadedOrder = RoomListOrder.legacy,
+    this.onSortChanged,
+    this.onLoadedOrderChanged,
     this.oneLine = false,
     super.key,
   });
@@ -166,7 +173,16 @@ class SearchOptionsBar extends StatelessWidget {
   /// Opens the scope panel.
   final VoidCallback onOpenScope;
 
-  /// The scope line beside the filters.
+  /// Active client-side loaded-result order override (`RoomListSurface.search`).
+  final RoomListOrder loadedOrder;
+
+  /// Selects a search ranking mode (`SearchSortMode`); null falls back to `model.setSort`.
+  final ValueChanged<SearchSortMode>? onSortChanged;
+
+  /// Selects a client-side loaded-result order without re-fetching.
+  final ValueChanged<RoomListOrder>? onLoadedOrderChanged;
+
+  /// Wide layout hint.
   final bool oneLine;
 
   /// The words of [mode] in the order menu (3.x's whole sentences).
@@ -185,99 +201,294 @@ class SearchOptionsBar extends StatelessWidget {
     SearchSortMode.followers => i18n('search_sort_followers_short'),
   };
 
+  static String _loadedOrderLabel(RoomListOrder order) => switch (order) {
+    RoomListOrder.legacy => i18n('room_list_order_legacy'),
+    RoomListOrder.nameAscending => i18n('room_list_order_nameAscending'),
+    RoomListOrder.nameDescending => i18n('room_list_order_nameDescending'),
+    RoomListOrder.platform => i18n('room_list_order_platform'),
+    _ => i18n('room_list_order_legacy'),
+  };
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final filters = Wrap(
-      key: const ValueKey('search-filters'),
-      spacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        SegmentedButton<SearchMode>(
-          key: const ValueKey('search-mode'),
-          showSelectedIcon: false,
-          style: const ButtonStyle(visualDensity: VisualDensity.compact),
-          segments: [
-            ButtonSegment(value: SearchMode.rooms, label: Text(i18n('search_mode_rooms'))),
-            ButtonSegment(value: SearchMode.anchors, label: Text(i18n('search_mode_anchors'))),
-          ],
-          selected: {model.mode},
-          onSelectionChanged: (value) => onModeChanged(value.single),
-        ),
-        FilterChip(
-          key: const ValueKey('search-include-offline'),
-          label: Text(i18n('search_include_offline')),
-          selected: model.includeOffline,
-          onSelected: (value) => model.setIncludeOffline(value: value),
-        ),
-        if (model.mode == SearchMode.rooms) _SortButton(model: model),
-        if (model.canOpenWebSearch)
-          ActionChip(
-            key: const ValueKey('search-web'),
-            avatar: const Icon(AppIcons.webSearch, size: 18),
-            label: Text(i18n('continue_web_search')),
-            onPressed: onOpenWebSearch,
-          ),
-      ],
-    );
-    return Material(
+    final tokens = LiveColorTokens.of(context);
+    final excludedCount = model.sites.length - model.allScope.length;
+    final scopeActive = model.selectedSite == null && excludedCount > 0;
+    final scopeLabel = scopeActive
+        ? '${i18n('search_scope')} ${model.allScope.length}/${model.sites.length}'
+        : i18n('search_scope');
+    final showSort = model.mode == SearchMode.rooms || model.anchors.isNotEmpty;
+    return DecoratedBox(
       key: const ValueKey('search-options'),
-      color: scheme.surfaceContainerLow,
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+      ),
       child: Padding(
-        padding: oneLine ? const EdgeInsets.symmetric(horizontal: 12) : const EdgeInsets.fromLTRB(12, 2, 12, 6),
-        child: _LeadThenRest(
-          inline: oneLine,
-          leading: filters,
-          trailing: SearchCoverageLine(model: model, oneLine: oneLine, onTap: onOpenScope),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: oneLine ? 6 : 6),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Wrap(
+            key: const ValueKey('search-filters'),
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _SearchModeToggle(mode: model.mode, onChanged: onModeChanged),
+              AppChip(
+                key: const ValueKey('search-include-offline'),
+                label: i18n('search_include_offline'),
+                selected: model.includeOffline,
+                onSelected: () => model.setIncludeOffline(value: !model.includeOffline),
+              ),
+              if (showSort)
+                _SortButton(
+                  model: model,
+                  loadedOrder: loadedOrder,
+                  onSortChanged: onSortChanged,
+                  onLoadedOrderChanged: onLoadedOrderChanged,
+                ),
+              AppChip(
+                key: const ValueKey('search-coverage'),
+                leading: const Icon(AppIcons.info, size: 18),
+                showCheckmark: false,
+                selected: scopeActive,
+                label: scopeLabel,
+                tooltip: SearchCoverageLine.textOf(model),
+                onSelected: onOpenScope,
+              ),
+              if (model.canOpenWebSearch)
+                AppChip(
+                  key: const ValueKey('search-web'),
+                  leading: const Icon(AppIcons.webSearch, size: 18),
+                  showCheckmark: false,
+                  selected: false,
+                  label: i18n('continue_web_search'),
+                  onSelected: onOpenWebSearch,
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// The order button "≡ 综合 ⌄" and its small menu with 3.x's four
-/// sentences, the current one in the primary colour with a tick (U.5a c4).
-class _SortButton extends StatelessWidget {
-  const new({required this.model});
+/// Compact `8px`-radius segmented toggle (`[直播间 | 主播]`) unified with `AppChip`.
+class _SearchModeToggle extends StatelessWidget {
+  const new({required this.mode, required this.onChanged});
 
-  final SearchModel model;
+  final SearchMode mode;
+  final ValueChanged<SearchMode> onChanged;
 
   @override
-  Widget build(BuildContext context) => Builder(
-    builder: (anchor) => ActionChip(
-      key: const ValueKey('search-sort-selector'),
-      tooltip: i18n('search_sort'),
-      avatar: const Icon(AppIcons.sort, size: 18),
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(SearchOptionsBar.sortShortLabel(model.sort)),
-          const SizedBox(width: 2),
-          const Icon(AppIcons.dropDown, size: 18),
-        ],
-      ),
-      onPressed: () async {
-        final chosen = await showAppMenu<SearchSortMode>(
-          anchor,
-          selected: model.sort,
-          entries: [
-            for (final mode in SearchSortMode.values)
-              AppMenuEntry(
-                key: ValueKey('search-sort-${mode.name}'),
-                value: mode,
-                label: SearchOptionsBar.sortLabel(mode),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final styles = context.textStyles;
+
+    Widget segment(SearchMode value, String label) {
+      final selected = mode == value;
+      return Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          type: selected ? MaterialType.canvas : MaterialType.transparency,
+          color: selected ? scheme.secondaryContainer : null,
+          borderRadius: AppRadii.xs,
+          child: InkWell(
+            key: ValueKey('search-mode-${value.name}'),
+            borderRadius: AppRadii.xs,
+            onTap: () => onChanged(value),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: styles.t13.copyWith(
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: selected ? scheme.onSecondaryContainer : tokens.inkSecondary,
+                ),
               ),
-          ],
-        );
-        if (chosen != null) model.setSort(chosen);
-      },
-    ),
-  );
+            ),
+          ),
+        ),
+      );
+    }
+
+    return DecoratedBox(
+      key: const ValueKey('search-mode'),
+      decoration: BoxDecoration(
+        color: tokens.surface2,
+        borderRadius: AppRadii.chip,
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: appChipHeight - 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: segment(SearchMode.rooms, i18n('search_mode_rooms'))),
+              Flexible(child: segment(SearchMode.anchors, i18n('search_mode_anchors'))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// What the chosen platforms find, in one plain sentence (U.5a c5; 3.x
-/// showed a developer's paragraph with "expand"): at most two lines (one
-/// beside the filters); a tap opens the scope panel.
+@immutable
+final class _SortChoice {
+  const new search(this.searchMode) : loadedOrder = null;
+  const new loaded(this.loadedOrder) : searchMode = null;
+
+  final SearchSortMode? searchMode;
+  final RoomListOrder? loadedOrder;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SortChoice && other.searchMode == searchMode && other.loadedOrder == loadedOrder;
+
+  @override
+  int get hashCode => Object.hash(searchMode, loadedOrder);
+}
+
+/// The single unified order trigger (`≡ 综合 ⌄`) styled onto `8px` `AppRadii.chip`
+/// and backed by [AppAnchoredMenu] (`BR-060`).
+class _SortButton extends StatelessWidget {
+  const new({
+    required this.model,
+    required this.loadedOrder,
+    required this.onSortChanged,
+    required this.onLoadedOrderChanged,
+  });
+
+  final SearchModel model;
+  final RoomListOrder loadedOrder;
+  final ValueChanged<SearchSortMode>? onSortChanged;
+  final ValueChanged<RoomListOrder>? onLoadedOrderChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    final styles = context.textStyles;
+    final roomsMode = model.mode == SearchMode.rooms;
+    final customLoaded = loadedOrder != RoomListOrder.legacy;
+    final active = customLoaded || (roomsMode && model.sort != SearchSortMode.smart);
+    final label = customLoaded
+        ? SearchOptionsBar._loadedOrderLabel(loadedOrder)
+        : roomsMode
+        ? SearchOptionsBar.sortShortLabel(model.sort)
+        : i18n('search_sort');
+
+    return Builder(
+      builder: (anchor) => Tooltip(
+        message: i18n('search_sort'),
+        child: Material(
+          key: const ValueKey('search-sort-selector'),
+          type: active ? MaterialType.canvas : MaterialType.transparency,
+          color: active ? scheme.secondaryContainer : null,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadii.chip,
+            side: active ? BorderSide.none : BorderSide(color: scheme.outlineVariant),
+          ),
+          child: InkWell(
+            borderRadius: AppRadii.chip,
+            onTap: () async {
+              final entries = <AppMenuEntry<_SortChoice>>[
+                if (roomsMode) ...[
+                  for (final mode in SearchSortMode.values)
+                    AppMenuEntry(
+                      key: ValueKey('search-sort-${mode.name}'),
+                      value: _SortChoice.search(mode),
+                      label: SearchOptionsBar.sortLabel(mode),
+                    ),
+                  if (onLoadedOrderChanged != null) ...[
+                    AppMenuEntry(
+                      key: const ValueKey('room-list-option-nameAscending'),
+                      value: const _SortChoice.loaded(RoomListOrder.nameAscending),
+                      label: SearchOptionsBar._loadedOrderLabel(RoomListOrder.nameAscending),
+                      divider: true,
+                    ),
+                    AppMenuEntry(
+                      key: const ValueKey('room-list-option-nameDescending'),
+                      value: const _SortChoice.loaded(RoomListOrder.nameDescending),
+                      label: SearchOptionsBar._loadedOrderLabel(RoomListOrder.nameDescending),
+                    ),
+                  ],
+                ] else if (onLoadedOrderChanged != null) ...[
+                  for (final order in const [
+                    RoomListOrder.legacy,
+                    RoomListOrder.nameAscending,
+                    RoomListOrder.nameDescending,
+                    RoomListOrder.platform,
+                  ])
+                    AppMenuEntry(
+                      key: ValueKey('room-list-option-${order.name}'),
+                      value: _SortChoice.loaded(order),
+                      label: SearchOptionsBar._loadedOrderLabel(order),
+                    ),
+                ],
+              ];
+              final selected = customLoaded || !roomsMode
+                  ? _SortChoice.loaded(loadedOrder)
+                  : _SortChoice.search(model.sort);
+              final chosen = await AppAnchoredMenu.show<_SortChoice>(anchor, selected: selected, entries: entries);
+              if (chosen == null) return;
+              if (chosen.searchMode case final mode?) {
+                if (onSortChanged != null) {
+                  onSortChanged!(mode);
+                } else {
+                  model.setSort(mode);
+                }
+              } else if (chosen.loadedOrder case final order?) {
+                onLoadedOrderChanged?.call(order);
+              }
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: appChipHeight),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(AppIcons.sort, size: 18, color: active ? scheme.onSecondaryContainer : tokens.inkSecondary),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: styles.t14.copyWith(
+                          fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                          color: active ? scheme.onSecondaryContainer : tokens.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      AppIcons.dropDown,
+                      size: 18,
+                      color: active ? scheme.onSecondaryContainer : tokens.inkSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the chosen platforms find, in one plain sentence (used as tooltip and
+/// accessibility summary for the compact Scope chip).
 class SearchCoverageLine extends StatelessWidget {
   /// Creates the line.
   const new({required this.model, required this.onTap, this.oneLine = false, super.key});
@@ -325,7 +536,7 @@ class SearchCoverageLine extends StatelessWidget {
     final style = context.textStyles.t12.copyWith(color: scheme.onSurfaceVariant, height: 1.3);
     return InkWell(
       key: const ValueKey('search-coverage'),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: AppRadii.chip,
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 32),
@@ -351,106 +562,6 @@ class SearchCoverageLine extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Lays its two children out on one line, the second taking the rest of
-/// the width, when [inline] and at least 240 is left;
-/// otherwise the second goes under the first at the full width.
-class _LeadThenRest extends MultiChildRenderObjectWidget {
-  new({required Widget leading, required Widget trailing, required this.inline}) : super(children: [leading, trailing]);
-
-  /// Try the one-line form.
-  final bool inline;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderLeadThenRest(inline: inline);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderLeadThenRest renderObject) => renderObject.inline = inline;
-}
-
-class _LeadThenRestData extends ContainerBoxParentData<RenderBox>;
-
-class _RenderLeadThenRest extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, _LeadThenRestData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _LeadThenRestData> {
-  new({required this._inline});
-
-  /// The narrowest second child beside the first.
-  static const double minTrailingWidth = 240;
-
-  /// The space between the two on one line.
-  static const double gap = 8;
-
-  bool _inline;
-  bool get inline => _inline;
-  set inline(bool value) {
-    if (value == _inline) return;
-    _inline = value;
-    markNeedsLayout();
-  }
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _LeadThenRestData) child.parentData = _LeadThenRestData();
-  }
-
-  /// Lays the children out with [layoutChild] and returns the size and the
-  /// two offsets.
-  (Size, Offset, Offset) _arrange(BoxConstraints constraints, Size Function(RenderBox, BoxConstraints) layoutChild) {
-    final leading = firstChild!;
-    final trailing = childAfter(leading)!;
-    final width = constraints.maxWidth.isFinite ? constraints.maxWidth : 600.0;
-    final lead = layoutChild(leading, BoxConstraints(maxWidth: width));
-    final rest = width - lead.width - gap;
-    if (_inline && rest >= minTrailingWidth) {
-      final tail = layoutChild(trailing, BoxConstraints.tightFor(width: rest));
-      final height = math.max(lead.height, tail.height);
-      return (
-        constraints.constrain(Size(width, height)),
-        Offset(0, (height - lead.height) / 2),
-        Offset(lead.width + gap, (height - tail.height) / 2),
-      );
-    }
-    final tail = layoutChild(trailing, BoxConstraints.tightFor(width: width));
-    return (constraints.constrain(Size(width, lead.height + tail.height)), Offset.zero, Offset(0, lead.height));
-  }
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) =>
-      _arrange(constraints, (child, constraints) => child.getDryLayout(constraints)).$1;
-
-  @override
-  void performLayout() {
-    final (size, lead, tail) = _arrange(constraints, (child, constraints) {
-      child.layout(constraints, parentUsesSize: true);
-      return child.size;
-    });
-    this.size = size;
-    (firstChild!.parentData! as _LeadThenRestData).offset = lead;
-    (lastChild!.parentData! as _LeadThenRestData).offset = tail;
-  }
-
-  @override
-  double computeMinIntrinsicWidth(double height) => 0;
-
-  @override
-  double computeMaxIntrinsicWidth(double height) =>
-      firstChild!.getMaxIntrinsicWidth(height) + gap + lastChild!.getMaxIntrinsicWidth(height);
-
-  @override
-  double computeMinIntrinsicHeight(double width) => computeDryLayout(BoxConstraints(maxWidth: width)).height;
-
-  @override
-  double computeMaxIntrinsicHeight(double width) => computeMinIntrinsicHeight(width);
-
-  @override
-  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      defaultHitTestChildren(result, position: position);
 }
 
 /// "识别到直播链接 · 进入" over the results when the field holds a room
@@ -587,21 +698,13 @@ class SearchHistoryPanel extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 8,
-            runSpacing: 4,
+            runSpacing: 8,
             children: [
               for (final word in words)
-                InputChip(
-                  label: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 220),
-                    child: Text(word, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-                  onPressed: () => onSelected(word),
-                  onDeleted: () => onRemove(word),
-                  deleteButtonTooltipMessage: i18n('search_history_remove'),
-                ),
+                _HistoryChip(word: word, onSelected: () => onSelected(word), onRemove: () => onRemove(word)),
             ],
           ),
         ],
@@ -610,7 +713,63 @@ class SearchHistoryPanel extends StatelessWidget {
   }
 }
 
-/// A streamer in the results.
+/// Removable `8px`-radius search history chip aligned with [AppChip] (`BR-064`).
+class _HistoryChip extends StatelessWidget {
+  const new({required this.word, required this.onSelected, required this.onRemove});
+
+  final String word;
+  final VoidCallback onSelected;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
+    return Material(
+      color: tokens.surface2,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadii.chip,
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: appChipHeight),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              onTap: onSelected,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 200),
+                  child: Text(
+                    word,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textStyles.t14.copyWith(color: tokens.ink),
+                  ),
+                ),
+              ),
+            ),
+            Tooltip(
+              message: i18n('search_history_remove'),
+              child: InkWell(
+                onTap: onRemove,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
+                  child: Icon(AppIcons.close, size: 16, color: tokens.inkSecondary),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A streamer in the results (`BR-065`): clean L1 card with semantic pill badge.
 class AnchorResultTile extends StatelessWidget {
   /// Creates the tile.
   const new({required this.result, required this.platformName, required this.onTap, super.key});
@@ -626,33 +785,80 @@ class AnchorResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final tokens = LiveColorTokens.of(context);
+    final styles = context.textStyles;
     final name = result.item.userName.trim().isEmpty ? platformName : result.item.userName.trim();
-    return ListTile(
-      onTap: onTap,
-      leading: CommonAvatar(avatarUrl: result.item.avatar, fallbackName: name),
-      title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Row(
-        children: [
-          PlatformLogo(result.platform, size: 14),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              i18n('room_menu_subtitle', args: {'platform': platformName, 'id': result.item.roomId}),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+    return Material(
+      color: tokens.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadii.md,
+        side: BorderSide(color: tokens.borderSubtle),
       ),
-      trailing: result.isLive
-          ? Chip(
-              visualDensity: VisualDensity.compact,
-              backgroundColor: theme.colorScheme.primaryContainer,
-              side: BorderSide.none,
-              label: Text(i18n('live'), style: TextStyle(color: theme.colorScheme.onPrimaryContainer)),
-            )
-          : Text(i18n('offline'), style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              CommonAvatar(avatarUrl: result.item.avatar, fallbackName: name),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: styles.t14.emphasis.copyWith(color: tokens.ink),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        PlatformLogo(result.platform, size: 14),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            i18n('room_menu_subtitle', args: {'platform': platformName, 'id': result.item.roomId}),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: styles.t12.copyWith(color: tokens.inkSecondary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (result.isLive)
+                DecoratedBox(
+                  decoration: BoxDecoration(color: tokens.live.withValues(alpha: 0.14), borderRadius: AppRadii.pill),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox.square(
+                          dimension: 6,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(color: tokens.live, shape: BoxShape.circle),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(i18n('live'), style: styles.t12.emphasis.copyWith(color: tokens.live)),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Text(i18n('offline'), style: styles.t12.copyWith(color: tokens.inkMuted)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

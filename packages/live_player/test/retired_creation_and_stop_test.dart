@@ -85,7 +85,7 @@ void main() {
       final session = PlaybackSession(
         opener: MediaOpener(),
         timings: timings,
-        engine: () => ++calls == 1 ? pending.future : Future.value(working),
+        engine: () => ++calls == 1 ? pending.future : Future.syncValue(working),
       );
       unawaited(session.open(request('a')));
       async.elapse(const Duration(seconds: 2));
@@ -115,7 +115,7 @@ void main() {
         timings: timings,
         engine: () {
           final index = calls++;
-          return index < 2 ? pending[index].future : Future.value(working);
+          return index < 2 ? pending[index].future : Future.syncValue(working);
         },
       );
       for (var i = 0; i < 5; i++) {

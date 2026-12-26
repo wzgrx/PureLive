@@ -13,8 +13,7 @@ import 'package:pure_live/tv/video/video_pages.dart';
 import 'package:pure_live/tv/video/video_source.dart';
 import 'package:pure_live/tv/video/video_store.dart';
 import 'package:pure_live/tv/video/video_widgets.dart';
-import 'package:pure_live/tv/widgets/tv_button.dart';
-import 'package:pure_live/tv/widgets/tv_dialogs.dart';
+import 'package:pure_live/tv/widgets/tv_search_header.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
 
@@ -134,12 +133,6 @@ class TvVideoGate extends ConsumerWidget {
               title: i18n(music ? 'tv_music_login_title' : 'tv_video_login_title'),
               subtitle: i18n(music ? 'tv_music_login_desc' : 'tv_video_login_desc'),
               actions: [
-                if (!music)
-                  TvStatusAction(
-                    icon: AppIcons.vodCatalog,
-                    label: i18n('video_catalog_title'),
-                    onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kVideoCatalog)),
-                  ),
                 TvStatusAction(
                   icon: AppIcons.login,
                   label: i18n('tv_video_login_action'),
@@ -522,19 +515,19 @@ class _TvVideoSearchPaneState extends ConsumerState<TvVideoSearchPane> {
   @override
   Widget build(BuildContext context) {
     final scale = TvScale.of(context);
-    final palette = TvTheme.of(context);
     final store = ref.watch(videoStoreProvider);
     final keyword = _keyword;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(scale.px(12), scale.px(16), scale.px(12), scale.px(12)),
-          child: TvInputField(
-            key: const ValueKey('tv-video-search-field'),
+          padding: EdgeInsets.only(bottom: scale.px(12)),
+          child: TvSearchHeader(
+            fieldKey: const ValueKey('tv-video-search-field'),
             focusNode: _field,
             text: keyword,
             hint: i18n('tv_video_search_hint'),
+            title: i18n('tv_menu_video_search'),
             onSubmitted: _search,
           ),
         ),
@@ -543,29 +536,22 @@ class _TvVideoSearchPaneState extends ConsumerState<TvVideoSearchPane> {
               ? ListenableBuilder(
                   listenable: store,
                   builder: (context, _) => ListView(
-                    padding: EdgeInsets.symmetric(horizontal: scale.px(12)),
                     children: [
-                      for (final (title, words) in [
-                        (i18n('tv_video_search_recent'), store.searches),
-                        (i18n('tv_video_search_hot'), [for (final word in _hot) word.keyword]),
-                      ])
-                        if (words.isNotEmpty) ...[
-                          Padding(
-                            padding: EdgeInsets.only(top: scale.px(16), bottom: scale.px(8)),
-                            child: Text(
-                              title,
-                              style: scale.font(TvTextSize.small, weight: FontWeight.w600, color: palette.accent),
-                            ),
-                          ),
-                          Wrap(
-                            spacing: scale.px(12),
-                            runSpacing: scale.px(12),
-                            children: [
-                              for (final word in words)
-                                TvButton(key: ValueKey('tv-video-word-$word'), label: word, onTap: () => _search(word)),
-                            ],
-                          ),
-                        ],
+                      TvSearchWordStrip(
+                        title: i18n('tv_video_search_recent'),
+                        words: store.searches,
+                        keyPrefix: 'tv-video-word',
+                        clearKey: const ValueKey('tv-video-search-clear'),
+                        onPick: _search,
+                        onRemove: (word) => unawaited(store.removeSearch(word)),
+                        onClear: store.searches.isEmpty ? null : () => unawaited(store.removeSearch()),
+                      ),
+                      TvSearchWordStrip(
+                        title: i18n('tv_video_search_hot'),
+                        words: [for (final word in _hot) word.keyword],
+                        keyPrefix: 'tv-video-word',
+                        onPick: _search,
+                      ),
                     ],
                   ),
                 )

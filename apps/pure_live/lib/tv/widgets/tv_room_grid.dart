@@ -36,9 +36,11 @@ class TvRoomGrid extends ConsumerStatefulWidget {
     this.captionBuilder,
     this.captionExtentFor,
     this.minCaptionWidth = 0,
+    this.minCardWidth,
     this.numbered = false,
     this.showPlatform = false,
     this.showFollowed = true,
+    this.syncFollows = false,
     super.key,
   }) : assert(captionBuilder == null || captionExtentFor != null, 'A caption requires its measured extent'),
        assert(minCaptionWidth >= 0, 'Caption width cannot be negative');
@@ -74,6 +76,10 @@ class TvRoomGrid extends ConsumerStatefulWidget {
   /// Preferred unwrapped caption width; only caption grids may reduce columns.
   final double minCaptionWidth;
 
+  /// Minimum card width in 960×540 TV canvas dp (e.g. [TvGridMetrics.minCardWidth]
+  /// for IPTV so channel names stay readable beside the playlist sidebar).
+  final double? minCardWidth;
+
   /// Numbers the cards (IPTV channel lists).
   final bool numbered;
 
@@ -82,6 +88,9 @@ class TvRoomGrid extends ConsumerStatefulWidget {
 
   /// Marks followed rooms with a heart (not on the follows page itself).
   final bool showFollowed;
+
+  /// Syncs newly-live followed rooms into the TV player's side list (#285).
+  final bool syncFollows;
 
   @override
   ConsumerState<TvRoomGrid> createState() => TvRoomGridState();
@@ -99,7 +108,9 @@ class TvRoomGridState extends ConsumerState<TvRoomGrid> {
 
   Future<void> _open(LiveRoom room, int index) async {
     final open = widget.onOpen;
-    final shown = open != null ? await open(room, index) : await openTvRoom(room, playlist: widget.rooms);
+    final shown = open != null
+        ? await open(room, index)
+        : await openTvRoom(room, playlist: widget.rooms, syncFollows: widget.syncFollows);
     if (!mounted) return;
     final back = shown == null ? index : widget.rooms.indexWhere(shown.hasSameIdentity);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -125,18 +136,28 @@ class TvRoomGridState extends ConsumerState<TvRoomGrid> {
     final policy = watchAudiencePolicy(ref);
     final followed = ref.watch(followKeysProvider).value ?? const <String>{};
     final maxColumns = tvRoomColumns(watchSetting(ref, Settings.textScaleFactor));
-    final crossSpacing = scale(watchSetting(ref, Settings.crossAxisSpacing) + 26);
-    final mainSpacing = scale(watchSetting(ref, Settings.mainAxisSpacing) + 26);
+    final extraCross = watchSetting(ref, Settings.crossAxisSpacing);
+    final extraMain = watchSetting(ref, Settings.mainAxisSpacing);
+    final crossSpacing = scale.px(TvGridMetrics.gap) + scale(extraCross);
+    final mainSpacing = scale.px(TvGridMetrics.gap) + scale(extraMain);
     return LayoutBuilder(
       builder: (context, constraints) {
         // Keep the original card when no caption is requested. Local history
         // reserves independently measured room timestamps instead of title space.
         var columns = maxColumns;
+        final minCanvas = widget.minCardWidth;
+        if (minCanvas != null && minCanvas > 0) {
+          final floorWidth = scale.px(minCanvas);
+          columns = ((constraints.maxWidth - scale.px(24) + crossSpacing) / (floorWidth + crossSpacing)).floor().clamp(
+            1,
+            columns,
+          );
+        }
         if (widget.captionBuilder != null && widget.minCaptionWidth > 0) {
           final minimumWidth = widget.minCaptionWidth + scale.px(24);
           columns = ((constraints.maxWidth - scale.px(24) + crossSpacing) / (minimumWidth + crossSpacing))
               .floor()
-              .clamp(1, maxColumns);
+              .clamp(1, columns);
         }
         final width = (constraints.maxWidth - scale.px(24) - crossSpacing * (columns - 1)) / columns;
         final captionExtent = widget.captionBuilder == null

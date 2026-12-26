@@ -79,13 +79,14 @@ void main() {
         expect(find.byKey(const ValueKey('automation-rule-live')), findsOneWidget);
       }
       if (tv) {
-        for (var i = 0; i < 4; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-          await tester.pumpAndSettle();
-        }
-        final target = find.byKey(const ValueKey('tv-choice-4'));
+        expect(find.byKey(const ValueKey('tv-room-automation-dialog')), findsOneWidget);
+        final target = find.byKey(const ValueKey('tv-automation-rule-live'));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
         expect(target.hitTestable(), findsOneWidget);
-        final viewport = tester.getRect(find.ancestor(of: target, matching: find.byType(SingleChildScrollView)).first);
+        tester.widget<Focus>(find.descendant(of: target, matching: find.byType(Focus)).first).focusNode!.requestFocus();
+        await tester.pumpAndSettle();
+        final viewport = tester.getRect(find.ancestor(of: target, matching: find.byType(ListView)).first);
         final row = tester.getRect(target);
         expect(row.top, greaterThanOrEqualTo(viewport.top - 0.5));
         expect(row.bottom, lessThanOrEqualTo(viewport.bottom + 0.5));

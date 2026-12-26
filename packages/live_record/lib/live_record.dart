@@ -7,6 +7,7 @@ library;
 
 import 'package:live_record/src/ffmpeg.dart';
 
+export 'src/bilingual_subtitle_export.dart';
 export 'src/capture.dart';
 export 'src/chat.dart';
 export 'src/diagnostics.dart';

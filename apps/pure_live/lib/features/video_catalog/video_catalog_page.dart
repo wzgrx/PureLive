@@ -11,6 +11,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/app/video_catalog.dart';
 import 'package:pure_live/app/vod.dart';
+import 'package:pure_live/features/replay/replay_page.dart';
 import 'package:pure_live/features/video_catalog/video_catalog_order.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -296,39 +297,25 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
     return KeyEventResult.ignored;
   }
 
-  Widget _errorBanner(BuildContext context, VideoCatalogFeed feed) {
-    final scheme = Theme.of(context).colorScheme;
-    final styles = context.textStyles;
-    return Container(
-      key: const ValueKey('video-catalog-error-banner'),
-      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-      decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(12)),
-      child: Row(
-        children: [
-          Icon(AppIcons.failed, size: 18, color: scheme.onErrorContainer),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  i18n('video_catalog_load_failed'),
-                  style: styles.t13.copyWith(color: scheme.onErrorContainer, fontWeight: FontWeight.w600),
-                ),
-                Text(describeLoadError(feed.error), style: styles.t12.copyWith(color: scheme.onErrorContainer)),
-              ],
-            ),
-          ),
-          TextButton(
-            key: const ValueKey('video-catalog-error-retry'),
-            onPressed: feed.busy ? null : () => unawaited(feed.retry()),
-            child: Text(i18n('retry')),
-          ),
-        ],
+  Widget _errorBanner(BuildContext context, VideoCatalogFeed feed) => StatusBanner(
+    key: const ValueKey('video-catalog-error-banner'),
+    kind: StatusBannerKind.error,
+    title: i18n('video_catalog_load_failed'),
+    text: describeLoadError(feed.error),
+    actions: [
+      (
+        key: const ValueKey('video-catalog-error-retry'),
+        label: i18n('retry'),
+        onPressed: feed.busy ? null : () => unawaited(feed.retry()),
       ),
-    );
+    ],
+  );
+
+  String _formatDate(DateTime date) {
+    final local = date.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
   }
 
   @override
@@ -366,18 +353,19 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
       }
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        physics: const PureLiveBoundedScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
         child: Row(
+          spacing: AppSpacing.xs,
           children: [
             for (var i = 0; i < ids.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  key: ValueKey('video-category-${ids[i]}'),
-                  label: Text(labels[i]),
-                  selected: i == selected,
-                  onSelected: (_) => onSelect(i),
-                ),
+              AppChip(
+                key: ValueKey('video-category-${ids[i]}'),
+                leading: secondary ? null : PlatformLogo(ids[i], size: 16),
+                showCheckmark: false,
+                label: labels[i],
+                selected: i == selected,
+                onSelected: () => onSelect(i),
               ),
           ],
         ),
@@ -503,30 +491,47 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
           ),
           if (!tv && (_filterOpen || hasFilter))
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: TextField(
-                key: const ValueKey('video-filter-field'),
-                controller: _filterController,
-                textInputAction: TextInputAction.search,
-                onChanged: _setFilter,
-                style: context.textStyles.t14,
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: true,
-                  fillColor: scheme.surfaceContainerLow,
-                  hintText: i18n('video_catalog_filter_hint'),
-                  prefixIcon: const Icon(AppIcons.search),
-                  suffixIcon: hasFilter
-                      ? IconButton(
-                          key: const ValueKey('video-filter-clear'),
-                          tooltip: i18n('video_catalog_filter_clear'),
-                          onPressed: _clearFilter,
-                          icon: const Icon(AppIcons.close),
-                        )
-                      : null,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                ),
+              padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xxs, AppSpacing.sm, AppSpacing.xxs),
+              child: Builder(
+                builder: (context) {
+                  final tokens = LiveColorTokens.of(context);
+                  final border = OutlineInputBorder(
+                    borderRadius: AppRadii.pill,
+                    borderSide: BorderSide(color: tokens.borderSubtle),
+                  );
+                  return ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: TextField(
+                      key: const ValueKey('video-filter-field'),
+                      controller: _filterController,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _setFilter,
+                      style: context.textStyles.t14,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: tokens.surface2,
+                        hintText: i18n('video_catalog_filter_hint'),
+                        prefixIcon: Icon(AppIcons.search, size: 18, color: tokens.inkSecondary),
+                        suffixIcon: hasFilter
+                            ? IconButton(
+                                key: const ValueKey('video-filter-clear'),
+                                tooltip: i18n('video_catalog_filter_clear'),
+                                onPressed: _clearFilter,
+                                icon: const Icon(AppIcons.close, size: 18),
+                              )
+                            : null,
+                        border: border,
+                        enabledBorder: border,
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: AppRadii.pill,
+                          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 10),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           if (feed?.source case final LiveDirectoryNotice notice)
@@ -618,32 +623,59 @@ class _PublicVideoCatalogPageState extends ConsumerState<PublicVideoCatalogPage>
                       );
                     },
                   )
-                : ListView(
-                    key: ValueKey('video-catalog-list-$_site'),
-                    controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                    children: [
-                      for (final item in items)
-                        Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 960),
-                            child: ArchiveRecordingTile(
-                              key: ValueKey('catalog-video-${item.key}'),
-                              recording: _recording(item),
-                              tv: tv,
-                              showAuthor: true,
-                              onTap: _opening ? null : () => unawaited(_play(item)),
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      const spacing = AppSpacing.sm;
+                      final columns = mediaGridColumns(constraints.maxWidth);
+                      final tileWidth = (constraints.maxWidth - spacing * (columns + 1)) / columns;
+                      final extent = mediaCardExtent(context, tileWidth: tileWidth);
+                      return CustomScrollView(
+                        key: ValueKey('video-catalog-list-$_site'),
+                        controller: _scroll,
+                        physics: const PureLiveBoundedScrollPhysics(),
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(spacing, AppSpacing.xs, spacing, AppSpacing.md),
+                            sliver: SliverGrid.builder(
+                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                crossAxisSpacing: spacing,
+                                mainAxisSpacing: spacing,
+                                mainAxisExtent: extent,
+                              ),
+                              itemCount: items.length,
+                              itemBuilder: (context, index) {
+                                final item = items[index];
+                                final meta = [
+                                  item.author,
+                                  if (item.publishedAt case final date?) _formatDate(date),
+                                ].where((part) => part.trim().isNotEmpty).join(' · ');
+                                return ReplayMediaCard(
+                                  key: ValueKey('catalog-video-${item.key}'),
+                                  title: item.title,
+                                  cover: item.cover,
+                                  duration: item.duration,
+                                  subtitle: meta,
+                                  onTap: _opening ? null : () => unawaited(_play(item)),
+                                );
+                              },
                             ),
                           ),
-                        ),
-                      if (feed.hasMore && !feed.busy && feed.error == null)
-                        Center(
-                          child: TextButton(
-                            onPressed: () => unawaited(feed.loadMore()),
-                            child: Text(i18n('video_catalog_more')),
-                          ),
-                        ),
-                    ],
+                          if (feed.hasMore && !feed.busy && feed.error == null)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+                                child: Center(
+                                  child: OutlinedButton(
+                                    onPressed: () => unawaited(feed.loadMore()),
+                                    child: Text(i18n('video_catalog_more')),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
           ),
         ],

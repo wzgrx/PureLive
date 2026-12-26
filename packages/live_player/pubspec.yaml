@@ -4,7 +4,7 @@ publish_to: none
 version: 0.1.0
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.14.4
   flutter: ">=3.50.0"
 
 resolution: workspace
@@ -17,6 +17,7 @@ dependencies:
   live_core: any
   live_media: any
   live_net: any
+  live_translate: any
   # Self-maintained fork of Predidit/media-kit (toolchain.env pins the
   # upstream commit); libmpv comes from its build hook
   # (third_party/media_kit/hook/native_bundles.json), never from git.

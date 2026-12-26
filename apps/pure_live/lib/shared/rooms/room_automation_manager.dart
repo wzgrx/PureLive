@@ -201,15 +201,10 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
     );
   });
   Future<void> _tag() => _guard(() async {
-    final tag = await showDialog<StoreTag>(
+    final tag = await showAppOptionDialog<StoreTag>(
       context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(i18n('room_automation_tag')),
-        children: [
-          for (final tag in _tags)
-            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, tag), child: Text(tag.name)),
-        ],
-      ),
+      title: i18n('room_automation_tag'),
+      options: [for (final tag in _tags) AppDialogOption(value: tag, label: tag.name)],
     );
     if (tag == null || !mounted) return;
     if (!_live) {
@@ -242,18 +237,16 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
     );
   });
   Future<void> _rule(RoomLiveOpenRule rule) => _guard(() async {
-    final action = await showDialog<String>(
+    final action = await showAppOptionDialog<String>(
       context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(liveOpenRuleLabel(rule, {for (final t in _tags) t.id: t.name})),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(dialog, 'toggle'),
-            child: Text(i18n(rule.enabled ? 'room_automation_pause' : 'room_automation_enable')),
-          ),
-          SimpleDialogOption(onPressed: () => Navigator.pop(dialog, 'remove'), child: Text(i18n('delete'))),
-        ],
-      ),
+      title: liveOpenRuleLabel(rule, {for (final t in _tags) t.id: t.name}),
+      options: [
+        AppDialogOption(
+          value: 'toggle',
+          label: i18n(rule.enabled ? 'room_automation_pause' : 'room_automation_enable'),
+        ),
+        AppDialogOption(value: 'remove', label: i18n('delete')),
+      ],
     );
     if (!mounted) return;
     if (action == 'toggle') {
@@ -303,7 +296,7 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
     });
     return PopScope(
       canPop: !_busy,
-      child: AppDialog(
+      child: AppModalDialog(
         title: i18n('room_automation_title'),
         wide: true,
         scrollable: false,
@@ -317,19 +310,20 @@ class _RoomAutomationManagerState extends ConsumerState<RoomAutomationManager> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Wrap(
-                      spacing: 8,
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
                       children: [
-                        ChoiceChip(
+                        AppChip(
                           key: const ValueKey('automation-schedules'),
-                          label: Text(i18n('room_schedule_title')),
+                          label: i18n('room_schedule_title'),
                           selected: !_live,
-                          onSelected: _busy ? null : (_) => _tab(false),
+                          onSelected: _busy ? null : () => _tab(false),
                         ),
-                        ChoiceChip(
+                        AppChip(
                           key: const ValueKey('automation-live'),
-                          label: Text(i18n('room_live_open_title')),
+                          label: i18n('room_live_open_title'),
                           selected: _live,
-                          onSelected: _busy ? null : (_) => _tab(true),
+                          onSelected: _busy ? null : () => _tab(true),
                         ),
                       ],
                     ),

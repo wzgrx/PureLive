@@ -38,6 +38,8 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(table['A08.1'], ['U.2e'])
 
     def test_the_real_rules_all_have_new_ids(self):
+        if not Path(inventory.REGISTRY).is_file():
+            self.skipTest('legacy docs/tasks.toml retired in favor of check_repo_hygiene.py')
         ids = inventory.new_ids()
         rules = {task for _, task in inventory.V3 + inventory.TV if task}
         rules |= set(inventory.ITEM_TASK.values())

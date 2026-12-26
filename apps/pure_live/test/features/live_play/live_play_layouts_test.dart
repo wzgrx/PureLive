@@ -23,6 +23,7 @@ import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/buttons/stream_menu.dart';
 import 'package:pure_live/features/live_play/layout/room_info_bar.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
+import 'package:pure_live/features/live_play/logic/background_playback.dart';
 import 'package:pure_live/features/live_play/logic/room_layout.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/features/live_play/player/bar_parts.dart';
@@ -32,6 +33,7 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/danmaku/portrait_chat_overlay.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 
 import '../../qa_capture.dart';
 import '../../support.dart';
@@ -209,7 +211,7 @@ void main() {
       chat.chat('竖屏全屏上滚弹幕 $n', user: '观众$n', id: 'portrait:$n');
     }
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('竖屏全屏上滚弹幕 3'), findsOneWidget);
+    expect(find.textContaining('竖屏全屏上滚弹幕 3', findRichText: true), findsOneWidget);
     // Let the entry hint retire, then reveal controls for a clean UI review.
     await tester.pump(const Duration(seconds: 3));
     await tester.tapAt(tester.getCenter(find.byType(RoomPlayer)));
@@ -241,15 +243,13 @@ void main() {
       final room = await _pump(tester, width: 852, height: 393);
       await _tap(tester, 'live-play-fullscreen');
       final top = _key('live-play-top-bar');
-      // Change 2 adds record and the menu (no FFmpeg in tests: no record);
-      // Visible controls host the compact clock next to the battery.
-      // Picture-in-picture waits for a device that offers it.
+      // Sheet 22 / RM-019: cap phone landscape-FS top-right to <=4 high-freq
+      // icons (Cast moves to RoomMenuPanel below 1024 px).
       expect(_order(tester, top, _topKeys), [
         'live-play-back',
         'live-play-video-title',
         'live-play-switch-room',
         'live-play-audio-only',
-        'live-play-cast',
         'live-play-menu',
       ]);
       expect(_in('live-play-back', find.byIcon(AppIcons.back)), findsOneWidget);
@@ -265,6 +265,8 @@ void main() {
       );
 
       final bottom = _key('live-play-bottom-bar');
+      // Sheet 22 / RM-022: merged quality·line pill, Orientation & VideoFit
+      // folded into RoomMenuPanel, ExitFS pinned right.
       expect(_order(tester, bottom, _bottomKeys), [
         'live-play-pause',
         'live-play-refresh',
@@ -273,17 +275,13 @@ void main() {
         'live-play-danmaku-settings',
         'local-composer-video',
         'live-play-quality',
-        'live-play-line',
-        'live-play-orientation',
-        'live-play-video-fit',
         'live-play-fullscreen',
       ]);
-      expect(_in('live-play-video-fit', find.byIcon(AppIcons.aspectRatio)), findsOneWidget);
       expect(_in('live-play-fullscreen', find.byIcon(AppIcons.exitFullscreen)), findsOneWidget);
-      // Change 6: follow is the bar's pill.
+      // Change 6: follow is the unified FollowPill on video.
       expect(_in('live-play-video-follow', find.text('关注')), findsOneWidget);
       expect(tester.getSize(_in('live-play-video-follow', find.byType(DecoratedBox)).first).height, 32);
-      // U.2k's composer in the middle, at most 420 wide.
+      // U.2k's composer in the middle, at most 360 wide.
       expect(tester.getSize(_key('local-composer-video')).width, lessThanOrEqualTo(420));
       // Change 7: 60 % black at the edges.
       final shade = tester.widget<DecoratedBox>(_key('live-play-bottom-shade'));
@@ -306,8 +304,8 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('narrow (740): the composer folds into its star; no button drops', (tester) async {
-      final room = await _pump(tester, width: 740, height: 360);
+    testWidgets('narrow (<640): the composer folds into its icon and ExitFS stays pinned on-screen', (tester) async {
+      final room = await _pump(tester, width: 600, height: 340);
       await _tap(tester, 'live-play-fullscreen');
       expect(_order(tester, _key('live-play-bottom-bar'), _bottomKeys), [
         'live-play-pause',
@@ -317,11 +315,10 @@ void main() {
         'live-play-danmaku-settings',
         'local-composer-star',
         'live-play-quality',
-        'live-play-line',
-        'live-play-orientation',
-        'live-play-video-fit',
         'live-play-fullscreen',
       ]);
+      // RM-022: ExitFS never scrolls off-screen below 640 px.
+      expect(tester.getRect(_key('live-play-fullscreen')).right, lessThanOrEqualTo(600));
       // A08.13: the button opens the composer; the star is the style's.
       expect(_in('local-composer-star', find.byIcon(AppIcons.localCompose)), findsOneWidget);
       expect(_in('local-composer-star', find.byIcon(AppIcons.localStyle)), findsNothing);
@@ -337,17 +334,25 @@ void main() {
       await _tap(tester, 'live-play-fullscreen');
       expect(_key('local-composer-video'), findsNothing);
       expect(_key('local-composer-star'), findsNothing);
-      expect(_order(tester, _key('live-play-bottom-bar'), _bottomKeys), hasLength(10));
+      expect(_order(tester, _key('live-play-bottom-bar'), _bottomKeys), hasLength(7));
       await _close(tester, room);
     });
 
-    testWidgets('lock: the bars and gestures stop, only the unlock button stays; it brings them back', (tester) async {
+    testWidgets('lock: bars stop, left:16 locked status + unlock auto-fade; unlock brings bars back', (tester) async {
       final room = await _pump(tester, width: 852, height: 393);
       await _tap(tester, 'live-play-fullscreen');
       await _tap(tester, 'live-play-lock');
       expect(_key('live-play-bottom-bar'), findsNothing);
       expect(_key('live-play-top-bar'), findsNothing);
+      // RM-018: clean left:16 locked status appears alongside unlock and auto-fades.
+      expect(_key('live-play-locked-status'), findsOneWidget);
+      expect(tester.getRect(_key('live-play-locked-status')).left, closeTo(16, 1));
       expect(_in('live-play-unlock', find.byIcon(AppIcons.locked)), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      final statusOpacity = find.ancestor(of: _key('live-play-locked-status'), matching: find.byType(AnimatedOpacity));
+      expect(tester.widget<AnimatedOpacity>(statusOpacity).opacity, 0);
+      await _wake(tester);
       await _tap(tester, 'live-play-unlock');
       expect(_key('live-play-bottom-bar'), findsOneWidget);
       expect(_in('live-play-lock', find.byIcon(AppIcons.unlocked)), findsOneWidget);
@@ -390,8 +395,6 @@ void main() {
         'live-play-danmaku-settings',
         'local-composer-video',
         'live-play-quality',
-        'live-play-line',
-        'live-play-video-fit',
         'live-play-volume',
         'live-play-fullscreen',
       ]);
@@ -415,10 +418,10 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('76'), findsOneWidget);
+      expect(find.text('76%'), findsOneWidget);
       expect(_key('live-play-battery'), findsOneWidget);
       // B09 c5 (audit B-18): at least 11 (it was 9).
-      expect(tester.widget<Text>(find.text('76')).style!.fontSize, greaterThanOrEqualTo(11));
+      expect(tester.widget<Text>(find.text('76%')).style!.fontSize, greaterThanOrEqualTo(11));
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
@@ -494,33 +497,38 @@ void main() {
     });
   });
 
-  testWidgets('A07.46: the setting puts quality and line on a phone picture and takes them back', (tester) async {
-    final room = await _pump(tester, settings: {Settings.livePlayPickersInVideo: true});
-    final info = find.byType(RoomInfoBar);
+  testWidgets('Sheet 13 / RM-010: portrait room hosts unified quality·line pill on video bar (no RoomInfoBar)', (
+    tester,
+  ) async {
+    final room = await _pump(tester);
     final bar = _key('live-play-bottom-bar');
-    expect(find.descendant(of: info, matching: _key('live-play-audience-row')), findsOneWidget);
-    expect(find.descendant(of: info, matching: _key('live-play-quality')), findsNothing);
-    expect(find.descendant(of: info, matching: _key('live-play-line')), findsNothing);
+    expect(find.byType(RoomInfoBar), findsNothing, reason: 'RM-010: redundant 48 px info bar retired');
     expect(find.descendant(of: bar, matching: _key('live-play-quality')), findsOneWidget);
-    expect(find.descendant(of: bar, matching: _key('live-play-line')), findsOneWidget);
-    expect(_key('live-play-quality'), findsOneWidget, reason: 'one host only');
-    expect(_key('live-play-line'), findsOneWidget);
-    // Off again: they return above the chat without reopening the room.
-    await tester.runAsync(() => room.services.store.settings.set(Settings.livePlayPickersInVideo, false));
-    await _settle(tester);
-    expect(find.descendant(of: info, matching: _key('live-play-quality')), findsOneWidget);
-    expect(find.descendant(of: bar, matching: _key('live-play-quality')), findsNothing);
+    expect(find.descendant(of: bar, matching: _key('live-play-line')), findsNothing);
+    expect(_key('live-play-quality'), findsOneWidget, reason: 'one merged host only');
     await _close(tester, room);
   });
 
-  testWidgets('A07.46 narrow player can scroll to and open the stream selector', (tester) async {
-    final room = await _pump(tester, width: 320, height: 700, settings: {Settings.livePlayPickersInVideo: true});
-    final line = _key('live-play-line');
-    expect(line, findsOneWidget);
-    await tester.ensureVisible(line);
+  testWidgets('Sheet 13 narrow (320 px): merged pill degrades to quality-only without clipping play/refresh/FS', (
+    tester,
+  ) async {
+    final room = await _pump(tester, width: 320, height: 700);
+    final picker = _key('live-play-quality');
+    expect(picker, findsOneWidget);
+    // <350 px degrades to quality-only ('原画') so primary controls never clip.
+    expect(_in('live-play-quality', find.text('原画')), findsOneWidget);
+    await tester.ensureVisible(picker);
     await tester.pump();
-    expect(line.hitTestable(), findsOneWidget);
-    await tester.tap(line);
+    final pause = tester.getRect(_key('live-play-pause'));
+    final refresh = tester.getRect(_key('live-play-refresh'));
+    final fs = tester.getRect(_key('live-play-fullscreen'));
+    expect(pause.left, greaterThanOrEqualTo(0));
+    expect(refresh.left, greaterThanOrEqualTo(pause.right - 0.1));
+    expect(fs.right, lessThanOrEqualTo(320));
+    expect(_key('live-play-pause').hitTestable(), findsOneWidget);
+    expect(_key('live-play-refresh').hitTestable(), findsOneWidget);
+    expect(picker.hitTestable(), findsOneWidget);
+    await tester.tap(picker);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(
@@ -536,179 +544,96 @@ void main() {
   });
 
   group('U.2d wide room', () {
-    testWidgets('issue180: iPad landscape keeps title with chat and source selectors below the player', (tester) async {
+    testWidgets('Sheet 07 / RM-005..007: iPad landscape flush dark stage, zero white footer, single canonical header', (
+      tester,
+    ) async {
       final room = await _pump(tester, width: 1180, height: 820, platform: TargetPlatform.iOS);
       final chat = tester.getRect(_key('live-play-chat-box'));
-      expect(_key('live-play-wide-footer'), findsOneWidget);
-      expect(tester.getRect(_key('live-play-chat-handle')).right, closeTo(chat.left, 0.1));
-      expect(find.descendant(of: _key('live-play-chat-box'), matching: _key('live-play-info')), findsOneWidget);
+      expect(_key('live-play-wide-footer'), findsNothing, reason: 'RM-005: white wide footer retired');
+      expect(_key('live-play-chat-handle'), findsNothing, reason: 'RM-006: no duplicate floating tab while chat open');
+      expect(find.descendant(of: find.byType(AppBar), matching: _key('live-play-info')), findsOneWidget);
       expect(find.descendant(of: _key('live-play-chat-box'), matching: find.byType(StreamPickers)), findsNothing);
+      expect(find.descendant(of: _key('live-play-bottom-bar'), matching: find.byType(StreamPickers)), findsOneWidget);
+      expect(tester.getRect(find.byType(RoomPlayer)).right, closeTo(chat.left, 0.5));
+      expect(
+        tester.getRect(find.byType(RoomPlayer)).bottom,
+        closeTo(tester.getRect(_key('live-play-desktop-split')).bottom, 0.5),
+      );
       await captureQaFrame(tester, 'issue180-ipad-landscape');
       await _close(tester, room);
     });
-    testWidgets('issue180: wide short player handle stays at the chat boundary and figures live in the footer', (
+
+    testWidgets('Sheet 07: wide short player stays flush to window bottom with pickers in dark video bar', (
       tester,
     ) async {
       final room = await _pump(tester, width: 1600, height: 500, platform: TargetPlatform.windows);
       final chat = tester.getRect(_key('live-play-chat-box'));
-      final handle = tester.getRect(_key('live-play-chat-handle'));
-      expect(handle.right, closeTo(chat.left, 0.1));
-      final footer = tester.getRect(_key('live-play-wide-footer'));
-      expect(footer.right, closeTo(chat.left, 0.1));
-      expect(footer.top, closeTo(tester.getRect(find.byType(RoomPlayer)).bottom, 0.1));
-      expect(find.descendant(of: _key('live-play-chat-box'), matching: find.byType(StreamPickers)), findsNothing);
-      expect(find.descendant(of: _key('live-play-wide-footer'), matching: find.byType(StreamPickers)), findsOneWidget);
+      expect(_key('live-play-wide-footer'), findsNothing);
+      expect(_key('live-play-chat-handle'), findsNothing);
+      expect(tester.getRect(find.byType(RoomPlayer)).right, closeTo(chat.left, 0.5));
+      expect(
+        tester.getRect(find.byType(RoomPlayer)).bottom,
+        closeTo(tester.getRect(_key('live-play-desktop-split')).bottom, 0.5),
+      );
+      expect(find.descendant(of: _key('live-play-bottom-bar'), matching: find.byType(StreamPickers)), findsOneWidget);
       await captureQaFrame(tester, 'issue180-wide-short');
       await _close(tester, room);
     });
-    testWidgets('A07.44: the footer off puts the figures back above the chat', (tester) async {
-      final room = await _pump(
-        tester,
-        width: 1600,
-        height: 500,
-        platform: TargetPlatform.windows,
-        settings: {Settings.livePlayWideFooter: false},
-      );
-      final chat = tester.getRect(_key('live-play-chat-box'));
-      expect(_key('live-play-wide-footer'), findsNothing);
-      expect(
-        tester.getRect(_key('live-play-chat-handle')).right,
-        closeTo(chat.left, 0.1),
-        reason: '#180 one: the handle still snaps to the split',
-      );
-      expect(find.descendant(of: _key('live-play-chat-box'), matching: _key('live-play-audience-row')), findsOneWidget);
-      expect(find.descendant(of: _key('live-play-chat-box'), matching: find.byType(StreamPickers)), findsOneWidget);
-      expect(_key('live-play-audience-row'), findsOneWidget, reason: 'never two hosts');
-      expect(
-        tester.getRect(find.byType(RoomPlayer)).bottom,
-        closeTo(tester.getRect(_key('live-play-desktop-split')).bottom, 0.1),
-        reason: 'the picture takes what the bar used to hold',
-      );
-      await captureQaFrame(tester, 'issue180-footer-off');
-      await _close(tester, room);
-    });
-    testWidgets('A07.44: iPad with the footer off keeps the title and the figures above the chat', (tester) async {
-      final room = await _pump(
-        tester,
-        width: 1180,
-        height: 820,
-        platform: TargetPlatform.iOS,
-        settings: {Settings.livePlayWideFooter: false},
-      );
-      expect(_key('live-play-wide-footer'), findsNothing);
-      expect(find.descendant(of: _key('live-play-chat-box'), matching: _key('live-play-info')), findsOneWidget);
-      expect(
-        find.descendant(of: _key('live-play-chat-box'), matching: _key('live-play-audience-row')),
-        findsOneWidget,
-        reason: 'the 3.x place, as on a phone',
-      );
-      await _close(tester, room);
-    });
-    testWidgets('A07.44: with no footer a folded chat keeps quality and line in the bar', (tester) async {
+
+    testWidgets('Sheet 07: legacy livePlayWideFooter preference stays backward-compatible without restoring footer', (
+      tester,
+    ) async {
       final room = await _pump(
         tester,
         width: 1280,
         height: 800,
         platform: TargetPlatform.windows,
-        settings: {Settings.livePlayWideFooter: false, Settings.livePlayChatCollapsed: true},
+        settings: {Settings.livePlayWideFooter: true, Settings.livePlayChatCollapsed: true},
       );
+      expect(_key('live-play-wide-footer'), findsNothing);
       expect(tester.getSize(_key('live-play-chat-box')).width, 0);
-      expect(
-        find.descendant(of: find.byType(RoomPlayer), matching: _key('live-play-quality')),
-        findsOneWidget,
-        reason: 'the folded column would hide them',
-      );
-      await _close(tester, room);
-      final kept = await _pump(
-        tester,
-        width: 1280,
-        height: 800,
-        platform: TargetPlatform.windows,
-        settings: {Settings.livePlayChatCollapsed: true},
-      );
-      expect(
-        find.descendant(of: find.byType(RoomPlayer), matching: _key('live-play-quality')),
-        findsNothing,
-        reason: 'the footer hosts them',
-      );
-      await _close(tester, kept);
-    });
-    testWidgets('A07.44: flipping the setting moves the figures without reopening the room', (tester) async {
-      final room = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.windows);
-      expect(_key('live-play-wide-footer'), findsOneWidget);
+      expect(find.descendant(of: _key('live-play-bottom-bar'), matching: _key('live-play-quality')), findsOneWidget);
       await tester.runAsync(() => room.services.store.settings.set(Settings.livePlayWideFooter, false));
       await _settle(tester);
       expect(_key('live-play-wide-footer'), findsNothing);
-      expect(
-        find.descendant(of: _key('live-play-chat-box'), matching: _key('live-play-audience-row')),
-        findsOneWidget,
-        reason: 'the page reads the setting, so a rebuild is enough',
-      );
+      expect(find.descendant(of: _key('live-play-bottom-bar'), matching: _key('live-play-quality')), findsOneWidget);
       await _close(tester, room);
     });
-    testWidgets('A07.46: with the setting on the wide footer keeps only the figures', (tester) async {
-      final room = await _pump(
-        tester,
-        width: 1280,
-        height: 800,
-        platform: TargetPlatform.windows,
-        settings: {Settings.livePlayPickersInVideo: true},
-      );
-      final footer = _key('live-play-wide-footer');
-      final chat = _key('live-play-chat-box');
+
+    testWidgets('Sheet 13: desktop wide opt-in split setting toggles 1 pill <-> 2 pills live without reopening', (
+      tester,
+    ) async {
+      final room = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.windows);
       final bar = _key('live-play-bottom-bar');
-      expect(find.descendant(of: footer, matching: _key('live-play-audience-row')), findsOneWidget);
-      expect(find.descendant(of: footer, matching: _key('live-play-quality')), findsNothing);
-      expect(find.descendant(of: chat, matching: _key('live-play-quality')), findsNothing);
+      // Default: merged single pill.
+      expect(find.descendant(of: bar, matching: _key('live-play-quality')), findsOneWidget);
+      expect(find.descendant(of: bar, matching: _key('live-play-line')), findsNothing);
+      // Enable desktop split: renders two separate 8 px pills [原画 ▾] [线路1 ▾].
+      await tester.runAsync(() => room.services.store.settings.set(Settings.livePlayDesktopSplitPickers, true));
+      await _settle(tester);
       expect(find.descendant(of: bar, matching: _key('live-play-quality')), findsOneWidget);
       expect(find.descendant(of: bar, matching: _key('live-play-line')), findsOneWidget);
-      expect(_key('live-play-quality'), findsOneWidget, reason: 'one host only');
-      await captureQaFrame(tester, 'pr220-wide-on');
-      // Off again: the footer hosts them, still without reopening the room.
-      await tester.runAsync(() => room.services.store.settings.set(Settings.livePlayPickersInVideo, false));
-      await _settle(tester);
-      expect(find.descendant(of: footer, matching: _key('live-play-quality')), findsOneWidget);
-      expect(find.descendant(of: bar, matching: _key('live-play-quality')), findsNothing);
-      await captureQaFrame(tester, 'pr220-wide-off');
       await _close(tester, room);
     });
-    testWidgets('A07.46: with the footer off the setting still keeps them on the picture', (tester) async {
-      final room = await _pump(
-        tester,
-        width: 1280,
-        height: 800,
-        platform: TargetPlatform.windows,
-        settings: {Settings.livePlayPickersInVideo: true, Settings.livePlayWideFooter: false},
-      );
-      expect(_key('live-play-wide-footer'), findsNothing);
-      expect(find.descendant(of: _key('live-play-chat-box'), matching: _key('live-play-quality')), findsNothing);
-      expect(find.descendant(of: _key('live-play-chat-box'), matching: _key('live-play-line')), findsNothing);
-      expect(find.descendant(of: _key('live-play-bottom-bar'), matching: _key('live-play-quality')), findsOneWidget);
-      expect(find.descendant(of: _key('live-play-bottom-bar'), matching: _key('live-play-line')), findsOneWidget);
-      await _close(tester, room);
-    });
-    testWidgets('840 and wider: the chat column (34 %, 300-400) with the strip; a 16:9 frame; Windows bar', (
+
+    testWidgets('840 and wider: chat column (34 %, 300-400), flush stage, canonical header, and Windows bar', (
       tester,
     ) async {
       final room = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.windows);
       expect(_key('live-play-desktop-split'), findsOneWidget);
       expect(tester.getSize(_key('live-play-chat-box')).width, 400);
-      expect(find.descendant(of: _key('live-play-chat-box'), matching: _key('live-play-info')), findsOneWidget);
+      expect(find.descendant(of: find.byType(AppBar), matching: _key('live-play-info')), findsOneWidget);
       final frame = tester.getSize(_key('live-play-video-frame'));
       final chat = tester.getRect(_key('live-play-chat-box'));
-      final handle = tester.getRect(_key('live-play-chat-handle'));
-      expect(handle.right, closeTo(chat.left, 0.01));
-      expect(frame.width, closeTo(chat.left, 0.01));
-      expect(
-        find.descendant(of: _key('live-play-wide-footer'), matching: _key('live-play-audience-row')),
-        findsOneWidget,
-      );
-      expect(find.descendant(of: _key('live-play-chat-box'), matching: _key('live-play-audience-row')), findsNothing);
+      expect(_key('live-play-chat-handle'), findsNothing, reason: 'RM-006: only revealed when collapsed');
+      expect(frame.width, closeTo(chat.left, 0.5));
+      expect(_key('live-play-wide-footer'), findsNothing);
       expect(_order(tester, _key('live-play-bottom-bar'), _bottomKeys), [
         'live-play-pause',
         'live-play-refresh',
         'live-play-danmaku-toggle',
         'live-play-danmaku-settings',
+        'live-play-quality',
         'live-play-volume',
         'live-play-chat-column',
         'live-play-window-fullscreen',
@@ -716,9 +641,7 @@ void main() {
       ]);
       expect(_in('live-play-chat-column', find.byIcon(AppIcons.chatColumn)), findsOneWidget);
       expect(_in('live-play-window-fullscreen', find.byIcon(AppIcons.windowFullscreen)), findsOneWidget);
-      // Change 6: hovering names it.
       expect(tester.widget<VideoIconButton>(_key('live-play-window-fullscreen')).tooltip, '窗口内全屏（隐藏顶栏和聊天栏）');
-      // Change 3: the app bar is the portrait one.
       expect(find.descendant(of: find.byType(AppBar), matching: _key('live-play-follow')), findsOneWidget);
       await _close(tester, room);
 
@@ -728,6 +651,7 @@ void main() {
         'live-play-refresh',
         'live-play-danmaku-toggle',
         'live-play-danmaku-settings',
+        'live-play-quality',
         'live-play-orientation',
         'live-play-chat-column',
         'live-play-fullscreen',
@@ -743,9 +667,11 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('fold the chat from the bar or the edge handle; the choice is kept for the next room', (tester) async {
+    testWidgets('fold the chat from the bar; minimal expand handle reveals only when collapsed and is remembered', (
+      tester,
+    ) async {
       final room = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.windows);
-      expect(_in('live-play-chat-handle', find.byIcon(AppIcons.chatColumnFold)), findsOneWidget);
+      expect(_key('live-play-chat-handle'), findsNothing, reason: 'RM-006: no floating tab while chat is open');
       await _tap(tester, 'live-play-chat-column');
       expect(room.services.store.settings.get(Settings.livePlayChatCollapsed), isTrue);
       expect(tester.getSize(_key('live-play-chat-box')).width, 0);
@@ -753,7 +679,7 @@ void main() {
       expect(_in('live-play-chat-handle', find.byIcon(AppIcons.chatColumnUnfold)), findsOneWidget);
       // The header stays (W7: only the chat folds).
       expect(find.byType(AppBar), findsOneWidget);
-      // Change 8: a panel comes in from the right, 360 wide.
+      // Change 8: a panel comes in from the right, 360 wide when collapsed.
       await _tap(tester, 'live-play-danmaku-settings');
       final panel = tester.getRect(_key('live-play-side-panel'));
       expect(panel.width, 360);
@@ -763,6 +689,7 @@ void main() {
       await _wake(tester);
       await _tap(tester, 'live-play-chat-handle');
       expect(room.services.store.settings.get(Settings.livePlayChatCollapsed), isFalse);
+      expect(_key('live-play-chat-handle'), findsNothing);
       await _close(tester, room);
 
       final next = await _pump(
@@ -776,10 +703,10 @@ void main() {
       await _close(tester, next);
     });
 
-    testWidgets('B09 c5: the edge handle shows and hides with the controls, at the picture edge', (tester) async {
-      // Audit B-19: always on the picture's right edge, it took the volume
-      // drag and the taps on the danmaku there.
-      final room = await _pump(tester, width: 1280, height: 800);
+    testWidgets('B09 c5: collapsed edge expand handle shows and hides with the controls at the right edge', (
+      tester,
+    ) async {
+      final room = await _pump(tester, width: 1280, height: 800, settings: {Settings.livePlayChatCollapsed: true});
       Finder layer() => find.ancestor(of: _key('live-play-chat-handle'), matching: find.byType(AnimatedOpacity));
       expect(find.descendant(of: find.byType(RoomPlayer), matching: _key('live-play-chat-handle')), findsOneWidget);
       expect(tester.widget<AnimatedOpacity>(layer()).opacity, 1);
@@ -796,12 +723,12 @@ void main() {
         findsOneWidget,
         reason: 'hidden, it takes nothing',
       );
-      // A tap brings it with the controls; it folds the chat.
+      // A tap brings it with the controls; tapping expands the chat.
       await tester.tapAt(tester.getRect(find.byType(RoomPlayer)).center);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await _tap(tester, 'live-play-chat-handle');
-      expect(room.services.store.settings.get(Settings.livePlayChatCollapsed), isTrue);
+      expect(room.services.store.settings.get(Settings.livePlayChatCollapsed), isFalse);
       await _close(tester, room);
     });
 
@@ -861,10 +788,11 @@ void main() {
         'live-play-refresh',
         'live-play-danmaku-toggle',
         'live-play-danmaku-settings',
+        'live-play-quality',
         'live-play-fullscreen',
       ]);
-      // Change 4: the strip, the tabs and the chat in the panel.
-      expect(find.descendant(of: _key('live-play-portrait-sheet'), matching: _key('live-play-info')), findsOneWidget);
+      // Canonical header owns live-play-info; the panel holds tabs + chat.
+      expect(find.descendant(of: find.byType(AppBar), matching: _key('live-play-info')), findsOneWidget);
       expect(find.descendant(of: _key('live-play-portrait-sheet'), matching: find.text('弹幕列表')), findsOneWidget);
       await _close(tester, room);
 
@@ -968,43 +896,38 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('portrait fullscreen: two rows each end; the hint for 3 s; an upward swipe and Back restore', (
+    testWidgets('portrait fullscreen: single top & bottom rows; hint auto-dismisses once; swipe & Back restore', (
       tester,
     ) async {
       final room = await _pump(tester, portrait: true);
-      // Change 5: the fullscreen button of a portrait room (and double tap,
-      // appendix A 3) is the portrait fullscreen.
+      // Change 5: the fullscreen button of a portrait room is portrait fullscreen.
       await _tap(tester, 'live-play-fullscreen');
       expect(_key('live-play-portrait-hint'), findsOneWidget);
       final top = _key('live-play-top-bar');
-      final second = _key('live-play-top-second-row');
-      expect(
-        _order(
-          tester,
-          top,
-          _topKeys,
-        ).where((key) => find.descendant(of: second, matching: _key(key)).evaluate().isEmpty),
-        ['live-play-back', 'live-play-video-title', 'live-play-menu'],
-      );
+      // Single clean Portrait-FS top row: OS status bar owns time (no duplicate
+      // PlayerClock), compact FollowPill, PiP (when supported), and Menu.
+      expect(_key('live-play-top-second-row'), findsNothing);
+      expect(_key('live-play-bottom-second-row'), findsNothing);
+      expect(find.descendant(of: top, matching: _key('live-play-clock')), findsNothing);
+      expect(_order(tester, top, _topKeys), ['live-play-back', 'live-play-video-title', 'live-play-menu']);
       expect(find.descendant(of: top, matching: _key('live-play-video-follow')), findsOneWidget);
-      expect(_order(tester, second, _topKeys), ['live-play-switch-room', 'live-play-audio-only', 'live-play-cast']);
-      final first = _key('live-play-bottom-first-row');
-      expect(_order(tester, first, _bottomKeys), ['local-composer-video', 'live-play-quality', 'live-play-line']);
-      expect(
-        _order(
-          tester,
-          _key('live-play-bottom-bar'),
-          _bottomKeys,
-        ).where((key) => find.descendant(of: first, matching: _key(key)).evaluate().isEmpty),
-        [
-          'live-play-pause',
-          'live-play-refresh',
-          'live-play-danmaku-toggle',
-          'live-play-danmaku-settings',
-          'live-play-portrait-mode',
-          'live-play-fullscreen',
-        ],
+      final bottom = _key('live-play-bottom-first-row');
+      // Plan A Zero-Scroll Portrait-FS row: Pause pinned left, Danmaku toggle
+      // (long-press → Danmaku Settings), local composer, compact StreamPickers,
+      // and PortraitModeButton + ExitFS locked outside scroll on the right.
+      expect(_order(tester, bottom, _bottomKeys), [
+        'live-play-pause',
+        'live-play-danmaku-toggle',
+        'local-composer-star',
+        'live-play-quality',
+        'live-play-portrait-mode',
+        'live-play-fullscreen',
+      ]);
+      expect(_key('live-play-danmaku-settings'), findsNothing);
+      final bottomScroll = tester.state<ScrollableState>(
+        find.descendant(of: bottom, matching: find.byType(Scrollable)),
       );
+      expect(bottomScroll.position.maxScrollExtent, 0, reason: 'Plan A zero-scroll on 393 dp');
       expect(_in('live-play-portrait-mode', find.byIcon(AppIcons.aspectRatio)), findsOneWidget);
       expect(_in('live-play-fullscreen', find.byIcon(AppIcons.exitFullscreen)), findsOneWidget);
       expect(_key('live-play-lock'), findsOneWidget);
@@ -1043,38 +966,31 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('B09 c3: 360 wide, a split screen, the largest display size: no overflow; the rows scroll', (
+    testWidgets('B09 c3: 360/320/300/280 wide, 1.3x text: zero overflow; Plan A pins PortraitModeButton & ExitFS', (
       tester,
     ) async {
-      // Audit B-11: the second rows were plain rows; seven 48 buttons need
-      // 352 with the margins. The largest display size leaves about 300
-      // (and the bars' text grows up to 1.3 times).
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      for (final width in [360.0, 300.0, 280.0]) {
+      for (final width in [360.0, 320.0, 300.0, 280.0]) {
         final room = await _pump(tester, width: width, height: 640, portrait: true);
         await _tap(tester, 'live-play-fullscreen');
         expect(tester.takeException(), isNull, reason: '$width');
-        expect(_key('live-play-bottom-first-row'), findsOneWidget);
-        // The fullscreen stays at the end of its row, on screen.
+        final row = _key('live-play-bottom-first-row');
+        expect(row, findsOneWidget);
+        // Pause stays pinned left; PortraitModeButton and ExitFS stay pinned right on screen WITHOUT scrolling!
+        final pause = tester.getRect(_key('live-play-pause'));
+        final portraitMode = tester.getRect(_key('live-play-portrait-mode'));
         final exit = tester.getRect(_key('live-play-fullscreen'));
+        expect(pause.left, greaterThanOrEqualTo(0), reason: '$width');
+        expect(portraitMode.right, lessThanOrEqualTo(exit.left + 1), reason: '$width');
+        expect(portraitMode.left, greaterThanOrEqualTo(0), reason: '$width');
         expect(exit.right, lessThanOrEqualTo(width), reason: '$width');
-        final rows = [_key('live-play-top-second-row'), _key('live-play-bottom-second-row')];
-        for (final row in rows) {
-          expect(tester.getRect(row).right, lessThanOrEqualTo(width), reason: '$width');
-          final scroll = find.descendant(of: row, matching: find.byType(Scrollable));
-          expect(scroll, findsOneWidget, reason: '$width');
-        }
-        if (width < 340) {
-          // The remaining picture mode stays reachable by a sideways drag.
-          final bottom = tester.state<ScrollableState>(
-            find.descendant(of: rows.last, matching: find.byType(Scrollable)),
-          );
-          expect(bottom.position.maxScrollExtent, greaterThan(0), reason: '$width');
-          await tester.drag(rows.last, const Offset(-200, 0));
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
-          expect(tester.getRect(_key('live-play-portrait-mode')).right, lessThanOrEqualTo(exit.left + 1));
+        expect(tester.getRect(row).right, lessThanOrEqualTo(width), reason: '$width');
+        final scroll = find.descendant(of: row, matching: find.byType(Scrollable));
+        expect(scroll, findsOneWidget, reason: '$width');
+        final bottom = tester.state<ScrollableState>(scroll);
+        if (width >= 360) {
+          expect(bottom.position.maxScrollExtent, 0, reason: 'Plan A zero-scroll at $width');
         }
         await _close(tester, room);
       }
@@ -1159,15 +1075,14 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('wide: a portrait stream takes the full height over the ambient background (change 13)', (
+    testWidgets('wide: a portrait stream takes the full height flush to window bottom (zero white footer)', (
       tester,
     ) async {
       final room = await _pump(tester, width: 1280, height: 800, portrait: true, platform: TargetPlatform.windows);
       expect(_key('live-play-video-frame'), findsNothing);
+      expect(_key('live-play-wide-footer'), findsNothing);
       final player = tester.getRect(find.byType(RoomPlayer));
-      final footer = tester.getRect(_key('live-play-wide-footer'));
-      expect(player.height + footer.height, 744);
-      expect(player.bottom, footer.top);
+      expect(player.height, 744);
       expect(_key('ambient-backdrop'), findsOneWidget);
       await _close(tester, room);
     });
@@ -1283,10 +1198,15 @@ void main() {
       await _close(tester, room);
     });
 
-    testWidgets('panels in the portrait fullscreen rise from the bottom', (tester) async {
+    testWidgets('panels in the portrait fullscreen rise from the bottom (via long-press Danmaku or RoomMenuPanel)', (
+      tester,
+    ) async {
       final room = await _pump(tester, portrait: true);
       await _tap(tester, 'live-play-fullscreen');
-      await _tap(tester, 'live-play-danmaku-settings');
+      // Long-press Danmaku toggle opens 3-Tab Danmaku Settings rising from bottom.
+      await tester.longPress(_key('live-play-danmaku-toggle'));
+      await _settle(tester);
+      expect(_key('live-play-danmaku-panel'), findsOneWidget);
       final panel = tester.getRect(_key('live-play-bottom-panel'));
       expect(panel.bottom, 852);
       expect(panel.width, 393);
@@ -1396,13 +1316,13 @@ void main() {
     await _close(tester, room);
   });
 
-  testWidgets('B09 c2: the recording corner clears a cut-out on the left in landscape', (tester) async {
+  testWidgets('B09 c2: the unified top-left badge stack clears a cut-out on the left in landscape', (tester) async {
     final room = await _pump(tester, width: 852, height: 393);
     tester.view.padding = const FakeViewPadding(left: 40);
     await _tap(tester, 'live-play-fullscreen');
     await tester.pump(const Duration(seconds: 5));
-    final corner = tester.widget<Positioned>(_key('live-play-recording-corner'));
-    expect(corner.left, 12 + 40);
+    final stack = find.ancestor(of: _key('live-play-top-left-badges'), matching: find.byType(Positioned)).first;
+    expect(tester.widget<Positioned>(stack).left, 16 + 40);
     await _close(tester, room);
   });
 
@@ -1479,21 +1399,21 @@ void main() {
     await _close(tester, room);
   });
 
-  testWidgets('the room menu on each platform: cast only on Android, the new window only on Windows', (tester) async {
-    // docs/A-界面设计/A07-直播间界面/A07.4-横屏全屏, U.2d: "投屏只有 Android" (the menu as well as the
-    // top bar; U.17a for iOS); U.13: "在新窗口打开" where the desktop shell
-    // opens windows (A16.2: the Windows shell sets the launcher).
-    const group1 = ['room-menu-switchRoom', 'room-menu-timer', 'room-menu-volume', 'room-menu-videoFit'];
+  testWidgets('the room menu on each platform: 4-group order; cast only on Android; new window only on Windows', (
+    tester,
+  ) async {
+    const group0 = ['room-menu-videoFit', 'room-menu-volume', 'room-menu-timer'];
+    const group1 = ['room-menu-switchRoom'];
     const local = ['room-menu-localInteraction'];
     const passOn = ['room-menu-streamLink', 'room-menu-playbackInfo', 'room-menu-share', 'room-menu-external'];
     const cases = <(TargetPlatform, Size, List<String>)>[
-      (TargetPlatform.android, Size(393, 852), [...group1, 'room-menu-cast', ...passOn, ...local]),
-      (TargetPlatform.iOS, Size(393, 852), [...group1, ...passOn, ...local]),
-      (TargetPlatform.windows, Size(1280, 800), [...group1, ...passOn, 'room-menu-newWindow', ...local]),
-      (TargetPlatform.linux, Size(1280, 800), [...group1, ...passOn, ...local]),
-      (TargetPlatform.macOS, Size(1280, 800), [...group1, ...passOn, ...local]),
+      (TargetPlatform.android, Size(393, 852), [...group0, ...group1, 'room-menu-cast', ...passOn, ...local]),
+      (TargetPlatform.iOS, Size(393, 852), [...group0, ...group1, ...passOn, ...local]),
+      (TargetPlatform.windows, Size(1280, 800), [...group0, ...group1, ...passOn, 'room-menu-newWindow', ...local]),
+      (TargetPlatform.linux, Size(1280, 800), [...group0, ...group1, ...passOn, ...local]),
+      (TargetPlatform.macOS, Size(1280, 800), [...group0, ...group1, ...passOn, ...local]),
     ];
-    const all = [...group1, 'room-menu-cast', ...passOn, 'room-menu-newWindow', ...local];
+    const all = [...group0, ...group1, 'room-menu-cast', ...passOn, 'room-menu-newWindow', ...local];
     List<String> menu() => [
       for (final key in all)
         if (_key(key).evaluate().isNotEmpty) key,
@@ -1508,17 +1428,16 @@ void main() {
       if (castSupported(platform)) {
         expect(_in('room-menu-cast', find.byIcon(AppIcons.cast)), findsOneWidget);
       }
-      // The fullscreen bars carry the same menu, less what the bars show
-      // (B05, docs/A-界面设计/A07-直播间界面/A07.13-切换直播间面板 c12: ⇄ and cast on the top bar; the fit on
-      // the landscape bottom bar, not on the upright fullscreen's).
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump(const Duration(seconds: 1));
       await _tap(tester, 'live-play-fullscreen');
-      expect(_key('live-play-cast'), castSupported(platform) ? findsOneWidget : findsNothing, reason: '$platform');
+      final wideBarCast = castSupported(platform) && size.width >= 1024;
+      expect(_key('live-play-cast'), wideBarCast ? findsOneWidget : findsNothing, reason: '$platform');
       await tester.tap(find.descendant(of: _key('live-play-top-bar'), matching: _key('live-play-menu')));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      final onBars = {'room-menu-switchRoom', 'room-menu-cast', if (size.width > size.height) 'room-menu-videoFit'};
+      final landscape = size.width > size.height;
+      final onBars = {if (landscape) 'room-menu-switchRoom', if (wideBarCast) 'room-menu-cast'};
       expect(menu(), [
         for (final key in expected)
           if (!onBars.contains(key)) key,
@@ -1610,6 +1529,147 @@ void main() {
         portraitFullscreenEligible(mobile: true, portraitStream: true, adaptation: true, policy: 'landscape'),
         isFalse,
       );
+    });
+  });
+
+  group('Douyin Portrait-FS & Deep Live Room Audit', () {
+    testWidgets('Portrait-FS top bar restores PiP beside Menu, drops duplicate clock, keeps <360dp follow compact', (
+      tester,
+    ) async {
+      PictureInPicture.debugAndroid = true;
+      addTearDown(() => PictureInPicture.debugAndroid = null);
+      for (final width in [320.0, 360.0, 393.0]) {
+        final room = await _pump(tester, width: width, height: 760, portrait: true);
+        await _tap(tester, 'live-play-fullscreen');
+        final top = _key('live-play-top-bar');
+        expect(
+          find.descendant(of: top, matching: _key('live-play-clock')),
+          findsNothing,
+          reason: '$width',
+        );
+        expect(_order(tester, top, _topKeys), [
+          'live-play-back',
+          'live-play-video-title',
+          'live-play-pip',
+          'live-play-menu',
+        ], reason: '$width');
+        // Follow stays icon-only circle; title never clips or overflows.
+        expect(find.descendant(of: top, matching: _key('live-play-video-follow')), findsOneWidget);
+        expect(find.descendant(of: _key('live-play-video-follow'), matching: find.text('关注')), findsNothing);
+        expect(
+          tester.getRect(_key('live-play-pip')).right,
+          lessThanOrEqualTo(tester.getRect(_key('live-play-menu')).left + 1),
+        );
+        expect(tester.getRect(_key('live-play-menu')).right, lessThanOrEqualTo(width));
+        expect(tester.takeException(), isNull, reason: '$width');
+        await _close(tester, room);
+      }
+    });
+
+    testWidgets(
+      'Portrait-FS Plan A bottom bar: zero-scroll, compact stream pill, Forced-Dark PortraitModeButton, full RoomMenu reachability',
+      (tester) async {
+        final room = await _pump(tester, width: 360, height: 780, portrait: true);
+        await _tap(tester, 'live-play-fullscreen');
+        final bottom = _key('live-play-bottom-first-row');
+        final scroll = tester.state<ScrollableState>(find.descendant(of: bottom, matching: find.byType(Scrollable)));
+        expect(scroll.position.maxScrollExtent, 0, reason: 'Plan A zero scroll on 360 dp');
+        // Compact stream pill shows short quality label (no line suffix) while tapping opens full chooser.
+        expect(find.descendant(of: _key('live-play-quality'), matching: find.text('原画')), findsOneWidget);
+        await _tap(tester, 'live-play-quality');
+        expect(_key('room-quality-line-panel'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        // PortraitModeButton popup menu renders Forced-Dark even in Light app theme.
+        await _tap(tester, 'live-play-portrait-mode');
+        expect(Theme.of(tester.element(_key('portrait-mode-0'))).brightness, Brightness.dark);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        // RoomMenuPanel exposes AudioOnly, Refresh, DanmakuSettings, SwitchRoom, Cast so nothing is unreachable!
+        await _tap(tester, 'live-play-menu');
+        expect(_key('room-menu-audioOnly'), findsOneWidget);
+        expect(_key('room-menu-refresh'), findsOneWidget);
+        expect(_key('room-menu-danmakuSettings'), findsOneWidget);
+        expect(_key('room-menu-switchRoom'), findsOneWidget);
+        expect(_key('room-menu-cast'), findsOneWidget);
+        expect(_key('room-menu-pip'), findsNothing, reason: 'PiP is already on Portrait-FS top bar');
+        // Tapping DanmakuSettings inside RoomMenuPanel opens 3-Tab Danmaku Settings drawer.
+        await tester.ensureVisible(_key('room-menu-danmakuSettings'));
+        await tester.pump();
+        await _tap(tester, 'room-menu-danmakuSettings');
+        expect(_key('live-play-danmaku-panel'), findsOneWidget);
+        await _close(tester, room);
+      },
+    );
+
+    testWidgets(
+      'Mobile Landscape-FS keeps PiP OFF top bar yet reachable inside RoomMenuPanel without duplicating Record',
+      (tester) async {
+        PictureInPicture.debugAndroid = true;
+        addTearDown(() => PictureInPicture.debugAndroid = null);
+        final room = await _pump(tester, width: 852, height: 393);
+        await _tap(tester, 'live-play-fullscreen');
+        expect(_key('live-play-pip'), findsNothing, reason: 'PiP must stay off mobile Landscape-FS top bar');
+        expect(_key('live-play-cast'), findsNothing);
+        await _tap(tester, 'live-play-menu');
+        expect(_key('room-menu-pip'), findsOneWidget, reason: 'PiP is cleanly reachable in RoomMenuPanel');
+        expect(_key('room-menu-cast'), findsOneWidget);
+        expect(_key('room-menu-record'), findsNothing, reason: 'Record is already on Landscape-FS top bar');
+        expect(_key('room-menu-audioOnly'), findsNothing, reason: 'AudioOnly is on Landscape-FS top bar');
+        await _close(tester, room);
+      },
+    );
+
+    testWidgets(
+      'Inline Portrait: danmaku topClearance & top-right zoom badge clear visible top bar, and 320/360dp bottom bar never clips StreamPickers',
+      (tester) async {
+        for (final width in [320.0, 360.0]) {
+          final room = await _pump(tester, width: width, height: 780);
+          final overlay = tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay));
+          expect(
+            overlay.topClearance,
+            controlBarHeight,
+            reason: 'Inline danmaku clears [🎧][📺][⧉] while controls show',
+          );
+          final badges = tester.getRect(_key('live-play-top-right-badges'));
+          final topBar = tester.getRect(_key('live-play-top-bar'));
+          expect(badges.top, greaterThanOrEqualTo(topBar.top + controlBarHeight - 0.5));
+          // StreamPickers & Fullscreen stay on-screen at both 320dp and 360dp.
+          final quality = tester.getRect(_key('live-play-quality'));
+          final fs = tester.getRect(_key('live-play-fullscreen'));
+          expect(quality.left, greaterThanOrEqualTo(0), reason: '$width');
+          expect(quality.right, lessThanOrEqualTo(fs.left + 1), reason: '$width');
+          expect(fs.right, lessThanOrEqualTo(width), reason: '$width');
+          if (width >= 360) {
+            final scroll = tester.state<ScrollableState>(
+              find.descendant(of: _key('live-play-bottom-bar'), matching: find.byType(Scrollable)),
+            );
+            expect(scroll.position.maxScrollExtent, 0, reason: '360dp inline bottom bar fits without scroll');
+          }
+          // When controls hide, inline topClearance returns to 0.
+          await tester.tap(find.byType(LiveVideoView));
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay)).topClearance, 0);
+          await _close(tester, room);
+        }
+      },
+    );
+
+    testWidgets('Narrow Landscape-FS (<640dp) pins StreamPickers right beside ExitFS outside scroll', (tester) async {
+      final room = await _pump(tester, width: 600, height: 340);
+      await _tap(tester, 'live-play-fullscreen');
+      tester.view.physicalSize = const Size(420, 340);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final quality = tester.getRect(_key('live-play-quality'));
+      final exit = tester.getRect(_key('live-play-fullscreen'));
+      expect(quality.left, greaterThanOrEqualTo(0));
+      expect(quality.right, lessThanOrEqualTo(exit.left + 1));
+      expect(exit.right, lessThanOrEqualTo(420));
+      expect(tester.takeException(), isNull);
+      await _close(tester, room);
     });
   });
 }

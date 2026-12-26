@@ -240,16 +240,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
             _selected = selected;
             final body = NotificationListener<ScrollNotification>(
               onNotification: _navigationScroll,
-              child: HomeLayoutScope(
-                phone: !rail,
-                navigationHidden: _hideNavigation,
-                compactActions:
-                    !rail &&
-                    constraints.maxHeight >= constraints.maxWidth &&
-                    MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
-                    (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS),
-                child: _page(selected),
-              ),
+              child: HomeLayoutScope(phone: !rail, navigationHidden: _hideNavigation, child: _page(selected)),
             );
             return rail
                 ? HomeTabletView(menus: menus, selected: selected, onSelected: _select, body: body)

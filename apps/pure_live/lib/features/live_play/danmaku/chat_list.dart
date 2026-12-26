@@ -29,6 +29,8 @@ import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/images.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
+import 'package:pure_live/shared/translate/translation_widgets.dart';
 
 part 'chat_list_helpers.dart';
 part 'chat_list_line_view.dart';
@@ -466,9 +468,23 @@ class _ChatListState extends ConsumerState<ChatList> {
     required bool yuan,
     required ChatSizing sizing,
     required Map<String, MarkedChatUser> marks,
+    required TranslationHost translationHost,
   }) {
     final platform = room.platform;
     final userMark = markedChatUser(marks, platform, line.message);
+    String? translatedText;
+    if (translationHost.preferences.enabled) {
+      final presId = 'chat-${line.id}';
+      final roomKey = widget.controller.room.identityKey;
+      final existing = translationHost.lookupMessageTranslation(roomKey, presId);
+      if (existing != null) {
+        translatedText = existing.translatedText;
+      } else if (line.kind == ChatLineKind.chat && line.message != null) {
+        translationHost.submitChatMessage(presId, line.message!);
+      } else if (line.kind == ChatLineKind.superChat && line.superChat != null) {
+        translationHost.submitSuperChat(presId, line.superChat!);
+      }
+    }
     if (_views[line] case (final made, final message)
         when identical(message, line.message) &&
             made.userMark == userMark &&
@@ -478,6 +494,7 @@ class _ChatListState extends ConsumerState<ChatList> {
             made.giftRoom == room &&
             made.giftValueInYuan == yuan &&
             made.sizing == sizing &&
+            made.translatedText == translatedText &&
             identical(made.emotes, _emotes)) {
       return made;
     }
@@ -493,6 +510,7 @@ class _ChatListState extends ConsumerState<ChatList> {
       giftRoom: room,
       giftValueInYuan: yuan,
       sizing: sizing,
+      translatedText: translatedText,
       onActions: message == null ? null : () => unawaited(_actions(line)),
       onCopy: message == null ? null : () => unawaited(_copy(message)),
     );
@@ -568,10 +586,17 @@ class _ChatListState extends ConsumerState<ChatList> {
           child: Stack(
             children: [
               Positioned.fill(
-                child: ValueListenableBuilder<List<ChatLine>>(
-                  valueListenable: _shown,
-                  builder: (context, lines, _) =>
-                      _content(style, lines, names: names, yuan: yuan, sizing: sizing, marks: marks),
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([_shown, ref.watch(translationHostProvider)]),
+                  builder: (context, _) => _content(
+                    style,
+                    _shown.value,
+                    names: names,
+                    yuan: yuan,
+                    sizing: sizing,
+                    marks: marks,
+                    translationHost: ref.read(translationHostProvider),
+                  ),
                 ),
               ),
               // Beside the list rather than inside it: a batch of lines
@@ -633,6 +658,7 @@ class _ChatListState extends ConsumerState<ChatList> {
     required bool yuan,
     required ChatSizing sizing,
     required Map<String, MarkedChatUser> marks,
+    required TranslationHost translationHost,
   }) {
     if (!lines.any((line) => line.kind != ChatLineKind.system)) {
       // U.2e c2, U.2g c7: until the first message the list says where the
@@ -680,6 +706,7 @@ class _ChatListState extends ConsumerState<ChatList> {
               yuan: yuan,
               sizing: sizing,
               marks: marks,
+              translationHost: translationHost,
             ),
           ),
         ),

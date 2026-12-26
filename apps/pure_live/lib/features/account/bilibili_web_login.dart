@@ -3,10 +3,12 @@ import 'dart:developer';
 
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_core/live_core.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/account/account_services.dart';
 import 'package:pure_live/features/account/account_state.dart';
+import 'package:pure_live/features/account/account_widgets.dart';
 import 'package:pure_live/features/account/bilibili_web_cookies.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -46,7 +48,10 @@ String cookieHeader(Iterable<({String name, String value})> cookies) {
 /// removed first, so a signed-out account is not picked up again.
 class BilibiliWebLoginView extends ConsumerStatefulWidget {
   /// Creates the page.
-  const new({super.key});
+  const new({this.onBack, super.key});
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<BilibiliWebLoginView> createState() => _BilibiliWebLoginViewState();
@@ -114,10 +119,14 @@ class _BilibiliWebLoginViewState extends ConsumerState<BilibiliWebLoginView> {
     builder: (context, constraints) {
       final scheme = Theme.of(context).colorScheme;
       void toQr() => unawaited(AppNavigator.offAndToNamed<void>(RoutePath.kBiliBiliQRLogin));
+      void toCookie() =>
+          unawaited(AppNavigator.offAndToNamed<void>(RoutePath.kSettingsAccount, arguments: SiteIds.bilibili));
       final error = _error;
       return Scaffold(
-        appBar: AppBar(
-          title: Text(i18n('bilibili_login')),
+        appBar: settingsPageAppBar(
+          context,
+          title: i18n('bilibili_login'),
+          onBack: widget.onBack,
           actions: [
             // 3.x: the words, only the icon when narrow.
             if (constraints.maxWidth < 520)
@@ -136,75 +145,90 @@ class _BilibiliWebLoginViewState extends ConsumerState<BilibiliWebLoginView> {
               ),
           ],
         ),
-        body: Stack(
+        body: Column(
           children: [
-            FutureBuilder<void>(
-              future: _cleared,
-              builder: (context, snapshot) => snapshot.connectionState != ConnectionState.done
-                  ? const Center(child: CircularProgressIndicator())
-                  : InAppWebPage(
-                      initial: bilibiliPassportLogin,
-                      userAgent: bilibiliLoginUserAgent,
-                      onPage: (uri) => unawaited(_page(uri)),
-                    ),
-            ),
-            if (_saving)
-              Positioned.fill(
-                child: ColoredBox(
-                  key: const ValueKey('bilibili-web-verifying'),
-                  color: scheme.scrim.withValues(alpha: 0.32),
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 3)),
-                          const SizedBox(height: 12),
-                          Text(i18n('account_verifying'), style: context.textStyles.t14),
-                        ],
-                      ),
-                    ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.md, AppSpacing.xs),
+              child: ReadableContent(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: BilibiliLoginModeToggle(
+                    selected: BilibiliLoginMode.cookie,
+                    onChanged: (mode) => mode == BilibiliLoginMode.qr ? toQr() : toCookie(),
                   ),
                 ),
               ),
-            if (error != null)
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 28,
-                child: Material(
-                  key: const ValueKey('bilibili-web-error'),
-                  color: scheme.errorContainer,
-                  elevation: 2,
-                  borderRadius: BorderRadius.circular(16),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-                    child: Row(
-                      children: [
-                        Icon(AppIcons.failed, size: 20, color: scheme.onErrorContainer),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            i18n(error),
-                            style: context.textStyles.t13.copyWith(color: scheme.onErrorContainer, height: 1.35),
+            ),
+            Expanded(
+              child: Stack(
+                children: [
+                  FutureBuilder<void>(
+                    future: _cleared,
+                    builder: (context, snapshot) => snapshot.connectionState != ConnectionState.done
+                        ? const Center(child: CircularProgressIndicator())
+                        : InAppWebPage(
+                            initial: bilibiliPassportLogin,
+                            userAgent: bilibiliLoginUserAgent,
+                            onPage: (uri) => unawaited(_page(uri)),
+                          ),
+                  ),
+                  if (_saving)
+                    Positioned.fill(
+                      child: ColoredBox(
+                        key: const ValueKey('bilibili-web-verifying'),
+                        color: scheme.scrim.withValues(alpha: 0.32),
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                            decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: AppRadii.card),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+                                const SizedBox(height: 12),
+                                Text(i18n('account_verifying'), style: context.textStyles.t14),
+                              ],
+                            ),
                           ),
                         ),
-                        IconButton(
-                          tooltip: i18n('close'),
-                          color: scheme.onErrorContainer,
-                          onPressed: () => setState(() => _error = null),
-                          icon: const Icon(AppIcons.close, size: 18),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
+                  if (error != null)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 28,
+                      child: Material(
+                        key: const ValueKey('bilibili-web-error'),
+                        color: scheme.errorContainer,
+                        elevation: 2,
+                        borderRadius: AppRadii.card,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+                          child: Row(
+                            children: [
+                              Icon(AppIcons.failed, size: 20, color: scheme.onErrorContainer),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  i18n(error),
+                                  style: context.textStyles.t13.copyWith(color: scheme.onErrorContainer, height: 1.35),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: i18n('close'),
+                                color: scheme.onErrorContainer,
+                                onPressed: () => setState(() => _error = null),
+                                icon: const Icon(AppIcons.close, size: 18),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       );

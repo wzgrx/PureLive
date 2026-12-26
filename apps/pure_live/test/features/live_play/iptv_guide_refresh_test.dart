@@ -116,7 +116,7 @@ void main() {
 
   testWidgets('issue 48: room replacement rejects a late result from the previous room', (tester) async {
     final old = Completer<List<EpgProgramme>>();
-    await host(tester, () => loads == 1 ? old.future : Future.value([_programme('New room')]));
+    await host(tester, () => loads == 1 ? old.future : Future.syncValue([_programme('New room')]));
     final next = _GuideRoom(_channel('second', epg: 'new'));
     addTearDown(next.dispose);
     active.value = next;
@@ -152,7 +152,7 @@ void main() {
 
   testWidgets('issue 48: reveal retries an empty result but does not queue duplicate pending reads', (tester) async {
     final pending = Completer<List<EpgProgramme>>();
-    await host(tester, () => loads == 1 ? Future.value([]) : pending.future);
+    await host(tester, () => loads == 1 ? Future.syncValue([]) : pending.future);
     reveal.value++;
     reveal.value++;
     await tester.pump();

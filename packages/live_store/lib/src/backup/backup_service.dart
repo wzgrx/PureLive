@@ -16,7 +16,9 @@ import 'package:live_store/src/saved_room_queue.dart';
 import 'package:live_store/src/secrets.dart';
 import 'package:live_store/src/settings/setting.dart';
 import 'package:live_store/src/settings/settings.dart';
+import 'package:live_store/src/translation_store.dart';
 import 'package:live_store/src/webdav.dart';
+import 'package:live_translate/live_translate.dart';
 
 /// Backups in 3.x's file layout (backup_controller.dart at v3.2.11), so
 /// files move both ways between 3.x and v4.
@@ -95,6 +97,9 @@ final class BackupService {
     sections[RoomListPreferencesStore.backupSection] = await _store.roomListPreferences.exportBackup(
       includePreferences: includeSettings,
     );
+    if (includeSettings && await _store.translation.hasStoredPreferences()) {
+      sections[TranslationStore.backupSection] = await _store.translation.exportPortableBackup();
+    }
     if (includeSensitiveData) {
       final current = await _store.webdav.current();
       sections['webdav'] = {
@@ -167,6 +172,7 @@ final class BackupService {
     final schedules = RoomScheduleStore.inBackup(json);
     final liveOpen = RoomLiveOpenStore.inBackup(json);
     final listPreferences = RoomListPreferencesStore.inBackup(json);
+    final translation = TranslationStore.inBackup(json);
     await _restoreTransaction(() async {
       if (clear != null) await clear();
       await _apply(
@@ -179,10 +185,22 @@ final class BackupService {
         roomSchedules: schedules,
         liveOpen: liveOpen,
         listPreferences: listPreferences,
+        translation: translation,
       );
       if (after != null) await after();
     });
   });
+
+  /// Sanitizes a WebDAV or LAN sync payload against the 7-category translation isolation policy.
+  static Map<String, Object?> sanitizeTranslationTransfer(
+    Map<String, Object?> payload, {
+    required bool forExport,
+    bool includeSensitiveBackup = false,
+  }) => TranslationStore.sanitizeExternalTransfer(
+    payload,
+    forExport: forExport,
+    includeSensitiveBackup: includeSensitiveBackup,
+  );
 
   Future<T> _restoreTransaction<T>(Future<T> Function() action) async {
     try {
@@ -206,6 +224,7 @@ final class BackupService {
     List<RoomAssociationGroup>? roomAssociations,
     List<MarkedChatUser>? markedUsers,
     Map<String, Object?>? listPreferences,
+    TranslationJson? translation,
   }) async {
     final store = _store;
     if (savedQueue != null) await store.savedRoomQueue.replaceAll(savedQueue);
@@ -224,6 +243,7 @@ final class BackupService {
       await store.tags.replaceAll(snapshot.tags ?? await store.tags.all(), snapshot.roomTags ?? const {});
     }
     if (listPreferences != null) await store.roomListPreferences.restore(listPreferences);
+    if (translation != null) await store.translation.restorePortableBackup(translation);
     if (snapshot.webdav case final configs?) {
       await store.webdav.replaceAll(
         configs,

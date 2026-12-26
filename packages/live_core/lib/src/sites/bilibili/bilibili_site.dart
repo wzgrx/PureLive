@@ -114,9 +114,9 @@ final class BilibiliSite extends LiveSite
   /// gives none; the next request asks again.
   Future<({String buvid3, String buvid4})?> _buvid(_Session session) {
     final own = _cookieField(session.login, 'buvid3');
-    if (own != null) return Future.value((buvid3: own, buvid4: _cookieField(session.login, 'buvid4') ?? ''));
+    if (own != null) return Future.syncValue((buvid3: own, buvid4: _cookieField(session.login, 'buvid4') ?? ''));
     final guest = session.guest;
-    if (guest != null) return Future.value(guest);
+    if (guest != null) return Future.syncValue(guest);
     return session.guestFetch ??= () async {
       try {
         final response = await _send(
@@ -141,7 +141,7 @@ final class BilibiliSite extends LiveSite
   Future<({String imgKey, String subKey})> _keys(_Session session, {bool renew = false}) {
     final cached = session.keys;
     if (!renew && cached != null && _now().difference(cached.at) < _sessionLifetime) {
-      return Future.value((imgKey: cached.imgKey, subKey: cached.subKey));
+      return Future.syncValue((imgKey: cached.imgKey, subKey: cached.subKey));
     }
     return session.keysFetch ??= () async {
       try {
@@ -158,7 +158,7 @@ final class BilibiliSite extends LiveSite
   /// `w_webid` from the /lol page, kept and renewed with the WBI keys.
   Future<String> _accessId(_Session session, {bool renew = false}) {
     final cached = session.accessId;
-    if (!renew && cached != null && _now().difference(cached.at) < _sessionLifetime) return Future.value(cached.id);
+    if (!renew && cached != null && _now().difference(cached.at) < _sessionLifetime) return Future.syncValue(cached.id);
     return session.accessIdFetch ??= () async {
       try {
         final response = await _get(Uri.https('live.bilibili.com', '/lol'), await _cookie(session));
@@ -762,7 +762,7 @@ final class BilibiliSite extends LiveSite
   Future<BilibiliGiftCatalog> giftCatalog() {
     final cached = _gifts;
     if (cached != null && !_now().isBefore(cached.at) && _now().difference(cached.at) < giftCatalogLifetime) {
-      return Future.value(cached.catalog);
+      return Future.syncValue(cached.catalog);
     }
     return _giftsFetch ??= () async {
       try {

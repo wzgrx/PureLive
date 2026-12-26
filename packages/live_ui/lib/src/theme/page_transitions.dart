@@ -1,22 +1,25 @@
+import 'package:live_ui/src/theme/live_colors.dart';
+import 'package:live_ui/src/theme/metrics.dart';
 import 'package:live_ui/src/theme/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Pages pushed and popped with a spring (A03.5): the new page slides in
-/// from the right with a soft shadow on its edge, the page under it moves a
-/// quarter to the left under a light shade. Only positions and painted
-/// shades change, no page is faded: Flutter's fade-forwards transition
-/// (3.x's, R01.3) drew both pages into offscreen layers every frame, and
-/// over a playing video that missed the frame at 120 Hz for most of the
-/// room's opening.
+/// Mobile pages pushed and popped with a spring slide (`320 ms` push / `280 ms`
+/// pop), respecting `MediaQuery.disableAnimationsOf(context)`.
+///
+/// Only positions and painted shades change (zero `OpacityLayer`s during the
+/// slide so 120 Hz video stays smooth).
 class SpringPageTransitionsBuilder extends PageTransitionsBuilder {
-  /// Creates the builder.
+  /// Creates the mobile spring page transitions builder.
   const new();
 
-  /// How long a push takes.
-  static const Duration duration = Duration(milliseconds: 450);
+  /// How long a mobile push takes (`320 ms`).
+  static const Duration duration = AppDurations.pageMobile;
 
-  /// How long a pop takes.
-  static const Duration reverseDuration = Duration(milliseconds: 400);
+  /// How long a mobile pop takes (`280 ms`).
+  static const Duration reverseDuration = AppDurations.pageMobileReverse;
+
+  /// How long a desktop fade-through takes (`180 ms`).
+  static const Duration desktopDuration = AppDurations.pageDesktop;
 
   @override
   Duration get transitionDuration => duration;
@@ -34,17 +37,54 @@ class SpringPageTransitionsBuilder extends PageTransitionsBuilder {
   ) => SpringPageTransition(animation: animation, secondaryAnimation: secondaryAnimation, child: child);
 }
 
-/// The transition of [SpringPageTransitionsBuilder]; with
-/// [secondaryAnimation] at rest only the page's own slide (the live room,
-/// whose page under it stays put).
+/// Desktop/TV fade-through route transition (`180 ms`), honoring
+/// `MediaQuery.disableAnimationsOf(context)` with an instant swap.
+class DesktopFadePageTransitionsBuilder extends PageTransitionsBuilder {
+  /// Creates the desktop fade-through page transitions builder.
+  const new();
+
+  /// How long a desktop fade-through takes (`180 ms`).
+  static const Duration duration = AppDurations.pageDesktop;
+
+  @override
+  Duration get transitionDuration => duration;
+
+  @override
+  Duration get reverseTransitionDuration => duration;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T>? route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final enter = CurvedAnimation(parent: animation, curve: AppCurves.standard, reverseCurve: AppCurves.exit);
+    final backdrop = Theme.of(context).scaffoldBackgroundColor.a < 1 ? LiveColorTokens.of(context).canvas : null;
+    final content = backdrop == null
+        ? child
+        : CustomPaint(
+            painter: _TransitionBackdropPainter(enter, color: backdrop),
+            child: child,
+          );
+    return FadeTransition(opacity: enter, child: content);
+  }
+}
+
+/// The spring slide transition of [SpringPageTransitionsBuilder].
+///
+/// Honors `MediaQuery.disableAnimationsOf(context)` by returning [child]
+/// directly without sliding or shading when animations are disabled.
 class SpringPageTransition extends StatelessWidget {
   /// Creates the transition.
   const new({required this.animation, required this.secondaryAnimation, required this.child, super.key});
 
-  /// This page coming in (0 → 1) or going out (1 → 0).
+  /// This page coming in (0 -> 1) or going out (1 -> 0).
   final Animation<double> animation;
 
-  /// The next page coming over this one (0 → 1) or leaving it (1 → 0).
+  /// The next page coming over this one (0 -> 1) or leaving it (1 -> 0).
   final Animation<double> secondaryAnimation;
 
   /// The page.
@@ -64,16 +104,18 @@ class SpringPageTransition extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final enter = CurvedAnimation(parent: animation, curve: _in, reverseCurve: _out);
     final under = CurvedAnimation(parent: secondaryAnimation, curve: _in, reverseCurve: _out);
+    final backdrop = Theme.of(context).scaffoldBackgroundColor.a < 1 ? LiveColorTokens.of(context).canvas : null;
     return SlideTransition(
       position: under.drive(Tween(begin: Offset.zero, end: Offset(rtl ? underShift : -underShift, 0))),
       transformHitTests: false,
       child: SlideTransition(
         position: enter.drive(Tween(begin: Offset(rtl ? -1 : 1, 0), end: Offset.zero)),
         child: CustomPaint(
-          painter: _EdgeShadowPainter(enter, rtl: rtl),
+          painter: _EdgeShadowPainter(enter, rtl: rtl, backdrop: backdrop),
           foregroundPainter: _ShadePainter(under),
           child: child,
         ),
@@ -82,13 +124,33 @@ class SpringPageTransition extends StatelessWidget {
   }
 }
 
-/// A shadow just outside the leading edge of a page sliding in, fading as
-/// it settles: a gradient, cheaper than a blurred shadow.
+class _TransitionBackdropPainter extends CustomPainter {
+  new(this.animation, {required this.color}) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = animation.value;
+    if (t <= 0 || t >= 1) return;
+    canvas.drawRect(Offset.zero & size, Paint()..color = color);
+  }
+
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(_TransitionBackdropPainter oldDelegate) =>
+      oldDelegate.animation != animation || oldDelegate.color != color;
+}
+
 class _EdgeShadowPainter extends CustomPainter {
-  new(this.animation, {required this.rtl}) : super(repaint: animation);
+  new(this.animation, {required this.rtl, this.backdrop}) : super(repaint: animation);
 
   final Animation<double> animation;
   final bool rtl;
+  final Color? backdrop;
 
   static const double width = 16;
 
@@ -96,6 +158,9 @@ class _EdgeShadowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final t = animation.value;
     if (t <= 0 || t >= 1) return;
+    if (backdrop case final color?) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = color);
+    }
     final alpha = 0.18 * (1 - t);
     final rect = rtl ? Rect.fromLTWH(size.width, 0, width, size.height) : Rect.fromLTWH(-width, 0, width, size.height);
     final paint = Paint()
@@ -110,15 +175,14 @@ class _EdgeShadowPainter extends CustomPainter {
     canvas.drawRect(rect, paint);
   }
 
-  // Paint only: a page leaving under a tap must not catch it (M13.16).
   @override
   bool hitTest(Offset position) => false;
 
   @override
-  bool shouldRepaint(_EdgeShadowPainter oldDelegate) => oldDelegate.animation != animation || oldDelegate.rtl != rtl;
+  bool shouldRepaint(_EdgeShadowPainter oldDelegate) =>
+      oldDelegate.animation != animation || oldDelegate.rtl != rtl || oldDelegate.backdrop != backdrop;
 }
 
-/// The light shade over a page while the next one covers it.
 class _ShadePainter extends CustomPainter {
   new(this.animation) : super(repaint: animation);
 

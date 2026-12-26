@@ -347,6 +347,7 @@ const Map<String, Object> newInV4 = {
   'livePlayChatCollapsed': false, // A07.5
   'livePlayWideFooter': true, // A07.44: 5.6.3's bar under the picture stays the default
   'livePlayPickersInVideo': false, // A07.46: the pickers stay above the chat by default
+  'livePlayDesktopSplitPickers': false, // v6.0 Wave 2: merged quality/line pill by default; desktop opt-in split
   'livePlayLongPressSwitchRoom': false, // Opt-in room switch gesture
   'livePlayRightEdgeSwitchRoom': false, // V02.96: explicit edge gesture
   'livePlayRewind': false, // Opt-in live back buffer
@@ -425,6 +426,14 @@ const Map<String, Object> newInV4 = {
   'webdavAutoBackupFolder': 'purelive', // J04.2
   'webdavAutoBackupKeep': 7, // J04.2
   'webdavAutoBackupIncludeAccounts': false, // J04.2: as manual uploads
+  'proxyRoutingMode': 'manual',
+  'proxySubscriptionsJson': '[]',
+  'proxyNodesMetaJson': '[]',
+  'proxySiteRulesJson': '[]',
+  'proxyClashApiUrl': 'http://127.0.0.1:9090',
+  'proxyClashGroup': 'PROXY',
+  'proxyLocalRelayPort': 10809,
+  'proxyRouteTranslation': false,
 };
 
 /// The range of every number setting: 3.x's clamps on start and on a backup
@@ -499,6 +508,7 @@ const Map<String, (num?, num?)> ranges = {
   'webdavAutoBackupKeep': (1, 100), // J04.2
   'proxyPort': (1, 65535),
   'appProxyPort': (1, 65535),
+  'proxyLocalRelayPort': (1, 65535),
   'window_width': (400, 16384),
   'window_height': (300, 16384),
   'windows_pip_width': (0, 16384),

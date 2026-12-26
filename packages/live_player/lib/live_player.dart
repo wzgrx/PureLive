@@ -12,6 +12,7 @@ export 'src/frame_rate.dart';
 export 'src/hardware_capabilities.dart';
 export 'src/mpv_engine.dart';
 export 'src/mpv_options.dart';
+export 'src/mpv_subtitle_bridge.dart';
 export 'src/playback_stats.dart';
 export 'src/policies.dart';
 export 'src/rewind_budget.dart' show RewindStorageMode;

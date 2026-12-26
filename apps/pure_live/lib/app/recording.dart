@@ -603,7 +603,7 @@ AppRecording buildAppRecording({
     isAndroid: Platform.isAndroid,
   );
   Future<bool> access({required bool interactive}) =>
-      storageAccess?.call(storage, interactive: interactive) ?? Future.value(true);
+      storageAccess?.call(storage, interactive: interactive) ?? Future.syncValue(true);
   final recorder = ffmpeg == null
       ? null
       : Recorder(

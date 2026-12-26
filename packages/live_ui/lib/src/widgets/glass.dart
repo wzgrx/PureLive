@@ -1,116 +1,154 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Liquid glass (A01.5): a pane of frosted, tinted glass with a light rim,
-/// for a bar that floats over scrolling content. Off by default
-/// (`Settings.liquidGlass`); never over the video (UI.md §9.3).
+/// PureLive v6.0 frosted translucent surface (`DS-068`, `DS-111`): a single
+/// lightweight `BackdropFilter(sigma: 14)` + theme-aware translucent fill +
+/// optional 1 px hairline border and soft drop shadow.
 ///
-/// Without [blur] (a phone with little memory, A01.5 c4) the pane is the
-/// same tint, more opaque, and nothing behind it is blurred.
-class GlassSurface extends StatelessWidget {
-  /// Creates the pane.
-  const new({required this.child, this.radius = GlassMetrics.barRadius, this.blur = true, super.key});
+/// Harmonizes Light Paper, Dark Theater, and OLED Pure Black surfaces across
+/// floating navigation capsules (`LiquidGlassBar`), docked custom-background
+/// chrome (`CustomBackgroundSurface`), and desktop title bars. Never rendered
+/// over live video.
+///
+/// When [blur] is false (reduced GPU/memory mode), renders an opaque-tinted
+/// surface with the same hairline border and elevation shadow without blurring
+/// what lies behind it.
+class FrostedSurface extends StatelessWidget {
+  /// Creates a frosted translucent surface around [child].
+  const new({
+    required this.child,
+    this.radius = GlassMetrics.barRadius,
+    this.borderRadius,
+    this.blur = true,
+    this.sigma = GlassMetrics.blurSigma,
+    this.frost = 0.5,
+    this.border = true,
+    this.elevated = true,
+    this.surfaceColor,
+    super.key,
+  });
 
-  /// What sits on the glass.
+  /// The content rendered inside the frosted pane.
   final Widget child;
 
-  /// The corners' radius.
+  /// Corner radius when [borderRadius] is omitted.
   final double radius;
 
-  /// Whether what is behind is blurred.
+  /// Explicit corner geometry (supports directional radii); overrides [radius].
+  final BorderRadiusGeometry? borderRadius;
+
+  /// Whether to blur what lies behind the surface.
   final bool blur;
+
+  /// Gaussian blur sigma applied when [blur] is true (`14` by default).
+  final double sigma;
+
+  /// Frost density (`0` light frost to `1` heavy frost).
+  final double frost;
+
+  /// Whether to draw a 1 px hairline outline around the surface.
+  final bool border;
+
+  /// Whether to cast a soft floating drop shadow beneath the surface.
+  final bool elevated;
+
+  /// Optional base surface colour override; defaults to `LiveColorTokens`
+  /// elevated (when [elevated]) or L1 surface (when docked).
+  final Color? surfaceColor;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final shape = BorderRadius.circular(radius);
-    final tint = scheme.surfaceContainer;
+    final shape = borderRadius ?? BorderRadius.circular(radius);
+    final square = shape == BorderRadius.zero;
+    final base = surfaceColor ?? (elevated ? tokens.elevated : tokens.surface);
+    final alpha = GlassMetrics.surfaceAlpha(blur: blur, dark: dark, pureBlack: tokens.isPureBlack, frost: frost);
+    final hairline = tokens.isPureBlack ? tokens.borderStrong : tokens.borderSubtle;
+
     final pane = DecoratedBox(
       key: const ValueKey('glass-pane'),
       decoration: BoxDecoration(
-        borderRadius: shape,
-        // Lighter at the top, as light falls on curved glass.
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: blur
-              ? [tint.withValues(alpha: dark ? 0.50 : 0.58), tint.withValues(alpha: dark ? 0.66 : 0.74)]
-              : [tint.withValues(alpha: 0.92), tint.withValues(alpha: 0.96)],
-        ),
+        color: base.withValues(alpha: alpha),
+        borderRadius: square ? null : shape,
+        border: border ? Border.all(color: hairline) : null,
       ),
-      child: CustomPaint(
-        foregroundPainter: _GlassRimPainter(radius: radius, dark: dark),
-        child: child,
-      ),
+      child: child,
     );
+
+    final filtered = blur
+        ? BackdropFilter(
+            key: const ValueKey('glass-blur'),
+            filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+            child: pane,
+          )
+        : pane;
+
+    final clipped = square
+        ? (blur ? ClipRect(child: filtered) : filtered)
+        : ClipRRect(borderRadius: shape, child: filtered);
+
+    if (!elevated) return clipped;
     return DecoratedBox(
-      // The shadow only floating layers have (§9.3), soft and close.
       decoration: BoxDecoration(
-        borderRadius: shape,
+        borderRadius: square ? null : shape,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.32 : 0.12),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
+            color: OnVideoColors.ground.withValues(alpha: dark ? 0.34 : 0.10),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: shape,
-        child: blur
-            ? BackdropFilter(
-                key: const ValueKey('glass-blur'),
-                filter: ImageFilter.blur(sigmaX: GlassMetrics.blurSigma, sigmaY: GlassMetrics.blurSigma),
-                child: pane,
-              )
-            : pane,
-      ),
+      child: clipped,
     );
   }
 }
 
-/// The sizes of liquid glass (A01.5).
+/// Backward-compatible alias for [FrostedSurface].
+typedef GlassSurface = FrostedSurface;
+
+/// Shared metrics for [FrostedSurface] and floating navigation bars (`DS-068`).
 abstract final class GlassMetrics {
-  /// The blur behind the glass.
-  static const double blurSigma = 24;
+  /// Standard Gaussian blur sigma for frosted surfaces (`14`).
+  static const double blurSigma = 14;
 
-  /// What a bar on the glass paints behind itself: nothing, the glass
-  /// shows through.
-  static const Color clear = Color(0x00000000);
+  /// Transparent backdrop constant for floating chrome.
+  static const Color clear = OnVideoColors.clear;
 
-  /// A floating bar's corners: a capsule at [barHeight].
+  /// A floating bar's corners: a full capsule at [barHeight].
   static const double barRadius = 34;
 
   /// The floating bottom bar's height.
   static const double barHeight = 68;
 
-  /// The floating bar's height when the bottom bar is compact (V02.11,
-  /// issue #9: "底栏高度太高").
+  /// The compact floating bar's height (`Settings.homeBottomBarCompact`).
   static const double barHeightCompact = 56;
 
-  /// The plain bar's height when the bottom bar is compact; Material's
-  /// own is 80.
+  /// The compact plain Material `NavigationBar` height.
   static const double plainBarHeightCompact = 64;
 
-  /// The gap at the floating bar's sides, and under it where the system
-  /// leaves no room at the bottom.
+  /// Horizontal side margin and minimum bottom clearance for floating bars.
   static const double barMargin = 12;
 
-  /// The floating bar's widest: on a tablet (V02.6) the capsule stays this
-  /// wide in the middle instead of spreading its few items across the
-  /// screen; a phone is narrower anyway.
+  /// Maximum width of a centred floating navigation capsule on wide viewports.
   static const double barMaxWidth = 560;
 
-  /// The room under the floating bar, from the screen's bottom edge
-  /// (V02.11, issue #9: "玻璃底栏下面空了好多"). Over a home indicator or a
-  /// gesture handle the capsule sits just clear of it, as iOS 26's own bar
-  /// does, rather than [barMargin] above the whole of [safeBottom]: iOS
-  /// draws its indicator at the bottom of the 34 (the capsule 20 up),
-  /// Android its handle in the middle of the inset (the capsule 6 above
-  /// it). Android's buttons, a taller inset, keep [barMargin] above them.
+  /// Computes surface opacity for [FrostedSurface] across Light Paper, Dark
+  /// Theater, and OLED Pure Black so floating chrome stays legible without
+  /// smudging cards or badges scrolled underneath.
+  static double surfaceAlpha({required bool blur, required bool dark, required bool pureBlack, double frost = 0.5}) {
+    final amount = frost.clamp(0.0, 1.0);
+    if (!blur) return 0.96;
+    if (pureBlack) return 0.84 + 0.10 * amount;
+    if (dark) return 0.78 + 0.14 * amount;
+    return 0.80 + 0.14 * amount;
+  }
+
+  /// Bottom clearance under a floating navigation capsule from the screen edge.
   static double barGap({required double safeBottom, required bool ios}) {
     if (safeBottom <= 0) return barMargin;
     if (ios) return math.max(barMargin, safeBottom - 14);
@@ -119,71 +157,27 @@ abstract final class GlassMetrics {
   }
 }
 
-/// The light rim of [GlassSurface]: brighter along the top-left edge,
-/// fading out, and a faint return along the bottom-right, the highlight a
-/// curved edge catches.
-class _GlassRimPainter extends CustomPainter {
-  new({required this.radius, required this.dark});
-
-  final double radius;
-  final bool dark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rim = RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(radius));
-    const light = Colors.white;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          light.withValues(alpha: dark ? 0.30 : 0.75),
-          light.withValues(alpha: 0),
-          light.withValues(alpha: 0),
-          light.withValues(alpha: dark ? 0.12 : 0.35),
-        ],
-        stops: const [0, 0.42, 0.62, 1],
-      ).createShader(rect);
-    canvas.drawRRect(rim, paint);
-    // A soft sheen inside the top edge.
-    final sheen = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.center,
-        colors: [
-          light.withValues(alpha: dark ? 0.06 : 0.18),
-          light.withValues(alpha: 0),
-        ],
-      ).createShader(rect);
-    canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)), sheen);
-  }
-
-  @override
-  bool shouldRepaint(_GlassRimPainter oldDelegate) => oldDelegate.radius != radius || oldDelegate.dark != dark;
-}
-
-/// How far a floating glass bar covers the bottom of the page under it
-/// (A01.5): scrolling content adds it below its last item, so the end can
-/// be scrolled clear of the bar. Zero without a floating bar.
+/// Bottom clearance reserved by a floating navigation bar so scrollables and
+/// floating jump buttons stay clear of the capsule.
 class GlassBarInset extends InheritedWidget {
-  /// Provides [inset] below.
+  /// Provides [inset] to descendants.
   const new({required this.inset, required super.child, super.key});
 
-  /// The height covered.
+  /// The height covered at the bottom of the viewport.
   final double inset;
 
-  /// The height covered where [context] is: zero outside a floating bar.
-  static double of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<GlassBarInset>()?.inset ?? 0;
+  /// The inset in scope, or `0` when no floating bar is present.
+  static double of(BuildContext context) => maybeOf(context) ?? 0;
+
+  /// The inset in scope, or `null` when no [GlassBarInset] ancestor exists.
+  static double? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<GlassBarInset>()?.inset;
 
   @override
   bool updateShouldNotify(GlassBarInset oldWidget) => oldWidget.inset != inset;
 }
 
-/// Room for a floating glass bar (A01.5).
+/// Adds [GlassBarInset] bottom clearance onto [EdgeInsets].
 extension GlassBarPadding on EdgeInsets {
-  /// These insets with [GlassBarInset.of] added at the bottom.
+  /// Returns these insets with [GlassBarInset.of] added to the bottom edge.
   EdgeInsets withGlassBar(BuildContext context) => copyWith(bottom: bottom + GlassBarInset.of(context));
 }

@@ -24,7 +24,7 @@ import 'package:pure_live/shared/rooms/saved_queue_add.dart';
 /// since a feature does not reach into another one.
 final class FollowsRefresher {
   /// Creates the link.
-  const new({required this.refresh, required this.lastRefreshedAt});
+  const new({required this.refresh, required this.lastRefreshedAt, this.changes});
 
   /// Refreshes every follow without the follows page's progress bar (3.x
   /// sent `refresh_favorite_rooms`); completes with the number of rooms
@@ -33,6 +33,10 @@ final class FollowsRefresher {
 
   /// When every follow was last refreshed, or null.
   final DateTime? Function() lastRefreshedAt;
+
+  /// Optional controller listenable notified when background/auto follow
+  /// refreshes update state (#285).
+  final Listenable? changes;
 }
 
 /// Opens the "切换直播间" panel of [controller]'s room (docs/A-界面设计/A07-直播间界面/A07.13-切换直播间面板):
@@ -49,6 +53,7 @@ void showRoomSwitchPanel(BuildContext context, LiveRoomController controller) {
     showAdaptivePanel<void>(
       context,
       side: false,
+      forcedDark: Theme.of(context).brightness == Brightness.dark,
       builder: (sheetContext) => SizedBox(
         height: MediaQuery.sizeOf(sheetContext).height * 0.6,
         child: RoomSwitchPanel(
@@ -134,6 +139,7 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
   StreamSubscription<List<LiveRoom>>? _followsSub;
   StreamSubscription<List<LiveRoom>>? _historySub;
   StreamSubscription<List<LiveRoom>>? _savedSub;
+  Listenable? _refresherChanges;
   List<LiveRoom> _saved = const [];
   List<LiveRoom>? _follows;
   List<LiveRoom>? _history;
@@ -152,6 +158,8 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
     super.initState();
     _picked = widget.group?.value;
     _listen();
+    _refresherChanges = RoomSwitchPanel.follows?.changes;
+    _refresherChanges?.addListener(_onFollowsRefresherChanged);
     // "2 分钟前" moves on while the panel is open.
     _clock = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted && RoomSwitchPanel.follows?.lastRefreshedAt() != null) setState(() {});
@@ -192,8 +200,14 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
     _listen();
   }
 
+  void _onFollowsRefresherChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _refresherChanges?.removeListener(_onFollowsRefresherChanged);
+    _refresherChanges = null;
     _clock?.cancel();
     unawaited(_followsSub?.cancel());
     unawaited(_historySub?.cancel());
@@ -276,32 +290,43 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
   Future<void> _manageSaved(LiveRoom room) async {
     final index = _saved.indexWhere(room.hasSameIdentity);
     if (index < 0) return;
-    final action = await showDialog<_SavedRoomAction>(
+    // RM-113 / Sheet 16: replace raw SimpleDialog with dark-aware AppModalDialog.
+    final action = await showAppDialog<_SavedRoomAction>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(i18n('room_switch_saved')),
-        children: [
-          if (widget.onStartRotation != null && _saved.length > 1)
-            SimpleDialogOption(
-              key: const ValueKey('queue-start-from-room'),
-              onPressed: () => Navigator.pop(context, _SavedRoomAction.start),
-              child: Text(i18n('room_rotation_start')),
+      forcedDark: Theme.of(context).brightness == Brightness.dark,
+      builder: (dialogContext) => AppDialog(
+        title: i18n('room_switch_saved'),
+        contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.onStartRotation != null && _saved.length > 1)
+              DialogOptionRow(
+                key: const ValueKey('queue-start-from-room'),
+                label: i18n('room_rotation_start'),
+                selected: false,
+                onTap: () => Navigator.pop(dialogContext, _SavedRoomAction.start),
+              ),
+            if (index > 0)
+              DialogOptionRow(
+                label: i18n('room_switch_saved_move_up'),
+                selected: false,
+                onTap: () => Navigator.pop(dialogContext, _SavedRoomAction.moveUp),
+              ),
+            if (index + 1 < _saved.length)
+              DialogOptionRow(
+                label: i18n('room_switch_saved_move_down'),
+                selected: false,
+                onTap: () => Navigator.pop(dialogContext, _SavedRoomAction.moveDown),
+              ),
+            DialogOptionRow(
+              label: i18n('room_switch_saved_remove'),
+              selected: false,
+              onTap: () => Navigator.pop(dialogContext, _SavedRoomAction.remove),
             ),
-          if (index > 0)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, _SavedRoomAction.moveUp),
-              child: Text(i18n('room_switch_saved_move_up')),
-            ),
-          if (index + 1 < _saved.length)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, _SavedRoomAction.moveDown),
-              child: Text(i18n('room_switch_saved_move_down')),
-            ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, _SavedRoomAction.remove),
-            child: Text(i18n('room_switch_saved_remove')),
-          ),
-        ],
+          ],
+        ),
+        actions: [DialogCancelButton(label: i18n('cancel'))],
       ),
     );
     if (!mounted || action == null) return;
@@ -323,7 +348,7 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
         _SavedRoomAction.moveUp => store.move(room, position - 1),
         _SavedRoomAction.moveDown => store.move(room, position + 1),
         _SavedRoomAction.remove => store.remove(room),
-        _SavedRoomAction.start => Future.value(false),
+        _SavedRoomAction.start => Future.syncValue(false),
       };
       if (!changed && mounted) AppNavigator.toast(i18n('room_switch_saved_edit_failed'));
     } on Object {
@@ -634,56 +659,107 @@ class _GroupBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    String label(RoomSwitchGroup group) {
-      final name = i18n(switch (group) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
+
+    String shortName(RoomSwitchGroup group) {
+      if (i18nChinese) {
+        return switch (group) {
+          RoomSwitchGroup.onAir => '关注',
+          RoomSwitchGroup.source => '来源',
+          RoomSwitchGroup.history => '历史',
+          RoomSwitchGroup.replays => '回放',
+          RoomSwitchGroup.saved => '列表',
+        };
+      }
+      return i18n(switch (group) {
         RoomSwitchGroup.onAir => 'room_switch_on_air',
         RoomSwitchGroup.source => 'room_switch_source',
         RoomSwitchGroup.history => 'watch_history',
         RoomSwitchGroup.replays => 'room_switch_replays',
         RoomSwitchGroup.saved => 'room_switch_saved',
       });
+    }
+
+    String label(RoomSwitchGroup group) {
+      final name = shortName(group);
       final count = lists.of(group).length;
       return group == RoomSwitchGroup.history || count == 0 ? name : '$name $count';
     }
 
-    final chips = [
-      for (final group in lists.groups)
-        ChoiceChip(
-          key: ValueKey('switch-group-${group.name}'),
-          label: Text(label(group)),
-          selected: group == selected,
-          showCheckmark: false,
-          shape: const StadiumBorder(),
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: VisualDensity.compact,
-          onSelected: (_) => onSelected(group),
+    // RM-112 / Sheet 16: compact non-clipped 4-tab bar with unified 8 px chip
+    // geometry and horizontal fade mask when >4 groups exist.
+    final groups = lists.groups;
+    final selectedInk = theme.brightness == Brightness.dark
+        ? Color.lerp(scheme.primary, tokens.ink, 0.36)!
+        : scheme.primary;
+    Widget tab(RoomSwitchGroup group) {
+      final isSelected = group == selected;
+      return Semantics(
+        selected: isSelected,
+        button: true,
+        child: Material(
+          color: isSelected ? tokens.brandSoft : tokens.surface2,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadii.chip,
+            side: BorderSide(color: isSelected ? scheme.primary : tokens.borderSubtle),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('switch-group-${group.name}'),
+            onTap: () => onSelected(group),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label(group),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: (isSelected ? theme.textTheme.labelMedium?.emphasis : theme.textTheme.labelMedium?.regular)
+                      ?.tabular
+                      .copyWith(color: isSelected ? selectedInk : tokens.inkSecondary),
+                ),
+              ),
+            ),
+          ),
         ),
-    ];
-    // Mouse wheels scroll vertically. Do not hide a desktop category behind
-    // an unmarked horizontal strip that requires touch dragging to discover.
-    final desktop = switch (Theme.of(context).platform) {
-      TargetPlatform.windows || TargetPlatform.linux || TargetPlatform.macOS => true,
-      _ => false,
-    };
-    if (desktop) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Wrap(key: const ValueKey('switch-groups'), spacing: 8, runSpacing: 6, children: chips),
       );
     }
-    return SizedBox(
-      height: math.max(40, MediaQuery.textScalerOf(context).scale(14) * 1.4 + 16),
-      child: ListView(
-        key: const ValueKey('switch-groups'),
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        children: [
-          for (final chip in chips)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Center(child: chip),
-            ),
-        ],
+
+    if (groups.length <= 4) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xxs, AppSpacing.sm, AppSpacing.xs),
+        child: Row(
+          key: const ValueKey('switch-groups'),
+          children: [
+            for (var i = 0; i < groups.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(child: tab(groups[i])),
+            ],
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xxs, AppSpacing.sm, AppSpacing.xs),
+      child: ShaderMask(
+        shaderCallback: (bounds) => LinearGradient(
+          stops: const [0, 0.90, 1],
+          colors: [scheme.onSurface, scheme.onSurface, scheme.onSurface.withValues(alpha: 0)],
+        ).createShader(bounds),
+        blendMode: BlendMode.dstIn,
+        child: SingleChildScrollView(
+          key: const ValueKey('switch-groups'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < groups.length; i++) ...[if (i > 0) const SizedBox(width: 6), tab(groups[i])],
+              const SizedBox(width: AppSpacing.md),
+            ],
+          ),
+        ),
       ),
     );
   }

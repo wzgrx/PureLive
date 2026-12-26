@@ -12,39 +12,75 @@ import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_settings_rows.dart';
+import 'package:pure_live/tv/widgets/tv_tabs.dart';
 
-/// "导航栏显示控制" of the TV (A17.9 c11, A17.9-37～40): the side menu's
-/// entries on one page — OK shows or hides one, a held OK moves it — and
-/// "图标" below, which gives an entry another icon (A17.9-31).
-class TvMenuSettingsPage extends ConsumerWidget {
+/// "导航栏显示控制" of the TV (`TV-093`, Sheet 12): shows a top [TvTabBar]
+/// switching across all three [TvMode]s (`直播模式` / `视频模式` / `音乐模式`)
+/// so users always see which mode's rail they are customizing, preserves other
+/// modes' order/visibility, and uses [TvIcons.menuChangeIcon] for icon choice.
+class TvMenuSettingsPage extends ConsumerStatefulWidget {
   /// Creates the page.
   const new({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TvMenuSettingsPage> createState() => _TvMenuSettingsPageState();
+}
+
+class _TvMenuSettingsPageState extends ConsumerState<TvMenuSettingsPage> {
+  TvMode? _selectedMode;
+
+  @override
+  Widget build(BuildContext context) {
     final settings = ref.read(storeProvider).settings;
-    final mode = TvMode.of(watchSetting(ref, Settings.tvMode));
-    final order = TvPane.orderOf(watchSetting(ref, Settings.tvMenuOrder), mode: mode);
-    final hidden = watchSetting(ref, Settings.tvMenuHidden);
+    final activeMode = TvMode.of(watchSetting(ref, Settings.tvMode));
+    final mode = _selectedMode ?? activeMode;
+    final storedOrder = watchSetting(ref, Settings.tvMenuOrder);
+    final storedHidden = watchSetting(ref, Settings.tvMenuHidden);
+    final order = TvPane.orderOf(storedOrder, mode: mode);
+    final modePaneIds = {for (final pane in TvPane.entriesOf(mode)) pane.name};
     final icons = watchSetting(ref, Settings.tvMenuIcons);
+    final scale = TvScale.of(context);
+
     return TvSettingsScaffold(
       pageKey: const ValueKey('tv-settings-page-navigation'),
       title: i18n('navigation_display_settings'),
       child: TvSettingsColumn(
         children: [
+          Padding(
+            padding: EdgeInsets.only(bottom: scale.px(12)),
+            child: TvTabBar(
+              key: const ValueKey('tv-menu-settings-mode-tabs'),
+              tabs: [for (final m in TvMode.values) TvTab(id: m.name, label: i18n(m.labelKey), icon: m.icon)],
+              selected: TvMode.values.indexOf(mode),
+              onSelect: (index) => setState(() => _selectedMode = TvMode.values[index]),
+            ),
+          ),
           TvOrderEditor(
+            key: ValueKey('tv-menu-order-${mode.name}'),
             items: [
               for (final pane in order)
                 TvOrderItem(id: pane.name, label: i18n(pane.labelKey), icon: pane.iconIn(icons)),
             ],
-            hidden: hidden.toSet(),
+            hidden: {
+              for (final id in storedHidden)
+                if (modePaneIds.contains(id)) id,
+            },
             lastShownMessage: i18n('tv_menu_keep_one'),
-            onChanged: (order, hidden) {
-              unawaited(settings.set(Settings.tvMenuOrder, order));
+            onChanged: (nextModeOrder, nextModeHidden) {
+              final otherOrder = [
+                for (final id in storedOrder)
+                  if (!modePaneIds.contains(id)) id,
+              ];
+              final otherHidden = [
+                for (final id in storedHidden)
+                  if (!modePaneIds.contains(id)) id,
+              ];
+              unawaited(settings.set(Settings.tvMenuOrder, [...nextModeOrder, ...otherOrder]));
               unawaited(
                 settings.set(Settings.tvMenuHidden, [
-                  for (final id in order)
-                    if (hidden.contains(id)) id,
+                  for (final id in nextModeOrder)
+                    if (nextModeHidden.contains(id)) id,
+                  ...otherHidden,
                 ]),
               );
             },
@@ -53,13 +89,13 @@ class TvMenuSettingsPage extends ConsumerWidget {
             children: [
               TvLinkRow(
                 id: 'menu-icons',
-                icon: TvIcons.menuShown,
+                icon: TvIcons.menuChangeIcon,
                 title: i18n('tv_menu_icons'),
                 subtitle: i18n('tv_menu_icons_desc'),
                 onTap: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(
                     settings: const RouteSettings(name: 'tv-settings-menu-icons'),
-                    builder: (context) => const TvMenuIconsPage(),
+                    builder: (context) => TvMenuIconsPage(mode: mode),
                   ),
                 ),
               ),
@@ -74,13 +110,17 @@ class TvMenuSettingsPage extends ConsumerWidget {
 /// "选择图标" (A17.9-31): each entry of the side menu with its icon; OK
 /// offers the icons, the entry's own first.
 class TvMenuIconsPage extends ConsumerWidget {
-  /// Creates the page.
-  const new({super.key});
+  /// Creates the page for [mode] (defaults to the active [TvMode]).
+  const new({this.mode, super.key});
+
+  /// Which mode's panes to customize; null follows [Settings.tvMode].
+  final TvMode? mode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.read(storeProvider).settings;
     final icons = watchSetting(ref, Settings.tvMenuIcons);
+    final activeMode = mode ?? TvMode.of(watchSetting(ref, Settings.tvMode));
     final scale = TvScale.of(context);
     final palette = TvTheme.of(context);
     String? chosen(TvPane pane) {
@@ -112,22 +152,19 @@ class TvMenuIconsPage extends ConsumerWidget {
 
     return TvSettingsScaffold(
       pageKey: const ValueKey('tv-settings-page-menu-icons'),
-      title: i18n('tv_menu_icons'),
+      title: '${i18n('tv_menu_icons')} · ${i18n(activeMode.labelKey)}',
       child: TvSettingsColumn(
         children: [
           TvSettingsGroup(
             children: [
-              for (final pane in TvPane.orderOf(
-                watchSetting(ref, Settings.tvMenuOrder),
-                mode: TvMode.of(watchSetting(ref, Settings.tvMode)),
-              ))
+              for (final pane in TvPane.orderOf(watchSetting(ref, Settings.tvMenuOrder), mode: activeMode))
                 TvSettingsRow(
                   id: 'icon-${pane.name}',
                   icon: pane.iconIn(icons),
                   title: i18n(pane.labelKey),
                   subtitle: chosen(pane) == null ? i18n('tv_menu_icon_default') : null,
                   trailing: (context, focused) =>
-                      Icon(TvIcons.chevron, size: scale.pxText(24), color: palette.textSecondary),
+                      Icon(TvIcons.chevron, size: scale.pxTextCapped(22, maxScale: 1.15), color: palette.textSecondary),
                   onTap: () => unawaited(pick(pane)),
                 ),
             ],

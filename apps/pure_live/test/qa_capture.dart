@@ -24,7 +24,7 @@ Future<void> prepareQaFonts(WidgetTester tester) async {
         'CupertinoSystemText',
         'CupertinoSystemDisplay',
       ]) {
-        await (FontLoader(family)..addFont(Future.value(bytes))).load();
+        await (FontLoader(family)..addFont(Future.syncValue(bytes))).load();
       }
       await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
       await (FontLoader(

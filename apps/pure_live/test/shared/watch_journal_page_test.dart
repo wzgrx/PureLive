@@ -134,7 +134,7 @@ void main() {
     final font = Platform.environment['PURELIVE_FEEDBACK_FONT'];
     if (font != null) {
       final bytes = await File(font).readAsBytes();
-      await (FontLoader('JournalNotoQA')..addFont(Future.value(bytes.buffer.asByteData()))).load();
+      await (FontLoader('JournalNotoQA')..addFont(Future.syncValue(bytes.buffer.asByteData()))).load();
     }
   });
 

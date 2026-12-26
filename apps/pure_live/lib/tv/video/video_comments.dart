@@ -39,6 +39,7 @@ class _TvVideoCommentsState extends ConsumerState<TvVideoComments> {
   bool _loaded = false;
   Object? _error;
   final FocusNode _first = FocusNode(debugLabel: 'tv comment first');
+  final ScrollController _scroll = ScrollController();
 
   @override
   void initState() {
@@ -48,6 +49,7 @@ class _TvVideoCommentsState extends ConsumerState<TvVideoComments> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _first.dispose();
     super.dispose();
   }
@@ -108,26 +110,32 @@ class _TvVideoCommentsState extends ConsumerState<TvVideoComments> {
         body = TvStatusView(icon: TvIcons.noResults, title: i18n('tv_video_comments_empty'));
       }
     } else {
-      body = ListView.separated(
-        itemCount: _comments.length + (_end ? 0 : 1),
-        separatorBuilder: (_, _) => SizedBox(height: scale.px(8)),
-        itemBuilder: (context, index) {
-          if (index == _comments.length) {
-            return Align(
-              alignment: Alignment.centerLeft,
-              child: TvButton(
-                key: const ValueKey('tv-comments-more'),
-                label: i18n(_busy ? 'tv_video_loading' : 'tv_video_more'),
-                onTap: _busy ? null : () => unawaited(_more()),
-              ),
+      body = Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: ListView.separated(
+          controller: _scroll,
+          padding: EdgeInsets.only(right: scale.px(8)),
+          itemCount: _comments.length + (_end ? 0 : 1),
+          separatorBuilder: (_, _) => SizedBox(height: scale.px(8)),
+          itemBuilder: (context, index) {
+            if (index == _comments.length) {
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: TvButton(
+                  key: const ValueKey('tv-comments-more'),
+                  label: i18n(_busy ? 'tv_video_loading' : 'tv_video_more'),
+                  onTap: _busy ? null : () => unawaited(_more()),
+                ),
+              );
+            }
+            return _CommentRow(
+              key: ValueKey('tv-comment-$index'),
+              comment: _comments[index],
+              focusNode: index == 0 ? _first : null,
             );
-          }
-          return _CommentRow(
-            key: ValueKey('tv-comment-$index'),
-            comment: _comments[index],
-            focusNode: index == 0 ? _first : null,
-          );
-        },
+          },
+        ),
       );
     }
     return Column(

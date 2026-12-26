@@ -140,7 +140,7 @@ void main() {
       );
       expect(entry.section, SettingsSection.recording);
       expect(entry.settings, [Settings.recordDanmakuGifts]);
-      expect(entry.crumb, '录制 › 基础配置');
+      expect(entry.crumb, '播放与互动 › 录制设置 › 基础配置');
     }
   });
 }

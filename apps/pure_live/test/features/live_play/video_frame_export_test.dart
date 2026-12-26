@@ -24,7 +24,7 @@ class _CaptureEngine implements PlayerEngine, VideoFrameCapture {
   @override
   Future<Uint8List?> captureVideoFrame() {
     captures++;
-    return answer?.call() ?? Future.value(_png);
+    return answer?.call() ?? Future.syncValue(_png);
   }
 
   @override
@@ -141,7 +141,10 @@ void main() {
     expect(saves, 0);
   });
   test('missing native capability or malformed native pixels never fall back to a UI image', () async {
-    for (final engine in <PlayerEngine>[FakeEngine(), _CaptureEngine()..answer = () => Future.value(Uint8List(40))]) {
+    for (final engine in <PlayerEngine>[
+      FakeEngine(),
+      _CaptureEngine()..answer = () => Future.syncValue(Uint8List(40)),
+    ]) {
       final session = await _playing(engine);
       var saves = 0;
       final result = await VideoFrameExportAction().run(

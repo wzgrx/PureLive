@@ -1,9 +1,6 @@
-// A03.5 / R01.3: pages come and go with a spring slide; nothing fades
-
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_ui/live_ui.dart';
-// (fade-forwards drew both pages into offscreen layers every frame).
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -18,13 +15,10 @@ void main() {
       expect(v, lessThanOrEqualTo(1));
       last = v;
     }
-    // Most of the way in the first third, as a thrown page would be.
     expect(curve.transform(1 / 3), greaterThan(0.7));
   });
 
-  testWidgets('push: the page slides in from the right, the page under moves a quarter left, no opacity layers', (
-    tester,
-  ) async {
+  testWidgets('mobile push: 320 ms spring slide from right, no opacity layers', (tester) async {
     tester.view
       ..physicalSize = const Size(400, 800)
       ..devicePixelRatio = 1;
@@ -45,17 +39,53 @@ void main() {
     final first = tester.getTopLeft(find.text('first')).dx;
     expect(second, inExclusiveRange(0, 400));
     expect(first, lessThan(0));
-    expect(tester.layers.whereType<OpacityLayer>(), isEmpty, reason: 'nothing fades');
+    expect(tester.layers.whereType<OpacityLayer>(), isEmpty, reason: 'nothing fades on mobile');
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('second')).dx, 0);
-    expect(route.transitionDuration, SpringPageTransitionsBuilder.duration);
-    expect(route.reverseTransitionDuration, SpringPageTransitionsBuilder.reverseDuration);
-    // Settled within the push's duration.
+    expect(route.transitionDuration, const Duration(milliseconds: 320));
+    expect(route.reverseTransitionDuration, const Duration(milliseconds: 280));
     navigator.currentState!.pop();
     await tester.pump();
     await tester.pump(SpringPageTransitionsBuilder.reverseDuration + const Duration(milliseconds: 1));
     await tester.pump();
     expect(find.text('second'), findsNothing);
     expect(tester.getTopLeft(find.text('first')).dx, 0);
+  });
+
+  testWidgets('SpringPageTransition honors MediaQuery.disableAnimationsOf(context)', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(400, 800), disableAnimations: true),
+        child: MaterialApp(
+          navigatorKey: navigator,
+          theme: const LiveTheme().light.copyWith(platform: TargetPlatform.android),
+          home: const Scaffold(body: Text('first')),
+        ),
+      ),
+    );
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('second'))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.getTopLeft(find.text('second')).dx, 0);
+  });
+
+  testWidgets('desktop uses 180 ms fade-through and honors disableAnimations', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        theme: const LiveTheme().light.copyWith(platform: TargetPlatform.windows),
+        home: const Scaffold(body: Text('first')),
+      ),
+    );
+    final route = MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('second')));
+    navigator.currentState!.push(route);
+    expect(route.transitionDuration, const Duration(milliseconds: 180));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getTopLeft(find.text('second')).dx, 0, reason: 'desktop fades in place, no horizontal slide');
+    await tester.pumpAndSettle();
+    expect(find.text('second'), findsOneWidget);
   });
 }

@@ -15,12 +15,158 @@ typedef BundledEmote = ({String asset, String url});
 
 /// The emoticon codes of one platform's bundled list (3.x `assets/emo`): the
 /// code a message writes (`[笑哭]`, Huya's `/{dx` too) → its picture.
+/// Readable Unicode fallback for common live-platform bracket emote codes
+/// when a bundled or remote emote image is unavailable (TV danmaku/chat #332).
+const Map<String, String> commonEmoteUnicodeFallback = {
+  '[赞]': '👍',
+  '[大赞]': '👍',
+  '[点赞]': '👍',
+  '[强]': '👍',
+  '[棒]': '👍',
+  '[太棒了]': '👍',
+  '[不错]': '👍',
+  '[鼓掌]': '👏',
+  '[拍手]': '👏',
+  '[支持]': '👏',
+  '[厉害]': '👏',
+  '[妙啊]': '👏',
+  '[比心]': '🫶',
+  '[爱心]': '❤️',
+  '[心]': '❤️',
+  '[心碎]': '💔',
+  '[玫瑰]': '🌹',
+  '[鲜花]': '🌹',
+  '[花]': '🌸',
+  '[笑哭]': '😂',
+  '[破涕为笑]': '😂',
+  '[笑死]': '🤣',
+  '[大笑]': '😄',
+  '[哈哈]': '😄',
+  '[呲牙]': '😁',
+  '[偷笑]': '🤭',
+  '[捂嘴笑]': '🤭',
+  '[捂脸]': '🤦',
+  '[流泪]': '😢',
+  '[哭]': '😭',
+  '[大哭]': '😭',
+  '[微笑]': '🙂',
+  '[愉快]': '😊',
+  '[开心]': '😊',
+  '[害羞]': '😳',
+  '[色]': '😍',
+  '[发呆]': '😳',
+  '[惊讶]': '😮',
+  '[吃惊]': '😲',
+  '[震惊]': '😱',
+  '[吃瓜]': '🍉',
+  '[西瓜]': '🍉',
+  '[狗头]': '🐶',
+  '[doge]': '🐶',
+  '[dog]': '🐶',
+  '[旺柴]': '🐶',
+  '[滑稽]': '😏',
+  '[得意]': '😏',
+  '[酷]': '😎',
+  '[墨镜]': '😎',
+  '[怒]': '😠',
+  '[生气]': '😠',
+  '[疑问]': '❓',
+  '[问号]': '❓',
+  '[思考]': '🤔',
+  '[加油]': '💪',
+  '[奋斗]': '💪',
+  '[给力]': '💪',
+  '[胜利]': '✌️',
+  '[耶]': '✌️',
+  '[抱拳]': '🙏',
+  '[感谢]': '🙏',
+  '[合十]': '🙏',
+  '[握手]': '🤝',
+  '[拥抱]': '🤗',
+  '[亲亲]': '😘',
+  '[飞吻]': '😘',
+  '[ok]': '👌',
+  '[好的]': '👌',
+  '[666]': '🔥',
+  '[牛]': '🐮',
+  '[火]': '🔥',
+  '[火焰]': '🔥',
+  '[绝了]': '🔥',
+  '[干杯]': '🍻',
+  '[啤酒]': '🍺',
+  '[咖啡]': '☕',
+  '[奶茶]': '🧋',
+  '[鸡腿]': '🍗',
+  '[蛋糕]': '🎂',
+  '[礼物]': '🎁',
+  '[红包]': '🧧',
+  '[发财]': '💰',
+  '[星星]': '⭐',
+  '[月亮]': '🌙',
+  '[晚安]': '🌙',
+  '[太阳]': '☀️',
+  '[早安]': '☀️',
+  '[闪电]': '⚡',
+  '[困]': '😪',
+  '[睡]': '😴',
+  '[闭嘴]': '🤐',
+  '[嘘]': '🤫',
+  '[吐]': '🤮',
+  '[汗]': '😅',
+  '[冷汗]': '😰',
+  '[裂开]': '🫠',
+  '[打call]': '🎉',
+  '[庆祝]': '🎉',
+  '[撒花]': '🎉',
+  '[烟花]': '🎆',
+  '[可怜]': '🥺',
+  '[委屈]': '🥺',
+  '[无语]': '😑',
+  '[白眼]': '🙄',
+  '[翻白眼]': '🙄',
+  '[调皮]': '😜',
+  '[眨眼]': '😉',
+  '[再见]': '👋',
+  '[拜拜]': '👋',
+  '[火箭]': '🚀',
+  '[皇冠]': '👑',
+  '[钻石]': '💎',
+  '[奖杯]': '🏆',
+  '[100]': '💯',
+  '[满分]': '💯',
+  '[打卡]': '✅',
+  '[签到]': '✅',
+  '[蹲]': '👀',
+  '[围观]': '👀',
+  '[晕]': '😵',
+};
+
+/// Replaces unmatched `[code]` tokens found in [commonEmoteUnicodeFallback]
+/// with readable Unicode emoji (#332).
+String replaceUnmatchedEmoteCodes(String text) {
+  if (!text.contains('[')) return text;
+  return text.replaceAllMapped(EmoteTable._bracket, (match) {
+    final raw = match.group(0)!;
+    return commonEmoteUnicodeFallback[raw] ?? commonEmoteUnicodeFallback[raw.toLowerCase()] ?? raw;
+  });
+}
+
+/// The emoticon codes of one platform's bundled list (`[笑哭]`, Huya's `/{dx`
+/// too) mapped to their pictures, with optional readable Unicode fallback (#332).
+/// The emoticon codes of one platform's bundled list (`[笑哭]`, Huya's `/{dx`
+/// too) mapped to their pictures, with optional readable Unicode fallback (#332).
+/// The emoticon codes of one platform's bundled list (`[笑哭]`, Huya's `/{dx`
+/// too) mapped to their pictures, with optional readable Unicode fallback (#332).
+/// The emoticon codes of one platform's bundled list (`[笑哭]`, Huya's `/{dx`
+/// too) mapped to their pictures, with optional readable Unicode fallback (#332).
+/// The emoticon codes of one platform's bundled list (`[笑哭]`, Huya's `/{dx`
+/// too) mapped to their pictures, with optional readable Unicode fallback (#332).
 @immutable
 final class EmoteTable {
-  const new _(this.codes, this._others, this._pattern);
+  const new _(this.codes, this._others, this._pattern, {this.unicodeFallback = false});
 
   /// A table of [codes].
-  factory of(Map<String, BundledEmote> codes) {
+  factory of(Map<String, BundledEmote> codes, {bool unicodeFallback = false}) {
     final others = [
       for (final code in codes.keys)
         if (!_bracket.hasMatch(code) || _bracket.firstMatch(code)!.group(0) != code) code,
@@ -30,14 +176,23 @@ final class EmoteTable {
       Map.unmodifiable(codes),
       pattern,
       codes.isEmpty ? null : RegExp([_bracket.pattern, ?pattern].join('|')),
+      unicodeFallback: unicodeFallback,
     );
   }
 
   /// No codes.
   static const EmoteTable empty = EmoteTable._({}, null, null);
 
+  /// No image codes, but common `[code]` tokens render as readable Unicode emoji.
+  static const EmoteTable emptyWithUnicodeFallback = EmoteTable._({}, null, null, unicodeFallback: true);
+
+  static final Expando<EmoteTable> _fallbackTables = Expando('emote table unicode fallback');
+
   /// The codes and their pictures.
   final Map<String, BundledEmote> codes;
+
+  /// Whether unmatched common `[code]` tokens fall back to Unicode emoji (#332).
+  final bool unicodeFallback;
 
   /// The codes that are not `[…]`, longest first, as a pattern.
   final String? _others;
@@ -45,6 +200,14 @@ final class EmoteTable {
   /// The table's codes compiled once (B09 c7: every message compiled them
   /// again); null without codes.
   final RegExp? _pattern;
+
+  /// A cached view of this table that maps unmatched common `[code]` tokens to
+  /// readable Unicode emoji while keeping all bundled/remote images preferred.
+  EmoteTable get withUnicodeFallback {
+    if (unicodeFallback) return this;
+    if (identical(this, empty)) return emptyWithUnicodeFallback;
+    return _fallbackTables[this] ??= EmoteTable._(codes, _others, _pattern, unicodeFallback: true);
+  }
 
   /// A code in brackets (`[笑哭]`, `[dog]`).
   static final RegExp _bracket = RegExp(r'\[[^\[\]\n]{1,16}\]');
@@ -79,8 +242,8 @@ final class EmoteLibrary {
   /// Loads [platform]'s table (once); empty for a platform without a list
   /// or a list that cannot be read.
   Future<EmoteTable> load(String platform) {
-    if (!platforms.contains(platform)) return Future.value(EmoteTable.empty);
-    if (_tables[platform] case final table?) return Future.value(table);
+    if (!platforms.contains(platform)) return Future.syncValue(EmoteTable.empty);
+    if (_tables[platform] case final table?) return Future.syncValue(table);
     return _loading[platform] ??= _read(platform);
   }
 
@@ -186,11 +349,12 @@ List<ChatSegment> chatSegments(LiveMessage message, [EmoteTable table = EmoteTab
 
 List<ChatSegment> _parse(LiveMessage message, EmoteTable table) {
   final text = message.message;
+  String plain(String value) => table.unicodeFallback ? replaceUnmatchedEmoteCodes(value) : value;
   final named = {
     for (final emote in message.emotes)
       if (emote.code.isNotEmpty) emote.code: emote.url,
   };
-  if (named.isEmpty && table.codes.isEmpty) return [ChatTextSegment(text)];
+  if (named.isEmpty && table.codes.isEmpty) return [ChatTextSegment(plain(text))];
   // The table's own pattern, compiled once; a message naming its own codes
   // puts them first, and that pattern is kept for the next one of them.
   final pattern = named.isEmpty ? table._pattern! : _namedPattern(table, named.keys);
@@ -201,12 +365,12 @@ List<ChatSegment> _parse(LiveMessage message, EmoteTable table) {
     final bundled = table.codes[code];
     final url = named[code] ?? bundled?.url ?? '';
     if (bundled == null && !named.containsKey(code)) continue;
-    if (match.start > start) segments.add(ChatTextSegment(text.substring(start, match.start)));
+    if (match.start > start) segments.add(ChatTextSegment(plain(text.substring(start, match.start))));
     segments.add(ChatEmoteSegment(url: url, alt: code, asset: bundled?.asset ?? ''));
     start = match.end;
   }
-  if (segments.isEmpty) return [ChatTextSegment(text)];
-  if (start < text.length) segments.add(ChatTextSegment(text.substring(start)));
+  if (segments.isEmpty) return [ChatTextSegment(plain(text))];
+  if (start < text.length) segments.add(ChatTextSegment(plain(text.substring(start))));
   return segments;
 }
 

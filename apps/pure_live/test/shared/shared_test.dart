@@ -355,6 +355,39 @@ void main() {
       expect(find.byKey(const ValueKey('room-tags')), findsNothing);
       await tester.runAsync(store.close);
     });
+
+    testWidgets('Wave 1 BR-119: secondary tools collapse cleanly with distinct schedule vs live-open icons', (
+      tester,
+    ) async {
+      final store = await pumpMenu(tester);
+      await tester.tap(find.text('open menu'));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('room-menu-share')), findsOneWidget);
+      expect(find.byKey(const ValueKey('room-menu-tags')), findsOneWidget);
+      expect(find.byKey(const ValueKey('room-menu-queue')), findsOneWidget);
+      expect(find.byKey(const ValueKey('room-menu-appointment')), findsNothing);
+      expect(find.byKey(const ValueKey('room-menu-automation')), findsNothing);
+
+      final moreToggle = find.byKey(const ValueKey('room-menu-more-toggle'));
+      expect(moreToggle, findsOneWidget);
+      await tester.tap(moreToggle);
+      await settle(tester);
+
+      final appointment = find.byKey(const ValueKey('room-menu-appointment'));
+      final automation = find.byKey(const ValueKey('room-menu-automation'));
+      expect(appointment, findsOneWidget);
+      expect(automation, findsOneWidget);
+      final appointmentIcon = tester
+          .widget<Icon>(find.descendant(of: appointment, matching: find.byType(Icon)).first)
+          .icon;
+      final automationIcon = tester
+          .widget<Icon>(find.descendant(of: automation, matching: find.byType(Icon)).first)
+          .icon;
+      expect(appointmentIcon, AppIcons.sleepTimer);
+      expect(automationIcon, TvIcons.liveInterruption);
+      expect(appointmentIcon, isNot(automationIcon));
+      await tester.runAsync(store.close);
+    });
   });
 
   group('start-up', () {

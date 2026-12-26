@@ -70,6 +70,7 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/background/custom_background.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/playback_target.dart';
@@ -198,6 +199,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   /// The record or danmaku settings panel (U.2f); one at a time, and not
   /// together with the details.
   final RoomPanelController _panels = RoomPanelController();
+  VoidCallback? _releaseBackgroundSuppression;
+  VoidCallback? _releaseQuietWindow;
   final FocusNode _roomKeys = FocusNode(debugLabel: 'room playback keys');
   final ReplayRemoteBinding _replayRemote = ReplayRemoteBinding();
 
@@ -293,6 +296,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
   @override
   void initState() {
     super.initState();
+    _releaseQuietWindow = LiveTransitionQuietGate.beginQuietWindow();
+    _releaseBackgroundSuppression = CustomBackgroundFrame.suppressForPlayback();
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _rotationForeground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _rotationLifecycle = AppLifecycleListener(
@@ -450,6 +455,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
 
   @override
   void dispose() {
+    _releaseBackgroundSuppression?.call();
+    _releaseBackgroundSuppression = null;
     final exitBarriers = <Future<void>>[];
     _unregisterPresentation?.call();
     _unregisterPresentation = null;
@@ -566,6 +573,8 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
         },
       ),
     );
+    _releaseQuietWindow?.call();
+    _releaseQuietWindow = null;
     super.dispose();
   }
 
@@ -583,6 +592,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
     final controller = _controller;
     if (controller == null) {
       return Scaffold(
+        backgroundColor: CustomBackgroundFrame.baseBackgroundColorOf(context),
         appBar: AppBar(),
         body: AppStatusView(type: AppStatusType.error, title: _problem, subtitle: ''),
       );

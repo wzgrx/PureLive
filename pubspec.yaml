@@ -5,7 +5,7 @@ name: pure_live_workspace
 publish_to: none
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.14.4
 
 workspace:
   - apps/pure_live
@@ -16,8 +16,10 @@ workspace:
   - packages/live_media
   - packages/live_net
   - packages/live_player
+  - packages/live_proxy
   - packages/live_record
   - packages/live_store
+  - packages/live_translate
   - packages/live_ui
   - packages/live_vod
   - tools/check_latest
@@ -67,10 +69,9 @@ dependency_overrides:
   # unchanged in the latest ones (XmlDocument in the Apple hook;
   # WakelockPlus.enable/disable).
   wakelock_plus: ^1.8.2
-  xml: ^7.1.0
-  # Flutter 3.50.1's flutter_test pins test_api 0.7.14, below what test 1.33.0
-  # (the pure Dart members) needs exactly 0.7.15; flutter_test runs on it.
-  test_api: 0.7.15
+  xml: ^7.4.0
+  # Flutter 3.50.4 flutter_test pins test_api 0.7.14 while test 1.34.0 requires 0.7.16.
+  test_api: 0.7.16
   # The Linux build offers no in-app browser (InAppWeb.available is false);
   # this stand-in has no native code, so it does not need WPE WebKit (X02.1).
   # Bind private visitor cookies to the selected nonpersistent Apple view.

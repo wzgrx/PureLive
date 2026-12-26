@@ -12,7 +12,7 @@ import 'package:pure_live/routes/route_path.dart';
 @immutable
 final class TvRoomArgs {
   /// Creates the arguments.
-  const new({required this.room, this.playlist = const [], this.shown});
+  const new({required this.room, this.playlist = const [], this.shown, this.syncFollows = false});
 
   /// The room to open.
   final LiveRoom room;
@@ -24,6 +24,10 @@ final class TvRoomArgs {
   /// Set by the room to the room it shows (switching channels changes it),
   /// so the page below knows where to put the focus back.
   final ValueNotifier<LiveRoom?>? shown;
+
+  /// When true (opened from live follows), reactively syncs newly-live
+  /// followed rooms into the in-room channel list as background refreshes finish (#285).
+  final bool syncFollows;
 
   /// [room]'s place in [playlist] (by identity), or -1.
   int get index => playlist.indexWhere(room.hasSameIdentity);
@@ -38,7 +42,7 @@ bool _opening = false;
 /// The checks are the phone's (`AppNavigator.toLiveRoomDetail`): a retired
 /// platform or a missing id is refused with the same words, and a second
 /// request while one opens is ignored.
-Future<LiveRoom?> openTvRoom(LiveRoom room, {List<LiveRoom> playlist = const []}) async {
+Future<LiveRoom?> openTvRoom(LiveRoom room, {List<LiveRoom> playlist = const [], bool syncFollows = false}) async {
   if (_opening) return null;
   final platform = room.platform.trim().toLowerCase();
   if (platform.isEmpty || room.roomId.isEmpty || !SiteIds.isSupported(platform)) {
@@ -55,7 +59,7 @@ Future<LiveRoom?> openTvRoom(LiveRoom room, {List<LiveRoom> playlist = const []}
   try {
     await AppNavigator.toNamed<Object?>(
       RoutePath.kLivePlay,
-      arguments: TvRoomArgs(room: room, playlist: playable, shown: shown),
+      arguments: TvRoomArgs(room: room, playlist: playable, shown: shown, syncFollows: syncFollows),
     );
     return shown.value;
   } finally {

@@ -9,6 +9,8 @@ import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/local_interaction/local_interaction_scope.dart';
 import 'package:pure_live/features/live_play/local_interaction/logic/local_catalog.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/danmaku/danmaku_color_palette.dart';
+import 'package:pure_live/shared/danmaku/setting_rows.dart';
 
 /// The local danmaku style (U.2k-c, 3.x `local_danmaku_style_editor.dart`):
 /// the same panel everywhere (c4): under the picture in portrait, on the
@@ -328,18 +330,23 @@ class LocalDanmakuStyleControls extends StatelessWidget {
             ],
           ),
           _Label(i18n('local_danmaku_color')),
-          _Palette(
-            paletteKey: 'local-style-colors',
-            values: LocalCatalog.danmakuColors,
-            selected: local.color,
-            size: 32,
-            onSelected: (value) => custom(Settings.localDanmakuColor, value),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            child: DanmakuColorPalette(
+              paletteKey: 'local-style-colors',
+              current: Color(local.color),
+              swatches: [for (final v in LocalCatalog.danmakuColors) Color(v)],
+              showHexField: false,
+              swatchSize: 32,
+              onChanged: (value) => custom(Settings.localDanmakuColor, value.toARGB32()),
+            ),
           ),
           const SizedBox(height: 10),
           PanelCard(
             children: [
-              _Slider(
-                id: 'size',
+              SettingSliderRow(
+                keyPrefix: 'local-style',
+                settingKey: 'size',
                 title: i18n('local_danmaku_size'),
                 value: local.fontSize,
                 min: 14,
@@ -348,8 +355,9 @@ class LocalDanmakuStyleControls extends StatelessWidget {
                 display: '${local.fontSize.toStringAsFixed(0)} px',
                 onChanged: (value) => custom(Settings.localDanmakuFontSize, value),
               ),
-              _Slider(
-                id: 'speed',
+              SettingSliderRow(
+                keyPrefix: 'local-style',
+                settingKey: 'speed',
                 title: i18n('local_danmaku_speed'),
                 value: local.speed,
                 min: 60,
@@ -358,8 +366,9 @@ class LocalDanmakuStyleControls extends StatelessWidget {
                 display: '${local.speed.toStringAsFixed(0)} px/s',
                 onChanged: (value) => custom(Settings.localDanmakuSpeed, value),
               ),
-              _Slider(
-                id: 'opacity',
+              SettingSliderRow(
+                keyPrefix: 'local-style',
+                settingKey: 'opacity',
                 title: i18n('local_danmaku_opacity'),
                 value: local.opacity,
                 min: 0.35,
@@ -368,8 +377,9 @@ class LocalDanmakuStyleControls extends StatelessWidget {
                 display: '${(local.opacity * 100).round()}%',
                 onChanged: (value) => custom(Settings.localDanmakuOpacity, value),
               ),
-              _Slider(
-                id: 'spacing',
+              SettingSliderRow(
+                keyPrefix: 'local-style',
+                settingKey: 'spacing',
                 title: i18n('local_danmaku_letter_spacing'),
                 value: local.letterSpacing,
                 min: -0.5,
@@ -430,16 +440,30 @@ class LocalDanmakuStyleControls extends StatelessWidget {
             groupKey: 'local-style-group-stroke',
             enabled: stroke,
             children: [
-              _Label(i18n('local_danmaku_stroke_color'), condition: stroke ? null : i18n('local_danmaku_needs_stroke')),
-              _Palette(
-                paletteKey: 'local-style-stroke-colors',
-                values: LocalCatalog.effectColors,
-                selected: local.strokeColor,
-                size: 28,
-                onSelected: stroke ? (value) => custom(Settings.localDanmakuStrokeColor, value) : null,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Label(
+                    i18n('local_danmaku_stroke_color'),
+                    condition: stroke ? null : i18n('local_danmaku_needs_stroke'),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                    child: DanmakuColorPalette(
+                      paletteKey: 'local-style-stroke-colors',
+                      current: Color(local.strokeColor),
+                      swatches: [for (final v in LocalCatalog.effectColors) Color(v)],
+                      showHexField: false,
+                      swatchSize: 28,
+                      enabled: stroke,
+                      onChanged: (value) => custom(Settings.localDanmakuStrokeColor, value.toARGB32()),
+                    ),
+                  ),
+                ],
               ),
-              _Slider(
-                id: 'strokeWidth',
+              SettingSliderRow(
+                keyPrefix: 'local-style',
+                settingKey: 'strokeWidth',
                 title: i18n('local_danmaku_stroke_width'),
                 value: local.strokeWidth,
                 min: 0.5,
@@ -455,16 +479,30 @@ class LocalDanmakuStyleControls extends StatelessWidget {
             groupKey: 'local-style-group-shadow',
             enabled: shadow,
             children: [
-              _Label(i18n('local_danmaku_shadow_color'), condition: shadow ? null : i18n('local_danmaku_needs_shadow')),
-              _Palette(
-                paletteKey: 'local-style-shadow-colors',
-                values: LocalCatalog.effectColors,
-                selected: local.shadowColor,
-                size: 28,
-                onSelected: shadow ? (value) => custom(Settings.localDanmakuShadowColor, value) : null,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Label(
+                    i18n('local_danmaku_shadow_color'),
+                    condition: shadow ? null : i18n('local_danmaku_needs_shadow'),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                    child: DanmakuColorPalette(
+                      paletteKey: 'local-style-shadow-colors',
+                      current: Color(local.shadowColor),
+                      swatches: [for (final v in LocalCatalog.effectColors) Color(v)],
+                      showHexField: false,
+                      swatchSize: 28,
+                      enabled: shadow,
+                      onChanged: (value) => custom(Settings.localDanmakuShadowColor, value.toARGB32()),
+                    ),
+                  ),
+                ],
               ),
-              _Slider(
-                id: 'shadowBlur',
+              SettingSliderRow(
+                keyPrefix: 'local-style',
+                settingKey: 'shadowBlur',
                 title: i18n('local_danmaku_shadow_blur'),
                 value: local.shadowBlur,
                 min: 0,
@@ -473,8 +511,9 @@ class LocalDanmakuStyleControls extends StatelessWidget {
                 display: local.shadowBlur.toStringAsFixed(1),
                 onChanged: shadow ? (value) => custom(Settings.localDanmakuShadowBlur, value) : null,
               ),
-              _Slider(
-                id: 'shadowOffset',
+              SettingSliderRow(
+                keyPrefix: 'local-style',
+                settingKey: 'shadowOffset',
                 title: i18n('local_danmaku_shadow_offset'),
                 value: local.shadowOffset,
                 min: 0,
@@ -490,8 +529,9 @@ class LocalDanmakuStyleControls extends StatelessWidget {
             groupKey: 'local-style-group-fixed',
             enabled: fixed,
             children: [
-              _Slider(
-                id: 'fixedDuration',
+              SettingSliderRow(
+                keyPrefix: 'local-style',
+                settingKey: 'fixedDuration',
                 title: i18n('local_danmaku_fixed_duration'),
                 value: local.fixedDurationMs.toDouble(),
                 min: 2000,
@@ -502,7 +542,7 @@ class LocalDanmakuStyleControls extends StatelessWidget {
               ),
               if (!fixed)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: Text(
                     i18n('local_danmaku_needs_fixed'),
                     key: const ValueKey('local-style-fixed-condition'),
@@ -541,14 +581,16 @@ class LocalDanmakuStyleControls extends StatelessWidget {
     required VoidCallback onSelected,
     Widget? avatar,
     TextStyle? labelStyle,
-  }) => ChoiceChip(
-    key: ValueKey(key),
-    label: Text(label, style: labelStyle),
-    selected: selected,
-    showCheckmark: true,
-    avatar: selected ? null : avatar,
-    onSelected: (_) => onSelected(),
-  );
+  }) => labelStyle == null
+      ? AppChip(key: ValueKey(key), label: label, selected: selected, leading: avatar, onSelected: onSelected)
+      : ChoiceChip(
+          key: ValueKey(key),
+          label: Text(label, style: labelStyle),
+          selected: selected,
+          showCheckmark: true,
+          avatar: selected ? null : avatar,
+          onSelected: (_) => onSelected(),
+        );
 }
 
 class _Chips extends StatelessWidget {
@@ -611,70 +653,6 @@ class _Label extends StatelessWidget {
   }
 }
 
-/// A row of colour circles; the chosen one has a thick primary ring and a
-/// tick; a null [onSelected] greys them out.
-class _Palette extends StatelessWidget {
-  const new({
-    required this.paletteKey,
-    required this.values,
-    required this.selected,
-    required this.size,
-    required this.onSelected,
-  });
-
-  final String paletteKey;
-  final List<int> values;
-  final int selected;
-  final double size;
-  final ValueChanged<int>? onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      key: ValueKey(paletteKey),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Wrap(
-        spacing: 4,
-        children: [
-          for (final value in values)
-            Semantics(
-              button: true,
-              selected: value == selected,
-              label:
-                  '${i18n('local_danmaku_color')} #${(value & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}',
-              child: InkResponse(
-                key: ValueKey('$paletteKey-$value'),
-                radius: 22,
-                onTap: onSelected == null ? null : () => onSelected!(value),
-                child: SizedBox.square(
-                  dimension: 44,
-                  child: Center(
-                    child: Container(
-                      width: size,
-                      height: size,
-                      decoration: BoxDecoration(
-                        color: Color(value),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: value == selected ? scheme.primary : scheme.outlineVariant,
-                          width: value == selected ? 2.5 : 1,
-                        ),
-                      ),
-                      child: value == selected
-                          ? Icon(AppIcons.selected, size: size * 0.55, color: InkOnColor.on(Color(value)))
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 /// A card of rows that greys out (and ignores touches) while it does not
 /// apply (c5: grey, not gone).
 class _Group extends StatelessWidget {
@@ -692,71 +670,4 @@ class _Group extends StatelessWidget {
       child: PanelCard(children: [...children, const SizedBox(height: 4)]),
     ),
   );
-}
-
-/// A title with its value in a pill and a slider under it (the U.2f rows);
-/// a null [onChanged] greys it out.
-class _Slider extends StatelessWidget {
-  const new({
-    required this.id,
-    required this.title,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.divisions,
-    required this.display,
-    required this.onChanged,
-  });
-
-  final String id;
-  final String title;
-  final double value;
-  final double min;
-  final double max;
-  final int divisions;
-  final String display;
-  final ValueChanged<double>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Padding(
-      key: ValueKey('local-style-$id'),
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(title, style: theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 15))),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  child: Text(
-                    display,
-                    key: ValueKey('local-style-value-$id'),
-                    style: theme.textTheme.labelMedium?.emphasis.tabular.copyWith(color: scheme.primary),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Slider(
-            key: ValueKey('local-style-slider-$id'),
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            divisions: divisions,
-            semanticFormatterCallback: (_) => '$title, $display',
-            onChanged: onChanged,
-          ),
-        ],
-      ),
-    );
-  }
 }

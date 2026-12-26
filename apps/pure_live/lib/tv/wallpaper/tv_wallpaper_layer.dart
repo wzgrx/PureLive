@@ -25,7 +25,7 @@ final Provider<TvWallpaperStore> tvWallpaperStoreProvider = Provider((ref) {
   return TvWallpaperStore(
     settings: services.store.settings,
     files: TvWallpaperFiles(
-      folder: Future.value(Directory(p.join(services.dataRoot.path, 'tv_wallpaper'))),
+      folder: Future.syncValue(Directory(p.join(services.dataRoot.path, 'tv_wallpaper'))),
       http: services.http,
     ),
   );

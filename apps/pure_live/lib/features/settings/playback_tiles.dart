@@ -14,15 +14,12 @@ import 'package:pure_live/features/settings/settings_catalog.dart';
 import 'package:pure_live/features/settings/settings_dialogs.dart';
 import 'package:pure_live/features/settings/settings_editors.dart';
 import 'package:pure_live/features/settings/settings_model.dart';
-import 'package:pure_live/features/settings/settings_section_view.dart';
 import 'package:pure_live/features/settings/settings_tiles.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/display_mode.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/danmaku/danmaku_color_palette.dart';
-import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
 import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
-import 'package:pure_live/shared/danmaku/pip_danmaku_settings.dart';
 import 'package:pure_live/shared/permission_prompts.dart';
 import 'package:pure_live/shared/rooms/auto_room_fallback.dart';
 import 'package:pure_live/shared/rooms/auto_room_fallback_dialog.dart';
@@ -282,55 +279,6 @@ class MiniWindowSizeTile extends ConsumerWidget {
       },
     );
   }
-}
-
-/// The player engine: v4 plays everything with mpv (PLAN §4, M7.1), so the
-/// row shows it and cannot be changed (3.x on computers).
-class KernelTile extends StatelessWidget {
-  /// Creates the row.
-  const new({required this.entry, super.key});
-
-  /// The entry drawn.
-  final SettingsEntry entry;
-
-  @override
-  Widget build(BuildContext context) => SettingsLinkRow(
-    key: entry.rowKey,
-    icon: AppIcons.settingsKernel,
-    title: entry.titleText,
-    subtitle: entry.descriptionText,
-    value: i18n('player_mpv'),
-    chevron: false,
-    onTap: null,
-  );
-}
-
-/// The player's proxy, changed in one place (U.6c c9, U.6d d14): on or off
-/// here; a tap opens the network page at "播放器内核代理".
-class PlayerProxyLinkTile extends ConsumerWidget {
-  /// Creates the row.
-  const new({required this.entry, super.key});
-
-  /// The entry drawn.
-  final SettingsEntry entry;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => SettingsLinkRow(
-    key: entry.rowKey,
-    icon: AppIcons.settingsPlayerProxy,
-    title: entry.titleText,
-    subtitle: entry.descriptionText,
-    value: i18n(watchSetting(ref, Settings.enableProxy) ? 'enabled' : 'disabled'),
-    onTap: () => openOrReveal(
-      context,
-      entry,
-      () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const SettingsSectionPage(section: SettingsSection.network, highlight: 'player_proxy'),
-        ),
-      ),
-    ),
-  );
 }
 
 /// Metadata only: no player or GPU device is initialized by the settings UI.
@@ -619,36 +567,8 @@ class RestoreDefaultsTile extends ConsumerWidget {
   );
 }
 
-/// "弹幕样式" (U.6c c12): the room's danmaku settings (U.2f, the same
-/// component), here without entering a room; changes apply to every room.
-class DanmakuStylePage extends StatelessWidget {
-  /// Creates the page.
-  const new({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final start = SettingsPane.of(context);
-    return Scaffold(
-      key: const ValueKey('settings-danmaku-style'),
-      appBar: settingsAppBar(context, title: i18n('settings_danmaku_style'), embedded: start),
-      body: Align(
-        alignment: start ? Alignment.topLeft : Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: start ? 12 : 4),
-            child: DanmakuSettingsContent(hint: i18n('danmaku_settings_live_hint')),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "统一弹幕颜色" of the mini windows as a search result: the same palette as
-/// the page's row (A08.7 c3, H1 A; [DanmakuColorPalette], no opacity as in
-/// 3.x) unfolds under it instead of a colour dialog; greyed out while the
-/// platform's colours are kept (U.6c c5).
+/// "统一弹幕颜色" of the mini windows: the same palette unfolds under the row
+/// with leading Remix icon (Wave 3 ST-136).
 class PipColorTile extends ConsumerStatefulWidget {
   /// Creates the row.
   const new({required this.entry, super.key});
@@ -681,6 +601,7 @@ class _PipColorTileState extends ConsumerState<PipColorTile> {
       children: [
         SettingsLinkRow(
           key: entry.rowKey,
+          icon: AppIcons.themeColor,
           title: entry.titleText,
           value: '#${colorHex(color)}',
           valueWidget: Row(
@@ -747,7 +668,7 @@ class PipFpsTile extends ConsumerWidget {
         return SettingSliderTile(
           entry: entry,
           setting: Settings.pipDanmakuFps,
-          icon: null,
+          icon: AppIcons.settingsRefreshRate,
           min: 15,
           max: 240,
           step: 1,
@@ -770,13 +691,11 @@ class PipFpsTile extends ConsumerWidget {
   }
 }
 
-/// The floating-window danmaku page (3.x `PipDanmakuSettingsPage`, U.6c
-/// c13): the explanation and the live preview above the rows on phones;
-/// from 840 wide, or below 480 high (a phone held sideways), the preview
-/// stays on the left and the rows scroll on the right. The rows are the
-/// room's "小窗弹幕" group ([PipDanmakuSettings], 3.x's one
-/// `PipDanmakuSettingsSection`; A08.6 c4, G3 A), then the page's "恢复默认";
-/// the catalogue's rows are only for search.
+/// Floating-window (PiP) danmaku subpage rebuilt with full-width centered
+/// `820px` layout: sticky dark Noto CJK live preview banner on top and unified
+/// [SettingsGroup] cards below driven directly from [settingsCatalog] — zero
+/// 3-column desktop squeeze and zero `PanelCard` clash (Wave 3 ST-133..ST-138,
+/// Sheet 19).
 class PipDanmakuPage extends ConsumerWidget {
   /// Creates the page.
   const new({this.onBack, super.key});
@@ -786,124 +705,34 @@ class PipDanmakuPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final embedded = SettingsPane.of(context);
+    final env = SettingsEnv.current();
+    final groups = groupsOf(settingsCatalog, SettingsSection.pipDanmaku, env);
+    final enabled = watchSetting(ref, Settings.enablePipDanmaku);
     return Scaffold(
       key: const ValueKey('settings-page-pipDanmaku'),
       appBar: settingsAppBar(
         context,
         title: i18n(SettingsSection.pipDanmaku.titleKey),
-        embedded: embedded,
+        embedded: SettingsPane.of(context),
         leading: onBack == null ? null : BackButton(onPressed: onBack),
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final side =
-              constraints.maxWidth >= 840 ||
-              (constraints.maxHeight < windowCompactHeight && constraints.maxWidth >= 560);
-          final intro = SettingsNote(
-            i18n('settings_pip_danmaku_intro'),
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-          );
-          final rows = _PipDanmakuRows(start: embedded || side);
-          if (side) {
-            final previewWidth = (constraints.maxWidth * 0.43).clamp(240.0, 520.0);
-            return Row(
-              key: const ValueKey('settings-pip-two-columns'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: previewWidth,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [intro, const PipDanmakuPreviewBinding()],
-                    ),
-                  ),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: rows),
-              ],
-            );
-          }
-          return Column(
-            key: const ValueKey('settings-pip-one-column'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // At most half the height: a short window or large text
-              // scrolls the explanation and the preview instead of pushing
-              // the rows off the page (A04.1).
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
-                child: SingleChildScrollView(
-                  physics: const PureLiveScrollPhysics(),
-                  child: Align(
-                    alignment: embedded ? Alignment.topLeft : Alignment.topCenter,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 720),
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(embedded ? 24 : 16, 4, embedded ? 24 : 16, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            intro,
-                            // At most about a third of the height, so the
-                            // rows keep room (3.x: 31%).
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: (constraints.maxHeight * 0.34).clamp(120.0, 420.0),
-                              ),
-                              child: const Center(child: PipDanmakuPreviewBinding()),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(child: rows),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// The rows of [PipDanmakuPage]: the shared group, then "恢复默认".
-class _PipDanmakuRows extends StatelessWidget {
-  const new({required this.start});
-
-  /// Kept at the start (the right pane, or right of the preview).
-  final bool start;
-
-  @override
-  Widget build(BuildContext context) {
-    final reset = settingsCatalog.firstWhere((entry) => entry.id == 'pip_reset');
-    return ListView(
-      key: const ValueKey('settings-pip-rows'),
-      physics: const PureLiveScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(start ? 12 : 4, 8, start ? 12 : 4, 32),
-      children: [
-        Align(
-          alignment: start ? Alignment.topLeft : Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const PipDanmakuSettings(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
-                  child: SettingsGroup(children: [reset.build(context, reset)]),
-                ),
-              ],
-            ),
+      body: SettingsPageBody(
+        key: const ValueKey('settings-pip-rows'),
+        children: [
+          SettingsNote(i18n('settings_pip_danmaku_intro'), padding: const EdgeInsets.fromLTRB(4, 4, 4, 8)),
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.xs),
+            child: SizedBox(height: 168, child: PipDanmakuPreviewBinding()),
           ),
-        ),
-      ],
+          for (final (index, (group, entries)) in groups.indexed)
+            if (group == '_pip_switch' || group == '_pip_reset' || enabled)
+              SettingsGroup(
+                first: index == 0,
+                title: settingsUntitledGroup(group) ? null : i18n(group),
+                children: [for (final entry in entries) entry.build(context, entry)],
+              ),
+        ],
+      ),
     );
   }
 }

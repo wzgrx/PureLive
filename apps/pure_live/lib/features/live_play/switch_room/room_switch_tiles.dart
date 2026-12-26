@@ -126,12 +126,8 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: live ? LiveSemanticColors.onLive : OnVideoColors.foreground,
-      fontWeight: FontWeight.w700,
-      fontSize: 12,
-      height: 1,
-    );
+    final style = Theme.of(context).textTheme.labelSmall?.emphasis
+        .copyWith(color: live ? LiveSemanticColors.onLive : OnVideoColors.foreground, height: 1);
     return Container(
       height: 18,
       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -167,7 +163,9 @@ class _Marks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final audience = data.audience.value;
+    final rawAudience = data.audience.value.trim();
+    // RM-114: suppress noisy "🔥 0" badge on placeholder/zero-count cards.
+    final audience = rawAudience == '0' ? '' : rawAudience;
     final children = switch (data.state) {
       RoomSwitchState.live => [
         _Badge(key: const ValueKey('switch-live'), text: i18n('room_switch_live'), live: true),

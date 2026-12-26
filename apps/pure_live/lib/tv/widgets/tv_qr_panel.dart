@@ -31,59 +31,64 @@ class TvQrPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
-    // The code is as large as the dialog lets it be, at most 360: a dialog
-    // on a TV has about 320 left, a phone in the TV look even less.
+    // Clamp QR square to both maxWidth (at most half the row) and maxHeight,
+    // capped at 210dp on the unified 960×540 TV canvas.
     return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          QrCodeWidget(
-            key: const ValueKey('tv-qr-code'),
-            data: data,
-            size: math.min(scale.px(360), constraints.maxHeight),
+      builder: (context, constraints) {
+        final maxSide = math.min(
+          scale.px(210),
+          math.min(
+            constraints.maxHeight.isFinite ? constraints.maxHeight : scale.px(210),
+            constraints.maxWidth.isFinite ? constraints.maxWidth * 0.45 : scale.px(210),
           ),
-          SizedBox(width: scale.px(32)),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style: scale.font(TvTextSize.heading, weight: FontWeight.w600, color: palette.text),
-                ),
-                if (status case final status?)
-                  Padding(
-                    padding: EdgeInsets.only(top: scale.px(6)),
-                    child: Text(
-                      status,
-                      key: const ValueKey('tv-qr-status'),
-                      style: scale.font(TvTextSize.small, color: palette.accent, height: 1.4),
-                    ),
+        );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            QrCodeWidget(key: const ValueKey('tv-qr-code'), data: data, size: math.max(scale.px(80), maxSide)),
+            SizedBox(width: scale.px(28)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: scale.font(TvTextSize.heading, weight: FontWeight.w600, color: palette.text),
                   ),
-                SizedBox(height: scale.px(16)),
-                for (final (index, step) in steps.indexed)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: scale.px(8)),
-                    child: Text(
-                      '${index + 1}. $step',
-                      style: scale.font(TvTextSize.body, color: palette.text, height: 1.5),
+                  if (status case final status?)
+                    Padding(
+                      padding: EdgeInsets.only(top: scale.px(6)),
+                      child: Text(
+                        status,
+                        key: const ValueKey('tv-qr-status'),
+                        style: scale.font(TvTextSize.small, color: palette.accent, height: 1.4),
+                      ),
                     ),
-                  ),
-                if (address case final address?)
-                  Padding(
-                    padding: EdgeInsets.only(top: scale.px(8)),
-                    child: Text(
-                      address,
-                      key: const ValueKey('tv-qr-address'),
-                      style: scale.font(TvTextSize.small, color: palette.textSecondary, height: 1.4),
+                  SizedBox(height: scale.px(16)),
+                  for (final (index, step) in steps.indexed)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: scale.px(8)),
+                      child: Text(
+                        '${index + 1}. $step',
+                        style: scale.font(TvTextSize.body, color: palette.text, height: 1.5),
+                      ),
                     ),
-                  ),
-              ],
+                  if (address case final address?)
+                    Padding(
+                      padding: EdgeInsets.only(top: scale.px(8)),
+                      child: Text(
+                        address,
+                        key: const ValueKey('tv-qr-address'),
+                        style: scale.font(TvTextSize.small, color: palette.textSecondary, height: 1.4),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 }

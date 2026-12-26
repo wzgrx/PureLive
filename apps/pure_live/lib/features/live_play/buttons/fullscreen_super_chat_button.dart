@@ -31,7 +31,7 @@ class FullscreenSuperChatButton extends ConsumerWidget {
         if (!active) return const SizedBox.shrink();
         return Material(
           color: OnVideoColors.scrim,
-          shape: const CircleBorder(),
+          shape: const CircleBorder(side: BorderSide(color: OnVideoColors.borderSubtle)),
           child: VideoIconButton(
             key: const ValueKey('live-play-fullscreen-super-chat'),
             tooltip: i18n('super_chat'),

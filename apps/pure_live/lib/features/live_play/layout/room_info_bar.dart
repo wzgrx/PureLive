@@ -362,7 +362,7 @@ AudienceFit fitAudience({
 /// the picture (the title of a phone held sideways, c2).
 class AudienceStrip extends StatelessWidget {
   /// Creates the strip.
-  const new({required this.controller, this.onVideo = false, this.showClock = true, super.key});
+  const new({required this.controller, this.onVideo = false, this.showClock = true, this.leadingSeparator, super.key});
 
   /// The room.
   final LiveRoomController controller;
@@ -373,10 +373,34 @@ class AudienceStrip extends StatelessWidget {
   /// Full time remains in details when compact portrait removes this duplicate.
   final bool showClock;
 
+  /// Optional separator (e.g. `' · '`) rendered only when this strip actually
+  /// displays a placeholder, metric, or live clock.
+  final String? leadingSeparator;
+
   List<AudienceFigure> _figures() {
     final room = controller.room;
     final shown = (room.isLiveNow || room.isRecord) && controller.site.id != SiteIds.iptv;
     return shown ? audienceFigures(room, vipCount: controller.vipCount) : const [];
+  }
+
+  Widget _withSeparator(BuildContext context, Widget child) {
+    final sep = leadingSeparator;
+    if (sep == null) return child;
+    final theme = Theme.of(context);
+    final color = onVideo ? OnVideoColors.secondary : theme.colorScheme.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          sep,
+          style: theme.textTheme.bodySmall?.regular.copyWith(
+            color: color,
+            shadows: onVideo ? OnVideoColors.shadows : null,
+          ),
+        ),
+        Flexible(child: child),
+      ],
+    );
   }
 
   @override
@@ -393,14 +417,25 @@ class AudienceStrip extends StatelessWidget {
     builder: (context, value, _) {
       final (_, startedAt, loading) = value;
       if (loading) {
-        return const Row(
-          key: ValueKey('live-play-audience-placeholder'),
-          children: [SkeletonBar(width: 52, height: 12), SizedBox(width: 12), SkeletonBar(width: 52, height: 12)],
+        return _withSeparator(
+          context,
+          const Row(
+            key: ValueKey('live-play-audience-placeholder'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: SkeletonBar(width: 44, height: 12)),
+              SizedBox(width: 8),
+              Flexible(child: SkeletonBar(width: 44, height: 12)),
+            ],
+          ),
         );
       }
       final figures = _figures();
-      Widget line(BuildContext context) =>
-          LayoutBuilder(builder: (context, constraints) => _line(context, figures, startedAt, constraints.maxWidth));
+      if (leadingSeparator != null && figures.isEmpty && startedAt == null) return const SizedBox.shrink();
+      Widget line(BuildContext context) => _withSeparator(
+        context,
+        LayoutBuilder(builder: (context, constraints) => _line(context, figures, startedAt, constraints.maxWidth)),
+      );
       // The time on air changes the fit as it grows: measured again with it.
       return startedAt == null ? Builder(builder: line) : _MinuteTicker(builder: line);
     },

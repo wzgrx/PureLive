@@ -701,72 +701,54 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
           ),
         ];
     }
-    final actions = stacked
+    final stackedActions = stacked
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final button in [...trailing.reversed, ...leading]) ...[const SizedBox(height: 8), button],
+              for (final button in [...trailing.reversed, ...leading]) ...[
+                const SizedBox(height: AppSpacing.xs),
+                button,
+              ],
             ],
           )
-        : Row(
-            children: [
-              ...leading,
-              // At the right, wrapping to a second line with a large font.
-              Expanded(
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: trailing,
-                ),
-              ),
-            ],
-          );
+        : null;
 
-    return DialogButtonsTheme(
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack();
+      },
       child: DialogKeys(
         autofocus: !directional,
         onEnter: _mainAction,
         // Not closed by a tap outside, so the route gives it no Esc.
         onEscape: _onBack,
-        child: PopScope<Object?>(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _onBack();
-          },
-          child: Dialog(
-            key: const ValueKey('update-download-dialog'),
-            insetPadding: const EdgeInsets.all(appDialogMargin),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: AppModalDialog(
+          key: const ValueKey('update-download-dialog'),
+          autofocus: false,
+          leading: stacked ? null : (leading.isEmpty ? null : leading.first),
+          actions: stacked ? const [] : trailing,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (stacked) ...[
+                Align(alignment: Alignment.centerLeft, child: icon),
+                const SizedBox(height: AppSpacing.sm),
+                heading,
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (stacked) ...[
-                      Align(alignment: Alignment.centerLeft, child: icon),
-                      const SizedBox(height: 12),
-                      heading,
-                    ] else
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          icon,
-                          const SizedBox(width: 16),
-                          Expanded(child: heading),
-                        ],
-                      ),
-                    const SizedBox(height: 20),
-                    progressBox,
-                    const SizedBox(height: 8),
-                    actions,
+                    icon,
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(child: heading),
                   ],
                 ),
-              ),
-            ),
+              const SizedBox(height: AppSpacing.lg),
+              progressBox,
+              if (stackedActions != null) ...[const SizedBox(height: AppSpacing.xs), stackedActions],
+            ],
           ),
         ),
       ),

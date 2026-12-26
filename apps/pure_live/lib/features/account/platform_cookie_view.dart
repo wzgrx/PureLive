@@ -16,6 +16,7 @@ import 'package:pure_live/features/account/platform_web_login.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 
 /// The cookie page of one platform (3.x `HuyaCookiePage`, `DouyinCookiePage`,
 /// `KuaishouCookiePage`, `TwitchCookiePage`, `YyCookiePage`,
@@ -28,13 +29,16 @@ import 'package:pure_live/routes/route_path.dart';
 class PlatformCookieView extends ConsumerStatefulWidget {
   /// Creates the page for [platform]; [webLoginFallback] adds the notice
   /// of `RoutePath.kBiliBiliWebLogin` (no in-app browser yet).
-  const new({required this.platform, this.webLoginFallback = false, super.key});
+  const new({required this.platform, this.webLoginFallback = false, this.onBack, super.key});
 
   /// The platform.
   final AccountPlatform platform;
 
   /// Shown in place of 3.x's web login.
   final bool webLoginFallback;
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<PlatformCookieView> createState() => _PlatformCookieViewState();
@@ -247,7 +251,7 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
   /// card show the login stored then.
   Future<void> _addAccount() async {
     final before = _actions.cookieOf(_id);
-    await AppNavigator.toNamed<Object?>(RoutePath.kBiliBiliQRLogin);
+    await openSettingsDestination<Object?>(context, RoutePath.kBiliBiliQRLogin);
     if (mounted && _actions.cookieOf(_id) != before) await _reloadStored();
   }
 
@@ -273,7 +277,18 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
     final status = accountStatus(platform, stored, now: ref.watch(accountClockProvider)(), check: _check);
     return CookieEditorScaffold(
       platform: platform,
+      onBack: widget.onBack,
       banner: widget.webLoginFallback ? AccountNotice(text: i18n('account_bilibili_web_unavailable')) : null,
+      modeSwitcher: _id == SiteIds.bilibili
+          ? BilibiliLoginModeToggle(
+              selected: BilibiliLoginMode.cookie,
+              onChanged: (mode) {
+                if (mode == BilibiliLoginMode.qr) {
+                  unawaited(AppNavigator.offAndToNamed<void>(RoutePath.kBiliBiliQRLogin));
+                }
+              },
+            )
+          : null,
       tip: AccountTipBanner(
         text: platform.tip,
         website: platform.website,

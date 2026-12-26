@@ -137,7 +137,7 @@ final class NormalClosePort {
   /// Tray/uninstall exits reserve a token after their existing cleanup succeeds.
   Future<bool> approveExit() {
     if (!isReady) return Future.error(StateError('Native close port is not ready'));
-    if (_pending != null && _approved == _pending) return Future.value(true);
+    if (_pending != null && _approved == _pending) return Future.syncValue(true);
     return _approving ??= _approve().whenComplete(() => _approving = null);
   }
 

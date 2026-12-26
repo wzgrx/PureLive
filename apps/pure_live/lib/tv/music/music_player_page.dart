@@ -119,156 +119,167 @@ class _TvMusicPlayerPageState extends ConsumerState<TvMusicPlayerPage> {
       },
       child: Scaffold(
         key: const ValueKey('tv-music-player'),
-        backgroundColor: palette.background,
-        body: ListenableBuilder(
-          listenable: Listenable.merge([_player, _player.playback, _library]),
-          builder: (context, _) {
-            final track = _player.current;
-            final state = _player.playback.value;
-            final playing = _player.isPlaying;
-            if (track == null) {
-              return Center(
-                child: Text(i18n('tv_music_nothing'), style: scale.font(TvTextSize.body, color: palette.textSecondary)),
-              );
-            }
-            final duration = state.duration > Duration.zero
-                ? state.duration
-                : (track.part.duration > Duration.zero ? track.part.duration : track.archive.duration);
-            final session = _player.session;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(scale.px(96), scale.px(56), scale.px(96), scale.px(40)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              width: scale.px(640),
-                              child: AspectRatio(
-                                aspectRatio: 16 / 9,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
-                                  child: !_player.audioOnly && session != null
-                                      ? LiveVideoView(
-                                          session: session,
-                                          mirrored: watchSetting(ref, Settings.videoMirror),
-                                        )
-                                      : TvCover(url: track.archive.cover),
+        backgroundColor: TvTheme.pageOf(context),
+        body: ColoredBox(
+          color: palette.background.withValues(alpha: TvTheme.pageOf(context) == OnVideoColors.clear ? 0.72 : 1),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([_player, _player.playback, _library]),
+            builder: (context, _) {
+              final track = _player.current;
+              final state = _player.playback.value;
+              final playing = _player.isPlaying;
+              if (track == null) {
+                return Center(
+                  child: Text(
+                    i18n('tv_music_nothing'),
+                    style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                  ),
+                );
+              }
+              final duration = state.duration > Duration.zero
+                  ? state.duration
+                  : (track.part.duration > Duration.zero ? track.part.duration : track.archive.duration);
+              final session = _player.session;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  Padding(
+                    padding: TvOverscan.padding(scale),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: scale.px(320),
+                                child: AspectRatio(
+                                  aspectRatio: 16 / 9,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+                                    child: !_player.audioOnly && session != null
+                                        ? LiveVideoView(
+                                            session: session,
+                                            mirrored: watchSetting(ref, Settings.videoMirror),
+                                          )
+                                        : TvCover(url: track.archive.cover),
+                                  ),
                                 ),
                               ),
-                            ),
-                            SizedBox(width: scale.px(40)),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    track.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
-                                  ),
-                                  Text(
-                                    track.archive.owner.name,
-                                    style: scale.font(TvTextSize.small, color: palette.textSecondary),
-                                  ),
-                                  SizedBox(height: scale.px(16)),
-                                  Expanded(child: _lyricsView(state.position)),
-                                ],
+                              SizedBox(width: scale.px(32)),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      track.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
+                                    ),
+                                    Text(
+                                      track.archive.owner.name,
+                                      style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                                    ),
+                                    SizedBox(height: scale.px(16)),
+                                    Expanded(child: _lyricsView(state.position)),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      SizedBox(height: scale.px(16)),
-                      _MusicProgress(
-                        position: state.position,
-                        duration: duration,
-                        onSeek: (direction) => unawaited(_player.seekAccelerated(direction)),
-                        onUp: _openQueue,
-                      ),
-                      SizedBox(height: scale.px(16)),
-                      FocusTraversalGroup(
-                        child: Row(
-                          children: [
-                            TvButton(
-                              key: const ValueKey('tv-music-play'),
-                              focusNode: _play,
-                              autofocus: true,
-                              icon: playing ? AppIcons.pause : AppIcons.play,
-                              label: i18n(playing ? 'tv_video_pause' : 'tv_video_play'),
-                              onTap: () => unawaited(_player.togglePlayPause()),
-                            ),
-                            SizedBox(width: scale.px(8)),
-                            TvButton(
-                              key: const ValueKey('tv-music-previous'),
-                              small: true,
-                              label: i18n('tv_music_previous'),
-                              onTap: () => unawaited(_player.previous()),
-                            ),
-                            SizedBox(width: scale.px(8)),
-                            TvButton(
-                              key: const ValueKey('tv-music-next'),
-                              small: true,
-                              label: i18n('tv_music_next'),
-                              onTap: () => unawaited(_player.next()),
-                            ),
-                            SizedBox(width: scale.px(8)),
-                            const TvMusicModeButton(small: true),
-                            const Spacer(),
-                            TvButton(
-                              key: const ValueKey('tv-music-audio-only'),
-                              small: true,
-                              label: i18n(_player.audioOnly ? 'tv_music_audio_only' : 'tv_music_with_picture'),
-                              onTap: () => unawaited(_player.setAudioOnly(enabled: !_player.audioOnly)),
-                            ),
-                            SizedBox(width: scale.px(8)),
-                            TvButton(
-                              key: const ValueKey('tv-music-quality'),
-                              small: true,
-                              label: i18n('tv_music_quality'),
-                              onTap: () => unawaited(_chooseQuality()),
-                            ),
-                            SizedBox(width: scale.px(8)),
-                            TvButton(
-                              key: const ValueKey('tv-music-like'),
-                              small: true,
-                              selected: _library.isLiked(track),
-                              label: i18n(_library.isLiked(track) ? 'tv_music_liked' : 'tv_music_like'),
-                              onTap: () => unawaited(_library.toggleLike(track)),
-                            ),
-                            SizedBox(width: scale.px(8)),
-                            TvButton(
-                              key: const ValueKey('tv-music-queue'),
-                              small: true,
-                              label: i18n('tv_music_queue_count', args: {'count': '${_player.tracks.length}'}),
-                              onTap: _openQueue,
-                            ),
-                          ],
+                        SizedBox(height: scale.px(16)),
+                        _MusicProgress(
+                          position: state.position,
+                          duration: duration,
+                          onSeek: (direction) => unawaited(_player.seekAccelerated(direction)),
+                          onUp: _openQueue,
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_queue)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Container(
-                      key: const ValueKey('tv-music-queue-panel'),
-                      width: scale.px(800),
-                      color: palette.raised.withValues(alpha: 0.97),
-                      padding: EdgeInsets.all(scale.px(24)),
-                      child: FocusScope(child: TvMusicQueue(player: _player)),
+                        SizedBox(height: scale.px(16)),
+                        FocusTraversalGroup(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            padding: EdgeInsets.symmetric(vertical: scale.px(TvOverscan.focusOutset)),
+                            child: Row(
+                              children: [
+                                TvButton(
+                                  key: const ValueKey('tv-music-previous'),
+                                  small: true,
+                                  label: i18n('tv_music_previous'),
+                                  onTap: () => unawaited(_player.previous()),
+                                ),
+                                SizedBox(width: scale.px(8)),
+                                TvButton(
+                                  key: const ValueKey('tv-music-play'),
+                                  focusNode: _play,
+                                  autofocus: true,
+                                  kind: TvButtonKind.primary,
+                                  icon: playing ? AppIcons.pause : AppIcons.play,
+                                  label: i18n(playing ? 'tv_video_pause' : 'tv_video_play'),
+                                  onTap: () => unawaited(_player.togglePlayPause()),
+                                ),
+                                SizedBox(width: scale.px(8)),
+                                TvButton(
+                                  key: const ValueKey('tv-music-next'),
+                                  small: true,
+                                  label: i18n('tv_music_next'),
+                                  onTap: () => unawaited(_player.next()),
+                                ),
+                                SizedBox(width: scale.px(8)),
+                                const TvMusicModeButton(small: true),
+                                SizedBox(width: scale.px(16)),
+                                TvButton(
+                                  key: const ValueKey('tv-music-audio-only'),
+                                  small: true,
+                                  label: i18n(_player.audioOnly ? 'tv_music_audio_only' : 'tv_music_with_picture'),
+                                  onTap: () => unawaited(_player.setAudioOnly(enabled: !_player.audioOnly)),
+                                ),
+                                SizedBox(width: scale.px(8)),
+                                TvButton(
+                                  key: const ValueKey('tv-music-quality'),
+                                  small: true,
+                                  label: i18n('tv_music_quality'),
+                                  onTap: () => unawaited(_chooseQuality()),
+                                ),
+                                SizedBox(width: scale.px(8)),
+                                TvButton(
+                                  key: const ValueKey('tv-music-like'),
+                                  small: true,
+                                  selected: _library.isLiked(track),
+                                  label: i18n(_library.isLiked(track) ? 'tv_music_liked' : 'tv_music_like'),
+                                  onTap: () => unawaited(_library.toggleLike(track)),
+                                ),
+                                SizedBox(width: scale.px(8)),
+                                TvButton(
+                                  key: const ValueKey('tv-music-queue'),
+                                  small: true,
+                                  label: i18n('tv_music_queue_count', args: {'count': '${_player.tracks.length}'}),
+                                  onTap: _openQueue,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-              ],
-            );
-          },
+                  if (_queue)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Container(
+                        key: const ValueKey('tv-music-queue-panel'),
+                        width: scale.px(400),
+                        color: palette.drawerSurface,
+                        padding: EdgeInsets.all(scale.px(24)),
+                        child: FocusScope(child: TvMusicQueue(player: _player)),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -414,22 +425,50 @@ class _MusicProgress extends StatelessWidget {
           Text(videoClock(position), style: time),
           SizedBox(width: scale.px(16)),
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(scale.px(4)),
-              child: SizedBox(
-                height: scale.px(focused ? 12 : 6),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ColoredBox(color: palette.highest),
-                    FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: fraction,
-                      child: ColoredBox(color: palette.accent),
-                    ),
-                  ],
-                ),
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth.isFinite ? constraints.maxWidth : 0.0;
+                final knob = scale.px(focused ? 16 : 10);
+                final left = (width * fraction - knob / 2).clamp(0.0, width > knob ? width - knob : 0.0);
+                return SizedBox(
+                  height: scale.px(20),
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(scale.px(4)),
+                        child: SizedBox(
+                          height: scale.px(focused ? 8 : 5),
+                          width: width,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ColoredBox(color: palette.highest),
+                              FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: fraction,
+                                child: ColoredBox(color: palette.accent),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: left,
+                        child: Container(
+                          width: knob,
+                          height: knob,
+                          decoration: BoxDecoration(
+                            color: focused ? palette.focusRing : palette.accent,
+                            shape: BoxShape.circle,
+                            border: focused ? Border.all(color: palette.accent, width: scale.px(2)) : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
           SizedBox(width: scale.px(16)),

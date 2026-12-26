@@ -50,6 +50,10 @@ void main() {
       await tester.longPress(find.byKey(ValueKey(tv ? 'tv-room-bilibili:123' : 'source-card')));
       await tester.pumpAndSettle();
       rooms.removeLast();
+      if (!tv) {
+        await tester.tap(find.byKey(const ValueKey('room-menu-more-toggle')));
+        await tester.pumpAndSettle();
+      }
       final action = find.byKey(ValueKey(tv ? 'tv-room-card-live-open' : 'room-menu-automation'));
       await tester.ensureVisible(action);
       await tester.tap(action);
@@ -57,7 +61,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
       await tester.pumpAndSettle();
       if (tv) {
-        await tester.tap(find.byKey(const ValueKey('tv-choice-1')));
+        await tester.tap(find.byKey(const ValueKey('tv-automation-add')));
         await tester.pumpAndSettle();
         final picker = tester.widget<SavedQueueAddDialog>(find.byType(SavedQueueAddDialog));
         expect(picker.sourceRooms.map((r) => r.roomId), ['123', '456']);

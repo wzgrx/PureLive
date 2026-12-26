@@ -627,7 +627,14 @@ extension _RoomPlaybackOps on LiveRoomController {
     if (_stage == RoomStage.playing && session.state.status == PlaybackStatus.error) {
       final failure = session.state.failure;
       if (failure != SourceFailureKind.terminal) {
-        await session.retry();
+        if (onProxyFailover != null) {
+          final switched = await onProxyFailover!(site.id, 'manual_retry');
+          if (switched && !_disposed) {
+            await load();
+            return;
+          }
+        }
+        await session.retry(refreshFirst: true);
         return;
       }
     }

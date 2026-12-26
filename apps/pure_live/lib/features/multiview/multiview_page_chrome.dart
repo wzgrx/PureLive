@@ -100,7 +100,7 @@ extension _MultiviewPageChrome on _MultiviewPageState {
     // Only actual keyboard navigation should pin controls through focus.
     if (!_keyboardChromeFocus) return false;
     final focused = FocusManager.instance.primaryFocus?.context;
-    return focused?.findAncestorWidgetOfExactType<_ExitButton>() != null ||
+    return focused?.findAncestorWidgetOfExactType<_BareControlCapsule>() != null ||
         focused?.findAncestorWidgetOfExactType<FocusControlBar>() != null ||
         focused?.findAncestorWidgetOfExactType<RecordButton>() != null;
   }

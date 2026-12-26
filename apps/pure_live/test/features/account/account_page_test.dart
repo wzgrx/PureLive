@@ -268,10 +268,11 @@ void main() {
       // "退出全部账号" is gone (K3 A).
       expect(find.byType(PopupMenuButton<void>), findsNothing);
 
-      // Groups and order (c3, c4).
+      // Groups and order (c3, c4): unused NetEase CC (usedByRequests: false)
+      // is hidden from the active account list (ST-209 / ST-211).
       final order = [
         find.text('国内平台'),
-        for (final id in ['bilibili', 'douyu', 'huya', 'douyin', 'kuaishou', 'xiaohongshu', 'yy', 'cc'])
+        for (final id in ['bilibili', 'douyu', 'huya', 'douyin', 'kuaishou', 'xiaohongshu', 'yy'])
           find.byKey(ValueKey('account-$id')),
         find.text('海外平台'),
         for (final id in ['twitch', 'soop']) find.byKey(ValueKey('account-$id')),
@@ -281,7 +282,8 @@ void main() {
       }
       // Names (c5).
       expect(find.text('SOOP'), findsOneWidget);
-      expect(find.text('网易CC'), findsOneWidget);
+      expect(find.text('网易CC'), findsNothing);
+      expect(find.byKey(const ValueKey('account-cc')), findsNothing);
 
       // Statuses (c2).
       expect(_status(tester, SiteIds.bilibili), '已登录：Alice');
@@ -289,23 +291,21 @@ void main() {
       expect(_status(tester, SiteIds.douyin), '登录已失效，请重新登录或更换 Cookie');
       expect(_status(tester, SiteIds.twitch), '已保存 · 聊天身份 viewer');
       expect(_status(tester, SiteIds.huya), '已保存 · 账号 ID 1234');
-      expect(_status(tester, SiteIds.cc), '已保存，暂未用于请求（登录后加入弹幕待验证）');
       expect(_status(tester, SiteIds.soop), '已保存');
       expect(_status(tester, SiteIds.xiaohongshu), '已登录·Alice');
       expect(_status(tester, SiteIds.douyu), '未设置');
       expect(_status(tester, SiteIds.kuaishou), '未设置');
-      // Colours: fine primary, failure red, warning yellow, not set quiet.
+      // Colours: fine primary, failure red, not set quiet.
       final theme = Theme.of(tester.element(find.byKey(const ValueKey('account-list'))));
       Color? colorOf(String site) => tester.widget<Text>(find.byKey(ValueKey('account-$site-status'))).style?.color;
       expect(colorOf(SiteIds.huya), theme.colorScheme.primary);
       expect(colorOf(SiteIds.douyin), theme.colorScheme.error);
-      expect(colorOf(SiteIds.cc), LiveSemanticColors.warning(Brightness.light));
       expect(colorOf(SiteIds.kuaishou), theme.colorScheme.onSurfaceVariant);
       // Wraps instead of cutting.
-      expect(tester.widget<Text>(find.byKey(const ValueKey('account-cc-status'))).maxLines, isNull);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('account-douyin-status'))).maxLines, isNull);
 
       // Stored: the sign-out button (v3's icon at the end); else a chevron.
-      for (final id in ['bilibili', 'douyin', 'twitch', 'huya', 'cc', 'soop', 'xiaohongshu']) {
+      for (final id in ['bilibili', 'douyin', 'twitch', 'huya', 'soop', 'xiaohongshu']) {
         final button = find.byKey(ValueKey('account-$id-sign-out'));
         expect(button, findsOneWidget, reason: id);
         expect(find.descendant(of: button, matching: find.byIcon(AppIcons.signOut)), findsOneWidget);
@@ -399,10 +399,10 @@ void main() {
       expect(find.byKey(const ValueKey('account-huya-sign-out')), findsOneWidget);
     });
 
-    testWidgets('wide: one column at most 720 wide, centred', (tester) async {
+    testWidgets('wide: one column at most readableContentMaxWidth wide, centred', (tester) async {
       await _pump(tester, size: const Size(1280, 800));
       final row = tester.getRect(find.byKey(const ValueKey('account-bilibili')));
-      expect(row.width, lessThanOrEqualTo(720));
+      expect(row.width, lessThanOrEqualTo(readableContentMaxWidth));
       expect(row.center.dx, closeTo(640, 1));
       expect(tester.takeException(), isNull);
     });
@@ -549,9 +549,10 @@ void main() {
       expect(_cardStatus(tester), '已保存，暂时无法核验账号（网络或平台异常）');
     });
 
-    testWidgets('CC opens its cookie page through the accounts route', (tester) async {
+    testWidgets('CC opens its cookie page directly through the accounts route', (tester) async {
       final harness = await _pump(tester);
-      await _tap(tester, find.byKey(const ValueKey('account-cc')));
+      harness.router.go(RoutePath.kSettingsAccount, extra: SiteIds.cc);
+      await _settle(tester);
       expect(find.text('网易CC账号'), findsOneWidget);
       await _enter(tester, 'NTES_SESS=abc');
       await _tap(tester, find.byKey(const ValueKey('account-cookie-save')));
@@ -764,22 +765,29 @@ void main() {
       );
     });
 
-    testWidgets('wide: the QR code is 220; the cookie page one column at most 720', (tester) async {
+    testWidgets('wide: the QR code is 220; the cookie page one column at most readableContentMaxWidth', (tester) async {
       await _pump(tester, path: RoutePath.kBiliBiliQRLogin, size: const Size(1280, 800));
       expect(tester.getSize(find.byKey(const ValueKey('qr-code'))).width, 220);
 
       await _pump(tester, path: RoutePath.kHuyaCookie, size: const Size(1280, 800));
       final status = tester.getRect(find.byKey(const ValueKey('account-status')));
-      expect(status.width, lessThanOrEqualTo(720));
+      expect(status.width, lessThanOrEqualTo(readableContentMaxWidth));
       expect(status.center.dx, closeTo(640, 1));
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('without an in-app browser the web login route explains and shows the cookie page', (tester) async {
-      await _pump(tester, path: RoutePath.kBiliBiliWebLogin);
+    testWidgets('without an in-app browser the web login route explains and offers QR / Cookie toggle (ST-218)', (
+      tester,
+    ) async {
+      final qr = _FakeQr();
+      await _pump(tester, path: RoutePath.kBiliBiliWebLogin, qr: qr);
       expect(find.byKey(const ValueKey('account-notice')), findsOneWidget);
       expect(find.textContaining('没有可用的内置浏览器'), findsOneWidget);
       expect(find.text('哔哩哔哩账号'), findsOneWidget);
+      expect(find.byKey(const ValueKey('bilibili-login-mode-toggle')), findsOneWidget);
+      // Tapping QR segment switches directly to the QR login page.
+      await _tap(tester, find.text('二维码登录'));
+      expect(find.byKey(const ValueKey('bilibili-qr-card')), findsOneWidget);
     });
 
     test('Douyu summary follows the session state', () async {
@@ -1155,7 +1163,7 @@ void main() {
         await openBilibili(harness, tester);
         expect(tester.takeException(), isNull);
         final group = tester.getRect(find.byKey(const ValueKey('bilibili-accounts')));
-        expect(group.width, lessThanOrEqualTo(720));
+        expect(group.width, lessThanOrEqualTo(readableContentMaxWidth));
         await tester.ensureVisible(find.byKey(const ValueKey('bilibili-account-7-switch')));
         await tester.pump();
         final button = tester.getRect(find.byKey(const ValueKey('bilibili-account-7-switch')));
@@ -1210,14 +1218,59 @@ void main() {
       expect(find.text('webdav page'), findsOneWidget);
     });
 
-    testWidgets('wide and landscape: one column at most 720', (tester) async {
+    testWidgets('wide and landscape: one column at most readableContentMaxWidth', (tester) async {
       for (final size in const [Size(1280, 800), Size(852, 393)]) {
         await _pump(tester, path: RoutePath.kMine, size: size);
         final card = tester.getRect(find.byKey(const ValueKey('auth-retired')));
-        expect(card.width, lessThanOrEqualTo(720));
+        expect(card.width, lessThanOrEqualTo(readableContentMaxWidth));
         expect(card.center.dx, closeTo(size.width / 2, 1));
         expect(tester.takeException(), isNull);
       }
+    });
+  });
+
+  group('Wave 3 PlatformAccountsSummaryCard', () {
+    testWidgets('shows signed-in ratio and triggers account/platform callbacks', (tester) async {
+      final services = (await tester.runAsync(() async {
+        final s = await testServices();
+        await s.store.secrets.setCookie(SiteIds.bilibili, 'SESSDATA=ok; DedeUserID=42');
+        await s.store.secrets.setCookie(SiteIds.douyu, 'dy_auth=login; dy_did=d1');
+        return s;
+      }))!;
+      addTearDown(() => tester.runAsync(services.close));
+      final strings = (await tester.runAsync(loadStrings))!;
+      var openedAll = 0;
+      final openedSites = <String>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appServicesProvider.overrideWithValue(services),
+            accountClockProvider.overrideWithValue(() => _now),
+          ],
+          child: LiveUiScope(
+            config: LiveUiConfig(strings: strings.ui),
+            child: MaterialApp(
+              theme: const LiveTheme().light,
+              home: Scaffold(
+                body: ListView(
+                  children: [
+                    PlatformAccountsSummaryCard(onOpenAccounts: () => openedAll++, onOpenPlatform: openedSites.add),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('platform-accounts-summary-card')), findsOneWidget);
+      expect(find.text('已登录 2/${activeAccountPlatforms.length}'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('platform-accounts-summary-row')));
+      await tester.pump();
+      expect(openedAll, 1);
+      await tester.tap(find.byKey(const ValueKey('platform-accounts-summary-bilibili')));
+      await tester.pump();
+      expect(openedSites, [SiteIds.bilibili]);
     });
   });
 

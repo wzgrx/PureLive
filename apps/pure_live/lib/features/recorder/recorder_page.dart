@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_record/live_record.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -24,6 +25,7 @@ import 'package:pure_live/shared/navigation/home_menu_button.dart';
 import 'package:pure_live/shared/record/record_actions.dart';
 import 'package:pure_live/shared/record/record_state.dart';
 import 'package:pure_live/shared/record/record_status_card.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 /// How the recording folder opens on Android (M8.1); `main` installs the
 /// system file manager (android_intent_plus).
@@ -252,6 +254,48 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
     if (!started && task.status == RecordStatus.failed && mounted) AppNavigator.toast(_failure(task).summary);
   }
 
+  Future<void> _exportRecordingSrt(TranslationHost host, RecordTask task, String outputPath) async {
+    final mediaFile = File(outputPath);
+    if (!mediaFile.existsSync()) {
+      AppNavigator.toast('录播成片文件不存在');
+      return;
+    }
+    final cues = [
+      for (final entry in host.transcriptEntries)
+        RecordingSubtitleCue(
+          startUs: RecordTimeUs(entry.identity.mediaStartUs.us),
+          endUs: RecordTimeUs(entry.identity.mediaEndUs?.us ?? (entry.identity.mediaStartUs.us + 2000000)),
+          sourceText: entry.sourceText,
+          translatedText: entry.translatedText ?? '',
+        ),
+    ];
+    final state = await host.exportRecordingSubtitles(
+      recordingId: task.taskId,
+      directory: mediaFile.parent,
+      baseName: p.basenameWithoutExtension(mediaFile.path),
+      mediaFile: mediaFile,
+      variants: const {SubtitleExportVariant.bilingual},
+      targetLanguage: host.preferences.targetLanguage,
+      postProcessor:
+          ({
+            required mediaFile,
+            required resumeFrom,
+            required isInterrupted,
+            required registerCancel,
+            required onCheckpoint,
+          }) async {
+            if (isInterrupted()) return const [];
+            return cues;
+          },
+    );
+    if (!mounted) return;
+    if (state.phase == RecordingSubtitlePhase.completed) {
+      AppNavigator.toast('双语 .srt 字幕已原子导出');
+    } else if (state.phase == RecordingSubtitlePhase.preempted) {
+      AppNavigator.toast('录制优先，字幕导出已让渡');
+    }
+  }
+
   RecorderCardActions _actions(AppRecording recording, Recorder recorder) => RecorderCardActions(
     open: (task) => unawaited(
       AppNavigator.toLiveRoomDetail(
@@ -306,7 +350,7 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
               // P11, U.3a).
               automaticallyImplyLeading: !widget.route.inHome,
               leading: phoneTab ? const MenuButton() : null,
-              title: Text(i18n('recorder_title')),
+              title: Text(i18nExists('record_center') ? i18n('record_center') : i18n('recorder_title')),
               actions: [
                 if (recording != null)
                   IconButton(
@@ -364,6 +408,8 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
                         controller: _scroll,
                         onEnablePolling: () => unawaited(enableRecordPolling(recording)),
                         card: (task) {
+                          final translationHost = ref.watch(translationHostProvider);
+                          final showSrt = translationHost.preferences.enabled;
                           final card = RecorderTaskCard(
                             key: ValueKey(task.taskId),
                             taskId: task.taskId,
@@ -374,6 +420,11 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
                             actions: _actions(recording, recorder),
                             wide: wide,
                             now: widget.now,
+                            subtitleJob: showSrt ? translationHost.recordingJobFor(task.taskId) : null,
+                            onExportSubtitles: showSrt
+                                ? (recTask, outputPath) =>
+                                      unawaited(_exportRecordingSrt(translationHost, recTask, outputPath))
+                                : null,
                           );
                           return task.taskId == _target
                               ? RecorderTaskHighlight(key: _targetKey, run: _highlight, child: card)
@@ -389,9 +440,9 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
   }
 }
 
-/// The five filters in one row (U.7a c6; 3.x `RecorderStatusSelector`'s
-/// look: equal cells, the chosen one in the primary container), each with
-/// its count. Only this row rebuilds when a count changes.
+/// Horizontal scrollable [AppChip] filter strip (`BR-089`–`BR-090`):
+/// replaces the custom `_Shrunk` [TextScaler] hack with uniform 8 px chips
+/// whose counts always sum accurately to [RecorderFilter.all].
 class _FilterBar extends StatelessWidget {
   const new({
     required this.changes,
@@ -409,171 +460,31 @@ class _FilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final row = ListenableSelector<RecorderCounts>(
-      listenable: changes,
-      selector: counts,
-      builder: (context, counts, _) => LayoutBuilder(
-        builder: (context, constraints) {
-          Widget chip(RecorderFilter filter) => Padding(
-            padding: const EdgeInsets.all(3),
-            child: _FilterChip(
-              filter: filter,
-              count: recorderCountOf(counts, filter),
-              selected: filter == selected,
-              onTap: () => onSelected(filter),
-            ),
-          );
-          final widths = {
-            for (final filter in RecorderFilter.values)
-              filter: _FilterChip.labelWidth(context, filter, recorderCountOf(counts, filter)) + 16,
-          };
-          // Five equal shares, all the words one size: shrunk together by
-          // the one that needs it most (a phone at the default size needs
-          // about 0.7, the confirmed design). With larger text (A04.1) at most
-          // [_filterMinShrink]; beyond that each is as wide as its words and
-          // the strip scrolls sideways.
-          final share = constraints.maxWidth / RecorderFilter.values.length - 6;
-          final shrink = math.min(1, widths.values.map((width) => share / width).reduce(math.min)).toDouble();
-          final enlarged = MediaQuery.textScalerOf(context).scale(10) > 10;
-          if (!enlarged || shrink >= _filterMinShrink) {
-            return MediaQuery(
-              data: MediaQuery.of(context).copyWith(textScaler: _Shrunk(MediaQuery.textScalerOf(context), shrink)),
-              child: Row(children: [for (final filter in RecorderFilter.values) Expanded(child: chip(filter))]),
-            );
-          }
-          return SingleChildScrollView(
-            key: const ValueKey('recorder-filters-scroll'),
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final filter in RecorderFilter.values)
-                  SizedBox(width: math.max(widths[filter]!, share) + 6, child: chip(filter)),
-              ],
-            ),
-          );
-        },
-      ),
-    );
+    final tokens = LiveColorTokens.of(context);
     return ColoredBox(
-      color: scheme.surface,
+      color: tokens.surface,
       child: Align(
         alignment: AlignmentDirectional.centerStart,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: wide ? 21 : 10, vertical: 6),
-          // On a wide page the five stay as wide as on a large phone.
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: wide ? 660 - 42 : double.infinity),
-            child: row,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The most the filter labels shrink to stay in one row of five once the
-/// user has enlarged the text.
-const double _filterMinShrink = 0.75;
-
-/// [base] times [factor]: the filters' words shrunk together.
-final class _Shrunk extends TextScaler {
-  const new(this.base, this.factor);
-
-  final TextScaler base;
-  final double factor;
-
-  @override
-  double scale(double fontSize) => base.scale(fontSize) * factor;
-
-  @override
-  // The interface still requires it.
-  // ignore: deprecated_member_use
-  double get textScaleFactor => base.textScaleFactor * factor;
-
-  @override
-  bool operator ==(Object other) => other is _Shrunk && other.base == base && other.factor == factor;
-
-  @override
-  int get hashCode => Object.hash(base, factor);
-}
-
-class _FilterChip extends StatelessWidget {
-  const new({required this.filter, required this.count, required this.selected, required this.onTap});
-
-  /// The width of the words of [filter] with [count] at the current text size.
-  static double labelWidth(BuildContext context, RecorderFilter filter, int count) {
-    final theme = Theme.of(context);
-    final painter = TextPainter(
-      text: _label(theme, filter, count, theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
-  }
-
-  static TextSpan _label(ThemeData theme, RecorderFilter filter, int count, TextStyle? style, {Color? countColor}) =>
-      TextSpan(
-        style: style,
-        children: [
-          TextSpan(text: recorderFilterLabel(filter)),
-          TextSpan(
-            text: ' $count',
-            style: theme.textTheme.bodySmall?.tabular.copyWith(color: countColor, fontWeight: style?.fontWeight),
-          ),
-        ],
-      );
-
-  final RecorderFilter filter;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final foreground = selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
-    final label = (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-      color: foreground,
-      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-    );
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? scheme.primaryContainer : scheme.surfaceContainerHighest.withValues(alpha: 0.46),
-        borderRadius: BorderRadius.circular(11),
-        child: InkWell(
-          key: ValueKey('recorder-filter-${filter.name}'),
-          borderRadius: BorderRadius.circular(11),
-          onTap: onTap,
-          child: SizedBox(
-            height: kMinInteractiveDimension,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text.rich(
-                    _label(
-                      theme,
-                      filter,
-                      count,
-                      label,
-                      // Softer only off the primary container, where 80 %
-                      // would fall under 4.5:1 (A05.1).
-                      countColor: selected ? foreground : foreground.withValues(alpha: 0.8),
-                    ),
-                    key: ValueKey('recorder-filter-${filter.name}-label'),
-                    maxLines: 1,
+        child: ListenableSelector<RecorderCounts>(
+          listenable: changes,
+          selector: counts,
+          builder: (context, counts, _) => SingleChildScrollView(
+            key: const ValueKey('recorder-filters-scroll'),
+            scrollDirection: Axis.horizontal,
+            physics: const PureLiveBoundedScrollPhysics(),
+            padding: EdgeInsets.symmetric(horizontal: wide ? AppSpacing.lg : AppSpacing.md, vertical: AppSpacing.xs),
+            child: Row(
+              spacing: AppSpacing.xs,
+              children: [
+                for (final filter in RecorderFilter.values)
+                  AppChip(
+                    key: ValueKey('recorder-filter-${filter.name}'),
+                    label: '${recorderFilterLabel(filter)} ${recorderCountOf(counts, filter)}',
+                    selected: filter == selected,
+                    showCheckmark: false,
+                    onSelected: () => onSelected(filter),
                   ),
-                ),
-              ),
+              ],
             ),
           ),
         ),
@@ -735,7 +646,7 @@ class RecorderTaskHighlight extends StatelessWidget {
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           color: primary.withValues(alpha: 0.12 * strength),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppRadii.md,
           border: Border.all(color: primary.withValues(alpha: strength), width: 2),
         ),
         child: child,

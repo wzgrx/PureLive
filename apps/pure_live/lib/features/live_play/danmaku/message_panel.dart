@@ -189,6 +189,7 @@ class _RoomMessagePanelState extends State<RoomMessagePanel> {
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
     final message = _message;
     final name = message.userName.trim();
     final shownName = chatSenderName(message);
@@ -197,18 +198,26 @@ class _RoomMessagePanelState extends State<RoomMessagePanel> {
         !message.isLocal &&
         message.type == LiveMessageType.chat &&
         RoomToolsStore.markKey(widget.controller.room.platform, message.userId) != null;
-    final hint = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
+    final hint = theme.textTheme.bodyMedium?.copyWith(color: tokens.inkSecondary);
     final level = chatUserLevel(message);
+    final cardSurface = theme.brightness == Brightness.dark ? tokens.surface2 : scheme.surfaceContainerLowest;
     final text = Text.rich(
       TextSpan(
         children: [
-          if (currentMark != null) TextSpan(text: '★ ', style: ChatText.name(theme, scheme.primary)),
+          if (currentMark != null)
+            const WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(end: 4),
+                child: Icon(AppIcons.settingsPreferPlatform, size: 15, color: LiveSemanticColors.superChatGold),
+              ),
+            ),
           // A08.10: the chat list's two roles; the name shows here even
           // with "显示用户名" off (this is where the sender is blocked).
           if (shownName.isNotEmpty)
             TextSpan(
               text: '$shownName${ChatText.nameEnd}',
-              style: ChatText.name(theme, chatNameInk(message, scheme.surfaceContainerLowest, scheme)),
+              style: ChatText.name(theme, chatNameInk(message, cardSurface, scheme)),
             ),
           // A08.11 c7: a platform's gift as its line says it, with the value.
           TextSpan(
@@ -220,21 +229,86 @@ class _RoomMessagePanelState extends State<RoomMessagePanel> {
       maxLines: 6,
       overflow: TextOverflow.ellipsis,
     );
+    final actionTiles = <Widget>[
+      ListTile(
+        key: const ValueKey('live-play-copy-message'),
+        leading: const Icon(AppIcons.copy),
+        title: Text(i18n('copy')),
+        onTap: () async {
+          widget.onClose();
+          // 3.x copied "用户名: 内容".
+          await Clipboard.setData(ClipboardData(text: chatCopyText(message)));
+          AppNavigator.toast(i18n('copied_to_clipboard'));
+        },
+      ),
+      if (widget.session ?? LocalRoomScope.maybeOf(context) case final session?)
+        if (localSendAgainText(message) case final words?) ...[
+          _SendAgainRow(session: session, message: message, words: words, onClose: widget.onClose, hint: hint),
+          // D08.2 c3: one's own words kept for the composer's chips.
+          if (message.isLocal) _SavePhraseRow(session: session, words: words, onClose: widget.onClose, hint: hint),
+        ],
+      if (!message.isLocal && message.type == LiveMessageType.chat)
+        ListTile(
+          key: const ValueKey('live-play-mark-user'),
+          leading: Icon(
+            AppIcons.settingsPreferPlatform,
+            color: currentMark != null ? LiveSemanticColors.superChatGold : tokens.inkSecondary,
+          ),
+          title: Text(i18n(currentMark == null ? 'user_mark_add' : 'user_mark_remove')),
+          subtitle: Text(
+            i18n(
+              !canMark
+                  ? 'user_mark_missing_id'
+                  : marksReady
+                  ? 'user_mark_hint'
+                  : marksFailed
+                  ? 'user_mark_read_failed'
+                  : 'user_mark_loading',
+            ),
+            style: hint,
+          ),
+          onTap: canMark && marksReady && !_markBusy ? () => unawaited(_toggleMark(currentMark)) : null,
+        ),
+      // 3.x: a local danmaku cannot block its sender. B-1: nor can a
+      // masked name, which stands for many viewers.
+      if (name.isNotEmpty && !message.isLocal && !isMaskedViewerName(name))
+        ListTile(
+          key: const ValueKey('live-play-block-user'),
+          leading: Icon(AppIcons.blockUser, color: tokens.error),
+          title: Text(i18n('live_play_block_viewer'), style: TextStyle(color: tokens.error)),
+          subtitle: Text(withoutOrphan(i18n('live_play_block_viewer_desc', args: {'name': name})), style: hint),
+          onTap: () async {
+            widget.onClose();
+            await widget.controller.blockUser(name);
+            AppNavigator.toast(i18n('live_play_user_blocked', args: {'name': name}));
+          },
+        ),
+      // A08.13: the filters never see a local message, so blocking its
+      // words would do nothing for the next one.
+      if (!message.isLocal)
+        ListTile(
+          key: const ValueKey('live-play-block-keyword'),
+          leading: const Icon(AppIcons.blockKeyword),
+          title: Text(i18n('live_play_block_word')),
+          subtitle: Text(withoutOrphan(i18n('live_play_block_word_desc')), style: hint),
+          onTap: () => setState(() => _keyword = true),
+        ),
+    ];
     return ListView(
       key: const ValueKey('live-play-message-sheet'),
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xxs, AppSpacing.sm, AppSpacing.sm),
           child: DecoratedBox(
             key: const ValueKey('live-play-message-card'),
             decoration: BoxDecoration(
-              color: scheme.surfaceContainerLowest,
-              border: Border.all(color: scheme.outlineVariant),
-              borderRadius: BorderRadius.circular(12),
+              color: cardSurface,
+              border: Border.all(color: tokens.borderSubtle),
+              borderRadius: AppRadii.md,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
               child: level.isEmpty
                   ? text
                   : Column(
@@ -252,7 +326,7 @@ class _RoomMessagePanelState extends State<RoomMessagePanel> {
                             child: Text(
                               'Lv.$level',
                               key: const ValueKey('live-play-message-level'),
-                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                              style: theme.textTheme.bodySmall?.copyWith(color: tokens.inkSecondary),
                             ),
                           ),
                         ),
@@ -261,66 +335,7 @@ class _RoomMessagePanelState extends State<RoomMessagePanel> {
             ),
           ),
         ),
-        ListTile(
-          key: const ValueKey('live-play-copy-message'),
-          leading: const Icon(AppIcons.copy),
-          title: Text(i18n('copy')),
-          onTap: () async {
-            widget.onClose();
-            // 3.x copied "用户名: 内容".
-            await Clipboard.setData(ClipboardData(text: chatCopyText(message)));
-            AppNavigator.toast(i18n('copied_to_clipboard'));
-          },
-        ),
-        if (widget.session ?? LocalRoomScope.maybeOf(context) case final session?)
-          if (localSendAgainText(message) case final words?) ...[
-            _SendAgainRow(session: session, message: message, words: words, onClose: widget.onClose, hint: hint),
-            // D08.2 c3: one's own words kept for the composer's chips.
-            if (message.isLocal) _SavePhraseRow(session: session, words: words, onClose: widget.onClose, hint: hint),
-          ],
-        if (!message.isLocal && message.type == LiveMessageType.chat)
-          ListTile(
-            key: const ValueKey('live-play-mark-user'),
-            leading: const Text('★'),
-            title: Text(i18n(currentMark == null ? 'user_mark_add' : 'user_mark_remove')),
-            subtitle: Text(
-              i18n(
-                !canMark
-                    ? 'user_mark_missing_id'
-                    : marksReady
-                    ? 'user_mark_hint'
-                    : marksFailed
-                    ? 'user_mark_read_failed'
-                    : 'user_mark_loading',
-              ),
-              style: hint,
-            ),
-            onTap: canMark && marksReady && !_markBusy ? () => unawaited(_toggleMark(currentMark)) : null,
-          ),
-        // 3.x: a local danmaku cannot block its sender. B-1: nor can a
-        // masked name, which stands for many viewers.
-        if (name.isNotEmpty && !message.isLocal && !isMaskedViewerName(name))
-          ListTile(
-            key: const ValueKey('live-play-block-user'),
-            leading: const Icon(AppIcons.blockUser),
-            title: Text(i18n('live_play_block_viewer')),
-            subtitle: Text(withoutOrphan(i18n('live_play_block_viewer_desc', args: {'name': name})), style: hint),
-            onTap: () async {
-              widget.onClose();
-              await widget.controller.blockUser(name);
-              AppNavigator.toast(i18n('live_play_user_blocked', args: {'name': name}));
-            },
-          ),
-        // A08.13: the filters never see a local message, so blocking its
-        // words would do nothing for the next one.
-        if (!message.isLocal)
-          ListTile(
-            key: const ValueKey('live-play-block-keyword'),
-            leading: const Icon(AppIcons.blockKeyword),
-            title: Text(i18n('live_play_block_word')),
-            subtitle: Text(withoutOrphan(i18n('live_play_block_word_desc')), style: hint),
-            onTap: () => setState(() => _keyword = true),
-          ),
+        PanelCard(dividerIndent: 56, children: actionTiles),
       ],
     );
   }

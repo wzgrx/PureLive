@@ -175,7 +175,7 @@ final class Fc2LiveSite extends LiveSite
     }
     if (cancel == null) return await _share();
     final channels = await _fetchSnapshot(cancel: cancel);
-    _snapshot = Future.value(channels);
+    _snapshot = Future.syncValue(channels);
     _snapshotAt = _now();
     return channels;
   }

@@ -1,7 +1,5 @@
-import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_ui/live_ui.dart';
-import 'package:loading_indicator/loading_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 
 Widget _app(Widget child, {LiveUiConfig config = const LiveUiConfig()}) => MaterialApp(
@@ -18,7 +16,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('暂无数据'), findsOneWidget);
     expect(find.text(withoutOrphan('这里空空如也，什么都没有发现。')), findsOneWidget);
-    expect(find.byIcon(Icons.live_tv_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.statusEmpty), findsOneWidget);
     expect(find.byType(TextButton), findsNothing);
   });
 
@@ -33,7 +31,7 @@ void main() {
     await tester.pumpAndSettle();
     // U.1c c4: "加载失败" and the error mark, not "no network" for every failure.
     expect(find.text('Loading failed'), findsOneWidget);
-    expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.statusError), findsOneWidget);
     await tester.tap(find.text('Retry'));
     expect(retries, 1);
   });
@@ -81,40 +79,45 @@ void main() {
     expect(tester.getSize(find.byType(Icon)).width, 16);
   });
 
-  testWidgets('loading shows the style and colour the user picked', (tester) async {
+  testWidgets('loading shows the curated native style and colour the user picked', (tester) async {
     await tester.pumpWidget(
       _app(
         const AppStatusView(type: AppStatusType.loading),
         config: const LiveUiConfig(loadingStyle: 'wave', loadingColor: Colors.orange),
       ),
     );
-    expect(tester.widget<SpinKitWave>(find.byType(SpinKitWave)).color, Colors.orange);
+    expect(find.byKey(const ValueKey('native-loader-wave')), findsOneWidget);
 
     await tester.pumpWidget(_app(const AppStatusView(type: AppStatusType.loading, iconColor: Colors.pink)));
-    expect(find.byType(SpinKitWave), findsNothing);
+    expect(find.byKey(const ValueKey('native-loader-wave')), findsNothing);
     final spinner = tester.widget<DefaultLoadingIndicator>(find.byType(DefaultLoadingIndicator));
     expect(spinner.color, Colors.pink);
     expect(spinner.size, 32); // wider than 680 (the test view is 800)
 
+    // Legacy 3.x style IDs map seamlessly onto the curated native loaders.
     await tester.pumpWidget(
       _app(
         const AppStatusView(type: AppStatusType.loading),
         config: const LiveUiConfig(loadingStyle: 'pacman'),
       ),
     );
-    expect(find.byType(LoadingIndicator), findsOneWidget);
+    expect(find.byKey(const ValueKey('native-loader-orbit')), findsOneWidget);
   });
 
-  test('the 85 loading styles of 3.x; unknown keys fall back', () {
-    expect(LoadingStyles.keys, hasLength(85));
-    expect(LoadingStyles.keys.toSet(), hasLength(85));
+  test('the 8 curated native loading styles; legacy keys map and unknown keys fall back', () {
+    expect(LoadingStyles.keys, hasLength(8));
+    expect(LoadingStyles.keys.toSet(), hasLength(8));
     expect(LoadingStyles.keys.first, LoadingStyles.defaultKey);
     expect(LoadingStyles.normalize(' ripple '), 'ripple');
+    expect(LoadingStyles.normalize('pacman'), 'orbit');
+    expect(LoadingStyles.normalize('pulse'), 'ripple');
+    expect(LoadingStyles.normalize('cubeGrid'), 'fadingGrid');
+    expect(LoadingStyles.normalize('lineScale'), 'wave');
     expect(LoadingStyles.normalize('gone'), LoadingStyles.defaultKey);
   });
 
-  testWidgets('every loading style builds', (tester) async {
-    for (final key in LoadingStyles.keys) {
+  testWidgets('every curated and legacy loading style builds cleanly', (tester) async {
+    for (final key in [...LoadingStyles.keys, 'pacman', 'pulse', 'cubeGrid', 'lineScale', 'pumpingHeart', 'ring']) {
       await tester.pumpWidget(
         _app(
           const AppStatusView(type: AppStatusType.loading),

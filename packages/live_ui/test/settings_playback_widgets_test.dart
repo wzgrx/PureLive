@@ -15,7 +15,7 @@ void main() {
     final value = find.text('跟随直播源（推荐）');
     expect(tester.getTopLeft(value).dy, greaterThan(tester.getTopLeft(find.text(withoutOrphan('说明'))).dy));
     expect(tester.widget<Text>(value).style?.color, Theme.of(tester.element(value)).colorScheme.primary);
-    expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.navigate), findsOneWidget);
   });
 
   testWidgets('a destructive row has a red title and icon; a busy one can spin in red', (tester) async {

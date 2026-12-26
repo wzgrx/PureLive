@@ -71,8 +71,10 @@ void main() {
       expect(name.width, greaterThanOrEqualTo(card.width - 64));
       expect(name.left, closeTo(title.left, 0.5));
       expect(name.right, closeTo(title.right, 0.5));
-      expect(duration.bottom, lessThanOrEqualTo(cover.bottom));
-      expect(duration.right, lessThanOrEqualTo(cover.right));
+      // Wave 1 (BR-030/BR-112): live duration sits in the caption metadata line below the cover.
+      expect(duration.top, greaterThanOrEqualTo(cover.bottom));
+      expect(duration.bottom, lessThanOrEqualTo(card.bottom));
+      expect(duration.left, closeTo(name.left, 0.5));
       expect(duration.overlaps(name), isFalse);
       expect(duration.width, greaterThan(0));
       expect(tester.takeException(), isNull);
@@ -135,7 +137,9 @@ void main() {
 
     for (final layout in RoomCardLayout.values) {
       for (final target in RoomCardTextScrollTarget.values) {
-        testWidgets('$layout $target moves only its selected overflowing field', (tester) async {
+        testWidgets('$layout $target stays idle at rest and moves only its selected overflowing field on hover', (
+          tester,
+        ) async {
           final appearance = RoomCardAppearance.standard.copyWith(
             layout: layout,
             textScrollTarget: target,
@@ -145,6 +149,17 @@ void main() {
           final keys = ['room-card-title', 'room-card-anchor-name', 'room-card-duration'];
           final before = {for (final key in keys) key: tester.getTopLeft(_fieldText(key))};
           final bounds = {for (final key in keys) key: tester.getRect(_field(key))};
+          // Idle cards never run marquee timers.
+          await _advanceMarquee(tester);
+          for (final key in keys) {
+            expect(tester.getTopLeft(_fieldText(key)), before[key], reason: 'Idle card stays still: $key');
+          }
+          // Hovering activates marquee on the selected overflowing field only.
+          final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+          addTearDown(mouse.removePointer);
+          await mouse.addPointer(location: Offset.zero);
+          await mouse.moveTo(tester.getCenter(find.byType(LiveRoomCard)));
+          await tester.pump();
           await _advanceMarquee(tester);
           final selected = switch (target) {
             RoomCardTextScrollTarget.none => null,
@@ -160,11 +175,16 @@ void main() {
               expect(find.descendant(of: _field(key), matching: find.byType(Transform)), findsNothing);
             }
           }
+          await mouse.moveTo(const Offset(500, 500));
+          await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         });
       }
 
       testWidgets('$layout TimeOff does not retarget scrolling or hide the name', (tester) async {
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: const Offset(500, 500));
         for (final target in RoomCardTextScrollTarget.values) {
           final appearance = RoomCardAppearance.standard.copyWith(
             layout: layout,
@@ -174,6 +194,8 @@ void main() {
           await tester.pumpWidget(_scaledCard(LiveRoomCard(data: timed, appearance: appearance)));
           expect(_field('room-card-duration'), findsNothing);
           final before = tester.getTopLeft(_fieldText('room-card-anchor-name'));
+          await mouse.moveTo(tester.getCenter(find.byType(LiveRoomCard)));
+          await tester.pump();
           await _advanceMarquee(tester);
           if (target == RoomCardTextScrollTarget.anchorName) {
             expect(tester.getTopLeft(_fieldText('room-card-anchor-name')).dx, lessThan(before.dx - 2));
@@ -184,6 +206,8 @@ void main() {
               findsNothing,
             );
           }
+          await mouse.moveTo(const Offset(500, 500));
+          await tester.pump();
           expect(appearance.textScrollTarget, target);
           expect(_field('room-card-title'), findsOneWidget);
           expect(tester.takeException(), isNull);
@@ -238,12 +262,19 @@ void main() {
         );
         final titleBefore = tester.getTopLeft(_fieldText('room-card-title'));
         final introBefore = tester.getTopLeft(_fieldText('room-card-anchor-name'));
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(find.byType(LiveRoomCard)));
+        await tester.pump();
         await _advanceMarquee(tester);
         expect(tester.getTopLeft(_fieldText('room-card-title')).dx, lessThan(titleBefore.dx - 2));
         expect(tester.getTopLeft(_fieldText('room-card-anchor-name')), introBefore);
         expect(find.descendant(of: _field('room-card-anchor-name'), matching: find.byType(Transform)), findsNothing);
         expect(find.descendant(of: _field('room-card-duration'), matching: find.byType(Transform)), findsNothing);
         expect(_label(tester, 'room-card-anchor-name').data, data.introLine);
+        await mouse.moveTo(const Offset(500, 500));
+        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       });
     }
@@ -319,7 +350,8 @@ void main() {
         expect(audience.right, lessThanOrEqualTo(card.right));
         expect(badge.bottom, lessThanOrEqualTo(card.bottom));
         expect(audience.bottom, lessThanOrEqualTo(card.bottom));
-        expect(_field('room-card-duration'), layout == RoomCardLayout.cover ? findsNothing : findsOneWidget);
+        // Duration now lives in the caption metadata line and stays visible in both layouts.
+        expect(_field('room-card-duration'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
     });
@@ -393,14 +425,15 @@ void main() {
       expect(LiveRoomCard.showsPlatform(RoomCardAppearance.standard, mixedPlatforms: false), isFalse);
     });
 
-    testWidgets('c3, c4, c7: replay in the primary colour; offline dimmed and marked; restrictions bottom left', (
+    testWidgets('c3, c4, c7: replay uses distinct REC #C81E32 vs LIVE #EF4444; offline dimmed and marked', (
       tester,
     ) async {
       const replay = RoomCardData(platformId: 'huya', title: 't', anchorName: 'n', isReplay: true);
       await tester.pumpWidget(_host(const LiveRoomCard(data: replay)));
       final chip = tester.widget<CoverChip>(find.byKey(const ValueKey('room-card-replay-badge')));
-      final theme = Theme.of(tester.element(find.byType(LiveRoomCard)));
-      expect(chip.background, theme.colorScheme.primary);
+      final tokens = LiveColorTokens.of(tester.element(find.byType(LiveRoomCard)));
+      expect(chip.background, tokens.rec);
+      expect(tokens.rec, isNot(tokens.live));
       expect(find.text('录播'), findsOneWidget);
 
       const offline = RoomCardData(
@@ -415,7 +448,9 @@ void main() {
       expect(find.text('未开播'), findsOneWidget);
       final cover = tester.getRect(find.byType(AspectRatio).first);
       final restriction = tester.getRect(find.byKey(const ValueKey('room-card-restriction')));
-      expect(restriction.bottomLeft, cover.bottomLeft + const Offset(8, -8));
+      final offlineBadge = tester.getRect(find.byKey(const ValueKey('room-card-offline')));
+      expect(restriction.overlaps(offlineBadge), isFalse);
+      expect(cover.contains(restriction.center), isTrue);
       expect(find.text('付费'), findsOneWidget);
       expect(find.byKey(const ValueKey('cover-audience-metric')), findsNothing);
     });
@@ -432,14 +467,17 @@ void main() {
       expect(find.byIcon(AppIcons.networkError), findsNothing);
     });
 
-    testWidgets('c3: colour roles in both themes (white light, container dark); history keeps its delete button', (
+    testWidgets('c3: L1 surface + 1 px hairline across Light Paper, Dark Theater, and OLED; 12 px default radius', (
       tester,
     ) async {
       var deleted = 0;
       await tester.pumpWidget(_host(LiveRoomCard(data: _live, showDelete: true, onDelete: () => deleted++)));
-      final light = Theme.of(tester.element(find.byType(LiveRoomCard))).colorScheme;
       Material surface() => tester.widget<Material>(find.byKey(const ValueKey('room-card-surface')));
-      expect(surface().color, light.surfaceContainerLowest);
+      RoundedRectangleBorder shape() => surface().shape! as RoundedRectangleBorder;
+      expect(surface().color, LiveColorTokens.lightPaper.surface);
+      expect(shape().borderRadius, AppRadii.md);
+      expect(shape().side.width, 1);
+      expect(shape().side.color, LiveColorTokens.lightPaper.borderSubtle);
       await tester.tap(find.byKey(const ValueKey('room-card-delete')));
       expect(deleted, 1);
 
@@ -450,10 +488,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final dark = Theme.of(tester.element(find.byType(LiveRoomCard))).colorScheme;
-      expect(surface().color, dark.surfaceContainer);
+      expect(surface().color, LiveColorTokens.darkTheater.surface);
+      expect(shape().side.color, LiveColorTokens.darkTheater.borderSubtle);
       final title = _label(tester, 'room-card-title');
-      expect(title.style?.color, dark.onSurface);
+      expect(title.style?.color, LiveColorTokens.darkTheater.ink);
+
+      await tester.pumpWidget(
+        _host(
+          const LiveRoomCard(data: _live),
+          theme: const LiveTheme(primaryColor: Colors.blue, pureBlack: true).dark,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(surface().color, LiveColorTokens.oledBlack.surface);
+      expect(shape().side.color, LiveColorTokens.oledBlack.borderSubtle);
     });
 
     testWidgets('A04.1: the cover chips grow at most 1.3× with the text size and stay inside their capsule', (
@@ -486,21 +534,18 @@ void main() {
       expect(calls, ['tap', 'menu', 'menu']);
     });
 
-    testWidgets('c9: a mouse tints the card and shows the whole title; keyboard focus draws the outline', (
-      tester,
-    ) async {
+    testWidgets('c9: a mouse tints the card and shows the whole title; keyboard focus draws FocusRing', (tester) async {
+      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
       var opened = 0;
       await tester.pumpWidget(_host(LiveRoomCard(data: _live, onTap: () => opened++)));
-      final scheme = Theme.of(tester.element(find.byType(LiveRoomCard))).colorScheme;
+      final tokens = LiveColorTokens.of(tester.element(find.byType(LiveRoomCard)));
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(500, 500));
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(find.byType(LiveRoomCard)));
       await tester.pump();
-      expect(
-        tester.widget<Material>(find.byKey(const ValueKey('room-card-surface'))).color,
-        scheme.surfaceContainerHigh,
-      );
+      expect(tester.widget<Material>(find.byKey(const ValueKey('room-card-surface'))).color, tokens.surface2);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.byTooltip(_live.title), findsOneWidget); // the whole title on hover
@@ -509,11 +554,31 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      final ring = tester.widget<DecoratedBox>(find.byKey(const ValueKey('room-card-ring')));
-      expect((ring.decoration as BoxDecoration).border?.top.color, scheme.primary);
+      final ringPaint = tester.widget<CustomPaint>(
+        find.descendant(of: find.byKey(const ValueKey('room-card-ring')), matching: find.byType(CustomPaint)).first,
+      );
+      final painter = ringPaint.foregroundPainter! as FocusRingPainter;
+      expect(painter.color, tokens.focus);
+      expect(painter.width, 2);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(opened, 1);
+    });
+
+    testWidgets('RTL mirrors cover overlay slots via PositionedDirectional', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          const Directionality(
+            textDirection: TextDirection.rtl,
+            child: LiveRoomCard(data: _live, mixedPlatforms: true),
+          ),
+        ),
+      );
+      final cover = tester.getRect(find.byType(AspectRatio).first);
+      final platform = tester.getRect(find.byKey(const ValueKey('room-card-platform-badge')));
+      final audience = tester.getRect(find.byKey(const ValueKey('cover-audience-metric')));
+      expect(platform.right, closeTo(cover.right - 8, 0.5), reason: 'top-start sits on the right in RTL');
+      expect(audience.left, closeTo(cover.left + 8, 0.5), reason: 'bottom-end sits on the left in RTL');
     });
 
     testWidgets('V02.12 (issue #10): a followed room has a heart after the platform badge, its words "已关注"', (

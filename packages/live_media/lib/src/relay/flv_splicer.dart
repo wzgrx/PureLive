@@ -11,6 +11,9 @@ import 'package:meta/meta.dart';
 /// Resolves a fresh URL for the same room, quality and line as [current].
 typedef LineRenewer = Future<LivePlayLine> Function(LivePlayLine current);
 
+/// Passive zero-copy audio tag observer invoked on the spliced output timeline.
+typedef FlvAudioTagObserver = void Function(int timestampMs, Uint8List payload);
+
 /// Limits of one splice (SRC-5).
 @immutable
 final class SpliceTimings {
@@ -164,6 +167,7 @@ final class FlvSplicer {
     required this._renew,
     required this._emit,
     this._onEvent,
+    this._onAudioTag,
     this.timings = const SpliceTimings(),
   });
 
@@ -171,6 +175,11 @@ final class FlvSplicer {
   final LineRenewer _renew;
   final void Function(Uint8List packet) _emit;
   final void Function(SpliceEvent event)? _onEvent;
+  FlvAudioTagObserver? _onAudioTag;
+
+  /// Attaches or clears the passive read-only audio tag observer (`null` = zero overhead).
+  // ignore: use_setters_to_change_properties
+  void setAudioTagObserver(FlvAudioTagObserver? observer) => _onAudioTag = observer;
 
   /// Limits.
   final SpliceTimings timings;
@@ -517,6 +526,16 @@ final class FlvSplicer {
       _lastAudio = ts;
     }
     _emit(offset == 0 ? tag : FlvTag.withTimestamp(tag, ts));
+    if (type == FlvTag.audio) {
+      final observer = _onAudioTag;
+      if (observer != null) {
+        try {
+          observer(ts, FlvTag.payloadView(tag));
+        } on Object {
+          // Passive audio observer must never disrupt playback forwarding.
+        }
+      }
+    }
   }
 
   Future<void> _teardown() async {

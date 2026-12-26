@@ -53,10 +53,10 @@ abstract final class TvDevice {
 
   /// Coalesces probes; transient startup failures never become a cached false.
   static Future<bool> detect({MethodChannel channel = const MethodChannel('pure_live/app')}) {
-    if (isTelevision) return Future.value(true);
+    if (isTelevision) return Future.syncValue(true);
     if (defaultTargetPlatform != TargetPlatform.android) {
       _answer.value = false;
-      return Future.value(false);
+      return Future.syncValue(false);
     }
     return _pending ??= _detect(channel).whenComplete(() => _pending = null);
   }

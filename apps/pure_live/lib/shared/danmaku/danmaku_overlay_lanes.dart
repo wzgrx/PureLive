@@ -13,7 +13,7 @@ extension _DanmakuLanes on DanmakuOverlayState {
     // out once, then handed to every place.
     final look = widget.look;
     final lane = look.lane;
-    final top = look.topMargin.clamp(0, _size.height).toDouble();
+    final top = math.max(look.topMargin, widget.topClearance).clamp(0, _size.height).toDouble();
     final usable = (_size.height * look.area.clamp(0, 1)).clamp(0, _size.height - top - look.bottomMargin).toDouble();
     final lanes = (usable / lane).floor();
     // The top lanes held by standing gifts or top-fixed remote messages.
@@ -93,7 +93,7 @@ extension _DanmakuLanes on DanmakuOverlayState {
     final look = widget.look;
     if (widget.maxVisible case final limit? when _remotes >= limit) return false;
     if (lanes <= 0) return false;
-    _syncLanes(lanes);
+    _syncLanes(lanes, top: top, lane: lane);
     final gift = waiting.gift;
     if (gift == LiveGiftTier.precious) {
       return _placeHeld(waiting, top: top, lanes: lanes, held: held, onPlaced: onRemoteFixedPlaced);
@@ -112,42 +112,47 @@ extension _DanmakuLanes on DanmakuOverlayState {
     }
     final now = _media;
     final width = _size.width;
-    var speed = look.speed;
-    // An empty lane first, else the lane whose last message is furthest in
-    // (at least [DanmakuOverlayState.laneGap]). The cached index keeps this allocation policy.
+    final baseSpeed = look.speed;
+    final minSafeTail = width - DanmakuOverlayState.laneGap;
+    // PR #346 + #355: fill lanes strictly top-down — pick the topmost lane that
+    // passes real-time per-frame vertical-overlap, tail-gap, pinned-item, and
+    // anti-rear-end speed checks (empty lanes pass immediately with baseSpeed).
     int? chosen;
-    _Flying? ahead;
-    var room = double.infinity;
-    final pinned = _pinned;
-    final pinnedLane = pinned != null && !pinned.local && pinned.fixed == null ? pinned.lane : null;
+    var speed = baseSpeed;
     for (var i = firstLane; i <= lastLane; i++) {
-      // D03.4: a pinned danmaku's lane waits until it flies on.
-      if (i == pinnedLane) continue;
       // Newly enabled fixed styles keep a readable lane clear of scrolling.
       // The legacy gift-only allocation remains unchanged by default.
       if (blockedFixedLanes != null && blockedFixedLanes[i]) continue;
-      final last = _laneLast[i];
-      if (last == null) {
-        chosen = i;
-        ahead = null;
-        break;
-      }
-      if (_laneFreeAt[i] <= now) {
-        final right = last.laneTail(now, width);
-        if (right < room) {
-          room = right;
-          chosen = i;
-          ahead = last;
+      final laneTop = top + i * lane;
+      final laneBottom = laneTop + lane;
+      var blocked = false;
+      var laneSpeed = baseSpeed;
+      for (final item in _items) {
+        if (item.local || item.fixed != null) continue;
+        if (!item.overlapsVertically(laneTop, laneBottom)) continue;
+        // D03.4 & #355: a pinned danmaku (or its paused trailing follower)
+        // blocks any overlapping lane until released.
+        if (item.isPinned || item.speed <= 0) {
+          blocked = true;
+          break;
         }
+        final tail = item.laneTail(now, width);
+        if (tail > minSafeTail) {
+          blocked = true;
+          break;
+        }
+        // Keep >= laneGap clearance all the way until the item ahead exits.
+        if (laneSpeed > item.speed && tail > 0 && minSafeTail > 0) {
+          laneSpeed = math.min(laneSpeed, item.speed * minSafeTail / tail);
+        }
+      }
+      if (!blocked) {
+        chosen = i;
+        speed = laneSpeed;
+        break;
       }
     }
     if (chosen == null) return false;
-    // 3.x `SpeedStrategy`: a faster one (the speed changed meanwhile) slows
-    // down so it does not catch up with the one ahead before that leaves.
-    if (ahead != null) {
-      final room = ahead.laneTail(now, width);
-      if (speed > ahead.speed && room > 0) speed = math.min(speed, ahead.speed * width / room);
-    }
     final _Rendered picture;
     if (gift != null) {
       picture = _renderGift(waiting);
@@ -230,18 +235,27 @@ extension _DanmakuLanes on DanmakuOverlayState {
   }
 
   /// Builds the lane index for [lanes], when it is missing or stale.
-  void _syncLanes(int lanes) {
+  void _syncLanes(int lanes, {required double top, required double lane}) {
     if (!_lanesStale && _laneLast.length == lanes) return;
     _lanesStale = false;
     _laneBuilds++;
     _laneLast = List<_Flying?>.filled(lanes, null);
     _laneFreeAt = List<Duration>.filled(lanes, Duration.zero);
+    final now = _media;
+    final width = _size.width;
     for (final item in _items) {
       if (item.local || item.fixed != null) continue;
-      final lane = item.lane;
-      if (lane < 0 || lane >= lanes) continue;
-      _laneLast[lane] = item;
-      _laneFreeAt[lane] = _freeAt(item);
+      final first = math.max(0, ((item.y - top) / lane).floor() - 1);
+      final last = math.min(lanes - 1, ((item.y + item.picture.height - top) / lane).ceil());
+      final tail = item.laneTail(now, width);
+      for (var i = first; i <= last; i++) {
+        if (!item.overlapsVertically(top + i * lane, top + (i + 1) * lane)) continue;
+        final current = _laneLast[i];
+        if (current == null || tail > current.laneTail(now, width)) {
+          _laneLast[i] = item;
+          _laneFreeAt[i] = _freeAt(item);
+        }
+      }
     }
   }
 
@@ -309,7 +323,7 @@ extension _DanmakuLanes on DanmakuOverlayState {
     final height = style.fontSize * 1.4;
     final now = _free;
     final width = _size.width;
-    final top = look.topMargin.clamp(0, _size.height).toDouble();
+    final top = math.max(look.topMargin, widget.topClearance).clamp(0, _size.height).toDouble();
     final lanes = ((_size.height - top - look.bottomMargin) / height).floor().clamp(1, 1 << 20);
     final fixed = style.placement == LiveMessagePlacement.scroll ? null : style.placement;
     // The first free lane from its edge; the first one when all are taken.
@@ -425,6 +439,12 @@ final class _Flying {
   /// The time on its clock when a finger pinned it (D03.4); null while it
   /// flies.
   Duration? _pinnedAt;
+
+  /// Whether this item is currently pinned/paused in place.
+  bool get isPinned => _pinnedAt != null;
+
+  /// Whether this item's vertical span overlaps `[top, bottom)`.
+  bool overlapsVertically(double top, double bottom) => y < bottom && y + picture.height > top;
 
   /// Whether it changes on screen by itself: it scrolls, or a playing
   /// emoticon in it does.

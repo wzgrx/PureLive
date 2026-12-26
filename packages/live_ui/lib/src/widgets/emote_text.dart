@@ -1,13 +1,13 @@
 import 'package:live_ui/src/widgets/network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A piece of a chat message: text or an emote picture.
+/// One piece of a chat message: plain text or an inline emote picture.
 @immutable
 sealed class ChatSegment {
   const new();
 }
 
-/// Plain text.
+/// Plain text in a chat message.
 @immutable
 final class ChatTextSegment extends ChatSegment {
   /// Creates the text.
@@ -49,11 +49,10 @@ final class ChatEmoteSegment extends ChatSegment {
   int get hashCode => Object.hash(url, alt, asset);
 }
 
-/// A chat message with emote pictures inline, each as tall as
-/// [emoteScale] × the font size and centred on the line (UPGRADES B-12,
-/// B-13: the picture instead of its code). A bundled picture comes first;
-/// when it cannot be loaded the address is used, and the code is shown while
-/// a picture loads or when neither works.
+/// A chat message with emote pictures inline, each scaled proportionally via
+/// [MediaQuery.textScalerOf] (`scaledFontSize * emoteScale`) and centred on
+/// the line. A bundled picture comes first; when it cannot be loaded the
+/// network address is used, and the code is shown while loading or on failure.
 class EmoteText extends StatelessWidget {
   /// Shows [segments].
   const new(this.segments, {this.style, this.maxLines, this.overflow, this.emoteScale = 1.4, super.key});
@@ -70,7 +69,7 @@ class EmoteText extends StatelessWidget {
   /// Overflow of [maxLines].
   final TextOverflow? overflow;
 
-  /// Emote height relative to the font size.
+  /// Emote height relative to the scaled font size.
   final double emoteScale;
 
   /// The message as plain text: emotes become their [ChatEmoteSegment.alt].
@@ -86,7 +85,8 @@ class EmoteText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effective = DefaultTextStyle.of(context).style.merge(style);
-    final height = (effective.fontSize ?? 14) * emoteScale;
+    final scaledFontSize = MediaQuery.textScalerOf(context).scale(effective.fontSize ?? 14);
+    final height = scaledFontSize * emoteScale;
     return Text.rich(
       TextSpan(
         children: [

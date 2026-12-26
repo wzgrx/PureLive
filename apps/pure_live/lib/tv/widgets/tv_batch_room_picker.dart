@@ -37,12 +37,13 @@ Future<LiveRoom?> pickTvStoredRoom(
   BuildContext context, {
   List<LiveRoom> sourceRooms = const [],
   PickerSource initialSource = PickerSource.follows,
+  Set<String> excludedKeys = const {},
 }) async {
   final result = await showTvDialog<List<LiveRoom>>(
     context,
     builder: (_) => _TvBatchPicker(
       sourceRooms: sourceRooms,
-      excludedKeys: const {},
+      excludedKeys: excludedKeys,
       maxSelected: 1,
       initialSource: initialSource,
       single: true,
@@ -168,165 +169,169 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
   }
 
   @override
-  Widget build(BuildContext context) => TvDialog(
-    key: const ValueKey('tv-batch-room-dialog'),
-    title: i18n('room_picker_batch_title'),
-    width: 720,
-    actions: widget.single
-        ? [TvButton(focusNode: _close, label: i18n('cancel'), onTap: () => Navigator.pop(context))]
-        : const [],
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.65,
-      child: Shortcuts(
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(TraversalDirection.down),
-          SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(TraversalDirection.up),
-          SingleActivator(LogicalKeyboardKey.arrowLeft): DirectionalFocusIntent(TraversalDirection.left),
-          SingleActivator(LogicalKeyboardKey.arrowRight): DirectionalFocusIntent(TraversalDirection.right),
-        },
-        child: Focus(
-          onKeyEvent: _footerKey,
-          child: RoomPicker(
-            keyPrefix: 'tv-batch',
-            initialSource: widget.initialSource,
-            allowedSources: widget.allowedSources,
-            sourceRooms: widget.sourceRooms,
-            excludedKeys: widget.excludedKeys,
-            maxSelected: widget.maxSelected,
-            nativeScrolling: true,
-            showHiddenSelectionCount: widget.showHiddenSelectionCount,
-            onPicked: (room) {
-              if (widget.single) Navigator.pop(context, [room]);
-            },
-            onPickedMany: widget.single ? null : (rooms) => Navigator.pop(context, rooms),
-            inputBuilder: (context, text, changed) {
-              _query = text;
-              _queryChanged = changed;
-              return const SizedBox.shrink();
-            },
-            sourcesBuilder: (context, current, sources, select) {
-              _source = current;
-              return Wrap(
-                spacing: 8,
-                children: [
-                  if (_compact)
-                    TvButton(
-                      focusNode: _sources[current],
-                      small: true,
-                      onKey: _sourceKey,
-                      label: i18n(switch (current) {
-                        PickerSource.follows => 'favorites_title',
-                        PickerSource.history => 'room_picker_history_short',
-                        PickerSource.source => 'room_picker_source_short',
-                      }),
-                      onTap: () => unawaited(_chooseSource(sources, select)),
-                    )
-                  else
-                    for (final source in sources)
+  Widget build(BuildContext context) {
+    final scale = TvScale.of(context);
+    return TvDialog(
+      key: ValueKey(widget.single ? 'tv-stored-room-picker' : 'tv-batch-room-dialog'),
+      title: i18n(widget.single ? 'tv_room_pick_single' : 'room_picker_batch_title'),
+      size: TvDialogSize.lg,
+      actions: widget.single
+          ? [TvButton(focusNode: _close, label: i18n('cancel'), onTap: () => Navigator.pop(context))]
+          : const [],
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.65,
+        child: Shortcuts(
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(TraversalDirection.down),
+            SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(TraversalDirection.up),
+            SingleActivator(LogicalKeyboardKey.arrowLeft): DirectionalFocusIntent(TraversalDirection.left),
+            SingleActivator(LogicalKeyboardKey.arrowRight): DirectionalFocusIntent(TraversalDirection.right),
+          },
+          child: Focus(
+            onKeyEvent: _footerKey,
+            child: RoomPicker(
+              keyPrefix: 'tv-batch',
+              initialSource: widget.initialSource,
+              allowedSources: widget.allowedSources,
+              sourceRooms: widget.sourceRooms,
+              excludedKeys: widget.excludedKeys,
+              maxSelected: widget.maxSelected,
+              nativeScrolling: true,
+              showHiddenSelectionCount: widget.showHiddenSelectionCount,
+              onPicked: (room) {
+                if (widget.single) Navigator.pop(context, [room]);
+              },
+              onPickedMany: widget.single ? null : (rooms) => Navigator.pop(context, rooms),
+              inputBuilder: (context, text, changed) {
+                _query = text;
+                _queryChanged = changed;
+                return const SizedBox.shrink();
+              },
+              sourcesBuilder: (context, current, sources, select) {
+                _source = current;
+                return Wrap(
+                  spacing: scale.px(8),
+                  runSpacing: scale.px(8),
+                  children: [
+                    if (_compact)
                       TvButton(
-                        focusNode: _sources[source],
+                        focusNode: _sources[current],
                         small: true,
-                        selected: current == source,
                         onKey: _sourceKey,
-                        label: i18n(switch (source) {
+                        label: i18n(switch (current) {
                           PickerSource.follows => 'favorites_title',
                           PickerSource.history => 'room_picker_history_short',
                           PickerSource.source => 'room_picker_source_short',
                         }),
-                        onTap: () => select(source),
-                      ),
-                  TvButton(
-                    focusNode: _input,
-                    small: true,
-                    autofocus: true,
-                    selected: _query.isNotEmpty,
-                    label: i18n('room_picker_filter_short'),
-                    onTap: () => unawaited(_filter()),
-                    onKey: (node, event) {
-                      if (event is! KeyUpEvent && event.logicalKey == LogicalKeyboardKey.arrowDown) {
-                        _rows.currentState?.enter();
-                        return KeyEventResult.handled;
-                      }
-                      return KeyEventResult.ignored;
-                    },
-                  ),
-                ],
-              );
-            },
-            batchActionsBuilder: (context, count, limit, limited, selectAll, confirm, invert) => Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (_compact) ...[
-                    if (limited) Text('$count/$limit', style: TvScale.of(context).font(16)),
+                        onTap: () => unawaited(_chooseSource(sources, select)),
+                      )
+                    else
+                      for (final source in sources)
+                        TvButton(
+                          focusNode: _sources[source],
+                          small: true,
+                          selected: current == source,
+                          onKey: _sourceKey,
+                          label: i18n(switch (source) {
+                            PickerSource.follows => 'favorites_title',
+                            PickerSource.history => 'room_picker_history_short',
+                            PickerSource.source => 'room_picker_source_short',
+                          }),
+                          onTap: () => select(source),
+                        ),
                     TvButton(
-                      key: const ValueKey('tv-batch-select-all'),
-                      focusNode: _selectAll,
-                      label: i18n('room_picker_select_actions'),
+                      focusNode: _input,
                       small: true,
-                      onTap: () => unawaited(_chooseSelection(selectAll, invert)),
-                    ),
-                    TvButton(
-                      key: const ValueKey('tv-batch-confirm-many'),
-                      focusNode: _confirm,
-                      label: '${i18n('room_picker_confirm_short')} $count',
-                      small: true,
-                      kind: TvButtonKind.primary,
-                      onTap: confirm,
-                    ),
-                  ] else ...[
-                    Text(
-                      i18n('room_picker_selected_short', args: {'count': limited ? '$count/$limit' : '$count'}),
-                      style: TvScale.of(context).font(16),
-                    ),
-                    TvButton(
-                      focusNode: _close,
-                      label: i18n('cancel'),
-                      small: true,
-                      onTap: () => Navigator.pop(context),
-                    ),
-                    TvButton(
-                      key: const ValueKey('tv-batch-select-all'),
-                      focusNode: _selectAll,
-                      label: i18n('room_picker_select_all'),
-                      small: true,
-                      onTap: selectAll,
-                    ),
-                    TvButton(
-                      key: const ValueKey('tv-batch-invert'),
-                      label: i18n('room_picker_invert'),
-                      small: true,
-                      onTap: invert,
-                    ),
-                    TvButton(
-                      key: const ValueKey('tv-batch-confirm-many'),
-                      focusNode: _confirm,
-                      label: i18n('room_picker_confirm_short'),
-                      small: true,
-                      kind: TvButtonKind.primary,
-                      onTap: confirm,
+                      autofocus: true,
+                      selected: _query.isNotEmpty,
+                      label: i18n('room_picker_filter_short'),
+                      onTap: () => unawaited(_filter()),
+                      onKey: (node, event) {
+                        if (event is! KeyUpEvent && event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                          _rows.currentState?.enter();
+                          return KeyEventResult.handled;
+                        }
+                        return KeyEventResult.ignored;
+                      },
                     ),
                   ],
-                ],
+                );
+              },
+              batchActionsBuilder: (context, count, limit, limited, selectAll, confirm, invert) => Padding(
+                padding: EdgeInsets.only(top: scale.px(8)),
+                child: Wrap(
+                  spacing: scale.px(8),
+                  runSpacing: scale.px(8),
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (_compact) ...[
+                      if (limited) Text('$count/$limit', style: scale.font(16)),
+                      TvButton(
+                        key: const ValueKey('tv-batch-select-all'),
+                        focusNode: _selectAll,
+                        label: i18n('room_picker_select_actions'),
+                        small: true,
+                        onTap: () => unawaited(_chooseSelection(selectAll, invert)),
+                      ),
+                      TvButton(
+                        key: const ValueKey('tv-batch-confirm-many'),
+                        focusNode: _confirm,
+                        label: '${i18n('room_picker_confirm_short')} $count',
+                        small: true,
+                        kind: TvButtonKind.primary,
+                        onTap: confirm,
+                      ),
+                    ] else ...[
+                      Text(
+                        i18n('room_picker_selected_short', args: {'count': limited ? '$count/$limit' : '$count'}),
+                        style: scale.font(16),
+                      ),
+                      TvButton(
+                        focusNode: _close,
+                        label: i18n('cancel'),
+                        small: true,
+                        onTap: () => Navigator.pop(context),
+                      ),
+                      TvButton(
+                        key: const ValueKey('tv-batch-select-all'),
+                        focusNode: _selectAll,
+                        label: i18n('room_picker_select_all'),
+                        small: true,
+                        onTap: selectAll,
+                      ),
+                      TvButton(
+                        key: const ValueKey('tv-batch-invert'),
+                        label: i18n('room_picker_invert'),
+                        small: true,
+                        onTap: invert,
+                      ),
+                      TvButton(
+                        key: const ValueKey('tv-batch-confirm-many'),
+                        focusNode: _confirm,
+                        label: i18n('room_picker_confirm_short'),
+                        small: true,
+                        kind: TvButtonKind.primary,
+                        onTap: confirm,
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
-            listBuilder: (context, rooms, selected, pick) => TvRoomRows(
-              key: _rows,
-              rooms: rooms,
-              columns: 1,
-              onPicked: pick,
-              keyPrefix: 'tv-batch-pick',
-              subtitleOf: (room) => '${platformName(room.platform)} · ${room.roomId}',
-              selectedKeys: selected,
-              onLeaveUp: () => _sources[_source]!.requestFocus(),
-              onLeaveDown: widget.single ? _close.requestFocus : _selectAll.requestFocus,
+              listBuilder: (context, rooms, selected, pick) => TvRoomRows(
+                key: _rows,
+                rooms: rooms,
+                columns: 1,
+                onPicked: pick,
+                keyPrefix: widget.single ? 'tv-room-row' : 'tv-batch-pick',
+                subtitleOf: (room) => '${platformName(room.platform)} · ${room.roomId}',
+                selectedKeys: selected,
+                onLeaveUp: () => _sources[_source]!.requestFocus(),
+                onLeaveDown: widget.single ? _close.requestFocus : _selectAll.requestFocus,
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

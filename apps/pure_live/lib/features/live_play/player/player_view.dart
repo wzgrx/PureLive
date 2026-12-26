@@ -52,6 +52,9 @@ import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
+import 'package:pure_live/shared/translate/translation_control_sheet.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
+import 'package:pure_live/shared/translate/translation_widgets.dart';
 
 export 'package:pure_live/features/live_play/dialogs/player_dialogs.dart' show videoFits;
 
@@ -214,6 +217,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   late final ReplayScrubController _replayScrub;
   final FocusScopeNode _replayControls = FocusScopeNode(debugLabel: 'replay bottom controls');
   final VideoZoomController _zoom = VideoZoomController();
+  final PlayerStatusWidth _statusWidth = PlayerStatusWidth();
   String _zoomRoomKey = '';
   bool _disposing = false;
   final Set<int> _touchPointers = {};
@@ -234,7 +238,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
 
   /// Whether the picture's mini window button shows (U.2j: Android's
   /// picture-in-picture or the desktop mini window).
-  late final Future<bool> _pipSupported = RoomMiniScope.maybeOf(context)?.supported() ?? Future.value(false);
+  late final Future<bool> _pipSupported = RoomMiniScope.maybeOf(context)?.supported() ?? Future.syncValue(false);
 
   /// The picture keeps its element (and its texture) when picture-in-picture
   /// or a presentation swaps the layout around it (M13.16).
@@ -291,6 +295,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
 
   /// The platform's bundled emoticons, flown as pictures (U.2h c1).
   EmoteTable _emotes = EmoteTable.empty;
+  TranslationHost? _translationHost;
 
   LiveRoomController get _room => widget.controller;
 
@@ -303,12 +308,20 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   void initState() {
     super.initState();
     _zoomRoomKey = _room.room.identityKey;
-    if (widget.entryHint) _hintEpoch++;
+    if (widget.entryHint) unawaited(_maybeShowEntryHint());
     _paused = _room.session.state.status == PlaybackStatus.paused;
     _volume = _room.session.state.volume;
     _playback = _room.session.states.listen(_onPlayback);
-    _replayScrub = ReplayScrubController(archive: () => _room.archive, onInteract: _touch, onHolding: _holdControls);
+    _replayScrub = ReplayScrubController(
+      archive: () => _room.archive,
+      onInteract: _touch,
+      onHolding: _holdControls,
+      positionOf: () => _room.archivePosition,
+      seekTo: _room.seekArchive,
+    );
     _room.addListener(_syncReplayScrub);
+    _translationHost = ref.read(translationHostProvider);
+    unawaited(_translationHost!.attachRoom(_room));
     widget.replayRemote?.attach(this, onKey: _replayRemoteKey, onCancel: _cancelRemoteInteraction);
     _scheduleHide();
     // The bundled emoticons, read once per platform (as the chat list).
@@ -342,13 +355,15 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     }
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller.removeListener(_syncReplayScrub);
+      unawaited(_translationHost?.detachRoom(oldWidget.controller));
       _room.addListener(_syncReplayScrub);
+      unawaited(_translationHost?.attachRoom(_room));
       _replayScrub.syncOwner();
       _zoomRoomKey = _room.room.identityKey;
       _zoom.reset();
     }
     if (widget.arrangement == ControlsArrangement.inline) _locked = false;
-    if (widget.entryHint && !oldWidget.entryHint) _hintEpoch++;
+    if (widget.entryHint && !oldWidget.entryHint) unawaited(_maybeShowEntryHint());
     // Entering or leaving fullscreen shows the controls for a while, as a
     // new player did before the player kept its state.
     if (oldWidget.display != widget.display && !widget.pip) {
@@ -499,7 +514,9 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     widget.replayRemote?.detach(this);
     _replayControls.dispose();
     _zoom.dispose();
+    _statusWidth.dispose();
     _room.removeListener(_syncReplayScrub);
+    unawaited(_translationHost?.detachRoom(_room));
     _replayScrub.dispose();
     _hide?.cancel();
     _doubleTapWindow?.cancel();
@@ -825,6 +842,16 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     return (flying, local);
   }
 
+  static const String _portraitEntryHintedKey = 'live_play.portraitEntryHinted';
+
+  Future<void> _maybeShowEntryHint() async {
+    final meta = _room.store.meta;
+    final seen = await meta.get(_portraitEntryHintedKey);
+    if (!mounted || seen == '1') return;
+    setState(() => _hintEpoch++);
+    await meta.set(_portraitEntryHintedKey, '1');
+  }
+
   /// How far the controls' bars reach into the picture at the top and the
   /// bottom in this arrangement (the danmaku under them cannot be tapped;
   /// the flying gifts keep clear of them, A08.12).
@@ -832,11 +859,8 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     final padding = MediaQuery.paddingOf(context);
     return switch (widget.arrangement) {
       ControlsArrangement.inline => (controlBarHeight, controlBarHeight),
-      ControlsArrangement.landscape => (padding.top + controlBarHeight, padding.bottom + controlBarHeight),
-      ControlsArrangement.portraitFullscreen => (
-        padding.top + 4 + portraitRowHeight * 2,
-        padding.bottom + 8 + portraitRowHeight * 2,
-      ),
+      ControlsArrangement.landscape ||
+      ControlsArrangement.portraitFullscreen => (padding.top + controlBarHeight, padding.bottom + controlBarHeight),
     };
   }
 
@@ -864,6 +888,15 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   }
 
   Future<void> _showChatList() async {
+    final panels = RoomPanelScope.maybeOf(context);
+    if (panels != null) {
+      if (panels.value == RoomPanelKind.chatList) {
+        panels.close();
+      } else {
+        panels.open(RoomPanelKind.chatList);
+      }
+      return;
+    }
     _holdControls(true);
     final room = _room;
     final memory = RoomViewMemory()..chatTab = room.isArchive ? 1 : 0;
@@ -875,6 +908,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
           key: const ValueKey('fullscreen-chat-panel'),
           title: i18n('danmaku_list'),
           onClose: close,
+          onVideoOverlay: !_inline,
           child: ChatPanel(controller: room, memory: memory, composerCollapsed: true),
         ),
       );
@@ -894,6 +928,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     required _FpsSettings fps,
     required String pausedBehavior,
     required int maxVisible,
+    double topClearance = 0,
     bool stacked = false,
   }) => ClipRect(
     child: RepaintBoundary(
@@ -930,6 +965,8 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                 emotes: _emotes,
                 // A08.12: gifts fly clear of the bars (fullscreen, landscape).
                 giftClearance: _giftClearance(),
+                // RM-088: keep flying danmaku clear of fullscreen top bar icons.
+                topClearance: topClearance,
               );
             },
           );
@@ -1074,8 +1111,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     final padding = MediaQuery.paddingOf(context);
     final badgeTop = switch (arrangement) {
       ControlsArrangement.inline => 10.0,
-      ControlsArrangement.landscape => padding.top + controlBarHeight + 8,
-      ControlsArrangement.portraitFullscreen => padding.top + 4 + portraitRowHeight * 2 + 8,
+      ControlsArrangement.landscape || ControlsArrangement.portraitFullscreen => padding.top + controlBarHeight + 8,
     };
     var bottomBar = PlayerBottomBar(actions: actions) as Widget;
     if (_room.isArchive && MediaQuery.navigationModeOf(context) == NavigationMode.directional) {
@@ -1120,7 +1156,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
         final previewBudget =
             (picture.maxHeight -
                     padding.vertical -
-                    (portraitRows ? portraitRowHeight * 4 + 16 : controlBarHeight * 2) -
+                    controlBarHeight * 2 -
                     48 -
                     (arrangement != ControlsArrangement.inline || widget.replayActionsInBar ? 48 : 0))
                 .clamp(28.0, 128.0);
@@ -1221,6 +1257,11 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                                     fps: fps,
                                     pausedBehavior: pausedBehavior,
                                     maxVisible: maxVisible,
+                                    // Keep flying danmaku clear of visible top-bar icons in BOTH
+                                    // fullscreen and inline modes (fixes inline overlap with [🎧][📺][⧉]).
+                                    topClearance: _controls && !_locked && pictureHasControls(_room.stage)
+                                        ? (_inline ? controlBarHeight : padding.top + controlBarHeight + 4)
+                                        : 0,
                                     stacked: portraitRows && portraitChatLayout == 'stacked',
                                   ),
                                 ],
@@ -1235,76 +1276,79 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                 ),
               ),
             ),
-            if (!pip)
+            if (!pip && !_locked)
               PlaybackHud(
                 telemetry: _room.telemetry,
-                controls: _controls && !_locked,
+                controls: _controls,
                 clearance: _giftClearance(),
                 fullscreen: !_inline,
                 phone: widget.platform.mobile,
                 compactHeader: arrangement == ControlsArrangement.landscape && !_inline,
-                compactLeading: const PlayerBattery(),
+                compactLeading: PlayerStatusMeasure(onWidth: _statusWidth.reportBattery, child: const PlayerBattery()),
               ),
             // U.2k c9: the local gift banner, on its own layer in the middle of
             // the picture, clear of the bars (D08.4).
             if (LocalRoomScope.maybeOf(context) case final local?)
               LocalGiftLayer(session: local, fullscreen: !_inline, clearance: _bannerClearance()),
-            // U.2g c18: the replay mark stays whether the controls show or not.
+            // RM-026 & RM-035 / Sheet 15 & 22: unified Top-Left vertical badge
+            // stack (Column spacing: 6) holding RecordingBadge, CatchupBadge,
+            // and PortraitDiagnosticsBadge — 0 coordinate collision!
             Positioned(
-              left: 10 + (_inline ? 0 : padding.left),
-              top: arrangement == ControlsArrangement.inline ? 52 : badgeTop,
-              child: CatchupBadge(controller: _room, onOpenGuide: widget.onOpenGuide),
-            ),
-            // F.1d: "显示识别状态" (3.x: 12 from the left, 62 from the top).
-            if (!_inline && !pip && !_locked && _controls)
-              Positioned(
-                right: 12 + padding.right,
-                top: badgeTop,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (look.listEnabled)
-                      IconButton(
-                        key: const ValueKey('fullscreen-chat-list'),
-                        tooltip: i18n('danmaku_style_open_list'),
-                        icon: const Icon(AppIcons.chatColumn, color: OnVideoColors.foreground),
-                        onPressed: () => unawaited(_showChatList()),
+              left: 16 + (_inline ? 0 : padding.left),
+              top: (!_controls || _locked)
+                  ? 10 + (_inline ? 0 : padding.top)
+                  : (arrangement == ControlsArrangement.inline ? 52 : badgeTop),
+              child: Column(
+                key: const ValueKey('live-play-top-left-badges'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 6,
+                children: [
+                  if (!_controls || _locked)
+                    IgnorePointer(
+                      child: KeyedSubtree(
+                        key: const ValueKey('live-play-recording-corner'),
+                        child: RoomRecordingBadge(room: _room.room, compact: true),
                       ),
-                    FullscreenSuperChatButton(controller: _room),
+                    )
+                  else if (arrangement != ControlsArrangement.inline)
+                    RoomRecordingBadge(
+                      room: _room.room,
+                      showsRecording: arrangement != ControlsArrangement.landscape || _room.site.id == SiteIds.iptv,
+                      tapKey: const ValueKey('live-play-recording-mark'),
+                      onTap: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.record),
+                    ),
+                  CatchupBadge(controller: _room, onOpenGuide: widget.onOpenGuide),
+                  if (diagnostics) PortraitDiagnosticsBadge(session: _room.session, orientation: widget.orientation),
+                ],
+              ),
+            ),
+            // RM-025, RM-030 & RM-051 / Sheet 15 & 22: unified Top-Right
+            // dark-scrim stack holding ZoomReset (inline + fullscreen),
+            // ChatList, and SuperChat (fullscreen) — 0 coordinate collision!
+            if (!pip && !_locked && _controls)
+              Positioned(
+                right: 16 + (_inline ? 0 : padding.right),
+                top: _inline ? controlBarHeight : badgeTop,
+                child: Row(
+                  key: const ValueKey('live-play-top-right-badges'),
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    VideoZoomResetButton(controller: _zoom),
+                    if (!_inline && look.listEnabled)
+                      Material(
+                        color: OnVideoColors.scrim,
+                        shape: const CircleBorder(side: BorderSide(color: OnVideoColors.borderSubtle)),
+                        child: VideoIconButton(
+                          key: const ValueKey('fullscreen-chat-list'),
+                          tooltip: i18n('danmaku_style_open_list'),
+                          icon: const Icon(AppIcons.chatColumn, color: OnVideoColors.foreground),
+                          onPressed: () => unawaited(_showChatList()),
+                        ),
+                      ),
+                    if (!_inline) FullscreenSuperChatButton(controller: _room),
                   ],
-                ),
-              ),
-            if (diagnostics)
-              Positioned(
-                left: 12 + (_inline ? 0 : padding.left),
-                top: arrangement == ControlsArrangement.inline ? 62 : badgeTop + 30,
-                child: PortraitDiagnosticsBadge(session: _room.session, orientation: widget.orientation),
-              ),
-            // The recording mark: in the inline title bar while the controls
-            // show; under the fullscreen bars (U.2c), where the landscape bar's
-            // record button carries a recording's time itself (U.2a2 c8); mark
-            // and figure alone in the corner while they are hidden.
-            if (!_controls || _locked)
-              Positioned(
-                key: const ValueKey('live-play-recording-corner'),
-                // B09 c2 (audit B-10): clear of a cut-out on the left in
-                // landscape, like the marks under the bars.
-                left: 12 + (_inline ? 0 : padding.left),
-                top: 10 + (_inline ? 0 : padding.top),
-                child: IgnorePointer(child: RoomRecordingBadge(room: _room.room, compact: true)),
-              )
-            else if (arrangement != ControlsArrangement.inline)
-              Positioned(
-                left: 16 + padding.left,
-                top: badgeTop,
-                child: GestureDetector(
-                  key: const ValueKey('live-play-recording-mark'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => RoomPanelScope.maybeOf(context)?.open(RoomPanelKind.record),
-                  child: RoomRecordingBadge(
-                    room: _room.room,
-                    showsRecording: arrangement != ControlsArrangement.landscape || _room.site.id == SiteIds.iptv,
-                  ),
                 ),
               ),
             RepaintBoundary(
@@ -1326,6 +1370,39 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                         builder: (context, controls, _) => Stack(
                           fit: StackFit.expand,
                           children: [
+                            // RM-018 / Sheet 15: while locked, tapping reveals
+                            // a clean left:16 aligned status pill alongside
+                            // LockButton that auto-fades after 3 s.
+                            if (_locked && !_inline)
+                              Positioned(
+                                left: 16 + padding.left,
+                                top: 12 + padding.top,
+                                child: Row(
+                                  key: const ValueKey('live-play-locked-status'),
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const PlayerBattery(),
+                                    const SizedBox(width: 6),
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: OnVideoColors.scrim,
+                                        border: Border.all(color: OnVideoColors.borderSubtle),
+                                        borderRadius: AppRadii.xs,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        child: PlayerClock(
+                                          style: Theme.of(context).textTheme.labelSmall?.emphasis.tabular.copyWith(
+                                            fontSize: batteryFontSize,
+                                            color: OnVideoColors.foreground,
+                                            height: 1.1,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             // The bars on the edges: on a picture lower than the
                             // two (a 16:9 picture under 285 wide) their shades
                             // overlap instead of overflowing (B09 c3).
@@ -1337,20 +1414,15 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                                 child: PlayerTopBar(
                                   actions: controls ? actions : actions.reducedCopy(),
                                   showStatus: _controls && !_locked,
+                                  statusWidth: _statusWidth,
                                 ),
                               ),
                             if (!_locked && controls) Positioned(left: 0, right: 0, bottom: 0, child: bottomBar),
-                            if (!_locked && controls)
-                              Positioned(
-                                right: 16 + padding.right,
-                                top: (portraitRows ? portraitRowHeight * 2 + 8 : controlBarHeight + 4) + padding.top,
-                                child: VideoZoomResetButton(controller: _zoom),
-                              ),
                             if (!_locked && controls && _room.isArchive)
                               Positioned(
                                 left: padding.left,
                                 right: padding.right,
-                                bottom: padding.bottom + (portraitRows ? portraitRowHeight * 2 + 12 : controlBarHeight),
+                                bottom: padding.bottom + controlBarHeight,
                                 child: RoomReplayTransport(
                                   controller: _room,
                                   immersive: arrangement != ControlsArrangement.inline || widget.replayActionsInBar,
@@ -1363,7 +1435,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                               Positioned(
                                 left: padding.left,
                                 right: padding.right,
-                                bottom: padding.bottom + (portraitRows ? portraitRowHeight * 2 + 12 : controlBarHeight),
+                                bottom: padding.bottom + controlBarHeight,
                                 child: RoomLiveRewindBar(
                                   key: ValueKey('live-rewind-${_room.room.identityKey}'),
                                   session: _room.session,
@@ -1393,14 +1465,18 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
               ),
             ),
             if (portraitRows && widget.entryHint && _hintEpoch > 0)
-              PortraitEntryHint(
-                key: ValueKey('hint-$_hintEpoch'),
-                bottom: padding.bottom + 8 + portraitRowHeight * 2 + 16,
-              ),
+              PortraitEntryHint(key: ValueKey('hint-$_hintEpoch'), bottom: padding.bottom + controlBarHeight + 16),
           ],
         );
       },
     );
+    final (topBarH, bottomBarH) = _bars();
+    final isDouyinVertical = widget.display == RoomDisplay.portraitFullscreen && _room.site.id == SiteIds.douyin;
+    final captionLayoutKey = switch (widget.display) {
+      RoomDisplay.inline => 'inline',
+      RoomDisplay.portraitFullscreen => isDouyinVertical ? 'douyinVertical' : 'portraitFullscreen',
+      RoomDisplay.fullscreen || RoomDisplay.windowFullscreen => 'landscape',
+    };
     return ColoredBox(
       color: OnVideoColors.ground,
       child: MouseRegion(
@@ -1410,6 +1486,22 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
           children: [
             video,
             Positioned(left: 0, top: 0, right: 0, bottom: widget.overlayBottom, child: overlay),
+            if (!widget.pip)
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: widget.overlayBottom,
+                child: RoomCaptionLayer(
+                  layoutKey: captionLayoutKey,
+                  isDouyinVertical: isDouyinVertical,
+                  controlsVisible: _controls,
+                  locked: _locked,
+                  topObstruction: _controls && !_locked ? topBarH : 0,
+                  bottomObstruction: _controls && !_locked ? bottomBarH : 0,
+                  onOpenTranscript: () => unawaited(showTranscriptDrawerSheet(context)),
+                ),
+              ),
           ],
         ),
       ),

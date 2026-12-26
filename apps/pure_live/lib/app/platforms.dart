@@ -5,6 +5,7 @@ import 'package:live_danmaku/live_danmaku.dart';
 import 'package:live_iptv/live_iptv.dart';
 import 'package:live_media/live_media.dart';
 import 'package:live_net/live_net.dart';
+import 'package:live_proxy/live_proxy.dart';
 import 'package:live_store/live_store.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/danmaku/connection_health.dart';
@@ -15,18 +16,24 @@ import 'package:pure_live/shared/danmaku/managed_connection.dart';
 /// `appProxyPort`). Read at every request and handshake, so a change needs
 /// no new client (3.x rebuilt dio).
 final class SettingsProxyPolicy implements ProxyPolicy {
-  /// Creates the policy over [settings].
-  new(this.settings);
+  /// Creates the policy over [settings] with optional [smart] subscription routing.
+  new(this.settings, {this.smart});
 
   /// The settings.
   final SettingsStore settings;
 
+  /// Optional smart subscription / local-bridge policy taking precedence when enabled.
+  final SmartProxyPolicy? smart;
+
   @override
-  ProxyRoute routeFor(String site, Uri url) => proxyRouteFrom(
-    enabled: settings.get(Settings.enableAppProxy),
-    host: settings.get(Settings.appProxyHost),
-    port: settings.get(Settings.appProxyPort),
-  );
+  ProxyRoute routeFor(String site, Uri url) {
+    if (smart != null && smart!.isEnabled()) return smart!.routeFor(site, url);
+    return proxyRouteFrom(
+      enabled: settings.get(Settings.enableAppProxy),
+      host: settings.get(Settings.appProxyHost),
+      port: settings.get(Settings.appProxyPort),
+    );
+  }
 }
 
 /// The playback proxy settings as live_net's [ProxyPolicy] (3.x
@@ -37,18 +44,24 @@ final class SettingsProxyPolicy implements ProxyPolicy {
 /// when the app proxy is on. Recording keeps the app proxy (3.x routed its
 /// relays through `enableAppProxy`). Read at every request.
 final class PlaybackProxyPolicy implements ProxyPolicy {
-  /// Creates the policy over [settings].
-  new(this.settings);
+  /// Creates the policy over [settings] with optional [smart] subscription routing.
+  new(this.settings, {this.smart});
 
   /// The settings.
   final SettingsStore settings;
 
+  /// Optional smart subscription / local-bridge policy keeping API & video exit IP identical.
+  final SmartProxyPolicy? smart;
+
   @override
-  ProxyRoute routeFor(String site, Uri url) => proxyRouteFrom(
-    enabled: settings.get(Settings.enableProxy),
-    host: settings.get(Settings.proxyHost),
-    port: settings.get(Settings.proxyPort),
-  );
+  ProxyRoute routeFor(String site, Uri url) {
+    if (smart != null && smart!.isEnabled()) return smart!.routeFor(site, url);
+    return proxyRouteFrom(
+      enabled: settings.get(Settings.enableProxy),
+      host: settings.get(Settings.proxyHost),
+      port: settings.get(Settings.proxyPort),
+    );
+  }
 }
 
 /// The sealed cookies as live_net's [CookieVault] (M9: `cookieFor` and

@@ -4,12 +4,12 @@ import 'package:material_ui/material_ui.dart';
 // `buildModernCard`, `buildSwitchTile`, `buildTile`, `buildSliderTile`,
 // `SectionTitle`, `MenuListTile`) are gone: every page uses the one settings
 // row ([SettingsGroup], [SettingsLinkRow], [SettingsSwitchRow] …,
-// docs/A-界面设计/A02-组件/A02.1-通用组件 c16), and reading columns are at most 720 wide
-// instead of 3.x's 960 (U.1c c18).
+// docs/A-界面设计/A02-组件/A02.1-通用组件 c16), and reading columns use the v6.0
+// centered 820 px track (Wave 3 ST-012).
 
 /// The widest a reading column gets on large screens (settings-like pages,
-/// details; docs/specs/UI.md §5.3): one column, centred.
-const double readableContentMaxWidth = 720;
+/// details; PureLive v6.0 Wave 3 ST-012): one column, centred.
+const double readableContentMaxWidth = 820;
 
 /// Marks the content side of a wide settings window for all shared pages.
 class SettingsPane extends InheritedWidget {
@@ -40,7 +40,7 @@ class ReadableContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Align(
-    alignment: alignment ?? (SettingsPane.of(context) ? AlignmentDirectional.topStart : Alignment.topCenter),
+    alignment: alignment ?? Alignment.topCenter,
     child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: child,

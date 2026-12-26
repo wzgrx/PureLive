@@ -192,8 +192,8 @@ final class RoomCardAppearance {
     );
   }
 
-  /// Default corner radius.
-  static const double defaultCornerRadius = 20;
+  /// Default corner radius (`AppRadii.md` = 12 px).
+  static const double defaultCornerRadius = 12;
 
   /// Smallest corner radius.
   static const double minCornerRadius = 0;
@@ -385,6 +385,19 @@ abstract final class RoomCardLayoutMetrics {
     return math.max(minimumInteractiveContent, math.max(avatarHeight, contentHeight)) + verticalPadding * 2;
   }
 
+  /// Height of the caption region beneath a 16:9 cover card.
+  static double captionHeight({
+    required bool dense,
+    RoomCardAppearance appearance = RoomCardAppearance.standard,
+    TextScaler textScaler = TextScaler.noScaling,
+    LiveFontSizes fontSizes = const LiveFontSizes(),
+  }) {
+    final baseHeight = dense ? 64.0 : 72.0;
+    final padding = dense ? 16.0 : 20.0;
+    final textHeight = _textHeight(appearance: appearance, dense: dense, textScaler: textScaler, sizes: fontSizes);
+    return math.max(baseHeight, textHeight + padding);
+  }
+
   /// Height of a card [itemWidth] wide in a grid.
   static double gridMainAxisExtent({
     required double itemWidth,
@@ -396,12 +409,8 @@ abstract final class RoomCardLayoutMetrics {
     if (appearance.layout == RoomCardLayout.compact) {
       return compactHeight(appearance: appearance, dense: dense, textScaler: textScaler, fontSizes: fontSizes);
     }
-    final baseCaptionHeight = dense ? 72.0 : 84.0;
-    final scaledCaptionHeight =
-        _textHeight(appearance: appearance, dense: dense, textScaler: textScaler, sizes: fontSizes) +
-        (dense ? 16.0 : 20.0);
-    final captionHeight = math.max(baseCaptionHeight, scaledCaptionHeight);
-    return math.max(0, itemWidth) * 9 / 16 + captionHeight;
+    return math.max(0, itemWidth) * 9 / 16 +
+        captionHeight(dense: dense, appearance: appearance, textScaler: textScaler, fontSizes: fontSizes);
   }
 
   static double _textHeight({
@@ -410,7 +419,7 @@ abstract final class RoomCardLayoutMetrics {
     required TextScaler textScaler,
     required LiveFontSizes sizes,
   }) {
-    // The card's styles: title t13/t15, streamer t12/t13 (dense/normal).
+    // The card's styles: title bodyMedium/titleMedium, metadata bodySmall/bodyMedium.
     // Text rounds each laid-out line up to a logical pixel. Round each
     // budget separately too, rather than losing fractions across three rows.
     final titleHeight = (textScaler.scale(dense ? sizes.bodyMedium : sizes.titleMedium) * 1.3).ceilToDouble();
@@ -418,8 +427,8 @@ abstract final class RoomCardLayoutMetrics {
     final gap = dense ? 2.0 : 3.0;
     var height = titleHeight;
     if (appearance.showAnchorName) height += gap + subtitleHeight;
-    // Cover durations stay on the image. Only compact cards reserve a line.
-    if (appearance.layout == RoomCardLayout.compact && appearance.showLiveDuration) {
+    // Live duration sits in the caption metadata line in both cover and compact layouts.
+    if (appearance.showLiveDuration) {
       height += gap + subtitleHeight;
     }
     return height;

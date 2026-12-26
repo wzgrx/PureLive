@@ -1,37 +1,35 @@
-# 当前维护方针与公告（v6.0 起生效）
+# 维护方针 / Maintenance Policy
 
-生效日期：2026-12-11
+纯粹直播（PureLive）致力于保持开放、务实、可持续的开源社区协作模式。提交 Issue 或 Pull Request 前，请先了解以下方针。
 
-为保证项目长期可维护、稳定运行，自 **v6.0** 起执行以下维护与反馈规范，请提交任何 Issue 或 PR 前务必阅读。
+## 一、全面开放的需求与反馈受理
 
-## 一、Bug 反馈受理规则（仅限 6.0 最新版，缺版本或日志不予处理）
+我们**全面欢迎并开放**以下所有类型的社区参与：
 
-- **当前重心**：项目现阶段主要维护**稳定性与 Bug 修复**。
-- **仅受理 6.0 最新版本**：只处理基于 **6.0 最新版本**（如 [v6.0.0+6000](https://github.com/wzgrx/PureLive/releases/tag/v6.0.0%2B6000) 及后续 6.0+ 最新版本）的 Bug 反馈。旧版本（5.x / 4.x / 3.x）的历史 Issue 已统一关闭；如问题在 6.0 最新版仍存在，请按表单重新提交。
-- **必填版本号与日志**：提交 Bug 反馈**必须写明完整应用版本号，并附上完整运行日志**（导出路径：`设置 → 通用与网络 → 高级诊断 → 日志管理`，打开调试级别复现后导出）。**未填写版本号或未提供日志的反馈将不予处理，直接关闭。**
+1. **功能需求（Feature Request）**：欢迎分享真实使用场景、交互痛点与功能构想——**不需要先写好代码或自备 PR**，清晰描述场景即可发起讨论。
+2. **Bug 反馈与稳定性问题**：欢迎反馈任何版本（推荐最新稳定/测试版）上的闪退、播放、弹幕、录制、多端适配或数据迁移问题；日志与截图能大幅加速定位，但即使一时难以导出也欢迎先提交核心复现步骤。
+3. **直播平台支持与适配修复**：欢迎反馈现有平台接口失效、清晰度/弹幕异常，也欢迎提出新直播平台支持请求或贡献适配器。
+4. **UI / UX 与无障碍优化**：欢迎针对手机、平板、桌面端、Android TV 及大字号/焦点导航提出界面布局与交互改进建议。
+5. **多语言国际化与实时翻译**：欢迎修正 15 种界面语言的翻译问题，或反馈字幕与实时翻译体验。
 
-## 二、功能需求与 UI 相关改动说明
+## 二、开放包容的贡献与 AI 辅助原则
 
-此前版本因个人化需求过多（不同用户需求各异且相互冲突），导致项目代码急剧膨胀、难以持续维护。因此：
+- **人类开发者与任意 AI 辅助 PR 均同等欢迎**：无论你是手写代码，还是借助 **DeepSeek、Qwen、Gemini、Codex、Claude 或其他任何 AI 模型** 协助开发，我们都热烈欢迎你的贡献。
+- **不设任何 AI 模型门槛**：项目**不要求**特定模型品牌、版本或推理档位。PR 能否合入**只看工程结果**：
+  - 问题定位是否准确、改动是否聚焦最小范围；
+  - 是否符合架构分层（[ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)）与设计支柱（[DESIGN_PILLARS.md](docs/architecture/DESIGN_PILLARS.md)）；
+  - 是否包含必要的单测/回归测试，并通过 `bash scripts/gate.sh --all` 与 CI 门禁。
+- **为弱上下文/中小模型提供专门护栏**：仓库内置了 [AI 维护指南](docs/guides/AI_MAINTENANCE_GUIDE.md)、[模块地图](docs/architecture/MODULE_MAP.md) 与每个包 25–45 行的一页 `README.md`，确保各类 AI 与新手开发者都能低门槛、零踩坑地参与维护。
 
-- **更新节奏**：功能需求与 UI 相关改动，一般**一个月以上**才会视情况考虑评估或统一更新，日常不再受理零散功能许愿。
-- **新功能请自行使用 AI 完整实现后提交可审查 PR**：
+## 三、隐私与安全红线
 
-> 需要新功能，请自行完成 UI 设计和代码实现 后提交可审查的 PR，再由维护者后续审核。
->
-> - **UI 设计与代码实现均须使用 Opus 5.5 high 或更高规格 AI 模型**，并声明实际使用的模型、版本、推理档位和用途。
-> - **有界面变化须附设计说明、实现前后截图，以及受影响布局和状态的验证**；无界面变化请说明。
-> - **提供完整代码、适当回归测试、完整门禁结果和实际平台验证材料**，并说明设置默认值、升级兼容及维护成本。
-> - **不接受仅有想法、设计稿或半成品的功能开发请求**。模型声明本身不等于质量验收，提交 PR 不保证排期或合并。
-> - **上述模型要求针对新功能 PR**。维护范围内的 bug 修复、稳定性修复和文档贡献，继续按贡献规范审查。
-
-## 三、安全问题与隐私
-
-安全漏洞请按 [SECURITY.md](SECURITY.md) 私下反馈；任何 Issue、日志与截图中均严禁包含 Cookie、令牌、账号密码或真实 IP。
+- 任何公开 Issue、PR、日志与截图中均**严禁**包含真实 Cookie、令牌、API Key、账号密码或个人敏感信息。
+- 安全漏洞请遵循 [SECURITY.md](SECURITY.md) 通过 GitHub Security Advisories 私下报告。
 
 ---
 
-### English Summary (Effective 2026-12-11)
+### English Summary
 
-- **Bug reports (v6.0+ latest only)**: Maintenance is currently focused on stability and bug fixes. Only bug reports reproduced on the **latest v6.0+ release** are accepted, and **both the exact app version and logs are strictly required** (reports missing version or logs will be closed without processing).
-- **Feature requests & UI changes**: To prevent unbounded maintenance sprawl, feature/UI updates are reviewed on a 1+ month cadence at earliest. Idea-only requests, mockups, or partial work are not accepted. Contributors requesting new features must complete both UI design and full code implementation using **Opus 5.5 high or higher** (declaring model, version, reasoning effort, and usage), attach before/after UI screenshots and layout/state verification, full regression tests, full gate results, real-platform evidence, defaults, upgrade compatibility, and maintenance cost analysis, and submit a reviewable PR. Bug fixes, stability fixes, and documentation PRs follow standard [CONTRIBUTING.md](CONTRIBUTING.md) rules.
+- **All contribution types are open**: Feature requests (ideas welcome — no PR required upfront), bug reports, live platform fixes/new platforms, UI/UX & accessibility suggestions, and localization/translation improvements are all openly accepted.
+- **No AI model gatekeeping**: Contributions written by humans or assisted by **any AI model (including DeepSeek, Qwen, Gemini, Codex, Claude, etc.)** are equally welcome. PRs are reviewed strictly on code quality, architectural adherence, tests, and passing `scripts/gate.sh` / CI checks.
+- **Privacy & security**: Never post cookies, tokens, API keys, or credentials in issues or PRs. Report security vulnerabilities privately per [SECURITY.md](SECURITY.md).
