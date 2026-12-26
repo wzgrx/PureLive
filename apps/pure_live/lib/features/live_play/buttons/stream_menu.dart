@@ -51,9 +51,22 @@ String _compactLineName(String line) {
 /// - `≥420 px`: `原画 · 线路1`
 /// - `350–419 px`: `原画·线1`
 /// - `<350 px`: `原画`
+/// Compact trigger-pill quality label: strips verbose gateway annotations
+/// (`· 免登画质`) so narrow portrait bars (e.g. Douyu `蓝光8M · 免登画质`) stay crisp
+/// while the opened menu/drawer still displays the full [platformQualityLabel].
+String compactTriggerQualityLabel(LivePlayQuality quality) =>
+    '${platformQualityName(quality.quality)}${quality.isPlaybackUnconfirmed ? '?' : ''}';
+
+/// Builds the 3-tier unified quality·line trigger pill label with long-quality protection.
 String mergedStreamPillLabel({required String quality, required String line, required double viewportWidth}) {
   final cleanLine = _stripLineMeta(line);
-  if (cleanLine.isEmpty || viewportWidth < mergedPickerCompactMinWidth) return quality;
+  // Long quality names (e.g. Douyu `蓝光10M`, `1080P 高清`) drop the line suffix
+  // below 420 px so portrait control bars never overflow or clip the trigger pill.
+  if (cleanLine.isEmpty ||
+      viewportWidth < mergedPickerCompactMinWidth ||
+      (viewportWidth < mergedPickerFullMinWidth && quality.runes.length >= 5)) {
+    return quality;
+  }
   if (viewportWidth < mergedPickerFullMinWidth) return '$quality·${_compactLineName(cleanLine)}';
   return '$quality · $cleanLine';
 }
@@ -478,11 +491,12 @@ class _MergedStreamButtonState extends State<_MergedStreamButton> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = LiveColorTokens.of(context);
-    final qualityLabel = platformQualityLabel(widget.current);
+    final qualityLabel = compactTriggerQualityLabel(widget.current);
     final lineLabel = !widget.compactLabel && widget.playback.lineCount > 1
         ? widget.lines.name(widget.playback.lineIndex)
         : '';
     final label = mergedStreamPillLabel(quality: qualityLabel, line: lineLabel, viewportWidth: widget.viewportWidth);
+    final pillMaxWidth = widget.compactLabel ? 112.0 : (widget.viewportWidth < 460 ? 128.0 : 188.0);
     final active = !widget.switching;
     final ink = widget.onVideo
         ? (active ? OnVideoColors.foreground : OnVideoColors.disabled)
@@ -502,9 +516,10 @@ class _MergedStreamButtonState extends State<_MergedStreamButton> {
             borderRadius: AppRadii.chip,
             onTap: active ? () => unawaited(_tap()) : null,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
+              constraints: BoxConstraints(
                 minHeight: kMinInteractiveDimension,
                 minWidth: kMinInteractiveDimension,
+                maxWidth: pillMaxWidth,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3),

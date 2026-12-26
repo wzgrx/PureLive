@@ -38,7 +38,7 @@ final class _Site extends LiveSite {
   Future<LiveRoom> getRoomDetail({required String roomId}) {
     requested.add(roomId);
     onRequest?.call(roomId);
-    return gates[roomId]?.future ?? Future.value(details[roomId] ?? _room(id, roomId));
+    return gates[roomId]?.future ?? Future.syncValue(details[roomId] ?? _room(id, roomId));
   }
 }
 

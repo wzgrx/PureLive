@@ -4,7 +4,7 @@ publish_to: none
 version: 0.1.0
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.14.4
 
 resolution: workspace
 
@@ -13,6 +13,7 @@ dependencies:
   live_core: any
   live_media: any
   live_net: any
+  live_translate: any
   meta: ^1.19.0
   path: ^1.9.1
   pinyindart: ^0.0.1

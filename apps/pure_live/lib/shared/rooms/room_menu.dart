@@ -417,15 +417,15 @@ Future<bool> unfollowRoom(
     final index = before.indexWhere(room.hasSameIdentity);
     final stored = index < 0 ? room : before[index];
     if (!await store.follows.remove(room)) return false;
-    final toast = AppToast(
-      i18n('room_unfollowed', args: {'name': name}),
-      actionLabel: i18n('room_undo'),
-      onAction: () => unawaited(_restore(store, stored, index)),
-    );
-    if (messenger != null) {
-      showAppToastOn(messenger, toast);
+    final message = i18n('room_unfollowed', args: {'name': name});
+    final undoLabel = i18n('room_undo');
+    void restore() => unawaited(_restore(store, stored, index));
+    if (context.mounted && LiveIslandScope.maybeOf(context) != null) {
+      LiveIsland.showUndo(context, message: message, undoLabel: undoLabel, onUndo: restore);
+    } else if (messenger != null) {
+      showAppToastOn(messenger, AppToast(message, actionLabel: undoLabel, onAction: restore));
     } else {
-      AppNavigator.showToast(toast);
+      AppNavigator.showToast(AppToast(message, actionLabel: undoLabel, onAction: restore));
     }
     return true;
   } on Object catch (error, stack) {

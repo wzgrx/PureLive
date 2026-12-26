@@ -122,7 +122,7 @@ void main() {
     final path = Platform.environment['PURELIVE_FEEDBACK_FONT'];
     if (path != null) {
       final bytes = await File(path).readAsBytes();
-      await (FontLoader('BlockNotoQA')..addFont(Future.value(bytes.buffer.asByteData()))).load();
+      await (FontLoader('BlockNotoQA')..addFont(Future.syncValue(bytes.buffer.asByteData()))).load();
     }
   });
 

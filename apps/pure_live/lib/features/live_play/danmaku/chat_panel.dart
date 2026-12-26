@@ -1,4 +1,4 @@
-import 'package:live_core/live_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
@@ -11,6 +11,7 @@ import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/replay/room_replay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 export 'package:pure_live/features/live_play/danmaku/chat_list.dart' show superChatPrice;
 export 'package:pure_live/features/live_play/danmaku/super_chats.dart' show SuperChatCard, SuperChatList;
@@ -214,17 +215,30 @@ class _ChatPanelState extends State<ChatPanel> with TickerProviderStateMixin {
               SuperChatReadScope(
                 controller: widget.controller,
                 visible: _tabs.index == _superChatTabIndex && !widget.detailsOpen,
-                child: ListenableSelector<(List<LiveSuperChatMessage>, List<LiveSuperChatMessage>)>(
-                  listenable: widget.controller,
-                  selector: () => (widget.controller.superChats, widget.controller.superChatHistory),
-                  builder: (context, state, _) => SuperChatList(
-                    key: ObjectKey(widget.controller),
-                    messages: state.$1,
-                    history: state.$2,
-                    now: widget.controller.now,
-                    platformName: platformName(widget.controller.site.id, fallback: widget.controller.site.name),
-                    platformHasSuperChats: widget.controller.site.hasSuperChats,
-                  ),
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final host = ref.watch(translationHostProvider);
+                    return ListenableBuilder(
+                      listenable: Listenable.merge([widget.controller, host]),
+                      builder: (context, _) => SuperChatList(
+                        key: ObjectKey(widget.controller),
+                        messages: widget.controller.superChats,
+                        history: widget.controller.superChatHistory,
+                        now: widget.controller.now,
+                        platformName: platformName(widget.controller.site.id, fallback: widget.controller.site.name),
+                        platformHasSuperChats: widget.controller.site.hasSuperChats,
+                        translationOf: host.preferences.enabled && host.preferences.translateSuperChat
+                            ? (sc) {
+                                final presId = 'sc-${sc.userName}-${sc.startTime.millisecondsSinceEpoch}';
+                                final hit = host.lookupMessageTranslation(widget.controller.room.identityKey, presId);
+                                if (hit != null) return hit.translatedText;
+                                host.submitSuperChat(presId, sc);
+                                return null;
+                              }
+                            : null,
+                      ),
+                    );
+                  },
                 ),
               ),
             ],

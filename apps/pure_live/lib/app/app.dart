@@ -125,6 +125,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
   @override
   void initState() {
     super.initState();
+    LiveFrameTelemetry.ensureAttached();
     currentStrings = _strings;
     AppNavigator.router = _router;
     _stopPageToasts = closeToastsOnNewPage(_router, () => _messenger.currentState);
@@ -147,6 +148,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
         return follows.lastFailed;
       },
       lastRefreshedAt: () => ref.read(favoriteControllerProvider).lastFullRefreshAt,
+      changes: ref.read(favoriteControllerProvider),
     );
     // 3.x started the follow check, the login check and the exit timer with
     // its services; here once the first frame is up.
@@ -446,14 +448,18 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
             // read their size classes from the area they get (A04.1), not
             // from the whole screen.
             Widget result = MaterialUiThemeBridge(
-              child: WindowClassScope(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    child ?? const SizedBox.shrink(),
-                    if (!tv) const Positioned.fill(child: FloatingRoomLayer()),
-                    const Positioned.fill(child: ScreenCaptureIndicator()),
-                  ],
+              child: LivePillarConfig(
+                child: LiveIslandHost(
+                  child: WindowClassScope(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        child ?? const SizedBox.shrink(),
+                        if (!tv) const Positioned.fill(child: FloatingRoomLayer()),
+                        const Positioned.fill(child: ScreenCaptureIndicator()),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             );

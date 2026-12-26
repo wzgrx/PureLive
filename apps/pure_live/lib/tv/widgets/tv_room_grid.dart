@@ -40,6 +40,7 @@ class TvRoomGrid extends ConsumerStatefulWidget {
     this.numbered = false,
     this.showPlatform = false,
     this.showFollowed = true,
+    this.syncFollows = false,
     super.key,
   }) : assert(captionBuilder == null || captionExtentFor != null, 'A caption requires its measured extent'),
        assert(minCaptionWidth >= 0, 'Caption width cannot be negative');
@@ -88,6 +89,9 @@ class TvRoomGrid extends ConsumerStatefulWidget {
   /// Marks followed rooms with a heart (not on the follows page itself).
   final bool showFollowed;
 
+  /// Syncs newly-live followed rooms into the TV player's side list (#285).
+  final bool syncFollows;
+
   @override
   ConsumerState<TvRoomGrid> createState() => TvRoomGridState();
 }
@@ -104,7 +108,9 @@ class TvRoomGridState extends ConsumerState<TvRoomGrid> {
 
   Future<void> _open(LiveRoom room, int index) async {
     final open = widget.onOpen;
-    final shown = open != null ? await open(room, index) : await openTvRoom(room, playlist: widget.rooms);
+    final shown = open != null
+        ? await open(room, index)
+        : await openTvRoom(room, playlist: widget.rooms, syncFollows: widget.syncFollows);
     if (!mounted) return;
     final back = shown == null ? index : widget.rooms.indexWhere(shown.hasSameIdentity);
     WidgetsBinding.instance.addPostFrameCallback((_) {

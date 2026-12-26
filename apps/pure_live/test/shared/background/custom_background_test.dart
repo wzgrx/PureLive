@@ -39,7 +39,7 @@ void main() {
         sourceImage.dispose();
         final source = File('${directory.path}/original.png')..writeAsBytesSync(png!.buffer.asUint8List());
         final original = source.readAsBytesSync();
-        final files = CustomBackgroundFiles(Future.value(Directory('${directory.path}/owned')));
+        final files = CustomBackgroundFiles(Future.syncValue(Directory('${directory.path}/owned')));
         final name = await files.importImage(source);
         final copy = (await files.resolve(name))!;
         final codec = await ui.instantiateImageCodec(copy.readAsBytesSync());
@@ -68,7 +68,7 @@ void main() {
     await tester.runAsync(() async {
       final directory = Directory.systemTemp.createTempSync('purelive-background-reject-');
       try {
-        final files = CustomBackgroundFiles(Future.value(directory));
+        final files = CustomBackgroundFiles(Future.syncValue(directory));
         final previous = File('${directory.path}/background-abc.png')..writeAsStringSync('previous');
         final invalid = File('${directory.path}/invalid.png')..writeAsStringSync('not an image');
         await expectLater(files.importImage(invalid), throwsA(isA<Exception>()));

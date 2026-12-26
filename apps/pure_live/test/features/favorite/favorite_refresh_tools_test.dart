@@ -38,7 +38,7 @@ final class _Site extends LiveSite {
     requests.add(roomId);
     final signal = started[roomId];
     if (signal != null && !signal.isCompleted) signal.complete();
-    return gates[roomId]?.future ?? Future.value(_room(roomId, nick: 'Updated $roomId'));
+    return gates[roomId]?.future ?? Future.syncValue(_room(roomId, nick: 'Updated $roomId'));
   }
 }
 

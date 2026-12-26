@@ -4588,5 +4588,8 @@
     "youtube_chat_notice": "ผู้ชมออนไลน์จะแสดงเฉพาะเมื่อหน้าไลฟ์ให้จำนวนผู้ที่กำลังดู ยอดชมรวมจะไม่ถูกนับเป็นออนไลน์",
     "youtube_directory_scope": "ไลฟ์แนะนำของ YouTube หากต้องการดูช่อง ค้นหาชื่อหรือ @handle หรือวางลิงก์วิดีโอ ไลฟ์ หรือช่อง การติดตามจะเก็บช่องไว้และหาไลฟ์ปัจจุบัน",
     "youtube_quality_dash_auto": "DASH อัตโนมัติ",
-    "youtube_quality_hls_auto": "HLS อัตโนมัติ"
+    "youtube_quality_hls_auto": "HLS อัตโนมัติ",
+    "proxy_subscriptions_group_title": "Smart Proxy Subscriptions",
+    "proxy_subscriptions_title": "Proxy Subscriptions & Auto-Best Node",
+    "proxy_subscriptions_desc": "Import v2ray / Clash / sing-box subscriptions or bridge local clients with per-platform auto-best routing"
 }

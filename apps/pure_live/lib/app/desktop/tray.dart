@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:nativeapi/nativeapi.dart' show Size;
 import 'package:pure_live/app/desktop/app_window_api.dart';
@@ -47,6 +48,14 @@ String trayRowLabel(TrayRow row, {required bool visible, required int recording}
 String trayTooltip({required int recording}) =>
     recording > 0 ? i18n('tray_tooltip_recording', args: {'count': '$recording'}) : i18nOr('app_name', 'PureLive');
 
+/// Platform-specific tray icon asset path (#359): Windows uses a tightly
+/// cropped full-bleed icon so 16/20/24 px taskbar slots stay visually full.
+String trayIconAsset({required bool mac, bool windows = false}) {
+  if (mac) return 'assets/icons/tray_template.png';
+  if (windows) return 'assets/icons/tray_windows.png';
+  return 'assets/icons/icon.png';
+}
+
 /// The tray icon of the main window (`DS-096`): uniform recording-dot icon swap
 /// and `"录制中心…"` shortcut across Windows, Linux, and macOS.
 final class DesktopTray {
@@ -72,7 +81,11 @@ final class DesktopTray {
   }) {
     final icon = TrayIcon.create() ?? (throw StateError('No tray icon'));
     Image asset(String path) => ImageAsset.fromAsset(path) ?? (throw StateError('No tray image'));
-    final image = asset(mac ? 'assets/icons/tray_template.png' : 'assets/icons/icon.png');
+    final windows = !mac && Platform.isWindows;
+    final image =
+        ImageAsset.fromAsset(trayIconAsset(mac: mac, windows: windows)) ??
+        (windows ? ImageAsset.fromAsset('assets/icons/tray_windows.ico') : null) ??
+        asset('assets/icons/icon.png');
     final recordingImage = ImageAsset.fromAsset('assets/icons/tray_recording.png');
     final menu = Menu.create() ?? (throw StateError('No tray menu'));
     MenuItem item() => MenuItem.createWithLabelAndType('', MenuItemType.normal) ?? (throw StateError('No menu item'));

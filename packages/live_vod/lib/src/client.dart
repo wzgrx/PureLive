@@ -82,7 +82,7 @@ final class BilibiliVodClient {
       _guest = null;
     }
     final guest = _guest;
-    if (guest != null) return Future.value(guest);
+    if (guest != null) return Future.syncValue(guest);
     return _guestFetch ??= () async {
       try {
         final response = await _send(
@@ -104,7 +104,7 @@ final class BilibiliVodClient {
   Future<({String imgKey, String subKey})> _wbiKeys({bool renew = false}) {
     final cached = _keys;
     if (!renew && cached != null && _now().difference(cached.at) < _keyLifetime) {
-      return Future.value((imgKey: cached.imgKey, subKey: cached.subKey));
+      return Future.syncValue((imgKey: cached.imgKey, subKey: cached.subKey));
     }
     return _keysFetch ??= () async {
       try {

@@ -24,7 +24,7 @@ import 'package:pure_live/shared/rooms/saved_queue_add.dart';
 /// since a feature does not reach into another one.
 final class FollowsRefresher {
   /// Creates the link.
-  const new({required this.refresh, required this.lastRefreshedAt});
+  const new({required this.refresh, required this.lastRefreshedAt, this.changes});
 
   /// Refreshes every follow without the follows page's progress bar (3.x
   /// sent `refresh_favorite_rooms`); completes with the number of rooms
@@ -33,6 +33,10 @@ final class FollowsRefresher {
 
   /// When every follow was last refreshed, or null.
   final DateTime? Function() lastRefreshedAt;
+
+  /// Optional controller listenable notified when background/auto follow
+  /// refreshes update state (#285).
+  final Listenable? changes;
 }
 
 /// Opens the "切换直播间" panel of [controller]'s room (docs/A-界面设计/A07-直播间界面/A07.13-切换直播间面板):
@@ -135,6 +139,7 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
   StreamSubscription<List<LiveRoom>>? _followsSub;
   StreamSubscription<List<LiveRoom>>? _historySub;
   StreamSubscription<List<LiveRoom>>? _savedSub;
+  Listenable? _refresherChanges;
   List<LiveRoom> _saved = const [];
   List<LiveRoom>? _follows;
   List<LiveRoom>? _history;
@@ -153,6 +158,8 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
     super.initState();
     _picked = widget.group?.value;
     _listen();
+    _refresherChanges = RoomSwitchPanel.follows?.changes;
+    _refresherChanges?.addListener(_onFollowsRefresherChanged);
     // "2 分钟前" moves on while the panel is open.
     _clock = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted && RoomSwitchPanel.follows?.lastRefreshedAt() != null) setState(() {});
@@ -193,8 +200,14 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
     _listen();
   }
 
+  void _onFollowsRefresherChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _refresherChanges?.removeListener(_onFollowsRefresherChanged);
+    _refresherChanges = null;
     _clock?.cancel();
     unawaited(_followsSub?.cancel());
     unawaited(_historySub?.cancel());
@@ -335,7 +348,7 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
         _SavedRoomAction.moveUp => store.move(room, position - 1),
         _SavedRoomAction.moveDown => store.move(room, position + 1),
         _SavedRoomAction.remove => store.remove(room),
-        _SavedRoomAction.start => Future.value(false),
+        _SavedRoomAction.start => Future.syncValue(false),
       };
       if (!changed && mounted) AppNavigator.toast(i18n('room_switch_saved_edit_failed'));
     } on Object {

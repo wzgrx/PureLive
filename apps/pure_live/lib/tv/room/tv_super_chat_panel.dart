@@ -6,6 +6,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
 import 'package:pure_live/features/live_play/danmaku/super_chat_stats.dart';
+import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -61,12 +62,10 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
+    final backResult = RoomBackChannel.instance.handleKeyBack(event, widget.onClose);
+    if (backResult == KeyEventResult.handled) return backResult;
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.goBack) {
-      widget.onClose();
-      return KeyEventResult.handled;
-    }
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
       if (FocusManager.instance.primaryFocus == node) {
         _focusHistoryOrBody(node);

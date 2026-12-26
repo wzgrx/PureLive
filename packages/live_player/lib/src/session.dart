@@ -6,6 +6,7 @@ import 'package:live_media/live_media.dart';
 import 'package:live_player/src/engine.dart';
 import 'package:live_player/src/state.dart';
 import 'package:live_player/src/timing.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:meta/meta.dart';
 
 part 'session_engine.dart';
@@ -228,6 +229,33 @@ final class PlaybackSession {
   /// from the current native demuxer's real intervals.
   LiveRewindStorage? get liveRewindStorage => _engine is LiveRewindStorage ? _engine! as LiveRewindStorage : null;
 
+  /// Optional subtitle track bridge when the active engine supports subtitles.
+  SubtitleTrackSource? get subtitleTrackSource =>
+      _engine is SubtitleTrackSource ? _engine! as SubtitleTrackSource : null;
+
+  /// Lazy broadcast stream of subtitle tracks (empty when unsupported or idle).
+  Stream<List<SubtitleTrackInfo>> get subtitleTracks =>
+      subtitleTrackSource?.subtitleTracks ?? const Stream<List<SubtitleTrackInfo>>.empty();
+
+  /// Lazy broadcast stream of subtitle cues (empty when unsupported or idle).
+  Stream<SubtitleCueEvent> get subtitleCues =>
+      subtitleTrackSource?.subtitleCues ?? const Stream<SubtitleCueEvent>.empty();
+
+  /// Lists available subtitle tracks on the active engine.
+  Future<List<SubtitleTrackInfo>> listSubtitleTracks() =>
+      subtitleTrackSource?.listSubtitleTracks() ?? Future.syncValue(const []);
+
+  /// Selects a subtitle track by [trackId] (`null`/`no` disables subtitles).
+  Future<bool> selectSubtitleTrack(String? trackId) =>
+      subtitleTrackSource?.selectSubtitleTrack(trackId) ?? Future.syncValue(false);
+
+  /// Shows or hides native subtitle rendering without interrupting cue extraction.
+  Future<bool> setNativeSubtitleVisible(bool visible) =>
+      subtitleTrackSource?.setNativeSubtitleVisible(visible) ?? Future.syncValue(false);
+
+  /// Synchronously updates the generation epoch stamped onto emitted subtitle cues.
+  void updateSubtitleEpoch(TranslationEpoch epoch) => subtitleTrackSource?.updateSubtitleEpoch(epoch);
+
   /// Whether the picture is on screen (default true). A picture nobody can
   /// see (a multiview cell scrolled away, a hidden window) presents no
   /// frames on some platforms, so the stalled-picture watchdog is off until
@@ -315,12 +343,14 @@ final class PlaybackSession {
   }
 
   /// Opens the current source again with fresh budgets (the retry button
-  /// after an error).
-  Future<void> retry() async {
+  /// after an error). When [refreshFirst] is true (or the active source lease
+  /// has expired) and a refresh callback was supplied, resolves a fresh signed
+  /// [PlaybackPlan] first before falling back to the cached plan.
+  Future<void> retry({bool refreshFirst = false}) async {
     _checkAlive();
     if (interruptionHeld) return;
-    final plan = _plan;
-    if (plan == null || plan.isEmpty) return;
+    final initialPlan = _plan;
+    if (initialPlan == null || initialPlan.isEmpty) return;
     _playIntentRevision++;
     final session = _begin();
     _lines.reset();
@@ -331,8 +361,28 @@ final class PlaybackSession {
     _recoveries = 0;
     _engineRecreated = false;
     _wantPlaying = true;
+    var activePlan = initialPlan;
+    final currentLease = _transport.active?.line?.lease;
+    final leaseExpired = currentLease != null && !currentLease.refreshAt.isAfter(clock.now());
+    final refresh = _request?.refresh;
+    if ((refreshFirst || leaseExpired) && refresh != null) {
+      try {
+        final fresh = await refresh().timeout(timings.sourceRefresh);
+        if (!_current(session)) return;
+        if (!fresh.isEmpty) {
+          _plan = activePlan = fresh;
+          _source = fresh.sources.first;
+        }
+      } on Object {
+        if (!_current(session)) return;
+        // Fall back cleanly to the cached plan if refresh transiently fails.
+      }
+    }
     final source = _source;
-    await _openSource(source != null && plan.sources.contains(source) ? source : plan.sources.first, session);
+    await _openSource(
+      source != null && activePlan.sources.contains(source) ? source : activePlan.sources.first,
+      session,
+    );
   }
 
   // Playback, pause, rate, audio, presentation, and capture controls.

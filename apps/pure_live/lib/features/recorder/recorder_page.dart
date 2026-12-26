@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_record/live_record.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -24,6 +25,7 @@ import 'package:pure_live/shared/navigation/home_menu_button.dart';
 import 'package:pure_live/shared/record/record_actions.dart';
 import 'package:pure_live/shared/record/record_state.dart';
 import 'package:pure_live/shared/record/record_status_card.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 /// How the recording folder opens on Android (M8.1); `main` installs the
 /// system file manager (android_intent_plus).
@@ -252,6 +254,48 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
     if (!started && task.status == RecordStatus.failed && mounted) AppNavigator.toast(_failure(task).summary);
   }
 
+  Future<void> _exportRecordingSrt(TranslationHost host, RecordTask task, String outputPath) async {
+    final mediaFile = File(outputPath);
+    if (!mediaFile.existsSync()) {
+      AppNavigator.toast('录播成片文件不存在');
+      return;
+    }
+    final cues = [
+      for (final entry in host.transcriptEntries)
+        RecordingSubtitleCue(
+          startUs: RecordTimeUs(entry.identity.mediaStartUs.us),
+          endUs: RecordTimeUs(entry.identity.mediaEndUs?.us ?? (entry.identity.mediaStartUs.us + 2000000)),
+          sourceText: entry.sourceText,
+          translatedText: entry.translatedText ?? '',
+        ),
+    ];
+    final state = await host.exportRecordingSubtitles(
+      recordingId: task.taskId,
+      directory: mediaFile.parent,
+      baseName: p.basenameWithoutExtension(mediaFile.path),
+      mediaFile: mediaFile,
+      variants: const {SubtitleExportVariant.bilingual},
+      targetLanguage: host.preferences.targetLanguage,
+      postProcessor:
+          ({
+            required mediaFile,
+            required resumeFrom,
+            required isInterrupted,
+            required registerCancel,
+            required onCheckpoint,
+          }) async {
+            if (isInterrupted()) return const [];
+            return cues;
+          },
+    );
+    if (!mounted) return;
+    if (state.phase == RecordingSubtitlePhase.completed) {
+      AppNavigator.toast('双语 .srt 字幕已原子导出');
+    } else if (state.phase == RecordingSubtitlePhase.preempted) {
+      AppNavigator.toast('录制优先，字幕导出已让渡');
+    }
+  }
+
   RecorderCardActions _actions(AppRecording recording, Recorder recorder) => RecorderCardActions(
     open: (task) => unawaited(
       AppNavigator.toLiveRoomDetail(
@@ -364,6 +408,8 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
                         controller: _scroll,
                         onEnablePolling: () => unawaited(enableRecordPolling(recording)),
                         card: (task) {
+                          final translationHost = ref.watch(translationHostProvider);
+                          final showSrt = translationHost.preferences.enabled;
                           final card = RecorderTaskCard(
                             key: ValueKey(task.taskId),
                             taskId: task.taskId,
@@ -374,6 +420,11 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
                             actions: _actions(recording, recorder),
                             wide: wide,
                             now: widget.now,
+                            subtitleJob: showSrt ? translationHost.recordingJobFor(task.taskId) : null,
+                            onExportSubtitles: showSrt
+                                ? (recTask, outputPath) =>
+                                      unawaited(_exportRecordingSrt(translationHost, recTask, outputPath))
+                                : null,
                           );
                           return task.taskId == _target
                               ? RecorderTaskHighlight(key: _targetKey, run: _highlight, child: card)

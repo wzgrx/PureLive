@@ -4,6 +4,7 @@ import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/tv/phone/tv_phone_dialogs.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -12,8 +13,11 @@ import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
 /// Escape goes back one level on the TV interface (a keyboard on a box or a
 /// computer); the remote's Back arrives as the system's back.
 class TvBackIntent extends Intent {
-  /// Creates the intent.
-  const new();
+  /// Creates the intent; [hardwareBack] marks Android remote `goBack`/`browserBack`.
+  const new({this.hardwareBack = false});
+
+  /// Whether triggered by a hardware/remote Back key rather than keyboard Escape.
+  final bool hardwareBack;
 }
 
 /// What the whole TV interface sits in (below the app's theme, above the
@@ -109,14 +113,15 @@ class _TvAppFrameState extends ConsumerState<TvAppFrame> {
       backdrop: watchTvWallpaper(ref).active,
       child: Shortcuts(
         shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.escape): TvBackIntent(),
-          SingleActivator(LogicalKeyboardKey.goBack): TvBackIntent(),
-          SingleActivator(LogicalKeyboardKey.browserBack): TvBackIntent(),
+          SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false): TvBackIntent(),
+          SingleActivator(LogicalKeyboardKey.goBack, includeRepeats: false): TvBackIntent(hardwareBack: true),
+          SingleActivator(LogicalKeyboardKey.browserBack, includeRepeats: false): TvBackIntent(hardwareBack: true),
         },
         child: Actions(
           actions: {
             TvBackIntent: CallbackAction<TvBackIntent>(
-              onInvoke: (_) {
+              onInvoke: (intent) {
+                if (intent.hardwareBack && !RoomBackChannel.instance.claimKeyBack()) return null;
                 final navigator = AppNavigator.navigatorContext;
                 if (navigator != null) Navigator.maybePop(navigator);
                 return null;

@@ -18,6 +18,7 @@ import 'package:live_store/src/secrets.dart';
 import 'package:live_store/src/settings/settings.dart';
 import 'package:live_store/src/settings/settings_store.dart';
 import 'package:live_store/src/tags.dart';
+import 'package:live_store/src/translation_store.dart';
 import 'package:live_store/src/watch_journal.dart';
 import 'package:live_store/src/webdav.dart';
 import 'package:path/path.dart' as p;
@@ -116,7 +117,9 @@ final class LiveStore {
       savedRoomQueue = SavedRoomQueueStore(database),
       roomSchedules = RoomScheduleStore(database),
       roomLiveOpen = RoomLiveOpenStore(database),
-      roomTools = RoomToolsStore(database, now: now);
+      roomTools = RoomToolsStore(database, now: now) {
+    translation = TranslationStore(meta, secrets);
+  }
 
   /// Opens (or creates) the store in [directory] (`<directory>/pure_live.db`)
   /// with the platform's [cipher]. Settings and secrets are loaded before
@@ -162,6 +165,7 @@ final class LiveStore {
       changed = true;
       await settings.reload();
       await secrets.reload();
+      await translation.reload();
       await database.notifyAllTables();
     } while (_syncAgain);
     return changed;
@@ -275,10 +279,14 @@ final class LiveStore {
   /// User-authored room notes, associations and marked chat senders.
   final RoomToolsStore roomTools;
 
+  /// Portable live translation preferences and device-local sealed credentials.
+  late final TranslationStore translation;
+
   /// Closes the database.
   Future<void> close() async {
     await playbackPreferences.drained;
     await watchJournal.drained;
+    await translation.close();
     await settings.close();
     await secrets.close();
     await database.close();

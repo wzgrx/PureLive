@@ -4588,5 +4588,8 @@
     "youtube_chat_notice": "Online-Zuschauer werden nur angezeigt, wenn die Live-Seite die aktuelle Zuschauerzahl liefert; Gesamtaufrufe zählen nie als online.",
     "youtube_directory_scope": "YouTube-Live-Empfehlungen. Um einen Kanal zu sehen, suche nach Namen oder @Handle oder füge einen Video-, Live- oder Kanallink ein; Folgen behält den Kanal und findet seinen aktuellen Stream.",
     "youtube_quality_dash_auto": "DASH automatisch",
-    "youtube_quality_hls_auto": "HLS automatisch"
+    "youtube_quality_hls_auto": "HLS automatisch",
+    "proxy_subscriptions_group_title": "Smart Proxy Subscriptions",
+    "proxy_subscriptions_title": "Proxy Subscriptions & Auto-Best Node",
+    "proxy_subscriptions_desc": "Import v2ray / Clash / sing-box subscriptions or bridge local clients with per-platform auto-best routing"
 }

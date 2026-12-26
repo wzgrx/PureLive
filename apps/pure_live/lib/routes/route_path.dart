@@ -161,6 +161,12 @@ abstract final class RoutePath {
   /// 设置 → 本地用户与互动 (U.2k; 3.x pushed the page without a route).
   static const kLocalInteraction = '/local_interaction';
 
+  /// 设置 → 弹幕 → 实时字幕与翻译（二级设置页，保持一级 4 组 12 入口不变）。
+  static const kLiveTranslation = '/live_translation';
+
+  /// 设置 → 网络与代理 → 代理订阅与智能选优（二级设置页，保持一级 4 组 12 入口不变）。
+  static const kProxySubscriptions = '/proxy_subscriptions';
+
   /// 设置 → 日志管理 (3.x's log group of the backup page, U.11a Q1; the page
   /// lives with the backup feature, the settings row opens it by path).
   static const kLogs = '/logs';

@@ -1,0 +1,76 @@
+name: 直播平台支持与修复 / Platform Support & Fix
+description: 反馈某个直播平台打不开、无弹幕、搜索/分区异常，或请求新增直播平台支持。
+title: "[Platform] "
+labels: ["platform", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        直播平台接口变化频繁。提交**平台故障**时，附带直播间链接、应用提示原文或脱敏日志可大幅加快定位；提交**新增平台请求**时，请填写平台官网与公开直播间链接。
+        - 建议一个 Issue 聚焦一个平台。
+        - 海外平台请先确认本地网络/代理可正常打开平台官网。
+        - **隐私提醒**：切勿贴出 Cookie、令牌或账号信息。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 请求类型 / Request Type
+      options:
+        - 现有平台失效修复（播放 / 弹幕 / 搜索 / 分区 / 登录 / 录制）
+        - 请求新增直播平台支持
+        - 平台画质 / 线路 / 礼物 / 特性增强
+    validations:
+      required: true
+  - type: input
+    id: platform_name
+    attributes:
+      label: 平台名称 / Platform Name
+      description: 例如：哔哩哔哩、斗鱼、虎牙、抖音、Twitch、YouTube Live、CHZZK、IPTV 或想新增的平台名。
+      placeholder: 斗鱼 / Twitch / 新平台名称
+    validations:
+      required: true
+  - type: dropdown
+    id: symptoms
+    attributes:
+      label: 影响范围（可多选）/ Affected Capabilities
+      multiple: true
+      options:
+        - 直播间打不开或播放失败
+        - 画质 / 线路缺失或异常
+        - 无弹幕或弹幕频繁断开
+        - 搜索 / 分区 / 推荐空白
+        - 关注开播状态不更新
+        - 登录失败或登录态失效
+        - 礼物 / 醒目留言异常
+        - 录制或回放异常
+        - 新增平台（全部基础能力）
+    validations:
+      required: true
+  - type: input
+    id: sample_url
+    attributes:
+      label: 示例直播间或官网链接 / Sample Room or Site URL
+      description: 出问题的公开直播间链接，或拟新增平台的公开直播间链接。
+      placeholder: https://live.bilibili.com/6
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本（故障反馈时填写）/ App Version
+      placeholder: 6.1.0 (6100)
+    validations:
+      required: false
+  - type: textarea
+    id: details
+    attributes:
+      label: 现象、报错原文与补充信息 / Details, Error Message & Logs
+      description: 应用内提示了什么文字？官网浏览器同一网络下是否正常？欢迎附脱敏日志或截图。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私确认 / Privacy Check
+      options:
+        - label: 我已确认未包含 Cookie、令牌、账号密码等敏感信息
+          required: true

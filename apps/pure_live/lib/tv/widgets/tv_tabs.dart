@@ -46,6 +46,7 @@ class TvTabBar extends StatefulWidget {
     this.onLeft,
     this.onRight,
     this.busy = false,
+    this.progress,
     this.small = false,
     this.secondary = false,
     super.key,
@@ -78,6 +79,10 @@ class TvTabBar extends StatefulWidget {
 
   /// The content is loading.
   final bool busy;
+
+  /// Determinate refresh progress in `0..1` (#285); non-null overrides the
+  /// indeterminate spinner even when [busy] is false (brief completion hold).
+  final double? progress;
 
   /// The smaller row (32 high, 14): a second row under the main tabs.
   final bool small;
@@ -333,12 +338,13 @@ class TvTabBarState extends State<TvTabBar> {
           ),
         ),
         if (widget.secondary) Divider(height: scale.px(1), thickness: scale.px(1), color: palette.divider),
-        // The refresh line under the tabs (pure_live_TV's, kept by c1).
+        // The refresh line under the tabs (pure_live_TV's, kept by c1; #285 determinate progress).
         SizedBox(
           height: scale.px(3),
-          child: widget.busy
+          child: widget.busy || widget.progress != null
               ? LinearProgressIndicator(
                   key: const ValueKey('tv-tabs-busy'),
+                  value: widget.progress?.clamp(0.0, 1.0),
                   color: palette.accent,
                   backgroundColor: palette.selected,
                   borderRadius: BorderRadius.circular(scale.px(2)),

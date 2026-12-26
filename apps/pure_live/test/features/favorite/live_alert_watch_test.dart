@@ -75,7 +75,7 @@ void main() {
   late LiveAlertWatchFile file;
   setUp(() {
     folder = Directory.systemTemp.createTempSync('live_alert_watch');
-    file = LiveAlertWatchFile(Future.value(File('${folder.path}/${LiveAlertWatchFile.name}')));
+    file = LiveAlertWatchFile(Future.syncValue(File('${folder.path}/${LiveAlertWatchFile.name}')));
   });
   tearDown(() => folder.deleteSync(recursive: true));
 

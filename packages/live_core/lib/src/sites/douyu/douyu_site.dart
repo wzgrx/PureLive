@@ -293,7 +293,10 @@ final class DouyuSite extends LiveSite
   /// table is 1.4 MB). Never throws: no catalogue is the danmaku as before.
   Future<DouyuGiftCatalog> moreGifts(String rid) async {
     final id = rid.trim();
-    final (list, props) = await (id.isEmpty ? Future.value(DouyuGiftCatalog.empty) : _giftListOf(id), _props()).wait;
+    final (list, props) = await (
+      id.isEmpty ? Future.syncValue(DouyuGiftCatalog.empty) : _giftListOf(id),
+      _props(),
+    ).wait;
     return list.merge(props);
   }
 
@@ -314,7 +317,7 @@ final class DouyuSite extends LiveSite
       _parseGiftList,
       failed: () {
         if (identical(_giftLists[rid]?.gifts, gifts)) {
-          _giftLists[rid] = (gifts: Future.value(DouyuGiftCatalog.empty), at: _now(), failed: true);
+          _giftLists[rid] = (gifts: Future.syncValue(DouyuGiftCatalog.empty), at: _now(), failed: true);
         }
       },
     );
@@ -339,7 +342,7 @@ final class DouyuSite extends LiveSite
       _parsePropTable,
       failed: () {
         if (identical(_propTable?.gifts, gifts)) {
-          _propTable = (gifts: Future.value(DouyuGiftCatalog.empty), at: _now(), failed: true);
+          _propTable = (gifts: Future.syncValue(DouyuGiftCatalog.empty), at: _now(), failed: true);
         }
       },
     );
@@ -657,7 +660,7 @@ final class DouyuSite extends LiveSite
         cached.identity == identity &&
         now.difference(cached.at) < DouyuApi.descriptorLifetime &&
         cached.descriptor.usableAt(now)) {
-      return Future.value(cached.descriptor);
+      return Future.syncValue(cached.descriptor);
     }
     final running = _descriptorFetch;
     if (running != null && running.identity == identity) return running.future;

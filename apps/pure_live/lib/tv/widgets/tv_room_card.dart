@@ -240,7 +240,13 @@ IconData audienceIcon(RoomAudienceKind kind) => switch (kind) {
 /// "offline" glyph.
 class TvCover extends StatelessWidget {
   /// Creates the cover of [url].
-  const new({required this.url, this.fit = BoxFit.cover, this.cacheWidth = 640, super.key});
+  const new({required this.url, this.fit = BoxFit.cover, this.cacheWidth = defaultCacheWidth, super.key});
+
+  /// Default decode width on TV grids to keep large follow lists within RAM budget (#332).
+  static const int defaultCacheWidth = 400;
+
+  /// Hard upper bound for TV cover decoding so oversized requests never OOM TV boxes (#332).
+  static const int maxCacheWidth = 480;
 
   /// The picture; null or empty shows the placeholder.
   final String? url;
@@ -248,7 +254,7 @@ class TvCover extends StatelessWidget {
   /// How the picture fills the box.
   final BoxFit fit;
 
-  /// The width it is decoded at (covers 640, UI_PLAN §9.2).
+  /// Requested decode width; clamped to [maxCacheWidth].
   final int cacheWidth;
 
   @override
@@ -256,12 +262,15 @@ class TvCover extends StatelessWidget {
     final address = url ?? '';
     const placeholder = TvCoverPlaceholder();
     if (address.isEmpty) return placeholder;
+    final effectiveWidth = cacheWidth <= 0
+        ? defaultCacheWidth
+        : (cacheWidth > maxCacheWidth ? maxCacheWidth : cacheWidth);
     return ColoredBox(
       color: TvTheme.of(context).raised,
       child: LiveNetworkImage(
         url: address,
         fit: fit,
-        memCacheWidth: cacheWidth,
+        memCacheWidth: effectiveWidth,
         placeholder: (_) => placeholder,
         error: (_) => placeholder,
       ),

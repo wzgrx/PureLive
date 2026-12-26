@@ -145,6 +145,14 @@ final class FavoriteController extends ChangeNotifier {
   /// Progress of a visible refresh (0..1); null when none is shown.
   final ValueNotifier<double?> progress = ValueNotifier(null);
 
+  /// Determinate `(checked, total)` progress of the active refresh pass (#285);
+  /// null while idle. Updated even for background/startup passes so TV progress
+  /// bars show exact counts instead of infinite buffering.
+  final ValueNotifier<({int checked, int total})?> refreshProgress = ValueNotifier(null);
+
+  /// Whether at least one manual exact/paged refresh request is in flight (#323).
+  bool get exactRefreshing => _exactRequests > 0;
+
   /// Bumped to ask the page to show a tab (the empty state's "show offline").
   final ValueNotifier<FollowGroup?> requestedGroup = ValueNotifier(null);
 
@@ -155,6 +163,7 @@ final class FavoriteController extends ChangeNotifier {
   int lastFailed = 0;
 
   Future<FollowRefreshOutcome>? _running;
+  Completer<void>? _autoFullStop;
   int _exactRequests = 0;
   final Set<Completer<void>> _disposeWaiters = {};
   Set<String> _runningKeys = const {};
@@ -209,14 +218,23 @@ final class FavoriteController extends ChangeNotifier {
     );
   }
 
+  /// Cancels any in-flight automatic or implicit full follow scan (#323).
+  void _cancelAutoFullRefresh() {
+    final stop = _autoFullStop;
+    _autoFullStop = null;
+    if (stop != null && !stop.isCompleted) stop.complete();
+  }
+
+  /// True when the user turned off automatic refresh and enabled paging, so
+  /// implicit lifecycle hooks must not launch unpaged full scans (#323).
+  bool get _pagedManualOnly =>
+      !store.settings.get(Settings.autoRefreshFavorite) && store.settings.get(Settings.favoritePagingMode) == 'on';
+
   void _liveOpenTargetsChanged() {
     if (_disposed || !loaded || !_watchesLive) return;
-    if (store.settings.get(Settings.refreshFavoriteOnStart)) {
-      unawaited(refreshAll(visible: false, alert: false));
-    } else {
-      // Disabling the new full startup check must not disable explicit live rules.
-      unawaited(_enqueue(const [], full: false, visible: false, bypassCooldown: false, alert: false));
-    }
+    // #323: Never trigger a full follow scan when live-open rules or refresh
+    // settings change — check only the explicit live-open targets.
+    unawaited(_enqueue(const [], full: false, visible: false, bypassCooldown: false, alert: false));
   }
 
   void _verified(LiveRoom room, DateTime at, Map<String, List<RoomLiveOpenTicket>> tickets) {
@@ -525,6 +543,9 @@ final class FavoriteController extends ChangeNotifier {
     final keys = selected.map((room) => room.identityKey).toSet();
     if (keys.isEmpty || _disposed) return const FollowRefreshOutcome();
     if (_exactRequests >= 8) return const FollowRefreshOutcome(busy: true);
+    // #323: Manual paged/scoped refresh immediately preempts any running
+    // automatic or implicit full scan so paged refresh is never starved.
+    _cancelAutoFullRefresh();
     _exactRequests++;
     _notify();
     try {
@@ -602,7 +623,7 @@ final class FavoriteController extends ChangeNotifier {
       final first = await _firstLoad.future;
       await _followsReady;
       if (_disposed) return;
-      if (!store.settings.get(Settings.refreshFavoriteOnStart)) {
+      if (!store.settings.get(Settings.refreshFavoriteOnStart) || _pagedManualOnly) {
         if (_watchesLive) await _enqueue(const [], full: false, visible: false, bypassCooldown: false, alert: false);
         return;
       }
@@ -610,7 +631,7 @@ final class FavoriteController extends ChangeNotifier {
       // otherwise the watched list is current.
       final all = first.any(LegacyRules.needsIdentityMigration) ? await store.follows.all() : rooms;
       if (_disposed) return;
-      await _enqueue(all, full: true, visible: true, bypassCooldown: true, alert: false);
+      await _runCancellableAutoFull(targets: all, visible: true, bypassCooldown: true, alert: false);
     } on Object catch (error, stack) {
       _logError(error, stack);
     } finally {
@@ -720,6 +741,30 @@ final class FavoriteController extends ChangeNotifier {
     }
   }
 
+  Future<void> _runCancellableAutoFull({
+    required bool visible,
+    required bool bypassCooldown,
+    required bool alert,
+    List<LiveRoom>? targets,
+  }) async {
+    _cancelAutoFullRefresh();
+    final stop = _autoFullStop = Completer<void>();
+    try {
+      await _enqueue(
+        targets ?? rooms,
+        full: true,
+        visible: visible,
+        bypassCooldown: bypassCooldown,
+        alert: alert,
+        cancelled: () => stop.isCompleted,
+        whenCancelled: stop.future,
+      );
+    } finally {
+      if (identical(_autoFullStop, stop)) _autoFullStop = null;
+      if (!stop.isCompleted) stop.complete();
+    }
+  }
+
   Future<FollowRefreshOutcome> _pass(
     List<LiveRoom> targets, {
     required bool full,
@@ -732,6 +777,7 @@ final class FavoriteController extends ChangeNotifier {
   }) async {
     refreshing = true;
     if (visible) progress.value = 0;
+    refreshProgress.value = (checked: 0, total: targets.length);
     _notify();
     FollowRefreshResult? result;
     try {
@@ -742,7 +788,11 @@ final class FavoriteController extends ChangeNotifier {
         cancelled: cancelled,
         admit: admit,
         onVerified: (room, at) => _verified(room, at, tickets),
-        onProgress: visible ? (done, total) => progress.value = total == 0 ? 1 : done / total : null,
+        onProgress: (done, total) {
+          if (_disposed) return;
+          refreshProgress.value = (checked: done, total: total);
+          if (visible) progress.value = total == 0 ? 1 : done / total;
+        },
       );
       if (cancelled()) {
         return FollowRefreshOutcome(
@@ -759,6 +809,9 @@ final class FavoriteController extends ChangeNotifier {
       lastFailed = result.failed;
       if (result.rooms.isNotEmpty) await store.follows.update(result.rooms);
       if (full) lastFullRefreshAt = _now();
+      if (!_disposed && targets.isNotEmpty) {
+        refreshProgress.value = (checked: targets.length, total: targets.length);
+      }
       return FollowRefreshOutcome(
         attemptedKeys: result.rooms.map((room) => room.identityKey).toSet(),
         failedKeys: result.failedKeys,
@@ -772,21 +825,24 @@ final class FavoriteController extends ChangeNotifier {
       );
     } finally {
       refreshing = false;
-      if (!_disposed) progress.value = null;
+      if (!_disposed) {
+        progress.value = null;
+        refreshProgress.value = null;
+      }
       _notify();
     }
   }
 
   void _reselected() {
-    if (refreshing || !store.settings.get(Settings.refreshFavoriteOnReselect)) return;
+    if (refreshing || _pagedManualOnly || !store.settings.get(Settings.refreshFavoriteOnReselect)) return;
     unawaited(refreshVisible());
   }
 
   void _resumed() {
-    if (!store.settings.get(Settings.refreshFavoriteOnResume)) return;
+    if (_pagedManualOnly || !store.settings.get(Settings.refreshFavoriteOnResume)) return;
     final last = lastFullRefreshAt;
     if (last != null && _now().difference(last) < HomeSignals.resumeRefreshAfter) return;
-    unawaited(refreshAll());
+    unawaited(_runCancellableAutoFull(visible: true, bypassCooldown: true, alert: true));
   }
 
   void _settingChanged(Setting<Object> setting) {
@@ -794,9 +850,18 @@ final class FavoriteController extends ChangeNotifier {
         setting == Settings.autoRefreshInterval ||
         setting == Settings.liveAlertEnabled) {
       if (setting == Settings.liveAlertEnabled && !(liveAlerts?.enabled ?? false)) liveAlerts?.tracker.forget();
+      if (setting == Settings.autoRefreshFavorite && !store.settings.get(Settings.autoRefreshFavorite)) {
+        _cancelAutoFullRefresh();
+      }
       _scheduleAutoRefresh();
-      if (setting == Settings.autoRefreshFavorite) _liveOpenTargetsChanged();
+      if (setting == Settings.autoRefreshFavorite && store.settings.get(Settings.autoRefreshFavorite)) {
+        _liveOpenTargetsChanged();
+      }
       _track(_syncBackground());
+    } else if (setting == Settings.refreshFavoriteOnStart && !store.settings.get(Settings.refreshFavoriteOnStart)) {
+      _cancelAutoFullRefresh();
+    } else if (setting == Settings.favoritePagingMode && _pagedManualOnly) {
+      _cancelAutoFullRefresh();
     } else if (setting == Settings.liveAlertBackground ||
         setting == Settings.liveAlertTagIds ||
         setting == Settings.liveAlertRoomKeys) {
@@ -816,15 +881,18 @@ final class FavoriteController extends ChangeNotifier {
     _autoRefresh = null;
     if (store.settings.get(Settings.autoRefreshFavorite)) {
       final minutes = store.settings.get(Settings.autoRefreshInterval);
-      _autoRefresh = Timer.periodic(
-        Duration(minutes: minutes),
-        (_) => unawaited(refreshAll(visible: false, bypassCooldown: false)),
-      );
-    } else if (liveAlerts?.enabled ?? false) {
-      _autoRefresh = Timer.periodic(
-        liveAlertCheckInterval,
-        (_) => unawaited(_enqueue(liveAlertTargets, full: false, visible: false, bypassCooldown: false, alert: true)),
-      );
+      _autoRefresh = Timer.periodic(Duration(minutes: minutes), (_) {
+        if (!store.settings.get(Settings.autoRefreshFavorite)) return;
+        unawaited(_runCancellableAutoFull(visible: false, bypassCooldown: false, alert: true));
+      });
+    } else {
+      _cancelAutoFullRefresh();
+      if (liveAlerts?.enabled ?? false) {
+        _autoRefresh = Timer.periodic(
+          liveAlertCheckInterval,
+          (_) => unawaited(_enqueue(liveAlertTargets, full: false, visible: false, bypassCooldown: false, alert: true)),
+        );
+      }
     }
   }
 
@@ -927,6 +995,7 @@ final class FavoriteController extends ChangeNotifier {
     _disposed = true;
     _sortEpoch++;
     unawaited(_sortJournal?.cancel());
+    _cancelAutoFullRefresh();
     final categoryStop = _categoryStop;
     if (categoryStop != null && !categoryStop.isCompleted) categoryStop.complete();
     for (final waiter in _disposeWaiters.toList()) {
@@ -940,6 +1009,7 @@ final class FavoriteController extends ChangeNotifier {
     HomeSignals.favoritesReselected.removeListener(_reselected);
     HomeSignals.resumedAfterBackground.removeListener(_resumed);
     progress.dispose();
+    refreshProgress.dispose();
     requestedGroup.dispose();
     super.dispose();
   }

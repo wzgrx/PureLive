@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main, Gemini-neon4]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  hygiene-and-test:
+    name: Format, Analyze, Hygiene & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load toolchain versions
+        run: |
+          set -euo pipefail
+          grep -E '^(FLUTTER_VERSION|DART_VERSION|JDK_FEATURE_VERSION)=' toolchain.env >> "$GITHUB_ENV"
+
+      - name: Setup JDK ${{ env.JDK_FEATURE_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JDK_FEATURE_VERSION }}
+
+      - name: Setup Flutter ${{ env.FLUTTER_VERSION }}
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Linux runtime deps for Flutter tests
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libmpv-dev mpv libepoxy-dev pkg-config
+
+      - name: Verify toolchain and fetch workspace dependencies
+        run: |
+          set -euo pipefail
+          flutter --version
+          dart --version
+          java -version
+          flutter pub get --enforce-lockfile
+
+      - name: Repository hygiene & structure gates
+        run: |
+          set -euo pipefail
+          python3 tools/ci/check_repo_hygiene.py
+          python3 tools/gate/check_deps.py
+          python3 tools/gate/check_fixtures.py
+          python3 tools/gate/check_ui_structure.py
+          if [ -f tools/ci/check_ui_pillars.py ]; then
+            python3 tools/ci/check_ui_pillars.py
+          fi
+
+      - name: Check Dart formatting
+        run: |
+          set -euo pipefail
+          dart format --output=none --set-exit-if-changed apps packages tools/check_latest tools/live_cli
+
+      - name: Analyze workspace
+        run: |
+          set -euo pipefail
+          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod tools/live_cli tools/check_latest; do
+            echo "==> dart analyze $pkg"
+            (cd "$pkg" && dart analyze --fatal-infos)
+          done
+          for pkg in packages/live_ui packages/live_player apps/pure_live; do
+            echo "==> flutter analyze $pkg"
+            (cd "$pkg" && flutter analyze --no-pub)
+          done
+
+      - name: Run pure-Dart unit tests
+        run: |
+          set -euo pipefail
+          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod tools/live_cli tools/check_latest; do
+            echo "==> dart test $pkg"
+            (cd "$pkg" && dart test)
+          done
+
+      - name: Fetch Linux FFmpegKit bundle & run Flutter tests
+        run: |
+          set -euo pipefail
+          bash tools/ffmpeg_kit/fetch.sh linux
+          for pkg in packages/live_ui packages/live_player apps/pure_live; do
+            echo "==> flutter test $pkg"
+            (cd "$pkg" && flutter test)
+          done

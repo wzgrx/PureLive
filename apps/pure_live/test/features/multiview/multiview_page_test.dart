@@ -74,7 +74,7 @@ Future<(AppServices, RoomsSite)> _pump(
     reviewFamily = 'PureLiveQaCjk';
     await tester.runAsync(() async {
       final data = ByteData.sublistView(await io.File(reviewFont).readAsBytes());
-      await (FontLoader(reviewFamily!)..addFont(Future.value(data))).load();
+      await (FontLoader(reviewFamily!)..addFont(Future.syncValue(data))).load();
     });
   }
   tester.view

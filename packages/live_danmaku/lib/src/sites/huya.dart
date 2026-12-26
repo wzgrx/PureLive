@@ -66,8 +66,14 @@ typedef HuyaDanmakuFrame = ({List<LiveMessage> messages, int superChatNotices, L
 /// uri 1400, popularity uri 8006, a gift uri 6501, and uri 2001314 carries
 /// the headline message board after a change.
 abstract final class HuyaDanmakuProtocol {
-  /// The only endpoint (3.x `serverUrl`).
+  /// Primary WebSocket endpoint (3.x `serverUrl`).
   static final Uri endpoint = Uri.parse('wss://wsapi.huya.com');
+
+  /// CDN WebSocket fallback endpoint when [endpoint] stalls or is reset.
+  static final Uri fallbackEndpoint = Uri.parse('wss://cdnws.api.huya.com');
+
+  /// Ordered WebSocket endpoints tried on connect and failover.
+  static final List<Uri> endpoints = [endpoint, fallbackEndpoint];
 
   /// Heartbeat period (3.x `heartbeatTime`, 60 000 ms).
   static const Duration heartbeatInterval = Duration(seconds: 60);
@@ -126,14 +132,18 @@ abstract final class HuyaDanmakuProtocol {
   /// `_maxRememberedSuperChats`).
   static const int maxRememberedSuperChats = 512;
 
-  /// The groups a connection registers for streamer [uid].
-  static List<String> groups(int uid) => ['live:$uid', 'chat:$uid'];
+  /// The groups a connection registers for streamer [uid] (and optional distinct [subSid]).
+  static List<String> groups(int uid, {int subSid = 0}) => [
+    'live:$uid',
+    'chat:$uid',
+    if (subSid > 0 && subSid != uid) ...['live:$subSid', 'chat:$subSid'],
+  ];
 
   /// Command 16 registering [groups] of streamer [uid] (3.x `getJoinData`):
   /// the payload is tag 0 the group list, tag 1 an empty token.
-  static Uint8List register(int uid) {
+  static Uint8List register(int uid, {int subSid = 0}) {
     final payload = TarsWriter()
-      ..writeList<String>(0, groups(uid), (writer, group) => writer.writeString(0, group))
+      ..writeList<String>(0, groups(uid, subSid: subSid), (writer, group) => writer.writeString(0, group))
       ..writeString(1, '');
     return (TarsWriter()
           ..writeInt(0, registerCommand)
@@ -366,13 +376,15 @@ final class HuyaDanmakuConnection extends DanmakuSocketConnection<HuyaDanmakuArg
 
   final DateTime Function() _now;
   int _uid = 0;
+  int _subSid = 0;
   _HuyaSuperChats? _superChats;
 
   @override
   Future<DanmakuSocketTarget> target(HuyaDanmakuArgs args, DanmakuRun run) async {
     _uid = args.uid;
+    _subSid = args.subSid;
     _superChats = _HuyaSuperChats(run, args.superChats);
-    return DanmakuSocketTarget(endpoints: [HuyaDanmakuProtocol.endpoint]);
+    return DanmakuSocketTarget(endpoints: HuyaDanmakuProtocol.endpoints);
   }
 
   @override
@@ -381,7 +393,7 @@ final class HuyaDanmakuConnection extends DanmakuSocketConnection<HuyaDanmakuArg
     // heartbeat at once (every reconnect registers again).
     session
       ..ready()
-      ..send(HuyaDanmakuProtocol.register(_uid))
+      ..send(HuyaDanmakuProtocol.register(_uid, subSid: _subSid))
       ..heartbeat();
   }
 

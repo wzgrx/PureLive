@@ -64,6 +64,47 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
   List<LiveRoom> _currentList = const [];
   Completer<void>? _autoStop;
   bool _autoRunning = false;
+  FavoriteController? _observedController;
+  ({int checked, int total})? _lastProgress;
+  ({int checked, int total})? _completedProgress;
+  Timer? _completeHold;
+
+  /// How long the completed 100% progress bar stays visible after a pass ends (#285).
+  static const Duration completionHold = Duration(milliseconds: 600);
+
+  void _bindProgress(FavoriteController controller) {
+    if (identical(_observedController, controller)) return;
+    _observedController?.refreshProgress.removeListener(_onRefreshProgress);
+    _observedController = controller;
+    controller.refreshProgress.addListener(_onRefreshProgress);
+    _lastProgress = controller.refreshProgress.value;
+  }
+
+  void _onRefreshProgress() {
+    if (!mounted) return;
+    final current = _observedController?.refreshProgress.value;
+    if (current != null) {
+      _completeHold?.cancel();
+      _completeHold = null;
+      _completedProgress = null;
+      _lastProgress = current;
+      setState(() {});
+      return;
+    }
+    final finished = _lastProgress;
+    _lastProgress = null;
+    if (finished != null && finished.total > 0 && finished.checked >= finished.total) {
+      _completeHold?.cancel();
+      _completedProgress = finished;
+      setState(() {});
+      _completeHold = Timer(completionHold, () {
+        if (!mounted) return;
+        setState(() => _completedProgress = null);
+      });
+    } else if (_completedProgress != null) {
+      setState(() => _completedProgress = null);
+    }
+  }
 
   void _autoRefresh(bool page) {
     final previous = _autoStop;
@@ -115,6 +156,10 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
 
   @override
   void dispose() {
+    _completeHold?.cancel();
+    _completeHold = null;
+    _observedController?.refreshProgress.removeListener(_onRefreshProgress);
+    _observedController = null;
     _host?.setBackHandler(TvPane.favorites, null);
     final stop = _autoStop;
     if (stop != null && !stop.isCompleted) stop.complete();
@@ -176,6 +221,7 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
   @override
   Widget build(BuildContext context) {
     final controller = ref.watch(favoriteControllerProvider);
+    _bindProgress(controller);
     final platformOrder = watchSetting(ref, Settings.hotAreasList);
     final pagingMode = watchSetting(ref, Settings.favoritePagingMode);
     final configuredSize = watchSetting(ref, Settings.favoritePageSize);
@@ -337,6 +383,7 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
             rooms: rooms,
             showPlatform: _platform == allPlatforms,
             showFollowed: false,
+            syncFollows: _group == FollowGroup.live,
             onLeaveUp: leaveUp,
           );
         }
@@ -356,7 +403,13 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
                         TvTab(id: group.name, label: i18n(label), badge: counts[group]),
                     ],
                     selected: _groups.indexWhere((entry) => entry.$1 == _group),
-                    busy: controller.refreshing || controller.verifying,
+                    busy:
+                        (controller.refreshing || controller.verifying) &&
+                        (controller.refreshProgress.value ?? _completedProgress) == null,
+                    progress: switch (controller.refreshProgress.value ?? _completedProgress) {
+                      final p? => p.total <= 0 ? 1.0 : p.checked / p.total,
+                      null => null,
+                    },
                     onSelect: (index) {
                       setState(() => _group = _groups[index].$1);
                       _autoRefresh(false);
@@ -412,6 +465,15 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
                   ),
                 ] else
                   const Spacer(),
+                if (controller.refreshProgress.value ?? _completedProgress case final progress?
+                    when progress.total > 0) ...[
+                  SizedBox(width: scale.px(8)),
+                  Text(
+                    '${progress.checked}/${progress.total}',
+                    key: const ValueKey('tv-favorites-refresh-progress'),
+                    style: scale.font(TvTextSize.small, weight: FontWeight.w600, color: palette.accent).tabular,
+                  ),
+                ],
                 SizedBox(width: scale.px(10)),
                 TvFocusRegion(
                   horizontal: true,

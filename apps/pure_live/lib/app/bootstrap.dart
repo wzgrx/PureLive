@@ -32,6 +32,7 @@ import 'package:pure_live/platform/tiktok_guest.dart';
 import 'package:pure_live/platform/twitch_webview_http.dart';
 import 'package:pure_live/platform/xiaohongshu_guest.dart';
 import 'package:pure_live/shared/permission_prompts.dart';
+import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 
 /// Keeps decoded covers and avatars bounded apart from the HTTP cache (3.x
 /// `configureDecodedImageCache`), sized by [decodedImageBudget] for a device
@@ -313,7 +314,8 @@ abstract final class AppBootstrap {
     IptvLibrary? iptvLibrary,
     bool background = true,
   }) {
-    final proxy = SettingsProxyPolicy(store.settings);
+    final proxyHost = ProxySubscriptionHost(store: store);
+    final proxy = SettingsProxyPolicy(store.settings, smart: proxyHost.proxyPolicy);
     // Failed requests go to the app log as structure-only summaries (no
     // query strings, cookies or bodies; M12.4).
     final client =
@@ -409,12 +411,13 @@ abstract final class AppBootstrap {
       followsReady: followsReady,
       // The live room's streams take the playback proxy (3.x, F.0a).
       mediaOpener: MediaOpener(
-        proxy: PlaybackProxyPolicy(settings),
+        proxy: PlaybackProxyPolicy(settings, smart: proxyHost.proxyPolicy),
         engine: mpvEngineProfile(),
         recipes: recipeOpeners(sites),
       ),
       iptvImporter: importer,
       recording: recording,
+      proxyHost: proxyHost,
     );
   }
 

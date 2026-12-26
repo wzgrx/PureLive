@@ -4588,5 +4588,8 @@
     "youtube_chat_notice": "Penonton online hanya ditampilkan saat halaman siaran memberi jumlah yang menonton sekarang; total tayangan tidak pernah dihitung sebagai online.",
     "youtube_directory_scope": "Rekomendasi siaran YouTube. Untuk menonton kanal, cari nama atau @handle-nya, atau tempel tautan video, siaran, atau kanal; mengikuti menyimpan kanal dan menemukan siarannya saat ini.",
     "youtube_quality_dash_auto": "DASH otomatis",
-    "youtube_quality_hls_auto": "HLS otomatis"
+    "youtube_quality_hls_auto": "HLS otomatis",
+    "proxy_subscriptions_group_title": "Smart Proxy Subscriptions",
+    "proxy_subscriptions_title": "Proxy Subscriptions & Auto-Best Node",
+    "proxy_subscriptions_desc": "Import v2ray / Clash / sing-box subscriptions or bridge local clients with per-platform auto-best routing"
 }

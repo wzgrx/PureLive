@@ -61,7 +61,7 @@ void main() {
     final pending = Completer<VideoCatalogPage>();
     final source = _Source()
       ..answer = (c, page) =>
-          c.id == a.id ? pending.future : Future.value(VideoCatalogPage([video('new')], hasMore: false));
+          c.id == a.id ? pending.future : Future.syncValue(VideoCatalogPage([video('new')], hasMore: false));
     final feed = VideoCatalogFeed(source);
     addTearDown(feed.dispose);
     final old = feed.initialize();

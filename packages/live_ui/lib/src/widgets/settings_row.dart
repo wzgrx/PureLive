@@ -29,25 +29,76 @@ const double settingsRowLargeText = 1.5;
 /// The size of a row's value and a counter's number: the emphasised body
 /// size (14 by default), one step larger on the television (16).
 double settingsValueFontSize(BuildContext context, {required bool tv}) {
+  final style = SettingsRowStyle.maybeOf(context);
+  if (style?.valueFontSize case final size?) return size;
   final sizes = LiveFontSizes.of(Theme.of(context).textTheme);
   return tv ? sizes.titleMedium : sizes.bodyLarge;
 }
 
 /// How settings rows look in a subtree: the phone and desktop style, or the
 /// television style (focus draws a near-white `#F1F3F9` frame inside the row,
-/// text one step larger).
+/// text unified with the TV scale ladder).
 class SettingsRowStyle extends InheritedWidget {
-  /// Applies [tv] to [child].
-  const new({required this.tv, required super.child, super.key});
+  /// Applies [tv] and optional unified TV typography/metrics to [child].
+  const new({
+    required this.tv,
+    required super.child,
+    this.titleFontSize,
+    this.subtitleFontSize,
+    this.groupTitleFontSize,
+    this.valueFontSize,
+    this.noteFontSize,
+    this.minRowHeight,
+    this.rowPadding,
+    this.iconSize,
+    super.key,
+  });
 
   /// The television style.
   final bool tv;
 
+  /// Optional explicit row title font size (used on TV to match `TvSettingsRow`).
+  final double? titleFontSize;
+
+  /// Optional explicit row subtitle font size.
+  final double? subtitleFontSize;
+
+  /// Optional explicit group title font size.
+  final double? groupTitleFontSize;
+
+  /// Optional explicit trailing value / slider pill font size.
+  final double? valueFontSize;
+
+  /// Optional explicit group note / footer font size.
+  final double? noteFontSize;
+
+  /// Optional minimum row height (e.g. scaled 64dp on TV).
+  final double? minRowHeight;
+
+  /// Optional explicit row padding.
+  final EdgeInsetsGeometry? rowPadding;
+
+  /// Optional explicit leading icon size.
+  final double? iconSize;
+
+  /// Returns the enclosing [SettingsRowStyle], if any.
+  static SettingsRowStyle? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsRowStyle>();
+
   /// Whether rows under [context] use the television style.
-  static bool tvOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SettingsRowStyle>()?.tv ?? false;
+  static bool tvOf(BuildContext context) => maybeOf(context)?.tv ?? false;
 
   @override
-  bool updateShouldNotify(SettingsRowStyle oldWidget) => oldWidget.tv != tv;
+  bool updateShouldNotify(SettingsRowStyle oldWidget) =>
+      oldWidget.tv != tv ||
+      oldWidget.titleFontSize != titleFontSize ||
+      oldWidget.subtitleFontSize != subtitleFontSize ||
+      oldWidget.groupTitleFontSize != groupTitleFontSize ||
+      oldWidget.valueFontSize != valueFontSize ||
+      oldWidget.noteFontSize != noteFontSize ||
+      oldWidget.minRowHeight != minRowHeight ||
+      oldWidget.rowPadding != rowPadding ||
+      oldWidget.iconSize != iconSize;
 }
 
 /// A titled group of rows on one `L1 Surface` rounded card (16 px corners +
@@ -187,6 +238,8 @@ class SettingsGroupTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final sizes = LiveFontSizes.of(theme.textTheme);
+    final rowStyle = SettingsRowStyle.maybeOf(context);
+    final tv = rowStyle?.tv ?? false;
     return Padding(
       padding:
           padding ??
@@ -196,7 +249,7 @@ class SettingsGroupTitle extends StatelessWidget {
         child: Text(
           text,
           style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-            fontSize: SettingsRowStyle.tvOf(context) ? sizes.titleMedium : null,
+            fontSize: rowStyle?.groupTitleFontSize ?? (tv ? sizes.titleMedium : null),
             fontWeight: FontWeight.w600,
             color: theme.colorScheme.primary,
           ),
@@ -222,12 +275,14 @@ class SettingsNote extends StatelessWidget {
     final theme = Theme.of(context);
     final sizes = LiveFontSizes.of(theme.textTheme);
     final tokens = LiveColorTokens.of(context);
+    final rowStyle = SettingsRowStyle.maybeOf(context);
+    final tv = rowStyle?.tv ?? false;
     return Padding(
       padding: padding,
       child: Text(
         withoutOrphan(text),
         style: (theme.textTheme.bodySmall ?? const TextStyle()).copyWith(
-          fontSize: SettingsRowStyle.tvOf(context) ? sizes.bodyLarge : null,
+          fontSize: rowStyle?.noteFontSize ?? (tv ? sizes.bodyLarge : null),
           fontWeight: FontWeight.w400,
           height: 1.5,
           color: tokens.inkSecondary,
@@ -363,7 +418,8 @@ class _SettingsRowState extends State<SettingsRow> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = LiveColorTokens.of(context);
-    final tv = SettingsRowStyle.tvOf(context);
+    final rowStyle = SettingsRowStyle.maybeOf(context);
+    final tv = rowStyle?.tv ?? false;
     final usable = widget.enabled && !widget.busy;
     final focusable = widget.enabled && (!widget.busy || widget.retainFocusWhileBusy);
     // InkWell ignores canRequestFocus in directional navigation. Keep a
@@ -373,15 +429,15 @@ class _SettingsRowState extends State<SettingsRow> {
     final sizes = LiveFontSizes.of(theme.textTheme);
     final accentTitleColor = widget.titleColor ?? (widget.destructive ? colors.error : null);
     final titleStyle = body.copyWith(
-      fontSize: tv ? sizes.titleLarge : sizes.bodyLarge,
+      fontSize: rowStyle?.titleFontSize ?? (tv ? sizes.titleLarge : sizes.bodyLarge),
       fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
-      height: 1.4,
+      height: tv ? 1.35 : 1.4,
       color: accentTitleColor ?? (widget.selected ? colors.onSecondaryContainer : tokens.ink),
     );
     final subtitleStyle = body.copyWith(
-      fontSize: tv ? sizes.bodyLarge : sizes.bodySmall,
+      fontSize: rowStyle?.subtitleFontSize ?? (tv ? sizes.bodyLarge : sizes.bodySmall),
       fontWeight: FontWeight.w400,
-      height: 1.45,
+      height: tv ? 1.4 : 1.45,
       color: widget.subtitleColor ?? tokens.inkSecondary,
     );
     final subtitle = !widget.enabled && widget.disabledReason != null ? widget.disabledReason : widget.subtitle;
@@ -390,7 +446,11 @@ class _SettingsRowState extends State<SettingsRow> {
         widget.leading ??
         (widget.icon == null
             ? null
-            : Icon(widget.icon, size: tv ? AppIconSizes.lg : AppIconSizes.md, color: iconColor));
+            : Icon(
+                widget.icon,
+                size: rowStyle?.iconSize ?? (tv ? AppIconSizes.lg : AppIconSizes.md),
+                color: iconColor,
+              ));
     final spinnerColor = widget.busyColor ?? (widget.destructive ? colors.error : colors.primary);
     final spinner = SizedBox.square(
       key: const ValueKey('settings-row-busy'),
@@ -437,19 +497,21 @@ class _SettingsRowState extends State<SettingsRow> {
                 width: tv ? 28 : AppIconSizes.lg,
                 child: Center(child: leading),
               );
+        final basePadding =
+            rowStyle?.rowPadding ??
+            EdgeInsetsDirectional.fromSTEB(AppSpacing.md, 10, AppSpacing.sm, widget.below == null ? 10 : AppSpacing.sm);
+        final resolvedPadding = basePadding.resolve(Directionality.of(context));
+        final innerMinHeight = rowStyle?.minRowHeight != null
+            ? (rowStyle!.minRowHeight! - resolvedPadding.vertical).clamp(0.0, double.infinity)
+            : (subtitle == null || subtitle.isEmpty ? 36.0 : 44.0);
         return Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            AppSpacing.md,
-            10,
-            AppSpacing.sm,
-            widget.below == null ? 10 : AppSpacing.sm,
-          ),
+          padding: basePadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ConstrainedBox(
-                constraints: BoxConstraints(minHeight: subtitle == null || subtitle.isEmpty ? 36 : 44),
+                constraints: BoxConstraints(minHeight: innerMinHeight),
                 child: Row(
                   children: [
                     if (start != null) ...[start, const SizedBox(width: AppSpacing.md)],
@@ -560,7 +622,7 @@ class SettingsLinkRow extends StatelessWidget {
   /// The title.
   final String title;
 
-  /// See [SettingsRow.subtitleMaxLines].
+  /// See `SettingsRow.subtitleMaxLines`.
   final int? subtitleMaxLines;
 
   /// The action.
@@ -600,22 +662,22 @@ class SettingsLinkRow extends StatelessWidget {
   /// The row picks one of a few values in a dialog: ⌄ instead of ›.
   final bool choice;
 
-  /// See [SettingsRow.enabled].
+  /// See `SettingsRow.enabled`.
   final bool enabled;
 
-  /// See [SettingsRow.disabledReason].
+  /// See `SettingsRow.disabledReason`.
   final String? disabledReason;
 
-  /// See [SettingsRow.busy].
+  /// See `SettingsRow.busy`.
   final bool busy;
 
-  /// See [SettingsRow.busyColor].
+  /// See `SettingsRow.busyColor`.
   final Color? busyColor;
 
-  /// See [SettingsRow.selected].
+  /// See `SettingsRow.selected`.
   final bool selected;
 
-  /// See [SettingsRow.tooltip].
+  /// See `SettingsRow.tooltip`.
   final String? tooltip;
 
   @override
@@ -711,7 +773,7 @@ class SettingsSwitchRow extends StatelessWidget {
   /// The title.
   final String title;
 
-  /// See [SettingsRow.subtitleMaxLines].
+  /// See `SettingsRow.subtitleMaxLines`.
   final int? subtitleMaxLines;
 
   /// On or off.
@@ -732,13 +794,13 @@ class SettingsSwitchRow extends StatelessWidget {
   /// The explanation's colour when it reports a problem.
   final Color? subtitleColor;
 
-  /// See [SettingsRow.enabled].
+  /// See `SettingsRow.enabled`.
   final bool enabled;
 
-  /// See [SettingsRow.disabledReason].
+  /// See `SettingsRow.disabledReason`.
   final String? disabledReason;
 
-  /// See [SettingsRow.busy].
+  /// See `SettingsRow.busy`.
   final bool busy;
 
   @override
@@ -847,10 +909,10 @@ class SettingsSliderRow extends StatelessWidget {
   /// Shown under the slider (an example text).
   final Widget? below;
 
-  /// See [SettingsRow.enabled].
+  /// See `SettingsRow.enabled`.
   final bool enabled;
 
-  /// See [SettingsRow.disabledReason].
+  /// See `SettingsRow.disabledReason`.
   final String? disabledReason;
 
   @override
@@ -873,7 +935,9 @@ class SettingsSliderRow extends StatelessWidget {
             softWrap: false,
             textAlign: TextAlign.end,
             style: (theme.textTheme.bodyMedium ?? const TextStyle()).tabular.copyWith(
-              fontSize: SettingsRowStyle.tvOf(context) ? sizes.titleMedium : sizes.bodyMedium,
+              fontSize:
+                  SettingsRowStyle.maybeOf(context)?.valueFontSize ??
+                  (SettingsRowStyle.tvOf(context) ? sizes.titleMedium : sizes.bodyMedium),
               fontWeight: FontWeight.w600,
               color: colors.primary,
             ),
@@ -990,7 +1054,7 @@ class SettingsCounterRow extends StatefulWidget {
   /// The title.
   final String title;
 
-  /// See [SettingsRow.subtitleMaxLines].
+  /// See `SettingsRow.subtitleMaxLines`.
   final int? subtitleMaxLines;
 
   /// The value as shown ("6 px").
@@ -1020,10 +1084,10 @@ class SettingsCounterRow extends StatefulWidget {
   /// The explanation.
   final String? subtitle;
 
-  /// See [SettingsRow.enabled].
+  /// See `SettingsRow.enabled`.
   final bool enabled;
 
-  /// See [SettingsRow.disabledReason].
+  /// See `SettingsRow.disabledReason`.
   final String? disabledReason;
 
   /// Keys of the number and the buttons (tests).
@@ -1104,7 +1168,7 @@ class SettingsChipsRow<T> extends StatelessWidget {
   /// The explanation.
   final String? subtitle;
 
-  /// See [SettingsRow.enabled].
+  /// See `SettingsRow.enabled`.
   final bool enabled;
 
   @override
@@ -1210,7 +1274,7 @@ class SettingsSearchField extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = LiveColorTokens.of(context);
-    final size = theme.textTheme.bodyLarge?.fontSize;
+    final size = SettingsRowStyle.maybeOf(context)?.valueFontSize ?? theme.textTheme.bodyLarge?.fontSize;
     final idleBorder = OutlineInputBorder(
       borderRadius: AppRadii.pill,
       borderSide: BorderSide(color: tokens.borderSubtle),

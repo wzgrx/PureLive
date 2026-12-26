@@ -1,11 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_feed.dart';
+import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 
 /// Forced-Dark 10-foot read-only complete chat drawer (`TV-047`, Sheet 12).
@@ -52,12 +55,11 @@ class _TvChatPanelState extends State<TvChatPanel> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
+    final backResult = RoomBackChannel.instance.handleKeyBack(event, widget.onClose);
+    if (backResult == KeyEventResult.handled) return backResult;
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape ||
-        key == LogicalKeyboardKey.goBack ||
-        key == LogicalKeyboardKey.browserBack ||
-        key == LogicalKeyboardKey.arrowLeft) {
+    if (key == LogicalKeyboardKey.arrowLeft) {
       widget.onClose();
       return KeyEventResult.handled;
     }
@@ -77,7 +79,31 @@ class _TvChatPanelState extends State<TvChatPanel> {
     return KeyEventResult.handled;
   }
 
-  Widget _lineCard(BuildContext context, ChatLine line) {
+  List<InlineSpan> _messageSpans(BuildContext context, ChatLine line, EmoteTable emotes, TextStyle bodyStyle) {
+    final fallbackTable = emotes.withUnicodeFallback;
+    if (line.kind == ChatLineKind.chat && line.message != null) {
+      final segments = chatSegments(line.message!, fallbackTable);
+      final hasEmote = segments.any((s) => s is ChatEmoteSegment);
+      if (!hasEmote) {
+        return [TextSpan(text: EmoteText.plainText(segments), style: bodyStyle)];
+      }
+      return [
+        for (final segment in segments)
+          switch (segment) {
+            ChatTextSegment(:final text) => TextSpan(text: text, style: bodyStyle),
+            ChatEmoteSegment(:final url, :final alt, :final asset) when url.trim().isEmpty && asset.trim().isEmpty =>
+              TextSpan(text: replaceUnmatchedEmoteCodes(alt), style: bodyStyle),
+            ChatEmoteSegment(:final alt) => WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: EmoteText([segment], style: bodyStyle, emoteScale: 1.35, key: ValueKey('tv-chat-emote-$alt')),
+            ),
+          },
+      ];
+    }
+    return [TextSpan(text: replaceUnmatchedEmoteCodes(line.text), style: bodyStyle)];
+  }
+
+  Widget _lineCard(BuildContext context, ChatLine line, EmoteTable emotes) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final sender = switch (line.kind) {
@@ -118,9 +144,11 @@ class _TvChatPanelState extends State<TvChatPanel> {
                 text: '$sender: ',
                 style: scale.font(TvTextSize.small, weight: FontWeight.w600, color: nameColor),
               ),
-            TextSpan(
-              text: line.text,
-              style: scale.font(
+            ..._messageSpans(
+              context,
+              line,
+              emotes,
+              scale.font(
                 TvTextSize.small,
                 color: line.kind == ChatLineKind.system ? palette.textSecondary : palette.text,
                 height: 1.35,
@@ -151,73 +179,84 @@ class _TvChatPanelState extends State<TvChatPanel> {
           scale.px(20),
           scale.px(TvOverscan.vertical),
         ),
-        child: ListenableBuilder(
-          listenable: widget.controller.chat,
-          builder: (context, _) {
-            final lines = widget.controller.chat.lines;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        i18n('danmaku_list'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
-                      ),
-                    ),
-                    if (lines.isNotEmpty)
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(2)),
-                        decoration: BoxDecoration(
-                          color: palette.highest,
-                          borderRadius: BorderRadius.circular(scale.px(TvRadius.pill)),
-                        ),
+        child: _withEmotes(
+          context,
+          (context, emotes) => ListenableBuilder(
+            listenable: widget.controller.chat,
+            builder: (context, _) {
+              final lines = widget.controller.chat.lines;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
                         child: Text(
-                          '${lines.length}',
-                          style: scale
-                              .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
-                              .tabular,
+                          i18n('danmaku_list'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
                         ),
                       ),
-                  ],
-                ),
-                SizedBox(height: scale.px(12)),
-                Expanded(
-                  child: lines.isEmpty
-                      ? Center(
-                          child: Text(
-                            i18n('no_data'),
-                            style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                      if (lines.isNotEmpty)
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(2)),
+                          decoration: BoxDecoration(
+                            color: palette.highest,
+                            borderRadius: BorderRadius.circular(scale.px(TvRadius.pill)),
                           ),
-                        )
-                      : Scrollbar(
-                          controller: _scroll,
-                          thumbVisibility: true,
-                          child: ListView.builder(
-                            key: const ValueKey('live-play-chat'),
-                            controller: _scroll,
-                            reverse: true,
-                            padding: EdgeInsets.only(right: scale.px(6)),
-                            itemCount: lines.length,
-                            itemBuilder: (context, index) => _lineCard(context, lines[lines.length - 1 - index]),
+                          child: Text(
+                            '${lines.length}',
+                            style: scale
+                                .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
+                                .tabular,
                           ),
                         ),
-                ),
-                Padding(
-                  padding: EdgeInsets.only(top: scale.px(8)),
-                  child: Text(
-                    i18n('tv_play_settings_hint'),
-                    style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                    ],
                   ),
-                ),
-              ],
-            );
-          },
+                  SizedBox(height: scale.px(12)),
+                  Expanded(
+                    child: lines.isEmpty
+                        ? Center(
+                            child: Text(
+                              i18n('no_data'),
+                              style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                            ),
+                          )
+                        : Scrollbar(
+                            controller: _scroll,
+                            thumbVisibility: true,
+                            child: ListView.builder(
+                              key: const ValueKey('live-play-chat'),
+                              controller: _scroll,
+                              reverse: true,
+                              padding: EdgeInsets.only(right: scale.px(6)),
+                              itemCount: lines.length,
+                              itemBuilder: (context, index) =>
+                                  _lineCard(context, lines[lines.length - 1 - index], emotes),
+                            ),
+                          ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.only(top: scale.px(8)),
+                    child: Text(
+                      i18n('tv_play_settings_hint'),
+                      style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
+  }
+
+  Widget _withEmotes(BuildContext context, Widget Function(BuildContext context, EmoteTable emotes) builder) {
+    if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() == null) {
+      return builder(context, EmoteTable.emptyWithUnicodeFallback);
+    }
+    return EmoteTableBuilder(platform: widget.controller.room.platform, builder: builder);
   }
 }

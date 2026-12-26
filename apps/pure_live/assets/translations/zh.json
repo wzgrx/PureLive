@@ -4588,5 +4588,8 @@
     "youtube_chat_notice": "仅在直播页给出同时观看人数时显示在线人数，不把累计播放量当作在线人数。",
     "youtube_directory_scope": "支持热门直播、当前直播分区和关键词搜索；各分区独立翻页。",
     "youtube_quality_dash_auto": "DASH 自动",
-    "youtube_quality_hls_auto": "HLS 自动"
+    "youtube_quality_hls_auto": "HLS 自动",
+    "proxy_subscriptions_group_title": "智能分流与 VPN 订阅",
+    "proxy_subscriptions_title": "代理订阅与节点自动选优",
+    "proxy_subscriptions_desc": "导入 v2ray / Clash / sing-box 订阅或一键接管本机软件，海外直播自动匹配最快节点"
 }
