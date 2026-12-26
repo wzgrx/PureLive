@@ -116,6 +116,10 @@ final class _ArchiveArrival {
   }
 }
 
+// A TS timestamp reset may be exposed directly or with one PTS period
+// added. Keep their sample sequences separate from unrelated clock noise.
+enum _ClockJump { other, wrappedOffset, earlierEpoch }
+
 /// Owns the decoder clock for one playback session. The UI may already
 /// show a seek target while [trusted] still identifies the previous frame.
 /// Only a confirmed sample advances the bookmark and clears a noisy streak.
@@ -129,7 +133,7 @@ final class _ReplayClock {
   static const settlingMs=2400;
   int _settleUntil=0;
   int? _retryFrom;
-  ({int first,int latest,int time,int count,bool shifted})? _noise;
+  ({int first,int latest,int time,int count,_ClockJump kind})? _noise;
 
   bool get retrying=>_retryFrom!=null;
   bool settling(int now)=>now<_settleUntil;
@@ -202,21 +206,30 @@ final class _ReplayClock {
       discardNoise();
       return null;
     }
+    // With an unmarked cut mpv can keep playing from an earlier non-zero
+    // clock (e.g. 19:59 -> 02:00) without a 33-bit wrap. Never interpret
+    // old frames from an outstanding seek as a new episode boundary.
+    final earlier=pending==null && reloadable && archive is ArchiveBoundaryIndex &&
+        stamp>origin+5000 && last-stamp>60000;
+    final kind=shifted?_ClockJump.wrappedOffset:
+        earlier?_ClockJump.earlierEpoch:_ClockJump.other;
     final prior=_noise;
     final gap=prior==null?0:now-prior.time;
     // Do not combine a stray PTS or an unrelated position with a running
     // non-zero reset. Only count samples that can belong to the same clock.
-    final continuous=prior!=null && gap<=1500 && shifted==prior.shifted &&
-        (!shifted || gap>0 && stamp>=prior.latest && stamp-prior.latest<=gap*speed+500);
+    final continuous=prior!=null && gap<=1500 && prior.kind==kind &&
+        (kind==_ClockJump.other ||
+         gap>0 && stamp>=prior.latest && stamp-prior.latest<=gap*speed+500);
     final first=continuous?prior.first:stamp;
     final count=continuous?prior.count+1:1;
     if (count<3) {
-      _noise=(first:first,latest:stamp,time:now,count:count,shifted:shifted);
+      _noise=(first:first,latest:stamp,time:now,count:count,kind:kind);
       return null;
     }
     discardNoise();
     if (reloadable && archive is ArchiveBoundaryIndex) {
-      final wrapped=shifted ? stamp>first : _discontinuity(first,stamp,origin,last);
+      final wrapped=kind==_ClockJump.other
+          ? _discontinuity(first,stamp,origin,last) : stamp>first;
       if (pending!=null && !wrapped) return null;
       final next=archive.restartAfter(Duration(milliseconds:last),wrapped:wrapped);
       if (next!=null) {

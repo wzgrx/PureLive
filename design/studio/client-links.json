@@ -36337,7 +36337,7 @@
       "ui.record.player",
       "site.huya"
     ],
-    "note": "画面滑动、进度条和遥控定位共用播放时钟。松手后等待实际位置，切窗后旧面板只释放自己的手势。跨 HLS 分片切换与倍速调整顺序执行。",
+    "note": "画面滑动、进度条和遥控定位共用播放时钟。松手后等待实际位置，切窗后旧面板只释放自己的手势。跨 HLS 分片切换与倍速调整顺序执行。 Windows 本地样本按正常速度播放超过 20 分钟。源时钟回到两分钟处时按下一分片恢复，快进、后退和拖动已核对画内时间码。",
     "links": [
       [
         "暂停时过滤跳转前的时间戳",
@@ -36383,6 +36383,21 @@
         "清除已过期的云进度",
         "packages/application/lib/src/cloud_progress.dart",
         "_pending=seconds>0 && seconds!=_sent?seconds:null;"
+      ],
+      [
+        "区分普通偏移与非零时间戳重置",
+        "packages/application/lib/src/replay_progress.dart",
+        "enum _ClockJump {"
+      ],
+      [
+        "同一时钟连续采样",
+        "packages/application/lib/src/replay_progress.dart",
+        "final continuous=prior!=null && gap<=1500 && prior.kind==kind"
+      ],
+      [
+        "跳过旧时钟窗口",
+        "packages/application/lib/src/replay_progress.dart",
+        "final next=archive.restartAfter("
       ]
     ]
   },

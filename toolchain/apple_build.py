@@ -122,10 +122,14 @@ def check_native(app, platform, identity, signed):
                 actual = plistlib.loads(raw.strip(), fmt=plistlib.FMT_XML)
             except Exception as error:
                 raise ValueError(f'{target} ({arch}): expected signed XML entitlements, got {len(raw)} bytes') from error
-            if (not isinstance(actual, dict) or actual.get('get-task-allow')
-                    or actual.get('com.apple.security.get-task-allow')
-                    or any(actual.get(k) != v for k, v in required.items())):
-                raise ValueError(f'Unexpected release entitlements for {target} ({arch})')
+            if not isinstance(actual, dict):
+                raise ValueError(f'Expected an entitlement dictionary for {target} ({arch})')
+            debug = [key for key in ('get-task-allow', 'com.apple.security.get-task-allow')
+                     if actual.get(key)]
+            mismatch = [key for key, value in required.items() if actual.get(key) != value]
+            if debug or mismatch:
+                raise ValueError(f'Unexpected release entitlements for {target} ({arch}): '
+                                 f'debug={debug}, missing or changed={mismatch}')
 
 
 def check_zip(path, platform, app_name):

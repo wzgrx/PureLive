@@ -561,6 +561,41 @@ void main() {
     expect(failures, 0);
   });
 
+  test('continuous playback crosses a non-zero TS reset without a PTS wrap', () async {
+    await open(indexed: true,decoder: _ReloadClock());
+    await timedSamples([120000,120480,120960]);
+    expect(native.entries.single.entry.path,'/158.m3u8');
+    expect(clock.target,948000);
+    expect(store.preference(clock.saved),947000);
+    await timedSamples([0,480]);
+    expect(clock.presentationMs,948480);
+    expect(await clock.seekChapter(clock.chapterTarget+10000),isTrue);
+    expect(clock.target,958480);
+    expect(failures,0);
+  });
+
+  test('old clock samples must advance together and never displace a pending seek', () async {
+    await open(indexed: true,decoder: _ReloadClock());
+    await timedSamples([120000,120480,300000]);
+    expect(native.entries,isEmpty);
+    playing=false;
+    await timedSamples([120000,120480,120960]);
+    expect(native.entries,isEmpty);
+    playing=true;
+    await clock.seek(947990);
+    await timedSamples([120000,120480,120960]);
+    expect(clock.target,947990);
+    expect(native.entries.where((e)=>e.entry.path=='/158.m3u8'),isEmpty);
+    expect(failures,0);
+  });
+
+  test('a frozen earlier position cannot prove a non-zero reset', () async {
+    await open(indexed: true,decoder: _ReloadClock());
+    await timedSamples([120000,120000,120000]);
+    expect(clock.target,947000);
+    expect(native.entries.where((e)=>e.entry.path=='/158.m3u8'),isEmpty);
+  });
+
   test('a frozen zero does not prove an unmarked cut', () async {
     await open(indexed: true, decoder: _ReloadClock());
     await timedSamples([0, 0, 0]);

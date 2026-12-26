@@ -17,7 +17,12 @@ MAC_APP = CLIENT / 'build/macos/Build/Products/Release/PureLive Astra.app'
 
 
 def command(*args, timeout=60):
-    return subprocess.check_output(args, text=True, timeout=timeout).strip()
+    # A simulator service can retain the output handle after simctl exits.
+    # Wait on the command itself, without requiring an inherited pipe to close.
+    with tempfile.TemporaryFile(mode='w+', encoding='utf-8') as output:
+        subprocess.run(args, stdin=subprocess.DEVNULL, stdout=output, timeout=timeout, check=True)
+        output.seek(0)
+        return output.read().strip()
 
 
 def sim(*args, **options):
@@ -78,18 +83,30 @@ def mobile(family, shot):
         try:
             return sim(action, *args, timeout=min(limit, remaining))
         except subprocess.TimeoutExpired as error:
-            print(f'::error::{family} {action} timed out after {error.timeout:.1f}s', flush=True)
+            print(f'{family} {action} timed out after {error.timeout:.1f}s', flush=True)
             raise
 
     devices = json.loads(step('list', 'devices', 'available', '-j', limit=20))['devices']
     options = candidates(devices, family)
     if not options:
         raise RuntimeError(f'No available shut-down {family} on the hosted runner')
-    model, runtime, device = options[0]
+    # Both device families stalled installing on this image's 27.2 runtime.
+    # Keep the current SDK, but exercise the base iOS 27 runtime if available.
+    model, runtime, device = next((item for item in options if item[1].endswith('.iOS-27-0')), options[0])
     print(f'{family}: {model} on {runtime} ({device})', flush=True)
     try:
         step('bootstatus', device, '-b', limit=165)
-        step('install', device, SIM_APP, limit=155)
+        try:
+            step('install', device, SIM_APP, limit=155)
+        except subprocess.TimeoutExpired:
+            # A timed-out client is not proof of installation. Continue only
+            # for the exact build and identifier found in this simulator.
+            container = Path(step('get_app_container', device, bundle, 'app', limit=12))
+            installed = plistlib.loads((container / 'Info.plist').read_bytes())
+            for field in ('CFBundleIdentifier', 'CFBundleVersion', 'CFBundleShortVersionString'):
+                if installed.get(field) != info[field]:
+                    raise
+            print(f'{family}: installed build independently confirmed', flush=True)
         launched = step('launch', device, bundle, limit=30)
         pid = int(launched.rsplit(':', 1)[1].strip())
         time.sleep(12)
