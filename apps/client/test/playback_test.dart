@@ -384,12 +384,13 @@ final class _GuestFeed implements AccountContext, JsonPoster, PublicBinaryPoster
   Transport get anonymous => this;
   int registrations = 0, calls = 0;
   bool paid = false, malformed = false, switchAccount = false, listed = true;
+  Map<String, Object?>? profile;
 
   @override
   Future<String> read(Uri url, {Map<String,String> headers = const {},
       Map<String,String>? form, int maxBytes = 0}) async => jsonEncode({
     'status': 200,
-    'data': {
+    'data': profile ?? {
       'liveStatus': 'ON',
       'liveData': {
         'isRoomPay': paid,
@@ -595,6 +596,30 @@ void main() {
   });
 
   final guestRoom = Room(RoomId('huya', '123456'), name: 'Host', title: 'Live');
+  test('a frozen Huya room leaves Live and can return without following again', () async {
+    final feed = _GuestFeed();
+    final site = Huya(feed);
+    final active = Room(guestRoom.id, name: 'Host', title: 'Live', status: Broadcast.live,
+        started: DateTime.utc(2026), online: 23, popularity: 101);
+    feed.profile = {
+      'liveStatus': 'FREEZE', 'realLiveStatus': 'FREEZE',
+      'profileInfo': {'profileRoom': active.id.value}, 'liveData': null,
+    };
+    final stopped = await site.status(active);
+    expect(stopped.id, active.id);
+    expect(stopped.name, active.name);
+    expect(stopped.status, Broadcast.offline);
+    expect([stopped.started, stopped.online, stopped.popularity], [null, null, null]);
+    await expectLater(site.resolve(active),
+        throwsA(isA<Failure>().having((e) => e.kind, 'kind', Problem.offline)));
+    feed.profile!['realLiveStatus'] = 'ON';
+    await expectLater(site.status(active),
+        throwsA(isA<Failure>().having((e) => e.kind, 'kind', Problem.malformed)));
+    feed.profile = null;
+    expect((await site.status(stopped)).status, Broadcast.live);
+    expect(feed.registrations, 0);
+  });
+
   test('Huya shares a pending FLV lookup and renews without losing the saved line', () async {
     final feed = _GuestFeed();
     final site = Huya(feed);

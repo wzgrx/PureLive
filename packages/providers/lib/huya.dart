@@ -235,9 +235,14 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
       ].any((k) => m[k] == true || m[k].toString() == '1'))
         throw const Failure(Problem.login, '此房间需要在虎牙确认观看权限');
     }
-    final state=_str(data['liveStatus']).toUpperCase();
-    if (const {'OFF','OFFLINE','CLOSED'}.contains(state)) {
-      throw const Failure(Problem.offline,'主播暂未开播');
+    final state=_str(data['liveStatus']).trim().toUpperCase();
+    // A frozen room still has a valid owner profile but no playable session.
+    // Report it as inactive without guessing the reason or deleting the follow.
+    // Keep unknown and conflicting responses out of this transition.
+    final real=_str(data['realLiveStatus']).trim().toUpperCase();
+    if (const {'OFF','OFFLINE','CLOSED'}.contains(state) ||
+        state=='FREEZE' && (real.isEmpty || real=='FREEZE')) {
+      throw const Failure(Problem.offline,'主播未开播');
     }
     if (state=='REPLAY') return _roomRecording(room,live,owner,level,statusOnly:statusOnly);
     if (state!='ON') throw const Failure(Problem.malformed,'未找到虎牙房间');
@@ -362,7 +367,10 @@ final class Huya implements StatusSource, AreaSource, VariantSource, PreferredPl
     } on Failure catch (e) {
       if (e.kind != Problem.offline) rethrow;
       return Room.read(
-        {...room.toJson(), 'broadcast': 'offline'}..remove('startedAt'),
+        {...room.toJson(), 'broadcast': 'offline'}
+          ..remove('startedAt')
+          ..remove('onlineViewers')
+          ..remove('popularity'),
       );
     }
   }
