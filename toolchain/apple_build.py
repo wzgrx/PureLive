@@ -93,7 +93,12 @@ def check_native(app, platform, identity, signed):
             continue
         with file.open('rb') as stream:
             if file in executables or stream.read(4) in magic:
-                run('lipo', file, '-verify_arch', *archs)
+                # Xcode 27's lipo can parse a second -verify_arch argument
+                # as an input file. Read the slices for this binary explicitly.
+                found = set(subprocess.check_output(['lipo', '-archs', file], text=True).split())
+                missing = set(archs) - found
+                if missing:
+                    raise ValueError(f'{file}: missing {sorted(missing)}, found {sorted(found)}')
     share = app / 'PlugIns/RoomShare.appex'
     targets = [app, share] if platform == 'ios' else [app]
     if not signed:
@@ -107,10 +112,20 @@ def check_native(app, platform, identity, signed):
     else:
         required = plistlib.loads((CLIENT / 'macos/Runner/Release.entitlements').read_bytes())
     for target in targets:
-        actual = plistlib.loads(subprocess.check_output(['codesign', '-d', '--entitlements', '-', target]))
-        if (actual.get('get-task-allow') or actual.get('com.apple.security.get-task-allow')
-                or any(actual.get(k) != v for k, v in required.items())):
-            raise ValueError(f'Unexpected release entitlements for {target}')
+        for arch in archs:
+            # New codesign versions can print a human-readable description
+            # unless XML is requested. Verify each signed slice independently.
+            raw = subprocess.check_output([
+                'codesign', '-d', '-a', arch, '--entitlements', '-', '--xml', target,
+            ])
+            try:
+                actual = plistlib.loads(raw.strip(), fmt=plistlib.FMT_XML)
+            except Exception as error:
+                raise ValueError(f'{target} ({arch}): expected signed XML entitlements, got {len(raw)} bytes') from error
+            if (not isinstance(actual, dict) or actual.get('get-task-allow')
+                    or actual.get('com.apple.security.get-task-allow')
+                    or any(actual.get(k) != v for k, v in required.items())):
+                raise ValueError(f'Unexpected release entitlements for {target} ({arch})')
 
 
 def check_zip(path, platform, app_name):
@@ -240,6 +255,8 @@ def main():
     if args.output and app.resolve() in args.output.resolve().parents:
         parser.error('Package directory must be outside the application bundle')
     env = dict(os.environ, FLUTTER_XCODE_ASTRA_RELEASE_IDENTITY=args.identity)
+    if args.platform == 'macos':
+        env['FLUTTER_MACOS_ARM64_ONLY'] = 'false'
     subprocess.run(command, cwd=CLIENT, env=env, check=True)
     check_bundle(app, args.platform, args.identity)
     if args.platform == 'ios':

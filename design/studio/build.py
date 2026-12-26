@@ -289,7 +289,10 @@ for table in (trace['renderer'],sources):
 # A playback run documents the actual local composition. Keep it
 # separate from device acceptance and from per-board review status.
 data['videoRuns']=[]
-playback_hosts={'android':'Android 模拟器','windows':'Windows','linux':'Linux'}
+playback_hosts={
+ 'android':'Android 模拟器','windows':'Windows','linux':'Linux',
+ 'macos':'macOS','iphone':'iPhone 模拟器','ipad':'iPad 模拟器',
+}
 indexes=sorted((here/'runtime').glob('*/index.json'))
 if args.local_playback:
  root=args.local_playback.resolve()

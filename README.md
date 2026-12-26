@@ -4,7 +4,7 @@
 
 ## 客户端开发
 
-当前为 6.3.0 开发分支，正式用户请使用[PureLive 的公开发行页](https://github.com/wzgrx/PureLive/releases/latest)。请查看 [启动和验证](apps/client/README.md)、[功能与历史反馈核对](governance/README.md)。下方的设计审核数字属于 Studio 固定版本，客户端功能单独统计。
+当前为 6.3.0 开发分支。请到 [PureLive 发行列表](https://github.com/wzgrx/PureLive/releases) 查找以 `v` 加版本号命名的客户端。日常使用请选择未标注 Pre-release 的版本，跳过 `native-*` 依赖包和 `studio-*` 设计工具。请查看 [启动和验证](apps/client/README.md)、[功能与历史反馈核对](governance/README.md)。下方的设计审核数字属于 Studio 固定版本，客户端功能单独统计。
 
 [局域网翻译主机](apps/companion/README.md) 可选配本地识别与翻译模型，主机依赖与客户端分开安装。当前处于开发阶段。
 

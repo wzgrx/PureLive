@@ -1,10 +1,11 @@
-"""Launch a fresh iOS simulator or the existing macOS release on a hosted runner."""
+"""Launch a preinstalled iOS simulator or the existing macOS release on a hosted runner."""
 import argparse
 import json
 import os
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -24,59 +25,86 @@ def sim(*args, **options):
 
 
 def candidates(devices, family):
-    choices = set()
+    # Prefer standard phones/tablets over Air phones, minis and Pro Max models.
+    # Match the device type, never a user-visible name or the global "booted" alias.
+    choices = []
     for runtime, entries in devices.items():
         version = re.search(r'\.iOS-(\d+(?:-\d+)*)$', runtime)
         if not version:
             continue
         for entry in entries:
-            model = entry.get('deviceTypeIdentifier', '')
-            if entry.get('isAvailable') and model.startswith('com.apple.CoreSimulator.SimDeviceType.' + family + '-'):
-                choices.add((tuple(map(int, version[1].split('-'))), runtime, model))
-    return [(model, runtime) for _, runtime, model in sorted(choices, reverse=True)]
+            model = entry.get('deviceTypeIdentifier', '').split('.')[-1]
+            if (not entry.get('isAvailable') or entry.get('state') != 'Shutdown' or
+                    not model.startswith(family + '-')):
+                continue
+            device = str(uuid.UUID(entry['udid'])).upper()
+            preferred = bool(re.fullmatch(r'iPhone-\d+|iPad-\d+.*|iPad-A\d+|iPad-Air-11-.*', model))
+            choices.append((tuple(map(int, version[1].split('-'))), preferred, model, device, runtime))
+    return [(model, runtime, device) for _, _, model, device, runtime in sorted(choices, reverse=True)]
 
 
-def new_simulator(family):
-    # Reuse only a known-good model/runtime pair, never a configured device or its data.
-    devices = json.loads(sim('list', 'devices', 'available', '-j'))['devices']
-    for model, runtime in candidates(devices, family):
-        try:
-            device = sim('create', 'Astra-' + family, model, runtime)
-        except subprocess.CalledProcessError:
-            continue
-        print(f'{family}: {model} on {runtime}', flush=True)
-        return str(uuid.UUID(device)).upper()
-    raise RuntimeError(f'No usable {family} simulator')
+def hosted():
+    return (os.environ.get('GITHUB_ACTIONS') == 'true' and
+            os.environ.get('ASTRA_HOST') == 'github-hosted' and
+            os.environ.get('RUNNER_OS') == 'macOS')
 
 
 def check_pid(pid, executable):
     # CoreSimulator processes have host PIDs. Check both PID and executable after capture.
-    details = command('ps', '-p', str(pid), '-o', 'state=', '-o', 'comm=').split(None, 1)
+    details = command('ps', '-p', str(pid), '-o', 'state=', '-o', 'comm=', timeout=5).split(None, 1)
     if len(details) != 2 or details[0][0] in 'ZX' or Path(details[1]).name != executable:
         raise RuntimeError(f'{executable} is no longer running')
 
 
 def mobile(family, shot):
+    if not hosted():
+        raise RuntimeError('Simulator access requires a GitHub-hosted macOS runner')
     info = plistlib.loads((SIM_APP / 'Info.plist').read_bytes())
     bundle = info['CFBundleIdentifier']
     if bundle != 'com.mystyle.purelive.astra':
         raise ValueError('Expected standalone Debug simulator build')
-    device = new_simulator(family)
+    # Each job owns a disposable hosted VM. Use only a powered-off inventory
+    # device of this family. Never erase or delete a simulator.
+    start = time.monotonic()
+
+    def step(action, *args, limit):
+        elapsed = time.monotonic() - start
+        # Leave room in the seven-minute step for liveness, shutdown and PNG checks.
+        remaining = 355 - elapsed
+        if remaining <= 0:
+            raise TimeoutError(f'{family}: simulator budget exhausted before {action}')
+        free = shutil.disk_usage(shot.parent).free / (1024 ** 3)
+        print(f'{family} +{elapsed:.1f}s {action}, {free:.1f} GiB available', flush=True)
+        try:
+            return sim(action, *args, timeout=min(limit, remaining))
+        except subprocess.TimeoutExpired as error:
+            print(f'::error::{family} {action} timed out after {error.timeout:.1f}s', flush=True)
+            raise
+
+    devices = json.loads(step('list', 'devices', 'available', '-j', limit=20))['devices']
+    options = candidates(devices, family)
+    if not options:
+        raise RuntimeError(f'No available shut-down {family} on the hosted runner')
+    model, runtime, device = options[0]
+    print(f'{family}: {model} on {runtime} ({device})', flush=True)
     try:
-        sim('bootstatus', device, '-b', timeout=180)
-        sim('install', device, SIM_APP, timeout=90)
-        launched = sim('launch', device, bundle)
+        step('bootstatus', device, '-b', limit=165)
+        step('install', device, SIM_APP, limit=155)
+        launched = step('launch', device, bundle, limit=30)
         pid = int(launched.rsplit(':', 1)[1].strip())
         time.sleep(12)
         check_pid(pid, info['CFBundleExecutable'])
-        sim('io', device, 'screenshot', '--display=1', shot)
+        step('io', device, 'screenshot', shot, limit=25)
         time.sleep(2)
         check_pid(pid, info['CFBundleExecutable'])
+        print(f'{family}: PID {pid} alive after screenshot', flush=True)
     finally:
+        # A hung simulator must not replace the actual failure or consume the
+        # next device's budget. The hosted VM is discarded after this job.
         try:
-            sim('shutdown', device)
-        finally:
-            sim('delete', device)
+            sim('shutdown', device, timeout=20)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'::warning::{family} shutdown failed ({type(error).__name__})', flush=True)
 
 
 # Select the largest visible normal window belonging to this launch only.
@@ -129,7 +157,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('target', choices=['macOS', 'iPhone', 'iPad'])
     target = parser.parse_args().target
-    if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('ASTRA_HOST') != 'github-hosted':
+    if not hosted():
         parser.error('Requires an ephemeral GitHub-hosted runner')
     root = Path(os.environ['RUNNER_TEMP'])
     with tempfile.TemporaryDirectory(dir=root) as temp:
@@ -138,7 +166,7 @@ def main():
             desktop(shot)
         else:
             mobile(target, shot)
-        command('sips', '-g', 'pixelWidth', '-g', 'pixelHeight', shot)
+        command('sips', '-g', 'pixelWidth', '-g', 'pixelHeight', shot, timeout=10)
         if not shot.is_file() or shot.stat().st_size < 1024:
             raise ValueError('Missing or empty screenshot')
         output = root / 'astra-shots'
