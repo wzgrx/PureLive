@@ -329,6 +329,50 @@ final class _PipeReader extends Output implements FlvAudioRelayProvider {
   }
 }
 
+final class _LiveWatch implements Transport, JsonPoster {
+  static const video = 'aBCd1234567', owner = 'UC1234567890123456789012';
+  bool direct = false, restricted = false, hls = false;
+  String responseId = video, responseOwner = owner;
+  int posts = 0, reads = 0;
+
+  Json _page(String id, String channel, bool manifest) => {
+    'videoDetails': {
+      'author': 'Host', 'title': 'Live', 'videoId': id,
+      'channelId': channel, 'isLive': true,
+    },
+    'playabilityStatus': {'status': restricted ? 'LOGIN_REQUIRED' : 'OK'},
+    'streamingData': {
+      'serverAbrStreamingUrl': 'https://video.googlevideo.com/control',
+      'adaptiveFormats': [{'mimeType': 'video/mp4'}],
+      if (manifest) 'dashManifestUrl': 'https://video.googlevideo.com/show.mpd',
+      if (manifest && hls) 'hlsManifestUrl': 'https://video.googlevideo.com/show.m3u8',
+    },
+  };
+
+  @override
+  Future<String> read(Uri url, {Map<String,String> headers = const {},
+      Map<String,String>? form, int maxBytes = 0}) async {
+    if (url.host == 'video.googlevideo.com') {
+      return '#EXTM3U\n'
+          '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="CC",URI="sub.m3u8"\n'
+          '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,SUBTITLES="sub",'
+          'CLOSED-CAPTIONS=NONE,CODECS="avc1.4d401e,mp4a.40.2"\n360.m3u8\n';
+    }
+    reads++;
+    return 'var ytInitialPlayerResponse = ${jsonEncode(_page(video, owner, direct))};';
+  }
+
+  @override
+  Future<String> postJson(Uri uri, Json body, {required Map<String,String> headers}) async {
+    expect(uri.host, 'www.youtube.com');
+    expect(uri.path, '/youtubei/v1/player');
+    expect(body['videoId'], video);
+    expect(headers.containsKey('Cookie'), isFalse);
+    posts++;
+    return jsonEncode(_page(responseId, responseOwner, true));
+  }
+}
+
 final class _GuestFeed implements AccountContext, JsonPoster, PublicBinaryPoster {
   @override
   int generation = 1;
@@ -522,6 +566,34 @@ final class _WaitingOutput extends Output implements BufferingEvents {
 }
 
 void main() {
+  test('YouTube requests public media only for a playable watch page missing direct lines', () async {
+    final feed = _LiveWatch();
+    final site = YouTubeLive(feed);
+    final target = Room(RoomId('youtube', _LiveWatch.video), name: 'Host', title: 'Live');
+    final result = await site.resolve(target);
+    expect(result.lines.single.uri.path, '/show.mpd');
+    expect(result.currentLevel, 'dash:auto');
+    expect(feed.posts, 1);
+    await site.variant(result.room, level: 'dash:auto', route: '', codec: 'auto');
+    expect([feed.posts, feed.reads], [2, 1]);
+    feed.hls = true;
+    final fixed = await site.variant(result.room, level: 'hls:360:0:h264', route: '', codec: 'auto');
+    expect(fixed.lines.single.uri.path, '/360.m3u8');
+    expect(fixed.levels, contains('hls:auto'));
+    feed.hls = false;
+    final changed = throwsA(isA<Failure>().having((e) => e.kind, 'kind', Problem.malformed));
+    feed.responseId = 'bBCd1234567';
+    await expectLater(site.resolve(target), changed);
+    feed..responseId = _LiveWatch.video..responseOwner = 'UC2234567890123456789012';
+    await expectLater(site.resolve(target), changed);
+    feed.direct = true;
+    expect((await site.resolve(target)).lines.single.formatId, 'dash');
+    feed.restricted = true;
+    await expectLater(site.resolve(target),
+        throwsA(isA<Failure>().having((e) => e.kind, 'kind', Problem.login)));
+    expect(feed.posts, 5);
+  });
+
   final guestRoom = Room(RoomId('huya', '123456'), name: 'Host', title: 'Live');
   test('Huya shares a pending FLV lookup and renews without losing the saved line', () async {
     final feed = _GuestFeed();

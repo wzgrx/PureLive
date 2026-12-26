@@ -108,7 +108,7 @@ final class _AheadRead {
 
   Future<_Piece?> _collect(_LocalHls owner) async {
     try {
-      final response=await owner._request(uri,opening:(request) {
+      final response=await owner._request(uri,media:!manifest,opening:(request) {
         if (_gone || owner._closed) return false;
         _request=request;
         return true;

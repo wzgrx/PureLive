@@ -9648,7 +9648,7 @@
     "screens": [
       "site.youtube"
     ],
-    "note": "已注册独立的播放与消息入口。平台返回、断线恢复及各端表现待验。",
+    "note": "访客直播间只返回分离轨道时，按当前视频和频道核对公开播放器资料。Windows 两档出画，持续播放和实际聊天待验。",
     "links": [
       [
         "直播来源",
@@ -9664,6 +9664,11 @@
         "会员公告时间",
         "packages/providers/lib/youtube_messages.dart",
         "sentAt:sent,estimatedStart:sent,author:"
+      ],
+      [
+        "补充公开直播资料",
+        "packages/providers/lib/youtube_playback.dart",
+        "Future<StreamInfo> _fromPublicPlayer("
       ]
     ]
   },
@@ -23587,7 +23592,7 @@
       "ui.tv.line",
       "ui.multi.selected"
     ],
-    "note": "YouTube 直播按清单分辨率、帧率和编码选择 HLS，也保留带声音的直连文件和平台自适应清单。独立音轨与对应视频共同交给解码器。手机和电视的线路菜单显示音轨名称。",
+    "note": "YouTube 直播按清单分辨率、帧率和编码选择 HLS，也保留带声音的直连文件和平台自适应清单。独立音轨与对应视频共同交给解码器。手机和电视的线路菜单显示音轨名称。 Windows 访客同场从 1080P 切换到 360P，勾选与解码一致，两档均有停顿。",
     "links": [
       [
         "YouTube 直播选档",
@@ -23643,6 +23648,16 @@
         "展示实际音轨",
         "packages/presentation/lib/src/room_quality.dart",
         "final audio=item.hlsPair;"
+      ],
+      [
+        "固定档与可选字幕",
+        "packages/providers/lib/hls_choices.dart",
+        "!optionalSubtitles &&"
+      ],
+      [
+        "媒体分片一次跳转",
+        "packages/adapters/lib/live_prefetch.dart",
+        "if (!media || !youtubeEdges"
       ]
     ]
   },

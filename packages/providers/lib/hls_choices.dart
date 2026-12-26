@@ -68,7 +68,7 @@ String _hlsCodec(String raw) {
 
 typedef _AudioOption=({Uri? uri,String name,String language,bool preferred});
 
-List<_HlsChoice> _hlsChoices(String source,Uri parent,{required bool Function(Uri) allowed}) {
+List<_HlsChoice> _hlsChoices(String source,Uri parent,{required bool Function(Uri) allowed,bool optionalSubtitles=false}) {
   if(source.length>524288 || !source.trimLeft().startsWith('#EXTM3U') ||
       RegExp(r'#EXT-X-(?:SESSION-KEY|KEY|DEFINE|START|CONTENT-STEERING):').hasMatch(source)) return const [];
   final lines=const LineSplitter().convert(source.trimLeft());
@@ -137,7 +137,8 @@ List<_HlsChoice> _hlsChoices(String source,Uri parent,{required bool Function(Ur
     final fields=next;
     next=null;
     if(fields.isEmpty || fields['CODECS']=='' || fields.containsKey('HDCP-LEVEL') ||
-        externalVideo.contains(fields['VIDEO']) || fields.containsKey('SUBTITLES') ||
+        externalVideo.contains(fields['VIDEO']) ||
+        !optionalSubtitles && fields.containsKey('SUBTITLES') ||
         fields.containsKey('CLOSED-CAPTIONS') && fields['CLOSED-CAPTIONS']!='NONE') continue;
     final uri=resolve(line);
     if(uri==null || attached.contains(uri)) continue;
@@ -178,14 +179,14 @@ List<_HlsChoice> _hlsChoices(String source,Uri parent,{required bool Function(Ur
 /// All custom headers here are public media headers. A playlist request must
 /// not use a signed-in directory transport or forward account state to CDNs.
 Future<List<_HlsChoice>> _readRenditions(
-    Transport http,Line master,{required bool Function(Uri) allowed,bool selecting=false}) async {
+    Transport http,Line master,{required bool Function(Uri) allowed,bool selecting=false,bool optionalSubtitles=false}) async {
   try {
     final client=http is AccountContext?http.anonymous:http;
     // A requested fixed level needs the media list. Do not convert a
     // temporary fetch failure into a report that this level disappeared.
     final source=await client.read(master.uri,headers:master.headers,maxBytes:524288)
         .timeout(Duration(seconds:selecting?6:3));
-    return _hlsChoices(source,master.uri,allowed:allowed);
+    return _hlsChoices(source,master.uri,allowed:allowed,optionalSubtitles:optionalSubtitles);
   } on Failure catch (e) {
     if (selecting || e.kind==Problem.cancelled) rethrow;
   } on Exception {

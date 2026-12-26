@@ -114,6 +114,7 @@ final class LocalHls implements PlaylistRelay {
       final parallel=!flv && (guest!=null || const {'soop','twitch','youtube'}.contains(site));
       if (pipe) return _FlvPipe(server,line,accepts,settings);
       return _LocalHls(server,line.uri,accepts,(_)=>line.headers,settings,
+          youtubeEdges:site=='youtube' && guest==null,
           parallel:parallel,guest:guest,ahead:!parallel && !flv && pair==null,store:spool,flv:flv,pair:pair,
           refresh:line.validity==null || pair!=null?null:_RelayRefresh(line));
     } on SocketException {
@@ -314,7 +315,7 @@ final class _DirectLiveHls extends _LocalHls implements DirectLivePlaylist {
 }
 
 final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, RefreshablePlaylist, LiveReadControl, SelectablePlaylist {
-  _LocalHls(this._server, this._master, this._accepts, this._headers,this.settings,{bool parallel=false,bool ahead=false,this.store,bool flv=false,this.refresh,this.pair,this.packets,this.guest}) {
+  _LocalHls(this._server, this._master, this._accepts, this._headers,this.settings,{this.youtubeEdges=false,bool parallel=false,bool ahead=false,this.store,bool flv=false,this.refresh,this.pair,this.packets,this.guest}) {
     if(flv) _flv=_FlvWindow(this);
     if (parallel) _live = _LiveAhead(this);
     if (ahead) _ahead = _LookAhead(this);
@@ -506,6 +507,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
   }
   final HttpServer _server;
   final Uri _master;
+  final bool youtubeEdges;
   int Function(List<String> labels)? _chooseVariant;
   final bool Function(Uri) _accepts;
   final TwitCastingSession? guest;
@@ -993,7 +995,7 @@ final class _LocalHls implements ObservableLocalPlaylist, RollingPlaylist, Refre
           return;
         }
       }
-      final result = await _request(remote,range:!playlist && range != null &&
+      final result = await _request(remote,media:!playlist,range:!playlist && range != null &&
           RegExp(r'^bytes=\d+-\d*$').hasMatch(range) ? range : null);
       sink.headers.set('Cache-Control','no-store');
       if (![200,206].contains(result.statusCode)) {

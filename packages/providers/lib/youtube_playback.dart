@@ -8,9 +8,71 @@ extension _YouTubePlayback on YouTubeLive {
 
   Future<StreamInfo> _youtubeStreams(Room target,String level,String route,{bool keepLevel=false}) async {
     final generation=_profileVersion;
+    final web=http is AccountContext?(http as AccountContext).anonymous:http;
+    if (keepLevel && _publicPlayerGeneration[target]==generation && web is JsonPoster) {
+      // A quality change still fetches fresh player data and validates
+      // both identities, without downloading the same watch page twice.
+      return _fromPublicPlayer(web as JsonPoster,target,level,route,generation,keepLevel);
+    }
     final watch=_requirePlaying(await _openProgramme(target,resume:!keepLevel));
     final current=watch.room;
-    final media=_map(watch.data['streamingData']);
+    final initial=_map(watch.data['streamingData']);
+    final available=await _youtubeChoices(current,initial,level,route,generation,keepLevel);
+    if (available!=null) return available;
+
+    // Some public live pages only carry SABR and partial adaptive tracks.
+    // Request the same programme's player descriptors once. Never pass a
+    // server-ABR control endpoint or a video-only track to the decoder.
+    if (web is JsonPoster && (initial['serverAbrStreamingUrl'] is String ||
+        _rows(initial['adaptiveFormats']).isNotEmpty)) {
+      return _fromPublicPlayer(web as JsonPoster,current,level,route,generation,keepLevel);
+    }
+    throw Failure(Problem.unavailable,'平台未返回可播放的直播线路',roomDetails:current);
+  }
+
+  Future<StreamInfo> _fromPublicPlayer(JsonPoster web,Room current,String level,
+      String route,int generation,bool keepLevel) async {
+    final reply=await web.postJson(
+      Uri.https(home,'/youtubei/v1/player',{'prettyPrint':'false'}),
+      {
+        'videoId':current.broadcastId,
+        'context':{
+          'client':{'clientName':'ANDROID','clientVersion':'21.08.266'},
+          'request':{'useSsl':true},
+        },
+      },
+      headers:{
+        'Origin':'https://www.youtube.com','Accept':'application/json',
+        'Referer':YouTubeAddress.page(current.broadcastId)!.toString(),
+      },
+    ).timeout(const Duration(seconds:6));
+    if (generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
+    final player=_map(jsonDecode(reply));
+    final details=_map(player['videoDetails']);
+    final status=_str(_map(player['playabilityStatus'])['status']);
+    if (_YouTubeRoomLookup._viewerOnly.contains(status) || details['isPrivate']==true) {
+      throw Failure(Problem.login,'该节目需要观看资格',roomDetails:current);
+    }
+    if (status!='OK') {
+      throw Failure(Problem.unavailable,'平台暂未开放此直播',roomDetails:current);
+    }
+    if (details['videoId']!=current.broadcastId || details['channelId']!=current.userId) {
+      throw Failure(Problem.malformed,'直播场次已变化，请刷新房间',roomDetails:current);
+    }
+    if (details['isLive']!=true) {
+      throw Failure(Problem.offline,'本场直播已结束',roomDetails:current);
+    }
+    final result=await _youtubeChoices(current,_map(player['streamingData']),
+        level,route,generation,keepLevel);
+    if (result==null) {
+      throw Failure(Problem.unavailable,'平台未返回可播放的直播线路',roomDetails:current);
+    }
+    _publicPlayerGeneration[current]=generation;
+    return result;
+  }
+
+  Future<StreamInfo?> _youtubeChoices(Room current,Json media,String level,String route,
+      int generation,bool keepLevel) async {
     final mediaHeaders={...headers,'Origin':'https://www.youtube.com',
       'Referer':YouTubeAddress.page(current.broadcastId)!.toString()};
     final tiers=<String,List<Line>>{};
@@ -35,7 +97,10 @@ extension _YouTubePlayback on YouTubeLive {
       final master=Line(root,headers:mediaHeaders,quality:'HLS 自动',qualityId:'hls:auto',
           label:'hls',routeId:'hls:auto',formatId:'hls',validity:_MediaDeadlines.of(id,root));
       insert('hls:auto',master,30);
-      final options=await _readRenditions(http,master,allowed:(v)=>
+      // A fixed tier uses the self-contained A/V stream. The automatic
+      // master still retains its optional subtitle groups.
+      final options=await _readRenditions(http,master,optionalSubtitles:true,
+          selecting:keepLevel && level.startsWith('hls:') && level!='hls:auto',allowed:(v)=>
           v.scheme=='https' && v.port==443 && _mediaHost(v.host));
       for(final item in options) {
         if(item.audio || item.height<=0 || item.height>10000) continue;
@@ -81,7 +146,7 @@ extension _YouTubePlayback on YouTubeLive {
           label:'dash',routeId:'dash:auto',formatId:'dash',validity:_MediaDeadlines.of(id,dash)),10);
     }
     if(generation!=_profileVersion) throw const Failure(Problem.cancelled,'账号已更改，请刷新房间');
-    if(tiers.isEmpty) throw const Failure(Problem.unavailable,'平台未返回可播放的直播线路');
+    if(tiers.isEmpty) return null;
     final keys=tiers.keys.toList()..sort((a,b) {
       final order=ranks[b]!.compareTo(ranks[a]!);
       return order==0?a.compareTo(b):order;

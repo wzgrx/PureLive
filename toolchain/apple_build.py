@@ -108,7 +108,8 @@ def check_native(app, platform, identity, signed):
         required = plistlib.loads((CLIENT / 'macos/Runner/Release.entitlements').read_bytes())
     for target in targets:
         actual = plistlib.loads(subprocess.check_output(['codesign', '-d', '--entitlements', '-', target]))
-        if actual.get('get-task-allow') or any(actual.get(k) != v for k, v in required.items()):
+        if (actual.get('get-task-allow') or actual.get('com.apple.security.get-task-allow')
+                or any(actual.get(k) != v for k, v in required.items())):
             raise ValueError(f'Unexpected release entitlements for {target}')
 
 

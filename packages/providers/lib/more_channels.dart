@@ -1,6 +1,9 @@
 part of 'astra_providers.dart';
 
 class YouTubeLive extends _DirectorySite with _PagedDirectory,_PagedSearch implements PagedAreas,VariantSource,SharedRoomSource,RecoverySource {
+  // Remember which public player supplied this exact live Room. No media
+  // URLs survive a refresh and a new visit always reads the watch page.
+  final _publicPlayerGeneration = Expando<int>();
   int _catalogGeneration=0;
   _YouTubeDirectory? _directory;
   ({int profile,Future<_YouTubeDirectory> request})? _loading;

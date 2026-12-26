@@ -76,9 +76,9 @@ internal class LegacyTvBack {
     fun consumeShortcut(event: KeyEvent, flutterHasFocus: Boolean, activeWindow: Boolean): Boolean {
         val press = identity(event)
         if (press in finished) return true
-        if (!flutterHasFocus) return false
+        val key = press.device to press.code
         if (!activeWindow) {
-            val key = press.device to press.code
+            if (!flutterHasFocus && shortcuts[key] != press) return false
             if (shortcuts[key] == press) {
                 shortcuts.remove(key)
                 remember(press)
@@ -90,7 +90,6 @@ internal class LegacyTvBack {
         // With no timestamp there is no evidence that two Downs are copies.
         if (press.down <= 0L || (event.source != InputDevice.SOURCE_UNKNOWN &&
             !event.isFromSource(InputDevice.SOURCE_CLASS_BUTTON))) return false
-        val key = press.device to press.code
         val current = shortcuts[key]
         if (current != null && press.down < current.down) {
             remember(press)
@@ -104,9 +103,14 @@ internal class LegacyTvBack {
             return false
         }
         if (event.action != KeyEvent.ACTION_DOWN) return false
-        if (current == press) return true
-        if (event.isCanceled || (event.flags and KeyEvent.FLAG_CANCELED_LONG_PRESS) != 0 ||
-            event.repeatCount != 0 || event.isLongPress) {
+        // The first Down can move focus between Flutter and a native view.
+        // Track either origin so a duplicate initial Down cannot activate
+        // the new target. Native controls still receive genuine repeats.
+        val initial = event.repeatCount == 0 && !event.isLongPress && !event.isCanceled &&
+            (event.flags and KeyEvent.FLAG_CANCELED_LONG_PRESS) == 0
+        if (current == press) return flutterHasFocus || initial
+        if (!initial) {
+            if (!flutterHasFocus) return false
             remember(press)
             return true
         }

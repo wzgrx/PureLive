@@ -68,7 +68,30 @@ final class _Prefetched {
 }
 
 extension _Speculation on _LocalHls {
-  Future<HttpClientResponse> _request(Uri uri, {String? range,
+  Future<HttpClientResponse> _request(Uri uri, {String? range, bool media=false,
+      bool Function(HttpClientRequest)? opening}) async {
+    final response=await _send(uri,range:range,opening:opening);
+    // YouTube may assign the serving edge separately for each media
+    // fragment. Keep the original keyed URI for demand and cancellation.
+    // Never follow playlist redirects or forward a guest session.
+    if (!media || !youtubeEdges || !response.isRedirect ||
+        !uri.host.endsWith('.googlevideo.com')) return response;
+    final location=response.headers[HttpHeaders.locationHeader]?.singleOrNull;
+    if (location==null || location.length>16384) return response;
+    final Uri next;
+    try {
+      next=uri.resolve(location);
+    } on FormatException {
+      return response;
+    }
+    if (next==uri || !next.host.endsWith('.googlevideo.com') || !_accepts(next)) {
+      return response;
+    }
+    await response.listen((_) {},onError:(Object _) {}).cancel();
+    return _send(next,range:range,opening:opening);
+  }
+
+  Future<HttpClientResponse> _send(Uri uri, {String? range,
       bool Function(HttpClientRequest)? opening}) async {
     if (_closed || !_accepts(uri)) throw const FormatException('不可用的线路');
     final outgoing = await _client.getUrl(uri);
@@ -96,7 +119,7 @@ extension _Speculation on _LocalHls {
     // Only the history reader can request an explicit, entire ranged segment.
     if(slice!=null && slice.length>_LookAhead.limit) return null;
     try {
-      final response = await _request(uri,range:slice==null?null:HlsReferences.header(slice));
+      final response = await _request(uri,media:true,range:slice==null?null:HlsReferences.header(slice));
       final type = response.headers.value(HttpHeaders.contentTypeHeader);
       final valid=slice==null?response.statusCode==200:HlsReferences.matches(slice,response);
       if (_closed || !valid || response.contentLength > _LookAhead.limit ||
