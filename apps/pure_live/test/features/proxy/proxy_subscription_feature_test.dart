@@ -125,6 +125,13 @@ void main() {
         expect(store.settings.get(Settings.proxyNodesMetaJson), isNot(contains('secret-uuid')));
         expect(store.secrets.read(SecretRefs.proxySubscriptionUrl(host.subscriptions.first.id)), secretUrl);
 
+        // 1b. Pasting a subscription URL directly into clipboard import auto-fetches it cleanly.
+        final clipRes = await host.importFromText('我的订阅：$secretUrl', name: '剪贴板链接');
+        expect(clipRes.nodes, hasLength(1));
+        expect(host.subscriptions, hasLength(2));
+        expect(host.statusIsError, isFalse);
+        await host.removeSubscription(host.subscriptions.last.id);
+
         // 2. Discover & connect real Clash API bridge.
         final found = await host.discoverLocalClients(
           presets: [

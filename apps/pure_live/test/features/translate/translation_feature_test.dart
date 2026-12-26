@@ -45,7 +45,22 @@ final class _FakeHttp implements TranslationHttpClient {
     Map<String, String> headers = const {},
     Duration timeout = const Duration(seconds: 15),
     TranslationCancelToken? cancelToken,
-  }) async => const TranslationHttpResponse(statusCode: 200, body: '{}');
+  }) async => TranslationHttpResponse(
+    statusCode: 200,
+    body: jsonEncode({
+      'choices': [
+        {
+          'message': {
+            'content': jsonEncode({
+              'translations': [
+                {'id': 'playground', 'text': '感谢大家来看今天的直播！'},
+              ],
+            }),
+          },
+        },
+      ],
+    }),
+  );
 
   @override
   Future<TranslationHttpResponse> postMultipart(
@@ -285,22 +300,44 @@ void main() {
       await tester.pump();
       expect(find.text('感谢大家来看今天的直播！'), findsNothing);
 
-      // Verify Standard flavor hides offline mode chip and displays 5 curated models.
-      expect(find.byKey(const ValueKey('mode-localOffline')), findsNothing);
+      // Verify real offline mode segment is visible and displays all 5 curated downloadable model packs.
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('offline-model-marian-mt-ko-zh-int8')),
-        300,
+        find.byKey(const ValueKey('mode-localOffline')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const ValueKey('mode-localOffline')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('mode-localOffline')));
+      await _flushStore(tester);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-model-silero-vad-v5')),
+        250,
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.byKey(const ValueKey('offline-model-silero-vad-v5')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-model-streaming-zipformer-int8')),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.byKey(const ValueKey('offline-model-streaming-zipformer-int8')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-model-marian-mt-ko-zh-int8')),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.byKey(const ValueKey('offline-model-marian-mt-ko-zh-int8')), findsOneWidget);
 
-      // Verify testConnection() runs cleanly against fake HTTP client.
+      // Switch back to Cloud BYOK and verify testConnection() & real quickTranslate() playground.
+      await tester.runAsync(() => host.updatePreferences(host.preferences.copyWith(mode: TranslationMode.cloudByok)));
+      await tester.pump();
       final res = (await tester.runAsync(host.testConnection))!;
       await tester.pump();
       expect(res.ok, isTrue);
       expect(host.connectionSummary, contains('连接成功'));
+      final quick = (await tester.runAsync(() => host.quickTranslate('配信ありがとう！')))!;
+      expect(quick.ok, isTrue);
+      expect(quick.translated, isNotEmpty);
 
       // Verify 7-category WebDAV isolation dialog opens cleanly.
       await tester.scrollUntilVisible(

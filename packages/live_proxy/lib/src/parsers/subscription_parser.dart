@@ -33,22 +33,63 @@ final class SubscriptionParseResult {
   final int skippedLines;
 }
 
-/// Auto-detects Clash YAML, sing-box JSON, SIP008 JSON, Base64 v2ray lists, and raw URI lists.
+/// Auto-detects Clash YAML, sing-box/Xray JSON, SIP008 JSON, Base64 v2ray lists, and raw URI lists.
 abstract final class SubscriptionParser {
   /// Maximum number of parsed nodes kept from a single subscription payload.
   static const int maxNodesPerSubscription = 2000;
 
+  static final RegExp _proxySchemePattern = RegExp(
+    '(?:vless|vmess|trojan|ss|ssr|hysteria2|hy2|hysteria|tuic|anytls|wireguard|wg|socks5?)://',
+    caseSensitive: false,
+  );
+
+  /// Extracts a remote subscription URL (`https://...`, `http://...`, or `sub://base64(...)`)
+  /// when pasted clipboard text is a subscription link rather than raw proxy nodes.
+  static ({String url, String? name})? extractSubscriptionUrl(String rawText) {
+    final trimmed = rawText.replaceFirst('\uFEFF', '').trim();
+    if (trimmed.isEmpty) return null;
+    if (_proxySchemePattern.hasMatch(trimmed)) return null;
+    if (RegExp(r'^proxies\s*:', multiLine: true).hasMatch(trimmed)) return null;
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) return null;
+
+    // Shadowrocket / v2rayNG subscription share URI: sub://base64(url)#name
+    final subMatch = RegExp(r'sub://([^\s#]+)(?:#([^\r\n]+))?', caseSensitive: false).firstMatch(trimmed);
+    if (subMatch != null) {
+      final decoded = decodeFlexibleBase64(subMatch.group(1)!)?.trim();
+      if (decoded != null && (decoded.startsWith('http://') || decoded.startsWith('https://'))) {
+        final name = subMatch.group(2) != null ? safeUriDecode(subMatch.group(2)!).trim() : null;
+        return (url: decoded, name: (name == null || name.isEmpty) ? null : name);
+      }
+    }
+
+    // Single HTTP(S) subscription URL (even when wrapped in short Chinese text/spaces).
+    final urlMatches = RegExp(r'https?://[^\s<>"]+', caseSensitive: false).allMatches(trimmed).toList();
+    if (urlMatches.length == 1 && trimmed.length <= 2048) {
+      final candidate = urlMatches.first.group(0)!.replaceAll(RegExp(r'[),.;。，；]+$'), '');
+      final uri = Uri.tryParse(candidate);
+      if (uri != null && uri.host.isNotEmpty) {
+        // Distinguish a subscription URL from an explicit `http://user:pass@proxy:8080` node.
+        final isExplicitHttpProxyNode = uri.hasPort && uri.userInfo.isNotEmpty && (uri.path.isEmpty || uri.path == '/');
+        if (!isExplicitHttpProxyNode) {
+          return (url: candidate, name: null);
+        }
+      }
+    }
+    return null;
+  }
+
   /// Parses [rawPayload] using format auto-detection.
   static SubscriptionParseResult parse(String rawPayload, {String subscriptionId = ''}) {
-    final trimmed = rawPayload.trim();
+    final trimmed = rawPayload.replaceFirst('\uFEFF', '').trim();
     if (trimmed.isEmpty) {
       return const SubscriptionParseResult(format: SubscriptionFormat.unknown, nodes: []);
     }
 
-    // 1. JSON (sing-box or SIP008).
-    if (trimmed.startsWith('{')) {
+    // 1. JSON (sing-box, v2rayNG/Xray full JSON, or SIP008).
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       final jsonResult = SingBoxJsonParser.parse(trimmed, subscriptionId: subscriptionId);
-      if (jsonResult.format != SubscriptionFormat.unknown) {
+      if (jsonResult.format != SubscriptionFormat.unknown &&
+          (jsonResult.nodes.isNotEmpty || jsonResult.announcements.isNotEmpty)) {
         return SubscriptionParseResult(
           format: jsonResult.format,
           nodes: jsonResult.nodes.take(maxNodesPerSubscription).toList(),
@@ -70,18 +111,22 @@ abstract final class SubscriptionParser {
       }
     }
 
-    // 3. Plain URI list.
+    // 3. Plain URI list (including pasted text with mixed commentary lines).
     if (_looksLikeUriList(trimmed)) {
-      return _parseUriLines(trimmed, SubscriptionFormat.uriList, subscriptionId);
+      final uriRes = _parseUriLines(trimmed, SubscriptionFormat.uriList, subscriptionId);
+      if (uriRes.nodes.isNotEmpty || uriRes.announcements.isNotEmpty) return uriRes;
     }
 
-    // 4. Base64-wrapped v2rayN / v2rayNG / Shadowrocket subscription.
-    final decoded = decodeFlexibleBase64(trimmed);
-    if (decoded != null && decoded.trim().isNotEmpty) {
-      final inner = decoded.trim();
-      if (inner.startsWith('{')) {
+    // 4. Base64-wrapped v2rayN / v2rayNG / Shadowrocket subscription (supports double-Base64).
+    var current = trimmed;
+    for (var depth = 0; depth < 2; depth++) {
+      final decoded = decodeFlexibleBase64(current);
+      if (decoded == null || decoded.trim().isEmpty || decoded.trim() == current) break;
+      final inner = decoded.replaceFirst('\uFEFF', '').trim();
+      if (inner.startsWith('{') || inner.startsWith('[')) {
         final nestedJson = SingBoxJsonParser.parse(inner, subscriptionId: subscriptionId);
-        if (nestedJson.format != SubscriptionFormat.unknown) {
+        if (nestedJson.format != SubscriptionFormat.unknown &&
+            (nestedJson.nodes.isNotEmpty || nestedJson.announcements.isNotEmpty)) {
           return SubscriptionParseResult(
             format: nestedJson.format,
             nodes: nestedJson.nodes.take(maxNodesPerSubscription).toList(),
@@ -102,6 +147,7 @@ abstract final class SubscriptionParser {
       }
       final uriRes = _parseUriLines(inner, SubscriptionFormat.v2rayBase64, subscriptionId);
       if (uriRes.nodes.isNotEmpty || uriRes.announcements.isNotEmpty) return uriRes;
+      current = inner;
     }
 
     return const SubscriptionParseResult(format: SubscriptionFormat.unknown, nodes: []);
@@ -143,11 +189,11 @@ abstract final class SubscriptionParser {
         : null;
   }
 
-  static bool _looksLikeUriList(String text) => RegExp(
-    '^(?:vless|vmess|trojan|ss|hysteria2|hy2|tuic|wireguard|wg|socks5?|https?)://',
-    caseSensitive: false,
-    multiLine: true,
-  ).hasMatch(text);
+  static bool _looksLikeUriList(String text) {
+    if (_proxySchemePattern.hasMatch(text)) return true;
+    // Only treat `http(s)://` as proxy node lines when explicit `host:port` without long web path.
+    return RegExp(r'^https?://[^/\s]+:\d+/?(?:#.*)?$', caseSensitive: false, multiLine: true).hasMatch(text);
+  }
 
   static SubscriptionParseResult _parseUriLines(String text, SubscriptionFormat format, String subId) {
     final nodes = <ProxyNode>[];
@@ -158,7 +204,10 @@ abstract final class SubscriptionParser {
     for (final rawLine in text.split(RegExp(r'\r?\n'))) {
       final line = rawLine.trim();
       if (line.isEmpty || line.startsWith('#')) continue;
-      final parsed = UriNodeParser.parseLine(line, subscriptionId: subId);
+      // Extract share URI even if a line has leading label text before `vless://...`.
+      final schemeMatch = _proxySchemePattern.firstMatch(line);
+      final candidate = schemeMatch != null && schemeMatch.start > 0 ? line.substring(schemeMatch.start) : line;
+      final parsed = UriNodeParser.parseLine(candidate, subscriptionId: subId);
       if (parsed == null) {
         skipped++;
         continue;

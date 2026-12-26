@@ -66,9 +66,20 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
                AudioFormat.pcm16kMono,
                if (realtimeWsUri != null && realtimeProtocol != RealtimeSpeechProtocol.openaiRealtime)
                  AudioFormat.pcm24kMono,
+               const AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2),
+               const AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 2),
+               const AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 1),
+               const AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 1),
              ],
              acceptedFormatsByMode: {
-               SpeechMode.chunkedAsr: const [AudioFormat.pcm16kMono, AudioFormat.pcm24kMono],
+               SpeechMode.chunkedAsr: const [
+                 AudioFormat.pcm16kMono,
+                 AudioFormat.pcm24kMono,
+                 AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2),
+                 AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 2),
+                 AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 1),
+                 AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 1),
+               ],
                if (realtimeWsUri != null && realtimeProtocol == RealtimeSpeechProtocol.openaiRealtime) ...const {
                  SpeechMode.streamingAsr: [AudioFormat.pcm24kMono],
                  SpeechMode.directTranslation: [AudioFormat.pcm24kMono],
@@ -202,10 +213,11 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
     if (!_capabilities.modes.contains(request.mode)) {
       throw TranslationError(TranslationErrorKind.unsupportedFormat, '当前语音服务不支持模式 ${request.mode.name}');
     }
-    if (request.format.encoding != AudioEncoding.pcmS16le) {
+    final supportsAacChunk = request.mode == SpeechMode.chunkedAsr && request.format.encoding == AudioEncoding.aac;
+    if (request.format.encoding != AudioEncoding.pcmS16le && !supportsAacChunk) {
       throw TranslationError(
         TranslationErrorKind.unsupportedFormat,
-        '语音服务仅接受 PCM16LE 音频格式，拒绝 ${request.format.encoding.name}',
+        '语音服务仅接受 PCM16LE 或分块 AAC 音频格式，拒绝 ${request.format.encoding.name}',
       );
     }
     final allowedFormats = _capabilities.formatsForMode(request.mode);

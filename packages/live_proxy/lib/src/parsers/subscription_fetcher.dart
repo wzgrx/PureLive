@@ -23,50 +23,110 @@ final class FetchedSubscription {
   final SubscriptionUserInfo? userInfo;
 }
 
-/// Downloads remote proxy subscriptions with strict scheme, size, and timeout guards.
+/// Downloads remote proxy subscriptions with strict scheme, size, UA negotiation, and TLS fallback guards.
 final class SubscriptionFetcher {
-  /// Creates a fetcher using optional [timeout] and [maxBytes].
-  const new({this.timeout = const Duration(seconds: 12), this.maxBytes = 4 * 1024 * 1024});
+  /// Creates a fetcher using optional [timeout] and [maxBytes] (default 16 MB for large Clash profiles).
+  const new({this.timeout = const Duration(seconds: 15), this.maxBytes = 16 * 1024 * 1024});
 
   /// Request timeout for remote subscription fetches.
   final Duration timeout;
 
-  /// Hard body size cap (default 4 MB).
+  /// Hard body size cap (default 16 MB).
   final int maxBytes;
 
-  /// Fetches and parses [rawUrl], optionally tunneling through [route] when direct access is blocked.
+  /// Ordered User-Agent candidates: request lightweight universal v2ray Base64 first,
+  /// then fall back to Clash Verge / sing-box when an airport filters by client UA.
+  static const List<String> _userAgents = ['v2rayNG/1.9.16', 'clash-verge/v2.2.3', 'sing-box/1.11.0'];
+
+  /// Fetches and parses [rawUrl] (including `sub://` share URIs), optionally tunneling through [route].
   Future<FetchedSubscription> fetch(
     String rawUrl, {
     required String subscriptionId,
     ProxyRoute route = const DirectRoute(),
     String? fallbackTitle,
   }) async {
-    final uri = Uri.tryParse(rawUrl.trim());
+    final extracted = SubscriptionParser.extractSubscriptionUrl(rawUrl);
+    final resolvedUrl = extracted?.url ?? rawUrl.replaceFirst('\uFEFF', '').trim();
+    final resolvedTitle = (fallbackTitle != null && fallbackTitle.trim().isNotEmpty)
+        ? fallbackTitle.trim()
+        : extracted?.name;
+
+    final uri = Uri.tryParse(resolvedUrl);
     if (uri == null || !uri.hasScheme || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
-      throw const FormatException('Only http:// and https:// subscription URLs are supported');
+      throw const FormatException('仅支持 http://、https:// 或 sub:// 订阅链接');
     }
+
+    Object? lastError;
+    FetchedSubscription? lastEmptyResult;
+
+    for (var i = 0; i < _userAgents.length; i++) {
+      final ua = _userAgents[i];
+      try {
+        final fetched = await _fetchWithUa(
+          uri,
+          userAgent: ua,
+          subscriptionId: subscriptionId,
+          route: route,
+          fallbackTitle: resolvedTitle,
+        );
+        if (fetched.parseResult.nodes.isNotEmpty) return fetched;
+        lastEmptyResult = fetched;
+      } on HandshakeException catch (tlsErr) {
+        lastError = HandshakeException('订阅服务器 TLS 证书校验失败（已拒绝不安全证书，请检查系统时间或先开启本机代理后重试）：${tlsErr.message}');
+        break;
+      } on SocketException {
+        rethrow;
+      } on TimeoutException {
+        rethrow;
+      } on Object catch (err) {
+        lastError = err;
+      }
+    }
+
+    if (lastEmptyResult != null) return lastEmptyResult;
+    if (lastError != null) Error.throwWithStackTrace(lastError, StackTrace.current);
+    throw const FormatException('订阅拉取失败：未返回任何有效节点');
+  }
+
+  Future<FetchedSubscription> _fetchWithUa(
+    Uri uri, {
+    required String userAgent,
+    required String subscriptionId,
+    required ProxyRoute route,
+    String? fallbackTitle,
+  }) async {
     final client = HttpClient()
       ..connectionTimeout = timeout
+      ..autoUncompress = true
       ..findProxy = (_) => route.directive;
     try {
       final request = await client.getUrl(uri).timeout(timeout);
-      request.headers.set(HttpHeaders.userAgentHeader, 'PureLive/6.1 (clash.meta; v2rayN)');
+      request
+        ..followRedirects = true
+        ..maxRedirects = 8;
+      request.headers.set(HttpHeaders.userAgentHeader, userAgent);
       request.headers.set(HttpHeaders.acceptHeader, 'text/plain, application/yaml, application/json, */*');
       final response = await request.close().timeout(timeout);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException('Subscription server returned HTTP ${response.statusCode}', uri: uri);
+        throw HttpException('服务器返回 HTTP ${response.statusCode}', uri: uri);
       }
 
       final bytes = <int>[];
       await for (final chunk in response.timeout(timeout)) {
         bytes.addAll(chunk);
         if (bytes.length > maxBytes) {
-          throw const FormatException('Subscription payload exceeds 4 MB safety limit');
+          throw const FormatException('订阅响应体超过 16 MB 安全上限');
         }
       }
 
       final payload = utf8.decode(bytes, allowMalformed: true);
       final parsed = SubscriptionParser.parse(payload, subscriptionId: subscriptionId);
+      if (parsed.nodes.isEmpty) {
+        final trimmed = payload.trimLeft().toLowerCase();
+        if (trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html') || trimmed.contains('just a moment')) {
+          throw const FormatException('订阅服务器返回了网页/人机验证页面（非节点列表）');
+        }
+      }
       final userInfo = SubscriptionParser.parseUserInfoHeader(response.headers.value('subscription-userinfo'));
       final title = _resolveTitle(
         profileTitle: response.headers.value('profile-title'),

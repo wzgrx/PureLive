@@ -47,6 +47,7 @@ internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
     private var executor: ExecutorService? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var xiaohongshuGuest: XiaohongshuGuestChannel? = null
+    private var offlineTranslate: OfflineTranslateChannel? = null
     private var activity: Activity? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -57,6 +58,9 @@ internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
         val visitor = XiaohongshuGuestChannel { activity }
         xiaohongshuGuest = visitor
         channel(messenger, "pure_live/xiaohongshu_guest", visitor::handle)
+        val offline = OfflineTranslateChannel()
+        offlineTranslate = offline
+        channel(messenger, "pure_live/offline_translate", offline::handle)
         channel(messenger, "pure_live/secret_cipher") { call, result ->
             background(pool, result) { SecretCipherChannel.handle(call) }
         }
@@ -88,6 +92,8 @@ internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         xiaohongshuGuest?.dispose()
         xiaohongshuGuest = null
+        offlineTranslate?.dispose()
+        offlineTranslate = null
         channels.forEach { it.setMethodCallHandler(null) }
         channels.clear()
         executor?.shutdownNow()

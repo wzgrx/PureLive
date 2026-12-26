@@ -49,7 +49,9 @@ final class _ChunkedWhisperSession implements SpeechSession {
   @override
   Future<void> send(TimedAudioFrame frame) async {
     if (_cancelled) return;
-    if (frame.format != request.format || frame.format.encoding != AudioEncoding.pcmS16le) {
+    final isPcm = frame.format.encoding == AudioEncoding.pcmS16le;
+    final isAac = frame.format.encoding == AudioEncoding.aac;
+    if (frame.format != request.format || (!isPcm && !isAac)) {
       throw TranslationError(
         TranslationErrorKind.unsupportedFormat,
         'Whisper 分块上传仅接受 ${request.format}，拒绝 ${frame.format}',
@@ -63,11 +65,13 @@ final class _ChunkedWhisperSession implements SpeechSession {
     }
 
     var vadEndOfSpeech = false;
-    final vad = _vad;
+    final vad = isPcm ? _vad : null;
     if (vad != null) {
       final decision = vad.processFrame(frame);
       if (decision.isSpeech) _bufferedHasSpeech = true;
       vadEndOfSpeech = decision.isEndOfSpeech;
+    } else if (isAac) {
+      _bufferedHasSpeech = true;
     }
 
     _chunkStartUs ??= frame.mediaStartUs;
@@ -124,7 +128,12 @@ final class _ChunkedWhisperSession implements SpeechSession {
     required MediaTimeUs startUs,
     required int durationUs,
   }) async {
-    final wav = encodePcm16LeToWav(pcm, sampleRate: request.format.sampleRate, channels: request.format.channels);
+    final isAac = request.format.encoding == AudioEncoding.aac;
+    final payloadBytes = isAac
+        ? pcm
+        : encodePcm16LeToWav(pcm, sampleRate: request.format.sampleRate, channels: request.format.channels);
+    final filename = isAac ? 'chunk.aac' : 'chunk.wav';
+    final contentType = isAac ? 'audio/aac' : 'audio/wav';
 
     final activeModel = request.model.isNotEmpty ? request.model : provider.model;
     final responseFormat = OpenAiCompatibleSpeechProvider._usesSimpleJsonFormat(activeModel) ? 'json' : 'verbose_json';
@@ -143,9 +152,9 @@ final class _ChunkedWhisperSession implements SpeechSession {
         joinApiPath(provider._baseUri, '/audio/transcriptions'),
         fields: fields,
         fileField: 'file',
-        filename: 'chunk.wav',
-        contentType: 'audio/wav',
-        fileBytes: wav,
+        filename: filename,
+        contentType: contentType,
+        fileBytes: payloadBytes,
         headers: provider._headers(),
         cancelToken: _sessionCancelToken,
       );

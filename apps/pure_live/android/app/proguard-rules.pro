@@ -9,3 +9,4 @@
 -dontwarn com.google.android.play.core.splitinstall.**
 -dontwarn com.google.android.play.core.tasks.**
 -dontwarn android.view.Choreographer$VsyncCallback
+-keep class com.google.mlkit.nl.translate.** { *; }

@@ -1,3 +1,9 @@
+/// Pure Dart proxy subscriptions, share links, relay diagnostics and routing.
+///
+/// Share links returned by `UriNodeParser.encodeShareUri` contain credentials.
+/// Keep them out of logs and persist only non-secret `ProxyNode.toJson` metadata.
+library;
+
 export 'src/drivers/proxy_core_driver.dart';
 export 'src/drivers/singbox_config_builder.dart';
 export 'src/engine/live_node_selector.dart';

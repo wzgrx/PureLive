@@ -109,6 +109,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     // Match the existing WebView plugin; isolate visitor storage with MULTI_PROFILE.
     implementation("androidx.webkit:webkit:1.18.0")
+    // On-device offline neural translation (models downloaded on demand; 0 bundled language weights; models downloaded on demand).
+    implementation("com.google.mlkit:translate:17.0.3")
 }
 
 // Flutter's build tasks use Project at execution time; keep them out of the

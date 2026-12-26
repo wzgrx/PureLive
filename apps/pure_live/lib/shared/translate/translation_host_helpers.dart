@@ -125,7 +125,7 @@ final class RelayAudioTapBinding {
     _relay = relayObj;
 
     if (input.uri.path.toLowerCase().endsWith('.flv')) {
-      final tap = FlvAudioTagTap();
+      final tap = FlvAudioTagTap(wrapAacWithAdts: true);
       _flvTap = tap;
       relayObj.setAudioTagObserver((tsMs, payload) {
         tap.offerAudioTag(FlvAudioTag(timestampMs: tsMs, payload: payload));

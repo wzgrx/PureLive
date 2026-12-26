@@ -1,150 +1,39 @@
 import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/features/translate/translation_cloud_config_dialog.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
+import 'package:pure_live/shared/translate/translation_models.dart';
 
-/// Dialog for configuring Cloud BYOK provider preset, API key, endpoint, and model.
-Future<void> showCloudProviderDialog(BuildContext context, TranslationHost host) async {
-  final initial = host.cloudSelection;
-  final currentKey = await host.store.translation.secrets.readApiKey(initial.textProviderKey) ?? '';
-  final currentEp = await host.store.translation.secrets.readCustomEndpoint(initial.textProviderKey) ?? '';
-  if (!context.mounted) return;
+/// Opens the provider editor with per-provider device-local credential drafts.
+Future<void> showCloudProviderDialog(BuildContext context, TranslationHost host) => showDialog<void>(
+  context: context,
+  builder: (_) => TranslationCloudConfigDialog(host: host),
+);
 
-  var preset = initial.textPreset;
-  var useDeepL = initial.useDeepL;
-  final keyCtrl = TextEditingController(text: currentKey);
-  final epCtrl = TextEditingController(text: currentEp);
-  final modelCtrl = TextEditingController(text: initial.textModel);
-  final speechModelCtrl = TextEditingController(text: initial.speechModel);
-
-  try {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          key: const ValueKey('cloud-provider-dialog'),
-          title: const Text('配置云端服务商 (BYOK)'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: useDeepL ? 'deepl' : preset.name,
-                  decoration: const InputDecoration(labelText: '预设服务商', border: OutlineInputBorder(), isDense: true),
-                  items: [
-                    for (final p in OpenAiProviderPreset.values)
-                      DropdownMenuItem(value: p.name, child: Text(p.displayName)),
-                    const DropdownMenuItem(value: 'deepl', child: Text('DeepL API')),
-                  ],
-                  onChanged: (v) {
-                    if (v == null) return;
-                    setState(() {
-                      if (v == 'deepl') {
-                        useDeepL = true;
-                        modelCtrl.text = 'deepl-api';
-                      } else {
-                        useDeepL = false;
-                        preset = OpenAiProviderPreset.values.firstWhere((e) => e.name == v);
-                        modelCtrl.text = preset.defaultModel;
-                      }
-                    });
-                  },
-                ),
-                TextField(
-                  controller: keyCtrl,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: !useDeepL && !preset.requiresApiKey ? 'API Key（本机服务可留空）' : 'API Key（仅存本机加密库）',
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                TextField(
-                  controller: epCtrl,
-                  decoration: InputDecoration(
-                    labelText: '自定义 Base URL（留空使用官方预设）',
-                    hintText: useDeepL ? 'https://api-free.deepl.com/v2' : preset.defaultBaseUrl,
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                TextField(
-                  controller: modelCtrl,
-                  decoration: const InputDecoration(labelText: '文本翻译模型', border: OutlineInputBorder(), isDense: true),
-                ),
-                if (!useDeepL &&
-                    (preset == OpenAiProviderPreset.opencodeGo || preset == OpenAiProviderPreset.opencodeGoFast))
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      ActionChip(
-                        label: const Text('deepseek-v4.1-flash'),
-                        onPressed: () => setState(() => modelCtrl.text = 'deepseek-v4.1-flash'),
-                      ),
-                      ActionChip(
-                        label: const Text('deepseek-v4.1-flash-fast'),
-                        onPressed: () => setState(() => modelCtrl.text = 'deepseek-v4.1-flash-fast'),
-                      ),
-                    ],
-                  ),
-                if (!useDeepL && preset == OpenAiProviderPreset.llamaServer)
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      ActionChip(
-                        label: const Text('本机 :18080'),
-                        onPressed: () => setState(() => epCtrl.text = 'http://127.0.0.1:18080/v1'),
-                      ),
-                      ActionChip(
-                        label: const Text('本机 :8080'),
-                        onPressed: () => setState(() => epCtrl.text = 'http://127.0.0.1:8080/v1'),
-                      ),
-                    ],
-                  ),
-                if (!useDeepL)
-                  TextField(
-                    controller: speechModelCtrl,
-                    decoration: const InputDecoration(
-                      labelText: '语音识别模型（如 whisper-1）',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-              ],
-            ),
+/// Selects a language explicitly; dismissal preserves the existing preference.
+Future<void> showTranslationLanguagePicker(BuildContext context, TranslationHost host, {bool source = false}) async {
+  final selected = source ? host.preferences.sourceLanguage : host.preferences.targetLanguage;
+  final choice = await showLiveFluidSheet<String>(
+    context,
+    title: source ? '选择源语言' : '选择目标语言',
+    body: (sheetContext) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final entry in {if (source) 'auto': '自动识别', ...translationTargetLanguages}.entries)
+          ListTile(
+            selected: entry.key == selected,
+            title: Text(entry.value),
+            trailing: entry.key == selected ? const Icon(AppIcons.selected) : null,
+            onTap: () => Navigator.of(sheetContext).pop(entry.key),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('保存')),
-          ],
-        ),
-      ),
-    );
-    if (saved == true) {
-      final resolvedModel = modelCtrl.text.trim().isEmpty
-          ? (useDeepL ? 'deepl-api' : preset.defaultModel)
-          : modelCtrl.text.trim();
-      await host.saveCloudConfig(
-        selection: initial.copyWith(
-          textPreset: preset,
-          useDeepL: useDeepL,
-          textModel: resolvedModel,
-          speechModel: speechModelCtrl.text.trim(),
-        ),
-        apiKey: keyCtrl.text,
-        customEndpoint: epCtrl.text,
-      );
-    }
-  } finally {
-    keyCtrl.dispose();
-    epCtrl.dispose();
-    modelCtrl.dispose();
-    speechModelCtrl.dispose();
-  }
+      ],
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  await host.updatePreferences(
+    source ? host.preferences.copyWith(sourceLanguage: choice) : host.preferences.copyWith(targetLanguage: choice),
+  );
 }
 
 /// Dialog for configuring device-local LAN Companion host & pairing token.

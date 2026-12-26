@@ -465,6 +465,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
 
   void _syncReplayScrub() {
     _replayScrub.syncOwner();
+    unawaited(_translationHost?.syncRoomInput());
     final identity = _room.room.identityKey;
     if (_zoomRoomKey != identity) {
       _zoomRoomKey = identity;
