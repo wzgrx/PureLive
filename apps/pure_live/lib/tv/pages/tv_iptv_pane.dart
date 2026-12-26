@@ -57,7 +57,10 @@ Future<List<TvPlaylist>> loadTvPlaylists(LiveSite site) async {
 /// playlists and guides stays on the IPTV page ("manage").
 class TvIptvPane extends ConsumerStatefulWidget {
   /// Creates the pane.
-  const new({super.key});
+  const new({this.onLeaveUp, super.key});
+
+  /// Optional D-pad Up escape when embedded under `TvAreasPane` platform tabs.
+  final VoidCallback? onLeaveUp;
 
   @override
   ConsumerState<TvIptvPane> createState() => TvIptvPaneState();
@@ -132,14 +135,19 @@ class TvIptvPaneState extends ConsumerState<TvIptvPane> {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(width: TvScale.of(context).pxText(150), child: _playlistColumn(lists, current)),
+            SizedBox(
+              width: TvScale.of(context).pxTextCapped(160, maxScale: 1.15),
+              child: _playlistColumn(lists, current),
+            ),
             Expanded(
               child: current.channels.isEmpty
                   ? TvStatusView(icon: TvIcons.menuIptv, title: i18n('tv_no_rooms'))
                   : TvRoomGrid(
                       key: _grid(current.id),
                       rooms: current.channels,
+                      minCardWidth: TvGridMetrics.minCardWidth,
                       numbered: true,
+                      onLeaveUp: widget.onLeaveUp,
                       onLeaveLeft: () => _listNode(current.id).requestFocus(),
                     ),
             ),
@@ -156,11 +164,15 @@ class TvIptvPaneState extends ConsumerState<TvIptvPane> {
     final index = entries.indexOf(id);
     if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
       final next = index + (key == LogicalKeyboardKey.arrowUp ? -1 : 1);
+      if (next < 0 && widget.onLeaveUp != null) {
+        widget.onLeaveUp!();
+        return KeyEventResult.handled;
+      }
       if (next >= 0 && next < entries.length) {
         final target = (entries[next] == null ? _manage : _listNode(entries[next]!))..requestFocus();
         if (target.context case final context?) Scrollable.ensureVisible(context);
       }
-      return KeyEventResult.handled;
+      return next < 0 ? KeyEventResult.ignored : KeyEventResult.handled;
     }
     if (key != LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
     final selected = id ?? current.id;

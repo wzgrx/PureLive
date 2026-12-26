@@ -36,10 +36,10 @@ void main() {
   group('AppStatusView (c2–c7)', () {
     testWidgets('each state has its words, icon and button; a solid circle, no pop-in', (tester) async {
       final cases = <(AppStatusType, String, IconData)>[
-        (AppStatusType.empty, '暂无数据', Icons.live_tv_rounded),
-        (AppStatusType.error, '加载失败', Icons.error_outline_rounded),
-        (AppStatusType.restricted, '需要登录账号', Icons.lock_outline_rounded),
-        (AppStatusType.offline, '没有网络连接', Icons.wifi_off_rounded),
+        (AppStatusType.empty, '暂无数据', AppIcons.statusEmpty),
+        (AppStatusType.error, '加载失败', AppIcons.statusError),
+        (AppStatusType.restricted, '需要登录账号', AppIcons.restricted),
+        (AppStatusType.offline, '没有网络连接', AppIcons.networkError),
       ];
       for (final (type, title, icon) in cases) {
         await tester.pumpWidget(_app(AppStatusView(type: type, onButtonPressed: () {})));
@@ -62,7 +62,7 @@ void main() {
       await tester.pumpWidget(_app(AppStatusView(type: AppStatusType.restricted, onButtonPressed: () {})));
       final button = find.byKey(const ValueKey('status-button'));
       expect(find.descendant(of: button, matching: find.text('前往登录')), findsOneWidget);
-      expect(find.descendant(of: button, matching: find.byIcon(Icons.login_rounded)), findsOneWidget);
+      expect(find.descendant(of: button, matching: find.byIcon(AppIcons.login)), findsOneWidget);
     });
 
     testWidgets('loading says what it waits for; the spinner follows where it is (P1, P22)', (tester) async {
@@ -124,22 +124,19 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_app(AppStatusView(type: AppStatusType.error, onButtonPressed: () {})));
-      final icon = tester.getRect(find.byIcon(Icons.error_outline_rounded));
+      final icon = tester.getRect(find.byIcon(AppIcons.statusError));
       final title = tester.getRect(find.text('加载失败'));
       expect(icon.right, lessThan(title.left));
       expect(tester.getRect(find.byKey(const ValueKey('status-button'))).left, closeTo(title.left, 1));
-      expect(tester.getSize(find.byIcon(Icons.error_outline_rounded)).width, 32);
+      expect(tester.getSize(find.byIcon(AppIcons.statusError)).width, 32);
       // A block stays upright.
       await tester.pumpWidget(_app(const AppStatusView(type: AppStatusType.empty, compact: true)));
-      expect(
-        tester.getRect(find.byIcon(Icons.live_tv_rounded)).bottom,
-        lessThan(tester.getRect(find.text('暂无数据')).top),
-      );
+      expect(tester.getRect(find.byIcon(AppIcons.statusEmpty)).bottom, lessThan(tester.getRect(find.text('暂无数据')).top));
     });
 
     testWidgets('a block: a 32 icon in the variant ink without the circle', (tester) async {
       await tester.pumpWidget(_app(const AppStatusView(type: AppStatusType.empty, compact: true)));
-      final icon = tester.widget<Icon>(find.byIcon(Icons.live_tv_rounded));
+      final icon = tester.widget<Icon>(find.byIcon(AppIcons.statusEmpty));
       expect(icon.size, 32);
       expect(icon.color, _theme.light.colorScheme.onSurfaceVariant);
       expect(
@@ -235,6 +232,33 @@ void main() {
       await tester.pump();
       expect(text().maxLines, isNull);
     });
+
+    testWidgets('Wave 1: 12 px radius with hairline border plus success and recording tones', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          const Column(
+            children: [
+              StatusBanner(key: ValueKey('success'), kind: StatusBannerKind.success, text: '已保存设置'),
+              StatusBanner(
+                key: ValueKey('rec'),
+                kind: StatusBannerKind.recording,
+                title: '正在录制 1 个直播间',
+                text: '退出会停止录制。',
+              ),
+            ],
+          ),
+        ),
+      );
+      for (final key in ['success', 'rec']) {
+        final material = tester.widget<Material>(
+          find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Material)).first,
+        );
+        final shape = material.shape! as RoundedRectangleBorder;
+        expect(shape.borderRadius, AppRadii.md);
+        expect(shape.side.width, 1);
+      }
+      expect(find.text('正在录制 1 个直播间'), findsOneWidget);
+    });
   });
 
   group('CommonAvatar (c9)', () {
@@ -246,7 +270,7 @@ void main() {
       expect(tester.widget<Text>(find.text('晚')).style!.color, colors.onSecondaryContainer);
       // 3.x drew an empty grey disc (P7).
       await tester.pumpWidget(_app(const CommonAvatar(avatarUrl: null)));
-      expect(find.byIcon(Icons.person_rounded), findsOneWidget);
+      expect(find.byIcon(AppIcons.avatarPlaceholder), findsOneWidget);
     });
 
     testWidgets('a tappable avatar: a tap, and the keyboard frame', (tester) async {
@@ -423,6 +447,35 @@ void main() {
       expect(bar.labelStyle!.fontWeight, FontWeight.w600);
       expect(bar.indicatorSize, TabBarIndicatorSize.tab);
       expect(bar.dividerHeight, 1);
+      // Wave 1: scrollable tab strips apply edge fade by default.
+      expect(find.byKey(const ValueKey('tab-strip-fade')), findsOneWidget);
+    });
+
+    testWidgets('Wave 1: TabLabel keyboard focus draws an 8 px FocusRingPainter', (tester) async {
+      _keyboard(tester);
+      await tester.pumpWidget(
+        _app(
+          const DefaultTabController(
+            length: 2,
+            child: ScrollableTabBar(
+              isScrollable: true,
+              tabs: [
+                TabLabel(label: '关注'),
+                TabLabel(label: '热门'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final painters = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.foregroundPainter)
+          .whereType<FocusRingPainter>()
+          .toList();
+      expect(painters, hasLength(1));
+      expect(painters.single.borderRadius, AppRadii.sm);
     });
   });
 
@@ -447,7 +500,7 @@ void main() {
       );
       final chip = find.byKey(const ValueKey('on'));
       expect(tester.widget(chip), isA<ChoiceChip>());
-      expect(find.descendant(of: chip, matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
+      expect(find.descendant(of: chip, matching: find.byIcon(AppIcons.selected)), findsOneWidget);
       expect(find.byKey(const ValueKey('logo')), findsOneWidget);
       final theme = _theme.light;
       expect(theme.chipTheme.shape, const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8))));
@@ -492,7 +545,7 @@ void main() {
         await tester.pumpAndSettle();
         final colors = (dark ? _theme.dark : _theme.light).colorScheme;
         final title = tester.widget<Text>(find.text('首选清晰度')).style!;
-        expect(title.fontSize, 15);
+        expect(title.fontSize, 14);
         expect(title.fontWeight, FontWeight.w400);
         final subtitle = tester.widget<Text>(find.text(withoutOrphan('当进入直播播放页，首选的视频清晰度'))).style!;
         expect(subtitle.fontSize, 12);
@@ -501,11 +554,12 @@ void main() {
         expect(_contrast(subtitle.color!, colors.surfaceContainerLow), greaterThan(4.5));
         final group = tester.widget<Text>(find.text('画质设置')).style!;
         expect((group.fontSize, group.fontWeight, group.color), (13.0, FontWeight.w600, colors.primary));
+        expect(_contrast(colors.primary, colors.surfaceContainerLow), greaterThan(4.5));
         expect(_contrast(colors.primary, colors.surface), greaterThan(4.5));
       }
       // C2: a choice ends in ⌄, a page in ›.
-      expect(find.byIcon(Icons.expand_more_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+      expect(find.byIcon(AppIcons.choiceRow), findsOneWidget);
+      expect(find.byIcon(AppIcons.navigate), findsOneWidget);
     });
 
     testWidgets('a switch being changed: a spinner before the greyed switch, no taps', (tester) async {
@@ -523,9 +577,9 @@ void main() {
 
     testWidgets("c14: one switch, Material's: the on thumb stands out from its track", (tester) async {
       for (final theme in [_theme.light, _theme.dark]) {
-        // No page or theme overrides the thumb (3.x's eight activeThumbColor).
-        expect(theme.switchTheme.thumbColor, isNull);
-        expect(theme.switchTheme.trackColor, isNull);
+        // v6.0 switchTheme maps selected thumb to onPrimary and selected track to primary.
+        expect(theme.switchTheme.thumbColor!.resolve({WidgetState.selected}), theme.colorScheme.onPrimary);
+        expect(theme.switchTheme.trackColor!.resolve({WidgetState.selected}), theme.colorScheme.primary);
         // Material 3: an on switch has an onPrimary thumb on the primary track.
         expect(_contrast(theme.colorScheme.onPrimary, theme.colorScheme.primary), greaterThan(3));
       }
@@ -537,7 +591,7 @@ void main() {
       await tester.pumpWidget(_app(const ListTile(leading: Icon(Icons.copy), title: Text('复制'))));
       expect(tester.getSize(find.byType(ListTile)).height, 56);
       final theme = _theme.light.listTileTheme;
-      expect(theme.titleTextStyle!.fontSize, 15);
+      expect(theme.titleTextStyle!.fontSize, 14);
       expect(theme.titleTextStyle!.fontWeight, FontWeight.w400);
       expect(theme.subtitleTextStyle!.fontSize, 12);
       expect(theme.selectedTileColor, _theme.light.colorScheme.secondaryContainer);
@@ -626,6 +680,45 @@ void main() {
         final button = find.byKey(ValueKey(key));
         expect(tester.widget<AnimatedScale>(find.ancestor(of: button, matching: find.byType(AnimatedScale))).scale, 1);
       }
+    });
+
+    testWidgets('Wave 1: ScrollJumpButtons honors MediaQuery.disableAnimations', (tester) async {
+      final controller = ScrollController(initialScrollOffset: 800);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _app(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Stack(
+              children: [
+                ListView.builder(
+                  controller: controller,
+                  itemExtent: 100,
+                  itemCount: 100,
+                  itemBuilder: (_, i) => Text('$i'),
+                ),
+                Positioned(
+                  right: 16,
+                  bottom: 16,
+                  child: ScrollJumpButtons(
+                    controller: controller,
+                    heroTag: 'test-still',
+                    topTooltip: '回到顶部',
+                    bottomTooltip: '到底部',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final top = find.byKey(const ValueKey('jump-top'));
+      final scale = tester.widget<AnimatedScale>(find.ancestor(of: top, matching: find.byType(AnimatedScale)));
+      expect(scale.duration, Duration.zero);
+      await tester.tap(top);
+      await tester.pump();
+      expect(controller.offset, 0, reason: 'disableAnimations jumps immediately without animateTo');
     });
 
     testWidgets("EscapeBack: Esc does what Back does, or the page's own step first", (tester) async {

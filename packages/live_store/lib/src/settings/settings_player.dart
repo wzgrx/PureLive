@@ -284,6 +284,14 @@ abstract final class _PlayerSettings {
   /// (docs/A-界面设计/A07-直播间界面/A07.46-画质线路移入画面开关; off by default).
   static const livePlayPickersInVideo = BoolSetting('livePlayPickersInVideo', section: 'player', defaultValue: false);
 
+  /// Split the merged quality and line pill into two separate 8 px buttons on
+  /// wide desktop screens (≥1000 px); off keeps the default single merged pill.
+  static const livePlayDesktopSplitPickers = BoolSetting(
+    'livePlayDesktopSplitPickers',
+    section: 'player',
+    defaultValue: false,
+  );
+
   /// Enables disk-backed history on the next single-room live open.
   static const livePlayRewind = BoolSetting('livePlayRewind', section: 'player', defaultValue: false);
 
@@ -445,6 +453,7 @@ abstract final class _PlayerSettings {
     livePlayChatCollapsed,
     livePlayWideFooter,
     livePlayPickersInVideo,
+    livePlayDesktopSplitPickers,
     livePlayRewind,
     livePlayRewindMiB,
     livePlayLongPressSwitchRoom,

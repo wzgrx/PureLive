@@ -19,6 +19,7 @@ import 'package:pure_live/app/startup.dart';
 import 'package:pure_live/features/areas/areas_page.dart';
 import 'package:pure_live/features/favorite/favorite_page.dart';
 import 'package:pure_live/features/home/home_page.dart';
+import 'package:pure_live/features/home/home_views.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
 import 'package:pure_live/features/popular/popular_page.dart';
 import 'package:pure_live/features/recorder/recorder_page.dart';
@@ -81,7 +82,7 @@ Future<AppServices> _pump(
 }
 
 void main() {
-  testWidgets('issue314: mobile portrait moves search and more into the original menu without shrinking the header', (
+  testWidgets('Wave 1 mobile portrait restores 1-tap search and clean 2-section home menu without dual overflow', (
     tester,
   ) async {
     final services = await _pump(
@@ -94,19 +95,16 @@ void main() {
     try {
       await tester.runAsync(() => services.store.settings.set(Settings.enableMultiView, true));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('home-search')), findsNothing);
+      expect(find.byKey(const ValueKey('home-search')), findsOneWidget);
       expect(find.byKey(const ValueKey('home-more')), findsNothing);
-      expect(
-        tester.getSize(find.byKey(const ValueKey('popular-platform-tabs'))).width,
-        greaterThanOrEqualTo(250),
-        reason: 'the category strip receives the reclaimed action space on a 393-wide phone',
-      );
       await captureQaFrame(tester, 'issue314-portrait-home');
       await tester.tap(find.byKey(const ValueKey('home-menu')));
       await tester.pumpAndSettle();
-      for (final id in ['search', 'history', 'openLink', 'multiview', 'settings', 'about', 'backup']) {
+      for (final id in ['history', 'openLink', 'multiview', 'replay', 'settings']) {
         expect(find.byKey(ValueKey('home-menu-$id')), findsOneWidget, reason: id);
       }
+      expect(find.byKey(const ValueKey('home-menu-about')), findsNothing);
+      expect(find.byKey(const ValueKey('home-menu-backup')), findsNothing);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(services.close);
@@ -114,7 +112,7 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   for (final desktop in [false, true]) {
-    testWidgets('issue314: landscape phone and narrow desktop retain their original header actions, desktop=$desktop', (
+    testWidgets('Wave 1 narrow non-compact shell keeps 1-tap search without dual overflow, desktop=$desktop', (
       tester,
     ) async {
       final services = await _pump(
@@ -124,15 +122,16 @@ void main() {
         bottomBarOnWide: !desktop,
       );
       try {
+        expect(find.byKey(const ValueKey('home-menu')), findsOneWidget);
         expect(find.byKey(const ValueKey('home-search')), findsOneWidget);
-        expect(find.byKey(const ValueKey('home-more')), findsOneWidget);
+        expect(find.byKey(const ValueKey('home-more')), findsNothing);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.runAsync(services.close);
       }
     }, variant: TargetPlatformVariant.only(desktop ? TargetPlatform.windows : TargetPlatform.android));
   }
-  testWidgets('issue314: single custom home destination keeps search while disabled multiview stays hidden', (
+  testWidgets('single custom home destination keeps 1-tap search while disabled multiview stays hidden', (
     tester,
   ) async {
     final services = await _pump(tester, width: 393, height: 852, menus: ['favorites']);
@@ -141,11 +140,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('home-menu')));
       await tester.pumpAndSettle();
-      for (final id in ['search', 'history', 'openLink', 'settings', 'about', 'backup']) {
+      for (final id in ['history', 'openLink', 'replay', 'settings']) {
         expect(find.byKey(ValueKey('home-menu-$id')), findsOneWidget);
       }
       expect(find.byKey(const ValueKey('home-menu-multiview')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('home-menu-search')));
+      await tester.tapAt(const Offset(200, 600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('home-search')));
       await tester.pumpAndSettle();
       expect(tester.widget<SearchPage>(find.byType(SearchPage)).route.path, RoutePath.kSearch);
     } finally {
@@ -207,6 +208,11 @@ void main() {
       expect(tester.getRect(surface).bottom, bounds.bottom, reason: 'the entire shell safe area shares the surface');
       final bar = find.byType(AppBar).first;
       expect(Theme.of(tester.element(bar)).appBarTheme.backgroundColor!.a, lessThan(1));
+      expect(
+        tester.getRect(bar).top,
+        bounds.top,
+        reason: 'tab AppBar consumes status-bar padding internally with zero top SafeArea bleed (BR-015)',
+      );
       await captureQaFrame(tester, 'issue200-tablet-${dark ? 'Dark' : 'Light'}');
       await tester.runAsync(() => services.store.settings.set(Settings.customBackground, <String, Object?>{}));
       await tester.pumpAndSettle();
@@ -310,7 +316,7 @@ void main() {
       await Future<void>.delayed(const Duration(seconds: 1));
     });
     await tester.pumpAndSettle();
-    expect(tester.widget<AppBar>(find.byType(AppBar)).bottom, isNotNull);
+    expect(find.byKey(const ValueKey('favorite-platform-tabs')), findsOneWidget);
     final context = tester.element(find.byType(FavoritePage));
     ScrollUpdateNotification(
       metrics: FixedScrollMetrics(
@@ -327,6 +333,7 @@ void main() {
     ).dispatch(context);
     await tester.pumpAndSettle();
     expect(find.byType(AppBar), findsNothing, reason: 'the complete header, including the platform row, must hide');
+    expect(find.byKey(const ValueKey('favorite-platform-tabs')), findsNothing);
     expect(find.byType(NavigationBar), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
@@ -471,20 +478,27 @@ void main() {
         RoutePath.kFavoriteAreas, RoutePath.kHuyaCookie, RoutePath.kDouyuAccountCookie, RoutePath.kDouyinCookie,
         RoutePath.kDouyuCookie, RoutePath.kTwitchCookie, RoutePath.kYyCookie, RoutePath.kSoop,
         RoutePath.kKuaishouCookie, RoutePath.kWebDavPage, RoutePath.kSplash, RoutePath.kVersionPage,
-        RoutePath.kRecordPage, RoutePath.kRecordSettings, RoutePath.kWebSearch, RoutePath.kSettingsTags,
+        RoutePath.kRecordPage, RoutePath.kRecorder, RoutePath.kRecordSettings, RoutePath.kWebSearch,
+        RoutePath.kSettingsTags,
         RoutePath.kRemoteSync,
         RoutePath.kPlaybackRemote,
         RoutePath.kScreenMirror,
         RoutePath.kDouyuVod,
         RoutePath.kHuyaArchives,
         RoutePath.kReplayArchives,
+        RoutePath.kArchivePlayer,
         RoutePath.kVideoCatalog,
+        RoutePath.kWatchJournal,
+        RoutePath.kFollowBatch,
+        RoutePath.kQrScan,
         // U.2k: the local interaction settings (3.x pushed the page directly).
         RoutePath.kLocalInteraction,
         // U.11a: the log page moved out of the backup page (3.x) into settings.
         RoutePath.kLogs,
         // F02 c1: 设置 → 弹幕, the live room's danmaku settings on a page of their own.
         RoutePath.kDanmakuSettings,
+        RoutePath.kLiveTranslation,
+        RoutePath.kProxySubscriptions,
       },
     );
   });
@@ -547,27 +561,25 @@ void main() {
     await tester.runAsync(services.close);
   });
 
-  testWidgets('phone bar: one original menu keeps search reachable and leaves the right side to the title', (
-    tester,
-  ) async {
+  testWidgets('phone bar: top-left 2-section menu and top-right 1-tap search (BR-016, BR-018)', (tester) async {
     final services = await _pump(tester, width: 393);
     final bar = find.widgetWithText(AppBar, '已开播');
     final menu = find.descendant(of: bar, matching: find.byTooltip('菜单'));
+    final search = find.descendant(of: bar, matching: find.byKey(const ValueKey('home-search')));
     expect(menu, findsOneWidget);
-    expect(find.descendant(of: bar, matching: find.byTooltip('搜索直播')), findsNothing);
+    expect(search, findsOneWidget);
     expect(find.descendant(of: bar, matching: find.byTooltip('更多')), findsNothing);
     expect(find.descendant(of: menu, matching: find.byIcon(AppIcons.appMenu)), findsOneWidget);
+    expect(find.descendant(of: search, matching: find.byIcon(AppIcons.search)), findsOneWidget);
     expect(find.byIcon(Remix.menu_search_line), findsNothing);
     expect(tester.getCenter(menu).dx, lessThan(60));
+    expect(tester.getCenter(search).dx, greaterThan(330));
     final target = find.ancestor(of: menu, matching: find.byType(IconButton)).first;
     expect(tester.getSize(target).width, greaterThanOrEqualTo(48));
     expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
-
-    await tester.tap(menu);
-    await tester.pumpAndSettle();
-    final search = find.byKey(const ValueKey('home-menu-search'));
-    expect(find.descendant(of: search, matching: find.byIcon(AppIcons.search)), findsOneWidget);
+    expect(tester.getSize(search).width, greaterThanOrEqualTo(48));
     expect(tester.getSize(search).height, greaterThanOrEqualTo(48));
+
     await tester.tap(search);
     await tester.pumpAndSettle();
     expect(liveRouteObserver.currentRoute.value, RoutePath.kSearch);
@@ -598,7 +610,7 @@ void main() {
     );
     expect(find.byIcon(Remix.apps_2_line), findsNothing);
     expect(
-      find.descendant(of: find.byKey(const ValueKey('home-nav-record')), matching: find.byIcon(Remix.download_2_line)),
+      find.descendant(of: find.byKey(const ValueKey('home-nav-record')), matching: find.byIcon(AppIcons.homeRecord)),
       findsOneWidget,
     );
     await tester.runAsync(services.close);
@@ -608,7 +620,7 @@ void main() {
     tester,
   ) async {
     final services = await _pump(tester, width: 393);
-    final scheme = Theme.of(tester.element(find.byType(HomePage))).colorScheme;
+    final tokens = LiveColorTokens.of(tester.element(find.byType(HomePage)));
     final bar = find.widgetWithText(AppBar, '已开播');
 
     Future<void> checkMenu(Finder button, List<(String, String, IconData)> rows, {required bool right}) async {
@@ -626,8 +638,8 @@ void main() {
         final text = tester.widget<Text>(find.descendant(of: row, matching: find.text(label)));
         expect(text.style?.fontSize, 14, reason: label);
         final iconWidget = tester.widget<Icon>(find.descendant(of: row, matching: find.byIcon(icon)));
-        expect(iconWidget.size, 24, reason: label);
-        expect(iconWidget.color, scheme.onSurfaceVariant, reason: label);
+        expect(iconWidget.size, AppIconSizes.md, reason: label);
+        expect(iconWidget.color, tokens.inkSecondary, reason: label);
         // Next to the button, below it.
         expect(rect.top, greaterThan(buttonRect.bottom), reason: label);
         // Lined up with the button, but Material keeps menus 8 from the
@@ -641,30 +653,30 @@ void main() {
       final menuMaterial = tester.widget<Material>(
         find.ancestor(of: find.byKey(ValueKey(rows.first.$1)), matching: find.byType(Material)).first,
       );
-      expect(menuMaterial.color, scheme.surfaceContainerHighest);
-      expect((menuMaterial.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(8));
+      expect(menuMaterial.color, tokens.elevated);
+      expect((menuMaterial.shape! as RoundedRectangleBorder).borderRadius, AppRadii.menu);
       await tester.tapAt(const Offset(200, 600));
       await tester.pumpAndSettle();
     }
 
     await checkMenu(find.descendant(of: bar, matching: find.byTooltip('菜单')), [
-      ('home-menu-search', '搜索直播', AppIcons.search),
       ('home-menu-history', '观看记录', AppIcons.watchHistory),
       ('home-menu-openLink', '链接解析', AppIcons.openLink),
       ('home-menu-multiview', '多画面', AppIcons.multiview),
+      ('home-menu-replay', '直播回放', AppIcons.vodCatalog),
       ('home-menu-settings', '设置', AppIcons.settings),
-      ('home-menu-about', '关于', AppIcons.about),
-      ('home-menu-backup', '备份与恢复', AppIcons.backup),
     ], right: false);
     expect(find.text('历史记录'), findsNothing);
     expect(find.text('链接访问'), findsNothing);
 
-    // Multi-view off leaves all other merged actions reachable.
+    // Multi-view off leaves all other menu actions reachable and drops redundant about/backup.
     await tester.runAsync(() => services.store.settings.set(Settings.enableMultiView, false));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: bar, matching: find.byTooltip('菜单')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-menu-multiview')), findsNothing);
+    expect(find.byKey(const ValueKey('home-menu-about')), findsNothing);
+    expect(find.byKey(const ValueKey('home-menu-backup')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('home-menu-history')));
     await tester.pumpAndSettle();
     expect(liveRouteObserver.currentRoute.value, RoutePath.kHistory);
@@ -673,23 +685,25 @@ void main() {
 
     await tester.tap(find.descendant(of: bar, matching: find.byTooltip('菜单')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('home-menu-about')));
+    await tester.tap(find.byKey(const ValueKey('home-menu-settings')));
     await tester.pumpAndSettle();
-    expect(liveRouteObserver.currentRoute.value, RoutePath.kAbout);
-    AppNavigator.back();
+    expect(liveRouteObserver.currentRoute.value, RoutePath.kSettings);
+    // Router-level Escape pops secondary pages cleanly (DS-067).
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+    expect(liveRouteObserver.currentRoute.value, RoutePath.kInitial);
     await tester.runAsync(services.close);
   });
 
-  test('the app menu: Windows with the setting adds the independent window last', () {
-    expect(appMenuItems(newWindow: false), [AppMenuItem.settings, AppMenuItem.about, AppMenuItem.backup]);
-    expect(appMenuItems(newWindow: true).last, AppMenuItem.newWindow);
+  test('the app menu: drops redundant about/backup and adds new window last on desktop', () {
+    expect(appMenuItems(newWindow: false), [AppMenuItem.settings]);
+    expect(appMenuItems(newWindow: true), [AppMenuItem.settings, AppMenuItem.newWindow]);
     expect(AppMenuItem.newWindow.icon, AppIcons.newPlayerWindow);
     expect(homeActions(multiView: true), HomeAction.values);
     expect(homeActions(multiView: false), [HomeAction.search, HomeAction.history, HomeAction.openLink]);
   });
 
-  testWidgets('phone recording tab: folder and settings stay visible, search remains in the merged menu', (
+  testWidgets('phone recording tab: folder, settings, and 1-tap search stay visible without dual overflow', (
     tester,
   ) async {
     final services = await _pump(tester, width: 393);
@@ -697,90 +711,103 @@ void main() {
     await tester.pumpAndSettle();
     final bar = find.widgetWithText(AppBar, '录制中心');
     expect(find.descendant(of: bar, matching: find.byTooltip('菜单')), findsOneWidget);
-    final settings = tester.getCenter(
-      find.descendant(of: bar, matching: find.byKey(const ValueKey('recorder-settings'))),
-    );
-    expect(settings.dx, greaterThan(300));
-    expect(find.descendant(of: bar, matching: find.byTooltip('搜索直播')), findsNothing);
+    expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('recorder-settings'))), findsOneWidget);
+    expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('home-search'))), findsOneWidget);
     expect(find.descendant(of: bar, matching: find.byTooltip('更多')), findsNothing);
     await tester.tap(find.descendant(of: bar, matching: find.byTooltip('菜单')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-menu-search')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-menu-history')), findsOneWidget);
-    await tester.runAsync(services.close);
-  });
-
-  testWidgets('rail from 600: menu, four tools with names, a line, then the four destinations (U.3b)', (tester) async {
-    final services = await _pump(tester, width: 1280, height: 800);
-    expect(find.byKey(const ValueKey('home-rail')), findsOneWidget);
-    expect(find.byType(LiquidGlassBar), findsNothing);
-    // The page bars have no menu buttons on the rail (3.x).
-    expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('更多')), findsNothing);
-    final rail = find.byKey(const ValueKey('home-rail'));
-    expect(tester.getSize(rail).width, 80);
-    final order = [
-      'home-menu',
-      'home-rail-search',
-      'home-rail-history',
-      'home-rail-openLink',
-      'home-rail-multiview',
-      'home-rail-separator',
-      'home-nav-favorites',
-      'home-nav-popular',
-      'home-nav-areas',
-      'home-nav-record',
-    ];
-    final tops = [for (final key in order) tester.getRect(find.byKey(ValueKey(key))).top];
-    for (var i = 1; i < tops.length; i++) {
-      expect(tops[i], greaterThan(tops[i - 1]), reason: order[i]);
-    }
-    // Tools carry their names under the icons (U.3b c2), same icons as the phone.
-    for (final (key, label, icon) in [
-      ('home-rail-search', '搜索直播', AppIcons.search),
-      ('home-rail-history', '观看记录', AppIcons.watchHistory),
-      ('home-rail-openLink', '链接解析', AppIcons.openLink),
-      ('home-rail-multiview', '多画面', AppIcons.multiview),
-    ]) {
-      final tool = find.byKey(ValueKey(key));
-      expect(find.descendant(of: tool, matching: find.text(label)), findsOneWidget);
-      expect(
-        tester.getCenter(find.descendant(of: tool, matching: find.text(label))).dy,
-        greaterThan(tester.getCenter(find.descendant(of: tool, matching: find.byIcon(icon))).dy),
-      );
-    }
-    expect(find.descendant(of: rail, matching: find.byIcon(Remix.shapes_line)), findsOneWidget);
-
-    // The recording centre is a destination: the rail stays, no page is pushed.
-    await tester.tap(find.byKey(const ValueKey('home-nav-record')));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, '录制中心'), findsOneWidget);
-    expect(rail, findsOneWidget);
-    expect(liveRouteObserver.currentRoute.value, RoutePath.kInitial);
-    expect(find.descendant(of: find.byType(AppBar), matching: find.byType(BackButton)), findsNothing);
-
-    // The rail's menu is the same small menu.
-    await tester.tap(find.byTooltip('菜单'));
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-menu-settings')), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-menu-backup')), findsOneWidget);
-    await tester.tapAt(const Offset(600, 600));
-    await tester.pumpAndSettle();
-
-    // A rail tool opens its page.
-    await tester.tap(find.byKey(const ValueKey('home-rail-history')));
-    await tester.pumpAndSettle();
-    expect(liveRouteObserver.currentRoute.value, RoutePath.kHistory);
-    AppNavigator.back();
-    await tester.pumpAndSettle();
-
-    // Only the recording centre saved: one destination, never an empty page.
-    await tester.runAsync(() => services.store.settings.set(Settings.savedMenuIds, ['record']));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-nav-record')), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-nav-favorites')), findsNothing);
-    expect(find.text('尚未选择任何菜单'), findsNothing);
     await tester.runAsync(services.close);
   });
+
+  testWidgets(
+    'rail from 600: right-side-up collapsible 88/208 rail with destinations on top and Settings pinned bottom',
+    (tester) async {
+      final services = await _pump(tester, width: 1280, height: 800);
+      expect(find.byKey(const ValueKey('home-rail')), findsOneWidget);
+      expect(find.byType(LiquidGlassBar), findsNothing);
+      // The page bars have no menu buttons on the rail, and the rail retires the top-left popup.
+      expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('更多')), findsNothing);
+      expect(find.byKey(const ValueKey('home-menu')), findsNothing);
+      final rail = find.byKey(const ValueKey('home-rail'));
+      expect(tester.getSize(rail).width, HomeRailMetrics.width);
+      final order = [
+        'home-rail-toggle',
+        'home-nav-favorites',
+        'home-nav-popular',
+        'home-nav-areas',
+        'home-nav-record',
+        'home-rail-separator',
+        'home-rail-search',
+        'home-rail-history',
+        'home-rail-openLink',
+        'home-rail-multiview',
+        'home-rail-replay',
+        'home-rail-settings',
+      ];
+      final tops = [for (final key in order) tester.getRect(find.byKey(ValueKey(key))).top];
+      for (var i = 1; i < tops.length; i++) {
+        expect(tops[i], greaterThan(tops[i - 1]), reason: order[i]);
+      }
+      // Collapsed 88 px rail uses concise labels with zero truncation.
+      for (final (key, label, icon) in [
+        ('home-rail-search', '搜索', AppIcons.search),
+        ('home-rail-history', '历史', AppIcons.watchHistory),
+        ('home-rail-openLink', '链接', AppIcons.openLink),
+        ('home-rail-multiview', '多画面', AppIcons.multiview),
+        ('home-rail-settings', '设置', AppIcons.settings),
+      ]) {
+        final tool = find.byKey(ValueKey(key));
+        expect(find.descendant(of: tool, matching: find.text(label)), findsOneWidget);
+        expect(
+          tester.getCenter(find.descendant(of: tool, matching: find.text(label))).dy,
+          greaterThan(tester.getCenter(find.descendant(of: tool, matching: find.byIcon(icon))).dy),
+        );
+      }
+      expect(find.descendant(of: rail, matching: find.byIcon(Remix.shapes_line)), findsOneWidget);
+
+      // Expanding the rail transitions smoothly to 208 px with full horizontal labels.
+      await tester.tap(find.byKey(const ValueKey('home-rail-toggle')));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(rail).width, HomeRailMetrics.expandedWidth);
+      expect(find.descendant(of: rail, matching: find.text('搜索直播')), findsOneWidget);
+      expect(find.descendant(of: rail, matching: find.text('观看记录')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('home-rail-toggle')));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(rail).width, HomeRailMetrics.width);
+
+      // The recording centre is a destination: the rail stays, no page is pushed.
+      await tester.tap(find.byKey(const ValueKey('home-nav-record')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, '录制中心'), findsOneWidget);
+      expect(rail, findsOneWidget);
+      expect(liveRouteObserver.currentRoute.value, RoutePath.kInitial);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.byType(BackButton)), findsNothing);
+
+      // Settings pinned at the bottom opens Settings directly.
+      await tester.tap(find.byKey(const ValueKey('home-rail-settings')));
+      await tester.pumpAndSettle();
+      expect(liveRouteObserver.currentRoute.value, RoutePath.kSettings);
+      AppNavigator.back();
+      await tester.pumpAndSettle();
+
+      // A rail tool opens its page.
+      await tester.tap(find.byKey(const ValueKey('home-rail-history')));
+      await tester.pumpAndSettle();
+      expect(liveRouteObserver.currentRoute.value, RoutePath.kHistory);
+      AppNavigator.back();
+      await tester.pumpAndSettle();
+
+      // Only the recording centre saved: one destination, never an empty page.
+      await tester.runAsync(() => services.store.settings.set(Settings.savedMenuIds, ['record']));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home-nav-record')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-nav-favorites')), findsNothing);
+      expect(find.text('尚未选择任何菜单'), findsNothing);
+      await tester.runAsync(services.close);
+    },
+  );
 
   testWidgets('the rail starts at 600 wide (U.3b c6; 3.x: above 680)', (tester) async {
     var services = await _pump(tester, width: 600);
@@ -805,16 +832,16 @@ void main() {
     final capsule = tester.getRect(glass);
     expect(capsule.width, GlassMetrics.barMaxWidth);
     expect(capsule.center.dx, closeTo(640, 0.5));
-    // The rail's tools are reached as on a phone: menu, search and more in
-    // the page's bar.
+    // The rail's tools are reached as on a phone: 2-section menu and 1-tap search.
     final bar = find.widgetWithText(AppBar, '已开播');
-    for (final tooltip in ['菜单', '搜索直播', '更多']) {
+    for (final tooltip in ['菜单', '搜索直播']) {
       expect(
         find.descendant(of: bar, matching: find.byTooltip(tooltip)),
         findsOneWidget,
         reason: tooltip,
       );
     }
+    expect(find.descendant(of: bar, matching: find.byTooltip('更多')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('home-nav-popular')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-rail')), findsNothing);
@@ -842,22 +869,19 @@ void main() {
 
   testWidgets('issue 14: dragging the lower rail scrolls the whole short landscape rail', (tester) async {
     final services = await _pump(tester, width: 852, height: 393);
-    final menu = find.byKey(const ValueKey('home-menu'));
-    final initialTop = tester.getTopLeft(menu).dy;
+    final topToggle = find.byKey(const ValueKey('home-rail-toggle'));
+    final initialTop = tester.getTopLeft(topToggle).dy;
     await tester.dragFrom(const Offset(40, 330), const Offset(0, -280));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(menu).dy, lessThan(initialTop - 40));
-    final record = find.byKey(const ValueKey('home-nav-record'));
-    await tester.ensureVisible(record);
+    expect(tester.getTopLeft(topToggle).dy, lessThan(initialTop - 40));
+    final settings = find.byKey(const ValueKey('home-rail-settings'));
+    await tester.ensureVisible(settings);
     await tester.pumpAndSettle();
-    expect(record.hitTestable(), findsOneWidget);
-    await tester.tap(record);
-    await tester.pumpAndSettle();
-    expect(find.byType(RecorderPage), findsOneWidget);
+    expect(settings.hitTestable(), findsOneWidget);
     await tester.dragFrom(const Offset(40, 150), const Offset(0, 600));
     await tester.pumpAndSettle();
-    expect(menu.hitTestable(), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-rail-search')).hitTestable(), findsOneWidget);
+    expect(topToggle.hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-nav-favorites')).hitTestable(), findsOneWidget);
     await tester.runAsync(services.close);
   });
 
@@ -886,7 +910,7 @@ void main() {
     }
     await tester.dragFrom(rail.center, const Offset(0, 1000));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-menu')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-rail-toggle')).hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.runAsync(services.close);
   });
@@ -903,10 +927,11 @@ void main() {
     // the bottom, not 20 + 12).
     expect(find.byType(NavigationBar), findsNothing);
     expect(tester.getRect(find.byType(LiquidGlassBar)), const Rect.fromLTRB(12, 814, 388, 882));
-    // The page goes on under it, and its lists know how much it covers.
+    // The page goes on under it, and its lists know how much it covers
+    // (capsule + smudge-free bottom clearance).
     expect(tester.getRect(find.byType(FavoritePage)).bottom, 900);
     final page = tester.element(find.byType(FavoritePage));
-    expect(GlassBarInset.of(page), 86);
+    expect(GlassBarInset.of(page), 98);
     await tester.tap(_navItem('热门'));
     await tester.pumpAndSettle();
     expect(find.byType(PopularPage), findsOneWidget);
@@ -937,11 +962,11 @@ void main() {
     tester.view.physicalSize = const Size(400, 900);
     await tester.pumpAndSettle();
 
-    // A01.8: the "玻璃质感" slider reaches the glass.
-    expect(tester.allRenderObjects.whereType<RenderLiquidGlass>().single.frost, 0.5);
+    // A01.8: the "玻璃质感" slider reaches the frosted bottom nav capsule.
+    expect(tester.widget<LiquidGlassBar>(find.byType(LiquidGlassBar)).frost, 0.5);
     await tester.runAsync(() => services.store.settings.set(Settings.liquidGlassFrost, 0.9));
     await tester.pumpAndSettle();
-    expect(tester.allRenderObjects.whereType<RenderLiquidGlass>().single.frost, 0.9);
+    expect(tester.widget<LiquidGlassBar>(find.byType(LiquidGlassBar)).frost, 0.9);
 
     await tester.runAsync(() => services.store.settings.set(Settings.liquidGlass, false));
     await tester.pumpAndSettle();
@@ -963,11 +988,11 @@ void main() {
       tester.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
       var services = await _pump(tester, width: 393, height: 852);
       expect(capsule(), const Rect.fromLTRB(12, 764, 381, 832));
-      expect(inset(), 88);
+      expect(inset(), 88 + AppSpacing.sm);
       await tester.runAsync(() => services.store.settings.set(Settings.homeBottomBarCompact, true));
       await tester.pumpAndSettle();
       expect(capsule(), const Rect.fromLTRB(12, 776, 381, 832));
-      expect(inset(), 76);
+      expect(inset(), 76 + AppSpacing.sm);
       // The plain bar: 64 instead of Material's 80, over the indicator's room.
       await tester.runAsync(() => services.store.settings.set(Settings.liquidGlass, false));
       await tester.pumpAndSettle();
@@ -1016,7 +1041,8 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('菜单'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-menu-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-menu-history')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-menu-settings')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tapAt(const Offset(200, 600));
     await tester.pumpAndSettle();
@@ -1125,6 +1151,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('new-version-dialog')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+  });
+
+  testWidgets('Wave 1 BR-001/BR-006/DS-067: newly registered routes and global Escape respect open dialogs first', (
+    tester,
+  ) async {
+    expect(pageRoutes.containsKey(RoutePath.kWatchJournal), isTrue);
+    expect(pageRoutes.containsKey(RoutePath.kFollowBatch), isTrue);
+    expect(pageRoutes.containsKey(RoutePath.kArchivePlayer), isTrue);
+    expect(pageRoutes.containsKey(RoutePath.kQrScan), isTrue);
+    expect(pageRoutes.containsKey(RoutePath.kRecorder), isTrue);
+    expect(pageRoutes.containsKey(RoutePath.kRecordPage), isTrue);
+    expect(pageRoutes.containsKey(RoutePath.kDouyuVod), isTrue);
+    expect(pageRoutes.containsKey(RoutePath.kHuyaArchives), isTrue);
+
+    final services = await _pump(tester, width: 1200);
+    unawaited(AppNavigator.toNamed<void>(RoutePath.kToolbox));
+    await tester.pumpAndSettle();
+    expect(AppNavigator.router.canPop(), isTrue);
+
+    // Open a modal dialog over the secondary route: Escape must close the dialog first, not pop the route.
+    final routeContext = tester.element(find.byType(Scaffold).last);
+    showDialog<void>(
+      context: routeContext,
+      builder: (context) => AppDialog(
+        title: '测试弹窗',
+        content: const Text('内容'),
+        actions: [DialogCancelButton(onPressed: () => Navigator.pop(context))],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('测试弹窗'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('测试弹窗'), findsNothing);
+    expect(AppNavigator.router.canPop(), isTrue, reason: 'Escape dismissed dialog without popping underlying route');
+
+    // Second Escape on the secondary route itself pops back to Home.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(AppNavigator.router.canPop(), isFalse);
+    expect(find.byKey(const ValueKey('home-rail')), findsOneWidget);
     await tester.runAsync(services.close);
   });
 }

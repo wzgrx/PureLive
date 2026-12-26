@@ -71,26 +71,26 @@ class _PlayerBatteryState extends State<PlayerBattery> {
     final level = _level;
     if (level == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       // The case grows with larger text instead of cutting the figure.
       child: ConstrainedBox(
         key: const ValueKey('live-play-battery'),
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 17),
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 20),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: OnVideoColors.chipOutline,
-            border: Border.all(color: OnVideoColors.foreground),
-            borderRadius: BorderRadius.circular(4),
+            color: OnVideoColors.scrim,
+            border: Border.all(color: OnVideoColors.borderSubtle),
+            borderRadius: AppRadii.xs,
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
               child: Text(
-                '$level',
+                '$level%',
                 key: const ValueKey('live-play-battery-level'),
-                style: Theme.of(context).textTheme.labelSmall?.regular.tabular
+                style: Theme.of(context).textTheme.labelSmall?.emphasis.tabular
                     .copyWith(fontSize: batteryFontSize, color: OnVideoColors.foreground, height: 1),
               ),
             ),
@@ -197,6 +197,7 @@ class _VolumeSliderState extends State<VolumeSlider> {
                   context,
                   settings: widget.controller.store.settings,
                   room: widget.controller.room,
+                  forcedDark: true,
                 );
               } finally {
                 onHolding?.call(false);
@@ -283,19 +284,22 @@ class VideoFitButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final index = watchSetting(ref, Settings.videoFitIndex).clamp(0, videoFits.length - 1);
-    return Builder(
-      builder: (anchor) => IconButton(
-        key: const ValueKey('live-play-video-fit'),
-        tooltip: '${i18n('settings_video_fit')}：${videoFitName(index)}',
-        color: OnVideoColors.foreground,
-        constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
-        onPressed: () async {
-          onMenu?.call(true);
-          // The room menu's "画面比例" opens the same menu (U.2n c5).
-          await showVideoFitMenu(anchor, ref.read(storeProvider).settings, preferAbove: true);
-          onMenu?.call(false);
-        },
-        icon: const Icon(AppIcons.aspectRatio, size: 22),
+    return Theme(
+      data: LiveTheme.forcedDarkOverlay(context),
+      child: Builder(
+        builder: (anchor) => IconButton(
+          key: const ValueKey('live-play-video-fit'),
+          tooltip: '${i18n('settings_video_fit')}：${videoFitName(index)}',
+          color: OnVideoColors.foreground,
+          constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
+          onPressed: () async {
+            onMenu?.call(true);
+            // The room menu's "画面比例" opens the same menu (U.2n c5).
+            await showVideoFitMenu(anchor, ref.read(storeProvider).settings, preferAbove: true);
+            onMenu?.call(false);
+          },
+          icon: const Icon(AppIcons.aspectRatio, size: 22),
+        ),
       ),
     );
   }
@@ -337,6 +341,7 @@ class PortraitModeButton extends ConsumerWidget {
             current: mode.index,
             entryKey: 'portrait-mode',
             preferAbove: true,
+            onVideo: true,
           );
           onMenu?.call(false);
           if (chosen != null && chosen != mode.index) {
@@ -372,10 +377,10 @@ class LockButton extends StatelessWidget {
     tooltip: i18n(locked ? 'live_play_unlock' : 'live_play_lock'),
     onPressed: onPressed,
     color: OnVideoColors.foreground,
-    iconSize: 28,
+    iconSize: 22,
     style: IconButton.styleFrom(
-      backgroundColor: OnVideoColors.lockBacking,
-      shape: const CircleBorder(),
+      backgroundColor: OnVideoColors.scrim,
+      shape: const CircleBorder(side: BorderSide(color: OnVideoColors.borderSubtle)),
       minimumSize: const Size(50, 50),
       fixedSize: const Size(50, 50),
     ),
@@ -385,10 +390,10 @@ class LockButton extends StatelessWidget {
 
 /// The hint after entering the portrait fullscreen (3.x
 /// `PortraitFullscreenEntryHint`): "已进入竖屏全屏 · 上滑恢复弹幕栏" above the
-/// bottom rows, fading out after three seconds.
+/// bottom row, auto-dismissing after 2.5 seconds (once per user, RM-023).
 class PortraitEntryHint extends StatefulWidget {
   /// Creates the hint, [bottom] above the screen's lower edge.
-  const new({required this.bottom, this.visibleFor = const Duration(seconds: 3), super.key});
+  const new({required this.bottom, this.visibleFor = const Duration(milliseconds: 2500), super.key});
 
   /// The distance from the lower edge.
   final double bottom;

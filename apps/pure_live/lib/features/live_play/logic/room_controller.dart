@@ -9,6 +9,7 @@ import 'package:live_iptv/live_iptv.dart';
 import 'package:live_media/live_media.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_vod/live_vod.dart';
 import 'package:pure_live/app/app_log.dart';
 import 'package:pure_live/app/network.dart';
@@ -31,6 +32,7 @@ import 'package:pure_live/shared/rooms/playback_preferences.dart';
 import 'package:pure_live/shared/rooms/playback_telemetry.dart';
 import 'package:pure_live/shared/rooms/room_gain.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/translation_room_binding.dart';
 import 'package:pure_live/shared/watch_history/watch_journal_recorder.dart';
 
 part 'room_controller_lifecycle.dart';
@@ -108,7 +110,7 @@ enum ChatNameHint {
 /// playback, danmaku, super chats, audience and the periodic refresh.
 ///
 /// Everything it needs is passed in, so tests drive it with fakes.
-class LiveRoomController extends ChangeNotifier {
+class LiveRoomController extends ChangeNotifier implements TranslationRoomBinding {
   /// Creates the controller for [room] on [site]; call [start].
   new({
     required this._room,
@@ -124,6 +126,7 @@ class LiveRoomController extends ChangeNotifier {
     PlaybackInterruptionRegistry? interruptions,
     this.mayRestoreInterruption,
     this.toast,
+    this.onProxyFailover,
     this.sleepSessionOnStart = false,
     this.minuteLength = const Duration(minutes: 1),
     this.network,
@@ -215,6 +218,10 @@ class LiveRoomController extends ChangeNotifier {
 
   /// Shows a short message (the app's SnackBar).
   final void Function(String message)? toast;
+
+  /// Optional hook notifying the proxy subscription host on stream errors so
+  /// an overseas room can auto-rotate to the next fastest healthy node.
+  final Future<bool> Function(String site, String reason)? onProxyFailover;
 
   /// Starts as a sleep session: audio only with the sleep timer of
   /// `asmrSleepMinutes` (3.x's automatic ASMR mode on Android).
@@ -362,6 +369,13 @@ class LiveRoomController extends ChangeNotifier {
   bool _localReplayed = false;
 
   /// The room as known now (the card's data until the detail arrives).
+  @override
+  SubtitleTrackSource? get translationSubtitleSource => session.subtitleTrackSource;
+
+  @override
+  Object? get translationMediaInput => session.input;
+
+  @override
   LiveRoom get room => isArchive
       ? _archiveSelection!.presenter.copyWith(
           title: '${i18n('archive_tab_label')} · $archiveTitle',
@@ -389,6 +403,7 @@ class LiveRoomController extends ChangeNotifier {
   final ArchivePlaybackController Function(ArchiveRecording recording)? archiveFactory;
   ArchiveSelection? _archiveSelection;
   ArchivePlaybackController? _archive;
+  final ReplayPositionTracker _archiveTracker = ReplayPositionTracker();
   Future<void> _archiveRetirement = Future.value();
   Future<void> _archiveTransition = Future.value();
   int _archiveGeneration = 0;

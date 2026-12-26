@@ -4,7 +4,7 @@ publish_to: none
 version: 0.1.0
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.14.4
 
 resolution: workspace
 
@@ -12,6 +12,7 @@ dependencies:
   crypto: ^3.0.8
   drift: ^2.35.4
   live_core: any
+  live_translate: any
   meta: ^1.19.0
   path: ^1.9.1
   sqlite3: ^3.9.2

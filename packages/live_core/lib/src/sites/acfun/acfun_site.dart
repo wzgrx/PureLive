@@ -250,7 +250,7 @@ final class AcfunSite extends LiveSite
     final pending = listing.pending[page];
     if (pending != null) return pending;
     final last = listing.lastPage;
-    if (last != null && page > last) return Future.value(const []);
+    if (last != null && page > last) return Future.syncValue(const []);
     final start = listing.startOf(page);
     if (start == null) {
       // The chain lost this page's cursor (a refresh by another list, or an
@@ -482,7 +482,7 @@ final class AcfunSite extends LiveSite
   /// one login. [fresh] logs in again (a new device id).
   Future<AcfunVisitor> _session({bool fresh = false}) {
     final cached = _visitor;
-    if (!fresh && cached != null && _now().isBefore(cached.expiresAt)) return Future.value(cached.visitor);
+    if (!fresh && cached != null && _now().isBefore(cached.expiresAt)) return Future.syncValue(cached.visitor);
     return _login ??= () async {
       try {
         final deviceId =
@@ -658,7 +658,7 @@ final class AcfunSite extends LiveSite
         return await _parseGiftList((text: response.text, status: response.status));
       } on Object {
         if (identical(_giftLists[id]?.gifts, gifts)) {
-          _giftLists[id] = (gifts: Future.value(AcfunGiftCatalog.empty), at: _now(), failed: true);
+          _giftLists[id] = (gifts: Future.syncValue(AcfunGiftCatalog.empty), at: _now(), failed: true);
         }
         return AcfunGiftCatalog.empty;
       }

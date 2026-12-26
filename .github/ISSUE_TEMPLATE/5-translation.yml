@@ -1,0 +1,69 @@
+name: 多语言与实时翻译反馈 / Localization & Live Translation
+description: 界面 15 国语言纠错/润色，或实时字幕/弹幕翻译、离线模型与双语导出相关反馈。
+title: "[Translation] "
+labels: ["translation", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎改进 PureLive 的界面多语言本地化（15 种语言）或反馈实时字幕/翻译体验！You can write in Chinese, English, or your native language.
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 反馈类别 / Feedback Scope
+      options:
+        - 界面多语言纠错 / 润色（i18n UI strings）
+        - 实时字幕 / 语音翻译体验（ASR / MT / Companion）
+        - 弹幕 / 醒目留言翻译
+        - 录播双语 SRT 导出
+        - 新增界面语言支持
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: 涉及语言 / Language
+      options:
+        - 简体中文 (zh)
+        - 繁體中文 (zh_Hant)
+        - English (en)
+        - 日本語 (ja)
+        - 한국어 (ko)
+        - Español (es)
+        - Français (fr)
+        - Deutsch (de)
+        - Português (pt)
+        - Русский (ru)
+        - Italiano (it)
+        - Tiếng Việt (vi)
+        - ไทย (th)
+        - Bahasa Indonesia (id)
+        - Türkçe (tr)
+        - 其他语言 / Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本 / App Version
+      placeholder: 6.1.0 (6100)
+    validations:
+      required: false
+  - type: textarea
+    id: items
+    attributes:
+      label: 具体内容 / Details
+      description: 界面文字纠错可直接填写下表；实时翻译问题请写明直播源语言、目标语言、翻译引擎及复现现象。
+      value: |
+        | 页面或场景 / Where | 当前内容 / Current | 建议修改或期望 / Suggested | 说明 / Notes |
+        |---|---|---|---|
+        |  |  |  |  |
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图或字幕片段（可选）/ Screenshots or Caption Samples (Optional)
+      description: 文字截断或字幕错位时，附截图非常有帮助。
+    validations:
+      required: false

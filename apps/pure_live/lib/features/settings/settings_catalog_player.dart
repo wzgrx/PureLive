@@ -2,103 +2,113 @@ part of 'settings_catalog.dart';
 
 void _addPlayerSettings(_Catalog c) {
   c
-    // ---- floating-window danmaku (U.6c c14; the page has a preview) ----
+    // ---- D3: floating-window (PiP) danmaku subpage — all 15 entries iconed & 7 colliding titleKeys disambiguated ----
     ..section = SettingsSection.pipDanmaku
+    ..subpage = null
+    ..tier = SettingsTier.basic
     ..group = '_pip_switch'
-    ..toggle('pip_danmaku', 'pip_danmaku_enable', Settings.enablePipDanmaku, null, keywords: ['画中画', '小窗', 'PiP', '弹幕'])
+    ..toggle(
+      'pip_danmaku',
+      'pip_danmaku_enable',
+      Settings.enablePipDanmaku,
+      AppIcons.settingsPipDanmaku,
+      desc: 'pip_danmaku_desc',
+      keywords: ['画中画', '小窗', 'PiP', '弹幕'],
+    )
     ..group = 'settings_group_style'
     ..slider(
       'pip_opacity',
-      'opacity',
+      'settings_pip_danmaku_opacity',
       Settings.pipDanmakuOpacity,
-      null,
+      AppIcons.liquidGlassFrost,
       min: 0.1,
       max: 1,
       step: 0.05,
       format: _percent,
       requires: _pipOn,
-      keywords: ['小窗', '透明', 'opacity'],
+      keywords: ['小窗', '透明', 'opacity', '弹幕'],
     )
     ..slider(
       'pip_speed',
-      'speed',
+      'settings_pip_danmaku_speed',
       Settings.pipDanmakuSpeed,
-      null,
+      AppIcons.recordQueue,
       min: 20,
       max: 400,
       step: 1,
       format: (value) => '${value.round()} px/s',
       requires: _pipOn,
-      keywords: ['小窗', '速度', 'speed'],
+      keywords: ['小窗', '速度', 'speed', '弹幕'],
     )
     ..slider(
       'pip_size',
-      'font_size',
+      'settings_pip_danmaku_font_size',
       Settings.pipDanmakuFontSize,
-      null,
+      AppIcons.textSize,
       min: 8,
       max: 24,
       step: 0.5,
       format: (value) => '${value.toStringAsFixed(1)} px',
       requires: _pipOn,
-      keywords: ['小窗', '字号', 'size'],
+      keywords: ['小窗', '字号', 'size', '弹幕'],
     )
     ..slider(
       'pip_weight',
-      'font_weight',
+      'settings_pip_danmaku_font_weight',
       Settings.pipDanmakuFontWeight,
-      null,
+      AppIcons.fontBodyLarge,
       min: 100,
       max: 900,
       step: 100,
       format: (value) => i18n(danmakuFontWeightNames[value.round()] ?? 'font_weight_normal'),
       requires: _pipOn,
-      keywords: ['小窗', '粗细', 'weight'],
+      keywords: ['小窗', '粗细', 'weight', '弹幕'],
     )
     ..toggle(
       'pip_auto_scale',
       'pip_danmaku_auto_scale',
       Settings.pipDanmakuAutoScale,
-      null,
+      AppIcons.aspectRatio,
       desc: 'settings_pip_auto_scale_desc',
       requires: _pipOn,
-      keywords: ['小窗', '缩放'],
+      keywords: ['小窗', '缩放', '弹幕'],
     )
     ..toggle(
       'pip_no_emoji',
-      'danmaku_no_emoji',
+      'settings_pip_danmaku_no_emoji',
       Settings.pipDanmakuNoEmojiMode,
-      null,
+      AppIcons.danmakuUnavailable,
       requires: _pipOn,
-      keywords: ['小窗', '表情', 'emoji'],
+      keywords: ['小窗', '表情', 'emoji', '弹幕'],
     )
     ..toggle(
       'pip_original_color',
       'pip_danmaku_original_color',
       Settings.pipDanmakuUseOriginalColor,
-      null,
+      AppIcons.dynamicColor,
       requires: _pipOn,
-      keywords: ['小窗', '颜色', 'color'],
+      keywords: ['小窗', '颜色', 'color', '弹幕'],
     )
     ..add(
       'pip_color',
       'pip_danmaku_color',
       (context, entry) => PipColorTile(entry: entry),
       settings: [Settings.pipDanmakuColor],
-      keywords: ['小窗', '颜色', 'color'],
+      keywords: ['小窗', '颜色', 'color', '弹幕'],
+      searchIcon: AppIcons.themeColor,
     )
     ..group = 'settings_group_display_range'
     ..slider(
       'pip_area',
-      'danmaku_area',
+      'settings_pip_danmaku_area',
       Settings.pipDanmakuArea,
-      null,
+      AppIcons.portraitLayout,
       min: 0.1,
       max: 1,
       step: 0.05,
       format: _percent,
       requires: _pipOn,
-      keywords: ['小窗', '区域', 'area'],
+      keywords: ['小窗', '区域', 'area', '弹幕'],
     )
     ..add(
       'pip_max_visible',
@@ -106,41 +116,44 @@ void _addPlayerSettings(_Catalog c) {
       (context, entry) => SettingCounterTile(
         entry: entry,
         setting: Settings.pipDanmakuMaxVisibleCount,
+        icon: AppIcons.playbackInfo,
         min: 1,
         max: 20,
         requires: _pipOn(),
       ),
       settings: [Settings.pipDanmakuMaxVisibleCount],
-      keywords: ['小窗', '数量'],
+      keywords: ['小窗', '数量', '弹幕'],
+      searchIcon: AppIcons.playbackInfo,
     )
     ..slider(
       'pip_interval',
       'pip_danmaku_interval',
       Settings.pipDanmakuEmitInterval,
-      null,
+      AppIcons.recordInterval,
       min: 0.05,
       max: 2,
       step: 0.05,
       format: (value) => i18n('pip_danmaku_interval_seconds', args: {'seconds': value.toStringAsFixed(2)}),
       requires: _pipOn,
-      keywords: ['小窗', '间隔'],
+      keywords: ['小窗', '间隔', '弹幕'],
     )
     ..group = 'settings_group_smoothness'
     ..toggle(
       'pip_auto_fps',
       'settings_pip_fps_follow',
       Settings.pipDanmakuAutoFps,
-      null,
+      AppIcons.settingsRefreshRate,
       desc: 'pip_danmaku_fps_policy_desc',
       requires: _pipOn,
-      keywords: ['小窗', '帧率', 'fps'],
+      keywords: ['小窗', '帧率', 'fps', '弹幕'],
     )
     ..add(
       'pip_fps',
-      'danmaku_fps',
+      'settings_pip_danmaku_fps',
       (context, entry) => PipFpsTile(entry: entry),
       settings: [Settings.pipDanmakuFps],
-      keywords: ['小窗', '帧率', 'fps'],
+      keywords: ['小窗', '帧率', 'fps', '弹幕'],
+      searchIcon: AppIcons.settingsRefreshRate,
     )
     ..group = '_pip_reset'
     ..add(
@@ -153,41 +166,12 @@ void _addPlayerSettings(_Catalog c) {
         confirmMessage: 'pip_danmaku_reset_confirm',
       ),
       settings: pipDanmakuSettings,
-      keywords: ['小窗', '默认', 'reset'],
+      keywords: ['小窗', '默认', 'reset', '弹幕'],
+      searchIcon: AppIcons.settingsRestoreDefaults,
     )
-    // ---- player (U.6c c9–c11) ----
+    // ---- D3 Tab 2: Decoder & Player Kernel (dead KernelTile ST-135 & redundant player_proxy_link ST-146 REMOVED!) ----
     ..section = SettingsSection.playerKernel
-    ..group = 'settings_group_kernel'
-    ..add(
-      'kernel',
-      'kernel_switch',
-      (context, entry) => KernelTile(entry: entry),
-      desc: 'kernel_switch_subtitle',
-      keywords: ['mpv', '播放器', '内核'],
-    )
-    ..add(
-      'standalone_mpv_window',
-      'player_standalone_mpv_window',
-      (context, entry) => Tooltip(
-        message: i18n('player_standalone_mpv_window_hint'),
-        child: SettingToggleTile(
-          entry: entry,
-          setting: Settings.standaloneMpvWindow,
-          icon: AppIcons.settingsCustomOutput,
-        ),
-      ),
-      desc: 'player_standalone_mpv_window_summary',
-      settings: [Settings.standaloneMpvWindow],
-      keywords: ['mpv', '独立窗口', 'standalone', 'window'],
-      when: _desktopShell,
-    )
-    ..toggle(
-      'hard_stop',
-      'force_destroy_player',
-      Settings.useHardStopOnExit,
-      AppIcons.settingsHardStop,
-      desc: 'force_destroy_player_subtitle',
-    )
+    ..tier = SettingsTier.basic
     ..group = 'settings_group_decode'
     ..toggle(
       'hardware_decoding',
@@ -196,7 +180,7 @@ void _addPlayerSettings(_Catalog c) {
       AppIcons.settingsHardwareDecoding,
       desc: 'gpu_decode',
       requires: _hardwareDecodingFree,
-      keywords: ['硬解', 'decode', 'GPU'],
+      keywords: ['硬解', 'decode', 'GPU', '解码'],
     )
     ..toggle(
       'compat_mode',
@@ -204,24 +188,22 @@ void _addPlayerSettings(_Catalog c) {
       Settings.playerCompatMode,
       AppIcons.settingsCompatMode,
       desc: 'settings_compat_mode_takeover',
-      keywords: ['黑屏', 'MediaCodec', '卡顿'],
+      keywords: ['黑屏', 'MediaCodec', '卡顿', '兼容'],
       when: _android,
     )
+    // Fixed ST-144: MT9655 TV native SurfaceView gated strictly to TV mode!
     ..add(
       'tv_native_surface_view',
       'tv_native_surface_view',
       (context, entry) => Tooltip(
         message: i18n('tv_native_surface_view_desc'),
-        child: SettingToggleTile(
-          entry: entry,
-          setting: Settings.tvNativeSurfaceView,
-          icon: AppIcons.settingsHardwareDecoding,
-        ),
+        child: SettingToggleTile(entry: entry, setting: Settings.tvNativeSurfaceView, icon: AppIcons.castDevice),
       ),
       desc: 'tv_native_surface_view_summary',
       settings: [Settings.tvNativeSurfaceView],
       keywords: ['电视', 'SurfaceView', '硬解', '直通', '2K', 'MT9655'],
-      when: _android,
+      when: _tv,
+      searchIcon: AppIcons.castDevice,
     )
     ..toggle(
       'rtx_vsr',
@@ -232,16 +214,55 @@ void _addPlayerSettings(_Catalog c) {
       keywords: ['NVIDIA', 'RTX', '超分'],
       when: _windows,
     )
-    ..group = 'settings_group_network'
+    ..group = 'settings_group_kernel'
+    // Fixed ST-140: distinct window icon + explicit info button instead of hidden long-press!
     ..add(
-      'player_proxy_link',
-      'network_proxy',
-      (context, entry) => PlayerProxyLinkTile(entry: entry),
-      desc: 'settings_player_proxy_link_desc',
-      settings: [Settings.enableProxy],
-      keywords: ['代理', 'proxy'],
-      opens: true,
+      'standalone_mpv_window',
+      'player_standalone_mpv_window',
+      (context, entry) => Tooltip(
+        message: i18n('player_standalone_mpv_window_hint'),
+        child: Row(
+          children: [
+            Expanded(
+              child: SettingToggleTile(
+                entry: entry,
+                setting: Settings.standaloneMpvWindow,
+                icon: AppIcons.newPlayerWindow,
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('settings-standalone-mpv-info'),
+              tooltip: i18n('settings_standalone_mpv_info'),
+              icon: Icon(AppIcons.info, size: AppIconSizes.md, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              onPressed: () => showAppDialog<void>(
+                context: context,
+                builder: (_) => AppDialog(
+                  title: i18n('player_standalone_mpv_window'),
+                  message: i18n('player_standalone_mpv_window_hint'),
+                  actions: [DialogActionButton(label: i18n('got_it'), onPressed: () => Navigator.of(context).pop())],
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+        ),
+      ),
+      desc: 'player_standalone_mpv_window_summary',
+      settings: [Settings.standaloneMpvWindow],
+      keywords: ['mpv', '独立窗口', 'standalone', 'window'],
+      when: _desktopShell,
+      searchIcon: AppIcons.newPlayerWindow,
     )
+    ..toggle(
+      'hard_stop',
+      'force_destroy_player',
+      Settings.useHardStopOnExit,
+      AppIcons.settingsHardStop,
+      desc: 'force_destroy_player_subtitle',
+      keywords: ['停止', '释放', '进程', 'mpv'],
+    )
+    // ---- D3 Tab 2: MPV Low-Level Driver Options (Advanced, ST-147..ST-148) ----
+    ..tier = SettingsTier.advanced
     ..group = 'mpv_advanced_settings'
     ..toggle(
       'custom_output',
@@ -250,31 +271,34 @@ void _addPlayerSettings(_Catalog c) {
       AppIcons.settingsCustomOutput,
       desc: 'settings_custom_output_takeover',
       requires: _customOutputFree,
-      keywords: ['mpv', 'vo', 'ao', 'hwdec'],
+      keywords: ['mpv', 'vo', 'ao', 'hwdec', '驱动'],
     )
     ..add(
       'video_output',
       'video_output_driver',
       (context, entry) => MpvOptionTile(entry: entry, kind: MpvOptionKind.video),
       settings: [Settings.videoOutputDriver],
-      keywords: ['mpv', 'vo'],
+      keywords: ['mpv', 'vo', '视频驱动'],
       opens: true,
+      searchIcon: AppIcons.settingsVideoOutput,
     )
     ..add(
       'audio_output',
       'audio_output_driver',
       (context, entry) => MpvOptionTile(entry: entry, kind: MpvOptionKind.audio),
       settings: [Settings.audioOutputDriver],
-      keywords: ['mpv', 'ao'],
+      keywords: ['mpv', 'ao', '音频驱动'],
       opens: true,
+      searchIcon: AppIcons.settingsAudioOutput,
     )
     ..add(
       'hardware_decoder',
       'hardware_decoder',
       (context, entry) => MpvOptionTile(entry: entry, kind: MpvOptionKind.decoder),
       settings: [Settings.videoHardwareDecoder],
-      keywords: ['mpv', 'hwdec'],
+      keywords: ['mpv', 'hwdec', '硬件解码器'],
       opens: true,
+      searchIcon: AppIcons.settingsDecoder,
     )
     ..group = '_kernel_reset'
     ..add(
@@ -288,7 +312,8 @@ void _addPlayerSettings(_Catalog c) {
       ),
       desc: 'settings_kernel_reset_desc',
       settings: kernelSettings,
-      keywords: ['默认', 'reset', 'mpv'],
+      keywords: ['默认', 'reset', 'mpv', '恢复'],
+      searchIcon: AppIcons.settingsRestoreDefaults,
     );
 }
 

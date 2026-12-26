@@ -1,19 +1,41 @@
 import 'package:live_ui/src/theme/live_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The colours of the TV's colour grid (A17.9 c12): a row of common ones
-/// (the brand blue first, pure_live_TV's presets, then the phone's
-/// favourites) and a palette of 18 hues in three shades.
+/// The colours of the TV's colour grid (A17.9 c12): a named row of common
+/// seeds (PureLive brand blue first, TV presets, then phone favourites), a
+/// palette of 18 hues in three shades, and TV gradient backdrops.
 abstract final class LiveSwatches {
-  /// The common row: 18 colours.
+  /// The common row with accessible names for screen readers: 18 colours.
+  static const List<(String name, Color color)> namedCommon = [
+    ('PureLive Blue', LiveTheme.brandBlue),
+    ('Tech Cyan', Color(0xFF00D4FF)),
+    ('Anime Pink', Color(0xFFFF66CC)),
+    ('Cyber Mint', Color(0xFF2AD39A)),
+    ('Warm Orange', Color(0xFFFF9F43)),
+    ('Electric Violet', Color(0xFF9C6BFF)),
+    ('Classic Blue', Color(0xFF2196F3)),
+    ('Crimson', Color(0xFFE53935)),
+    ('Rose', Color(0xFFD81B60)),
+    ('Purple', Color(0xFF8E24AA)),
+    ('Indigo', Color(0xFF3949AB)),
+    ('Sky', Color(0xFF039BE5)),
+    ('Teal', Color(0xFF00897B)),
+    ('Emerald', Color(0xFF43A047)),
+    ('Lime', Color(0xFFC0CA33)),
+    ('Amber', Color(0xFFFDD835)),
+    ('Tangerine', Color(0xFFFB8C00)),
+    ('Espresso', Color(0xFF6D4C41)),
+  ];
+
+  /// The common row: 18 colours (matching [namedCommon]).
   static const List<Color> common = [
     LiveTheme.brandBlue,
-    Color(0xFF00D4FF), // pure_live_TV tech blue
-    Color(0xFFFF66CC), // anime pink
-    Color(0xFF2AD39A), // cyberpunk green
-    Color(0xFFFF9F43), // warm orange
-    Color(0xFF9C6BFF), // violet
-    Color(0xFF2196F3), // 3.x's blue
+    Color(0xFF00D4FF),
+    Color(0xFFFF66CC),
+    Color(0xFF2AD39A),
+    Color(0xFFFF9F43),
+    Color(0xFF9C6BFF),
+    Color(0xFF2196F3),
     Color(0xFFE53935),
     Color(0xFFD81B60),
     Color(0xFF8E24AA),
@@ -33,8 +55,23 @@ abstract final class LiveSwatches {
     for (final shade in const [200, 500, 800]) [for (final swatch in Colors.primaries) swatch[shade]!],
   ];
 
-  /// The built-in gradient backgrounds of the TV (A17.8 h1; the open
-  /// "WebGradients" set, MIT, as pure_live_TV shows).
+  /// Curated dark-safe TV gradient backdrops that preserve high white-text
+  /// legibility on always-dark 10-foot living-room screens.
+  static const List<LiveGradientSwatch> darkSafeGradients = [
+    LiveGradientSwatch('deep_space', 0, [Color(0xFF141E30), Color(0xFF243B55)]),
+    LiveGradientSwatch('royal', 135, [Color(0xFF141E30), Color(0xFF243B55), Color(0xFF141E30)]),
+    LiveGradientSwatch('vicious_stance', 0, [Color(0xFF29323C), Color(0xFF485563)]),
+    LiveGradientSwatch('night_sky', 0, [Color(0xFF1E3C72), Color(0xFF2A5298)]),
+    LiveGradientSwatch('eternal_constance', 0, [Color(0xFF09203F), Color(0xFF537895)]),
+    LiveGradientSwatch('premium_dark', 90, [Color(0xFF2B2F3A), Color(0xFF0F1116)]),
+    LiveGradientSwatch('kind_steel', 90, [Color(0xFF243949), Color(0xFF3B5A76)]),
+    LiveGradientSwatch('morpheus_den', 135, [Color(0xFF1A4E59), Color(0xFF26094D)]),
+    LiveGradientSwatch('plum_plate', 135, [Color(0xFF34417A), Color(0xFF462B66)]),
+    LiveGradientSwatch('blue_velvet', 135, [Color(0xFF3B1175), Color(0xFF19428A)]),
+  ];
+
+  /// The built-in gradient backgrounds of the TV (all stored keys preserved
+  /// for backward compatibility with saved wallpaper selections).
   static const List<LiveGradientSwatch> gradients = [
     LiveGradientSwatch('night_fade', 0, [Color(0xFFA18CD1), Color(0xFFFBC2EB)]),
     LiveGradientSwatch('winter_neva', 120, [Color(0xFFA1C4FD), Color(0xFFC2E9FB)]),

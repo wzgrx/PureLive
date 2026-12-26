@@ -24,6 +24,7 @@ class ChatLineView extends StatelessWidget {
     this.giftRoom = GiftLineRoom.none,
     this.giftValueInYuan = false,
     this.sizing = ChatSizing.standard,
+    this.translatedText,
     super.key,
   });
 
@@ -64,6 +65,9 @@ class ChatLineView extends StatelessWidget {
   /// the text, the marks and the gaps of every kind of line but the system
   /// label's words.
   final ChatSizing sizing;
+
+  /// Optional read-only sidecar translation rendered underneath chat/SC text.
+  final String? translatedText;
 
   @override
   Widget build(BuildContext context) {
@@ -136,27 +140,37 @@ class ChatLineView extends StatelessWidget {
         final background = parsePlatformColor(superChat.backgroundColor) ?? scheme.tertiaryContainer;
         final ink = InkOnColor.on(background);
         final name = showName ? superChat.userName.trim() : '';
+        final scRich = Text.rich(
+          TextSpan(
+            children: [
+              // The card's own ink: the name role's weight, not its colour.
+              if (name.isNotEmpty) TextSpan(text: '$name · ', style: ChatText.name(theme, ink, sizing)),
+              TextSpan(
+                text: '${superChatPrice(superChat)}${ChatText.nameEnd}',
+                style: ChatText.name(theme, ink, sizing),
+              ),
+              TextSpan(
+                text: superChat.message,
+                style: body?.copyWith(color: ink),
+              ),
+            ],
+          ),
+        );
         return Container(
           key: const ValueKey('live-play-super-chat-line'),
           margin: EdgeInsets.symmetric(vertical: sizing.gap(3)),
           padding: EdgeInsets.symmetric(horizontal: 8, vertical: sizing.gap(4)),
           decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(6)),
-          child: Text.rich(
-            TextSpan(
-              children: [
-                // The card's own ink: the name role's weight, not its colour.
-                if (name.isNotEmpty) TextSpan(text: '$name · ', style: ChatText.name(theme, ink, sizing)),
-                TextSpan(
-                  text: '${superChatPrice(superChat)}${ChatText.nameEnd}',
-                  style: ChatText.name(theme, ink, sizing),
-                ),
-                TextSpan(
-                  text: superChat.message,
-                  style: body?.copyWith(color: ink),
-                ),
-              ],
-            ),
-          ),
+          child: (translatedText?.isNotEmpty ?? false)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    scRich,
+                    ChatTranslationNote(text: translatedText!, ink: ink, fontSize: (body?.fontSize ?? 14) - 1.5),
+                  ],
+                )
+              : scRich,
         );
       case ChatLineKind.chat:
         final message = line.message!;
@@ -180,7 +194,7 @@ class ChatLineView extends StatelessWidget {
           theme,
           _readableOn(userMarkColor(mark, theme.colorScheme), background ?? theme.colorScheme.surface),
           sizing,
-        )?.copyWith(fontWeight: FontWeight.w700),
+        )?.copyWith(fontWeight: FontWeight.w600),
       ),
     if (tag case final mark?) ...[chatInline(mark), const TextSpan(text: ' ')],
     // B-16 (E06.2 c3): a PK partner room's viewer, in the block of "本地".
@@ -297,14 +311,24 @@ class ChatLineView extends StatelessWidget {
   /// panel's surface, B08), then the message in the content role.
   Widget _compact(BuildContext context, LiveMessage message) {
     final theme = Theme.of(context);
+    final rich = Text.rich(
+      TextSpan(
+        children: [..._lead(theme, message), ..._name(theme, message, theme.colorScheme.surface), _words(theme)],
+      ),
+    );
     return Padding(
       key: const ValueKey('live-play-chat-line'),
       padding: EdgeInsets.symmetric(vertical: sizing.gap(4)),
-      child: Text.rich(
-        TextSpan(
-          children: [..._lead(theme, message), ..._name(theme, message, theme.colorScheme.surface), _words(theme)],
-        ),
-      ),
+      child: (translatedText?.isNotEmpty ?? false)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                rich,
+                ChatTranslationNote(text: translatedText!),
+              ],
+            )
+          : rich,
     );
   }
 
@@ -358,11 +382,28 @@ class ChatLineView extends StatelessWidget {
                   child: CommonAvatar(avatarUrl: avatar, radius: 12 * scale, fallbackName: name),
                 ),
               Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [..._lead(theme, message, ground), ..._name(theme, message, ground), _words(theme)],
-                  ),
-                ),
+                child: (translatedText?.isNotEmpty ?? false)
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                ..._lead(theme, message, ground),
+                                ..._name(theme, message, ground),
+                                _words(theme),
+                              ],
+                            ),
+                          ),
+                          ChatTranslationNote(text: translatedText!),
+                        ],
+                      )
+                    : Text.rich(
+                        TextSpan(
+                          children: [..._lead(theme, message, ground), ..._name(theme, message, ground), _words(theme)],
+                        ),
+                      ),
               ),
             ],
           ),

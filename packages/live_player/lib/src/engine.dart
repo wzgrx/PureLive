@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:live_media/live_media.dart';
 import 'package:live_player/src/rewind_budget.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:meta/meta.dart';
 
 /// What the session hands the engine for one open (3.x passed the URL,
@@ -104,6 +105,12 @@ abstract interface class VolumeGainControl {
   /// Applies a room's gain or restores the configured default.
   Future<void> setVolumeGainDb(int? decibels);
 }
+
+/// Optional subtitle track & cue bridge implemented by subtitle-capable engines.
+///
+/// Existing fake/minimal [PlayerEngine] implementations remain valid without
+/// implementing this interface.
+abstract interface class EngineSubtitleControl implements SubtitleTrackSource;
 
 /// Optional native-frame capture; existing engine implementations remain valid.
 abstract interface class VideoFrameCapture {

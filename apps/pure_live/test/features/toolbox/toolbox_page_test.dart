@@ -254,12 +254,21 @@ void main() {
     );
     expect(find.text('链接跳转'), findsOneWidget);
     expect(find.text('获取直链'), findsOneWidget);
-    // c4: the supported list is its own card under it, folded.
+    // c4 & BR-094: Link Parser leads on top, supported list directly under it,
+    // then grouped utility rows with distinct Remix icons.
     final supported = tester.getRect(find.byKey(const ValueKey('toolbox-supported')));
     expect(supported.top, greaterThan(card.bottom));
     expect(find.text('支持解析列表'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^共 \d+ 个平台$')), findsOneWidget);
     expect(find.byKey(const ValueKey('toolbox-platform-douyu')), findsNothing);
+    final utilityGroup = find.byKey(const ValueKey('toolbox-utilities'));
+    expect(utilityGroup, findsOneWidget);
+    expect(tester.getRect(utilityGroup).top, greaterThanOrEqualTo(supported.bottom));
+    final utilityIcons = [
+      for (final key in ['toolbox-video-catalog', 'toolbox-huya-archives', 'toolbox-douyu-vod', 'toolbox-automation'])
+        tester.widget<SettingsLinkRow>(find.byKey(ValueKey(key))).icon,
+    ];
+    expect(utilityIcons.toSet(), hasLength(4), reason: 'BR-094: each utility row uses a distinct Remix icon');
     // 393 wide: the content fills the width less the gutters.
     expect(card.left, 16);
     expect(card.width, 420 - 32);
@@ -280,10 +289,10 @@ void main() {
     // The quality dialog is open; behind it the page says what it does.
     expect(find.text('正在读取直播流地址…'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('toolbox-jump'))).onPressed, isNull);
-    // c8: a 20 px title, options at the start, each at least 48 high (the
+    // c8: v6.0 18 px title, options at the start, each at least 48 high (the
     // option row of the one dialog, U.1d).
     final dialogTitle = tester.widget<Text>(find.text('选择清晰度'));
-    expect(dialogTitle.style!.fontSize, 20);
+    expect(dialogTitle.style!.fontSize, 18);
     final first = tester.getRect(find.byKey(const ValueKey('toolbox-choice-0')));
     final dialog = tester.getRect(find.byKey(const ValueKey('toolbox-choice-dialog')));
     expect(first.height, greaterThanOrEqualTo(48));
@@ -306,7 +315,7 @@ void main() {
   testWidgets('landscape phone and wide window: one column at most 720, centred', (tester) async {
     await _pump(tester, size: const Size(852, 393));
     var card = tester.getRect(find.byKey(const ValueKey('toolbox-link-card')));
-    expect(card.width, 720);
+    expect(card.width, readableContentMaxWidth);
     expect(card.center.dx, 426);
     // A short window gets the compact app bar of the settings pages.
     expect(tester.getSize(find.byType(AppBar)).height, 48);
@@ -316,10 +325,10 @@ void main() {
 
     await _pump(tester, size: const Size(1280, 800));
     card = tester.getRect(find.byKey(const ValueKey('toolbox-link-card')));
-    expect(card.width, 720);
+    expect(card.width, readableContentMaxWidth);
     expect(card.center.dx, 640);
     final supported = tester.getRect(find.byKey(const ValueKey('toolbox-supported')));
-    expect(supported.width, 720);
+    expect(supported.width, readableContentMaxWidth);
     expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
   });
 

@@ -17,19 +17,21 @@ ROOT = Path(__file__).resolve().parents[2]
 # document the intended direction.
 ALLOWED = {
     'packages/live_net': set(),
+    'packages/live_translate': set(),
     'packages/live_core': {'live_net'},
     'packages/live_danmaku': {'live_core', 'live_net'},
     'packages/live_iptv': {'live_core', 'live_net'},
     'packages/live_media': {'live_core', 'live_net'},
-    'packages/live_player': {'live_media', 'live_core', 'live_net'},
-    'packages/live_record': {'live_media', 'live_core', 'live_net'},
-    'packages/live_store': {'live_core'},
+    'packages/live_player': {'live_media', 'live_core', 'live_net', 'live_translate'},
+    'packages/live_record': {'live_media', 'live_core', 'live_net', 'live_translate'},
+    'packages/live_store': {'live_core', 'live_translate'},
     'packages/live_cast': set(),
     'packages/live_ui': set(),
     'packages/live_vod': {'live_core', 'live_net'},
+    'packages/live_proxy': {'live_core', 'live_net'},
     'apps/pure_live': {
         'live_ui', 'live_media', 'live_player', 'live_record', 'live_danmaku', 'live_iptv', 'live_store', 'live_core',
-        'live_net', 'live_cast', 'live_vod',
+        'live_net', 'live_cast', 'live_vod', 'live_translate', 'live_proxy',
     },
     # Platform probe and patrol (E07.1): adapters, transport and danmaku only.
     'tools/live_cli': {'live_core', 'live_net', 'live_danmaku'},
@@ -38,8 +40,8 @@ ALLOWED = {
 
 # Must run under plain `dart test` and be callable from live_cli.
 PURE_DART = {
-    'packages/live_net', 'packages/live_core', 'packages/live_danmaku', 'packages/live_iptv', 'packages/live_media',
-    'packages/live_record', 'packages/live_cast', 'packages/live_store', 'packages/live_vod', 'tools/live_cli',
+    'packages/live_net', 'packages/live_translate', 'packages/live_core', 'packages/live_danmaku', 'packages/live_iptv', 'packages/live_media',
+    'packages/live_record', 'packages/live_cast', 'packages/live_store', 'packages/live_vod', 'packages/live_proxy', 'tools/live_cli',
     'tools/check_latest',
 }
 

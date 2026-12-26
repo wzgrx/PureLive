@@ -41,6 +41,12 @@ abstract final class SecretRefs {
   /// The password of WebDAV server [name].
   static String webdav(String name) => 'webdav/$name';
 
+  /// Sealed remote subscription URL for proxy subscription [id].
+  static String proxySubscriptionUrl(String id) => 'proxy/sub/$id';
+
+  /// Sealed Bearer secret for a local Clash / Mihomo External Controller.
+  static const proxyClashSecret = 'proxy/clash_secret';
+
   static const _cookiePrefix = 'cookie/';
 }
 

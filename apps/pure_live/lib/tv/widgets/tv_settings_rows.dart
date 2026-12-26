@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:live_ui/live_ui.dart';
@@ -37,7 +38,10 @@ class TvSettingsGroup extends StatelessWidget {
               ),
             ),
           DecoratedBox(
-            decoration: BoxDecoration(color: palette.low, borderRadius: BorderRadius.circular(scale.px(TvRadius.card))),
+            decoration: BoxDecoration(
+              color: palette.low,
+              borderRadius: BorderRadius.circular(scale.px(TvRadius.group)),
+            ),
             // The inside frame fills the same width as shared settings rows;
             // extra group padding would make the focused row look inset.
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
@@ -59,6 +63,7 @@ class TvSettingsRow extends StatelessWidget {
     required this.id,
     required this.title,
     this.icon,
+    this.leading,
     this.subtitle,
     this.trailing,
     this.below,
@@ -81,6 +86,9 @@ class TvSettingsRow extends StatelessWidget {
 
   /// The icon on the left.
   final IconData? icon;
+
+  /// Custom leading mark preferred over [icon] (e.g., [PlatformLogo]).
+  final Widget? leading;
 
   /// The description.
   final String? subtitle;
@@ -130,7 +138,10 @@ class TvSettingsRow extends StatelessWidget {
           children: [
             Row(
               children: [
-                if (icon != null) ...[
+                if (leading case final customLeading?) ...[
+                  customLeading,
+                  SizedBox(width: scale.px(16)),
+                ] else if (icon != null) ...[
                   Icon(icon, size: scale.pxText(24), color: palette.textSecondary),
                   SizedBox(width: scale.px(16)),
                 ],
@@ -224,8 +235,8 @@ class TvSwitchRow extends StatelessWidget {
   /// On or off.
   final bool value;
 
-  /// Sets the value.
-  final ValueChanged<bool> onChanged;
+  /// Sets the value; null disables toggling.
+  final ValueChanged<bool>? onChanged;
 
   /// The icon.
   final IconData? icon;
@@ -243,19 +254,21 @@ class TvSwitchRow extends StatelessWidget {
     icon: icon,
     subtitle: subtitle,
     autofocus: autofocus,
-    onTap: () => onChanged(!value),
-    onKey: (node, event) {
-      if (event is KeyUpEvent) return KeyEventResult.ignored;
-      if (event.logicalKey == LogicalKeyboardKey.arrowLeft && value) {
-        onChanged(false);
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.arrowRight && !value) {
-        onChanged(true);
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    },
+    onTap: onChanged == null ? null : () => onChanged!(!value),
+    onKey: onChanged == null
+        ? null
+        : (node, event) {
+            if (event is KeyUpEvent) return KeyEventResult.ignored;
+            if (event.logicalKey == LogicalKeyboardKey.arrowLeft && value) {
+              onChanged!(false);
+              return KeyEventResult.handled;
+            }
+            if (event.logicalKey == LogicalKeyboardKey.arrowRight && !value) {
+              onChanged!(true);
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
     trailing: (context, _) => TvSwitchIndicator(value: value),
   );
 }
@@ -263,7 +276,15 @@ class TvSwitchRow extends StatelessWidget {
 /// A row that opens a page (U.15a, row 12): › on the right.
 class TvLinkRow extends StatelessWidget {
   /// Creates the row.
-  const new({required this.id, required this.title, required this.onTap, this.icon, this.subtitle, super.key});
+  const new({
+    required this.id,
+    required this.title,
+    required this.onTap,
+    this.icon,
+    this.subtitle,
+    this.autofocus = false,
+    super.key,
+  });
 
   /// The row's id.
   final String id;
@@ -280,12 +301,16 @@ class TvLinkRow extends StatelessWidget {
   /// The description.
   final String? subtitle;
 
+  /// Takes the focus when first built.
+  final bool autofocus;
+
   @override
   Widget build(BuildContext context) => TvSettingsRow(
     id: id,
     title: title,
     icon: icon,
     subtitle: subtitle,
+    autofocus: autofocus,
     onTap: onTap,
     trailing: (context, _) =>
         Icon(TvIcons.chevron, size: TvScale.of(context).pxText(24), color: TvTheme.of(context).textSecondary),
@@ -350,12 +375,22 @@ class TvChoiceRow<T> extends StatelessWidget {
       trailing: (context, _) {
         final palette = TvTheme.of(context);
         final scale = TvScale.of(context);
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: scale.font(TvTextSize.body, color: palette.textSecondary)),
-            Icon(TvIcons.choice, size: scale.pxText(24), color: palette.textSecondary),
-          ],
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: scale.px(240)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                ),
+              ),
+              Icon(TvIcons.choice, size: scale.pxText(24), color: palette.textSecondary),
+            ],
+          ),
         );
       },
     );
@@ -377,6 +412,8 @@ class TvSliderRow extends StatelessWidget {
     required this.label,
     required this.onChanged,
     this.icon,
+    this.subtitle,
+    this.autofocus = false,
     super.key,
   });
 
@@ -407,6 +444,12 @@ class TvSliderRow extends StatelessWidget {
   /// The icon.
   final IconData? icon;
 
+  /// Optional description under [title].
+  final String? subtitle;
+
+  /// Takes the focus when first built.
+  final bool autofocus;
+
   @override
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
@@ -416,6 +459,8 @@ class TvSliderRow extends StatelessWidget {
       id: id,
       title: title,
       icon: icon,
+      subtitle: subtitle,
+      autofocus: autofocus,
       onKey: (node, event) {
         if (event is KeyUpEvent) return KeyEventResult.ignored;
         final delta = switch (event.logicalKey) {
@@ -430,15 +475,33 @@ class TvSliderRow extends StatelessWidget {
         onChanged(next);
         return KeyEventResult.handled;
       },
-      trailing: (context, _) => Text(label, style: scale.font(TvTextSize.body, color: palette.text).tabular),
+      trailing: label.isEmpty
+          ? null
+          : (context, focused) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (focused && value > min)
+                  Padding(
+                    padding: EdgeInsets.only(right: scale.px(6)),
+                    child: Icon(AppIcons.back, size: scale.px(16), color: palette.accent),
+                  ),
+                Text(label, style: scale.font(TvTextSize.body, color: focused ? palette.accent : palette.text).tabular),
+                if (focused && value < max)
+                  Padding(
+                    padding: EdgeInsets.only(left: scale.px(6)),
+                    child: Icon(TvIcons.chevron, size: scale.px(16), color: palette.accent),
+                  ),
+              ],
+            ),
       below: Padding(
         padding: EdgeInsets.only(top: scale.px(10)),
         child: SizedBox(
           height: scale.px(16),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final width = constraints.maxWidth;
+              final width = constraints.maxWidth.isFinite && constraints.maxWidth > 0 ? constraints.maxWidth : 0.0;
               final knob = scale.px(16);
+              final maxLeft = math.max<double>(0, width - knob);
               return Stack(
                 alignment: Alignment.centerLeft,
                 children: [
@@ -455,7 +518,7 @@ class TvSliderRow extends StatelessWidget {
                     decoration: BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(scale.px(3))),
                   ),
                   Positioned(
-                    left: (width * progress - knob / 2).clamp(0, width - knob),
+                    left: (width * progress - knob / 2).clamp(0, maxLeft).toDouble(),
                     child: Container(
                       width: knob,
                       height: knob,

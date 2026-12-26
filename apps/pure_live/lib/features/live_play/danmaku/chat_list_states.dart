@@ -171,32 +171,50 @@ class _RoomNoticeStateState extends State<RoomNoticeState> {
       children: [
         if (notice.isNotEmpty) ...[
           DecoratedBox(
-            decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(
+              color: LiveColorTokens.of(context).surface2,
+              borderRadius: AppRadii.md,
+              border: Border.all(color: LiveColorTokens.of(context).borderSubtle),
+            ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    i18n('live_play_info_notice'),
-                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    platformNotice(notice),
-                    key: const ValueKey('live-play-offline-notice'),
-                    maxLines: _open ? null : 3,
-                    overflow: _open ? null : TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 14, height: 1.5),
-                  ),
-                  if (!_open)
-                    TextButton(
-                      key: const ValueKey('live-play-offline-notice-more'),
-                      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 40)),
-                      onPressed: () => setState(() => _open = true),
-                      child: Text(i18n('live_play_details_expand')),
-                    ),
-                ],
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final formatted = platformNotice(notice);
+                  final textStyle = theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 14, height: 1.5);
+                  final painter = TextPainter(
+                    text: TextSpan(text: formatted, style: textStyle),
+                    maxLines: 1,
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                  )..layout(maxWidth: constraints.maxWidth);
+                  final overflows = painter.didExceedMaxLines;
+                  painter.dispose();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        i18n('live_play_info_notice'),
+                        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        formatted,
+                        key: const ValueKey('live-play-offline-notice'),
+                        maxLines: _open ? null : 1,
+                        overflow: _open ? null : TextOverflow.ellipsis,
+                        style: textStyle,
+                      ),
+                      if (overflows)
+                        TextButton(
+                          key: const ValueKey('live-play-offline-notice-more'),
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 36)),
+                          onPressed: () => setState(() => _open = !_open),
+                          child: Text(i18n(_open ? 'live_play_details_fold' : 'live_play_details_expand')),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ),

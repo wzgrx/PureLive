@@ -18,6 +18,11 @@ typedef FavoriteRefreshScopeResolver = Future<List<LiveRoom>?> Function(FollowRe
 /// Shared entry which snapshots the actual page at the user's explicit click.
 class FavoriteRefreshToolsButton extends StatelessWidget {
   /// Uses the existing bounded refresher and independently saved local plans.
+  ///
+  /// When [onDirectRefresh] is supplied (ordinary Favorites bar, BR-034), a
+  /// tap runs an immediate refresh while a long-press opens Refresh Plans and
+  /// Saved Views. Without [onDirectRefresh] (TV / standalone tools trigger), a
+  /// tap opens the tools modal directly.
   const new({
     required this.controller,
     required this.currentPage,
@@ -27,6 +32,7 @@ class FavoriteRefreshToolsButton extends StatelessWidget {
     this.group = 'all',
     this.nativeTv = false,
     this.onViewSelected,
+    this.onDirectRefresh,
     super.key,
   });
 
@@ -53,9 +59,14 @@ class FavoriteRefreshToolsButton extends StatelessWidget {
 
   /// Chooses a named follow view; null explicitly clears it.
   final ValueChanged<String?>? onViewSelected;
+
+  /// Immediate refresh callback invoked on tap when provided; long-press still
+  /// opens the Refresh Plans & Saved Views dialog.
+  final Future<void> Function()? onDirectRefresh;
+
   @override
   Widget build(BuildContext context) {
-    void open() => unawaited(
+    void openTools() => unawaited(
       showFavoriteRefreshTools(
         context,
         controller: controller,
@@ -68,9 +79,29 @@ class FavoriteRefreshToolsButton extends StatelessWidget {
         onViewSelected: onViewSelected,
       ),
     );
-    return nativeTv
-        ? TvButton(label: i18n('favorite_refresh_tools'), onTap: open)
-        : IconButton(tooltip: i18n('favorite_refresh_tools'), icon: const Icon(AppIcons.refresh), onPressed: open);
+    if (nativeTv) return TvButton(label: i18n('favorite_refresh_tools'), onTap: openTools);
+    final direct = onDirectRefresh;
+    if (direct == null) {
+      return IconButton(
+        tooltip: i18n('favorite_refresh_tools'),
+        icon: const Icon(AppIcons.refresh),
+        onPressed: openTools,
+      );
+    }
+    final tokens = LiveColorTokens.of(context);
+    return Tooltip(
+      message: '${i18n('refresh')} · ${i18n('favorite_refresh_tools')}',
+      child: InkWell(
+        borderRadius: AppRadii.sm,
+        onTap: () => unawaited(direct()),
+        onLongPress: openTools,
+        child: SizedBox(
+          width: kMinInteractiveDimension,
+          height: kMinInteractiveDimension,
+          child: Center(child: Icon(AppIcons.refresh, size: 20, color: tokens.ink)),
+        ),
+      ),
+    );
   }
 }
 
@@ -218,15 +249,10 @@ Future<String?> _choice(BuildContext context, bool tv, String title, List<(Strin
         title: title,
         options: [for (final item in items) TvChoice(value: item.$1, label: item.$2)],
       )
-    : showDialog<String>(
+    : showAppOptionDialog<String>(
         context: context,
-        builder: (dialog) => SimpleDialog(
-          title: Text(title),
-          children: [
-            for (final item in items)
-              SimpleDialogOption(onPressed: () => Navigator.pop(dialog, item.$1), child: Text(item.$2)),
-          ],
-        ),
+        title: title,
+        options: [for (final item in items) AppDialogOption(value: item.$1, label: item.$2)],
       );
 Future<bool> _remove(BuildContext context, bool tv, String title, String name) => tv
     ? showTvConfirm(context, title: title, message: name, confirmLabel: i18n('delete'), danger: true)
@@ -423,14 +449,23 @@ class _ToolsState extends State<_Tools> {
       _say('favorite_refresh_saved');
     }
   });
-  Widget _row(String key, String title, String? subtitle, VoidCallback? tap, {bool autofocus = false}) => input.tv
+  Widget _row(
+    String key,
+    String title,
+    String? subtitle,
+    VoidCallback? tap, {
+    bool autofocus = false,
+    bool immediate = false,
+    IconData? leading,
+  }) => input.tv
       ? TvOptionRow(key: ValueKey(key), label: title, description: subtitle, autofocus: autofocus, onTap: tap)
       : ListTile(
           key: ValueKey(key),
           contentPadding: EdgeInsets.zero,
+          leading: leading == null ? null : Icon(leading, size: 20),
           title: Text(title),
           subtitle: subtitle == null ? null : Text(subtitle),
-          trailing: const Icon(AppIcons.navigate),
+          trailing: immediate ? null : const Icon(AppIcons.navigate),
           onTap: tap,
         );
   @override
@@ -484,13 +519,13 @@ class _ToolsState extends State<_Tools> {
                                   }),
                           )
                         else
-                          ChoiceChip(
+                          AppChip(
                             key: ValueKey('favorite-refresh-tab-$i'),
-                            label: Text(i18n(labels[i])),
+                            label: i18n(labels[i]),
                             selected: _tab == i,
                             onSelected: _busy
                                 ? null
-                                : (_) => setState(() {
+                                : () => setState(() {
                                     _tab = i;
                                     _message = null;
                                   }),
@@ -540,30 +575,38 @@ class _ToolsState extends State<_Tools> {
                     null,
                     _busy ? null : () => unawaited(_manual('page')),
                     autofocus: true,
+                    immediate: true,
+                    leading: AppIcons.refresh,
                   ),
                   _row(
                     'favorite-refresh-list',
                     i18n('favorite_refresh_current_list', args: {'count': '${input.list.length}'}),
                     null,
                     _busy ? null : () => unawaited(_manual('list')),
+                    immediate: true,
+                    leading: AppIcons.refresh,
                   ),
                   _row(
                     'favorite-refresh-all',
                     i18n('favorite_refresh_all'),
                     null,
                     _busy ? null : () => unawaited(_manual('all')),
+                    immediate: true,
+                    leading: AppIcons.refresh,
                   ),
                   _row(
                     'favorite-refresh-tags',
                     i18n('favorite_refresh_tags'),
                     null,
                     _busy ? null : () => unawaited(_manual('tags')),
+                    leading: AppIcons.tag,
                   ),
                   _row(
                     'favorite-refresh-selection',
                     i18n('favorite_refresh_selection'),
                     null,
                     _busy ? null : () => unawaited(_manual('selection')),
+                    leading: AppIcons.search,
                   ),
                 ],
               )
@@ -684,46 +727,112 @@ class _Tags extends StatefulWidget {
 
 class _TagsState extends State<_Tags> {
   late final Set<String> _selected = widget.selected.intersection(widget.tags.map((tag) => tag.id).toSet());
+
+  void _toggle(String id) => setState(() {
+    if (!_selected.remove(id)) _selected.add(id);
+  });
+
   @override
-  Widget build(BuildContext context) => _Frame(
-    title: i18n('favorite_refresh_tags'),
-    tv: widget.tv,
-    actions: [
-      _button(widget.tv, 'favorite-tags-cancel', i18n('cancel'), () => Navigator.pop(context)),
-      _button(
-        widget.tv,
-        'favorite-refresh-tags-confirm',
-        i18n('confirm'),
-        () => Navigator.pop(context, _selected.toList()),
-      ),
-    ],
-    child: ListView.builder(
-      itemCount: widget.tags.length,
-      itemBuilder: (context, index) {
-        final tag = widget.tags[index];
-        void toggle() => setState(() {
-          if (!_selected.remove(tag.id)) _selected.add(tag.id);
-        });
-        return widget.tv
-            ? Semantics(
-                checked: _selected.contains(tag.id),
-                child: TvOptionRow(
-                  key: ValueKey('favorite-refresh-tag-${tag.id}'),
-                  label: tag.name,
-                  current: _selected.contains(tag.id),
-                  autofocus: index == 0,
-                  onTap: toggle,
-                ),
-              )
-            : CheckboxListTile(
-                key: ValueKey('favorite-refresh-tag-${tag.id}'),
-                title: Text(tag.name),
-                value: _selected.contains(tag.id),
-                onChanged: (_) => toggle(),
-              );
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    final tokens = LiveColorTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return _Frame(
+      title: i18n('favorite_refresh_tags'),
+      tv: widget.tv,
+      actions: [
+        _button(widget.tv, 'favorite-tags-cancel', i18n('cancel'), () => Navigator.pop(context)),
+        _button(
+          widget.tv,
+          'favorite-refresh-tags-confirm',
+          i18n('confirm'),
+          () => Navigator.pop(context, _selected.toList()),
+        ),
+      ],
+      child: widget.tv
+          ? ListView.builder(
+              itemCount: widget.tags.length,
+              itemBuilder: (context, index) {
+                final tag = widget.tags[index];
+                final picked = _selected.contains(tag.id);
+                return Semantics(
+                  checked: picked,
+                  child: TvOptionRow(
+                    key: ValueKey('favorite-refresh-tag-${tag.id}'),
+                    label: tag.name,
+                    current: picked,
+                    autofocus: index == 0,
+                    onTap: () => _toggle(tag.id),
+                  ),
+                );
+              },
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final twoColumns = constraints.maxWidth >= 360;
+                final itemWidth = twoColumns ? (constraints.maxWidth - AppSpacing.xs) / 2 : constraints.maxWidth;
+                return SingleChildScrollView(
+                  child: Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      for (final tag in widget.tags)
+                        SizedBox(
+                          width: itemWidth,
+                          child: Builder(
+                            builder: (context) {
+                              final picked = _selected.contains(tag.id);
+                              return Semantics(
+                                checked: picked,
+                                button: true,
+                                child: InkWell(
+                                  key: ValueKey('favorite-refresh-tag-${tag.id}'),
+                                  borderRadius: AppRadii.md,
+                                  onTap: () => _toggle(tag.id),
+                                  child: Container(
+                                    constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.sm,
+                                      vertical: AppSpacing.xs,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: picked ? tokens.brandSoft : tokens.surface2,
+                                      borderRadius: AppRadii.md,
+                                      border: Border.all(color: picked ? scheme.primary : tokens.borderSubtle),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          picked ? AppIcons.chosen : AppIcons.tag,
+                                          size: 18,
+                                          color: picked ? scheme.primary : tokens.inkSecondary,
+                                        ),
+                                        const SizedBox(width: AppSpacing.xs),
+                                        Expanded(
+                                          child: Text(
+                                            tag.name,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                              color: tokens.ink,
+                                              fontWeight: picked ? FontWeight.w600 : FontWeight.w400,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+    );
+  }
 }
 
 class _ViewEditor extends StatefulWidget {

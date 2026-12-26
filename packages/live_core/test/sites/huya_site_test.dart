@@ -427,7 +427,14 @@ void main() {
           final recording = await site.getRoomDetailForRecording(roomId: id);
           for (final room in [entry, refresh, recording]) {
             expect(room.effectiveLiveStatus, status, reason: id);
-            expect(room.danmakuData, isNull);
+          }
+          expect(refresh.danmakuData, isNull, reason: id);
+          if (status == LiveStatus.offline) {
+            expect((entry.danmakuData, recording.danmakuData), (null, null), reason: id);
+          } else {
+            for (final room in [entry, recording]) {
+              expect(room.danmakuData, isA<HuyaDanmakuArgs>().having((a) => a.uid, 'uid', 679257140), reason: id);
+            }
           }
           expect(refresh.data, isNull);
           if (status == LiveStatus.offline) {

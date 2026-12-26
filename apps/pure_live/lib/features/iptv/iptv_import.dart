@@ -116,7 +116,7 @@ Future<IptvImportOrigin?> chooseImportOrigin(BuildContext context, IptvImportKin
         );
         // The one dialog (U.1d): options with what each takes; a tap picks one
         // (3.x had no buttons).
-        return AppDialog(
+        return AppModalDialog(
           title: i18n(playlist ? 'dialog_import_playlist_title' : 'dialog_import_epg_title'),
           icon: playlist ? AppIcons.playlistAdd : AppIcons.importGuide,
           contentPadding: EdgeInsets.zero,
@@ -151,6 +151,7 @@ Future<IptvImportOrigin?> chooseImportOrigin(BuildContext context, IptvImportKin
                 ),
             ],
           ),
+          actions: const [DialogCancelButton(key: ValueKey('iptv-origin-cancel'))],
         );
       },
     );
@@ -203,7 +204,7 @@ class _FilePathDialogState extends State<_FilePathDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AppDialog(
+  Widget build(BuildContext context) => AppModalDialog(
     title: importPickerTitle(widget.kind),
     message: i18n('iptv_file_path_desc'),
     wide: true,
@@ -356,7 +357,7 @@ class _NetworkImportDialogState extends State<IptvNetworkImportDialog> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final defaultName = _defaultName;
-    return AppDialog(
+    return AppModalDialog(
       title: i18n(widget.kind == IptvImportKind.playlist ? 'iptv_network_playlist_title' : 'iptv_network_guide_title'),
       wide: true,
       autofocus: false,
@@ -486,7 +487,7 @@ class _TextImportDialogState extends State<IptvTextImportDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AppDialog(
+  Widget build(BuildContext context) => AppModalDialog(
     title: i18n('iptv_origin_text'),
     wide: true,
     content: Column(

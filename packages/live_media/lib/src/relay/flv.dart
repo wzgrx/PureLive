@@ -27,6 +27,11 @@ abstract final class FlvTag {
   /// Timestamp in milliseconds (24 bits plus the extension byte).
   static int timestamp(Uint8List tag) => (tag[7] << 24) | (tag[4] << 16) | (tag[5] << 8) | tag[6];
 
+  /// Zero-copy read-only slice of the tag payload (excluding the 11-byte header
+  /// and trailing 4-byte PreviousTagSize).
+  static Uint8List payloadView(Uint8List tag) =>
+      tag.length <= headerLength + 4 ? Uint8List(0) : Uint8List.sublistView(tag, headerLength, tag.length - 4);
+
   /// A copy of [tag] with [timestamp] (wrapped to 32 bits).
   static Uint8List withTimestamp(Uint8List tag, int timestamp) {
     final copy = Uint8List.fromList(tag);

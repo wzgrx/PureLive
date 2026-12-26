@@ -142,27 +142,26 @@ AudiencePolicy watchAudiencePolicy(WidgetRef ref) => AudiencePolicy(
 /// Whether this device takes the phone forms (3.x `PlatformUtils.isMobile`).
 bool get isPhoneDevice => Platform.isAndroid || Platform.isIOS;
 
-/// The desktop card-size presets (V02.47): the smallest card width of UI.md
-/// §5.3 scaled, and the column cap raised so smaller cards really get more
-/// columns on wide windows ([RoomCardSize.standard] is today's grid).
+/// The desktop card-size presets (V02.47, BR-112): standard desktop grids cap
+/// cleanly at 4–5 readable columns so room titles never squeeze to a few chars.
 enum RoomCardSize {
   /// The smallest cards (XS).
-  smaller('smaller', 0.8, 12),
+  smaller('smaller', 0.8, 7),
 
   /// Small cards (S).
-  small('small', 0.9, 10),
+  small('small', 0.9, 6),
 
-  /// The widths of UI.md §5.3 and at most 8 columns (M).
-  standard('standard', 1, 8),
+  /// Standard readable desktop cards, capped at 5 columns (M).
+  standard('standard', 1, 5),
 
-  /// Large cards (L).
-  large('large', 1.25, 8),
+  /// Large cards, capped at 4 columns (L).
+  large('large', 1.25, 4),
 
   /// Larger cards (XL).
-  xlarge('xlarge', 1.5, 8),
+  xlarge('xlarge', 1.5, 3),
 
   /// The largest cards (XXL).
-  xxlarge('xxlarge', 2, 8);
+  xxlarge('xxlarge', 2, 2);
 
   /// Creates the preset.
   new(this.storageKey, this.scale, this.maxColumns);

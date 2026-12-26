@@ -240,7 +240,13 @@ IconData audienceIcon(RoomAudienceKind kind) => switch (kind) {
 /// "offline" glyph.
 class TvCover extends StatelessWidget {
   /// Creates the cover of [url].
-  const new({required this.url, this.fit = BoxFit.cover, this.cacheWidth = 640, super.key});
+  const new({required this.url, this.fit = BoxFit.cover, this.cacheWidth = defaultCacheWidth, super.key});
+
+  /// Default decode width on TV grids to keep large follow lists within RAM budget (#332).
+  static const int defaultCacheWidth = 400;
+
+  /// Hard upper bound for TV cover decoding so oversized requests never OOM TV boxes (#332).
+  static const int maxCacheWidth = 480;
 
   /// The picture; null or empty shows the placeholder.
   final String? url;
@@ -248,7 +254,7 @@ class TvCover extends StatelessWidget {
   /// How the picture fills the box.
   final BoxFit fit;
 
-  /// The width it is decoded at (covers 640, UI_PLAN §9.2).
+  /// Requested decode width; clamped to [maxCacheWidth].
   final int cacheWidth;
 
   @override
@@ -256,12 +262,15 @@ class TvCover extends StatelessWidget {
     final address = url ?? '';
     const placeholder = TvCoverPlaceholder();
     if (address.isEmpty) return placeholder;
+    final effectiveWidth = cacheWidth <= 0
+        ? defaultCacheWidth
+        : (cacheWidth > maxCacheWidth ? maxCacheWidth : cacheWidth);
     return ColoredBox(
       color: TvTheme.of(context).raised,
       child: LiveNetworkImage(
         url: address,
         fit: fit,
-        memCacheWidth: cacheWidth,
+        memCacheWidth: effectiveWidth,
         placeholder: (_) => placeholder,
         error: (_) => placeholder,
       ),
@@ -277,11 +286,18 @@ class TvCoverPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
+    final scale = TvScale.of(context);
     return ColoredBox(
       key: const ValueKey('tv-cover-placeholder'),
       color: palette.raised,
-      child: Center(
-        child: Icon(TvIcons.coverPlaceholder, size: TvScale.of(context).px(32), color: palette.outline),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxIcon = constraints.maxHeight.isFinite ? constraints.maxHeight * 0.34 : scale.px(32);
+          final size = maxIcon < scale.px(32) ? maxIcon : scale.px(32);
+          return Center(
+            child: Icon(TvIcons.coverPlaceholder, size: size, color: palette.outline),
+          );
+        },
       ),
     );
   }
@@ -310,11 +326,12 @@ class TvCoverChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final text = scale.font(TvTextSize.small, weight: FontWeight.w600, color: OnVideoColors.foreground, height: 1.4);
     return Container(
       padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(1)),
-      decoration: const ShapeDecoration(color: OnVideoColors.scrim, shape: StadiumBorder()),
+      decoration: ShapeDecoration(color: palette.badgeScrim, shape: const StadiumBorder()),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -409,22 +426,29 @@ class _TvMarqueeState extends State<TvMarquee> with SingleTickerProviderStateMix
       _overflow = width;
       if (!_ticker.isActive) _ticker.start();
       return SizedBox(
-        height: height,
+        height: height + 2,
         width: constraints.maxWidth,
-        child: ClipRect(
-          child: ValueListenableBuilder<double>(
-            valueListenable: _offset,
-            builder: (context, offset, child) => Transform.translate(offset: Offset(-offset, 0), child: child),
-            child: OverflowBox(
-              alignment: Alignment.centerLeft,
-              maxWidth: double.infinity,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(widget.text, maxLines: 1, softWrap: false, style: widget.style),
-                  SizedBox(width: _gap),
-                  Text(widget.text, maxLines: 1, softWrap: false, style: widget.style),
-                ],
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => const LinearGradient(
+            colors: [OnVideoColors.foreground, OnVideoColors.foreground, OnVideoColors.clear],
+            stops: [0.0, 0.88, 1.0],
+          ).createShader(bounds),
+          child: ClipRect(
+            child: ValueListenableBuilder<double>(
+              valueListenable: _offset,
+              builder: (context, offset, child) => Transform.translate(offset: Offset(-offset, 0), child: child),
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                maxWidth: double.infinity,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(widget.text, maxLines: 1, softWrap: false, style: widget.style),
+                    SizedBox(width: _gap),
+                    Text(widget.text, maxLines: 1, softWrap: false, style: widget.style),
+                  ],
+                ),
               ),
             ),
           ),

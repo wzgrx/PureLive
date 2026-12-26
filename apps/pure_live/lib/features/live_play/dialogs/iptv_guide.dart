@@ -77,7 +77,7 @@ Future<void> showIptvGuide(BuildContext context, LiveRoomController controller) 
 /// others say why not. [onClose] adds ✕ (the landscape panel).
 class IptvGuideView extends ConsumerStatefulWidget {
   /// Creates the guide.
-  const new({required this.controller, this.onClose, this.reveal, this.loader, super.key});
+  const new({required this.controller, this.onClose, this.reveal, this.loader, this.showHeader = true, super.key});
 
   /// The room.
   final LiveRoomController controller;
@@ -91,6 +91,10 @@ class IptvGuideView extends ConsumerStatefulWidget {
 
   /// Ticks when the guide should scroll back to the programme being watched.
   final Listenable? reveal;
+
+  /// Set false when hosted inside [RoomSidePanel] (which owns the header,
+  /// drag handle, and ✕ close button, RM-128).
+  final bool showHeader;
 
   @override
   ConsumerState<IptvGuideView> createState() => _IptvGuideViewState();
@@ -240,22 +244,35 @@ class _IptvGuideViewState extends ConsumerState<IptvGuideView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = LiveColorTokens.of(context);
     return Material(
       key: const ValueKey('iptv-guide'),
-      color: scheme.surface,
+      color: widget.showHeader ? scheme.surface : scheme.surface.withValues(alpha: 0),
       child: ListenableBuilder(
         listenable: _room,
-        builder: (context, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Head(
-              note: _load == _Load.ready ? guideCatchupNote(_room.room.catchUp, _room.now()) : '',
-              onClose: widget.onClose,
-            ),
-            if (_room.catchup case final programme?) _CatchupBar(controller: _room, programme: programme),
-            Expanded(child: _body(context)),
-          ],
-        ),
+        builder: (context, _) {
+          final note = _load == _Load.ready ? guideCatchupNote(_room.room.catchUp, _room.now()) : '';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.showHeader)
+                _Head(note: note, onClose: widget.onClose)
+              else if (note.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xxs, AppSpacing.md, AppSpacing.xs),
+                  child: Text(
+                    note,
+                    key: const ValueKey('iptv-guide-catchup-note'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: tokens.inkSecondary),
+                  ),
+                ),
+              if (_room.catchup case final programme?) _CatchupBar(controller: _room, programme: programme),
+              Expanded(child: _body(context)),
+            ],
+          );
+        },
       ),
     );
   }

@@ -1,0 +1,58 @@
+name: 功能需求 / Feature Request
+description: 提出新功能构想、体验增强或工作流改进建议（全面开放，无需先写代码）。
+title: "[Feature] "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出任何新功能建议！无论是一个小体验改进还是完整新特性，只需讲清楚**使用场景**和**期望体验**即可，不需要提前准备好 PR。
+        - 如果你愿意参与测试或提交 PR（支持人类开发或 DeepSeek 等任意 AI 辅助），欢迎在下方勾选告诉我们。
+  - type: textarea
+    id: use_case
+    attributes:
+      label: 使用场景与痛点 / Use Case & Problem
+      description: 你在什么场景下遇到不便？希望解决什么核心问题？
+      placeholder: 例如：在夜间单手看多个关注主播时，希望能……
+    validations:
+      required: true
+  - type: textarea
+    id: expected_experience
+    attributes:
+      label: 期望体验与交互设想 / Desired Experience
+      description: 你理想中的交互方式、入口位置或行为表现是什么？如有参考案例或草图可直接贴在下方。
+      placeholder: 例如：希望在直播间快捷槽增加……，并支持在设置中……
+    validations:
+      required: true
+  - type: dropdown
+    id: platforms
+    attributes:
+      label: 适用端 / Target Platforms
+      multiple: true
+      options:
+        - 全端通用
+        - Android 手机
+        - Android 平板 / 折叠屏
+        - Android TV / 盒子
+        - Windows
+        - Linux
+        - macOS
+        - iOS / iPadOS
+    validations:
+      required: true
+  - type: checkboxes
+    id: collaboration
+    attributes:
+      label: 协作意愿（可选）/ Willingness to Collaborate (Optional)
+      options:
+        - label: 功能实现后我愿意协助安装测试版验证
+          required: false
+        - label: 我有兴趣协助实现并提交 PR（欢迎使用或不使用 AI 辅助）
+          required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充参考或截图（可选）/ Additional Context (Optional)
+      description: 可附参考截图、竞品交互对比或相关 Issue 链接。
+    validations:
+      required: false

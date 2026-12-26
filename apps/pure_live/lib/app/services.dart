@@ -14,6 +14,7 @@ import 'package:live_store/live_store.dart';
 import 'package:pure_live/app/app_log.dart';
 import 'package:pure_live/app/launch_args.dart';
 import 'package:pure_live/app/recording.dart';
+import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
 import 'package:pure_live/shared/remote/screen_capture.dart';
 import 'package:pure_live/shared/remote/screen_share.dart';
@@ -38,6 +39,7 @@ final class AppServices {
     required this.mediaOpener,
     this.iptvImporter,
     this.recording,
+    this.proxyHost,
   });
 
   /// Storage and settings (3.x `SettingsService.to`).
@@ -100,6 +102,9 @@ final class AppServices {
   /// do not need it.
   final AppRecording? recording;
 
+  /// Proxy subscription & live-aware node selector host.
+  final ProxySubscriptionHost? proxyHost;
+
   /// The recorder (M8); null where this build has no FFmpeg.
   Recorder? get recorder => recording?.recorder;
 
@@ -114,6 +119,7 @@ final class AppServices {
     if (sites.maybeOf(SiteIds.fc2Live) case final Fc2LiveSite fc2) {
       await Fc2ControlPool.of(fc2).close();
     }
+    proxyHost?.dispose();
     http.close();
     await store.close();
   }

@@ -100,7 +100,7 @@ class HotAreasPage extends ConsumerWidget {
     ];
     String name(String id) => platformName(id, fallback: sites.maybeOf(id)?.name);
 
-    Widget row(String id, {required bool shown, int? index}) {
+    Widget row(String id, {required bool shown, int? index, bool divider = false}) {
       final draggable = shown && index != null && visible.length > 1;
       final controls = Row(
         mainAxisSize: MainAxisSize.min,
@@ -116,7 +116,7 @@ class HotAreasPage extends ConsumerWidget {
               onChanged: (value) => _toggle(ref, visible, id, value).ignore(),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xxs),
           // Hidden rows keep the handle's place so the switches line up.
           SizedBox.square(
             dimension: kMinInteractiveDimension,
@@ -126,7 +126,7 @@ class HotAreasPage extends ConsumerWidget {
                     child: ReorderableDragStartListener(
                       key: ValueKey('platform-drag-$id'),
                       index: index,
-                      child: const Center(child: Icon(AppIcons.dragHandle, size: 22)),
+                      child: Center(child: Icon(AppIcons.dragHandle, size: 20, color: scheme.onSurfaceVariant)),
                     ),
                   )
                 : null,
@@ -136,34 +136,74 @@ class HotAreasPage extends ConsumerWidget {
       return Material(
         key: ValueKey(id),
         type: MaterialType.transparency,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final title = Text(
-              name(id),
-              key: ValueKey('platform-title-$id'),
-              style: context.textStyles.t15.copyWith(fontWeight: FontWeight.w400),
-            );
-            // Narrow screens and large text put the controls under the name (3.x).
-            final stack = constraints.maxWidth < 360 || MediaQuery.textScalerOf(context).scale(1) > 1.5;
-            return ListTile(
-              contentPadding: const EdgeInsets.only(left: 16, right: 4, top: 6, bottom: 6),
-              leading: PlatformLogo(id, size: 24),
-              title: stack
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [title, const SizedBox(height: 6), controls],
-                    )
-                  : title,
-              trailing: stack ? null : controls,
-            );
-          },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (divider)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 52),
+                child: Divider(height: 1, thickness: 1, color: scheme.outlineVariant.withValues(alpha: 0.7)),
+              ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(1);
+                final title = Text(
+                  name(id),
+                  key: ValueKey('platform-title-$id'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textStyles.t15.copyWith(fontWeight: FontWeight.w400),
+                );
+                // Keep [Logo] [Title] [Switch] [Handle] on one aligned row across
+                // standard phones (320-430px) and 2x text scale; only stack on
+                // ultra-narrow split panes where controls cannot coexist with text.
+                final stack = constraints.maxWidth < 240 || (constraints.maxWidth < 280 && textScale >= 1.85);
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: kMinInteractiveDimension + 8),
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
+                    child: stack
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  PlatformLogo(id, size: 24),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(child: title),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Align(alignment: AlignmentDirectional.centerEnd, child: controls),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              PlatformLogo(id, size: 24),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(child: title),
+                              const SizedBox(width: AppSpacing.xs),
+                              controls,
+                            ],
+                          ),
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       );
     }
 
-    // The settings card (U.1c c15).
-    BoxDecoration group() => BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(16));
+    // The settings card (v6.0 L1 surface + 16px radius + subtle hairline).
+    final tokens = LiveColorTokens.of(context);
+    BoxDecoration group() => BoxDecoration(
+      color: scheme.surfaceContainerLow,
+      borderRadius: AppRadii.lg,
+      border: Border.all(color: tokens.borderSubtle),
+    );
 
     return Scaffold(
       appBar: AppBar(title: Text(i18n('platform_display'))),
@@ -205,24 +245,26 @@ class HotAreasPage extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SettingsGroupTitle(
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.xs,
+                        children: [
+                          SettingsGroupTitle(
                             i18n('hot_areas_shown_title', args: {'count': '${visible.length}'}),
-                            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 0),
+                            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 8, 0),
                           ),
-                        ),
-                        // Shares the line with the title; large text wraps it
-                        // instead of pushing it off the page (A04.1).
-                        Flexible(
-                          child: TextButton(
+                          // Aligns flush with the card's trailing edge and wraps
+                          // cleanly under extreme text scales (A04.1).
+                          TextButton(
                             key: const ValueKey('hot-areas-reset'),
                             onPressed: () => _reset(context, ref).ignore(),
-                            child: Text(i18n('hot_areas_reset'), textAlign: TextAlign.end),
+                            child: Text(i18n('hot_areas_reset')),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     Container(
                       clipBehavior: Clip.antiAlias,
@@ -235,7 +277,8 @@ class HotAreasPage extends ConsumerWidget {
                         itemCount: visible.length,
                         onReorderItem: (oldIndex, newIndex) =>
                             _save(ref, reorderHotAreas(visible, oldIndex, newIndex)).ignore(),
-                        itemBuilder: (context, index) => row(visible[index], shown: true, index: index),
+                        itemBuilder: (context, index) =>
+                            row(visible[index], shown: true, index: index, divider: index > 0),
                       ),
                     ),
                     if (hidden.isNotEmpty) ...[
@@ -245,7 +288,11 @@ class HotAreasPage extends ConsumerWidget {
                         key: const ValueKey('hot-areas-hidden'),
                         clipBehavior: Clip.antiAlias,
                         decoration: group(),
-                        child: Column(children: [for (final id in hidden) row(id, shown: false)]),
+                        child: Column(
+                          children: [
+                            for (final (index, id) in hidden.indexed) row(id, shown: false, divider: index > 0),
+                          ],
+                        ),
                       ),
                     ],
                     const SizedBox(height: 32),

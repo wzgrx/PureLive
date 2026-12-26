@@ -52,7 +52,7 @@ void main() {
                       itemWidth = geometry.itemWidth;
                       extent = geometry.extent;
                       return GridView.builder(
-                        padding: const EdgeInsets.all(6),
+                        padding: EdgeInsets.all(roomGridPaddingFor(viewport.width)),
                         gridDelegate: geometry.delegate(spacing: 6, mainSpacing: 6),
                         itemCount: 8,
                         itemBuilder: (_, i) => LiveRoomCard(
@@ -87,7 +87,8 @@ void main() {
         expect(card.height, closeTo(extent, 0.01));
         expect(name.width, greaterThanOrEqualTo(card.width - 64));
         expect(duration.width, greaterThan(0));
-        expect(duration.bottom, lessThanOrEqualTo(cover.bottom));
+        expect(duration.top, greaterThanOrEqualTo(cover.bottom - 1));
+        expect(duration.bottom, lessThanOrEqualTo(card.bottom));
         expect(duration.overlaps(name), isFalse);
       }
 

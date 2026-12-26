@@ -224,7 +224,7 @@ final class Recorder {
   }
 
   Future<bool> _access({required bool interactive}) =>
-      _storageAccess?.call(interactive: interactive) ?? Future.value(true);
+      _storageAccess?.call(interactive: interactive) ?? Future.syncValue(true);
 
   /// Adds a task for [room] (or returns the existing one) and starts it, or
   /// waits for the room to go live when not [startImmediately]. "Start now"
@@ -300,7 +300,7 @@ final class Recorder {
   /// stop or join in progress, resets the session and queues it. True when
   /// the task did not fail.
   Future<bool> startTask(RecordTask task) {
-    if (!_owns(task) || _rt(task).removing) return Future.value(false);
+    if (!_owns(task) || _rt(task).removing) return Future.syncValue(false);
     final rt = _rt(task);
     return rt.start ??= _userStart(task).whenComplete(() => rt.start = null);
   }

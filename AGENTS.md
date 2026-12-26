@@ -1,32 +1,49 @@
-# 仓库说明
+# PureLive AI Agent & Maintainer Guide
 
-**当前维护方针（D-092，2026-11-03）：恢复接收功能需求与维护者开发，恢复公开直播回放维护。用户可以提交功能请求，不要求先提供PR；采纳、设计、实现和发布仍按验证结果推进。先读 [维护方针](MAINTENANCE.md)。此前D-088冻结及D-089至D-091的本轮限定限制已由本次直接指令覆盖；历史记录保留。**
+PureLive is a cross-platform live stream aggregator (Android Phone/Tablet/TV, Windows, Linux, macOS, iOS/iPadOS) organized as a single Dart/Flutter `pub` workspace.
 
-纯粹直播（Pure Live）4.x：在 3.x（`v3.2.11`）的代码上重构的第三方直播聚合应用。4.0.0（Android）已发布。
+**All AI models (DeepSeek, Qwen, Gemini, Codex, Claude, etc.) and human developers are welcome here.** Quality is judged solely by tests, architecture compliance, and gate results — never by model tier.
 
-**文档入口：[docs/README.md](docs/README.md)。** 进度看 [docs/STATUS.md](docs/STATUS.md)，做法看 [docs/PROCESS.md](docs/PROCESS.md)，决定看 [docs/DECISIONS.md](docs/DECISIONS.md)。全部任务登记在 [docs/tasks.toml](docs/tasks.toml)，分成 20 组（字母 A～Z，界面设计 A 排第一）。
+## 1. Mandatory 3-Step Start
 
-## 接到一个任务时
+1. Locate the target area in [`docs/architecture/MODULE_MAP.md`](docs/architecture/MODULE_MAP.md).
+2. Read the target package's one-page navigation card (`packages/<pkg>/README.md` or `apps/pure_live/README.md`) **before editing any file**.
+3. Follow [`docs/guides/AI_MAINTENANCE_GUIDE.md`](docs/guides/AI_MAINTENANCE_GUIDE.md) (Red-Black rules & exact recipes: `ADD_NEW_PLATFORM`, `ADD_NEW_SETTING`, `ADD_NEW_UI_TRAY`, `ADD_NEW_TRANSLATION_PROVIDER`).
 
-1. 在 [docs/STATUS.md](docs/STATUS.md) 或 [docs/TASKS.md](docs/TASKS.md) 找到任务编号（例如 `A07.13`），读它文件夹里的 `brief.md`（任务书）、`README.md`（设计或说明）、`record.md`（记录）。
-2. 读 [docs/PROCESS.md](docs/PROCESS.md)：分阶段做（第 5 节）、新功能（第 6 节）、合并审查（第 8 节）、规则汇总（第 14 节）。
-3. 读规范：[docs/specs/ENGINEERING.md](docs/specs/ENGINEERING.md)，界面任务再读 [docs/specs/UI.md](docs/specs/UI.md)。
-4. 在自己的分支上做（`ai/<任务编号>` 或本机工作区），提交信息以 `[<任务编号>]` 开头；不推 master。
-5. 做不完时按 PROCESS 第 5.2 节停下：提交、在 `record.md` 写“停在哪”、更新登记表。
+## 2. Core Documentation Index
 
-## 目录
+- Documentation home: [`docs/README.md`](docs/README.md)
+- Workspace layering & data flows: [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md)
+- UI/UX design pillars (8 mandatory rules): [`docs/architecture/DESIGN_PILLARS.md`](docs/architecture/DESIGN_PILLARS.md)
+- Real-time translation architecture: [`docs/architecture/TRANSLATION_ARCHITECTURE.md`](docs/architecture/TRANSLATION_ARCHITECTURE.md)
+- Proxy subscription & smart routing: [`docs/architecture/PROXY_SUBSCRIPTION_ARCHITECTURE.md`](docs/architecture/PROXY_SUBSCRIPTION_ARCHITECTURE.md)
+- Local development & toolchain: [`docs/guides/DEVELOPMENT.md`](docs/guides/DEVELOPMENT.md)
+- Release workflow: [`docs/guides/RELEASE_PROCESS.md`](docs/guides/RELEASE_PROCESS.md)
+- Open contribution & maintenance policy: [`MAINTENANCE.md`](MAINTENANCE.md) & [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
-- `apps/pure_live`：应用（Android、Windows、电视模式；Linux 工程还没生成，见 X02.1）。
-- `packages/`：`live_core`（平台）、`live_net`（网络）、`live_danmaku`（弹幕）、`live_media`、`live_player`（播放）、`live_record`（录制）、`live_store`（存储和迁移）、`live_ui`（设计系统）、`live_iptv`、`live_cast`、`live_vod`。分层和依赖方向见 [docs/specs/ENGINEERING.md](docs/specs/ENGINEERING.md) 第 4 节。
-- `tools/gate/`：门禁；`tools/docs/`：文档生成和检查；`tools/ui/`：清点和效果图工具；`tools/check_latest/`：工具链检查；`tools/ffmpeg_kit/`：录制用的 FFmpeg 包；`tools/timeshift/`：时间炸弹检查；`tools/brotli/`：Brotli 测试向量生成；`tools/live_cli/`：平台巡检；`tools/device/`：真机点按和截图（带前台检查）；`tools/coverage/`：测试覆盖率。
-- `assets/version.json`、`assets/releases.json`：已安装的 3.x 从 master 读取检查更新，只在发布时修改，不能删。
+## 3. Hard Architecture & Code Rules
 
-## 必须遵守
+- **Single responsibility & small files**: Keep each PR focused on one issue/feature and keep newly written Dart files **<= 400 lines**.
+- **Pure-Dart boundary**: `packages/{live_net,live_core,live_danmaku,live_media,live_record,live_store,live_iptv,live_vod,live_cast,live_translate,live_proxy}` MUST NEVER import Flutter (`tools/gate/check_deps.py`).
+- **Design-system isolation**: `packages/live_ui` must not depend on other `live_*` packages. App features may only import another feature's `<f>/<f>_page.dart`, and `features/*/logic/` may not import `package:flutter/material.dart` (`tools/gate/check_ui_structure.py`).
+- **UI token discipline**: Never write raw `Color(0x...)`, `Colors.*`, `Icons.*`, `fontSize: <num>`, or `FontWeight.bold` in app pages/shared UI/`live_ui`. Use `live_ui` tokens, `AppIcons`, and 5 text roles (`w400`/`w600`).
+- **Video surface redlines**: Never apply 3D transforms, `BackdropFilter` blur, or `ClipRRect` clipping to live video surfaces; never recreate the player on quality/line switch.
+- **No ONNX in Standard**: `PureLive Standard` stays 0-ONNX / 0 bundled models; API keys, cookies, models, and caches stay isolated from WebDAV backups.
+- **Localization & style**: User-facing strings go in `apps/pure_live/assets/translations/zh.json` and `en.json` (sorted keys, 4-space indent); code, comments, and commits are written in clear English; line width `120`.
+- **Toolchain & manifests**: `toolchain.env` is the single toolchain source of truth (Flutter `3.50.4` / Dart `3.14.4` / JDK `27` / Gradle `9.9.4` / Kotlin `2.5.0` / Android SDK `37.2`). Never commit secrets/keystores/cookies, and do not modify `assets/version.json`, `assets/releases.json`, or app version outside a release.
+- **Offline tests**: Automated tests must never access live streaming platforms; use `live_net/testing.dart` and redacted files in `fixtures/`.
 
-- 3.x 是功能和操作习惯的基线；先找根因再改；各处一致（同一个功能各布局是同一个组件）。
-- 用户看得到的文字一律中文（`apps/pure_live/assets/translations/zh.json` 和 `en.json` 都加，按键名排序，4 空格缩进）；代码、注释、提交信息用英文。
-- 推送前 `bash tools/gate/gate.sh --all` 必须通过（日志里有 `gate: passed`）；不强推；版本号只在发布时改。
-- 只在本机构建；签名文件和密钥不进 git；不把真实 Cookie、账号、客户端地址写进仓库。
-- 不碰用户的 3.x 安装和数据（手机上的 `com.mystyle.purelive`、Windows 上 `D:\Soft` 下的安装）；测试包是 `com.mystyle.purelive.v4dev`。
-- 测试里的定时器至少 1 秒；测试不访问真实平台。
-- 改了任务状态就改 [docs/tasks.toml](docs/tasks.toml) 并运行 `python3 tools/docs/docs.py`。
+## 4. Verification Before Finishing
+
+```bash
+# Fast repo hygiene + static checks
+bash scripts/gate.sh --quick
+
+# Single-package test (fastest loop)
+(cd packages/<pkg> && dart test)
+# or for Flutter packages:
+(cd apps/pure_live && flutter test test/<target>_test.dart)
+
+# Full workspace gate (required before pushing / PR)
+bash scripts/gate.sh --all
+```

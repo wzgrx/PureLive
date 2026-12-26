@@ -305,7 +305,10 @@ void main() {
           final original = ids();
           expect(original.toSet(), {'a', 'b', 'c'});
           final before = [List.of(site.calls), List.of(site.anchorCalls)];
-          await _tap(tester, find.byKey(ValueKey(tv ? 'tv-search-sort-loaded' : 'search-sort-loaded')));
+          if (!tv) {
+            expect(find.byKey(const ValueKey('search-sort-loaded')), findsNothing);
+          }
+          await _tap(tester, find.byKey(ValueKey(tv ? 'tv-search-sort-loaded' : 'search-sort-selector')));
           if (tv) {
             await _tap(tester, find.text(i18n('room_list_order_nameDescending')).last);
           } else {

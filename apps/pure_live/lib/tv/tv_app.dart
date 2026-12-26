@@ -4,6 +4,7 @@ import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/tv/phone/tv_phone_dialogs.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -12,8 +13,11 @@ import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
 /// Escape goes back one level on the TV interface (a keyboard on a box or a
 /// computer); the remote's Back arrives as the system's back.
 class TvBackIntent extends Intent {
-  /// Creates the intent.
-  const new();
+  /// Creates the intent; [hardwareBack] marks Android remote `goBack`/`browserBack`.
+  const new({this.hardwareBack = false});
+
+  /// Whether triggered by a hardware/remote Back key rather than keyboard Escape.
+  final bool hardwareBack;
 }
 
 /// What the whole TV interface sits in (below the app's theme, above the
@@ -21,8 +25,8 @@ class TvBackIntent extends Intent {
 ///
 /// - directional navigation ([NavigationMode.directional]: disabled controls
 ///   stay reachable, sliders move only once selected);
-/// - text lifted on panels below 1080 lines ([TvScale.legibilityLift]) on
-///   top of the user's text size;
+/// - unified 960×540 logical TV coordinate grid via [TvScale] (14dp text floor,
+///   no 720p double-scaling);
 /// - the TV palette: the phone's dark colour roles from the app theme
 ///   ([TvTheme], docs/A-界面设计/A17-电视界面/A17.1-电视设计系统和通用组件 c4; the app shows its dark theme on
 ///   the TV), whether focused items grow (`tvFocusZoom`), and the toast in
@@ -69,20 +73,25 @@ class _TvAppFrameState extends ConsumerState<TvAppFrame> {
   Widget build(BuildContext context) {
     final child = widget.child;
     final media = MediaQuery.of(context);
-    final lift = TvScale.legibilityLift(context);
     final theme = Theme.of(context);
     final palette = TvPalette.of(theme.colorScheme);
     final framed = MediaQuery(
-      data: media.copyWith(
-        navigationMode: NavigationMode.directional,
-        textScaler: TextScaler.linear(media.textScaler.scale(1) * lift),
-      ),
+      data: media.copyWith(navigationMode: NavigationMode.directional),
       child: Builder(
         builder: (context) {
           final scale = TvScale.of(context);
+          final iconTarget = scale.px(48);
           return Theme(
             data: theme.copyWith(
               colorScheme: palette.scheme,
+              iconButtonTheme: iconTarget < kMinInteractiveDimension
+                  ? IconButtonThemeData(
+                      style: (theme.iconButtonTheme.style ?? const ButtonStyle()).copyWith(
+                        minimumSize: WidgetStatePropertyAll(Size.square(iconTarget)),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    )
+                  : theme.iconButtonTheme,
               snackBarTheme: theme.snackBarTheme.copyWith(
                 behavior: SnackBarBehavior.floating,
                 backgroundColor: palette.scheme.inverseSurface,
@@ -103,11 +112,16 @@ class _TvAppFrameState extends ConsumerState<TvAppFrame> {
       zoom: watchSetting(ref, Settings.tvFocusZoom),
       backdrop: watchTvWallpaper(ref).active,
       child: Shortcuts(
-        shortcuts: const {SingleActivator(LogicalKeyboardKey.escape): TvBackIntent()},
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false): TvBackIntent(),
+          SingleActivator(LogicalKeyboardKey.goBack, includeRepeats: false): TvBackIntent(hardwareBack: true),
+          SingleActivator(LogicalKeyboardKey.browserBack, includeRepeats: false): TvBackIntent(hardwareBack: true),
+        },
         child: Actions(
           actions: {
             TvBackIntent: CallbackAction<TvBackIntent>(
-              onInvoke: (_) {
+              onInvoke: (intent) {
+                if (intent.hardwareBack && !RoomBackChannel.instance.claimKeyBack()) return null;
                 final navigator = AppNavigator.navigatorContext;
                 if (navigator != null) Navigator.maybePop(navigator);
                 return null;

@@ -234,13 +234,13 @@ class PlaybackHudView extends StatelessWidget {
     );
     if (inline) {
       Widget chip(Widget child) => Container(
-        constraints: const BoxConstraints(minHeight: 17),
-        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+        constraints: const BoxConstraints(minHeight: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: OnVideoColors.chipOutline,
-          border: Border.all(color: OnVideoColors.foreground),
-          borderRadius: BorderRadius.circular(4),
+          color: OnVideoColors.scrim,
+          border: Border.all(color: OnVideoColors.borderSubtle),
+          borderRadius: AppRadii.xs,
         ),
         child: child,
       );
@@ -252,7 +252,17 @@ class PlaybackHudView extends StatelessWidget {
           children: [
             if (config.clock) chip(clock()),
             if (config.clock && config.speed) const SizedBox(width: 6),
-            if (config.speed) chip(rate(speed)),
+            if (config.speed)
+              chip(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _HudStatusDot(speed: speed),
+                    const SizedBox(width: 5),
+                    rate(speed),
+                  ],
+                ),
+              ),
           ],
         ),
       );
@@ -270,7 +280,18 @@ class PlaybackHudView extends StatelessWidget {
     Widget contents(double? speed) {
       final groups = <String, List<Widget>>{};
       if (config.clock) (groups[config.styleFor('clock').corner] ??= []).add(clock());
-      if (config.speed) (groups[config.styleFor('speed').corner] ??= []).add(rate(speed));
+      if (config.speed) {
+        (groups[config.styleFor('speed').corner] ??= []).add(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _HudStatusDot(speed: speed),
+              const SizedBox(width: 6),
+              rate(speed),
+            ],
+          ),
+        );
+      }
       final splitVertical =
           groups.keys.any((key) => key.startsWith('top')) && groups.keys.any((key) => key.startsWith('bottom'));
       return LayoutBuilder(
@@ -291,21 +312,33 @@ class PlaybackHudView extends StatelessWidget {
                   ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: config.separate
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: entry.key.endsWith('Left')
-                                ? CrossAxisAlignment.start
-                                : CrossAxisAlignment.end,
-                            spacing: 4,
-                            children: entry.value,
-                          )
-                        : Wrap(
-                            alignment: WrapAlignment.end,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 12,
-                            children: entry.value,
-                          ),
+                    child: DecoratedBox(
+                      // RM-028: compact monochrome translucent dark capsule
+                      // with 1 px hairline border replacing raw floating text.
+                      decoration: BoxDecoration(
+                        color: OnVideoColors.scrim,
+                        border: Border.all(color: OnVideoColors.borderSubtle),
+                        borderRadius: AppRadii.sm,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: AppSpacing.xxs),
+                        child: config.separate
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: entry.key.endsWith('Left')
+                                    ? CrossAxisAlignment.start
+                                    : CrossAxisAlignment.end,
+                                spacing: 4,
+                                children: entry.value,
+                              )
+                            : Wrap(
+                                alignment: WrapAlignment.end,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 10,
+                                children: entry.value,
+                              ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -346,6 +379,34 @@ class PlaybackHudView extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Compact semantic health dot inside [PlaybackHudView] (RM-028, Sheet 15):
+/// green when streaming cleanly, amber on low rate, red when stalled.
+class _HudStatusDot extends StatelessWidget {
+  const new({required this.speed});
+
+  final double? speed;
+
+  @override
+  Widget build(BuildContext context) {
+    final rate = speed;
+    final Color color;
+    if (rate == null || !rate.isFinite || rate < 0) {
+      color = OnVideoColors.foreground.withValues(alpha: 0.45);
+    } else if (rate == 0) {
+      color = LiveSemanticColors.live;
+    } else if (rate < 128 * 1024) {
+      color = LiveSemanticColors.warning(Brightness.dark);
+    } else {
+      color = LiveSemanticColors.success(Brightness.dark);
+    }
+    return Container(
+      width: 6,
+      height: 6,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }

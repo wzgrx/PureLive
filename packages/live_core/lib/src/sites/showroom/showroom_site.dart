@@ -133,7 +133,7 @@ final class ShowroomSite extends LiveSite
     }
     if (cancel == null) return await _share();
     final snapshot = await _fetchSnapshot(cancel: cancel);
-    _snapshot = Future.value(snapshot);
+    _snapshot = Future.syncValue(snapshot);
     _snapshotAt = _now();
     return snapshot;
   }
@@ -351,7 +351,7 @@ final class ShowroomSite extends LiveSite
         return await _parseGiftList((text: response.text, status: response.status));
       } on Object {
         if (identical(_giftLists[roomId]?.gifts, gifts)) {
-          _giftLists[roomId] = (gifts: Future.value(ShowroomGiftCatalog.empty), at: _now(), failed: true);
+          _giftLists[roomId] = (gifts: Future.syncValue(ShowroomGiftCatalog.empty), at: _now(), failed: true);
         }
         return ShowroomGiftCatalog.empty;
       }

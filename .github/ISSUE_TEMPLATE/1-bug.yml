@@ -1,158 +1,98 @@
-name: 问题反馈（仅限 6.0 最新版）/ Bug report (v6.0+ only)
-description: 仅受理 6.0 最新版本的闪退、播放异常、界面错位等 Bug（必须填写版本号并附日志，缺一不予处理）。
-title: "[问题] "
-labels: ["bug", "待分类"]
+name: Bug 反馈 / Bug Report
+description: 反馈闪退、播放异常、弹幕/录制故障、同步失败或功能行为异常。
+title: "[Bug] "
+labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        > **重要公告（提交前必读）**
-        > - **仅处理基于 6.0 最新版本**（见 [Releases](https://github.com/wzgrx/PureLive/releases)）的 Bug 反馈；旧版（5.x / 4.x / 3.x）请先升级复测。
-        > - **必须填写完整版本号，并附上运行日志；未写版本号或无日志将不予处理，直接关闭。**
-        > - **不接受纯功能需求或 UI 许愿**（功能/UI 类改动一般一个月以上才考虑，需自行使用 Opus 5.5 high 或更高规格 AI 模型完成 UI 设计与代码实现后提交可审查 PR，详见 [维护方针](https://github.com/wzgrx/PureLive/blob/master/MAINTENANCE.md)）。
-        > - 某个**直播平台**打不开、没弹幕、搜不到、登录失败，请改用「直播平台失效」模板。
-        > - **不要**贴 Cookie、令牌、账号、手机号、真实 IP；日志贴出前请再确认一遍。
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: 提交前强制确认
-      options:
-        - label: 我确认使用的是 6.0 最新版本（已在 Releases 核对），问题仍然存在
-          required: true
-        - label: 我已填写完整版本号并附上运行日志，清楚缺少版本号或日志将不予处理
-          required: true
-        - label: 我确认这不是功能需求 / UI 建议，且已在 Issues（含已关闭）搜索过无重复
-          required: true
-        - label: 我贴出的内容里没有 Cookie、令牌、账号密码等敏感信息
-          required: true
+        感谢反馈问题！请尽量填写版本号和复现步骤；附上运行日志或截图能帮助我们最快定位修复（如暂时不便导出日志，也欢迎先提交核心复现步骤）。
+        - 某个直播平台打不开、无弹幕或接口失效，建议改用「直播平台支持 / 修复」模板。
+        - **隐私提醒**：贴出日志或截图前，请务必移除 Cookie、令牌、API Key、账号密码与真实 IP。
   - type: input
     id: version
     attributes:
-      label: 应用完整版本（必填，仅受理 6.0+ 最新版）
-      description: 在「设置 → 关于与更新」里查看完整版本号与构建号，例如 `6.0.0（6000）`。
-      placeholder: 6.0.0（6000）
+      label: 应用版本 / App Version
+      description: 可在「设置 -> 关于与更新」查看，例如 `6.1.0 (6100)` 或 `6.0.0 (6000)`；自行构建可填写 commit。
+      placeholder: 6.1.0 (6100)
     validations:
       required: true
   - type: dropdown
     id: client
     attributes:
-      label: 使用的端
+      label: 使用的端 / Client Platform
       options:
         - Android 手机
-        - Android 平板或折叠屏
-        - Android 电视或盒子
+        - Android 平板 / 折叠屏
+        - Android TV / 盒子
         - Windows
         - Linux
         - macOS
-        - iPhone
-        - iPad
-    validations:
-      required: true
-  - type: input
-    id: package
-    attributes:
-      label: 安装包文件名
-      description: 下载的是发布页上哪个文件；自行构建请写明 commit。
-      placeholder: PureLive-6.0.0-6000-debug-signed-android-arm64-v8a-release.apk
+        - iPhone / iPad
     validations:
       required: true
   - type: input
     id: device
     attributes:
-      label: 设备和系统
-      description: 机型、系统和版本。电视写品牌型号；电脑写系统版本。
-      placeholder: 红米 K90，Android 17 / Windows 11 24H2 / Ubuntu 24.04
-    validations:
-      required: true
-  - type: dropdown
-    id: install
-    attributes:
-      label: 安装方式
-      options:
-        - 全新安装
-        - 从 5.x 覆盖安装
-        - 从 4.x / 3.x 覆盖安装
-        - 从更早的 6.0 测试版覆盖安装
-        - 不清楚
+      label: 设备与系统版本 / Device & OS
+      description: 机型与系统版本（可选但强烈建议填写）。
+      placeholder: 红米 K90 (Android 17) / Windows 11 24H2 / Ubuntu 24.04
     validations:
       required: false
   - type: dropdown
     id: area
     attributes:
-      label: 问题所在
+      label: 问题所属模块 / Area
       options:
-        - 闪退或打不开
-        - 播放（黑屏、卡顿、没声音、断流、清晰度和线路）
-        - 弹幕
-        - 录制
-        - 关注列表和开播提醒
-        - 小窗、画中画、后台播放
-        - 多画面或投屏
-        - 网络电视（IPTV）
-        - 登录和账号
-        - 设置、备份、同步
-        - 界面显示（错位、遮挡、文字截断）
+        - 闪退 / 无法启动
+        - 播放（黑屏、卡顿、断流、无声音、画质/线路）
+        - 弹幕 / 礼物 / 醒目留言
+        - 录制与回放
+        - 关注列表与开播提醒
+        - 小窗 / 画中画 / 后台播放
+        - 多画面 / 投屏
+        - IPTV / 点播 / 音乐
+        - 登录与账号
+        - 设置 / 备份 / WebDAV 同步
+        - 实时翻译与字幕
         - 其他
     validations:
       required: true
   - type: textarea
-    id: what
+    id: description
     attributes:
-      label: 现象
-      description: 看到了什么。屏幕上有提示文字的，请原样抄下来。
-    validations:
-      required: true
-  - type: textarea
-    id: steps
-    attributes:
-      label: 复现步骤
-      description: 从打开应用开始，一步一步写，别人照做能看到同样的问题。
+      label: 问题描述与复现步骤 / Description & Steps to Reproduce
+      description: 简述看到了什么现象、期望结果是什么，以及一步步如何复现。
       placeholder: |
         1. 打开应用，进入……
         2. 点击……
-        3. 看到……
-    validations:
-      required: true
-  - type: textarea
-    id: expected
-    attributes:
-      label: 期望结果
-      description: 正常应该是什么样。
+        3. 实际结果：……
+        4. 期望结果：……
     validations:
       required: true
   - type: dropdown
     id: frequency
     attributes:
-      label: 出现频率
+      label: 出现频率 / Frequency
       options:
-        - 每次都出现
-        - 经常（一半以上）
-        - 偶尔
-        - 只出现过一次
-    validations:
-      required: true
-  - type: input
-    id: room
-    attributes:
-      label: 直播间链接（播放/弹幕/录制问题必填）
-      placeholder: https://live.bilibili.com/6
+        - 每次必现
+        - 经常出现
+        - 偶尔出现
+        - 仅遇到过一次
     validations:
       required: false
   - type: textarea
-    id: log
+    id: logs
     attributes:
-      label: 运行日志（必填，无日志不予处理）
-      description: |
-        **无日志将直接关闭不予处理。**
-        导出方法：`设置 → 通用与网络 → 高级诊断 → 日志管理` → 记录等级选「调试」→ 重新复现一遍问题 → 导出日志并粘贴关键日志（完整大文件请拖到下方附件框并在此写明文件名）。
-        应用无法启动时，请附上启动失败页提示的日志文件内容或系统崩溃堆栈。
-      render: text
-    validations:
-      required: true
-  - type: textarea
-    id: extra
-    attributes:
-      label: 截图、录屏或完整日志附件
-      description: 界面错位/遮挡请务必附截图；较长日志可直接拖拽 `.log`/`.txt` 文件到此处。
+      label: 运行日志或截图（可选但推荐）/ Logs or Screenshots (Optional, Encouraged)
+      description: 可直接拖拽上传截图，或粘贴脱敏日志（导出路径：设置 -> 通用与网络 -> 高级诊断 -> 日志管理）。
+      placeholder: 在此粘贴脱敏后的日志片段或拖拽截图……
     validations:
       required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私确认 / Privacy Check
+      options:
+        - label: 我已确认提交内容中不包含 Cookie、令牌、API Key 或账号密码等敏感信息
+          required: true

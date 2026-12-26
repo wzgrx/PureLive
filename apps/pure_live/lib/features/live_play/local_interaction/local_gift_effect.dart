@@ -172,9 +172,9 @@ class LocalGiftBanner extends StatelessWidget {
                   key: const ValueKey('local-gift-banner-title'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
+                  style: theme.textTheme.titleMedium?.emphasis.copyWith(
                     fontSize: big ? 19 : 16,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: OnVideoColors.foreground,
                     shadows: OnVideoColors.shadows,
                   ),
@@ -209,7 +209,7 @@ class LocalGiftBanner extends StatelessWidget {
               key: const ValueKey('local-gift-banner-count'),
               style: theme.textTheme.titleLarge?.tabular.copyWith(
                 fontSize: big ? 30 : 24,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
                 height: 1.1,
                 color: OnVideoColors.foreground,
                 shadows: OnVideoColors.shadows,

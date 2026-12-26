@@ -171,13 +171,37 @@ class _DanmakuColorPickerRowState extends State<DanmakuColorPickerRow> {
 /// keeping the text. No opacity (3.x picked opaque colours).
 class DanmakuColorPalette extends StatefulWidget {
   /// Creates the palette.
-  const new({required this.current, required this.onChanged, super.key});
+  const new({
+    required this.current,
+    required this.onChanged,
+    this.swatches = danmakuColorSwatches,
+    this.showHexField = true,
+    this.swatchSize = 36,
+    this.paletteKey,
+    this.enabled = true,
+    super.key,
+  });
 
   /// The colour now.
   final Color current;
 
   /// A colour picked.
   final ValueChanged<Color> onChanged;
+
+  /// Swatch options rendered in the grid.
+  final List<Color> swatches;
+
+  /// Whether to render the custom hex input below the swatches.
+  final bool showHexField;
+
+  /// Diameter of each colour disc inside its 48 px touch target.
+  final double swatchSize;
+
+  /// Optional prefix for swatch keys (`danmaku-color-…` when null).
+  final String? paletteKey;
+
+  /// Greys out and disables interaction when false.
+  final bool enabled;
 
   @override
   State<DanmakuColorPalette> createState() => _DanmakuColorPaletteState();
@@ -236,37 +260,46 @@ class _DanmakuColorPaletteState extends State<DanmakuColorPalette> {
     final theme = Theme.of(context);
     final current = widget.current.toARGB32();
     return Column(
-      key: const ValueKey('danmaku-color-palette'),
+      key: ValueKey(widget.paletteKey ?? 'danmaku-color-palette'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
           children: [
-            for (final color in danmakuColorSwatches)
-              _Swatch(color: color, selected: current == color.toARGB32(), onTap: () => widget.onChanged(color)),
+            for (final color in widget.swatches)
+              _Swatch(
+                keyPrefix: widget.paletteKey,
+                color: color,
+                size: widget.swatchSize,
+                selected: current == color.toARGB32(),
+                onTap: widget.enabled ? () => widget.onChanged(color) : null,
+              ),
           ],
         ),
-        const SizedBox(height: 8),
-        TextField(
-          key: const ValueKey('danmaku-color-hex'),
-          controller: _hex,
-          focusNode: _focus,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F#]')),
-            LengthLimitingTextInputFormatter(9),
-          ],
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _apply(),
-          onChanged: (_) {
-            if (_error != null) setState(() => _error = null);
-          },
-          style: theme.textTheme.bodyMedium?.tabular,
-          decoration: dialogFieldDecoration(
-            context,
-            label: i18n('settings_color_hex'),
-            helper: 'RRGGBB',
-            error: _error,
-          ).copyWith(prefixText: '#', isDense: true),
-        ),
+        if (widget.showHexField) ...[
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('danmaku-color-hex'),
+            controller: _hex,
+            focusNode: _focus,
+            enabled: widget.enabled,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F#]')),
+              LengthLimitingTextInputFormatter(9),
+            ],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _apply(),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            style: theme.textTheme.bodyMedium?.tabular,
+            decoration: dialogFieldDecoration(
+              context,
+              label: i18n('settings_color_hex'),
+              helper: 'RRGGBB',
+              error: _error,
+            ).copyWith(prefixText: '#', isDense: true),
+          ),
+        ],
       ],
     );
   }
@@ -276,45 +309,58 @@ class _DanmakuColorPaletteState extends State<DanmakuColorPalette> {
 /// target; the hex shows on hover (desktop) and is its label; Tab reaches
 /// it and Enter picks it.
 class _Swatch extends StatelessWidget {
-  const new({required this.color, required this.selected, required this.onTap});
+  const new({required this.color, required this.selected, required this.onTap, this.size = 36, this.keyPrefix});
 
   final Color color;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final double size;
+  final String? keyPrefix;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = danmakuColorText(color);
+    final argb = color.toARGB32();
+    final swatchKey = keyPrefix == null
+        ? ValueKey('danmaku-color-${argb.toRadixString(16)}')
+        : ValueKey('$keyPrefix-$argb');
     return Tooltip(
       message: text,
       child: Semantics(
         button: true,
         selected: selected,
         label: text,
-        child: InkResponse(
-          key: ValueKey('danmaku-color-${color.toARGB32().toRadixString(16)}'),
-          onTap: onTap,
-          radius: 24,
-          child: SizedBox.square(
-            dimension: 48,
-            child: Center(
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 3 : 1),
+        child: FocusRing(
+          borderRadius: AppRadii.pill,
+          gap: -4,
+          child: InkResponse(
+            key: swatchKey,
+            onTap: onTap,
+            radius: 24,
+            child: SizedBox.square(
+              dimension: 48,
+              child: Center(
+                child: Container(
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? scheme.primary : scheme.outlineVariant,
+                      width: selected ? 2.5 : 1,
+                    ),
+                  ),
+                  child: selected
+                      ? Icon(
+                          AppIcons.selected,
+                          key: keyPrefix == null ? const ValueKey('danmaku-color-selected') : null,
+                          size: size * 0.55,
+                          color: InkOnColor.contrastOn(color),
+                        )
+                      : null,
                 ),
-                child: selected
-                    ? Icon(
-                        AppIcons.selected,
-                        key: const ValueKey('danmaku-color-selected'),
-                        size: 20,
-                        color: InkOnColor.on(color),
-                      )
-                    : null,
               ),
             ),
           ),

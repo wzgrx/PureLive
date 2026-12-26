@@ -16,9 +16,9 @@ import 'package:pure_live/features/live_play/player/video_frame_export.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
-import 'package:pure_live/shared/danmaku/danmaku_settings_content.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/tv/room/tv_danmaku_drawer.dart';
 import 'package:pure_live/tv/room/tv_live_play_page.dart' show tvEngineConfig;
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/video/video_comments.dart';
@@ -611,10 +611,7 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                 messages: _flying.stream,
                 retractions: _retractions.stream,
                 look: danmakuLookOf(ref),
-                visible:
-                    _danmakuOn &&
-                    watchSetting(ref, Settings.enableDanmakuDisplay) &&
-                    !watchSetting(ref, Settings.hideDanmaku),
+                visible: _danmakuOn && watchSetting(ref, Settings.enableDanmakuDisplay),
                 running: danmakuRunning(state.status, watchSetting(ref, Settings.danmakuPausedBehavior)),
                 giftClearance: EdgeInsets.only(
                   top: scale.px(_controls ? 96 : 0),
@@ -691,7 +688,12 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                       ),
                     ),
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(scale.px(96), scale.px(40), scale.px(96), scale.px(64)),
+                      padding: EdgeInsets.fromLTRB(
+                        scale.px(TvOverscan.horizontal),
+                        scale.px(TvOverscan.vertical),
+                        scale.px(TvOverscan.horizontal),
+                        scale.px(TvOverscan.vertical),
+                      ),
                       child: Row(
                         children: [
                           Expanded(
@@ -769,10 +771,12 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                 Expanded(
                                   child: SingleChildScrollView(
                                     scrollDirection: Axis.horizontal,
-                                    reverse: true,
                                     // Keep scrolled controls out of the fixed play/
                                     // episode group, with room for the focus ring.
-                                    padding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(8)),
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: scale.px(12),
+                                      vertical: scale.px(TvOverscan.focusOutset),
+                                    ),
                                     child: Row(
                                       children: [
                                         TvButton(
@@ -783,14 +787,14 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                               : VodQuality.labelOf(_streams!.quality),
                                           onTap: () => unawaited(_chooseQuality()),
                                         ),
-                                        SizedBox(width: scale.px(8)),
+                                        SizedBox(width: scale.px(10)),
                                         TvButton(
                                           key: const ValueKey('tv-video-rate'),
                                           small: true,
                                           label: '${_rate}x',
                                           onTap: _cycleRate,
                                         ),
-                                        SizedBox(width: scale.px(8)),
+                                        SizedBox(width: scale.px(10)),
                                         TvButton(
                                           key: const ValueKey('tv-video-danmaku'),
                                           small: true,
@@ -798,7 +802,7 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                           label: i18n(_danmakuOn ? 'tv_video_danmaku_on' : 'tv_video_danmaku_off'),
                                           onTap: _toggleDanmaku,
                                         ),
-                                        SizedBox(width: scale.px(8)),
+                                        SizedBox(width: scale.px(10)),
                                         TvButton(
                                           key: const ValueKey('tv-video-danmaku-settings'),
                                           small: true,
@@ -806,7 +810,7 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                           onTap: () => _openPanel(_Panel.danmaku),
                                         ),
                                         if (_cues.isNotEmpty) ...[
-                                          SizedBox(width: scale.px(12)),
+                                          SizedBox(width: scale.px(10)),
                                           TvButton(
                                             key: const ValueKey('tv-video-subtitles'),
                                             small: true,
@@ -816,7 +820,7 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                             onTap: _toggleSubtitles,
                                           ),
                                         ],
-                                        SizedBox(width: scale.px(8)),
+                                        SizedBox(width: scale.px(10)),
                                         TvButton(
                                           key: const ValueKey('tv-video-comments'),
                                           small: true,
@@ -824,7 +828,7 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                           onTap: item.aid > 0 ? () => _openPanel(_Panel.comments) : null,
                                         ),
                                         if (widget.items.length > 1) ...[
-                                          SizedBox(width: scale.px(12)),
+                                          SizedBox(width: scale.px(10)),
                                           TvButton(
                                             key: const ValueKey('tv-video-parts'),
                                             small: true,
@@ -832,7 +836,7 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                                             onTap: () => _openPanel(_Panel.parts),
                                           ),
                                         ],
-                                        SizedBox(width: scale.px(8)),
+                                        SizedBox(width: scale.px(10)),
                                         TvVideoFrameCaptureButton(
                                           buttonKey: const ValueKey('tv-video-capture-frame'),
                                           action: _frameCapture,
@@ -866,15 +870,12 @@ class _TvVideoPlayerPageState extends ConsumerState<TvVideoPlayerPage> {
                   alignment: Alignment.centerRight,
                   child: Container(
                     key: ValueKey('tv-video-panel-${_panel.name}'),
-                    width: scale.px(800),
-                    color: palette.raised.withValues(alpha: 0.96),
-                    padding: EdgeInsets.all(scale.px(24)),
+                    width: scale.px(400),
+                    color: palette.drawerSurface,
+                    padding: EdgeInsets.symmetric(horizontal: scale.px(20), vertical: scale.px(TvOverscan.vertical)),
                     child: switch (_panel) {
                       _Panel.comments => TvVideoComments(oid: item.aid, autofocus: true),
-                      _Panel.danmaku => FocusScope(
-                        autofocus: true,
-                        child: DanmakuSettingsContent(hint: i18n('danmaku_settings_live_hint')),
-                      ),
+                      _Panel.danmaku => const FocusScope(autofocus: true, child: TvDanmakuDrawerBody(isVod: true)),
                       _Panel.parts => _PartsList(
                         items: widget.items,
                         current: _index,
@@ -932,22 +933,50 @@ class _ProgressBar extends StatelessWidget {
           Text(videoClock(position), style: time),
           SizedBox(width: scale.px(16)),
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(scale.px(4)),
-              child: SizedBox(
-                height: scale.px(focused ? 12 : 6),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const ColoredBox(color: OnVideoColors.scrimMid),
-                    FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: fraction,
-                      child: ColoredBox(color: focused ? OnVideoColors.foreground : palette.accent),
-                    ),
-                  ],
-                ),
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth.isFinite ? constraints.maxWidth : 0.0;
+                final knob = scale.px(focused ? 16 : 10);
+                final left = (width * fraction - knob / 2).clamp(0.0, width > knob ? width - knob : 0.0);
+                return SizedBox(
+                  height: scale.px(20),
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(scale.px(4)),
+                        child: SizedBox(
+                          height: scale.px(focused ? 8 : 5),
+                          width: width,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              const ColoredBox(color: OnVideoColors.scrimMid),
+                              FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: fraction,
+                                child: ColoredBox(color: focused ? palette.focusRing : palette.accent),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: left,
+                        child: Container(
+                          width: knob,
+                          height: knob,
+                          decoration: BoxDecoration(
+                            color: focused ? palette.focusRing : palette.accent,
+                            shape: BoxShape.circle,
+                            border: focused ? Border.all(color: palette.accent, width: scale.px(2)) : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
           SizedBox(width: scale.px(16)),

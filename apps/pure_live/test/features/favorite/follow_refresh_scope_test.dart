@@ -38,7 +38,7 @@ final class _Site extends LiveSite {
   Future<LiveRoom> getRoomDetail({required String roomId}) {
     requested.add(roomId);
     onRequest?.call(roomId);
-    return gates[roomId]?.future ?? Future.value(details[roomId] ?? _room(id, roomId));
+    return gates[roomId]?.future ?? Future.syncValue(details[roomId] ?? _room(id, roomId));
   }
 }
 
@@ -206,7 +206,8 @@ void main() {
     expect(find.byKey(const ValueKey('douyu:3')), findsOneWidget);
     expect(find.byKey(const ValueKey('douyu:4')), findsOneWidget);
     site.requested.clear();
-    final refresh = find.descendant(of: pager, matching: find.widgetWithText(OutlinedButton, i18n('refresh')));
+    expect(find.descendant(of: pager, matching: find.widgetWithText(OutlinedButton, i18n('refresh'))), findsNothing);
+    final refresh = find.byKey(const ValueKey('favorite-refresh-tools'));
     await tester.ensureVisible(refresh);
     await tester.pumpAndSettle();
     await tester.tap(refresh);
@@ -273,7 +274,8 @@ void main() {
     expect(find.byKey(const ValueKey('douyu:3')), findsOneWidget);
     expect(find.byKey(const ValueKey('douyu:4')), findsOneWidget);
     site.requested.clear();
-    final refresh = find.descendant(of: pager, matching: find.widgetWithText(OutlinedButton, i18n('refresh')));
+    expect(find.descendant(of: pager, matching: find.widgetWithText(OutlinedButton, i18n('refresh'))), findsNothing);
+    final refresh = find.byKey(const ValueKey('favorite-refresh-tools'));
     await tester.ensureVisible(refresh);
     await tester.pumpAndSettle();
     await tester.tap(refresh);

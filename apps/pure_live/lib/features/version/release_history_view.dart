@@ -27,7 +27,10 @@ const double releaseHistorySplitWidth = 840;
 /// newest release is marked "最新", the installed one "当前" (c11).
 class ReleaseHistoryView extends ConsumerStatefulWidget {
   /// Creates the view.
-  const new({super.key});
+  const new({this.onBack, super.key});
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<ReleaseHistoryView> createState() => _ReleaseHistoryViewState();
@@ -85,14 +88,7 @@ class _ReleaseHistoryViewState extends ConsumerState<ReleaseHistoryView> {
       const SizedBox(width: 4),
     ];
     return Scaffold(
-      appBar:
-          SettingsPageHeaderScope.maybeOf(context)
-              ?.builder(context, title: i18n('version_history'), actions: actions) ??
-          AppBar(
-            toolbarHeight: WindowClassScope.toolbarHeightOf(context),
-            title: Text(i18n('version_history'), maxLines: 2, overflow: TextOverflow.ellipsis),
-            actions: actions,
-          ),
+      appBar: settingsPageAppBar(context, title: i18n('version_history'), onBack: widget.onBack, actions: actions),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final textScale = MediaQuery.textScalerOf(context).scale(1);
@@ -107,7 +103,17 @@ class _ReleaseHistoryViewState extends ConsumerState<ReleaseHistoryView> {
   Widget _body(bool wide, ({double start, double gap})? fold) {
     if (_releases.isEmpty) {
       if (_loading) return const AppStatusView(type: AppStatusType.loading);
-      if (_failed) return AppStatusView(type: AppStatusType.error, onButtonPressed: _load);
+      if (_failed) {
+        return AppStatusView(
+          type: AppStatusType.error,
+          icon: AppIcons.cloudOff,
+          title: i18n('version_update_failed_title'),
+          subtitle: i18n('version_update_failed_subtitle'),
+          buttonText: i18n('retry'),
+          buttonIcon: AppIcons.retry,
+          onButtonPressed: _load,
+        );
+      }
       return const AppStatusView(type: AppStatusType.empty);
     }
     final selected = _releases.firstWhere((release) => release.version == _selected, orElse: () => _releases.first);
@@ -137,7 +143,7 @@ class _ReleaseHistoryViewState extends ConsumerState<ReleaseHistoryView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          width: fold?.start ?? 320,
+          width: fold?.start ?? 260,
           child: ListView.builder(
             key: const ValueKey('release-history-desktop-list'),
             physics: const PureLiveScrollPhysics(),
@@ -261,34 +267,36 @@ class _ReleaseHistoryViewState extends ConsumerState<ReleaseHistoryView> {
     },
   );
 
-  /// One release on a phone (c12): the close button at the top right next
-  /// to the release page, the rest scrolls on its own; Back, Esc and a tap
-  /// outside close it too (3.x put "关闭" after everything).
+  /// One release on a phone (c12) migrated onto canonical [AppModalDialog]
+  /// (`ST-297`) with pinned header divider above the scrollable body.
   Future<void> _showDetails(ReleaseInfo release) => showAppDialog<void>(
     context: context,
     builder: (dialogContext) {
       final media = MediaQuery.of(dialogContext);
-      return Dialog(
+      final tokens = LiveColorTokens.of(dialogContext);
+      final height = math.max(240, math.min(600, media.size.height - media.padding.vertical - 96)).toDouble();
+      return AppModalDialog(
         key: const ValueKey('release-history-detail-dialog'),
-        clipBehavior: Clip.antiAlias,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        child: SizedBox(
-          width: math.min(680, media.size.width - 32),
-          height: math.max(240, math.min(640, media.size.height - media.padding.vertical - 48)),
+        wide: true,
+        scrollable: false,
+        contentPadding: EdgeInsets.zero,
+        content: SizedBox(
+          height: height,
           child: _ReleaseScrollArea(
             builder: (controller) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.xs, AppSpacing.sm),
                   child: _ReleaseHeader(release: release, onClose: () => Navigator.of(dialogContext).pop()),
                 ),
+                Divider(height: 1, thickness: 1, color: tokens.borderSubtle),
                 Expanded(
                   child: SingleChildScrollView(
                     controller: controller,
                     key: const ValueKey('release-history-detail-scroll'),
                     physics: const PureLiveScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.md),
                     child: _ReleaseBody(release: release),
                   ),
                 ),
@@ -375,10 +383,7 @@ class _Badge extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: const BorderRadius.all(Radius.circular(6)),
-      ),
+      decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: AppRadii.sm),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
         child: Text(
@@ -414,9 +419,7 @@ class _VersionLine extends StatelessWidget {
           children: [
             Text(
               'v${release.version}',
-              // 17 by default: the card title size × 17 / 15.
               style: styles.t16.copyWith(
-                fontSize: LiveFontSizes.of(styles.theme.textTheme).titleMedium * 17 / 15,
                 fontWeight: FontWeight.w600,
                 color: highlighted ? colors.primary : colors.onSurface,
               ),
@@ -477,10 +480,7 @@ class _ReleaseHeader extends StatelessWidget {
                 'v${release.version}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: styles.t16.copyWith(
-                  fontSize: LiveFontSizes.of(styles.theme.textTheme).titleMedium * 17 / 15,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: styles.t16.copyWith(fontWeight: FontWeight.w600),
               ),
               Text(
                 i18n('version_published_at', args: {'date': release.date}),
@@ -571,10 +571,7 @@ class _FileCard extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surfaceContainer,
-          borderRadius: const BorderRadius.all(Radius.circular(14)),
-        ),
+        decoration: BoxDecoration(color: colors.surfaceContainer, borderRadius: AppRadii.card),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
           child: Row(
@@ -582,7 +579,7 @@ class _FileCard extends ConsumerWidget {
               DecoratedBox(
                 decoration: BoxDecoration(
                   color: colors.primaryContainer.withValues(alpha: 0.5),
-                  borderRadius: const BorderRadius.all(Radius.circular(10)),
+                  borderRadius: AppRadii.md,
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(8),

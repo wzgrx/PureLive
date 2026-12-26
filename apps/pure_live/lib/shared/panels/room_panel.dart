@@ -61,6 +61,14 @@ enum RoomPanelKind {
   /// The room menu from the picture's bars (docs/A-界面设计/A07-直播间界面/A07.23-横屏右上角菜单升级):
   /// its rows open their panels in its place.
   menu,
+
+  /// Unified quality & play-line drawer in fullscreen (v6.0 Sheet 13: allows
+  /// continuous line switching without forcibly dismissing the drawer).
+  qualityLine,
+
+  /// Fullscreen chat list drawer (v6.0 Sheet 16: unified under RoomPanelKind
+  /// instead of a divergent modal sheet route).
+  chatList,
 }
 
 /// The panel open in the room, or null.
@@ -106,6 +114,7 @@ Future<void> showRoomPanelSheet(
   return showAdaptivePanel<void>(
     context,
     side: side,
+    forcedDark: Theme.of(context).brightness == Brightness.dark,
     builder: (sheetContext) {
       final panel = builder(sheetContext, () => Navigator.of(sheetContext).pop());
       return side ? panel : SizedBox(height: MediaQuery.sizeOf(sheetContext).height * heightFactor, child: panel);

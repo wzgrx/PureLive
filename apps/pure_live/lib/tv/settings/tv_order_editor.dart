@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -10,7 +11,7 @@ import 'package:pure_live/tv/widgets/tv_settings_rows.dart';
 @immutable
 final class TvOrderItem {
   /// Creates the entry.
-  const new({required this.id, required this.label, this.icon});
+  const new({required this.id, required this.label, this.icon, this.leading});
 
   /// What is stored.
   final String id;
@@ -20,6 +21,9 @@ final class TvOrderItem {
 
   /// The icon.
   final IconData? icon;
+
+  /// Optional custom leading widget preferred over [icon] (e.g. [PlatformLogo]).
+  final Widget? leading;
 }
 
 /// Which entries show and in what order, on one page (A17.9 c11, the
@@ -35,6 +39,7 @@ class TvOrderEditor extends StatefulWidget {
     required this.hidden,
     required this.onChanged,
     required this.lastShownMessage,
+    this.canHide = true,
     super.key,
   });
 
@@ -49,6 +54,9 @@ class TvOrderEditor extends StatefulWidget {
 
   /// Said when the last entry shown would be hidden.
   final String lastShownMessage;
+
+  /// Whether OK toggles visibility (false for pure reorder lists like manual room order).
+  final bool canHide;
 
   @override
   State<TvOrderEditor> createState() => _TvOrderEditorState();
@@ -83,6 +91,10 @@ class _TvOrderEditorState extends State<TvOrderEditor> {
   void _toggle(String id) {
     if (_moving != null) {
       _drop();
+      return;
+    }
+    if (!widget.canHide) {
+      _pickUp(id);
       return;
     }
     final hide = !_hidden.contains(id);
@@ -121,18 +133,16 @@ class _TvOrderEditorState extends State<TvOrderEditor> {
   }
 
   KeyEventResult _key(String id, KeyEvent event) {
-    if (_moving != id || (event is! KeyDownEvent && event is! KeyRepeatEvent)) return KeyEventResult.ignored;
+    if (_moving != id) return KeyEventResult.ignored;
+    final backResult = RoomBackChannel.instance.handleKeyBack(event, _cancel);
+    if (backResult == KeyEventResult.handled) return backResult;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final step = switch (event.logicalKey) {
       LogicalKeyboardKey.arrowUp => -1,
       LogicalKeyboardKey.arrowDown => 1,
       LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight => 0,
-      LogicalKeyboardKey.escape || LogicalKeyboardKey.goBack => null,
       _ => 2,
     };
-    if (step == null) {
-      _cancel();
-      return KeyEventResult.handled;
-    }
     if (step == 2) return KeyEventResult.ignored;
     final at = _order.indexOf(id);
     final to = at + step;
@@ -173,33 +183,57 @@ class _TvOrderEditorState extends State<TvOrderEditor> {
             children: [
               for (final id in _order)
                 if (items[id] case final item?)
-                  TvSettingsRow(
-                    key: ValueKey('tv-order-$id'),
-                    id: 'order-$id',
-                    focusNode: _node(id),
-                    icon: item.icon,
-                    title: item.label,
-                    subtitle: _moving == id
-                        ? i18n('tv_order_moving')
-                        : _hidden.contains(id)
-                        ? i18n('tv_order_hidden')
-                        : null,
-                    trailing: (context, focused) => Icon(
-                      _moving == id
-                          ? TvIcons.menuMoving
+                  DecoratedBox(
+                    decoration: _moving == id
+                        ? BoxDecoration(
+                            color: palette.selected.withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+                            border: Border.all(color: palette.accent, width: scale.px(2)),
+                          )
+                        : const BoxDecoration(),
+                    child: TvSettingsRow(
+                      key: ValueKey('tv-order-$id'),
+                      id: 'order-$id',
+                      focusNode: _node(id),
+                      icon: item.icon,
+                      leading: item.leading,
+                      title: item.label,
+                      subtitle: _moving == id
+                          ? null
                           : _hidden.contains(id)
-                          ? TvIcons.menuHidden
-                          : TvIcons.menuShown,
-                      size: scale.pxText(24),
-                      color: _moving == id
-                          ? palette.accent
-                          : _hidden.contains(id)
-                          ? palette.textSecondary
-                          : palette.text,
+                          ? i18n('tv_order_hidden')
+                          : null,
+                      trailing: (context, focused) => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_moving == id) ...[
+                            Text(
+                              i18n('tv_order_moving'),
+                              style: scale.font(TvTextSize.small, weight: FontWeight.w600, color: palette.accent),
+                            ),
+                            SizedBox(width: scale.px(8)),
+                          ],
+                          Icon(
+                            _moving == id
+                                ? TvIcons.menuMoving
+                                : !widget.canHide
+                                ? TvIcons.menuMoving
+                                : _hidden.contains(id)
+                                ? TvIcons.menuHidden
+                                : TvIcons.menuShown,
+                            size: scale.pxTextCapped(24, maxScale: 1.2),
+                            color: _moving == id
+                                ? palette.accent
+                                : _hidden.contains(id)
+                                ? palette.textSecondary
+                                : palette.text,
+                          ),
+                        ],
+                      ),
+                      onTap: () => _toggle(id),
+                      onLongPress: () => _pickUp(id),
+                      onKey: (node, event) => _key(id, event),
                     ),
-                    onTap: () => _toggle(id),
-                    onLongPress: () => _pickUp(id),
-                    onKey: (node, event) => _key(id, event),
                   ),
             ],
           ),

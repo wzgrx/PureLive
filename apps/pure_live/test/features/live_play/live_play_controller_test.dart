@@ -770,7 +770,7 @@ void main() {
       await controller.refreshDetail();
       await settle();
       site
-        ..detailAnswer = (() => Future.value(first.copyWith(broadcastId: 'movie-C', danmakuData: 'args-8')))
+        ..detailAnswer = (() => Future.syncValue(first.copyWith(broadcastId: 'movie-C', danmakuData: 'args-8')))
         ..refreshRoom = refreshAnswer().copyWith(broadcastId: 'movie-C');
       await controller.refreshDetail();
       await settle();

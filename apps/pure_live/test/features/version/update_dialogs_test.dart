@@ -616,7 +616,7 @@ void main() {
     unawaited(checkForUpdateOnStartup(context, settings: h.services.store.settings, feed: feed, prompts: prompts));
     await tester.pumpAndSettle();
     expect(prompts.waiting, 1);
-    feed.info = const UpdateInfo(version: '10.0.0', buildNumber: 6000);
+    feed.info = const UpdateInfo(version: '10.0.0', buildNumber: 7000);
     noteCheckedUpdate((await feed.check())!.info);
     h.router.pop();
     await tester.pumpAndSettle();

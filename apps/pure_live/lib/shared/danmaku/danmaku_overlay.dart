@@ -63,6 +63,7 @@ class DanmakuOverlay extends StatefulWidget {
     this.held = false,
     this.emotes = EmoteTable.empty,
     this.giftClearance = EdgeInsets.zero,
+    this.topClearance = 0,
     this.markedUserColor,
     super.key,
   });
@@ -110,6 +111,9 @@ class DanmakuOverlay extends StatefulWidget {
   /// the controls over this picture, A08.12): it takes only the lanes in
   /// between, and stands below the top one; all lanes when none is left.
   final EdgeInsets giftClearance;
+
+  /// Safe area kept clear of top-bar controls when controls are shown (RM-088).
+  final double topClearance;
 
   /// Optional cached sender lookup for new incoming messages. It decorates
   /// presentation without changing message identity, moderation or copying.
@@ -241,6 +245,10 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   /// The danmaku pinned under a finger (D03.4), if any.
   _Flying? _pinned;
 
+  /// Trailing same-lane items synchronously paused behind [_pinned] to prevent
+  /// rear-end collisions while the user holds a flying danmaku (#355).
+  final List<_Flying> _pinFollowers = [];
+
   /// Messages on screen now.
   int get flyingCount => _items.length;
 
@@ -306,6 +314,25 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       if (item.rect(now, _size.width).inflate(4).contains(position)) {
         item.pin(now);
         _pinned = item;
+        if (item.fixed == null) {
+          final width = _size.width;
+          final pinnedLeft = item.left(now, width);
+          final pinnedRight = item.right(now, width);
+          final pinnedTop = item.y;
+          final pinnedBottom = item.y + item.picture.height;
+          for (final other in _items) {
+            if (identical(other, item) || other.fixed != null || other.reverse != item.reverse) continue;
+            if (!other.overlapsVertically(pinnedTop, pinnedBottom)) continue;
+            final otherClock = _clockOf(other);
+            final behind = item.reverse
+                ? other.right(otherClock, width) <= pinnedRight
+                : other.left(otherClock, width) >= pinnedLeft;
+            if (behind) {
+              other.pin(otherClock);
+              _pinFollowers.add(other);
+            }
+          }
+        }
         _frame.value++;
         return item.message;
       }
@@ -313,20 +340,32 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     return null;
   }
 
-  /// Lets the pinned danmaku go: it flies on from where it stood, at its
-  /// speed, and its lane takes new ones again. It moves to the end of the
-  /// list: the ones that passed under it are ahead of it now, and a lane's
-  /// last one is the one a new danmaku must keep clear of ([_place]).
+  /// Lets the pinned danmaku (and any synchronously paused trailing followers)
+  /// go: they fly on from where they stood, at their speeds, and the lane takes
+  /// new ones again.
   @override
   void unpin() {
     final item = _pinned;
-    if (item == null) return;
+    if (item == null && _pinFollowers.isEmpty) return;
     _pinned = null;
-    item.unpin(_clockOf(item));
+    item?.unpin(_clockOf(item));
+    for (final follower in _pinFollowers) {
+      follower.unpin(_clockOf(follower));
+    }
+    _pinFollowers.clear();
     _lanesStale = true;
-    if (_items.remove(item)) _items.add(item);
+    if (item != null && _items.remove(item)) _items.add(item);
     _frame.value++;
     _wake();
+  }
+
+  void _releasePinFollowers() {
+    if (_pinFollowers.isEmpty) return;
+    for (final follower in _pinFollowers) {
+      follower.unpin(_clockOf(follower));
+    }
+    _pinFollowers.clear();
+    _lanesStale = true;
   }
 
   Duration _clockOf(_Flying item) => item.local ? _free : _media;
@@ -379,7 +418,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     // A new look lays the lanes out differently: the index says where each
     // lane's last message is, so it is taken again for the messages that
     // come next. The ones on screen keep their place and speed (c2).
-    if (oldWidget.look != widget.look) _lanesStale = true;
+    if (oldWidget.look != widget.look || oldWidget.topClearance != widget.topClearance) _lanesStale = true;
     if (oldWidget.look != widget.look) {
       bool enabled(LiveMessagePlacement placement) => switch (placement) {
         LiveMessagePlacement.scroll => widget.look.scrollEnabled,
@@ -395,7 +434,11 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
             item.fixed == null && item.reverse != widget.look.reverse;
         if (remove) {
           _forget(item);
-          if (identical(item, _pinned)) _pinned = null;
+          _pinFollowers.remove(item);
+          if (identical(item, _pinned)) {
+            _pinned = null;
+            _releasePinFollowers();
+          }
         }
         return remove;
       });
@@ -409,6 +452,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     // c10: the platform's waiting messages go with the paused video.
     if (!widget.running && oldWidget.running) _dropPending((waiting) => !waiting.local);
     if (widget.running != oldWidget.running || widget.held != oldWidget.held) {
+      _lanesStale = true;
       _paintedAt = null;
       _wake();
     }
@@ -423,7 +467,11 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
         final gone = retracts(retraction, item.message);
         if (gone) {
           _forget(item);
-          if (identical(item, _pinned)) _pinned = null;
+          _pinFollowers.remove(item);
+          if (identical(item, _pinned)) {
+            _pinned = null;
+            _releasePinFollowers();
+          }
         }
         return gone;
       });
@@ -439,6 +487,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       item.picture.release();
     }
     _pinned = null;
+    _pinFollowers.clear();
     _items.clear();
     _remotes = 0;
     _pending.clear();
@@ -620,10 +669,11 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       if (item.gone(_clockOf(item), _size.width)) {
         _forget(item);
         if (!item.local && item.fixed == null) {
-          final lane = item.lane;
-          if (lane >= 0 && lane < _laneLast.length && identical(_laneLast[lane], item)) {
-            _laneLast[lane] = null;
-            _laneFreeAt[lane] = Duration.zero;
+          for (var j = 0; j < _laneLast.length; j++) {
+            if (identical(_laneLast[j], item)) {
+              _laneLast[j] = null;
+              _laneFreeAt[j] = Duration.zero;
+            }
           }
         }
         changed = true;
@@ -701,7 +751,10 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   Widget build(BuildContext context) => IgnorePointer(
     child: LayoutBuilder(
       builder: (context, constraints) {
-        _size = constraints.biggest;
+        if (_size != constraints.biggest) {
+          _size = constraints.biggest;
+          _lanesStale = true;
+        }
         // A wake-up after the layout: only when nothing is ticking, else the
         // running ticker picks the messages up itself.
         if (_pending.isNotEmpty && !_ticker.isActive) {

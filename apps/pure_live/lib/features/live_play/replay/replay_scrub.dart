@@ -48,7 +48,7 @@ final class ReplayScrubPreview {
 /// are fenced by both owner identity and part id; no second player is created.
 final class ReplayScrubController extends ChangeNotifier {
   /// Callbacks reuse the room's existing control-layer hold policy.
-  new({required this.archive, required this.onInteract, required this.onHolding}) {
+  new({required this.archive, required this.onInteract, required this.onHolding, this.positionOf, this.seekTo}) {
     syncOwner();
   }
 
@@ -60,6 +60,12 @@ final class ReplayScrubController extends ChangeNotifier {
 
   /// Balanced true/false transitions, shared with menus and seek sliders.
   final ValueChanged<bool> onHolding;
+
+  /// Optional protected timeline reader (defaults to `archive.position`).
+  final Duration Function()? positionOf;
+
+  /// Optional seek dispatcher (defaults to `archive.seek`).
+  final Future<void> Function(Duration target)? seekTo;
 
   ArchivePlaybackController? _owner;
   String? _part;
@@ -133,10 +139,12 @@ final class ReplayScrubController extends ChangeNotifier {
     onHolding(held);
   }
 
+  Duration get _currentPosition => positionOf?.call() ?? _owner!.position;
+
   void _publish(Duration target, ReplayScrubInput input, {Duration? origin}) {
     final previous = _preview;
     _preview = ReplayScrubPreview(
-      origin: origin ?? previous?.origin ?? _owner!.position,
+      origin: origin ?? previous?.origin ?? _currentPosition,
       target: _bounded(target),
       duration: _owner!.duration,
       input: input,
@@ -152,7 +160,8 @@ final class ReplayScrubController extends ChangeNotifier {
     _dragging = true;
     onInteract();
     _hold(true);
-    _publish(target ?? _owner!.position, input, origin: _owner!.position);
+    final current = _currentPosition;
+    _publish(target ?? current, input, origin: current);
     _loadStoryboard();
     return true;
   }
@@ -218,7 +227,11 @@ final class ReplayScrubController extends ChangeNotifier {
     _clear();
     onInteract();
     try {
-      await owner.seek(target);
+      if (seekTo case final dispatch?) {
+        await dispatch(target);
+      } else {
+        await owner.seek(target);
+      }
       return true;
     } on Object {
       // The owning archive reports seek failures through its existing state.

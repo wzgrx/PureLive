@@ -86,6 +86,11 @@ Future<SettingsHarness> pumpSettings(
         RoutePath.kWebDavPage,
         RoutePath.kSettingsHotAreas,
         RoutePath.kSettingsTags,
+        RoutePath.kAbout,
+        RoutePath.kVersionPage,
+        RoutePath.kVersionHistory,
+        RoutePath.kRemoteSync,
+        RoutePath.kPlaybackRemote,
       ])
         GoRoute(
           path: path,
@@ -129,12 +134,15 @@ Future<SettingsHarness> pumpSettings(
   return SettingsHarness(services, toasts, opened);
 }
 
-/// Lets the store's writes (real async work) finish, then the frames.
+/// Lets the store's writes and async file probes (like CacheSizeTile on D6)
+/// finish, then settles frames cleanly.
 Future<void> settleSettings(WidgetTester tester) async {
-  for (var i = 0; i < 3; i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-    await tester.pumpAndSettle();
+  for (var i = 0; i < 20; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await tester.pump(const Duration(milliseconds: 50));
+    if (i >= 2 && find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
   }
+  await tester.pumpAndSettle();
 }
 
 /// Lets a local directory read finish between fake-clock frames. [where]
@@ -202,8 +210,20 @@ List<String> _words(Element root, {int limit = 4}) {
 /// The row of a catalogue entry.
 Finder settingsRow(String id) => find.byKey(ValueKey('settings-entry-$id'));
 
-/// The overview row of a page.
+/// The overview row of a legacy section.
 Finder settingsSection(SettingsSection section) => find.byKey(ValueKey('settings-section-${section.name}'));
+
+/// The overview row of a 4-Group × 12-Entry category (`1`..`12`).
+Finder settingsCategory(SettingsCategory category) => find.byKey(ValueKey('settings-category-${category.name}'));
+
+/// The overview row of a legacy domain, mapped to its 4×12 category.
+Finder settingsDomain(SettingsDomain domain) => settingsCategory(domain.category);
+
+/// Expands a collapsible Wave 3 Advanced disclosure section by its toggle key.
+Future<void> expandSettingsAdvanced(WidgetTester tester, String toggleKey) async {
+  final toggle = find.byKey(ValueKey(toggleKey));
+  await tapSettings(tester, toggle);
+}
 
 /// Taps [finder] after scrolling it into view, then settles.
 Future<void> tapSettings(WidgetTester tester, Finder finder) async {

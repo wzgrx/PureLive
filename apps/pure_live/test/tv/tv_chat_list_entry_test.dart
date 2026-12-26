@@ -13,7 +13,7 @@ import 'package:pure_live/features/live_play/danmaku/chat_panel.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/tv/room/tv_live_play_page.dart';
 import 'package:pure_live/tv/tv_theme.dart';
-import 'package:pure_live/tv/widgets/tv_button.dart';
+import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 
 import '../features/live_play/live_play_support.dart';
 import '../qa_capture.dart';
@@ -81,19 +81,30 @@ void main() {
     await _turn(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pump();
+    // Open "更多设置" from the streamlined 6-pill TVRoomControls bar into Tools tab.
+    final more = find.byKey(const ValueKey('tv-room-more'));
+    expect(more, findsOneWidget);
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
     final entry = find.byKey(const ValueKey('tv-room-chat-list'));
     expect(entry, findsOneWidget);
-    final button = tester.widget<TvButton>(entry);
-    for (var step = 0; step < 12 && !button.focusNode!.hasFocus; step++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    final row = tester.widget<TvOptionRow>(entry);
+    for (var step = 0; step < 8 && !row.focusNode!.hasFocus; step++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
     }
-    expect(button.focusNode!.hasFocus, isTrue);
+    expect(row.focusNode!.hasFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byKey(const ValueKey('tv-complete-chat-panel')), findsOneWidget);
-    expect(find.byType(ChatPanel), findsOneWidget);
+    expect(
+      find.byType(ChatPanel),
+      findsNothing,
+      reason: 'TV uses native Forced-Dark TvChatPanel, not mobile ChatPanel',
+    );
     for (var index = 0; index < 120; index++) {
       chat.chat('同房完整列表消息$index', id: '$index');
     }
@@ -115,7 +126,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(find.byKey(const ValueKey('tv-complete-chat-panel')), findsNothing);
-    expect(button.focusNode!.hasFocus, isTrue);
+    expect(tester.widget<TvOptionRow>(find.byKey(const ValueKey('tv-room-chat-list'))).focusNode!.hasFocus, isTrue);
     expect(engine.opens, hasLength(1));
     expect(tester.takeException(), isNull);
   });

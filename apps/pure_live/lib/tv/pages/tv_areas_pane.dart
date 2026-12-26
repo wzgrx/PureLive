@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
@@ -18,6 +17,7 @@ import 'package:pure_live/tv/widgets/tv_area_card.dart';
 import 'package:pure_live/tv/widgets/tv_area_dialog.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_custom_areas.dart';
+import 'package:pure_live/tv/widgets/tv_focus_region.dart';
 import 'package:pure_live/tv/widgets/tv_grid.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
 import 'package:pure_live/tv/widgets/tv_tabs.dart';
@@ -133,47 +133,48 @@ class _TvAreasPaneState extends ConsumerState<TvAreasPane> {
                 onDown: enterContent,
               ),
             ),
-            TvButton(
-              key: const ValueKey('tv-areas-all-platforms'),
-              focusNode: _allPlatforms,
-              onKey: (_, event) {
-                if (event is KeyUpEvent) return KeyEventResult.ignored;
-                if (event.logicalKey == (rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft)) {
-                  _platformTabs.currentState?.focusRemembered();
-                  return KeyEventResult.handled;
-                }
-                if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
-                    event.logicalKey == LogicalKeyboardKey.arrowUp) {
-                  return KeyEventResult.handled;
-                }
-                if (event.logicalKey == LogicalKeyboardKey.arrowDown && enterContent()) return KeyEventResult.handled;
-                return KeyEventResult.ignored;
-              },
-              label: i18n('tv_all_platforms'),
-              small: true,
-              onTap: () async {
-                final picked = await showTvPlatformPicker(
-                  context,
-                  ids: tabs,
-                  current: tab,
-                  labelFor: (id) => platformName(id, fallback: sites.of(id).name),
-                );
-                if (mounted && picked != null) _select(picked);
-              },
+            TvFocusRegion(
+              horizontal: true,
+              onLeft: () => _platformTabs.currentState?.focusRemembered(),
+              onDown: enterContent,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(width: TvScale.of(context).px(8)),
+                  if (tab == SiteIds.douyin) ...[
+                    TvButton(
+                      key: const ValueKey('tv-custom-area-add'),
+                      small: true,
+                      label: i18n('custom_area_title'),
+                      onTap: () => unawaited(showTvCustomAreas(context)),
+                    ),
+                    SizedBox(width: TvScale.of(context).px(8)),
+                  ],
+                  TvButton(
+                    key: const ValueKey('tv-areas-all-platforms'),
+                    focusNode: _allPlatforms,
+                    label: i18n('tv_all_platforms'),
+                    small: true,
+                    onTap: () async {
+                      final picked = await showTvPlatformPicker(
+                        context,
+                        ids: tabs,
+                        current: tab,
+                        labelFor: (id) => platformName(id, fallback: sites.of(id).name),
+                      );
+                      if (mounted && picked != null) _select(picked);
+                    },
+                  ),
+                ],
+              ),
             ),
           ],
         ),
-        if (tab == SiteIds.douyin)
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: TvButton(
-              key: const ValueKey('tv-custom-area-add'),
-              small: true,
-              label: i18n('custom_area_title'),
-              onTap: () => unawaited(showTvCustomAreas(context)),
-            ),
-          ),
-        Expanded(child: tab == SiteIds.iptv ? TvIptvPane(key: _iptv) : _platformAreas(tab)),
+        Expanded(
+          child: tab == SiteIds.iptv
+              ? TvIptvPane(key: _iptv, onLeaveUp: () => _platformTabs.currentState?.focusSelected())
+              : _platformAreas(tab),
+        ),
       ],
     );
   }

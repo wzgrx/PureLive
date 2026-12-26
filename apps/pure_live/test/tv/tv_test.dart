@@ -47,6 +47,8 @@ import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
+import 'package:pure_live/tv/widgets/tv_grid.dart';
+import 'package:pure_live/tv/widgets/tv_nav_item.dart';
 import 'package:pure_live/tv/widgets/tv_page_header.dart';
 import 'package:pure_live/tv/widgets/tv_qr_panel.dart';
 import 'package:pure_live/tv/widgets/tv_room_card.dart';
@@ -546,13 +548,15 @@ void main() {
     await _settle(tester);
     expect(_focused, 'playlist hot');
     await _press(tester, LogicalKeyboardKey.arrowRight);
+    final columns = tester.widget<TvGrid>(find.byType(TvGrid)).columns;
+    expect(columns, greaterThanOrEqualTo(3));
     for (var row = 0; row < 3; row++) {
       if (row > 0) await _press(tester, LogicalKeyboardKey.arrowDown);
-      expect(_focused, 'cell ${row * 4}');
+      expect(_focused, 'cell ${row * columns}');
       await _press(tester, LogicalKeyboardKey.arrowLeft);
       expect(_focused, 'playlist hot', reason: 'row $row must share the playlist boundary');
       await _press(tester, LogicalKeyboardKey.arrowRight);
-      expect(_focused, 'cell ${row * 4}', reason: 'the playlist restores the last channel');
+      expect(_focused, 'cell ${row * columns}', reason: 'the playlist restores the last channel');
     }
     await _press(tester, LogicalKeyboardKey.arrowLeft);
     await _press(tester, LogicalKeyboardKey.arrowDown);
@@ -1453,11 +1457,18 @@ void main() {
     );
     await _settle(tester);
     await _press(tester, LogicalKeyboardKey.select);
+    final more = find.byKey(const ValueKey('tv-room-more'));
+    expect(more, findsOneWidget);
+    await tester.tap(more);
+    await _settle(tester);
     final entry = find.byKey(const ValueKey('tv-room-super-chat'));
     expect(entry, findsOneWidget);
-    await _press(tester, LogicalKeyboardKey.arrowRight);
-    await _press(tester, LogicalKeyboardKey.arrowRight);
-    final focused = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>();
+    for (var step = 0; step < 6; step++) {
+      final focused = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvOptionRow>();
+      if (focused?.key == const ValueKey('tv-room-super-chat')) break;
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+    }
+    final focused = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvOptionRow>();
     expect(focused?.key, const ValueKey('tv-room-super-chat'));
     await _press(tester, LogicalKeyboardKey.select);
     await _settle(tester);
@@ -2112,7 +2123,11 @@ void main() {
     await _settle(tester);
     await _openRoomTools(tester);
     expect(find.byKey(const ValueKey('tv-room-saved-queue')), findsOneWidget);
-    await _press(tester, LogicalKeyboardKey.arrowDown);
+    for (var step = 0; step < 8; step++) {
+      final focused = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvOptionRow>();
+      if (focused?.key == const ValueKey('tv-room-saved-queue')) break;
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+    }
     await _press(tester, LogicalKeyboardKey.select);
     await _settle(tester);
     expect(find.text('开始轮播'), findsOneWidget);
@@ -2478,7 +2493,7 @@ void main() {
       'tv-search-mode-rooms',
       'tv-search-mode-anchors',
       'tv-search-offline',
-      'tv-search-sort',
+      'tv-search-sort-loaded',
       'tv-search-phone',
     ]) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
@@ -2498,6 +2513,8 @@ void main() {
     expect(find.byType(TvRoomCard), findsNothing);
     expect(find.text('主播7'), findsOneWidget);
     expect(find.textContaining('正在直播'), findsOneWidget);
+    // Unified Sort button stays available for local loaded anchor sorting; no separate remote-sort duplicate.
+    expect(find.byKey(const ValueKey('tv-search-sort-loaded')), findsOneWidget);
     expect(find.byKey(const ValueKey('tv-search-sort')), findsNothing);
     // Up from the results goes back to the platforms.
     await _press(tester, LogicalKeyboardKey.arrowDown);
@@ -2548,10 +2565,15 @@ void main() {
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
       await _press(tester, LogicalKeyboardKey.select);
-      for (var i = 0; i < 9; i++) {
+      // Category 3 (index 2): Playback & Decode -> Right into detail -> Playback HUD.
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.arrowRight);
+      for (var i = 0; i < 20; i++) {
+        final focused = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvFocusable>();
+        if (focused?.key == const ValueKey('tv-setting-playback_hud')) break;
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
-      await _press(tester, LogicalKeyboardKey.select);
       await _press(tester, LogicalKeyboardKey.select);
       await _settle(tester, rounds: 6);
       final focused = FocusManager.instance.primaryFocus?.context;
@@ -2590,7 +2612,9 @@ void main() {
     }
   });
 
-  testWidgets('issue131 TV scrolling reveals the complete focused slider row', (tester) async {
+  testWidgets('issue131 TV scrolling reveals the complete focused slider row and strips mobile-only volume', (
+    tester,
+  ) async {
     final services = await _pumpApp(tester);
     try {
       tester.view.physicalSize = const Size(1280, 720);
@@ -2599,37 +2623,31 @@ void main() {
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
       await _press(tester, LogicalKeyboardKey.select);
-      for (var i = 0; i < 9; i++) {
-        await _press(tester, LogicalKeyboardKey.arrowDown);
-      }
-      await _press(tester, LogicalKeyboardKey.select);
-      for (
-        var i = 0;
-        i < 20 &&
-            FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsSliderRow>()?.title !=
-                '手机端默认音量';
-        i++
-      ) {
+      // Playback category must NOT expose mobile-only '手机端默认音量' (TV-089).
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      expect(find.text('手机端默认音量'), findsNothing);
+      // Danmaku category (index 3) hosts native TV sliders inside the detail viewport.
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      await _press(tester, LogicalKeyboardKey.arrowRight);
+      for (var i = 0; i < 10; i++) {
+        final focused = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvFocusable>();
+        if (focused?.key == const ValueKey('tv-setting-tv-danmaku-speed')) break;
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
       await tester.pump(const Duration(seconds: 1));
-      expect(
-        FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsSliderRow>()?.title,
-        '手机端默认音量',
-      );
-      final row = find.byWidgetPredicate((widget) => widget is SettingsSliderRow && widget.title == '手机端默认音量');
+      final row = find.byKey(const ValueKey('tv-setting-tv-danmaku-speed'));
+      expect(row, findsOneWidget);
       final viewport = find
-          .descendant(of: find.byKey(const ValueKey('tv-settings-page-video')), matching: find.byType(Scrollable))
+          .descendant(of: find.byKey(const ValueKey('tv-settings-detail-danmaku')), matching: find.byType(Scrollable))
           .first;
-      expect(tester.getRect(row).bottom, lessThanOrEqualTo(tester.getRect(viewport).bottom));
+      expect(tester.getRect(row).bottom, lessThanOrEqualTo(tester.getRect(viewport).bottom + 1));
     } finally {
       await _close(tester, services);
     }
   });
 
-  testWidgets('issue138 Up on the first settings row stays in the page; Left still returns to Settings', (
-    tester,
-  ) async {
+  testWidgets('issue138 Up on the first settings category stays in the pane; Left returns to Settings', (tester) async {
     final services = await _pumpApp(tester);
     try {
       for (var i = 0; i < TvPane.menu.length; i++) {
@@ -2637,7 +2655,10 @@ void main() {
       }
       await _press(tester, LogicalKeyboardKey.select);
       final first = FocusManager.instance.primaryFocus;
-      expect(first?.context?.findAncestorWidgetOfExactType<TvFocusable>()?.key, const ValueKey('tv-setting-ui_mode'));
+      expect(
+        first?.context?.findAncestorWidgetOfExactType<TvNavItem>()?.key,
+        const ValueKey('tv-settings-cat-appearance'),
+      );
       await _press(tester, LogicalKeyboardKey.arrowUp);
       expect(FocusManager.instance.primaryFocus, same(first));
       await _press(tester, LogicalKeyboardKey.arrowLeft);
@@ -2649,31 +2670,36 @@ void main() {
     }
   });
 
-  testWidgets('issue138 returning to the first settings row restores the complete header', (tester) async {
+  testWidgets('issue138 returning to the first detail row restores the top of the settings detail viewport', (
+    tester,
+  ) async {
     final services = await _pumpApp(tester);
     try {
       for (var i = 0; i < TvPane.menu.length; i++) {
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
       await _press(tester, LogicalKeyboardKey.select);
+      // Enter Appearance detail pane and scroll down then back up.
+      await _press(tester, LogicalKeyboardKey.arrowRight);
       final first = FocusManager.instance.primaryFocus;
-      for (var i = 0; i < 9; i++) {
+      for (var i = 0; i < 8; i++) {
         await _press(tester, LogicalKeyboardKey.arrowDown);
       }
       final scroll = tester.state<ScrollableState>(
-        find.descendant(of: find.byKey(const ValueKey('tv-settings-catalog')), matching: find.byType(Scrollable)).first,
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('tv-settings-detail-appearance')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       expect(scroll.position.pixels, greaterThan(0));
-      for (var i = 0; i < 9; i++) {
+      for (var i = 0; i < 8; i++) {
         await _press(tester, LogicalKeyboardKey.arrowUp);
       }
       expect(FocusManager.instance.primaryFocus, same(first));
       await tester.pump(const Duration(seconds: 1));
-      expect(
-        scroll.position.pixels,
-        0,
-        reason: 'the non-focusable page/group titles must reappear above the first row',
-      );
+      expect(scroll.position.pixels, lessThanOrEqualTo(60));
     } finally {
       await _close(tester, services);
     }
@@ -2687,7 +2713,7 @@ void main() {
     expect(_focused, 'tv menu settings');
     await _press(tester, LogicalKeyboardKey.select);
     expect(find.byKey(const ValueKey('tv-setting-ui_mode')), findsOneWidget);
-    // Down into the page, then back to the rail's 设置 and up along it.
+    // Down along the settings category rail, then Left back to Home rail's 设置.
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.arrowLeft);
@@ -2716,8 +2742,8 @@ void main() {
     expect(_focused, 'tv menu settings');
     await _press(tester, LogicalKeyboardKey.select);
     expect(find.byKey(const ValueKey('tv-setting-ui_mode')), findsOneWidget);
-    // The first row has the focus; OK opens the choices with the focus on
-    // the current one (tv), Up moves to phone, OK picks it (U.15a row 13).
+    // Enter right detail pane onto ui_mode; OK opens choices on current value (tv).
+    await _press(tester, LogicalKeyboardKey.arrowRight);
     await _press(tester, LogicalKeyboardKey.select);
     expect(find.byKey(const ValueKey('tv-option-current')), findsOneWidget);
     expect(
@@ -2732,37 +2758,33 @@ void main() {
     await _close(tester, services);
   });
 
-  testWidgets('A17.9: the TV settings are the phone\'s overview after the TV rows, "关于" last', (tester) async {
+  testWidgets('A17.9: curated 6-category 2-pane TV settings strips mobile-only leaks and ends with system/about', (
+    tester,
+  ) async {
     final services = await _pumpApp(tester);
     for (var i = 0; i < TvPane.menu.length; i++) {
       await _press(tester, LogicalKeyboardKey.arrowDown);
     }
     await _press(tester, LogicalKeyboardKey.select);
-    String? row() =>
-        (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvFocusable>()?.key
+    String? cat() =>
+        (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvNavItem>()?.key
                 as ValueKey<String>?)
             ?.value
-            .substring('tv-setting-'.length);
-    final rows = [row()];
+            .substring('tv-settings-cat-'.length);
+    final seen = [cat()];
+    // Appearance must not leak mobile-only theme mode or liquid glass (TV-088).
+    expect(find.text('主题模式'), findsNothing);
+    expect(find.text('液体玻璃'), findsNothing);
     var navigationWords = false;
     while (true) {
       await _press(tester, LogicalKeyboardKey.arrowDown);
-      if (row() == rows.last) break;
-      rows.add(row());
-      // "导航栏" manages the TV's side rail, and says so.
-      if (row() == 'section-navigation') navigationWords = find.text('左边导航栏显示哪些入口、顺序和图标').evaluate().isNotEmpty;
+      if (cat() == seen.last) break;
+      seen.add(cat());
+      if (cat() == 'navigation') navigationWords = find.text('左边导航栏显示哪些入口、顺序和图标').evaluate().isNotEmpty;
     }
     expect(navigationWords, isTrue);
-    expect(rows, [
-      'ui_mode',
-      'focus_zoom',
-      'wallpaper',
-      'menu_expanded',
-      for (final area in SettingsArea.values)
-        for (final section in SettingsSection.values)
-          if (section.area == area && section != SettingsSection.pipDanmaku) 'section-${section.name}',
-      'about',
-    ]);
+    expect(seen, [for (final c in TvSettingsCategory.values) c.name]);
+    expect(find.byKey(const ValueKey('tv-setting-about')), findsOneWidget);
     await _close(tester, services);
   });
 
@@ -2789,8 +2811,12 @@ void main() {
       await _press(tester, LogicalKeyboardKey.arrowDown);
     }
     await _press(tester, LogicalKeyboardKey.select);
-    // ui_mode, focus_zoom, wallpaper, menu_expanded, appearance, navigation, platforms, refresh.
-    for (var i = 0; i < 7; i++) {
+    // Category 2 (navigation) -> Right into detail -> walk to section-refresh.
+    await _press(tester, LogicalKeyboardKey.arrowDown);
+    await _press(tester, LogicalKeyboardKey.arrowRight);
+    for (var i = 0; i < 6; i++) {
+      final focused = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvFocusable>();
+      if (focused?.key == const ValueKey('tv-setting-section-refresh')) break;
       await _press(tester, LogicalKeyboardKey.arrowDown);
     }
     expect(

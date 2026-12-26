@@ -10,6 +10,7 @@ import 'package:pure_live/features/live_play/danmaku/super_chat_stats.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/translate/translation_widgets.dart';
 
 /// A super chat's remaining time as `mm:ss` (3.x `SuperChatCard`: whole
 /// seconds rounded up, at most two hours).
@@ -34,6 +35,7 @@ class SuperChatList extends StatefulWidget {
     this.historyControlBuilder,
     this.platformName = '',
     this.platformHasSuperChats = true,
+    this.translationOf,
     super.key,
   });
 
@@ -57,6 +59,9 @@ class SuperChatList extends StatefulWidget {
 
   /// Whether the platform has super chats at all (`LiveSite.hasSuperChats`).
   final bool platformHasSuperChats;
+
+  /// Optional read-only sidecar translation resolver for SuperChat items.
+  final String? Function(LiveSuperChatMessage superChat)? translationOf;
 
   @override
   State<SuperChatList> createState() => _SuperChatListState();
@@ -181,6 +186,7 @@ class _SuperChatListState extends State<SuperChatList> {
               superChat: superChat,
               clock: _clock,
               historical: _showHistory,
+              translatedText: widget.translationOf?.call(superChat),
             ),
           );
         },
@@ -263,9 +269,9 @@ class _SuperChatStatsHeader extends StatelessWidget {
       child: DecoratedBox(
         key: const ValueKey('super-chat-stats-card'),
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: scheme.outlineVariant, width: 0.8),
+          color: LiveColorTokens.of(context).surface2,
+          borderRadius: AppRadii.md,
+          border: Border.all(color: LiveColorTokens.of(context).borderSubtle),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
@@ -519,7 +525,7 @@ class _SuperChatEmpty extends StatelessWidget {
 /// larger system text the head stacks (3.x).
 class SuperChatCard extends StatelessWidget {
   /// Creates the card.
-  const new({required this.superChat, required this.clock, this.historical = false, super.key});
+  const new({required this.superChat, required this.clock, this.historical = false, this.translatedText, super.key});
 
   /// The message.
   final LiveSuperChatMessage superChat;
@@ -529,6 +535,9 @@ class SuperChatCard extends StatelessWidget {
 
   /// A retained card is not a new active countdown.
   final bool historical;
+
+  /// Optional read-only sidecar translation note rendered below the message.
+  final String? translatedText;
 
   /// The side of a paid picture ([LiveSuperChatMessage.image]).
   static const double stickerSize = 56;
@@ -548,16 +557,22 @@ class SuperChatCard extends StatelessWidget {
     final muted = InkOnColor.contrastMutedOn(top);
     final bodyInk = InkOnColor.contrastOn(bottom);
     const radius = Radius.circular(12);
+    final rawPrice = superChatPrice(superChat).trim().replaceFirst('￥', '¥');
+    final bareNumeric = rawPrice.isNotEmpty && RegExp(r'^\d[\d,.\s]*$').hasMatch(rawPrice);
     final price = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(AppIcons.superChatPrice, size: 16, color: LiveSemanticColors.superChatGold),
-        const SizedBox(width: 3),
+        // RM-064: only render the coin glyph when the price has no currency
+        // symbol or unit of its own (never "[¥] ¥30" or "[¥] $5.00").
+        if (bareNumeric) ...[
+          const Icon(AppIcons.superChatPrice, size: 15, color: LiveSemanticColors.superChatGold),
+          const SizedBox(width: 3),
+        ],
         // D07.2: a price in the platform's words ("1000 六币", "₫1,000,000")
         // wraps in a narrow column with large text instead of overflowing.
         Flexible(
           child: Text(
-            superChatPrice(superChat),
+            rawPrice,
             key: const ValueKey('super-chat-price'),
             style: theme.textTheme.titleSmall?.emphasis.tabular.copyWith(fontSize: 15, color: ink),
           ),
@@ -672,12 +687,24 @@ class SuperChatCard extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(14, 10, 14, 13),
                   child: _withSticker(
                     context,
-                    GestureDetector(
-                      onDoubleTap: () => unawaited(_copy()),
-                      child: SelectableText(
-                        superChat.message,
-                        style: theme.textTheme.bodyLarge?.regular.copyWith(fontSize: 14, height: 1.5, color: bodyInk),
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GestureDetector(
+                          onDoubleTap: () => unawaited(_copy()),
+                          child: SelectableText(
+                            superChat.message,
+                            style: theme.textTheme.bodyLarge?.regular.copyWith(
+                              fontSize: 14,
+                              height: 1.5,
+                              color: bodyInk,
+                            ),
+                          ),
+                        ),
+                        if (translatedText?.isNotEmpty ?? false)
+                          ChatTranslationNote(text: translatedText!, ink: bodyInk, fontSize: 13),
+                      ],
                     ),
                   ),
                 ),

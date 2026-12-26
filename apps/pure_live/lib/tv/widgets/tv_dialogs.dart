@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:live_ui/live_ui.dart';
@@ -16,6 +17,31 @@ import 'package:pure_live/tv/widgets/tv_focusable.dart';
 Future<T?> showTvDialog<T>(BuildContext context, {required WidgetBuilder builder}) =>
     showDialog<T>(context: context, barrierColor: TvColors.scrim, builder: builder);
 
+/// Standardized 3-tier dialog width presets on the 960 × 540 TV canvas,
+/// always clamped to at most 88 % of the viewport width so 720p never overflows.
+enum TvDialogSize {
+  /// Compact dialogs: confirmations, choice menus, text input (480 canvas dp).
+  sm(480),
+
+  /// Medium dialogs: room detail cards, schedules, color grids (640 canvas dp).
+  md(640),
+
+  /// Wide dialogs: notices, multi-column pickers, phone QR, automation (760 canvas dp).
+  lg(760);
+
+  new(this.canvasWidth);
+
+  /// Target width in 960 × 540 logical TV canvas dp.
+  final double canvasWidth;
+
+  /// Maps legacy free-form [width] values onto the nearest canonical tier.
+  static TvDialogSize fromLegacyWidth(double width) {
+    if (width <= 500) return TvDialogSize.sm;
+    if (width <= 680) return TvDialogSize.md;
+    return TvDialogSize.lg;
+  }
+}
+
 /// The frame of every TV dialog (docs/A-界面设计/A17-电视界面/A17.1-电视设计系统和通用组件 c16, the phone's
 /// dialog in the TV style): the high surface container, corners of 24, no
 /// ring and no glow (P17); the title (22, 600), an optional line under it
@@ -31,6 +57,7 @@ class TvDialog extends StatelessWidget {
     this.header,
     this.actions = const [],
     this.leading,
+    this.size,
     this.width = 480,
     super.key,
   });
@@ -57,20 +84,25 @@ class TvDialog extends StatelessWidget {
   /// A button at the left of the button row.
   final Widget? leading;
 
-  /// The width in canvas pixels.
+  /// Canonical 3-tier dialog width; when null, [width] maps to the nearest tier.
+  final TvDialogSize? size;
+
+  /// Legacy width in canvas pixels (mapped onto [TvDialogSize]).
   final double width;
 
   @override
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
-    final height = MediaQuery.sizeOf(context).height;
+    final viewport = MediaQuery.sizeOf(context);
+    final tier = size ?? TvDialogSize.fromLegacyWidth(width);
+    final maxWidth = math.min(scale.px(tier.canvasWidth), viewport.width * 0.88);
     return Dialog(
       backgroundColor: palette.raised,
       insetPadding: EdgeInsets.symmetric(horizontal: scale.px(48), vertical: scale.px(28)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(scale.px(TvRadius.dialog))),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: scale.pxText(width), maxHeight: height * 0.9),
+        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: viewport.height * 0.9),
         child: Padding(
           padding: EdgeInsets.fromLTRB(scale.px(28), scale.px(28), scale.px(28), scale.px(24)),
           child: Column(
@@ -99,14 +131,21 @@ class TvDialog extends StatelessWidget {
               if (actions.isNotEmpty || leading != null)
                 Padding(
                   padding: EdgeInsets.only(top: scale.px(24)),
-                  child: Row(
+                  child: Wrap(
+                    alignment: leading != null ? WrapAlignment.spaceBetween : WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: scale.px(12),
+                    runSpacing: scale.px(10),
                     children: [
                       ?leading,
-                      const Spacer(),
-                      for (final (index, action) in actions.indexed) ...[
-                        if (index > 0) SizedBox(width: scale.px(12)),
-                        action,
-                      ],
+                      if (actions.isNotEmpty)
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: scale.px(12),
+                          runSpacing: scale.px(10),
+                          children: actions,
+                        ),
                     ],
                   ),
                 ),
@@ -241,6 +280,7 @@ Future<T?> showTvChoice<T>(
   required List<TvChoice<T>> options,
   T? current,
   String? subtitle,
+  TvDialogSize size = TvDialogSize.sm,
 }) => showTvDialog<T>(
   context,
   builder: (context) {
@@ -248,7 +288,7 @@ Future<T?> showTvChoice<T>(
     return TvDialog(
       title: title,
       subtitle: subtitle,
-      width: 440,
+      size: size,
       actions: [
         TvButton(key: const ValueKey('tv-choice-close'), label: i18n('close'), onTap: () => Navigator.pop(context)),
       ],
@@ -292,6 +332,7 @@ class TvOptionRow extends StatelessWidget {
     this.current = false,
     this.accent = false,
     this.autofocus = false,
+    this.focusNode,
     this.onTap,
     super.key,
   });
@@ -318,6 +359,9 @@ class TvOptionRow extends StatelessWidget {
   /// Takes the focus when first built.
   final bool autofocus;
 
+  /// Optional focus target for deterministic focus restoration.
+  final FocusNode? focusNode;
+
   /// OK.
   final VoidCallback? onTap;
 
@@ -330,6 +374,7 @@ class TvOptionRow extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(top: scale.px(2)),
       child: TvFocusable(
+        focusNode: focusNode,
         autofocus: autofocus,
         zoom: false,
         onTap: onTap,
@@ -341,7 +386,7 @@ class TvOptionRow extends StatelessWidget {
           }
         },
         builder: (context, focused) => Container(
-          constraints: BoxConstraints(minHeight: scale.pxText(48)),
+          constraints: BoxConstraints(minHeight: scale.pxTextCapped(46, maxScale: 1.15)),
           padding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(6)),
           decoration: BoxDecoration(
             color: focused ? palette.highest : null,
@@ -353,7 +398,7 @@ class TvOptionRow extends StatelessWidget {
                 leading,
                 SizedBox(width: scale.px(14)),
               ] else if (icon != null) ...[
-                Icon(icon, size: scale.pxText(22), color: iconColor),
+                Icon(icon, size: scale.pxTextCapped(22, maxScale: 1.15), color: iconColor),
                 SizedBox(width: scale.px(14)),
               ],
               Expanded(
@@ -378,7 +423,7 @@ class TvOptionRow extends StatelessWidget {
                 Icon(
                   AppIcons.selected,
                   key: const ValueKey('tv-option-current'),
-                  size: scale.pxText(22),
+                  size: scale.pxTextCapped(22, maxScale: 1.15),
                   color: palette.accent,
                 ),
             ],
@@ -739,7 +784,7 @@ class TvInputField extends StatelessWidget {
         if (context.mounted && value != null) onSubmitted(value.trim());
       },
       builder: (context, focused) => Container(
-        constraints: BoxConstraints(minHeight: scale.pxText(52)),
+        constraints: BoxConstraints(minHeight: scale.pxTextCapped(48, maxScale: 1.15)),
         padding: EdgeInsets.symmetric(horizontal: scale.px(16), vertical: scale.px(8)),
         decoration: BoxDecoration(
           color: focused ? palette.highest : palette.low,
@@ -747,7 +792,7 @@ class TvInputField extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, color: palette.textSecondary, size: scale.pxText(24)),
+            Icon(icon, color: palette.textSecondary, size: scale.pxTextCapped(22, maxScale: 1.15)),
             SizedBox(width: scale.px(12)),
             Expanded(
               child: Text(
@@ -827,7 +872,7 @@ class _TvNoticeState extends State<_TvNotice> {
         child: TvDialog(
           key: const ValueKey('tv-notice'),
           title: i18n('tv_notice_title'),
-          width: 720,
+          size: TvDialogSize.lg,
           actions: [
             TvButton(
               key: const ValueKey('tv-notice-exit'),
@@ -859,12 +904,15 @@ class _TvNoticeState extends State<_TvNotice> {
                   stops: const [0, 0.85, 1],
                 ).createShader(rect),
                 blendMode: BlendMode.dstIn,
-                child: SingleChildScrollView(
+                child: Scrollbar(
                   controller: _scroll,
-                  padding: EdgeInsets.all(scale.px(20)),
-                  child: Text(
-                    i18n('tv_notice_body'),
-                    style: scale.font(TvTextSize.body, color: palette.text, height: 1.6),
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    padding: EdgeInsets.all(scale.px(20)),
+                    child: Text(
+                      i18n('tv_notice_body'),
+                      style: scale.font(TvTextSize.body, color: palette.text, height: 1.6),
+                    ),
                   ),
                 ),
               ),
@@ -872,6 +920,34 @@ class _TvNoticeState extends State<_TvNotice> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The canonical round tick of a TV multiple choice (Room Tags, Search Scope,
+/// Room Picker, Automation Batch): an outlined circle, filled with the accent
+/// colour and a Remix tick when on.
+class TvTick extends StatelessWidget {
+  /// Creates the tick.
+  const new({required this.ticked, super.key});
+
+  /// On or off.
+  final bool ticked;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = TvTheme.of(context);
+    final scale = TvScale.of(context);
+    final size = scale.pxTextCapped(22, maxScale: 1.2);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: ticked ? palette.accent : null,
+        border: Border.all(color: ticked ? palette.accent : palette.outline, width: scale.px(2)),
+      ),
+      child: ticked ? Icon(TvIcons.ticked, size: scale.pxTextCapped(16, maxScale: 1.2), color: palette.onAccent) : null,
     );
   }
 }

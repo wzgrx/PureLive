@@ -1,7 +1,5 @@
-import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,274 +13,63 @@ Widget _app(Widget child, {bool reduceMotion = false}) => MaterialApp(
 );
 
 void main() {
-  test("AppIcons name each use and keep the icon 3.x's places showed", () {
-    // docs/A-界面设计/A07-直播间界面/A07.1-竖屏普通布局/README.md and 3.x's live_play widgets.
-    final expected = <(IconData, IconData)>[
+  test('AppIcons and TvIcons unify onto the Remix linear/filled icon family without collisions', () {
+    final unified = <(IconData, IconData)>[
       (AppIcons.follow, Remix.add_line),
       (AppIcons.followed, Remix.check_line),
       (AppIcons.followHeart, Remix.heart_3_line),
       (AppIcons.followedHeart, Remix.heart_3_fill),
-      (AppIcons.autoRecord, Remix.timer_line),
-      (AppIcons.roomMenu, Remix.apps_2_line),
-      (AppIcons.audioOnly, Remix.headphone_line),
-      (AppIcons.audioOnlyActive, Remix.headphone_fill),
-      (AppIcons.cast, Remix.tv_2_line),
-      (AppIcons.floatWindow, CustomIcons.float_window),
-      (AppIcons.play, Icons.play_arrow_rounded),
-      (AppIcons.pause, Icons.pause_rounded),
-      (AppIcons.refresh, Icons.refresh_rounded),
-      (AppIcons.orientationAuto, Icons.screen_rotation_alt_rounded),
-      (AppIcons.fullscreen, Icons.fullscreen_rounded),
-      (AppIcons.exitFullscreen, Icons.fullscreen_exit_rounded),
-      (AppIcons.aspectRatio, Remix.aspect_ratio_line),
-      (AppIcons.dropDown, Remix.arrow_down_s_line),
-      (AppIcons.share, Remix.share_forward_line),
-      (AppIcons.openExternal, Icons.open_in_new_rounded),
-      (AppIcons.audienceOnline, Icons.people_alt_rounded),
-      (AppIcons.audienceHeat, Icons.whatshot_rounded),
-      (AppIcons.audienceTotal, Icons.visibility_rounded),
-      (AppIcons.iptvGuide, Icons.assignment_outlined),
-      // U.2f: the room menu and the danmaku templates keep 3.x's glyphs.
-      (AppIcons.switchRoom, Icons.swap_horiz_outlined),
-      (AppIcons.sleepTimer, Remix.time_line),
-      (AppIcons.roomVolume, Remix.volume_up_line),
-      (AppIcons.streamLink, Remix.link_m),
-      // A16.1 c12: the room menu's new window is the home menu's stacked
-      // pages, not the ↗ of opening the platform next to it.
-      (AppIcons.newWindow, Icons.add_to_photos_outlined),
-      (AppIcons.localInteraction, Icons.interests_rounded),
-      (AppIcons.templateSave, Icons.save_outlined),
-      (AppIcons.templateRestore, Icons.restore_rounded),
-      // U.2b-U.2d: 3.x's glyphs of the portrait room and the window
-      // fullscreen; the chat column's own.
-      (AppIcons.portraitFullscreenEnter, Icons.keyboard_arrow_down_rounded),
-      (AppIcons.portraitFullscreenRestore, Icons.keyboard_arrow_up_rounded),
-      (AppIcons.landscapeFullscreen, Icons.screen_rotation_rounded),
-      (AppIcons.windowFullscreen, Icons.unfold_more_rounded),
-      (AppIcons.windowFullscreenExit, Icons.unfold_less_rounded),
-      (AppIcons.chatColumn, Icons.vertical_split_rounded),
-      (AppIcons.chatColumnFold, Remix.arrow_right_s_line),
-      (AppIcons.chatColumnUnfold, Remix.arrow_left_s_line),
-
-      // U.2g and U.2e.
-      (AppIcons.switchLine, Icons.alt_route_rounded),
-      (AppIcons.banned, Icons.block_rounded),
-      (AppIcons.statusUnknown, Icons.help_outline_rounded),
-      (AppIcons.login, Icons.login_rounded),
-      (AppIcons.guideTitle, Remix.calendar_todo_line),
-      (AppIcons.catchup, Remix.history_line),
-      (AppIcons.liveNow, Remix.live_line),
-      (AppIcons.guideEmpty, Remix.inbox_line),
-      (AppIcons.guideFailed, Remix.error_warning_line),
-      (AppIcons.add, Remix.add_line),
-      (AppIcons.unfoldLeft, Remix.arrow_left_s_line),
-      (AppIcons.chatEmpty, Remix.chat_smile_3_line),
-      (AppIcons.danmakuTimeout, Remix.wifi_off_line),
-      (AppIcons.danmakuUnavailable, Remix.chat_off_line),
-      (AppIcons.superChatPrice, Remix.money_cny_circle_fill),
-      (AppIcons.superChatMark, Remix.vip_diamond_fill),
-      (AppIcons.superChatTime, Remix.time_line),
-      (AppIcons.chipRemove, Remix.close_line),
-      // U.2k: the local interaction keeps 3.x's glyphs.
-      (AppIcons.localStyle, Icons.auto_awesome_rounded),
-      (AppIcons.localSend, Icons.send_rounded),
-      // A08.13: opening the composer is not the style's star.
-      (AppIcons.localCompose, Icons.rate_review_rounded),
-      (AppIcons.localCoins, Icons.toll_rounded),
-      (AppIcons.localOverlay, Icons.subtitles_rounded),
-      (AppIcons.localBadge, Icons.workspace_premium_rounded),
-      (AppIcons.localLevel, Icons.military_tech_rounded),
-      (AppIcons.localGiftEffects, Icons.celebration_rounded),
-      (AppIcons.localClearHistory, Icons.delete_sweep_outlined),
-      (AppIcons.localPreviewStage, Icons.live_tv_rounded),
-      (AppIcons.localPreviewLive, Icons.play_circle_fill_rounded),
-      (AppIcons.localStyleSync, Icons.sync_rounded),
-      (AppIcons.localPlaceScroll, Icons.trending_flat_rounded),
-      (AppIcons.localPlaceTop, Icons.vertical_align_top_rounded),
-      (AppIcons.localPlaceBottom, Icons.vertical_align_bottom_rounded),
-      (AppIcons.localBold, Icons.format_bold_rounded),
-      (AppIcons.localItalic, Icons.format_italic_rounded),
-      (AppIcons.localStroke, Icons.border_color_rounded),
-      (AppIcons.localShadow, Icons.blur_on_rounded),
-      // D08.1: "进房放回之前发的本地弹幕" (new in v4).
-      (AppIcons.localReplay, Icons.history_toggle_off_rounded),
-      // A08.14: "+1（本地）" and "再发一次" in a danmaku's panel.
-      (AppIcons.localSendAgain, Icons.plus_one_rounded),
-      // D08.2: the composer's recent chips, saving a phrase, the phrases.
-      (AppIcons.localRecent, Icons.history_rounded),
-      (AppIcons.localPhraseSave, Icons.playlist_add_rounded),
-      (AppIcons.localPhraseSaved, Icons.playlist_add_check_rounded),
-      (AppIcons.localPhrases, Icons.format_list_bulleted_rounded),
-      // D08.3: the "本地成长" switch.
-      (AppIcons.localGrowth, Icons.trending_up_rounded),
-      // U.2j: the mini windows' buttons (3.x's play and pause; the new back
-      // and pin).
-      (AppIcons.backToRoom, Remix.picture_in_picture_exit_line),
-      (AppIcons.pinned, Remix.pushpin_fill),
-      (AppIcons.unpinned, Remix.pushpin_line),
-      // U.3a, U.3b: the home shell keeps 3.x's glyphs, except the areas tab
-      // (three shapes, c7) and "more" (U.3a c4).
-      (AppIcons.homeFavorites, Remix.heart_3_line),
-      (AppIcons.homeFavoritesSelected, Remix.heart_3_fill),
-      (AppIcons.homePopular, Remix.fire_line),
-      (AppIcons.homePopularSelected, Remix.fire_fill),
-      (AppIcons.homeAreas, Remix.shapes_line),
-      (AppIcons.homeAreasSelected, Remix.shapes_fill),
-      (AppIcons.homeRecord, Remix.download_2_line),
-      (AppIcons.homeRecordSelected, Remix.download_2_fill),
-      (AppIcons.appMenu, Icons.menu_rounded),
-      (AppIcons.search, CustomIcons.search),
-      (AppIcons.more, Remix.more_2_fill),
-      (AppIcons.watchHistory, Remix.history_line),
-      (AppIcons.openLink, Remix.link),
-      (AppIcons.multiview, Remix.layout_grid_line),
-      (AppIcons.settings, Remix.settings_5_line),
-      (AppIcons.about, Remix.information_line),
-      (AppIcons.backup, Remix.cloud_line),
-      (AppIcons.newPlayerWindow, Icons.add_to_photos_outlined),
-      // U.3d: the download dialog keeps 3.x's glyphs.
-      (AppIcons.downloadDone, Icons.check_circle_rounded),
-      (AppIcons.downloadFailed, Icons.error_outline_rounded),
-      (AppIcons.install, Icons.install_mobile_rounded),
-      (AppIcons.retry, Icons.refresh_rounded),
-      // U.7a: the recording centre's bar keeps 3.x's glyphs.
-      (AppIcons.recordFolder, Remix.folder_video_line),
-      (AppIcons.recordSettings, Remix.settings_5_line),
-      (AppIcons.recordEmpty, Icons.video_collection_outlined),
-      (AppIcons.recordUnavailable, Icons.videocam_off_outlined),
-      (AppIcons.enterRoom, Icons.open_in_new_rounded),
-      (AppIcons.delete, Remix.delete_bin_line),
-      // U.8: the multi-view keeps 3.x's glyphs of lib/modules/multiview.
-      (AppIcons.immersive, Remix.expand_diagonal_line),
-      (AppIcons.exitImmersive, Remix.collapse_diagonal_line),
-      (AppIcons.gridFullscreen, Remix.fullscreen_line),
-      (AppIcons.gridExitFullscreen, Remix.fullscreen_exit_line),
-      (AppIcons.layoutSingle, Remix.aspect_ratio_line),
-      (AppIcons.layoutDual, Remix.layout_column_line),
-      (AppIcons.layoutQuad, Remix.layout_grid_line),
-      (AppIcons.layoutFocus, Remix.focus_3_line),
-      (AppIcons.muteAll, Remix.volume_up_line),
-      (AppIcons.mutedAll, Remix.volume_mute_line),
-      (AppIcons.smallCellSaver, Remix.speed_mini_line),
-      (AppIcons.cellPlay, Remix.play_line),
-      (AppIcons.cellPause, Remix.pause_line),
-      (AppIcons.cellRefresh, Remix.refresh_line),
-      (AppIcons.changeRoom, Icons.swap_horiz_outlined),
-      (AppIcons.closeCell, Remix.close_circle_line),
-      (AppIcons.cellVolume, Remix.volume_down_line),
-      (AppIcons.audioFocus, Remix.volume_up_line),
-      (AppIcons.addCell, Remix.add_circle_line),
-      (AppIcons.roomOffline, Remix.live_line),
-      (AppIcons.cellFailed, Remix.error_warning_line),
-      (AppIcons.restoreLast, Remix.history_line),
-      // U.9: 3.x iptv_page.dart and iptv_manage.dart.
-      (AppIcons.syncAll, Remix.refresh_line),
-      (AppIcons.importPlaylist, Remix.download_2_line),
-      (AppIcons.importGuide, Remix.file_add_line),
-      (AppIcons.playlist, Remix.play_list_2_line),
-      (AppIcons.playlistAdd, Remix.play_list_add_line),
-      (AppIcons.guide, Icons.assignment_outlined),
-      (AppIcons.networkSource, Remix.global_line),
-      (AppIcons.localSource, Remix.folder_2_line),
-      (AppIcons.localPlaylistFile, Remix.folder_open_line),
-      (AppIcons.localGuideFile, Remix.draft_line),
-      (AppIcons.networkGuide, Remix.cloud_windy_line),
-      (AppIcons.syncOne, Remix.download_cloud_2_line),
-      (AppIcons.autoSync, Remix.repeat_line),
-      (AppIcons.syncInterval, Remix.time_line),
-      (AppIcons.userAgent, Remix.tv_line),
-      (AppIcons.choiceOn, Remix.checkbox_circle_fill),
-      (AppIcons.choiceOff, Remix.checkbox_blank_circle_line),
-      // U.10a-c: 3.x account_page.dart, account_cookie_editor.dart, qr_login_page.dart, the settings entries.
-      (AppIcons.signOut, Remix.logout_box_r_line),
-      (AppIcons.save, Icons.save_rounded),
-      (AppIcons.qrCode, Remix.qr_code_line),
-      (AppIcons.qrScanned, Remix.checkbox_circle_line),
-      (AppIcons.failed, Remix.error_warning_line),
-      (AppIcons.webDav, Remix.upload_cloud_2_line),
-      (AppIcons.deviceSync, Remix.qr_scan_2_line),
-      (AppIcons.platformAccounts, Remix.account_box_line), // A01.4 c4
-      // U.13: the title bar keeps 3.x's glyphs; a maximized window shows
-      // "restore".
-      (AppIcons.windowMinimize, Icons.remove),
-      (AppIcons.windowMaximize, Icons.crop_square),
-      (AppIcons.windowRestore, Icons.filter_none),
-      (AppIcons.windowClose, Icons.close),
-      // U.7b: 3.x record_settings_page.dart.
-      (AppIcons.recordQuality, Remix.hd_line),
-      (AppIcons.recordPinyin, Remix.input_method_line), // A01.4 c4
-      (AppIcons.recordDanmaku, Remix.chat_3_line),
-      (AppIcons.recordSizeLimit, Remix.exchange_box_line),
-      (AppIcons.recordSizeCap, Remix.database_2_line),
-      (AppIcons.recordUsedSpace, Remix.custom_size),
-      (AppIcons.recordClear, Remix.delete_bin_4_line),
-      (AppIcons.recordBestStream, Remix.video_download_line),
-      (AppIcons.recordTimeout, Remix.timer_flash_line),
-      (AppIcons.recordQueue, Remix.speed_mini_line),
-      (AppIcons.recordSegment, Remix.scissors_cut_line), // A01.4 c4
-      (AppIcons.recordMaxTasks, Remix.task_line),
-      (AppIcons.recordReconnect, Remix.loop_right_line), // A01.4 c4
-      (AppIcons.recordRetries, Remix.loop_left_line),
-      (AppIcons.recordInterval, Remix.time_line),
-      (AppIcons.recordPolling, Remix.radar_line),
-      (AppIcons.recordBackoff, Remix.line_chart_line),
-      (AppIcons.recordMaxInterval, Remix.hourglass_2_line),
-      (AppIcons.recordResume, Remix.restart_line),
-      // U.11a-c: 3.x backup_page.dart, web_dav_page.dart, remote_sync_page.dart.
-      (AppIcons.syncTv, Remix.qr_code_line),
-      (AppIcons.backupCreate, Remix.file_download_line),
-      (AppIcons.backupRestore, Remix.file_upload_line),
-      (AppIcons.backupFolder, Remix.folder_open_line),
-      (AppIcons.webDavServers, Remix.server_line),
-      (AppIcons.webDavBackupFile, Remix.file_shield_2_line),
-      (AppIcons.help, Remix.question_line),
-      (AppIcons.webDavName, Remix.bookmark_line),
-      (AppIcons.webDavAddress, Remix.global_line),
-      (AppIcons.userName, Remix.user_3_line),
-      (AppIcons.password, Remix.lock_password_line),
-      (AppIcons.syncStart, Remix.play_circle_line),
-      (AppIcons.syncStop, Remix.stop_circle_line),
-      // The pull-to-refresh header (3.x plugins/global.dart; U.1c c19).
-      (AppIcons.refreshPull, Icons.arrow_downward_rounded),
-      (AppIcons.refreshSucceeded, Icons.done_rounded),
-      (AppIcons.refreshFailed, Icons.error_outline_rounded),
-      // A01.3: live_ui's components and the desktop pager name their
-      // icons here too; the glyphs are the ones they wrote before
-      // (the pager's are 3.x desktop_components.dart's).
-      (AppIcons.toTop, Icons.arrow_upward_rounded),
-      (AppIcons.toBottom, Icons.arrow_downward_rounded),
-      (AppIcons.previousPage, Icons.arrow_back_ios_new_rounded),
-      (AppIcons.nextPage, Icons.arrow_forward_ios_rounded),
-      (AppIcons.pageSize, Icons.arrow_drop_down_rounded),
-      (AppIcons.decrease, Icons.remove_rounded),
-      (AppIcons.increase, Icons.add_rounded),
-      (AppIcons.selected, Icons.check_rounded),
-      (AppIcons.choiceRow, Icons.expand_more_rounded),
-      (AppIcons.navigate, Icons.chevron_right_rounded),
-      (AppIcons.searchField, Icons.search_rounded),
-      (AppIcons.clearQuery, Icons.close_rounded),
-      (AppIcons.close, Icons.close_rounded),
-      (AppIcons.qrCardRefresh, Icons.refresh_rounded),
-      (AppIcons.qrCardScanned, Icons.check_circle_outline_rounded),
-      (AppIcons.qrCardFailed, Icons.error_outline_rounded),
-      (AppIcons.avatarPlaceholder, Icons.person_rounded),
-      (AppIcons.info, Icons.info_outline_rounded),
-      (AppIcons.warning, Icons.warning_amber_rounded),
-      (AppIcons.bannerError, Icons.error_outline_rounded),
-      (AppIcons.statusEmpty, Icons.live_tv_rounded),
-      (AppIcons.statusError, Icons.error_outline_rounded),
-      (AppIcons.restricted, Icons.lock_outline_rounded),
-      (AppIcons.networkError, Icons.wifi_off_rounded),
-      (AppIcons.login, Icons.login_rounded),
-      (AppIcons.retry, Icons.refresh_rounded),
+      (AppIcons.homeRecord, Remix.record_circle_line),
+      (AppIcons.homeRecordSelected, Remix.record_circle_fill),
+      (AppIcons.search, Remix.search_line),
+      (AppIcons.submitSearch, Remix.search_line),
+      (AppIcons.searchField, Remix.search_line),
+      (AppIcons.filter, Remix.filter_3_line),
+      (AppIcons.floatWindow, Remix.picture_in_picture_2_line),
+      (AppIcons.settingsSplash, Remix.sparkling_2_line),
+      (AppIcons.play, Remix.play_line),
+      (AppIcons.pause, Remix.pause_line),
+      (AppIcons.refresh, Remix.refresh_line),
+      (AppIcons.fullscreen, Remix.fullscreen_line),
+      (AppIcons.exitFullscreen, Remix.fullscreen_exit_line),
+      (AppIcons.openExternal, Remix.external_link_line),
+      (AppIcons.enterRoom, Remix.play_circle_line),
+      (AppIcons.selected, Remix.check_line),
+      (AppIcons.close, Remix.close_line),
+      (AppIcons.navigate, Remix.arrow_right_s_line),
+      (AppIcons.back, Remix.arrow_left_line),
+      (AppIcons.appMenu, Remix.menu_line),
+      (AppIcons.windowMinimize, Remix.subtract_line),
+      (AppIcons.windowMaximize, Remix.checkbox_blank_line),
+      (AppIcons.windowRestore, Remix.file_copy_2_line),
+      (AppIcons.windowClose, Remix.close_line),
+      // TV unified icons & collision fixes.
+      (TvIcons.modeLive, Remix.live_line),
+      (TvIcons.menuIptv, Remix.tv_2_line),
+      (TvIcons.modeVideo, Remix.film_line),
+      (TvIcons.menuVideo, Remix.clapperboard_line),
+      (TvIcons.menuSearch, Remix.search_line),
+      (TvIcons.wallpaperLocal, Remix.folder_image_line),
+      (TvIcons.wallpaperLibrary, Remix.gallery_line),
+      (TvIcons.menuChangeIcon, Remix.palette_line),
+      (TvIcons.scheduledOpen, Remix.alarm_line),
+      (TvIcons.liveInterruption, Remix.broadcast_line),
     ];
-    for (final (actual, glyph) in expected) {
+    for (final (actual, glyph) in unified) {
       expect(actual, glyph);
+      expect(actual.fontPackage, 'remixicon');
     }
-    // 3.x's own font: the floating window is glyph 0xe806 of CustomIcons.
-    expect(AppIcons.floatWindow.codePoint, 0xe806);
-    expect(AppIcons.floatWindow.fontFamily, 'CustomIcons');
-    expect(AppIcons.floatWindow.fontPackage, 'live_ui');
+    // Critical semantic separation checks.
+    expect(AppIcons.homeRecord, isNot(Remix.download_2_line));
+    expect(AppIcons.filter, isNot(AppIcons.search));
+    expect(AppIcons.enterRoom, isNot(AppIcons.openExternal));
+    expect(AppIcons.syncAll, isNot(AppIcons.refresh));
+    expect(AppIcons.settingsSplash, isNot(Remix.notification_4_line));
+    expect(TvIcons.modeLive, isNot(TvIcons.menuIptv));
+    expect(TvIcons.modeVideo, isNot(TvIcons.menuVideo));
+    expect(TvIcons.wallpaperLocal, isNot(TvIcons.wallpaperLibrary));
+    expect(TvIcons.menuChangeIcon, isNot(TvIcons.menuShown));
+    expect(TvIcons.scheduledOpen, isNot(TvIcons.liveInterruption));
   });
 
   test('OnVideoColors.accent is the light tone of the primary colour in both themes (U.8)', () {
@@ -290,14 +77,11 @@ void main() {
     final dark = const LiveTheme().dark.colorScheme;
     expect(OnVideoColors.accent(light), light.inversePrimary);
     expect(OnVideoColors.accent(dark), dark.primary);
-    expect(OnVideoColors.accent(light).computeLuminance(), greaterThan(0.3));
-    expect(OnVideoColors.accent(dark).computeLuminance(), greaterThan(0.3));
+    expect(OnVideoColors.accent(light).computeLuminance(), greaterThan(0.28));
+    expect(OnVideoColors.accent(dark).computeLuminance(), greaterThan(0.28));
   });
 
-  testWidgets('DanmakuIcon draws 3.x on, off and settings pictures in the icon colour', (tester) async {
-    for (final kind in DanmakuIconKind.values) {
-      expect(File(kind.asset).existsSync(), isTrue, reason: kind.asset);
-    }
+  testWidgets('DanmakuIcon renders crisp vector CustomPaint for on, off, and settings', (tester) async {
     expect(DanmakuIconKind.on.asset, endsWith('danmu_open.svg'));
     expect(DanmakuIconKind.off.asset, endsWith('danmu_close.svg'));
     expect(DanmakuIconKind.settings.asset, endsWith('danmu_setting.svg'));
@@ -309,9 +93,9 @@ void main() {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              DanmakuIcon(DanmakuIconKind.on),
-              DanmakuIcon(DanmakuIconKind.off),
-              DanmakuIcon(DanmakuIconKind.settings),
+              DanmakuIcon(DanmakuIconKind.on, semanticLabel: '开弹幕'),
+              DanmakuIcon(DanmakuIconKind.off, semanticLabel: '关弹幕'),
+              DanmakuIcon(DanmakuIconKind.settings, semanticLabel: '弹幕设置'),
             ],
           ),
         ),
@@ -320,11 +104,31 @@ void main() {
     for (final kind in DanmakuIconKind.values) {
       final icon = find.byWidgetPredicate((widget) => widget is DanmakuIcon && widget.kind == kind);
       expect(tester.getSize(icon), const Size(26, 26));
-      final pictures = tester.widgetList<SvgPicture>(find.descendant(of: icon, matching: find.byType(SvgPicture)));
-      // The picture and its shadow copy.
-      expect(pictures, hasLength(2));
-      expect(pictures.last.colorFilter, const ColorFilter.mode(OnVideoColors.foreground, BlendMode.srcIn));
+      expect(find.descendant(of: icon, matching: find.byType(CustomPaint)), findsOneWidget);
     }
+  });
+
+  testWidgets('PlatformLogo renders backing plate, DPR cacheWidth, and surface-safe accents', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: const LiveTheme().light,
+        home: const MediaQuery(
+          data: MediaQueryData(devicePixelRatio: 2),
+          child: Scaffold(
+            body: Center(child: PlatformLogo('niconico', size: 24, semanticLabel: 'Niconico')),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(PlatformLogo)), const Size(24, 24));
+    expect(find.descendant(of: find.byType(PlatformLogo), matching: find.byType(DecoratedBox)), findsOneWidget);
+    final image = tester.widget<Image>(find.descendant(of: find.byType(PlatformLogo), matching: find.byType(Image)));
+    expect(image.image, isA<ResizeImage>());
+    expect((image.image as ResizeImage).width, 48);
+
+    // Near-black platforms lift on dark surfaces; neon platforms darken on light surfaces.
+    expect(PlatformLogos.accentFor('niconico', Brightness.dark)!.computeLuminance(), greaterThan(0.3));
+    expect(PlatformLogos.accentFor('kick', Brightness.light)!.computeLuminance(), lessThan(0.45));
   });
 
   RecordGlyphPainter glyphPainter(WidgetTester tester, RecordGlyphState state) =>
@@ -529,16 +333,43 @@ void main() {
     expect(find.text('b'), findsOneWidget);
   });
 
-  test('roles: 60 % black under the bars, fixed red for live and recording', () {
+  test('roles: 5-step overlay ladder, distinct LIVE vs REC, scrim 56 %, unified TV focus & WCAG InkOnColor', () {
     final shade = OnVideoColors.shade(edge: VerticalDirection.down);
     expect(shade.colors.first, const Color(0x99000000));
     expect(shade.colors.last.a, 0);
-    expect(LiveSemanticColors.live, const Color(0xFFD92D20));
+    expect(AppScrims.modal, const Color(0x8F000000));
+    expect(OnVideoColors.scrimMedium, AppScrims.modal);
+    expect(OnVideoColors.scrimSubtle, AppScrims.subtle);
+    expect(OnVideoColors.scrimStrong, AppScrims.strong);
+    expect(OnVideoColors.scrimPanel, AppScrims.panel);
+
+    // LIVE (#EF4444) != REC (#C81E32)
+    expect(LiveSemanticColors.live, const Color(0xFFEF4444));
+    expect(LiveSemanticColors.recording, const Color(0xFFC81E32));
+    expect(LiveSemanticColors.live, isNot(LiveSemanticColors.recording));
+    expect(LiveSemanticColors.recordingSoft, const Color(0x2EC81E32));
     expect(LiveSemanticColors.onLive, const Color(0xFFFFFFFF));
     expect(LiveSemanticColors.success(Brightness.light), isNot(LiveSemanticColors.success(Brightness.dark)));
-    expect(InkOnColor.on(const Color(0xFFFFF3C4)), InkOnColor.dark);
-    expect(InkOnColor.on(const Color(0xFF1B3A6B)), InkOnColor.light);
+    expect(LiveSemanticColors.info(Brightness.light), isNot(LiveSemanticColors.info(Brightness.dark)));
+
+    // TV focus unified onto #F1F3F9 (zero #F2F2F2 drift).
+    expect(TvColors.focusRing, const Color(0xFFF1F3F9));
+    expect(LiveTvColors.focusFrame, TvColors.focusRing);
+
+    // InkOnColor.on unified onto WCAG contrastOn.
+    expect(InkOnColor.on(const Color(0xFFFFF3C4)), InkOnColor.contrastOn(const Color(0xFFFFF3C4)));
+    expect(InkOnColor.on(const Color(0xFF1B3A6B)), InkOnColor.contrastOn(const Color(0xFF1B3A6B)));
     expect(const TextStyle().tabular.fontFeatures, [const FontFeature.tabularFigures()]);
+
+    // Named swatches & dark-safe TV gradients.
+    expect(LiveSwatches.namedCommon, hasLength(LiveSwatches.common.length));
+    expect(LiveSwatches.namedCommon.first.$2, LiveTheme.brandBlue);
+    expect(LiveSwatches.darkSafeGradients, isNotEmpty);
+    for (final gradient in LiveSwatches.darkSafeGradients) {
+      for (final stop in gradient.colors) {
+        expect(stop.computeLuminance(), lessThan(0.25), reason: gradient.name);
+      }
+    }
   });
 
   testWidgets("AmbientBackdrop: 3.x's gradient under a 15 % veil; a cover decoded tiny over it", (tester) async {

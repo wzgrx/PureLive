@@ -1,8 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:live_core/live_core.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pure_live/features/live_play/danmaku/super_chat_unread.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/playback_lines.dart';
@@ -11,7 +12,6 @@ import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_room_card.dart';
-import 'package:pure_live/tv/widgets/tv_video_frame_capture.dart';
 
 /// The room's state over the picture: entering, buffering, offline, failed
 /// or restricted, with what OK does (pure_live_TV's placeholders).
@@ -69,16 +69,16 @@ class TvRoomStatus extends StatelessWidget {
               else if (icon != null)
                 Icon(icon, color: OnVideoColors.secondary, size: scale(72)),
               if (title != null && title.isNotEmpty) ...[
-                SizedBox(height: scale(16)),
+                SizedBox(height: scale.px(10)),
                 Text(
                   title,
                   key: const ValueKey('tv-room-status'),
                   textAlign: TextAlign.center,
-                  style: scale.style(28, weight: FontWeight.w600, color: OnVideoColors.foreground),
+                  style: scale.font(TvTextSize.heading, weight: FontWeight.w600, color: OnVideoColors.foreground),
                 ),
               ],
               if (subtitle != null && subtitle.isNotEmpty && subtitle != title) ...[
-                SizedBox(height: scale(8)),
+                SizedBox(height: scale.px(6)),
                 Text(
                   subtitle,
                   textAlign: TextAlign.center,
@@ -86,10 +86,10 @@ class TvRoomStatus extends StatelessWidget {
                 ),
               ],
               if (action != null) ...[
-                SizedBox(height: scale(20)),
+                SizedBox(height: scale.px(12)),
                 Text(
                   action,
-                  style: scale.style(20, weight: FontWeight.w600, color: OnVideoColors.secondary),
+                  style: scale.font(TvTextSize.body, weight: FontWeight.w600, color: OnVideoColors.secondary),
                 ),
               ],
             ],
@@ -121,19 +121,24 @@ class TvChannelBanner extends StatelessWidget {
     final title = room.title.trim();
     return Container(
       key: const ValueKey('tv-room-banner'),
-      margin: EdgeInsets.all(scale(32)),
-      padding: EdgeInsets.symmetric(horizontal: scale.text(24), vertical: scale.text(16)),
-      decoration: BoxDecoration(color: OnVideoColors.coverDim, borderRadius: BorderRadius.circular(scale(20))),
+      margin: EdgeInsets.fromLTRB(
+        scale.px(TvOverscan.horizontal),
+        scale.px(TvOverscan.vertical),
+        scale.px(TvOverscan.horizontal),
+        0,
+      ),
+      padding: EdgeInsets.symmetric(horizontal: scale.px(18), vertical: scale.px(12)),
+      decoration: BoxDecoration(color: OnVideoColors.coverDim, borderRadius: BorderRadius.circular(scale.px(14))),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             '${index + 1}',
-            style: scale.style(44, weight: FontWeight.w800, color: OnVideoColors.foreground),
+            style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: OnVideoColors.foreground).tabular,
           ),
-          SizedBox(width: scale(20)),
+          SizedBox(width: scale.px(14)),
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: scale(760)),
+            constraints: BoxConstraints(maxWidth: scale.px(420)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -142,13 +147,13 @@ class TvChannelBanner extends StatelessWidget {
                   room.displayNick(platformName(room.platform)),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: scale.style(26, weight: FontWeight.w700, color: OnVideoColors.foreground),
+                  style: scale.font(TvTextSize.row, weight: FontWeight.w600, color: OnVideoColors.foreground),
                 ),
                 Text(
                   '${platformName(room.platform)} · ${title.isEmpty ? i18n('untitled_room') : title} · ${index + 1}/$count',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: scale.style(19, color: OnVideoColors.secondary),
+                  style: scale.font(TvTextSize.small, color: OnVideoColors.secondary),
                 ),
               ],
             ),
@@ -159,10 +164,10 @@ class TvChannelBanner extends StatelessWidget {
   }
 }
 
-/// The control layer at the bottom (pure_live_TV's control bar, the basic
-/// part): the room's title, streamer and audience, then quality, line,
-/// danmaku, follow, refresh and the room list. The first button has the
-/// focus when the layer opens; Left and Right walk the buttons.
+/// The streamlined 10-foot control overlay (`TV-041`, `TV-042`, Sheet 12):
+/// room title + metadata, 6 primary remote pills (`画质 · 线路 · 弹幕 · 关注 ·
+/// 房间列表 · 更多设置`) that fit comfortably inside 5% overscan on 720p/1080p,
+/// and a truthful `≥14dp` remote key legend.
 class TvRoomControls extends StatelessWidget {
   /// Creates the layer.
   const new({
@@ -173,16 +178,8 @@ class TvRoomControls extends StatelessWidget {
     required this.onLine,
     required this.onDanmaku,
     required this.onFollow,
-    required this.onRefresh,
     required this.onList,
-    this.onSuperChat,
-    this.onChat,
-    this.chatFocus,
-    this.onGain,
-    this.captureAction,
-    this.captureFocus,
-    this.onCapture,
-    this.onCaptureFocus,
+    this.onSettings,
     this.firstButton,
     super.key,
   });
@@ -212,35 +209,11 @@ class TvRoomControls extends StatelessWidget {
   /// Follows or unfollows.
   final VoidCallback onFollow;
 
-  /// Loads the room again.
-  final VoidCallback onRefresh;
-
   /// Opens the room list.
   final VoidCallback onList;
 
-  /// Opens the room's persistent signed gain setting.
-  final VoidCallback? onGain;
-
-  /// Page-owned original-frame command; absent in old standalone previews.
-  final TvVideoFrameCaptureAction? captureAction;
-
-  /// Stable remote target for the capture action.
-  final FocusNode? captureFocus;
-
-  /// Captures through the page's current-source fence.
-  final VoidCallback? onCapture;
-
-  /// Renews the page's controls timeout when the action is focused.
-  final ValueChanged<bool>? onCaptureFocus;
-
-  /// Opens active super chats; null when there are none or the entry is off.
-  final VoidCallback? onSuperChat;
-
-  /// Opens the complete existing chat list for this same room.
-  final VoidCallback? onChat;
-
-  /// Stable remote focus restored after leaving the complete list.
-  final FocusNode? chatFocus;
+  /// Opens the unified Forced-Dark 380dp settings & tools drawer.
+  final VoidCallback? onSettings;
 
   @override
   Widget build(BuildContext context) =>
@@ -258,7 +231,12 @@ class TvRoomControls extends StatelessWidget {
     ];
     return Container(
       key: const ValueKey('tv-room-controls'),
-      padding: EdgeInsets.fromLTRB(scale(48), scale(80), scale(48), scale(36)),
+      padding: EdgeInsets.fromLTRB(
+        scale.px(TvOverscan.horizontal),
+        scale.px(44),
+        scale.px(TvOverscan.horizontal),
+        scale.px(TvOverscan.vertical),
+      ),
       decoration: BoxDecoration(gradient: OnVideoColors.shade(edge: VerticalDirection.down)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,8 +244,8 @@ class TvRoomControls extends StatelessWidget {
         children: [
           Row(
             children: [
-              CommonAvatar(avatarUrl: room.avatar, fallbackName: room.nick, radius: scale.text(28)),
-              SizedBox(width: scale(18)),
+              CommonAvatar(avatarUrl: room.avatar, fallbackName: room.nick, radius: scale.px(20)),
+              SizedBox(width: scale.px(12)),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,7 +254,7 @@ class TvRoomControls extends StatelessWidget {
                       title.isEmpty ? i18n('untitled_room') : title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: scale.style(30, weight: FontWeight.w700, color: OnVideoColors.foreground),
+                      style: scale.font(TvTextSize.heading, weight: FontWeight.w600, color: OnVideoColors.foreground),
                     ),
                     Text(
                       [
@@ -287,16 +265,17 @@ class TvRoomControls extends StatelessWidget {
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: scale.font(TvTextSize.small, weight: FontWeight.w700, color: OnVideoColors.foreground),
+                      style: scale.font(TvTextSize.small, weight: FontWeight.w600, color: OnVideoColors.secondary),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          SizedBox(height: scale(24)),
+          SizedBox(height: scale.px(14)),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(vertical: scale.px(TvOverscan.focusOutset)),
             clipBehavior: Clip.none,
             child: Row(
               children: [
@@ -330,31 +309,6 @@ class TvRoomControls extends StatelessWidget {
                     onTap: onDanmaku,
                   ),
                 ),
-                if (onChat != null)
-                  _gap(
-                    scale,
-                    TvButton(
-                      key: const ValueKey('tv-room-chat-list'),
-                      focusNode: chatFocus,
-                      icon: AppIcons.chatColumn,
-                      label: i18n('danmaku_style_open_list'),
-                      onTap: onChat,
-                    ),
-                  ),
-                if (onSuperChat != null)
-                  _gap(
-                    scale,
-                    SuperChatUnreadBadge(
-                      count: controller.unreadSuperChatCount,
-                      scale: scale.px(1),
-                      child: TvButton(
-                        key: const ValueKey('tv-room-super-chat'),
-                        icon: AppIcons.superChatMark,
-                        label: i18n('super_chat'),
-                        onTap: onSuperChat,
-                      ),
-                    ),
-                  ),
                 _gap(
                   scale,
                   TvButton(
@@ -368,54 +322,31 @@ class TvRoomControls extends StatelessWidget {
                 _gap(
                   scale,
                   TvButton(
-                    key: const ValueKey('tv-room-refresh'),
-                    icon: AppIcons.refresh,
-                    label: i18n('refresh'),
-                    onTap: onRefresh,
+                    key: const ValueKey('tv-room-list'),
+                    icon: TvIcons.roomList,
+                    label: i18n('tv_room_list'),
+                    onTap: onList,
                   ),
                 ),
-                if (captureAction != null && onCapture != null)
-                  _gap(
-                    scale,
-                    TvVideoFrameCaptureButton(
-                      buttonKey: const ValueKey('tv-room-capture-frame'),
-                      action: captureAction!,
-                      session: controller.session,
-                      ready:
-                          controller.stage == RoomStage.playing && !controller.switching && !controller.switchingLine,
-                      focusNode: captureFocus,
-                      onFocusChange: onCaptureFocus,
-                      onCapture: onCapture!,
-                    ),
+                if (onSettings != null)
+                  TvButton(
+                    key: const ValueKey('tv-room-more'),
+                    icon: TvIcons.menuSettings,
+                    label: i18n('tv_room_more_settings'),
+                    onTap: onSettings,
                   ),
-                if (onGain != null)
-                  _gap(
-                    scale,
-                    TvButton(
-                      key: const ValueKey('tv-room-gain'),
-                      icon: AppIcons.roomVolume,
-                      label: i18n('room_gain'),
-                      onTap: onGain,
-                    ),
-                  ),
-                TvButton(
-                  key: const ValueKey('tv-room-list'),
-                  icon: TvIcons.roomList,
-                  label: i18n('tv_room_list'),
-                  onTap: onList,
-                ),
               ],
             ),
           ),
-          SizedBox(height: scale(16)),
-          Text(i18n('tv_room_keys_hint'), style: scale.style(17, color: OnVideoColors.secondary)),
+          SizedBox(height: scale.px(8)),
+          Text(i18n('tv_room_keys_hint'), style: scale.font(TvTextSize.small, color: OnVideoColors.secondary)),
         ],
       ),
     );
   }
 
   Widget _gap(TvScale scale, Widget child) => Padding(
-    padding: EdgeInsets.only(right: scale(16)),
+    padding: EdgeInsets.only(right: scale.px(10)),
     child: child,
   );
 }
@@ -426,6 +357,10 @@ class TvRoomControls extends StatelessWidget {
 class TvRoomList extends StatefulWidget {
   /// Creates the list.
   const new({required this.rooms, required this.current, required this.onPick, super.key});
+
+  /// Maximum rows mounted per page slice so 10,000+ follow lists stay bounded
+  /// in memory and scroll layout cost on low-RAM TV boxes (#332).
+  static const int pageSize = 60;
 
   /// The rooms.
   final List<LiveRoom> rooms;
@@ -443,6 +378,14 @@ class TvRoomList extends StatefulWidget {
 class _TvRoomListState extends State<TvRoomList> {
   ScrollController? _scroll;
   final FocusNode _current = FocusNode(debugLabel: 'tv room list current');
+  late int _page = _pageOf(widget.current, widget.rooms.length);
+
+  static int _totalPages(int count) => count <= 0 ? 1 : (count + TvRoomList.pageSize - 1) ~/ TvRoomList.pageSize;
+
+  static int _pageOf(int index, int count) {
+    if (count <= 0) return 0;
+    return index.clamp(0, count - 1) ~/ TvRoomList.pageSize;
+  }
 
   @override
   void initState() {
@@ -451,6 +394,25 @@ class _TvRoomListState extends State<TvRoomList> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _current.context != null) _current.requestFocus();
     });
+  }
+
+  @override
+  void didUpdateWidget(TvRoomList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final pages = _totalPages(widget.rooms.length);
+    if (widget.current != oldWidget.current) {
+      _page = _pageOf(widget.current, widget.rooms.length);
+    } else if (_page >= pages) {
+      _page = pages - 1;
+    }
+  }
+
+  void _setPage(int nextPage) {
+    final pages = _totalPages(widget.rooms.length);
+    final clamped = nextPage.clamp(0, pages - 1);
+    if (clamped == _page) return;
+    setState(() => _page = clamped);
+    if (_scroll?.hasClients == true) _scroll!.jumpTo(0);
   }
 
   @override
@@ -466,35 +428,79 @@ class _TvRoomListState extends State<TvRoomList> {
     final scale = TvScale.of(context);
     final rooms = widget.rooms;
     final current = widget.current;
-    final extent = scale.text(112);
-    // The current room is built (and focused) at once.
-    final scroll = _scroll ??= ScrollController(initialScrollOffset: (current - 2).clamp(0, rooms.length) * extent);
-    final width = scale.text(560);
+    final totalPages = _totalPages(rooms.length);
+    final page = _page.clamp(0, totalPages - 1);
+    final start = page * TvRoomList.pageSize;
+    final end = math.min(rooms.length, start + TvRoomList.pageSize);
+    final sliceCount = math.max(0, end - start);
+    final localCurrent = current >= start && current < end ? current - start : 0;
+    final extent = scale.pxText(72);
+    // The current room is built (and focused) at once within the active slice.
+    final scroll = _scroll ??= ScrollController(initialScrollOffset: (localCurrent - 2).clamp(0, sliceCount) * extent);
+    final width = math.min(scale.px(380), MediaQuery.sizeOf(context).width * 0.44);
     return Container(
       key: const ValueKey('tv-room-panel'),
       width: width,
-      color: palette.background.withValues(alpha: 0.92),
+      color: palette.drawerSurface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(scale(28), scale(28), scale(28), scale(12)),
+            padding: EdgeInsets.fromLTRB(scale.px(20), scale.px(TvOverscan.vertical), scale.px(20), scale.px(12)),
             child: Text(
               '${i18n('tv_room_list')} (${rooms.length})',
-              style: scale.font(TvTextSize.title, weight: FontWeight.w700, color: palette.text),
+              style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
             ),
           ),
+          if (totalPages > 1)
+            Padding(
+              padding: EdgeInsets.fromLTRB(scale.px(14), 0, scale.px(14), scale.px(8)),
+              child: Row(
+                children: [
+                  TvButton(
+                    key: const ValueKey('tv-room-list-prev-page'),
+                    small: true,
+                    label: i18n('prev_page'),
+                    onTap: page > 0 ? () => _setPage(page - 1) : null,
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${page + 1} / $totalPages',
+                      key: const ValueKey('tv-room-list-page-indicator'),
+                      textAlign: TextAlign.center,
+                      style: scale
+                          .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
+                          .tabular,
+                    ),
+                  ),
+                  TvButton(
+                    key: const ValueKey('tv-room-list-next-page'),
+                    small: true,
+                    label: i18n('next_page'),
+                    onTap: page + 1 < totalPages ? () => _setPage(page + 1) : null,
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: ListView.builder(
               controller: scroll,
-              padding: EdgeInsets.symmetric(horizontal: scale(20), vertical: scale(8)),
+              padding: EdgeInsets.fromLTRB(
+                scale.px(14),
+                scale.px(TvOverscan.focusOutset),
+                scale.px(14),
+                scale.px(TvOverscan.vertical),
+              ),
               itemExtent: extent,
-              itemCount: rooms.length,
-              itemBuilder: (context, index) {
+              scrollCacheExtent: ScrollCacheExtent.pixels(extent * 2),
+              addAutomaticKeepAlives: false,
+              itemCount: sliceCount,
+              itemBuilder: (context, localIndex) {
+                final index = start + localIndex;
                 final room = rooms[index];
                 final title = room.title.trim();
                 return Padding(
-                  padding: EdgeInsets.only(bottom: scale(8)),
+                  padding: EdgeInsets.only(bottom: scale.px(6)),
                   child: TvFocusable(
                     key: ValueKey('tv-room-list-$index'),
                     focusNode: index == current ? _current : null,
@@ -503,22 +509,28 @@ class _TvRoomListState extends State<TvRoomList> {
                     builder: (context, focused) {
                       final color = index == current ? palette.onSelected : palette.text;
                       return Container(
-                        padding: EdgeInsets.symmetric(horizontal: scale.text(16)),
+                        padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(6)),
                         decoration: BoxDecoration(
                           color: index == current ? palette.selected : (focused ? palette.highest : null),
-                          borderRadius: BorderRadius.circular(scale(14)),
+                          borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
                         ),
                         child: Row(
                           children: [
                             SizedBox(
-                              width: scale.text(44),
+                              width: scale.px(30),
                               child: Text(
                                 '${index + 1}',
-                                style: scale.style(22, weight: FontWeight.w800, color: color.withValues(alpha: 0.7)),
+                                style: scale
+                                    .font(
+                                      TvTextSize.body,
+                                      weight: FontWeight.w600,
+                                      color: color.withValues(alpha: 0.72),
+                                    )
+                                    .tabular,
                               ),
                             ),
-                            PlatformLogo(room.platform, size: scale.text(28)),
-                            SizedBox(width: scale(12)),
+                            PlatformLogo(room.platform, size: scale.px(20)),
+                            SizedBox(width: scale.px(10)),
                             Expanded(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -527,18 +539,28 @@ class _TvRoomListState extends State<TvRoomList> {
                                   TvMarquee(
                                     text: title.isEmpty ? room.displayNick(platformName(room.platform)) : title,
                                     running: focused,
-                                    style: scale.font(TvTextSize.body, weight: FontWeight.w600, color: color),
+                                    style: scale.font(
+                                      TvTextSize.body,
+                                      weight: FontWeight.w600,
+                                      color: color,
+                                      height: 1.25,
+                                    ),
                                   ),
                                   Text(
                                     room.displayNick(platformName(room.platform)),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: scale.font(TvTextSize.small, weight: FontWeight.w700, color: color),
+                                    style: scale.font(
+                                      TvTextSize.small,
+                                      weight: FontWeight.w700,
+                                      color: color.withValues(alpha: 0.8),
+                                      height: 1.25,
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                            if (index == current) Icon(AppIcons.play, color: palette.onSelected, size: scale.text(28)),
+                            if (index == current) Icon(AppIcons.play, color: palette.onSelected, size: scale.px(20)),
                           ],
                         ),
                       );

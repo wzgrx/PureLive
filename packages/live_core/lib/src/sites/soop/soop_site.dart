@@ -370,7 +370,7 @@ final class SoopSite extends LiveSite
     // its own short bound ([_emoteWait]) keeps it from holding the room.
     final emoteTable = withDanmaku && emotes != null
         ? emotes.timeout(_emoteWait, onTimeout: () => const {})
-        : Future.value(const <String, String>{});
+        : Future.syncValue(const <String, String>{});
     final response = await _player(id, type: 'live');
     return SoopApi.roomDetail(
       response.text,

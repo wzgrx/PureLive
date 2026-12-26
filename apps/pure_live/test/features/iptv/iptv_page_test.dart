@@ -190,11 +190,12 @@ void main() {
   testWidgets('issue 133: populated IPTV settings align with an embedded settings column', (tester) async {
     await _pump(tester, size: const Size(1280, 900), embedded: true);
     final stats = find.byType(IptvStats);
-    expect(tester.getRect(stats).left, 24);
+    const expectedLeft = (1280 - readableContentMaxWidth) / 2;
+    expect(tester.getRect(stats).left, closeTo(expectedLeft, 1e-6));
     expect(tester.getRect(stats).width, readableContentMaxWidth);
     expect(
       tester.widget<Text>(find.descendant(of: find.byType(AppBar), matching: find.byType(Text)).first).style?.fontSize,
-      18,
+      closeTo(18, 1e-9),
     );
     expect(tester.takeException(), isNull);
   });
@@ -521,7 +522,7 @@ void main() {
         },
       );
       final card = tester.getRect(find.byKey(ValueKey('iptv-card-${playlist.id}')));
-      expect(card.width, lessThanOrEqualTo(720));
+      expect(card.width, lessThanOrEqualTo(readableContentMaxWidth));
       expect(card.center.dx, closeTo(size.width / 2, 1));
       expect(find.byKey(ValueKey('iptv-actions-row-${playlist.id}')), findsOneWidget);
       final sync = tester.getRect(find.byKey(ValueKey('iptv-sync-${playlist.id}')));
@@ -656,8 +657,8 @@ void main() {
     expect(find.text('选择 M3U / M3U8 / TXT 文件'), findsOneWidget);
     expect(find.text('填订阅地址，以后可以同步'), findsOneWidget);
     expect(find.text('粘贴 M3U 或 TXT 列表的内容'), findsOneWidget);
-    // No buttons: a choice or a tap outside (3.x).
-    expect(find.text('取消'), findsNothing);
+    // BR-083: AppModalDialog includes an explicit Cancel button alongside choices.
+    expect(find.byKey(const ValueKey('iptv-origin-cancel')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _settle(tester);
     expect(find.byKey(const ValueKey('iptv-origin-file')), findsNothing);
@@ -854,7 +855,11 @@ void main() {
     final decoration =
         tester.widget<DecoratedBox>(find.descendant(of: card, matching: find.byType(DecoratedBox)).first).decoration
             as BoxDecoration;
-    expect(decoration.border, isNull, reason: 'The current source tag must not paint a persistent selection box');
+    expect(
+      decoration.border,
+      Border.all(color: LiveColorTokens.lightPaper.borderSubtle),
+      reason: 'The current source tag keeps the neutral L1 hairline and must not paint a persistent selection box',
+    );
 
     await _tap(tester, row);
     expect(find.textContaining('在热门 → 网络顶上也能直接切换'), findsOneWidget);

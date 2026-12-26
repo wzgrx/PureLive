@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_ui/live_ui.dart';
@@ -13,6 +14,7 @@ import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/shared/backup/backup_data.dart';
 import 'package:pure_live/shared/backup/backup_preview_dialog.dart';
 import 'package:pure_live/shared/backup/sync_parts.dart';
+import 'package:pure_live/shared/backup/sync_parts_picker.dart';
 import 'package:pure_live/shared/qr_scan.dart';
 import 'package:pure_live/shared/settings/settings_text_presenter.dart';
 
@@ -42,10 +44,13 @@ typedef _PartRow = ({SyncPart part, String text});
 /// code's text). Taking settings shows what they change first.
 class RemoteReceiverPage extends ConsumerStatefulWidget {
   /// Creates the page for [route].
-  const new({required this.route, super.key});
+  const new({required this.route, this.onBack, super.key});
 
   /// The path and arguments the page was opened with.
   final RouteArgs route;
+
+  /// Returns to the settings overview in the narrow form of an embedded page.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<RemoteReceiverPage> createState() => _RemoteReceiverPageState();
@@ -293,10 +298,9 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
           ),
         ),
       for (final part in preview.parts)
-        if (SyncPart.of(part.kind) case final sync?
-            when held.contains(sync)) // Device sync still writes the file's lists as they are (覆盖).
-          if (SyncPart.of(part.kind) case final sync? when held.contains(sync))
-            (part: sync, text: restorePartText(part, RestoreMode.replace)),
+        // Device sync still writes the file's lists as they are (覆盖).
+        if (SyncPart.of(part.kind) case final sync? when held.contains(sync))
+          (part: sync, text: restorePartText(part, RestoreMode.replace)),
       if (held.contains(SyncPart.accounts))
         (
           part: SyncPart.accounts,
@@ -405,6 +409,7 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
       appBar: settingsPageAppBar(
         context,
         title: i18n('remote_sync'),
+        onBack: widget.onBack,
         actions: [
           if (QrScan.available)
             IconButton(
@@ -413,12 +418,6 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
               onPressed: () => unawaited(_scan()),
               icon: const Icon(AppIcons.scanQr),
             ),
-          IconButton(
-            key: const ValueKey('remote-sync-toggle'),
-            onPressed: _service.running ? _service.stop : _service.start,
-            icon: Icon(_service.running ? AppIcons.syncStop : AppIcons.syncStart),
-            tooltip: i18n(_service.running ? 'stop' : 'start'),
-          ),
         ],
         bottom: _service.syncing
             ? const PreferredSize(
@@ -483,39 +482,19 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
     ),
   );
 
-  /// A titled card (the settings groups' look; titles outside, c10).
-  Widget _group(String title, Widget child, {bool first = false, Widget? trailing}) {
-    final colors = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+  /// Canonical [SettingsGroup] wrapper replacing bespoke container cards (`ST-261`).
+  Widget _group(String title, Widget child, {bool first = false, Widget? trailing}) => SettingsGroup(
+    title: title,
+    first: first,
+    children: [
+      if (trailing != null)
         Padding(
-          padding: EdgeInsets.fromLTRB(16, first ? 12 : 18, 8, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: context.textStyles.t13.copyWith(fontWeight: FontWeight.w600, color: colors.primary),
-                  ),
-                ),
-              ),
-              ?trailing,
-            ],
-          ),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+          child: Align(alignment: AlignmentDirectional.centerEnd, child: trailing),
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            borderRadius: const BorderRadius.all(Radius.circular(16)),
-          ),
-          child: child,
-        ),
-      ],
-    );
-  }
+      child,
+    ],
+  );
 
   Widget? _searching() {
     if (!_service.running) return null;
@@ -539,105 +518,124 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
     final styles = context.textStyles;
     final service = _service;
     final noAddress = service.address.isEmpty;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-      child: Column(
-        children: [
-          if (noAddress) ...[
-            Container(
-              key: const ValueKey('remote-sync-no-address'),
-              width: 96,
-              height: 96,
-              decoration: BoxDecoration(color: colors.surfaceContainerHigh, shape: BoxShape.circle),
-              child: Icon(AppIcons.networkError, size: 48, color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
-            Text(i18n('remote_sync_no_address'), style: styles.t16.copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            Text(
-              i18n('remote_sync_no_address_hint'),
-              textAlign: TextAlign.center,
-              style: styles.t13.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ] else ...[
-            if (service.qrData.isNotEmpty) QrCodeWidget(key: const ValueKey('remote-sync-qr'), data: service.qrData),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // One line: an address split mid-number misleads (A04.1);
-                // large text shrinks it to fit instead.
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _valueText(
-                      service.address,
-                      key: const ValueKey('remote-sync-address'),
-                      maxLines: 1,
-                      style: styles.t18.copyWith(fontWeight: FontWeight.w600).tabular,
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsSwitchRow(
+          key: const ValueKey('remote-sync-toggle'),
+          icon: service.running ? AppIcons.syncStop : AppIcons.syncStart,
+          title: i18n('remote_sync_enable'),
+          value: service.running,
+          onChanged: (enabled) => unawaited(enabled ? service.start() : service.stop()),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.md),
+          child: Column(
+            children: [
+              if (noAddress) ...[
+                Container(
+                  key: const ValueKey('remote-sync-no-address'),
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(color: colors.surfaceContainerHigh, shape: BoxShape.circle),
+                  child: Icon(AppIcons.networkError, size: 48, color: colors.onSurfaceVariant),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(i18n('remote_sync_no_address'), style: styles.t16.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  i18n(isAndroid ? 'remote_sync_no_address_hint' : 'remote_sync_no_address_hint_generic'),
+                  textAlign: TextAlign.center,
+                  style: styles.t13.copyWith(color: colors.onSurfaceVariant),
+                ),
+              ] else ...[
+                if (service.qrData.isNotEmpty)
+                  QrCodeCard(
+                    key: const ValueKey('remote-sync-qr'),
+                    data: service.qrData,
+                    status: QrCodeStatus.ready,
+                    size: 196,
+                  ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // One line: an address split mid-number misleads (A04.1);
+                    // large text shrinks it to fit instead.
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: _valueText(
+                          service.address,
+                          key: const ValueKey('remote-sync-address'),
+                          maxLines: 1,
+                          style: styles.t18.copyWith(fontWeight: FontWeight.w600).tabular,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('remote-sync-copy'),
+                      tooltip: i18n('remote_sync_copy_address'),
+                      icon: const Icon(AppIcons.copy, size: 20),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: service.address));
+                        AppNavigator.toast(i18n('remote_sync_address_copied'));
+                      },
+                    ),
+                  ],
+                ),
+                if (service.pairingCode.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(i18n('remote_sync_pairing_code'), style: styles.t12.copyWith(color: colors.onSurfaceVariant)),
+                  _valueText(
+                    service.pairingCode,
+                    key: const ValueKey('remote-sync-code'),
+                    // 28 by default: the app bar title size × 28 / 20.
+                    style: styles.t20.emphasis
+                        .copyWith(
+                          fontSize: LiveFontSizes.of(Theme.of(context).textTheme).titleLarge * 28 / 20,
+                          letterSpacing: 6,
+                        )
+                        .tabular,
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(i18n('remote_sync_scan_hint'), style: styles.t13.copyWith(color: colors.onSurfaceVariant)),
+                ],
+              ],
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                key: const ValueKey('remote-sync-status'),
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    service.running ? AppIcons.syncRunning : AppIcons.syncNotRunning,
+                    size: 18,
+                    color: service.running ? colors.primary : colors.error,
+                  ),
+                  const SizedBox(width: 6),
+                  // Wraps instead of running off the card (A04.1: large text).
+                  Flexible(
+                    child: Text(
+                      i18n(service.running ? 'remote_sync_running' : 'remote_sync_not_running'),
+                      style: styles.t14.copyWith(color: service.running ? colors.onSurface : colors.error),
                     ),
                   ),
-                ),
-                IconButton(
-                  key: const ValueKey('remote-sync-copy'),
-                  tooltip: i18n('remote_sync_copy_address'),
-                  icon: const Icon(AppIcons.copy, size: 20),
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: service.address));
-                    AppNavigator.toast(i18n('remote_sync_address_copied'));
-                  },
-                ),
-              ],
-            ),
-            if (service.pairingCode.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(i18n('remote_sync_pairing_code'), style: styles.t12.copyWith(color: colors.onSurfaceVariant)),
-              _valueText(
-                service.pairingCode,
-                key: const ValueKey('remote-sync-code'),
-                // 28 by default: the app bar title size × 28 / 20.
-                style: styles.t20.emphasis
-                    .copyWith(
-                      fontSize: LiveFontSizes.of(Theme.of(context).textTheme).titleLarge * 28 / 20,
-                      letterSpacing: 6,
-                    )
-                    .tabular,
-              ),
-              const SizedBox(height: 4),
-              Text(i18n('remote_sync_scan_hint'), style: styles.t13.copyWith(color: colors.onSurfaceVariant)),
-            ],
-          ],
-          const SizedBox(height: 8),
-          SettingsSwitchRow(
-            key: const ValueKey('remote-sync-accounts'),
-            title: i18n('remote_sync_include_accounts'),
-            subtitle: i18n('remote_sync_include_accounts_hint'),
-            subtitleMaxLines: null,
-            value: service.includeAccounts,
-            onChanged: (value) => setState(() => service.includeAccounts = value),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            key: const ValueKey('remote-sync-status'),
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                service.running ? AppIcons.syncRunning : AppIcons.syncNotRunning,
-                size: 18,
-                color: service.running ? colors.primary : colors.error,
-              ),
-              const SizedBox(width: 6),
-              // Wraps instead of running off the card (A04.1: large text).
-              Flexible(
-                child: Text(
-                  i18n(service.running ? 'remote_sync_running' : 'remote_sync_not_running'),
-                  style: styles.t14.copyWith(color: service.running ? colors.onSurface : colors.error),
-                ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        ),
+        SettingsSwitchRow(
+          key: const ValueKey('remote-sync-accounts'),
+          icon: service.includeAccounts ? AppIcons.warning : AppIcons.platformAccounts,
+          title: i18n('remote_sync_include_accounts'),
+          subtitle: i18n('remote_sync_include_accounts_hint'),
+          subtitleMaxLines: null,
+          value: service.includeAccounts,
+          onChanged: (value) => setState(() => service.includeAccounts = value),
+        ),
+      ],
     );
   }
 
@@ -778,7 +776,7 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
     ),
   );
 
-  /// "接收配置" (outlined) then "发送配置" (filled), everywhere (c4).
+  /// "接收配置" (outlined) then "发送配置" (filled), unified on 12 px radius (`ST-262`).
   Widget _buttons({required VoidCallback onReceive, required VoidCallback onSend}) {
     final busy = _service.syncing;
     return Row(
@@ -787,17 +785,23 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
           child: OutlinedButton.icon(
             key: const ValueKey('remote-sync-receive'),
             onPressed: busy ? null : onReceive,
-            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+            ),
             icon: const Icon(AppIcons.receive),
             label: Text(i18n('remote_sync_receive')),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: FilledButton.icon(
             key: const ValueKey('remote-sync-send'),
             onPressed: busy ? null : onSend,
-            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
+            ),
             icon: const Icon(AppIcons.send),
             label: Text(i18n('remote_sync_send')),
           ),
@@ -863,7 +867,7 @@ class _PairingCodeDialogState extends State<_PairingCodeDialog> {
                               height: 52,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: AppRadii.input,
                                 border: Border.all(
                                   color: i == value.text.length ? colors.primary : colors.outline,
                                   width: i == value.text.length ? 2 : 1,
@@ -988,40 +992,6 @@ class _SyncPartsDialogState extends State<_SyncPartsDialog> {
 
   void _done() => Navigator.of(context).pop(<SyncPart>{..._chosen, if (_withAlways) ...widget.always});
 
-  Widget _box({
-    required Key key,
-    required String text,
-    required bool? value,
-    required VoidCallback? onTap,
-    bool tristate = false,
-    TextStyle? style,
-  }) => InkWell(
-    key: key,
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(8),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-      child: Row(
-        children: [
-          Checkbox(
-            value: value,
-            tristate: tristate,
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            onChanged: onTap == null ? null : (_) => onTap(),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text(text, style: style ?? context.textStyles.t14),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final styles = context.textStyles;
@@ -1038,28 +1008,21 @@ class _SyncPartsDialogState extends State<_SyncPartsDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ...widget.header,
-          if (widget.rows.length > 1 && !locked)
-            _box(
-              key: const ValueKey('remote-sync-part-all'),
-              text: i18n('remote_sync_parts_all'),
-              value: _all ? true : (none ? false : null),
-              tristate: true,
-              style: styles.t14SemiBold,
-              onTap: () => setState(() {
-                if (_all) {
-                  _chosen.clear();
-                } else {
-                  _chosen.addAll([for (final row in widget.rows) row.part]);
-                }
-              }),
-            ),
-          for (final row in widget.rows)
-            _box(
-              key: ValueKey('remote-sync-part-${row.part.name}'),
-              text: row.text,
-              value: _chosen.contains(row.part),
-              onTap: locked ? null : () => _set(row.part, !_chosen.contains(row.part)),
-            ),
+          SyncPartsPicker(
+            options: [for (final row in widget.rows) (part: row.part, label: row.text)],
+            selected: _chosen,
+            locked: locked,
+            allKey: const ValueKey('remote-sync-part-all'),
+            itemKey: (part) => ValueKey('remote-sync-part-${part.name}'),
+            onToggle: (part) => _set(part, !_chosen.contains(part)),
+            onToggleAll: () => setState(() {
+              if (_all) {
+                _chosen.clear();
+              } else {
+                _chosen.addAll([for (final row in widget.rows) row.part]);
+              }
+            }),
+          ),
           for (final line in widget.lines)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 6, 0, 6),

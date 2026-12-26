@@ -279,8 +279,9 @@ class _PlatformWebLoginViewState extends State<PlatformWebLoginView> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(i18n('account_web_login_title', args: {'name': widget.platform.name})),
+    appBar: settingsPageAppBar(
+      context,
+      title: i18n('account_web_login_title', args: {'name': widget.platform.name}),
       actions: [
         TextButton(
           key: const ValueKey('account-web-login-done'),

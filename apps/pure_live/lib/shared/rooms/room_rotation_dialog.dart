@@ -1,4 +1,5 @@
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
@@ -15,38 +16,50 @@ Future<RoomRotationOptions?> showRoomRotationOptions(BuildContext context, {Sett
     orElse: () => RoomRotationOrder.ordered,
   );
   var invalid = false;
-  return showDialog<RoomRotationOptions>(
+  return showAppDialog<RoomRotationOptions>(
     context: context,
     builder: (context) => StatefulBuilder(
-      builder: (context, setLocal) => AlertDialog(
-        title: Text(i18n('room_rotation_start')),
-        content: SingleChildScrollView(
-          child: Column(
+      builder: (context, setLocal) {
+        void submit() {
+          final value = int.tryParse(seconds.trim());
+          if (value == null || value < 5 || value > 86400) {
+            setLocal(() => invalid = true);
+            return;
+          }
+          Navigator.pop(context, (interval: Duration(seconds: value), order: order));
+        }
+
+        return AppModalDialog(
+          title: i18n('room_rotation_start'),
+          autofocus: false,
+          onEnter: submit,
+          content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Wrap(
-                spacing: 8,
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
                 children: [
                   for (final mode in RoomRotationOrder.values)
-                    ChoiceChip(
-                      label: Text(
-                        i18n(mode == RoomRotationOrder.ordered ? 'room_rotation_ordered' : 'room_rotation_random'),
-                      ),
+                    AppChip(
+                      label: i18n(mode == RoomRotationOrder.ordered ? 'room_rotation_ordered' : 'room_rotation_random'),
                       selected: order == mode,
-                      onSelected: (_) => setLocal(() => order = mode),
+                      onSelected: () => setLocal(() => order = mode),
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
               TextFormField(
                 key: const ValueKey('room-rotation-seconds'),
                 initialValue: seconds,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: i18n('room_rotation_interval'),
-                  errorText: invalid ? i18n('room_rotation_interval_invalid') : null,
+                onFieldSubmitted: (_) => submit(),
+                decoration: dialogFieldDecoration(
+                  context,
+                  label: i18n('room_rotation_interval'),
+                  error: invalid ? i18n('room_rotation_interval_invalid') : null,
                 ),
                 onChanged: (value) {
                   seconds = value;
@@ -55,23 +68,16 @@ Future<RoomRotationOptions?> showRoomRotationOptions(BuildContext context, {Sett
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(i18n('cancel'))),
-          FilledButton(
-            key: const ValueKey('room-rotation-confirm'),
-            onPressed: () {
-              final value = int.tryParse(seconds.trim());
-              if (value == null || value < 5 || value > 86400) {
-                setLocal(() => invalid = true);
-                return;
-              }
-              Navigator.pop(context, (interval: Duration(seconds: value), order: order));
-            },
-            child: Text(i18n('room_rotation_start')),
-          ),
-        ],
-      ),
+          actions: [
+            const DialogCancelButton(),
+            DialogActionButton(
+              key: const ValueKey('room-rotation-confirm'),
+              label: i18n('room_rotation_start'),
+              onPressed: submit,
+            ),
+          ],
+        );
+      },
     ),
   );
 }

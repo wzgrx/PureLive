@@ -48,7 +48,7 @@ final class _FakeRoom implements RoomCommands {
 
 String _keys(MenuSerializableShortcut? shortcut) {
   if (shortcut is! SingleActivator) return '';
-  return '${shortcut.control ? '⌃' : ''}${shortcut.shift ? '⇧' : ''}${shortcut.meta ? '⌘' : ''}${shortcut.trigger.keyLabel}';
+  return '${shortcut.control ? '⌃' : ''}${shortcut.alt ? '⌥' : ''}${shortcut.shift ? '⇧' : ''}${shortcut.meta ? '⌘' : ''}${shortcut.trigger.keyLabel}';
 }
 
 /// "label ⌘K" for every item of [menu], groups flattened.
@@ -73,7 +73,17 @@ void main() {
     expect(_items(menus[1]), ['链接解析… ⌘L', '多画面', '关闭窗口 ⌘W']);
     expect(_items(menus[2]), ['撤销 ⌘Z', '重做 ⇧⌘Z', '剪切 ⌘X', '拷贝 ⌘C', '粘贴 ⌘V', '全选 ⌘A', '搜索直播… ⌘F']);
     expect(_items(menus[3]), ['关注 ⌘1', '热门 ⌘2', '分区 ⌘3', '录制中心 ⌘4', '观看记录 ⌘Y', '返回 ⌘[']);
-    expect(_items(menus[4]), ['播放 / 暂停', '刷新 ⌘R', '音量', '显示弹幕', '弹幕设置', '纯音频模式', '录制', '全屏', '窗口内全屏']);
+    expect(_items(menus[4]), [
+      '播放 / 暂停 ⌘P',
+      '刷新 ⌘R',
+      '音量 ⇧⌘M',
+      '显示弹幕 ⌘D',
+      '弹幕设置 ⇧⌘D',
+      '纯音频模式 ⇧⌘A',
+      '录制 ⇧⌘R',
+      '全屏 ⇧⌘F',
+      '窗口内全屏 ⌥⌘F',
+    ]);
     expect(_items(menus[6]), ['项目主页', '更新日志']);
   });
 

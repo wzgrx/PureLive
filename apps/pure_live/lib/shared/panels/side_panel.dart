@@ -12,6 +12,28 @@ export 'package:pure_live/shared/danmaku/setting_rows.dart' show PanelCard, Pane
 /// The width of a panel on the right (landscape, tablets, desktops).
 const double roomSidePanelWidth = 360;
 
+/// Overrides visual framing for [RoomSidePanel] descendants (for example,
+/// rounded corners and dark-overlay hairline borders when floating over
+/// fullscreen video).
+class RoomSidePanelStyle extends InheritedWidget {
+  /// Applies [borderRadius] and [onVideoOverlay] to descendant [RoomSidePanel]s.
+  const new({required super.child, this.borderRadius, this.onVideoOverlay = false, super.key});
+
+  /// Rounded corners applied when the panel floats over video.
+  final BorderRadiusGeometry? borderRadius;
+
+  /// Whether the panel floats over dark video and should draw a subtle hairline border.
+  final bool onVideoOverlay;
+
+  /// Returns the nearest ancestor [RoomSidePanelStyle], if any.
+  static RoomSidePanelStyle? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RoomSidePanelStyle>();
+
+  @override
+  bool updateShouldNotify(RoomSidePanelStyle oldWidget) =>
+      borderRadius != oldWidget.borderRadius || onVideoOverlay != oldWidget.onVideoOverlay;
+}
+
 /// A panel of the room (U.2f; docs/A-界面设计/A02-组件/A02.2-弹窗组件 c10: the same
 /// [PanelFrame] and [PanelHeader] as the panels of the pages without a
 /// picture): the same look in every layout, only its place changes; under
@@ -19,23 +41,28 @@ const double roomSidePanelWidth = 360;
 /// it), on the right in landscape and on wide screens
 /// ([roomSidePanelWidth] wide, the full height, over the chat column). The
 /// picture keeps playing and is not dimmed. The header has the [title],
-/// [actions] and ✕; in portrait a downward drag on the header closes it too
-/// ([dragToClose]); Back closes it before anything else (the page).
+/// [subtitle], [actions] and ✕; in portrait a downward drag on the header closes
+/// it too ([dragToClose]); Back closes it before anything else (the page).
 class RoomSidePanel extends StatefulWidget {
   /// Creates the panel.
   const new({
     required this.title,
     required this.onClose,
     required this.child,
+    this.subtitle,
     this.actions = const [],
     this.dragToClose = false,
     this.leading,
     this.borderRadius,
+    this.onVideoOverlay = false,
     super.key,
   });
 
   /// The panel's name.
   final String title;
+
+  /// Optional secondary line under [title].
+  final String? subtitle;
 
   /// Closes the panel.
   final VoidCallback onClose;
@@ -54,7 +81,11 @@ class RoomSidePanel extends StatefulWidget {
 
   /// Rounded corners where the panel floats over the picture (the
   /// multi-view's immersive and fullscreen modes); square by default.
-  final BorderRadius? borderRadius;
+  final BorderRadiusGeometry? borderRadius;
+
+  /// Whether the panel sits over fullscreen video (uses Dark Theater surface
+  /// and a subtle 1px hairline border).
+  final bool onVideoOverlay;
 
   @override
   State<RoomSidePanel> createState() => _RoomSidePanelState();
@@ -135,41 +166,70 @@ class _RoomSidePanelState extends State<RoomSidePanel> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // The header every panel has (live_ui PanelHeader, docs/A-界面设计/A02-组件/A02.2-弹窗组件:
-    // 52 high, 17/600, ✕ in the variant ink).
+    final tokens = LiveColorTokens.of(context);
+    final inherited = RoomSidePanelStyle.maybeOf(context);
+    final effectiveRadius = widget.borderRadius ?? inherited?.borderRadius;
+    final onVideoOverlay = widget.onVideoOverlay || (inherited?.onVideoOverlay ?? false);
+    final panelColor = onVideoOverlay ? tokens.surface : scheme.surface;
+    // The header every panel has (live_ui PanelHeader, v6.0 Container 2:
+    // 18/w600 title, optional subtitle, actions, ✕ in the variant ink).
     final header = PanelHeader(
       title: widget.title,
+      subtitle: widget.subtitle,
       closeTooltip: i18n('close'),
       leading: widget.leading,
       actions: widget.actions,
       onClose: widget.onClose,
       titleKey: const ValueKey('room-panel-title'),
+      subtitleKey: const ValueKey('room-panel-subtitle'),
       closeKey: const ValueKey('room-panel-close'),
     );
+    final topHeader = widget.dragToClose
+        ? GestureDetector(
+            key: const ValueKey('room-panel-drag'),
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragStart: _started,
+            onVerticalDragUpdate: _dragged,
+            onVerticalDragEnd: _released,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xxs),
+                  child: Center(
+                    child: Container(
+                      key: const ValueKey('room-panel-handle'),
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: tokens.inkSecondary.withValues(alpha: 0.36),
+                        borderRadius: AppRadii.pill,
+                      ),
+                    ),
+                  ),
+                ),
+                header,
+              ],
+            ),
+          )
+        : header;
     return AnimatedBuilder(
       animation: _pull,
       builder: (context, panel) => Transform.translate(offset: Offset(0, math.max(0, _pull.value)), child: panel),
       child: Material(
         key: const ValueKey('room-panel'),
-        color: scheme.surface,
+        color: panelColor,
         elevation: 2,
-        borderRadius: widget.borderRadius,
+        clipBehavior: effectiveRadius != null ? Clip.antiAlias : Clip.none,
+        shape: RoundedRectangleBorder(
+          borderRadius: effectiveRadius ?? BorderRadius.zero,
+          side: onVideoOverlay ? BorderSide(color: tokens.borderSubtle) : BorderSide.none,
+        ),
         child: SafeArea(
           top: false,
           left: false,
-          child: PanelFrame(
-            header: widget.dragToClose
-                ? GestureDetector(
-                    key: const ValueKey('room-panel-drag'),
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragStart: _started,
-                    onVerticalDragUpdate: _dragged,
-                    onVerticalDragEnd: _released,
-                    child: header,
-                  )
-                : header,
-            child: widget.child,
-          ),
+          child: PanelFrame(header: topHeader, child: widget.child),
         ),
       ),
     );

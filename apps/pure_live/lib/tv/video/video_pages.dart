@@ -96,7 +96,7 @@ class _VideoPage extends StatelessWidget {
       backgroundColor: TvTheme.pageOf(context),
       body: TvBackground(
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: scale.px(96), vertical: scale.px(56)),
+          padding: TvOverscan.padding(scale),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -246,7 +246,7 @@ class _TvVideoDetailPageState extends ConsumerState<TvVideoDetailPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: scale.px(480),
+                    width: scale.px(240),
                     child: AspectRatio(
                       aspectRatio: 16 / 9,
                       child: ClipRRect(
@@ -407,16 +407,16 @@ class _TvVideoDetailPageState extends ConsumerState<TvVideoDetailPage> {
                 ),
                 SizedBox(height: scale.px(8)),
                 SizedBox(
-                  height: scale.px(330),
+                  height: scale.px(175),
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     clipBehavior: Clip.none,
                     itemCount: _related.length,
-                    separatorBuilder: (_, _) => SizedBox(width: scale.px(24)),
+                    separatorBuilder: (_, _) => SizedBox(width: scale.px(TvGridMetrics.gap)),
                     itemBuilder: (context, index) {
                       final related = _related[index];
                       return SizedBox(
-                        width: scale.px(380),
+                        width: scale.px(200),
                         child: TvVideoCard(
                           key: ValueKey('tv-video-related-$index'),
                           data: TvVideoCardData.archive(related, progress: store.progressOf(related.bvid)?.fraction),
@@ -699,7 +699,8 @@ class _TvVideoSpacePageState extends ConsumerState<TvVideoSpacePage> {
               ],
               TvButton(
                 key: const ValueKey('tv-video-space-order'),
-                label: '${i18n(_orders[_order]!)} ⌄',
+                label: i18n(_orders[_order]!),
+                trailingIcon: TvIcons.choice,
                 onTap: () => unawaited(_chooseOrder()),
               ),
             ],

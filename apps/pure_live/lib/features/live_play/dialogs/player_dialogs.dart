@@ -40,6 +40,7 @@ Future<void> showRoomOrientationMenu(
   BuildContext anchor,
   RoomOrientationChoice choice, {
   bool preferAbove = true,
+  bool onVideo = false,
 }) async {
   const options = RoomOrientation.values;
   final chosen = await showSmallMenu(
@@ -50,6 +51,7 @@ Future<void> showRoomOrientationMenu(
     current: options.indexOf(choice.value),
     entryKey: 'room-orientation',
     preferAbove: preferAbove,
+    onVideo: onVideo,
     footer: Tooltip(
       message: i18n('portrait_remember_room_override_desc'),
       child: _RememberOrientation(choice: choice),
