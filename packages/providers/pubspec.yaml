@@ -11,4 +11,4 @@ dependencies:
   crypto: ^3.0.8
   cryptography: ^2.9.0
   html: ^0.15.8
-  xml: 7.2.0
+  xml: 7.4.0

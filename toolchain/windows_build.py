@@ -41,7 +41,13 @@ def stage(bundle, manifest, destination):
     required = external | {
         'data/app.so', 'data/icudtl.dat', 'data/flutter_assets/AssetManifest.bin',
         'data/flutter_assets/NOTICES.Z', 'libmpv-2.dll', 'flutter_windows.dll',
-        'libwebrtc.dll', 'sqlite3.dll', 'media_kit_video_plugin.dll',
+        'libwebrtc.dll', 'sqlite3.dll', 'cnativeapi.dll',
+        # The runner links these plugins at startup. A truncated install
+        # manifest must fail here, even if the DLLs remain in Release/.
+        'bonsoir_windows_plugin.dll', 'connectivity_plus_plugin.dll',
+        'flutter_inappwebview_windows_plugin.dll', 'flutter_webrtc_plugin.dll',
+        'media_kit_libs_windows_video_plugin.dll', 'media_kit_video_plugin.dll',
+        'url_launcher_windows_plugin.dll',
     }
     if not required <= files:
         raise ValueError(f'Incomplete Release manifest: {sorted(required - files)}')

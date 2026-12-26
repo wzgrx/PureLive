@@ -15,6 +15,10 @@ on:
         description: Package and retain verified test builds for five days
         type: boolean
         default: false
+      smoke:
+        description: Launch selected apps and retain window or simulator screenshots for five days
+        type: boolean
+        default: false
       identity:
         description: Bundle identifiers to verify
         type: choice
@@ -29,7 +33,7 @@ jobs:
   compile:
     if: github.ref == 'refs/heads/astra-6.3-max' && (inputs.ios || inputs.macos)
     runs-on: xcode-27
-    timeout-minutes: 32
+    timeout-minutes: ${{ inputs.smoke && 60 || 32 }}
     env:
       PACKAGE: ${{ inputs.packages }}
       IDENTITY: ${{ inputs.identity }}
@@ -39,13 +43,14 @@ jobs:
           persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
-          flutter-version: "3.50.3"
+          flutter-version: "3.50.4"
           channel: stable
       - name: Resolve locked dependencies
         id: deps
         working-directory: apps/client
         run: flutter pub get --enforce-lockfile
       - name: Compile and verify macOS
+        id: mac
         if: inputs.macos
         run: |
           args=()
@@ -58,11 +63,61 @@ jobs:
           if [[ "$PACKAGE" == true ]]; then args+=(--output "$RUNNER_TEMP/astra-apple/ios"); fi
           python3 toolchain/apple_build.py ios --identity "$IDENTITY" "${args[@]}"
       - name: Retain verified packages for manual testing
-        if: inputs.packages
+        if: ${{ !cancelled() && inputs.packages }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: astra-apple-${{ inputs.identity }}-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/astra-apple/
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+
+      - name: Launch macOS release and capture its window
+        id: desktop
+        if: ${{ !cancelled() && inputs.smoke && steps.mac.outcome == 'success' }}
+        timeout-minutes: 4
+        env:
+          ASTRA_HOST: ${{ runner.environment }}
+        run: python3 toolchain/apple_smoke.py macOS
+      - name: Build one standalone Debug app for both iOS simulators
+        id: simulator
+        if: ${{ !cancelled() && inputs.smoke && inputs.ios && steps.deps.outcome == 'success' }}
+        timeout-minutes: 15
+        working-directory: apps/client
+        run: flutter build ios --simulator --debug --no-pub
+      - name: Launch iPhone simulator
+        id: phone
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        timeout-minutes: 7
+        env:
+          ASTRA_HOST: ${{ runner.environment }}
+        run: python3 toolchain/apple_smoke.py iPhone
+      - name: Launch iPad simulator
+        id: tablet
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        timeout-minutes: 7
+        env:
+          ASTRA_HOST: ${{ runner.environment }}
+        run: python3 toolchain/apple_smoke.py iPad
+      - name: Report each launch separately
+        if: ${{ always() && inputs.smoke }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          | Launch and screenshot | Outcome |
+          | --- | --- |
+          | macOS Release | ${{ steps.desktop.outcome }} |
+          | iOS simulator build (standalone Debug) | ${{ steps.simulator.outcome }} |
+          | iPhone | ${{ steps.phone.outcome }} |
+          | iPad | ${{ steps.tablet.outcome }} |
+
+          Skipped targets have no launch evidence. Check screenshots manually for visible content.
+          SUMMARY
+      - name: Retain successful launch screenshots
+        if: ${{ !cancelled() && inputs.smoke && (steps.desktop.outcome == 'success' || steps.phone.outcome == 'success' || steps.tablet.outcome == 'success') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: astra-shots-${{ inputs.identity }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/astra-shots/*.png
           if-no-files-found: error
           retention-days: 5
           compression-level: 0

@@ -397,7 +397,13 @@ Future<void> _startClient(List<String> args,ClientData data,RoomStore store) =>
         );
         final playbackWindow=DevicePlayback(desktop,iosPicture:iosPicture,covers:covers,overlayFace:fonts.overlayFace);
         if (!secondary && desktop!=null) host.mirror.bindDesktop(playbackWindow);
+        // A same-identity upgrade keeps the previous database alongside
+        // Astra. Offer a preview, but don't open it or migrate on startup.
+        final priorAvailable = recorder.owner && !secondary &&
+            (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) &&
+            await PriorInstallation.find(root.parent) != null;
         final services = Services(
+          hasPriorInstallation:priorAvailable,
           operatingSystem:Platform.operatingSystem,
           visitVideos:(site) async {
             final page = publicVideoPage(site,'');
@@ -1656,6 +1662,22 @@ class Host {
             title: AstraText(plan.classic==ClassicImport.television?'3.x 网络电视导入预览':'导入预览'),
             scrollable: true,
             content: SizedBox(width:500,child:Column(mainAxisSize:MainAxisSize.min,children:[
+              // On small screens the action bar can hide optional choices
+              // below the comparison. Keep private history opt-in and visible.
+              if (activity.words.isNotEmpty)
+                StatefulBuilder(builder:(_,refresh)=>_RestoreChoice(
+                  title:label('搜索记录')+' · '+activity.words.length.toString(),
+                  detail:label(canSearch?'只保留有效搜索词，排除链接。':'已保留本机的搜索记录或清空选择。'),
+                  selected:withSearch,change:canSearch?(v)=>refresh(()=>withSearch=v):null)),
+              if (activity.excluded.isNotEmpty)
+                StatefulBuilder(builder:(_,refresh)=>_RestoreChoice(
+                  title:label('搜索范围'),
+                  detail:canSearchScope?ClientWords.of(ctx,'搜索时排除 {count} 个平台。',
+                      args:{'count':activity.excluded.length}):label('已保留本机的搜索范围。'),
+                  selected:withSearchScope,change:canSearchScope?(v)=>refresh(()=>withSearchScope=v):null)),
+              if (canLayout || canTvLayout || withTv || importCount>0 ||
+                  serverCount>0 || review.addedInteractions>0 || review.addedObservations>0)
+                const AstraText('下方还有可单独选择的资料。'),
               if (counts.containsKey(DataPart.follows) || counts.containsKey(DataPart.history))
                 _TransferComparison(local:device.length,incoming:incoming.length,
                 combined:replaceSelected && counts.containsKey(DataPart.follows)
@@ -1701,17 +1723,6 @@ class Host {
                   subtitle:const AstraText('只导入地址和名称，稍后手动填写登录信息'),
                   value:withServers,onChanged:(v) => refresh(() => withServers = v == true),
                 )),
-              if (activity.words.isNotEmpty)
-                StatefulBuilder(builder:(_,refresh)=>_RestoreChoice(
-                  title:label('搜索记录')+' · '+activity.words.length.toString(),
-                  detail:label(canSearch?'只保留有效搜索词，排除链接。':'已保留本机的搜索记录或清空选择。'),
-                  selected:withSearch,change:canSearch?(v)=>refresh(()=>withSearch=v):null)),
-              if (activity.excluded.isNotEmpty)
-                StatefulBuilder(builder:(_,refresh)=>_RestoreChoice(
-                  title:label('搜索范围'),
-                  detail:canSearchScope?ClientWords.of(ctx,'搜索时排除 {count} 个平台。',
-                      args:{'count':activity.excluded.length}):label('已保留本机的搜索范围。'),
-                  selected:withSearchScope,change:canSearchScope?(v)=>refresh(()=>withSearchScope=v):null)),
               if (activity.hasWall())
                 StatefulBuilder(builder:(_,refresh)=>_WallLayoutChoice(withLayout,
                   canLayout?(v)=>refresh(()=>withLayout=v):null,restore:activity)),

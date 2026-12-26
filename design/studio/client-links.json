@@ -388,7 +388,7 @@
       "route.Favorite",
       "route.History"
     ],
-    "note": "共享资料列表与关注更新，设计稿的各端专属操作和状态待核对。当前页、筛选结果和全部记录分开统计。关注按开播状态，历史按记录类型和实际来源统计。",
+    "note": "共享资料列表与关注更新，设计稿的各端专属操作和状态待核对。当前页、筛选结果和全部记录分开统计。关注按开播状态，历史按记录类型和实际来源统计。 同包升级后空关注页可直接进入旧版迁移。取消保留入口，合并后展示已导入的关注。",
     "links": [
       [
         "主导航",
@@ -414,6 +414,21 @@
         "来源占比",
         "native/astra_ui/lib/src/collection_stats.dart",
         "Future<void> showAstraCounts("
+      ],
+      [
+        "旧库文件存在时提示",
+        "apps/client/lib/main.dart",
+        "final priorAvailable = recorder.owner"
+      ],
+      [
+        "迁移和搜索并存",
+        "native/astra_ui/lib/src/following.dart",
+        "if (!waiting && widget.rooms.isEmpty && widget.onMigrate!=null)"
+      ],
+      [
+        "迁移后重读界面与关注",
+        "packages/presentation/lib/astra_presentation.dart",
+        "Future<void> _openPrior(BuildContext ctx)"
       ]
     ]
   },
@@ -11150,7 +11165,7 @@
       "ui.system.mac-view",
       "ui.system.mac-window"
     ],
-    "note": "系统应用、文件、编辑、显示、窗口和帮助菜单。系统条目按平台能力显示，文字编辑命令交给当前焦点。待 Mac 真机核对菜单和辅助功能。",
+    "note": "系统应用、文件、编辑、显示、窗口和帮助菜单。系统条目按平台能力显示，文字编辑命令交给当前焦点。待 Mac 真机核对菜单和辅助功能。 “关于”与更新页共用本机安装版本和构建号，缺少元数据时仍可查看许可。",
     "links": [
       [
         "菜单分组",
@@ -11166,6 +11181,11 @@
         "宿主标题栏",
         "apps/client/macos/Runner/MainFlutterWindow.swift",
         "private func restoreTitleBar()"
+      ],
+      [
+        "关于窗口读取本机版本",
+        "packages/presentation/lib/src/apple_commands.dart",
+        "installed=await s.releases.installed();"
       ]
     ]
   },
@@ -12668,7 +12688,7 @@
       "tv.shell.Mine",
       "detail.loginCloud"
     ],
-    "note": "保留旧云端入口的去向，本机数据、备份、旧数据库副本和同步分别处理。还需跨端恢复验收。",
+    "note": "本机数据、备份、旧数据库副本和同步分别处理。Android 16 模拟器英文界面已核对我的数据、旧版迁移及计数。其他宿主待验。",
     "links": [
       [
         "账户页路由",
@@ -23592,7 +23612,7 @@
       "ui.tv.line",
       "ui.multi.selected"
     ],
-    "note": "YouTube 直播按清单分辨率、帧率和编码选择 HLS，也保留带声音的直连文件和平台自适应清单。独立音轨与对应视频共同交给解码器。手机和电视的线路菜单显示音轨名称。 Windows 访客同场从 1080P 切换到 360P，勾选与解码一致，两档均有停顿。",
+    "note": "YouTube 直播按清单分辨率、帧率和编码选择 HLS，也保留带声音的直连文件和平台自适应清单。独立音轨与对应视频共同交给解码器。手机和电视的线路菜单显示音轨名称。 Windows 访客同场从 1080P 切换到 360P，勾选与解码一致，两档均有停顿。 已验证分片跳转时重叠下一片的请求。实际网络的持续播放仍待验。",
     "links": [
       [
         "YouTube 直播选档",
@@ -23658,6 +23678,11 @@
         "媒体分片一次跳转",
         "packages/adapters/lib/live_prefetch.dart",
         "if (!media || !youtubeEdges"
+      ],
+      [
+        "按真实分片需求预取",
+        "packages/adapters/lib/live_prefetch.dart",
+        "void accepted() {"
       ]
     ]
   },
@@ -35929,7 +35954,7 @@
       "ui.data.files",
       "detail.restoreWindow"
     ],
-    "note": "Android、iOS 和 macOS 在本应用目录发现旧库时，可直接预览或另选文件。桌面保留目录选择。兼容 app_settings.hive、独立 pure_live_tv.db 和主 SQLite 库，按格式读取。保留原文件及登录资料，忽略未列入可迁移设置的值。",
+    "note": "Android、iOS 和 macOS 在本应用目录发现旧库时，可直接预览或另选文件。桌面保留目录选择。兼容 app_settings.hive、独立 pure_live_tv.db 和主 SQLite 库，按格式读取。保留原文件及登录资料，忽略未列入可迁移设置的值。 已核对 Android 模拟器从 Neon 同包升级，取消、合并、重开，以及单独选择搜索记录。",
     "links": [
       [
         "覆盖安装后选择本机旧库或其他文件",
@@ -35949,7 +35974,7 @@
       [
         "个人资料中的迁移入口",
         "packages/presentation/lib/src/profile_routes.dart",
-        "(1,ClientWords.of(context,'读取旧版数据库或 Hive 文件')"
+        "(1,'读取旧版数据库或 Hive 文件'"
       ],
       [
         "电视恢复菜单按所选语言显示",
@@ -35985,6 +36010,11 @@
         "识别独立电视库后创建预览",
         "packages/adapters/lib/legacy.dart",
         "static TransferPlan _classicTelevision(TvTransfer television)"
+      ],
+      [
+        "先显示可选择的搜索记录",
+        "apps/client/lib/main.dart",
+        "title:label('搜索记录')+' · '+activity.words.length.toString()"
       ]
     ]
   },
@@ -36521,7 +36551,7 @@
       [
         "整页与计划共用前台调度",
         "packages/presentation/lib/astra_presentation.dart",
-        "describeCounts:(updated,kept)=>mounted?_refreshCounts"
+        "describeCounts:(updated,kept) {"
       ],
       [
         "同期固定范围计划仅读取合并范围",
@@ -45040,7 +45070,7 @@
       [
         "选择旧安装或资料目录",
         "packages/presentation/lib/src/profile_routes.dart",
-        "(8,ClientWords.of(context,'选择旧版资料目录')"
+        "(8,'选择旧版资料目录'"
       ],
       [
         "备份分类的桌面目录入口",
@@ -47372,7 +47402,7 @@
       [
         "资料概览只读取关注和历史计数",
         "packages/presentation/lib/src/profile_routes.dart",
-        "s.library.favoriteCount.toString()"
+        "'follows':s.library.favoriteCount"
       ],
       [
         "遥控器换台设置备份",

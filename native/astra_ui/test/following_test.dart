@@ -30,6 +30,7 @@ Future<void> display(
   double scale = 1,
   VoidCallback? refresh,
   VoidCallback? search,
+  VoidCallback? migrate,
   UpdateRoomTags? tags,
 }) async {
   tester.view.physicalSize = size;
@@ -55,6 +56,7 @@ Future<void> display(
                 : FollowLane.live,
             initialSelection: bulk ? const {'room-0', 'room-3'} : const {},
             onSearch: search ?? () {},
+            onMigrate: migrate,
             onOpen: (_) {},
             onRefresh: refresh ?? () {},
             onMenu: size.width < 600 ? () {} : null,
@@ -82,6 +84,19 @@ Future<void> display(
 }
 
 void main() {
+  testWidgets('Upgrade offers migration only on an empty home and keeps search available', (t) async {
+    int opens = 0, searches = 0;
+    await display(t, 'empty', const Size(393, 760), migrate: () => opens++, search: () => searches++);
+    expect(opens, 0);
+    await t.tap(find.text('旧版数据迁移'));
+    await t.tap(find.text('搜索主播'));
+    expect([opens, searches], [1, 1]);
+    await display(t, 'empty', const Size(393, 760));
+    expect(find.text('旧版数据迁移'), findsNothing);
+    await display(t, 'live', const Size(393, 760), migrate: () => opens++);
+    expect(find.text('旧版数据迁移'), findsNothing);
+  });
+
   testWidgets('TV moves only the selected visible field on the focused card', (t) async {
     final room = allRooms.first;
     Future<void> check(String target, String? expected, {

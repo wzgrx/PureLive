@@ -60,7 +60,26 @@ def inspect_bundle(bundle):
     return f'PureLive-{version}-{build}-linux-x64'
 
 
+def installed_files(bundle):
+    # A reused bundle can contain logs, user files or plugins from another
+    # build. Only distribute CMake's actual installation, once per path.
+    manifest = bundle.parent / 'install_manifest.txt'
+    files = set()
+    for line in manifest.read_text(encoding='utf-8-sig').splitlines():
+        path = Path(line)
+        relative = path.relative_to(bundle)
+        if ('..' in relative.parts or not path.is_file() or
+                path.resolve() != bundle.resolve() / relative):
+            raise ValueError(f'Invalid installed Linux file: {relative}')
+        files.add(relative)
+    for path in bundle.rglob('*'):
+        if path.is_symlink() or not path.is_dir() and path.relative_to(bundle) not in files:
+            raise ValueError(f'Unexpected Linux bundle entry: {path.relative_to(bundle)}')
+    return sorted(files)
+
+
 def package(bundle, output):
+    files = installed_files(bundle)
     name = inspect_bundle(bundle)
     if output.resolve().is_relative_to(bundle.resolve()):
         raise ValueError('Choose an output directory outside the application bundle')
@@ -77,7 +96,10 @@ def package(bundle, output):
     with tempfile.TemporaryDirectory(dir=output) as folder:
         staged = Path(folder) / target.name
         with tarfile.open(staged, 'w:gz', compresslevel=6) as archive:
-            archive.add(bundle, arcname=name, filter=portable)
+            archive.add(bundle, arcname=name, recursive=False, filter=portable)
+            for relative in files:
+                archive.add(bundle / relative, arcname=f'{name}/{relative.as_posix()}',
+                            recursive=False, filter=portable)
             for extra in [ROOT / 'LICENSE', PACKAGING / 'README.txt', PACKAGING / 'desktop.py']:
                 archive.add(extra, arcname=f'{name}/{extra.name}', filter=portable)
         digest = hashlib.sha256()

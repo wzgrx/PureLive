@@ -3556,5 +3556,20 @@
   "请选择 MP4、MKV、WebM 或 MOV 视频": "Pilih video MP4, MKV, WebM atau MOV.",
   "视频需小于 512 MB": "Video harus kurang dari 512 MB.",
   "图片尺寸超出限制": "Dimensi gambar melebihi batas.",
-  "当前背景": "Latar saat ini"
+  "当前背景": "Latar saat ini",
+  "请在主窗口管理备份与同步": "Kelola cadangan dan sinkronisasi di jendela utama.",
+  "操作未完成，请检查所选来源": "Operasi gagal. Periksa sumber yang dipilih.",
+  "单独管理各直播平台的登录状态": "Kelola akses masuk tiap platform secara terpisah.",
+  "从备份文件恢复": "Pulihkan dari file cadangan",
+  "选择 TXT、JSON、gzip 或加密备份，核对数量后合并": "Pilih cadangan TXT, JSON, gzip, atau terenkripsi. Periksa jumlah item sebelum menggabungkan.",
+  "先备份本机资料，再恢复旧版数据": "Cadangkan data perangkat ini sebelum memulihkan data versi lama.",
+  "连接自己的服务器，按需上传或恢复": "Hubungkan ke server Anda untuk mengunggah atau memulihkan cadangan.",
+  "两台设备在线时连接并确认传输内容": "Hubungkan kedua perangkat saat online dan konfirmasi data yang akan ditransfer.",
+  "管理各平台登录状态，与本机数据分开保存": "Data login platform disimpan terpisah dari data perangkat.",
+  "旧版云账号已停用": "Akun cloud lama telah dinonaktifkan",
+  "本机保留 {follows} 个关注和 {records} 条观看记录。浏览直播无需登录旧版云账号。": "Perangkat ini menyimpan {follows} saluran yang diikuti dan {records} entri riwayat tontonan. Anda dapat menjelajahi siaran tanpa akun cloud lama.",
+  "如果旧设备还在，请在旧客户端导出备份，再到这里选择文件。已有 WebDAV 备份时可从原目录恢复。": "Jika perangkat lama masih ada, ekspor cadangan dari aplikasi lama lalu pilih filenya di sini. Cadangan WebDAV juga dapat dipulihkan dari folder asalnya.",
+  "建议先合并，已有记录会保留。平台账号需在本机重新登录。": "Gabungkan data terlebih dahulu untuk mempertahankan catatan yang ada. Masuk lagi ke tiap platform di perangkat ini.",
+  "本机有旧版资料，可先预览再合并。": "Ada data versi lama di perangkat ini. Anda dapat melihat pratinjau sebelum menggabungkannya.",
+  "下方还有可单独选择的资料。": "Anda dapat memilih item lain satu per satu di bawah."
 }

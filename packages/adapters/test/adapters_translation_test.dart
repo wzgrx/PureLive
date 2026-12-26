@@ -12,6 +12,24 @@ import 'package:astra_contracts/astra_contracts.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 
+// Keep provider URI checks in the relay. Only the final socket connection
+// is mapped to the loopback fixture, including unexpected destinations.
+final class _EdgeClient implements HttpClient {
+  _EdgeClient(this.client, this.port);
+  final HttpClient client;
+  final int port;
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) =>
+      client.getUrl(Uri.http('127.0.0.1:$port', '/${url.host}${url.path}'));
+  @override
+  void close({bool force = false}) => client.close(force: force);
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.isSetter) return null;
+    return super.noSuchMethod(invocation);
+  }
+}
+
 final class _InMemorySecretBox implements SecretBoxStore {
   final Map<String, String> _secrets = {};
 
@@ -1432,6 +1450,65 @@ void main() {
   });
 
   group('LocalHls playlist media-sequence, exact discontinuity, and backpressure (P1-24..26)', () {
+    test('YouTube overlaps the edge handshake only after demand and never follows an external edge', () async {
+      final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final client = HttpClient();
+      final real = HttpClient();
+      final second = Completer<void>();
+      final requests = <String>[];
+      final edge = _EdgeClient(real, upstream.port);
+      final relay = await HttpOverrides.runZoned(
+        () => const LocalHls().live('youtube', Line(
+          Uri.https('a.googlevideo.com', '/live.m3u8'), formatId: 'hls',
+        )),
+        createHttpClient: (_) => edge,
+      );
+      addTearDown(() async {
+        if (!second.isCompleted) second.complete();
+        client.close(force: true);
+        await relay?.close();
+        await upstream.close(force: true);
+      });
+      upstream.listen((request) async {
+        final path = request.uri.path;
+        requests.add(path);
+        final reply = request.response;
+        if (path == '/a.googlevideo.com/live.m3u8') {
+          reply.write('#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:10\n#EXT-X-TARGETDURATION:6\n'
+              '#EXTINF:6,\nfirst.ts\n#EXTINF:6,\nsecond.ts\n#EXTINF:6,\nthird.ts\n');
+        } else if (path == '/a.googlevideo.com/first.ts') {
+          await reply.redirect(Uri.https('b.googlevideo.com', '/first.ts'));
+          return;
+        } else if (path == '/b.googlevideo.com/first.ts') {
+          await second.future.timeout(const Duration(seconds: 3), onTimeout: () {});
+          reply.write(second.isCompleted ? 'ready' : 'late');
+        } else if (path == '/a.googlevideo.com/second.ts') {
+          if (!second.isCompleted) second.complete();
+          reply.write('next');
+        } else if (path == '/a.googlevideo.com/third.ts') {
+          await reply.redirect(Uri.https('other.invalid', '/outside.ts'));
+          return;
+        } else {
+          reply.statusCode = 404;
+        }
+        await reply.close();
+      });
+      Future<(int, String)> readUrl(Uri uri) async {
+        final response = await (await client.getUrl(uri)).close();
+        return (response.statusCode, await utf8.decoder.bind(response).join());
+      }
+      final root = relay!.entry;
+      final playlist = (await readUrl(root)).$2;
+      final parts = const LineSplitter().convert(playlist)
+          .where((s) => s.isNotEmpty && !s.startsWith('#')).map(root.resolve).toList();
+      expect(requests, ['/a.googlevideo.com/live.m3u8']);
+      expect(await readUrl(parts.first), (200, 'ready'));
+      expect(await readUrl(parts[1]), (200, 'next'));
+      expect((await readUrl(parts.last)).$1, 502);
+      expect(requests.where((p) => p.endsWith('/second.ts')), hasLength(1));
+      expect(requests.any((p) => p.contains('other.invalid')), isFalse);
+    });
+
     test('fMP4 audio initialization is attached to the tap only once per sequence', () async {
       List<int> box(String kind, List<int> payload) => [
         ...(ByteData(4)..setUint32(0, payload.length + 8)).buffer.asUint8List(),

@@ -3556,5 +3556,20 @@
   "请选择 MP4、MKV、WebM 或 MOV 视频": "MP4-, MKV-, WebM- oder MOV-Video wählen.",
   "视频需小于 512 MB": "Das Video muss kleiner als 512 MB sein.",
   "图片尺寸超出限制": "Die Bildmaße sind zu groß.",
-  "当前背景": "Aktueller Hintergrund"
+  "当前背景": "Aktueller Hintergrund",
+  "请在主窗口管理备份与同步": "Verwalte Sicherungen und Synchronisierung im Hauptfenster.",
+  "操作未完成，请检查所选来源": "Vorgang fehlgeschlagen. Prüfe die ausgewählte Quelle.",
+  "单独管理各直播平台的登录状态": "Anmeldungen für jede Streamingplattform einzeln verwalten",
+  "从备份文件恢复": "Aus Sicherungsdatei wiederherstellen",
+  "选择 TXT、JSON、gzip 或加密备份，核对数量后合并": "Wähle eine TXT-, JSON-, gzip- oder verschlüsselte Sicherung und prüfe vor dem Zusammenführen die Anzahl der Einträge.",
+  "先备份本机资料，再恢复旧版数据": "Sichere die lokalen Daten, bevor du Daten einer älteren Version wiederherstellst.",
+  "连接自己的服务器，按需上传或恢复": "Verbinde dich mit deinem Server, um Sicherungen hochzuladen oder wiederherzustellen.",
+  "两台设备在线时连接并确认传输内容": "Verbinde beide Geräte, wenn sie online sind, und bestätige die zu übertragenden Daten.",
+  "管理各平台登录状态，与本机数据分开保存": "Plattformanmeldungen werden getrennt von lokalen Daten gespeichert.",
+  "旧版云账号已停用": "Die früheren Cloud-Konten wurden deaktiviert",
+  "本机保留 {follows} 个关注和 {records} 条观看记录。浏览直播无需登录旧版云账号。": "Auf diesem Gerät sind {follows} abonnierte Kanäle und {records} Verlaufseinträge gespeichert. Du kannst Streams ohne das frühere Cloud-Konto durchsuchen.",
+  "如果旧设备还在，请在旧客户端导出备份，再到这里选择文件。已有 WebDAV 备份时可从原目录恢复。": "Wenn du das alte Gerät noch hast, exportiere dort eine Sicherung aus der alten App und wähle die Datei hier aus. WebDAV-Sicherungen kannst du aus dem ursprünglichen Ordner wiederherstellen.",
+  "建议先合并，已有记录会保留。平台账号需在本机重新登录。": "Führe die Daten zuerst zusammen, um bestehende Einträge zu behalten. Melde dich auf diesem Gerät erneut bei jeder Plattform an.",
+  "本机有旧版资料，可先预览再合并。": "Auf diesem Gerät sind Daten einer älteren Version vorhanden. Prüfe sie vor dem Zusammenführen.",
+  "下方还有可单独选择的资料。": "Unten kannst du weitere Einträge einzeln auswählen."
 }

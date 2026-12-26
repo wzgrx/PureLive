@@ -12,16 +12,21 @@ import zipfile
 
 CLIENT = Path(__file__).resolve().parents[1] / 'apps/client'
 RELEASE = CLIENT / 'build/app/outputs/apk/release'
-ABIS = {'armeabi-v7a', 'arm64-v8a', 'x86_64'}
+# ELF class and e_machine. A ZIP directory alone cannot identify the binary.
+ELF_ABIS = {'armeabi-v7a': (1, 40), 'arm64-v8a': (2, 183), 'x86_64': (2, 62)}
+ABIS = set(ELF_ABIS)
 IDS = {'astra': 'com.mystyle.purelive.astra', 'upgrade': 'com.mystyle.purelive'}
 REQUIRED = {'libapp.so', 'libflutter.so', 'libmpv.so', 'libsqlite3.so',
             'libsrtdroid.so', 'libjingle_peerconnection_so.so'}
 
 
-def check_segments(name, data):
+def check_library(name, abi, data):
+    if (abi not in ELF_ABIS or len(data) < 20 or not data.startswith(b'\x7fELF') or
+            data[5] != 1 or (data[4], struct.unpack_from('<H', data, 18)[0]) != ELF_ABIS[abi]):
+        raise ValueError(f'{name}: expected a little-endian {abi} ELF')
+    if data[4] == 1:
+        return
     # zipalign only checks the APK container, not the loadable ELF segments.
-    if not data.startswith(b'\x7fELF\x02\x01'):
-        raise ValueError(f'{name}: expected a little-endian 64-bit ELF')
     offset, = struct.unpack_from('<Q', data, 32)
     stride, count = struct.unpack_from('<HH', data, 54)
     loads = [struct.unpack_from('<Q', data, pos + 48)[0]
@@ -50,9 +55,11 @@ def inspect_apk(path, sdk, app_id, version, build, expected):
                 continue
             _, abi, name = item.filename.split('/')
             data = apk.read(item)
-            if abi in ('arm64-v8a', 'x86_64'):
-                check_segments(item.filename, data)
-            libs.setdefault(abi, {})[name] = hashlib.sha256(data).digest()
+            check_library(item.filename, abi, data)
+            files = libs.setdefault(abi, {})
+            if name in files:
+                raise ValueError(f'{path.name}: duplicate {item.filename}')
+            files[name] = hashlib.sha256(data).digest()
     if libs.keys() != expected:
         raise ValueError(f'{path.name}: unexpected ABI set {sorted(libs)}')
     for abi, files in libs.items():
@@ -60,6 +67,22 @@ def inspect_apk(path, sdk, app_id, version, build, expected):
         if missing:
             raise ValueError(f'{path.name} {abi}: missing {sorted(missing)}')
     return libs
+
+
+# Public signing certificate used by the shipped Android application.
+UPGRADE_CERT = '1e832295a696cf8210bca063e458bad0be12dfa64939d3362ff11b8f237ff7b9'
+
+
+def verify_signer(path, sdk):
+    # Use the SDK command directly, including on Windows. Do not rely on the
+    # ZIP marker, filename, a signer label, or the presence of a local key.
+    signer = sdk / 'lib/apksigner.jar'
+    result = subprocess.run(['java', '-jar', signer, 'verify', '--print-certs', path],
+                            capture_output=True, check=True, encoding='utf-8', errors='replace')
+    digests = re.findall(r'^.*? certificate SHA-256 digest:\s*([a-fA-F0-9]{64})\s*$',
+                         result.stdout, re.MULTILINE)
+    if [digest.lower() for digest in digests] != [UPGRADE_CERT]:
+        raise ValueError(f'{path.name}: expected the original PureLive signing certificate')
 
 
 def main():

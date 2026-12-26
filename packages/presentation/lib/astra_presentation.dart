@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:collection' show ListBase, Queue;
-import 'dart:convert' show jsonEncode;
 import 'dart:ui' as ui;
 import 'dart:math' as math;
 
@@ -200,6 +199,7 @@ class Services {
     required this.openFile,
     required this.transfer,
     required this.transferItem,
+    this.hasPriorInstallation=false,
     required this.manageTv,
     required this.manageAccounts,
     required this.accountSites,
@@ -285,6 +285,7 @@ class Services {
   final Widget? Function(String path)? accountPage;
   final Widget? Function(String path)? dataPage;
   final Future<void> Function(BuildContext,int) transferItem;
+  final bool hasPriorInstallation;
   final WallpaperShelf wallpapers;
   final Future<String?> Function(BuildContext) receiveText;
   final TranslationHost? translation;
@@ -683,7 +684,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
 
   void _backupNotice(String message) {
     final ctx = navigator.currentState?.overlay?.context;
-    if (mounted && ctx != null && ctx.mounted) notice(ctx,message);
+    if (mounted && ctx != null && ctx.mounted) notice(ctx,ClientWords.of(ctx,message));
   }
 
   bool _updateChecked=false;
@@ -1321,8 +1322,13 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
           service?.observed(room,quiet:quiet,requested:requested);
         };
       },
-      describeCounts:(updated,kept)=>mounted?_refreshCounts(context,updated,kept):'',
-      message:(value){ if (mounted) _backupNotice(ClientWords.of(context,value)); });
+      // This State builds MaterialApp. Resolve messages below its locale
+      // delegate, including counts which need interpolation before display.
+      describeCounts:(updated,kept) {
+        final ctx=navigator.currentState?.overlay?.context;
+        return mounted && ctx!=null && ctx.mounted ? _refreshCounts(ctx,updated,kept) : '';
+      },
+      message:_backupNotice);
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -1919,6 +1925,23 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
       Expanded(child: child),
     ],
   );
+  bool _reviewingPrior=false;
+  Future<void> _openPrior(BuildContext ctx) async {
+    if (_reviewingPrior || !mounted || !s.recorder.owner || _dock._top is PopupRoute) return;
+    _reviewingPrior=true;
+    try {
+      await s.transferItem(ctx,1);
+      if (!mounted) return;
+      setState(() {
+        _followList.clear();
+        _loadInterface();
+        background=s.wallpapers.current();
+      });
+    } finally {
+      _reviewingPrior=false;
+    }
+  }
+
   Widget body(BuildContext ctx, ValueChanged<bool> bulk) {
     if (tab!=0) _followList.clear();
     if (tv && tab>=13 && tab<=22) {
@@ -1982,6 +2005,7 @@ class _ClientState extends State<PureClient> with WidgetsBindingObserver,_ViewUp
             return _visibleFollowCard(row,r,annotations,audience.caption(r,order:ordering),watches);
           },
           onSearch: search,
+          onMigrate:s.hasPriorInstallation && s.recorder.owner ? ()=>_openPrior(ctx) : null,
           onOpen: (r) => open(byKey[r.id]!),
           onOpenFrom: (r,visible) => open(byKey[r.id]!,
               origin:visible.map((key)=>byKey[key]).whereType<Room>()),

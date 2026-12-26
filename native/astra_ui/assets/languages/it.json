@@ -3556,5 +3556,20 @@
   "请选择 MP4、MKV、WebM 或 MOV 视频": "Scegli un video MP4, MKV, WebM o MOV.",
   "视频需小于 512 MB": "Il video deve essere inferiore a 512 MB.",
   "图片尺寸超出限制": "Dimensioni dell’immagine eccessive.",
-  "当前背景": "Sfondo attuale"
+  "当前背景": "Sfondo attuale",
+  "请在主窗口管理备份与同步": "Gestisci backup e sincronizzazione nella finestra principale.",
+  "操作未完成，请检查所选来源": "Operazione non completata. Controlla l’origine selezionata.",
+  "单独管理各直播平台的登录状态": "Gestisci separatamente gli accessi a ogni piattaforma",
+  "从备份文件恢复": "Ripristina da un file di backup",
+  "选择 TXT、JSON、gzip 或加密备份，核对数量后合并": "Scegli un backup TXT, JSON, gzip o cifrato e controlla il numero di elementi prima di unirli.",
+  "先备份本机资料，再恢复旧版数据": "Esegui un backup dei dati locali prima di ripristinare quelli della versione precedente.",
+  "连接自己的服务器，按需上传或恢复": "Connettiti al tuo server per caricare o ripristinare i backup.",
+  "两台设备在线时连接并确认传输内容": "Collega i due dispositivi quando sono online e conferma i dati da trasferire.",
+  "管理各平台登录状态，与本机数据分开保存": "Gli accessi alle piattaforme sono salvati separatamente dai dati locali.",
+  "旧版云账号已停用": "I vecchi account cloud sono stati disattivati",
+  "本机保留 {follows} 个关注和 {records} 条观看记录。浏览直播无需登录旧版云账号。": "Su questo dispositivo sono salvati {follows} canali seguiti e {records} voci della cronologia. Puoi esplorare le dirette senza il vecchio account cloud.",
+  "如果旧设备还在，请在旧客户端导出备份，再到这里选择文件。已有 WebDAV 备份时可从原目录恢复。": "Se hai ancora il vecchio dispositivo, esporta un backup dalla vecchia app e seleziona qui il file. Puoi anche ripristinare un backup WebDAV dalla cartella originale.",
+  "建议先合并，已有记录会保留。平台账号需在本机重新登录。": "Unisci prima i dati per conservare le voci esistenti. Accedi di nuovo a ogni piattaforma su questo dispositivo.",
+  "本机有旧版资料，可先预览再合并。": "Sul dispositivo sono presenti dati di una versione precedente. Puoi visualizzarli prima di unirli.",
+  "下方还有可单独选择的资料。": "Più in basso puoi selezionare altri elementi singolarmente."
 }

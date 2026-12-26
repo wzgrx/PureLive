@@ -3556,5 +3556,20 @@
   "请选择 MP4、MKV、WebM 或 MOV 视频": "MP4, MKV, WebM veya MOV video seçin.",
   "视频需小于 512 MB": "Video 512 MB’tan küçük olmalıdır.",
   "图片尺寸超出限制": "Resim boyutları sınırı aşıyor.",
-  "当前背景": "Geçerli arka plan"
+  "当前背景": "Geçerli arka plan",
+  "请在主窗口管理备份与同步": "Yedekleme ve eşitlemeyi ana pencereden yönetin.",
+  "操作未完成，请检查所选来源": "İşlem tamamlanamadı. Seçtiğiniz kaynağı kontrol edin.",
+  "单独管理各直播平台的登录状态": "Her yayın platformundaki oturumu ayrı yönetin.",
+  "从备份文件恢复": "Yedek dosyasından geri yükle",
+  "选择 TXT、JSON、gzip 或加密备份，核对数量后合并": "TXT, JSON, gzip veya şifreli bir yedek seçin. Birleştirmeden önce öğe sayılarını kontrol edin.",
+  "先备份本机资料，再恢复旧版数据": "Eski sürümden geri yüklemeden önce bu cihazdaki verileri yedekleyin.",
+  "连接自己的服务器，按需上传或恢复": "Yedekleri yüklemek veya geri almak için kendi sunucunuza bağlanın.",
+  "两台设备在线时连接并确认传输内容": "İki cihaz da çevrimiçiyken bağlanın ve aktarılacak verileri onaylayın.",
+  "管理各平台登录状态，与本机数据分开保存": "Platform oturumları cihazdaki verilerden ayrı tutulur.",
+  "旧版云账号已停用": "Eski bulut hesapları devre dışı bırakıldı",
+  "本机保留 {follows} 个关注和 {records} 条观看记录。浏览直播无需登录旧版云账号。": "Bu cihazda takip edilen {follows} kanal ve {records} izleme kaydı saklanıyor. Yayınlara göz atmak için eski bulut hesabı gerekmez.",
+  "如果旧设备还在，请在旧客户端导出备份，再到这里选择文件。已有 WebDAV 备份时可从原目录恢复。": "Eski cihazınız duruyorsa eski uygulamadan bir yedek dışa aktarın ve dosyayı burada seçin. WebDAV yedeğini de özgün klasöründen geri yükleyebilirsiniz.",
+  "建议先合并，已有记录会保留。平台账号需在本机重新登录。": "Mevcut kayıtları korumak için önce verileri birleştirin. Bu cihazda her platforma yeniden giriş yapın.",
+  "本机有旧版资料，可先预览再合并。": "Bu cihazda eski sürümden veriler var. Birleştirmeden önce önizleyebilirsiniz.",
+  "下方还有可单独选择的资料。": "Aşağıda diğer öğeleri ayrı ayrı seçebilirsiniz."
 }

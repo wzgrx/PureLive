@@ -69,8 +69,19 @@ final class _Prefetched {
 
 extension _Speculation on _LocalHls {
   Future<HttpClientResponse> _request(Uri uri, {String? range, bool media=false,
+      _PlaybackDemand? demand,
       bool Function(HttpClientRequest)? opening}) async {
     final response=await _send(uri,range:range,opening:opening);
+    // Start exactly one successor only for a real player request. A valid
+    // YouTube redirect already confirms the CDN route, so the next fragment
+    // can negotiate its own edge while this one waits for response headers.
+    void accepted() {
+      if (demand!=null) demand.track?.beginFixedRead(demand);
+    }
+    if (response.statusCode==200 || response.statusCode==206) {
+      accepted();
+      return response;
+    }
     // YouTube may assign the serving edge separately for each media
     // fragment. Keep the original keyed URI for demand and cancellation.
     // Never follow playlist redirects or forward a guest session.
@@ -88,7 +99,9 @@ extension _Speculation on _LocalHls {
       return response;
     }
     await response.listen((_) {},onError:(Object _) {}).cancel();
-    return _send(next,range:range,opening:opening);
+    final edge=_send(next,range:range,opening:opening);
+    accepted();
+    return edge;
   }
 
   Future<HttpClientResponse> _send(Uri uri, {String? range,

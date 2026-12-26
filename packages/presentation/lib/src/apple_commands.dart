@@ -111,8 +111,17 @@ extension _AppleNavigation on _ClientState {
       case _AppleAction.newWindow: await _openDesktop(ctx,s);
       case _AppleAction.close: await s.desktop?.requestClose();
       case _AppleAction.exit: await s.desktop?.requestExit();
-      case _AppleAction.about: showAboutDialog(context:ctx,applicationName:'PureLive Astra',
-        applicationVersion:'6.3.0-dev.1');
+      case _AppleAction.about:
+        ReleaseNumber? installed;
+        try {
+          installed=await s.releases.installed();
+        } on Exception {
+          // Keep the license viewer available even without package metadata.
+        }
+        if (!mounted || !ctx.mounted || !identical(nav,navigator.currentState) ||
+            occupied || _dock._top is PopupRoute || _TvEditor.of(s).active) return;
+        showAboutDialog(context:ctx,applicationName:'PureLive Astra',
+          applicationVersion:installed?.displayLabel(ClientWords.of(ctx,'开发版')));
       case _AppleAction.matrix: select(7);
       case _AppleAction.update: await _versions(ctx,s);
       case _AppleAction.changes: await _versions(ctx,s,history:true);

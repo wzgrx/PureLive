@@ -1,7 +1,8 @@
 part of 'astra_adapters.dart';
 
 /// The previous Android and Apple clients used the application support folder itself.
-/// Only inspect the single known path, and only on a migration request.
+/// The empty-state hint checks only the known path's metadata. Only
+/// an explicit migration request may open or inspect the database.
 final class PriorInstallation {
   PriorInstallation._(this._file);
   final File _file;

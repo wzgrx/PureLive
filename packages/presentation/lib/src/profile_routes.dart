@@ -133,7 +133,7 @@ class _MigrationPageState extends State<_MigrationPage> {
   bool get tv=>s.televisionLayout;
   Future<void> _open(int id) async {
     if (busy) return;
-    if (id>=0 && !s.recorder.owner) { notice(context,'请在主窗口管理备份与同步');return; }
+    if (id>=0 && !s.recorder.owner) { notice(context,ClientWords.of(context,'请在主窗口管理备份与同步'));return; }
     setState(()=>busy=true);
     try {
       switch(id) {
@@ -146,7 +146,7 @@ class _MigrationPageState extends State<_MigrationPage> {
       }
       if (mounted && id>=0) widget.updated();
     } catch (_) {
-      if (mounted) notice(context,'操作未完成，请检查所选来源');
+      if (mounted) notice(context,ClientWords.of(context,'操作未完成，请检查所选来源'));
     } finally {
       if (mounted) setState(()=>busy=false);
     }
@@ -157,17 +157,18 @@ class _MigrationPageState extends State<_MigrationPage> {
     final migrating=widget.path=='/user_manage';
     final signin=widget.path=='/sign_in';
     final colors=Theme.of(context).colorScheme;
-    final title=migrating?'旧版数据迁移':signin?'账号与同步':'我的数据';
+    String label(String source)=>ClientWords.of(context,source);
+    final title=label(migrating?'旧版数据迁移':signin?'账号与同步':'我的数据');
     final items=[
       if (signin) (-1,'平台账号','单独管理各直播平台的登录状态',Icons.manage_accounts_outlined),
       if (migrating) ...[
         (0,'从备份文件恢复','选择 TXT、JSON、gzip 或加密备份，核对数量后合并',Icons.file_open_outlined),
-        (1,ClientWords.of(context,'读取旧版数据库或 Hive 文件'),ClientWords.of(context,'支持 3.x 设置文件、独立电视库和旧版 SQLite 副本'),Icons.storage_outlined),
+        (1,'读取旧版数据库或 Hive 文件','支持 3.x 设置文件、独立电视库和旧版 SQLite 副本',Icons.storage_outlined),
         if (s.desktop!=null)
-          (8,ClientWords.of(context,'选择旧版资料目录'),ClientWords.of(context,'从安装目录或资料目录中选择要预览的文件。'),Icons.folder_open_outlined),
+          (8,'选择旧版资料目录','从安装目录或资料目录中选择要预览的文件。',Icons.folder_open_outlined),
       ] else ...[
         (9,'备份与恢复','先备份本机资料，再恢复旧版数据',Icons.folder_open_outlined),
-        (-2,'旧版数据迁移',ClientWords.of(context,'支持 3.x 设置文件、独立电视库和旧版 SQLite 副本'),Icons.move_to_inbox_outlined),
+        (-2,'旧版数据迁移','支持 3.x 设置文件、独立电视库和旧版 SQLite 副本',Icons.move_to_inbox_outlined),
       ],
       (5,'WebDAV 云端备份','连接自己的服务器，按需上传或恢复',Icons.cloud_outlined),
       (6,'局域网设备同步','两台设备在线时连接并确认传输内容',Icons.devices_outlined),
@@ -177,23 +178,24 @@ class _MigrationPageState extends State<_MigrationPage> {
       DecoratedBox(decoration:BoxDecoration(color:colors.surfaceContainer,
           borderRadius:BorderRadius.circular(18)),child:Padding(padding:const EdgeInsets.all(18),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('旧版云账号已停用',style:Theme.of(context).textTheme.titleLarge),
+          AstraText('旧版云账号已停用',style:Theme.of(context).textTheme.titleLarge),
           const SizedBox(height:8),
-          Text('本机保留 '+s.library.favoriteCount.toString()+' 个关注和 '+
-            s.library.recentRoomCount.toString()+' 条观看记录。浏览直播无需登录旧版云账号。'),
+          AstraText('本机保留 {follows} 个关注和 {records} 条观看记录。浏览直播无需登录旧版云账号。',
+            args:{'follows':s.library.favoriteCount,'records':s.library.recentRoomCount}),
           const SizedBox(height:10),
-          const Text('如果旧设备还在，请在旧客户端导出备份，再到这里选择文件。已有 WebDAV 备份时可从原目录恢复。'),
+          const AstraText('如果旧设备还在，请在旧客户端导出备份，再到这里选择文件。已有 WebDAV 备份时可从原目录恢复。'),
           if (migrating) ...[
             const SizedBox(height:10),
-            const Text('建议先合并，已有记录会保留。平台账号需在本机重新登录。'),
+            const AstraText('建议先合并，已有记录会保留。平台账号需在本机重新登录。'),
           ],
         ]))),
       if (busy) const LinearProgressIndicator(),
       const SizedBox(height:12),
-      for (final (id,label,description,icon) in items)
-        if (tv) _TvRow(label,()=>_open(id),icon:icon,enabled:!busy,value:description,
+      for (final (id,name,description,icon) in items)
+        if (tv) _TvRow(name,()=>_open(id),icon:icon,enabled:!busy,value:label(description),
+          translate:true,wrapTitle:true,
           autofocus:id==items.first.$1,firstInPane:id==items.first.$1)
-        else ListTile(leading:Icon(icon),title:Text(label),subtitle:Text(description),
+        else ListTile(leading:Icon(icon),title:AstraText(name),subtitle:AstraText(description),
           enabled:!busy,trailing:const Icon(Icons.chevron_right),onTap:()=>_open(id)),
     ]);
     return tv?_TvLayout(title,body):Scaffold(appBar:AppBar(title:Text(title)),body:SafeArea(

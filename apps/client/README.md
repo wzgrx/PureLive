@@ -8,7 +8,7 @@
 
 ## 本地启动
 
-使用 Flutter 3.50.3 与 Dart 3.14.3，从仓库根目录进入应用目录。工作区锁文件在根目录。Android 使用 Java 21、Android SDK 37.2、NDK 30.0.16248370、Gradle 9.9.4 和 AGP 9.5.3。
+使用 Flutter 3.50.4 与 Dart 3.14.4，从仓库根目录进入应用目录。工作区锁文件在根目录。Android 使用 Java 21、Android SDK 37.2、NDK 30.0.16248370、Gradle 9.9.4 和 AGP 9.5.3。
 
 ~~~sh
 cd apps/client
@@ -20,13 +20,13 @@ flutter run -d <设备标识>
 
 单台设备调试可指定目标，例如 `flutter build apk --debug --no-pub --target-platform android-x64`。单包模式下，Flutter 引擎、播放器和插件库按同一组架构打包。默认包含 ARMv7、ARM64、x86_64，不包含 32 位 x86。分包模式由 Gradle 按 ABI 拆分，四包任务需要全部三个架构。
 
-完成上述依赖解析，在仓库根目录设置好 `ANDROID_HOME`，运行 `python toolchain/android_build.py`。一次 Release 构建生成 ARMv7、ARM64、x86_64 和通用四个独立 APK，均使用同一个构建号。[打包脚本](../../toolchain/android_build.py)核对实际包名、版本、手机和电视入口、各架构原生库、ZIP 对齐和 64 位库的 16 KB 加载段对齐。相同源码和环境下已有本次四包产物时，可用 `--pack-only` 重新核验和导出。
+完成上述依赖解析，在仓库根目录设置好 `ANDROID_HOME`，运行 `python toolchain/android_build.py`。一次 Release 构建生成 ARMv7、ARM64、x86_64 和通用四个独立 APK，均使用同一个构建号。[打包脚本](../../toolchain/android_build.py)核对实际包名、版本、手机和电视入口、原生库 ELF 架构、ZIP 对齐和 64 位库的 16 KB 加载段对齐。相同源码和环境下已有本次四包产物时，可用 `--pack-only` 重新核验和导出。
 
 默认输出至 `apps/client/build/installers/android/astra/`。仅在准备旧版升级包时显式传 `--identity upgrade`，输出至独立的 `upgrade/`。两者都是未签名中间产物。正式升级需使用原签名，并复验安装、数据迁移和更新清单。
 
 ## Windows x64 安装版和便携版
 
-在仓库根目录运行 `python toolchain/windows_build.py --iscc "Inno Setup 的 ISCC.exe 完整路径"`。也可以预设环境变量 `PURELIVE_ISCC`。使用 Python 3.10 以上，安装 Visual Studio C++ 工具链，将 Flutter 和 NuGet 加入 PATH。[打包脚本](../../toolchain/windows_build.py)按 CMake 安装清单提取运行文件，补齐主程序、WebView2 加载器和项目许可证。安装器核对 EXE 版本与构建号，两个包输出至 `apps/client/build/installers/`。仅在同一源码已构建 Release 时使用 `--pack-only`。
+在仓库根目录运行 `python toolchain/windows_build.py --iscc "Inno Setup 的 ISCC.exe 完整路径"`。也可以预设环境变量 `PURELIVE_ISCC`。使用 Python 3.10 以上，安装 Visual Studio C++ 工具链，将 Flutter 和 NuGet 加入 PATH。[打包脚本](../../toolchain/windows_build.py)按 CMake 安装清单提取运行文件并核对启动插件和托盘依赖，补齐主程序、WebView2 加载器和项目许可证。安装器核对 EXE 版本与构建号，两个包输出至 `apps/client/build/installers/`。仅在同一源码已构建 Release 时使用 `--pack-only`。
 
 - 安装版沿用 Astra 用户资料目录，与旧版 PureLive 分开。退出录制和转码任务后再更新。安装器仅维护自己的安装目录。新版安装器会在请求退出前核对程序文件的四段数字版本。允许同版本修复，升级时构建号须递增且主、次、修订版本组成的版本号不得回退。读取版本失败时保留原文件。
 - 便携 ZIP 完整解压后保留 `PureLive-Astra-Portable.txt`，本地资料位于程序旁的 `UserData/astra-v1`。请使用可写目录，避免资料不可写时误开另一份档案。两种更新包都存在时，便携版优先选择 ZIP，安装版优先选择安装器。
@@ -41,7 +41,7 @@ source toolchain/linux-mpv.sh
 python3 toolchain/linux_build.py
 ~~~
 
-[打包工具](../../toolchain/linux_build.py)按锁文件解析依赖，构建 Release，从成品读取版本和构建号，核对 pubspec、插件加载路径和本机动态库依赖。默认输出至 `apps/client/build/installers/` 并打印 SHA-256。仅在刚刚完成同一份源码的 Linux Release 构建后使用 `--pack-only`，版本一致本身无法证明源码一致。正式分发前仍需核对目标发行版、第三方库及许可证。
+[打包工具](../../toolchain/linux_build.py)按锁文件解析依赖，构建 Release，从成品读取版本和构建号，核对 pubspec、插件加载路径和本机动态库依赖。打包时按 CMake 安装清单逐个核验文件，拒绝缺件、链接和残留文件。默认输出至 `apps/client/build/installers/` 并打印 SHA-256。仅在刚刚完成同一份源码的 Linux Release 构建后使用 `--pack-only`，版本一致本身无法证明源码一致。正式分发前仍需核对目标发行版、第三方库及许可证。
 
 解压并进入应用目录后可直接运行 `./astra`。可选的 `python3 desktop.py install` 注册当前用户的菜单入口和“打开方式”，支持带空格的文件路径。移动或换版前先在原目录运行 `python3 desktop.py remove`。如菜单已由其他安装或用户修改，工具会保留现有文件。独立启动还需要系统图形、音频和桌面会话服务。
 
@@ -54,7 +54,7 @@ flutter build apk --release --split-per-abi --android-project-arg=pureliveReleas
 ~~~
 
 - 核对每份成品的包名 `com.mystyle.purelive`、实际版本号、ABI 和签名证书。旧版按架构增加偏移，6.0 x86_64 的实际版本号为 10000。新包从 16300 起，通用包和分架构包使用同一个构建号。后续每次发版都要递增，包括相同版本名的重发。
-- 同包覆盖后，打开“备份与同步”中的“读取旧版数据库或 Hive 文件”，选择“预览本机旧版资料”。确认合并范围前，旧库保持原状，新库保留已有数据。已登录账号和仅限本机的凭据需单独处理。
+- 同包覆盖后，空关注页检测到旧库时可直接进入“旧版数据迁移”。也可打开“备份与同步”中的“读取旧版数据库或 Hive 文件”，选择“预览本机旧版资料”。如需恢复搜索记录，在预览中单独勾选。确认合并范围前，旧库保持原状，新库保留已有数据。已登录账号和仅限本机的凭据需单独处理。
 - 两个包名并存时，先在旧版导出备份，再到 Astra 导入。请保留旧版，直到确认关注、历史和设置已恢复。
 
 ## 桌面旧版资料迁移
@@ -81,12 +81,21 @@ python3 toolchain/apple_build.py macos --identity upgrade
 - [构建脚本](../../toolchain/apple_build.py)从 pubspec 取三段版本和构建号。开发版后缀单独传给客户端，用于版本比较和诊断。它检查成品的可执行文件、版本、主程序和扩展标识、分享组配置及旧链接入口。iOS 构建不签名。成品检查后在 Mac 上运行[镜像录像回归](../../toolchain/apple_mirror_test.m)，使用与 iOS 客户端相同的写入实现，解码检查转向、留黑和断开收尾。手机和 iPad 的实际接收与编码仍需单独验证。默认只编译和检查，普通推送不会启动 [Apple 工作流](../../.github/workflows/apple.yml)。
 - 需要测试包时，在对应命令末尾加 `--output out/apple/ios` 或 `--output out/apple/macos`，选择尚未创建的输出目录。每端两个文件都通过回读后才生成该目录。在目录内运行 `shasum -a 256 -c SHA256SUMS.txt` 复核。版本后缀保留在文件名中。
 - iOS 生成未签名 IPA 和使用本地临时签名的 `ios-trollstore.ipa`。签名只在副本上进行，按内嵌库、分享扩展、主程序的顺序处理。macOS 生成通用 ZIP 和 DMG。脚本从归档解包、只读挂载磁盘映像，检查实际程序标识、架构及已签名程序的权限。这些文件用于测试，尚需单独验证设备安装、覆盖升级、分发签名及公证。
-- 手动作业选中 `packages` 后，仅当所选端全部成功，才把各端文件和校验清单作为一份工作流产物保留 5 天。下载时核对名称中的 `standalone` 或 `upgrade` 和提交号。工作流不创建 Release。
+- 手动作业选中 `packages` 后，先保留已验证的包和校验清单 5 天。选中 `smoke` 时再核对 macOS 发布版窗口，iPhone 和 iPad 共用一次模拟器 Debug 构建，分别记录启动和截图结果。部分产物不代表全部端通过。下载时核对名称中的 `standalone` 或 `upgrade` 和提交号。工作流不创建 Release。
 - 标识以 [5.9.0 发布附件](https://github.com/wzgrx/PureLive/releases/tag/v5.9.0%2B5153)为准。iOS 使用 `com.mystyle.purelive.liu`，扩展后缀为 `.ShareExtension`。macOS 使用 `com.mystyle.pureLive`，保留原大小写。开发包继续使用 `com.mystyle.purelive.astra`。
 - 覆盖前先导出备份，核对原安装实际标识和签名团队。用户重新签名的安装包可能使用其他标识。iOS 分享还须核对主程序和扩展实际签名中的 App Group 及共享文件读写。仅检查 Info.plist 不足以验证签名和原数据容器。
 - 在原容器内可通过“读取旧版数据库或 Hive 文件”预览本机旧库，选择范围后再确认。macOS 仍可选择旧版资料目录。未找到原资料时可另选备份文件。
 
 ## 全平台更新清单核验
+
+正式分发前，将同一版的三个分架构签名 APK、两份 Windows 包、Linux 归档、两份 macOS 包和两份 IPA 放在独立目录。用正式版构建号替换示例，保留之前完整的两份更新 JSON。在仓库根目录执行以下命令。
+
+~~~sh
+python3 toolchain/release_manifest.py --previous previous/assets --packages artifacts --notes notes.md --date 2026-12-26 --version 6.3.0 --build 16301 --android-build-tools "$ANDROID_HOME/build-tools/37.0.0" --output staged
+dart apps/client/tool/release_probe.dart staged/assets previous/assets/releases.json artifacts
+~~~
+
+`staged` 需为新目录。工具生成两份清单和 `SHA256SUMS.txt`。提供 SDK 路径时会核对 Android 原签、版本、包名、启动入口和 ABI。省略该参数仅适合离线格式检查。其他平台沿用各自的打包校验。发布完成后核对实际下载文件的哈希，再同步两份更新清单。
 
 在仓库根目录完成依赖解析后，运行 `dart apps/client/tool/release_probe.dart <清单目录> [上一版releases.json [成品目录]]`。清单目录包含 `version.json` 和 `releases.json`，最新版本排在首位。工具只读取本地文件，复用客户端解析器核对各端默认安装包、版本、下载地址和历史文件数量。首条记录须与发布目标一致，新构建号须高于历史记录，避免版本号更高但客户端拒绝安装。平台、架构和发行格式按完整包名核对，额外标记须先纳入选包规则。全端发版时保留 Android 三个分架构包，旧版客户端不会选择通用包。
 

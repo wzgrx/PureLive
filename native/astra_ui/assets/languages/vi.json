@@ -3556,5 +3556,20 @@
   "请选择 MP4、MKV、WebM 或 MOV 视频": "Chọn video MP4, MKV, WebM hoặc MOV.",
   "视频需小于 512 MB": "Video phải nhỏ hơn 512 MB.",
   "图片尺寸超出限制": "Kích thước ảnh vượt giới hạn.",
-  "当前背景": "Nền hiện tại"
+  "当前背景": "Nền hiện tại",
+  "请在主窗口管理备份与同步": "Quản lý sao lưu và đồng bộ trong cửa sổ chính.",
+  "操作未完成，请检查所选来源": "Thao tác chưa hoàn tất. Hãy kiểm tra nguồn đã chọn.",
+  "单独管理各直播平台的登录状态": "Quản lý đăng nhập riêng cho từng nền tảng phát trực tiếp",
+  "从备份文件恢复": "Khôi phục từ tệp sao lưu",
+  "选择 TXT、JSON、gzip 或加密备份，核对数量后合并": "Chọn bản sao lưu TXT, JSON, gzip hoặc bản mã hóa rồi kiểm tra số lượng trước khi hợp nhất.",
+  "先备份本机资料，再恢复旧版数据": "Sao lưu dữ liệu trên thiết bị trước khi khôi phục dữ liệu phiên bản cũ.",
+  "连接自己的服务器，按需上传或恢复": "Kết nối với máy chủ của bạn để tải lên hoặc khôi phục bản sao lưu.",
+  "两台设备在线时连接并确认传输内容": "Kết nối khi cả hai thiết bị đều trực tuyến và xác nhận nội dung cần chuyển.",
+  "管理各平台登录状态，与本机数据分开保存": "Thông tin đăng nhập nền tảng được lưu riêng với dữ liệu trên thiết bị.",
+  "旧版云账号已停用": "Tài khoản đám mây cũ đã ngừng hoạt động",
+  "本机保留 {follows} 个关注和 {records} 条观看记录。浏览直播无需登录旧版云账号。": "Thiết bị này lưu {follows} kênh đang theo dõi và {records} mục lịch sử xem. Bạn có thể duyệt các buổi phát trực tiếp mà không cần tài khoản đám mây cũ.",
+  "如果旧设备还在，请在旧客户端导出备份，再到这里选择文件。已有 WebDAV 备份时可从原目录恢复。": "Nếu vẫn còn thiết bị cũ, hãy xuất bản sao lưu từ ứng dụng cũ rồi chọn tệp tại đây. Bạn cũng có thể khôi phục bản sao lưu WebDAV từ thư mục gốc của nó.",
+  "建议先合并，已有记录会保留。平台账号需在本机重新登录。": "Hãy hợp nhất trước để giữ lại các mục hiện có. Bạn cần đăng nhập lại từng nền tảng trên thiết bị này.",
+  "本机有旧版资料，可先预览再合并。": "Thiết bị này có dữ liệu phiên bản cũ. Bạn có thể xem trước khi hợp nhất.",
+  "下方还有可单独选择的资料。": "Bạn có thể chọn riêng các mục khác bên dưới."
 }

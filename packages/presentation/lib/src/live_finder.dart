@@ -800,7 +800,18 @@ class _LiveFinderState extends State<_LiveFinder> with _MobilePath<_LiveFinder> 
     final compact=width<410 || (large && width<540);
     final showHint=run.word.isEmpty && link==null && !locating;
     final phoneInBar=!tv && (!compact || (!showHint && run.word.isEmpty));
-    final stacked=width<300 || (large && width<420) || (compact && phoneInBar);
+    final tabWidth=(width-18)*(compact?5/11:0.4)/2;
+    final tabStyle=Theme.of(context).textTheme.labelLarge;
+    bool clipsTab(String key) {
+      final painter=TextPainter(text:TextSpan(text:ClientWords.of(context,key),style:tabStyle),
+          textDirection:Directionality.of(context),textScaler:MediaQuery.textScalerOf(context),
+          maxLines:1)..layout();
+      final clips=painter.width+(compact?10:20)>tabWidth;
+      painter.dispose();
+      return clips;
+    }
+    final stacked=width<300 || (large && width<420) || (compact && phoneInBar) ||
+        (width<700 || large) && (clipsTab('直播间') || clipsTab('主播'));
     final scopeName=names[source]??_savedScopeLabel;
     final palette=Theme.of(context).colorScheme;
     Widget tab(String label,bool anchors) {
