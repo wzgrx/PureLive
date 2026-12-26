@@ -8,6 +8,8 @@ import 'package:live_proxy/src/models/proxy_node.dart';
 import 'package:live_proxy/src/parsers/node_region_classifier.dart';
 import 'package:meta/meta.dart';
 
+part 'clash_api_bridge_driver.dart';
+
 /// Pluggable execution backend turning selected [ProxyNode]s into loopback [HttpProxyRoute]s.
 abstract interface class ProxyCoreDriver {
   /// Backend kind.
@@ -16,7 +18,7 @@ abstract interface class ProxyCoreDriver {
   /// Whether the driver currently exposes a usable local proxy endpoint.
   bool get isRunning;
 
-  /// Probes [node] against [probeUrl] and returns real latency & unlock status.
+  /// Measures endpoint connectivity, or URL reachability when the backend supports it.
   Future<NodeProbeResult> probeNode(
     ProxyNode node, {
     required Uri probeUrl,
@@ -96,7 +98,18 @@ final class LocalClientCandidate {
 abstract final class LocalClientDiscovery {
   /// Default ports used by popular Android & desktop proxy clients.
   static const List<LocalClientPreset> defaultPresets = [
-    LocalClientPreset(name: 'v2rayNG / v2rayN', kind: ProxyDriverKind.localRelay, httpPort: 10809, socksPort: 10808),
+    LocalClientPreset(
+      name: 'v2rayNG (Mixed :10808)',
+      kind: ProxyDriverKind.localRelay,
+      httpPort: 10808,
+      socksPort: 10808,
+    ),
+    LocalClientPreset(
+      name: 'v2rayNG / v2rayN (:10809)',
+      kind: ProxyDriverKind.localRelay,
+      httpPort: 10809,
+      socksPort: 10808,
+    ),
     LocalClientPreset(
       name: 'Clash Verge / Mihomo / FlClash',
       kind: ProxyDriverKind.clashApiBridge,
@@ -207,6 +220,10 @@ final class LocalRelayDriver implements ProxyCoreDriver {
         error: 'disposed',
       );
     }
+    final host = node.server.trim().toLowerCase();
+    if (host.isNotEmpty && host != '127.0.0.1' && host != 'localhost' && host != '::1') {
+      return await _probeRemote(node, site, timeout);
+    }
     final client = HttpClient()
       ..connectionTimeout = timeout
       ..findProxy = (_) => route.directive;
@@ -243,225 +260,61 @@ final class LocalRelayDriver implements ProxyCoreDriver {
     }
   }
 
-  @override
-  Future<void> dispose() async {
-    _disposed = true;
-  }
-}
-
-/// Zero-binary Clash / Mihomo / sing-box External Controller REST API bridge.
-///
-/// Discovers nodes via `GET /proxies`, runs real per-node URL-tests via
-/// `GET /proxies/{name}/delay?url=...&timeout=...`, and switches the active
-/// selector group via `PUT /proxies/{group}` without restarting the client.
-final class ClashApiBridgeDriver implements ProxyCoreDriver {
-  /// Creates a Clash External Controller bridge driver.
-  new({required this.apiBaseUrl, required this.proxyRoute, this.secret = '', this.selectorGroup = 'PROXY'});
-
-  /// External controller base URL (e.g. `http://127.0.0.1:9090`).
-  final String apiBaseUrl;
-
-  /// Data-plane local HTTP proxy port exposed by the same Clash/Mihomo core.
-  final HttpProxyRoute proxyRoute;
-
-  /// Optional Clash External Controller Bearer secret.
-  final String secret;
-
-  /// Active selector group name switched by `PUT /proxies/{group}`.
-  String selectorGroup;
-
-  final HttpClient _http = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 4)
-    ..findProxy = (_) => 'DIRECT';
-  bool _disposed = false;
-
-  @override
-  ProxyDriverKind get kind => ProxyDriverKind.clashApiBridge;
-
-  @override
-  bool get isRunning => !_disposed;
-
-  @override
-  HttpProxyRoute? routeForBucket(SiteRoutingBucket bucket) =>
-      _disposed || bucket == SiteRoutingBucket.domesticDirect ? null : proxyRoute;
-
-  Uri _endpoint(String path, [Map<String, String>? query]) {
-    final base = Uri.parse(apiBaseUrl.endsWith('/') ? apiBaseUrl.substring(0, apiBaseUrl.length - 1) : apiBaseUrl);
-    return base.replace(path: '${base.path}$path', queryParameters: query);
+  /// Checks the configured listener independently of remote node measurements.
+  Future<bool> checkLocalRelayReachable({Duration timeout = const Duration(milliseconds: 500)}) async {
+    if (_disposed) return false;
+    final listening = await LocalClientDiscovery._canConnect(route.host, route.port, timeout);
+    return listening && !_disposed;
   }
 
-  void _applyAuth(HttpClientRequest req) {
-    if (secret.trim().isNotEmpty) {
-      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${secret.trim()}');
-    }
-  }
-
-  /// Fetches selectable nodes and candidate selector group names from `GET /proxies`.
-  Future<({List<ProxyNode> nodes, List<String> selectorGroups, String? activeSelection})> fetchProxies({
-    Duration timeout = const Duration(seconds: 4),
-  }) async {
-    final req = await _http.getUrl(_endpoint('/proxies')).timeout(timeout);
-    _applyAuth(req);
-    final res = await req.close().timeout(timeout);
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw HttpException('Clash API /proxies returned HTTP ${res.statusCode}');
-    }
-    final body = await res.transform(utf8.decoder).join().timeout(timeout);
-    final decoded = jsonDecode(body);
-    if (decoded is! Map<String, Object?> || decoded['proxies'] is! Map<String, Object?>) {
-      return (nodes: const <ProxyNode>[], selectorGroups: const <String>[], activeSelection: null);
-    }
-    final proxiesMap = decoded['proxies']! as Map<String, Object?>;
-    final selectorGroups = <String>[];
-    final nodes = <ProxyNode>[];
-    String? activeSelection;
-
-    for (final entry in proxiesMap.entries) {
-      final raw = entry.value;
-      if (raw is! Map<String, Object?>) continue;
-      final type = (raw['type'] ?? '').toString();
-      final lowerType = type.toLowerCase();
-      if (lowerType == 'selector') {
-        selectorGroups.add(entry.key);
-        if (entry.key == selectorGroup) {
-          activeSelection = raw['now']?.toString();
-        }
-        continue;
-      }
-      if (const {
-        'direct',
-        'reject',
-        'rejectdrop',
-        'pass',
-        'compatible',
-        'urltest',
-        'fallback',
-        'loadbalance',
-        'relay',
-      }.contains(lowerType)) {
-        continue;
-      }
-      final protocol = switch (lowerType) {
-        'vless' => ProxyProtocol.vless,
-        'vmess' => ProxyProtocol.vmess,
-        'trojan' => ProxyProtocol.trojan,
-        'shadowsocks' || 'ss' => ProxyProtocol.shadowsocks,
-        'hysteria2' || 'hy2' => ProxyProtocol.hysteria2,
-        'tuic' => ProxyProtocol.tuic,
-        'wireguard' => ProxyProtocol.wireguard,
-        'socks5' => ProxyProtocol.socks5,
-        _ => ProxyProtocol.http,
-      };
-      final name = entry.key;
-      if (NodeRegionClassifier.isNoisePseudoNode(
-        name: name,
-        server: proxyRoute.host,
-        port: proxyRoute.port,
-        allowLoopback: true,
-      )) {
-        continue;
-      }
-      nodes.add(
-        ProxyNode(
-          id: NodeRegionClassifier.computeNodeId(
-            protocol: protocol,
-            server: proxyRoute.host,
-            port: proxyRoute.port,
-            credentialSeed: 'clash:$name',
-          ),
-          name: name,
-          protocol: protocol,
-          server: proxyRoute.host,
-          port: proxyRoute.port,
-          regionCode: NodeRegionClassifier.inferRegion(name),
-          clashProxyName: name,
-        ),
-      );
-    }
-    if (selectorGroups.isNotEmpty && !selectorGroups.contains(selectorGroup)) {
-      selectorGroup = selectorGroups.first;
-      final firstRaw = proxiesMap[selectorGroup];
-      if (firstRaw is Map<String, Object?>) activeSelection = firstRaw['now']?.toString();
-    }
-    return (nodes: nodes, selectorGroups: selectorGroups, activeSelection: activeSelection);
-  }
-
-  @override
-  Future<NodeProbeResult> probeNode(
-    ProxyNode node, {
-    required Uri probeUrl,
-    String? site,
-    Duration timeout = const Duration(milliseconds: 2500),
-  }) async {
-    final now = DateTime.now().toUtc();
-    final targetName = node.clashProxyName ?? node.name;
-    final uri = _endpoint('/proxies/${Uri.encodeComponent(targetName)}/delay', {
-      'url': probeUrl.toString(),
-      'timeout': '${timeout.inMilliseconds}',
-    });
+  // A timing-only handshake sends no credentials or HTTP requests. The synthetic
+  // success status represents transport reachability, not a site unlock check.
+  Future<NodeProbeResult> _probeRemote(ProxyNode node, String? site, Duration timeout) async {
+    final sw = Stopwatch()..start();
+    Socket? socket;
     try {
-      final req = await _http.getUrl(uri).timeout(timeout + const Duration(milliseconds: 500));
-      _applyAuth(req);
-      final res = await req.close().timeout(timeout + const Duration(milliseconds: 500));
-      final body = await res.transform(utf8.decoder).join().timeout(timeout);
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        return NodeProbeResult(
-          nodeId: node.id,
-          site: site,
-          reachable: false,
-          unlocked: false,
-          httpStatus: res.statusCode,
-          probedAt: DateTime.now().toUtc(),
-          error: 'HTTP ${res.statusCode}',
+      socket = await Socket.connect(node.server, node.port, timeout: timeout);
+      if (node.tls) {
+        final handshake = SecureSocket.secure(socket, host: node.sni ?? node.server, onBadCertificate: (_) => true);
+        socket = await handshake.timeout(
+          timeout,
+          onTimeout: () {
+            // The TLS upgrade can outlive the timeout and take ownership of the socket.
+            unawaited(handshake.then<void>((lateSocket) => lateSocket.destroy(), onError: (Object _) {}));
+            throw TimeoutException('TLS', timeout);
+          },
         );
       }
-      final parsed = jsonDecode(body);
-      final delay = parsed is Map<String, Object?> ? (parsed['delay'] as num?)?.toInt() : null;
-      final ok = delay != null && delay > 0;
       return NodeProbeResult(
         nodeId: node.id,
         site: site,
-        reachable: ok,
-        unlocked: ok,
-        ttfbMs: ok ? delay : null,
+        reachable: true,
+        ttfbMs: sw.elapsedMilliseconds.clamp(1, 60000),
         httpStatus: 200,
         probedAt: DateTime.now().toUtc(),
-        error: ok ? null : 'zero delay',
       );
-    } on Object catch (err) {
+    } on Object catch (error) {
+      final timedOut =
+          error is TimeoutException ||
+          (error is SocketException &&
+              (error.message.toLowerCase().contains('timed out') ||
+                  const {60, 110, 10060}.contains(error.osError?.errorCode) ||
+                  sw.elapsed >= timeout));
       return NodeProbeResult(
         nodeId: node.id,
         site: site,
         reachable: false,
         unlocked: false,
-        probedAt: now,
-        error: err.runtimeType.toString(),
+        probedAt: DateTime.now().toUtc(),
+        error: timedOut ? '连接超时' : '连接失败',
       );
-    }
-  }
-
-  @override
-  Future<bool> selectNodeForBucket(SiteRoutingBucket bucket, ProxyNode node) async {
-    if (_disposed || bucket == SiteRoutingBucket.domesticDirect) return false;
-    final targetName = node.clashProxyName ?? node.name;
-    try {
-      final req = await _http
-          .putUrl(_endpoint('/proxies/${Uri.encodeComponent(selectorGroup)}'))
-          .timeout(const Duration(seconds: 3));
-      _applyAuth(req);
-      req.headers.contentType = ContentType.json;
-      req.write(jsonEncode({'name': targetName}));
-      final res = await req.close().timeout(const Duration(seconds: 3));
-      await res.drain<void>();
-      return res.statusCode >= 200 && res.statusCode < 300;
-    } on Object {
-      return false;
+    } finally {
+      socket?.destroy();
     }
   }
 
   @override
   Future<void> dispose() async {
     _disposed = true;
-    _http.close(force: true);
   }
 }

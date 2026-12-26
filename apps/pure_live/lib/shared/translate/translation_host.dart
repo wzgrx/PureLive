@@ -9,8 +9,10 @@ import 'package:live_store/live_store.dart';
 import 'package:live_translate/live_translate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/platform/offline_translate.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
+import 'package:pure_live/shared/translate/translation_offline_controller.dart';
 import 'package:pure_live/shared/translate/translation_room_binding.dart';
 
 export 'package:pure_live/shared/translate/translation_room_binding.dart';
@@ -26,13 +28,25 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   new({
     required this.store,
     this.recorder,
-    this.buildFlavor = TranslationBuildFlavor.standard,
+    this.buildFlavor = TranslationBuildFlavor.pureLiveAi,
     TranslationHttpClient? httpClient,
+    Directory? modelRootDir,
+    OfflineTranslateBridge offlineBridge = const OfflineTranslateBridge(),
     this.observeLifecycle = true,
   }) : _injectedHttp = httpClient {
+    offline = TranslationOfflineController(
+      modelRootDir: modelRootDir ?? Directory('${Directory.systemTemp.path}${Platform.pathSeparator}purelive_models'),
+      bridge: offlineBridge,
+      onChanged: () {
+        if (!_disposed) notifyListeners();
+      },
+    );
     ready = _hydrateInitialState();
     unawaited(ready);
   }
+
+  /// Coordinator for on-device ML Kit offline language packs and downloadable open-source model packs.
+  late final TranslationOfflineController offline;
 
   /// Completes once initial persisted preferences and masked secrets have hydrated.
   late final Future<void> ready;
@@ -81,6 +95,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   // Room & relay attachment state.
   TranslationRoomBinding? _attachedRoom;
+  Object? _lastBoundInput;
   final RelayAudioTapBinding _relayBinding = RelayAudioTapBinding();
   int _roomInputGen = 0;
 
@@ -168,6 +183,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     await _refreshMaskedSecrets();
+    unawaited(offline.refresh());
     if (_prefs.enabled && !_disposed) await _activateRuntime();
     if (!_disposed) notifyListeners();
   }
@@ -271,7 +287,11 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final http = _http ??= _injectedHttp ?? IoTranslationHttpClient();
       final ProviderHealthResult res;
-      if (_prefs.mode == TranslationMode.companion) {
+      if (_prefs.mode == TranslationMode.localOffline) {
+        await offline.refresh();
+        final offlineTx = OnDeviceOfflineTextTranslator(bridge: offline.bridge);
+        res = await offlineTx.testConnection();
+      } else if (_prefs.mode == TranslationMode.companion) {
         final client = await buildCompanionClient(secrets: store.translation.secrets, http: http);
         res = client == null
             ? const ProviderHealthResult(
@@ -322,10 +342,94 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Runs a real end-to-end sample translation through the currently active engine
+  /// (Offline ML Kit, Cloud OpenCode Go / DeepSeek / OpenAI / DeepL, or LAN Companion).
+  Future<({bool ok, String translated, int latencyMs, String engine, String error})> quickTranslate(
+    String sampleText,
+  ) async {
+    final text = sampleText.trim();
+    if (text.isEmpty) {
+      return (ok: false, translated: '', latencyMs: 0, engine: '', error: '请输入要试译的文本');
+    }
+    final sw = Stopwatch()..start();
+    try {
+      final http = _http ??= _injectedHttp ?? IoTranslationHttpClient();
+      TextTranslator? translator;
+      if (_prefs.mode == TranslationMode.localOffline) {
+        translator = OnDeviceOfflineTextTranslator(bridge: offline.bridge);
+      } else if (_prefs.mode == TranslationMode.companion) {
+        final client = await buildCompanionClient(secrets: store.translation.secrets, http: http);
+        translator = client?.asTextTranslator();
+      } else {
+        translator = await buildCloudTextTranslator(cloud: _cloud, secrets: store.translation.secrets, http: http);
+      }
+      if (translator == null) {
+        return (
+          ok: false,
+          translated: '',
+          latencyMs: 0,
+          engine: _prefs.mode.name,
+          error: _prefs.mode == TranslationMode.companion ? '请先配置局域网 Companion 地址' : '请先配置当前服务商的 API Key',
+        );
+      }
+      String? translatedText;
+      String? failureMsg;
+      final req = TranslationRequest(
+        requestId: 'playground-${DateTime.now().microsecondsSinceEpoch}',
+        epoch: const TranslationEpoch(),
+        items: [TranslationItem(id: 'playground', text: text)],
+        sourceLanguage: _prefs.sourceLanguage,
+        targetLanguage: _prefs.targetLanguage,
+        context: TranslationContext(glossary: {for (final g in _prefs.glossary) g.sourceTerm: g.targetTerm}),
+      );
+      await for (final ev in translator.translate(req)) {
+        if (ev is TranslationResult && ev.translatedText.trim().isNotEmpty) {
+          translatedText = ev.translatedText.trim();
+        } else if (ev is TranslationFailure) {
+          failureMsg = ev.error.message;
+        }
+      }
+      final elapsed = sw.elapsedMilliseconds.clamp(1, 60000);
+      if (failureMsg != null) {
+        return (
+          ok: false,
+          translated: '',
+          latencyMs: elapsed,
+          engine: translator.displayName,
+          error: TranslationSyncIsolation.redactDiagnostic(failureMsg),
+        );
+      }
+      if (translatedText == null || translatedText.isEmpty) {
+        return (ok: false, translated: '', latencyMs: elapsed, engine: translator.displayName, error: '引擎返回空译文');
+      }
+      return (ok: true, translated: translatedText, latencyMs: elapsed, engine: translator.displayName, error: '');
+    } on Object catch (e) {
+      return (
+        ok: false,
+        translated: '',
+        latencyMs: sw.elapsedMilliseconds,
+        engine: _prefs.mode.name,
+        error: TranslationSyncIsolation.redactDiagnostic(e.toString()),
+      );
+    }
+  }
+
+  /// Re-binds the active FLV/HLS audio tap & subtitle source once the room player's
+  /// stream input arrives after initial `attachRoom`.
+  Future<void> syncRoomInput() async {
+    final room = _attachedRoom;
+    if (room == null || !_prefs.enabled || _controller == null || _disposed) return;
+    final currentInput = room.translationMediaInput;
+    if (identical(currentInput, _lastBoundInput)) return;
+    _lastBoundInput = currentInput;
+    await _configureActiveProviders();
+  }
+
   /// Attaches the active live room controller; zero side effects while translation is OFF.
   Future<void> attachRoom(TranslationRoomBinding roomController) async {
     if (identical(_attachedRoom, roomController)) return;
     _attachedRoom = roomController;
+    _lastBoundInput = roomController.translationMediaInput;
     _roomInputGen++;
     if (!_prefs.enabled) return;
     await _activateRuntime();
@@ -336,6 +440,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> detachRoom(TranslationRoomBinding roomController) async {
     if (!identical(_attachedRoom, roomController)) return;
     _attachedRoom = null;
+    _lastBoundInput = null;
     _relayBinding.detach();
     final hadCaption = _activeCaption != null;
     _activeCaption = null;
@@ -490,7 +595,9 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     final http = _http ??= _injectedHttp ?? IoTranslationHttpClient();
     TextTranslator? text;
     SpeechProvider? speech;
-    if (_prefs.mode == TranslationMode.companion) {
+    if (_prefs.mode == TranslationMode.localOffline) {
+      text = OnDeviceOfflineTextTranslator(bridge: offline.bridge);
+    } else if (_prefs.mode == TranslationMode.companion) {
       final client = await buildCompanionClient(secrets: store.translation.secrets, http: http);
       text = client?.asTextTranslator();
       speech = client;
@@ -498,6 +605,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       text = await buildCloudTextTranslator(cloud: _cloud, secrets: store.translation.secrets, http: http);
       speech = await buildCloudSpeechProvider(cloud: _cloud, secrets: store.translation.secrets, http: http);
     }
+    _lastBoundInput = _attachedRoom?.translationMediaInput;
     await ctrl.configureEndpoints(
       textTranslator: text,
       speechProvider: speech,
@@ -596,9 +704,12 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
 /// Application-wide lazy [TranslationHost] provider (strictly zero runtime overhead while OFF).
 final Provider<TranslationHost> translationHostProvider = Provider<TranslationHost>((ref) {
-  final store = ref.watch(storeProvider);
-  final recorder = ref.watch(recorderProvider);
-  final host = TranslationHost(store: store, recorder: recorder);
+  final services = ref.watch(appServicesProvider);
+  final host = TranslationHost(
+    store: services.store,
+    recorder: services.recorder,
+    modelRootDir: Directory('${services.dataRoot.path}${Platform.pathSeparator}offline_models'),
+  );
   ref.onDispose(host.dispose);
   return host;
 });

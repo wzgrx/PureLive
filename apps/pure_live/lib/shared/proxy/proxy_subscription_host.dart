@@ -8,6 +8,9 @@ import 'package:live_proxy/live_proxy.dart';
 import 'package:live_store/live_store.dart';
 import 'package:pure_live/app/services.dart';
 
+part 'proxy_relay.dart';
+part 'proxy_subscription_sources.dart';
+
 /// Application-wide coordinator for VPN/proxy subscriptions, local client bridges
 /// (`v2rayNG` / `Clash` / `Mihomo` / `sing-box`), per-platform split routing, and
 /// live-stream-aware auto-best-node selection.
@@ -39,8 +42,11 @@ final class ProxySubscriptionHost extends ChangeNotifier {
   String _clashApiUrl = 'http://127.0.0.1:9090';
   String _clashGroup = 'PROXY';
   int _localRelayPort = 10809;
+  bool _localRelayAlive = false;
+  bool _apiLinked = false;
   bool _routeTranslation = false;
   bool _busy = false;
+  bool _statusIsError = false;
   String? _statusMessage;
   ProxyFailoverEvent? _lastFailover;
   bool _disposed = false;
@@ -75,11 +81,30 @@ final class ProxySubscriptionHost extends ChangeNotifier {
   /// Configured local HTTP proxy port (v2rayNG `10809`, Clash `7897`, sing-box `2080`).
   int get localRelayPort => _localRelayPort;
 
+  /// Whether the latest TCP check reached the configured loopback listener.
+  bool get localRelayAlive => _localRelayAlive;
+
+  /// Active relay and verified controller state, independent of remote probe results.
+  String? get activeRelayLabel {
+    if (!_localRelayAlive) return '未连接本机代理';
+    final client = switch (_localRelayPort) {
+      10808 || 10809 => 'v2rayNG',
+      7890 || 7897 => 'Clash',
+      2080 => 'sing-box',
+      _ => _apiLinked ? 'Clash' : '本机代理',
+    };
+    final suffix = _routingMode == ProxyRoutingMode.manual ? '（仅监听）' : (_apiLinked ? ' (API 已联控)' : '');
+    return '$client :$_localRelayPort$suffix';
+  }
+
   /// Whether Live Translation AI requests opt into smart proxy routing.
   bool get routeTranslation => _routeTranslation;
 
   /// Whether a network import, discovery, or latency probe is in progress.
   bool get busy => _busy;
+
+  /// Whether [statusMessage] represents an error requiring user attention.
+  bool get statusIsError => _statusIsError;
 
   /// Latest user-facing operational status or error summary.
   String? get statusMessage => _statusMessage;
@@ -105,27 +130,6 @@ final class ProxySubscriptionHost extends ChangeNotifier {
   /// Effective per-platform rule for [site].
   SiteProxyRule ruleFor(String site) => _selector.ruleFor(site);
 
-  void _hydrateFromStore() {
-    try {
-      final settings = _store.settings;
-      _routingMode = ProxyRoutingMode.values.firstWhere(
-        (m) => m.name == settings.get(Settings.proxyRoutingMode),
-        orElse: () => ProxyRoutingMode.manual,
-      );
-      _clashApiUrl = settings.get(Settings.proxyClashApiUrl);
-      _clashGroup = settings.get(Settings.proxyClashGroup);
-      _localRelayPort = settings.get(Settings.proxyLocalRelayPort);
-      _routeTranslation = settings.get(Settings.proxyRouteTranslation);
-      _subscriptions = _decodeSubscriptions(settings.get(Settings.proxySubscriptionsJson));
-      _nodes = _decodeNodes(settings.get(Settings.proxyNodesMetaJson));
-      _siteRules = _decodeRules(settings.get(Settings.proxySiteRulesJson));
-      _syncSelectorState();
-      _rebuildDriver();
-    } on Object {
-      // Closed or uninitialized test stores safely default to manual mode.
-    }
-  }
-
   void _syncSelectorState() {
     final enabledSubIds = {
       for (final s in _subscriptions)
@@ -146,32 +150,9 @@ final class ProxySubscriptionHost extends ChangeNotifier {
       ]);
   }
 
-  void _rebuildDriver() {
-    final old = _selector.driver;
-    if (_routingMode == ProxyRoutingMode.manual) {
-      _selector.attachDriver(null);
-      unawaited(old?.dispose());
-      return;
-    }
-    final route = HttpProxyRoute('127.0.0.1', _localRelayPort);
-    final trimmedApi = _clashApiUrl.trim();
-    final ProxyCoreDriver next;
-    if (_routingMode == ProxyRoutingMode.localBridge && trimmedApi.isNotEmpty) {
-      next = ClashApiBridgeDriver(
-        apiBaseUrl: trimmedApi,
-        proxyRoute: route,
-        secret: clashApiSecret,
-        selectorGroup: _clashGroup,
-      );
-    } else {
-      next = LocalRelayDriver(route, clientName: 'Loopback Relay :$_localRelayPort');
-    }
-    _selector.attachDriver(next);
-    unawaited(old?.dispose());
-  }
-
   void _handleFailover(ProxyFailoverEvent event) {
     _lastFailover = event;
+    _statusIsError = false;
     _statusMessage = '已自动切换节点：${event.nextNode.name} (${event.ttfbMs} ms)';
     _safeNotify();
   }
@@ -187,7 +168,16 @@ final class ProxySubscriptionHost extends ChangeNotifier {
     _routingMode = mode;
     _rebuildDriver();
     _syncSelectorState();
+    _statusIsError = false;
+    _statusMessage = null;
+    _safeNotify();
     await _persistSetting(Settings.proxyRoutingMode, mode.name);
+    if (mode == ProxyRoutingMode.manual) {
+      _localRelayAlive = false;
+    } else {
+      await _checkRelay();
+      await _syncController();
+    }
     _safeNotify();
   }
 
@@ -210,298 +200,165 @@ final class ProxySubscriptionHost extends ChangeNotifier {
     }
     _siteRules = next;
     _syncSelectorState();
-    await _persistSetting(Settings.proxySiteRulesJson, jsonEncode([for (final r in _siteRules.values) r.toJson()]));
+    await _persistRules();
     _safeNotify();
   }
 
-  /// Imports nodes from pasted subscription text (v2rayN Base64, Clash YAML, sing-box JSON, SIP008, or URI list).
-  Future<SubscriptionParseResult> importFromText(String rawText, {String? name}) async {
-    final subId = 'sub_${DateTime.now().millisecondsSinceEpoch}';
-    final result = SubscriptionParser.parse(rawText, subscriptionId: subId);
-    if (result.nodes.isEmpty) {
-      _statusMessage = '未识别到有效代理节点，请检查 v2ray / Clash / sing-box 订阅内容';
-      _safeNotify();
-      return result;
-    }
-    final title = (name != null && name.trim().isNotEmpty) ? name.trim() : '导入订阅 (${result.format.name})';
-    final sub = ProxySubscription(
-      id: subId,
-      name: title,
-      format: result.format,
-      updatedAt: DateTime.now().toUtc(),
-      announcements: result.announcements,
-      nodeCount: result.nodes.length,
-    );
-    _subscriptions = [..._subscriptions, sub];
-    _nodes = [..._nodes, ...result.nodes];
-    if (_routingMode == ProxyRoutingMode.manual) {
-      _routingMode = ProxyRoutingMode.subscription;
-      _rebuildDriver();
-      await _persistSetting(Settings.proxyRoutingMode, _routingMode.name);
-    }
-    _syncSelectorState();
-    await _persistSubscriptionsAndNodes();
-    _statusMessage = '已导入「$title」：${result.nodes.length} 个可用节点';
-    _safeNotify();
-    return result;
-  }
+  Future<void> _persistRules() =>
+      _persistSetting(Settings.proxySiteRulesJson, jsonEncode([for (final r in _siteRules.values) r.toJson()]));
 
-  /// Downloads and imports a remote subscription URL (saving the raw URL exclusively in `SecretStore`).
-  Future<FetchedSubscription> importFromUrl(String rawUrl, {String? name, bool viaLocalRelay = false}) async {
+  void _begin(String message) {
     _busy = true;
-    _statusMessage = '正在获取订阅...';
-    _safeNotify();
-    try {
-      final subId = 'sub_${DateTime.now().millisecondsSinceEpoch}';
-      final route = viaLocalRelay ? HttpProxyRoute('127.0.0.1', _localRelayPort) : const DirectRoute();
-      final fetched = await _fetcher.fetch(rawUrl, subscriptionId: subId, route: route, fallbackTitle: name);
-      if (fetched.parseResult.nodes.isEmpty) {
-        throw const FormatException('订阅已下载，但未解析出有效节点');
-      }
-      await _store.secrets.write(SecretRefs.proxySubscriptionUrl(subId), rawUrl.trim());
-      final sub = ProxySubscription(
-        id: subId,
-        name: (name != null && name.trim().isNotEmpty) ? name.trim() : fetched.title,
-        format: fetched.parseResult.format,
-        hasRemoteUrl: true,
-        updatedAt: DateTime.now().toUtc(),
-        userInfo: fetched.userInfo,
-        announcements: fetched.parseResult.announcements,
-        nodeCount: fetched.parseResult.nodes.length,
-      );
-      _subscriptions = [..._subscriptions, sub];
-      _nodes = [..._nodes, ...fetched.parseResult.nodes];
-      if (_routingMode == ProxyRoutingMode.manual) {
-        _routingMode = ProxyRoutingMode.subscription;
-        _rebuildDriver();
-        await _persistSetting(Settings.proxyRoutingMode, _routingMode.name);
-      }
-      _syncSelectorState();
-      await _persistSubscriptionsAndNodes();
-      _statusMessage = '订阅「${sub.name}」导入成功（${sub.nodeCount} 节点）';
-      return fetched;
-    } catch (err) {
-      _statusMessage = '订阅导入失败：$err';
-      rethrow;
-    } finally {
-      _busy = false;
-      _safeNotify();
-    }
-  }
-
-  /// Refreshes an existing URL-backed subscription in place.
-  Future<void> refreshSubscription(String subId, {bool viaLocalRelay = false}) async {
-    final idx = _subscriptions.indexWhere((s) => s.id == subId);
-    if (idx < 0) return;
-    final url = _store.secrets.read(SecretRefs.proxySubscriptionUrl(subId));
-    if (url == null || url.isEmpty) return;
-    _busy = true;
-    _safeNotify();
-    try {
-      final route = viaLocalRelay ? HttpProxyRoute('127.0.0.1', _localRelayPort) : const DirectRoute();
-      final fetched = await _fetcher.fetch(
-        url,
-        subscriptionId: subId,
-        route: route,
-        fallbackTitle: _subscriptions[idx].name,
-      );
-      final updated = _subscriptions[idx].copyWith(
-        format: fetched.parseResult.format,
-        updatedAt: DateTime.now().toUtc(),
-        userInfo: fetched.userInfo,
-        announcements: fetched.parseResult.announcements,
-        nodeCount: fetched.parseResult.nodes.length,
-      );
-      _subscriptions = [..._subscriptions]..[idx] = updated;
-      _nodes = [..._nodes.where((n) => n.subscriptionId != subId), ...fetched.parseResult.nodes];
-      _syncSelectorState();
-      await _persistSubscriptionsAndNodes();
-      _statusMessage = '已更新「${updated.name}」（${updated.nodeCount} 节点）';
-    } finally {
-      _busy = false;
-      _safeNotify();
-    }
-  }
-
-  /// Deletes a subscription, its parsed nodes, and any sealed remote URL.
-  Future<void> removeSubscription(String subId) async {
-    _subscriptions = _subscriptions.where((s) => s.id != subId).toList();
-    _nodes = _nodes.where((n) => n.subscriptionId != subId).toList();
-    try {
-      await _store.secrets.write(SecretRefs.proxySubscriptionUrl(subId), null);
-    } on Object {
-      // Ignore if secret was absent.
-    }
-    _syncSelectorState();
-    await _persistSubscriptionsAndNodes();
+    _statusIsError = false;
+    _statusMessage = message;
     _safeNotify();
   }
 
-  /// Probes `127.0.0.1` for installed & running `v2rayNG`, `Clash`, `Mihomo`, and `sing-box` clients.
+  void _finish() {
+    _busy = false;
+    _safeNotify();
+  }
+
+  /// Parses a clipboard payload, including single remote subscription links.
+  Future<SubscriptionParseResult> importFromText(String rawText, {String? name}) =>
+      _importFromText(rawText, name: name);
+
+  /// Downloads a subscription, retaining its URL only in the secret store.
+  Future<FetchedSubscription> importFromUrl(String rawUrl, {String? name, bool viaLocalRelay = false}) =>
+      _importFromUrl(rawUrl, name: name, viaLocalRelay: viaLocalRelay);
+
+  /// Refreshes a URL-backed profile in place.
+  Future<void> refreshSubscription(String subId, {bool viaLocalRelay = false}) =>
+      _refreshSubscription(subId, viaLocalRelay: viaLocalRelay);
+
+  /// Removes the subscription, its nodes and any saved URL.
+  Future<void> removeSubscription(String subId) => _removeSubscription(subId);
+
+  /// Scans known local clients and independently checks the configured relay port.
   Future<List<LocalClientCandidate>> discoverLocalClients({List<LocalClientPreset>? presets}) async {
-    _busy = true;
-    _statusMessage = '正在探测本机 v2ray / Clash / sing-box...';
-    _safeNotify();
+    _begin('正在探测本机 v2ray / Clash / sing-box…');
     try {
       _discoveredClients = await LocalClientDiscovery.probe(presets: presets ?? LocalClientDiscovery.defaultPresets);
-      _statusMessage = _discoveredClients.isEmpty
-          ? '未检测到运行中的本机代理端口（请确认 v2rayNG / Clash 已开启本地监听）'
-          : '检测到 ${_discoveredClients.length} 个本机代理客户端';
+      await _checkRelay();
+      _statusIsError = _discoveredClients.isEmpty && !_localRelayAlive;
+      _statusMessage = _discoveredClients.isNotEmpty
+          ? '检测到 ${_discoveredClients.length} 个本机代理客户端'
+          : (_localRelayAlive ? '本机端口 :$_localRelayPort 正在监听' : '未检测到本机代理，请先开启客户端的本地监听');
       return _discoveredClients;
     } finally {
-      _busy = false;
-      _safeNotify();
+      _finish();
     }
   }
 
-  /// Connects directly to a discovered [candidate] (`v2rayNG :10809` relay or `Clash :9090` API bridge).
-  Future<void> connectLocalClient(LocalClientCandidate candidate, {String clashSecret = ''}) async {
-    _busy = true;
-    _safeNotify();
-    try {
-      _localRelayPort = candidate.httpPort;
-      _clashApiUrl = candidate.clashApiUrl ?? '';
-      _routingMode = ProxyRoutingMode.localBridge;
-      await _persistSetting(Settings.proxyLocalRelayPort, _localRelayPort);
-      await _persistSetting(Settings.proxyClashApiUrl, _clashApiUrl);
-      await _persistSetting(Settings.proxyRoutingMode, _routingMode.name);
-      if (clashSecret.isNotEmpty) {
-        await _store.secrets.write(SecretRefs.proxyClashSecret, clashSecret.trim());
-      }
-      _rebuildDriver();
-      final driver = _selector.driver;
-      if (driver is ClashApiBridgeDriver) {
-        final fetched = await driver.fetchProxies();
-        _clashGroups = fetched.selectorGroups;
-        _clashGroup = driver.selectorGroup;
-        await _persistSetting(Settings.proxyClashGroup, _clashGroup);
-        final localNonBridge = _nodes.where((n) => n.subscriptionId.isNotEmpty).toList();
-        _nodes = [...localNonBridge, ...fetched.nodes];
-        _syncSelectorState();
-        await _persistSubscriptionsAndNodes();
-        _statusMessage = '已接管 ${candidate.name}：同步 ${fetched.nodes.length} 个实时节点（端口 $_localRelayPort）';
-      } else {
-        _syncSelectorState();
-        _statusMessage = '已接管 ${candidate.name}（127.0.0.1:$_localRelayPort，海外自动分流、国内直连）';
-      }
-    } finally {
-      _busy = false;
-      _safeNotify();
-    }
-  }
+  /// Attaches to a discovered client and synchronizes Clash when available.
+  Future<void> connectLocalClient(LocalClientCandidate candidate, {String clashSecret = ''}) => _applyBridge(
+    relayPort: candidate.httpPort,
+    api: candidate.clashApiUrl ?? '',
+    secret: clashSecret,
+    group: _clashGroup,
+    takeOver: true,
+  );
 
-  /// Saves manual local relay / Clash External Controller bridge settings and reconnects.
+  /// Saves and checks the relay without changing the selected routing mode.
   Future<void> configureBridge({
     required int relayPort,
     String clashApiUrl = '',
     String clashSecret = '',
     String selectorGroup = 'PROXY',
-  }) async {
-    _localRelayPort = relayPort.clamp(1, 65535);
-    _clashApiUrl = clashApiUrl.trim();
-    _clashGroup = selectorGroup.trim().isEmpty ? 'PROXY' : selectorGroup.trim();
-    await _persistSetting(Settings.proxyLocalRelayPort, _localRelayPort);
-    await _persistSetting(Settings.proxyClashApiUrl, _clashApiUrl);
-    await _persistSetting(Settings.proxyClashGroup, _clashGroup);
-    if (clashSecret.trim().isNotEmpty) {
-      await _store.secrets.write(SecretRefs.proxyClashSecret, clashSecret.trim());
-    }
-    _rebuildDriver();
-    _syncSelectorState();
-    _safeNotify();
+  }) => _applyBridge(relayPort: relayPort, api: clashApiUrl, secret: clashSecret, group: selectorGroup);
+
+  /// Returns a stable latency ordering, followed by untested and then failed nodes.
+  List<ProxyNode> sortedNodes({String region = 'ALL'}) {
+    final code = region.trim().toUpperCase();
+    final pool = _selector.nodes.where((n) => code == 'ALL' || n.regionCode.toUpperCase() == code);
+    final ranked =
+        pool.map((node) {
+          final probe = probeResultFor(node.id);
+          final tier = probe == null ? 1 : (probe.isHealthy ? 0 : 2);
+          return (node: node, tier: tier, ms: tier == 0 ? probe!.ttfbMs! : 0);
+        }).toList()..sort((a, b) {
+          if (a.tier != b.tier) return a.tier.compareTo(b.tier);
+          if (a.ms != b.ms) return a.ms.compareTo(b.ms);
+          final byName = a.node.name.compareTo(b.node.name);
+          return byName != 0 ? byName : a.node.id.compareTo(b.node.id);
+        });
+    return [for (final item in ranked) item.node];
   }
 
-  /// Runs Stage 1 parallel latency sweep across all active nodes.
-  Future<Map<String, NodeProbeResult>> sweepAllNodes() async {
-    _busy = true;
-    _statusMessage = '正在并发测速...';
-    _safeNotify();
+  /// Remeasures a single node without changing the user's routing mode.
+  Future<NodeProbeResult> probeSingleNode(ProxyNode node) async {
+    _begin('正在测速 · ${node.name}');
     try {
-      final results = await _selector.sweepAllNodes();
+      final result = await _withProbeDriver((driver) => _selector.probeSingleNode(node, probeDriver: driver));
+      _statusIsError = !result.isHealthy;
+      final label = result.isHealthy ? '${result.ttfbMs} ms' : (result.error ?? '连接失败');
+      _statusMessage = '${node.name} · $label';
+      return result;
+    } finally {
+      _finish();
+    }
+  }
+
+  /// Activates a single preferred node and saves all overseas rules in one write.
+  Future<void> pinNodeGlobally(ProxyNode node) async {
+    _begin('正在设置优选节点…');
+    try {
+      if (_routingMode == ProxyRoutingMode.manual) await setRoutingMode(ProxyRoutingMode.subscription);
+      final clash = _selector.driver is ClashApiBridgeDriver;
+      if (!await _selector.activateOverseasNode(node)) {
+        _statusIsError = true;
+        _statusMessage = clash ? 'Clash 切换失败，请检查 API 与策略组「$_clashGroup」中的节点名称' : '节点已失效，请刷新订阅';
+        return;
+      }
+      _siteRules = {
+        ..._siteRules,
+        for (final site in SiteRoutingDefaults.overseasSites)
+          site: SiteProxyRule(site: site, mode: SiteRouteMode.pinnedNode, pinnedNodeId: node.id),
+      };
+      _syncSelectorState();
+      await _persistRules();
+      if (clash) _apiLinked = true;
+      _statusMessage = clash ? 'Clash 已切换到「${node.name}」，并设为海外平台优选' : '已将「${node.name}」设为海外平台优选，请在本机代理客户端选中同一节点';
+    } finally {
+      _finish();
+    }
+  }
+
+  /// Runs a bounded sweep and checks the relay independently.
+  Future<Map<String, NodeProbeResult>> sweepAllNodes() async {
+    _begin('正在并发测速…');
+    try {
+      await _checkRelay();
+      final results = await _withProbeDriver((driver) => _selector.sweepAllNodes(probeDriver: driver));
       final healthy = results.values.where((r) => r.isHealthy).length;
-      _statusMessage = '测速完成：$healthy / ${results.length} 个节点可用';
+      _statusIsError = results.isNotEmpty && healthy == 0;
+      _statusMessage = results.isEmpty ? '请先导入订阅或接管本机客户端' : '测速完成 · $healthy / ${results.length} 个节点可用';
       return results;
     } finally {
-      _busy = false;
-      _safeNotify();
+      _finish();
     }
   }
 
   /// Runs Stage 2+3 platform unlock + speed race for [site] and activates the best node.
   Future<List<ScoredProxyNode>> selectBestForSite(String site, {bool forceReprobe = false}) async {
-    _busy = true;
-    _safeNotify();
+    _begin('正在为 $site 选择节点…');
     try {
       final ranked = await _selector.selectBestNodeForSite(site, forceReprobe: forceReprobe);
       if (ranked.isNotEmpty) {
         _statusMessage = '$site 最优节点：${ranked.first.node.name} (${ranked.first.ttfbMs} ms)';
+      } else {
+        _statusIsError = true;
+        _statusMessage = '$site 暂无可用节点';
       }
       return ranked;
     } finally {
-      _busy = false;
-      _safeNotify();
+      _finish();
     }
   }
 
   /// Feeds playback stall / connect failure to trigger automatic failover for [site].
   Future<ProxyFailoverEvent?> reportPlaybackStall(String site, {String reason = 'playback_stall'}) =>
       _selector.reportPlaybackEvent(site, failedOrStalled: true, reason: reason);
-
-  Future<void> _persistSetting<T extends Object>(Setting<T> setting, T value) async {
-    try {
-      await _store.settings.set(setting, value);
-    } on Object {
-      // Ignore on disposed test store.
-    }
-  }
-
-  Future<void> _persistSubscriptionsAndNodes() async {
-    await _persistSetting(Settings.proxySubscriptionsJson, jsonEncode([for (final s in _subscriptions) s.toJson()]));
-    await _persistSetting(Settings.proxyNodesMetaJson, jsonEncode([for (final n in _nodes) n.toJson()]));
-  }
-
-  static List<ProxySubscription> _decodeSubscriptions(String raw) {
-    try {
-      final list = jsonDecode(raw);
-      if (list is! List<Object?>) return const [];
-      return [
-        for (final item in list)
-          if (item is Map<Object?, Object?>) ProxySubscription.fromJson(item.map((k, v) => MapEntry(k.toString(), v))),
-      ];
-    } on Object {
-      return const [];
-    }
-  }
-
-  static List<ProxyNode> _decodeNodes(String raw) {
-    try {
-      final list = jsonDecode(raw);
-      if (list is! List<Object?>) return const [];
-      return [
-        for (final item in list)
-          if (item is Map<Object?, Object?>) ProxyNode.fromJson(item.map((k, v) => MapEntry(k.toString(), v))),
-      ];
-    } on Object {
-      return const [];
-    }
-  }
-
-  static Map<String, SiteProxyRule> _decodeRules(String raw) {
-    try {
-      final list = jsonDecode(raw);
-      if (list is! List<Object?>) return const {};
-      final map = <String, SiteProxyRule>{};
-      for (final item in list) {
-        if (item is Map<Object?, Object?>) {
-          final rule = SiteProxyRule.fromJson(item.map((k, v) => MapEntry(k.toString(), v)));
-          if (rule.site.isNotEmpty) map[rule.site] = rule;
-        }
-      }
-      return map;
-    } on Object {
-      return const {};
-    }
-  }
 
   @override
   void dispose() {

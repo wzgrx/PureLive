@@ -97,6 +97,8 @@ final class LiveNodeSelector {
     _nodes = List.unmodifiable(nodes);
     final validIds = {for (final n in nodes) n.id};
     _activeBySite.removeWhere((_, node) => !validIds.contains(node.id));
+    _genericProbes.removeWhere((id, _) => !validIds.contains(id));
+    _siteProbes.removeWhere((_, probe) => !validIds.contains(probe.nodeId));
   }
 
   /// Replaces per-site routing overrides.
@@ -118,26 +120,58 @@ final class LiveNodeSelector {
     _siteProbes.clear();
   }
 
-  /// Stage 1: Bounded-concurrency parallel reachability sweep across all nodes.
-  Future<Map<String, NodeProbeResult>> sweepAllNodes({
-    int concurrency = 8,
+  /// Rechecks one node and updates the same cache used by sweeps and selection.
+  Future<NodeProbeResult> probeSingleNode(
+    ProxyNode node, {
+    ProxyCoreDriver? probeDriver,
     Duration timeout = const Duration(milliseconds: 2500),
     Uri? probeUrl,
   }) async {
-    final driver = _driver;
-    if (driver == null || !driver.isRunning || _nodes.isEmpty) return const {};
+    final attached = _driver;
+    final driver = probeDriver ?? attached;
+    if (driver == null || !driver.isRunning) {
+      return NodeProbeResult(nodeId: node.id, reachable: false, unlocked: false, probedAt: _clock(), error: '连接失败');
+    }
     final url = probeUrl ?? SiteRoutingDefaults.defaultSweepProbeUrl;
-    final queue = List<ProxyNode>.of(_nodes);
+    final result = await driver.probeNode(node, probeUrl: url, timeout: timeout);
+    if (identical(attached, _driver) && driver.isRunning) {
+      _genericProbes[node.id] = result;
+      if (result.isHealthy) scorer.recordSuccess(node.id);
+    }
+    return result;
+  }
+
+  /// Commits one shared selector switch before exposing the winner across overseas sites.
+  Future<bool> activateOverseasNode(ProxyNode node) async {
+    final driver = _driver;
+    if (driver == null || !driver.isRunning || !_nodes.any((n) => n.id == node.id)) return false;
+    if (!await driver.selectNodeForBucket(SiteRoutingBucket.overseasGlobal, node)) return false;
+    if (!identical(driver, _driver) || !driver.isRunning) return false;
+    for (final site in SiteRoutingDefaults.overseasSites) {
+      _activeBySite[site] = node;
+    }
+    return true;
+  }
+
+  /// Stage 1: Bounded-concurrency parallel reachability sweep across all nodes.
+  Future<Map<String, NodeProbeResult>> sweepAllNodes({
+    int concurrency = 8,
+    ProxyCoreDriver? probeDriver,
+    Duration timeout = const Duration(milliseconds: 2500),
+    Uri? probeUrl,
+  }) async {
+    final attached = _driver;
+    final driver = probeDriver ?? attached;
+    if (driver == null || !driver.isRunning || _nodes.isEmpty) return const {};
+    final queue = _nodes;
+    var cursor = 0;
     final results = <String, NodeProbeResult>{};
     final workerCount = math.min(math.max(1, concurrency), queue.length);
 
     Future<void> worker() async {
-      while (queue.isNotEmpty) {
-        final node = queue.removeAt(0);
-        final res = await driver.probeNode(node, probeUrl: url, timeout: timeout);
-        _genericProbes[node.id] = res;
-        results[node.id] = res;
-        if (res.isHealthy) scorer.recordSuccess(node.id);
+      while (cursor < queue.length && identical(attached, _driver) && driver.isRunning) {
+        final node = queue[cursor++];
+        results[node.id] = await probeSingleNode(node, probeDriver: driver, probeUrl: probeUrl, timeout: timeout);
       }
     }
 
@@ -181,50 +215,7 @@ final class LiveNodeSelector {
       }
     }
 
-    // Filter candidate pool by pinned region when requested.
-    var pool = _nodes;
-    if (rule.mode == SiteRouteMode.pinnedRegion && rule.preferredRegion != null && rule.preferredRegion!.isNotEmpty) {
-      final region = rule.preferredRegion!.toUpperCase();
-      final filtered = _nodes.where((n) => n.regionCode.toUpperCase() == region).toList();
-      if (filtered.isNotEmpty) pool = filtered;
-    }
-
-    // Order pool by region affinity + Stage 1 latency so Stage 2 races the best candidates first.
-    final shortlist = List<ProxyNode>.of(pool)
-      ..sort((a, b) {
-        final aIdx = profile.preferredRegions.indexOf(a.regionCode);
-        final bIdx = profile.preferredRegions.indexOf(b.regionCode);
-        final aRank = aIdx < 0 ? 99 : aIdx;
-        final bRank = bIdx < 0 ? 99 : bIdx;
-        if (aRank != bRank) return aRank.compareTo(bRank);
-        final aMs = _genericProbes[a.id]?.ttfbMs ?? 99999;
-        final bMs = _genericProbes[b.id]?.ttfbMs ?? 99999;
-        return aMs.compareTo(bMs);
-      });
-
-    final probePool = shortlist.take(math.max(1, maxCandidates)).toList();
-    final targetProbeUrl = profile.probeUrl ?? SiteRoutingDefaults.defaultSweepProbeUrl;
-
-    final measured = await Future.wait([
-      for (final node in probePool)
-        () async {
-          final cacheKey = _probeKey(node.id, key);
-          final existing = _siteProbes[cacheKey];
-          if (!forceReprobe && existing != null && _isFresh(existing)) {
-            return (node, existing);
-          }
-          final res = await driver.probeNode(node, probeUrl: targetProbeUrl, site: key, timeout: timeout);
-          _siteProbes[cacheKey] = res;
-          if (res.isHealthy) {
-            scorer.recordSuccess(node.id, site: key, observedMbps: res.throughputMbps);
-          } else {
-            scorer.recordFailure(node.id, site: key);
-          }
-          return (node, res);
-        }(),
-    ]);
-
-    final ranked = scorer.rank(site: key, candidates: measured);
+    final ranked = await _rankForSite(key, forceReprobe: forceReprobe, maxCandidates: maxCandidates, timeout: timeout);
     if (ranked.isEmpty) return const [];
 
     // Sticky hysteresis: keep currently active healthy node unless forceReprobe or unhealthy.
@@ -327,8 +318,8 @@ final class LiveNodeSelector {
         final aRank = aIdx < 0 ? 99 : aIdx;
         final bRank = bIdx < 0 ? 99 : bIdx;
         if (aRank != bRank) return aRank.compareTo(bRank);
-        final aMs = _genericProbes[a.id]?.ttfbMs ?? 99999;
-        final bMs = _genericProbes[b.id]?.ttfbMs ?? 99999;
+        final aMs = probeResultFor(a.id)?.ttfbMs ?? 99999;
+        final bMs = probeResultFor(b.id)?.ttfbMs ?? 99999;
         return aMs.compareTo(bMs);
       });
     final probePool = shortlist.take(math.max(1, maxCandidates)).toList();

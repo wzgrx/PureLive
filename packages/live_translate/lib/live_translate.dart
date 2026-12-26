@@ -36,6 +36,7 @@ export 'src/engine/translation_budget_guard.dart';
 export 'src/engine/translation_session_controller.dart';
 export 'src/engine/translation_timeline.dart';
 export 'src/engine/utterance_translation_cache.dart';
+export 'src/offline/offline_model_manager.dart';
 export 'src/providers/companion_client.dart';
 export 'src/providers/deepl_translator.dart';
 export 'src/providers/openai_compatible_speech.dart';

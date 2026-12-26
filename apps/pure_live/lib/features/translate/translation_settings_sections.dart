@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/features/translate/translation_engine_status.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
 
 /// Pure `#101520` caption preview stage with outside 3-state progressive chips
@@ -133,6 +137,150 @@ class _TranslationPreviewBannerState extends State<TranslationPreviewBanner> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+typedef _TranslationTrial = ({bool ok, String translated, int latencyMs, String engine, String error});
+
+/// Interactive end-to-end translation using the selected real engine.
+class TranslationPlaygroundCard extends StatefulWidget {
+  /// Creates the compact device translation playground.
+  const new({required this.host, super.key});
+
+  /// Host whose quickTranslate API performs the actual request.
+  final TranslationHost host;
+
+  @override
+  State<TranslationPlaygroundCard> createState() => _TranslationPlaygroundCardState();
+}
+
+class _TranslationPlaygroundCardState extends State<TranslationPlaygroundCard> {
+  final TextEditingController _text = TextEditingController(text: '配信ありがとう！');
+  _TranslationTrial? _result;
+  Object? _resultConfig;
+  bool _busy = false;
+
+  Object get _config => (
+    widget.host,
+    widget.host.preferences.mode,
+    widget.host.cloudSelection,
+    widget.host.companionHost,
+    widget.host.preferences.sourceLanguage,
+    widget.host.preferences.targetLanguage,
+    widget.host.preferences.glossaryRevision,
+    widget.host.maskedApiKey,
+    _text.text,
+  );
+
+  Future<void> _translate() async {
+    if (_busy || _text.text.trim().isEmpty) return;
+    final config = _config;
+    setState(() {
+      _busy = true;
+      _result = null;
+    });
+    try {
+      final result = await widget.host.quickTranslate(_text.text);
+      if (!mounted || config != _config) return;
+      setState(() {
+        _result = result;
+        _resultConfig = config;
+      });
+    } on Object catch (error) {
+      if (!mounted || config != _config) return;
+      setState(() {
+        _result = (
+          ok: false,
+          translated: '',
+          latencyMs: 0,
+          engine: translationEngineLabel(widget.host),
+          error: TranslationSyncIsolation.redactDiagnostic(error.toString()),
+        );
+        _resultConfig = config;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final result = _resultConfig == _config ? _result : null;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Text('真机试译测试台', style: Theme.of(context).textTheme.titleMedium),
+            Text('当前引擎 · ${translationEngineLabel(widget.host)}', style: Theme.of(context).textTheme.bodySmall),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final sample in const [('日语', '配信ありがとう！'), ('韩语', '오늘 방송 재밌다!'), ('英语', 'Welcome to the stream!')])
+                  ActionChip(
+                    label: Text('${sample.$1}: ${sample.$2}'),
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _text.text = sample.$2;
+                            _result = null;
+                          }),
+                  ),
+              ],
+            ),
+            TextField(
+              controller: _text,
+              minLines: 1,
+              maxLines: 3,
+              onChanged: (_) => setState(() => _result = null),
+              decoration: const InputDecoration(labelText: '输入要试译的文本', border: OutlineInputBorder()),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                onPressed: _busy || _text.text.trim().isEmpty ? null : () => unawaited(_translate()),
+                icon: _busy
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(AppIcons.settingsLanguage, size: 18),
+                label: Text(_busy ? '试译中…' : '立即试译'),
+              ),
+            ),
+            if (result != null)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: result.ok ? scheme.secondaryContainer : scheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 6,
+                  children: [
+                    SelectableText(
+                      result.ok ? result.translated : result.error,
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: result.ok ? scheme.onSecondaryContainer : scheme.onErrorContainer),
+                    ),
+                    Text('${result.engine} · ${result.latencyMs} ms', style: Theme.of(context).textTheme.labelSmall),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -6,10 +6,29 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 
-/// Opens a dialog to import a remote subscription URL (Clash / v2ray / sing-box).
+Future<String> _clipboardText() async {
+  try {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    return data?.text?.trim() ?? '';
+  } on Object {
+    return '';
+  }
+}
+
+/// Opens a dialog to import a remote subscription URL (Clash / v2ray / sing-box / `sub://`).
 Future<void> showImportSubscriptionUrlDialog(BuildContext context, ProxySubscriptionHost host) async {
   final urlCtrl = TextEditingController();
   final nameCtrl = TextEditingController();
+  final clipExtracted = SubscriptionParser.extractSubscriptionUrl(await _clipboardText());
+  if (clipExtracted != null) {
+    urlCtrl.text = clipExtracted.url;
+    if (clipExtracted.name != null) nameCtrl.text = clipExtracted.name!;
+  }
+  if (!context.mounted) {
+    urlCtrl.dispose();
+    nameCtrl.dispose();
+    return;
+  }
   var viaLocalRelay = false;
   await showDialog<void>(
     context: context,
@@ -23,11 +42,15 @@ Future<void> showImportSubscriptionUrlDialog(BuildContext context, ProxySubscrip
               TextField(
                 key: const ValueKey('proxy-import-url-field'),
                 controller: urlCtrl,
+                autocorrect: false,
+                enableSuggestions: false,
+                keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
-                  labelText: '订阅 URL（Clash / v2ray / sing-box）',
-                  hintText: 'https://...',
+                  labelText: '订阅链接',
+                  hintText: 'https:// 或 sub://',
+                  prefixIcon: Icon(AppIcons.openLink),
                 ),
-                maxLines: 2,
+                maxLines: 3,
               ),
               const SizedBox(height: 12),
               TextField(
@@ -38,8 +61,8 @@ Future<void> showImportSubscriptionUrlDialog(BuildContext context, ProxySubscrip
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('通过本机代理下载订阅'),
-                subtitle: Text('若订阅地址直连被屏蔽，将通过 127.0.0.1:${host.localRelayPort} 拉取'),
+                title: const Text('优先通过本机代理下载'),
+                subtitle: Text('当前端口 :${host.localRelayPort}，直连失败时自动尝试其他本机代理'),
                 value: viaLocalRelay,
                 onChanged: (v) => setState(() => viaLocalRelay = v),
               ),
@@ -70,12 +93,12 @@ Future<void> showImportSubscriptionUrlDialog(BuildContext context, ProxySubscrip
   nameCtrl.dispose();
 }
 
-/// Opens a dialog to paste Base64 v2rayN/v2rayNG nodes, Clash YAML, or URI share links.
+/// Opens a dialog to paste Base64 v2rayN/v2rayNG nodes, Clash YAML, v2rayNG JSON, URI share links,
+/// or a remote subscription URL (`https://...` / `sub://...`).
 Future<void> showImportSubscriptionTextDialog(BuildContext context, ProxySubscriptionHost host) async {
   final textCtrl = TextEditingController();
   final nameCtrl = TextEditingController();
-  final clip = await Clipboard.getData(Clipboard.kTextPlain);
-  final clipText = clip?.text?.trim() ?? '';
+  final clipText = await _clipboardText();
   if (clipText.isNotEmpty) textCtrl.text = clipText;
   if (!context.mounted) {
     textCtrl.dispose();
@@ -85,7 +108,7 @@ Future<void> showImportSubscriptionTextDialog(BuildContext context, ProxySubscri
   await showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Text('从剪贴板 / 文本导入节点'),
+      title: const Text('剪贴板导入'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -99,8 +122,11 @@ Future<void> showImportSubscriptionTextDialog(BuildContext context, ProxySubscri
             TextField(
               key: const ValueKey('proxy-import-text-field'),
               controller: textCtrl,
+              autocorrect: false,
+              enableSuggestions: false,
               decoration: const InputDecoration(
-                labelText: '粘贴 vless/vmess/trojan/ss/hy2 链接、Base64 或 Clash YAML',
+                labelText: '订阅或节点内容',
+                hintText: '粘贴分享链接、Base64、Clash YAML 或 v2rayNG JSON',
                 alignLabelWithHint: true,
               ),
               minLines: 4,
@@ -110,6 +136,13 @@ Future<void> showImportSubscriptionTextDialog(BuildContext context, ProxySubscri
         ),
       ),
       actions: [
+        TextButton(
+          onPressed: () async {
+            final raw = await _clipboardText();
+            if (dialogContext.mounted && raw.isNotEmpty) textCtrl.text = raw;
+          },
+          child: const Text('重新粘贴'),
+        ),
         TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('取消')),
         FilledButton(
           key: const ValueKey('proxy-import-text-submit'),
@@ -134,34 +167,52 @@ Future<void> showConfigureBridgeDialog(BuildContext context, ProxySubscriptionHo
   final apiCtrl = TextEditingController(text: host.clashApiUrl);
   final secretCtrl = TextEditingController(text: host.clashApiSecret);
   final groupCtrl = TextEditingController(text: host.clashGroup);
+  final form = GlobalKey<FormState>();
   await showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Text('本机代理 / Clash API 配置'),
+      title: const Text('端口与 API 配置'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
-              controller: portCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: '本机 HTTP 端口（v2rayNG: 10809 / Clash: 7897）'),
+            Form(
+              key: form,
+              child: TextFormField(
+                controller: portCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'HTTP / Mixed 端口',
+                  helperText: 'v2rayNG 10808 / 10809 · Clash 7897',
+                  prefixIcon: Icon(AppIcons.lanAddress),
+                ),
+                validator: (value) {
+                  final port = int.tryParse(value?.trim() ?? '');
+                  return port == null || port < 1 || port > 65535 ? '请输入 1 至 65535 的端口' : null;
+                },
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: apiCtrl,
-              decoration: const InputDecoration(labelText: 'Clash 控制面 URL（可选，如 http://127.0.0.1:9090）'),
+              autocorrect: false,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Clash API 地址（选填）',
+                hintText: 'http://127.0.0.1:9090',
+                helperText: '仅使用本机中继时请留空',
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: secretCtrl,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Clash API Secret（仅存加密密钥库）'),
+              decoration: const InputDecoration(labelText: 'Clash API 密钥'),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: groupCtrl,
-              decoration: const InputDecoration(labelText: '自动切换策略组名（如 PROXY）'),
+              decoration: const InputDecoration(labelText: '策略组名称', hintText: 'PROXY'),
             ),
           ],
         ),
@@ -170,7 +221,8 @@ Future<void> showConfigureBridgeDialog(BuildContext context, ProxySubscriptionHo
         TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('取消')),
         FilledButton(
           onPressed: () {
-            final port = int.tryParse(portCtrl.text.trim()) ?? host.localRelayPort;
+            if (form.currentState?.validate() != true) return;
+            final port = int.parse(portCtrl.text.trim());
             Navigator.of(dialogContext).pop();
             unawaited(
               host.configureBridge(
@@ -222,7 +274,7 @@ Future<void> showSiteRoutingRuleSheet(BuildContext context, ProxySubscriptionHos
             trailing: current.mode == SiteRouteMode.direct ? const Icon(AppIcons.selected) : null,
             onTap: () => unawaited(pick(SiteProxyRule(site: site, mode: SiteRouteMode.direct))),
           ),
-          for (final region in const ['JP', 'SG', 'KR', 'TW', 'US'])
+          for (final region in const ['HK', 'JP', 'SG', 'KR', 'TW', 'US'])
             ListTile(
               title: Text('限定 ${NodeRegionClassifier.regionDisplayName(region)} ($region) 最快节点'),
               trailing: current.mode == SiteRouteMode.pinnedRegion && current.preferredRegion == region

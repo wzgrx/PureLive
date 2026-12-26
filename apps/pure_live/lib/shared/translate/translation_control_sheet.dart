@@ -4,16 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/features/translate/translation_engine_status.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 import 'package:pure_live/shared/translate/transcript_drawer_sheet.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
+import 'package:pure_live/shared/translate/translation_settings_dialogs.dart';
 import 'package:pure_live/shared/translate/translation_widgets.dart';
 
 export 'package:pure_live/shared/translate/transcript_drawer_sheet.dart';
 
-/// Opens the live translation control drawer inside PureLive's half-screen fluid sheet.
+/// Opens the controls inside the live room's existing single fluid sheet shell.
 Future<void> showTranslationControlSheet(BuildContext context, {bool locked = false}) => showLiveFluidSheet<void>(
   context,
   title: '实时字幕与翻译',
@@ -33,10 +35,9 @@ Future<void> showTranslationControlSheet(BuildContext context, {bool locked = fa
   ),
 );
 
-/// Live room control drawer for master switch, input source, target language,
-/// display mode, `-3s ~ +3s` time offset, drag positioning, and chat/SC toggles.
+/// Live engine status, explicit input choices, caption appearance and chat controls.
 class TranslationControlSheet extends ConsumerWidget {
-  /// Creates a live translation control sheet.
+  /// Creates the controls, with navigation supplied by the existing room shell.
   const new({
     required this.onClose,
     required this.onOpenTranscript,
@@ -48,16 +49,16 @@ class TranslationControlSheet extends ConsumerWidget {
   /// Whether the player screen lock is engaged.
   final bool locked;
 
-  /// Closes this drawer.
+  /// Closes the controls after entering caption position editing.
   final VoidCallback onClose;
 
   /// Opens the transcript drawer.
   final VoidCallback onOpenTranscript;
 
-  /// Opens full translation settings.
+  /// Opens full settings and model downloads.
   final VoidCallback onOpenSettings;
 
-  /// Formats millisecond offset as signed seconds (`+0.3 秒`).
+  /// Formats the active millisecond offset as signed seconds.
   static String formatOffsetSeconds(int ms) => '${ms >= 0 ? '+' : ''}${(ms / 1000).toStringAsFixed(1)} 秒';
 
   static String _inputLabel(TranslationInputSource source) => switch (source) {
@@ -66,113 +67,179 @@ class TranslationControlSheet extends ConsumerWidget {
     TranslationInputSource.speechOnly => '语音实时识别',
   };
 
+  Future<void> _chooseInput(BuildContext context, TranslationHost host) async {
+    final choice = await showLiveFluidSheet<TranslationInputSource>(
+      context,
+      title: '输入来源',
+      body: (sheetContext) => ListenableBuilder(
+        listenable: host,
+        builder: (context, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final source in TranslationInputSource.values)
+              ListTile(
+                title: Text(_inputLabel(source)),
+                selected: source == host.preferences.inputSource,
+                trailing: source == host.preferences.inputSource ? const Icon(AppIcons.selected) : null,
+                onTap: () => Navigator.of(sheetContext).pop(source),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    await host.updatePreferences(host.preferences.copyWith(inputSource: choice));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final host = ref.watch(translationHostProvider);
-    final pal = StudioTranslatePalette.of(context);
-    final textTheme = Theme.of(context).textTheme;
     return ListenableBuilder(
       listenable: host,
       builder: (context, _) {
         final prefs = host.preferences;
-        final isSpeechDomain = prefs.inputSource == TranslationInputSource.speechOnly;
-        final offsetMs = isSpeechDomain ? prefs.speechOffsetMs : prefs.subtitleOffsetMs;
+        final speech = prefs.inputSource == TranslationInputSource.speechOnly;
+        final offset = speech ? prefs.speechOffsetMs : prefs.subtitleOffsetMs;
         final guard = host.activeGuardBanner;
-
         return SingleChildScrollView(
           key: const ValueKey('translation-control-sheet'),
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 18),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
+            spacing: 12,
             children: [
+              TranslationEngineStatusStrip(host: host, onOpenSettings: onOpenSettings),
               if (guard != null) TranslateGuardBanner(model: guard, onAction: onOpenSettings),
-              _card(pal, [
+              _group(context, [
                 SwitchListTile(
                   key: const ValueKey('translate-master-switch'),
-                  title: Text(
-                    '实时翻译',
-                    style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: pal.ink),
-                  ),
-                  subtitle: Text(
-                    prefs.enabled ? '会话已开启 · 可控制字幕与聊天附注' : '默认关闭 · 零音频订阅、零外发、零负载',
-                    style: textTheme.bodySmall?.copyWith(color: pal.sub),
-                  ),
+                  title: const Text('实时翻译'),
+                  subtitle: Text(prefs.enabled ? '字幕与聊天按需翻译' : '关闭时零音频订阅、零后台负载'),
                   value: prefs.enabled,
-                  onChanged: (v) => unawaited(host.setEnabled(enabled: v)),
+                  onChanged: (value) => unawaited(host.setEnabled(enabled: value)),
                 ),
-                _navRow(
-                  pal,
-                  textTheme,
+                _link(
                   icon: AppIcons.switchLine,
                   title: '输入来源',
-                  trailing: _inputLabel(prefs.inputSource),
-                  onTap: () {
-                    const values = TranslationInputSource.values;
-                    final next = values[(values.indexOf(prefs.inputSource) + 1) % values.length];
-                    unawaited(host.updatePreferences(prefs.copyWith(inputSource: next)));
-                  },
+                  value: _inputLabel(prefs.inputSource),
+                  onTap: () => unawaited(_chooseInput(context, host)),
                 ),
-                _navRow(
-                  pal,
-                  textTheme,
+                _link(
                   icon: AppIcons.allLanguages,
                   title: '目标语言',
-                  trailing: translationLanguageLabel(prefs.targetLanguage),
-                  onTap: () {
-                    final keys = translationTargetLanguages.keys.toList();
-                    final next = keys[(keys.indexOf(prefs.targetLanguage) + 1) % keys.length];
-                    unawaited(host.updatePreferences(prefs.copyWith(targetLanguage: next)));
-                  },
+                  value: translationLanguageLabel(prefs.targetLanguage),
+                  onTap: () => unawaited(showTranslationLanguagePicker(context, host)),
                 ),
               ]),
-              _card(pal, [
-                _displayModePicker(pal, textTheme, host, prefs),
-                _offsetControls(pal, textTheme, host, offsetMs),
-                _navRow(
-                  pal,
-                  textTheme,
+              _group(context, [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 10,
+                    children: [
+                      Text('显示方式', style: Theme.of(context).textTheme.titleSmall),
+                      LiveSlidingSegmentBar<TranslationDisplayMode>(
+                        selected: prefs.displayMode,
+                        options: [
+                          for (final opt in const [
+                            (TranslationDisplayMode.bilingual, '双语'),
+                            (TranslationDisplayMode.targetOnly, '仅译文'),
+                            (TranslationDisplayMode.sourceOnly, '仅原文'),
+                          ])
+                            LiveSegmentOption(value: opt.$1, label: opt.$2, key: ValueKey('format-${opt.$1.name}')),
+                        ],
+                        onChanged: (mode) =>
+                            unawaited(host.updatePreferences(host.preferences.copyWith(displayMode: mode))),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(speech ? '语音字幕偏移' : '文字字幕偏移', style: Theme.of(context).textTheme.titleSmall),
+                          ),
+                          TextButton(
+                            key: const ValueKey('offset-reset'),
+                            onPressed: offset == 0 ? null : () => unawaited(host.resetOffset()),
+                            child: const Text('重置'),
+                          ),
+                        ],
+                      ),
+                      Text('范围 -3.0s ~ +3.0s · 步进 0.1s', style: Theme.of(context).textTheme.bodySmall),
+                      Row(
+                        children: [
+                          FilledButton.tonal(
+                            key: const ValueKey('offset-minus'),
+                            onPressed: offset <= -3000 ? null : () => unawaited(host.adjustOffsetMs(-100)),
+                            child: const Text('-0.1s'),
+                          ),
+                          Expanded(
+                            child: Text(
+                              formatOffsetSeconds(offset),
+                              key: const ValueKey('offset-value'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          FilledButton.tonal(
+                            key: const ValueKey('offset-plus'),
+                            onPressed: offset >= 3000 ? null : () => unawaited(host.adjustOffsetMs(100)),
+                            child: const Text('+0.1s'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                _link(
                   icon: AppIcons.dragHandle,
                   title: '调整字幕位置',
-                  trailing: locked ? '已锁屏' : '进入拖拽',
-                  disabled: locked || !prefs.enabled,
-                  onTap: () {
-                    host.setPositionEditing(editing: true);
-                    onClose();
-                  },
+                  value: locked ? '已锁屏' : '进入拖拽',
+                  onTap: locked || !prefs.enabled
+                      ? null
+                      : () {
+                          host.setPositionEditing(editing: true);
+                          onClose();
+                        },
                 ),
               ]),
-              _card(pal, [
+              _group(context, [
                 SwitchListTile(
                   key: const ValueKey('translate-sc-switch'),
-                  title: Text('翻译醒目留言', style: textTheme.bodyLarge?.copyWith(color: pal.ink)),
-                  subtitle: Text('优先翻译 SC，只读附注不改写原弹幕', style: textTheme.bodySmall?.copyWith(color: pal.sub)),
+                  title: const Text('翻译醒目留言'),
+                  subtitle: const Text('优先翻译 SC，保留原文并显示译文附注'),
                   value: prefs.translateSuperChat,
-                  onChanged: (v) => unawaited(host.updatePreferences(prefs.copyWith(translateSuperChat: v))),
+                  onChanged: (value) =>
+                      unawaited(host.updatePreferences(host.preferences.copyWith(translateSuperChat: value))),
                 ),
                 SwitchListTile(
                   key: const ValueKey('translate-chat-switch'),
-                  title: Text('翻译可见聊天', style: textTheme.bodyLarge?.copyWith(color: pal.ink)),
-                  subtitle: Text('仅微批翻译聊天区可见消息，不改动飘屏弹幕', style: textTheme.bodySmall?.copyWith(color: pal.sub)),
+                  title: const Text('翻译可见聊天'),
+                  subtitle: const Text('仅翻译聊天区可见消息，保持飘屏弹幕原样'),
                   value: prefs.translateVisibleChat,
-                  onChanged: (v) => unawaited(host.updatePreferences(prefs.copyWith(translateVisibleChat: v))),
+                  onChanged: (value) =>
+                      unawaited(host.updatePreferences(host.preferences.copyWith(translateVisibleChat: value))),
                 ),
               ]),
-              _card(pal, [
-                _navRow(
-                  pal,
-                  textTheme,
+              _group(context, [
+                _link(
                   icon: AppIcons.logFile,
                   title: '字幕记录',
-                  trailing: '已记录 ${host.transcriptEntries.length} 条',
+                  value: '已记录 ${host.transcriptEntries.length} 条',
                   onTap: onOpenTranscript,
                 ),
-                _navRow(
-                  pal,
-                  textTheme,
+                _link(
                   icon: AppIcons.settings,
                   title: '完整翻译设置',
-                  trailing: host.cloudSelection.summary,
+                  value: translationEngineLabel(host),
                   onTap: onOpenSettings,
                 ),
               ]),
@@ -183,204 +250,19 @@ class TranslationControlSheet extends ConsumerWidget {
     );
   }
 
-  Widget _displayModePicker(
-    StudioTranslatePalette pal,
-    TextTheme textTheme,
-    TranslationHost host,
-    TranslationPreferences prefs,
-  ) => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        Text(
-          '显示方式',
-          style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: pal.ink),
-        ),
-        DecoratedBox(
-          decoration: BoxDecoration(color: pal.bar, borderRadius: BorderRadius.circular(12)),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Row(
-              children: [
-                for (final opt in const [
-                  (TranslationDisplayMode.bilingual, '双语'),
-                  (TranslationDisplayMode.targetOnly, '仅译文'),
-                  (TranslationDisplayMode.sourceOnly, '仅原文'),
-                ])
-                  Expanded(
-                    child: InkWell(
-                      key: ValueKey('format-${opt.$1.name}'),
-                      borderRadius: BorderRadius.circular(9),
-                      onTap: () => unawaited(host.updatePreferences(prefs.copyWith(displayMode: opt.$1))),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 40),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: prefs.displayMode == opt.$1 ? pal.soft : OnVideoColors.clear,
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: Text(
-                          opt.$2,
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: prefs.displayMode == opt.$1 ? FontWeight.w600 : FontWeight.w400,
-                            color: prefs.displayMode == opt.$1 ? pal.brand : pal.dim,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _offsetControls(StudioTranslatePalette pal, TextTheme textTheme, TranslationHost host, int offsetMs) =>
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '字幕偏移',
-                        style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: pal.ink),
-                      ),
-                      Text('范围 -3.0s ~ +3.0s，步进 0.1s', style: textTheme.bodySmall?.copyWith(color: pal.sub)),
-                    ],
-                  ),
-                ),
-                if (offsetMs != 0)
-                  TextButton(
-                    key: const ValueKey('offset-reset'),
-                    onPressed: () => unawaited(host.resetOffset()),
-                    child: const Text('重置'),
-                  ),
-              ],
-            ),
-            Row(
-              children: [
-                _stepBtn(
-                  pal,
-                  textTheme,
-                  key: const ValueKey('offset-minus'),
-                  label: '-0.1s',
-                  onTap: offsetMs <= -3000 ? null : () => unawaited(host.adjustOffsetMs(-100)),
-                ),
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      formatOffsetSeconds(offsetMs),
-                      key: const ValueKey('offset-value'),
-                      style: (textTheme.bodyLarge ?? const TextStyle()).tabular.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: pal.brand,
-                      ),
-                    ),
-                  ),
-                ),
-                _stepBtn(
-                  pal,
-                  textTheme,
-                  key: const ValueKey('offset-plus'),
-                  label: '+0.1s',
-                  onTap: offsetMs >= 3000 ? null : () => unawaited(host.adjustOffsetMs(100)),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-
-  Widget _card(StudioTranslatePalette pal, List<Widget> children) => Material(
-    color: pal.canvas,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
-      side: BorderSide(color: pal.line.withValues(alpha: 0.55)),
-    ),
+  Widget _group(BuildContext context, List<Widget> children) => Material(
+    color: LiveColorTokens.of(context).surface2,
+    borderRadius: BorderRadius.circular(14),
     clipBehavior: Clip.antiAlias,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) Divider(height: 1, indent: 14, endIndent: 14, color: pal.line.withValues(alpha: 0.7)),
-          children[i],
-        ],
-      ],
-    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
   );
 
-  Widget _navRow(
-    StudioTranslatePalette pal,
-    TextTheme textTheme, {
-    required IconData icon,
-    required String title,
-    required String trailing,
-    VoidCallback? onTap,
-    bool disabled = false,
-  }) => InkWell(
-    onTap: disabled ? null : onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: disabled ? pal.sub : pal.brand),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(title, style: textTheme.bodyLarge?.copyWith(color: disabled ? pal.sub : pal.ink)),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              trailing,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: textTheme.bodySmall?.copyWith(color: disabled ? pal.sub : pal.brand, fontWeight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Icon(AppIcons.forward, size: 18, color: disabled ? pal.line : pal.sub),
-        ],
-      ),
-    ),
-  );
-
-  Widget _stepBtn(
-    StudioTranslatePalette pal,
-    TextTheme textTheme, {
-    required Key key,
-    required String label,
-    VoidCallback? onTap,
-  }) => Material(
-    color: pal.bar,
-    borderRadius: BorderRadius.circular(10),
-    child: InkWell(
-      key: key,
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 64, minHeight: 40),
-        child: Center(
-          child: Text(
-            label,
-            style: (textTheme.bodyMedium ?? const TextStyle()).tabular.copyWith(
-              fontWeight: FontWeight.w600,
-              color: onTap == null ? pal.sub.withValues(alpha: 0.45) : pal.ink,
-            ),
-          ),
-        ),
-      ),
-    ),
+  Widget _link({required IconData icon, required String title, required String value, VoidCallback? onTap}) => ListTile(
+    enabled: onTap != null,
+    leading: Icon(icon, size: 20),
+    title: Text(title),
+    subtitle: Text(value),
+    trailing: const Icon(AppIcons.forward, size: 18),
+    onTap: onTap,
   );
 }
