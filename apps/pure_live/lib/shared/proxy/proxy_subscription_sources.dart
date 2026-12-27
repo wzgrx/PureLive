@@ -12,6 +12,7 @@ extension _SubscriptionSources on ProxySubscriptionHost {
       _clashGroup = settings.get(Settings.proxyClashGroup);
       _localRelayPort = settings.get(Settings.proxyLocalRelayPort);
       _routeTranslation = settings.get(Settings.proxyRouteTranslation);
+      _showRoomVpnBadge = settings.get(Settings.proxyShowRoomBadge);
       _subscriptions = _decodeSubscriptions(settings.get(Settings.proxySubscriptionsJson));
       _nodes = _decodeNodes(settings.get(Settings.proxyNodesMetaJson));
       _siteRules = _decodeRules(settings.get(Settings.proxySiteRulesJson));

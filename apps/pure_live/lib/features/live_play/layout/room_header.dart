@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_proxy/live_proxy.dart';
 import 'package:live_record/live_record.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,13 +11,17 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/buttons/follow_button.dart';
 import 'package:pure_live/features/live_play/buttons/record_button.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
+import 'package:pure_live/features/live_play/dialogs/room_proxy_sheet.dart';
 import 'package:pure_live/features/live_play/layout/room_info_bar.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/record/record_state.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/translation_control_sheet.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 /// The least width kept for the avatar and the names: the buttons turn into
 /// their round forms before the names go below it.
@@ -113,8 +118,19 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
               : autoRecordOn(task) && !task!.status.isActive
               ? _pillWidth(context, i18n('live_play_auto_record'))
               : kMinInteractiveDimension;
+          final proxyHost = ref.read(proxySubscriptionHostProvider);
+          final trHost = ref.read(translationHostProvider);
+          final hasVpnPill =
+              !iptv &&
+              proxyHost.showRoomVpnBadge &&
+              (SiteRoutingDefaults.requiresProxyByDefault(controller.site.id) ||
+                  proxyHost.routingMode != ProxyRoutingMode.manual);
+          final hasTrPill = !iptv && trHost.preferences.enabled && trHost.preferences.showLatencyHud;
+          final hudBudget = (hasVpnPill ? 68.0 : 0.0) + (hasTrPill ? 76.0 : 0.0);
           final compact =
-              constraints.maxWidth - follow - record - kMinInteractiveDimension - 4 < roomHeaderTitleMinWidth;
+              (widget.compactPortrait && (hasVpnPill || hasTrPill)) ||
+              constraints.maxWidth - follow - record - hudBudget - kMinInteractiveDimension - 4 <
+                  roomHeaderTitleMinWidth;
           return Row(
             children: [
               Expanded(
@@ -150,6 +166,8 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
                     enabled: !controller.isArchive,
                   ),
                 ),
+              if (!iptv) _RoomHeaderTranslateButton(controller: controller),
+              if (!iptv) _RoomHeaderProxyButton(controller: controller),
               RoomMenuButton(
                 controller: controller,
                 recordInMenu: widget.compactPortrait,
@@ -397,4 +415,172 @@ class SkeletonBar extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _RoomHeaderTranslateButton extends ConsumerWidget {
+  const new({required this.controller});
+
+  final LiveRoomController controller;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final host = ref.watch(translationHostProvider);
+    return ListenableBuilder(
+      listenable: host,
+      builder: (context, _) {
+        if (!host.preferences.enabled || !host.preferences.showLatencyHud) return const SizedBox.shrink();
+        final cs = Theme.of(context).colorScheme;
+        final ms = host.lastTranslateLatencyMs;
+        final badge = host.activeLatencyBadgeText;
+        final color = ms == null ? cs.primary : (ms <= 120 ? cs.primary : (ms <= 450 ? cs.tertiary : cs.error));
+        return Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Tooltip(
+            message: '实时翻译延迟 ($badge) · 点击调节零延迟档位与双语顺序',
+            child: Material(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(999),
+              child: InkWell(
+                key: const ValueKey('room-header-translate-btn'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => unawaited(showTranslationControlSheet(context)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '译 $badge',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _RoomHeaderProxyButton extends ConsumerStatefulWidget {
+  const new({required this.controller});
+
+  final LiveRoomController controller;
+
+  @override
+  ConsumerState<_RoomHeaderProxyButton> createState() => _RoomHeaderProxyButtonState();
+}
+
+class _RoomHeaderProxyButtonState extends ConsumerState<_RoomHeaderProxyButton> {
+  Timer? _probeTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleProbe());
+  }
+
+  @override
+  void didUpdateWidget(_RoomHeaderProxyButton old) {
+    super.didUpdateWidget(old);
+    if (old.controller.site.id != widget.controller.site.id) _scheduleProbe();
+  }
+
+  void _scheduleProbe() {
+    _probeTimer?.cancel();
+    if (!mounted) return;
+    final host = ref.read(proxySubscriptionHostProvider);
+    final site = widget.controller.site.id;
+    final relevant = SiteRoutingDefaults.requiresProxyByDefault(site) || host.routingMode != ProxyRoutingMode.manual;
+    if (!relevant || !host.showRoomVpnBadge) return;
+    unawaited(host.probeLiveSiteLatency(site));
+    _probeTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!mounted) return;
+      final h = ref.read(proxySubscriptionHostProvider);
+      if (h.showRoomVpnBadge) unawaited(h.probeLiveSiteLatency(widget.controller.site.id));
+    });
+  }
+
+  @override
+  void dispose() {
+    _probeTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final host = ref.watch(proxySubscriptionHostProvider);
+    final site = widget.controller.site.id;
+    return ListenableBuilder(
+      listenable: host,
+      builder: (context, _) {
+        final show =
+            host.showRoomVpnBadge &&
+            (SiteRoutingDefaults.requiresProxyByDefault(site) || host.routingMode != ProxyRoutingMode.manual);
+        if (!show) return const SizedBox.shrink();
+        final active = host.localRelayAlive || host.activeNodeFor(site) != null;
+        final ms = host.liveLatencyMsFor(site);
+        final failed = host.liveProbeFailed(site);
+        final cs = Theme.of(context).colorScheme;
+        final color = failed
+            ? cs.error
+            : ms != null
+            ? (ms <= 160 ? cs.primary : (ms <= 360 ? cs.tertiary : cs.error))
+            : (active ? cs.primary : cs.onSurfaceVariant);
+        final label = ms != null ? '${ms}ms' : (failed ? '超时' : 'VPN');
+        return Padding(
+          padding: const EdgeInsets.only(right: 2),
+          child: Tooltip(
+            message: ms != null ? '代理 / VPN 延迟 $ms ms · 点击调节与换节点' : '代理 / VPN 调节与测速',
+            child: Material(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(999),
+              child: InkWell(
+                key: const ValueKey('room-header-vpn-btn'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => unawaited(
+                  showLiveRoomProxySheet(context, site: site, onReconnect: () => unawaited(widget.controller.retry())),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        label,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

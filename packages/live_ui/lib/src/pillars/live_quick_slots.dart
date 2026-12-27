@@ -28,7 +28,10 @@ enum LiveQuickSlotId {
   sleepTimer('sleepTimer'),
 
   /// Cast / DLNA / LAN projection (`投屏`).
-  cast('cast');
+  cast('cast'),
+
+  /// Direct live-room VPN / proxy switcher (`代理/VPN`).
+  proxy('proxy');
 
   new(this.id);
 
@@ -122,6 +125,7 @@ abstract final class LiveQuickSlotCatalog {
     ),
     LiveQuickSlotSpec(id: LiveQuickSlotId.sleepTimer, labelZh: '定时关闭', labelEn: 'Timer', icon: AppIcons.sleepTimer),
     LiveQuickSlotSpec(id: LiveQuickSlotId.cast, labelZh: '投屏', labelEn: 'Cast', icon: AppIcons.cast),
+    LiveQuickSlotSpec(id: LiveQuickSlotId.proxy, labelZh: '代理/VPN', labelEn: 'VPN', icon: AppIcons.settingsAppProxy),
   ];
 
   /// Default ordered slot IDs as strings.
@@ -133,6 +137,7 @@ abstract final class LiveQuickSlotCatalog {
     'audioOnly',
     'sleepTimer',
     'cast',
+    'proxy',
   ];
 
   /// Default enabled slot IDs (5 active slots) as strings.

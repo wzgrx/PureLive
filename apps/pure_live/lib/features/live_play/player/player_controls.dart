@@ -35,6 +35,8 @@ import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
 import 'package:pure_live/shared/rooms/playback_hud_config.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/translation_control_sheet.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 /// How far the shade under a control bar reaches past the bar into the
 /// picture (U.2a change 3).
@@ -826,6 +828,30 @@ class PlayerBottomBar extends ConsumerWidget {
       },
       icon: DanmakuIcon(actions.showDanmaku ? DanmakuIconKind.on : DanmakuIconKind.off),
     );
+    final trHost = ref.watch(translationHostProvider);
+    final showCcInBar =
+        arrangement == ControlsArrangement.landscape || actions.platform.desktop || actions.wide != null;
+    final ccButton = showCcInBar
+        ? ListenableBuilder(
+            listenable: trHost,
+            builder: (context, _) {
+              final on = trHost.preferences.enabled;
+              return VideoIconButton(
+                key: const ValueKey('live-play-cc-toggle'),
+                tooltip: on ? '字幕翻译（已开启 · 长按调节）' : '字幕翻译（点击开启 · 长按调节）',
+                onPressed: () {
+                  actions.onInteract();
+                  unawaited(trHost.setEnabled(enabled: !on));
+                },
+                onLongPress: () {
+                  actions.onInteract();
+                  unawaited(showTranslationControlSheet(context));
+                },
+                icon: Icon(AppIcons.localOverlay, color: on ? Theme.of(context).colorScheme.primary : null),
+              );
+            },
+          )
+        : null;
     final danmaku = [
       if (display) ...[
         danmakuToggle,
@@ -835,6 +861,7 @@ class PlayerBottomBar extends ConsumerWidget {
           onPressed: () => showRoomDanmakuSettings(context, controller),
           icon: const DanmakuIcon(DanmakuIconKind.settings),
         ),
+        ?ccButton,
       ],
     ];
     final hasLocalComposer = LocalRoomScope.maybeOf(context) != null && localInteractionAvailable(ref);

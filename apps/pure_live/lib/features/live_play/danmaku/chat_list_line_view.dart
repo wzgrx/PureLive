@@ -25,6 +25,7 @@ class ChatLineView extends StatelessWidget {
     this.giftValueInYuan = false,
     this.sizing = ChatSizing.standard,
     this.translatedText,
+    this.translationOnTop = false,
     super.key,
   });
 
@@ -68,6 +69,9 @@ class ChatLineView extends StatelessWidget {
 
   /// Optional read-only sidecar translation rendered underneath chat/SC text.
   final String? translatedText;
+
+  /// Whether translated chat text renders above the original line.
+  final bool translationOnTop;
 
   @override
   Widget build(BuildContext context) {
@@ -165,10 +169,40 @@ class ChatLineView extends StatelessWidget {
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
-                  children: [
-                    scRich,
-                    ChatTranslationNote(text: translatedText!, ink: ink, fontSize: (body?.fontSize ?? 14) - 1.5),
-                  ],
+                  children: translationOnTop
+                      ? [
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                if (name.isNotEmpty)
+                                  TextSpan(text: '$name · ', style: ChatText.name(theme, ink, sizing)),
+                                TextSpan(
+                                  text: '${superChatPrice(superChat)}${ChatText.nameEnd}',
+                                  style: ChatText.name(theme, ink, sizing),
+                                ),
+                                chatInline(ChatTranslationBadge(ink: ink)),
+                                TextSpan(
+                                  text: translatedText,
+                                  style: body?.copyWith(color: ink),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ChatOriginalNote(
+                            ink: ink,
+                            child: Text(
+                              superChat.message,
+                              style: body?.copyWith(
+                                fontSize: (body.fontSize ?? 14) - 1.5,
+                                color: ink.withValues(alpha: 0.78),
+                              ),
+                            ),
+                          ),
+                        ]
+                      : [
+                          scRich,
+                          ChatTranslationNote(text: translatedText!, ink: ink, fontSize: (body?.fontSize ?? 14) - 1.5),
+                        ],
                 )
               : scRich,
         );
@@ -309,26 +343,50 @@ class ChatLineView extends StatelessWidget {
 
   /// U.2a change 11, A08.10: "用户名：" in the name role (readable on the
   /// panel's surface, B08), then the message in the content role.
+  Widget _translatedChatColumn(ThemeData theme, LiveMessage message, Color ground) {
+    final leadAndName = [..._lead(theme, message, ground), ..._name(theme, message, ground)];
+    if (translationOnTop) {
+      final contentStyle = ChatText.content(theme, sizing: sizing);
+      final origStyle = contentStyle?.copyWith(
+        fontSize: ((contentStyle.fontSize ?? 14) - 1.5).clamp(10.0, 22.0),
+        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.82),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                ...leadAndName,
+                chatInline(const ChatTranslationBadge()),
+                TextSpan(text: translatedText, style: contentStyle),
+              ],
+            ),
+          ),
+          ChatOriginalNote(child: EmoteText(line.segments(emotes), style: origStyle)),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text.rich(TextSpan(children: [...leadAndName, _words(theme)])),
+        ChatTranslationNote(text: translatedText!),
+      ],
+    );
+  }
+
   Widget _compact(BuildContext context, LiveMessage message) {
     final theme = Theme.of(context);
-    final rich = Text.rich(
-      TextSpan(
-        children: [..._lead(theme, message), ..._name(theme, message, theme.colorScheme.surface), _words(theme)],
-      ),
-    );
+    final ground = theme.colorScheme.surface;
     return Padding(
       key: const ValueKey('live-play-chat-line'),
       padding: EdgeInsets.symmetric(vertical: sizing.gap(4)),
       child: (translatedText?.isNotEmpty ?? false)
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                rich,
-                ChatTranslationNote(text: translatedText!),
-              ],
-            )
-          : rich,
+          ? _translatedChatColumn(theme, message, ground)
+          : Text.rich(TextSpan(children: [..._lead(theme, message), ..._name(theme, message, ground), _words(theme)])),
     );
   }
 
@@ -383,22 +441,7 @@ class ChatLineView extends StatelessWidget {
                 ),
               Expanded(
                 child: (translatedText?.isNotEmpty ?? false)
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text.rich(
-                            TextSpan(
-                              children: [
-                                ..._lead(theme, message, ground),
-                                ..._name(theme, message, ground),
-                                _words(theme),
-                              ],
-                            ),
-                          ),
-                          ChatTranslationNote(text: translatedText!),
-                        ],
-                      )
+                    ? _translatedChatColumn(theme, message, ground)
                     : Text.rich(
                         TextSpan(
                           children: [..._lead(theme, message, ground), ..._name(theme, message, ground), _words(theme)],

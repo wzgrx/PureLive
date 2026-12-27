@@ -829,6 +829,9 @@ abstract final class Settings {
   /// Opt-in flag routing Live Translation AI requests through the smart proxy.
   static const BoolSetting proxyRouteTranslation = _SourcesWindowSettings.proxyRouteTranslation;
 
+  /// Whether to show the compact live VPN latency badge inside the live room header.
+  static const BoolSetting proxyShowRoomBadge = _SourcesWindowSettings.proxyShowRoomBadge;
+
   // ---- window, exit, startup (window_size_controller.dart, exit_settings_controller.dart, startup_controller.dart) ----
   /// Restore the main window's last normal bounds and maximized state.
   static const BoolSetting rememberWindowGeometry = _SourcesWindowSettings.rememberWindowGeometry;

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/translate/translation_engine_status.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/settings/settings_content_navigation.dart';
+import 'package:pure_live/shared/translate/glossary_manager_sheet.dart';
 import 'package:pure_live/shared/translate/transcript_drawer_sheet.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
@@ -109,6 +110,7 @@ class TranslationControlSheet extends ConsumerWidget {
             spacing: 12,
             children: [
               TranslationEngineStatusStrip(host: host, onOpenSettings: onOpenSettings),
+              _telemetryStrip(context, host),
               if (guard != null) TranslateGuardBanner(model: guard, onAction: onOpenSettings),
               _group(context, [
                 SwitchListTile(
@@ -173,7 +175,12 @@ class TranslationControlSheet extends ConsumerWidget {
                           ),
                         ],
                       ),
-                      Text('范围 -3.0s ~ +3.0s · 步进 0.1s', style: Theme.of(context).textTheme.bodySmall),
+                      Text(
+                        speech && offset < 0
+                            ? '范围 -3.0s ~ +3.0s · 纯实时语音无法早于识别结果生成时刻显示'
+                            : '范围 -3.0s ~ +3.0s · +0.1s 晚显示 / -0.1s 早显示',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                       Row(
                         children: [
                           FilledButton.tonal(
@@ -228,6 +235,68 @@ class TranslationControlSheet extends ConsumerWidget {
                   onChanged: (value) =>
                       unawaited(host.updatePreferences(host.preferences.copyWith(translateVisibleChat: value))),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 6,
+                    children: [
+                      Text('延迟优化档位', style: Theme.of(context).textTheme.titleSmall),
+                      LiveSlidingSegmentBar<TranslationLatencyProfile>(
+                        key: const ValueKey('room-translate-latency-profile'),
+                        selected: prefs.latencyProfile,
+                        options: const [
+                          LiveSegmentOption(
+                            value: TranslationLatencyProfile.ultraLow,
+                            label: '极速零延迟',
+                            key: ValueKey('room-latency-ultraLow'),
+                          ),
+                          LiveSegmentOption(
+                            value: TranslationLatencyProfile.balanced,
+                            label: '均衡',
+                            key: ValueKey('room-latency-balanced'),
+                          ),
+                          LiveSegmentOption(
+                            value: TranslationLatencyProfile.accurate,
+                            label: '精准',
+                            key: ValueKey('room-latency-accurate'),
+                          ),
+                        ],
+                        onChanged: (profile) =>
+                            unawaited(host.updatePreferences(host.preferences.copyWith(latencyProfile: profile))),
+                      ),
+                      Text(switch (prefs.latencyProfile) {
+                        TranslationLatencyProfile.ultraLow => '离线 0ms 微任务直出 · 推测式增量译文 · 0.55s 极速断句',
+                        TranslationLatencyProfile.balanced => '35ms 离线合批 · 350ms 稳定预览 · 0.90s 自然断句',
+                        TranslationLatencyProfile.accurate => '更长上下文缓冲 · 1.35s 完整整句断句',
+                      }, style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('room-caption-target-on-top'),
+                  title: const Text('主播字幕译文在上'),
+                  subtitle: Text(prefs.targetOnTop ? '译文在上 · 原文在下' : '原文在上 · 译文在下'),
+                  value: prefs.targetOnTop,
+                  onChanged: (value) =>
+                      unawaited(host.updatePreferences(host.preferences.copyWith(targetOnTop: value))),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('room-chat-target-on-top'),
+                  title: const Text('弹幕翻译译文在上'),
+                  subtitle: Text(prefs.chatTargetOnTop ? '聊天与醒目留言：译文在上 · 原文在下' : '聊天与醒目留言：原文在上 · 译文在下'),
+                  value: prefs.chatTargetOnTop,
+                  onChanged: (value) =>
+                      unawaited(host.updatePreferences(host.preferences.copyWith(chatTargetOnTop: value))),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('room-translate-show-hud'),
+                  title: const Text('直播间顶栏显示翻译延迟'),
+                  subtitle: const Text('在顶栏实时展示当前译文延迟 (ms)，点击可快速调节'),
+                  value: prefs.showLatencyHud,
+                  onChanged: (value) =>
+                      unawaited(host.updatePreferences(host.preferences.copyWith(showLatencyHud: value))),
+                ),
               ]),
               _group(context, [
                 _link(
@@ -235,6 +304,15 @@ class TranslationControlSheet extends ConsumerWidget {
                   title: '字幕记录',
                   value: '已记录 ${host.transcriptEntries.length} 条',
                   onTap: onOpenTranscript,
+                ),
+                _link(
+                  icon: AppIcons.iptvGuide,
+                  title: '分房间术语表',
+                  value: '本房生效 ${prefs.glossary.length} 条',
+                  onTap: () {
+                    onClose();
+                    unawaited(showGlossaryManagerSheet(context, host));
+                  },
                 ),
                 _link(
                   icon: AppIcons.settings,
@@ -247,6 +325,54 @@ class TranslationControlSheet extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _telemetryStrip(BuildContext context, TranslationHost host) {
+    final cs = Theme.of(context).colorScheme;
+    final lastMs = host.lastTranslateLatencyMs;
+    final avgMs = host.avgTranslateLatencyMs;
+    final asrMs = host.lastAsrDecodeMs;
+    final hitPct = host.fastPathHitRatePercent;
+    final badgeColor = lastMs == null
+        ? cs.primary
+        : (lastMs <= 120 ? cs.primary : (lastMs <= 450 ? cs.tertiary : cs.error));
+    return Container(
+      key: const ValueKey('room-translate-telemetry-strip'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '当前 ${host.activeLatencyBadgeText}',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: badgeColor,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '均 ${avgMs == null ? '--' : '${avgMs}ms'} · 语音 ${asrMs == null ? '--' : '${asrMs}ms'} · 快路径 $hitPct%',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: cs.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

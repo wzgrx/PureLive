@@ -151,6 +151,8 @@ abstract final class TranslationSyncIsolation {
   static const Set<String> portableKeys = {
     'translationEnabled',
     'translationMode',
+    'translationLatencyProfile',
+    'translationShowLatencyHud',
     'translationInputSource',
     'translationSourceLanguage',
     'translationTargetLanguage',
@@ -161,6 +163,7 @@ abstract final class TranslationSyncIsolation {
     'translationScrimOpacity',
     'translationStrokeEnabled',
     'translationTargetOnTop',
+    'translationChatTargetOnTop',
     'translationPreferLetterboxBottom',
     'translationSubtitleOffsetMs',
     'translationSpeechOffsetMs',
@@ -305,6 +308,7 @@ abstract final class TranslationSyncIsolation {
 
     return switch (key) {
       'translationEnabled' ||
+      'translationShowLatencyHud' ||
       'translationStrokeEnabled' ||
       'translationTargetOnTop' ||
       'translationPreferLetterboxBottom' ||
@@ -313,6 +317,7 @@ abstract final class TranslationSyncIsolation {
       'translationPreferExistingSubtitles' ||
       'translationIncludeRoomMetadata' ||
       'translationSpeakCommittedCaptions' => readBool(),
+      'translationLatencyProfile' => readEnum(TranslationLatencyProfile.values.map((e) => e.name)),
       'translationMode' => readEnum(TranslationMode.values.map((e) => e.name)),
       'translationInputSource' => readEnum(TranslationInputSource.values.map((e) => e.name)),
       'translationDisplayMode' => readEnum(TranslationDisplayMode.values.map((e) => e.name)),

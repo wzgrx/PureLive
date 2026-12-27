@@ -122,7 +122,7 @@ class RoomCaptionLayer extends ConsumerWidget {
     return ListenableBuilder(
       listenable: host,
       builder: (context, _) {
-        if (!host.preferences.enabled) return const SizedBox.shrink();
+        if (!host.preferences.enabled && !host.positionEditing) return const SizedBox.shrink();
         final entry = host.activeCaption;
         if (entry == null && !host.positionEditing) return const SizedBox.shrink();
         return LayoutBuilder(
@@ -161,9 +161,82 @@ class RoomCaptionLayer extends ConsumerWidget {
 
 /// Subtle read-only translated sidecar line rendered underneath chat or SuperChat text
 /// without mutating original message objects.
+/// Compact inline `译` pill used when chat translation is flipped above original text.
+class ChatTranslationBadge extends StatelessWidget {
+  /// Creates a compact inline badge.
+  const new({this.ink, super.key});
+
+  /// Optional override accent color.
+  final Color? ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = ink ?? Theme.of(context).colorScheme.primary;
+    return Container(
+      margin: const EdgeInsets.only(right: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(4)),
+      child: Text(
+        '译',
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600, color: color),
+      ),
+    );
+  }
+}
+
+/// Subtle secondary original-text sidecar shown underneath when translation is flipped on top.
+class ChatOriginalNote extends StatelessWidget {
+  /// Creates a muted secondary original-text note.
+  const new({required this.child, this.ink, super.key});
+
+  /// Rendered original message widget (preserving platform emotes).
+  final Widget child;
+
+  /// Optional override ink color (e.g., SuperChat ink).
+  final Color? ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final color = ink ?? cs.onSurfaceVariant;
+    return Padding(
+      key: const ValueKey('chat-original-sidecar'),
+      padding: const EdgeInsets.only(top: 3, left: 6),
+      child: Container(
+        padding: const EdgeInsets.only(left: 8),
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: color.withValues(alpha: 0.35), width: 2)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              margin: const EdgeInsets.only(top: 2, right: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(4)),
+              child: Text(
+                '原',
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(fontWeight: FontWeight.w600, color: color.withValues(alpha: 0.85)),
+              ),
+            ),
+            Expanded(
+              child: DefaultTextStyle.merge(
+                style: TextStyle(color: color.withValues(alpha: 0.78)),
+                child: child,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Subtle read-only translated sidecar line rendered underneath or above chat/SuperChat text.
 class ChatTranslationNote extends StatelessWidget {
   /// Creates a read-only sidecar translation note.
-  const new({required this.text, this.ink, this.fontSize = 12, super.key});
+  const new({required this.text, this.ink, this.fontSize = 12, this.emphasized = false, super.key});
 
   /// Translated sidecar text.
   final String text;
@@ -174,15 +247,45 @@ class ChatTranslationNote extends StatelessWidget {
   /// Font size matching chat density.
   final double fontSize;
 
+  /// Whether rendered as the primary top line (flipped order).
+  final bool emphasized;
+
   @override
   Widget build(BuildContext context) {
-    final color = ink ?? Theme.of(context).colorScheme.primary;
+    final cs = Theme.of(context).colorScheme;
+    final color = ink ?? cs.primary;
     return Padding(
       key: const ValueKey('chat-translation-sidecar'),
-      padding: const EdgeInsets.only(top: 2),
-      child: Text(
-        '译：$text',
-        style: TextStyle(fontSize: fontSize, height: 1.35, color: color.withValues(alpha: 0.9)),
+      padding: emphasized ? const EdgeInsets.only(bottom: 3) : const EdgeInsets.only(top: 3, left: 6),
+      child: Container(
+        padding: const EdgeInsets.only(left: 8),
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(color: color.withValues(alpha: emphasized ? 0.65 : 0.45), width: 2),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: ChatTranslationBadge(ink: color),
+            ),
+            Expanded(
+              child: Text(
+                text,
+                maxLines: emphasized ? 3 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  height: 1.38,
+                  fontWeight: emphasized ? FontWeight.w600 : FontWeight.w400,
+                  color: color.withValues(alpha: emphasized ? 1.0 : 0.92),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

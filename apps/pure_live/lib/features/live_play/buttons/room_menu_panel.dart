@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/dialogs/player_dialogs.dart';
+import 'package:pure_live/features/live_play/dialogs/room_proxy_sheet.dart';
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
@@ -249,6 +250,7 @@ class _RoomMenuBody extends ConsumerWidget {
       LiveQuickSlotId.audioOnly => RoomMenuEntry.audioOnly,
       LiveQuickSlotId.sleepTimer => RoomMenuEntry.timer,
       LiveQuickSlotId.cast => RoomMenuEntry.cast,
+      LiveQuickSlotId.proxy => RoomMenuEntry.proxy,
     };
     unawaited(_choose(context, ref, entry));
   }
@@ -270,6 +272,7 @@ class _RoomMenuBody extends ConsumerWidget {
       if (controller.audioOnly) LiveQuickSlotId.audioOnly,
       if (recordState == RecordGlyphState.recording) LiveQuickSlotId.record,
       if (translationHost.preferences.enabled) LiveQuickSlotId.translate,
+      if (proxyHost.routingMode != ProxyRoutingMode.manual) LiveQuickSlotId.proxy,
     };
     return ListenableBuilder(
       listenable: Listenable.merge([controller, ?orientation, translationHost, proxyHost]),
@@ -322,11 +325,14 @@ class _RoomMenuBody extends ConsumerWidget {
                   ],
                 ),
               ],
-              if (proxyHost.routingMode != ProxyRoutingMode.manual)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
-                  child: _RoomProxyNodeCard(site: controller.site.id, host: proxyHost),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+                child: _RoomProxyNodeCard(
+                  site: controller.site.id,
+                  host: proxyHost,
+                  onReconnect: () => unawaited(controller.retry()),
                 ),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
                 child: LiveQuickSlotBar(
@@ -700,82 +706,37 @@ class RoomMenuRow extends StatelessWidget {
 }
 
 class _RoomProxyNodeCard extends StatelessWidget {
-  const new({required this.site, required this.host});
+  const new({required this.site, required this.host, required this.onReconnect});
 
   final String site;
   final ProxySubscriptionHost host;
+  final VoidCallback onReconnect;
 
   @override
   Widget build(BuildContext context) {
     final active = host.activeNodeFor(site);
     final probe = active == null ? null : host.probeResultFor(active.id, site: site);
-    final subtitle = active == null
-        ? (SiteRoutingDefaults.requiresProxyByDefault(site) ? '自动选优就绪（点此测速切换）' : '当前平台默认直连')
-        : '${active.name}${probe?.ttfbMs != null ? ' · ${probe!.ttfbMs} ms' : ''}';
+    final port = host.localRelayPort;
+    final subtitle = active != null
+        ? '${active.name}${probe?.ttfbMs != null ? ' · ${probe!.ttfbMs} ms' : ''}'
+        : host.localRelayAlive
+        ? '本机代理已接管 · :$port（点此切换节点/模式）'
+        : (SiteRoutingDefaults.requiresProxyByDefault(site) ? '海外平台 · 点此接管代理或切换节点' : '当前直连 · 点此调节 VPN / 代理');
     return PanelCard(
       key: const ValueKey('room-menu-proxy-node'),
       children: [
         ListTile(
           dense: true,
           leading: const Icon(AppIcons.settingsAppProxy, size: AppIconSizes.md),
-          title: const Text('代理节点线路'),
+          title: const Text('代理 / VPN 调节'),
           subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: const Icon(AppIcons.forward, size: 18),
           onTap: () {
-            final tray = LiveTrayController.maybeOf(context);
-            if (tray == null) return;
-            tray.pushPage(
-              LiveTrayPage(
-                title: '代理节点 · ${site.toUpperCase()}',
-                scrollableBody: false,
-                builder: (_) => _RoomProxySubTrayPage(site: site, host: host),
-              ),
-            );
+            Navigator.of(context).maybePop();
+            unawaited(showLiveRoomProxySheet(context, site: site, onReconnect: onReconnect));
           },
         ),
       ],
     );
   }
-}
-
-class _RoomProxySubTrayPage extends StatelessWidget {
-  const new({required this.site, required this.host});
-
-  final String site;
-  final ProxySubscriptionHost host;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: host,
-    builder: (context, _) {
-      final active = host.activeNodeFor(site);
-      final nodes = host.nodes;
-      return ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: [
-          FilledButton.tonalIcon(
-            key: const ValueKey('room-proxy-reselect-btn'),
-            onPressed: host.busy ? null : () => unawaited(host.selectBestForSite(site, forceReprobe: true)),
-            icon: const Icon(AppIcons.localInteraction, size: 18),
-            label: const Text('自动测速并切最快节点'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          for (final node in nodes.take(20))
-            ListTile(
-              dense: true,
-              title: Text(node.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${node.protocolBadge} · ${node.regionCode}'),
-              trailing: active?.id == node.id
-                  ? Icon(AppIcons.selected, color: Theme.of(context).colorScheme.primary)
-                  : null,
-              onTap: () => unawaited(
-                host
-                    .setSiteRule(SiteProxyRule(site: site, mode: SiteRouteMode.pinnedNode, pinnedNodeId: node.id))
-                    .then((_) => host.selectBestForSite(site)),
-              ),
-            ),
-        ],
-      );
-    },
-  );
 }

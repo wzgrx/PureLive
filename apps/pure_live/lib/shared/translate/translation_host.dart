@@ -4,12 +4,15 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_proxy/live_proxy.dart';
 import 'package:live_record/live_record.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_translate/live_translate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/platform/offline_sherpa_speech.dart';
 import 'package:pure_live/platform/offline_translate.dart';
+import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
 import 'package:pure_live/shared/translate/translation_offline_controller.dart';
@@ -32,13 +35,24 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     TranslationHttpClient? httpClient,
     Directory? modelRootDir,
     OfflineTranslateBridge offlineBridge = const OfflineTranslateBridge(),
+    String Function(Uri uri)? modelDownloadProxyResolver,
     this.observeLifecycle = true,
   }) : _injectedHttp = httpClient {
     offline = TranslationOfflineController(
       modelRootDir: modelRootDir ?? Directory('${Directory.systemTemp.path}${Platform.pathSeparator}purelive_models'),
       bridge: offlineBridge,
+      proxyResolver: modelDownloadProxyResolver,
       onChanged: () {
-        if (!_disposed) notifyListeners();
+        if (_disposed) return;
+        if (_prefs.enabled &&
+            _prefs.mode == TranslationMode.localOffline &&
+            _controller != null &&
+            !_asrHotAttached &&
+            offline.hasInstalledAsrBundle) {
+          _asrHotAttached = true;
+          unawaited(_configureActiveProviders());
+        }
+        notifyListeners();
       },
     );
     ready = _hydrateInitialState();
@@ -72,6 +86,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   TranslationRuntimeSnapshot _snapshot = const TranslationRuntimeSnapshot();
   LiveCaptionEntry? _activeCaption;
   bool _positionEditing = false;
+  bool _asrHotAttached = false;
   bool _testingConnection = false;
   String _connectionSummary = '尚未测试连接';
   String _maskedApiKey = '未配置';
@@ -81,6 +96,12 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
   int _prefsWriteEpoch = 0;
   int _cloudWriteEpoch = 0;
+
+  TranslationTimingStats _timings = TranslationTimingStats();
+  int? _lastAsrDecodeMs;
+  Timer? _telemetryTimer;
+  final Stopwatch _sinceTelemetryUpdate = Stopwatch();
+  late final _offlineText = OnDeviceOfflineTextTranslator(bridge: offline.bridge);
 
   // Lazy runtime components (all null when OFF).
   TranslationHttpClient? _http;
@@ -139,6 +160,51 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   /// Rolling live translation latency (TTFT, total ms) and 0 ms cache/fast-path metrics.
   TranslationLatencyMetrics get latencyMetrics => _controller?.latencyMetrics ?? const TranslationLatencyMetrics();
 
+  /// Most recent successful translation, including quick translations while idle.
+  int? get lastTranslateLatencyMs => _timings.lastTranslateLatencyMs;
+
+  /// Exponentially weighted translation latency in milliseconds.
+  int? get avgTranslateLatencyMs => _timings.avgTranslateLatencyMs;
+
+  /// Time spent decoding the latest offline speech chunk.
+  int? get lastAsrDecodeMs => _lastAsrDecodeMs;
+
+  /// Number of translations served synchronously.
+  int get fastPathHitCount => _timings.fastPathHitCount;
+
+  /// Total completed translation samples.
+  int get totalTranslatedCount => _timings.totalTranslatedCount;
+
+  /// Percentage of completed translations that bypassed inference.
+  int get fastPathHitRatePercent =>
+      totalTranslatedCount == 0 ? 0 : (100 * fastPathHitCount / totalTranslatedCount).round().clamp(0, 100);
+
+  /// Compact translation latency, preserving a real zero-millisecond hit.
+  String get activeLatencyBadgeText => lastTranslateLatencyMs == null ? '待机' : '${lastTranslateLatencyMs}ms';
+
+  // Deliver the first update on the next event turn, then coalesce bursts. Caption
+  // and lifecycle notifications remain immediate and never wait for this timer.
+  void _scheduleTelemetryUpdate() {
+    if (_disposed || _telemetryTimer != null) return;
+    final delay = _sinceTelemetryUpdate.isRunning
+        ? const Duration(milliseconds: 250) - _sinceTelemetryUpdate.elapsed
+        : Duration.zero;
+    _telemetryTimer = Timer(delay.isNegative ? Duration.zero : delay, () {
+      _telemetryTimer = null;
+      if (_disposed) return;
+      _sinceTelemetryUpdate
+        ..reset()
+        ..start();
+      notifyListeners();
+    });
+  }
+
+  void _recordAsrDecode(int decodeMs) {
+    if (_disposed || !_prefs.enabled || _prefs.mode != TranslationMode.localOffline) return;
+    _lastAsrDecodeMs = decodeMs;
+    if (_prefs.showLatencyHud) _scheduleTelemetryUpdate();
+  }
+
   /// Committed transcript entries for the current room.
   List<LiveCaptionEntry> get transcriptEntries {
     final ctrl = _controller;
@@ -196,7 +262,17 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Updates portable preferences, lazily activating or completely tearing down runtime.
+  /// Estimated cloud spend for today (in cents).
+  int get estimatedDailyCostCents => _sharedBudgetGuard?.dailyCostCents.round() ?? 0;
+
+  /// Estimated cloud spend for the current live session (in cents).
+  int get estimatedSessionCostCents => _sharedBudgetGuard?.sessionCostCents.round() ?? 0;
+
+  /// Persists [next] preferences and refreshes active translation providers.
   Future<void> updatePreferences(TranslationPreferences next) async {
+    if (next.glossaryRevision != _prefs.glossaryRevision) {
+      OnDeviceOfflineTextTranslator.clearCache();
+    }
     final writeEpoch = ++_prefsWriteEpoch;
     final sanitized = buildFlavor == TranslationBuildFlavor.standard && next.mode == TranslationMode.localOffline
         ? next.copyWith(mode: TranslationMode.cloudByok)
@@ -208,10 +284,24 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       _positionEditing = false;
       await _teardownLiveRuntime();
     } else {
-      await _activateRuntime();
-      if (_disposed || writeEpoch != _prefsWriteEpoch) return;
-      await _controller?.updatePreferences(sanitized);
-      await _configureActiveProviders();
+      final ctrl = _controller;
+      if (ctrl == null) {
+        await _activateRuntime();
+      } else {
+        final prev = ctrl.preferences;
+        final timingChanged =
+            prev.latencyProfile != sanitized.latencyProfile || prev.showLatencyHud != sanitized.showLatencyHud;
+        if (prev.mode != sanitized.mode || prev.latencyProfile != sanitized.latencyProfile) _lastAsrDecodeMs = null;
+        await ctrl.updatePreferences(sanitized);
+        if (_disposed || writeEpoch != _prefsWriteEpoch) return;
+        // The controller already reopens offline ASR for a profile change.
+        if (!timingChanged ||
+            prev.mode != sanitized.mode ||
+            prev.sourceLanguage != sanitized.sourceLanguage ||
+            prev.targetLanguage != sanitized.targetLanguage) {
+          await _configureActiveProviders();
+        }
+      }
     }
     if (!_disposed) notifyListeners();
   }
@@ -352,6 +442,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       return (ok: false, translated: '', latencyMs: 0, engine: '', error: '请输入要试译的文本');
     }
     final sw = Stopwatch()..start();
+    final timings = _timings;
     try {
       final http = _http ??= _injectedHttp ?? IoTranslationHttpClient();
       TextTranslator? translator;
@@ -380,7 +471,15 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         items: [TranslationItem(id: 'playground', text: text)],
         sourceLanguage: _prefs.sourceLanguage,
         targetLanguage: _prefs.targetLanguage,
-        context: TranslationContext(glossary: {for (final g in _prefs.glossary) g.sourceTerm: g.targetTerm}),
+        context: TranslationContext(
+          glossary: GlossaryResolver.resolve(
+            entries: _prefs.glossary,
+            sourceLanguage: _prefs.sourceLanguage,
+            targetLanguage: _prefs.targetLanguage,
+            roomKey: activeRoomKey,
+            streamerKey: _attachedRoom?.room.nick ?? '',
+          ),
+        ),
       );
       await for (final ev in translator.translate(req)) {
         if (ev is TranslationResult && ev.translatedText.trim().isNotEmpty) {
@@ -389,7 +488,9 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           failureMsg = ev.error.message;
         }
       }
-      final elapsed = sw.elapsedMilliseconds.clamp(1, 60000);
+      // This probe owns its translator, so concurrent chat hits cannot affect its classification.
+      final fastPath = translator is OnDeviceOfflineTextTranslator && translator.fastPathHits > 0;
+      final elapsed = fastPath ? 0 : sw.elapsedMilliseconds;
       if (failureMsg != null) {
         return (
           ok: false,
@@ -401,6 +502,10 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (translatedText == null || translatedText.isEmpty) {
         return (ok: false, translated: '', latencyMs: elapsed, engine: translator.displayName, error: '引擎返回空译文');
+      }
+      if (!_disposed && identical(timings, _timings)) {
+        timings.recordLatencySample(elapsed, fastPath: fastPath);
+        _scheduleTelemetryUpdate();
       }
       return (ok: true, translated: translatedText, latencyMs: elapsed, engine: translator.displayName, error: '');
     } on Object catch (e) {
@@ -432,14 +537,18 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _lastBoundInput = roomController.translationMediaInput;
     _roomInputGen++;
     if (!_prefs.enabled) return;
-    await _activateRuntime();
-    await _bindAttachedRoom();
+    if (_controller == null) {
+      await _activateRuntime();
+    } else {
+      await _bindAttachedRoom();
+    }
   }
 
   /// Detaches [roomController] when leaving the room, clearing old captions and relay taps.
   Future<void> detachRoom(TranslationRoomBinding roomController) async {
     if (!identical(_attachedRoom, roomController)) return;
     _attachedRoom = null;
+    _lastAsrDecodeMs = null;
     _lastBoundInput = null;
     _relayBinding.detach();
     final hadCaption = _activeCaption != null;
@@ -572,6 +681,17 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       budgetGuard: _sharedBudgetGuard,
       deviceProfile: DeviceTranslationProfile(buildFlavor: buildFlavor),
       lowLatencyStabilizer: true,
+      timingStats: _timings,
+      // A streaming batch can finish well after the first sidecar result was delivered.
+      onChatTiming: _scheduleTelemetryUpdate,
+      instantResolver: (text, target) => _offlineText.tryTranslateInstantSync(
+        text,
+        targetLanguage: target,
+        sourceLanguage: _prefs.sourceLanguage,
+        glossary: _prefs.glossary,
+        roomKey: activeRoomKey,
+        streamerKey: _attachedRoom?.room.nick ?? '',
+      ),
     );
     _controller = ctrl;
     _stateSub = ctrl.stateStream.listen((snap) {
@@ -582,11 +702,12 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       _activeCaption = cap;
       if (!_disposed) notifyListeners();
     });
-    _msgSub = ctrl.messageStore.updates.listen((_) {
-      if (!_disposed) notifyListeners();
-    });
-    await _configureActiveProviders();
-    if (_attachedRoom != null) await _bindAttachedRoom();
+    _msgSub = ctrl.messageStore.updates.listen((_) => _scheduleTelemetryUpdate());
+    if (_attachedRoom != null) {
+      await _bindAttachedRoom();
+    } else {
+      await _configureActiveProviders();
+    }
   }
 
   Future<void> _configureActiveProviders() async {
@@ -596,7 +717,22 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     TextTranslator? text;
     SpeechProvider? speech;
     if (_prefs.mode == TranslationMode.localOffline) {
-      text = OnDeviceOfflineTextTranslator(bridge: offline.bridge);
+      text = _offlineText;
+      final targetLang = _prefs.targetLanguage;
+      final srcLang = _prefs.sourceLanguage == 'auto' ? 'en' : _prefs.sourceLanguage;
+      unawaited(offline.bridge.warmUp(from: srcLang, to: targetLang));
+      if (srcLang != 'ja' && offline.installedLanguages.contains('ja')) {
+        unawaited(offline.bridge.warmUp(from: 'ja', to: targetLang));
+      }
+      final asrBundle = offline.resolveInstalledAsrBundle();
+      _asrHotAttached = asrBundle != null;
+      if (asrBundle != null) {
+        speech = SherpaOnnxOfflineSpeechProvider(
+          bundle: asrBundle,
+          latencyProfileProvider: () => _prefs.latencyProfile,
+          onAsrDecodeTiming: _recordAsrDecode,
+        );
+      }
     } else if (_prefs.mode == TranslationMode.companion) {
       final client = await buildCompanionClient(secrets: store.translation.secrets, http: http);
       text = client?.asTextTranslator();
@@ -661,6 +797,11 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _msgSub = null;
     final ctrl = _controller;
     _controller = null;
+    _telemetryTimer?.cancel();
+    _telemetryTimer = null;
+    _sinceTelemetryUpdate.stop();
+    _timings = TranslationTimingStats();
+    _lastAsrDecodeMs = null;
     await ctrl?.dispose();
     if (_recordingJobs.values.every((j) => j.phase == RecordingSubtitlePhase.completed)) {
       await _recorderSub?.cancel();
@@ -685,6 +826,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    _telemetryTimer?.cancel();
     if (_lifecycleBound) {
       WidgetsBinding.instance.removeObserver(this);
       _lifecycleBound = false;
@@ -705,10 +847,17 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 /// Application-wide lazy [TranslationHost] provider (strictly zero runtime overhead while OFF).
 final Provider<TranslationHost> translationHostProvider = Provider<TranslationHost>((ref) {
   final services = ref.watch(appServicesProvider);
+  final proxyHost = ref.watch(proxySubscriptionHostProvider);
   final host = TranslationHost(
     store: services.store,
     recorder: services.recorder,
     modelRootDir: Directory('${services.dataRoot.path}${Platform.pathSeparator}offline_models'),
+    modelDownloadProxyResolver: (_) {
+      if (proxyHost.routingMode != ProxyRoutingMode.manual || proxyHost.localRelayAlive) {
+        return 'PROXY 127.0.0.1:${proxyHost.localRelayPort}; DIRECT';
+      }
+      return 'DIRECT';
+    },
   );
   ref.onDispose(host.dispose);
   return host;

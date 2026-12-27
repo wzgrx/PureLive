@@ -266,16 +266,36 @@ void main() {
       await _flushStore(tester);
       expect(host.preferences.displayMode, TranslationDisplayMode.targetOnly);
 
+      expect(find.byKey(const ValueKey('room-translate-telemetry-strip')), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('offset-plus')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('offset-plus')));
       await _flushStore(tester);
       expect(host.preferences.subtitleOffsetMs, 100);
       expect(find.text('+0.1 秒'), findsOneWidget);
 
+      await tester.ensureVisible(find.byKey(const ValueKey('offset-reset')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('offset-reset')));
       await _flushStore(tester);
       expect(host.preferences.subtitleOffsetMs, 0);
 
+      await tester.ensureVisible(find.byKey(const ValueKey('room-caption-target-on-top')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('room-caption-target-on-top')));
+      await _flushStore(tester);
+      expect(host.preferences.targetOnTop, isFalse);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('room-chat-target-on-top')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('room-chat-target-on-top')));
+      await _flushStore(tester);
+      expect(host.preferences.chatTargetOnTop, isTrue);
+
       // Disable again -> runtime tears down cleanly to zero overhead.
+      await tester.ensureVisible(find.byKey(const ValueKey('translate-master-switch')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('translate-master-switch')));
       await _flushStore(tester);
       expect(host.isRuntimeActive, isFalse);

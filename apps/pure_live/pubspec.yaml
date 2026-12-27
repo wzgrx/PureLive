@@ -99,6 +99,8 @@ dependencies:
   screen_retriever: ^0.4.1
   # The system share sheet of the room menu.
   share_plus: ^13.3.1
+  # On-device streaming speech recognition (Zipformer int8, zero cloud key).
+  sherpa_onnx: ^2.0.4
   # Reads 3.x's IPTV database (pure_live_tv.db) for the import (M12.1).
   sqlite3: ^3.9.2
   # The Windows tray (3.x).

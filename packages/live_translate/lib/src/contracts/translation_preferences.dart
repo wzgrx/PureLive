@@ -10,6 +10,8 @@ final class TranslationPreferences {
   const new({
     this.enabled = false,
     this.mode = TranslationMode.cloudByok,
+    this.latencyProfile = TranslationLatencyProfile.ultraLow,
+    this.showLatencyHud = true,
     this.inputSource = TranslationInputSource.autoPreferExisting,
     this.sourceLanguage = 'auto',
     this.targetLanguage = 'zh-CN',
@@ -20,6 +22,7 @@ final class TranslationPreferences {
     this.scrimOpacity = 0.74,
     this.strokeEnabled = true,
     this.targetOnTop = true,
+    this.chatTargetOnTop = false,
     this.preferLetterboxBottom = true,
     this.subtitleOffsetMs = 0,
     this.speechOffsetMs = 0,
@@ -74,6 +77,10 @@ final class TranslationPreferences {
     return TranslationPreferences(
       enabled: flag('translationEnabled', fallback: false),
       mode: TranslationMode.values.asNameMap()[text('translationMode', 'cloudByok')] ?? TranslationMode.cloudByok,
+      latencyProfile:
+          TranslationLatencyProfile.values.asNameMap()[text('translationLatencyProfile', 'ultraLow')] ??
+          TranslationLatencyProfile.ultraLow,
+      showLatencyHud: flag('translationShowLatencyHud', fallback: true),
       inputSource:
           TranslationInputSource.values.asNameMap()[text('translationInputSource', 'autoPreferExisting')] ??
           TranslationInputSource.autoPreferExisting,
@@ -90,6 +97,7 @@ final class TranslationPreferences {
       scrimOpacity: decimal('translationScrimOpacity', 0.74),
       strokeEnabled: flag('translationStrokeEnabled', fallback: true),
       targetOnTop: flag('translationTargetOnTop', fallback: true),
+      chatTargetOnTop: flag('translationChatTargetOnTop', fallback: false),
       preferLetterboxBottom: flag('translationPreferLetterboxBottom', fallback: true),
       subtitleOffsetMs: clampOffsetMs(integer('translationSubtitleOffsetMs', 0)),
       speechOffsetMs: clampOffsetMs(integer('translationSpeechOffsetMs', 0)),
@@ -125,6 +133,12 @@ final class TranslationPreferences {
   /// Selected inference placement mode.
   final TranslationMode mode;
 
+  /// Controls batch timing, partial translation and speech endpointing.
+  final TranslationLatencyProfile latencyProfile;
+
+  /// Whether the live room should display translation timing.
+  final bool showLatencyHud;
+
   /// Selected input source priority.
   final TranslationInputSource inputSource;
 
@@ -154,6 +168,9 @@ final class TranslationPreferences {
 
   /// Whether translated text renders above original text in bilingual mode.
   final bool targetOnTop;
+
+  /// Whether translated chat/danmaku text renders above the original line.
+  final bool chatTargetOnTop;
 
   /// Whether overlay prefers black letterbox bottom area when available.
   final bool preferLetterboxBottom;
@@ -213,6 +230,8 @@ final class TranslationPreferences {
   TranslationPreferences copyWith({
     bool? enabled,
     TranslationMode? mode,
+    TranslationLatencyProfile? latencyProfile,
+    bool? showLatencyHud,
     TranslationInputSource? inputSource,
     String? sourceLanguage,
     String? targetLanguage,
@@ -223,6 +242,7 @@ final class TranslationPreferences {
     double? scrimOpacity,
     bool? strokeEnabled,
     bool? targetOnTop,
+    bool? chatTargetOnTop,
     bool? preferLetterboxBottom,
     int? subtitleOffsetMs,
     int? speechOffsetMs,
@@ -241,6 +261,8 @@ final class TranslationPreferences {
   }) => TranslationPreferences(
     enabled: enabled ?? this.enabled,
     mode: mode ?? this.mode,
+    latencyProfile: latencyProfile ?? this.latencyProfile,
+    showLatencyHud: showLatencyHud ?? this.showLatencyHud,
     inputSource: inputSource ?? this.inputSource,
     sourceLanguage: sourceLanguage ?? this.sourceLanguage,
     targetLanguage: targetLanguage ?? this.targetLanguage,
@@ -251,6 +273,7 @@ final class TranslationPreferences {
     scrimOpacity: (scrimOpacity ?? this.scrimOpacity).clamp(0.0, 1.0),
     strokeEnabled: strokeEnabled ?? this.strokeEnabled,
     targetOnTop: targetOnTop ?? this.targetOnTop,
+    chatTargetOnTop: chatTargetOnTop ?? this.chatTargetOnTop,
     preferLetterboxBottom: preferLetterboxBottom ?? this.preferLetterboxBottom,
     subtitleOffsetMs: clampOffsetMs(subtitleOffsetMs ?? this.subtitleOffsetMs),
     speechOffsetMs: clampOffsetMs(speechOffsetMs ?? this.speechOffsetMs),
@@ -274,6 +297,8 @@ final class TranslationPreferences {
   TranslationJson toPortableJson() => {
     'translationEnabled': enabled,
     'translationMode': mode.name,
+    'translationLatencyProfile': latencyProfile.name,
+    'translationShowLatencyHud': showLatencyHud,
     'translationInputSource': inputSource.name,
     'translationSourceLanguage': sourceLanguage,
     'translationTargetLanguage': targetLanguage,
@@ -284,6 +309,7 @@ final class TranslationPreferences {
     'translationScrimOpacity': scrimOpacity,
     'translationStrokeEnabled': strokeEnabled,
     'translationTargetOnTop': targetOnTop,
+    'translationChatTargetOnTop': chatTargetOnTop,
     'translationPreferLetterboxBottom': preferLetterboxBottom,
     'translationSubtitleOffsetMs': subtitleOffsetMs,
     'translationSpeechOffsetMs': speechOffsetMs,

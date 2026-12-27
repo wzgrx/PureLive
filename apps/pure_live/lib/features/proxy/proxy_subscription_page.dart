@@ -155,6 +155,14 @@ class _ProxySubscriptionPageState extends ConsumerState<ProxySubscriptionPage> {
           onChanged: (enabled) => unawaited(host.setRouteTranslation(enabled)),
         ),
         const Divider(height: 1),
+        SwitchListTile(
+          key: const ValueKey('proxy-show-room-badge-switch'),
+          title: const Text('直播间顶栏显示 VPN 速度与延迟'),
+          subtitle: const Text('观看直播时直观显示实时延迟 (ms)，点击即可在房内测速、切节点与重连'),
+          value: host.showRoomVpnBadge,
+          onChanged: (enabled) => unawaited(host.setShowRoomVpnBadge(enabled)),
+        ),
+        const Divider(height: 1),
         for (final site in _popularSites) _siteRule(host, site),
         if (_showAllSites)
           for (final site in rest) _siteRule(host, site),

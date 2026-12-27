@@ -4,6 +4,7 @@ import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/translate/translation_engine_status.dart';
+import 'package:pure_live/shared/translate/companion_pairing_sheet.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_settings_dialogs.dart';
 
@@ -27,7 +28,7 @@ class TranslationEngineSection extends StatelessWidget {
             title: '主机地址与配对密钥',
             subtitle: '连接同一局域网中的翻译与语音识别服务',
             value: host.companionHost.isEmpty ? '未配置' : host.companionHost,
-            onTap: () => unawaited(showCompanionConfigDialog(context, host)),
+            onTap: () => unawaited(showCompanionPairingSheet(context, host)),
           ),
           ListTile(
             key: const ValueKey('settings-translate-companion-probe'),
@@ -83,7 +84,8 @@ class TranslationEngineSection extends StatelessWidget {
           key: const ValueKey('settings-translate-budget'),
           icon: AppIcons.localCoins,
           title: '单场 / 每日预算上限',
-          subtitle: '到达上限后停止后续计费请求',
+          subtitle:
+              '今日已估 ¥${(host.estimatedDailyCostCents / 100).toStringAsFixed(2)} · 本场 ¥${(host.estimatedSessionCostCents / 100).toStringAsFixed(2)} · 超额自动熔断',
           value: '${prefs.sessionBudgetCents}¢ / ${prefs.dailyBudgetCents}¢',
           onTap: () => unawaited(showBudgetCapDialog(context, host)),
         ),

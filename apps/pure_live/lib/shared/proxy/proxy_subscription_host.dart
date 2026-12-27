@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +46,9 @@ final class ProxySubscriptionHost extends ChangeNotifier {
   bool _localRelayAlive = false;
   bool _apiLinked = false;
   bool _routeTranslation = false;
+  bool _showRoomVpnBadge = true;
+  final Map<String, ({int? latencyMs, int? speedKbps, bool ok, DateTime at})> _liveSiteMetrics = {};
+  final Set<String> _probingSites = {};
   bool _busy = false;
   bool _statusIsError = false;
   String? _statusMessage;
@@ -99,6 +103,30 @@ final class ProxySubscriptionHost extends ChangeNotifier {
 
   /// Whether Live Translation AI requests opt into smart proxy routing.
   bool get routeTranslation => _routeTranslation;
+
+  /// Whether the live room header shows the real-time VPN latency pill.
+  bool get showRoomVpnBadge => _showRoomVpnBadge;
+
+  /// Latest measured live end-to-end latency in milliseconds for [site].
+  int? liveLatencyMsFor(String site) {
+    final key = site.trim().toLowerCase();
+    final live = _liveSiteMetrics[key];
+    if (live != null && live.ok && live.latencyMs != null) return live.latencyMs;
+    final active = activeNodeFor(key);
+    return active == null ? null : probeResultFor(active.id, site: key)?.ttfbMs;
+  }
+
+  /// Latest measured throughput in KB/s for [site], if probed.
+  int? liveSpeedKbpsFor(String site) => _liveSiteMetrics[site.trim().toLowerCase()]?.speedKbps;
+
+  /// Whether the latest live check for [site] failed.
+  bool liveProbeFailed(String site) {
+    final live = _liveSiteMetrics[site.trim().toLowerCase()];
+    return live != null && !live.ok;
+  }
+
+  /// Whether a live room latency check is currently running for [site].
+  bool isLiveProbing(String site) => _probingSites.contains(site.trim().toLowerCase());
 
   /// Whether a network import, discovery, or latency probe is in progress.
   bool get busy => _busy;
@@ -187,6 +215,69 @@ final class ProxySubscriptionHost extends ChangeNotifier {
     _syncSelectorState();
     await _persistSetting(Settings.proxyRouteTranslation, enabled);
     _safeNotify();
+  }
+
+  /// Toggles whether the live room header displays the real-time VPN latency badge.
+  Future<void> setShowRoomVpnBadge(bool enabled) async {
+    if (_showRoomVpnBadge == enabled) return;
+    _showRoomVpnBadge = enabled;
+    await _persistSetting(Settings.proxyShowRoomBadge, enabled);
+    _safeNotify();
+  }
+
+  /// Performs a lightweight real end-to-end TTFB + throughput probe for [site]
+  /// through the active local proxy (or direct if the site is direct).
+  Future<int?> probeLiveSiteLatency(String site, {bool measureSpeed = false}) async {
+    final key = site.trim().toLowerCase();
+    if (_disposed || _probingSites.contains(key)) return liveLatencyMsFor(key);
+    _probingSites.add(key);
+    _safeNotify();
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final rule = ruleFor(key);
+      final useRelay = _routingMode != ProxyRoutingMode.manual && rule.mode != SiteRouteMode.direct;
+      if (useRelay) {
+        final port = _localRelayPort;
+        client.findProxy = (_) => 'PROXY 127.0.0.1:$port';
+      } else {
+        client.findProxy = (_) => 'DIRECT';
+      }
+      final uri = switch (key) {
+        'twitch' => Uri.parse('https://www.twitch.tv/favicon.ico'),
+        'youtube' => Uri.parse('https://www.youtube.com/generate_204'),
+        'kick' => Uri.parse('https://kick.com/favicon.ico'),
+        'chzzk' => Uri.parse('https://chzzk.naver.com/favicon.ico'),
+        'soop' => Uri.parse('https://www.sooplive.co.kr/favicon.ico'),
+        'bilibili' => Uri.parse('https://api.live.bilibili.com/'),
+        _ => Uri.parse('https://www.gstatic.com/generate_204'),
+      };
+      final sw = Stopwatch()..start();
+      final req = await (measureSpeed ? client.getUrl(uri) : client.headUrl(uri));
+      req.headers.set(HttpHeaders.userAgentHeader, 'PureLive/6.1');
+      final res = await req.close().timeout(const Duration(seconds: 4));
+      final ttfb = sw.elapsedMilliseconds.clamp(1, 9999);
+      var bytes = 0;
+      if (measureSpeed) {
+        await for (final chunk in res.timeout(const Duration(seconds: 3))) {
+          bytes += chunk.length;
+          if (bytes >= 65536) break;
+        }
+      } else {
+        await res.drain<void>();
+      }
+      final totalMs = sw.elapsedMilliseconds.clamp(1, 99999);
+      final kbps = bytes >= 1024 ? ((bytes / 1024.0) / (totalMs / 1000.0)).round() : null;
+      if (useRelay) _localRelayAlive = true;
+      _liveSiteMetrics[key] = (latencyMs: ttfb, speedKbps: kbps, ok: true, at: DateTime.now());
+      return ttfb;
+    } on Object {
+      _liveSiteMetrics[key] = (latencyMs: null, speedKbps: null, ok: false, at: DateTime.now());
+      return null;
+    } finally {
+      client.close(force: true);
+      _probingSites.remove(key);
+      _safeNotify();
+    }
   }
 
   /// Updates a single platform's split-routing rule and persists it.
