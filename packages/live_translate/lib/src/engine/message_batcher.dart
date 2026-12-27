@@ -18,6 +18,9 @@ final class MessageBatcher {
   new({
     required this.store,
     this.batchWindow = const Duration(milliseconds: 160),
+    this.batchWindowResolver,
+    this.instantResolver,
+    this.onTranslationTiming,
     this.maxBatchItems = 16,
     this.maxBatchChars = 2000,
     this.maxConcurrentSuperChat = 2,
@@ -31,6 +34,15 @@ final class MessageBatcher {
 
   /// Batch coalescing window for visible regular chat messages.
   final Duration batchWindow;
+
+  /// Resolves the current profile's window, falling back to [batchWindow].
+  final Duration Function()? batchWindowResolver;
+
+  /// A translation, an empty string to skip, or null to continue to the provider.
+  final String? Function(String sourceText, String targetLanguage)? instantResolver;
+
+  /// Receives one sample per successful provider batch or immediate translation.
+  final void Function(int latencyMs, {required bool fastPath})? onTranslationTiming;
 
   /// Maximum items per single batch request.
   final int maxBatchItems;
@@ -54,6 +66,7 @@ final class MessageBatcher {
   final Set<_InFlightBatch> _inFlight = {};
 
   Timer? _flushTimer;
+  Object? _flushMicrotask;
   int _requestSeq = 0;
   int _dispatchGeneration = 0;
   bool _flushingRegular = false;
@@ -98,7 +111,7 @@ final class MessageBatcher {
     OfflineThreadPermit? Function()? acquireOfflinePermit,
     void Function(OfflineThreadPermit permit)? releaseOfflinePermit,
   }) async {
-    if (_disposed || translator == null) return false;
+    if (_disposed || (isEpochCurrent != null && !isEpochCurrent(epoch))) return false;
 
     final isSuperChat = message.kind == TranslatableChatKind.superChat;
     final isRegularChat = message.kind == TranslatableChatKind.text;
@@ -111,7 +124,27 @@ final class MessageBatcher {
     }
 
     final plainText = message.plainText.trim();
-    if (shouldSkipText(plainText, targetLanguage: targetLanguage)) return false;
+    void storeInstant(String translated, {String cacheKey = ''}) {
+      store.put(
+        MessageTranslation(
+          presentationId: presentationId,
+          roomKey: roomKey,
+          translatedText: translated,
+          targetLanguage: targetLanguage,
+          isSuperChat: isSuperChat,
+          cacheKey: cacheKey,
+        ),
+      );
+      onTranslationTiming?.call(0, fastPath: true);
+    }
+
+    // The offline dictionary can recognize tokens that the generic noise filter drops.
+    final instant = instantResolver?.call(plainText, targetLanguage);
+    if (instant != null) {
+      if (instant.isNotEmpty) storeInstant(instant);
+      return false;
+    }
+    if (translator == null || shouldSkipText(plainText, targetLanguage: targetLanguage)) return false;
 
     final caps = translator.capabilities;
     final effectiveMaxChars = caps.maxBatchChars > 0
@@ -146,16 +179,7 @@ final class MessageBatcher {
 
     final cached = _lookupCache(cacheKey);
     if (cached != null) {
-      store.put(
-        MessageTranslation(
-          presentationId: presentationId,
-          roomKey: roomKey,
-          translatedText: cached,
-          targetLanguage: targetLanguage,
-          isSuperChat: isSuperChat,
-          cacheKey: cacheKey,
-        ),
-      );
+      storeInstant(cached, cacheKey: cacheKey);
       return false;
     }
 
@@ -188,31 +212,51 @@ final class MessageBatcher {
     }
 
     _pendingChat.add(pending);
+    final delay = batchWindowResolver?.call() ?? batchWindow;
+    if (delay <= Duration.zero) {
+      _scheduleFlush(delay);
+      return true;
+    }
     final effItems = _effectiveMaxItems(caps);
     final totalChars = _pendingChat.fold<int>(0, (acc, m) => acc + m.text.length);
     if (!caps.supportsBatch || _pendingChat.length >= effItems || totalChars >= effectiveMaxChars) {
-      _flushTimer?.cancel();
-      _flushTimer = null;
+      _cancelScheduledFlush();
       await flush();
     } else {
-      final scheduledGen = _dispatchGeneration;
-      _flushTimer ??= Timer(batchWindow, () {
+      _scheduleFlush(delay);
+    }
+    return true;
+  }
+
+  void _cancelScheduledFlush() {
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    _flushMicrotask = null;
+  }
+
+  void _scheduleFlush(Duration delay) {
+    if (_flushingRegular || _flushMicrotask != null) return;
+    if (delay <= Duration.zero) {
+      _cancelScheduledFlush();
+      final ticket = _flushMicrotask = Object();
+      scheduleMicrotask(() {
+        if (_flushMicrotask != ticket) return;
+        _flushMicrotask = null;
+        unawaited(flush());
+      });
+    } else {
+      _flushTimer ??= Timer(delay, () {
         _flushTimer = null;
-        if (_disposed || scheduledGen != _dispatchGeneration) return;
         unawaited(flush());
       });
     }
-    return true;
   }
 
   /// Cancels any queued regular chat items that scrolled out of the visible viewport.
   int cancelInvisible(Set<String> visiblePresentationIds) {
     final before = _pendingChat.length;
     _pendingChat.removeWhere((item) => !item.isSuperChat && !visiblePresentationIds.contains(item.presentationId));
-    if (_pendingChat.isEmpty) {
-      _flushTimer?.cancel();
-      _flushTimer = null;
-    }
+    if (_pendingChat.isEmpty) _cancelScheduledFlush();
     return before - _pendingChat.length;
   }
 
@@ -222,8 +266,7 @@ final class MessageBatcher {
       _pendingSuperChat.clear();
     } else {
       _pendingChat.clear();
-      _flushTimer?.cancel();
-      _flushTimer = null;
+      _cancelScheduledFlush();
     }
     final matching = _inFlight.where((b) => b.isSuperChat == superChat).toList(growable: false);
     for (final b in matching) {
@@ -236,8 +279,7 @@ final class MessageBatcher {
   /// and cancels + completes every active batch so OFF emits zero outbound requests.
   void suspendAndClear([String? roomKey]) {
     _dispatchGeneration++;
-    _flushTimer?.cancel();
-    _flushTimer = null;
+    _cancelScheduledFlush();
     if (roomKey == null) {
       _pendingChat.clear();
       _pendingSuperChat.clear();
@@ -271,8 +313,7 @@ final class MessageBatcher {
   Future<void> flush() async {
     if (_disposed || _flushingRegular || _pendingChat.isEmpty) return;
     _flushingRegular = true;
-    _flushTimer?.cancel();
-    _flushTimer = null;
+    _cancelScheduledFlush();
 
     try {
       while (_pendingChat.isNotEmpty && !_disposed) {
@@ -420,6 +461,8 @@ final class MessageBatcher {
     // ignore: cancel_subscriptions
     late final StreamSubscription<TranslationEvent> sub;
 
+    var receivedResult = false;
+    final stopwatch = Stopwatch()..start();
     sub = head.translator
         .translate(req)
         .listen(
@@ -444,6 +487,7 @@ final class MessageBatcher {
               if (targets == null) return;
               final translated = ev.translatedText.trim();
               if (translated.isEmpty) return;
+              receivedResult = true;
               _putCache(targets.first.cacheKey, translated);
               for (final msg in targets) {
                 store.put(
@@ -485,6 +529,10 @@ final class MessageBatcher {
 
     try {
       await completer.future;
+      stopwatch.stop();
+      if (receivedResult && !cancelToken.isCancelled && !_disposed && gen == _dispatchGeneration) {
+        onTranslationTiming?.call(stopwatch.elapsedMilliseconds, fastPath: false);
+      }
     } finally {
       _inFlight.remove(handle);
       releasePermitOnce();

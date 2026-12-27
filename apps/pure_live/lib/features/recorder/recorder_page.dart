@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 import 'package:pure_live/app/recording.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/recorder/logic/recorder_view.dart';
+import 'package:pure_live/features/recorder/recorder_subtitle_dialog.dart';
 import 'package:pure_live/features/recorder/recorder_task_card.dart';
 import 'package:pure_live/features/recorder/recorder_texts.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -269,13 +270,20 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
           translatedText: entry.translatedText ?? '',
         ),
     ];
+    final opts = await showRecordingSubtitleConfigDialog(
+      context,
+      title: task.title.isEmpty ? task.nick : task.title,
+      defaultTargetLanguage: host.preferences.targetLanguage,
+      recordedCueCount: cues.length,
+    );
+    if (opts == null || !mounted) return;
     final state = await host.exportRecordingSubtitles(
       recordingId: task.taskId,
       directory: mediaFile.parent,
       baseName: p.basenameWithoutExtension(mediaFile.path),
       mediaFile: mediaFile,
-      variants: const {SubtitleExportVariant.bilingual},
-      targetLanguage: host.preferences.targetLanguage,
+      variants: opts.variants,
+      targetLanguage: opts.targetLanguage,
       postProcessor:
           ({
             required mediaFile,

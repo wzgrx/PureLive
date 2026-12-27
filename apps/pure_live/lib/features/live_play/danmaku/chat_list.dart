@@ -472,6 +472,7 @@ class _ChatListState extends ConsumerState<ChatList> {
   }) {
     final platform = room.platform;
     final userMark = markedChatUser(marks, platform, line.message);
+    final translationOnTop = translationHost.preferences.chatTargetOnTop;
     String? translatedText;
     if (translationHost.preferences.enabled) {
       final presId = 'chat-${line.id}';
@@ -495,6 +496,7 @@ class _ChatListState extends ConsumerState<ChatList> {
             made.giftValueInYuan == yuan &&
             made.sizing == sizing &&
             made.translatedText == translatedText &&
+            made.translationOnTop == translationOnTop &&
             identical(made.emotes, _emotes)) {
       return made;
     }
@@ -511,6 +513,7 @@ class _ChatListState extends ConsumerState<ChatList> {
       giftValueInYuan: yuan,
       sizing: sizing,
       translatedText: translatedText,
+      translationOnTop: translationOnTop,
       onActions: message == null ? null : () => unawaited(_actions(line)),
       onCopy: message == null ? null : () => unawaited(_copy(message)),
     );

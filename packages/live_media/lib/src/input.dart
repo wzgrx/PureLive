@@ -105,7 +105,17 @@ final class MediaOpener {
   /// Recording supplies its own window and disables this playback policy.
   final bool prefetchLiveHls;
 
-  static const _overseasLiveSites = {'soop', 'twitch', 'youtube'};
+  static const _overseasLiveSites = {
+    'soop',
+    'twitch',
+    'youtube',
+    'kick',
+    'chzzk',
+    'tiktok',
+    'twitcasting',
+    'niconico',
+    'showroom',
+  };
   static const _livePrefetch = HlsPrefetchOptions(
     maxSegments: 12,
     maxBytes: 24 << 20,

@@ -103,11 +103,57 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
                 value: offline.useChinaMirror,
                 onChanged: (value) => offline.setUseChinaMirror(enabled: value),
               ),
-              for (final model in OfflineModelCatalog.pureLiveAiModels) _modelRow(context, model),
-              ListTile(
-                leading: const Icon(AppIcons.settingsHardwareDecoding),
-                title: Text('模型磁盘占用 · ${_size(offline.packDiskBytes)}'),
-                subtitle: const Text('仅统计开源模型文件；Android 语言包由系统管理。'),
+              for (final model in [
+                OfflineModelCatalog.streamingZipformerEn20m,
+                ...OfflineModelCatalog.pureLiveAiModels.where(
+                  (m) => m.modelId != OfflineModelCatalog.streamingZipformerEn20m.modelId,
+                ),
+              ])
+                _modelRow(context, model),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '模型总占用 ${_size(offline.packDiskBytes)} · 预计内存 ${(offline.estimatedRunningRamBytes / (1024 * 1024)).round()} / 400 MB',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          key: const ValueKey('offline-clear-cache-btn'),
+                          onPressed: () => unawaited(offline.clearTempCache()),
+                          child: const Text('清理临时缓存'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        minHeight: 5,
+                        value: (offline.estimatedRunningRamBytes / (400 * 1024 * 1024)).clamp(0.0, 1.0),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      offline.hasInstalledAsrBundle
+                          ? '端侧流式语音已就绪（${offline.resolveInstalledAsrBundle()!.modelId}）：Twitch / 虎牙等直播间可直接 100% 离线听声出双语字幕'
+                          : '提示：下载上方「Streaming Zipformer EN 20M」后，即可在 Twitch 直播间 100% 离线听主播说话实时出双语字幕',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: offline.hasInstalledAsrBundle
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               _notice(
                 context,

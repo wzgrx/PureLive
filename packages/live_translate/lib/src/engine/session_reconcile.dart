@@ -64,7 +64,13 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     final inputChanged =
         prev.inputSource != next.inputSource || prev.preferExistingSubtitles != next.preferExistingSubtitles;
 
+    final profileChanged = prev.latencyProfile != next.latencyProfile;
+    if (profileChanged) {
+      _stabilizer = TranslationSessionController._createStabilizer(next.latencyProfile, _lowLatencyStabilizer);
+      _resetSpeculation();
+    }
     _prefs = next;
+    _resolvedGlossary = null;
     _silenceGate.level = next.silenceGateLevel;
 
     if (next.contextWindowSize <= 0) {
@@ -122,6 +128,9 @@ extension TranslationSessionLifecycle on TranslationSessionController {
       _pendingSpeechOpenCancelToken?.cancel();
       _messageBatcher.suspendAndClear();
       await _teardownSpeechPipeline();
+    } else if (profileChanged && next.mode == TranslationMode.localOffline) {
+      // Sherpa reads endpoint thresholds when it opens the stream.
+      await _teardownSpeechPipeline();
     }
     if (inputChanged && next.inputSource == TranslationInputSource.speechOnly) {
       await _teardownSubtitlePipeline(releaseRenderOwnership: true);
@@ -153,6 +162,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     _roomKey = roomKey;
     _roomTitle = roomTitle;
     _streamerName = streamerName;
+    _resolvedGlossary = null;
     _category = category;
     _roomInputGeneration = inputGeneration ?? (_roomInputGeneration + 1);
 
@@ -479,6 +489,21 @@ extension TranslationSessionLifecycle on TranslationSessionController {
 }
 
 extension _SessionReconcileInternal on TranslationSessionController {
+  Duration _batchWindow() {
+    final windows = switch (_prefs.mode) {
+      TranslationMode.localOffline => (ultraLow: 0, balanced: 35, accurate: 100),
+      TranslationMode.companion => (ultraLow: 45, balanced: 100, accurate: 160),
+      TranslationMode.cloudByok => (ultraLow: 70, balanced: 150, accurate: 220),
+    };
+    return Duration(
+      milliseconds: switch (_prefs.latencyProfile) {
+        TranslationLatencyProfile.ultraLow => windows.ultraLow,
+        TranslationLatencyProfile.balanced => windows.balanced,
+        TranslationLatencyProfile.accurate => windows.accurate,
+      },
+    );
+  }
+
   void _handleLeaseChanged(TranslationLease? lease, TranslationStateReason reason) {
     _speechStartupGen++;
     if (lease == null) {
@@ -629,12 +654,15 @@ extension _SessionReconcileInternal on TranslationSessionController {
     return lease.roomId == _roomKey && (_roomInputGeneration == 0 || lease.inputGeneration == _roomInputGeneration);
   }
 
-  Map<String, String> _resolveCurrentGlossary() => GlossaryResolver.resolve(
-    entries: _prefs.glossary,
-    sourceLanguage: _prefs.sourceLanguage,
-    targetLanguage: _prefs.targetLanguage,
-    roomKey: _roomKey,
-    streamerKey: _streamerName,
+  // Resolve room/streamer precedence once per preference or room change.
+  Map<String, String> _resolveCurrentGlossary() => _resolvedGlossary ??= Map.unmodifiable(
+    GlossaryResolver.resolve(
+      entries: _prefs.glossary,
+      sourceLanguage: _prefs.sourceLanguage,
+      targetLanguage: _prefs.targetLanguage,
+      roomKey: _roomKey,
+      streamerKey: _streamerName,
+    ),
   );
 
   bool _isBudgetGranted() {

@@ -434,6 +434,7 @@ const Map<String, Object> newInV4 = {
   'proxyClashGroup': 'PROXY',
   'proxyLocalRelayPort': 10809,
   'proxyRouteTranslation': false,
+  'proxyShowRoomBadge': true,
 };
 
 /// The range of every number setting: 3.x's clamps on start and on a backup

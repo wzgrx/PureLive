@@ -2,14 +2,19 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:live_translate/live_translate.dart';
+import 'package:pure_live/platform/offline_sherpa_speech.dart';
 import 'package:pure_live/platform/offline_translate.dart';
 
 /// Stateful coordinator for on-device offline neural language packs (Android ML Kit)
 /// and open-source downloadable VAD/ASR/MT model packs on disk.
 final class TranslationOfflineController {
   /// Creates an offline model coordinator rooted at [modelRootDir].
-  new({required Directory modelRootDir, required this.onChanged, this.bridge = const OfflineTranslateBridge()})
-    : packManager = OfflineModelPackManager(modelRootDir);
+  new({
+    required Directory modelRootDir,
+    required this.onChanged,
+    this.bridge = const OfflineTranslateBridge(),
+    String Function(Uri uri)? proxyResolver,
+  }) : packManager = OfflineModelPackManager(modelRootDir, proxyResolver: proxyResolver);
 
   /// Android ML Kit native bridge.
   final OfflineTranslateBridge bridge;
@@ -56,7 +61,13 @@ final class TranslationOfflineController {
   Future<void> refresh() async {
     _nativeSupported = await bridge.isSupported();
     _installedLangs = _nativeSupported ? await bridge.listInstalled() : const {};
-    _packStatuses = await packManager.scanAll();
+    final catalog = [
+      OfflineModelCatalog.streamingZipformerEn20m,
+      ...OfflineModelCatalog.pureLiveAiModels.where(
+        (m) => m.modelId != OfflineModelCatalog.streamingZipformerEn20m.modelId,
+      ),
+    ];
+    _packStatuses = await packManager.scanAll(catalog: catalog);
     _packDiskBytes = await packManager.totalDiskBytes();
     onChanged();
   }
@@ -151,5 +162,45 @@ final class TranslationOfflineController {
     _statusIsError = false;
     _statusMessage = '已清理模型文件，释放存储空间';
     onChanged();
+  }
+
+  /// Resolves the fastest installed streaming Zipformer ASR bundle on disk (`en-20m` preferred).
+  ZipformerBundlePaths? resolveInstalledAsrBundle() {
+    for (final id in const ['streaming-zipformer-en-20m', 'streaming-zipformer-int8']) {
+      final bundle = packManager.resolveZipformerBundle(id);
+      if (bundle != null) {
+        return ZipformerBundlePaths(
+          modelId: id,
+          encoder: bundle.encoder,
+          decoder: bundle.decoder,
+          joiner: bundle.joiner,
+          tokens: bundle.tokens,
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Whether at least one on-device streaming ASR model bundle is installed and ready.
+  bool get hasInstalledAsrBundle => resolveInstalledAsrBundle() != null;
+
+  /// Estimated RAM (bytes) required by currently installed runnable offline packs.
+  int get estimatedRunningRamBytes {
+    var ram = 0;
+    for (final st in _packStatuses.values) {
+      if (st.state == OfflinePackInstallState.installed) {
+        ram += st.spec.estimatedMemoryBytes;
+      }
+    }
+    return ram;
+  }
+
+  /// Clears leftover `.part` temporary download files without touching installed models.
+  Future<int> clearTempCache() async {
+    final freed = await packManager.clearTempCache();
+    _statusIsError = false;
+    _statusMessage = freed > 0 ? '已清理临时下载缓存 ${(freed / (1024 * 1024)).toStringAsFixed(1)} MB（已安装模型未受影响）' : '当前无残留临时缓存';
+    onChanged();
+    return freed;
   }
 }

@@ -71,35 +71,46 @@ class _TranslationPreviewBannerState extends State<TranslationPreviewBanner> {
                 color: CaptionOverlayColors.scrimBase.withValues(alpha: prefs.scrimOpacity.clamp(0.0, 0.96)),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (sample.effectiveTarget != null && prefs.displayMode != TranslationDisplayMode.sourceOnly)
-                    Text(
-                      sample.effectiveTarget!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: prefs.targetFontSize,
-                        height: 1.36,
-                        fontWeight: _phase == CaptionPhase.committed ? FontWeight.w600 : FontWeight.w400,
-                        color: _phase == CaptionPhase.committed ? pal.capTarget : pal.capTarget.withValues(alpha: 0.9),
-                        shadows: shadows,
-                      ),
-                    ),
-                  if (sample.effectiveTarget != null && prefs.displayMode == TranslationDisplayMode.bilingual)
-                    const SizedBox(height: 3),
-                  if (prefs.displayMode != TranslationDisplayMode.targetOnly || _phase == CaptionPhase.draft)
-                    Text(
-                      sample.sourceText,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: prefs.sourceFontSize,
-                        height: 1.32,
-                        color: _phase == CaptionPhase.draft ? pal.capDraft : pal.capSource,
-                        shadows: shadows,
-                      ),
-                    ),
-                ],
+              child: Builder(
+                builder: (_) {
+                  final showTarget =
+                      sample.effectiveTarget != null && prefs.displayMode != TranslationDisplayMode.sourceOnly;
+                  final showSource =
+                      prefs.displayMode != TranslationDisplayMode.targetOnly || _phase == CaptionPhase.draft;
+                  final targetLine = showTarget
+                      ? Text(
+                          sample.effectiveTarget!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: prefs.targetFontSize,
+                            height: 1.36,
+                            fontWeight: _phase == CaptionPhase.committed ? FontWeight.w600 : FontWeight.w400,
+                            color: _phase == CaptionPhase.committed
+                                ? pal.capTarget
+                                : pal.capTarget.withValues(alpha: 0.9),
+                            shadows: shadows,
+                          ),
+                        )
+                      : null;
+                  final sourceLine = showSource
+                      ? Text(
+                          sample.sourceText,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: prefs.sourceFontSize,
+                            height: 1.32,
+                            color: _phase == CaptionPhase.draft ? pal.capDraft : pal.capSource,
+                            shadows: shadows,
+                          ),
+                        )
+                      : null;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: prefs.targetOnTop
+                        ? [?targetLine, if (showTarget && showSource) const SizedBox(height: 3), ?sourceLine]
+                        : [?sourceLine, if (showTarget && showSource) const SizedBox(height: 3), ?targetLine],
+                  );
+                },
               ),
             ),
           ),
@@ -135,6 +146,12 @@ class _TranslationPreviewBannerState extends State<TranslationPreviewBanner> {
                   ),
                 ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '译文 ${prefs.targetFontSize.round()}sp · 原文 ${prefs.sourceFontSize.round()}sp · 底衬 ${(prefs.scrimOpacity * 100).round()}% · ${prefs.targetOnTop ? '译文在上' : '原文在上'} · ${prefs.strokeEnabled ? '描边开' : '描边关'}',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: pal.sub, fontFeatures: const [FontFeature.tabularFigures()]),
           ),
         ],
       ),

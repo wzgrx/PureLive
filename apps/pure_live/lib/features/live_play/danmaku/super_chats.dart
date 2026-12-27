@@ -36,6 +36,7 @@ class SuperChatList extends StatefulWidget {
     this.platformName = '',
     this.platformHasSuperChats = true,
     this.translationOf,
+    this.translationOnTop = false,
     super.key,
   });
 
@@ -62,6 +63,9 @@ class SuperChatList extends StatefulWidget {
 
   /// Optional read-only sidecar translation resolver for SuperChat items.
   final String? Function(LiveSuperChatMessage superChat)? translationOf;
+
+  /// Whether translated SuperChat text renders above the original message.
+  final bool translationOnTop;
 
   @override
   State<SuperChatList> createState() => _SuperChatListState();
@@ -187,6 +191,7 @@ class _SuperChatListState extends State<SuperChatList> {
               clock: _clock,
               historical: _showHistory,
               translatedText: widget.translationOf?.call(superChat),
+              translationOnTop: widget.translationOnTop,
             ),
           );
         },
@@ -525,7 +530,14 @@ class _SuperChatEmpty extends StatelessWidget {
 /// larger system text the head stacks (3.x).
 class SuperChatCard extends StatelessWidget {
   /// Creates the card.
-  const new({required this.superChat, required this.clock, this.historical = false, this.translatedText, super.key});
+  const new({
+    required this.superChat,
+    required this.clock,
+    this.historical = false,
+    this.translatedText,
+    this.translationOnTop = false,
+    super.key,
+  });
 
   /// The message.
   final LiveSuperChatMessage superChat;
@@ -538,6 +550,9 @@ class SuperChatCard extends StatelessWidget {
 
   /// Optional read-only sidecar translation note rendered below the message.
   final String? translatedText;
+
+  /// Whether translated text renders above the original SuperChat message.
+  final bool translationOnTop;
 
   /// The side of a paid picture ([LiveSuperChatMessage.image]).
   static const double stickerSize = 56;
@@ -690,21 +705,39 @@ class SuperChatCard extends StatelessWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
-                      children: [
-                        GestureDetector(
-                          onDoubleTap: () => unawaited(_copy()),
-                          child: SelectableText(
-                            superChat.message,
-                            style: theme.textTheme.bodyLarge?.regular.copyWith(
-                              fontSize: 14,
-                              height: 1.5,
-                              color: bodyInk,
-                            ),
-                          ),
-                        ),
-                        if (translatedText?.isNotEmpty ?? false)
-                          ChatTranslationNote(text: translatedText!, ink: bodyInk, fontSize: 13),
-                      ],
+                      children: (translatedText?.isNotEmpty ?? false) && translationOnTop
+                          ? [
+                              ChatTranslationNote(text: translatedText!, ink: bodyInk, fontSize: 14, emphasized: true),
+                              ChatOriginalNote(
+                                ink: bodyInk,
+                                child: GestureDetector(
+                                  onDoubleTap: () => unawaited(_copy()),
+                                  child: SelectableText(
+                                    superChat.message,
+                                    style: theme.textTheme.bodyMedium?.regular.copyWith(
+                                      fontSize: 13,
+                                      height: 1.45,
+                                      color: bodyInk.withValues(alpha: 0.78),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ]
+                          : [
+                              GestureDetector(
+                                onDoubleTap: () => unawaited(_copy()),
+                                child: SelectableText(
+                                  superChat.message,
+                                  style: theme.textTheme.bodyLarge?.regular.copyWith(
+                                    fontSize: 14,
+                                    height: 1.5,
+                                    color: bodyInk,
+                                  ),
+                                ),
+                              ),
+                              if (translatedText?.isNotEmpty ?? false)
+                                ChatTranslationNote(text: translatedText!, ink: bodyInk, fontSize: 13),
+                            ],
                     ),
                   ),
                 ),

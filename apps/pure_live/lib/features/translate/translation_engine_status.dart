@@ -44,8 +44,8 @@ String? translationConfigurationIssue(TranslationHost host) {
   if (source == 'auto' ? !installed.any((code) => code != target) : !installed.contains(source)) {
     return '目标包已安装，请继续下载直播源语言包。';
   }
-  if (prefs.inputSource == TranslationInputSource.speechOnly) {
-    return '本机文字翻译已就绪；实时语音请配置局域网主机。';
+  if (prefs.inputSource == TranslationInputSource.speechOnly && !host.offline.hasInstalledAsrBundle) {
+    return '本机文字翻译已就绪；下载 Streaming Zipformer EN 20M 即可离线听语音出双语字幕。';
   }
   return null;
 }

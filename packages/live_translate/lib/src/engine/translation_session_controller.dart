@@ -65,6 +65,35 @@ final class _PendingOfflineMtJob {
   final int textEpoch;
 }
 
+/// Session timing shared with one-off translations even when speech is inactive.
+final class TranslationTimingStats {
+  /// Latest completed translation in milliseconds.
+  int? get lastTranslateLatencyMs => _last;
+  int? _last;
+
+  /// Exponentially weighted mean with a 20% weight on the latest sample.
+  int? get avgTranslateLatencyMs => _average?.round();
+  double? _average;
+
+  /// Translations served without provider inference.
+  int get fastPathHitCount => _hits;
+  int _hits = 0;
+
+  /// Successful instant translations, provider batches and caption requests.
+  int get totalTranslatedCount => _total;
+  int _total = 0;
+
+  /// Adds one completed translation, including genuine zero-duration samples.
+  void recordLatencySample(int latencyMs, {required bool fastPath}) {
+    final value = latencyMs < 0 ? 0 : latencyMs;
+    _last = value;
+    final previous = _average;
+    _average = previous == null ? value.toDouble() : previous + 0.2 * (value - previous);
+    _total++;
+    if (fastPath) _hits++;
+  }
+}
+
 /// Master pure-Dart real-time translation orchestrator.
 ///
 /// Enforces:
@@ -89,6 +118,9 @@ final class TranslationSessionController {
     int Function()? monotonicClockUs,
     DateTime Function()? calendarClock,
     bool lowLatencyStabilizer = false,
+    String? Function(String sourceText, String targetLanguage)? instantResolver,
+    TranslationTimingStats? timingStats,
+    void Function()? onChatTiming,
     this._vadEvaluator,
   }) : _prefs = initialPreferences,
        resourceArbiter = resourceArbiter ?? MediaResourceArbiter(),
@@ -96,11 +128,23 @@ final class TranslationSessionController {
        transcriptStore = transcriptStore ?? CaptionTranscriptStore(),
        messageStore = messageStore ?? MessageTranslationStore(),
        offlineExecutionBudget = offlineExecutionBudget ?? OfflineExecutionBudget(),
-       stabilizer = lowLatencyStabilizer ? HypothesisStabilizer.lowLatency() : HypothesisStabilizer(),
+       _timingStats = timingStats ?? TranslationTimingStats(),
+       _lowLatencyStabilizer = lowLatencyStabilizer,
+       _stabilizer = _createStabilizer(initialPreferences.latencyProfile, lowLatencyStabilizer),
        utteranceCache = UtteranceTranslationCache(clock: calendarClock),
        _monotonicClockUs = monotonicClockUs ?? TranslationClock.nowUs {
     this.budgetGuard = budgetGuard ?? TranslationBudgetGuard(calendarClock: calendarClock);
-    _messageBatcher = MessageBatcher(store: this.messageStore, clock: calendarClock);
+    _messageBatcher = MessageBatcher(
+      store: this.messageStore,
+      clock: calendarClock,
+      batchWindowResolver: _batchWindow,
+      instantResolver: (text, target) =>
+          _prefs.mode == TranslationMode.localOffline ? instantResolver?.call(text, target) : null,
+      onTranslationTiming: (ms, {required fastPath}) {
+        recordLatencySample(ms, fastPath: fastPath);
+        onChatTiming?.call();
+      },
+    );
     _leaseResolver = MultiViewLeaseResolver(acquireDebounce: leaseDebounce, onLeaseChanged: _handleLeaseChanged);
     _silenceGate = SilenceHallucinationGate(level: _prefs.silenceGateLevel);
     this.resourceArbiter.addAvailabilityListener(_onArbiterAvailable);
@@ -132,7 +176,23 @@ final class TranslationSessionController {
   final SubtitleNormalizer subtitleNormalizer = SubtitleNormalizer();
 
   /// `LocalAgreement-n` and native-final speech stabilizer.
-  final HypothesisStabilizer stabilizer;
+  HypothesisStabilizer get stabilizer => _stabilizer;
+  HypothesisStabilizer _stabilizer;
+  final bool _lowLatencyStabilizer;
+
+  static HypothesisStabilizer _createStabilizer(TranslationLatencyProfile profile, bool lowLatency) =>
+      HypothesisStabilizer(
+        minPreviewGrowthChars: lowLatency ? 2 : 4,
+        minPreviewIntervalUs: switch (profile) {
+          TranslationLatencyProfile.ultraLow => 160000,
+          TranslationLatencyProfile.balanced => 350000,
+          TranslationLatencyProfile.accurate => 700000,
+        },
+      );
+
+  Timer? _previewTimer;
+  ({String id, String text, int timeUs})? _lastSpeculation;
+  int _latestPreviewSeq = 0;
 
   /// Bounded TTL LRU utterance cache for 0 ms repeated livestream caption hits.
   final UtteranceTranslationCache utteranceCache;
@@ -153,6 +213,7 @@ final class TranslationSessionController {
   final StreamController<LiveCaptionEntry?> _captionController = StreamController<LiveCaptionEntry?>.broadcast();
 
   TranslationPreferences _prefs;
+  Map<String, String>? _resolvedGlossary;
   final DeviceTranslationProfile _deviceProfile;
   TranslationRuntimeSnapshot _snapshot = const TranslationRuntimeSnapshot();
   LiveCaptionEntry? _activeCaption;
@@ -266,6 +327,25 @@ final class TranslationSessionController {
 
   /// Rolling latency and zero-latency cache/fast-path telemetry snapshot.
   TranslationLatencyMetrics get latencyMetrics => _latencyTracker.snapshot();
+
+  final TranslationTimingStats _timingStats;
+
+  /// Latest successful chat, caption or quick translation latency.
+  int? get lastTranslateLatencyMs => _timingStats.lastTranslateLatencyMs;
+
+  /// Exponentially weighted translation latency in milliseconds.
+  int? get avgTranslateLatencyMs => _timingStats.avgTranslateLatencyMs;
+
+  /// Count of successful instant hits.
+  int get fastPathHitCount => _timingStats.fastPathHitCount;
+
+  /// Total completed translation samples, including instant hits.
+  int get totalTranslatedCount => _timingStats.totalTranslatedCount;
+
+  /// Records one completed translation without inferring cache hits from elapsed time.
+  void recordLatencySample(int latencyMs, {required bool fastPath}) {
+    if (!_disposed) _timingStats.recordLatencySample(latencyMs, fastPath: fastPath);
+  }
 
   /// Chat and SuperChat micro-batcher.
   MessageBatcher get messageBatcher => _messageBatcher;

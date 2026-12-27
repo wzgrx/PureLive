@@ -77,7 +77,10 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       compressionRatio: event.compressionRatio,
     );
     if (!textGate.accepted) {
-      if (textGate.shouldResetContext) stabilizer.reset();
+      if (textGate.shouldResetContext) {
+        stabilizer.reset();
+        _resetSpeculation();
+      }
       return;
     }
     final namespaced = SpeechPartial(
@@ -99,63 +102,120 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     );
     if (stabilized == null) return;
 
-    if (stabilized.phase == CaptionPhase.draft) {
-      final seq = ++_latestDisplaySeq;
-      _setOverlayCaptionIfNewer(
-        LiveCaptionEntry(
-          identity: stabilized.identity,
-          phase: CaptionPhase.draft,
-          translationStatus: CaptionTranslationStatus.empty,
-          sourceText: stabilized.sourceText,
-          unstableSourceTail: stabilized.sourceText,
-          sourceLanguage: _prefs.sourceLanguage,
-          targetLanguage: _prefs.targetLanguage,
-          updatedAtMonotonicUs: now,
-        ),
-        seq,
-      );
-      return;
-    }
-
-    final effectiveDisplay = _snapshot.activeDisplayMode;
-    if (speechMode != SpeechMode.directTranslation &&
-        stabilized.shouldTriggerPreviewTranslation &&
-        _compatibleTextTranslator != null &&
-        _snapshot.capabilities.supportsTextTranslation &&
-        effectiveDisplay != TranslationDisplayMode.sourceOnly &&
-        _isBudgetGranted()) {
-      await _translateUtterance(
+    final id = stabilized.identity.utteranceId;
+    final previous = _activeCaption;
+    final priorTranslation = previous?.identity.utteranceId == id && previous?.identity.epoch == epoch
+        ? previous?.translatedText
+        : null;
+    // Update the source immediately, retaining the last preview while a newer one is in flight.
+    _setOverlayCaptionIfNewer(
+      LiveCaptionEntry(
         identity: stabilized.identity,
-        phase: CaptionPhase.stabilized,
+        phase: priorTranslation == null ? stabilized.phase : CaptionPhase.stabilized,
+        translationStatus: priorTranslation == null ? CaptionTranslationStatus.empty : CaptionTranslationStatus.preview,
         sourceText: stabilized.sourceText,
-        stablePrefix: stabilized.stablePrefix,
-        unstableTail: stabilized.unstableTail,
+        stableSourcePrefix: stabilized.stablePrefix,
+        unstableSourceTail: stabilized.unstableTail,
+        translatedText: priorTranslation,
+        sourceLanguage: _prefs.sourceLanguage,
+        targetLanguage: _prefs.targetLanguage,
+        updatedAtMonotonicUs: now,
+      ),
+      ++_latestDisplaySeq,
+    );
+    _previewTimer?.cancel();
+    _previewTimer = null;
+    if (speechMode != SpeechMode.directTranslation) {
+      await _maybeDispatchPreviewTranslation(stabilized, now);
+    }
+  }
+
+  bool get _canPreview =>
+      !_disposed &&
+      _prefs.enabled &&
+      !_isSuspended() &&
+      !_isPreviewDisabled() &&
+      _compatibleTextTranslator != null &&
+      _snapshot.capabilities.supportsTextTranslation &&
+      _snapshot.activeDisplayMode != TranslationDisplayMode.sourceOnly &&
+      _isBudgetGranted();
+
+  Future<void> _maybeDispatchPreviewTranslation(StabilizedHypothesis hypothesis, MonotonicTimeUs now) async {
+    if (!_canPreview) return;
+    final speculative =
+        _prefs.mode == TranslationMode.localOffline && _prefs.latencyProfile != TranslationLatencyProfile.accurate;
+    if (!speculative && !hypothesis.shouldTriggerPreviewTranslation) return;
+
+    final identity = hypothesis.identity;
+    final text = speculative ? hypothesis.sourceText : hypothesis.stablePrefix;
+    if (!text.startsWith(hypothesis.stablePrefix)) return;
+
+    Future<void> dispatch() {
+      if (speculative) {
+        _lastSpeculation = (id: identity.utteranceId, text: text, timeUs: _nowMonotonic().us);
+      }
+      return _translateUtterance(
+        identity: identity,
+        phase: CaptionPhase.stabilized,
+        sourceText: hypothesis.sourceText,
+        stablePrefix: hypothesis.stablePrefix,
+        unstableTail: hypothesis.unstableTail,
+        previewText: text,
         isPreview: true,
         isFromExistingSubtitle: false,
       );
-    } else {
-      final sameUtterancePreview = _activeCaption?.identity.utteranceId == stabilized.identity.utteranceId
-          ? _activeCaption?.translatedText
-          : null;
-      final seq = ++_latestDisplaySeq;
-      _setOverlayCaptionIfNewer(
-        LiveCaptionEntry(
-          identity: stabilized.identity,
-          phase: CaptionPhase.stabilized,
-          translationStatus: sameUtterancePreview != null
-              ? CaptionTranslationStatus.preview
-              : CaptionTranslationStatus.empty,
-          sourceText: stabilized.sourceText,
-          stableSourcePrefix: stabilized.stablePrefix,
-          unstableSourceTail: stabilized.unstableTail,
-          translatedText: sameUtterancePreview,
-          sourceLanguage: _prefs.sourceLanguage,
-          targetLanguage: _prefs.targetLanguage,
-          updatedAtMonotonicUs: now,
-        ),
-        seq,
-      );
     }
+
+    if (speculative) {
+      final last = _lastSpeculation;
+      final same = last != null && last.id == identity.utteranceId;
+      if (!_changedByThree(same ? last.text : '', text)) return;
+      if (same) {
+        final remaining = stabilizer.minPreviewIntervalUs - (now.us - last.timeUs);
+        if (remaining > 0) {
+          // Sherpa suppresses duplicate hypotheses. Flush the latest change even if speech pauses.
+          final generation = _speechStartupGen;
+          _previewTimer = Timer(Duration(microseconds: remaining), () {
+            _previewTimer = null;
+            if (generation == _speechStartupGen &&
+                _canPreview &&
+                timeline.isCurrentEpoch(identity.epoch) &&
+                _activeCaption?.identity == identity &&
+                _activeCaption?.phase != CaptionPhase.committed) {
+              unawaited(dispatch());
+            }
+          });
+          return;
+        }
+      }
+    }
+    await dispatch();
+  }
+
+  // Compare Unicode characters in the changed span, including same-length corrections.
+  bool _changedByThree(String before, String after) {
+    if (before == after) return false;
+    if (after.startsWith(before)) return after.substring(before.length).runes.length >= 3;
+    final a = before.runes.toList();
+    final b = after.runes.toList();
+    var start = 0;
+    while (start < a.length && start < b.length && a[start] == b[start]) {
+      start++;
+    }
+    var endA = a.length;
+    var endB = b.length;
+    while (endA > start && endB > start && a[endA - 1] == b[endB - 1]) {
+      endA--;
+      endB--;
+    }
+    return endA - start >= 3 || endB - start >= 3;
+  }
+
+  void _resetSpeculation() {
+    _previewTimer?.cancel();
+    _previewTimer = null;
+    _lastSpeculation = null;
+    _latestPreviewSeq = 0;
   }
 
   Future<void> _handleSpeechFinal(
@@ -178,6 +238,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       segmentEndUs: event.endUs,
     );
     if (!textGate.accepted) {
+      if (_activeCaption?.identity.utteranceId == 's$sessionGen:${event.utteranceId}') _resetSpeculation();
       if (textGate.shouldResetContext) stabilizer.reset();
       return;
     }
@@ -197,6 +258,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     );
     final finalized = stabilizer.onFinal(epoch: epoch, event: namespaced, fallbackMediaStartUs: fallbackMediaUs);
     if (finalized == null) return;
+    if (_activeCaption?.identity.utteranceId == finalized.identity.utteranceId) _resetSpeculation();
 
     if (speechMode == SpeechMode.directTranslation) {
       _pendingDirectSpeechSource[finalized.identity.utteranceId] = finalized.sourceText;
@@ -374,6 +436,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     required String unstableTail,
     required bool isPreview,
     required bool isFromExistingSubtitle,
+    String? previewText,
   }) async {
     final translator = _compatibleTextTranslator;
     if (translator == null) return;
@@ -384,7 +447,35 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     final displaySeq = ++_latestDisplaySeq;
     final now = _nowMonotonic();
 
-    final textToSend = isPreview ? stablePrefix : sourceText;
+    final speechPreview = isPreview && !isFromExistingSubtitle;
+    final textToSend = previewText ?? (isPreview ? stablePrefix : sourceText);
+
+    // Never roll the source back to an older partial or overwrite a final with a late preview.
+    void publish(LiveCaptionEntry entry) {
+      if (!speechPreview) {
+        _setOverlayCaptionIfNewer(entry, displaySeq);
+        return;
+      }
+      final current = _activeCaption;
+      if (_latestPreviewSeq != displaySeq ||
+          current == null ||
+          current.identity.epoch != epoch ||
+          current.identity.utteranceId != identity.utteranceId ||
+          current.phase == CaptionPhase.committed ||
+          !current.sourceText.startsWith(textToSend) ||
+          !_canPreview) {
+        return;
+      }
+      _setActiveCaption(
+        current.copyWith(
+          phase: CaptionPhase.stabilized,
+          translationStatus: CaptionTranslationStatus.preview,
+          translatedText: entry.translatedText,
+          updatedAtMonotonicUs: entry.updatedAtMonotonicUs,
+        ),
+      );
+    }
+
     final glossary = _resolveCurrentGlossary();
     final glossaryFingerprint = GlossaryResolver.fingerprint(glossary);
     final cacheKey = UtteranceTranslationCache.buildKey(
@@ -399,6 +490,8 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     );
 
     void commitInstantTranslation(String instantText) {
+      if (speechPreview) _latestPreviewSeq = displaySeq;
+      recordLatencySample(0, fastPath: true);
       final entry = LiveCaptionEntry(
         identity: identity,
         phase: phase,
@@ -414,7 +507,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
         updatedAtMonotonicUs: now,
         isFromExistingSubtitle: isFromExistingSubtitle,
       );
-      _setOverlayCaptionIfNewer(entry, displaySeq);
+      publish(entry);
       if (phase == CaptionPhase.committed) {
         _previewTranslations.remove(identity.utteranceId);
         transcriptStore.upsertCommitted(_roomKey, entry);
@@ -465,23 +558,38 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       return;
     }
 
+    void commitSourceOnly() {
+      _previewTranslations.remove(identity.utteranceId);
+      final entry = LiveCaptionEntry(
+        identity: identity,
+        phase: CaptionPhase.committed,
+        translationStatus: CaptionTranslationStatus.empty,
+        sourceText: sourceText,
+        stableSourcePrefix: sourceText,
+        sourceLanguage: _prefs.sourceLanguage,
+        targetLanguage: _prefs.targetLanguage,
+        updatedAtMonotonicUs: now,
+        isFromExistingSubtitle: isFromExistingSubtitle,
+      );
+      publish(entry);
+      transcriptStore.upsertCommitted(_roomKey, entry);
+    }
+
+    // Reuse the on-device dictionary and ML Kit cache before acquiring an inference permit.
+    final instant = _messageBatcher.instantResolver?.call(textToSend, _prefs.targetLanguage);
+    if (instant != null) {
+      if (instant.isNotEmpty) {
+        _latencyTracker.recordCacheHit();
+        commitInstantTranslation(instant);
+      } else if (!isPreview) {
+        commitSourceOnly();
+      }
+      return;
+    }
+
     final reservedCents = _tryReserveTextCost(textToSend.runes.length, translator: translator);
     if (reservedCents == null) {
-      if (phase == CaptionPhase.committed) {
-        final fallback = LiveCaptionEntry(
-          identity: identity,
-          phase: CaptionPhase.committed,
-          translationStatus: CaptionTranslationStatus.empty,
-          sourceText: sourceText,
-          stableSourcePrefix: sourceText,
-          sourceLanguage: _prefs.sourceLanguage,
-          targetLanguage: _prefs.targetLanguage,
-          updatedAtMonotonicUs: now,
-          isFromExistingSubtitle: isFromExistingSubtitle,
-        );
-        _setOverlayCaptionIfNewer(fallback, displaySeq);
-        transcriptStore.upsertCommitted(_roomKey, fallback);
-      }
+      if (!isPreview) commitSourceOnly();
       _emitSnapshot(
         _computeSnapshot(
           overrideState: TranslationRuntimeState.degraded,
@@ -498,19 +606,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       if (offlineMtToken == null) {
         budgetGuard.settleUsage(costCents: 0, isServerConfirmed: false, reservedCents: reservedCents);
         if (phase == CaptionPhase.committed) {
-          final fallback = LiveCaptionEntry(
-            identity: identity,
-            phase: CaptionPhase.committed,
-            translationStatus: CaptionTranslationStatus.empty,
-            sourceText: sourceText,
-            stableSourcePrefix: sourceText,
-            sourceLanguage: _prefs.sourceLanguage,
-            targetLanguage: _prefs.targetLanguage,
-            updatedAtMonotonicUs: now,
-            isFromExistingSubtitle: isFromExistingSubtitle,
-          );
-          _setOverlayCaptionIfNewer(fallback, displaySeq);
-          transcriptStore.upsertCommitted(_roomKey, fallback);
+          commitSourceOnly();
           if (_pendingOfflineMtQueue.length >= TranslationSessionController._maxPendingOfflineMtJobs) {
             _pendingOfflineMtQueue.removeFirst();
           }
@@ -578,6 +674,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     var usageSettled = false;
     var usedStreaming = false;
     int? firstTokenMs;
+    if (speechPreview) _latestPreviewSeq = displaySeq;
     final latencySw = Stopwatch()..start();
 
     final completer = Completer<void>();
@@ -630,7 +727,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
                       updatedAtMonotonicUs: _nowMonotonic(),
                       isFromExistingSubtitle: isFromExistingSubtitle,
                     );
-                    _setOverlayCaptionIfNewer(partialEntry, displaySeq);
+                    publish(partialEntry);
                   }
                 }
               case TranslationResult():
@@ -666,6 +763,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
 
     try {
       await completer.future;
+      latencySw.stop();
     } finally {
       _inFlightCaptionTranslations.remove(handle);
       if (offlineMtToken != null) {
@@ -692,8 +790,10 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       return;
     }
 
+    if (speechPreview && (_latestPreviewSeq != displaySeq || !_canPreview)) return;
     final current = _activeCaption;
-    if (current != null &&
+    if (!speechPreview &&
+        current != null &&
         current.identity.utteranceId == identity.utteranceId &&
         current.identity.translationRevision > identity.translationRevision) {
       return;
@@ -728,7 +828,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     }
 
     _consecutiveTranslationFailures = 0;
-    latencySw.stop();
+    recordLatencySample(latencySw.elapsedMilliseconds, fastPath: false);
     final resolvedTranslation = translated!;
     _latencyTracker.recordNetworkTranslation(
       ttftMs: firstTokenMs ?? latencySw.elapsedMilliseconds,
@@ -761,7 +861,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       isFromExistingSubtitle: isFromExistingSubtitle,
     );
 
-    _setOverlayCaptionIfNewer(entry, displaySeq);
+    publish(entry);
 
     if (phase == CaptionPhase.committed) {
       transcriptStore.upsertCommitted(_roomKey, entry);
@@ -858,6 +958,8 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
   }
 
   void _cancelInFlightCaptionTranslations() {
+    _resetSpeculation();
+    _previewTranslations.clear();
     _pendingOfflineMtQueue.clear();
     final active = _inFlightCaptionTranslations.toList(growable: false);
     _inFlightCaptionTranslations.clear();

@@ -227,6 +227,7 @@ class _ChatPanelState extends State<ChatPanel> with TickerProviderStateMixin {
                         now: widget.controller.now,
                         platformName: platformName(widget.controller.site.id, fallback: widget.controller.site.name),
                         platformHasSuperChats: widget.controller.site.hasSuperChats,
+                        translationOnTop: host.preferences.chatTargetOnTop,
                         translationOf: host.preferences.enabled && host.preferences.translateSuperChat
                             ? (sc) {
                                 final presId = 'sc-${sc.userName}-${sc.startTime.millisecondsSinceEpoch}';

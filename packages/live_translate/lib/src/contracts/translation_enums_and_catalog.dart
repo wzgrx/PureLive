@@ -13,6 +13,18 @@ enum TranslationMode {
   localOffline,
 }
 
+/// Timing policy for chat batches, caption previews and ASR endpointing.
+enum TranslationLatencyProfile {
+  /// Zero-wait offline batching, aggressive speculative partial translation, fast 0.55s ASR endpointing.
+  ultraLow,
+
+  /// Balanced partial throttle and 0.90s ASR endpointing.
+  balanced,
+
+  /// Higher-context clause buffering and 1.35s ASR endpointing.
+  accurate,
+}
+
 /// Orthogonal input source selection (decoupled from inference placement).
 enum TranslationInputSource {
   /// Use embedded/VOD subtitles when available, otherwise fall back to speech.
@@ -445,6 +457,24 @@ abstract final class OfflineModelCatalog {
     source: 'silero-vad',
   );
 
+  /// Ultra-fast English streaming Zipformer 20M INT8 ASR (~42 MB disk, ~60 MB RAM, ref RTF 0.06).
+  static const streamingZipformerEn20m = OfflineModelManifest(
+    modelId: 'streaming-zipformer-en-20m',
+    displayName: 'Streaming Zipformer EN 20M（极速英文语音）',
+    kind: OfflineModelKind.streamingAsr,
+    version: '1.0.0',
+    runtimeVersion: 'sherpa-onnx-2.0',
+    supportedSourceLanguages: ['en'],
+    supportedTargetLanguages: [],
+    downloadBytes: 42 * _mib,
+    installedBytes: 42 * _mib,
+    estimatedMemoryBytes: 60 * _mib,
+    minimumRamBytes: _minRam6GiB,
+    referenceRtf: 0.06,
+    license: 'Apache-2.0',
+    source: 'csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17',
+  );
+
   /// Streaming Zipformer INT8 multilingual streaming ASR.
   static const streamingZipformerInt8 = OfflineModelManifest(
     modelId: 'streaming-zipformer-int8',
@@ -517,7 +547,8 @@ abstract final class OfflineModelCatalog {
     source: 'browsermt/bergamot',
   );
 
-  /// Complete curated 5-item PureLive AI offline catalog.
+  /// Default five-model catalog. [streamingZipformerEn20m] is an optional
+  /// English-only alternative to the multilingual streaming recognizer.
   static const List<OfflineModelManifest> pureLiveAiModels = [
     sileroVad,
     streamingZipformerInt8,
